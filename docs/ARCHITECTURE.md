@@ -1,0 +1,163 @@
+# saQut v2 mimarisi
+
+> Kaynaklar: `heavyir-lowering.md`, `heavyir-ownership.md`, `debug-work.md`, `Handoff.txt`, frontend raporları.
+> Bu dosya özettir; komut komut tablolar kaynak dosyalarda (repoda `docs/heavyir-lowering.md`,
+> `docs/heavyir-ownership.md`) kalır ve onlar esastır. Çelişkiler: `CONFLICTS.md`.
+
+## 1. Katmanlar
+
+```
+Frontend (.sqt) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
+```
+
+| Katman | Kalıcılık | Görevi |
+|---|---|---|
+| Frontend | kalıcı frontend yazılacak; frontend0 silinecek (HANDOFF #26); kütüphane olarak, LSP ile ortak (#44) | dil kavramlarını (sınıf, generic, closure, sugar) HeavyIR'a desugar eder; **tüm RC yerleşiminden sorumlu** |
+| HeavyIR | kalıcı | bellek/güvenlik modeli; örtük hiçbir şey yok, her maliyet IR'da görünür |
+| LightIR | kalıcı | LLVM IR'ın SSA'sız, phi'siz alt kümesi |
+| LLVM | kalıcı | JIT (ORC) ve AOT (object + `libsaqutrt.a`) |
+
+Kod yerleri: `src/frontend0/`, `src/heavyir/` (HIR, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
+`src/driver/`.
+
+## 2. LightIR
+
+- `$değişken`: değişebilir, fonksiyon başında tipiyle bildirilir → LLVM'de `alloca`, `-O1+` mem2reg/SROA ile register.
+- `%geçici`: sadece kendi bloğunda kullanılır.
+- Tipler açık yazılır, parser çıkarım yapmaz. `sizeof(T)`, `offsetof(T,i)` sabitleri var (ofsetleri LLVM DataLayout hesaplar).
+- Debug tip modeli (`lir::DIType`), fonksiyon/değişken etiketleri.
+
+## 3. HeavyIR
+
+**Tipler:** `i8..i64`, `u8..u64`, `bool`, `f32/f64`, `struct` (değer, kopyalanır), `obj` (heap, RC),
+`string` (değiştirilemez, UTF-8, NUL sonlu), `array<T>`, `opt<T>` (tek null olabilen tip), `fn(...) -> T`.
+
+**Bellek düzeni:**
+
+| Tip | Bellekte |
+|---|---|
+| obj | `{ i64 rc, ptr desc, alanlar… }` |
+| string | `{ i64 rc, ptr desc, i64 len, u8 bytes[len], NUL }` |
+| array | `{ i64 rc, ptr desc, i64 len, i64 cap, ptr data }` + ayrı veri bloğu (büyüyünce sadece data taşınır) |
+| `opt<T>` | T ile aynı pointer, boş = null |
+
+- `rc = -1`: ölümsüz (string literalleri salt okunur bellekte; retain/release dokunmaz).
+- `desc` = `rt::TypeDesc` sürüm 1 (64 bayt): sürüm, tür, ad, boyut, drop, eleman bilgisi, alan tablosu.
+  Her tanımlı obj/struct için `desc.<Tip>` dışa açık üretilir.
+
+**İndirgeme:** komut komut, yerinde açılım; kontrol akışı yeniden yapılandırılmaz; her LightIR komutu kaynak
+konumunu miras alır. Alan/eleman erişimi inline (çağrısız). Runtime çağrısı kalanlar: `rt_new`, `string_concat`,
+`string_eq`, `rt_array_new(_zero)`, `rt_array_grow` (soğuk blok), `rt_release_dead`, `rt_panic`.
+
+**Güvenlik (kapatılamaz):**
+
+| Durum | Panic kodu |
+|---|---|
+| dizi/string sınırı | 1 |
+| tamsayı taşması (`*_wrap` hariç) | 2 |
+| sıfıra bölme, `INT_MIN / -1` | 3 |
+| boş `opt_unwrap` | 4 |
+| sığmayan dönüşüm | 5 |
+| kaydırma ≥ bit genişliği | 6 |
+| geçersiz dizi kapasitesi (`array_new_zero` n<0 / taşma) | 7 |
+
+Panic çıktısı `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış 101. Panic yolunda temizlik yok.
+
+## 4. Sahiplik / RC modeli
+
+- Retain/release **açık komut**; backend kendiliğinden eklemez/silmez/sıralamaz. Tek istisna: `rc-opt` geçişi.
+- Kavramlar: **sahipli (+1)**, **ödünç** (sayaç payı yok), **taşıma** (pay hedefe geçer).
+- Temel sözleşme:
+  - +1 dönenler: `obj_new`, `array_new`, `array_new_zero`, `string_concat`, `call` (ref dönüşü).
+  - Ödünç verenler: `field_get`, `array_get`, `opt_unwrap`, `copy`, `select`, parametreler.
+  - Taşıyanlar: `struct_new`/`obj_new` alanları, `field_set`, `array_set`, `array_push`, `opt_some`, `init`, `ret`.
+  - `field_set`/`array_set` ve `$x = …` **eski değeri bırakmaz**; bırakmak frontend'in işi.
+- Frontend'in 12 RC kuralı (her biri bir mutasyonla doğrulanmış): `heavyir-ownership.md` §b.
+- Yakalama kanalları: sızıntı sayacı (eksik release), çökme/yanlış çıktı (eksik retain), ASan veya "junk" ile
+  yeniden kullanılan bellek (sessiz use-after-free). **Sızıntı sayacı tek başına yetmez.**
+- Kaldırılan kural: "release sonrası slotu null'la" (gereksiz olduğu mutasyonla gösterildi).
+
+**İteratif drop:** sayacı 0'a inen nesnenin `rc` alanı ölü listesinin "sonraki" pointer'ı olur; thread-local
+`drop_list` + `draining`. Stack derinliği zincir uzunluğundan bağımsız (10M düğüm, `ulimit -s 256` ile test).
+Otomatik `drop.<Tip>` fonksiyonları sadece ref alanlarını release eder, birbirini çağırmaz.
+
+**Geç başlatma (`uninit` + `init`):** sadece obj/string/array ve ref alanlı struct için. Verifier U/I/M kesin
+atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor (açık soru).
+
+**`array_new_zero T n`:** len = cap = n, `calloc`; sadece sıfırlanabilir tiplerde (sayı/bool, ilkel alanlı struct, `opt<T>`).
+
+**RC iyileştirme yönü (#39):** önce borrow parametre varsayılanı, sonra Perceus tarzı reuse.
+
+**rc-opt** (`src/heavyir/RcOpt.cpp`, -O1+, `--no-rc-opt`, `--emit-hir=after-rcopt`): yalnızca aynı blok içinde.
+- Kural A: bitişik `retain x; release x` silinir.
+- Kural B: arada yalnızca güvenli komut (aritmetik, karşılaştırma, `field_get`, `array_get`, `*_len`, `string_get`, `copy`, `opt_is`) varsa silinir.
+- Tabloda olmayan yeni komut otomatik engelleyici sayılır (güvenli yön).
+
+## 4b. Host sınırı (HANDOFF #35–#38)
+
+| HIR opcode | Hedef | Hata |
+|---|---|---|
+| `call_intrinsic` | LLVM intrinsic | — |
+| `call_runtime` | bitcode olarak gömülü C++ runtime; inline edilebilir | hata kanalı yok, sadece panic |
+| `call_foreign` | C FFI | C dönüşü/errno'yu saQut stdlib sarmalayıcısı `Result`'a çevirir |
+
+- Kayıt tek yerde, saQut tarafında: `native fn ... = intrinsic | rt "..."`, tipli imza; genel thunk/boxing yok.
+  Yeni fonksiyon = 1 C++ fonksiyonu + 1 bildirim satırı.
+- `native class`: opak handle, desc'te drop fonksiyonu.
+- Stdlib (dosya, ağ, env) saQut'ta, FFI üzerinden.
+- v1 karşılaştırması: `docs/research/v1-callhost.md`.
+
+## 4c. OOP'nin indirgenmesi (HANDOFF #41–#43)
+
+- Generics frontend'de monomorphize edilir; backend'de generic yok.
+- Tekli kalıtım + interface. Backend sınıf bilmez: tip kesinse doğrudan `call`; değilse desc'teki fn pointer tablosu
+  + `call_indirect`. Yeni OOP opcode'u yok.
+- `fn` yakalama taşımaz; closure = frontend'de struct + fn.
+
+## 4d. Eşzamanlılık (HANDOFF #29–#34, henüz uygulanmadı)
+
+- Isolate modeli; normal RC atomik değil. Go tarzı green thread, async renklenmesi yok.
+- v2.0: tek OS thread üzerinde green thread'ler; I/O ve FFI ayrı OS-thread havuzunda.
+- Thread'ler arası gönderim (gönderim anında seçilir):
+
+| Seçenek | Erişim | Mekanizma |
+|---|---|---|
+| move | rwx | backend'de `rc == 1` kontrol opcode'u; frontend move-sonrası kullanımı statik yakalar |
+| copy | rwx | derin kopya |
+| share | rx | ulaşılabilir grafik derin dondurulur, başlıkta bayrak, atomik RC; donmuşa yazma panic |
+| `mutex<T>` | kilitle | tip |
+
+- Zamanlayıcı: FIFO kuyruk, boşta io_uring yoklama, asm context switch; döngü geri dönüşlerinde `safepoint` opcode'u.
+- Blocking FFI: syscall bayrağı + sysmon devri (keyword yok).
+- Stack: green thread başına büyük sanal mmap + guard page; taşmada panic.
+
+## 4e. Modüller (HANDOFF #45–#47)
+
+- Önişlemci yok; dosya = modül; `import`/`export`, varsayılan private.
+- Parse dosya başına bir kez (önbellek), çözümleme bağımlılık sırasıyla. Döngüsel import serbest; global
+  başlatıcı döngüsü derleme hatası.
+- Üst seviye serbest kod yalnızca giriş dosyasında.
+
+## 5. Debug
+
+- Sözleşme backend'de yaşar, frontend doldurur. HeavyIR dil kavramlarını bilmez; sadece taşır.
+- Etiketler ayrı `debug type|field|func|var` satırları; silinince indirgenmiş LightIR birebir aynı kalır (test).
+- DWARF: tipler `saqut::` ad alanında; metotlar sahip sınıf kapsamında, `DW_AT_name` = görünen ad; yapay
+  değişkenler yazılmaz; obj başlığı (`__rc`, `__desc`) yapay üye. `opt<T>` ayrı DWARF tipi değil.
+- JIT: ORC + GDB JIT arayüzü; debug modunda büyük kod modeli (PLT stub'ı lldb `next`'i bozuyordu) + `uwtable`.
+- AOT: `saqut build x.hir [-g] [-O0..3]`; `-Wl,-O0` ile linkleme (GNU ld string birleştirmesi `.debug_str_offsets`'i bozuyor).
+- `.saqut_debug` v1: tip ve fonksiyon tabloları (görünen tür DWARF'a sığmadığı için).
+
+## 6. Test altyapısı
+
+- `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), sqt (JIT -O3, JIT -O0, AOT; negatifler), debug (lldb AOT+JIT,
+  `llvm-dwarfdump --verify`), sahiplik tablosu değişmezlik testi, rc-opt açık/kapalı eşdeğerlik.
+- ASan = ASan'lı `saqut` içinde JIT koşusu (AOT kapsamda değil).
+- Mutasyon: `scripts/fe0_mutation.sh` (`FE0_MUTATE=1..12`, `SAQUT_RCOPT_MUTATE=1..5`). frontend0 silinince `FE0_MUTATE` ve `tests/sqt` gider (open-questions Q11).
+
+## 7. Bilinen sınırlar
+
+- Döngüsel referanslar bugün sızar; karar `weak T` (#40), henüz uygulanmadı. `collect_cycles()` PARKING.
+- RC atomik değil; paylaşım yalnızca share/mutex ile (#30).
+- Taşma kontrolü maliyeti: `fib(40)` kontrolsüz LightIR ~250 ms, HeavyIR ~385 ms.
+- AOT çıktısı ASan'sız.
