@@ -22,6 +22,12 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Sayı uydurma. Hedef tutmadıysa raporda açıkça söyle.
 - Kişisel bilgi (ad, e-posta, kullanıcı yolu) koda, belgeye, commit'e veya yoruma koyma; repo public.
 
+## Kanıt şartı
+- Rapordaki her iddia kanıtlı olur: önceki değer, sonraki değer, hangi değişiklik/parametre, neden. "Yaptım", "geçti" veya tek bir süre değeri kabul edilmez.
+- Performans: önce/sonra tablosu + komut + makine + bench dosyası; farkın nedenini (hangi değişiklik, hangi parametre) yaz.
+- **Kırma testleri zorunlu:** her özellik için onu bozmaya çalışan testler yaz (araya atama, döngü, fonksiyon çağrısı, erken return, iç içe kapsam, null/boş değer, sınır değerleri). Raporda isimleriyle listele. Örnek: `if (a.b) { a.b = null; a.b.f(); }` varsayımı bozan durumlar.
+- Karar verilmemiş bir durumla karşılaşırsan tahmin etme; dur, soru yaz.
+
 ## Git
 - Dal: `v2`. Düz push; `--force`, etiket taşıma/silme, `1.0.1` ve diğer v1 dallarına push yasak.
 - `v2.0.0-alpha` etiketi geri dönüş noktasıdır; dokunma.
