@@ -42,7 +42,7 @@ Seçenekler: (a) kabul et, kalıcı frontend aynı 12 kuralı ve mutasyon tarama
 (b) silmeden önce sqt programlarını kalıcı frontend için kaynak (.sqt) olarak sakla, IR'ları değil.
 Öneri: (a) + 12 kural `heavyir-ownership.md` §b'de zaten yazılı olduğundan kalıcı frontend promptunda "12 mutasyonun hepsi yakalanmalı" kabul şartı.
 Not: #26 "fixture saklanmaz" diyor; (b) bununla çelişiyorsa düşer.
-**Durum (#307): frontend silindi, kanıt kaybı #307 raporunda kayıtlı (12 kuralın listesi, yakalayan testler). Karar (a/b) hâlâ açık.**
+**KAPANDI (2026-12-14): seçenek (a). Frontend silindi (#307), kanıt kaybı #307 raporunda kayıtlı. Kalıcı frontend'de 12 mutasyonun hepsinin yakalanması kabul şartı (#312, CI #308).**
 
 ## D. Debug / DAP
 
