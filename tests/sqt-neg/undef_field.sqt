@@ -1,6 +1,0 @@
-// HATA: alanı yok
-class N { int v; }
-void main(string[] args) {
-    N n = new N{v: 1};
-    int y = n.w;
-}

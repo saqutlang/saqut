@@ -1,5 +1,0 @@
-// HATA: oluşturulamaz
-class N { int v; }
-void main(string[] args) {
-    N[] a = new N[3];
-}

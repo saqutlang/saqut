@@ -79,7 +79,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `field_get O %o, f` | `gep O.obj, %o, 0, i+1` + `load` — **asla çağrı değil** | — |
 | `field_set O %o, f, v` | `gep` + `store` | — |
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
-| `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend0 `s[i]` için) | sınır (1) |
+| `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |
 | `array_new_zero T, n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
 | `array_len` | `gep rt.array, 0, 1` + `load` | — |
@@ -168,8 +168,7 @@ Döngüde `init` başlık bloğunda U ile I birleşip M olduğundan hata verir.
 
 ## rc-opt (HeavyIR RC optimizasyon geçişi)
 
-`src/heavyir/RcOpt.cpp`. -O1 ve üstünde çalışır, -O0'da çalışmaz; `--no-rc-opt` kapatır; `--emit-hir=after-rcopt`
-(.sqt) geçiş sonrası HeavyIR'ı ve silinen çift sayısını yazdırır. LLVM sayaç işlemlerini sıradan load/store olarak
+`src/heavyir/RcOpt.cpp`. -O1 ve üstünde çalışır, -O0'da çalışmaz; `--no-rc-opt` kapatır. LLVM sayaç işlemlerini sıradan load/store olarak
 görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. **Tutucudur**, yalnızca iki kural, yalnızca aynı blok içinde:
 
 | Kural | Desen | Sonuç |
@@ -181,7 +180,7 @@ Arada `call`, `call_indirect`, herhangi bir `release`, `retain`, `field_set`, `a
 ya da başka herhangi bir komut varsa çift silinmez. `x` bir `$değişkense` ve aralıktaki bir komut ona yazıyorsa
 (`dest`; örn. `$x = copy …`) çift silinmez (release başka bir değeri bırakırdı). Bloklar arası ve fonksiyonlar arası
 optimizasyon yoktur. Testler: `tests/rcopt/*.hir` (A/B pozitif, call/field_set/başka release/$değişken yazımı/farklı
-değer/bloklar arası negatif), her `tests/hir` ve `tests/sqt` programı için açık/kapalı eşdeğerlik, `scripts/fe0_mutation.sh`
+değer/bloklar arası negatif), her `tests/hir` programı için açık/kapalı eşdeğerlik, `scripts/rcopt_mutation.sh`
 içinde 5 rc-opt mutasyonu (`SAQUT_RCOPT_MUTATE`).
 
 ## Güvenlik özeti (kapatılamaz)

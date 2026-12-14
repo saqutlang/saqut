@@ -1,5 +1,0 @@
-// HATA: null yalnızca T? tiplerine atanabilir
-class N { int v; }
-void main(string[] args) {
-    N n = null;
-}

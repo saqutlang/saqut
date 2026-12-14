@@ -11,7 +11,6 @@
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
 #include "driver/HirDriver.h"
-#include "driver/SqtDriver.h"
 #include "lightir/Builder.h"
 #include "lightir/Parser.h"
 
@@ -380,20 +379,8 @@ int main(int argc, char **argv) {
     bool dumpLIR = false, timing = false;
     std::string cmd = "test";
     const char *file = nullptr, *outPath = nullptr;
-    int emitHir = 0; // 1: --emit-hir (rc-opt öncesi), 2: --emit-hir=after-rcopt
-    std::vector<std::string> progArgs; // .sqt programına geçen argümanlar (dosyadan sonraki konumsal argümanlar veya "--" sonrası)
     for (int i = 1; i < argc; ++i) {
-        if (!std::strcmp(argv[i], "--")) {
-            for (++i; i < argc; ++i) progArgs.push_back(argv[i]);
-            break;
-        }
-        if (file && cmd == "run" && std::strlen(file) > 4 && !std::strcmp(file + std::strlen(file) - 4, ".sqt") && argv[i][0] != '-') {
-            progArgs.push_back(argv[i]);
-            continue;
-        }
-        if (!std::strcmp(argv[i], "--emit-hir")) emitHir = 1;
-        else if (!std::strcmp(argv[i], "--emit-hir=after-rcopt")) emitHir = 2;
-        else if (!std::strcmp(argv[i], "--no-rc-opt")) opts.rcOpt = false;
+        if (!std::strcmp(argv[i], "--no-rc-opt")) opts.rcOpt = false;
         else if (!std::strcmp(argv[i], "-o") && i + 1 < argc) outPath = argv[++i];
         else if (!std::strcmp(argv[i], "-g")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--dump-lir")) dumpLIR = true;
@@ -407,11 +394,9 @@ int main(int argc, char **argv) {
                       "  saqut fmt   <dosya.hir|.lir>               ayrıştır ve kanonik biçimde yazdır\n"
                       "  saqut lower <dosya.hir>                    indirgenmiş LightIR'ı yazdır\n"
                       "  saqut build <dosya.hir> [-o çıktı] [-g]    AOT: yürütülebilir dosya (-g: DWARF)\n"
-                      "  saqut run   <dosya.sqt> [arg...] [--emit-hir]  frontend0: .sqt -> HeavyIR -> JIT (--emit-hir: yalnızca HeavyIR yazdır)\n"
-                      "  saqut build <dosya.sqt> [-o çıktı] [-g] [--emit-hir]  frontend0: AOT\n"
                       "  saqut test  [seçenekler]                   tüm testler\n\n"
                       "seçenekler: -O0..-O3  --dump-lir  --dump-llvm  --debug (gdb, .lir satırları)  --time\n"
-                      "            --no-rc-opt (HeavyIR rc-opt geçişini kapat; zaten yalnızca -O1+ çalışır)  --emit-hir[=after-rcopt] (.sqt)");
+                      "            --no-rc-opt (HeavyIR rc-opt geçişini kapat; zaten yalnızca -O1+ çalışır)");
             return 0;
         } else if (argv[i][0] == '-') { std::fprintf(stderr, "saqut: bilinmeyen seçenek %s\n", argv[i]); return 2; }
         else if (i == 1) cmd = argv[i];
@@ -420,13 +405,10 @@ int main(int argc, char **argv) {
     }
     if (cmd == "test") return runTests(opts, dumpLIR);
     if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // yalnızca tests/hir, tests/neg-hir, tests/rcopt
-    if (cmd == "sqttest") return driver::sqtTests(opts) ? 1 : 0; // yalnızca tests/sqt, tests/sqt-neg
     if ((cmd == "run" || cmd == "fmt" || cmd == "lower" || cmd == "build") && !file) {
         std::fprintf(stderr, "saqut: %s bir .hir/.lir dosyası istiyor\n", cmd.c_str());
         return 2;
     }
-    bool sqt = std::string(file ? file : "").size() > 4 && std::string(file).substr(std::strlen(file) - 4) == ".sqt";
-    if (sqt && (cmd == "run" || cmd == "build")) return driver::sqtMain(cmd, file, opts, dumpLIR, timing, emitHir, outPath, progArgs);
     bool hir = std::string(file ? file : "").size() > 4 && std::string(file).substr(std::strlen(file) - 4) == ".hir";
     if (cmd == "run") return hir ? driver::hirRun(file, opts, dumpLIR, timing) : runLir(file, opts, dumpLIR, timing);
     if (cmd == "fmt") return hir ? driver::hirFmt(file) : fmtLir(file);
@@ -497,7 +479,6 @@ static int lirFileTests() {
 static int runTests(backend::JitOptions opts, bool dumpLIR) {
     failures += lirFileTests();
     failures += driver::hirTests(opts);
-    failures += driver::sqtTests(opts);
     failures += driver::debugTests(opts);
     std::string err;
     auto t0 = std::chrono::steady_clock::now();

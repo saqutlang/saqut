@@ -1,4 +1,0 @@
-// HATA: 3:18: null olamayan 'string' tipinde n elemanlı dizi oluşturulamaz; 'string?[n]' veya boş dizi + push kullanın
-void main(string[] args) {
-    string[] a = new string[3];
-}

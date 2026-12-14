@@ -1,4 +1,0 @@
-// HATA: örtük dönüşüm yok
-void main(string[] args) {
-    string s = "a" + 5;
-}

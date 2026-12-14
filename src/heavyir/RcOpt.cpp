@@ -6,7 +6,7 @@ namespace saqut::hir {
 
 namespace {
 
-// TEST AMAÇLI mutasyon: SAQUT_RCOPT_MUTATE=N geçişe bilerek hata ekler (scripts/fe0_mutation.sh; test paketi yakalamalı).
+// TEST AMAÇLI mutasyon: SAQUT_RCOPT_MUTATE=N geçişe bilerek hata ekler (scripts/rcopt_mutation.sh; test paketi yakalamalı).
 //  1 = aralıkta call/call_indirect olsa da sil      2 = aralıkta field_set/array_set/array_push olsa da sil
 //  3 = aralıkta başka bir değerin release'i olsa da sil
 //  4 = x'e yazan (dest) komutu güvenli say           5 = retain ve release'in aynı değer olduğunu denetleme

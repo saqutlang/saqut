@@ -135,8 +135,10 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 
 **Bitti:**
 - Backend: LightIR, HeavyIR (verifier, parser/printer, indirgeme), TypeDesc, iteratif drop, DWARF (JIT+AOT), lldb testleri.
-- frontend0 + frontend1 turları (ayrıntı: `frontend0.md`, `frontend1.md`). Son test sayıları (normal ve ASan):
-  LightIR 15, HeavyIR 331, sqt 140, debug 93; mutasyon frontend0 12/12, rc-opt 5/5.
+- frontend0 + frontend1 turları tamamlandı; frontend0 #307 ile silindi (geri dönüş: `v2.0.0-alpha`). Eski raporlar
+  `docs/reports/` altında tarihî kayıt olarak durur.
+- Son test sayıları (normal ve ASan): LightIR 15, HeavyIR 331, debug 93; rc-opt mutasyonu 5/5.
+  (Silinmeden önce: sqt 140, frontend0 RC mutasyonu 12/12.)
 - `docs/STYLE.md` yazıldı; `docs/research/v1-callhost.md` (v1 host çağrısı araştırması) yazıldı.
 - v2 `v2` dalına push edildi (`v2.0.0-alpha` = 30d63de, ls-remote ile doğrulandı).
 
@@ -144,8 +146,8 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 - rc-opt sort farkını kapatmadı (≈ +95%, `bench/sort5000.*`). Yön #39 ile belirlendi.
 - `uninit` iç kapsamda kullanılamıyor (open-questions Q1).
 
-**Sıradaki:** frontend0'ın silinmesi (#307), sonra kalıcı frontend. Yol haritası ve issue'lar saQut ile
-konuşularak belirlenecek. Dikkat: frontend0 silinince sqt testleri ve 12 RC mutasyonu da gider (open-questions Q11).
+**Sıradaki:** kalıcı frontend. Yol haritası ve issue'lar saQut ile konuşularak belirlenecek. Dikkat: frontend kaynaklı
+RC hatalarını yakalayan test şu an yok; kalıcı frontend kabul şartı 12 mutasyonun hepsinin yakalanmasıdır (open-questions Q11).
 
 ## 6. Kaçınılacak tuzaklar
 

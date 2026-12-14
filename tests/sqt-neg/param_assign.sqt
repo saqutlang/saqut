@@ -1,3 +1,0 @@
-// HATA: parametre
-void f(int a) { a = 2; }
-void main(string[] args) { }

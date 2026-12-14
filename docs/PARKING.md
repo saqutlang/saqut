@@ -5,7 +5,7 @@
 
 | # | İş | Neden | Ne zaman | İlgili |
 |---|---|---|---|---|
-| P1 | **HeavyIR Builder API** (`src/heavyir/Builder.h`) | HeavyIR'ı bugün sadece `Parser.cpp` ve frontend0 kuruyor | **Kalıcı frontend'den önce** | Q3, C7 |
+| P1 | **HeavyIR Builder API** (`src/heavyir/Builder.h`) | HeavyIR'ı bugün sadece `Parser.cpp` kuruyor | **Kalıcı frontend'den önce** | Q3, C7 |
 | P2 | **AOT çıktısı ASan ile** (`libsaqutrt.a` ASan'lı + AOT'ye `asan`) | "ASan temiz" bugün yalnızca JIT | kalıcı frontend sonrası (öneri) | Q8 |
 | P3 | **rc-opt bloklar ve fonksiyonlar arası** | takas deseni ancak sahiplik aktarımıyla elenir | #39 (borrow + Perceus) sonrası değerlendirilir | — |
 | P4 | **lld'yi gömmek** | sistem `c++`/GNU ld bağımlılığı ve `-Wl,-O0` kalksın | belirsiz | — |

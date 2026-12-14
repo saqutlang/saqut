@@ -1,4 +1,4 @@
-; bench: sort5000.sqt'nin elle yazılmış HeavyIR karşılığı (takasta RC yok: array_get ödünç, array_set taşır)
+; bench: sort5000 (elle yazılmış HeavyIR; takasta RC yok: array_get ödünç, array_set taşır)
 ; CIKTI: 5000
 ; CIKTI: 12497500
 

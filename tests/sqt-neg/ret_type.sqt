@@ -1,3 +1,0 @@
-// HATA: return:
-int f() { return "a"; }
-void main(string[] args) { }

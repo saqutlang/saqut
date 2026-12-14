@@ -1,4 +1,0 @@
-// HATA: yalnızca class, string ve dizi
-void main(string[] args) {
-    int? a = null;
-}

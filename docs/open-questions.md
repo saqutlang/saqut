@@ -12,7 +12,7 @@ Seçenekler: (a) `release $x` U'ya döndürsün, (b) yeni `kill $x` komutu, (c) 
 Ajanın önerisi: (b). Kalıcı frontend de aynı sorunla karşılaşacak.
 
 **Q3. HeavyIR için ortak `Builder` API'si açılsın mı?** — FE0-Q3, OQ1
-Ajanın önerisi: evet, kalıcı frontend'den önce. frontend0 silinince (#26) HeavyIR'ı tek kuran `Parser.cpp` kalıyor;
+Ajanın önerisi: evet, kalıcı frontend'den önce. frontend silindi (#26); HeavyIR'ı tek kuran `Parser.cpp` kalıyor;
 kalıcı frontend #44 gereği kütüphane olacak. PARKING P1 ile çelişki: `CONFLICTS.md` C7.
 
 ## B. Dil tasarımı (kalıcı frontend)
@@ -33,7 +33,7 @@ OOP/generics/modüller kapandı (#41–#47). Kalan: veri tipleri, `auto`, for-ea
 **Q8. AOT için ASan** — FE0-Q6, OQ4. Ajanın önerisi: evet, kalıcı frontend sonrası. (PARKING P2)
 
 **Q9. Mutasyon taraması CI'a taşınsın mı, anahtarlar üretim ikilisinden çıksın mı?** — FE0-Q7, OQ5, FE1-Q4
-Ajanın önerisi: evet, `-DSAQUT_MUTATION_TESTS`. frontend0 silinince yalnızca `SAQUT_RCOPT_MUTATE` kalır (Q11).
+Ajanın önerisi: evet, `-DSAQUT_MUTATION_TESTS`. frontend silindi; yalnızca `SAQUT_RCOPT_MUTATE` kaldı (Q11).
 
 **Q11. frontend0 silinince RC kurallarının güvencesi ne olacak?** — yeni (#26'nın sonucu)
 12 RC kuralının mutasyon kanıtı (`FE0_MUTATE`) ve `tests/sqt` (140 test, use-after-free yakalayan "junk" testleri dahil)
@@ -42,6 +42,7 @@ Seçenekler: (a) kabul et, kalıcı frontend aynı 12 kuralı ve mutasyon tarama
 (b) silmeden önce sqt programlarını kalıcı frontend için kaynak (.sqt) olarak sakla, IR'ları değil.
 Öneri: (a) + 12 kural `heavyir-ownership.md` §b'de zaten yazılı olduğundan kalıcı frontend promptunda "12 mutasyonun hepsi yakalanmalı" kabul şartı.
 Not: #26 "fixture saklanmaz" diyor; (b) bununla çelişiyorsa düşer.
+**Durum (#307): frontend silindi, kanıt kaybı #307 raporunda kayıtlı (12 kuralın listesi, yakalayan testler). Karar (a/b) hâlâ açık.**
 
 ## D. Debug / DAP
 

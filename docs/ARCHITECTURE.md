@@ -12,12 +12,12 @@ Frontend (.sqt) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
 
 | Katman | Kalıcılık | Görevi |
 |---|---|---|
-| Frontend | kalıcı frontend yazılacak; frontend0 silinecek (HANDOFF #26); kütüphane olarak, LSP ile ortak (#44) | dil kavramlarını (sınıf, generic, closure, sugar) HeavyIR'a desugar eder; **tüm RC yerleşiminden sorumlu** |
+| Frontend | kalıcı frontend yazılacak (geçici frontend silindi, HANDOFF #26); kütüphane olarak, LSP ile ortak (#44) | dil kavramlarını (sınıf, generic, closure, sugar) HeavyIR'a desugar eder; **tüm RC yerleşiminden sorumlu** |
 | HeavyIR | kalıcı | bellek/güvenlik modeli; örtük hiçbir şey yok, her maliyet IR'da görünür |
 | LightIR | kalıcı | LLVM IR'ın SSA'sız, phi'siz alt kümesi |
 | LLVM | kalıcı | JIT (ORC) ve AOT (object + `libsaqutrt.a`) |
 
-Kod yerleri: `src/frontend0/`, `src/heavyir/` (HIR, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
+Kod yerleri: `src/heavyir/` (HIR, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
 `src/driver/`.
 
 ## 2. LightIR
@@ -150,10 +150,10 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 
 ## 6. Test altyapısı
 
-- `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), sqt (JIT -O3, JIT -O0, AOT; negatifler), debug (lldb AOT+JIT,
+- `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), debug (lldb AOT+JIT,
   `llvm-dwarfdump --verify`), sahiplik tablosu değişmezlik testi, rc-opt açık/kapalı eşdeğerlik.
 - ASan = ASan'lı `saqut` içinde JIT koşusu (AOT kapsamda değil).
-- Mutasyon: `scripts/fe0_mutation.sh` (`FE0_MUTATE=1..12`, `SAQUT_RCOPT_MUTATE=1..5`). frontend0 silinince `FE0_MUTATE` ve `tests/sqt` gider (open-questions Q11).
+- Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
 
 ## 7. Bilinen sınırlar
 
