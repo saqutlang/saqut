@@ -1,0 +1,66 @@
+# CI: LLVM önbelleği, Release+ASan testleri ve mutasyon taraması (issue #308).
+name: ci
+on:
+  push:
+    branches: [v2, "ci-deneme-*"]
+  pull_request:
+
+env:
+  LLVM_KEY: llvm-${{ runner.os }}-${{ hashFiles('scripts/ci/build-llvm.sh') }}
+
+jobs:
+  llvm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - name: Önbellek
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: llvm-install-shared
+          key: ${{ env.LLVM_KEY }}
+      - name: Derleme bağımlılıkları
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: LLVM derle (önbellek yok)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: scripts/ci/build-llvm.sh
+
+  test:
+    needs: llvm
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: release, dir: build, flags: ""}
+          - {name: asan, dir: build-asan, flags: "-DSAQUT_ASAN=ON"}
+          - {name: mutasyon, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON"}
+    name: test (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - name: LLVM önbelleği
+        uses: actions/cache/restore@v4
+        with:
+          path: llvm-install-shared
+          key: ${{ env.LLVM_KEY }}
+          fail-on-cache-miss: true
+      - name: Bağımlılıklar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev lldb
+          echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
+      - name: Derle
+        run: |
+          cmake -S . -B ${{ matrix.dir }} -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
+          cmake --build ${{ matrix.dir }}
+      - name: saqut test
+        if: matrix.name != 'mutasyon'
+        run: ./${{ matrix.dir }}/saqut test
+      - name: Mutasyon taraması
+        if: matrix.name == 'mutasyon'
+        run: scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
