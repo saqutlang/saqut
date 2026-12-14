@@ -6,7 +6,7 @@ on:
   pull_request:
 
 env:
-  LLVM_KEY: llvm-${{ runner.os }}-${{ hashFiles('scripts/ci/build-llvm.sh') }}
+  LLVM_KEY: llvm-linux-${{ hashFiles('scripts/ci/build-llvm.sh') }}
 
 jobs:
   llvm:
