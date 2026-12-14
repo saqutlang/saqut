@@ -1,6 +1,7 @@
 # Derleme çıktıları
 /build/
 /build-asan/
+/build-mutation/
 /dist/
 *.o
 *.a

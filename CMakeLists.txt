@@ -121,3 +121,9 @@ if(SAQUT_ASAN)
 else()
     target_link_options(saqut PRIVATE -static-libstdc++ -static-libgcc)
 endif()
+
+# Mutasyon taraması için bilerek hata ekleyen anahtarlar (scripts/rcopt_mutation.sh). Üretim ikilisinde KAPALI.
+option(SAQUT_MUTATION_TESTS "Mutasyon test anahtarlarını derle (yalnızca CI taraması)" OFF)
+if(SAQUT_MUTATION_TESTS)
+    target_compile_definitions(saqut PRIVATE SAQUT_MUTATION_TESTS)
+endif()

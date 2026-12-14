@@ -10,7 +10,8 @@ namespace {
 //  1 = aralıkta call/call_indirect olsa da sil      2 = aralıkta field_set/array_set/array_push olsa da sil
 //  3 = aralıkta başka bir değerin release'i olsa da sil
 //  4 = x'e yazan (dest) komutu güvenli say           5 = retain ve release'in aynı değer olduğunu denetleme
-// Normal derlemede 0.
+// Yalnızca -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır; normal ikilide kod ve getenv yoktur (her zaman 0).
+#ifdef SAQUT_MUTATION_TESTS
 int mutation() {
     static int m = [] {
         const char *e = std::getenv("SAQUT_RCOPT_MUTATE");
@@ -18,6 +19,9 @@ int mutation() {
     }();
     return m;
 }
+#else
+constexpr int mutation() { return 0; }
+#endif
 
 // Aralıkta bulunabilen komutlar. Burada olmayan her komut çifti engeller.
 bool safeBetween(const Instruction &I, const Value *x) {
