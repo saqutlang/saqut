@@ -1,0 +1,65 @@
+// words: args'tan gelen metindeki kelimeleri say (boşluk/tab/satır sonu ayırır).
+// ARG: merhaba dünya foo
+// ARG:   bar   baz  
+// ARG: tek
+// ARG: 
+// CIKTI: arg sayısı: 4
+// CIKTI: 0: 3 kelime, en uzun 7 bayt
+// CIKTI: 1: 2 kelime, en uzun 3 bayt
+// CIKTI: 2: 1 kelime, en uzun 3 bayt
+// CIKTI: 3: 0 kelime, en uzun 0 bayt
+// CIKTI: toplam kelime: 6
+// CIKTI: en uzun kelime: 7 bayt
+
+bool isSpace(int c) {
+    return c == 32 || c == 9 || c == 10 || c == 13;
+}
+
+// s'deki kelime sayısı
+int countWords(string s) {
+    int n = 0;
+    bool inWord = false;
+    for (int i = 0; i < s.len; i = i + 1) {
+        if (isSpace(int(s[i]))) {
+            inWord = false;
+        } else if (!inWord) {
+            inWord = true;
+            n = n + 1;
+        }
+    }
+    return n;
+}
+
+// s'deki en uzun kelimenin bayt uzunluğu
+int longest(string s) {
+    int best = 0;
+    int cur = 0;
+    for (int i = 0; i < s.len; i = i + 1) {
+        if (isSpace(int(s[i]))) {
+            cur = 0;
+        } else {
+            cur = cur + 1;
+            if (cur > best) {
+                best = cur;
+            }
+        }
+    }
+    return best;
+}
+
+void main(string[] args) {
+    println("arg sayısı: " + toString(args.len));
+    int total = 0;
+    int best = 0;
+    for (int i = 0; i < args.len; i = i + 1) {
+        int w = countWords(args[i]);
+        int l = longest(args[i]);
+        println(toString(i) + ": " + toString(w) + " kelime, en uzun " + toString(l) + " bayt");
+        total = total + w;
+        if (l > best) {
+            best = l;
+        }
+    }
+    println("toplam kelime: " + toString(total));
+    println("en uzun kelime: " + toString(best) + " bayt");
+}

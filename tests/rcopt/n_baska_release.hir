@@ -1,0 +1,16 @@
+; Aralıkta başka bir değerin release'i varsa çift SİLİNMEZ (o release bir nesneyi öldürüp x'i etkileyebilir)
+; KURAL_A: 0
+; KURAL_B: 0
+; KALAN: retain=1 release=3
+
+obj Node { v: i64 }
+
+func i64 @f() {
+  var Node $x = obj_new Node { v: i64 1 }
+  var Node $y = obj_new Node { v: i64 2 }
+  retain Node $x
+  release Node $y
+  release Node $x
+  release Node $x
+  ret i64 0
+}

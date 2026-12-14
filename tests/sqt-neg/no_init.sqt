@@ -1,0 +1,4 @@
+// HATA: başlangıç değeri zorunlu
+void main(string[] args) {
+    int x;
+}

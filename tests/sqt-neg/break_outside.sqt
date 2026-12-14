@@ -1,0 +1,4 @@
+// HATA: döngü dışında
+void main(string[] args) {
+    break;
+}

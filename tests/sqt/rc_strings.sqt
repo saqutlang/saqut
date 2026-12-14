@@ -1,0 +1,129 @@
+// RC stres: string/dizi sahipliği. Ödünç alan hazard'ları, erken çıkış, kısa devre içinde sahipli geçici.
+// CIKTI: a-b-c
+// CIKTI: n5
+// CIKTI: n5
+// CIKTI: changed
+// CIKTI: tag0
+// CIKTI: ab!ab!
+// CIKTI: v0v0|v2v2|
+// CIKTI: n9!
+// CIKTI: p1:true
+// CIKTI: p2:false
+// CIKTI: z
+// CIKTI: first
+// CIKTI: first
+// CIKTI: 3
+// CIKTI: self ok
+
+class Box {
+    string name;
+    string[] tags;
+}
+
+string join(string[] parts, string sep) {
+    string r = "";
+    for (int i = 0; i < parts.len; i = i + 1) {
+        if (i > 0) {
+            r = r + sep;
+        }
+        r = r + parts[i];
+    }
+    return r;
+}
+
+string pick(Box b, bool useName) {
+    if (useName) {
+        return b.name;
+    }
+    return b.tags[0];
+}
+
+// çağıran b.name'i s olarak veriyor; çağrılan b.name'i değiştiriyor: s çağrı boyunca canlı kalmalı
+void mutate(Box b, string s) {
+    b.name = "changed";
+    string junk = "n" + toString(7); // serbest kalan eski adın belleğini yeniden kullanır: ödünç alınan s ölü ise "n7" okunur
+    println(s);
+    if (junk.len > 100) {
+        println(junk);
+    }
+}
+
+string early(string s, int n) {
+    string t = s + "!";
+    string u = t + t;
+    if (n > 0) {
+        return u;
+    }
+    string v = u + s;
+    return v;
+}
+
+string loops() {
+    string acc = "";
+    for (int i = 0; i < 5; i = i + 1) {
+        string s = "v" + toString(i);
+        if (i == 1) {
+            continue;
+        }
+        string t = s + s;
+        if (i == 3) {
+            break;
+        }
+        if (i != 4) {
+            acc = acc + t + "|";
+        }
+    }
+    return acc;
+}
+
+string make(string p) {
+    return p + toString(1);
+}
+
+string combine(string a, bool ok) {
+    return a + ":" + toString(ok);
+}
+
+bool both(int n) {
+    return n > 0 && make("x") == "x1" && n < 5;
+}
+
+void main(string[] args) {
+    string[] parts = new string[0];
+    push(parts, "a");
+    push(parts, "b");
+    push(parts, "c");
+    println(join(parts, "-"));
+
+    Box b = new Box{name: "n" + toString(5), tags: new string[0]};
+    push(b.tags, "tag" + toString(0));
+    println(pick(b, true));
+    mutate(b, b.name);
+    println(b.name);
+    println(pick(b, false));
+    println(early("ab", 1));
+    println(loops());
+
+    Box b2 = new Box{name: "n" + toString(9), tags: new string[0]};
+    println(b2.name + "!");
+    println(combine(make("p"), 3 > 2 && 2 > 1));
+    println(combine("p" + toString(2), both(9)));
+
+    string[] arr = new string[0];
+    push(arr, "q" + toString(1));
+    string keep = arr[0];
+    arr[0] = "z";
+    println(arr[0]);
+    arr[0] = keep;
+    push(arr, arr[0]);
+    string fst = "first";
+    arr[0] = fst;
+    arr[1] = arr[0];
+    println(arr[0]);
+    println(arr[1]);
+    println(toString(arr.len + 1));
+    string self = "self" + toString(0);
+    self = self;
+    self = "self ok";
+    println(self);
+}

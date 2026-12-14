@@ -1,0 +1,13 @@
+; PANIC: panic: tamsayı taşması at tests/hir/panic_overflow.sqt:2:14
+
+file #1 "tests/hir/panic_overflow.sqt"
+
+func i64 @inc(i64 %x) {
+  %r = add i64 %x, 1                       @1:2:14
+  ret i64 %r
+}
+
+func i64 @main() {
+  %r = call i64 @inc(i64 9223372036854775807)
+  ret i64 %r
+}

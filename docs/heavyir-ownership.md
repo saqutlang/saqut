@@ -1,0 +1,129 @@
+# HeavyIR sahiplik (RC) sözleşmesi
+
+Tek doğruluk kaynağı bu dosyadır. `docs/heavyir-lowering.md` indirgemeyi, bu dosya **kimin neyi
+sahiplendiğini** anlatır. HeavyIR'da retain/release her zaman açık komuttur; backend hiçbirini
+kendiliğinden eklemez, silmez ya da sıralamaz. Sayaç tutarlılığı tamamen frontend'in sorumluluğundadır.
+
+## Kavramlar
+
+- **Sahipli (+1):** değeri tutan taraf bir sayaç payına sahiptir ve onu ya bir yere **taşımak** (move)
+  ya da `release` etmek zorundadır. Aksi halde sızıntı olur.
+- **Ödünç (borrow):** sayaç payı yoktur. Değer, sahibi yaşadığı sürece geçerlidir. Sahibi onu
+  bırakırsa ya da üzerine yazarsa ödünç referans **sarkar** (use-after-free). Ödünç değeri sahibinden
+  uzun yaşatmanın tek yolu `retain`'dir.
+- **Taşıma (move):** operandın sayaç payı hedefe geçer; sayaç değişmez. Taşıyan komuttan sonra
+  kaynak değer sahipli sayılmaz.
+- Sadece `isRef()` (obj, string, array), `opt<ref>` ve referans içeren `struct` tipleri sayaç taşır.
+  Sayısal/bool operandlar bu tablonun dışındadır (sütunda "—").
+- `string_const` literalleri ve `-1` sayaçlı nesneler ölümsüzdür; retain/release onlara yazmaz.
+- `$değişken`e yazan komut (`$x = …`) sonucu **sayaç değiştirmeden** saklar; eski değeri bırakmaz.
+  Eski değeri bırakmak frontend'in işidir.
+
+## a) Komut tablosu
+
+Sütunlar: *operandlar* (borrow = ödünç okunur, move = sahiplik hedefe geçer, consume = sayaç payı
+tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
+
+| Komut | Operandlar | Sonuç | Not |
+|---|---|---|---|
+| `add` | — | değer | sayısal |
+| `sub` | — | değer | sayısal |
+| `mul` | — | değer | sayısal |
+| `div` | — | değer | sayısal |
+| `rem` | — | değer | sayısal |
+| `neg` | — | değer | sayısal |
+| `add_wrap` | — | değer | sayısal |
+| `sub_wrap` | — | değer | sayısal |
+| `mul_wrap` | — | değer | sayısal |
+| `and` | — | değer | sayısal/bool |
+| `or` | — | değer | sayısal/bool |
+| `xor` | — | değer | sayısal/bool |
+| `not` | — | değer | sayısal/bool |
+| `shl` | — | değer | sayısal |
+| `shr` | — | değer | sayısal |
+| `eq` | borrow | değer (bool) | obj/array/opt için işaretçi eşitliği; sayaç değişmez |
+| `ne` | borrow | değer (bool) | `eq` gibi |
+| `lt` | — | değer (bool) | sayısal |
+| `le` | — | değer (bool) | sayısal |
+| `gt` | — | değer (bool) | sayısal |
+| `ge` | — | değer (bool) | sayısal |
+| `conv` | — | değer | sayısal dönüşüm |
+| `copy` | borrow | **ödünç** (kaynağın takma adı) | asla retain etmez; sonuç `$değişken`e yazılır. Struct kopyasına sahiplik gerekiyorsa ayrıca `retain Struct %s` |
+| `select` | borrow, borrow | **ödünç** (seçilen operand) | sayaç değişmez |
+| `struct_new` | alanlar: **move** | değer (struct); ref alanlarının payını taşır | sonuç `$değişken`e/`%geçici`ye gider; struct'ı bırakmak `release Struct` |
+| `obj_new` | alanlar: **move** | **+1** | `rt_new` rc = 1 verir |
+| `field_get` | taban: borrow | **ödünç** (alanın sahibi taban) | ref alanda sahiplik alınmaz; saklanacaksa `retain` |
+| `field_set` | taban: borrow, değer: **move** | — | **eski değer bırakılmaz**; önce `field_get` ile oku, yaz, sonra `release` |
+| `string_const` | — | ödünç (ölümsüz) | `$değişken` başlangıcında literal olarak da yazılabilir |
+| `string_len` | borrow | değer | sayaç değişmez |
+| `string_concat` | borrow, borrow | **+1** | yeni string |
+| `string_eq` | borrow, borrow | değer (bool) | içerik karşılaştırması |
+| `string_get` | borrow | değer (u8) | sınır kontrollü |
+| `array_new` | — | **+1** | boş dizi, kapasite verilir |
+| `array_new_zero` | uzunluk: — | **+1** | len = cap = n, tüm baytlar sıfır; sadece sıfırın geçerli olduğu eleman tiplerinde (sayı/bool, ilkel alanlı struct, `opt<T>`). Eleman değeri `opt<T>` ise null'dır, sahip yoktur |
+| `array_len` | borrow | değer | |
+| `array_get` | dizi: borrow | **ödünç** (elemanın sahibi dizi) | ref elemanda sahiplik alınmaz |
+| `array_set` | dizi: borrow, değer: **move** | — | **eski eleman bırakılmaz** (`field_set` gibi) |
+| `array_push` | dizi: borrow, değer: **move** | — | dizi büyüyebilir; dizi referansı sabit kalır, ama daha önce alınmış eleman ödünçleri geçersiz olabilir |
+| `opt_none` | — | değer (null; sahip yok) | |
+| `opt_some` | değer: **move** | opt'a taşınmış pay (**aynı pointer**) | sayaç değişmez |
+| `opt_is` | borrow | değer (bool) | |
+| `opt_unwrap` | borrow | **ödünç** (aynı pointer) | boşsa panic |
+| `retain` | borrow (sayaç +1) | — | etkisiz tipte (`hasRefs` yok) verifier hatası |
+| `init` | hedef `$x`: yazılır (uninit olmalı); değer: **move** | — | `var T $x = uninit` değişkenin ilk ataması. Eski değer yoktur, hiçbir şey release edilmez. Kesin atama analizi: yalnızca KESİN-BAŞLATILMAMIŞ durumda geçerli |
+| `release` | **consume** (sayaç −1) | — | 0'a inerse nesne ve içindeki ref'ler bırakılır; sonrasında operand kullanılamaz |
+| `fn_ref` | — | değer (fonksiyon adresi) | |
+| `call` | argümanlar: **borrow** (parametreler ödünç) | ref döndürüyorsa **+1** | çağrılan kendi saklayacağını `retain` eder |
+| `call_indirect` | fonksiyon: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
+| `ret` | değer: **move** (ref ise çağırana +1 gider) | — | fonksiyon bitmeden sahipli yereller bırakılmış olmalı |
+| `br` | — | — | |
+| `condbr` | — | — | |
+| `unreachable` | — | — | |
+
+Bu tablodaki her komutun satırı bulunmak zorundadır: `saqut test` HeavyIR komut enum'undaki her
+komutun adını `| \`ad\` |` biçiminde bu tabloda arar; eksik satır testi başarısız kılar.
+
+Optimizasyon: `rc-opt` geçişi bu sözleşmeye dayanır (retain/release çiftlerini yalnızca bu tablodaki "sayaç değişmez/yazma yok"
+komutları arasında eler; ayrıntı: `heavyir-lowering.md` "rc-opt"). Tabloya yeni bir komut eklenirse ve rc-opt'un güvenli aralık
+listesinde değilse, geçiş onu engelleyici sayar (güvenli yön).
+
+## b) Frontend'in sorumlulukları (12 RC kuralı)
+
+`FE0_MUTATE=N` (`src/frontend0/Gen.cpp`) bu kuralları tek tek bozar; `scripts/fe0_mutation.sh`
+`tests/sqt`'yi bozulmuş derleyiciyle koşar. "Yakalayan" sütunu o taramanın gerçek sonucudur.
+Üç yakalama kanalı vardır: **sızıntı sayacı** (eksik release), **çökme/yanlış çıktı** (eksik retain)
+ve **ASan** (sessiz use-after-free). Sızıntı sayacı use-after-free'yi tek başına yakalamaz.
+
+| # | Kural | Gerekçe | İhlalde | Yakalayan |
+|---|---|---|---|---|
+| 1 | Alan/eleman/parametre kaynaklı **ödünç argüman, çağrı süresince retain edilir**, çağrıdan sonra release | çağrılan, argümanın sahibi olan alanı üzerine yazabilir | **use-after-free** (yanlış çıktı) | MUT 1: `rc_strings` (`n5` yerine `7`); ASan raporu |
+| 2 | Bir operandın sonrasındaki operandlarda **çağrı varsa** önceki ödünç referans retain edilir | sonraki çağrı ilk operandın sahibini değiştirebilir | **use-after-free** (çökme 139) | MUT 2: `rc_flow` (139, çıktı yok); ASan |
+| 3 | **Sahipli geçici taban**, ondan okunan değer alındıktan sonra bırakılır | taban +1'dir, kimse release etmezse kalır | **sızıntı** | MUT 3: `rc_flow` 6, `rc_more` 9 canlı ayırma |
+| 4 | `field_set`/`array_set` **eski değeri bırakır** (oku → yaz → release) | sözleşme eski değeri bırakmaz | **sızıntı** | MUT 4: `sort` 4005, `rc_strings` 2, `rc_flow` 3, `rc_more` 3 |
+| 5 | Çağrı sonrası **sahipli argüman geçicileri** bırakılır | çağrı argümanı ödünç alır, sahibi çağırandır | **sızıntı** | MUT 5: 6 program |
+| 6 | **Ödünç değer saklanmadan önce retain edilir** (yerel/alan/eleman/opt'a yazma) | saklanan her referans kendi payına sahip olmalı | **use-after-free / çift release** (çökme, abort, sonsuz döngü) | MUT 6: 12 test; ASan |
+| 7 | **Kapsam sonunda** o kapsamın yerelleri bırakılır | yerel sahibi kapsamdır | **sızıntı** | MUT 7: `list` 1 000 001, `sort` 4009 … 6 program |
+| 8 | `break`/`continue` **döngü gövdesindeki yerelleri** bırakır | akış kapsam sonuna uğramaz | **sızıntı** | MUT 8: `rc_flow` 11, `rc_strings` 3 |
+| 9 | `return` **ödünç değeri retain ederek** döner | dönüş değeri çağırana +1 gider | **use-after-free** (çökme/abort) | MUT 9: 10 test |
+| 10 | **Sahipli geçici tabandan okunan referans** taban bırakılmadan önce retain edilir | taban ölünce alan değeri de ölür | **use-after-free** (abort + yanlış çıktı) | MUT 10: `rc_flow`; ASan |
+| 11 | **Yerel atamada eski değer bırakılır** (yeniyi sahiplen → eskiyi release → yaz) | `$x = …` eski değeri bırakmaz | **sızıntı** | MUT 11: `list` 1 000 000, `rc_strings` 6 … 4 program |
+| 12 | `return` o ana kadar **bildirilmiş tüm yerelleri** bırakır | dönüş akışı kapsam sonlarına uğramaz | **sızıntı** | MUT 12: `calc` 75, `list` 1 000 000 … 5 program |
+
+Tasarım notları (kural değil, ama aynı sözleşmeden):
+- Atama sırası "yeni sahiplen → eskiyi bırak → yaz"dır; `x = x.next` ve `a = a` bu sırayla doğru çalışır.
+- `&&`/`||` bloğu böler; `%geçici` blok-yereldir. Sahipli bir geçici, bölmeden önce `$`
+  değişkene aktarılır (spill), yoksa sızar ya da doğrulayıcı hatası verir.
+
+## c) Kaldırılan kural: "release sonrası slotu null'la"
+
+İlk frontend sürümü her `release`'in ardından referans slotunu `null`'a yazıyordu ("bayat slot ikinci
+kez bırakılmasın"). **Gereksiz çıktı ve kaldırıldı**, çünkü:
+
+1. Erken çıkışlar (`return`/`break`/`continue`) yalnızca **o noktaya kadar bildirilmiş** yerelleri bırakır.
+2. Her bildirim slotu yeniden başlatır; henüz bildirilmemiş yerel hiç bırakılmaz.
+3. Kapsam sonunda bırakılan yerel, kapsam kapandığı için bir daha okunamaz; slot havuzdan yeniden
+   alındığında bildirimle yeniden yazılır.
+
+Yani bayat bir slotu ikinci kez bırakacak bir yol yoktur. Kaldırmanın kanıtı: bu kuralı bozan mutasyon
+(eski MUT 3) hiçbir testte fark edilmedi. Her release'ten sonraki fazladan `store` ortadan kalktı ve
+MUT 3 yerine "sahipli taban bırakılmaz" kuralı (yukarıda #3) geldi.

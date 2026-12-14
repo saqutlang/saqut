@@ -1,0 +1,13 @@
+; İç içe çiftler: içteki silinince dıştaki bitişik olur (A), toplam 2 çift
+; KURAL_A: 2
+; KURAL_B: 0
+; KALAN: retain=0 release=0
+
+func i64 @f() {
+  var string $a = "a"
+  retain string $a
+  retain string $a
+  release string $a
+  release string $a
+  ret i64 0
+}

@@ -1,0 +1,7 @@
+; HATA: @f: debug: self parametresi 3 yok (1 parametre)
+; self indeksi parametre aralığında olmalı
+obj P { x: i64 }
+func i64 @f(P %p) {
+  ret i64 0
+}
+debug func @f owner P self 3

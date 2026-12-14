@@ -1,0 +1,7 @@
+; HATA: 5:17: struct_new: alan 'score' verilmedi (başlatılmamış alan olamaz)
+; struct_new başlangıç komutu olarak da tüm alanları ister
+struct Pair { name: string, score: i64 }
+func i64 @main(string %s) {
+  var Pair $p = struct_new Pair { name: string %s }
+  ret i64 0
+}

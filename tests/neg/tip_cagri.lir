@@ -1,0 +1,9 @@
+; HATA: 7:3: call: argüman tipi f64, beklenen i64
+; argüman tipi fonksiyon bildirimiyle uyuşmuyor
+
+extern i64 @f(i64)
+
+func i64 @main() {
+  %r = call i64 @f(f64 1.5)
+  ret i64 %r
+}

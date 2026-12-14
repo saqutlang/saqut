@@ -1,0 +1,22 @@
+; Hiç başlatılmayan uninit referans değişkenler: ret'te KESİN-BAŞLATILMAMIŞ olmak sorun değildir,
+; release gerekmez (zaten sahipli bir şey yok). Başka bir uninit değişken init edilip bırakılır.
+; CIKTI: tamam
+
+struct Kutu { ad: string }
+obj Dugum { v: i64 }
+
+extern void @print_str(string)
+
+func i64 @main() {
+  var string $s = uninit
+  var Dugum $d = uninit
+  var Kutu $k = uninit
+  var string $t = uninit
+  var string $e = ""
+  var string $m = "tamam"
+  %c = string_concat $m, $e
+  init string $t, %c
+  call void @print_str(string $t)
+  release string $t
+  ret i64 0
+}

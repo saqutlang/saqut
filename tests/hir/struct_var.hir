@@ -1,0 +1,27 @@
+; Referans içeren struct bir $değişkende: struct_new alanları taşıdığı için sonuç
+; sahiplidir ve başlangıç değeri olabilir. Struct değeri bırakılınca alanları da bırakılır.
+; CIKTI: veli-2
+; CIKTI: 42
+; CIKTI: 43
+
+struct Pair { name: string, score: i64 }
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @main(  ) {
+  var string $veli = "veli"
+  var string $suffix = "-2"
+  var string $name = string_concat $veli, $suffix
+  var Pair $p = struct_new Pair { name: string $name, score: i64 42 }
+  %n = field_get Pair $p, name
+  call void @print_str(string %n)
+  %s = field_get Pair $p, score
+  call void @print_i64(i64 %s)
+  %s2 = add i64 %s, 1
+  field_set Pair $p, score, i64 %s2
+  %s3 = field_get Pair $p, score
+  call void @print_i64(i64 %s3)
+  release Pair $p
+  ret i64 0
+}

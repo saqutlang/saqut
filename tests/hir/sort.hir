@@ -1,0 +1,144 @@
+; sortByIntField — obj dizisini int alanına göre bubble sort.
+; field_get / array_get / array_set inline açılmalı: indirgenmiş LightIR'da çağrı yok.
+; Takas sahipliği değiştirmez (array_get ödünç, array_set taşır) -> retain/release gerekmez.
+; CAGRISIZ: @sortByIntField
+; CIKTI: 1
+; CIKTI: 2000
+; CIKTI: 1999000
+
+file #1 "tests/hir/sort.sqt"
+
+obj Item { key: i64, id: i64 }
+
+extern void @print_i64(i64)
+
+func void @sortByIntField(array<Item> %a) @1:1:1 {
+  var i64 $n = 0
+  var i64 $i = 0
+  var i64 $j = 0
+  var bool $swapped = false
+  $n = array_len Item %a
+  br outer
+  outer {
+    $swapped = copy bool false
+    $j = copy i64 0
+    br inner
+  }
+  inner {
+    %l1 = sub i64 $n, 1
+    %lim = sub i64 %l1, $i
+    %go = lt i64 $j, %lim
+    br %go ? cmp : endpass
+  }
+  cmp {
+    %j1 = add i64 $j, 1                        @1:4:13
+    %x = array_get Item %a, $j                 @1:5:13
+    %y = array_get Item %a, %j1                @1:5:22
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %gt = gt i64 %kx, %ky
+    $j = copy i64 %j1
+    br %gt ? swap : inner
+  }
+  swap {
+    %p = sub i64 $j, 1
+    %x2 = array_get Item %a, %p
+    %y2 = array_get Item %a, $j
+    array_set Item %a, %p, %y2
+    array_set Item %a, $j, %x2
+    $swapped = copy bool true
+    br inner
+  }
+  endpass {
+    $i = add i64 $i, 1
+    br $swapped ? outer : done
+  }
+  done {
+    ret void
+  }
+}
+
+; 1: sıralı, 0: değil
+func i64 @isSorted(array<Item> %a) {
+  var i64 $j = 1
+  var i64 $n = 0
+  $n = array_len Item %a
+  br loop
+  loop {
+    %more = lt i64 $j, $n
+    br %more ? body : yes
+  }
+  body {
+    %p = sub i64 $j, 1
+    %x = array_get Item %a, %p
+    %y = array_get Item %a, $j
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %bad = gt i64 %kx, %ky
+    $j = add i64 $j, 1
+    br %bad ? no : loop
+  }
+  yes {
+    ret i64 1
+  }
+  no {
+    ret i64 0
+  }
+}
+
+; id toplamı: permütasyonda değişmez (kayıp/çift eleman olmadığını kanıtlar)
+func i64 @idSum(array<Item> %a) {
+  var i64 $j = 0
+  var i64 $s = 0
+  var i64 $n = 0
+  $n = array_len Item %a
+  br loop
+  loop {
+    %more = lt i64 $j, $n
+    br %more ? body : done
+  }
+  body {
+    %x = array_get Item %a, $j
+    %id = field_get Item %x, id
+    $s = add i64 $s, %id
+    $j = add i64 $j, 1
+    br loop
+  }
+  done {
+    ret i64 $s
+  }
+}
+
+; Dizi bir $değişkende yaşar: array_new +1 sahipli sonuç döndüğü için başlangıç değeri olabilir.
+; Anahtarlar sahte-rastgele (LCG, açıkça taşmalı aritmetik).
+func i64 @main() {
+  var array<Item> $a = array_new Item 0
+  var i64 $k = 0
+  var i64 $seed = 12345
+  br fill
+  fill {
+    %more = lt i64 $k, 2000
+    br %more ? make : sort
+  }
+  make {
+    %s1 = mul_wrap i64 $seed, 6364136223846793005
+    $seed = add_wrap i64 %s1, 1442695040888963407
+    %pos = and i64 $seed, 2147483647
+    %key = rem i64 %pos, 100000
+    %it = obj_new Item { key: i64 %key, id: i64 $k }
+    array_push Item $a, %it
+    $k = add i64 $k, 1
+    br fill
+  }
+  sort {
+    call void @sortByIntField(array<Item> $a)
+    %ok = call i64 @isSorted(array<Item> $a)
+    call void @print_i64(i64 %ok)
+    %n = array_len Item $a
+    call void @print_i64(i64 %n)
+    %s = call i64 @idSum(array<Item> $a)
+    call void @print_i64(i64 %s)
+    release array<Item> $a
+    ret i64 0
+  }
+}

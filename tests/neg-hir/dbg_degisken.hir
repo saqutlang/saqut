@@ -1,0 +1,6 @@
+; HATA: 6:17: debug: @main içinde tanımsız değişken $yok
+; debug etiketi var olmayan değişkene işaret edemez
+func i64 @main() {
+  ret i64 0
+}
+debug var @main $yok artificial

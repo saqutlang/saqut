@@ -1,0 +1,7 @@
+; HATA: 5:30: P tipinde 'z' alanı yok
+; obj_new'de tanımsız (fazla) alan
+obj P { x: i64 }
+func i64 @main() {
+  %p = obj_new P { x: i64 1, z: i64 2 }
+  ret i64 0
+}

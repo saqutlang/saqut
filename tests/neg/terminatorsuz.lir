@@ -1,0 +1,9 @@
+; HATA: 6:3: blok 'son' bir terminator (ret/br/switch/unreachable) ile bitmiyor
+; terminator'sız blok
+
+func i64 @main() {
+  br son
+  son {
+    %a = add i64 1, 2
+  }
+}

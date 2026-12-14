@@ -1,0 +1,64 @@
+; uninit + init: if/else'in iki dalında init, döngüden önce init, sonra atama ($x = ...).
+; Referans yerel null olamayan tipte kalır; opt<T> sarmalaması gerekmez.
+; CIKTI: kucuk
+; CIKTI: buyuk
+; CIKTI: ababab
+; CIKTI: 2
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func string @etiket(i64 %n) {
+  var string $s = uninit
+  var string $a = "kucuk"
+  var string $b = "buyuk"
+  var string $e = ""
+  %c = gt i64 %n, 10
+  br %c ? yes : no
+  yes {
+    %t = string_concat $b, $e
+    init string $s, %t
+    br son
+  }
+  no {
+    %t2 = string_concat $a, $e
+    init string $s, %t2
+    br son
+  }
+  son {
+    ret string $s
+  }
+}
+
+func i64 @main() {
+  var string $acc = uninit
+  var string $u = "ab"
+  var string $e = ""
+  var i64 $i = 0
+  %first = string_concat $u, $e
+  init string $acc, %first
+  br loop
+  loop {
+    %c = lt i64 $i, 2
+    br %c ? body : done
+  }
+  body {
+    %n = string_concat $acc, $u
+    release string $acc
+    $acc = copy string %n
+    $i = add i64 $i, 1
+    br loop
+  }
+  done {
+    %x = call string @etiket(i64 3)
+    call void @print_str(string %x)
+    release string %x
+    %y = call string @etiket(i64 30)
+    call void @print_str(string %y)
+    release string %y
+    call void @print_str(string $acc)
+    release string $acc
+    call void @print_i64(i64 $i)
+    ret i64 0
+  }
+}

@@ -1,0 +1,11 @@
+; PANIC: panic: dizi sınırı aşıldı at tests/hir/panic_bounds.sqt:4:13
+
+file #1 "tests/hir/panic_bounds.sqt"
+
+func i64 @main() {
+  %a = array_new i64 4
+  array_push i64 %a, 10
+  array_push i64 %a, 20
+  %x = array_get i64 %a, 2                 @1:4:13
+  ret i64 %x
+}

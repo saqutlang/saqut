@@ -1,0 +1,3 @@
+; HATA: 3:12: debug: tanımsız tip 'Yok'
+; debug etiketi var olmayan tipe işaret edemez
+debug type Yok name "Yok"

@@ -1,0 +1,6 @@
+; HATA: 5:3: ret: $x başlatılmamış; okuma öncesi 'init string $x, ...' gerekir
+; init edilmeden okunuyor
+func string @f() {
+  var string $x = uninit
+  ret string $x
+}

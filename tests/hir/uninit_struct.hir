@@ -1,0 +1,49 @@
+; Referans alanlı struct bir uninit $değişkende: struct_new sonucu init ile taşınır.
+; Dallara göre farklı değer; field_set/field_get init'ten sonra serbest.
+; CIKTI: ali
+; CIKTI: 2
+; CIKTI: veli
+; CIKTI: 5
+
+struct Pair { name: string, score: i64 }
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @tek(i64 %k) {
+  var Pair $p = uninit
+  var string $a = "ali"
+  var string $v = "veli"
+  var string $e = ""
+  %c = eq i64 %k, 0
+  br %c ? ilk : ikinci
+  ilk {
+    %n = string_concat $a, $e
+    %s = struct_new Pair { name: string %n, score: i64 1 }
+    init Pair $p, %s
+    br son
+  }
+  ikinci {
+    %n2 = string_concat $v, $e
+    %s2 = struct_new Pair { name: string %n2, score: i64 4 }
+    init Pair $p, %s2
+    br son
+  }
+  son {
+    %sc = field_get Pair $p, score
+    %sc2 = add i64 %sc, 1
+    field_set Pair $p, score, i64 %sc2
+    %nm = field_get Pair $p, name
+    call void @print_str(string %nm)
+    %r = field_get Pair $p, score
+    call void @print_i64(i64 %r)
+    release Pair $p
+    ret i64 %r
+  }
+}
+
+func i64 @main() {
+  %a = call i64 @tek(i64 0)
+  %b = call i64 @tek(i64 1)
+  ret i64 0
+}

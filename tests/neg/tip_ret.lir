@@ -1,0 +1,6 @@
+; HATA: 5:3: ret: dönüş değeri tipi i32, beklenen i64
+; dönüş tipi uyuşmazlığı
+
+func i64 @main() {
+  ret i32 7
+}

@@ -1,0 +1,6 @@
+; HATA: 6:21: debug: tanımsız sahip tip 'Yok'
+; owner var olan bir tip olmalı
+func i64 @f() {
+  ret i64 0
+}
+debug func @f owner Yok

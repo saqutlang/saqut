@@ -1,0 +1,8 @@
+; HATA: 6:17: $p tipi Pair, başlangıç komutunun sonucu Point
+; struct_new sonucunun tipi değişkenle aynı olmalı
+struct Pair { name: string, score: i64 }
+struct Point { x: i64 }
+func i64 @main() {
+  var Pair $p = struct_new Point { x: i64 1 }
+  ret i64 0
+}

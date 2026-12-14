@@ -1,0 +1,10 @@
+; PANIC: panic: geçersiz dizi kapasitesi at tests/hir/panic_array_zero.sqt:5:8
+
+file #1 "tests/hir/panic_array_zero.sqt"
+
+func i64 @main() {
+  %n = neg i64 1
+  %a = array_new_zero i64 %n               @1:5:8
+  %l = array_len i64 %a
+  ret i64 %l
+}

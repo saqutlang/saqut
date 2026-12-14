@@ -1,0 +1,7 @@
+// HATA: null olabilir: önce
+class N { int v; N? next; }
+int f(N n) {
+    N? x = n.next;
+    return x.v;
+}
+void main(string[] args) { }

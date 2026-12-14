@@ -1,0 +1,7 @@
+// HATA: gölgeleme yasak
+void main(string[] args) {
+    int x = 1;
+    if (x > 0) {
+        int x = 2;
+    }
+}

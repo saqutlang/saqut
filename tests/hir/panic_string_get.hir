@@ -1,0 +1,12 @@
+; string_get sınır dışı (indeks == len) panic verir.
+; PANIC: panic: dizi sınırı aşıldı at tests/hir/panic_string_get.sqt:7:13
+
+file #1 "tests/hir/panic_string_get.sqt"
+
+func i64 @main() {
+  %s = string_const "abc"
+  %n = string_len %s
+  %b = string_get %s, %n                   @1:7:13
+  %x = conv u8 %b to i64
+  ret i64 %x
+}

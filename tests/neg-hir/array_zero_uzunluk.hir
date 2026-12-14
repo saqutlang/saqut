@@ -1,0 +1,5 @@
+; HATA: 3:27: true sadece bool olabilir
+func i64 @f() {
+  %a = array_new_zero i64 true
+  ret i64 0
+}

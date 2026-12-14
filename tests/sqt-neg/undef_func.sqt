@@ -1,0 +1,4 @@
+// HATA: tanımsız fonksiyon
+void main(string[] args) {
+    foo(1);
+}

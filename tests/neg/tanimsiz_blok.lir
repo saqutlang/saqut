@@ -1,0 +1,6 @@
+; HATA: 5:6: tanımsız blok 'hicbiryer'
+; var olmayan bloğa dallanma
+
+func i64 @main() {
+  br hicbiryer
+}

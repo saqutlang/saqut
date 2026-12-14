@@ -1,0 +1,12 @@
+; Farklı değerler (retain $a / release $b) eşleşmez: SİLİNMEZ
+; KURAL_A: 0
+; KURAL_B: 0
+; KALAN: retain=1 release=1
+
+func i64 @f() {
+  var string $a = "a"
+  var string $b = "b"
+  retain string $a
+  release string $b
+  ret i64 0
+}

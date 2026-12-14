@@ -1,0 +1,4 @@
+; HATA: 4:13: debug: P tipinde 'z' alanı yok
+; debug etiketi var olmayan alana işaret edemez
+obj P { x: i64 }
+debug field P.z name "zet"

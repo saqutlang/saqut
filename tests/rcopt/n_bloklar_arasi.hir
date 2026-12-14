@@ -1,0 +1,14 @@
+; Bloklar arası optimizasyon yok: retain ve release farklı blokta -> SİLİNMEZ
+; KURAL_A: 0
+; KURAL_B: 0
+; KALAN: retain=1 release=1
+
+func i64 @f() {
+  var string $a = "a"
+  retain string $a
+  br son
+  son {
+    release string $a
+    ret i64 0
+  }
+}

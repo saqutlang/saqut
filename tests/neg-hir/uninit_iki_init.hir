@@ -1,0 +1,12 @@
+; HATA: 9:3: init: $x zaten başlatılmış
+func i64 @f() {
+  var string $x = uninit
+  var string $a = "a"
+  var string $e = ""
+  %t = string_concat $a, $e
+  init string $x, %t
+  %u = string_concat $a, $e
+  init string $x, %u
+  release string $x
+  ret i64 0
+}

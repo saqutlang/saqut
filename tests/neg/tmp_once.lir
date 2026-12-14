@@ -1,0 +1,8 @@
+; HATA: 5:3: %b tanımlanmadan önce kullanılıyor
+; %geçici tanımından önce kullanılamaz
+
+func i64 @main() {
+  %a = add i64 %b, 1
+  %b = add i64 1, 2
+  ret i64 %a
+}

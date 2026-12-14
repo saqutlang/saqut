@@ -1,0 +1,13 @@
+; x bir $değişkense ve aralıkta ona yazılıyorsa (copy dest) release başka bir değeri bırakır: SİLİNMEZ
+; KURAL_A: 0
+; KURAL_B: 0
+; KALAN: retain=1 release=1
+
+func i64 @f() {
+  var string $a = "a"
+  var string $b = "b"
+  retain string $a
+  $a = copy string $b
+  release string $a
+  ret i64 0
+}

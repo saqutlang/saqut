@@ -1,0 +1,6 @@
+; HATA: 4:16: $x: başlangıç komutu +1 sahipli sonuç dönmeli (obj_new, array_new, array_new_zero, struct_new, string_concat, call); 'add' olamaz
+; başlangıç komutu sadece +1 sahipli sonuç dönenlerden olabilir
+func i64 @main() {
+  var i64 $x = add i64 1, 2
+  ret i64 $x
+}

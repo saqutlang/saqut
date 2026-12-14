@@ -1,0 +1,8 @@
+; HATA: 6:3: add: operand tipi i32, beklenen i64
+; operand tipi komutun tipiyle uyuşmuyor
+
+func i64 @main(i32 %k) {
+  var i64 $s = 0
+  %a = add i64 $s, %k
+  ret i64 %a
+}

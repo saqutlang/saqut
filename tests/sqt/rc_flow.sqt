@@ -1,0 +1,165 @@
+// RC stres: kontrol akışı. Erken return/break/continue (canlı yerellerle), iç içe döngü, kısa devre + sahipli geçici,
+// çağrı sırasında alanı değiştirilen dizi, geçici dizi elemanı, daraltma kalıpları.
+// CIKTI: old0
+// CIKTI: tmp0
+// CIKTI: a1|true|b1
+// CIKTI: found 3 s3
+// CIKTI: none
+// CIKTI: 13
+// CIKTI: 3
+// CIKTI: ok-x1
+// CIKTI: 6
+// CIKTI: true
+// CIKTI: v1early
+// CIKTI: v2
+// CIKTI: false
+
+class Box {
+    string name;
+    string[] tags;
+    Box? next;
+}
+
+int idxMut(Box b) {
+    b.tags = new string[0];
+    push(b.tags, "new");
+    return 0;
+}
+
+string[] mkArr() {
+    string[] a = new string[0];
+    push(a, "tmp" + toString(0));
+    return a;
+}
+
+string make(string p) {
+    return p + toString(1);
+}
+
+string combine3(string a, bool b, string c) {
+    return a + "|" + toString(b) + "|" + c;
+}
+
+// ilk eşleşen düğümün etiketini bul; döngü içinde yerellerle erken return
+string find(Box? head, int want) {
+    Box? cur = head;
+    int i = 0;
+    while (cur != null) {
+        string label = "s" + toString(i);
+        string other = label + "?";
+        if (i == want) {
+            return "found " + toString(i) + " " + label;
+        }
+        cur = cur.next;
+        i = i + 1;
+    }
+    return "none";
+}
+
+int nested() {
+    int hits = 0;
+    for (int i = 0; i < 3; i = i + 1) {
+        string a = "a" + toString(i);
+        for (int j = 0; j < 3; j = j + 1) {
+            string b = a + toString(j);
+            if (j == 2) {
+                break;
+            }
+            if (i == 1) {
+                continue;
+            }
+            string c = b + b;
+            hits = hits + c.len;
+        }
+    }
+    return hits - 11;
+}
+
+bool guard(Box? b) {
+    if (b == null) {
+        return false;
+    }
+    string n = b.name;
+    return n.len > 0;
+}
+
+int chain(Box? b) {
+    int n = 0;
+    Box? cur = b;
+    while (cur != null) {
+        Box? nx = cur.next;
+        if (nx == null) {
+            return n;
+        }
+        n = n + 1;
+        cur = nx;
+    }
+    return n;
+}
+
+string okay(Box b, bool flag) {
+    string r = "";
+    if (flag && make("q") == "q1" || b.name == "zzz") {
+        r = "ok-" + make("x");
+    } else {
+        r = "no";
+    }
+    return r;
+}
+
+// döngü bitişinde slot null'lanmazsa: sonraki turda bildirimden ÖNCE return, bayat slotu ikinci kez bırakır
+string stale(int n) {
+    string last = "";
+    for (int i = 0; i < 3; i = i + 1) {
+        if (i == 2 && n > 0) {
+            return last + "early";
+        }
+        string s = "v" + toString(i);
+        last = s;
+    }
+    return last;
+}
+
+int main2() {
+    int total = 0;
+    for (int k = 0; k < 4; k = k + 1) {
+        Box bx = new Box{name: "b" + toString(k), tags: new string[0], next: null};
+        if (k % 2 == 0) {
+            continue;
+        }
+        total = total + bx.name.len;
+        push(bx.tags, bx.name);
+        total = total + bx.tags.len;
+    }
+    return total;
+}
+
+void main(string[] args) {
+    Box b = new Box{name: "n", tags: new string[0], next: null};
+    push(b.tags, "old" + toString(0));
+    println(b.tags[idxMut(b)]);
+    string tmpv = mkArr()[0];
+    string junk = "xyz" + toString(0); // geçici dizinin serbest kalan elemanının belleğini yeniden kullanır
+    println(tmpv);
+    if (junk.len > 100) {
+        println(junk);
+    }
+    int n = 2;
+    println(combine3(make("a"), n > 0 && n < 3, make("b")));
+
+    Box l3 = new Box{name: "l3", tags: new string[0], next: null};
+    Box l2 = new Box{name: "l2", tags: new string[0], next: l3};
+    Box l1 = new Box{name: "l1", tags: new string[0], next: l2};
+    Box l0 = new Box{name: "l0", tags: new string[0], next: l1};
+    println(find(l0, 3));
+    println(find(l0, 9));
+    println(toString(nested()));
+    println(toString(chain(l0)));
+    println(okay(b, true));
+    println(toString(main2()));
+    println(toString(guard(l0)));
+    println(stale(1));
+    println(stale(0));
+    Box? none = null;
+    println(toString(guard(none)));
+}

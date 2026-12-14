@@ -1,0 +1,13 @@
+; PANIC: panic: dönüşümde değer hedef tipe sığmıyor at tests/hir/panic_sign.sqt:2:12
+
+file #1 "tests/hir/panic_sign.sqt"
+
+func u64 @tou(i64 %x) {
+  %r = conv i64 %x to u64                  @1:2:12
+  ret u64 %r
+}
+
+func i64 @main() {
+  %bad = call u64 @tou(i64 -1)
+  ret i64 0
+}

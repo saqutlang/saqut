@@ -1,0 +1,9 @@
+; HATA: 7:5: %x blok 'entry' içinde tanımlı; blok 'b' içinde kullanılamaz
+; %geçici kendi bloğu dışında
+func i64 @main() {
+  %x = add i64 1, 2
+  br b
+  b {
+    ret i64 %x
+  }
+}

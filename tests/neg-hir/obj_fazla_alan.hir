@@ -1,0 +1,8 @@
+; HATA: 5:3: obj_new: alan 'x' iki kez verildi
+; obj_new'de fazla (tekrarlanan) alan
+obj P { x: i64, y: i64 }
+func i64 @main() {
+  %p = obj_new P { x: i64 1, y: i64 2, x: i64 3 }
+  release P %p
+  ret i64 0
+}

@@ -1,0 +1,6 @@
+; HATA: 4:16: tanımsız değişken $sayac
+; tanımsız $değişken
+func i64 @main() {
+  %r = add i64 $sayac, 1
+  ret i64 %r
+}

@@ -1,0 +1,3 @@
+; HATA: 3:20: tanımsız tip 'Yok'
+; tanımsız tip
+obj Kutu { icerik: Yok }

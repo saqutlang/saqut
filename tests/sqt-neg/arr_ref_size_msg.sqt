@@ -1,0 +1,5 @@
+// HATA: 4:13: null olamayan 'N' tipinde n elemanlı dizi oluşturulamaz; 'N?[n]' veya boş dizi + push kullanın
+class N { int v; }
+void main(string[] args) {
+    N[] a = new N[3];
+}

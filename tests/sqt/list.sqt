@@ -1,0 +1,52 @@
+// list: 1 000 000 düğümlü bağlı liste kur, topla, bırak (iteratif drop: stack taşmaz).
+// CIKTI: 1000000
+// CIKTI: 500000500000
+// CIKTI: 1000000
+// CIKTI: 42
+
+class Node {
+    int val;
+    Node? next;
+}
+
+Node? build(int n) {
+    Node? head = null;
+    for (int i = n; i > 0; i = i - 1) {
+        Node nd = new Node{val: i, next: head};
+        head = nd;
+    }
+    return head;
+}
+
+int sum(Node? head) {
+    int s = 0;
+    Node? cur = head;
+    while (cur != null) {
+        s = s + cur.val;
+        cur = cur.next;
+    }
+    return s;
+}
+
+int count(Node? head) {
+    int c = 0;
+    Node? cur = head;
+    while (cur != null) {
+        c = c + 1;
+        cur = cur.next;
+    }
+    return c;
+}
+
+void main(string[] args) {
+    Node? list = build(1000000);
+    println(toString(count(list)));
+    println(toString(sum(list)));
+    if (list != null) {
+        println(toString(list.val + count(list) - 1));
+    }
+    // bırak: list'e null ata, tüm zincir serbest kalır
+    list = null;
+    Node small = new Node{val: 42, next: null};
+    println(toString(small.val));
+}

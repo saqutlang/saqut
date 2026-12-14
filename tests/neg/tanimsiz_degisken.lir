@@ -1,0 +1,7 @@
+; HATA: 5:16: tanımsız değişken $yok
+; bildirilmemiş $değişken
+
+func i64 @main() {
+  %a = add i64 $yok, 1
+  ret i64 %a
+}

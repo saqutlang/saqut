@@ -1,0 +1,6 @@
+; HATA: 5:3: ulaşılamaz komut: blok 'entry' daha önce bir terminator ile bitti
+; terminator sonrası komut
+func i64 @main() {
+  ret i64 0
+  %x = add i64 1, 2
+}

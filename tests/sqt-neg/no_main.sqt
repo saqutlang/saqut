@@ -1,0 +1,2 @@
+// HATA: giriş noktası yok
+int f() { return 1; }

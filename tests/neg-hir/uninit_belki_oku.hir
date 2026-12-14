@@ -1,0 +1,21 @@
+; HATA: 18:5: string_len: $x belki başlatılmamış (okuma yapılamaz): 'else' dalında başlatılmamış
+; sadece then dalında init, sonra okuma
+func i64 @f(i64 %n) {
+  var string $x = uninit
+  var string $a = "a"
+  var string $e = ""
+  %c = gt i64 %n, 0
+  br %c ? then : else
+  then {
+    %t = string_concat $a, $e
+    init string $x, %t
+    br son
+  }
+  else {
+    br son
+  }
+  son {
+    %l = string_len $x
+    ret i64 %l
+  }
+}

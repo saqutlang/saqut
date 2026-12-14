@@ -1,0 +1,7 @@
+; HATA: 5:17: $n tipi Node, başlangıç komutunun sonucu array<i64>
+; başlangıç komutunun sonuç tipi değişkenle aynı olmalı
+obj Node { v: i64 }
+func i64 @main() {
+  var Node $n = array_new i64 4
+  ret i64 0
+}

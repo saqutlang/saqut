@@ -1,0 +1,10 @@
+; HATA: 6:3: condbr: koşul tipi i64, beklenen i1
+; br koşulu i1 olmalı
+
+func i64 @main(i64 %n) {
+  var i64 $c = 1
+  br $c ? a : a
+  a {
+    ret i64 %n
+  }
+}

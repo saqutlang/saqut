@@ -1,0 +1,4 @@
+// HATA: beklenmeyen karakter
+void main(string[] args) {
+    int a = 1 @ 2;
+}

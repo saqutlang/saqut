@@ -1,0 +1,7 @@
+; HATA: @f: debug: self verilmiş ama sahip tip (owner) yok
+; self için owner zorunlu
+obj P { x: i64 }
+func i64 @f(P %p) {
+  ret i64 0
+}
+debug func @f self 0

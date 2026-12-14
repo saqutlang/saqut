@@ -1,0 +1,20 @@
+; HATA: 18:5: ret: $x belki başlatılmamış (ret'te kesin durumlu olmalı): 'else' dalında başlatılmamış
+; BELKİ durumunda ret
+func i64 @f(i64 %n) {
+  var string $x = uninit
+  var string $a = "a"
+  var string $e = ""
+  %c = gt i64 %n, 0
+  br %c ? then : else
+  then {
+    %t = string_concat $a, $e
+    init string $x, %t
+    br son
+  }
+  else {
+    br son
+  }
+  son {
+    ret i64 0
+  }
+}

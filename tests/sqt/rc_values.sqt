@@ -1,0 +1,95 @@
+// Değer struct'ları (alan/eleman/iç içe atama), sıfır dolu diziler, T? elemanlı diziler, daraltma.
+// CIKTI: 5 2
+// CIKTI: 9 7
+// CIKTI: 1 8
+// CIKTI: 0 0 0 0 0
+// CIKTI: 0.5
+// CIKTI: false
+// CIKTI: 4
+// CIKTI: 3
+// CIKTI: -1
+// CIKTI: 16
+// CIKTI: 6
+// CIKTI: karma
+// CIKTI: yok
+
+struct Point {
+    int x;
+    int y;
+}
+
+struct Seg {
+    Point a;
+    Point b;
+}
+
+class Shape {
+    Seg seg;
+    Point[] pts;
+    string label;
+    Shape? child;
+}
+
+Point mk(int x, int y) {
+    return new Point{x: x, y: y};
+}
+
+int sumTo(Shape? s) {
+    if (s == null) {
+        return -1;
+    }
+    return s.seg.b.y + s.pts.len;
+}
+
+int depth(Shape? s) {
+    int d = 0;
+    Shape? cur = s;
+    while (cur != null) {
+        d = d + 1;
+        cur = cur.child;
+    }
+    return d;
+}
+
+string desc(Shape? s) {
+    if (s != null && s.label.len > 0) {
+        return s.label;
+    }
+    return "yok";
+}
+
+void main(string[] args) {
+    Seg sg = new Seg{a: mk(1, 2), b: mk(3, 4)};
+    sg.a.x = 5;
+    println(toString(sg.a.x) + " " + toString(sg.a.y));
+
+    Shape sh = new Shape{seg: sg, pts: new Point[3], label: "s", child: null};
+    sh.seg.b.x = 9;
+    sh.pts[1].y = 7;
+    sh.pts[2] = mk(1, 8);
+    println(toString(sh.seg.b.x) + " " + toString(sh.pts[1].y));
+    println(toString(sh.pts[2].x) + " " + toString(sh.pts[2].y));
+
+    int[] zs = new int[5];
+    println(toString(zs[0]) + " " + toString(zs[1]) + " " + toString(zs[2]) + " " + toString(zs[3]) + " " + toString(zs[4]));
+    float[] fs = new float[2];
+    fs[1] = 0.5;
+    println(toString(fs[1] + fs[0]));
+    bool[] bs = new bool[1];
+    println(toString(bs[0]));
+
+    Shape?[] slots = new Shape?[3];
+    slots[1] = sh;
+    Shape? got = slots[1];
+    if (got != null) {
+        println(toString(got.seg.b.y));
+    }
+    sh.child = new Shape{seg: sg, pts: new Point[0], label: "karma", child: null};
+    println(toString(depth(sh) + 1));
+    println(toString(sumTo(slots[0])));
+    println(toString(sumTo(sh) + sumTo(sh.child) + 5));
+    Shape? c = sh.child;
+    println(toString(sumTo(c) + 2));
+    println(desc(c));
+    println(desc(slots[2]));
+}

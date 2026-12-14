@@ -1,0 +1,7 @@
+; HATA: 5:3: field_set: struct bir değer tipidir; sadece $değişkendeki struct değiştirilebilir
+; %geçici struct yerinde değiştirilemez
+struct P { x: i64 }
+func void @f(P %p) {
+  field_set P %p, x, i64 2
+  ret void
+}

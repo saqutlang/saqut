@@ -1,0 +1,3 @@
+// HATA: metot yok
+class C { int v; int get() { return v; } }
+void main(string[] args) { }

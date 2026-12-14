@@ -1,0 +1,52 @@
+; struct değer tipidir: içindeki referanslar `retain Struct` ile birlikte retain edilir.
+; struct dizisi bırakılınca her elemanın alanları da bırakılır (drop.array).
+; CIKTI: ali-1
+; CIKTI: 7
+; CIKTI: 3
+; CIKTI: ali-1
+; CIKTI: 10
+
+file #1 "tests/hir/structs.sqt"
+
+struct Pair { name: string, score: i64 }
+struct Point { x: i64, y: i64 }
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @main() {
+  var Point $pt = zeroinit
+  %ali = string_const "ali"
+  %one = string_const "-1"
+  %name = string_concat %ali, %one
+  %p = struct_new Pair { score: i64 7, name: string %name }
+  %nm = field_get Pair %p, name
+  call void @print_str(string %nm)
+  %sc = field_get Pair %p, score
+  call void @print_i64(i64 %sc)
+  ; kopya: struct'ı ikinci kez sahiplen -> name.rc = 2
+  retain Pair %p
+  %arr = array_new Pair 1
+  array_push Pair %arr, %p
+  array_push Pair %arr, %p
+  %q = struct_new Pair { name: string %ali, score: i64 1 }
+  array_push Pair %arr, %q
+  %len = array_len Pair %arr
+  call void @print_i64(i64 %len)
+  %first = array_get Pair %arr, 1
+  %fn = field_get Pair %first, name
+  call void @print_str(string %fn)
+  ; $değişkendeki struct yerinde değiştirilebilir
+  field_set Point $pt, x, i64 4
+  field_set Point $pt, y, i64 6
+  %px = field_get Point $pt, x
+  %py = field_get Point $pt, y
+  %sum = add i64 %px, %py
+  call void @print_i64(i64 %sum)
+  release array<Pair> %arr
+  ret i64 0
+}
+
+debug type Pair name "Pair" kind "record"
+debug type Point name "Point" kind "abcd"
+debug var @main $pt name "point"

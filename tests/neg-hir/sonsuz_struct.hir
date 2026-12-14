@@ -1,0 +1,4 @@
+; HATA: 3:8: struct A kendini değer olarak içeriyor (sonsuz boyut); obj veya array kullanın
+; değer tipi struct kendini (dolaylı) içeremez
+struct A { b: B }
+struct B { a: A, n: i64 }

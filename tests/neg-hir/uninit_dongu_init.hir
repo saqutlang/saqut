@@ -1,0 +1,22 @@
+; HATA: 15:5: init: $x belki zaten başlatılmış: 'body' dalında başlatılmış
+; döngü içinde init: ikinci turda kesin-başlatılmamış değil
+func i64 @f() {
+  var string $x = uninit
+  var string $a = "a"
+  var string $e = ""
+  var i64 $i = 0
+  br loop
+  loop {
+    %c = lt i64 $i, 2
+    br %c ? body : done
+  }
+  body {
+    %t = string_concat $a, $e
+    init string $x, %t
+    $i = add i64 $i, 1
+    br loop
+  }
+  done {
+    ret i64 0
+  }
+}

@@ -1,0 +1,12 @@
+; PANIC: panic: boş opt açıldı (opt_unwrap) at tests/hir/panic_unwrap.sqt:3:11
+
+file #1 "tests/hir/panic_unwrap.sqt"
+
+obj Node { val: i64 }
+
+func i64 @main() {
+  var opt<Node> $n = null
+  %x = opt_unwrap Node $n                  @1:3:11
+  %v = field_get Node %x, val
+  ret i64 %v
+}

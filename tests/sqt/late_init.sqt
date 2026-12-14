@@ -1,0 +1,45 @@
+// Geç başlatılan yerel (uninit + init): erken return'lerden sonra bildirilen, döngüde yeniden atanan,
+// iç kapsamdaki (opt slotlu) yereller ve sıfırlı diziler (new T[n]).
+// CIKTI: erken
+// CIKTI: abcc
+// CIKTI: ab!
+// CIKTI: 3 3 3
+// CIKTI: 0 2 true
+// CIKTI: ic
+
+class Node { int v; Node? next; }
+struct P { int x; int y; }
+
+string pick(int k) {
+    if (k < 0) {
+        return "erken";
+    }
+    string s = "ab";
+    if (k > 100) {
+        string t = s + "!";
+        return t;
+    }
+    for (int i = 0; i < 2; i = i + 1) {
+        s = s + "c";
+    }
+    string u = s;
+    return u;
+}
+
+void main(string[] args) {
+    println(pick(-1));
+    println(pick(1));
+    println(pick(500));
+    int n = 3;
+    int[] a = new int[n];
+    P[] ps = new P[n];
+    ps[1] = new P{x: 1, y: 2};
+    Node?[] ns = new Node?[n];
+    println(toString(a.len) + " " + toString(ps.len) + " " + toString(ns.len));
+    ns[0] = new Node{v: 5, next: null};
+    println(toString(a[2]) + " " + toString(ps[1].y) + " " + toString(ns[1] == null));
+    {
+        string ic = "ic";
+        println(ic);
+    }
+}

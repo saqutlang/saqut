@@ -1,0 +1,8 @@
+; HATA: 6:3: $s tipi i64, atanan değer i32
+; $değişkene farklı tipte değer atanıyor
+
+func i64 @main() {
+  var i64 $s = 0
+  $s = add i32 1, 2
+  ret i64 $s
+}

@@ -1,0 +1,24 @@
+# Derleme çıktıları
+/build/
+/build-asan/
+/dist/
+*.o
+*.a
+*.so
+*.so.*
+*.ll
+*.bc
+.cache/
+compile_commands.json
+
+# LLVM kaynağı ve kurulumları (çok büyük; dışarıdan sağlanır)
+/llvm/
+/llvm-install/
+/llvm-install-shared/
+
+# Sırlar / yerel dosyalar
+.env
+.env.*
+*.pem
+*.key
+.claude/

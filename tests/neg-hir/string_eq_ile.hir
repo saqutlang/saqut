@@ -1,0 +1,6 @@
+; HATA: 4:3: eq: string içerik karşılaştırması string_eq ile yapılır
+; string eşitliği eq ile değil
+func bool @f(string %a, string %b) {
+  %e = eq string %a, %b
+  ret bool %e
+}

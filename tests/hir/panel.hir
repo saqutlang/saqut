@@ -1,0 +1,72 @@
+; OOP benzeri program: frontend'in üreteceği türden debug etiketleriyle.
+; Etiketler semantiği değiştirmez; backend onları anlamadan DWARF'a taşır.
+; CIKTI: ana
+; CIKTI: 2
+; CIKTI: 1200
+; CIKTI: 6
+; CIKTI: true
+; CIKTI: false
+
+file #1 "tests/hir/panel.sqt"
+
+struct Rect { x: i64, y: i64, w: i64, h: i64 }
+obj Panel { title: string, rect: Rect, children: array<Panel>, parent: opt<Panel> }
+
+extern void @print_i64(i64)
+extern void @print_str(string)
+extern void @print_bool(bool)
+
+func Rect @Panel_rect(Panel %self) @1:5:3 {
+  %r = field_get Panel %self, rect                 @1:6:12
+  ret Rect %r                                      @1:6:5
+}
+
+func i64 @Panel_area(Panel %self) @1:9:3 {
+  var Rect $r = call Rect @Panel_rect(Panel %self) @1:10:9
+  var i64 $t1 = 0
+  %w = field_get Rect $r, w                        @1:11:12
+  %h = field_get Rect $r, h                        @1:11:20
+  $t1 = mul i64 %w, %h                             @1:11:16
+  ret i64 $t1                                      @1:11:5
+}
+
+func i64 @main() @1:14:1 {
+  var string $title = "ana"
+  var array<Panel> $kids = array_new Panel 2       @1:15:5
+  var Panel $root = obj_new Panel { title: string $title, rect: Rect zeroinit, children: array<Panel> $kids, parent: opt<Panel> null } @1:16:5
+  var opt<Panel> $none = null
+  var opt<Panel> $some = null
+  var i64 $area = 0
+  var string $ctitle = "çocuk"
+  %rr = struct_new Rect { x: i64 0, y: i64 0, w: i64 40, h: i64 30 } @1:17:5
+  field_set Panel $root, rect, Rect %rr            @1:17:5
+  %ka = array_new Panel 0                          @1:18:5
+  %c1 = obj_new Panel { title: string $ctitle, rect: Rect zeroinit, children: array<Panel> %ka, parent: opt<Panel> null } @1:18:5
+  array_push Panel $kids, %c1                      @1:18:5
+  %kb = array_new Panel 0                          @1:19:5
+  %c2 = obj_new Panel { title: string $ctitle, rect: Rect zeroinit, children: array<Panel> %kb, parent: opt<Panel> null } @1:19:5
+  array_push Panel $kids, %c2                      @1:19:5
+  $some = opt_some Panel $root                     @1:20:5
+  %t = field_get Panel $root, title                @1:21:5
+  call void @print_str(string %t)                  @1:21:5
+  %n = array_len Panel $kids                       @1:22:5
+  call void @print_i64(i64 %n)                     @1:22:5
+  $area = call i64 @Panel_area(Panel $root)        @1:23:5
+  call void @print_i64(i64 $area)                  @1:24:5
+  %cl = string_len $ctitle                         @1:25:5
+  call void @print_i64(i64 %cl)                    @1:25:5
+  %hs = opt_is Panel $some                         @1:26:5
+  call void @print_bool(bool %hs)                  @1:26:5
+  %hn = opt_is Panel $none                         @1:27:5
+  call void @print_bool(bool %hn)                  @1:27:5
+  release Panel $root                              @1:28:5
+  ret i64 0                                        @1:29:5
+}
+
+debug type Rect name "Rect" kind "struct"
+debug type Panel name "Panel" kind "class"
+debug field Panel.children name "kids"
+debug func @Panel_rect name "Panel.rect" owner Panel kind "method" self 0
+debug func @Panel_area name "Panel.area" owner Panel kind "method" self 0
+debug var @Panel_area $t1 artificial
+debug var @main $none name "empty"

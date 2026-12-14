@@ -1,0 +1,8 @@
+; HATA: 5:3: blok 'son' bir terminator (ret/br/unreachable) ile bitmiyor
+; terminator'sız blok
+func void @main() {
+  br son
+  son {
+    %x = add i64 1, 2
+  }
+}

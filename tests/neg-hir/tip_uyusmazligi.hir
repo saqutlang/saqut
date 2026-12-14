@@ -1,0 +1,6 @@
+; HATA: 4:3: add: operand tipi i32, beklenen i64
+; tip uyuşmazlığı
+func i64 @f(i64 %a, i32 %b) {
+  %r = add i64 %a, %b
+  ret i64 %r
+}

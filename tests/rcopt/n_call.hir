@@ -1,0 +1,17 @@
+; Aralıkta call varsa çift SİLİNMEZ (çağrılan nesneyi bırakabilir)
+; KURAL_A: 0
+; KURAL_B: 0
+; KALAN: retain=1 release=2
+
+obj Node { v: i64 }
+
+extern void @touch(Node)
+
+func i64 @f() {
+  var Node $x = obj_new Node { v: i64 1 }
+  retain Node $x
+  call void @touch(Node $x)
+  release Node $x
+  release Node $x
+  ret i64 0
+}

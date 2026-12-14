@@ -1,0 +1,144 @@
+; sortByIntField performans karşılaştırması (v1: /tmp/.../sort_v1.sqt eşdeğeri)
+
+file #1 "bench/sort_bench.sqt"
+
+obj Item { key: i64, id: i64 }
+
+extern void @print_i64(i64)
+
+func void @sortByIntField(array<Item> %a) @1:1:1 {
+  var i64 $n = 0
+  var i64 $i = 0
+  var i64 $j = 0
+  var bool $swapped = false
+  $n = array_len Item %a
+  br outer
+  outer {
+    $swapped = copy bool false
+    $j = copy i64 0
+    br inner
+  }
+  inner {
+    %l1 = sub i64 $n, 1
+    %lim = sub i64 %l1, $i
+    %go = lt i64 $j, %lim
+    br %go ? cmp : endpass
+  }
+  cmp {
+    %j1 = add i64 $j, 1                        @1:4:13
+    %x = array_get Item %a, $j                 @1:5:13
+    %y = array_get Item %a, %j1                @1:5:22
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %gt = gt i64 %kx, %ky
+    $j = copy i64 %j1
+    br %gt ? swap : inner
+  }
+  swap {
+    %p = sub i64 $j, 1
+    %x2 = array_get Item %a, %p
+    %y2 = array_get Item %a, $j
+    array_set Item %a, %p, %y2
+    array_set Item %a, $j, %x2
+    $swapped = copy bool true
+    br inner
+  }
+  endpass {
+    $i = add i64 $i, 1
+    br $swapped ? outer : done
+  }
+  done {
+    ret void
+  }
+}
+
+; n adet Item üret: v1 ile birebir aynı LCG (seed = (seed * 1103515245 + 12345) % 2^31)
+func void @fill(array<Item> %a, i64 %n) {
+  var i64 $k = 0
+  var i64 $seed = 12345
+  br loop
+  loop {
+    %more = lt i64 $k, %n
+    br %more ? body : done
+  }
+  body {
+    %s1 = mul i64 $seed, 1103515245
+    %s2 = add i64 %s1, 12345
+    $seed = rem i64 %s2, 2147483648
+    %key = rem i64 $seed, 100000
+    %it = obj_new Item { key: i64 %key, id: i64 $k }
+    array_push Item %a, %it
+    $k = add i64 $k, 1
+    br loop
+  }
+  done {
+    ret void
+  }
+}
+
+; 1: sıralı, 0: değil
+func i64 @isSorted(array<Item> %a) {
+  var i64 $j = 1
+  var i64 $n = 0
+  $n = array_len Item %a
+  br loop
+  loop {
+    %more = lt i64 $j, $n
+    br %more ? body : yes
+  }
+  body {
+    %p = sub i64 $j, 1
+    %x = array_get Item %a, %p
+    %y = array_get Item %a, $j
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %bad = gt i64 %kx, %ky
+    $j = add i64 $j, 1
+    br %bad ? no : loop
+  }
+  yes {
+    ret i64 1
+  }
+  no {
+    ret i64 0
+  }
+}
+
+; id toplamı: permütasyonda değişmez (kayıp/çift eleman olmadığını kanıtlar)
+func i64 @idSum(array<Item> %a) {
+  var i64 $j = 0
+  var i64 $s = 0
+  var i64 $n = 0
+  $n = array_len Item %a
+  br loop
+  loop {
+    %more = lt i64 $j, $n
+    br %more ? body : done
+  }
+  body {
+    %x = array_get Item %a, $j
+    %id = field_get Item %x, id
+    $s = add i64 $s, %id
+    $j = add i64 $j, 1
+    br loop
+  }
+  done {
+    ret i64 $s
+  }
+}
+
+func i64 @main() {
+  %a = array_new Item 0
+  call void @fill(array<Item> %a, i64 5000)
+  call void @sortByIntField(array<Item> %a)
+  %ok = call i64 @isSorted(array<Item> %a)
+  call void @print_i64(i64 %ok)
+  %first = array_get Item %a, 0
+  %fk = field_get Item %first, key
+  call void @print_i64(i64 %fk)
+  %last = array_get Item %a, 4999
+  %lk = field_get Item %last, key
+  call void @print_i64(i64 %lk)
+  release array<Item> %a
+  ret i64 0
+}

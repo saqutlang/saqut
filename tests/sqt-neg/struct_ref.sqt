@@ -1,0 +1,3 @@
+// HATA: referans tipinde
+struct S { string name; }
+void main(string[] args) { }

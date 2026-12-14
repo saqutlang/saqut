@@ -1,0 +1,7 @@
+; HATA: 4:3: array_new_zero: Node elemanı sıfır değeriyle geçerli değil
+obj Node { v: i64 }
+func i64 @f() {
+  %a = array_new_zero Node 3
+  release array<Node> %a
+  ret i64 0
+}

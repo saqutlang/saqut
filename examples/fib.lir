@@ -1,0 +1,49 @@
+; fibonacci — v1'deki examples/fibonacci.sqt'nin LightIR karşılığı
+; Bloklar arası değerler $değişkenlerle taşınır; phi yok. SSA'yı LLVM kurar.
+
+extern void @host_print_i64(i64)
+
+func i64 @fibonacci(i64 %n) {
+  %small = sle i64 %n, 1
+  br %small ? base : rec
+  base {
+    ret i64 %n
+  }
+  rec {
+    %n1 = sub i64 %n, 1
+    %a = call i64 @fibonacci(i64 %n1)
+    %n2 = sub i64 %n, 2
+    %b = call i64 @fibonacci(i64 %n2)
+    %r = add i64 %a, %b
+    ret i64 %r
+  }
+}
+
+func i64 @fibonacciIterative(i64 %n) {
+  var i64 $i = 0
+  var i64 $first = 0
+  var i64 $second = 1
+  br loop
+  loop {
+    %done = sge i64 $i, %n
+    br %done ? exit : body
+  }
+  body {
+    %next = add i64 $first, $second
+    $first = copy i64 $second
+    $second = copy i64 %next
+    $i = add i64 $i, 1
+    br loop
+  }
+  exit {
+    ret i64 $first
+  }
+}
+
+func i64 @main() {
+  %r = call i64 @fibonacci(i64 40)
+  call void @host_print_i64(i64 %r)
+  %it = call i64 @fibonacciIterative(i64 90)
+  call void @host_print_i64(i64 %it)
+  ret i64 0
+}

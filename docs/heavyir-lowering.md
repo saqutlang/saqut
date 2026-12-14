@@ -1,0 +1,211 @@
+# HeavyIR → LightIR indirgeme tablosu
+
+```
+Frontend (OOP, sugar) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
+```
+
+HeavyIR bellek yönetimi, hız ve güvenlikten taviz vermez. Örtük hiçbir şey yoktur;
+her maliyet IR'da görünür. İndirgeme **komut komut, yerinde açılım**dır: kontrol akışı
+yeniden yapılandırılmaz. Bir HeavyIR komutundan çıkan tüm LightIR komutları onun
+kaynak konumunu (`@dosya:satır:sütun`) miras alır.
+
+Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
+
+## Bellek düzenleri
+
+| Tip | Bellekte | LightIR |
+|---|---|---|
+| `i8..i64`, `u8..u64` | değer | `iN` (işaretlilik komutta: `slt`/`ult`, `sdiv`/`udiv`, `sext`/`zext`) |
+| `bool` | değer | `i1` |
+| `f32`, `f64` | değer | `f32`, `f64` |
+| `struct S {…}` | değer (kopyalanır, heap'e gitmez) | isimli LightIR struct'ı `S` |
+| `obj O {…}` | heap: `{ i64 rc, ptr desc, alanlar… }` | `ptr` → `O.obj` düzeni |
+| `string` | heap: `{ i64 rc, ptr desc, i64 len, u8 bytes[len] }` | `ptr` → `rt.string` |
+| `array<T>` | heap: `{ i64 rc, ptr desc, i64 len, i64 cap, ptr data }` + ayrı `data` bloğu | `ptr` → `rt.array` |
+| `opt<T>` (T: obj/string/array) | T ile aynı pointer, boş = `null` | `ptr` |
+| `fn(…) -> T` | fonksiyon adresi | `ptr` |
+
+- `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
+  retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
+- `array` verisi başlıktan ayrıdır: büyüyünce sadece `data` taşınır, dizi referansı sabit kalır.
+- **Tüm heap nesneleri aynı başlıkla başlar: `{ i64 rc, ptr desc }`** (string dahil).
+  `desc`, tipin derleme zamanında üretilen, salt okunur **tip tanımlayıcısıdır** (`rt::TypeDesc`,
+  sürüm 1): sürüm (ofset 0), tür (obj/array/string/struct), ad, boyut, drop fonksiyonu
+  (referans alanı yoksa null), array için eleman tanımlayıcısı/kodu/boyutu, alan tablosu
+  (ad, ofset, hedef tanımlayıcı veya ilkel kod, bayraklar). Ofsetleri LLVM DataLayout'u
+  hesaplar (`offsetof`/`sizeof` LightIR sabitleri). Tanımlı her obj/struct tipinin
+  tanımlayıcısı (kullanılmasa da) `desc.<Tip>` adıyla dışa açık üretilir; string'in tek
+  tanımlayıcısı runtime'daki `rt_desc_string`'dir. DWARF'tan bağımsızdır.
+
+## Sahiplik sözleşmesi (RC açık komuttur)
+
+> Komut komut sahiplik tablosu ve frontend kuralları: **[heavyir-ownership.md](heavyir-ownership.md)** (tek doğruluk kaynağı). Aşağıdaki özet olduğu gibi duruyor.
+
+| Durum | Kural |
+|---|---|
+| `obj_new`, `array_new`, `string_concat`, çağrı dönüşü | **sahipli** (+1) döner |
+| fonksiyon parametresi | **ödünç** (çağıran sahipliği korur) |
+| `field_get`, `array_get`, `opt_unwrap` | **ödünç** referans verir |
+| `obj_new`/`struct_new` alanları, `field_set`, `array_set`, `array_push`, `opt_some` | değeri **taşır** (move): sayaç değişmez |
+| `copy` | asla retain etmez; struct kopyası için `retain Struct %s` |
+| `field_set` / `array_set` eski değeri | bırakılmaz — önce okuyup `release` etmek frontend'in işi |
+| `release` sayacı 0'a indirirse | obj/array: `rt_release_dead` (iteratif drop kuyruğu); string: `rt_free` |
+| `$değişken` başlangıcı | zorunlu: sabit, `%param`, `"literal"` **veya** +1 sahipli sonuç dönen komut (`obj_new`, `array_new`, `string_concat`, `call`); değişken o sahipliği alır |
+
+## Komut tablosu
+
+### INLINE — çağrı üretmez
+
+| HeavyIR | LightIR açılımı | Panic |
+|---|---|---|
+| `add/sub/mul iN/uN a, b` | `call {T,i1} sadd.ov/uadd.ov…` + `extractvalue` + `br taşma ? panic : devam !unlikely` | taşma (2) |
+| `add/sub/mul/div/rem fN` | `fadd/fsub/fmul/fdiv/frem` | — |
+| `div/rem iN a, b` | `eq b, 0` → panic; `a == MIN && b == -1` → panic; `sdiv/srem` | sıfıra bölme (3) |
+| `div/rem uN a, b` | `eq b, 0` → panic; `udiv/urem` | sıfıra bölme (3) |
+| `neg iN a` | `ssub.ov(0, a)` + kontrol | taşma (2) |
+| `neg fN a` | `fneg` | — |
+| `add_wrap/sub_wrap/mul_wrap` | `add/sub/mul` (kontrolsüz, açıkça taşmalı) | — |
+| `and/or/xor`, `not` | `and/or/xor`, `xor a, -1` (bool: `xor a, true`) | — |
+| `shl/shr T a, s` | `uge s, bits` → panic; `shl` / `ashr` (işaretli) / `lshr` (işaretsiz) | kaydırma (6) |
+| `eq/ne/lt/le/gt/ge T` | tamsayı: `eq/slt/ult…`; float: `oeq/olt…`, `ne` = `xor(oeq, true)` (NaN ≠ her şey) | — |
+| `conv` genişleme, aynı işaret | `sext` / `zext` / `fpext` / `sitofp` / `uitofp` | — |
+| `conv` daraltma (`i64→i32`) | aralık kontrolü (`slt min` \| `sgt max`) + `trunc` | dönüşüm (5) |
+| `conv` işaret değişimi (`i64→u64`, `u64→i64`) | `slt a, 0` kontrolü | dönüşüm (5) |
+| `conv fN → iN/uN` | `oge lo` & `olt hi` (NaN dahil başarısız) + `fptosi/fptoui` | dönüşüm (5) |
+| `conv f64 → f32` | `fabs > FLT_MAX` ve sonlu → panic; `fptrunc` | dönüşüm (5) |
+| `struct_new S {…}` | `insertvalue` zinciri (`zeroinit`'ten) | — |
+| `field_get S %s, f` | `extractvalue` | — |
+| `field_set S $s, f, v` | `$s = insertvalue S $s, v, i` | — |
+| `field_get O %o, f` | `gep O.obj, %o, 0, i+1` + `load` — **asla çağrı değil** | — |
+| `field_set O %o, f, v` | `gep` + `store` | — |
+| `string_len` | `gep rt.string, 0, 1` + `load` | — |
+| `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend0 `s[i]` için) | sınır (1) |
+| `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |
+| `array_new_zero T, n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
+| `array_len` | `gep rt.array, 0, 1` + `load` | — |
+| `array_get T %a, %i` | `uge i, len` → panic (negatif indeks de yakalanır); `load data` + `gep T` + `load` | sınır (1) |
+| `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
+| `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |
+| `retain O/array` | `load rc` + `add 1` + `store` | — |
+| `retain string` | `rc >= 0` ise `rc + 1` (ölümsüze dokunulmaz) | — |
+| `release O/array/string` | `rc - 1` + `store`; 0'a inerse aşağıdaki iki satır (string: önce `rc >= 0` kontrolü) | — |
+| `release O/array/string` → 0 | ayrı blokta `call rt_release_dead(x)` (tüm heap türleri aynı yol) | — |
+| `init T $x, v` | `store` (alloca'ya ilk yazma; `uninit` değişkende alloca'ya başlangıçta hiçbir şey yazılmaz — sadece debug modunda sıfırlanır) |
+| `retain/release opt<T>` | `ne null` ise T için aynı açılım | — |
+| `retain/release S` (struct) | ref içeren her alan için `extractvalue` + aynı açılım | — |
+| `opt_none` / `opt_some` | `null` / aynı pointer | — |
+| `opt_is` | `ne ptr %o, null` | — |
+| `opt_unwrap` | `eq null` → panic; aynı pointer | boş opt (4) |
+| `fn_ref`, `call`, dolaylı `call` | fonksiyon adresi, `call`, dolaylı `call` | — |
+| `br`, `ret`, `unreachable` | birebir | — |
+
+### RUNTIME — extern çağrı (`src/runtime/rt.cpp`)
+
+| HeavyIR | Runtime |
+|---|---|
+| `obj_new` (bellek) | `rt_new(desc.O, sizeof(O.obj))` — rc = 1 ve desc yazılı döner |
+| tüm serbest bırakmalar | `rt_release_dead` içinde runtime (`rt_free`); üretilen kod hiç `rt_free` çağırmaz |
+| tüm panic'ler | `rt_panic(kod, dosya, satır, sütun)` — `cold noreturn`, panic blokları fonksiyon sonunda |
+| `string_concat` | `rt_string_concat` |
+| `string_eq` | `rt_string_eq` |
+| `array_new` | `rt_array_new(desc.array.T, kapasite)` — eleman boyutu tanımlayıcıdan |
+| `array_new_zero` | `rt_array_new_zero(desc.array.T, n)` — `calloc` ile sıfırlı veri bloğu (döngü yok), len = cap = n; n = 0 → veri bloğu yok |
+| sayacı 0'a inen obj/array | `rt_release_dead` — iteratif drop (aşağıda) |
+| `array_push` (büyütme) | `rt_array_grow(dizi)` (sadece `len == cap` iken, soğuk blokta) |
+
+### İteratif drop (`rt_release_dead`, `src/runtime/rt.cpp`)
+
+Sayacı 0'a inen nesnenin `rc` alanı **sıradaki ölü nesne pointer'ı** olarak yeniden kullanılır
+(intrusive liste, ek ayırma yok). Thread-local `drop_list` + `draining` bayrağı:
+
+1. İlk `rt_release_dead` nesneyi listeye ekler ve boşaltma döngüsünü başlatır.
+2. Döngü listeden bir nesne alır, `desc->drop`'u çağırır (varsa), array ise veri bloğunu ve
+   sonra nesneyi `rt_free` ile verir.
+3. `drop` fonksiyonunun alan `release`'leri yeni ölüler doğurursa, iç içe `rt_release_dead`
+   çağrıları `draining` açık olduğu için **sadece listeye ekler** ve döner.
+
+Stack derinliği zincir uzunluğundan bağımsızdır. Ölçüm: 10 000 000 düğümlü liste
+`ulimit -s 256` (ve 256 KB stack'li thread) ile taşmadan bırakılır (`tests/hir/list_big.hir`).
+Liste şimdilik thread'e yereldir; goroutine'ler gelince goroutine bağlamına taşınacak (kodda not var).
+
+### Otomatik üretilen `drop` fonksiyonları (`internal noinline cold`)
+
+Birbirlerini **çağırmazlar**; sadece alanları/elemanları release eder. Nesnenin belleğini runtime verir.
+
+| Fonksiyon | Gövde |
+|---|---|
+| `drop.<Obj>(p)` | ref içeren her alan için `release` (ref alanı yoksa üretilmez, `desc.drop = null`) |
+| `drop.array.<T>(p)` | her elemanı `release` (T ref içermiyorsa üretilmez) |
+
+## Blok bölünmesi ve `$değişkenler`
+
+Kontrollü komutlar (taşma, sınır, unwrap, release…) bloğu böler; kontrol sonrası kod yeni
+bir segmentte (`blok.1`, `blok.2`…) devam eder. LightIR'da `%geçiciler` blok-yereldir, bu yüzden:
+
+- Tanımı ile bir kullanımı arasında bölen komut bulunan HeavyIR `%geçicisi`, LightIR'da bir
+  `$değişkene` indirilir.
+- Bir komutun kendi açılımı içinde bölünmeyi aşan değerler (`$c1`, `$c2`…) aynı şekilde taşınır.
+
+Bunlar LLVM'de `alloca` olur ve mem2reg/SROA (`-O1` ve üstü) tarafından sıfır maliyetle
+register'a çevrilir. `-O0`'da saf kalır (debug için).
+
+## Geç başlatılan değişkenler (`uninit` + `init`)
+
+`var T $x = uninit` başlangıç değeri vermeden bildirir; ilk atama `init T $x, v` ile yapılır
+(`v` taşınır, eski değer olmadığı için hiçbir şey release edilmez). Yalnızca başlangıç değeri
+olamayan tiplerde izinlidir: `obj`/`string`/`array` ve referans alanlı `struct`. Verifier CFG
+üzerinde **kesin atama analizi** yapar; her program noktasında her `uninit` değişken için durum
+KESİN-BAŞLATILMAMIŞ (U), KESİN-BAŞLATILMIŞ (I) ya da BELKİ (M) dir:
+
+| İşlem | Geçerli durum |
+|---|---|
+| `init` | yalnızca U |
+| okuma (operand olarak), `$x = …` ataması, `retain`/`release`, `field_set` | yalnızca I |
+| `ret` anında | U veya I (M hata). I ise release etmiş olmak frontend'in işidir (sızıntı testi yakalar) |
+
+M durumunda hata mesajı hangi yolun başlatmadığını söyler (`'else' dalında başlatılmamış`).
+Döngüde `init` başlık bloğunda U ile I birleşip M olduğundan hata verir.
+
+## rc-opt (HeavyIR RC optimizasyon geçişi)
+
+`src/heavyir/RcOpt.cpp`. -O1 ve üstünde çalışır, -O0'da çalışmaz; `--no-rc-opt` kapatır; `--emit-hir=after-rcopt`
+(.sqt) geçiş sonrası HeavyIR'ı ve silinen çift sayısını yazdırır. LLVM sayaç işlemlerini sıradan load/store olarak
+görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. **Tutucudur**, yalnızca iki kural, yalnızca aynı blok içinde:
+
+| Kural | Desen | Sonuç |
+|---|---|---|
+| A (bitişik çift) | `retain T x` hemen ardından `release T x` | ikisi silinir |
+| B (güvenli aralık) | `retain T x` … `release T x`, arada yalnızca aritmetik (add/sub/mul/div/rem/neg, `*_wrap`), karşılaştırma, `field_get`, `array_get`, `array_len`, `string_len`, `string_get`, `copy`, `opt_is` | ikisi silinir |
+
+Arada `call`, `call_indirect`, herhangi bir `release`, `retain`, `field_set`, `array_set`, `array_push`, `init`, terminator
+ya da başka herhangi bir komut varsa çift silinmez. `x` bir `$değişkense` ve aralıktaki bir komut ona yazıyorsa
+(`dest`; örn. `$x = copy …`) çift silinmez (release başka bir değeri bırakırdı). Bloklar arası ve fonksiyonlar arası
+optimizasyon yoktur. Testler: `tests/rcopt/*.hir` (A/B pozitif, call/field_set/başka release/$değişken yazımı/farklı
+değer/bloklar arası negatif), her `tests/hir` ve `tests/sqt` programı için açık/kapalı eşdeğerlik, `scripts/fe0_mutation.sh`
+içinde 5 rc-opt mutasyonu (`SAQUT_RCOPT_MUTATE`).
+
+## Güvenlik özeti (kapatılamaz)
+
+| Durum | Davranış | Panic kodu |
+|---|---|---|
+| tamsayı taşması (`add/sub/mul/neg`) | panic; taşmalı davranış için `*_wrap` | 2 |
+| sıfıra bölme, `INT_MIN / -1` | panic | 3 |
+| daraltan / işaret değiştiren / float→int dönüşüm sığmazsa | panic; kontrolsüz dönüşüm komutu yok | 5 |
+| dizi sınırı (negatif dahil) | panic; kontrolsüz erişim komutu yok | 1 |
+| boş `opt_unwrap` | panic | 4 |
+| kaydırma ≥ bit genişliği | panic | 6 |
+| null | sadece `opt<T>`; düz obj/string/array asla null değil (verifier) | — |
+| başlatılmamış alan | `struct_new`/`obj_new` tüm alanları ister (verifier) | — |
+
+Panic çıktısı: `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış kodu 101.
+
+## Bilinen sınırlar
+
+- **Döngüsel referanslar sızar.** `weak<T>` yok (kapsam dışı). Örn. `A.next = B`, `B.next = A`
+  sonra ikisi de bırakılırsa sayaçlar 0'a inmez.
+- **RC atomik değil:** nesneler isolate'e yereldir. İsolate'ler arası paylaşım (shared,
+  atomik RC) kapsam dışı; düzen (`rc` ilk alan) atomik sayaca geçişi engellemez.
+- **Referans içeren `struct` `$değişkenleri`** `zeroinit` ile başlayamaz; `struct_new` başlangıcı
+  ya da `var T $x = uninit` + `init` kullanılır (aşağıda "Geç başlatılan değişkenler").
+- **Taşma kontrolü maliyeti:** `fib(40)` kontrolsüz LightIR'da ~250 ms, HeavyIR'da ~385 ms
+  (`*.with.overflow` bazı dönüşümleri engelliyor). Kontrol kapatılamaz; gerekiyorsa `*_wrap`.

@@ -1,0 +1,14 @@
+; PANIC: panic: dönüşümde değer hedef tipe sığmıyor at tests/hir/panic_conv.sqt:2:12
+
+file #1 "tests/hir/panic_conv.sqt"
+
+func i32 @narrow(i64 %x) {
+  %r = conv i64 %x to i32                  @1:2:12
+  ret i32 %r
+}
+
+func i64 @main() {
+  %ok = call i32 @narrow(i64 2147483647)
+  %bad = call i32 @narrow(i64 2147483648)
+  ret i64 0
+}

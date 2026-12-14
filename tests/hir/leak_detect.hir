@@ -1,0 +1,9 @@
+; Sızıntı dedektörünün kendisini test eder: bilerek bırakılmayan bir nesne.
+; SIZINTI_BEKLENIR
+
+obj Box { v: i64 }
+
+func i64 @main() {
+  %b = obj_new Box { v: i64 1 }
+  ret i64 0
+}

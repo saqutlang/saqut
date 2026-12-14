@@ -1,0 +1,129 @@
+; bench: sort5000.sqt'nin elle yazılmış HeavyIR karşılığı (takasta RC yok: array_get ödünç, array_set taşır)
+; CIKTI: 5000
+; CIKTI: 12497500
+
+obj Item { key: i64, id: i64 }
+
+extern void @print_i64(i64)
+
+func void @sortItems(array<Item> %a) {
+  var i64 $n = 0
+  var i64 $i = 0
+  var i64 $j = 0
+  $n = array_len Item %a
+  br outer
+  outer {
+    %oc = lt i64 $i, $n
+    br %oc ? inner0 : done
+  }
+  inner0 {
+    $j = copy i64 0
+    br inner
+  }
+  inner {
+    %l1 = sub i64 $n, 1
+    %lim = sub i64 %l1, $i
+    %go = lt i64 $j, %lim
+    br %go ? cmp : endpass
+  }
+  cmp {
+    %j1 = add i64 $j, 1
+    %x = array_get Item %a, $j
+    %y = array_get Item %a, %j1
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %gt = gt i64 %kx, %ky
+    br %gt ? swap : step
+  }
+  swap {
+    %j2 = add i64 $j, 1
+    %t = array_get Item %a, $j
+    %u = array_get Item %a, %j2
+    array_set Item %a, $j, %u
+    array_set Item %a, %j2, %t
+    br step
+  }
+  step {
+    $j = add i64 $j, 1
+    br inner
+  }
+  endpass {
+    $i = add i64 $i, 1
+    br outer
+  }
+  done {
+    ret void
+  }
+}
+
+func i64 @main() {
+  var array<Item> $items = array_new Item 0
+  var i64 $i = 0
+  var i64 $sum = 0
+  var i64 $ok = 0
+  br fill
+  fill {
+    %c = lt i64 $i, 5000
+    br %c ? fb : sorted
+  }
+  fb {
+    %m = mul i64 $i, 7919
+    %a = add i64 %m, 13
+    %k = rem i64 %a, 5003
+    %it = obj_new Item { key: i64 %k, id: i64 $i }
+    array_push Item $items, %it
+    $i = add i64 $i, 1
+    br fill
+  }
+  sorted {
+    call void @sortItems(array<Item> $items)
+    $i = copy i64 1
+    br chk
+  }
+  chk {
+    %n = array_len Item $items
+    %c2 = lt i64 $i, %n
+    br %c2 ? cb : sumi
+  }
+  cb {
+    %p = sub i64 $i, 1
+    %x = array_get Item $items, %p
+    %y = array_get Item $items, $i
+    %kx = field_get Item %x, key
+    %ky = field_get Item %y, key
+    %bad = gt i64 %kx, %ky
+    br %bad ? badb : cn
+  }
+  badb {
+    $ok = add i64 $ok, 1
+    br cn
+  }
+  cn {
+    $i = add i64 $i, 1
+    br chk
+  }
+  sumi {
+    %n2 = array_len Item $items
+    call void @print_i64(i64 %n2)
+    $i = copy i64 0
+    br sl
+  }
+  sl {
+    %n3 = array_len Item $items
+    %c3 = lt i64 $i, %n3
+    br %c3 ? sb : fin
+  }
+  sb {
+    %z = array_get Item $items, $i
+    %id = field_get Item %z, id
+    $sum = add i64 $sum, %id
+    $i = add i64 $i, 1
+    br sl
+  }
+  fin {
+    %r = add i64 $sum, $ok
+    call void @print_i64(i64 %r)
+    release array<Item> $items
+    ret i64 0
+  }
+}

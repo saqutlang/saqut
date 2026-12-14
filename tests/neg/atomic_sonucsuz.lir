@@ -1,0 +1,7 @@
+; HATA: 5:3: atomicrmw bir değer üretir; sonucu '%ad = ...' veya '$ad = ...' ile alınmalı
+; atomic işlemin dönüş değeri zorunlu (LLVM'de her zaman değer döner)
+
+func void @inc(ptr %p) {
+  atomicrmw add i64 %p, 1 relaxed
+  ret void
+}

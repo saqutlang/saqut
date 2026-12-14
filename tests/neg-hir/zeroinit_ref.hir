@@ -1,0 +1,6 @@
+; HATA: 4:3: $s: zeroinit string için geçersiz (null olamayan referans içeriyor)
+; null olamayan referansa zeroinit verilemez
+func i64 @main() {
+  var string $s = zeroinit
+  ret i64 0
+}

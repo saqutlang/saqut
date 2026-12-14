@@ -1,0 +1,6 @@
+// HATA: örtük dönüşüm yok
+void main(string[] args) {
+    int a = 1;
+    float b = 2.0;
+    float c = a + b;
+}

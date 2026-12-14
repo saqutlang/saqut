@@ -1,0 +1,47 @@
+; string birleştirme, karşılaştırma ve literal ölümsüzlüğü.
+; string_const statiktir (rc = -1): retain/release dokunmaz, rt_free'ye hiç gitmez.
+; CIKTI: Merhaba, dünya
+; CIKTI: 15
+; CIKTI: true
+; CIKTI: false
+; CIKTI: Merhaba
+; CIKTI: Merhaba
+
+file #1 "tests/hir/strings.sqt"
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+extern void @print_bool(bool)
+
+func i64 @main() {
+  %hello = string_const "Merhaba"
+  %sep = string_const ", "
+  %world = string_const "dünya"
+  %a = string_concat %hello, %sep                @1:2:11
+  %b = string_concat %a, %world                  @1:2:19
+  call void @print_str(string %b)
+  %len = string_len %b
+  call void @print_i64(i64 %len)
+  %same = string_const "Merhaba, dünya"
+  %eq = string_eq %b, %same
+  call void @print_bool(bool %eq)
+  %ne = string_eq %b, %hello
+  call void @print_bool(bool %ne)
+  retain string %hello
+  release string %hello
+  release string %hello
+  release string %hello
+  call void @print_str(string %hello)
+  %lit = call string @greeting()
+  call void @print_str(string %lit)
+  release string %lit
+  release string %a
+  release string %b
+  ret i64 0
+}
+
+; literal döndürmek de güvenli: çağıran release etse bile ölümsüz
+func string @greeting() {
+  %s = string_const "Merhaba"
+  ret string %s
+}

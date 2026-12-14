@@ -1,0 +1,5 @@
+; HATA: 4:6: tanımsız blok 'yokblok'
+; tanımsız blok
+func void @main() {
+  br yokblok
+}

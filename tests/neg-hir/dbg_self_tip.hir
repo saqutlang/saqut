@@ -1,0 +1,7 @@
+; HATA: @f: debug: self parametresinin tipi i64, sahip tip P
+; self parametresi sahip tipte olmalı
+obj P { x: i64 }
+func i64 @f(i64 %a) {
+  ret i64 0
+}
+debug func @f owner P self 0

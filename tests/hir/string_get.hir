@@ -1,0 +1,28 @@
+; string_get: sınır kontrollü bayt okuma, inline açılım (çağrı yok).
+; CAGRISIZ: @byteAt
+; CIKTI: 77
+; CIKTI: 97
+; CIKTI: 108
+
+file #1 "tests/hir/string_get.sqt"
+
+extern void @print_i64(i64)
+
+func u8 @byteAt(string %s, i64 %i) {
+  %b = string_get %s, %i
+  ret u8 %b
+}
+
+func i64 @main() {
+  %s = string_const "Malı"
+  %b0 = call u8 @byteAt(string %s, i64 0)
+  %x0 = conv u8 %b0 to i64
+  call void @print_i64(i64 %x0)
+  %b1 = string_get %s, 1
+  %x1 = conv u8 %b1 to i64
+  call void @print_i64(i64 %x1)
+  %b2 = string_get %s, 2
+  %x2 = conv u8 %b2 to i64
+  call void @print_i64(i64 %x2)
+  ret i64 0
+}

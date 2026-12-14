@@ -1,0 +1,93 @@
+; Bağlı liste: obj Node { val: i64, next: opt<Node> }. Oluştur, dolaş, bırak.
+; Baş düğümü bırakmak (release) drop.Node zinciriyle tüm listeyi serbest bırakır.
+; CIKTI: 1000
+; CIKTI: 500500
+; CIKTI: 1000
+
+file #1 "tests/hir/list.sqt"
+
+obj Node { val: i64, next: opt<Node> }
+
+extern void @print_i64(i64)
+
+; 1..n değerli liste (n önde). Dönüş sahiplidir.
+func Node @build(i64 %n) {
+  var opt<Node> $head = null
+  var i64 $i = 0
+  br loop
+  loop {
+    %more = lt i64 $i, %n
+    br %more ? body : done
+  }
+  body {
+    %v = add i64 $i, 1
+    %node = obj_new Node { val: i64 %v, next: opt<Node> $head }
+    $head = opt_some Node %node
+    $i = copy i64 %v
+    br loop
+  }
+  done {
+    %h = opt_unwrap Node $head
+    ret Node %h
+  }
+}
+
+; dolaşma ödünç referanslarla: RC işlemi yok
+func i64 @sum(Node %head) {
+  var opt<Node> $cur = null
+  var i64 $s = 0
+  $cur = opt_some Node %head
+  br loop
+  loop {
+    %has = opt_is Node $cur
+    br %has ? body : done
+  }
+  body {
+    %n = opt_unwrap Node $cur
+    %v = field_get Node %n, val
+    $s = add i64 $s, %v
+    $cur = field_get Node %n, next
+    br loop
+  }
+  done {
+    ret i64 $s
+  }
+}
+
+func i64 @count(Node %head) {
+  var opt<Node> $cur = null
+  var i64 $c = 0
+  $cur = opt_some Node %head
+  br loop
+  loop {
+    %has = opt_is Node $cur
+    br %has ? body : done
+  }
+  body {
+    %n = opt_unwrap Node $cur
+    $c = add i64 $c, 1
+    $cur = field_get Node %n, next
+    br loop
+  }
+  done {
+    ret i64 $c
+  }
+}
+
+; Liste bir $değişkende: call +1 sahipli sonuç döndüğü için başlangıç değeri olabilir.
+func i64 @main() {
+  var Node $h = call Node @build(i64 1000)
+  %c = call i64 @count(Node $h)
+  call void @print_i64(i64 %c)
+  %s = call i64 @sum(Node $h)
+  call void @print_i64(i64 %s)
+  %v = field_get Node $h, val
+  call void @print_i64(i64 %v)
+  release Node $h
+  ret i64 0
+}
+
+debug type Node name "Node" kind "class"
+debug field Node.val name "value"
+debug func @build name "List.build" kind "static"
+debug var @build $i artificial

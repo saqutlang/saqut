@@ -1,0 +1,5 @@
+// HATA: verilmedi
+class N { int v; int w; }
+void main(string[] args) {
+    N n = new N{v: 1};
+}

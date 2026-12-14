@@ -1,0 +1,6 @@
+; HATA: 4:17: tanımsız fonksiyon @hayalet
+; tanımsız fonksiyon
+func i64 @main() {
+  %r = call i64 @hayalet()
+  ret i64 %r
+}

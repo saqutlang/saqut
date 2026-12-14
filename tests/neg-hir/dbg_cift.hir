@@ -1,0 +1,5 @@
+; HATA: 5:12: P için debug etiketi iki kez verildi
+; aynı hedefe iki etiket
+obj P { x: i64 }
+debug type P name "A"
+debug type P kind "class"

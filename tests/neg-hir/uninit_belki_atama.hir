@@ -1,0 +1,21 @@
+; HATA: 18:5: copy: $x belki başlatılmamış (atama yapılamaz): 'else' dalında başlatılmamış
+; BELKİ durumunda $x = ... ataması
+func i64 @f(i64 %n) {
+  var string $x = uninit
+  var string $a = "a"
+  var string $e = ""
+  %c = gt i64 %n, 0
+  br %c ? then : else
+  then {
+    %t = string_concat $a, $e
+    init string $x, %t
+    br son
+  }
+  else {
+    br son
+  }
+  son {
+    $x = copy string $a
+    ret i64 0
+  }
+}

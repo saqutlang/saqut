@@ -1,0 +1,57 @@
+; decimal + struct dizisi + global string + kaynak konumları
+
+file #1 "examples/invoice.sqt"
+
+type Line = { dec, i64 }          ; birim fiyat, adet
+
+extern void @host_print_dec(dec)
+extern void @host_print_str(ptr, i64)
+
+@TITLE = internal const [14 x i8] "Fatura toplam\0A"
+
+; toplam = sum(fiyat * adet) * (1 + kdv)
+func dec @total(readonly ptr %lines, i64 %n, dec %vat) @1:3:1 {
+  var i64 $i = 0
+  var dec $acc = 0d
+  br loop
+  loop {
+    %end = sge i64 $i, %n                          @1:4:5
+    br %end ? exit : body !unlikely
+  }
+  body {
+    %pp = gep Line, %lines, i64 $i, i32 0          @1:5:9
+    %qp = gep Line, %lines, i64 $i, i32 1
+    %price = load dec %pp
+    %qty = load i64 %qp
+    %q = inttodec i64 %qty to dec
+    %sub = dmul dec %price, %q                     @1:5:20
+    $acc = dadd dec $acc, %sub                     @1:5:9
+    $i = add i64 $i, 1
+    br loop
+  }
+  exit {
+    %k = dadd dec 1d, %vat                         @1:7:12
+    %t = dmul dec $acc, %k
+    ret dec %t                                     @1:7:5
+  }
+}
+
+func dec @main() {
+  %arr = alloca [3 x Line]
+  %p0 = gep [3 x Line], %arr, i64 0, i64 0, i32 0
+  store dec 19.99d, %p0
+  %q0 = gep [3 x Line], %arr, i64 0, i64 0, i32 1
+  store i64 3, %q0
+  %p1 = gep [3 x Line], %arr, i64 0, i64 1, i32 0
+  store dec 0.05d, %p1
+  %q1 = gep [3 x Line], %arr, i64 0, i64 1, i32 1
+  store i64 100, %q1
+  %p2 = gep [3 x Line], %arr, i64 0, i64 2, i32 0
+  store dec 1250.5d, %p2
+  %q2 = gep [3 x Line], %arr, i64 0, i64 2, i32 1
+  store i64 1, %q2
+  call void @host_print_str(ptr @TITLE, i64 14)
+  %t = call dec @total(ptr %arr, i64 3, dec 0.20d)
+  call void @host_print_dec(dec %t)
+  ret dec %t
+}

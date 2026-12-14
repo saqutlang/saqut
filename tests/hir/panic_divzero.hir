@@ -1,0 +1,14 @@
+; PANIC: panic: sıfıra bölme veya INT_MIN / -1 at tests/hir/panic_divzero.sqt:2:12
+
+file #1 "tests/hir/panic_divzero.sqt"
+
+func i64 @div(i64 %a, i64 %b) {
+  %r = div i64 %a, %b                      @1:2:12
+  ret i64 %r
+}
+
+func i64 @main() {
+  %ok = call i64 @div(i64 10, i64 2)
+  %r = call i64 @div(i64 %ok, i64 0)
+  ret i64 %r
+}

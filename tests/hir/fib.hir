@@ -1,0 +1,62 @@
+; fib — özyinelemeli ve döngülü. Aritmetik taşma kontrollü (taşarsa panic).
+; CIKTI: 102334155
+; CIKTI: 2880067194370816120
+; CIKTI: 832040
+
+file #1 "tests/hir/fib.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @fib(i64 %n) @1:1:1 {
+  %small = le i64 %n, 1
+  br %small ? base : rec
+  base {
+    ret i64 %n
+  }
+  rec {
+    %n1 = sub i64 %n, 1                     @1:3:14
+    %a = call i64 @fib(i64 %n1)
+    %n2 = sub i64 %n, 2                     @1:3:28
+    %b = call i64 @fib(i64 %n2)
+    %r = add i64 %a, %b                     @1:3:12
+    ret i64 %r
+  }
+}
+
+func i64 @fibIter(i64 %n) @1:6:1 {
+  var i64 $i = 0
+  var i64 $first = 0
+  var i64 $second = 1
+  br loop
+  loop {
+    %done = ge i64 $i, %n
+    br %done ? exit : body
+  }
+  body {
+    %next = add i64 $first, $second         @1:9:20
+    $first = copy i64 $second
+    $second = copy i64 %next
+    $i = add i64 $i, 1
+    br loop
+  }
+  exit {
+    ret i64 $first
+  }
+}
+
+; fonksiyon pointer'ı ile dolaylı çağrı
+func i64 @apply(fn(i64) -> i64 %f, i64 %x) {
+  %r = call i64 %f(i64 %x)
+  ret i64 %r
+}
+
+func i64 @main() {
+  %r = call i64 @fib(i64 40)
+  call void @print_i64(i64 %r)
+  %it = call i64 @fibIter(i64 90)
+  call void @print_i64(i64 %it)
+  %fp = fn_ref fn(i64) -> i64 @fib
+  %x = call i64 @apply(fn(i64) -> i64 %fp, i64 30)
+  call void @print_i64(i64 %x)
+  ret i64 0
+}

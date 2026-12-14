@@ -1,0 +1,7 @@
+; HATA: 5:3: field_get: null sadece opt<T> olabilir, Node asla null olamaz
+; komut operandında null
+obj Node { v: i64 }
+func i64 @main() {
+  %v = field_get Node null, v
+  ret i64 %v
+}

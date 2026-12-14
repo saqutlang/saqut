@@ -1,0 +1,9 @@
+; HATA: 5:40: tanımsız değişken $b
+; başlangıç komutu sadece daha önce bildirilmiş $değişkenleri kullanabilir
+obj Box { s: string }
+func i64 @main() {
+  var Box $a = obj_new Box { s: string $b }
+  var string $b = "x"
+  release Box $a
+  ret i64 0
+}

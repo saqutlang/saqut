@@ -1,0 +1,12 @@
+; Kural A: aynı blokta retain'in hemen ardından aynı değerin release'i -> ikisi de silinir
+; KURAL_A: 1
+; KURAL_B: 0
+; KALAN: retain=0 release=1
+
+func i64 @f(string %s) {
+  var string $a = "x"
+  retain string $a
+  release string $a
+  release string $a
+  ret i64 0
+}

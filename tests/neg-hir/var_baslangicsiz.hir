@@ -1,0 +1,6 @@
+; HATA: 4:11: $x başlangıç değeri zorunlu ('var T $x = ...')
+; $değişken başlangıç değeri zorunlu
+func i64 @main() {
+  var i64 $x
+  ret i64 0
+}
