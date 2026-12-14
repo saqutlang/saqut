@@ -4,21 +4,34 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 
 ## İş akışı
 - İş **GitHub issue**'sundadır. Issue gövdesi senin promptundur; başlamadan `git pull` yap, sonra gövdeyi sonuna kadar oku.
-- Rapor **issue yorumu** olarak yazılır (`gh issue comment <no> --body-file ...`). Rapora her adım için `SON DURUM:` satırı koy.
-  Rapor için ayrı .md dosyası açma.
+- Rapor **issue yorumu** olarak yazılır (`gh issue comment <no> --body-file ...`). Rapor için repoya .md dosyası commit etme.
 - Genel durum pinli takip issue'sunda (#306). İş bitince oradaki ilgili kutuyu tikle ve "Şu an" bölümünü güncelle.
-- Sana verilmeyen issue'yu başlatma, yeni issue açma. Soru varsa raporun sonunda topla.
+- Sana verilmeyen issue'yu başlatma, yeni issue açma.
+- **İş bitince issue'yu kapatma.** Kapatma onayını koordinatör verir.
+- Adımları sırayla yap; her alt adımda durma. Soruları raporun sonunda topla.
 
 ## Kurallar
 - Belgeler `docs/` altında. Kararların tek kaynağı `docs/HANDOFF.md` §4; kapanmış kararı yeniden açma.
 - Kod stili `docs/STYLE.md` zorunlu.
-- Adımları sırayla yap. Test atlama, stub yazma, mevcut testi gevşetme yok.
+- Test atlama yok, stub yok, mevcut testi gevşetme yok.
 - Her adımda normal derleme + ASan + mutasyon betiği koş. Mutasyonun gerçekten yakaladığını (hangi test düştü) raporla.
-- Küçük kararda katı olanı seç ve raporla. Büyük kararı (yeni komut, yeni tip, sözleşme değişikliği) yapma, soru yaz.
+- Küçük kararda katı olanı (daha az şey değiştiren, geri alınabilir) seç ve raporla.
+- Büyük kararı (yeni komut, yeni tip, sözleşme değişikliği) uygulama; soru yaz.
 - Backend'e kavram değil mekanizma eklenir; backend sınıf/OOP bilmez.
-- Test/ASan çıktısını uydurma. Hedef tutmadıysa raporda açıkça söyle.
+- Performans iddiası bench dosyası + makine + komutla birlikte yazılır. Tek referans `bench/sort5000.*`.
+- Sayı uydurma. Hedef tutmadıysa raporda açıkça söyle.
+- Kişisel bilgi (ad, e-posta, kullanıcı yolu) koda, belgeye, commit'e veya yoruma koyma; repo public.
 
 ## Git
 - Dal: `v2`. Düz push; `--force`, etiket taşıma/silme, `1.0.1` ve diğer v1 dallarına push yasak.
 - `v2.0.0-alpha` etiketi geri dönüş noktasıdır; dokunma.
-- Commit mesajı kısa ve Türkçe; LICENSE/README'ye izinsiz dokunma.
+- Commit mesajında Claude/co-author satırı yok. Davranış değişikliği ile stil değişikliği ayrı commit. Mesaj kısa, Türkçe, sonunda `refs #N`.
+- LICENSE/README'ye izinsiz dokunma.
+
+## Rapor biçimi (issue yorumu)
+- Her adım için `SON DURUM: ...` satırı
+- Değişen dosyalar
+- Test sayıları (normal / ASan)
+- Mutasyon sonucu (hangi test yakaladı)
+- Sapmalar (prompttan ayrılan yerler)
+- Sorular
