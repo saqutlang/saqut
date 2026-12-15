@@ -28,6 +28,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Performans: önce/sonra tablosu + komut + makine + bench dosyası; farkın nedenini (hangi değişiklik, hangi parametre) yaz.
 - **Kırma testleri zorunlu:** her özellik için onu bozmaya çalışan testler yaz (araya atama, döngü, fonksiyon çağrısı, erken return, iç içe kapsam, null/boş değer, sınır değerleri). Raporda isimleriyle listele. Örnek: `if (a.b) { a.b = null; a.b.f(); }` varsayımı bozan durumlar.
 - Karar verilmemiş bir durumla karşılaşırsan tahmin etme; dur, soru yaz.
+- Raporda sabotaj/mutasyon/test iddiası yalnız koşulmuş komutun çıktısıyla birlikte yazılır; koşmadan yazmak yasaktır.
 
 ## Dil (kod içi metin)
 - Kodda kullanıcıya görünen tüm metinler (runtime panic, derleyici tanıları, CLI çıktısı) ve tüm kod yorumları İngilizce yazılır. Sohbet ve issue açıklamaları Türkçe olabilir. Belgeler (`docs/`) Türkçe kalabilir.
