@@ -1,0 +1,277 @@
+// Komut ayrıştırıcı: blok, let/const, atama, return/yield/break/continue, if/while/for.
+// Kurallar issue #311 adım 3–4 KARAR: gövde her zaman süslü blok, atama ifade değil komuttur,
+// `}` ile biten komuttan sonra `;` gerekmez, eksik `;` önceki token'ın sonunu işaretler.
+#include "frontend/FrontendMutation.h"
+#include "frontend/Parser.h"
+
+namespace saqut::frontend {
+
+namespace {
+
+bool isAssignmentOperator(TokenKind kind) {
+    switch (kind) {
+    case TokenKind::Equal:
+    case TokenKind::PlusEqual:
+    case TokenKind::MinusEqual:
+    case TokenKind::StarEqual:
+    case TokenKind::SlashEqual:
+    case TokenKind::PercentEqual:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool isAssignable(const SyntaxNode &target) {
+    return target.kind == NodeKind::Name || target.kind == NodeKind::Member ||
+           target.kind == NodeKind::Index || target.kind == NodeKind::ErrorExpression;
+}
+
+} // namespace
+
+void Parser::expectSemicolon() {
+    if (accept(TokenKind::Semicolon))
+        return;
+    error(DiagnosticCode::ExpectedSemicolon, point(previousEnd_),
+          "`;` bekleniyordu (komut sonu), bulunan: " + describe(current()),
+          "komutun sonuna `;` ekle");
+}
+
+const SyntaxNode *Parser::parseBlock() {
+    DepthScope depth(*this);
+    size_t begin = current().span.begin;
+    if (!depth.ok())
+        return makeNodeSpan(NodeKind::Block, point(begin));
+    advance(); // {
+    SyntaxNode *block = makeNode(NodeKind::Block, begin);
+    while (!at(TokenKind::RightBrace) && !atEnd()) {
+        size_t mark = progressMark();
+        block->children.push_back(parseStatement());
+        ensureProgress(mark);
+    }
+    expect(TokenKind::RightBrace, "blok kapanışı");
+    block->span = file_.span(begin, previousEnd_);
+    return block;
+}
+
+// Gövde süslü blok olmalı: değilse tanı verir, yazılan tek komutu bloğa sararak ağacı korur.
+const SyntaxNode *Parser::parseBlockOrRecover() {
+    if (at(TokenKind::LeftBrace))
+        return parseBlock();
+    size_t begin = current().span.begin;
+    error(DiagnosticCode::ExpectedBlock, spanOf(current()),
+          "süslü blok `{ ... }` bekleniyordu, bulunan: " + describe(current()),
+          "gövde her zaman süslü blok içinde yazılır");
+    SyntaxNode *block = makeNodeSpan(NodeKind::Block, point(begin));
+    switch (current().kind) {
+    case TokenKind::EndOfFile:
+    case TokenKind::RightBrace:
+    case TokenKind::RightParen:
+    case TokenKind::Semicolon:
+    case TokenKind::Else:
+        return block;
+    default:
+        break;
+    }
+    block->children.push_back(parseStatement());
+    block->span = file_.span(begin, previousEnd_);
+    return block;
+}
+
+const SyntaxNode *Parser::parseStatement() {
+    DepthScope depth(*this);
+    size_t begin = current().span.begin;
+    if (!depth.ok())
+        return makeNodeSpan(NodeKind::ErrorStatement, point(begin));
+    switch (current().kind) {
+    case TokenKind::LeftBrace:
+        return parseBlock();
+    case TokenKind::Let:
+    case TokenKind::Const:
+        return parseLetOrConst(true);
+    case TokenKind::If:
+        return parseIf(false);
+    case TokenKind::While:
+        return parseWhile(false);
+    case TokenKind::For:
+        return parseFor(false);
+    case TokenKind::Return:
+    case TokenKind::Yield:
+        return parseReturnOrYield();
+    case TokenKind::Break:
+    case TokenKind::Continue: {
+        Token keyword = advance();
+        expectSemicolon();
+        return makeNode(keyword.kind == TokenKind::Break ? NodeKind::Break : NodeKind::Continue,
+                        begin);
+    }
+    case TokenKind::Semicolon:
+        advance();
+        warning(DiagnosticCode::RedundantSemicolon, file_.span(begin, previousEnd_),
+                "gereksiz noktalı virgül (boş komut)");
+        return makeNode(NodeKind::EmptyStatement, begin);
+    default:
+        return parseSimpleStatement(true);
+    }
+}
+
+const SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
+    size_t begin = current().span.begin;
+    bool isConst = advance().kind == TokenKind::Const;
+    SyntaxNode *declaration = makeNode(isConst ? NodeKind::Const : NodeKind::Let, begin);
+    do {
+        size_t mark = progressMark();
+        declaration->children.push_back(parseDeclarator(isConst));
+        ensureProgress(mark);
+    } while (accept(TokenKind::Comma));
+    if (requireSemicolon)
+        expectSemicolon();
+    declaration->span = file_.span(begin, previousEnd_);
+    return declaration;
+}
+
+// `isim : tip [= ifade]`. Tip yazılmadıysa MissingTypeAnnotation tanısı verilir, ayrıştırma sürer.
+const SyntaxNode *Parser::parseDeclarator(bool isConst) {
+    size_t begin = current().span.begin;
+    if (!at(TokenKind::Identifier)) {
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "değişken adı bekleniyordu, bulunan: " + describe(current()));
+        return makeNodeSpan(NodeKind::Declarator, point(begin));
+    }
+    Token name = advance();
+    SyntaxNode *declarator = nullptr;
+    const SyntaxNode *type = nullptr;
+    if (accept(TokenKind::Colon)) {
+        type = parseType();
+    } else {
+        error(DiagnosticCode::MissingTypeAnnotation, name.span,
+              "`" + std::string(name.text) + "` için tip yazılmadı (tip çıkarımı yok)",
+              "`" + std::string(name.text) + " : tip` biçiminde yaz");
+        type = makeMissing();
+    }
+    const SyntaxNode *initializer = nullptr;
+    if (accept(TokenKind::Equal)) {
+        initializer = parseExpression();
+    } else if (isConst) {
+        error(DiagnosticCode::ConstWithoutInitializer, name.span,
+              "`const " + std::string(name.text) + "` başlatıcısız olamaz",
+              "`= değer` ekle ya da `let` kullan");
+    }
+    declarator = makeNode(NodeKind::Declarator, begin, name.text);
+    declarator->children.push_back(type);
+    if (initializer != nullptr)
+        declarator->children.push_back(initializer);
+    return declarator;
+}
+
+// İfade komutu ya da atama (`hedef = ifade;`, `+= -= *= /= %=`). Atama ifade değildir,
+// zincirlenmez.
+const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
+    size_t begin = current().span.begin;
+    const SyntaxNode *expression = parseExpression();
+    SyntaxNode *statement = nullptr;
+    if (isAssignmentOperator(current().kind)) {
+        Token op = advance();
+        if (!isAssignable(*expression))
+            error(DiagnosticCode::InvalidAssignmentTarget, expression->span,
+                  "atamanın solu değişken, alan ya da indeks olmalı",
+                  "`ad = değer`, `nesne.alan = değer` ya da `dizi[i] = değer`");
+        const SyntaxNode *value = parseExpression();
+        if (isAssignmentOperator(current().kind) && frontendMutation() != 33) {
+            error(DiagnosticCode::ChainedAssignment, spanOf(current()),
+                  "atama zincirlenemez (`a = b = c`): atama ifade değil komuttur",
+                  "her atamayı ayrı komut yaz");
+            advance();
+            parseExpression();
+        }
+        statement = makeNode(NodeKind::Assignment, begin, op.text);
+        statement->children = {expression, value};
+    } else {
+        statement = makeNode(NodeKind::ExpressionStatement, begin);
+        statement->children = {expression};
+    }
+    if (requireSemicolon)
+        expectSemicolon();
+    statement->span = file_.span(begin, previousEnd_);
+    return statement;
+}
+
+const SyntaxNode *Parser::parseReturnOrYield() {
+    Token keyword = advance();
+    bool isReturn = keyword.kind == TokenKind::Return;
+    SyntaxNode *node = nullptr;
+    const SyntaxNode *value = nullptr;
+    bool hasValue = !at(TokenKind::Semicolon) && !at(TokenKind::RightBrace) && !atEnd();
+    if (hasValue || !isReturn) {
+        if (!hasValue)
+            error(DiagnosticCode::ExpectedExpression, spanOf(current()),
+                  "`yield` sonrasında ifade bekleniyordu, bulunan: " + describe(current()));
+        else
+            value = parseExpression();
+    }
+    expectSemicolon();
+    node = makeNode(isReturn ? NodeKind::Return : NodeKind::Yield, keyword.span.begin);
+    if (value != nullptr)
+        node->children.push_back(value);
+    return node;
+}
+
+const SyntaxNode *Parser::parseIf(bool isExpression) {
+    Token keyword = advance();
+    bool hasParen = expect(TokenKind::LeftParen, "`if (koşul)` parantezi");
+    const SyntaxNode *condition = parseExpression();
+    if (hasParen)
+        expect(TokenKind::RightParen, "`if` koşul kapanışı");
+    const SyntaxNode *thenBlock = parseBlockOrRecover();
+    SyntaxNode *node =
+        makeNode(isExpression ? NodeKind::IfExpression : NodeKind::IfStatement, keyword.span.begin);
+    node->children = {condition, thenBlock};
+    if (accept(TokenKind::Else)) {
+        node->children.push_back(at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover());
+    } else if (isExpression && frontendMutation() != 34) {
+        error(DiagnosticCode::ExpressionIfMissingElse, keyword.span,
+              "değer olarak kullanılan `if` ifadesinde `else` zorunlu",
+              "`else { yield değer; }` ekle");
+    }
+    node->span = file_.span(keyword.span.begin, previousEnd_);
+    return node;
+}
+
+const SyntaxNode *Parser::parseWhile(bool isExpression) {
+    Token keyword = advance();
+    bool hasParen = expect(TokenKind::LeftParen, "`while (koşul)` parantezi");
+    const SyntaxNode *condition = parseExpression();
+    if (hasParen)
+        expect(TokenKind::RightParen, "`while` koşul kapanışı");
+    const SyntaxNode *body = parseBlockOrRecover();
+    SyntaxNode *node = makeNode(isExpression ? NodeKind::WhileExpression : NodeKind::WhileStatement,
+                                keyword.span.begin);
+    node->children = {condition, body};
+    return node;
+}
+
+// `for (başlatıcı; koşul; adım) { }`: C tarzı üç parça; boş parça Missing düğümüdür.
+const SyntaxNode *Parser::parseFor(bool isExpression) {
+    Token keyword = advance();
+    SyntaxNode *node = makeNode(isExpression ? NodeKind::ForExpression : NodeKind::ForStatement,
+                                keyword.span.begin);
+    bool hasParen = expect(TokenKind::LeftParen, "`for (...)` parantezi");
+    if (at(TokenKind::Semicolon))
+        node->children.push_back(makeMissing());
+    else if (at(TokenKind::Let) || at(TokenKind::Const))
+        node->children.push_back(parseLetOrConst(false));
+    else
+        node->children.push_back(parseSimpleStatement(false));
+    expect(TokenKind::Semicolon, "`for` başlatıcı sonrası");
+    node->children.push_back(at(TokenKind::Semicolon) ? makeMissing() : parseExpression());
+    expect(TokenKind::Semicolon, "`for` koşul sonrası");
+    node->children.push_back(at(TokenKind::RightParen) ? makeMissing()
+                                                       : parseSimpleStatement(false));
+    if (hasParen)
+        expect(TokenKind::RightParen, "`for` başlığı kapanışı");
+    node->children.push_back(parseBlockOrRecover());
+    node->span = file_.span(keyword.span.begin, previousEnd_);
+    return node;
+}
+
+} // namespace saqut::frontend

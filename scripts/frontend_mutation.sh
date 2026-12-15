@@ -14,11 +14,18 @@
 # 17 `??` en uzun eşleşme değil iki `?`          18 `0x` hanesiz kabul
 # 19 `.5` kabul                                  20 hata token'ı ilerlemez (koruma devreye girer)
 # 21 string satır sonunda bitmez
+# 22 `+ -` ile `* / %` aynı öncelik           23 `&` eşitlikten gevşek
+# 24 `??` sol birleşimli                         25 karşılaştırma zinciri tanısız
+# 26 tekli işleç `as`'tan gevşek                 27 `> >` (boşluklu) kaydırma sayılır
+# 28 `bool() { }` lambda tanınmaz                 30 `?` üçlü sezgisi kapalı
+# 31 catch/else zincirlenmez                      32 `move` her yerde serbest
+# 33 `a = b = c` tanısız                          34 ifade yerinde else'siz if tanısız
+# 35 `?` sezgisi satır sonunu yok sayar           36 `as<kip>` her ad kabul
 # Çıkış kodu: kontrol temiz değilse veya 1..son numaradan biri yakalanmadıysa 1.
 FT=${1:-build-mutation/frontendtest}
-LAST=21
+MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36)"
 status=0
-for n in $(seq 0 $LAST); do
+for n in $MUTATIONS; do
   out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'frontend testleri' | cut -c1-50)
