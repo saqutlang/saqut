@@ -155,9 +155,7 @@ const SyntaxNode *Parser::parseNew() {
     if (expect(TokenKind::LeftParen, "`new Tip(...)` argümanları")) {
         if (!at(TokenKind::RightParen)) {
             do {
-                size_t mark = progressMark();
                 node->children.push_back(parseExpression());
-                ensureProgress(mark);
             } while (accept(TokenKind::Comma));
         }
         expect(TokenKind::RightParen, "`new` çağrı kapanışı");
@@ -196,7 +194,6 @@ const SyntaxNode *Parser::parseParameterList() {
         return list;
     if (!at(TokenKind::RightParen)) {
         do {
-            size_t mark = progressMark();
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "parametre adı bekleniyordu, bulunan: " + describe(current()));
@@ -216,7 +213,6 @@ const SyntaxNode *Parser::parseParameterList() {
                 parameter->children = {makeMissing()};
             }
             list->children.push_back(parameter);
-            ensureProgress(mark);
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightParen, "parametre listesi kapanışı");
@@ -230,7 +226,6 @@ const SyntaxNode *Parser::parseStructLiteral() {
     SyntaxNode *node = makeNode(NodeKind::StructLiteral, begin);
     if (!at(TokenKind::RightBrace)) {
         do {
-            size_t mark = progressMark();
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "struct sabitinde alan adı bekleniyordu (`{alan = değer}`), bulunan: " +
@@ -247,7 +242,6 @@ const SyntaxNode *Parser::parseStructLiteral() {
                 field = makeNode(NodeKind::FieldInitializer, name.span.begin, name.text);
             }
             node->children.push_back(field);
-            ensureProgress(mark);
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightBrace, "struct sabiti kapanışı");

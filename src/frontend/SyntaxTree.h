@@ -71,6 +71,8 @@ class SyntaxArena {
 struct SyntaxTree {
     SyntaxArena arena;
     const SyntaxNode *root = nullptr;
+    size_t progressGuardTrips = 0; // parser loop made no progress (must stay 0; tests assert)
+    size_t maxDepth = 0;           // deepest recursion level reached while parsing
 };
 
 // Tüm düğümler (kök dahil), ön sıra; özyinelemesiz (çok derin ağaçlarda yığın taşmaz).

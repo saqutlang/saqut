@@ -213,7 +213,6 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
     call->children.push_back(callee);
     if (!at(TokenKind::RightParen)) {
         do {
-            size_t mark = progressMark();
             if (at(TokenKind::Move) || at(TokenKind::Copy)) {
                 Token modifier = advance();
                 const SyntaxNode *value = parseExpression();
@@ -226,7 +225,6 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
             } else {
                 call->children.push_back(parseExpression());
             }
-            ensureProgress(mark);
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightParen, "çağrı kapanışı");

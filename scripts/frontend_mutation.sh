@@ -22,11 +22,12 @@
 # 33 `a = b = c` tanısız                          34 ifade yerinde else'siz if tanısız
 # 35 `?` sezgisi satır sonunu yok sayar           36 `as<kip>` her ad kabul
 # 40 same-offset diagnostic dedup off            41 depth limit effectively off (step 5)
+# 47 recovery does not stop at a new line (swallows following statements)
 # 43 export flag never set                        44 `Type name (` function pattern never recognized
 # 45 missing `;` is silent                        46 class member group loses its access level
 # Çıkış kodu: kontrol temiz değilse veya 1..son numaradan biri yakalanmadıysa 1.
 FT=${1:-build-mutation/frontendtest}
-MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 43 44 45 46"
+MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47"
 status=0
 for n in $MUTATIONS; do
   out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)

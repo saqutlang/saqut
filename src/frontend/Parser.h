@@ -105,6 +105,7 @@ class Parser {
     const SyntaxNode *parseWhile(bool isExpression);
     const SyntaxNode *parseFor(bool isExpression);
     void expectSemicolon();
+    void skipToStatementBoundary();
 
     // ---- ParserDeclaration.cpp ----
     const SyntaxNode *parseTopLevelItem();

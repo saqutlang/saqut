@@ -36,6 +36,38 @@ void Parser::expectSemicolon() {
     error(DiagnosticCode::ExpectedSemicolon, point(previousEnd_),
           "`;` bekleniyordu (komut sonu), bulunan: " + describe(current()),
           "komutun sonuna `;` ekle");
+    // Junk on the same line is skipped so it does not produce a second diagnostic per token.
+    if (!at(TokenKind::RightBrace) && !atEnd() && !current().newlineBefore)
+        skipToStatementBoundary();
+}
+
+// Recovery: skips to the end of the broken statement. Consumes a `;` at nesting level 0; stops
+// before a `}` or end of file at level 0 and before a token that starts a new line at level 0.
+void Parser::skipToStatementBoundary() {
+    size_t nesting = 0;
+    bool first = true;
+    while (!atEnd()) {
+        TokenKind kind = current().kind;
+        if (nesting == 0 && !first && current().newlineBefore && frontendMutation() != 47)
+            return;
+        first = false;
+        if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
+            kind == TokenKind::LeftBrace) {
+            ++nesting;
+        } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
+                   kind == TokenKind::RightBrace) {
+            if (nesting == 0) {
+                if (kind == TokenKind::RightBrace)
+                    return;
+            } else {
+                --nesting;
+            }
+        } else if (kind == TokenKind::Semicolon && nesting == 0) {
+            advance();
+            return;
+        }
+        advance();
+    }
 }
 
 const SyntaxNode *Parser::parseBlock() {
@@ -64,6 +96,9 @@ const SyntaxNode *Parser::parseBlockOrRecover() {
           "süslü blok `{ ... }` bekleniyordu, bulunan: " + describe(current()),
           "gövde her zaman süslü blok içinde yazılır");
     SyntaxNode *block = makeNodeSpan(NodeKind::Block, point(begin));
+    DepthScope depth(*this); // `if (a) if (a) ...` without braces recurses here
+    if (!depth.ok())
+        return block;
     switch (current().kind) {
     case TokenKind::EndOfFile:
     case TokenKind::RightBrace:
@@ -80,10 +115,22 @@ const SyntaxNode *Parser::parseBlockOrRecover() {
 }
 
 const SyntaxNode *Parser::parseStatement() {
-    DepthScope depth(*this);
     size_t begin = current().span.begin;
-    if (!depth.ok())
-        return makeNodeSpan(NodeKind::ErrorStatement, point(begin));
+    switch (current().kind) {
+    case TokenKind::RightParen:
+    case TokenKind::RightBracket:
+    case TokenKind::RightBrace:
+    case TokenKind::Comma:
+    case TokenKind::Colon:
+    case TokenKind::Else:
+        // A statement cannot start here: report once, drop the token, keep parsing siblings.
+        error(DiagnosticCode::UnexpectedToken, spanOf(current()),
+              "unexpected " + describe(current()) + " at the start of a statement");
+        advance();
+        return makeNode(NodeKind::ErrorStatement, begin);
+    default:
+        break;
+    }
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {
@@ -123,9 +170,7 @@ SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
     bool isConst = advance().kind == TokenKind::Const;
     SyntaxNode *declaration = makeNode(isConst ? NodeKind::Const : NodeKind::Let, begin);
     do {
-        size_t mark = progressMark();
         declaration->children.push_back(parseDeclarator(isConst));
-        ensureProgress(mark);
     } while (accept(TokenKind::Comma));
     if (requireSemicolon)
         expectSemicolon();
@@ -239,6 +284,9 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
         makeNode(isExpression ? NodeKind::IfExpression : NodeKind::IfStatement, keyword.span.begin);
     node->children = {condition, thenBlock};
     if (accept(TokenKind::Else)) {
+        DepthScope depth(*this); // long `else if` chains recurse
+        if (!depth.ok())
+            return node;
         node->children.push_back(at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover());
     } else if (isExpression && frontendMutation() != 34) {
         error(DiagnosticCode::ExpressionIfMissingElse, keyword.span,

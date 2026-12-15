@@ -359,7 +359,6 @@ SyntaxNode *Parser::parseEnum() {
     if (expect(TokenKind::LeftBrace, "enum gövdesi")) {
         if (!at(TokenKind::RightBrace)) {
             do {
-                size_t mark = progressMark();
                 if (!at(TokenKind::Identifier)) {
                     error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                           "enum üye adı bekleniyordu, bulunan: " + describe(current()));
@@ -381,7 +380,6 @@ SyntaxNode *Parser::parseEnum() {
                 }
                 item->span = file_.span(member.span.begin, previousEnd_);
                 node->children.push_back(item);
-                ensureProgress(mark);
             } while (accept(TokenKind::Comma));
         }
         expect(TokenKind::RightBrace, "enum kapanışı");
@@ -410,7 +408,6 @@ SyntaxNode *Parser::parseImport() {
     advance();
     if (!at(TokenKind::RightBrace)) {
         do {
-            size_t mark = progressMark();
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "import edilen ad bekleniyordu, bulunan: " + describe(current()));
@@ -430,7 +427,6 @@ SyntaxNode *Parser::parseImport() {
             }
             specifier->span = file_.span(name.span.begin, previousEnd_);
             node->children.push_back(specifier);
-            ensureProgress(mark);
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightBrace, "import listesi kapanışı");

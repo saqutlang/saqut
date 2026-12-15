@@ -90,10 +90,11 @@ bool Parser::enterDepth() {
     size_t limit = frontendMutation() == 41 ? static_cast<size_t>(1) << 40 : kMaxNestingDepth;
     if (depth_ <= limit)
         return true;
-    error(DiagnosticCode::NestingTooDeep, spanOf(current()),
-          "çok derin iç içe yapı (en fazla " + std::to_string(kMaxNestingDepth) +
-              " düzey); ayrıştırma burada durdu",
-          "ifadeyi ya da bloğu parçalara böl");
+    // Reported directly: the same-offset dedup must never swallow this diagnostic.
+    sink_.error(DiagnosticCode::NestingTooDeep, spanOf(current()),
+                "nesting is too deep (limit " + std::to_string(kMaxNestingDepth) +
+                    " levels); parsing stops here",
+                "split the expression or block into smaller parts");
     jumpToEnd();
     return false;
 }
@@ -111,6 +112,8 @@ SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink) {
     SyntaxTree tree;
     tree.root = parser.parseSourceUnit();
     tree.arena = parser.takeArena();
+    tree.progressGuardTrips = parser.statistics().progressGuardTrips;
+    tree.maxDepth = parser.statistics().maxDepth;
     return tree;
 }
 
@@ -120,6 +123,8 @@ SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink) {
     SyntaxTree tree;
     tree.root = parser.parseSingleExpression();
     tree.arena = parser.takeArena();
+    tree.progressGuardTrips = parser.statistics().progressGuardTrips;
+    tree.maxDepth = parser.statistics().maxDepth;
     return tree;
 }
 
