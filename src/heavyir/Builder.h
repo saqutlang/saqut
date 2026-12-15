@@ -1,9 +1,10 @@
-// HeavyIR Builder: HeavyIR'ı açık fonksiyon çağrılarıyla kuran tek arayüz (issue #310, HANDOFF #44).
-// Hem .hir ayrıştırıcısı (Parser.cpp) hem kalıcı frontend bunu kullanır; metin üretmez, metin okumaz.
-// Sahiplik kuralları docs/heavyir-ownership.md'dedir; Builder onları DENETLEMEZ, son doğrulama verify()'dadır.
-// Yalnız API yanlış kullanımı (açık fonksiyon yok, alan tipi hesaplanamıyor) std::logic_error fırlatır;
-// aynı ad ikinci kez tanımlanırsa tanımlayan çağrı nullptr döner. Operand olarak nullptr verilebilir
-// (ileri başvuru): Builder operandı okumaz; verify()'dan önce replaceOperand ile doldurulmalıdır.
+// HeavyIR Builder: HeavyIR'ı açık fonksiyon çağrılarıyla kuran tek arayüz (issue #310, HANDOFF
+// #44). Hem .hir ayrıştırıcısı (Parser.cpp) hem kalıcı frontend bunu kullanır; metin üretmez, metin
+// okumaz. Sahiplik kuralları docs/heavyir-ownership.md'dedir; Builder onları DENETLEMEZ, son
+// doğrulama verify()'dadır. Yalnız API yanlış kullanımı (açık fonksiyon yok, alan tipi
+// hesaplanamıyor) std::logic_error fırlatır; aynı ad ikinci kez tanımlanırsa tanımlayan çağrı
+// nullptr döner. Operand olarak nullptr verilebilir (ileri başvuru): Builder operandı okumaz;
+// verify()'dan önce replaceOperand ile doldurulmalıdır.
 #pragma once
 
 #include "heavyir/BuilderMutation.h"
@@ -22,7 +23,7 @@ struct FieldValue {
 };
 
 class Builder {
-public:
+  public:
     explicit Builder(Module &module);
     // Açık kalmış fonksiyon varsa kapatır (yerleştirilmemiş bloklar modülde sahipsiz kalmasın)
     ~Builder();
@@ -57,7 +58,8 @@ public:
 
     // `void`, `i64`, `opt`, `true` gibi dilin ayırdığı adlar tip adı olamaz
     static bool isReservedTypeName(const std::string &name);
-    // Ad ayrılmışsa veya zaten varsa nullptr. Alanlar sonra addField ile eklenir (öz-referans için).
+    // Ad ayrılmışsa veya zaten varsa nullptr. Alanlar sonra addField ile eklenir (öz-referans
+    // için).
     TypeDef *declareStruct(const std::string &name) { return declareType(name, false); }
     TypeDef *declareObject(const std::string &name) { return declareType(name, true); }
     TypeDef *findType(const std::string &name) const { return module_.types.getDef(name); }
@@ -65,27 +67,40 @@ public:
     int addField(TypeDef *definition, const std::string &name, Type *type);
 
     // ---- debug etiketleri (semantikten ayrı; backend anlamadan DWARF'a taşır)
-    void setTypeDebugName(TypeDef *definition, const std::string &name) { definition->dbgName = name; }
-    void setTypeDebugKind(TypeDef *definition, const std::string &kind) { definition->dbgKind = kind; }
+    void setTypeDebugName(TypeDef *definition, const std::string &name) {
+        definition->dbgName = name;
+    }
+    void setTypeDebugKind(TypeDef *definition, const std::string &kind) {
+        definition->dbgKind = kind;
+    }
     void setFieldDebugName(TypeDef *definition, int field, const std::string &name);
-    void setFunctionDebugName(Function *function, const std::string &name) { function->dbgName = name; }
-    void setFunctionDebugKind(Function *function, const std::string &kind) { function->dbgKind = kind; }
+    void setFunctionDebugName(Function *function, const std::string &name) {
+        function->dbgName = name;
+    }
+    void setFunctionDebugKind(Function *function, const std::string &kind) {
+        function->dbgKind = kind;
+    }
     void setFunctionDebugOwner(Function *function, TypeDef *owner) { function->dbgOwner = owner; }
-    void setFunctionDebugSelf(Function *function, int parameterIndex) { function->dbgSelf = parameterIndex; }
+    void setFunctionDebugSelf(Function *function, int parameterIndex) {
+        function->dbgSelf = parameterIndex;
+    }
     void setVariableDebugName(Var *variable, const std::string &name) { variable->dbgName = name; }
     void markVariableArtificial(Var *variable) { variable->dbgArtificial = true; }
 
     // ---- fonksiyonlar
-    // Ad zaten varsa nullptr. parameterNames boş olabilir; verilirse parametre sayısı kadar olmalıdır.
-    Function *declareFunction(const std::string &name, Type *returnType, std::vector<Type *> parameters,
+    // Ad zaten varsa nullptr. parameterNames boş olabilir; verilirse parametre sayısı kadar
+    // olmalıdır.
+    Function *declareFunction(const std::string &name, Type *returnType,
+                              std::vector<Type *> parameters,
                               const std::vector<std::string> &parameterNames = {});
     // Gövdesiz (`extern`) fonksiyon
-    Function *declareExternFunction(const std::string &name, Type *returnType, std::vector<Type *> parameters,
+    Function *declareExternFunction(const std::string &name, Type *returnType,
+                                    std::vector<Type *> parameters,
                                     const std::vector<std::string> &parameterNames = {});
     Function *findFunction(const std::string &name) const { return module_.getFunction(name); }
 
-    // Gövde kurmayı başlatır: `entry` bloğunu açar ve ekleme noktası yapar. Extern fonksiyon veya gövdesi
-    // zaten kurulmuş fonksiyon için, ya da başka fonksiyon açıkken std::logic_error.
+    // Gövde kurmayı başlatır: `entry` bloğunu açar ve ekleme noktası yapar. Extern fonksiyon veya
+    // gövdesi zaten kurulmuş fonksiyon için, ya da başka fonksiyon açıkken std::logic_error.
     void beginFunction(Function *function);
     // Bitirir. Başvurulup yerleştirilmemiş bloklar sona eklenir (boş kalır, verify() yakalar).
     void endFunction();
@@ -93,7 +108,8 @@ public:
 
     // ---- bloklar
     Block *entryBlock() const;
-    // Ada göre bul-ya-da-yarat. Yeni blok yerleştirilmemiştir (ileri başvuru için); placeBlock ile sıraya girer.
+    // Ada göre bul-ya-da-yarat. Yeni blok yerleştirilmemiştir (ileri başvuru için); placeBlock ile
+    // sıraya girer.
     Block *declareBlock(const std::string &name);
     // Bloğu fonksiyonun blok sırasının sonuna ekler. Zaten yerleştirilmişse false.
     bool placeBlock(Block *block);
@@ -104,7 +120,8 @@ public:
     std::vector<Block *> unplacedBlocks() const;
     void setInsertionBlock(Block *block);
     Block *insertionBlock() const { return block_; }
-    // Sonraki komutlar $değişken başlangıç komutu olur (Function::initInsts); declareVariableFrom ile bağlanır
+    // Sonraki komutlar $değişken başlangıç komutu olur (Function::initInsts); declareVariableFrom
+    // ile bağlanır
     void setInsertionInitializers();
 
     // ---- $değişkenler (fonksiyon başında bildirilir; ad zaten varsa nullptr)
@@ -119,7 +136,8 @@ public:
     // ---- sabitler
     Value *constInt(Type *type, u128 bitPattern) { return module_.constInt(type, bitPattern); }
     Value *constSigned(Type *type, int64_t value) {
-        return module_.constInt(type, (u128)(__int128)(builderMutation() == 12 ? (int64_t)(int32_t)value : value));
+        return module_.constInt(
+            type, (u128)(__int128)(builderMutation() == 12 ? (int64_t)(int32_t)value : value));
     }
     Value *constFloat(Type *type, double value) { return module_.constFloat(type, value); }
     Value *constBool(bool value) { return module_.constBool(value); }
@@ -136,33 +154,68 @@ public:
 
     // ---- aritmetik ve mantık (Add..Shr; sonuç tipi = type). name boşsa %geçici adı verilmez.
     Instruction *binary(Op op, Type *type, Value *left, Value *right, const std::string &name = "");
-    Instruction *add(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Add, t, a, b, n); }
-    Instruction *sub(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Sub, t, a, b, n); }
-    Instruction *mul(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Mul, t, a, b, n); }
-    Instruction *div(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Div, t, a, b, n); }
-    Instruction *rem(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Rem, t, a, b, n); }
-    Instruction *addWrap(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::AddWrap, t, a, b, n); }
-    Instruction *subWrap(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::SubWrap, t, a, b, n); }
-    Instruction *mulWrap(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::MulWrap, t, a, b, n); }
-    Instruction *bitAnd(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::And, t, a, b, n); }
-    Instruction *bitOr(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Or, t, a, b, n); }
-    Instruction *bitXor(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Xor, t, a, b, n); }
-    Instruction *shiftLeft(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Shl, t, a, b, n); }
-    Instruction *shiftRight(Type *t, Value *a, Value *b, const std::string &n = "") { return binary(Op::Shr, t, a, b, n); }
+    Instruction *add(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Add, t, a, b, n);
+    }
+    Instruction *sub(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Sub, t, a, b, n);
+    }
+    Instruction *mul(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Mul, t, a, b, n);
+    }
+    Instruction *div(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Div, t, a, b, n);
+    }
+    Instruction *rem(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Rem, t, a, b, n);
+    }
+    Instruction *addWrap(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::AddWrap, t, a, b, n);
+    }
+    Instruction *subWrap(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::SubWrap, t, a, b, n);
+    }
+    Instruction *mulWrap(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::MulWrap, t, a, b, n);
+    }
+    Instruction *bitAnd(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::And, t, a, b, n);
+    }
+    Instruction *bitOr(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Or, t, a, b, n);
+    }
+    Instruction *bitXor(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Xor, t, a, b, n);
+    }
+    Instruction *shiftLeft(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Shl, t, a, b, n);
+    }
+    Instruction *shiftRight(Type *t, Value *a, Value *b, const std::string &n = "") {
+        return binary(Op::Shr, t, a, b, n);
+    }
     // Neg ve Not
     Instruction *unary(Op op, Type *type, Value *operand, const std::string &name = "");
-    Instruction *negate(Type *t, Value *a, const std::string &n = "") { return unary(Op::Neg, t, a, n); }
-    Instruction *bitNot(Type *t, Value *a, const std::string &n = "") { return unary(Op::Not, t, a, n); }
+    Instruction *negate(Type *t, Value *a, const std::string &n = "") {
+        return unary(Op::Neg, t, a, n);
+    }
+    Instruction *bitNot(Type *t, Value *a, const std::string &n = "") {
+        return unary(Op::Not, t, a, n);
+    }
     // Eq..Ge: operand tipi `operandType`, sonuç bool
-    Instruction *compare(Op op, Type *operandType, Value *left, Value *right, const std::string &name = "");
+    Instruction *compare(Op op, Type *operandType, Value *left, Value *right,
+                         const std::string &name = "");
     Instruction *conv(Type *from, Value *value, Type *to, const std::string &name = "");
     Instruction *copy(Type *type, Value *value, const std::string &name = "");
-    Instruction *select(Type *type, Value *condition, Value *whenTrue, Value *whenFalse, const std::string &name = "");
+    Instruction *select(Type *type, Value *condition, Value *whenTrue, Value *whenFalse,
+                        const std::string &name = "");
 
     // ---- struct / obj (alanlar TAŞINIR; fields sırası metindeki sıradır)
-    Instruction *structNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name = "");
-    Instruction *objNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name = "");
-    // Sonuç tipi container->def->fields[field].type; tanım yoksa veya indeks taşıyorsa std::logic_error
+    Instruction *structNew(Type *type, const std::vector<FieldValue> &fields,
+                           const std::string &name = "");
+    Instruction *objNew(Type *type, const std::vector<FieldValue> &fields,
+                        const std::string &name = "");
+    // Sonuç tipi container->def->fields[field].type; tanım yoksa veya indeks taşıyorsa
+    // std::logic_error
     Instruction *fieldGet(Type *container, Value *object, int field, const std::string &name = "");
     Instruction *fieldSet(Type *container, Value *object, int field, Value *value);
 
@@ -190,19 +243,21 @@ public:
     // ---- RC (her zaman açık komut)
     Instruction *retain(Type *type, Value *value);
     Instruction *release(Type *type, Value *value);
-    // init T $x, v: uninit $değişkenin ilk ataması (v taşınır). `variable` bir $değişken olmalıdır; değilse
-    // (metinden gelen hatalı program) Builder reddetmez, verify() yakalar.
+    // init T $x, v: uninit $değişkenin ilk ataması (v taşınır). `variable` bir $değişken olmalıdır;
+    // değilse (metinden gelen hatalı program) Builder reddetmez, verify() yakalar.
     Instruction *init(Type *type, Value *variable, Value *value);
 
     // ---- fonksiyon çağrıları
     Instruction *functionReference(Function *callee, const std::string &name = "");
     // Yazılı fonksiyon tipiyle (callee->fnType() ile uyuşmazsa verify() yakalar)
-    Instruction *functionReference(Type *writtenType, Function *callee, const std::string &name = "");
-    Instruction *call(Function *callee, const std::vector<Value *> &arguments, const std::string &name = "");
+    Instruction *functionReference(Type *writtenType, Function *callee,
+                                   const std::string &name = "");
+    Instruction *call(Function *callee, const std::vector<Value *> &arguments,
+                      const std::string &name = "");
     Instruction *call(Type *returnType, Function *callee, const std::vector<Value *> &arguments,
                       const std::string &name = "");
-    Instruction *callIndirect(Type *returnType, Value *function, const std::vector<Value *> &arguments,
-                              const std::string &name = "");
+    Instruction *callIndirect(Type *returnType, Value *function,
+                              const std::vector<Value *> &arguments, const std::string &name = "");
 
     // ---- terminator'lar
     Instruction *ret(Value *value);
@@ -211,7 +266,7 @@ public:
     Instruction *condBr(Value *condition, Block *whenTrue, Block *whenFalse);
     Instruction *unreachable();
 
-private:
+  private:
     Module &module_;
     Function *function_ = nullptr;
     Block *block_ = nullptr;
@@ -220,12 +275,15 @@ private:
     std::vector<std::unique_ptr<Block>> pendingBlocks_;
 
     TypeDef *declareType(const std::string &name, bool isObject);
-    Function *declareFunctionImpl(const std::string &name, Type *returnType, std::vector<Type *> parameters,
+    Function *declareFunctionImpl(const std::string &name, Type *returnType,
+                                  std::vector<Type *> parameters,
                                   const std::vector<std::string> &parameterNames, bool isExtern);
     void requireOpenFunction(const char *what) const;
     // Komutu üretir ve ekleme noktasına (blok sonu veya başlangıç komutları) yerleştirir
-    Instruction *emit(Op op, Type *type, Type *aux, std::vector<Value *> operands, const std::string &name = "");
-    Instruction *emitNew(Op op, Type *type, const std::vector<FieldValue> &fields, const std::string &name);
+    Instruction *emit(Op op, Type *type, Type *aux, std::vector<Value *> operands,
+                      const std::string &name = "");
+    Instruction *emitNew(Op op, Type *type, const std::vector<FieldValue> &fields,
+                         const std::string &name);
     Instruction *emitCall(Op op, Type *returnType, Function *callee, std::vector<Value *> operands,
                           const std::string &name);
 };

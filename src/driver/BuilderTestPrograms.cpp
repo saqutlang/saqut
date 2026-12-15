@@ -1,6 +1,7 @@
-// Builder ile elle kurulan beş program: tests/hir/{fib,structs,strings,list,uninit_branch}.hir karşılıkları.
-// Kapsam: aritmetik, dallanma, döngü, çağrı (doğrudan/dolaylı), struct, string, obj/opt, uninit/init,
-// açık retain/release, SrcLoc ve debug etiketleri. Metin ve çıktı eşitliği BuilderTests.cpp'de denetlenir.
+// Builder ile elle kurulan beş program: tests/hir/{fib,structs,strings,list,uninit_branch}.hir
+// karşılıkları. Kapsam: aritmetik, dallanma, döngü, çağrı (doğrudan/dolaylı), struct, string,
+// obj/opt, uninit/init, açık retain/release, SrcLoc ve debug etiketleri. Metin ve çıktı eşitliği
+// BuilderTests.cpp'de denetlenir.
 #include "driver/BuilderTests.h"
 
 namespace saqut::driver {
@@ -9,7 +10,8 @@ using namespace hir;
 
 namespace {
 
-void locate(Builder &builder, Instruction *instruction, unsigned file, unsigned line, unsigned column) {
+void locate(Builder &builder, Instruction *instruction, unsigned file, unsigned line,
+            unsigned column) {
     builder.setLocation(instruction, SrcLoc{file, line, column});
 }
 
@@ -140,7 +142,8 @@ std::unique_ptr<Module> buildStructsProgram() {
     b.call(printString, {b.fieldGet(pair, first, 0, "fn")});
     b.fieldSet(point, pt, 0, b.constSigned(i64, 4));
     b.fieldSet(point, pt, 1, b.constSigned(i64, 6));
-    auto *px = b.fieldGet(point, pt, 0, "px"); // C++ argüman sırası belirsiz: komut sırası için ayrı ifadeler
+    auto *px = b.fieldGet(point, pt, 0,
+                          "px"); // C++ argüman sırası belirsiz: komut sırası için ayrı ifadeler
     auto *py = b.fieldGet(point, pt, 1, "py");
     auto *sum = b.add(i64, px, py, "sum");
     b.call(printInt, {sum});
@@ -184,7 +187,8 @@ std::unique_ptr<Module> buildStringsProgram() {
     b.call(printBool, {b.stringEq(joined, same, "eq")});
     b.call(printBool, {b.stringEq(joined, hello, "ne")});
     b.retain(text, hello);
-    for (int i = 0; i < 3; ++i) b.release(text, hello);
+    for (int i = 0; i < 3; ++i)
+        b.release(text, hello);
     b.call(printString, {hello});
     auto *literal = b.call(greeting, {}, "lit");
     b.call(printString, {literal});
@@ -274,7 +278,8 @@ std::unique_ptr<Module> buildListProgram() {
     buildListWalk(b, count, nodeDef, false);
 
     b.beginFunction(mainFunction);
-    b.setInsertionInitializers(); // `var Node $h = call Node @build(...)`: +1 sahipli çağrı başlangıç değeridir
+    b.setInsertionInitializers(); // `var Node $h = call Node @build(...)`: +1 sahipli çağrı
+                                  // başlangıç değeridir
     auto *built = b.call(build, {b.constSigned(i64, 1000)});
     Var *h = b.declareVariableFrom(node, "h", built);
     b.setInsertionBlock(b.entryBlock());
@@ -317,8 +322,8 @@ static void buildUninitLabel(Builder &b, Function *label) {
     b.endFunction();
 }
 
-static void buildUninitMain(Builder &b, Function *mainFunction, Function *label, Function *printString,
-                            Function *printInt) {
+static void buildUninitMain(Builder &b, Function *mainFunction, Function *label,
+                            Function *printString, Function *printInt) {
     Type *i64 = b.intType(64, true);
     Type *text = b.stringType();
     b.beginFunction(mainFunction);

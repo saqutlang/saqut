@@ -1,6 +1,7 @@
-// TEST AMAÇLI mutasyon anahtarı: SAQUT_BUILDER_MUTATE=N Builder'a bilerek hata ekler (scripts/builder_mutation.sh).
-// Builder testleri her mutasyonu yakalamalı. Yalnızca -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır;
-// normal ikilide kod ve getenv yoktur (her zaman 0). Numaralar scripts/builder_mutation.sh'ta açıklanır.
+// TEST AMAÇLI mutasyon anahtarı: SAQUT_BUILDER_MUTATE=N Builder'a bilerek hata ekler
+// (scripts/builder_mutation.sh). Builder testleri her mutasyonu yakalamalı. Yalnızca
+// -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır; normal ikilide kod ve getenv yoktur (her zaman 0).
+// Numaralar scripts/builder_mutation.sh'ta açıklanır.
 #pragma once
 
 #ifdef SAQUT_MUTATION_TESTS

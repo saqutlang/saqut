@@ -1,5 +1,6 @@
-// HeavyIR Builder testleri (issue #310): Builder ile elle kurulan programlar tests/hir/*.hir ile aynı
-// metni ve aynı çıktıyı vermeli; API'yi bozmaya çalışan testler (BuilderMisuseTests/BuilderStructureTests).
+// HeavyIR Builder testleri (issue #310): Builder ile elle kurulan programlar tests/hir/*.hir ile
+// aynı metni ve aynı çıktıyı vermeli; API'yi bozmaya çalışan testler
+// (BuilderMisuseTests/BuilderStructureTests).
 #pragma once
 
 #include "backend/Jit.h"
@@ -18,7 +19,8 @@ struct BuilderTestReport {
     void check(bool passed, const std::string &name, const std::string &detail = "");
     // action std::logic_error fırlatmalı (API yanlış kullanımı)
     void expectLogicError(const std::string &name, const std::function<void()> &action);
-    // Test grubunu çalıştır; beklenmeyen istisna süreci öldürmez, başarısız kontrol olarak kaydedilir
+    // Test grubunu çalıştır; beklenmeyen istisna süreci öldürmez, başarısız kontrol olarak
+    // kaydedilir
     void guard(const std::string &name, const std::function<void()> &body);
 };
 
@@ -28,7 +30,8 @@ struct BuilderRunResult {
     std::string errors;
 };
 
-// Modülü ayrı süreçte JIT'le çalıştır (panic ve sızıntı süreci öldürebilir); stdout/stderr yakalanır
+// Modülü ayrı süreçte JIT'le çalıştır (panic ve sızıntı süreci öldürebilir); stdout/stderr
+// yakalanır
 BuilderRunResult runBuiltModule(const hir::Module &module, const backend::JitOptions &options);
 
 // tests/hir karşılıkları (BuilderTestPrograms.cpp)

@@ -1,5 +1,6 @@
-// HeavyIR Builder: komut üretimi (yapı ve tanımlar Builder.cpp'de). Her komutun operand sırası metindeki
-// sıradır; sonuç tipleri docs/heavyir-ownership.md tablosuyla aynıdır. Operandlar okunmaz (nullptr serbest).
+// HeavyIR Builder: komut üretimi (yapı ve tanımlar Builder.cpp'de). Her komutun operand sırası
+// metindeki sıradır; sonuç tipleri docs/heavyir-ownership.md tablosuyla aynıdır. Operandlar okunmaz
+// (nullptr serbest).
 #include "heavyir/Builder.h"
 #include "heavyir/BuilderMutation.h"
 
@@ -10,19 +11,23 @@ namespace saqut::hir {
 
 // ---------------------------------------------------------------- ortak üretim
 
-Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> operands, const std::string &name) {
+Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> operands,
+                           const std::string &name) {
     requireOpenFunction("komut üretimi");
     auto owned = std::make_unique<Instruction>(op, type);
     Instruction *instruction = owned.get();
     instruction->aux = aux;
     instruction->ops = std::move(operands);
-    if (builderMutation() != 6) instruction->loc = currentLocation_;
-    if (!name.empty() && !type->isVoid()) instruction->name = name;
+    if (builderMutation() != 6)
+        instruction->loc = currentLocation_;
+    if (!name.empty() && !type->isVoid())
+        instruction->name = name;
     if (insertInitializers_ && builderMutation() != 7) {
         function_->initInsts.push_back(std::move(owned));
         return instruction;
     }
-    if (!block_) throw std::logic_error("Builder: ekleme noktası yok (setInsertionBlock)");
+    if (!block_)
+        throw std::logic_error("Builder: ekleme noktası yok (setInsertionBlock)");
     instruction->parent = block_;
     block_->insts.push_back(std::move(owned));
     return instruction;
@@ -30,7 +35,8 @@ Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> op
 
 Instruction *Builder::assignTo(Instruction *instruction, Var *variable) {
     instruction->dest = variable;
-    if (builderMutation() != 4) instruction->name.clear();
+    if (builderMutation() != 4)
+        instruction->name.clear();
     return instruction;
 }
 
@@ -38,7 +44,8 @@ void Builder::replaceOperand(Instruction *instruction, size_t index, Value *valu
     if (index >= instruction->ops.size())
         throw std::logic_error("Builder: operand indeksi " + std::to_string(index) + ", komutta " +
                                std::to_string(instruction->ops.size()) + " operand var");
-    if (builderMutation() != 14) instruction->ops[index] = value;
+    if (builderMutation() != 14)
+        instruction->ops[index] = value;
 }
 
 // ---------------------------------------------------------------- aritmetik ve karşılaştırma
@@ -46,30 +53,47 @@ void Builder::replaceOperand(Instruction *instruction, size_t index, Value *valu
 // Neg ve Not ikili aralıkların ortasında durur; bu yüzden aralık yerine açık liste
 static bool isBinaryArithmetic(Op op) {
     switch (op) {
-    case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem:
-    case Op::AddWrap: case Op::SubWrap: case Op::MulWrap:
-    case Op::And: case Op::Or: case Op::Xor: case Op::Shl: case Op::Shr:
+    case Op::Add:
+    case Op::Sub:
+    case Op::Mul:
+    case Op::Div:
+    case Op::Rem:
+    case Op::AddWrap:
+    case Op::SubWrap:
+    case Op::MulWrap:
+    case Op::And:
+    case Op::Or:
+    case Op::Xor:
+    case Op::Shl:
+    case Op::Shr:
         return true;
     default:
         return false;
     }
 }
 
-Instruction *Builder::binary(Op op, Type *type, Value *left, Value *right, const std::string &name) {
-    if (builderMutation() != 13 && !isBinaryArithmetic(op)) throw std::logic_error(std::string("Builder::binary: '") + opName(op) + " ikili aritmetik komutu değil");
+Instruction *Builder::binary(Op op, Type *type, Value *left, Value *right,
+                             const std::string &name) {
+    if (builderMutation() != 13 && !isBinaryArithmetic(op))
+        throw std::logic_error(std::string("Builder::binary: '") + opName(op) +
+                               " ikili aritmetik komutu değil");
     return emit(op, type, type, {left, right}, name);
 }
 
 Instruction *Builder::unary(Op op, Type *type, Value *operand, const std::string &name) {
     if (op != Op::Neg && op != Op::Not)
-        throw std::logic_error(std::string("Builder::unary: '") + opName(op) + " tekli komut değil");
+        throw std::logic_error(std::string("Builder::unary: '") + opName(op) +
+                               " tekli komut değil");
     return emit(op, type, type, {operand}, name);
 }
 
-Instruction *Builder::compare(Op op, Type *operandType, Value *left, Value *right, const std::string &name) {
+Instruction *Builder::compare(Op op, Type *operandType, Value *left, Value *right,
+                              const std::string &name) {
     if (op < Op::Eq || op > Op::Ge)
-        throw std::logic_error(std::string("Builder::compare: '") + opName(op) + " karşılaştırma değil");
-    if (builderMutation() == 1) std::swap(left, right);
+        throw std::logic_error(std::string("Builder::compare: '") + opName(op) +
+                               " karşılaştırma değil");
+    if (builderMutation() == 1)
+        std::swap(left, right);
     return emit(op, boolType(), operandType, {left, right}, name);
 }
 
@@ -88,28 +112,37 @@ Instruction *Builder::select(Type *type, Value *condition, Value *whenTrue, Valu
 
 // ---------------------------------------------------------------- struct / obj
 
-Instruction *Builder::emitNew(Op op, Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+Instruction *Builder::emitNew(Op op, Type *type, const std::vector<FieldValue> &fields,
+                              const std::string &name) {
     std::vector<Value *> operands;
-    for (const FieldValue &field : fields) operands.push_back(field.value);
+    for (const FieldValue &field : fields)
+        operands.push_back(field.value);
     Instruction *instruction = emit(op, type, type, std::move(operands), name);
     for (const FieldValue &field : fields)
-        if (builderMutation() != 2) instruction->fieldOrder.push_back(field.field);
+        if (builderMutation() != 2)
+            instruction->fieldOrder.push_back(field.field);
     return instruction;
 }
 
-Instruction *Builder::structNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+Instruction *Builder::structNew(Type *type, const std::vector<FieldValue> &fields,
+                                const std::string &name) {
     return emitNew(Op::StructNew, type, fields, name);
 }
 
-Instruction *Builder::objNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+Instruction *Builder::objNew(Type *type, const std::vector<FieldValue> &fields,
+                             const std::string &name) {
     return emitNew(Op::ObjNew, type, fields, name);
 }
 
 Instruction *Builder::fieldGet(Type *container, Value *object, int field, const std::string &name) {
-    if (!container || !container->def || field < 0 || (size_t)field >= container->def->fields.size())
+    if (!container || !container->def || field < 0 ||
+        (size_t)field >= container->def->fields.size())
         throw std::logic_error("Builder::fieldGet: alan " + std::to_string(field) + " için tip " +
-                               (container ? container->str() : std::string("(yok)")) + " üzerinde alan tanımı yok");
-    Instruction *instruction = emit(Op::FieldGet, container->def->fields[builderMutation() == 8 ? 0 : field].type, container, {object}, name);
+                               (container ? container->str() : std::string("(yok)")) +
+                               " üzerinde alan tanımı yok");
+    Instruction *instruction =
+        emit(Op::FieldGet, container->def->fields[builderMutation() == 8 ? 0 : field].type,
+             container, {object}, name);
     instruction->field = field;
     return instruction;
 }
@@ -190,9 +223,13 @@ Instruction *Builder::optUnwrap(Type *inner, Value *optional, const std::string 
 
 // ---------------------------------------------------------------- RC
 
-Instruction *Builder::retain(Type *type, Value *value) { return emit(Op::Retain, voidType(), type, {value}); }
+Instruction *Builder::retain(Type *type, Value *value) {
+    return emit(Op::Retain, voidType(), type, {value});
+}
 
-Instruction *Builder::release(Type *type, Value *value) { return emit(Op::Release, voidType(), type, {value}); }
+Instruction *Builder::release(Type *type, Value *value) {
+    return emit(Op::Release, voidType(), type, {value});
+}
 
 Instruction *Builder::init(Type *type, Value *variable, Value *value) {
     return emit(Op::Init, voidType(), type, {variable, value});
@@ -201,36 +238,40 @@ Instruction *Builder::init(Type *type, Value *variable, Value *value) {
 // ---------------------------------------------------------------- çağrılar
 
 Instruction *Builder::functionReference(Function *callee, const std::string &name) {
-    return functionReference(builderMutation() == 11 ? callee->retType : callee->fnType(), callee, name);
+    return functionReference(builderMutation() == 11 ? callee->retType : callee->fnType(), callee,
+                             name);
 }
 
-Instruction *Builder::functionReference(Type *writtenType, Function *callee, const std::string &name) {
+Instruction *Builder::functionReference(Type *writtenType, Function *callee,
+                                        const std::string &name) {
     Instruction *instruction = emit(Op::FnRef, writtenType, nullptr, {}, name);
     instruction->callee = callee;
     return instruction;
 }
 
-Instruction *Builder::emitCall(Op op, Type *returnType, Function *callee, std::vector<Value *> operands,
-                               const std::string &name) {
+Instruction *Builder::emitCall(Op op, Type *returnType, Function *callee,
+                               std::vector<Value *> operands, const std::string &name) {
     Instruction *instruction = emit(op, returnType, nullptr, std::move(operands), name);
     instruction->callee = callee;
     return instruction;
 }
 
-Instruction *Builder::call(Function *callee, const std::vector<Value *> &arguments, const std::string &name) {
+Instruction *Builder::call(Function *callee, const std::vector<Value *> &arguments,
+                           const std::string &name) {
     return call(callee->retType, callee, arguments, name);
 }
 
-Instruction *Builder::call(Type *returnType, Function *callee, const std::vector<Value *> &arguments,
-                           const std::string &name) {
+Instruction *Builder::call(Type *returnType, Function *callee,
+                           const std::vector<Value *> &arguments, const std::string &name) {
     return emitCall(Op::Call, returnType, callee, arguments, name);
 }
 
-Instruction *Builder::callIndirect(Type *returnType, Value *function, const std::vector<Value *> &arguments,
-                                   const std::string &name) {
+Instruction *Builder::callIndirect(Type *returnType, Value *function,
+                                   const std::vector<Value *> &arguments, const std::string &name) {
     std::vector<Value *> operands{function};
     operands.insert(operands.end(), arguments.begin(), arguments.end());
-    if (builderMutation() == 10) std::rotate(operands.begin(), operands.begin() + 1, operands.end());
+    if (builderMutation() == 10)
+        std::rotate(operands.begin(), operands.begin() + 1, operands.end());
     return emitCall(Op::CallIndirect, returnType, nullptr, std::move(operands), name);
 }
 
