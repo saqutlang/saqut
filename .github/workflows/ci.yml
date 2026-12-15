@@ -49,8 +49,15 @@ jobs:
       - name: Bağımlılıklar
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev lldb
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
           echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
+      - name: lldb (apt.llvm.org, derleyicinin LLVM ana sürümü: 23)
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
+          sudo bash /tmp/llvm.sh 23
+          sudo apt-get install -y lldb-23
+          sudo ln -sf /usr/bin/lldb-23 /usr/local/bin/lldb
+          lldb --version
       - name: Derle
         run: |
           cmake -S . -B ${{ matrix.dir }} -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
