@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builder mutasyon taraması: SAQUT_BUILDER_MUTATE=N Builder'a (src/heavyir/Builder*.cpp/.h) bilerek hata ekler.
-# `saqut buildertest` (src/driver/BuilderTests*.cpp) her birini yakalamalı. İkili -DSAQUT_MUTATION_TESTS=ON ile
-# derlenmiş olmalı (normal ikilide anahtar yoktur).   kullanım: scripts/builder_mutation.sh [saqut-yolu]
+# `saqut-builder-tests` (tests/builder, src/driver/BuilderTests*.cpp) her birini yakalamalı. İkili -DSAQUT_MUTATION_TESTS=ON ile
+# derlenmiş olmalı (normal ikilide anahtar yoktur).   kullanım: scripts/builder_mutation.sh [saqut-builder-tests-yolu]
 #  0 kontrol (mutasyon yok, 0 başarısız beklenir)
 #  1 compare operandlarını takas et            2 struct_new/obj_new alan sırasını yazma
 #  3 placeBlock bloğu sona değil başa ekle      4 assignTo %geçici adını temizlemez
@@ -12,10 +12,10 @@
 # 13 binary() op denetimi yok                   14 replaceOperand yazmaz
 # 15 iN/uN tip adı ayrılmış sayılmaz            16 beginFunction gövde-zaten-var denetimi yok
 # Çıkış kodu: kontrol temiz değilse veya 1..16'dan biri yakalanmadıysa 1.
-SQ=${1:-build-mutation/saqut}
+SQ=${1:-build-mutation/saqut-builder-tests}
 status=0
 for n in $(seq 0 16); do
-  out=$(SAQUT_BUILDER_MUTATE=$n "$SQ" buildertest 2>&1)
+  out=$(SAQUT_BUILDER_MUTATE=$n "$SQ" 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'builder testleri' | cut -c1-50)
   # özet satırı yoksa süreç öldü: mutasyon yakalanmış sayılır ama çökme ayrıca belirtilir

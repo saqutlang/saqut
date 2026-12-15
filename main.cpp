@@ -9,7 +9,6 @@
 // Frontend henüz yok: testler lir::Builder ile, .lir dosyaları elle yazılıyor.
 
 #include "backend/Jit.h"
-#include "driver/BuilderTests.h"
 #include "driver/DebugTests.h"
 #include "driver/HirDriver.h"
 #include "lightir/Builder.h"
@@ -405,7 +404,6 @@ int main(int argc, char **argv) {
         else { std::fprintf(stderr, "saqut: fazla argüman %s\n", argv[i]); return 2; }
     }
     if (cmd == "test") return runTests(opts, dumpLIR);
-    if (cmd == "buildertest") return driver::builderTests(opts) ? 1 : 0; // yalnızca Builder testleri
     if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // yalnızca tests/hir, tests/neg-hir, tests/rcopt
     if ((cmd == "run" || cmd == "fmt" || cmd == "lower" || cmd == "build") && !file) {
         std::fprintf(stderr, "saqut: %s bir .hir/.lir dosyası istiyor\n", cmd.c_str());
@@ -481,7 +479,6 @@ static int lirFileTests() {
 static int runTests(backend::JitOptions opts, bool dumpLIR) {
     failures += lirFileTests();
     failures += driver::hirTests(opts);
-    failures += driver::builderTests(opts);
     failures += driver::debugTests(opts);
     std::string err;
     auto t0 = std::chrono::steady_clock::now();

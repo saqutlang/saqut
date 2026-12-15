@@ -65,8 +65,11 @@ jobs:
       - name: saqut test
         if: matrix.name != 'mutasyon'
         run: ./${{ matrix.dir }}/saqut test
+      - name: Builder testleri (ctest)
+        if: matrix.name != 'mutasyon'
+        run: ctest --test-dir ${{ matrix.dir }} --output-on-failure
       - name: Mutasyon taraması
         if: matrix.name == 'mutasyon'
         run: |
           scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
-          scripts/builder_mutation.sh ${{ matrix.dir }}/saqut
+          scripts/builder_mutation.sh ${{ matrix.dir }}/saqut-builder-tests

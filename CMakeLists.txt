@@ -26,19 +26,21 @@ file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
-# Kök dizindeki main.cpp
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
-    list(APPEND SRC_FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
-    )
-endif()
+# Derleme ayarları üç hedefte ortaktır: saqut_core (src/ nesneleri), saqut (CLI) ve saqut-builder-tests
+add_library(saqut_core OBJECT ${SRC_FILES})
+add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+# Builder testleri CLI'da görünmez: ayrı yürütülebilir dosya + ctest (docs/ARCHITECTURE.md §6)
+add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests)
+set(SAQUT_LINK_TARGETS saqut saqut-builder-tests)
+enable_testing()
+add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
-add_executable(saqut ${SRC_FILES})
 
 # Proje header'ları
-target_include_directories(saqut PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-)
+target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 #####################################
 # LLVM (şimdilik paylaşımlı: llvm-install-shared; dağıtımda llvm-install ile statik yapılabilir)
@@ -52,13 +54,12 @@ find_package(LLVM CONFIG REQUIRED
 message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
 # LLVM RTTI'siz derlendiyse bizim kod da öyle olmalı (typeinfo link hataları)
-if(NOT LLVM_ENABLE_RTTI)
-    target_compile_options(saqut PRIVATE -fno-rtti)
-endif()
-
-target_include_directories(saqut SYSTEM PRIVATE
-    ${LLVM_INCLUDE_DIRS}
-)
+foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+    if(NOT LLVM_ENABLE_RTTI)
+        target_compile_options(${target} PRIVATE -fno-rtti)
+    endif()
+    target_include_directories(${target} SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+endforeach()
 
 separate_arguments(
     LLVM_DEFINITIONS_LIST
@@ -66,12 +67,13 @@ separate_arguments(
     ${LLVM_DEFINITIONS}
 )
 
-target_compile_definitions(saqut PRIVATE
-    ${LLVM_DEFINITIONS_LIST}
-)
+foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+    target_compile_definitions(${target} PRIVATE ${LLVM_DEFINITIONS_LIST})
+endforeach()
 
 # native + nativecodegen: JIT için host hedefinin (X86/AArch64) backend'i
-llvm_config(saqut
+foreach(target IN LISTS SAQUT_LINK_TARGETS)
+llvm_config(${target}
     core
     support
     executionengine
@@ -87,20 +89,18 @@ llvm_config(saqut
     orctargetprocess
     instrumentation
 )
+endforeach()
 
 #####################################
 # Binary boyutunu küçült
 #####################################
 
-target_compile_options(saqut PRIVATE
-    -ffunction-sections
-    -fdata-sections
-)
-
-target_link_options(saqut PRIVATE
-    -Wl,--gc-sections
-)
-target_link_options(saqut PRIVATE -Wl,--as-needed)
+foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+    target_compile_options(${target} PRIVATE -ffunction-sections -fdata-sections)
+endforeach()
+foreach(target IN LISTS SAQUT_LINK_TARGETS)
+    target_link_options(${target} PRIVATE -Wl,--gc-sections -Wl,--as-needed)
+endforeach()
 
 #####################################
 # AddressSanitizer derlemesi:  cmake -B build-asan -DSAQUT_ASAN=ON
@@ -110,22 +110,34 @@ target_link_options(saqut PRIVATE -Wl,--as-needed)
 add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC)
-add_dependencies(saqut saqutrt)
-target_compile_definitions(saqut PRIVATE SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>")
+add_dependencies(saqut_core saqutrt)
+
 # AOT bağlama: derlediğimiz LLVM'in lld'si (docs/BUILD.md). Sistem ld'sine düşülmez.
-target_compile_definitions(saqut PRIVATE SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}")
+foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+    target_compile_definitions(${target} PRIVATE
+        SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
+        SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}")
+endforeach()
 
 option(SAQUT_ASAN "AddressSanitizer ile derle (runtime + JIT kodu)" OFF)
 if(SAQUT_ASAN)
-    target_compile_options(saqut PRIVATE -fsanitize=address -fno-omit-frame-pointer)
-    target_link_options(saqut PRIVATE -fsanitize=address)
-    target_compile_definitions(saqut PRIVATE SAQUT_ASAN_BUILD)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+        target_compile_options(${target} PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        target_compile_definitions(${target} PRIVATE SAQUT_ASAN_BUILD)
+    endforeach()
+    foreach(target IN LISTS SAQUT_LINK_TARGETS)
+        target_link_options(${target} PRIVATE -fsanitize=address)
+    endforeach()
 else()
-    target_link_options(saqut PRIVATE -static-libstdc++ -static-libgcc)
+    foreach(target IN LISTS SAQUT_LINK_TARGETS)
+        target_link_options(${target} PRIVATE -static-libstdc++ -static-libgcc)
+    endforeach()
 endif()
 
 # Mutasyon taraması için bilerek hata ekleyen anahtarlar (scripts/rcopt_mutation.sh). Üretim ikilisinde KAPALI.
 option(SAQUT_MUTATION_TESTS "Mutasyon test anahtarlarını derle (yalnızca CI taraması)" OFF)
 if(SAQUT_MUTATION_TESTS)
-    target_compile_definitions(saqut PRIVATE SAQUT_MUTATION_TESTS)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+        target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)
+    endforeach()
 endif()

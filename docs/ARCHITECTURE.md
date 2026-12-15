@@ -186,7 +186,7 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), debug (lldb AOT+JIT,
   `llvm-dwarfdump --verify`), sahiplik tablosu değişmezlik testi, rc-opt açık/kapalı eşdeğerlik.
 - ASan = ASan'lı `saqut` içinde JIT koşusu (AOT kapsamda değil).
-- Builder: `saqut buildertest` (`saqut test` içinde de koşar). Builder ile elle kurulan 5 program
+- Builder: ayrı yürütülebilir `saqut-builder-tests` (`ctest --test-dir <derleme-dizini>`; CLI'da görünmez, `saqut test` içinde koşmaz). Builder ile elle kurulan 5 program
   (`fib`, `structs`, `strings`, `list`, `uninit_branch`) `tests/hir/*.hir` ile aynı metni ve JIT çıktısını vermeli;
   ayrıca API'yi bozmaya çalışan testler (`BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
 - Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`) ve `scripts/builder_mutation.sh`
