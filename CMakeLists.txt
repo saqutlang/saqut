@@ -112,6 +112,8 @@ target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC)
 add_dependencies(saqut saqutrt)
 target_compile_definitions(saqut PRIVATE SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>")
+# AOT bağlama: derlediğimiz LLVM'in lld'si (docs/BUILD.md). Sistem ld'sine düşülmez.
+target_compile_definitions(saqut PRIVATE SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}")
 
 option(SAQUT_ASAN "AddressSanitizer ile derle (runtime + JIT kodu)" OFF)
 if(SAQUT_ASAN)

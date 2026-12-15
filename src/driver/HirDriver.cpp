@@ -220,19 +220,27 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
 
     std::string obj = out + ".o";
     if (!backend::emitObject(*lm, opts, obj, err)) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
-    // link: c++ <obj> libsaqutrt.a -o <out>
+    // link: c++ -fuse-ld=lld -B<llvm/bin> <obj> libsaqutrt.a -o <out>
+    // Derlediğimiz LLVM'in lld'si zorunlu: sistem ld'si (örn. Ubuntu 2.42) .debug_str'yi sondan birleştirip
+    // .debug_str_offsets girdilerini başka string'lerin ortasına işaret ettirir (llvm-dwarfdump --verify reddeder).
+    std::string lldPath = std::string(SAQUT_LLD_DIR) + "/ld.lld";
+    if (!fs::exists(lldPath)) {
+        std::fprintf(stderr, "saqut: lld bulunamadı: %s (docs/BUILD.md: LLVM lld ile derlenmeli); sistem ld'sine düşülmez\n",
+                     lldPath.c_str());
+        if (!std::getenv("SAQUT_KEEP_OBJ")) std::remove(obj.c_str());
+        return 1;
+    }
+    std::string lldDir = std::string("-B") + SAQUT_LLD_DIR;
     pid_t pid = fork();
     if (pid == 0) {
-        // -Wl,-O0: GNU ld'nin string sonek birleştirmesini kapatır. Açıkken .debug_str_offsets
-        // girdileri başka string'lerin ortasına işaret eder (geçerli ama llvm-dwarfdump --verify reddeder).
-        const char *argv[] = {"c++", obj.c_str(), SAQUT_RT_LIB, "-Wl,-O0", "-o", out.c_str(), nullptr};
+        const char *argv[] = {"c++", "-fuse-ld=lld", lldDir.c_str(), obj.c_str(), SAQUT_RT_LIB, "-o", out.c_str(), nullptr};
         execvp("c++", const_cast<char *const *>(argv));
         _exit(127);
     }
     int st = 0;
     waitpid(pid, &st, 0);
     if (!std::getenv("SAQUT_KEEP_OBJ")) std::remove(obj.c_str());
-    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { std::fprintf(stderr, "saqut: linkleme başarısız (c++)\n"); return 1; }
+    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { std::fprintf(stderr, "saqut: linkleme başarısız (c++ + lld)\n"); return 1; }
     return 0;
 }
 
