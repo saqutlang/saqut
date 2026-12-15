@@ -55,15 +55,6 @@ jobs:
         run: |
           cmake -S . -B ${{ matrix.dir }} -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
           cmake --build ${{ matrix.dir }}
-      - name: GEÇİCİ teşhis (issue #308 adım 1)
-        if: matrix.name == 'release'
-        continue-on-error: true
-        run: |
-          ld --version | head -1
-          llvm-dwarfdump --version | sed -n 2p
-          SAQUT_KEEP_OBJ=1 ./build/saqut build tests/hir/structs.hir -g -O0 -o /tmp/s0
-          echo "== .o (bağlamadan önce)"; llvm-dwarfdump --verify /tmp/s0.o 2>&1 | tail -4
-          echo "== bağlı ikili"; llvm-dwarfdump --verify /tmp/s0 2>&1 | tail -4
       - name: saqut test
         if: matrix.name != 'mutasyon'
         run: ./${{ matrix.dir }}/saqut test
