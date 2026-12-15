@@ -1,5 +1,5 @@
-// Lexer çekirdeği: token dağıtımı, trivia (boşluk/yorum), tanımlayıcı, operatör (issue #311 adım
-// 2). Sayılar LexerNumber.cpp'de, stringler LexerString.cpp'de.
+// Lexer core: token dispatch, trivia (whitespace/comments), identifiers, operators (issue #311 step
+// 2). Numbers live in LexerNumber.cpp, strings in LexerString.cpp.
 #include "frontend/Lexer.h"
 
 #include "frontend/FrontendMutation.h"
@@ -23,7 +23,8 @@ struct OperatorSpelling {
     TokenKind kind;
 };
 
-// En uzun eşleşme için uzundan kısaya sıralı. `>>` yoktur: `>` tek karakterli token.
+// Ordered longest first for longest-match lexing. There is no `>>` token: `>` is always a single
+// character.
 constexpr OperatorSpelling kOperators[] = {
     {"<<", TokenKind::ShiftLeft},
     {"&&", TokenKind::AmpersandAmpersand},
@@ -64,7 +65,8 @@ constexpr OperatorSpelling kOperators[] = {
     {"?", TokenKind::Question},
 };
 
-// Dilde olmayan ama yaygın yazımlar: ayrı tanı verilir, hata token'ı döner (adım 2).
+// Spellings that are not in the language but are common: each gets its own diagnostic and an Error
+// token (step 2).
 struct UnsupportedOperator {
     std::string_view text;
     DiagnosticCode code;
@@ -73,13 +75,13 @@ struct UnsupportedOperator {
 };
 
 constexpr UnsupportedOperator kUnsupportedOperators[] = {
-    {"===", DiagnosticCode::UnknownOperator, "`===` operatörü yok", "`==` kullan"},
-    {"++", DiagnosticCode::UnsupportedSyntax, "`++` operatörü yok", "`+= 1` kullan"},
-    {"--", DiagnosticCode::UnsupportedSyntax, "`--` operatörü yok", "`-= 1` kullan"},
-    {"->", DiagnosticCode::UnknownOperator, "`->` operatörü yok",
-     "fonksiyon tipi `bool(int)` biçiminde yazılır"},
-    {"=>", DiagnosticCode::UnknownOperator, "`=>` operatörü yok",
-     "lambda `Tip(isim : tip) { ... }` biçiminde yazılır"},
+    {"===", DiagnosticCode::UnknownOperator, "there is no `===` operator", "use `==`"},
+    {"++", DiagnosticCode::UnsupportedSyntax, "there is no `++` operator", "use `+= 1`"},
+    {"--", DiagnosticCode::UnsupportedSyntax, "there is no `--` operator", "use `-= 1`"},
+    {"->", DiagnosticCode::UnknownOperator, "there is no `->` operator",
+     "a function type is written as `bool(int)`"},
+    {"=>", DiagnosticCode::UnknownOperator, "there is no `=>` operator",
+     "a lambda is written as `Type(name : type) { ... }`"},
 };
 
 } // namespace
@@ -129,7 +131,8 @@ Token Lexer::next() {
     else
         token = lexOperator();
     if (position_ == startPosition) {
-        // Koruma: her çağrı en az 1 bayt ilerler; ilerlemeyen bir yol olsa bile akış biter.
+        // Guard: every call advances at least 1 byte; even if some path did not advance, the stream
+        // still ends.
         ++guardTrips_;
         ++position_;
         token = make(TokenKind::Error, startPosition);
@@ -156,14 +159,15 @@ Token Lexer::lexLineComment() {
     while (peek() >= 0 && peek() != '\n' && peek() != '\r')
         ++position_;
     Token token = make(TokenKind::LineComment, begin);
-    // `///` belge yorumu; `////` sıradan yorum (neden: ayraç çizgileri belge sayılmasın).
+    // `///` is a documentation comment; `////` is an ordinary comment (so divider lines are not
+    // treated as docs).
     token.documentation = token.text.starts_with("///") && !token.text.starts_with("////");
     if (frontendMutation() == 16)
         token.documentation = false;
     return token;
 }
 
-// İç içe `/* */`: derinlik sayacı (özyineleme yok, derin girdide yığın taşmaz).
+// Nested `/* */`: a depth counter (no recursion, so deep input cannot overflow the stack).
 Token Lexer::lexBlockComment() {
     size_t begin = position_;
     position_ += 2;
@@ -172,7 +176,7 @@ Token Lexer::lexBlockComment() {
         int c = peek();
         if (c < 0) {
             report(DiagnosticCode::UnterminatedBlockComment, begin, begin + 2,
-                   "kapanmamış `/*` yorumu; `*/` bekleniyordu", "yorumu `*/` ile kapat");
+                   "unterminated `/*` comment; `*/` expected", "close the comment with `*/`");
             break;
         }
         if (c == '/' && peek(1) == '*') {
@@ -210,7 +214,7 @@ Token Lexer::lexOperator() {
     for (const OperatorSpelling &spelling : kOperators) {
         if (!rest.starts_with(spelling.text))
             continue;
-        // Mutasyon 17: `??` en uzun eşleşme yerine iki `?`.
+        // Mutation 17: `??` lexed as two `?` instead of the longest match.
         if (frontendMutation() == 17 && spelling.kind == TokenKind::QuestionQuestion)
             continue;
         position_ += spelling.text.size();
@@ -222,8 +226,8 @@ Token Lexer::lexOperator() {
     return lexUnexpected();
 }
 
-// Tanınmayan bayt/karakter: bütün UTF-8 karakter tek hata token'ıdır; en az 1 bayt ilerler.
-// Geçersiz UTF-8 ve NUL için tanı SourceFile::load'da verilmiştir, burada tekrarlanmaz.
+// Unknown byte/character: a whole UTF-8 character is one Error token; advances at least 1 byte.
+// Invalid UTF-8 and NUL were already diagnosed in SourceFile::load, so they are not repeated here.
 Token Lexer::lexUnexpected() {
     size_t begin = position_;
     int c = peek();
@@ -238,15 +242,16 @@ Token Lexer::lexUnexpected() {
     }
     position_ += frontendMutation() == 20 ? 0 : length; // mutasyon 20: ilerlemez
     if (c == 0) {
-        // NUL: load tanıladı.
+        // NUL: load already reported it.
     } else if (c == '\'') {
         report(DiagnosticCode::UnsupportedSyntax, begin, position_,
-               "`char` sabiti yok; `'` kullanılamaz", "tek karakterlik değer için string kullan");
+               "there is no `char` literal; `'` cannot be used",
+               "use a string for a single-character value");
     } else if (c >= 0x80) {
         report(DiagnosticCode::UnexpectedCharacter, begin, position_,
-               "tanımlayıcı ve operatörlerde yalnız ASCII karakter kullanılır; beklenmeyen "
+               "only ASCII characters are allowed in identifiers and operators; unexpected "
                "karakter",
-               "ASCII dışı karakter yalnız string ve yorum içinde olabilir");
+               "non-ASCII characters may appear only inside strings and comments");
     } else {
         report(DiagnosticCode::UnexpectedCharacter, begin, position_,
                "beklenmeyen karakter `" + std::string(text_.substr(begin, 1)) + "`");

@@ -1,5 +1,6 @@
-// İfade ayrıştırıcı (Pratt): ikili işleçler, `as`, tekli, sonek (`.` `()` `[]` `?` `catch` `else`).
-// Öncelik tablosu (yüksekten alçağa) issue #311 adım 3 KARAR; birleşim ve zincir kuralları orada.
+// Expression parser (Pratt): binary operators, `as`, unary, postfix (`.` `()` `[]` `?` `catch`
+// `else`). The precedence table (high to low) is DECIDED in issue #311 step 3; associativity and
+// chaining rules are there too.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
@@ -11,20 +12,21 @@ struct BinaryOperator {
     bool valid = false;
     int precedence = 0;
     bool rightAssociative = false;
-    bool nonAssociative = false; // karşılaştırma/eşitlik zincirlenmez
+    bool nonAssociative = false; // comparison/equality do not chain
     size_t tokenCount = 1;
     std::string_view text;
 };
 
-// Düşükten yükseğe: ?? || && ==/!= </<=/>/>= | ^ & kaydırma +- */%
+// Low to high: ?? || && ==/!= </<=/>/>= | ^ & shift +- */%
 BinaryOperator binaryOperatorOf(const Token &token, const Token &following) {
     auto make = [&](int precedence, bool right = false, bool nonAssociative = false) {
         return BinaryOperator{true, precedence, right, nonAssociative, 1, token.text};
     };
-    int additive = frontendMutation() == 22 ? 11 : 10; // mutasyon 22: `+ -` ve `* / %` aynı düzey
+    int additive =
+        frontendMutation() == 22 ? 11 : 10; // mutation 22: `+ -` and `* / %` on the same level
     switch (token.kind) {
     case TokenKind::QuestionQuestion:
-        return make(1, frontendMutation() != 24); // mutasyon 24: sol birleşimli
+        return make(1, frontendMutation() != 24); // mutation 24: left associative
     case TokenKind::PipePipe:
         return make(2);
     case TokenKind::AmpersandAmpersand:
@@ -51,7 +53,8 @@ BinaryOperator binaryOperatorOf(const Token &token, const Token &following) {
     case TokenKind::Caret:
         return make(7);
     case TokenKind::Ampersand:
-        return make(frontendMutation() == 23 ? 4 : 8); // mutasyon 23: `&` eşitlikten gevşek
+        return make(frontendMutation() == 23 ? 4
+                                             : 8); // mutation 23: `&` binds looser than equality
     case TokenKind::ShiftLeft:
         return make(9);
     case TokenKind::Plus:
@@ -97,8 +100,8 @@ const SyntaxNode *Parser::parseBinary(int minimumPrecedence) {
             BinaryOperator next = binaryOperatorOf(current(), lookahead(1));
             if (next.valid && next.precedence == op.precedence)
                 error(DiagnosticCode::ComparisonChain, spanOf(current()),
-                      "karşılaştırma zincirlenmez: `" + std::string(operatorToken.text) + "` ve `" +
-                          std::string(current().text) + "` birlikte yazılamaz",
+                      "comparisons do not chain: `" + std::string(operatorToken.text) + "` and `" +
+                          std::string(current().text) + "` cannot be written together",
                       "parantez kullan: `(a < b) == c`");
         }
         ensureProgress(mark);
@@ -106,7 +109,7 @@ const SyntaxNode *Parser::parseBinary(int minimumPrecedence) {
     return left;
 }
 
-// `as` ve `as<kip>`: tekliden gevşek, çarpmadan sıkı; sol birleşimli.
+// `as` and `as<mode>`: looser than unary, tighter than multiplication; left associative.
 const SyntaxNode *Parser::parseCast() {
     const SyntaxNode *operand = parseUnary();
     while (at(TokenKind::As))
@@ -124,16 +127,16 @@ const SyntaxNode *Parser::parseCastSuffix(const SyntaxNode *operand) {
             mode = name.text;
             if (!isCastMode(mode) && frontendMutation() != 36)
                 error(DiagnosticCode::InvalidCastMode, name.span,
-                      "bilinmeyen dönüşüm kipi `" + std::string(mode) + "`",
+                      "unknown cast mode `" + std::string(mode) + "`",
                       "kipler: wrap clamp truncate round floor ceil");
         } else {
             error(DiagnosticCode::InvalidCastMode, spanOf(current()),
-                  "`as<` sonrasında dönüşüm kipi bekleniyordu, bulunan: " + describe(current()),
+                  "a cast mode was expected after `as<`, found: " + describe(current()),
                   "kipler: wrap clamp truncate round floor ceil");
         }
-        expect(TokenKind::Greater, "`as<kip>` kapanışı");
+        expect(TokenKind::Greater, "`as<mode>` closing");
     }
-    // Hedef: yalnız tip anahtar kelimesi ya da (enum için) tanımlayıcı; tip bağımsız değişkeni
+    // Target: only a type keyword or (for enums) an identifier; no type arguments
     // almaz.
     SyntaxNode *target = nullptr;
     if (isTypeKeyword(current().kind) || at(TokenKind::Identifier)) {
@@ -141,7 +144,7 @@ const SyntaxNode *Parser::parseCastSuffix(const SyntaxNode *operand) {
         target = makeNodeSpan(NodeKind::NamedType, name.span, name.text);
     } else {
         error(DiagnosticCode::ExpectedType, spanOf(current()),
-              "`as` sonrasında tip bekleniyordu, bulunan: " + describe(current()));
+              "a type was expected after `as`, found: " + describe(current()));
         target = makeMissing();
     }
     SyntaxNode *node = makeNode(NodeKind::Cast, operand->span.begin, mode);
@@ -151,11 +154,11 @@ const SyntaxNode *Parser::parseCastSuffix(const SyntaxNode *operand) {
 
 const SyntaxNode *Parser::parseUnary() {
     if (at(TokenKind::Minus) || at(TokenKind::Bang) || at(TokenKind::Tilde)) {
-        DepthScope depth(*this); // `!!!!...` zinciri özyinelemelidir
+        DepthScope depth(*this); // a `!!!!...` chain is recursive
         if (!depth.ok())
             return makeError(NodeKind::ErrorExpression, current().span.begin);
         Token op = advance();
-        // Mutasyon 26: tekli işleç `as`'tan gevşek olur (`-(x as byte)`).
+        // Mutation 26: unary binds looser than `as` (`-(x as byte)`).
         const SyntaxNode *operand = frontendMutation() == 26 ? parseCast() : parseUnary();
         SyntaxNode *node = makeNode(NodeKind::Unary, op.span.begin, op.text);
         node->children = {operand};
@@ -172,7 +175,7 @@ const SyntaxNode *Parser::parsePostfix() {
             advance();
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-                      "`.` sonrasında alan adı bekleniyordu, bulunan: " + describe(current()));
+                      "a field name was expected after `.`, found: " + describe(current()));
                 SyntaxNode *node = makeNode(NodeKind::Member, expression->span.begin);
                 node->children = {expression};
                 expression = node;
@@ -187,7 +190,7 @@ const SyntaxNode *Parser::parsePostfix() {
         } else if (at(TokenKind::LeftBracket)) {
             advance();
             const SyntaxNode *index = parseExpression();
-            expect(TokenKind::RightBracket, "indeks kapanışı");
+            expect(TokenKind::RightBracket, "index closing");
             SyntaxNode *node = makeNode(NodeKind::Index, expression->span.begin);
             node->children = {expression, index};
             expression = node;
@@ -198,7 +201,7 @@ const SyntaxNode *Parser::parsePostfix() {
         } else if (at(TokenKind::Catch) || at(TokenKind::Else)) {
             expression = parseHandlerSuffix(expression);
             if (frontendMutation() == 31)
-                break; // mutasyon 31: işleyici zincirlenmez
+                break; // mutation 31: handlers do not chain
         } else {
             break;
         }
@@ -227,13 +230,13 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
             }
         } while (accept(TokenKind::Comma));
     }
-    expect(TokenKind::RightParen, "çağrı kapanışı");
+    expect(TokenKind::RightParen, "call closing");
     call->span = spanFrom(call->span.begin);
     return call;
 }
 
-// `?` sonrası aynı satırda ifade başlıyorsa üçlü koşul denenmiştir: tek tanı, tüm yazım tek hata
-// düğümü.
+// If an expression starts on the same line after `?`, a ternary was attempted: one diagnostic, the
+// whole text is one error node.
 bool Parser::questionStartsTernary() const {
     const Token &next = lookahead(1);
     if (next.newlineBefore && frontendMutation() != 35)
@@ -263,8 +266,8 @@ const SyntaxNode *Parser::parseQuestionSuffix(const SyntaxNode *operand) {
         return node;
     }
     error(DiagnosticCode::TernaryNotSupported, question.span,
-          "üçlü koşul (`a ? b : c`) yok; `?` yalnız hata iletmek için kullanılır",
-          "if ifadesi kullan: `if (koşul) { yield b; } else { yield c; }`");
+          "there is no ternary operator (`a ? b : c`); `?` is only used to propagate errors",
+          "use an if expression: `if (condition) { yield b; } else { yield c; }`");
     SyntaxNode *node = makeNode(NodeKind::ErrorExpression, operand->span.begin);
     node->children.push_back(operand);
     node->children.push_back(parseExpression());
@@ -274,7 +277,8 @@ const SyntaxNode *Parser::parseQuestionSuffix(const SyntaxNode *operand) {
     return node;
 }
 
-// `catch e { }` (Result) ve `else { }` (opt): hemen soldaki sonek ifadeye bağlanır.
+// `catch e { }` (Result) and `else { }` (opt): they bind to the postfix expression immediately to
+// the left.
 const SyntaxNode *Parser::parseHandlerSuffix(const SyntaxNode *operand) {
     bool isCatch = at(TokenKind::Catch);
     advance();
@@ -284,7 +288,7 @@ const SyntaxNode *Parser::parseHandlerSuffix(const SyntaxNode *operand) {
             binding = advance().text;
         else
             error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-                  "`catch` sonrasında hata değişkeninin adı bekleniyordu, bulunan: " +
+                  "the name of the error variable was expected after `catch`, found: " +
                       describe(current()),
                   "`catch e { ... }`");
     }

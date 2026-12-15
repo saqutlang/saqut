@@ -1,4 +1,4 @@
-// SourceFile: yükleme (BOM, UTF-8, NUL), satır tablosu ve konum hesabı (issue #311 adım 1).
+// SourceFile: loading (BOM, UTF-8, NUL), line table and position computation (issue #311 step 1).
 #include "frontend/SourceFile.h"
 
 #include "frontend/Diagnostic.h"
@@ -18,14 +18,14 @@ std::string hexByte(unsigned char byte) {
     return std::string("0x") + digits[byte >> 4] + digits[byte & 15];
 }
 
-// Geçersiz bayt ve ardındaki artık devam baytları tek tanıdır (yağmuru önler).
+// An invalid byte and the stray continuation bytes after it form one diagnostic (prevents a flood).
 void validateText(std::string_view text, uint32_t id, DiagnosticSink &sink) {
     size_t position = 0;
     while (position < text.size()) {
         unsigned char byte = static_cast<unsigned char>(text[position]);
         if (byte == 0 && frontendMutation() != 6) {
             sink.error(DiagnosticCode::NullByte, {id, position, position + 1},
-                       "kaynakta NUL baytı var", "NUL baytını kaldır");
+                       "the source contains a NUL byte", "remove the NUL byte");
             ++position;
             continue;
         }
@@ -38,8 +38,8 @@ void validateText(std::string_view text, uint32_t id, DiagnosticSink &sink) {
         while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
             ++end;
         sink.error(DiagnosticCode::InvalidUtf8, {id, position, end},
-                   "geçersiz UTF-8 bayt dizisi (" + hexByte(byte) + "); kaynak UTF-8 olmalı",
-                   "dosyayı UTF-8 olarak kaydet");
+                   "invalid UTF-8 byte sequence (" + hexByte(byte) + "); the source must be UTF-8",
+                   "save the file as UTF-8");
         position = end;
     }
 }
@@ -66,7 +66,8 @@ void SourceFile::buildLineTable() {
         char c = text_[i];
         if (c == '\r') {
             bool pair = i + 1 < text_.size() && text_[i + 1] == '\n';
-            // Mutasyon 1: tek başına CR satır sonu sayılmaz. Mutasyon 2: CRLF iki satır sayılır.
+            // Mutation 1: a lone CR is not a line break. Mutation 2: CRLF counts as two line
+            // breaks.
             if (!pair && frontendMutation() == 1)
                 continue;
             if (pair && frontendMutation() != 2)
@@ -88,7 +89,7 @@ std::string_view SourceFile::lineText(size_t line) const {
 
 LineColumn SourceFile::lineColumn(size_t offset) const {
     offset = std::min(offset, text_.size());
-    // Satır başlangıcı tam `offset` ise o satır; bu yüzden upper_bound'dan bir geri.
+    // If a line starts exactly at `offset` it is that line; hence one step back from upper_bound.
     auto it = std::upper_bound(lineStarts_.begin(), lineStarts_.end(), offset);
     if (frontendMutation() == 5)
         it = std::lower_bound(lineStarts_.begin(), lineStarts_.end(), offset);

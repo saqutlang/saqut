@@ -1,2 +1,2 @@
-2:15 hata ExpressionIfMissingElse değer olarak kullanılan `if` ifadesinde `else` zorunlu
-  hint: `else { yield değer; }` ekle
+2:15 error ExpressionIfMissingElse an `if` used as a value requires `else`
+  hint: add `else { yield value; }`

@@ -1,1 +1,1 @@
-2:32 hata ExpectedExpression ifade bekleniyordu, bulunan: `;`
+2:32 error ExpectedExpression an expression was expected, found: `;`

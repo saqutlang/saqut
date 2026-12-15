@@ -1,6 +1,7 @@
-// Lexer: kaynağı kayıpsız token akışına çevirir (boşluk ve yorumlar trivia token'ıdır). Hatalı
-// girdide durmaz: geçersiz sözcük TokenKind::Error olur, tanı sink'e yazılır, her çağrı en az 1
-// bayt ilerler. Issue #311 adım 2; yazım kuralları #309 tur 1–4.
+// Lexer: turns the source into a lossless token stream (whitespace and comments are trivia tokens).
+// It does not stop on bad input: an invalid lexeme becomes TokenKind::Error, the diagnostic goes to
+// the sink, every call advances at least 1 byte. Issue #311 step 2; spelling rules are in #309
+// rounds 1-4.
 #pragma once
 
 #include "frontend/Diagnostic.h"
@@ -16,10 +17,10 @@ class Lexer {
   public:
     Lexer(const SourceFile &file, DiagnosticSink &sink);
 
-    // Sıradaki token (trivia dahil). Dosya bitince EndOfFile'ı tekrar tekrar döndürür.
+    // Next token (trivia included). At the end of the file it keeps returning EndOfFile.
     Token next();
-    // Sonsuz döngü koruması sayacı: bir token hiç ilerlemeden döndüyse artar (olmaması gerekir;
-    // testler 0 bekler).
+    // Infinite-loop guard counter: grows when a token was returned without advancing (must never
+    // happen; testler 0 bekler).
     size_t guardTrips() const { return guardTrips_; }
 
   private:
@@ -36,7 +37,7 @@ class Lexer {
     Token lexUnexpected();
     Token lexNumber();
     Token lexString();
-    // lexString yardımcıları (LexerString.cpp)
+    // lexString helpers (LexerString.cpp)
     bool scanEscape();
     bool scanBrace(char brace);
 
@@ -48,10 +49,10 @@ class Lexer {
     size_t guardTrips_ = 0;
 };
 
-// Tüm akış (trivia ve sondaki EndOfFile dahil).
+// The whole stream (trivia and the trailing EndOfFile included).
 std::vector<Token> lexAll(const SourceFile &file, DiagnosticSink &sink);
 
-// Geçerli bir StringLiteral token metninin (tırnaklar dahil) çözülmüş değeri: kaçışlar açılır,
+// Decoded value of a valid StringLiteral token text (quotes included): escapes are expanded,
 // `{{`→`{`, `}}`→`}`.
 std::string decodeStringLiteral(std::string_view raw);
 

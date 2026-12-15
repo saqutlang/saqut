@@ -1,29 +1,31 @@
-// Sözdizimi ağacı: arena'da tutulan, tek tip (SyntaxNode) düğümler; semantik bilgi yok, her düğüm
-// SourceSpan taşır. Hatalı yerde ErrorExpression/ErrorStatement düğümü kalır, ayrıştırma sürer.
-// Issue #311 adım 3. Tek tip düğüm seçildi: LSP/dökümleme/gezinme tek yerde, tür başına sınıf yok.
+// Syntax tree: single-type (SyntaxNode) nodes held in an arena; no semantic information, every node
+// carries a SourceSpan. A bad spot leaves an ErrorExpression/ErrorStatement node and parsing goes
+// on. Issue #311 step 3. One node type was chosen: LSP, dumping and traversal live in one place, no
+// class per kind.
 //
-// Çocuk düzeni (text = düğümün adı/işleci/yazımı):
-//   Integer/Double/String/Bool/Null/This/Name   text = kaynak yazımı; çocuk yok
-//   Paren [ifade]        Unary text=op [işlenen]      Binary text=op [sol, sağ]
-//   Cast text=kip("" ya da wrap clamp truncate round floor ceil) [ifade, hedef tip]
-//   Call [çağrılan, bağımsız değişkenler...]  MoveArgument/CopyArgument [ifade]
-//   Member text=alan [nesne]   Index [nesne, indeks]   Propagate [ifade]
-//   Catch text=bağlanan ad [ifade, blok]   Else [ifade, blok]
-//   Lambda [dönüş tipi, ParameterList, blok]   New [tip, bağımsız değişkenler...]
-//   StructLiteral [FieldInitializer...]   FieldInitializer text=alan [ifade]
-//   IfStatement/IfExpression [koşul, blok, (blok | If)?]   While* [koşul, blok]
-//   For* [başlatıcı|Missing, koşul|Missing, adım|Missing, blok]
-//   NamedType text=ad [tip bağımsız değişkenleri...]   ArrayType [eleman tipi]
-//   FunctionType [dönüş tipi, parametre tipleri...]
-//   Block [komutlar...]   Let/Const [Declarator...]   Declarator text=ad [tip|Missing, başlatıcı?]
-//   Assignment text=op [hedef, değer]   ExpressionStatement [ifade]   Return [ifade?]   Yield
-//   [ifade] Parameter text=ad [tip|Missing]   ParameterList [Parameter...] Function(exported)
-//   text=ad [dönüş tipi, ParameterList, blok]   Struct(exported) text=ad [Field...] Field text=ad
-//   [tip, başlatıcı?] (access alanı: text yerine `access`)   Class(exported) text=ad [üyeler...]
-//   MemberGroup access [üyeler...]   Method [dönüş tipi, ParameterList, blok] text=ad
-//   Enum(exported) text=ad [EnumMember...]   EnumMember text=ad (integerValue/hasValue)
-//   Import [ImportSpecifier..., String(yol)]   ImportSpecifier text=ad (as: ikinci çocuk Name)
-//   SourceUnit [üst seviye öğeler...]
+// Child layout (text = the node's name/operator/spelling):
+//   Integer/Double/String/Bool/Null/This/Name   text = source spelling; no children
+//   Paren [expression]   Unary text=op [operand]   Binary text=op [left, right]
+//   Cast text=mode("" or wrap clamp truncate round floor ceil) [expression, target type]
+//   Call [callee, arguments...]   MoveArgument/CopyArgument [expression]
+//   Member text=field [object]   Index [object, index]   Propagate [expression]
+//   Catch text=bound name [expression, block]   Else [expression, block]
+//   Lambda [return type, ParameterList, block]   New [type, arguments...]
+//   StructLiteral [FieldInitializer...]   FieldInitializer text=field [expression]
+//   IfStatement/IfExpression [condition, block, (block | If)?]   While* [condition, block]
+//   For* [initializer|Missing, condition|Missing, step|Missing, block]
+//   NamedType text=name [type arguments...]   ArrayType [element type]
+//   FunctionType [return type, parameter types...]
+//   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
+//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   Return
+//   [expression?]   Yield [expression] Parameter text=name [type|Missing]   ParameterList
+//   [Parameter...] Function(exported) text=name [return type, ParameterList, block]
+//   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
+//   in `access`, not in text)   Class(exported) text=name [members...] MemberGroup access
+//   [members...]   Method [return type, ParameterList, block] text=name Enum(exported) text=name
+//   [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import [ImportSpecifier...,
+//   String(path)]   ImportSpecifier text=name (with `as`: the second child is a Name) SourceUnit
+//   [top-level items...]
 #pragma once
 
 #include "frontend/SourceFile.h"
@@ -50,15 +52,16 @@ struct SyntaxNode {
     SourceSpan span;
     std::string_view text;
     std::string_view
-        access; // Field/Method/MemberGroup: "public" | "private" | "" (varsayılan private)
-    uint64_t integerValue = 0; // Integer, EnumMember değeri
+        access; // Field/Method/MemberGroup: "public" | "private" | "" (default private)
+    uint64_t integerValue = 0; // Integer, EnumMember value
     double doubleValue = 0;    // Double
-    bool exported = false;     // `export` öneki
-    bool hasValue = false;     // EnumMember: `= değer` yazılmış
+    bool exported = false;     // the `export` prefix
+    bool hasValue = false;     // EnumMember: `= value` was written
     std::vector<const SyntaxNode *> children;
 };
 
-// Düğümleri sahiplenir; adresler sabittir (deque). Ayrıştırıcıdan sonra değişmez kabul edilir.
+// Owns the nodes; addresses are stable (deque). The tree counts as immutable once the parser is
+// done.
 class SyntaxArena {
   public:
     SyntaxNode *create(NodeKind kind, SourceSpan span, std::string_view text = {});
@@ -75,13 +78,15 @@ struct SyntaxTree {
     size_t maxDepth = 0;           // deepest recursion level reached while parsing
 };
 
-// Tüm düğümler (kök dahil), ön sıra; özyinelemesiz (çok derin ağaçlarda yığın taşmaz).
+// All nodes (root included) in pre-order; non-recursive (very deep trees cannot overflow the
+// stack).
 std::vector<const SyntaxNode *> collectNodes(const SyntaxNode &root);
 
-// Deterministik S-ifadesi: `(Tür "metin" çocuk...)`; konumlu biçimde `(Tür satır:sütun "metin"
-// ...)`. Çok satırlı çıktıda her düğüm kendi satırında, 2 boşluk girintili (golden dosyalar için).
+// Deterministic S-expression: `(Kind "text" child...)`; with positions `(Kind line:column "text"
+// ...)`. In the multi-line form every node is on its own line, indented by 2 spaces (for golden
+// files).
 std::string dumpSyntaxTree(const SyntaxNode &root, const SourceFile *positions = nullptr);
-// Tek satırlık kısa biçim (testlerde ağaç şekli karşılaştırması).
+// Short single-line form (tree shape comparison in tests).
 std::string dumpSyntaxTreeCompact(const SyntaxNode &root);
 
 } // namespace saqut::frontend

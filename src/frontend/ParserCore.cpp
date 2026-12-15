@@ -1,5 +1,5 @@
-// Ayrıştırıcı araçları: token erişimi, düğüm üretimi, tanı, derinlik ve ilerleme koruması
-// (issue #311 adım 3, 5). Dosya girişleri (parseSourceUnit/parseSingleExpression) burada.
+// Parser helpers: token access, node creation, diagnostics, depth and progress guards
+// (issue #311 steps 3, 5). The file entry points (parseSourceUnit/parseSingleExpression) live here.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
@@ -39,7 +39,7 @@ bool Parser::accept(TokenKind kind) {
 
 std::string Parser::describe(const Token &token) const {
     if (token.kind == TokenKind::EndOfFile)
-        return "dosya sonu";
+        return "end of file";
     return "`" + std::string(token.text) + "`";
 }
 
@@ -48,9 +48,9 @@ bool Parser::expect(TokenKind kind, const char *context) {
         return true;
     std::string wanted = "`" + std::string(tokenKindSpelling(kind)) + "`";
     if (kind == TokenKind::Identifier)
-        wanted = "tanımlayıcı";
+        wanted = "identifier";
     error(DiagnosticCode::ExpectedToken, spanOf(current()),
-          wanted + " bekleniyordu (" + context + "), bulunan: " + describe(current()));
+          wanted + " expected (" + context + "), found: " + describe(current()));
     return false;
 }
 
@@ -68,7 +68,7 @@ SyntaxNode *Parser::makeMissing() { return arena_.create(NodeKind::Missing, poin
 
 SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kind, begin); }
 
-// Aynı konumda ikinci tanı basılmaz: bir hatanın yol açtığı art arda tanı yağmurunu keser (adım 5).
+// No second diagnostic at the same position: cuts the flood a single mistake would cause (step 5).
 void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
                    std::string suggestion) {
     // The lexer reports into the same sink, so its last diagnostic counts as well.
@@ -84,8 +84,8 @@ void Parser::warning(DiagnosticCode code, SourceSpan span, std::string message) 
     sink_.warning(code, span, std::move(message));
 }
 
-// Özyineleme derinliği sınırı: aşılırsa tanı yazılır ve ayrıştırma dosya sonuna atlar (yığın
-// taşmaz).
+// Recursion depth limit: when exceeded a diagnostic is reported and parsing jumps to the end of the
+// file (the stack cannot overflow).
 bool Parser::enterDepth() {
     ++depth_;
     if (depth_ > statistics_.maxDepth)
@@ -157,7 +157,7 @@ const SyntaxNode *Parser::parseSingleExpression() {
     const SyntaxNode *expression = parseExpression();
     if (!atEnd())
         error(DiagnosticCode::UnexpectedToken, spanOf(current()),
-              "ifadeden sonra beklenmeyen " + describe(current()));
+              "unexpected token after the expression: " + describe(current()));
     return expression;
 }
 

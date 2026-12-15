@@ -1,4 +1,4 @@
-// Ayrıştırıcı testleri için yardımcılar: kaynaktan ağaç şekli ve tanı kodu dizgesi.
+// Helpers for parser tests: tree shape and diagnostic code string from a source.
 #pragma once
 
 #include "LexerSupport.h"

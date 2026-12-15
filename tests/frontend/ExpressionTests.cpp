@@ -1,5 +1,5 @@
-// Adım 3 testleri: ifade ayrıştırıcı (öncelik, birleşim, belirsizlik kuralları). Issue #311.
-// Her öncelik/belirsizlik kuralı için en az bir olumlu ve bir olumsuz test vardır.
+// Step 3 tests: the expression parser (precedence, associativity, ambiguity rules). Issue #311.
+// Every precedence/ambiguity rule has at least one positive and one negative test.
 #include "ParserSupport.h"
 #include "TestSupport.h"
 
@@ -13,7 +13,7 @@ TEST(oncelik_carpma_toplama) {
     CHECK_EQ(parsed.shape(),
              std::string("(Binary \"+\" (Name \"a\") (Binary \"*\" (Name \"b\") (Name \"c\")))"));
     CHECK_EQ(parsed.codes(), std::string(""));
-    // olumsuz: tersi yanlış ağaç üretmez
+    // negative: the reverse does not produce a wrong tree
     Parsed reversed = parseExpressionText("a * b + c");
     CHECK_EQ(reversed.shape(),
              std::string("(Binary \"+\" (Binary \"*\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
@@ -27,7 +27,7 @@ TEST(oncelik_sol_birlesim) {
 }
 
 TEST(oncelik_tum_duzeyler) {
-    // Düşükten yükseğe: ?? || && == < | ^ & << + *
+    // Low to high: ?? || && == < | ^ & << + *
     CHECK_EQ(parseExpressionText("a ?? b || c").shape(),
              std::string("(Binary \"??\" (Name \"a\") (Binary \"||\" (Name \"b\") (Name \"c\")))"));
     CHECK_EQ(parseExpressionText("a || b && c").shape(),
@@ -73,7 +73,7 @@ TEST(oncelik_bitsel_karsilastirma) {
 TEST(oncelik_soru_soru_sag) {
     CHECK_EQ(parseExpressionText("a ?? b ?? c").shape(),
              std::string("(Binary \"??\" (Name \"a\") (Binary \"??\" (Name \"b\") (Name \"c\")))"));
-    // olumsuz: sol birleşimli bir işleç tersini verir
+    // negative: a left-associative operator gives the opposite shape
     CHECK_EQ(parseExpressionText("a + b + c").shape(),
              std::string("(Binary \"+\" (Binary \"+\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
 }
@@ -84,11 +84,12 @@ TEST(karsilastirma_zincir_tani) {
     CHECK_EQ(
         parsed.shape(),
         std::string(
-            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // ağaç yine
+            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // the tree is
+                                                                                      // still
                                                                                       // kurulur
     CHECK_EQ(parseExpressionText("a == b == c").codes(), std::string("ComparisonChain"));
     CHECK_EQ(parseExpressionText("a <= b >= c").codes(), std::string("ComparisonChain"));
-    // olumsuz: farklı düzey zincir değil; parantezli zincir değil
+    // negative: different levels are not a chain; a parenthesized chain is not a chain
     CHECK_EQ(parseExpressionText("a < b == c").codes(), std::string(""));
     CHECK_EQ(parseExpressionText("(a < b) < c").codes(), std::string(""));
     CHECK_EQ(parseExpressionText("a < b && b < c").codes(), std::string(""));
@@ -97,7 +98,7 @@ TEST(karsilastirma_zincir_tani) {
 TEST(jenerik_vs_karsilastirma) {
     Parsed parsed = parseExpressionText("a < b > c");
     CHECK_EQ(parsed.codes(), std::string("ComparisonChain"));
-    CHECK_EQ(parsed.count(NodeKind::NamedType), 0u); // ifadede tip bağımsız değişkeni asla
+    CHECK_EQ(parsed.count(NodeKind::NamedType), 0u); // never type arguments in an expression
     CHECK_EQ(parsed.count(NodeKind::Binary), 2u);
 }
 
@@ -151,7 +152,7 @@ TEST(as_kip_bilinmeyen) {
     Parsed parsed = parseExpressionText("x as<promotion> int");
     CHECK_EQ(parsed.codes(), std::string("InvalidCastMode"));
     CHECK_EQ(parseExpressionText("x as<Wrap> int").codes(),
-             std::string("InvalidCastMode")); // büyük harf
+             std::string("InvalidCastMode")); // upper case
     CHECK_EQ(parseExpressionText("x as<> int").codes().substr(0, 15),
              std::string("InvalidCastMode"));
 }
@@ -185,7 +186,7 @@ TEST(lambda_vs_cagri_pozisyon) {
         std::string(
             "(Lambda (NamedType \"Position\") (ParameterList (Parameter \"x\" (NamedType \"int\")) "
             "(Parameter \"y\" (NamedType \"int\"))) (Block (Return (Name \"x\"))))"));
-    // olumsuz: `isim :` yoksa çağrıdır (ilk argüman ifade)
+    // negative: without `name :` it is a call (the first argument is an expression)
     CHECK_EQ(parseExpressionText("f(a, b)").count(NodeKind::Lambda), 0u);
     CHECK_EQ(parseExpressionText("f()").shape(), std::string("(Call (Name \"f\"))"));
 }
@@ -224,11 +225,11 @@ TEST(struct_sabiti_vs_blok) {
              std::string("(StructLiteral (FieldInitializer \"a\" (Integer \"1\")))"));
     Parsed two = parseExpressionText("{a = 1, b = \"x\"}");
     CHECK_EQ(two.count(NodeKind::FieldInitializer), 2u);
-    // komut başında `{` blok
+    // `{` at statement start is a block
     Parsed block = parseUnit("{ a = 1; }");
     CHECK_EQ(block.shape(),
              std::string("(SourceUnit (Block (Assignment \"=\" (Name \"a\") (Integer \"1\"))))"));
-    // ifade yerinde (atama sağı, return) sabit
+    // in expression position (right of an assignment, return) it is a literal
     Parsed assigned = parseUnit("let p : P = {a = 1}; q = {b = 2}; r = f({c = 3});");
     CHECK_EQ(assigned.codes(), std::string(""));
     CHECK_EQ(assigned.count(NodeKind::StructLiteral), 3u);
@@ -238,7 +239,8 @@ TEST(struct_sabiti_vs_blok) {
 TEST(bos_suslu_ifadede) {
     CHECK_EQ(parseExpressionText("{}").shape(), std::string("(StructLiteral)"));
     CHECK_EQ(parseUnit("let a : P = {};").count(NodeKind::StructLiteral), 1u);
-    CHECK_EQ(parseUnit("{}").shape(), std::string("(SourceUnit (Block))")); // komut başında blok
+    CHECK_EQ(parseUnit("{}").shape(),
+             std::string("(SourceUnit (Block))")); // a block at statement start
 }
 
 TEST(struct_sabiti_hatali_alan) {
@@ -249,7 +251,7 @@ TEST(struct_sabiti_hatali_alan) {
 
 TEST(ternary_tani) {
     Parsed parsed = parseExpressionText("a ? b : c");
-    CHECK_EQ(parsed.codes(), std::string("TernaryNotSupported")); // tek tanı
+    CHECK_EQ(parsed.codes(), std::string("TernaryNotSupported")); // a single diagnostic
     CHECK_EQ(parsed.shape(),
              std::string("(ErrorExpression (Name \"a\") (Name \"b\") (Name \"c\"))"));
     Parsed ternaryInLet = parseUnit("let a : int = x < 20 ? 3 : 4;");
@@ -266,7 +268,8 @@ TEST(soru_sonek_gecerli) {
              std::string("(Member \"x\" (Propagate (Call (Name \"f\"))))"));
     CHECK_EQ(parseExpressionText("readFile(p)?").shape(),
              std::string("(Propagate (Call (Name \"readFile\") (Name \"p\")))"));
-    CHECK_EQ(parseExpressionText("f()?? 1").codes(), std::string("")); // `??` ayrı işleç
+    CHECK_EQ(parseExpressionText("f()?? 1").codes(),
+             std::string("")); // `??` is a separate operator
     CHECK_EQ(parseExpressionText("f()?;").count(NodeKind::Propagate), 1u);
 }
 
@@ -279,7 +282,7 @@ TEST(soru_sonek_ternary_sezgisi) {
              std::string("TernaryNotSupported"));
     CHECK_EQ(parseExpressionText("f()? \"s\"").codes().substr(0, 19),
              std::string("TernaryNotSupported"));
-    // olumsuz: sonraki satırdaki ifade üçlü sayılmaz
+    // negative: an expression on the next line is not a ternary
     Parsed nextLine = parseUnit("let a : int = f()?\n;");
     CHECK_EQ(nextLine.codes(), std::string(""));
     Parsed newline = parseUnit("f()?\ng();");
@@ -307,7 +310,7 @@ TEST(catch_oncelik) {
         std::string(
             "(Binary \"+\" (Name \"a\") (Catch \"e\" (Call (Name \"f\")) (Block (Yield (Integer "
             "\"1\")))))"));
-    // olumsuz: bağ adı yoksa tanı
+    // negative: a diagnostic if the binding name is missing
     CHECK_EQ(parseExpressionText("f() catch { yield 1; }").codes(),
              std::string("ExpectedIdentifier"));
 }
@@ -336,7 +339,7 @@ TEST(atama_zinciri_hata) {
 }
 
 TEST(atama_ifade_degil) {
-    // atama bir ifade değil: argümanda ve koşulda yazılamaz
+    // assignment is not an expression: it cannot appear in an argument or a condition
     CHECK(parseExpressionText("f(a = 1)").sink.errorCount() >= 1u);
     CHECK(parseUnit("if (a = 1) { }").sink.errorCount() >= 1u);
 }
@@ -344,7 +347,7 @@ TEST(atama_ifade_degil) {
 TEST(if_ifade_else_yok_tani) {
     Parsed parsed = parseUnit("let a : int = if (c) { yield 1; };");
     CHECK_EQ(parsed.codes(), std::string("ExpressionIfMissingElse"));
-    // olumsuz: komut yerinde else gerekmez
+    // negative: in statement position else is not required
     CHECK_EQ(parseUnit("if (c) { f(); }").codes(), std::string(""));
 }
 
@@ -353,7 +356,7 @@ TEST(if_ifade_else_if) {
         parseUnit("let a : int = if (c) { yield 1; } else if (d) { yield 2; } else { yield 3; };");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::IfExpression), 2u);
-    // zincirin sonunda else yok: tek tanı (iç if'te)
+    // no else at the end of the chain: a single diagnostic (on the inner if)
     Parsed missing = parseUnit("let a : int = if (c) { yield 1; } else if (d) { yield 2; };");
     CHECK_EQ(missing.codes(), std::string("ExpressionIfMissingElse"));
     Parsed statementChain = parseUnit("if (a) { } else if (b) { } else { }");
@@ -361,7 +364,7 @@ TEST(if_ifade_else_if) {
     CHECK_EQ(statementChain.count(NodeKind::IfStatement), 2u);
 }
 
-TEST(if_gövde_suslu_zorunlu) {
+TEST(if_body_braces_required) {
     Parsed parsed = parseUnit("if (a) x = 1;");
     CHECK_EQ(parsed.codes(), std::string("ExpectedBlock"));
     CHECK_EQ(parsed.count(NodeKind::Assignment), 1u); // komut korunur
@@ -373,7 +376,8 @@ TEST(if_gövde_suslu_zorunlu) {
 
 TEST(if_parantezsiz_hata) {
     Parsed parsed = parseUnit("if x < 20 { }");
-    CHECK_EQ(parsed.codes(), std::string("ExpectedToken")); // tek tanı; gövde yine blok
+    CHECK_EQ(parsed.codes(),
+             std::string("ExpectedToken")); // a single diagnostic; the body is still a block
     CHECK_EQ(parsed.count(NodeKind::IfStatement), 1u);
     CHECK_EQ(parseUnit("while x { }").codes(), std::string("ExpectedToken"));
 }
@@ -424,7 +428,8 @@ TEST(sabitler_ve_tekli) {
     CHECK_EQ(parseExpressionText("null").shape(), std::string("(Null \"null\")"));
     CHECK_EQ(parseExpressionText("this.x").shape(), std::string("(Member \"x\" (This \"this\"))"));
     CHECK_EQ(parseExpressionText("\"s\"").shape(), std::string("(String \"\\\"s\\\"\")"));
-    CHECK_EQ(parseExpressionText("--x").sink.errorCount() >= 1u, true); // `--` yok: lexer tanısı
+    CHECK_EQ(parseExpressionText("--x").sink.errorCount() >= 1u,
+             true); // there is no `--`: a lexer diagnostic
     CHECK_EQ(parseExpressionText("- -x").shape(),
              std::string("(Unary \"-\" (Unary \"-\" (Name \"x\")))"));
     CHECK_EQ(parseExpressionText("!~-x").count(NodeKind::Unary), 3u);
@@ -446,7 +451,7 @@ TEST(derinlik_siniri_ifade) {
     Parsed parsed = parseExpressionText(source);
     CHECK(parsed.codes().find("NestingTooDeep") != std::string::npos);
     CHECK_EQ(parsed.sink.diagnostics().size() <= 3u, true);
-    // sınırın altı sorunsuz
+    // below the limit it is fine
     std::string shallow = std::string(200, '(') + "a" + std::string(200, ')');
     CHECK_EQ(parseExpressionText(shallow).codes(), std::string(""));
 }

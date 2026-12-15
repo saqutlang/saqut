@@ -1,2 +1,2 @@
-2:13 hata MoveCopyOutsideArgument `move` yalnız çağrı argümanında kullanılabilir
-  hint: `kanal.send(move değer)` biçiminde yaz
+2:13 error MoveCopyOutsideArgument `move` can only be used on a call argument
+  hint: write `channel.send(move value)`

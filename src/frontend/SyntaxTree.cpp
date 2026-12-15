@@ -1,4 +1,4 @@
-// SyntaxArena, düğüm gezinme ve döküm (issue #311 adım 3, 7). Döküm özyinelemesizdir.
+// SyntaxArena, node traversal and dumping (issue #311 steps 3, 7). The dump is non-recursive.
 #include "frontend/SyntaxTree.h"
 
 #include "frontend/Dump.h"
@@ -58,7 +58,7 @@ std::string openText(const SyntaxNode &node, const SourceFile *positions) {
     return text;
 }
 
-// Özyinelemesiz döküm: yığındaki çerçeve = (düğüm, sonraki çocuk, derinlik).
+// Non-recursive dump: a stack frame = (node, next child, depth).
 std::string dumpImpl(const SyntaxNode &root, const SourceFile *positions, bool compact) {
     struct Frame {
         const SyntaxNode *node;

@@ -1,2 +1,2 @@
-2:22 hata ComparisonChain karşılaştırma zincirlenmez: `<` ve `<` birlikte yazılamaz
+2:22 error ComparisonChain comparisons do not chain: `<` and `<` cannot be written together
   hint: parantez kullan: `(a < b) == c`

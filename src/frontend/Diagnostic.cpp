@@ -1,4 +1,4 @@
-// DiagnosticSink ve metin biçimi (issue #311 adım 1).
+// DiagnosticSink and the text format (issue #311 step 1).
 #include "frontend/Diagnostic.h"
 
 #include "frontend/FrontendMutation.h"
@@ -20,19 +20,19 @@ std::string_view diagnosticCodeName(DiagnosticCode code) {
 std::string_view severityName(Severity severity) {
     switch (severity) {
     case Severity::Error:
-        return "hata";
+        return "error";
     case Severity::Warning:
-        return "uyarı";
+        return "warning";
     case Severity::Note:
-        return "not";
+        return "note";
     }
-    return "hata";
+    return "error";
 }
 
 void DiagnosticSink::report(Diagnostic diagnostic) {
     if (full_)
         return;
-    // Mutasyon 8: sınır bir fazla tanıya izin verir.
+    // Mutation 8: the limit allows one diagnostic too many.
     size_t effectiveLimit = frontendMutation() == 8 ? limit_ + 1 : limit_;
     if (diagnostics_.size() >= effectiveLimit) {
         full_ = true;
@@ -40,8 +40,8 @@ void DiagnosticSink::report(Diagnostic diagnostic) {
         note.severity = Severity::Note;
         note.code = DiagnosticCode::TooManyErrors;
         note.span = diagnostic.span;
-        note.message =
-            "çok fazla hata; sonrası gösterilmiyor (sınır " + std::to_string(limit_) + ")";
+        note.message = "too many errors; further diagnostics are not shown (limit " +
+                       std::to_string(limit_) + ")";
         diagnostics_.push_back(std::move(note));
         return;
     }
@@ -69,7 +69,7 @@ std::string formatDiagnostic(const Diagnostic &diagnostic, const SourceFile &fil
     text += diagnosticCodeName(diagnostic.code);
     text += "]";
     if (!diagnostic.suggestion.empty())
-        text += "\n  öneri: " + diagnostic.suggestion;
+        text += "\n  hint: " + diagnostic.suggestion;
     return text;
 }
 

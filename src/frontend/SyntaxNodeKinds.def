@@ -1,6 +1,6 @@
-// Sözdizimi düğüm türleri (X-makro). Her türün çocuk düzeni SyntaxTree.h başındaki tabloda yazılıdır.
-// Issue #311 adım 3–4.
-// İfadeler
+// Syntax node kinds (X-macro). The child layout of each kind is in the table at the top of SyntaxTree.h.
+// Issue #311 steps 3-4.
+// Expressions
 NODE(Integer)
 NODE(Double)
 NODE(String)
@@ -28,11 +28,11 @@ NODE(IfExpression)
 NODE(WhileExpression)
 NODE(ForExpression)
 NODE(ErrorExpression)
-// Tipler
+// Types
 NODE(NamedType)
 NODE(ArrayType)
 NODE(FunctionType)
-// Komutlar
+// Statements
 NODE(Block)
 NODE(Let)
 NODE(Const)
@@ -49,7 +49,7 @@ NODE(WhileStatement)
 NODE(ForStatement)
 NODE(ErrorStatement)
 NODE(Missing)
-// Bildirimler
+// Declarations
 NODE(Parameter)
 NODE(ParameterList)
 NODE(Function)

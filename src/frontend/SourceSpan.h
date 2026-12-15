@@ -1,5 +1,5 @@
-// Kaynak konumu: dosya kimliği + bayt aralığı [begin, end). Satır/sütun saklanmaz, SourceFile'dan
-// hesaplanır (issue #311 adım 1). Bayt kaymaları BOM'suz metne göredir.
+// Source location: file id + byte range [begin, end). Line/column are not stored, they are computed
+// from the SourceFile (issue #311 step 1). Byte offsets refer to the text without the BOM.
 #pragma once
 
 #include <cstddef>

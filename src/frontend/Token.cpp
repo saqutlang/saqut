@@ -1,4 +1,4 @@
-// Token türü adları, yazımları ve anahtar kelime tablosu (issue #311 adım 2).
+// Token kind names, spellings and the keyword table (issue #311 step 2).
 #include "frontend/Token.h"
 
 #include <string>
@@ -38,17 +38,17 @@ std::string_view tokenKindSpelling(TokenKind kind) {
         return text;
 #include "frontend/TokenKinds.def"
     case TokenKind::EndOfFile:
-        return "dosya sonu";
+        return "end of file";
     case TokenKind::Identifier:
-        return "tanımlayıcı";
+        return "identifier";
     case TokenKind::IntegerLiteral:
-        return "tam sayı";
+        return "integer";
     case TokenKind::DoubleLiteral:
-        return "ondalık sayı";
+        return "decimal number";
     case TokenKind::StringLiteral:
         return "string";
     default:
-        return "geçersiz sözcük";
+        return "invalid token";
     }
 }
 

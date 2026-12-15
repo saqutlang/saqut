@@ -1,4 +1,4 @@
-2:25 hata UnsupportedSyntax tek `{` string içinde enterpolasyon için ayrılmış
-  hint: değişmez karakter için `{{` yaz
-2:27 hata UnsupportedSyntax tek `}` string içinde enterpolasyon için ayrılmış
-  hint: değişmez karakter için `}}` yaz
+2:25 error UnsupportedSyntax a single `{` inside a string is reserved for interpolation
+  hint: write `{{` for the literal character
+2:27 error UnsupportedSyntax a single `}` inside a string is reserved for interpolation
+  hint: write `}}` for the literal character

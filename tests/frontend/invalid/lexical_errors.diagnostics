@@ -1,8 +1,8 @@
-2:15 hata InvalidNumber sayı sıfırla başlayamaz (`007`)
-  hint: baştaki sıfırları sil
-3:15 hata InvalidNumber `0x` sonrasında en az bir onaltılık hane gerekir
-  hint: `0xFF` biçiminde yaz
-4:15 hata InvalidNumber sayılarda alt çizgi yok
-5:23 hata InvalidEscape bilinmeyen kaçış `\q`; geçerliler: \n \t \r \\ \" \xHH
-6:16 hata UnsupportedSyntax `++` operatörü yok
-  hint: `+= 1` kullan
+2:15 error InvalidNumber a number cannot start with zero (`007`)
+  hint: remove the leading zeros
+3:15 error InvalidNumber at least one hexadecimal digit is required after `0x`
+  hint: write it as `0xFF`
+4:15 error InvalidNumber underscores are not allowed in numbers
+5:23 error InvalidEscape unknown escape `\q`; valid escapes: \n \t \r \\ \" \xHH
+6:16 error UnsupportedSyntax there is no `++` operator
+  hint: use `+= 1`

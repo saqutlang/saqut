@@ -1,5 +1,6 @@
-// İfade ayrıştırıcı: birincil ifadeler (sabit, ad, parantez, `new`, lambda, struct sabiti,
-// if/while/for ifadeleri). Lambda/çağrı ayrımı ve struct sabiti kuralları issue #311 adım 3 KARAR.
+// Expression parser: primary expressions (literals, names, parentheses, `new`, lambdas, struct
+// literals, if/while/for expressions). The lambda/call distinction and struct literal rules are
+// DECIDED in issue #311 step 3.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
@@ -7,7 +8,8 @@ namespace saqut::frontend {
 
 namespace {
 
-// Ifade bağlamında tüketilmeyen belirteçler: çağıranın kurtarma noktası olarak kalır (adım 5).
+// Tokens that are not consumed in an expression context: they stay as the caller's recovery point
+// (step 5).
 bool isRecoveryBoundary(TokenKind kind) {
     switch (kind) {
     case TokenKind::EndOfFile:
@@ -37,8 +39,9 @@ bool isRecoveryBoundary(TokenKind kind) {
 
 } // namespace
 
-// Derinlik sayacı özyinelemeyi kuran yerlerde tutulur (parseBinary, tekli zincir, blok, tip,
-// komut); birincil ifade ayrıca saymaz: `((((a))))` her düzeyde bir sayaç artırır.
+// The depth counter is kept where recursion is created (parseBinary, unary chains, blocks, types,
+// statements); a primary expression does not count separately: `((((a))))` adds one level per
+// nesting.
 const SyntaxNode *Parser::parsePrimary() {
     switch (current().kind) {
     case TokenKind::IntegerLiteral:
@@ -57,7 +60,7 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::LeftParen: {
         size_t begin = advance().span.begin;
         const SyntaxNode *inner = parseExpression();
-        expect(TokenKind::RightParen, "parantez kapanışı");
+        expect(TokenKind::RightParen, "parenthesis closing");
         SyntaxNode *node = makeNode(NodeKind::Paren, begin);
         node->children = {inner};
         return node;
@@ -107,10 +110,10 @@ const SyntaxNode *Parser::parsePrimary() {
             if (lookahead(1).kind == TokenKind::LeftParen) {
                 error(DiagnosticCode::TypeKeywordCall, spanOf(current()),
                       "`" + std::string(current().text) +
-                          "(...)` çağrı olamaz: tip anahtar "
-                          "kelimesi bir fonksiyon değildir",
-                      "dönüşüm için `değer as " + std::string(current().text) +
-                          "`; lambda için "
+                          "(...)` cannot be a call: a type keyword "
+                          "is not a function",
+                      "for a conversion write `value as " + std::string(current().text) +
+                          "`; for a lambda write "
                           "`" +
                           std::string(current().text) + "(isim : tip) { ... }`");
             } else {
@@ -134,28 +137,29 @@ const SyntaxNode *Parser::parseLiteral(NodeKind kind) {
     return node;
 }
 
-// Beklenen ifade yok: sınır belirteçlerine dokunulmaz, diğerleri tek token yutulur (ilerleme
-// garantisi).
+// No expression where one was expected: boundary tokens are left alone, others are swallowed one at
+// a time (progress garantisi).
 const SyntaxNode *Parser::parsePrimaryError() {
     size_t begin = current().span.begin;
     if (current().kind == TokenKind::Error) {
-        advance(); // Lexer zaten tanıladı: ikinci tanı yok
+        advance(); // the Lexer already reported it: no second diagnostic
         return makeNode(NodeKind::ErrorExpression, begin);
     }
     error(DiagnosticCode::ExpectedExpression, spanOf(current()),
-          "ifade bekleniyordu, bulunan: " + describe(current()));
+          "an expression was expected, found: " + describe(current()));
     if (!isRecoveryBoundary(current().kind))
         advance();
     return makeNode(NodeKind::ErrorExpression, begin);
 }
 
-// `move`/`copy` yalnız çağrı argümanında geçerli; başka yerde tanı verip işlenen ifadeyi korur.
+// `move`/`copy` are valid only on call arguments; elsewhere a diagnostic is reported and the
+// operand is kept.
 const SyntaxNode *Parser::parseMoveCopyMisplaced() {
     Token modifier = advance();
     if (frontendMutation() != 32)
         error(DiagnosticCode::MoveCopyOutsideArgument, modifier.span,
-              "`" + std::string(modifier.text) + "` yalnız çağrı argümanında kullanılabilir",
-              "`kanal.send(" + std::string(modifier.text) + " değer)` biçiminde yaz");
+              "`" + std::string(modifier.text) + "` can only be used on a call argument",
+              "write `channel.send(" + std::string(modifier.text) + " value)`");
     const SyntaxNode *value = parseUnary();
     SyntaxNode *node =
         makeNode(modifier.kind == TokenKind::Move ? NodeKind::MoveArgument : NodeKind::CopyArgument,
@@ -167,20 +171,21 @@ const SyntaxNode *Parser::parseMoveCopyMisplaced() {
 const SyntaxNode *Parser::parseNew() {
     size_t begin = advance().span.begin;
     SyntaxNode *node = makeNode(NodeKind::New, begin);
-    node->children.push_back(parseType(false)); // `new` sonrası tip yerindedir: `new List<int>(1)`
-    if (expect(TokenKind::LeftParen, "`new Tip(...)` argümanları")) {
+    node->children.push_back(
+        parseType(false)); // after `new` we are in type position: `new List<int>(1)`
+    if (expect(TokenKind::LeftParen, "`new Type(...)` arguments")) {
         if (!at(TokenKind::RightParen)) {
             do {
                 node->children.push_back(parseExpression());
             } while (accept(TokenKind::Comma));
         }
-        expect(TokenKind::RightParen, "`new` çağrı kapanışı");
+        expect(TokenKind::RightParen, "`new` call closing");
     }
     node->span = spanFrom(begin);
     return node;
 }
 
-// Lambda: `Tip(` sonrası ya `isim :` ya da hemen `)` + `{` (yoksa çağrıdır).
+// Lambda: after `Type(` comes either `name :` or an immediate `)` + `{` (otherwise it is a call).
 bool Parser::isLambdaStart() const {
     if (lookahead(1).kind != TokenKind::LeftParen)
         return false;
@@ -188,7 +193,7 @@ bool Parser::isLambdaStart() const {
     if (first.kind == TokenKind::Identifier && lookahead(3).kind == TokenKind::Colon)
         return true;
     if (frontendMutation() == 28)
-        return false; // mutasyon 28: parametresiz lambda tanınmaz
+        return false; // mutation 28: a parameterless lambda is not recognized
     return first.kind == TokenKind::RightParen && lookahead(3).kind == TokenKind::LeftBrace;
 }
 
@@ -202,7 +207,7 @@ const SyntaxNode *Parser::parseLambda() {
     return node;
 }
 
-// `(isim : tip, ...)`; tipsiz parametre tanıdır ama listeye girer.
+// `(name : type, ...)`; an untyped parameter is diagnosed but still enters the list.
 const SyntaxNode *Parser::parseParameterList() {
     size_t begin = current().span.begin;
     SyntaxNode *list = makeNodeSpan(NodeKind::ParameterList, point(begin));
@@ -212,7 +217,7 @@ const SyntaxNode *Parser::parseParameterList() {
         do {
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-                      "parametre adı bekleniyordu, bulunan: " + describe(current()));
+                      "a parameter name was expected, found: " + describe(current()));
                 break;
             }
             Token name = advance();
@@ -223,34 +228,36 @@ const SyntaxNode *Parser::parseParameterList() {
                 parameter->children = {type};
             } else {
                 error(DiagnosticCode::MissingTypeAnnotation, name.span,
-                      "parametre `" + std::string(name.text) + "` için tip yazılmadı",
-                      "`" + std::string(name.text) + " : tip` biçiminde yaz");
+                      "parameter `" + std::string(name.text) + "` has no type",
+                      "`" + std::string(name.text) + " : type`");
                 parameter = makeNode(NodeKind::Parameter, name.span.begin, name.text);
                 parameter->children = {makeMissing()};
             }
             list->children.push_back(parameter);
         } while (accept(TokenKind::Comma));
     }
-    expect(TokenKind::RightParen, "parametre listesi kapanışı");
+    expect(TokenKind::RightParen, "parameter list closing");
     list->span = spanFrom(begin);
     return list;
 }
 
-// Struct sabiti `{alan = ifade, ...}`: yalnız ifade yerinde; boş `{}` boş sabittir.
+// Struct literal `{field = expression, ...}`: only in expression position; an empty `{}` is an
+// empty literal.
 const SyntaxNode *Parser::parseStructLiteral() {
     size_t begin = advance().span.begin;
     SyntaxNode *node = makeNode(NodeKind::StructLiteral, begin);
     if (!at(TokenKind::RightBrace)) {
         do {
             if (!at(TokenKind::Identifier)) {
-                error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-                      "struct sabitinde alan adı bekleniyordu (`{alan = değer}`), bulunan: " +
-                          describe(current()));
+                error(
+                    DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                    "a field name was expected in the struct literal (`{field = value}`), found: " +
+                        describe(current()));
                 break;
             }
             Token name = advance();
             SyntaxNode *field = nullptr;
-            if (expect(TokenKind::Equal, "struct sabitinde `alan = değer`")) {
+            if (expect(TokenKind::Equal, "struct literal `field = value`")) {
                 const SyntaxNode *value = parseExpression();
                 field = makeNode(NodeKind::FieldInitializer, name.span.begin, name.text);
                 field->children = {value};
@@ -260,7 +267,7 @@ const SyntaxNode *Parser::parseStructLiteral() {
             node->children.push_back(field);
         } while (accept(TokenKind::Comma));
     }
-    expect(TokenKind::RightBrace, "struct sabiti kapanışı");
+    expect(TokenKind::RightBrace, "struct literal closing");
     node->span = spanFrom(begin);
     return node;
 }

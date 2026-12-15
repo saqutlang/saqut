@@ -1,5 +1,5 @@
-// Tip ayrıştırıcı: `int`, `List<int>`, `opt<string>`, `T[]`, fonksiyon tipi `bool(int)`.
-// Tip bağımsız değişkeni yalnız tip yerinde olur; ifadede asla (issue #311 adım 3 KARAR).
+// Type parser: `int`, `List<int>`, `opt<string>`, `T[]`, function type `bool(int)`.
+// Type arguments appear only in type position, never in expressions (DECIDED in issue #311 step 3).
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
@@ -24,7 +24,7 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
             parseTypeArguments(named);
     } else {
         error(DiagnosticCode::ExpectedType, spanOf(current()),
-              "tip bekleniyordu, bulunan: " + describe(current()));
+              "a type was expected, found: " + describe(current()));
         return makeMissing();
     }
     const SyntaxNode *type = named;
@@ -45,7 +45,7 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
                     function->children.push_back(parseType());
                 } while (accept(TokenKind::Comma));
             }
-            expect(TokenKind::RightParen, "fonksiyon tipi kapanışı");
+            expect(TokenKind::RightParen, "function type closing");
             function->span = spanFrom(begin);
             type = function;
         } else {
@@ -56,13 +56,13 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
     return type;
 }
 
-// `<tip, tip>`: lexer `>`'ı tek karakterli verdiğinden `>>` kendiliğinden ikiye ayrılmıştır.
+// `<type, type>`: the lexer emits `>` as a single character, so `>>` is already split in two.
 const SyntaxNode *Parser::parseTypeArguments(SyntaxNode *named) {
     advance(); // <
     do {
         named->children.push_back(parseType());
     } while (accept(TokenKind::Comma));
-    expect(TokenKind::Greater, "tip bağımsız değişken kapanışı `>`");
+    expect(TokenKind::Greater, "type argument closing `>`");
     named->span = spanFrom(named->span.begin);
     return named;
 }

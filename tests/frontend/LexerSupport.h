@@ -1,5 +1,5 @@
-// Lexer testleri için yardımcılar: kaynak + tanı + token akışını bir arada tutar (token metni
-// SourceFile'a baktığından dosya yığında tutulur).
+// Helpers for lexer tests: keeps the source + diagnostics + token stream together (token text
+// views the SourceFile, so the file lives on the heap).
 #pragma once
 
 #include "frontend/Diagnostic.h"
@@ -17,7 +17,7 @@ struct Lexed {
     DiagnosticSink sink;
     std::vector<Token> tokens;
 
-    // Trivia ve EndOfFile hariç token'lar.
+    // Tokens without trivia and EndOfFile.
     std::vector<Token> significant() const {
         std::vector<Token> result;
         for (const Token &token : tokens)
@@ -25,7 +25,7 @@ struct Lexed {
                 result.push_back(token);
         return result;
     }
-    // "Let Identifier Equal" biçimi: testlerde okunur karşılaştırma için.
+    // The "Let Identifier Equal" form: a readable comparison for tests.
     std::string kinds(bool withTrivia = false) const {
         std::string text;
         for (const Token &token : tokens) {
@@ -52,8 +52,8 @@ struct Lexed {
 inline Lexed lex(const std::string &source) {
     Lexed result;
     result.file = std::make_unique<SourceFile>(SourceFile::load("t.sqt", source, result.sink));
-    // Yükleme tanıları (geçersiz UTF-8/NUL) testlerde ayrıca sayılır; lexer tanılarını ayırmak için
-    // temizlenmez.
+    // Load diagnostics (invalid UTF-8/NUL) are counted separately in tests; to separate lexer
+    // diagnostics temizlenmez.
     result.tokens = lexAll(*result.file, result.sink);
     return result;
 }

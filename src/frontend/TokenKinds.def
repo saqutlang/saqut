@@ -1,6 +1,6 @@
-// Token türleri (X-makro). Dört makro: TOKEN(ad) özel türler, KEYWORD(ad, metin) anahtar kelime,
-// RESERVED(ad, metin) ayrılmış (kullanılırsa `desteklenmiyor`), PUNCT(ad, metin) noktalama/operatör.
-// Tanımlanmayan makro boş sayılır. Issue #311 adım 2; yazım kuralları #309 tur 1–4.
+// Token kinds (X-macro). Four macros: TOKEN(name) special kinds, KEYWORD(name, text) keywords,
+// RESERVED(name, text) reserved words (using one reports `unsupported`), PUNCT(name, text) punctuation/operators.
+// An undefined macro counts as empty. Issue #311 step 2; spelling rules are in #309 rounds 1-4.
 #ifndef TOKEN
 #define TOKEN(name)
 #endif

@@ -1,2 +1,2 @@
-2:5 hata MissingTypeAnnotation `n` için tip yazılmadı (tip çıkarımı yok)
-  hint: `n : tip` biçiminde yaz
+2:5 error MissingTypeAnnotation `n` has no type (there is no type inference)
+  hint: `n : type`

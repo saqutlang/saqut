@@ -1,5 +1,5 @@
-// Kararlı tanı kodları (X-makro). Testler mesaj metnine değil bu koda bakar; ad değişmez, yalnız eklenir.
-// Sıra: DIAGNOSTIC_CODE(Ad)
+// Stable diagnostic codes (X-macro). Tests check this code, never the message text; names never change, they are only added.
+// Entry form: DIAGNOSTIC_CODE(Name)
 DIAGNOSTIC_CODE(InvalidUtf8)
 DIAGNOSTIC_CODE(NullByte)
 DIAGNOSTIC_CODE(TooManyErrors)

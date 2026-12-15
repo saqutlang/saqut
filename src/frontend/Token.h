@@ -1,5 +1,6 @@
-// Token: tür, konum, kaynak metni görünümü ve bayraklar. Boşluk ve yorumlar da token'dır (trivia);
-// tüm token'ların birleşimi kaynağı birebir verir (kayıpsız, LSP için). Issue #311 adım 2.
+// Token: kind, location, a view of the source text and flags. Whitespace and comments are tokens
+// too (trivia); all tokens together reproduce the source exactly (lossless, for the LSP). Issue
+// #311 step 2.
 #pragma once
 
 #include "frontend/SourceSpan.h"
@@ -21,10 +22,11 @@ struct Token {
     TokenKind kind = TokenKind::EndOfFile;
     SourceSpan span;
     std::string_view text;
-    uint64_t integerValue = 0;  // IntegerLiteral
-    double doubleValue = 0;     // DoubleLiteral
-    bool newlineBefore = false; // önceki anlamlı token ile arasında satır sonu var (trivia dahil)
-    bool joinedGreater = false; // `>`: hemen ardından bitişik bir `>` geliyor (`>>` yazımı)
+    uint64_t integerValue = 0; // IntegerLiteral
+    double doubleValue = 0;    // DoubleLiteral
+    bool newlineBefore =
+        false; // there is a line break since the previous significant token (trivia included)
+    bool joinedGreater = false; // `>`: a `>` follows immediately (the `>>` spelling)
     bool documentation = false; // `///` belge yorumu (LineComment)
 
     bool isTrivia() const {
@@ -33,12 +35,12 @@ struct Token {
     }
 };
 
-std::string_view tokenKindName(TokenKind kind); // `Identifier`, `LeftParen` (döküm ve testler)
+std::string_view tokenKindName(TokenKind kind); // `Identifier`, `LeftParen` (dumps and tests)
 std::string_view
-tokenKindSpelling(TokenKind kind);  // `(`, `let`; sabit yazımı olmayanlar için açıklama
+tokenKindSpelling(TokenKind kind);  // `(`, `let`; a description for kinds without a fixed spelling
 bool isTypeKeyword(TokenKind kind); // bool byte int uint long ulong double string
 bool isReservedKeyword(TokenKind kind);
-// Tanımlayıcı metnine karşılık gelen anahtar kelime/ayrılmış kelime; yoksa Identifier.
+// The keyword/reserved word matching an identifier text; Identifier if there is none.
 TokenKind keywordKind(std::string_view text);
 
 } // namespace saqut::frontend

@@ -1,6 +1,6 @@
-// frontendtest yürütülebilir dosyası (ctest: `frontend`). CLI'ın parçası değildir.
-// Kullanım: frontendtest [ad-süzgeci]; çıktı biçimi mutasyon betiği için `[FAIL] ad: ...`
-// satırlarıdır.
+// The frontendtest executable (ctest: `frontend`). It is not part of the CLI.
+// Usage: frontendtest [name-filter]; for the mutation script the output format is `[FAIL] name:
+// ...` lines.
 #include "TestSupport.h"
 
 #include <cstdio>
@@ -38,6 +38,6 @@ int main(int argc, char **argv) {
         for (const std::string &message : currentFailures)
             std::printf("[FAIL] %s: %s\n", testCase.name.c_str(), message.c_str());
     }
-    std::printf("frontend testleri: %d geçti, %d başarısız\n", passed, failed);
+    std::printf("frontend tests: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

@@ -1,6 +1,6 @@
-// Tanı iskeleti: şiddet, kararlı kod, konum, Türkçe mesaj ve isteğe bağlı öneri. DiagnosticSink
-// tanıları toplar ve sınırı aşınca durur. Lexer, ayrıştırıcı ve LSP aynı taşıyıcıyı kullanır (issue
-// #311 adım 1).
+// Diagnostic skeleton: severity, stable code, location, message and an optional hint.
+// DiagnosticSink collects diagnostics and stops at its limit. The lexer, the parser and the LSP
+// share this carrier (issue #311 step 1).
 #pragma once
 
 #include "frontend/SourceSpan.h"
@@ -30,7 +30,7 @@ struct Diagnostic {
     DiagnosticCode code = DiagnosticCode::InvalidUtf8;
     SourceSpan span;
     std::string message;
-    std::string suggestion; // boşsa öneri yok
+    std::string suggestion; // empty: no hint
 };
 
 class DiagnosticSink {
@@ -39,7 +39,8 @@ class DiagnosticSink {
 
     explicit DiagnosticSink(size_t limit = kDefaultLimit) : limit_(limit) {}
 
-    // Sınır dolduysa bir kez "çok fazla hata" notu eklenir, sonrası yutulur.
+    // When the limit is reached one "too many errors" note is added; everything after it is
+    // dropped.
     void report(Diagnostic diagnostic);
     void error(DiagnosticCode code, SourceSpan span, std::string message,
                std::string suggestion = {});
@@ -58,7 +59,7 @@ class DiagnosticSink {
     std::vector<Diagnostic> diagnostics_;
 };
 
-// `dosya:satır:sütun: hata|uyarı|not: mesaj [KOD]`; öneri varsa ikinci satır `  öneri: ...`.
+// `file:line:column: error|warning|note: message [CODE]`; a hint adds a second line `  hint: ...`.
 std::string formatDiagnostic(const Diagnostic &diagnostic, const SourceFile &file);
 
 } // namespace saqut::frontend

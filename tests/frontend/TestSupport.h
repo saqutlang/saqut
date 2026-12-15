@@ -1,5 +1,6 @@
-// frontendtest için küçük test çerçevesi: TEST(ad) kaydı, CHECK makroları. Bir test içinde
-// başarısız CHECK testi başarısız sayar ama devam eder (tüm hatalar görünsün). Issue #311.
+// A small test framework for frontendtest: TEST(name) registration and CHECK macros. A failing
+// CHECK inside a test marks the test as failed but keeps going (so every failure is visible). Issue
+// #311.
 #pragma once
 
 #include <functional>
@@ -27,7 +28,7 @@ struct Registrar {
 template <typename T> std::string show(const T &value) {
     std::ostringstream stream;
     if constexpr (std::is_enum_v<T>)
-        stream << static_cast<long long>(value); // enum sınıfları sayı olarak yazılır
+        stream << static_cast<long long>(value); // enum classes are printed as numbers
     else
         stream << value;
     return stream.str();
@@ -59,8 +60,8 @@ template <typename T> std::string show(const T &value) {
                 ::saqut::frontend::testing::show(expectedValue));                                  \
     } while (0)
 
-// Önkoşul: sağlanmazsa testi başarısız sayar ve testten çıkar (sonraki indekslemeler güvenli
-// kalsın).
+// Precondition: if it does not hold the test is marked failed and left (so later indexing stays
+// safe).
 #define REQUIRE(condition)                                                                         \
     do {                                                                                           \
         if (!(condition)) {                                                                        \

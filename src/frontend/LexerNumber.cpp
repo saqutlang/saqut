@@ -1,6 +1,7 @@
-// Sayı sabitleri: ondalık, onaltılık (0x), ondalıklı, üslü. Kurallar issue #311 adım 2 (KARAR):
-// noktanın iki yanında hane şart, baştaki sıfır (007) hata, `_` `0b` `0o` onaltılık kesir hata, u64
-// taşması hata. Hatalı sayı tek tanı ve tek Error token olur (art arda tanı yağmuru yok).
+// Number literals: decimal, hexadecimal (0x), fractional, exponent. Rules from issue #311 step 2
+// (DECIDED): digits are required on both sides of the point, a leading zero (007) is an error, `_`
+// `0b` `0o` and hex fractions are errors, u64 overflow is an error. A bad number gives one
+// diagnostic and one Error token (no diagnostic flood).
 #include "frontend/FrontendMutation.h"
 #include "frontend/Lexer.h"
 
@@ -22,7 +23,7 @@ unsigned hexValue(int c) {
     return static_cast<unsigned>((c | 0x20) - 'a' + 10);
 }
 
-// Sayı sözcüğündeki ilk hata (varsa). Sözcük sonunda tek tanı yazılır.
+// The first error in a number lexeme (if any). One diagnostic is written at the end of the lexeme.
 struct NumberError {
     bool failed = false;
     DiagnosticCode code = DiagnosticCode::InvalidNumber;
@@ -40,11 +41,11 @@ struct NumberError {
     }
 };
 
-// Sayıya bitişik harf/rakam/`_` artığı tek hatalı sözcüğe katılır (`1_000`, `0b1`, `12abc`).
+// Letters/digits/`_` glued to a number join the same bad lexeme (`1_000`, `0b1`, `12abc`).
 std::string trailingMessage(int first) {
     if (first == '_')
-        return "sayılarda alt çizgi yok";
-    return "sayının hemen ardından harf geldi";
+        return "underscores are not allowed in numbers";
+    return "a letter directly follows the number";
 }
 
 } // namespace
@@ -57,11 +58,11 @@ Token Lexer::lexNumber() {
     bool overflow = false;
 
     if (peek() == '.') {
-        // `.5`: noktadan önce hane yok.
+        // `.5`: no digit before the point.
         ++position_;
         while (isDigit(peek()))
             ++position_;
-        error.fail(DiagnosticCode::InvalidNumber, "ondalık sayıda noktadan önce hane gerekir",
+        error.fail(DiagnosticCode::InvalidNumber, "a decimal number needs a digit before the point",
                    "`0.5` yaz");
         if (frontendMutation() == 19) {
             // Mutasyon 19: `.5` kabul edilir.
@@ -81,17 +82,19 @@ Token Lexer::lexNumber() {
         }
         if (position_ == digitsBegin && frontendMutation() != 18)
             error.fail(DiagnosticCode::InvalidNumber,
-                       "`0x` sonrasında en az bir onaltılık hane gerekir", "`0xFF` biçiminde yaz");
+                       "at least one hexadecimal digit is required after `0x`",
+                       "write it as `0xFF`");
         if (peek() == '.' && isWordCharacter(peek(1))) {
             ++position_;
-            error.fail(DiagnosticCode::InvalidNumber, "onaltılık sayıda kesir yok");
+            error.fail(DiagnosticCode::InvalidNumber, "hexadecimal numbers cannot have a fraction");
         }
     } else if (peek() == '0' && (peek(1) == 'X' || peek(1) == 'b' || peek(1) == 'B' ||
                                  peek(1) == 'o' || peek(1) == 'O')) {
         ++position_;
         error.fail(DiagnosticCode::InvalidNumber,
-                   std::string("`0") + static_cast<char>(peek()) + "` önekli sayı yok",
-                   "yalnız ondalık ve `0x` onaltılık sayılar var");
+                   std::string("`0") + static_cast<char>(peek()) +
+                       "` prefixed numbers do not exist",
+                   "only decimal and `0x` hexadecimal numbers exist");
     } else {
         size_t integerBegin = position_;
         while (isDigit(peek())) {
@@ -102,8 +105,8 @@ Token Lexer::lexNumber() {
             ++position_;
         }
         if (text_[integerBegin] == '0' && position_ - integerBegin > 1 && frontendMutation() != 11)
-            error.fail(DiagnosticCode::InvalidNumber, "sayı sıfırla başlayamaz (`007`)",
-                       "baştaki sıfırları sil");
+            error.fail(DiagnosticCode::InvalidNumber, "a number cannot start with zero (`007`)",
+                       "remove the leading zeros");
         if (peek() == '.') {
             if (isDigit(peek(1))) {
                 ++position_;
@@ -113,7 +116,7 @@ Token Lexer::lexNumber() {
             } else {
                 ++position_;
                 error.fail(DiagnosticCode::InvalidNumber,
-                           "ondalık sayıda noktadan sonra hane gerekir", "`5.0` yaz");
+                           "a decimal number needs a digit after the point", "write `5.0`");
             }
         }
         if (peek() == 'e' || peek() == 'E') {
@@ -124,8 +127,8 @@ Token Lexer::lexNumber() {
                 ++position_;
             isDouble = true;
             if (!hasDigits)
-                error.fail(DiagnosticCode::InvalidNumber, "üs kısmında hane yok",
-                           "`1e5` biçiminde yaz");
+                error.fail(DiagnosticCode::InvalidNumber, "the exponent has no digits",
+                           "write it as `1e5`");
         }
     }
     if (isWordCharacter(peek())) {
@@ -135,7 +138,7 @@ Token Lexer::lexNumber() {
     }
     if (!error.failed && !isDouble && overflow && frontendMutation() != 10)
         error.fail(DiagnosticCode::NumberTooLarge,
-                   "sayı çok büyük (en fazla 18446744073709551615)");
+                   "number too large (maximum 18446744073709551615)");
     Token token = make(isDouble ? TokenKind::DoubleLiteral : TokenKind::IntegerLiteral, begin);
     if (!error.failed && isDouble) {
         double parsed = 0;
@@ -143,7 +146,7 @@ Token Lexer::lexNumber() {
             std::from_chars(token.text.data(), token.text.data() + token.text.size(), parsed);
         if (result.ec != std::errc())
             error.fail(DiagnosticCode::NumberTooLarge,
-                       "ondalık sayı çift duyarlıklı aralığın dışında");
+                       "decimal number is outside the double-precision range");
         token.doubleValue = parsed;
     }
     token.integerValue = value;

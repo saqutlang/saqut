@@ -1,6 +1,6 @@
-// Ayrıştırıcı: kayıpsız Lexer akışından sözdizimi ağacı kurar. Hata toleranslıdır: tanı yazar,
-// ErrorExpression/ErrorStatement bırakır ve sürer. Kurallar issue #311 adım 3–6, #309 tur 1–4.
-// Dosyalar: ParserCore (araçlar), ParserExpression/ParserPrimary (ifade), ParserType,
+// Parser: builds the syntax tree from the lossless Lexer stream. It is error tolerant: it reports,
+// leaves an ErrorExpression/ErrorStatement and goes on. Rules: issue #311 steps 3-6, #309 rounds
+// 1-4. Files: ParserCore (helpers), ParserExpression/ParserPrimary (expressions), ParserType,
 // ParserStatement, ParserDeclaration (bildirimler), ParserRecovery (kurtarma).
 #pragma once
 
@@ -16,16 +16,18 @@
 
 namespace saqut::frontend {
 
-// Dosyayı (lexer dahil) ayrıştırır; kök SourceUnit. Tanılar `sink`'e gider.
+// Parses a file (lexer included); the root is a SourceUnit. Diagnostics go to `sink`.
 SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink);
-// Tek ifade ayrıştırır (testler, ifade golden'ları, ileride LSP); fazlalık token'lar tanıdır.
+// Parses a single expression (tests, expression goldens, later the LSP); extra tokens are
+// diagnosed.
 SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink);
 
-constexpr size_t kMaxNestingDepth = 256; // adım 5: aşılırsa "çok derin iç içe" ve ayrıştırma biter
+constexpr size_t kMaxNestingDepth =
+    256; // step 5: when exceeded, "nesting is too deep" is reported and parsing ends
 
 struct ParserStatistics {
     size_t progressGuardTrips =
-        0; // hiç ilerlemeyen döngü turu (olmaması gerekir; testler 0 bekler)
+        0; // loop rounds that made no progress (must never happen; tests expect 0)
     size_t maxDepth = 0;
 };
 
@@ -49,7 +51,7 @@ class Parser {
     bool atEnd() const { return at(TokenKind::EndOfFile); }
     Token advance();
     bool accept(TokenKind kind);
-    // Beklenen token yoksa tanı yazar (tüketmez) ve false döner.
+    // If the expected token is missing: reports (consumes nothing) and returns false.
     bool expect(TokenKind kind, const char *context);
     SyntaxNode *makeNode(NodeKind kind, size_t begin, std::string_view text = {});
     SyntaxNode *makeNodeSpan(NodeKind kind, SourceSpan span, std::string_view text = {});
@@ -70,7 +72,8 @@ class Parser {
     bool enterDepth();
     void leaveDepth() { --depth_; }
     void jumpToEnd() { position_ = tokens_.size() - 1; }
-    // Döngü koruması: tur başında konum al, sonunda ilerlemediyse zorla ilerle ve say.
+    // Loop guard: take the position at the start of a round; if it did not advance, force progress
+    // and count it.
     size_t progressMark() const { return position_; }
     void ensureProgress(size_t mark);
 
@@ -123,8 +126,9 @@ class Parser {
 
     // ---- ParserDeclaration.cpp ----
     const SyntaxNode *parseTopLevelItem();
-    // Bildirim başlangıcındaysa ayrıştırır, değilse nullptr (hiçbir şey tüketmez). `topLevel` false
-    // ise blok içindedir: fonksiyon/tip/import için konum tanısı verilir, ağaç yine kurulur.
+    // Parses if at the start of a declaration, otherwise returns nullptr (consumes nothing).
+    // `topLevel` false means we are inside a block: a placement diagnostic is reported for
+    // function/type/import, the tree is still built.
     SyntaxNode *parseDeclaration(bool topLevel);
     SyntaxNode *parseExport(bool topLevel);
     SyntaxNode *parseFunction(size_t begin, bool legacy);
@@ -136,14 +140,14 @@ class Parser {
     SyntaxNode *parseMethod(size_t begin, std::string_view access);
     SyntaxNode *parseEnum();
     SyntaxNode *parseImport();
-    // `Tip isim (` örüntüsü: sözcük taraması, düğüm üretmez ve tanı yazmaz (deneme-ayrıştırma
-    // yerine).
+    // The `Type name (` pattern: a token scan that creates no nodes and reports nothing (instead of
+    // a trial parse yerine).
     bool looksLikeFunction() const;
     bool skipTypeTokens(size_t &index) const;
 
     const SourceFile &file_;
     DiagnosticSink &sink_;
-    std::vector<Token> tokens_; // trivia'sız, sonda EndOfFile
+    std::vector<Token> tokens_; // without trivia, EndOfFile at the end
     size_t position_ = 0;
     size_t previousEnd_ = 0;
     size_t depth_ = 0;

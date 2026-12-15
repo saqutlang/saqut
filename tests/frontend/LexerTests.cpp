@@ -1,5 +1,5 @@
-// Adım 2 testleri: Lexer (sayılar, yorumlar, stringler, operatörler, kayıpsızlık, kurtarma). Issue
-// #311. Test adları C++ tanımlayıcısı olduğundan ASCII'dir (issue'daki `artiartı` → `arti_arti`).
+// Step 2 tests: Lexer (numbers, comments, strings, operators, losslessness, recovery). Issue
+// #311. Test names are C++ identifiers, hence ASCII (the issue's `artiartı` became `arti_arti`).
 #include "LexerSupport.h"
 #include "TestSupport.h"
 
@@ -13,7 +13,7 @@ using saqut::frontend::testing::Lexed;
 
 namespace {
 
-// ---- sayılar ----
+// ---- numbers ----
 
 Token only(const Lexed &lexed) {
     std::vector<Token> tokens = lexed.significant();
@@ -40,7 +40,8 @@ TEST(sayi_0x_haneyok) {
 
 TEST(sayi_0xG) {
     Lexed lexed = lex("0xG");
-    CHECK_EQ(lexed.kinds(), std::string("Error")); // artık `G` sözcüğü yutulur: tek token, tek tanı
+    CHECK_EQ(lexed.kinds(),
+             std::string("Error")); // the trailing `G` is swallowed: one token, one diagnostic
     CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
     Lexed trailing = lex("0xFFg");
     CHECK_EQ(trailing.kinds(), std::string("Error"));
@@ -86,7 +87,7 @@ TEST(sayi_nokta5_hata) {
     Lexed lexed = lex(".5");
     CHECK_EQ(lexed.kinds(), std::string("Error"));
     CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
-    Lexed member = lex("a.b"); // noktadan sonra rakam yoksa üye erişimidir
+    Lexed member = lex("a.b"); // without a digit after the point it is member access
     CHECK_EQ(member.kinds(), std::string("Identifier Dot Identifier"));
 }
 
@@ -154,7 +155,7 @@ TEST(yorum_ic_ice_kapanmaz_hata) {
     Lexed lexed = lex("/* a /* b */ x");
     CHECK_EQ(lexed.codes(), std::string("UnterminatedBlockComment"));
     REQUIRE(lexed.sink.diagnostics().size() == 1u);
-    CHECK_EQ(lexed.sink.diagnostics()[0].span.begin, 0u);     // başlangıç konumu
+    CHECK_EQ(lexed.sink.diagnostics()[0].span.begin, 0u);     // the start position
     CHECK_EQ(lexed.kinds(true), std::string("BlockComment")); // dosya sonuna kadar yutar
     CHECK_EQ(lex("/*").codes(), std::string("UnterminatedBlockComment"));
     CHECK_EQ(lex("/*/").codes(), std::string("UnterminatedBlockComment"));
@@ -206,7 +207,7 @@ TEST(string_satir_sonu) {
     CHECK_EQ(lexed.tokens[0].kind, TokenKind::Error);
     CHECK(lexed.sink.diagnostics()[0].code == DiagnosticCode::UnterminatedString);
     CHECK(lexed.tokens[0].text ==
-          "\"ab"); // satır sonu string'e dahil değil; lexer sonraki satırda sürer
+          "\"ab"); // the line break is not part of the string; the lexer goes on in the next line
     Lexed carriage = lex("\"ab\rx");
     CHECK_EQ(carriage.codes(), std::string("UnterminatedString"));
 }
@@ -251,7 +252,7 @@ TEST(string_utf8) {
              std::string("merhaba \xC4\x9F\xC3\xBC \xE2\x82\xAC \xF0\x9F\x98\x80"));
 }
 
-// ---- operatörler ----
+// ---- operators ----
 
 TEST(operator_hepsi_en_uzun_eslesme) {
     Lexed lexed = lex("+ - * / % & | ^ ~ << && || ! == != < <= > >= = += -= *= /= %= . , ; : "
@@ -316,7 +317,8 @@ TEST(operator_gt_bosluk_gt) {
     CHECK(!tokens[1].joinedGreater);
     Lexed comment = lex(">/**/>");
     REQUIRE(comment.significant().size() == 2u);
-    CHECK(!comment.significant()[0].joinedGreater); // araya yorum girince bitişik değil
+    CHECK(
+        !comment.significant()[0].joinedGreater); // with a comment in between they are not adjacent
 }
 
 TEST(operator_soru_soru_soru) {
@@ -331,7 +333,7 @@ TEST(tirnak_char_hata) {
     CHECK_EQ(lexed.codes(), std::string("UnsupportedSyntax UnsupportedSyntax"));
 }
 
-// ---- tanımlayıcı ve anahtar kelimeler ----
+// ---- identifiers and keywords ----
 
 TEST(kimlik_ascii_disi_hata) {
     Lexed lexed = lex("de\xC4\x9F"
@@ -339,9 +341,9 @@ TEST(kimlik_ascii_disi_hata) {
     CHECK_EQ(lexed.kinds(), std::string("Identifier Error Identifier Equal IntegerLiteral"));
     CHECK_EQ(lexed.codes(), std::string("UnexpectedCharacter"));
     REQUIRE(lexed.significant().size() == 5u);
-    CHECK_EQ(lexed.significant()[1].text.size(), 2u); // bütün UTF-8 karakter tek hata token'ı
+    CHECK_EQ(lexed.significant()[1].text.size(), 2u); // a whole UTF-8 character is one Error token
     Lexed inside = lex("// \xC4\x9F\n\"\xC4\x9F\" /* \xC4\x9F */");
-    CHECK_EQ(inside.sink.diagnostics().size(), 0u); // yorum ve string içinde serbest
+    CHECK_EQ(inside.sink.diagnostics().size(), 0u); // free inside comments and strings
 }
 
 TEST(kimlik_anahtar_kelimeler) {
@@ -367,7 +369,7 @@ TEST(kimlik_ayrilmis_kelimeler) {
     for (const Token &token : lexed.significant())
         CHECK(isReservedKeyword(token.kind));
     CHECK_EQ(lexed.significant().size(), 12u);
-    CHECK_EQ(lexed.sink.diagnostics().size(), 0u); // tanıyı ayrıştırıcı verir (adım 6)
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u); // the parser reports it (step 6)
 }
 
 // ---- trivia, konum, kurtarma ----
@@ -379,7 +381,7 @@ TEST(trivia_satir_sonu_bayragi) {
     CHECK(!tokens[0].newlineBefore);
     CHECK(!tokens[1].newlineBefore);
     CHECK(tokens[2].newlineBefore);
-    CHECK(tokens[3].newlineBefore); // satır sonu bloğun içinde
+    CHECK(tokens[3].newlineBefore); // the line break is inside the block comment
     CHECK(tokens[4].newlineBefore);
 }
 
@@ -409,7 +411,8 @@ TEST(token_eof_bos_ve_tekrar) {
 }
 
 TEST(kurtarma_her_bayt_tek_basina) {
-    // Her bayt değeri: akış biter, kayıpsız kalır, ilerlemeyen token yok, koruma sayacı 0.
+    // Every byte value: the stream ends, stays lossless, no token fails to advance, guard counter
+    // is 0.
     for (int byte = 0; byte < 256; ++byte) {
         std::string source = std::string("a") + static_cast<char>(byte) + "b";
         Lexed lexed = lex(source);
@@ -437,21 +440,21 @@ TEST(kurtarma_hata_sonrasi_lexer_surer) {
     CHECK_EQ(lexed.codes(), std::string("UnexpectedCharacter"));
 }
 
-// ---- kayıpsızlık ----
+// ---- losslessness ----
 
 namespace {
 
 const char *kSamples[] = {
     "",
     "let a : int = 5;\n",
-    "// yorum\n/// belge\n/* iç /* içe */ yorum */\nlet x : string = \"{{a}}\\n\\x41\";",
+    "// comment\n/// docs\n/* outer /* nested */ comment */\nlet x : string = \"{{a}}\\n\\x41\";",
     "export int add(a : int, b : int) { return a + b; }\r\nvoid main() {\r}\n",
     "a >> b > c >= d ?? e? f() catch e { yield 1; } else { }",
     "0xFF 0.07e+3 1e5 007 5. .5 1_000 0b1 18446744073709551616 'c' === ++ -> =>",
-    "\"kapanmamış\n/* kapanmamış",
+    "\"unterminated\n/* unterminated",
     "\xEF\xBB\xBF"
     "x",
-    "değişken ğ €",
+    "variable ğ €",
 };
 
 void collectSources(const std::filesystem::path &directory, std::vector<std::string> &out) {
@@ -482,7 +485,7 @@ TEST(kayipsiz_tum_ornekler) {
         for (const Token &token : tokens)
             joined += token.text;
         CHECK_EQ(joined, std::string(file.text()));
-        // Token aralıkları bitişik ve sıralı: boşluk yok, çakışma yok.
+        // Token ranges are adjacent and ordered: no gaps, no overlaps.
         size_t expectedBegin = 0;
         for (const Token &token : tokens) {
             CHECK_EQ(token.span.begin, expectedBegin);

@@ -1,2 +1,2 @@
-2:16 hata ExpectedSemicolon `;` bekleniyordu (komut sonu), bulunan: `let`
-  hint: komutun sonuna `;` ekle
+2:16 error ExpectedSemicolon `;` expected (end of statement), found: `let`
+  hint: add `;` at the end of the statement

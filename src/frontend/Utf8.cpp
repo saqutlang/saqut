@@ -1,4 +1,4 @@
-// Katı UTF-8 doğrulama (RFC 3629 tablosu).
+// Strict UTF-8 validation (RFC 3629 table).
 #include "frontend/Utf8.h"
 
 #include "frontend/FrontendMutation.h"
@@ -23,7 +23,8 @@ size_t utf8SequenceLength(std::string_view text, size_t position) {
         return 0;
     if (lead < 0x80)
         return 1;
-    // İkinci baytın izinli aralığı kurala göre değişir (aşırı uzun / vekil / aralık dışı yasak).
+    // The allowed range of the second byte depends on the lead byte (overlong / surrogate /
+    // out-of-range are forbidden).
     unsigned char secondLow = 0x80, secondHigh = 0xBF;
     size_t length = 0;
     if (inRange(lead, 0xC2, 0xDF)) {
@@ -47,7 +48,7 @@ size_t utf8SequenceLength(std::string_view text, size_t position) {
     } else {
         return 0;
     }
-    // Mutasyon 7: ikinci bayt aralık denetimi yok (aşırı uzun/vekil kabul edilir).
+    // Mutation 7: no second-byte range check (overlong/surrogate sequences are accepted).
     if (frontendMutation() == 7) {
         secondLow = 0x80;
         secondHigh = 0xBF;

@@ -1,7 +1,7 @@
-// TEST AMAÇLI mutasyon anahtarı: SAQUT_FRONTEND_MUTATE=N frontend'e bilerek hata ekler
-// (scripts/frontend_mutation.sh). frontendtest her mutasyonu yakalamalı. Yalnızca
-// -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır; normal ikilide kod ve getenv yoktur (her zaman 0).
-// Numaralar scripts/frontend_mutation.sh'ta açıklanır (BuilderMutation.h kalıbı).
+// TEST ONLY mutation switch: SAQUT_FRONTEND_MUTATE=N deliberately breaks the frontend
+// (scripts/frontend_mutation.sh). frontendtest must catch every mutation. It exists only in
+// -DSAQUT_MUTATION_TESTS=ON builds; the normal binary has no code and no getenv (always 0).
+// The numbers are described in scripts/frontend_mutation.sh (same pattern as BuilderMutation.h).
 #pragma once
 
 #ifdef SAQUT_MUTATION_TESTS

@@ -1,2 +1,2 @@
-2:7 hata ChainedAssignment atama zincirlenemez (`a = b = c`): atama ifade değil komuttur
-  hint: her atamayı ayrı komut yaz
+2:7 error ChainedAssignment assignments cannot be chained (`a = b = c`): assignment is a statement, not an expression
+  hint: write each assignment as its own statement

@@ -1,2 +1,2 @@
-2:1 hata LegacyFunctionSyntax `fn` yazımı kaldırıldı: fonksiyon C++ tarzı yazılır
-  hint: `dönüşTipi isim(parametre : tip) { ... }`
+2:1 error LegacyFunctionSyntax the `fn` spelling was removed: functions are written C++ style
+  hint: `ReturnType name(parameter : type) { ... }`

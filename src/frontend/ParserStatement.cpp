@@ -1,6 +1,7 @@
-// Komut ayrıştırıcı: blok, let/const, atama, return/yield/break/continue, if/while/for.
-// Kurallar issue #311 adım 3–4 KARAR: gövde her zaman süslü blok, atama ifade değil komuttur,
-// `}` ile biten komuttan sonra `;` gerekmez, eksik `;` önceki token'ın sonunu işaretler.
+// Statement parser: blocks, let/const, assignment, return/yield/break/continue, if/while/for.
+// Rules DECIDED in issue #311 steps 3-4: bodies are always braced blocks, assignment is a
+// statement, not an expression, no `;` is needed after a statement ending in `}`, a missing `;`
+// points at the end of the previous token.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
@@ -34,8 +35,8 @@ void Parser::expectSemicolon() {
         frontendMutation() == 45) // mutation 45: missing ';' is silent
         return;
     error(DiagnosticCode::ExpectedSemicolon, point(previousEnd_),
-          "`;` bekleniyordu (komut sonu), bulunan: " + describe(current()),
-          "komutun sonuna `;` ekle");
+          "`;` expected (end of statement), found: " + describe(current()),
+          "add `;` at the end of the statement");
     // Junk on the same line is skipped so it does not produce a second diagnostic per token.
     if (!at(TokenKind::RightBrace) && !atEnd() && !current().newlineBefore)
         skipToStatementBoundary();
@@ -82,19 +83,20 @@ const SyntaxNode *Parser::parseBlock() {
         block->children.push_back(parseStatement());
         ensureProgress(mark);
     }
-    expect(TokenKind::RightBrace, "blok kapanışı");
+    expect(TokenKind::RightBrace, "block closing");
     block->span = spanFrom(begin);
     return block;
 }
 
-// Gövde süslü blok olmalı: değilse tanı verir, yazılan tek komutu bloğa sararak ağacı korur.
+// A body must be a braced block: otherwise a diagnostic is reported and the single statement is
+// wrapped in a block to keep the tree.
 const SyntaxNode *Parser::parseBlockOrRecover() {
     if (at(TokenKind::LeftBrace))
         return parseBlock();
     size_t begin = current().span.begin;
     error(DiagnosticCode::ExpectedBlock, spanOf(current()),
-          "süslü blok `{ ... }` bekleniyordu, bulunan: " + describe(current()),
-          "gövde her zaman süslü blok içinde yazılır");
+          "a braced block `{ ... }` was expected, found: " + describe(current()),
+          "a body is always written inside a braced block");
     SyntaxNode *block = makeNodeSpan(NodeKind::Block, point(begin));
     DepthScope depth(*this); // `if (a) if (a) ...` without braces recurses here
     if (!depth.ok())
@@ -162,7 +164,7 @@ const SyntaxNode *Parser::parseStatement() {
     case TokenKind::Semicolon:
         advance();
         warning(DiagnosticCode::RedundantSemicolon, spanFrom(begin),
-                "gereksiz noktalı virgül (boş komut)");
+                "redundant semicolon (empty statement)");
         return makeNode(NodeKind::EmptyStatement, begin);
     default:
         return parseSimpleStatement(true);
@@ -182,12 +184,13 @@ SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
     return declaration;
 }
 
-// `isim : tip [= ifade]`. Tip yazılmadıysa MissingTypeAnnotation tanısı verilir, ayrıştırma sürer.
+// `name : type [= expression]`. If the type is missing MissingTypeAnnotation is reported and
+// parsing goes on.
 const SyntaxNode *Parser::parseDeclarator(bool isConst) {
     size_t begin = current().span.begin;
     if (!at(TokenKind::Identifier)) {
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-              "değişken adı bekleniyordu, bulunan: " + describe(current()));
+              "a variable name was expected, found: " + describe(current()));
         return makeNodeSpan(NodeKind::Declarator, point(begin));
     }
     Token name = advance();
@@ -197,8 +200,8 @@ const SyntaxNode *Parser::parseDeclarator(bool isConst) {
         type = parseType();
     } else {
         error(DiagnosticCode::MissingTypeAnnotation, name.span,
-              "`" + std::string(name.text) + "` için tip yazılmadı (tip çıkarımı yok)",
-              "`" + std::string(name.text) + " : tip` biçiminde yaz");
+              "`" + std::string(name.text) + "` has no type (there is no type inference)",
+              "`" + std::string(name.text) + " : type`");
         type = makeMissing();
     }
     const SyntaxNode *initializer = nullptr;
@@ -206,8 +209,8 @@ const SyntaxNode *Parser::parseDeclarator(bool isConst) {
         initializer = parseExpression();
     } else if (isConst) {
         error(DiagnosticCode::ConstWithoutInitializer, name.span,
-              "`const " + std::string(name.text) + "` başlatıcısız olamaz",
-              "`= değer` ekle ya da `let` kullan");
+              "`const " + std::string(name.text) + "` cannot be without an initializer",
+              "add `= value` or use `let`");
     }
     declarator = makeNode(NodeKind::Declarator, begin, name.text);
     declarator->children.push_back(type);
@@ -216,8 +219,8 @@ const SyntaxNode *Parser::parseDeclarator(bool isConst) {
     return declarator;
 }
 
-// İfade komutu ya da atama (`hedef = ifade;`, `+= -= *= /= %=`). Atama ifade değildir,
-// zincirlenmez.
+// An expression statement or an assignment (`target = expression;`, `+= -= *= /= %=`). Assignment
+// is not an expression, zincirlenmez.
 const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
     size_t begin = current().span.begin;
     const SyntaxNode *expression = parseExpression();
@@ -226,13 +229,14 @@ const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
         Token op = advance();
         if (!isAssignable(*expression))
             error(DiagnosticCode::InvalidAssignmentTarget, expression->span,
-                  "atamanın solu değişken, alan ya da indeks olmalı",
-                  "`ad = değer`, `nesne.alan = değer` ya da `dizi[i] = değer`");
+                  "the left side of an assignment must be a variable, field or index",
+                  "`name = value`, `object.field = value` or `array[i] = value`");
         const SyntaxNode *value = parseExpression();
         if (isAssignmentOperator(current().kind) && frontendMutation() != 33) {
             error(DiagnosticCode::ChainedAssignment, spanOf(current()),
-                  "atama zincirlenemez (`a = b = c`): atama ifade değil komuttur",
-                  "her atamayı ayrı komut yaz");
+                  "assignments cannot be chained (`a = b = c`): assignment is a statement, not an "
+                  "expression",
+                  "write each assignment as its own statement");
             advance();
             parseExpression();
         }
@@ -257,7 +261,7 @@ const SyntaxNode *Parser::parseReturnOrYield() {
     if (hasValue || !isReturn) {
         if (!hasValue)
             error(DiagnosticCode::ExpectedExpression, spanOf(current()),
-                  "`yield` sonrasında ifade bekleniyordu, bulunan: " + describe(current()));
+                  "an expression was expected after `yield`, found: " + describe(current()));
         else
             value = parseExpression();
     }
@@ -272,16 +276,16 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     Token keyword = advance();
     const SyntaxNode *condition = nullptr;
     if (at(TokenKind::Let)) {
-        // `if let v : T = a.b { }` (#309 tur 1/11) için yazım kararı yok: desteklenmiyor, bağlama
-        // korunur.
+        // There is no spelling decision for `if let v : T = a.b { }` (#309 round 1/11):
+        // unsupported, the binding korunur.
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "`if let` bağlaması henüz desteklenmiyor (yazımı karara bağlanmadı)");
+              "the `if let` binding is not supported yet (its spelling is undecided)");
         condition = parseLetOrConst(false);
     } else {
-        bool hasParen = expect(TokenKind::LeftParen, "`if (koşul)` parantezi");
+        bool hasParen = expect(TokenKind::LeftParen, "`if (condition)` parentheses");
         condition = parseExpression();
         if (hasParen)
-            expect(TokenKind::RightParen, "`if` koşul kapanışı");
+            expect(TokenKind::RightParen, "`if` condition closing");
     }
     const SyntaxNode *thenBlock = parseBlockOrRecover();
     SyntaxNode *node =
@@ -294,8 +298,7 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
         node->children.push_back(at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover());
     } else if (isExpression && frontendMutation() != 34) {
         error(DiagnosticCode::ExpressionIfMissingElse, keyword.span,
-              "değer olarak kullanılan `if` ifadesinde `else` zorunlu",
-              "`else { yield değer; }` ekle");
+              "an `if` used as a value requires `else`", "add `else { yield value; }`");
     }
     node->span = spanFrom(keyword.span.begin);
     return node;
@@ -303,10 +306,10 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
 
 const SyntaxNode *Parser::parseWhile(bool isExpression) {
     Token keyword = advance();
-    bool hasParen = expect(TokenKind::LeftParen, "`while (koşul)` parantezi");
+    bool hasParen = expect(TokenKind::LeftParen, "`while (condition)` parentheses");
     const SyntaxNode *condition = parseExpression();
     if (hasParen)
-        expect(TokenKind::RightParen, "`while` koşul kapanışı");
+        expect(TokenKind::RightParen, "`while` condition closing");
     const SyntaxNode *body = parseBlockOrRecover();
     SyntaxNode *node = makeNode(isExpression ? NodeKind::WhileExpression : NodeKind::WhileStatement,
                                 keyword.span.begin);
@@ -314,7 +317,7 @@ const SyntaxNode *Parser::parseWhile(bool isExpression) {
     return node;
 }
 
-// `for (başlatıcı; koşul; adım) { }`: C tarzı üç parça; boş parça Missing düğümüdür.
+// `for (initializer; condition; step) { }`: C-style three parts; an empty part is a Missing node.
 const SyntaxNode *Parser::parseFor(bool isExpression) {
     Token keyword = advance();
     SyntaxNode *node = makeNode(isExpression ? NodeKind::ForExpression : NodeKind::ForStatement,
@@ -347,13 +350,13 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         node->span = spanFrom(keyword.span.begin);
         return node;
     }
-    expect(TokenKind::Semicolon, "`for` başlatıcı sonrası");
+    expect(TokenKind::Semicolon, "after the `for` initializer");
     node->children.push_back(at(TokenKind::Semicolon) ? makeMissing() : parseExpression());
-    expect(TokenKind::Semicolon, "`for` koşul sonrası");
+    expect(TokenKind::Semicolon, "after the `for` condition");
     node->children.push_back(at(TokenKind::RightParen) ? makeMissing()
                                                        : parseSimpleStatement(false));
     if (hasParen)
-        expect(TokenKind::RightParen, "`for` başlığı kapanışı");
+        expect(TokenKind::RightParen, "`for` header closing");
     node->children.push_back(parseBlockOrRecover());
     node->span = spanFrom(keyword.span.begin);
     return node;

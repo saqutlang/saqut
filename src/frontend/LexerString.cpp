@@ -1,7 +1,7 @@
-// String sabiti: tek satır, kaçışlar `\n \t \r \\ \" \xHH`, `{{`/`}}` değişmez süslü, tek `{`/`}`
-// enterpolasyon için ayrılmıştır (hata). Kurallar issue #311 adım 2 (KARAR).
-// `\x`: yalnız 01..7F — string UTF-8 ve NUL sonlu olduğundan (HANDOFF #5); katı seçim, rapora
-// yazıldı.
+// String literal: single line, escapes `\n \t \r \\ \" \xHH`, `{{`/`}}` are literal braces, a
+// single `{`/`}` is reserved for interpolation (an error). Rules from issue #311 step 2 (DECIDED).
+// `\x`: only 01..7F, because strings are UTF-8 and NUL-terminated (HANDOFF #5); strict choice,
+// confirmed in the report.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Lexer.h"
 #include "frontend/Utf8.h"
@@ -21,13 +21,13 @@ unsigned hexValue(int c) {
 
 } // namespace
 
-// `position_` ters bölüde. Kaçış geçerliyse true; geçersizse tanı yazar, kaçışı tüketir, false
-// döner.
+// `position_` is on the backslash. Returns true for a valid escape; otherwise reports, consumes the
+// escape and returns false.
 bool Lexer::scanEscape() {
     size_t begin = position_;
     int kind = peek(1);
     if (kind < 0 || kind == '\n' || kind == '\r') {
-        ++position_; // satır sonu/dosya sonu unterminated yoluna bırakılır
+        ++position_; // end of line / end of file is left to the unterminated path
         return true;
     }
     if (kind == 'n' || kind == 't' || kind == 'r' || kind == '\\' || kind == '"') {
@@ -41,28 +41,28 @@ bool Lexer::scanEscape() {
             position_ += 2;
             if (value == 0 || value > 0x7F) {
                 report(DiagnosticCode::InvalidEscape, begin, position_,
-                       "`\\x` değeri 01..7F aralığında olmalı (string UTF-8 ve NUL sonludur)",
-                       "ASCII dışı karakteri doğrudan yaz");
+                       "the `\\x` value must be in 01..7F (strings are UTF-8 and NUL-terminated)",
+                       "write the non-ASCII character directly");
                 return false;
             }
             return true;
         }
         report(DiagnosticCode::InvalidEscape, begin, position_,
-               "`\\x` kaçışından sonra tam iki onaltılık hane gerekir", "`\\x41` biçiminde yaz");
+               "exactly two hexadecimal digits are required after `\\x`", "write it as `\\x41`");
         return false;
     }
     size_t length = utf8SequenceLength(text_, begin + 1);
     position_ += 1 + (length == 0 ? 1 : length);
     if (frontendMutation() == 15)
-        return true; // mutasyon 15: bilinmeyen kaçış kabul
+        return true; // mutation 15: unknown escapes are accepted
     std::string shown(text_.substr(begin, position_ - begin));
     report(DiagnosticCode::InvalidEscape, begin, position_,
-           "bilinmeyen kaçış `" + shown + "`; geçerliler: \\n \\t \\r \\\\ \\\" \\xHH",
-           kind == '0' ? "NUL baytı string'e konamaz" : "");
+           "unknown escape `" + shown + "`; valid escapes: \\n \\t \\r \\\\ \\\" \\xHH",
+           kind == '0' ? "a NUL byte cannot be put into a string" : "");
     return false;
 }
 
-// `{{` / `}}` değişmez süslü; tek süslü hata (enterpolasyon için ayrılmış).
+// `{{` / `}}` are literal braces; a single brace is an error (reserved for interpolation).
 bool Lexer::scanBrace(char brace) {
     size_t begin = position_;
     if (peek(1) == brace && frontendMutation() != 14) {
@@ -71,8 +71,8 @@ bool Lexer::scanBrace(char brace) {
     }
     ++position_;
     report(DiagnosticCode::UnsupportedSyntax, begin, position_,
-           std::string("tek `") + brace + "` string içinde enterpolasyon için ayrılmış",
-           std::string("değişmez karakter için `") + brace + brace + "` yaz");
+           std::string("a single `") + brace + "` inside a string is reserved for interpolation",
+           std::string("write `") + brace + brace + "` for the literal character");
     return false;
 }
 
@@ -131,7 +131,7 @@ std::string decodeStringLiteral(std::string_view raw) {
                 decoded += static_cast<char>(hexValue(raw[i + 1]) * 16 + hexValue(raw[i + 2]));
                 i += 2;
             } else
-                decoded += escape; // `\\` ve `\"`
+                decoded += escape; // `\\` and `\"`
         }
     }
     return decoded;
