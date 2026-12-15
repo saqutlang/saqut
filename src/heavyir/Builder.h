@@ -190,8 +190,9 @@ public:
     // ---- RC (her zaman açık komut)
     Instruction *retain(Type *type, Value *value);
     Instruction *release(Type *type, Value *value);
-    // init T $x, v: uninit $değişkenin ilk ataması (v taşınır)
-    Instruction *init(Type *type, Var *variable, Value *value);
+    // init T $x, v: uninit $değişkenin ilk ataması (v taşınır). `variable` bir $değişken olmalıdır; değilse
+    // (metinden gelen hatalı program) Builder reddetmez, verify() yakalar.
+    Instruction *init(Type *type, Value *variable, Value *value);
 
     // ---- fonksiyon çağrıları
     Instruction *functionReference(Function *callee, const std::string &name = "");

@@ -194,7 +194,7 @@ Instruction *Builder::retain(Type *type, Value *value) { return emit(Op::Retain,
 
 Instruction *Builder::release(Type *type, Value *value) { return emit(Op::Release, voidType(), type, {value}); }
 
-Instruction *Builder::init(Type *type, Var *variable, Value *value) {
+Instruction *Builder::init(Type *type, Value *variable, Value *value) {
     return emit(Op::Init, voidType(), type, {variable, value});
 }
 

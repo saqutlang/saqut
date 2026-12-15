@@ -27,6 +27,8 @@
 
 #include "heavyir/Parser.h"
 
+#include "heavyir/Builder.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -136,7 +138,7 @@ std::vector<Tok> lex(const std::string &src) {
 
 class Parser {
 public:
-    Parser(std::vector<Tok> t, Module &m) : t_(std::move(t)), m_(m) {}
+    Parser(std::vector<Tok> t, Module &m) : t_(std::move(t)), m_(m), builder_(m) {}
 
     void run() {
         // 1) dosyalar + tip adları  2) tip alanları  3) fonksiyon imzaları  4) gövdeler
@@ -155,21 +157,21 @@ private:
     std::vector<Tok> t_;
     size_t p_ = 0;
     Module &m_;
+    Builder builder_; // IR'ı yalnız bu kurar: ayrıştırıcı ile frontend aynı kuralları paylaşır (issue #310)
     std::unordered_map<unsigned, unsigned> fileIds_;
 
     Function *fn_ = nullptr;
-    Block *bb_ = nullptr;
     std::unordered_map<std::string, Value *> locals_;
-    std::vector<std::unique_ptr<Block>> allBlocks_;
-    std::unordered_map<std::string, Block *> blockByName_;
     std::unordered_map<std::string, Tok> blockFirstUse_;
-    std::vector<Block *> order_;
     struct Fixup {
         Instruction *I;
         size_t idx;
         Tok tok;
     };
     std::vector<Fixup> fixups_;
+    // Ayrıştırılmakta olan komutun operandları (metindeki sırayla) ve henüz tanımlanmamış %geçici başvuruları
+    std::vector<Value *> ops_;
+    std::vector<std::pair<size_t, Tok>> pendingOps_;
 
     // ---- token yardımcıları
     const Tok &cur() const { return t_[p_]; }
@@ -263,16 +265,16 @@ private:
                 unsigned id = (unsigned)expectUInt();
                 if (!at(TK::Str)) fail("dosya yolu bekleniyor");
                 if (fileIds_.count(id)) fail(nt, "dosya #" + std::to_string(id) + " iki kez tanımlandı");
-                fileIds_[id] = m_.addFile(next().s);
+                fileIds_[id] = builder_.addFile(next().s);
             } else skipLine();
         } else if (atId("struct") || atId("obj")) {
             if (pass == 1) {
                 bool obj = next().s == "obj";
                 auto nt = cur();
                 std::string n = expectIdent();
-                if (builtinType(n)) fail(nt, "'" + n + "' tip adı olarak kullanılamaz");
-                if (m_.types.getDef(n)) fail(nt, "tip " + n + " iki kez tanımlandı");
-                auto *d = m_.types.addDef(n, obj);
+                if (Builder::isReservedTypeName(n)) fail(nt, "'" + n + "' tip adı olarak kullanılamaz");
+                if (builder_.findType(n)) fail(nt, "tip " + n + " iki kez tanımlandı");
+                auto *d = obj ? builder_.declareObject(n) : builder_.declareStruct(n);
                 d->textLine = nt.line;
                 d->textCol = nt.col;
                 skipLine();
@@ -312,22 +314,22 @@ private:
                 fname = tn.substr(dot + 1);
                 tn = tn.substr(0, dot);
             }
-            auto *d = m_.types.getDef(tn);
+            auto *d = builder_.findType(tn);
             if (!d) fail(tt, "debug: tanımsız tip '" + tn + "'");
             if (what == "field") {
                 int fi = d->fieldIndex(fname);
                 if (fi < 0) fail(tt, "debug: " + tn + " tipinde '" + fname + "' alanı yok");
                 dup(!d->fields[fi].dbgName.empty(), tt, tn + "." + fname);
                 expectId("name");
-                d->fields[fi].dbgName = debugStr("name");
+                builder_.setFieldDebugName(d, fi, debugStr("name"));
                 return;
             }
             dup(!d->dbgName.empty() || !d->dbgKind.empty(), tt, tn);
             bool any = false;
             while (at(TK::Ident)) {
                 auto k = next();
-                if (k.s == "name") d->dbgName = debugStr("name");
-                else if (k.s == "kind") d->dbgKind = debugStr("kind");
+                if (k.s == "name") builder_.setTypeDebugName(d, debugStr("name"));
+                else if (k.s == "kind") builder_.setTypeDebugKind(d, debugStr("kind"));
                 else fail(k, "debug type: bilinmeyen anahtar '" + k.s + "' (name, kind)");
                 any = true;
             }
@@ -337,19 +339,19 @@ private:
         if (what == "func" || what == "var") {
             if (!at(TK::Global)) fail("@fonksiyon bekleniyor");
             auto ft = next();
-            auto *f = m_.getFunction(ft.s);
+            auto *f = builder_.findFunction(ft.s);
             if (!f) fail(ft, "debug: tanımsız fonksiyon @" + ft.s);
             if (what == "var") {
                 if (!at(TK::Var)) fail("$değişken bekleniyor");
                 auto vt = next();
-                auto *v = f->getVar(vt.s);
+                auto *v = f->getVar(vt.s); // başka fonksiyonun değişkeni: Builder açık fonksiyon ister, doğrudan okunur
                 if (!v) fail(vt, "debug: @" + ft.s + " içinde tanımsız değişken $" + vt.s);
                 dup(!v->dbgName.empty() || v->dbgArtificial, vt, "$" + vt.s);
                 bool any = false;
                 while (at(TK::Ident)) {
                     auto k = next();
-                    if (k.s == "name") v->dbgName = debugStr("name");
-                    else if (k.s == "artificial") v->dbgArtificial = true;
+                    if (k.s == "name") builder_.setVariableDebugName(v, debugStr("name"));
+                    else if (k.s == "artificial") builder_.markVariableArtificial(v);
                     else fail(k, "debug var: bilinmeyen anahtar '" + k.s + "' (name, artificial)");
                     any = true;
                 }
@@ -360,14 +362,15 @@ private:
             bool any = false;
             while (at(TK::Ident)) {
                 auto k = next();
-                if (k.s == "name") f->dbgName = debugStr("name");
-                else if (k.s == "kind") f->dbgKind = debugStr("kind");
+                if (k.s == "name") builder_.setFunctionDebugName(f, debugStr("name"));
+                else if (k.s == "kind") builder_.setFunctionDebugKind(f, debugStr("kind"));
                 else if (k.s == "owner") {
                     auto ot = cur();
                     std::string on = expectIdent();
-                    f->dbgOwner = m_.types.getDef(on);
-                    if (!f->dbgOwner) fail(ot, "debug: tanımsız sahip tip '" + on + "'");
-                } else if (k.s == "self") f->dbgSelf = (int)expectUInt();
+                    TypeDef *owner = builder_.findType(on);
+                    if (!owner) fail(ot, "debug: tanımsız sahip tip '" + on + "'");
+                    builder_.setFunctionDebugOwner(f, owner);
+                } else if (k.s == "self") builder_.setFunctionDebugSelf(f, (int)expectUInt());
                 else fail(k, "debug func: bilinmeyen anahtar '" + k.s + "' (name, kind, owner, self)");
                 any = true;
             }
@@ -377,16 +380,9 @@ private:
         fail(kt, "debug: 'type', 'field', 'func' veya 'var' bekleniyor");
     }
 
-    static bool builtinType(const std::string &s) {
-        static const char *r[] = {"void", "bool", "string", "array", "opt", "fn", "f32", "f64", "true", "false", "null", "zeroinit"};
-        for (auto *x : r)
-            if (s == x) return true;
-        return s.size() > 1 && (s[0] == 'i' || s[0] == 'u') && std::all_of(s.begin() + 1, s.end(), digit);
-    }
-
     void parseFields() {
         ++p_;
-        auto *d = m_.types.getDef(expectIdent());
+        auto *d = builder_.findType(expectIdent());
         expectP("{");
         skipNl();
         if (!atP("}")) do {
@@ -394,7 +390,8 @@ private:
                 auto ft = cur();
                 std::string fname = expectIdent();
                 expectP(":");
-                d->fields.push_back({fname, parseType(), ""});
+                Type *fieldType = parseType();
+                builder_.addField(d, fname, fieldType);
                 (void)ft;
                 skipNl();
             } while (acceptP(","));
@@ -404,21 +401,20 @@ private:
 
     // ---- tipler
     Type *parseType() {
-        auto &tc = m_.types;
         auto t = cur();
         if (!at(TK::Ident)) fail("tip bekleniyor, '" + describe(t) + "' bulundu");
         ++p_;
         const std::string &s = t.s;
-        if (s == "void") return tc.voidTy();
-        if (s == "bool") return tc.boolTy();
-        if (s == "string") return tc.stringTy();
-        if (s == "f32") return tc.floatTy(32);
-        if (s == "f64") return tc.floatTy(64);
+        if (s == "void") return builder_.voidType();
+        if (s == "bool") return builder_.boolType();
+        if (s == "string") return builder_.stringType();
+        if (s == "f32") return builder_.floatType(32);
+        if (s == "f64") return builder_.floatType(64);
         if (s == "array" || s == "opt") {
             expectP("<");
             Type *e = parseType();
             expectP(">");
-            return s == "array" ? tc.arrayTy(e) : tc.optTy(e);
+            return s == "array" ? builder_.arrayType(e) : builder_.optType(e);
         }
         if (s == "fn") {
             expectP("(");
@@ -426,13 +422,14 @@ private:
             if (!atP(")")) do ps.push_back(parseType()); while (acceptP(","));
             expectP(")");
             expectP("->");
-            return tc.fnTy(parseType(), ps);
+            Type *returnType = parseType();
+            return builder_.functionType(returnType, ps);
         }
         if (s.size() > 1 && (s[0] == 'i' || s[0] == 'u') && std::all_of(s.begin() + 1, s.end(), digit)) {
             unsigned b = (unsigned)std::stoul(s.substr(1));
-            if (b == 8 || b == 16 || b == 32 || b == 64) return tc.intTy(b, s[0] == 'i');
+            if (b == 8 || b == 16 || b == 32 || b == 64) return builder_.intType(b, s[0] == 'i');
         }
-        if (auto *d = tc.getDef(s)) return d->type;
+        if (auto *d = builder_.findType(s)) return d->type;
         fail(t, "tanımsız tip '" + s + "'");
     }
 
@@ -444,7 +441,7 @@ private:
 
     Value *constant(const Tok &t, Type *ty) {
         if (t.k == TK::Num) {
-            if (ty->isFloat()) return m_.constFloat(ty, std::strtod(t.s.c_str(), nullptr));
+            if (ty->isFloat()) return builder_.constFloat(ty, std::strtod(t.s.c_str(), nullptr));
             if (!ty->isInt()) fail(t, "sayı " + ty->str() + " tipine verilemez");
             if (t.s.find_first_of(".eE") != std::string::npos) fail(t, ty->str() + " için tamsayı bekleniyor");
             bool neg = t.s[0] == '-';
@@ -456,39 +453,40 @@ private:
             unsigned bits = ty->bits;
             u128 limit = ty->isSigned ? ((u128)1 << (bits - 1)) - (neg ? 0 : 1) : (((u128)1 << bits) - 1);
             if (v > limit) fail(t, t.s + " " + ty->str() + " aralığına sığmıyor");
-            return m_.constInt(ty, neg ? (u128)(-(__int128)v) : v);
+            return builder_.constInt(ty, neg ? (u128)(-(__int128)v) : v);
         }
         if (t.s == "true" || t.s == "false") {
             if (!ty->isBool()) fail(t, t.s + " sadece bool olabilir");
-            return m_.constBool(t.s == "true");
+            return builder_.constBool(t.s == "true");
         }
-        if (t.s == "null") return m_.constNull(ty);   // opt dışı ise verifier yakalar
-        if (t.s == "zeroinit") return m_.constZero(ty); // zeroable değilse verifier yakalar
+        if (t.s == "null") return builder_.constNull(ty);   // opt dışı ise verifier yakalar
+        if (t.s == "zeroinit") return builder_.constZero(ty); // zeroable değilse verifier yakalar
         fail(t, "değer bekleniyor, '" + describe(t) + "' bulundu");
     }
 
     Var *varRef(const Tok &t) {
-        auto *v = fn_->getVar(t.s);
+        auto *v = builder_.findVariable(t.s);
         if (!v) fail(t, "tanımsız değişken $" + t.s + " (fonksiyon başında 'var T $" + t.s + " = ...' ile bildirin)");
         return v;
     }
 
-    void operand(Instruction *I, Type *ty) {
+    // Operandı ops_'a ekler; henüz tanımlanmamış %geçici ise nullptr koyar ve sonradan doldurmak üzere kaydeder
+    void operand(Type *ty) {
         if (!atValue()) fail("değer bekleniyor, '" + describe(cur()) + "' bulundu");
         auto t = next();
-        if (t.k == TK::Var) { I->ops.push_back(varRef(t)); return; }
+        if (t.k == TK::Var) { ops_.push_back(varRef(t)); return; }
         if (t.k == TK::Local) {
             auto it = locals_.find(t.s);
-            if (it != locals_.end()) I->ops.push_back(it->second);
+            if (it != locals_.end()) ops_.push_back(it->second);
             else {
-                I->ops.push_back(nullptr);
-                fixups_.push_back({I, I->ops.size() - 1, t});
+                ops_.push_back(nullptr);
+                pendingOps_.push_back({ops_.size() - 1, t});
             }
             return;
         }
-        I->ops.push_back(constant(t, ty));
+        ops_.push_back(constant(t, ty));
     }
-    void typedOperand(Instruction *I) { operand(I, parseType()); }
+    void typedOperand() { operand(parseType()); }
 
     // ---- fonksiyonlar
     Function *parseFuncHeader(bool create) {
@@ -507,45 +505,37 @@ private:
         expectP(")");
         SrcLoc loc;
         if (atLoc()) loc = parseLoc();
-        if (!create) return m_.getFunction(nt.s);
-        if (m_.getFunction(nt.s)) fail(nt, "@" + nt.s + " iki kez tanımlandı");
-        auto *f = m_.addFunction(nt.s, ret, ps);
-        f->isExtern = ext;
-        f->loc = loc;
+        if (!create) return builder_.findFunction(nt.s);
+        if (builder_.findFunction(nt.s)) fail(nt, "@" + nt.s + " iki kez tanımlandı");
+        auto *f = ext ? builder_.declareExternFunction(nt.s, ret, ps, names) : builder_.declareFunction(nt.s, ret, ps, names);
+        builder_.setLocation(f, loc);
         f->textLine = kw.line;
-        for (size_t i = 0; i < names.size(); ++i) f->params[i]->name = names[i];
         return f;
     }
 
     Block *blockNamed(const Tok &n) {
-        auto it = blockByName_.find(n.s);
-        if (it != blockByName_.end()) return it->second;
-        allBlocks_.push_back(std::make_unique<Block>(n.s, fn_));
-        blockByName_[n.s] = allBlocks_.back().get();
-        blockFirstUse_[n.s] = n;
-        return allBlocks_.back().get();
+        blockFirstUse_.emplace(n.s, n); // yalnız ilk başvuru: "tanımsız blok" hatası oraya işaret eder
+        return builder_.declareBlock(n.s);
     }
     Block *blockRef() {
         if (!at(TK::Ident)) fail("blok adı bekleniyor, '" + describe(cur()) + "' bulundu");
         return blockNamed(next());
     }
-    bool ordered(Block *b) const { return std::find(order_.begin(), order_.end(), b) != order_.end(); }
 
     void parseVar() {
         auto kw = next();
         Type *t = parseType();
         if (!at(TK::Var)) fail("değişken adı ($ad) bekleniyor");
         auto nt = next();
-        if (fn_->getVar(nt.s)) fail(nt, "$" + nt.s + " iki kez bildirildi");
+        if (builder_.findVariable(nt.s)) fail(nt, "$" + nt.s + " iki kez bildirildi");
         if (!atP("=")) fail(nt, "$" + nt.s + " başlangıç değeri zorunlu ('var T $" + nt.s + " = ...') (geç başlatma için '= uninit' yazın)");
         ++p_;
         if (atId("uninit")) {
             ++p_;
-            auto *v = fn_->addVar(t, nt.s, nullptr);
-            v->uninit = true;
+            auto *v = builder_.declareUninitializedVariable(t, nt.s);
             v->textLine = kw.line;
             v->textCol = kw.col;
-            if (atLoc()) v->loc = parseLoc();
+            if (atLoc()) builder_.setLocation(v, parseLoc());
             return;
         }
         Value *init = nullptr;
@@ -554,12 +544,12 @@ private:
         Op iop;
         if (at(TK::Ident) && lookupOp(it.s, iop)) { // +1 sahipli sonuç dönen komut (verifier denetler)
             ++p_;
-            fn_->initInsts.push_back(std::make_unique<Instruction>(iop, m_.types.voidTy()));
-            initInst = fn_->initInsts.back().get();
+            builder_.setInsertionInitializers();
+            initInst = parseBody(iop, it.s, it, "");
             initInst->textLine = it.line;
             initInst->textCol = it.col;
-            parseBody(initInst, iop, it.s, it);
-        } else if (at(TK::Str)) init = m_.constStr(next().s);
+            builder_.setInsertionBlock(builder_.entryBlock()); // 'var' bildirimleri entry'den önce gelir
+        } else if (at(TK::Str)) init = builder_.constString(next().s);
         else if (at(TK::Local)) {
             ++p_;
             auto l = locals_.find(it.s);
@@ -568,11 +558,10 @@ private:
             init = l->second;
         } else if (atValue() && !at(TK::Var)) init = constant(next(), t);
         else fail("başlangıç değeri sabit, %parametre veya \"string\" olmalı");
-        auto *v = fn_->addVar(t, nt.s, init);
-        v->initInst = initInst;
+        auto *v = initInst ? builder_.declareVariableFrom(t, nt.s, initInst) : builder_.declareVariable(t, nt.s, init);
         v->textLine = kw.line;
         v->textCol = kw.col;
-        if (atLoc()) v->loc = parseLoc();
+        if (atLoc()) builder_.setLocation(v, parseLoc());
     }
 
     void parseFunction() {
@@ -583,11 +572,9 @@ private:
             return;
         }
         fn_ = f;
+        builder_.beginFunction(f); // entry bloğunu açar ve ekleme noktası yapar
         locals_.clear();
-        allBlocks_.clear();
-        blockByName_.clear();
         blockFirstUse_.clear();
-        order_.clear();
         fixups_.clear();
         for (auto &p : f->params)
             if (!p->name.empty()) {
@@ -597,13 +584,9 @@ private:
         auto open = cur();
         expectP("{");
         skipNl();
-        Tok et = open;
-        et.s = "entry";
-        Block *entry = blockNamed(et);
+        Block *entry = builder_.entryBlock();
         entry->textLine = open.line;
         entry->textCol = open.col;
-        order_.push_back(entry);
-        bb_ = entry;
         bool inBlock = false, seenBlock = false, seenInst = false;
         while (true) {
             skipNl();
@@ -627,12 +610,12 @@ private:
                 if (b == entry) {
                     if (seenBlock || !entry->insts.empty()) fail(n, "'entry' bloğu zaten var");
                 } else {
-                    if (ordered(b)) fail(n, "blok '" + n.s + "' iki kez tanımlandı");
-                    order_.push_back(b);
+                    if (builder_.isPlaced(b)) fail(n, "blok '" + n.s + "' iki kez tanımlandı");
+                    builder_.placeBlock(b);
                 }
                 b->textLine = n.line;
                 b->textCol = n.col;
-                bb_ = b;
+                builder_.setInsertionBlock(b);
                 inBlock = seenBlock = true;
                 expectEol();
                 continue;
@@ -645,14 +628,10 @@ private:
         for (auto &fx : fixups_) {
             auto it = locals_.find(fx.tok.s);
             if (it == locals_.end()) fail(fx.tok, "tanımsız değer %" + fx.tok.s);
-            fx.I->ops[fx.idx] = it->second;
+            builder_.replaceOperand(fx.I, fx.idx, it->second);
         }
-        for (auto &b : allBlocks_)
-            if (!ordered(b.get())) fail(blockFirstUse_[b->name], "tanımsız blok '" + b->name + "'");
-        for (auto *b : order_)
-            for (auto &own : allBlocks_)
-                if (own.get() == b) f->blocks.push_back(std::move(own));
-        allBlocks_.clear();
+        for (Block *b : builder_.unplacedBlocks()) fail(blockFirstUse_[b->name], "tanımsız blok '" + b->name + "'");
+        builder_.endFunction();
         fn_ = nullptr;
     }
 
@@ -680,7 +659,6 @@ private:
     }
 
     void parseInstruction() {
-        auto &tc = m_.types;
         const Tok stmt = cur();
         Tok res;
         bool toVar = false;
@@ -693,13 +671,12 @@ private:
         std::string kw = expectIdent();
         Op op;
         if (!lookupOp(kw, op)) fail(opTok, "bilinmeyen komut '" + kw + "'");
-        auto I = std::make_unique<Instruction>(op, tc.voidTy());
-        Instruction *ip = I.get();
+        Var *dest = toVar ? varRef(res) : nullptr; // gövdeden önce: tanımsız $değişken hatası önce gelir
+        Instruction *I = parseBody(op, kw, opTok, toVar ? "" : res.s);
         I->textLine = stmt.line;
         I->textCol = stmt.col;
-        if (toVar) I->dest = varRef(res);
-        parseBody(ip, op, kw, opTok);
-        if (atLoc()) I->loc = parseLoc();
+        if (dest) builder_.assignTo(I, dest);
+        if (atLoc()) builder_.setLocation(I, parseLoc());
 
         bool callLike = I->op == Op::Call || I->op == Op::CallIndirect;
         if (res.s.empty() && !I->type->isVoid() && !callLike)
@@ -707,188 +684,209 @@ private:
         if (!res.s.empty() && !toVar) {
             if (I->type->isVoid()) fail(res, kw + " değer üretmiyor, %" + res.s + " atanamaz");
             if (locals_.count(res.s)) fail(res, "%" + res.s + " iki kez tanımlandı");
-            I->name = res.s;
-            locals_[res.s] = ip;
+            locals_[res.s] = I;
         }
-        I->parent = bb_;
-        bb_->insts.push_back(std::move(I));
     }
 
-    // Komutun "<op> ..." kısmı (sonuç ataması ve konum hariç)
-    void parseBody(Instruction *ip, Op op, const std::string &kw, const Tok &opTok) {
-        auto &tc = m_.types;
-        Instruction *I = ip;
+    // Komutun "<op> ..." kısmını okuyup Builder ile üretir (sonuç ataması ve konum hariç). Operandlar ops_'ta
+    // toplanır; tanımsız %geçici başvuruları üretimden sonra düzeltme listesine (fixups_) girer.
+    Instruction *parseBody(Op op, const std::string &kw, const Tok &opTok, const std::string &name) {
+        ops_.clear();
+        pendingOps_.clear();
+        Instruction *I = buildInstruction(op, kw, opTok, name);
+        for (auto &[index, tok] : pendingOps_) fixups_.push_back({I, index, tok});
+        return I;
+    }
+
+    Instruction *buildInstruction(Op op, const std::string &kw, const Tok &opTok, const std::string &name) {
         switch (op) {
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem:
         case Op::AddWrap: case Op::SubWrap: case Op::MulWrap:
-        case Op::And: case Op::Or: case Op::Xor: case Op::Shl: case Op::Shr:
-            I->aux = I->type = parseType();
-            operand(ip, I->aux);
+        case Op::And: case Op::Or: case Op::Xor: case Op::Shl: case Op::Shr: {
+            Type *type = parseType();
+            operand(type);
             expectP(",");
-            operand(ip, I->aux);
-            break;
-        case Op::Eq: case Op::Ne: case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge:
-            I->aux = parseType();
-            I->type = tc.boolTy();
-            operand(ip, I->aux);
+            operand(type);
+            return builder_.binary(op, type, ops_[0], ops_[1], name);
+        }
+        case Op::Eq: case Op::Ne: case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge: {
+            Type *type = parseType();
+            operand(type);
             expectP(",");
-            operand(ip, I->aux);
-            break;
-        case Op::Neg: case Op::Not:
-            I->aux = I->type = parseType();
-            operand(ip, I->aux);
-            break;
-        case Op::Conv:
-            I->aux = parseType();
-            operand(ip, I->aux);
+            operand(type);
+            return builder_.compare(op, type, ops_[0], ops_[1], name);
+        }
+        case Op::Neg: case Op::Not: {
+            Type *type = parseType();
+            operand(type);
+            return builder_.unary(op, type, ops_[0], name);
+        }
+        case Op::Conv: {
+            Type *from = parseType();
+            operand(from);
             expectId("to");
-            I->type = parseType();
-            break;
-        case Op::Copy:
-            I->aux = I->type = parseType();
-            operand(ip, I->aux);
-            break;
-        case Op::Select:
-            I->aux = I->type = parseType();
-            operand(ip, tc.boolTy());
-            expectP(",");
-            operand(ip, I->aux);
-            expectP(",");
-            operand(ip, I->aux);
-            break;
-        case Op::StructNew: case Op::ObjNew: {
-            auto tt = cur();
-            I->aux = I->type = parseType();
-            TypeDef *d = defOf(I->aux, tt);
-            expectP("{");
-            if (!atP("}")) do {
-                    I->fieldOrder.push_back(fieldRef(d));
-                    expectP(":");
-                    typedOperand(ip);
-                } while (acceptP(","));
-            expectP("}");
-            break;
+            Type *to = parseType();
+            return builder_.conv(from, ops_[0], to, name);
         }
-        case Op::FieldGet: case Op::FieldSet: {
-            auto tt = cur();
-            I->aux = parseType();
-            TypeDef *d = defOf(I->aux, tt);
-            operand(ip, I->aux);
-            expectP(",");
-            I->field = fieldRef(d);
-            if (op == Op::FieldGet) I->type = d->fields[I->field].type;
-            else { expectP(","); typedOperand(ip); }
-            break;
+        case Op::Copy: {
+            Type *type = parseType();
+            operand(type);
+            return builder_.copy(type, ops_[0], name);
         }
-        case Op::StringConst:
+        case Op::Select: {
+            Type *type = parseType();
+            operand(builder_.boolType());
+            expectP(",");
+            operand(type);
+            expectP(",");
+            operand(type);
+            return builder_.select(type, ops_[0], ops_[1], ops_[2], name);
+        }
+        case Op::StructNew: case Op::ObjNew: return buildNew(op, name);
+        case Op::FieldGet: case Op::FieldSet: return buildFieldAccess(op, name);
+        case Op::Retain: case Op::Release: {
+            Type *type = parseType();
+            operand(type);
+            return op == Op::Retain ? builder_.retain(type, ops_[0]) : builder_.release(type, ops_[0]);
+        }
+        case Op::Init: {
+            Type *type = parseType();
+            operand(type);
+            expectP(",");
+            operand(type);
+            return builder_.init(type, ops_[0], ops_[1]); // ops_[0] $değişken değilse verify() yakalar
+        }
+        case Op::FnRef: case Op::Call: return buildCallLike(op, name);
+        case Op::Ret: {
+            Type *type = parseType();
+            if (type->isVoid()) return builder_.retVoid();
+            operand(type);
+            return builder_.ret(ops_[0]);
+        }
+        case Op::Br: return buildBranch();
+        case Op::Unreachable: return builder_.unreachable();
+        default: break;
+        }
+        if (op >= Op::StringConst && op <= Op::StringGet) return buildString(op, name);
+        if (op >= Op::ArrayNew && op <= Op::ArrayPush) return buildArray(op, name);
+        if (op >= Op::OptNone && op <= Op::OptUnwrap) return buildOptional(op, name);
+        fail(opTok, "'" + kw + "' burada kullanılamaz");
+    }
+
+    Instruction *buildNew(Op op, const std::string &name) {
+        auto typeToken = cur();
+        Type *type = parseType();
+        TypeDef *d = defOf(type, typeToken);
+        std::vector<int> fieldOrder;
+        expectP("{");
+        if (!atP("}")) do {
+                fieldOrder.push_back(fieldRef(d));
+                expectP(":");
+                typedOperand();
+            } while (acceptP(","));
+        expectP("}");
+        std::vector<FieldValue> fields;
+        for (size_t i = 0; i < fieldOrder.size(); ++i) fields.push_back({fieldOrder[i], ops_[i]});
+        return op == Op::StructNew ? builder_.structNew(type, fields, name) : builder_.objNew(type, fields, name);
+    }
+
+    Instruction *buildFieldAccess(Op op, const std::string &name) {
+        auto typeToken = cur();
+        Type *type = parseType();
+        TypeDef *d = defOf(type, typeToken);
+        operand(type);
+        expectP(",");
+        int field = fieldRef(d);
+        if (op == Op::FieldGet) return builder_.fieldGet(type, ops_[0], field, name);
+        expectP(",");
+        typedOperand();
+        return builder_.fieldSet(type, ops_[0], field, ops_[1]);
+    }
+
+    Instruction *buildString(Op op, const std::string &name) {
+        Type *text = builder_.stringType();
+        if (op == Op::StringConst) {
             if (!at(TK::Str)) fail("string literal (\"...\") bekleniyor");
-            I->str = next().s;
-            I->type = tc.stringTy();
-            break;
-        case Op::StringLen:
-            operand(ip, tc.stringTy());
-            I->type = tc.i64();
-            break;
-        case Op::StringConcat: case Op::StringEq:
-            operand(ip, tc.stringTy());
-            expectP(",");
-            operand(ip, tc.stringTy());
-            I->type = op == Op::StringEq ? tc.boolTy() : tc.stringTy();
-            break;
-        case Op::StringGet:
-            operand(ip, tc.stringTy());
-            expectP(",");
-            operand(ip, tc.i64());
-            I->type = tc.intTy(8, false);
-            break;
-        case Op::ArrayNew: case Op::ArrayNewZero:
-            I->aux = parseType();
-            operand(ip, tc.i64());
-            I->type = tc.arrayTy(I->aux);
-            break;
-        case Op::ArrayLen:
-            I->aux = parseType();
-            operand(ip, tc.arrayTy(I->aux));
-            I->type = tc.i64();
-            break;
-        case Op::ArrayGet: case Op::ArraySet:
-            I->aux = parseType();
-            operand(ip, tc.arrayTy(I->aux));
-            expectP(",");
-            operand(ip, tc.i64());
-            if (op == Op::ArrayGet) I->type = I->aux;
-            else { expectP(","); operand(ip, I->aux); }
-            break;
-        case Op::ArrayPush:
-            I->aux = parseType();
-            operand(ip, tc.arrayTy(I->aux));
-            expectP(",");
-            operand(ip, I->aux);
-            break;
-        case Op::OptNone:
-            I->aux = parseType();
-            I->type = tc.optTy(I->aux);
-            break;
-        case Op::OptSome:
-            I->aux = parseType();
-            operand(ip, I->aux);
-            I->type = tc.optTy(I->aux);
-            break;
-        case Op::OptIs: case Op::OptUnwrap:
-            I->aux = parseType();
-            operand(ip, tc.optTy(I->aux));
-            I->type = op == Op::OptIs ? tc.boolTy() : I->aux;
-            break;
-        case Op::Retain: case Op::Release:
-            I->aux = parseType();
-            operand(ip, I->aux);
-            break;
-        case Op::Init:
-            I->aux = parseType();
-            operand(ip, I->aux);
-            expectP(",");
-            operand(ip, I->aux);
-            break;
-        case Op::FnRef: {
-            I->type = parseType();
+            return builder_.stringConst(next().s, name);
+        }
+        operand(text);
+        if (op == Op::StringLen) return builder_.stringLen(ops_[0], name);
+        expectP(",");
+        if (op == Op::StringGet) {
+            operand(builder_.intType(64, true));
+            return builder_.stringGet(ops_[0], ops_[1], name);
+        }
+        operand(text);
+        return op == Op::StringConcat ? builder_.stringConcat(ops_[0], ops_[1], name) : builder_.stringEq(ops_[0], ops_[1], name);
+    }
+
+    Instruction *buildArray(Op op, const std::string &name) {
+        Type *element = parseType();
+        Type *i64 = builder_.intType(64, true);
+        if (op == Op::ArrayNew || op == Op::ArrayNewZero) {
+            operand(i64);
+            return op == Op::ArrayNew ? builder_.arrayNew(element, ops_[0], name) : builder_.arrayNewZero(element, ops_[0], name);
+        }
+        operand(builder_.arrayType(element));
+        if (op == Op::ArrayLen) return builder_.arrayLen(element, ops_[0], name);
+        expectP(",");
+        if (op == Op::ArrayPush) {
+            operand(element);
+            return builder_.arrayPush(element, ops_[0], ops_[1]);
+        }
+        operand(i64);
+        if (op == Op::ArrayGet) return builder_.arrayGet(element, ops_[0], ops_[1], name);
+        expectP(",");
+        operand(element);
+        return builder_.arraySet(element, ops_[0], ops_[1], ops_[2]);
+    }
+
+    Instruction *buildOptional(Op op, const std::string &name) {
+        Type *inner = parseType();
+        if (op == Op::OptNone) return builder_.optNone(inner, name);
+        if (op == Op::OptSome) {
+            operand(inner);
+            return builder_.optSome(inner, ops_[0], name);
+        }
+        operand(builder_.optType(inner));
+        return op == Op::OptIs ? builder_.optIs(inner, ops_[0], name) : builder_.optUnwrap(inner, ops_[0], name);
+    }
+
+    Instruction *buildCallLike(Op op, const std::string &name) {
+        Type *type = parseType();
+        if (op == Op::FnRef) {
             if (!at(TK::Global)) fail("fonksiyon adı (@ad) bekleniyor");
             auto ft = next();
-            I->callee = m_.getFunction(ft.s);
-            if (!I->callee) fail(ft, "tanımsız fonksiyon @" + ft.s);
-            break;
+            Function *callee = builder_.findFunction(ft.s);
+            if (!callee) fail(ft, "tanımsız fonksiyon @" + ft.s);
+            return builder_.functionReference(type, callee, name);
         }
-        case Op::Call: {
-            I->type = parseType();
-            if (at(TK::Global)) {
-                auto ft = next();
-                I->callee = m_.getFunction(ft.s);
-                if (!I->callee) fail(ft, "tanımsız fonksiyon @" + ft.s);
-            } else if (at(TK::Local) || at(TK::Var)) {
-                I->op = Op::CallIndirect;
-                operand(ip, nullptr);
-            } else fail("çağrılacak @fonksiyon veya fonksiyon pointer'ı bekleniyor");
-            expectP("(");
-            if (!atP(")")) do typedOperand(ip); while (acceptP(","));
-            expectP(")");
-            break;
-        }
-        case Op::Ret: {
-            Type *t = parseType();
-            if (!t->isVoid()) operand(ip, t);
-            break;
-        }
-        case Op::Br:
-            if (at(TK::Ident) && !peekP("?") && !atValue()) { I->blocks.push_back(blockRef()); break; }
-            I->op = Op::CondBr;
-            operand(ip, tc.boolTy());
-            expectP("?");
-            I->blocks.push_back(blockRef());
-            expectP(":");
-            I->blocks.push_back(blockRef());
-            break;
-        case Op::Unreachable: break;
-        default: fail(opTok, "'" + kw + "' burada kullanılamaz");
-        }
+        Function *callee = nullptr;
+        bool indirect = false;
+        if (at(TK::Global)) {
+            auto ft = next();
+            callee = builder_.findFunction(ft.s);
+            if (!callee) fail(ft, "tanımsız fonksiyon @" + ft.s);
+        } else if (at(TK::Local) || at(TK::Var)) {
+            indirect = true;
+            operand(nullptr);
+        } else fail("çağrılacak @fonksiyon veya fonksiyon pointer'ı bekleniyor");
+        expectP("(");
+        if (!atP(")")) do typedOperand(); while (acceptP(","));
+        expectP(")");
+        if (!indirect) return builder_.call(type, callee, ops_, name);
+        std::vector<Value *> arguments(ops_.begin() + 1, ops_.end());
+        return builder_.callIndirect(type, ops_[0], arguments, name);
+    }
+
+    Instruction *buildBranch() {
+        if (at(TK::Ident) && !peekP("?") && !atValue()) return builder_.br(blockRef());
+        operand(builder_.boolType());
+        expectP("?");
+        Block *whenTrue = blockRef();
+        expectP(":");
+        Block *whenFalse = blockRef();
+        return builder_.condBr(ops_[0], whenTrue, whenFalse);
     }
 };
 
