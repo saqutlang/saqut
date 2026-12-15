@@ -2,15 +2,15 @@
 ; no release is needed (there is nothing owned). Another uninit variable is initialized and released.
 ; OUTPUT: done
 
-struct Kutu { ad: string }
-obj Dugum { v: i64 }
+struct Box { label: string }
+obj Cell { v: i64 }
 
 extern void @print_str(string)
 
 func i64 @main() {
   var string $s = uninit
-  var Dugum $d = uninit
-  var Kutu $k = uninit
+  var Cell $d = uninit
+  var Box $k = uninit
   var string $t = uninit
   var string $e = ""
   var string $m = "done"

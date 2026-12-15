@@ -83,7 +83,7 @@ func i64 @main() {
   chk {
     %n = array_len Item $items
     %c2 = lt i64 $i, %n
-    br %c2 ? cb : sumi
+    br %c2 ? cb : sum_ids
   }
   cb {
     %p = sub i64 $i, 1
@@ -102,7 +102,7 @@ func i64 @main() {
     $i = add i64 $i, 1
     br chk
   }
-  sumi {
+  sum_ids {
     %n2 = array_len Item $items
     call void @print_i64(i64 %n2)
     $i = copy i64 0

@@ -1,0 +1,7 @@
+; ERROR: 5:16: undefined variable $missing
+; an undeclared $variable
+
+func i64 @main() {
+  %a = add i64 $missing, 1
+  ret i64 %a
+}

@@ -1,6 +1,0 @@
-; ERROR: 4:16: undefined variable $sayac
-; undefined $variable
-func i64 @main() {
-  %r = add i64 $sayac, 1
-  ret i64 %r
-}

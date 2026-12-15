@@ -1,3 +1,0 @@
-; ERROR: 3:12: debug: undefined type 'Yok'
-; a debug tag cannot point at a type that does not exist
-debug type Yok name "Yok"

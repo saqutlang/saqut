@@ -16,14 +16,14 @@ func i64 @tek(i64 %k) {
   var string $v = "veli"
   var string $e = ""
   %c = eq i64 %k, 0
-  br %c ? ilk : ikinci
-  ilk {
+  br %c ? first : second
+  first {
     %n = string_concat $a, $e
     %s = struct_new Pair { name: string %n, score: i64 1 }
     init Pair $p, %s
     br son
   }
-  ikinci {
+  second {
     %n2 = string_concat $v, $e
     %s2 = struct_new Pair { name: string %n2, score: i64 4 }
     init Pair $p, %s2

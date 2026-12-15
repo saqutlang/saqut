@@ -1,6 +1,0 @@
-; ERROR: 5:11: undefined value %hayalet
-; a %value that is never defined
-
-func i64 @main() {
-  ret i64 %hayalet
-}

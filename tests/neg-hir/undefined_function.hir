@@ -1,0 +1,6 @@
+; ERROR: 4:17: undefined function @ghost
+; undefined function
+func i64 @main() {
+  %r = call i64 @ghost()
+  ret i64 %r
+}

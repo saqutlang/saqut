@@ -1,0 +1,3 @@
+; ERROR: 3:12: debug: undefined type 'Missing'
+; a debug tag cannot point at a type that does not exist
+debug type Missing name "Missing"

@@ -1,6 +1,0 @@
-; ERROR: 4:17: undefined function @hayalet
-; undefined function
-func i64 @main() {
-  %r = call i64 @hayalet()
-  ret i64 %r
-}

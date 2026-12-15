@@ -1,7 +1,0 @@
-; ERROR: 5:27: type Item has no field 'agirlik'
-; undefined field
-obj Item { key: i64 }
-func i64 @f(Item %x) {
-  %v = field_get Item %x, agirlik
-  ret i64 %v
-}

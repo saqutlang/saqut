@@ -1,0 +1,3 @@
+; ERROR: 3:12: debug: undefined function @missing
+; a debug tag cannot point at a function that does not exist
+debug func @missing name "Missing"

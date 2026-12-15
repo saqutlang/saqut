@@ -1,0 +1,3 @@
+; ERROR: 3:20: undefined type 'Missing'
+; undefined type
+obj Box { content: Missing }

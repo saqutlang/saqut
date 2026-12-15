@@ -1,6 +1,6 @@
-; ERROR: 5:6: undefined block 'hicbiryer'
+; ERROR: 5:6: undefined block 'nowhere'
 ; a branch to a block that does not exist
 
 func i64 @main() {
-  br hicbiryer
+  br nowhere
 }

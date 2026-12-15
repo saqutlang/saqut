@@ -1,0 +1,6 @@
+; ERROR: 6:17: debug: undefined variable $missing in @main
+; a debug tag cannot point at a variable that does not exist
+func i64 @main() {
+  ret i64 0
+}
+debug var @main $missing artificial

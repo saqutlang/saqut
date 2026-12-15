@@ -1,0 +1,5 @@
+; ERROR: 4:6: undefined block 'missing_block'
+; undefined block
+func void @main() {
+  br missing_block
+}

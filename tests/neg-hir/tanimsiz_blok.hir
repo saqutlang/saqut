@@ -1,5 +1,0 @@
-; ERROR: 4:6: undefined block 'yokblok'
-; undefined block
-func void @main() {
-  br yokblok
-}

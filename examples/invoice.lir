@@ -7,7 +7,7 @@ type Line = { dec, i64 }          ; unit price, quantity
 extern void @host_print_dec(dec)
 extern void @host_print_str(ptr, i64)
 
-@TITLE = internal const [14 x i8] "Fatura toplam\0A"
+@TITLE = internal const [14 x i8] "Invoice total\0A"
 
 ; total = sum(price * quantity) * (1 + tax)
 func dec @total(readonly ptr %lines, i64 %n, dec %vat) @1:3:1 {

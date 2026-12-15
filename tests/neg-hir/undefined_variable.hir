@@ -1,0 +1,6 @@
+; ERROR: 4:16: undefined variable $counter
+; undefined $variable
+func i64 @main() {
+  %r = add i64 $counter, 1
+  ret i64 %r
+}

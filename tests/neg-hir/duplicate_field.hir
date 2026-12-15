@@ -1,0 +1,5 @@
+; ERROR: 5:24: field 'x' defined twice in the type
+; the same field name twice in the same type
+struct Point { x: i64, y: i64 }
+func i64 @main() { ret i64 0 }
+struct Wrong { x: i64, x: i64 }

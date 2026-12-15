@@ -1,5 +1,0 @@
-; ERROR: 5:25: field 'x' defined twice in the type
-; the same field name twice in the same type
-struct Nokta { x: i64, y: i64 }
-func i64 @main() { ret i64 0 }
-struct Yanlis { x: i64, x: i64 }
