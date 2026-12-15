@@ -1,0 +1,257 @@
+// HeavyIR Builder: komut üretimi (yapı ve tanımlar Builder.cpp'de). Her komutun operand sırası metindeki
+// sıradır; sonuç tipleri docs/heavyir-ownership.md tablosuyla aynıdır. Operandlar okunmaz (nullptr serbest).
+#include "heavyir/Builder.h"
+#include "heavyir/BuilderMutation.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace saqut::hir {
+
+// ---------------------------------------------------------------- ortak üretim
+
+Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> operands, const std::string &name) {
+    requireOpenFunction("komut üretimi");
+    auto owned = std::make_unique<Instruction>(op, type);
+    Instruction *instruction = owned.get();
+    instruction->aux = aux;
+    instruction->ops = std::move(operands);
+    if (builderMutation() != 6) instruction->loc = currentLocation_;
+    if (!name.empty() && !type->isVoid()) instruction->name = name;
+    if (insertInitializers_ && builderMutation() != 7) {
+        function_->initInsts.push_back(std::move(owned));
+        return instruction;
+    }
+    if (!block_) throw std::logic_error("Builder: ekleme noktası yok (setInsertionBlock)");
+    instruction->parent = block_;
+    block_->insts.push_back(std::move(owned));
+    return instruction;
+}
+
+Instruction *Builder::assignTo(Instruction *instruction, Var *variable) {
+    instruction->dest = variable;
+    if (builderMutation() != 4) instruction->name.clear();
+    return instruction;
+}
+
+void Builder::replaceOperand(Instruction *instruction, size_t index, Value *value) {
+    if (index >= instruction->ops.size())
+        throw std::logic_error("Builder: operand indeksi " + std::to_string(index) + ", komutta " +
+                               std::to_string(instruction->ops.size()) + " operand var");
+    if (builderMutation() != 14) instruction->ops[index] = value;
+}
+
+// ---------------------------------------------------------------- aritmetik ve karşılaştırma
+
+// Neg ve Not ikili aralıkların ortasında durur; bu yüzden aralık yerine açık liste
+static bool isBinaryArithmetic(Op op) {
+    switch (op) {
+    case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem:
+    case Op::AddWrap: case Op::SubWrap: case Op::MulWrap:
+    case Op::And: case Op::Or: case Op::Xor: case Op::Shl: case Op::Shr:
+        return true;
+    default:
+        return false;
+    }
+}
+
+Instruction *Builder::binary(Op op, Type *type, Value *left, Value *right, const std::string &name) {
+    if (builderMutation() != 13 && !isBinaryArithmetic(op)) throw std::logic_error(std::string("Builder::binary: '") + opName(op) + " ikili aritmetik komutu değil");
+    return emit(op, type, type, {left, right}, name);
+}
+
+Instruction *Builder::unary(Op op, Type *type, Value *operand, const std::string &name) {
+    if (op != Op::Neg && op != Op::Not)
+        throw std::logic_error(std::string("Builder::unary: '") + opName(op) + " tekli komut değil");
+    return emit(op, type, type, {operand}, name);
+}
+
+Instruction *Builder::compare(Op op, Type *operandType, Value *left, Value *right, const std::string &name) {
+    if (op < Op::Eq || op > Op::Ge)
+        throw std::logic_error(std::string("Builder::compare: '") + opName(op) + " karşılaştırma değil");
+    if (builderMutation() == 1) std::swap(left, right);
+    return emit(op, boolType(), operandType, {left, right}, name);
+}
+
+Instruction *Builder::conv(Type *from, Value *value, Type *to, const std::string &name) {
+    return emit(Op::Conv, to, from, {value}, name);
+}
+
+Instruction *Builder::copy(Type *type, Value *value, const std::string &name) {
+    return emit(Op::Copy, type, type, {value}, name);
+}
+
+Instruction *Builder::select(Type *type, Value *condition, Value *whenTrue, Value *whenFalse,
+                             const std::string &name) {
+    return emit(Op::Select, type, type, {condition, whenTrue, whenFalse}, name);
+}
+
+// ---------------------------------------------------------------- struct / obj
+
+Instruction *Builder::emitNew(Op op, Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+    std::vector<Value *> operands;
+    for (const FieldValue &field : fields) operands.push_back(field.value);
+    Instruction *instruction = emit(op, type, type, std::move(operands), name);
+    for (const FieldValue &field : fields)
+        if (builderMutation() != 2) instruction->fieldOrder.push_back(field.field);
+    return instruction;
+}
+
+Instruction *Builder::structNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+    return emitNew(Op::StructNew, type, fields, name);
+}
+
+Instruction *Builder::objNew(Type *type, const std::vector<FieldValue> &fields, const std::string &name) {
+    return emitNew(Op::ObjNew, type, fields, name);
+}
+
+Instruction *Builder::fieldGet(Type *container, Value *object, int field, const std::string &name) {
+    if (!container || !container->def || field < 0 || (size_t)field >= container->def->fields.size())
+        throw std::logic_error("Builder::fieldGet: alan " + std::to_string(field) + " için tip " +
+                               (container ? container->str() : std::string("(yok)")) + " üzerinde alan tanımı yok");
+    Instruction *instruction = emit(Op::FieldGet, container->def->fields[builderMutation() == 8 ? 0 : field].type, container, {object}, name);
+    instruction->field = field;
+    return instruction;
+}
+
+Instruction *Builder::fieldSet(Type *container, Value *object, int field, Value *value) {
+    Instruction *instruction = emit(Op::FieldSet, voidType(), container, {object, value});
+    instruction->field = field;
+    return instruction;
+}
+
+// ---------------------------------------------------------------- string
+
+Instruction *Builder::stringConst(const std::string &text, const std::string &name) {
+    Instruction *instruction = emit(Op::StringConst, stringType(), nullptr, {}, name);
+    instruction->str = text;
+    return instruction;
+}
+
+Instruction *Builder::stringLen(Value *string, const std::string &name) {
+    return emit(Op::StringLen, types().i64(), nullptr, {string}, name);
+}
+
+Instruction *Builder::stringConcat(Value *left, Value *right, const std::string &name) {
+    return emit(Op::StringConcat, stringType(), nullptr, {left, right}, name);
+}
+
+Instruction *Builder::stringEq(Value *left, Value *right, const std::string &name) {
+    return emit(Op::StringEq, boolType(), nullptr, {left, right}, name);
+}
+
+Instruction *Builder::stringGet(Value *string, Value *index, const std::string &name) {
+    return emit(Op::StringGet, intType(8, false), nullptr, {string, index}, name);
+}
+
+// ---------------------------------------------------------------- array
+
+Instruction *Builder::arrayNew(Type *element, Value *count, const std::string &name) {
+    return emit(Op::ArrayNew, arrayType(element), element, {count}, name);
+}
+
+Instruction *Builder::arrayNewZero(Type *element, Value *count, const std::string &name) {
+    return emit(Op::ArrayNewZero, arrayType(element), element, {count}, name);
+}
+
+Instruction *Builder::arrayLen(Type *element, Value *array, const std::string &name) {
+    return emit(Op::ArrayLen, types().i64(), element, {array}, name);
+}
+
+Instruction *Builder::arrayGet(Type *element, Value *array, Value *index, const std::string &name) {
+    return emit(Op::ArrayGet, element, element, {array, index}, name);
+}
+
+Instruction *Builder::arraySet(Type *element, Value *array, Value *index, Value *value) {
+    return emit(Op::ArraySet, voidType(), element, {array, index, value});
+}
+
+Instruction *Builder::arrayPush(Type *element, Value *array, Value *value) {
+    return emit(Op::ArrayPush, voidType(), element, {array, value});
+}
+
+// ---------------------------------------------------------------- opt
+
+Instruction *Builder::optNone(Type *inner, const std::string &name) {
+    return emit(Op::OptNone, optType(inner), inner, {}, name);
+}
+
+Instruction *Builder::optSome(Type *inner, Value *value, const std::string &name) {
+    return emit(Op::OptSome, optType(inner), inner, {value}, name);
+}
+
+Instruction *Builder::optIs(Type *inner, Value *optional, const std::string &name) {
+    return emit(Op::OptIs, boolType(), inner, {optional}, name);
+}
+
+Instruction *Builder::optUnwrap(Type *inner, Value *optional, const std::string &name) {
+    return emit(Op::OptUnwrap, inner, inner, {optional}, name);
+}
+
+// ---------------------------------------------------------------- RC
+
+Instruction *Builder::retain(Type *type, Value *value) { return emit(Op::Retain, voidType(), type, {value}); }
+
+Instruction *Builder::release(Type *type, Value *value) { return emit(Op::Release, voidType(), type, {value}); }
+
+Instruction *Builder::init(Type *type, Var *variable, Value *value) {
+    return emit(Op::Init, voidType(), type, {variable, value});
+}
+
+// ---------------------------------------------------------------- çağrılar
+
+Instruction *Builder::functionReference(Function *callee, const std::string &name) {
+    return functionReference(builderMutation() == 11 ? callee->retType : callee->fnType(), callee, name);
+}
+
+Instruction *Builder::functionReference(Type *writtenType, Function *callee, const std::string &name) {
+    Instruction *instruction = emit(Op::FnRef, writtenType, nullptr, {}, name);
+    instruction->callee = callee;
+    return instruction;
+}
+
+Instruction *Builder::emitCall(Op op, Type *returnType, Function *callee, std::vector<Value *> operands,
+                               const std::string &name) {
+    Instruction *instruction = emit(op, returnType, nullptr, std::move(operands), name);
+    instruction->callee = callee;
+    return instruction;
+}
+
+Instruction *Builder::call(Function *callee, const std::vector<Value *> &arguments, const std::string &name) {
+    return call(callee->retType, callee, arguments, name);
+}
+
+Instruction *Builder::call(Type *returnType, Function *callee, const std::vector<Value *> &arguments,
+                           const std::string &name) {
+    return emitCall(Op::Call, returnType, callee, arguments, name);
+}
+
+Instruction *Builder::callIndirect(Type *returnType, Value *function, const std::vector<Value *> &arguments,
+                                   const std::string &name) {
+    std::vector<Value *> operands{function};
+    operands.insert(operands.end(), arguments.begin(), arguments.end());
+    if (builderMutation() == 10) std::rotate(operands.begin(), operands.begin() + 1, operands.end());
+    return emitCall(Op::CallIndirect, returnType, nullptr, std::move(operands), name);
+}
+
+// ---------------------------------------------------------------- terminator'lar
+
+Instruction *Builder::ret(Value *value) { return emit(Op::Ret, voidType(), nullptr, {value}); }
+
+Instruction *Builder::retVoid() { return emit(Op::Ret, voidType(), nullptr, {}); }
+
+Instruction *Builder::br(Block *target) {
+    Instruction *instruction = emit(Op::Br, voidType(), nullptr, {});
+    instruction->blocks = {target};
+    return instruction;
+}
+
+Instruction *Builder::condBr(Value *condition, Block *whenTrue, Block *whenFalse) {
+    Instruction *instruction = emit(Op::CondBr, voidType(), nullptr, {condition});
+    instruction->blocks = {whenTrue, whenFalse};
+    return instruction;
+}
+
+Instruction *Builder::unreachable() { return emit(Op::Unreachable, voidType(), nullptr, {}); }
+
+} // namespace saqut::hir

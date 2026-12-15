@@ -67,4 +67,6 @@ jobs:
         run: ./${{ matrix.dir }}/saqut test
       - name: Mutasyon taraması
         if: matrix.name == 'mutasyon'
-        run: scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
+        run: |
+          scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
+          scripts/builder_mutation.sh ${{ matrix.dir }}/saqut
