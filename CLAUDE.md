@@ -3,11 +3,12 @@
 Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 
 ## İş akışı
+- Her işe başlamadan `docs/HANDOFF.md` ve `docs/STYLE.md` dosyalarını oku.
 - İş **GitHub issue**'sundadır. Issue gövdesi senin promptundur; başlamadan `git pull` yap, sonra gövdeyi sonuna kadar oku.
 - Rapor **issue yorumu** olarak yazılır (`gh issue comment <no> --body-file ...`). Rapor için repoya .md dosyası commit etme.
 - Genel durum pinli takip issue'sunda (#306). İş bitince oradaki ilgili kutuyu tikle ve "Şu an" bölümünü güncelle.
 - Sana verilmeyen issue'yu başlatma, yeni issue açma.
-- **İş bitince issue'yu kapatma.** Kapatma onayını koordinatör verir.
+- İş bitince issue'yu hemen kapatma; koordinatörün "onaylandı" yorumunu bekle. Onaydan sonra issue'yu kendin kapat.
 - Adımları sırayla yap; her alt adımda durma. Soruları raporun sonunda topla.
 
 ## Kurallar
