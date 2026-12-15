@@ -5,6 +5,7 @@
 #pragma once
 
 #include "frontend/Diagnostic.h"
+#include "frontend/FrontendMutation.h"
 #include "frontend/Lexer.h"
 #include "frontend/SourceFile.h"
 #include "frontend/SyntaxTree.h"
@@ -34,6 +35,7 @@ class Parser {
 
     const SyntaxNode *parseSourceUnit();
     const SyntaxNode *parseSingleExpression();
+    void clampEmptyNodes(const SyntaxNode *root);
     SyntaxArena takeArena() { return std::move(arena_); }
     const ParserStatistics &statistics() const { return statistics_; }
 
@@ -55,6 +57,12 @@ class Parser {
     SyntaxNode *makeError(NodeKind kind, size_t begin);
     SourceSpan spanOf(const Token &token) const { return token.span; }
     SourceSpan point(size_t offset) const { return file_.span(offset, offset); }
+    // Span from `begin` to the end of the last consumed token (never inverted when nothing was
+    // consumed).
+    SourceSpan spanFrom(size_t begin) const {
+        return file_.span(begin,
+                          previousEnd_ < begin && frontendMutation() != 56 ? begin : previousEnd_);
+    }
     void error(DiagnosticCode code, SourceSpan span, std::string message,
                std::string suggestion = {});
     void warning(DiagnosticCode code, SourceSpan span, std::string message);

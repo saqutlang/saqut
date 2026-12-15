@@ -228,7 +228,7 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightParen, "çağrı kapanışı");
-    call->span = file_.span(call->span.begin, previousEnd_);
+    call->span = spanFrom(call->span.begin);
     return call;
 }
 
@@ -270,7 +270,7 @@ const SyntaxNode *Parser::parseQuestionSuffix(const SyntaxNode *operand) {
     node->children.push_back(parseExpression());
     if (accept(TokenKind::Colon))
         node->children.push_back(parseExpression());
-    node->span = file_.span(operand->span.begin, previousEnd_);
+    node->span = spanFrom(operand->span.begin);
     return node;
 }
 

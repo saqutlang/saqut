@@ -83,7 +83,7 @@ const SyntaxNode *Parser::parseBlock() {
         ensureProgress(mark);
     }
     expect(TokenKind::RightBrace, "blok kapanışı");
-    block->span = file_.span(begin, previousEnd_);
+    block->span = spanFrom(begin);
     return block;
 }
 
@@ -110,7 +110,7 @@ const SyntaxNode *Parser::parseBlockOrRecover() {
         break;
     }
     block->children.push_back(parseStatement());
-    block->span = file_.span(begin, previousEnd_);
+    block->span = spanFrom(begin);
     return block;
 }
 
@@ -161,7 +161,7 @@ const SyntaxNode *Parser::parseStatement() {
     }
     case TokenKind::Semicolon:
         advance();
-        warning(DiagnosticCode::RedundantSemicolon, file_.span(begin, previousEnd_),
+        warning(DiagnosticCode::RedundantSemicolon, spanFrom(begin),
                 "gereksiz noktalı virgül (boş komut)");
         return makeNode(NodeKind::EmptyStatement, begin);
     default:
@@ -178,7 +178,7 @@ SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
     } while (accept(TokenKind::Comma));
     if (requireSemicolon)
         expectSemicolon();
-    declaration->span = file_.span(begin, previousEnd_);
+    declaration->span = spanFrom(begin);
     return declaration;
 }
 
@@ -244,7 +244,7 @@ const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
     }
     if (requireSemicolon)
         expectSemicolon();
-    statement->span = file_.span(begin, previousEnd_);
+    statement->span = spanFrom(begin);
     return statement;
 }
 
@@ -297,7 +297,7 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
               "değer olarak kullanılan `if` ifadesinde `else` zorunlu",
               "`else { yield değer; }` ekle");
     }
-    node->span = file_.span(keyword.span.begin, previousEnd_);
+    node->span = spanFrom(keyword.span.begin);
     return node;
 }
 
@@ -344,7 +344,7 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         if (hasParen)
             expect(TokenKind::RightParen, "`for` header end");
         node->children.push_back(parseBlockOrRecover());
-        node->span = file_.span(keyword.span.begin, previousEnd_);
+        node->span = spanFrom(keyword.span.begin);
         return node;
     }
     expect(TokenKind::Semicolon, "`for` başlatıcı sonrası");
@@ -355,7 +355,7 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
     if (hasParen)
         expect(TokenKind::RightParen, "`for` başlığı kapanışı");
     node->children.push_back(parseBlockOrRecover());
-    node->span = file_.span(keyword.span.begin, previousEnd_);
+    node->span = spanFrom(keyword.span.begin);
     return node;
 }
 

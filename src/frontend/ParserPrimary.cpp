@@ -176,7 +176,7 @@ const SyntaxNode *Parser::parseNew() {
         }
         expect(TokenKind::RightParen, "`new` çağrı kapanışı");
     }
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 
@@ -232,7 +232,7 @@ const SyntaxNode *Parser::parseParameterList() {
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightParen, "parametre listesi kapanışı");
-    list->span = file_.span(begin, previousEnd_);
+    list->span = spanFrom(begin);
     return list;
 }
 
@@ -261,7 +261,7 @@ const SyntaxNode *Parser::parseStructLiteral() {
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightBrace, "struct sabiti kapanışı");
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 

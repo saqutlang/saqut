@@ -239,7 +239,7 @@ SyntaxNode *Parser::parseStruct() {
         }
         expect(TokenKind::RightBrace, "struct kapanışı");
     }
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 
@@ -312,7 +312,7 @@ SyntaxNode *Parser::parseMemberGroup() {
         ensureProgress(mark);
     }
     expect(TokenKind::RightBrace, "üye grubu kapanışı");
-    group->span = file_.span(access.span.begin, previousEnd_);
+    group->span = spanFrom(access.span.begin);
     return group;
 }
 
@@ -374,7 +374,7 @@ SyntaxNode *Parser::parseClass() {
         }
         expect(TokenKind::RightBrace, "class kapanışı");
     }
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 
@@ -410,13 +410,13 @@ SyntaxNode *Parser::parseEnum() {
                             advance();
                     }
                 }
-                item->span = file_.span(member.span.begin, previousEnd_);
+                item->span = spanFrom(member.span.begin);
                 node->children.push_back(item);
             } while (accept(TokenKind::Comma));
         }
         expect(TokenKind::RightBrace, "enum kapanışı");
     }
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 
@@ -434,7 +434,7 @@ SyntaxNode *Parser::parseImport() {
                !at(TokenKind::Import))
             advance();
         accept(TokenKind::Semicolon);
-        node->span = file_.span(begin, previousEnd_);
+        node->span = spanFrom(begin);
         return node;
     }
     advance();
@@ -457,7 +457,7 @@ SyntaxNode *Parser::parseImport() {
                           "`as` sonrasında takma ad bekleniyordu, bulunan: " + describe(current()));
                 }
             }
-            specifier->span = file_.span(name.span.begin, previousEnd_);
+            specifier->span = spanFrom(name.span.begin);
             node->children.push_back(specifier);
         } while (accept(TokenKind::Comma));
     }
@@ -473,7 +473,7 @@ SyntaxNode *Parser::parseImport() {
         }
     }
     expectSemicolon();
-    node->span = file_.span(begin, previousEnd_);
+    node->span = spanFrom(begin);
     return node;
 }
 

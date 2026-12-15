@@ -27,11 +27,12 @@
 # 50 for-each not recognized                              51 `weak` ignored silently
 # 52 printer drops the space between unary minuses (`- -x` -> `--x`)   53 printer drops `as<mode>`
 # 54 diagnostics dump omits the hint line
+# 55 empty placeholder nodes are not clamped into the parent span   56 spanFrom may invert (begin > end)
 # 43 export flag never set                        44 `Type name (` function pattern never recognized
 # 45 missing `;` is silent                        46 class member group loses its access level
 # Çıkış kodu: kontrol temiz değilse veya 1..son numaradan biri yakalanmadıysa 1.
 FT=${1:-build-mutation/frontendtest}
-MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54"
+MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56"
 status=0
 for n in $MUTATIONS; do
   out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)

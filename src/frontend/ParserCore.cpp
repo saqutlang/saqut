@@ -3,6 +3,8 @@
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
+#include <algorithm>
+
 namespace saqut::frontend {
 
 Parser::Parser(const SourceFile &file, DiagnosticSink &sink, const std::vector<Token> &allTokens)
@@ -61,10 +63,8 @@ SyntaxNode *Parser::makeNodeSpan(NodeKind kind, SourceSpan span, std::string_vie
     return arena_.create(kind, span, text);
 }
 
-SyntaxNode *Parser::makeMissing() {
-    size_t offset = current().span.begin;
-    return arena_.create(NodeKind::Missing, point(offset));
-}
+// Placeholders sit right after the last consumed token, which is inside any parent finished later.
+SyntaxNode *Parser::makeMissing() { return arena_.create(NodeKind::Missing, point(previousEnd_)); }
 
 SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kind, begin); }
 
@@ -109,11 +109,32 @@ void Parser::ensureProgress(size_t mark) {
     advance();
 }
 
+// Zero-width nodes (Missing, empty Error nodes, empty lists) have no tokens of their own, so their
+// position is only a hint; it is clamped into the parent span. Nodes with width are never touched:
+// if one lies outside its parent, that is a parser bug and the fuzz invariants must see it.
+void Parser::clampEmptyNodes(const SyntaxNode *root) {
+    std::vector<SyntaxNode *> stack{const_cast<SyntaxNode *>(root)};
+    while (!stack.empty()) {
+        SyntaxNode *parent = stack.back();
+        stack.pop_back();
+        for (const SyntaxNode *constChild : parent->children) {
+            SyntaxNode *child = const_cast<SyntaxNode *>(constChild);
+            if (child->span.begin == child->span.end && frontendMutation() != 55) {
+                size_t position =
+                    std::min(std::max(child->span.begin, parent->span.begin), parent->span.end);
+                child->span.begin = child->span.end = position;
+            }
+            stack.push_back(child);
+        }
+    }
+}
+
 SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink) {
     std::vector<Token> tokens = lexAll(file, sink);
     Parser parser(file, sink, tokens);
     SyntaxTree tree;
     tree.root = parser.parseSourceUnit();
+    parser.clampEmptyNodes(tree.root);
     tree.arena = parser.takeArena();
     tree.progressGuardTrips = parser.statistics().progressGuardTrips;
     tree.maxDepth = parser.statistics().maxDepth;
@@ -125,6 +146,7 @@ SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink) {
     Parser parser(file, sink, tokens);
     SyntaxTree tree;
     tree.root = parser.parseSingleExpression();
+    parser.clampEmptyNodes(tree.root);
     tree.arena = parser.takeArena();
     tree.progressGuardTrips = parser.statistics().progressGuardTrips;
     tree.maxDepth = parser.statistics().maxDepth;

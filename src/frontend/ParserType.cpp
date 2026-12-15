@@ -46,7 +46,7 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
                 } while (accept(TokenKind::Comma));
             }
             expect(TokenKind::RightParen, "fonksiyon tipi kapanışı");
-            function->span = file_.span(begin, previousEnd_);
+            function->span = spanFrom(begin);
             type = function;
         } else {
             break;
@@ -63,7 +63,7 @@ const SyntaxNode *Parser::parseTypeArguments(SyntaxNode *named) {
         named->children.push_back(parseType());
     } while (accept(TokenKind::Comma));
     expect(TokenKind::Greater, "tip bağımsız değişken kapanışı `>`");
-    named->span = file_.span(named->span.begin, previousEnd_);
+    named->span = spanFrom(named->span.begin);
     return named;
 }
 
