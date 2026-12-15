@@ -1,4 +1,4 @@
-# Derleme çıktıları
+# Build outputs
 /build/
 /build-asan/
 /build-mutation/
@@ -12,12 +12,12 @@
 .cache/
 compile_commands.json
 
-# LLVM kaynağı ve kurulumları (çok büyük; dışarıdan sağlanır)
+# LLVM sources and installs (very large; provided externally)
 /llvm/
 /llvm-install/
 /llvm-install-shared/
 
-# Sırlar / yerel dosyalar
+# Secrets / local files
 .env
 .env.*
 *.pem
