@@ -15,7 +15,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Belgeler `docs/` altında. Kararların tek kaynağı `docs/HANDOFF.md` §4; kapanmış kararı yeniden açma.
 - Kod stili `docs/STYLE.md` zorunlu.
 - Test atlama yok, stub yok, mevcut testi gevşetme yok.
-- Her adımda normal derleme + ASan + mutasyon betiği koş. Mutasyonun gerçekten yakaladığını (hangi test düştü) raporla.
+- Her adımda yalnız normal derleme + o adımın testleri koşulur. ASan + mutasyon betikleri + fark/fuzz testleri issue sonunda bir kez koşulur; kanıtı (hangi test düştü, sayılar) raporda yazılır.
 - Küçük kararda katı olanı (daha az şey değiştiren, geri alınabilir) seç ve raporla.
 - Büyük kararı (yeni komut, yeni tip, sözleşme değişikliği) uygulama; soru yaz.
 - Backend'e kavram değil mekanizma eklenir; backend sınıf/OOP bilmez.
@@ -28,6 +28,10 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Performans: önce/sonra tablosu + komut + makine + bench dosyası; farkın nedenini (hangi değişiklik, hangi parametre) yaz.
 - **Kırma testleri zorunlu:** her özellik için onu bozmaya çalışan testler yaz (araya atama, döngü, fonksiyon çağrısı, erken return, iç içe kapsam, null/boş değer, sınır değerleri). Raporda isimleriyle listele. Örnek: `if (a.b) { a.b = null; a.b.f(); }` varsayımı bozan durumlar.
 - Karar verilmemiş bir durumla karşılaşırsan tahmin etme; dur, soru yaz.
+
+## Dil (kod içi metin)
+- Kodda kullanıcıya görünen tüm metinler (runtime panic, derleyici tanıları, CLI çıktısı) ve tüm kod yorumları İngilizce yazılır. Sohbet ve issue açıklamaları Türkçe olabilir. Belgeler (`docs/`) Türkçe kalabilir.
+- Test yönergeleri İngilizcedir: `; OUTPUT:`, `; ERROR:`, `; PANIC:`, `; NO_CALLS:`, `; LEAK_EXPECTED`, `; RULE_A/RULE_B/REMAINING`, `; STACK_KB`.
 
 ## Git
 - Dal: `v2`. Düz push; `--force`, etiket taşıma/silme, `1.0.1` ve diğer v1 dallarına push yasak.

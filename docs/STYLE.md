@@ -20,6 +20,10 @@ Amaç: okunaklılık. Kısaltma yok, küçük dosyalar, tek sorumluluk.
 - `clang-format` (repo kökünde `.clang-format`, LLVM tabanlı, 4 boşluk, 100 sütun). Commit öncesi zorunlu.
 - `clang-tidy` readability kontrolleri CI'da.
 
+## Dil
+- Kodda kullanıcıya görünen tüm metinler (runtime panic, derleyici tanıları, CLI çıktısı) ve tüm kod yorumları İngilizce yazılır. Sohbet ve issue açıklamaları Türkçe olabilir; `docs/` Türkçe kalabilir.
+- Hata mesajı biçimi: `<konum>: <mesaj>`; "expected X, found 'Y'", "undefined <tür> 'ad'", "<ad> defined twice" gibi kalıplar kullanılır.
+
 ## Yorumlar
 - Her dosyanın başında 2–5 satır: ne yapar, hangi belgeye bağlı (ör. `docs/heavyir-ownership.md`).
 - "Ne" değil "neden" yorumu. Kapanmış karara dayanan kod karar numarasını anar (`// HANDOFF #13`).
