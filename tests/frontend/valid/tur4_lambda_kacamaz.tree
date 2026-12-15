@@ -1,0 +1,67 @@
+(SourceUnit 1:1
+  (Function 2:1 "apply"
+    (NamedType 2:1 "void")
+    (ParameterList 2:11
+      (Parameter 2:12 "values"
+        (ArrayType 2:21
+          (NamedType 2:21 "int")))
+      (Parameter 2:28 "check"
+        (FunctionType 2:36
+          (NamedType 2:36 "bool")
+          (NamedType 2:41 "int"))))
+    (Block 2:47
+      (Let 3:5
+        (Declarator 3:9 "count"
+          (NamedType 3:17 "int")
+          (Integer 3:23 "0")))
+      (ForStatement 4:5
+        (Let 4:10
+          (Declarator 4:14 "i"
+            (NamedType 4:18 "int")
+            (Integer 4:24 "0")))
+        (Binary 4:27 "<"
+          (Name 4:27 "i")
+          (Member 4:31 "length"
+            (Name 4:31 "values")))
+        (Assignment 4:46 "+="
+          (Name 4:46 "i")
+          (Integer 4:51 "1"))
+        (Block 4:54
+          (IfStatement 5:9
+            (Call 5:13
+              (Name 5:13 "check")
+              (Index 5:19
+                (Name 5:19 "values")
+                (Name 5:26 "i")))
+            (Block 5:31
+              (Assignment 5:33 "+="
+                (Name 5:33 "count")
+                (Integer 5:42 "1"))))))))
+  (Function 9:1 "main"
+    (NamedType 9:1 "void")
+    (ParameterList 9:10)
+    (Block 9:13
+      (Let 10:5
+        (Declarator 10:9 "limit"
+          (NamedType 10:17 "int")
+          (Integer 10:23 "5")))
+      (Let 11:5
+        (Declarator 11:9 "big"
+          (FunctionType 11:15
+            (NamedType 11:15 "bool")
+            (NamedType 11:20 "int"))
+          (Lambda 11:27
+            (NamedType 11:27 "bool")
+            (ParameterList 11:31
+              (Parameter 11:32 "a"
+                (NamedType 11:36 "int")))
+            (Block 11:41
+              (Return 11:43
+                (Binary 11:50 ">"
+                  (Name 11:50 "a")
+                  (Name 11:54 "limit")))))))
+      (ExpressionStatement 12:5
+        (Call 12:5
+          (Name 12:5 "apply")
+          (Name 12:11 "numbers")
+          (Name 12:20 "big"))))))

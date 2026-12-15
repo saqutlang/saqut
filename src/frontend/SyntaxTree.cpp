@@ -1,6 +1,8 @@
 // SyntaxArena, düğüm gezinme ve döküm (issue #311 adım 3, 7). Döküm özyinelemesizdir.
 #include "frontend/SyntaxTree.h"
 
+#include "frontend/Dump.h"
+
 #include <utility>
 
 namespace saqut::frontend {
@@ -39,25 +41,6 @@ std::vector<const SyntaxNode *> collectNodes(const SyntaxNode &root) {
 
 namespace {
 
-std::string escapeText(std::string_view text) {
-    std::string escaped = "\"";
-    for (char c : text) {
-        if (c == '"' || c == '\\') {
-            escaped += '\\';
-            escaped += c;
-        } else if (c == '\n') {
-            escaped += "\\n";
-        } else if (c == '\r') {
-            escaped += "\\r";
-        } else if (c == '\t') {
-            escaped += "\\t";
-        } else {
-            escaped += c;
-        }
-    }
-    return escaped + "\"";
-}
-
 std::string openText(const SyntaxNode &node, const SourceFile *positions) {
     std::string text = "(" + std::string(nodeKindName(node.kind));
     if (positions != nullptr) {
@@ -65,7 +48,7 @@ std::string openText(const SyntaxNode &node, const SourceFile *positions) {
         text += " " + std::to_string(at.line) + ":" + std::to_string(at.column);
     }
     if (!node.text.empty())
-        text += " " + escapeText(node.text);
+        text += " " + escapeDumpText(node.text);
     if (!node.access.empty())
         text += " @" + std::string(node.access);
     if (node.exported)

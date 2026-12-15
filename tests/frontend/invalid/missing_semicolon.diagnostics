@@ -1,0 +1,2 @@
+2:16 hata ExpectedSemicolon `;` bekleniyordu (komut sonu), bulunan: `let`
+  hint: komutun sonuna `;` ekle

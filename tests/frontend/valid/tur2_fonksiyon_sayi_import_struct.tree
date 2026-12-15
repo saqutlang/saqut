@@ -1,0 +1,81 @@
+(SourceUnit 1:1
+  (Function 2:1 "add" export
+    (NamedType 2:8 "int")
+    (ParameterList 2:15
+      (Parameter 2:16 "a"
+        (NamedType 2:20 "int"))
+      (Parameter 2:25 "b"
+        (NamedType 2:29 "int")))
+    (Block 2:34
+      (Return 2:36
+        (Binary 2:43 "+"
+          (Name 2:43 "a")
+          (Name 2:47 "b")))))
+  (Function 3:1 "main"
+    (NamedType 3:1 "void")
+    (ParameterList 3:10
+      (Parameter 3:11 "args"
+        (ArrayType 3:18
+          (NamedType 3:18 "string"))))
+    (Block 3:28))
+  (Let 4:1
+    (Declarator 4:5 "big"
+      (NamedType 4:11 "long")
+      (Integer 4:18 "9000000000")))
+  (Let 5:1
+    (Declarator 5:5 "small"
+      (NamedType 5:13 "byte")
+      (Integer 5:20 "200")))
+  (Let 6:1
+    (Declarator 6:5 "mask"
+      (NamedType 6:12 "int")
+      (Integer 6:18 "0xFF")))
+  (Let 7:1
+    (Declarator 7:5 "scale"
+      (NamedType 7:13 "double")
+      (Double 7:22 "0.07e+3")))
+  (IfStatement 8:1
+    (Binary 8:5 "<"
+      (Name 8:5 "x")
+      (Integer 8:9 "20"))
+    (Block 8:13
+      (Assignment 8:15 "="
+        (Name 8:15 "y")
+        (Integer 8:19 "1"))))
+  (Let 9:1
+    (Declarator 9:5 "a"
+      (NamedType 9:9 "int")
+      (IfExpression 9:15
+        (Binary 9:19 "<"
+          (Name 9:19 "x")
+          (Integer 9:23 "20"))
+        (Block 9:27
+          (Yield 9:29
+            (Integer 9:35 "24")))
+        (Block 9:46
+          (Yield 9:48
+            (Integer 9:54 "25"))))))
+  (Import 10:1
+    (ImportSpecifier 10:10 "toplama"
+      (Name 10:21 "Toplam"))
+    (String 10:35 "\"math.sqt\""))
+  (Struct 11:1 "HasResult"
+    (Field 11:20 "result"
+      (NamedType 11:29 "int"))
+    (Field 11:34 "message"
+      (NamedType 11:44 "opt"
+        (NamedType 11:48 "string"))))
+  (Let 12:1
+    (Declarator 12:5 "ok"
+      (NamedType 12:10 "HasResult")
+      (StructLiteral 12:22
+        (FieldInitializer 12:23 "result"
+          (Integer 12:32 "1")))))
+  (Let 13:1
+    (Declarator 13:5 "full"
+      (NamedType 13:12 "HasResult")
+      (StructLiteral 13:24
+        (FieldInitializer 13:25 "result"
+          (Integer 13:34 "1"))
+        (FieldInitializer 13:37 "message"
+          (String 13:47 "\"Noolur\""))))))

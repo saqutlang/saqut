@@ -1,0 +1,2 @@
+// for-each is out of scope; the body is kept.
+for (let x : int in items) { f(x); }

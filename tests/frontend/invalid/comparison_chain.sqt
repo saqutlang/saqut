@@ -1,0 +1,2 @@
+// Comparisons do not chain.
+let r : bool = a < b < c;

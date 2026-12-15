@@ -1,0 +1,8 @@
+2:15 hata InvalidNumber sayı sıfırla başlayamaz (`007`)
+  hint: baştaki sıfırları sil
+3:15 hata InvalidNumber `0x` sonrasında en az bir onaltılık hane gerekir
+  hint: `0xFF` biçiminde yaz
+4:15 hata InvalidNumber sayılarda alt çizgi yok
+5:23 hata InvalidEscape bilinmeyen kaçış `\q`; geçerliler: \n \t \r \\ \" \xHH
+6:16 hata UnsupportedSyntax `++` operatörü yok
+  hint: `+= 1` kullan

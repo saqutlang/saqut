@@ -1,0 +1,2 @@
+2:22 hata TernaryNotSupported üçlü koşul (`a ? b : c`) yok; `?` yalnız hata iletmek için kullanılır
+  hint: if ifadesi kullan: `if (koşul) { yield b; } else { yield c; }`

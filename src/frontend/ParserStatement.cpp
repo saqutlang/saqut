@@ -133,8 +133,8 @@ const SyntaxNode *Parser::parseStatement() {
     }
     if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
         return parseUnsupported(isReservedKeyword(current().kind)
-                                    ? "`" + std::string(current().text) + "` is a reserved word"
-                                    : "generic function declarations");
+                                    ? "`" + std::string(current().text) + "` is reserved and"
+                                    : "generic function declarations are");
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {
@@ -367,7 +367,7 @@ SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string 
     size_t begin = current().span.begin;
     if (frontendMutation() != 48) // mutation 48: unsupported construct is silently accepted
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              what + " is not supported yet; the construct is skipped", suggestion);
+              what + " not supported yet; the construct is skipped", suggestion);
     size_t nesting = 0;
     bool sawBrace = false;
     advance(); // the first token is always consumed: guarantees progress

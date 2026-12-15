@@ -1,0 +1,6 @@
+// Lexical errors: each lexeme gets exactly one diagnostic.
+let a : int = 007;
+let b : int = 0x;
+let c : int = 1_000;
+let d : string = "bad \q escape";
+let e : int = a++;

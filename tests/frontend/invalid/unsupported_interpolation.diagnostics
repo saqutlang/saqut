@@ -1,0 +1,4 @@
+2:25 hata UnsupportedSyntax tek `{` string içinde enterpolasyon için ayrılmış
+  hint: değişmez karakter için `{{` yaz
+2:27 hata UnsupportedSyntax tek `}` string içinde enterpolasyon için ayrılmış
+  hint: değişmez karakter için `}}` yaz

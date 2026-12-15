@@ -1,0 +1,3 @@
+4:1 hata UnterminatedBlockComment kapanmamış `/*` yorumu; `*/` bekleniyordu
+  hint: yorumu `*/` ile kapat
+5:1 hata ExpectedToken `}` bekleniyordu (blok kapanışı), bulunan: dosya sonu

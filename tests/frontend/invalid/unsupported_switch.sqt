@@ -1,0 +1,4 @@
+// switch is out of scope: reported once, skipped, siblings kept.
+let before : int = 1;
+switch (before) { case 1: f(); default: g(); }
+let after : int = 2;

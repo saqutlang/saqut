@@ -1,0 +1,4 @@
+// The first function is broken; the other two must still be parsed.
+int first(x : int) { return x +; }
+int second(y : int) { return y; }
+int third(z : int) { return z; }

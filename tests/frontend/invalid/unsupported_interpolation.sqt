@@ -1,0 +1,3 @@
+// A single `{` in a string is reserved for interpolation.
+let s : string = "value {x}";
+let ok : string = "value {{x}}";

@@ -1,0 +1,24 @@
+(SourceUnit 1:1
+  (Struct 3:1 "DivisionResult"
+    (Field 3:25 "quotient"
+      (NamedType 3:36 "int"))
+    (Field 3:41 "remainder"
+      (NamedType 3:53 "int")))
+  (Function 4:1 "divide"
+    (NamedType 4:1 "DivisionResult")
+    (ParameterList 4:22
+      (Parameter 4:23 "a"
+        (NamedType 4:27 "int"))
+      (Parameter 4:32 "b"
+        (NamedType 4:36 "int")))
+    (Block 4:41
+      (Return 5:5
+        (StructLiteral 5:12
+          (FieldInitializer 5:13 "quotient"
+            (Binary 5:24 "/"
+              (Name 5:24 "a")
+              (Name 5:28 "b")))
+          (FieldInitializer 5:31 "remainder"
+            (Binary 5:43 "%"
+              (Name 5:43 "a")
+              (Name 5:47 "b"))))))))

@@ -1,0 +1,4 @@
+// End of file inside a block and inside a comment.
+void f() {
+    let a : int = 1;
+/* never closed

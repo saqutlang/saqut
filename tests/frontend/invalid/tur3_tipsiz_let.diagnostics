@@ -1,0 +1,2 @@
+2:5 hata MissingTypeAnnotation `n` için tip yazılmadı (tip çıkarımı yok)
+  hint: `n : tip` biçiminde yaz

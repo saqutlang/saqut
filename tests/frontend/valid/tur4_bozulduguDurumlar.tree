@@ -1,0 +1,53 @@
+(SourceUnit 1:1
+  (Function 3:1 "make"
+    (FunctionType 3:1
+      (NamedType 3:1 "bool")
+      (NamedType 3:6 "int"))
+    (ParameterList 3:15
+      (Parameter 3:16 "limit"
+        (NamedType 3:24 "int")))
+    (Block 3:29
+      (Return 3:31
+        (Lambda 3:38
+          (NamedType 3:38 "bool")
+          (ParameterList 3:42
+            (Parameter 3:43 "a"
+              (NamedType 3:47 "int")))
+          (Block 3:52
+            (Return 3:54
+              (Binary 3:61 ">"
+                (Name 3:61 "a")
+                (Name 3:65 "limit"))))))))
+  (Class 4:1 "Holder"
+    (Field 4:16 "callback"
+      (FunctionType 4:27
+        (NamedType 4:27 "bool")
+        (NamedType 4:32 "int"))))
+  (ExpressionStatement 5:1
+    (Call 5:1
+      (Member 5:1 "send"
+        (Name 5:1 "channel"))
+      (MoveArgument 5:14
+        (Name 5:19 "big"))))
+  (Let 6:1
+    (Declarator 6:5 "list"
+      (NamedType 6:12 "List"
+        (FunctionType 6:17
+          (NamedType 6:17 "bool")
+          (NamedType 6:22 "int")))
+      (New 6:30
+        (NamedType 6:34 "List"
+          (FunctionType 6:39
+            (NamedType 6:39 "bool")
+            (NamedType 6:44 "int"))))))
+  (Function 7:1 "keep"
+    (NamedType 7:1 "void")
+    (ParameterList 7:10
+      (Parameter 7:11 "check"
+        (FunctionType 7:19
+          (NamedType 7:19 "bool")
+          (NamedType 7:24 "int"))))
+    (Block 7:30
+      (Assignment 7:32 "="
+        (Name 7:32 "saved")
+        (Name 7:40 "check")))))

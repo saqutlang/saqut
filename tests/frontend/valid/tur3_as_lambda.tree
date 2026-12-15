@@ -1,0 +1,99 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "big"
+      (NamedType 2:11 "int")
+      (Integer 2:17 "300")))
+  (Let 3:1
+    (Declarator 3:5 "a"
+      (NamedType 3:9 "byte")
+      (Cast 3:16 "wrap"
+        (Name 3:16 "big")
+        (NamedType 3:29 "byte"))))
+  (Let 4:1
+    (Declarator 4:5 "b"
+      (NamedType 4:9 "byte")
+      (Cast 4:16 "clamp"
+        (Name 4:16 "big")
+        (NamedType 4:30 "byte"))))
+  (Let 5:1
+    (Declarator 5:5 "c"
+      (NamedType 5:9 "int")
+      (Cast 5:15 "truncate"
+        (Double 5:15 "7.5")
+        (NamedType 5:32 "int"))))
+  (Let 6:1
+    (Declarator 6:5 "d"
+      (NamedType 6:9 "int")
+      (Cast 6:15 "round"
+        (Double 6:15 "7.5")
+        (NamedType 6:29 "int"))))
+  (Let 7:1
+    (Declarator 7:5 "e"
+      (NamedType 7:9 "byte")
+      (Cast 7:16
+        (Name 7:16 "big")
+        (NamedType 7:23 "byte"))))
+  (Let 8:1
+    (Declarator 8:5 "f"
+      (NamedType 8:9 "byte")
+      (Integer 8:16 "15")))
+  (Let 9:1
+    (Declarator 9:5 "g"
+      (NamedType 9:9 "long")
+      (Integer 9:16 "15")))
+  (Let 10:1
+    (Declarator 10:5 "h"
+      (NamedType 10:9 "double")
+      (Double 10:18 "7.5")))
+  (Let 11:1
+    (Declarator 11:5 "bigNumbers"
+      (ArrayType 11:18
+        (NamedType 11:18 "int"))
+      (Call 11:26
+        (Member 11:26 "filter"
+          (Name 11:26 "numbers"))
+        (Lambda 11:41
+          (NamedType 11:41 "bool")
+          (ParameterList 11:45
+            (Parameter 11:46 "a"
+              (NamedType 11:50 "int")))
+          (Block 11:55
+            (Return 11:57
+              (Binary 11:64 ">"
+                (Name 11:64 "a")
+                (Integer 11:68 "5"))))))))
+  (Let 12:1
+    (Declarator 12:5 "check"
+      (FunctionType 12:13
+        (NamedType 12:13 "bool")
+        (NamedType 12:18 "int"))
+      (Lambda 12:25
+        (NamedType 12:25 "bool")
+        (ParameterList 12:29
+          (Parameter 12:30 "a"
+            (NamedType 12:34 "int")))
+        (Block 12:39
+          (Return 12:41
+            (Binary 12:48 ">"
+              (Name 12:48 "a")
+              (Integer 12:52 "5")))))))
+  (Let 13:1
+    (Declarator 13:5 "make"
+      (FunctionType 13:12
+        (NamedType 13:12 "Position")
+        (NamedType 13:21 "int")
+        (NamedType 13:26 "int"))
+      (Lambda 13:33
+        (NamedType 13:33 "Position")
+        (ParameterList 13:41
+          (Parameter 13:42 "x"
+            (NamedType 13:46 "int"))
+          (Parameter 13:51 "y"
+            (NamedType 13:55 "int")))
+        (Block 13:60
+          (Return 13:62
+            (StructLiteral 13:69
+              (FieldInitializer 13:70 "left"
+                (Name 13:77 "x"))
+              (FieldInitializer 13:80 "top"
+                (Name 13:86 "y")))))))))

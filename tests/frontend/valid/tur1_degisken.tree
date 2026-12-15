@@ -1,0 +1,108 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "a"
+      (NamedType 2:9 "int")
+      (Integer 2:15 "5")))
+  (Let 3:1
+    (Declarator 3:5 "p"
+      (NamedType 3:9 "Point")
+      (New 3:17
+        (NamedType 3:21 "Point")
+        (Integer 3:27 "1")
+        (Integer 3:30 "2"))))
+  (Let 4:1
+    (Declarator 4:5 "x"
+      (NamedType 4:9 "int")
+      (Integer 4:15 "5"))
+    (Declarator 4:18 "y"
+      (NamedType 4:22 "int")
+      (Integer 4:28 "6"))
+    (Declarator 4:31 "z"
+      (NamedType 4:35 "int")
+      (Binary 4:41 "+"
+        (Name 4:41 "x")
+        (Name 4:45 "y"))))
+  (Class 5:1 "Box"
+    (MemberGroup 5:13 @private
+      (Field 5:23 "id"
+        (NamedType 5:28 "int")
+        (Integer 5:34 "0"))
+      (Field 5:37 "name"
+        (NamedType 5:44 "string")
+        (String 5:53 "\"a\"")))
+    (Field 5:60 "size" @public
+      (NamedType 5:74 "float")
+      (Double 5:82 "1.5")))
+  (Let 6:1
+    (Declarator 6:5 "n"
+      (NamedType 6:9 "int")
+      (Catch 6:15 "e"
+        (Call 6:15
+          (Name 6:15 "parse")
+          (Name 6:21 "text"))
+        (Block 6:35
+          (ExpressionStatement 6:37
+            (Call 6:37
+              (Name 6:37 "log")
+              (Member 6:41 "message"
+                (Name 6:41 "e"))))
+          (Yield 6:53
+            (Integer 6:59 "0"))))))
+  (Let 7:1
+    (Declarator 7:5 "u"
+      (NamedType 7:9 "User")
+      (Else 7:16
+        (Call 7:16
+          (Name 7:16 "findUser")
+          (Name 7:25 "id"))
+        (Block 7:34
+          (Return 7:36
+            (Call 7:43
+              (Name 7:43 "Error")
+              (String 7:49 "\"kullanıcı yok\"")))))))
+  (Let 8:1
+    (Declarator 8:5 "sign"
+      (NamedType 8:12 "int")
+      (IfExpression 8:18
+        (Binary 8:22 "<"
+          (Name 8:22 "x")
+          (Integer 8:26 "0"))
+        (Block 8:29
+          (Yield 8:31
+            (Unary 8:37 "-"
+              (Integer 8:38 "1"))))
+        (Block 8:48
+          (Yield 8:50
+            (Integer 8:56 "1"))))))
+  (Let 9:1
+    (Declarator 9:5 "squares"
+      (ArrayType 9:15
+        (NamedType 9:15 "int"))
+      (ForExpression 9:23
+        (Let 9:28
+          (Declarator 9:32 "i"
+            (NamedType 9:36 "int")
+            (Integer 9:42 "0")))
+        (Binary 9:45 "<"
+          (Name 9:45 "i")
+          (Integer 9:49 "5"))
+        (Assignment 9:52 "+="
+          (Name 9:52 "i")
+          (Integer 9:57 "1"))
+        (Block 9:60
+          (Yield 9:62
+            (Binary 9:68 "*"
+              (Name 9:68 "i")
+              (Name 9:72 "i")))))))
+  (Let 10:1
+    (Declarator 10:5 "data"
+      (NamedType 10:12 "Buffer")
+      (New 10:21
+        (NamedType 10:25 "Buffer")
+        (Integer 10:32 "64"))))
+  (ExpressionStatement 11:1
+    (Call 11:1
+      (Member 11:1 "send"
+        (Name 11:1 "channel"))
+      (MoveArgument 11:14
+        (Name 11:19 "data")))))

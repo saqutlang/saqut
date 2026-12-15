@@ -1,0 +1,3 @@
+// `move` is only valid on call arguments.
+let b : T = move a;
+channel.send(move b);

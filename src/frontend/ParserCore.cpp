@@ -71,7 +71,10 @@ SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kin
 // Aynı konumda ikinci tanı basılmaz: bir hatanın yol açtığı art arda tanı yağmurunu keser (adım 5).
 void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
                    std::string suggestion) {
-    if (span.begin == lastDiagnosticOffset_ && frontendMutation() != 40)
+    // The lexer reports into the same sink, so its last diagnostic counts as well.
+    bool sinkHasSameOffset =
+        !sink_.diagnostics().empty() && sink_.diagnostics().back().span.begin == span.begin;
+    if ((span.begin == lastDiagnosticOffset_ || sinkHasSameOffset) && frontendMutation() != 40)
         return;
     lastDiagnosticOffset_ = span.begin;
     sink_.error(code, span, std::move(message), std::move(suggestion));

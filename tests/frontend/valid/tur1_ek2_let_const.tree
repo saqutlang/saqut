@@ -1,0 +1,29 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "counter"
+      (NamedType 2:15 "int")
+      (Integer 2:21 "0")))
+  (Const 3:1
+    (Declarator 3:7 "limit"
+      (NamedType 3:15 "int")
+      (Integer 3:21 "10")))
+  (Let 4:1
+    (Declarator 4:5 "a"
+      (NamedType 4:9 "int")
+      (IfExpression 4:15
+        (Binary 4:19 "<"
+          (Name 4:19 "x")
+          (Integer 4:23 "20"))
+        (Block 4:27
+          (Yield 4:29
+            (Integer 4:35 "3")))
+        (Block 4:45
+          (Yield 4:47
+            (Integer 4:53 "4"))))))
+  (Let 5:1
+    (Declarator 5:5 "found"
+      (NamedType 5:13 "opt"
+        (NamedType 5:17 "User"))
+      (Call 5:25
+        (Name 5:25 "findUser")
+        (Name 5:34 "id")))))

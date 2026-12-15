@@ -1,0 +1,2 @@
+2:1 hata LegacyFunctionSyntax `fn` yazımı kaldırıldı: fonksiyon C++ tarzı yazılır
+  hint: `dönüşTipi isim(parametre : tip) { ... }`

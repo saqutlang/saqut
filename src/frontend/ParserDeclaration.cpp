@@ -221,7 +221,7 @@ SyntaxNode *Parser::parseStruct() {
             size_t memberBegin = current().span.begin;
             if (isReservedKeyword(current().kind)) {
                 node->children.push_back(
-                    parseUnsupported("`" + std::string(current().text) + "` is a reserved word"));
+                    parseUnsupported("`" + std::string(current().text) + "` is reserved and"));
             } else if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
                 node->children.push_back(parseMethod(memberBegin, ""));
                 error(DiagnosticCode::UnsupportedSyntax, node->children.back()->span,
@@ -320,8 +320,8 @@ SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     size_t begin = current().span.begin;
     if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
         return parseUnsupported(isReservedKeyword(current().kind)
-                                    ? "`" + std::string(current().text) + "` is a reserved word"
-                                    : "generic method declarations");
+                                    ? "`" + std::string(current().text) + "` is reserved and"
+                                    : "generic method declarations are");
     std::string_view access;
     if (at(TokenKind::Public) || at(TokenKind::Private)) {
         if (!insideGroup && lookahead(1).kind == TokenKind::LeftBrace)

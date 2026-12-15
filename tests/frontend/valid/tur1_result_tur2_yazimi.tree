@@ -1,0 +1,44 @@
+(SourceUnit 1:1
+  (Function 3:1 "parse"
+    (NamedType 3:1 "Result"
+      (NamedType 3:8 "int"))
+    (ParameterList 3:18
+      (Parameter 3:19 "text"
+        (NamedType 3:26 "string")))
+    (Block 3:34
+      (IfStatement 4:5
+        (Binary 4:9 "=="
+          (Member 4:9 "length"
+            (Name 4:9 "text"))
+          (Integer 4:24 "0"))
+        (Block 4:27
+          (Return 4:29
+            (Call 4:36
+              (Name 4:36 "Error")
+              (String 4:42 "\"boş\"")))))
+      (Return 5:5
+        (Integer 5:12 "42"))))
+  (Function 7:1 "load"
+    (NamedType 7:1 "Result"
+      (NamedType 7:8 "string"))
+    (ParameterList 7:20
+      (Parameter 7:21 "path"
+        (NamedType 7:28 "string")))
+    (Block 7:36
+      (Let 8:5
+        (Declarator 8:9 "text"
+          (NamedType 8:16 "string")
+          (Propagate 8:25
+            (Call 8:25
+              (Name 8:25 "readFile")
+              (Name 8:34 "path")))))
+      (Return 9:5
+        (Name 9:12 "text"))))
+  (Let 11:1
+    (Declarator 11:5 "name"
+      (NamedType 11:12 "string")
+      (Binary 11:21 "??"
+        (Call 11:21
+          (Name 11:21 "findName")
+          (Name 11:30 "id"))
+        (String 11:37 "\"yok\"")))))

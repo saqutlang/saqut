@@ -1,0 +1,2 @@
+2:13 hata MoveCopyOutsideArgument `move` yalnız çağrı argümanında kullanılabilir
+  hint: `kanal.send(move değer)` biçiminde yaz

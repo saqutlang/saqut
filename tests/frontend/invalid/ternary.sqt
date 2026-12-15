@@ -1,0 +1,2 @@
+// There is no ternary operator.
+let t : int = x < 20 ? 3 : 4;

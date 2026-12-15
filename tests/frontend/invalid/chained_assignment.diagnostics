@@ -1,0 +1,2 @@
+2:7 hata ChainedAssignment atama zincirlenemez (`a = b = c`): atama ifade değil komuttur
+  hint: her atamayı ayrı komut yaz
