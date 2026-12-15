@@ -1,0 +1,4 @@
+# docs/STYLE.md: LLVM tabanlı, 4 boşluk, 100 sütun
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
