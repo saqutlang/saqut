@@ -14,6 +14,7 @@
 //   StructLiteral [FieldInitializer...]   FieldInitializer text=field [expression]
 //   IfStatement/IfExpression [condition, block, (block | If)?]   While* [condition, block]
 //   For* [initializer|Missing, condition|Missing, step|Missing, block]
+//   ForEach* text=variable name, isConst [type|Missing, sequence expression, block]
 //   NamedType text=name [type arguments...]   ArrayType [element type]
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
@@ -56,6 +57,7 @@ struct SyntaxNode {
     uint64_t integerValue = 0; // Integer, EnumMember value
     double doubleValue = 0;    // Double
     bool exported = false;     // the `export` prefix
+    bool isConst = false;      // ForEach*: the loop variable is `const` (false: `let`)
     bool hasValue = false;     // EnumMember: `= value` was written
     std::vector<const SyntaxNode *> children;
 };

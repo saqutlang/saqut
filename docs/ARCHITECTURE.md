@@ -185,8 +185,11 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   tutulur, semantik bilgi taşımaz. Çocuk düzeni `SyntaxTree.h` başında yazılıdır. `Tip isim (` örüntüsü fonksiyon, aksi ifadedir.
 - **Hata toleransı:** ilk hatada durmaz; `ErrorExpression/ErrorStatement` bırakır, `;`/`}`/satır başı bildirim anahtar kelimesinde
   kurtarır, aynı konumda ikinci tanı basmaz, özyineleme derinliği 256 ile sınırlıdır (aşılınca ayrıştırma dosya sonuna atlar).
-  Kapsam dışı yazımlar (`switch`, for-each, `interface`, generic bildirim, dizi sabiti, `weak`, enterpolasyon...) `UnsupportedSyntax`
+  Kapsam dışı yazımlar (`switch`, `interface`, generic bildirim, dizi sabiti, `weak`, enterpolasyon...) `UnsupportedSyntax`
   verir ve atlanır; yanlış ağaç üretilmez.
+- **For-each (adım 10):** `for (const|let ad : Tip in dizi) { }`; `in` aynı başlıkta `;`/`)` öncesinde ya da `Tip` sonrası `in` unutulmuş gibi görünen
+  kalıp for-each sayılır, aksi klasik `for`. Düğüm `ForEachStatement/ForEachExpression` (ad, `isConst`, [tip, dizi, gövde]); eksik tip/`in`/bağlama
+  ve indeksli yazım ayrı tanı verir, düğüm yine kurulur. Tip uyuşmazlığı ve `const`'a atama tip aşamasına bırakıldı.
 - **Döküm:** `dumpTokens`, `dumpSyntaxTree`, `dumpDiagnostics` deterministiktir. Golden dosyaları (`tests/frontend/valid|invalid`)
   otomatik güncellenmez; `SAQUT_UPDATE_GOLDEN=1` ile elle güncellenir ve fark rapora yazılır.
 - **Mutasyon:** `scripts/frontend_mutation.sh` (`SAQUT_FRONTEND_MUTATE=N`, yalnız `-DSAQUT_MUTATION_TESTS=ON`).

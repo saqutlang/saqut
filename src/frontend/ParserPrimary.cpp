@@ -196,8 +196,8 @@ bool Parser::isLambdaStart() const {
         return false; // mutation 28: a parameterless lambda is not recognized
     if (first.kind == TokenKind::RightParen && lookahead(3).kind == TokenKind::LeftBrace)
         return true;
-    // `Type(a, b) {`: only bare names inside the parentheses and a block right after them is a lambda
-    // whose parameters forgot their types (reported by parseParameterList).
+    // `Type(a, b) {`: only bare names inside the parentheses and a block right after them is a
+    // lambda whose parameters forgot their types (reported by parseParameterList).
     if (frontendMutation() == 57)
         return false; // mutation 57: untyped-parameter lambdas are not recognized
     size_t index = 2;

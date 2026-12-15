@@ -462,7 +462,8 @@ TEST(lambda_untyped_parameter_diagnostic) {
     Parsed parsed = parseExpressionText("bool(a) { return true; }");
     CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
     REQUIRE(parsed.sink.diagnostics().size() == 1u);
-    CHECK_EQ(parsed.sink.diagnostics()[0].message, std::string("lambda parameter needs a type: a : int"));
+    CHECK_EQ(parsed.sink.diagnostics()[0].message,
+             std::string("lambda parameter needs a type: a : int"));
     CHECK_EQ(parsed.count(NodeKind::Lambda), 1u); // the lambda node is still built
     CHECK_EQ(parsed.count(NodeKind::Call), 0u);
     CHECK_EQ(parsed.count(NodeKind::Parameter), 1u);
@@ -476,7 +477,8 @@ TEST(lambda_untyped_parameter_variants) {
     // mixed typed and untyped: only the untyped one is reported, with the lambda wording
     Parsed mixed = parseExpressionText("bool(a : int, b) { return true; }");
     REQUIRE(mixed.sink.diagnostics().size() == 1u);
-    CHECK_EQ(mixed.sink.diagnostics()[0].message, std::string("lambda parameter needs a type: b : int"));
+    CHECK_EQ(mixed.sink.diagnostics()[0].message,
+             std::string("lambda parameter needs a type: b : int"));
     // as a call argument, followed by more statements: siblings survive
     Parsed inCall = parseUnit("apply(values, bool(a) { return a > 1; });\nlet after : int = 2;");
     CHECK_EQ(inCall.codes(), std::string("MissingTypeAnnotation"));

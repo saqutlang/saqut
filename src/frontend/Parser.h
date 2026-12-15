@@ -115,6 +115,9 @@ class Parser {
     const SyntaxNode *parseIf(bool isExpression);
     const SyntaxNode *parseWhile(bool isExpression);
     const SyntaxNode *parseFor(bool isExpression);
+    // For-each (`for (const|let name : Type in sequence) { }`), issue #311 step 10.
+    bool isForEachHeader() const;
+    const SyntaxNode *parseForEach(const Token &keyword, bool isExpression, bool hasParen);
     void expectSemicolon();
     void skipToStatementBoundary();
     // Step 6: reports `UnsupportedSyntax` for the construct starting at the current token, skips it

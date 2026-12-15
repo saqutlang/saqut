@@ -320,36 +320,17 @@ const SyntaxNode *Parser::parseWhile(bool isExpression) {
 // `for (initializer; condition; step) { }`: C-style three parts; an empty part is a Missing node.
 const SyntaxNode *Parser::parseFor(bool isExpression) {
     Token keyword = advance();
+    bool hasParen = expect(TokenKind::LeftParen, "`for (...)` parentheses");
+    if (isForEachHeader())
+        return parseForEach(keyword, isExpression, hasParen);
     SyntaxNode *node = makeNode(isExpression ? NodeKind::ForExpression : NodeKind::ForStatement,
                                 keyword.span.begin);
-    bool hasParen = expect(TokenKind::LeftParen, "`for (...)` parantezi");
     if (at(TokenKind::Semicolon))
         node->children.push_back(makeMissing());
     else if (at(TokenKind::Let) || at(TokenKind::Const))
         node->children.push_back(parseLetOrConst(false));
     else
         node->children.push_back(parseSimpleStatement(false));
-    if (at(TokenKind::In) && frontendMutation() != 50) { // mutation 50: for-each not recognized
-        // for-each is out of scope (step 6): skip the rest of the header, keep the body.
-        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "for-each (`for (let x : T in items)`) is not supported yet",
-              "use the three-part `for (let i : int = 0; i < n; i += 1) { }`");
-        size_t nesting = 0;
-        while (!atEnd() && !(nesting == 0 && at(TokenKind::RightParen))) {
-            if (at(TokenKind::LeftParen))
-                ++nesting;
-            else if (at(TokenKind::RightParen))
-                --nesting;
-            advance();
-        }
-        node->children.push_back(makeMissing());
-        node->children.push_back(makeMissing());
-        if (hasParen)
-            expect(TokenKind::RightParen, "`for` header end");
-        node->children.push_back(parseBlockOrRecover());
-        node->span = spanFrom(keyword.span.begin);
-        return node;
-    }
     expect(TokenKind::Semicolon, "after the `for` initializer");
     node->children.push_back(at(TokenKind::Semicolon) ? makeMissing() : parseExpression());
     expect(TokenKind::Semicolon, "after the `for` condition");
@@ -359,6 +340,100 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         expect(TokenKind::RightParen, "`for` header closing");
     node->children.push_back(parseBlockOrRecover());
     node->span = spanFrom(keyword.span.begin);
+    return node;
+}
+
+// The header is a for-each when an `in` appears before the first `;` or the closing `)` at nesting
+// level 0, or when it looks like `const|let name : Type <expression>` with `in` forgotten.
+bool Parser::isForEachHeader() const {
+    if (frontendMutation() == 50)
+        return false; // mutation 50: for-each is never recognized
+    size_t nesting = 0;
+    for (size_t index = 0;; ++index) {
+        TokenKind kind = lookahead(index).kind;
+        if (kind == TokenKind::EndOfFile)
+            break;
+        if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
+            kind == TokenKind::LeftBrace) {
+            ++nesting;
+        } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
+                   kind == TokenKind::RightBrace) {
+            if (nesting == 0)
+                break;
+            --nesting;
+        } else if (nesting == 0 && kind == TokenKind::In) {
+            return true;
+        } else if (nesting == 0 && kind == TokenKind::Semicolon) {
+            break;
+        }
+    }
+    // `for (const e : int numbers)`: binding and type, then an expression start instead of `=`/`;`.
+    if ((at(TokenKind::Const) || at(TokenKind::Let)) &&
+        lookahead(1).kind == TokenKind::Identifier && lookahead(2).kind == TokenKind::Colon) {
+        size_t index = 3;
+        if (!skipTypeTokens(index))
+            return false;
+        switch (lookahead(index).kind) {
+        case TokenKind::Identifier:
+        case TokenKind::This:
+        case TokenKind::New:
+        case TokenKind::StringLiteral:
+        case TokenKind::IntegerLiteral:
+            return true;
+        default:
+            return false;
+        }
+    }
+    return false;
+}
+
+// Children: [type|Missing, sequence expression, body block]; text = variable name.
+const SyntaxNode *Parser::parseForEach(const Token &keyword, bool isExpression, bool hasParen) {
+    bool isConst = false;
+    if (at(TokenKind::Const) || at(TokenKind::Let)) {
+        isConst = advance().kind == TokenKind::Const && frontendMutation() != 58; // mutation 58
+    } else {
+        error(DiagnosticCode::ForEachMissingBinding, spanOf(current()),
+              "for-each variable needs `const` or `let`: for (const e : int in numbers)");
+    }
+    if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Comma) {
+        if (frontendMutation() != 60) // mutation 60: the index form is accepted silently
+            error(DiagnosticCode::ForEachIndexNotSupported, spanOf(current()),
+                  "for-each has no index variable",
+                  "use a classic `for (let i : int = 0; i < n; i += 1)` loop when you need the "
+                  "index");
+        advance(); // the index name
+        advance(); // the comma
+    }
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "a for-each variable name was expected, found: " + describe(current()));
+    const SyntaxNode *type = nullptr;
+    if (accept(TokenKind::Colon)) {
+        type = parseType();
+    } else {
+        if (frontendMutation() != 59) // mutation 59: a missing type is accepted silently
+            error(DiagnosticCode::ForEachMissingType, spanOf(current()),
+                  "for-each variable needs a type: " + std::string(name) + " : int",
+                  "write the element type: for (const e : int in numbers)");
+        type = makeMissing();
+    }
+    if (!accept(TokenKind::In) && frontendMutation() != 61) // mutation 61: a missing `in` is silent
+        error(DiagnosticCode::ForEachMissingIn, spanOf(current()),
+              "`in` expected after the for-each variable type, found: " + describe(current()),
+              "for (const e : int in numbers)");
+    const SyntaxNode *sequence = parseExpression();
+    if (hasParen)
+        expect(TokenKind::RightParen, "`for` header closing");
+    const SyntaxNode *body = parseBlockOrRecover();
+    SyntaxNode *node =
+        makeNode(isExpression ? NodeKind::ForEachExpression : NodeKind::ForEachStatement,
+                 keyword.span.begin, name);
+    node->isConst = isConst;
+    node->children = {type, sequence, body};
     return node;
 }
 

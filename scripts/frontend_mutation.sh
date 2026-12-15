@@ -30,9 +30,13 @@
 # 52 the printer drops the space between unary minuses (`- -x` -> `--x`)   53 the printer drops `as<mode>`
 # 54 the diagnostics dump omits the hint line
 # 55 empty placeholder nodes are not clamped into the parent span   56 spanFrom may invert (begin > end)
+# 57 a lambda with untyped parameters (`bool(a) { }`) is not recognized
+# 58 the const/let distinction of for-each is lost (always `let`)     59 a for-each variable without a type is accepted silently
+# 60 the for-each index form (`const i, e : int in xs`) is accepted silently   61 a missing `in` in for-each is accepted silently
+# (50 now means: for-each is never recognized, every `in` header falls back to the classic for path)
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 FT=${1:-build-mutation/frontendtest}
-MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56"
+MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61"
 status=0
 for n in $MUTATIONS; do
   out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)

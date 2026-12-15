@@ -35,17 +35,6 @@ TEST(unsupported_switch) {
     CHECK_EQ(parsed.count(NodeKind::Call), 0u); // no wrong tree from inside the skipped block
 }
 
-TEST(unsupported_foreach) {
-    Parsed parsed = parseUnit("for (let x : int in items) { f(x); }\nlet after : int = 2;");
-    CHECK(hasCode(parsed, "UnsupportedSyntax"));
-    CHECK_EQ(parsed.count(NodeKind::ForStatement), 1u);
-    CHECK_EQ(parsed.count(NodeKind::Call), 1u); // body is kept
-    CHECK_EQ(parsed.count(NodeKind::Let), 2u);  // the header declarator and `after`
-    CHECK_EQ(parsed.tree.progressGuardTrips, 0u);
-    // three-part for stays valid
-    CHECK_EQ(parseUnit("for (let i : int = 0; i < 3; i += 1) { }").codes(), std::string(""));
-}
-
 TEST(unsupported_interface) {
     checkSkipped("interface Shape { int area(); }");
     checkSkipped("interface Shape;");
@@ -166,7 +155,6 @@ TEST(unsupported_never_accepted_silently) {
     // Every out-of-scope construct yields at least one error diagnostic.
     const char *sources[] = {
         "switch (a) { }",
-        "for (let x : T in a) { }",
         "interface I { }",
         "class A extends B { }",
         "class A<T> { }",

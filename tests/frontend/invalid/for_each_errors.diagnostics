@@ -1,0 +1,9 @@
+2:14 error ForEachMissingType for-each variable needs a type: e : int
+  hint: write the element type: for (const e : int in numbers)
+3:20 error ForEachMissingIn `in` expected after the for-each variable type, found: `numbers`
+  hint: for (const e : int in numbers)
+4:22 error ExpectedExpression an expression was expected, found: `)`
+5:6 error ForEachMissingBinding for-each variable needs `const` or `let`: for (const e : int in numbers)
+6:12 error ForEachIndexNotSupported for-each has no index variable
+  hint: use a classic `for (let i : int = 0; i < n; i += 1)` loop when you need the index
+7:31 error ExpectedToken `)` expected (`for` header closing), found: `{`

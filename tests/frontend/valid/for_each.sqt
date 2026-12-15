@@ -1,0 +1,9 @@
+// For-each loops (decision: #309 round 5). Classic `for` stays unchanged next to them.
+for (const e : int in numbers) { print(e); }
+for (let e : int in numbers) { e = e + 1; }
+let squares : int[] = for (const e : int in numbers) { yield e * e; };
+for (const row : int[] in matrix) {
+    for (const cell : int in row) { total += cell; }
+}
+for (let i : int = 0; i < numbers.length; i += 1) { print(numbers[i]); }
+for (const item : List<int> in lists.filter(bool(l : List<int>) { return true; })) { use(item); }

@@ -1,0 +1,8 @@
+// Broken for-each headers: every one gets a diagnostic, the loop node is still built.
+for (const e in numbers) { f(e); }
+for (const e : int numbers) { f(e); }
+for (const e : int in) { f(e); }
+for (e : int in numbers) { f(e); }
+for (const i, e : int in numbers) { f(e); }
+for (const e : int in numbers { f(e); }
+let after : int = 1;

@@ -51,6 +51,8 @@ std::string openText(const SyntaxNode &node, const SourceFile *positions) {
         text += " " + escapeDumpText(node.text);
     if (!node.access.empty())
         text += " @" + std::string(node.access);
+    if (node.kind == NodeKind::ForEachStatement || node.kind == NodeKind::ForEachExpression)
+        text += node.isConst ? " const" : " let"; // for-each always shows its binding kind
     if (node.exported)
         text += " export";
     if (node.hasValue)

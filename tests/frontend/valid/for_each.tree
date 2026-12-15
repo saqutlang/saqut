@@ -1,0 +1,81 @@
+(SourceUnit 1:1
+  (ForEachStatement 2:1 "e" const
+    (NamedType 2:16 "int")
+    (Name 2:23 "numbers")
+    (Block 2:32
+      (ExpressionStatement 2:34
+        (Call 2:34
+          (Name 2:34 "print")
+          (Name 2:40 "e")))))
+  (ForEachStatement 3:1 "e" let
+    (NamedType 3:14 "int")
+    (Name 3:21 "numbers")
+    (Block 3:30
+      (Assignment 3:32 "="
+        (Name 3:32 "e")
+        (Binary 3:36 "+"
+          (Name 3:36 "e")
+          (Integer 3:40 "1")))))
+  (Let 4:1
+    (Declarator 4:5 "squares"
+      (ArrayType 4:15
+        (NamedType 4:15 "int"))
+      (ForEachExpression 4:23 "e" const
+        (NamedType 4:38 "int")
+        (Name 4:45 "numbers")
+        (Block 4:54
+          (Yield 4:56
+            (Binary 4:62 "*"
+              (Name 4:62 "e")
+              (Name 4:66 "e")))))))
+  (ForEachStatement 5:1 "row" const
+    (ArrayType 5:18
+      (NamedType 5:18 "int"))
+    (Name 5:27 "matrix")
+    (Block 5:35
+      (ForEachStatement 6:5 "cell" const
+        (NamedType 6:23 "int")
+        (Name 6:30 "row")
+        (Block 6:35
+          (Assignment 6:37 "+="
+            (Name 6:37 "total")
+            (Name 6:46 "cell"))))))
+  (ForStatement 8:1
+    (Let 8:6
+      (Declarator 8:10 "i"
+        (NamedType 8:14 "int")
+        (Integer 8:20 "0")))
+    (Binary 8:23 "<"
+      (Name 8:23 "i")
+      (Member 8:27 "length"
+        (Name 8:27 "numbers")))
+    (Assignment 8:43 "+="
+      (Name 8:43 "i")
+      (Integer 8:48 "1"))
+    (Block 8:51
+      (ExpressionStatement 8:53
+        (Call 8:53
+          (Name 8:53 "print")
+          (Index 8:59
+            (Name 8:59 "numbers")
+            (Name 8:67 "i"))))))
+  (ForEachStatement 9:1 "item" const
+    (NamedType 9:19 "List"
+      (NamedType 9:24 "int"))
+    (Call 9:32
+      (Member 9:32 "filter"
+        (Name 9:32 "lists"))
+      (Lambda 9:45
+        (NamedType 9:45 "bool")
+        (ParameterList 9:49
+          (Parameter 9:50 "l"
+            (NamedType 9:54 "List"
+              (NamedType 9:59 "int"))))
+        (Block 9:65
+          (Return 9:67
+            (Bool 9:74 "true")))))
+    (Block 9:84
+      (ExpressionStatement 9:86
+        (Call 9:86
+          (Name 9:86 "use")
+          (Name 9:90 "item"))))))

@@ -1,2 +1,0 @@
-2:18 error UnsupportedSyntax for-each (`for (let x : T in items)`) is not supported yet
-  hint: use the three-part `for (let i : int = 0; i < n; i += 1) { }`
