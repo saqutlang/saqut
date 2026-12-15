@@ -30,7 +30,8 @@ bool isAssignable(const SyntaxNode &target) {
 } // namespace
 
 void Parser::expectSemicolon() {
-    if (accept(TokenKind::Semicolon))
+    if (accept(TokenKind::Semicolon) ||
+        frontendMutation() == 45) // mutation 45: missing ';' is silent
         return;
     error(DiagnosticCode::ExpectedSemicolon, point(previousEnd_),
           "`;` bekleniyordu (komut sonu), bulunan: " + describe(current()),
@@ -83,6 +84,8 @@ const SyntaxNode *Parser::parseStatement() {
     size_t begin = current().span.begin;
     if (!depth.ok())
         return makeNodeSpan(NodeKind::ErrorStatement, point(begin));
+    if (SyntaxNode *declaration = parseDeclaration(false))
+        return declaration;
     switch (current().kind) {
     case TokenKind::LeftBrace:
         return parseBlock();
@@ -115,7 +118,7 @@ const SyntaxNode *Parser::parseStatement() {
     }
 }
 
-const SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
+SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
     size_t begin = current().span.begin;
     bool isConst = advance().kind == TokenKind::Const;
     SyntaxNode *declaration = makeNode(isConst ? NodeKind::Const : NodeKind::Let, begin);
@@ -218,10 +221,19 @@ const SyntaxNode *Parser::parseReturnOrYield() {
 
 const SyntaxNode *Parser::parseIf(bool isExpression) {
     Token keyword = advance();
-    bool hasParen = expect(TokenKind::LeftParen, "`if (koşul)` parantezi");
-    const SyntaxNode *condition = parseExpression();
-    if (hasParen)
-        expect(TokenKind::RightParen, "`if` koşul kapanışı");
+    const SyntaxNode *condition = nullptr;
+    if (at(TokenKind::Let)) {
+        // `if let v : T = a.b { }` (#309 tur 1/11) için yazım kararı yok: desteklenmiyor, bağlama
+        // korunur.
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "`if let` bağlaması henüz desteklenmiyor (yazımı karara bağlanmadı)");
+        condition = parseLetOrConst(false);
+    } else {
+        bool hasParen = expect(TokenKind::LeftParen, "`if (koşul)` parantezi");
+        condition = parseExpression();
+        if (hasParen)
+            expect(TokenKind::RightParen, "`if` koşul kapanışı");
+    }
     const SyntaxNode *thenBlock = parseBlockOrRecover();
     SyntaxNode *node =
         makeNode(isExpression ? NodeKind::IfExpression : NodeKind::IfStatement, keyword.span.begin);

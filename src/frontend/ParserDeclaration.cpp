@@ -1,7 +1,17 @@
-// Üst seviye ayrıştırma: SourceUnit ve bildirimler (issue #311 adım 3–4).
+// Üst seviye ayrıştırma: SourceUnit, fonksiyon, struct, class, enum, import, export (issue #311
+// adım 4, #309 tur 2). Fonksiyon/ifade ayrımı sözcük taramasıyla yapılır (`Tip isim (` örüntüsü).
+#include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
 namespace saqut::frontend {
+
+namespace {
+
+bool isTypeStart(TokenKind kind) {
+    return kind == TokenKind::Identifier || kind == TokenKind::Void || isTypeKeyword(kind);
+}
+
+} // namespace
 
 const SyntaxNode *Parser::parseSourceUnit() {
     SyntaxNode *unit = makeNodeSpan(NodeKind::SourceUnit, file_.span(0, file_.size()));
@@ -13,6 +23,430 @@ const SyntaxNode *Parser::parseSourceUnit() {
     return unit;
 }
 
-const SyntaxNode *Parser::parseTopLevelItem() { return parseStatement(); }
+const SyntaxNode *Parser::parseTopLevelItem() {
+    if (at(TokenKind::Public) || at(TokenKind::Private)) {
+        Token modifier = advance();
+        error(DiagnosticCode::AccessModifierMisplaced, modifier.span,
+              "`" + std::string(modifier.text) + "` yalnız class içinde kullanılır",
+              "modül düzeyinde görünürlük `export` ile verilir");
+    }
+    if (SyntaxNode *declaration = parseDeclaration(true))
+        return declaration;
+    return parseStatement();
+}
+
+// Tip token'larını (`List<Dict<int, string>>`, `T[]`) atlar; geçerli bir tip biçimiyse true.
+bool Parser::skipTypeTokens(size_t &index) const {
+    auto kindAt = [&](size_t i) { return lookahead(i).kind; };
+    if (!isTypeStart(kindAt(index)))
+        return false;
+    ++index;
+    if (kindAt(index) == TokenKind::Less) {
+        size_t angle = 0;
+        for (;; ++index) {
+            TokenKind kind = kindAt(index);
+            if (kind == TokenKind::Less)
+                ++angle;
+            else if (kind == TokenKind::Greater) {
+                if (--angle == 0) {
+                    ++index;
+                    break;
+                }
+            } else if (!isTypeStart(kind) && kind != TokenKind::Comma &&
+                       kind != TokenKind::LeftBracket && kind != TokenKind::RightBracket &&
+                       kind != TokenKind::LeftParen && kind != TokenKind::RightParen)
+                return false;
+        }
+    }
+    // `T[]` ve fonksiyon tipi `bool(int, string)` sonekleri (dönüş tipi fonksiyon tipi olabilir).
+    for (;;) {
+        if (kindAt(index) == TokenKind::LeftBracket &&
+            kindAt(index + 1) == TokenKind::RightBracket) {
+            index += 2;
+        } else if (kindAt(index) == TokenKind::LeftParen) {
+            size_t parenthesis = 0;
+            for (;; ++index) {
+                TokenKind kind = kindAt(index);
+                if (kind == TokenKind::LeftParen)
+                    ++parenthesis;
+                else if (kind == TokenKind::RightParen && --parenthesis == 0) {
+                    ++index;
+                    break;
+                } else if (!isTypeStart(kind) && kind != TokenKind::Comma &&
+                           kind != TokenKind::LeftBracket && kind != TokenKind::RightBracket &&
+                           kind != TokenKind::Less && kind != TokenKind::Greater)
+                    return false;
+            }
+        } else {
+            return true;
+        }
+    }
+}
+
+// Komut başında `Tip isim (` fonksiyon tanımıdır; aksi ifadedir (`a < b > c;` ifade kalır).
+bool Parser::looksLikeFunction() const {
+    if (frontendMutation() == 44)
+        return false; // mutation 44: functions are never recognized
+    size_t index = 0;
+    if (!skipTypeTokens(index))
+        return false;
+    return lookahead(index).kind == TokenKind::Identifier &&
+           lookahead(index + 1).kind == TokenKind::LeftParen;
+}
+
+SyntaxNode *Parser::parseDeclaration(bool topLevel) {
+    switch (current().kind) {
+    case TokenKind::Export:
+        return parseExport(topLevel);
+    case TokenKind::Struct:
+    case TokenKind::Class:
+    case TokenKind::Enum:
+    case TokenKind::Import:
+        break;
+    default:
+        if (!looksLikeFunction())
+            return nullptr;
+        break;
+    }
+    size_t begin = current().span.begin;
+    TokenKind kind = current().kind;
+    if (!topLevel) {
+        bool isFunction = kind != TokenKind::Struct && kind != TokenKind::Class &&
+                          kind != TokenKind::Enum && kind != TokenKind::Import;
+        if (isFunction)
+            error(DiagnosticCode::NestedFunction, spanOf(lookahead(1)),
+                  "blok içinde fonksiyon tanımı yok (iç içe fonksiyon desteklenmiyor)",
+                  "lambda kullan: `let f : bool(int) = bool(a : int) { ... };`");
+        else
+            error(DiagnosticCode::MisplacedDeclaration, spanOf(current()),
+                  "`" + std::string(current().text) +
+                      "` bildirimi yalnız dosya düzeyinde olabilir");
+    }
+    switch (kind) {
+    case TokenKind::Struct:
+        return parseStruct();
+    case TokenKind::Class:
+        return parseClass();
+    case TokenKind::Enum:
+        return parseEnum();
+    case TokenKind::Import:
+        return parseImport();
+    default:
+        return parseFunction(begin,
+                             current().kind == TokenKind::Identifier && current().text == "fn");
+    }
+}
+
+// `export` fonksiyon, struct, class, enum, let ve const'un önüne gelir.
+SyntaxNode *Parser::parseExport(bool topLevel) {
+    Token keyword = advance();
+    SyntaxNode *declaration = nullptr;
+    if (at(TokenKind::Let) || at(TokenKind::Const)) {
+        declaration = parseLetOrConst(true);
+        if (!topLevel)
+            error(DiagnosticCode::MisplacedDeclaration, keyword.span,
+                  "`export` yalnız dosya düzeyinde olabilir");
+    } else if (at(TokenKind::Import) || at(TokenKind::Export)) {
+        error(DiagnosticCode::InvalidExport, keyword.span,
+              "`export` " + std::string(at(TokenKind::Import) ? "import" : "export") +
+                  " önüne gelemez",
+              "`export` fonksiyon, struct, class, enum, let ve const önüne gelir");
+        declaration = parseDeclaration(topLevel);
+    } else {
+        declaration = parseDeclaration(topLevel);
+        if (declaration == nullptr) {
+            error(DiagnosticCode::InvalidExport, keyword.span,
+                  "`export` sonrasında bildirim bekleniyordu, bulunan: " + describe(current()),
+                  "`export` fonksiyon, struct, class, enum, let ve const önüne gelir");
+            return makeNode(NodeKind::ErrorStatement, keyword.span.begin);
+        }
+    }
+    declaration->exported = frontendMutation() != 43;
+    declaration->span.begin = keyword.span.begin;
+    return declaration;
+}
+
+// `Tip isim(isim : tip, ...) { }`; `legacy` eski `fn isim() : tip { }` yazımıdır (tanı + öneri,
+// ağaç kurulur).
+SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
+    const SyntaxNode *returnType = nullptr;
+    if (legacy) {
+        Token keyword = advance();
+        error(DiagnosticCode::LegacyFunctionSyntax, keyword.span,
+              "`fn` yazımı kaldırıldı: fonksiyon C++ tarzı yazılır",
+              "`dönüşTipi isim(parametre : tip) { ... }`");
+    } else {
+        returnType = parseType();
+    }
+    Token name = advance(); // looksLikeFunction Identifier garantiledi
+    const SyntaxNode *parameters = parseParameterList();
+    if (legacy) {
+        returnType = accept(TokenKind::Colon) ? parseType() : makeMissing();
+    }
+    const SyntaxNode *body = parseBlockOrRecover();
+    SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
+    function->children = {returnType, parameters, body};
+    return function;
+}
+
+// `struct İsim { alan : tip; ... }`: yalnız alanlar; metot ve başlatıcı kapsam dışıdır (adım 6).
+SyntaxNode *Parser::parseStruct() {
+    size_t begin = advance().span.begin;
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "struct adı bekleniyordu, bulunan: " + describe(current()));
+    SyntaxNode *node = makeNode(NodeKind::Struct, begin, name);
+    if (expect(TokenKind::LeftBrace, "struct gövdesi")) {
+        while (!at(TokenKind::RightBrace) && !atEnd()) {
+            size_t mark = progressMark();
+            size_t memberBegin = current().span.begin;
+            if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
+                node->children.push_back(parseMethod(memberBegin, ""));
+                error(DiagnosticCode::UnsupportedSyntax, node->children.back()->span,
+                      "struct içinde metot/yapıcı tanımlanamaz (struct yalnız alan taşır)",
+                      "metodu class içinde yaz ya da düz fonksiyon kullan");
+            } else if (looksLikeFunction()) {
+                node->children.push_back(parseMethod(memberBegin, ""));
+                error(DiagnosticCode::UnsupportedSyntax, node->children.back()->span,
+                      "struct içinde metot tanımlanamaz (struct yalnız alan taşır)",
+                      "metodu class içinde yaz ya da düz fonksiyon kullan");
+            } else {
+                node->children.push_back(parseField(memberBegin, "", false));
+            }
+            ensureProgress(mark);
+        }
+        expect(TokenKind::RightBrace, "struct kapanışı");
+    }
+    node->span = file_.span(begin, previousEnd_);
+    return node;
+}
+
+// `isim : tip [= ifade];`
+SyntaxNode *Parser::parseField(size_t begin, std::string_view access, bool allowInitializer) {
+    if (!at(TokenKind::Identifier)) {
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "alan adı bekleniyordu, bulunan: " + describe(current()));
+        if (!at(TokenKind::RightBrace) && !at(TokenKind::Semicolon))
+            advance();
+        accept(TokenKind::Semicolon);
+        SyntaxNode *broken = makeNode(NodeKind::Field, begin);
+        broken->access = access;
+        return broken;
+    }
+    Token name = advance();
+    const SyntaxNode *type = nullptr;
+    if (accept(TokenKind::Colon)) {
+        type = parseType();
+    } else {
+        error(DiagnosticCode::MissingTypeAnnotation, name.span,
+              "alan `" + std::string(name.text) + "` için tip yazılmadı",
+              "`" + std::string(name.text) + " : tip;` biçiminde yaz");
+        type = makeMissing();
+    }
+    const SyntaxNode *initializer = nullptr;
+    if (at(TokenKind::Equal)) {
+        Token equal = advance();
+        if (!allowInitializer)
+            error(DiagnosticCode::UnsupportedSyntax, equal.span,
+                  "struct alanında varsayılan değer yok (başlatıcı yalnız class alanında)");
+        initializer = parseExpression();
+    }
+    expectSemicolon();
+    SyntaxNode *field = makeNode(NodeKind::Field, begin, name.text);
+    field->access = access;
+    field->children.push_back(type);
+    if (initializer != nullptr)
+        field->children.push_back(initializer);
+    return field;
+}
+
+// `Tip isim(...) { }` (class metodu). Yapıcı biçimi `İsim(...) { }` kapsam dışıdır: dönüş tipi
+// Missing.
+SyntaxNode *Parser::parseMethod(size_t begin, std::string_view access) {
+    const SyntaxNode *returnType = nullptr;
+    if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
+        returnType = makeMissing();
+    } else {
+        returnType = parseType();
+    }
+    Token name = advance();
+    const SyntaxNode *parameters = parseParameterList();
+    const SyntaxNode *body = parseBlockOrRecover();
+    SyntaxNode *method = makeNode(NodeKind::Method, begin, name.text);
+    method->access = access;
+    method->children = {returnType, parameters, body};
+    return method;
+}
+
+// `public { ... }` / `private { ... }`: grubun üyeleri kendi erişim belirteci taşımaz.
+SyntaxNode *Parser::parseMemberGroup() {
+    Token access = advance();
+    advance(); // {
+    SyntaxNode *group = makeNode(NodeKind::MemberGroup, access.span.begin);
+    group->access = frontendMutation() == 46 ? std::string_view{} : access.text; // mutation 46
+    while (!at(TokenKind::RightBrace) && !atEnd()) {
+        size_t mark = progressMark();
+        group->children.push_back(parseClassMember(true));
+        ensureProgress(mark);
+    }
+    expect(TokenKind::RightBrace, "üye grubu kapanışı");
+    group->span = file_.span(access.span.begin, previousEnd_);
+    return group;
+}
+
+SyntaxNode *Parser::parseClassMember(bool insideGroup) {
+    size_t begin = current().span.begin;
+    std::string_view access;
+    if (at(TokenKind::Public) || at(TokenKind::Private)) {
+        if (!insideGroup && lookahead(1).kind == TokenKind::LeftBrace)
+            return parseMemberGroup();
+        Token modifier = advance();
+        access = modifier.text;
+        if (insideGroup)
+            error(DiagnosticCode::AccessModifierMisplaced, modifier.span,
+                  "erişim grubu içinde üye başına `" + std::string(modifier.text) + "` yazılmaz",
+                  "grup bloğunun dışına al ya da belirteci sil");
+    }
+    if ((at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen)) {
+        SyntaxNode *constructor = parseMethod(begin, access);
+        error(DiagnosticCode::UnsupportedSyntax, constructor->span,
+              "yapıcı (constructor) bildirimi henüz desteklenmiyor",
+              "başlatma için düz fonksiyon kullan");
+        return constructor;
+    }
+    if (looksLikeFunction())
+        return parseMethod(begin, access);
+    return parseField(begin, access, true);
+}
+
+SyntaxNode *Parser::parseClass() {
+    size_t begin = advance().span.begin;
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "class adı bekleniyordu, bulunan: " + describe(current()));
+    if (at(TokenKind::Less))
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "generic class bildirimi henüz desteklenmiyor");
+    SyntaxNode *node = makeNode(NodeKind::Class, begin, name);
+    if (expect(TokenKind::LeftBrace, "class gövdesi")) {
+        while (!at(TokenKind::RightBrace) && !atEnd()) {
+            size_t mark = progressMark();
+            node->children.push_back(parseClassMember(false));
+            ensureProgress(mark);
+        }
+        expect(TokenKind::RightBrace, "class kapanışı");
+    }
+    node->span = file_.span(begin, previousEnd_);
+    return node;
+}
+
+// `enum İsim { A, B = 2, C }`: değer yalnız tam sayı sabiti; sondaki virgül yok (katı seçim).
+SyntaxNode *Parser::parseEnum() {
+    size_t begin = advance().span.begin;
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "enum adı bekleniyordu, bulunan: " + describe(current()));
+    SyntaxNode *node = makeNode(NodeKind::Enum, begin, name);
+    if (expect(TokenKind::LeftBrace, "enum gövdesi")) {
+        if (!at(TokenKind::RightBrace)) {
+            do {
+                size_t mark = progressMark();
+                if (!at(TokenKind::Identifier)) {
+                    error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                          "enum üye adı bekleniyordu, bulunan: " + describe(current()));
+                    break;
+                }
+                Token member = advance();
+                SyntaxNode *item = makeNode(NodeKind::EnumMember, member.span.begin, member.text);
+                if (accept(TokenKind::Equal)) {
+                    if (at(TokenKind::IntegerLiteral)) {
+                        item->integerValue = advance().integerValue;
+                        item->hasValue = true;
+                    } else {
+                        error(DiagnosticCode::InvalidEnumValue, spanOf(current()),
+                              "enum değeri tam sayı sabiti olmalı, bulunan: " +
+                                  describe(current()));
+                        while (!at(TokenKind::Comma) && !at(TokenKind::RightBrace) && !atEnd())
+                            advance();
+                    }
+                }
+                item->span = file_.span(member.span.begin, previousEnd_);
+                node->children.push_back(item);
+                ensureProgress(mark);
+            } while (accept(TokenKind::Comma));
+        }
+        expect(TokenKind::RightBrace, "enum kapanışı");
+    }
+    node->span = file_.span(begin, previousEnd_);
+    return node;
+}
+
+// `import { a, b as B } from "yol.sqt";`: adsız ve yıldızlı import yok.
+SyntaxNode *Parser::parseImport() {
+    size_t begin = advance().span.begin;
+    SyntaxNode *node = makeNode(NodeKind::Import, begin);
+    if (!at(TokenKind::LeftBrace)) {
+        error(DiagnosticCode::InvalidImport, spanOf(current()),
+              "import adları `{ ... }` içinde yazılır; adsız ve yıldızlı import yok, bulunan: " +
+                  describe(current()),
+              "`import { isim, diğer as takma } from \"dosya.sqt\";`");
+        while (!at(TokenKind::Semicolon) && !atEnd() && !at(TokenKind::RightBrace) &&
+               !at(TokenKind::Let) && !at(TokenKind::Const) && !at(TokenKind::Export) &&
+               !at(TokenKind::Import))
+            advance();
+        accept(TokenKind::Semicolon);
+        node->span = file_.span(begin, previousEnd_);
+        return node;
+    }
+    advance();
+    if (!at(TokenKind::RightBrace)) {
+        do {
+            size_t mark = progressMark();
+            if (!at(TokenKind::Identifier)) {
+                error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                      "import edilen ad bekleniyordu, bulunan: " + describe(current()));
+                break;
+            }
+            Token name = advance();
+            SyntaxNode *specifier = makeNode(NodeKind::ImportSpecifier, name.span.begin, name.text);
+            if (accept(TokenKind::As)) {
+                if (at(TokenKind::Identifier)) {
+                    Token alias = advance();
+                    specifier->children.push_back(
+                        makeNodeSpan(NodeKind::Name, alias.span, alias.text));
+                } else {
+                    error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                          "`as` sonrasında takma ad bekleniyordu, bulunan: " + describe(current()));
+                }
+            }
+            specifier->span = file_.span(name.span.begin, previousEnd_);
+            node->children.push_back(specifier);
+            ensureProgress(mark);
+        } while (accept(TokenKind::Comma));
+    }
+    expect(TokenKind::RightBrace, "import listesi kapanışı");
+    if (expect(TokenKind::From, "`import { ... } from \"dosya\"`")) {
+        if (at(TokenKind::StringLiteral)) {
+            Token path = advance();
+            node->children.push_back(makeNodeSpan(NodeKind::String, path.span, path.text));
+        } else {
+            error(DiagnosticCode::ExpectedToken, spanOf(current()),
+                  "`from` sonrasında dosya yolu (string) bekleniyordu, bulunan: " +
+                      describe(current()));
+        }
+    }
+    expectSemicolon();
+    node->span = file_.span(begin, previousEnd_);
+    return node;
+}
 
 } // namespace saqut::frontend

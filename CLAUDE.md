@@ -47,3 +47,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Mutasyon sonucu (hangi test yakaladı)
 - Sapmalar (prompttan ayrılan yerler)
 - Sorular
+
+## Language of code (added by the maintainer)
+- In new code, write comments and string literals (diagnostic messages, test names, test strings) in English, not Turkish.
+- Existing Turkish text is not translated in bulk; only touched/new areas follow this rule.

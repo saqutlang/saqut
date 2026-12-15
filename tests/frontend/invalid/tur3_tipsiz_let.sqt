@@ -1,0 +1,2 @@
+// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739072172 (tur 3, madde 2): "let n = 15;   // hata: tip yazılmadı"
+let n = 15;

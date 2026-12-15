@@ -1,0 +1,13 @@
+// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739072172 (tur 3). `let n = 15;` satırı hata örneğidir, invalid/ altında.
+let big : int = 300;
+let a : byte = big as<wrap> byte;      // 44
+let b : byte = big as<clamp> byte;     // 255
+let c : int = 7.5 as<truncate> int;    // 7
+let d : int = 7.5 as<round> int;       // 8
+let e : byte = big as byte;            // panic
+let f : byte = 15;
+let g : long = 15;
+let h : double = 7.5;
+let bigNumbers : int[] = numbers.filter(bool(a : int) { return a > 5; });
+let check : bool(int) = bool(a : int) { return a > 5; };
+let make : Position(int, int) = Position(x : int, y : int) { return {left = x, top = y}; };

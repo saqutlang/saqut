@@ -1,0 +1,11 @@
+// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737748754 (tur 1, madde 5–6). Örnekteki `fn isim() : tip` yazımı tur 2'de
+// (https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563) C++ tarzına çevrildi; burada geçerli yazımıyla duruyor.
+Result<int> parse(text : string) {
+    if (text.length == 0) { return Error("boş"); }
+    return 42;
+}
+Result<string> load(path : string) {
+    let text : string = readFile(path)?;
+    return text;
+}
+let name : string = findName(id) ?? "yok";

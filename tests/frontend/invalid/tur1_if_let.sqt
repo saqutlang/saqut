@@ -1,0 +1,2 @@
+// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737748754 (tur 1, madde 11). `if let` yazımı karara bağlanmadı: UnsupportedSyntax.
+if let v : Node = a.next { use(v); }

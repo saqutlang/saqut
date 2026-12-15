@@ -97,7 +97,7 @@ class Parser {
     const SyntaxNode *parseStatement();
     const SyntaxNode *parseBlock();
     const SyntaxNode *parseBlockOrRecover();
-    const SyntaxNode *parseLetOrConst(bool requireSemicolon);
+    SyntaxNode *parseLetOrConst(bool requireSemicolon);
     const SyntaxNode *parseDeclarator(bool isConst);
     const SyntaxNode *parseSimpleStatement(bool requireSemicolon);
     const SyntaxNode *parseReturnOrYield();
@@ -108,6 +108,23 @@ class Parser {
 
     // ---- ParserDeclaration.cpp ----
     const SyntaxNode *parseTopLevelItem();
+    // Bildirim başlangıcındaysa ayrıştırır, değilse nullptr (hiçbir şey tüketmez). `topLevel` false
+    // ise blok içindedir: fonksiyon/tip/import için konum tanısı verilir, ağaç yine kurulur.
+    SyntaxNode *parseDeclaration(bool topLevel);
+    SyntaxNode *parseExport(bool topLevel);
+    SyntaxNode *parseFunction(size_t begin, bool legacy);
+    SyntaxNode *parseStruct();
+    SyntaxNode *parseClass();
+    SyntaxNode *parseClassMember(bool insideGroup);
+    SyntaxNode *parseMemberGroup();
+    SyntaxNode *parseField(size_t begin, std::string_view access, bool allowInitializer);
+    SyntaxNode *parseMethod(size_t begin, std::string_view access);
+    SyntaxNode *parseEnum();
+    SyntaxNode *parseImport();
+    // `Tip isim (` örüntüsü: sözcük taraması, düğüm üretmez ve tanı yazmaz (deneme-ayrıştırma
+    // yerine).
+    bool looksLikeFunction() const;
+    bool skipTypeTokens(size_t &index) const;
 
     const SourceFile &file_;
     DiagnosticSink &sink_;

@@ -1,0 +1,358 @@
+// Adım 4 testleri: komutlar, bildirimler (let/const, fonksiyon, struct, class, enum, import,
+// export), noktalı virgül kuralları ve #309 örnek dosyaları. Issue #311.
+#include "ParserSupport.h"
+#include "TestSupport.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+using namespace saqut::frontend;
+using saqut::frontend::testing::Parsed;
+using saqut::frontend::testing::parseUnit;
+
+TEST(let_coklu_bildirim) {
+    Parsed parsed = parseUnit("let x : int = 5, y : int = 6, z : int = x + y;");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::Declarator), 3u);
+    CHECK_EQ(
+        parsed.shape(),
+        std::string(
+            "(SourceUnit (Let (Declarator \"x\" (NamedType \"int\") (Integer \"5\")) (Declarator "
+            "\"y\" (NamedType \"int\") (Integer \"6\")) (Declarator \"z\" (NamedType \"int\") "
+            "(Binary \"+\" (Name \"x\") (Name \"y\")))))"));
+    // başlatıcısız let ayrıştırılır (anlam denetimi sonra)
+    Parsed bare = parseUnit("let a : int;");
+    CHECK_EQ(bare.codes(), std::string(""));
+    CHECK_EQ(bare.shape(),
+             std::string("(SourceUnit (Let (Declarator \"a\" (NamedType \"int\"))))"));
+}
+
+TEST(let_tipsiz_tani) {
+    Parsed parsed = parseUnit("let a = 5;");
+    CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(parsed.shape(),
+             std::string(
+                 "(SourceUnit (Let (Declarator \"a\" (Missing) (Integer \"5\"))))")); // parse sürer
+    CHECK_EQ(parseUnit("let a;").codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(parseUnit("let a : int = 5, b = 6;").codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(parseUnit("const a = 5;").codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(parseUnit("let a : int = 5;").codes(), std::string(""));
+}
+
+TEST(const_baslaticisiz_tani) {
+    CHECK_EQ(parseUnit("const a : int;").codes(), std::string("ConstWithoutInitializer"));
+    CHECK_EQ(parseUnit("const a : int = 1;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("const a : int = 1, b : int;").codes(),
+             std::string("ConstWithoutInitializer"));
+    CHECK_EQ(parseUnit("const a : int = 1;").count(NodeKind::Const), 1u);
+}
+
+TEST(fonksiyon_vs_ifade) {
+    Parsed function = parseUnit("List<int> f() { }");
+    CHECK_EQ(function.codes(), std::string(""));
+    CHECK_EQ(
+        function.shape(),
+        std::string(
+            "(SourceUnit (Function \"f\" (NamedType \"List\" (NamedType \"int\")) (ParameterList) "
+            "(Block)))"));
+    Parsed expression = parseUnit("a < b > c;");
+    CHECK_EQ(expression.count(NodeKind::Function), 0u);
+    CHECK_EQ(expression.codes(), std::string("ComparisonChain"));
+    CHECK_EQ(parseUnit("f(x);").count(NodeKind::Function), 0u);
+    CHECK_EQ(parseUnit("int[] g(a : int[]) { }").count(NodeKind::Function), 1u);
+    CHECK_EQ(parseUnit("void main(args : string[]) { }").codes(), std::string(""));
+    CHECK_EQ(parseUnit("bool(int) make(x : int) { }").count(NodeKind::Function),
+             1u); // fonksiyon tipi dönüşü
+    CHECK_EQ(parseUnit("Dict<string, List<int>> h() { }").count(NodeKind::Function), 1u);
+}
+
+TEST(fonksiyon_parametre_tipsiz) {
+    Parsed parsed = parseUnit("int f(a, b : int) { }");
+    CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(parsed.count(NodeKind::Parameter), 2u);
+    CHECK_EQ(parseUnit("int f(a : int) { }").codes(), std::string(""));
+}
+
+TEST(fonksiyon_eski_yazim_oneri) {
+    Parsed parsed = parseUnit("fn add(a : int, b : int) : int { return a + b; }");
+    CHECK_EQ(parsed.codes(), std::string("LegacyFunctionSyntax"));
+    REQUIRE(parsed.sink.diagnostics().size() == 1u);
+    CHECK(!parsed.sink.diagnostics()[0].suggestion.empty()); // öneri var
+    CHECK_EQ(parsed.count(NodeKind::Function), 1u);
+    CHECK_EQ(
+        parsed.shape(),
+        std::string(
+            "(SourceUnit (Function \"add\" (NamedType \"int\") (ParameterList (Parameter \"a\" "
+            "(NamedType \"int\")) (Parameter \"b\" (NamedType \"int\"))) (Block (Return (Binary "
+            "\"+\" (Name \"a\") (Name \"b\"))))))"));
+}
+
+TEST(fonksiyon_ic_ice_tani) {
+    Parsed parsed = parseUnit("void f() { int g(a : int) { return a; } }");
+    CHECK_EQ(parsed.codes(), std::string("NestedFunction"));
+    CHECK_EQ(parsed.count(NodeKind::Function), 2u); // ağaç yine kurulur
+    CHECK_EQ(parseUnit("void f() { let g : bool(int) = bool(a : int) { return a > 1; }; }").codes(),
+             std::string(""));
+}
+
+TEST(export_her_bildirim) {
+    const char *sources[] = {
+        "export int add(a : int, b : int) { return a + b; }",
+        "export struct S { a : int; }",
+        "export class C { a : int = 1; }",
+        "export enum E { A, B }",
+        "export let a : int = 1;",
+        "export const b : int = 2;",
+    };
+    for (const char *source : sources) {
+        Parsed parsed = parseUnit(source);
+        CHECK_EQ(parsed.codes(), std::string(""));
+        REQUIRE(parsed.tree.root->children.size() == 1u);
+        CHECK(parsed.tree.root->children[0]->exported);
+        CHECK_EQ(parsed.tree.root->children[0]->span.begin, 0u); // aralık `export`'u kapsar
+    }
+    Parsed plain = parseUnit("int add(a : int) { }");
+    CHECK(!plain.tree.root->children[0]->exported);
+}
+
+TEST(export_import_onunde_hata) {
+    CHECK_EQ(parseUnit("export import { a } from \"x.sqt\";").codes(),
+             std::string("InvalidExport"));
+    CHECK_EQ(parseUnit("export export int f() { }").codes(), std::string("InvalidExport"));
+    CHECK_EQ(parseUnit("export a = 1;").codes().substr(0, 13), std::string("InvalidExport"));
+    CHECK_EQ(parseUnit("export;").codes().substr(0, 13), std::string("InvalidExport"));
+}
+
+TEST(export_blok_icinde_hata) {
+    CHECK_EQ(parseUnit("void f() { export let a : int = 1; }").codes(),
+             std::string("MisplacedDeclaration"));
+    CHECK_EQ(parseUnit("void f() { struct S { a : int; } }").codes(),
+             std::string("MisplacedDeclaration"));
+    CHECK_EQ(parseUnit("void f() { enum E { A } }").codes(), std::string("MisplacedDeclaration"));
+}
+
+TEST(class_grup_bloklari) {
+    Parsed parsed = parseUnit(
+        "class Box { private { id : int = 0; name : string = \"a\"; } public size : float = 1.5; "
+        "int area() { return 1; } private int secret() { return 2; } }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::MemberGroup), 1u);
+    CHECK_EQ(parsed.count(NodeKind::Field), 3u);
+    CHECK_EQ(parsed.count(NodeKind::Method), 2u);
+    const SyntaxNode *box = parsed.tree.root->children[0];
+    REQUIRE(box->children.size() == 4u);
+    CHECK(box->children[0]->access == "private");
+    CHECK(box->children[1]->access == "public");
+    CHECK(box->children[2]->access == ""); // varsayılan private: yazılmadı
+    CHECK(box->children[3]->access == "private");
+    CHECK_EQ(parseUnit("class A { public { a : int; } private { b : int; } }")
+                 .count(NodeKind::MemberGroup),
+             2u);
+    // olumsuz: grup içinde üye başına erişim belirteci
+    CHECK_EQ(parseUnit("class A { public { public a : int; } }").codes(),
+             std::string("AccessModifierMisplaced"));
+}
+
+TEST(class_ayni_alan_iki_kez_ayristirilir) {
+    Parsed parsed = parseUnit("class A { a : int; a : string; private { a : byte; } }");
+    CHECK_EQ(parsed.codes(), std::string("")); // çift ad anlam denetiminin işi (#313)
+    CHECK_EQ(parsed.count(NodeKind::Field), 3u);
+}
+
+TEST(class_yapici_ve_jenerik_kapsam_disi) {
+    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("UnsupportedSyntax"));
+    CHECK_EQ(parseUnit("class A { A(x : int) { } }").count(NodeKind::Method), 1u);
+    CHECK(parseUnit("class Box<T> { }").codes().find("UnsupportedSyntax") != std::string::npos);
+}
+
+TEST(struct_yalniz_alan_metot_tani) {
+    Parsed parsed = parseUnit("struct S { a : int; b : opt<string>; }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::Field), 2u);
+    Parsed method = parseUnit("struct S { a : int; int get() { return a; } b : int; }");
+    CHECK_EQ(method.codes(), std::string("UnsupportedSyntax"));
+    CHECK_EQ(method.count(NodeKind::Field), 2u); // kardeş alanlar korunur
+    CHECK_EQ(parseUnit("struct S { a : int = 5; }").codes(), std::string("UnsupportedSyntax"));
+    CHECK_EQ(parseUnit("struct S { a : int }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("struct S { }").codes(), std::string(""));
+}
+
+TEST(enum_degerli) {
+    Parsed parsed = parseUnit("enum E { A, B = 2, C, D = 0xFF }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::EnumMember), 4u);
+    const SyntaxNode *e = parsed.tree.root->children[0];
+    REQUIRE(e->children.size() == 4u);
+    CHECK(!e->children[0]->hasValue);
+    CHECK(e->children[1]->hasValue);
+    CHECK_EQ(e->children[1]->integerValue, 2u);
+    CHECK_EQ(e->children[3]->integerValue, 255u);
+    CHECK_EQ(parseUnit("enum E { A = \"x\" }").codes(), std::string("InvalidEnumValue"));
+    CHECK_EQ(parseUnit("enum E { A = -1 }").codes(), std::string("InvalidEnumValue"));
+    CHECK_EQ(parseUnit("enum E { A, }").codes(),
+             std::string("ExpectedIdentifier")); // sondaki virgül yok
+}
+
+TEST(enum_bos) {
+    Parsed parsed = parseUnit("enum E { }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.shape(), std::string("(SourceUnit (Enum \"E\"))"));
+    CHECK_EQ(parseUnit("enum { A }").codes().substr(0, 18), std::string("ExpectedIdentifier"));
+}
+
+TEST(import_as) {
+    Parsed parsed = parseUnit("import { a, b as B } from \"yol.sqt\";");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.shape(),
+             std::string(
+                 "(SourceUnit (Import (ImportSpecifier \"a\") (ImportSpecifier \"b\" (Name \"B\")) "
+                 "(String \"\\\"yol.sqt\\\"\")))"));
+    CHECK_EQ(parseUnit("import { a } from \"x.sqt\";").codes(), std::string(""));
+    CHECK_EQ(parseUnit("import { a } \"x.sqt\";").codes().substr(0, 13),
+             std::string("ExpectedToken"));
+    CHECK_EQ(parseUnit("import { a } from x;").codes().substr(0, 13), std::string("ExpectedToken"));
+    CHECK_EQ(parseUnit("void f() { import { a } from \"x\"; }").codes(),
+             std::string("MisplacedDeclaration"));
+}
+
+TEST(import_yildiz_tani) {
+    CHECK_EQ(parseUnit("import * as m from \"x.sqt\";").codes(), std::string("InvalidImport"));
+    CHECK_EQ(parseUnit("import m from \"x.sqt\";").codes(), std::string("InvalidImport"));
+    Parsed recovery = parseUnit("import * from \"x.sqt\";\nlet a : int = 1;");
+    CHECK_EQ(recovery.count(NodeKind::Let), 1u); // sonraki komut korunur
+}
+
+TEST(noktalivirgul_eksik_let) {
+    Parsed parsed = parseUnit("let a : int = 5\nlet b : int = 6;");
+    CHECK_EQ(parsed.codes(), std::string("ExpectedSemicolon"));
+    REQUIRE(parsed.sink.diagnostics().size() == 1u);
+    // tanı önceki token'ın (5) sonunu işaretler: 1. satır, 16. sütun
+    LineColumn at = parsed.file->lineColumn(parsed.sink.diagnostics()[0].span.begin);
+    CHECK_EQ(at.line, 1u);
+    CHECK_EQ(at.column, 16u);
+    CHECK_EQ(parsed.count(NodeKind::Let), 2u); // kurtarma: ikinci let korunur
+}
+
+TEST(noktalivirgul_eksik_return) {
+    CHECK_EQ(parseUnit("void f() { return 1 }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("void f() { return }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("void f() { yield 1 }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("void f() { break }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("void f() { a = 1 }").codes(), std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("void f() { g() }").codes(), std::string("ExpectedSemicolon"));
+}
+
+TEST(noktalivirgul_fazla_uyari) {
+    Parsed parsed = parseUnit("let a : int = 1;;");
+    CHECK_EQ(parsed.codes(), std::string("RedundantSemicolon"));
+    REQUIRE(parsed.sink.diagnostics().size() == 1u);
+    CHECK(parsed.sink.diagnostics()[0].severity == Severity::Warning);
+    CHECK_EQ(parsed.sink.errorCount(), 0u);
+    CHECK_EQ(parsed.count(NodeKind::EmptyStatement), 1u);
+    CHECK_EQ(parseUnit(";").codes(), std::string("RedundantSemicolon"));
+    CHECK_EQ(parseUnit("struct A { a : int; };").codes(), std::string("RedundantSemicolon"));
+}
+
+TEST(noktalivirgul_blok_sonrasi_gerekmez) {
+    Parsed parsed = parseUnit("if (a) { } while (b) { } for (;;) { } { } int f() { } struct S { a "
+                              ": int; } class C { } enum E { A } "
+                              "let x : int = 1;");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.tree.root->children.size(), 9u);
+}
+
+TEST(noktalivirgul_ifadede_if_ister) {
+    Parsed missing = parseUnit("let a : int = if (c) { yield 1; } else { yield 2; }");
+    CHECK_EQ(missing.codes(), std::string("ExpectedSemicolon"));
+    Parsed present = parseUnit("let a : int = if (c) { yield 1; } else { yield 2; };");
+    CHECK_EQ(present.codes(), std::string(""));
+    CHECK_EQ(parseUnit("let a : int[] = for (;;) { yield 1; }").codes(),
+             std::string("ExpectedSemicolon"));
+    CHECK_EQ(parseUnit("let a : int = f() catch e { yield 1; }").codes(),
+             std::string("ExpectedSemicolon"));
+}
+
+TEST(return_bos_ve_degerli) {
+    Parsed parsed = parseUnit("void f() { return; } int g() { return 1 + 2; }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(
+        parsed.shape(),
+        std::string(
+            "(SourceUnit (Function \"f\" (NamedType \"void\") (ParameterList) (Block (Return))) "
+            "(Function \"g\" (NamedType \"int\") (ParameterList) (Block (Return (Binary \"+\" "
+            "(Integer \"1\") (Integer \"2\"))))))"));
+    CHECK_EQ(parseUnit("return {a = 1};").count(NodeKind::StructLiteral), 1u);
+}
+
+TEST(break_continue) {
+    Parsed parsed = parseUnit("while (a) { if (b) { break; } continue; }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::Break), 1u);
+    CHECK_EQ(parsed.count(NodeKind::Continue), 1u);
+}
+
+TEST(ifade_komutu_yan_etkisiz_ayristirilir) {
+    Parsed parsed = parseUnit("a + b; 5; x; f();");
+    CHECK_EQ(parsed.codes(), std::string("")); // yan etkisizlik anlam denetiminin işi
+    CHECK_EQ(parsed.count(NodeKind::ExpressionStatement), 4u);
+}
+
+TEST(erisim_belirteci_modul_duzeyinde_hata) {
+    Parsed parsed = parseUnit("public int f() { }");
+    CHECK_EQ(parsed.codes(), std::string("AccessModifierMisplaced"));
+    CHECK_EQ(parsed.count(NodeKind::Function), 1u);
+    CHECK_EQ(parseUnit("private let a : int = 1;").codes(), std::string("AccessModifierMisplaced"));
+}
+
+TEST(ust_seviye_serbest_kod) {
+    Parsed parsed = parseUnit("let a : int = 1; a += 1; print(a); if (a > 1) { print(a); }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.tree.root->children.size(), 4u);
+}
+
+// ---- #309 örnek dosyaları ----
+
+namespace {
+
+std::vector<std::filesystem::path> sourcesIn(const char *directory) {
+    std::vector<std::filesystem::path> paths;
+    std::error_code error;
+    for (const auto &entry : std::filesystem::directory_iterator(directory, error))
+        if (entry.is_regular_file() && entry.path().extension() == ".sqt")
+            paths.push_back(entry.path());
+    std::sort(paths.begin(), paths.end());
+    return paths;
+}
+
+std::string readFile(const std::filesystem::path &path) {
+    std::ifstream stream(path, std::ios::binary);
+    std::stringstream buffer;
+    buffer << stream.rdbuf();
+    return buffer.str();
+}
+
+} // namespace
+
+TEST(ornek_dosyalar_309_hatasiz) {
+    std::vector<std::filesystem::path> paths = sourcesIn("tests/frontend/valid");
+    REQUIRE(paths.size() >= 8u); // çalışma dizini depo kökü olmalı; sessiz geçmesin
+    for (const auto &path : paths) {
+        Parsed parsed = parseUnit(readFile(path));
+        CHECK_EQ(path.filename().string() + ": " + parsed.codes(), path.filename().string() + ": ");
+        for (const Diagnostic &diagnostic : parsed.sink.diagnostics())
+            if (diagnostic.severity != Severity::Note)
+                CHECK(false && "tanı var");
+        CHECK(!parsed.tree.root->children.empty());
+    }
+}
+
+TEST(ornek_dosyalar_309_gecersiz_olanlar_tani_verir) {
+    std::vector<std::filesystem::path> paths = sourcesIn("tests/frontend/invalid");
+    REQUIRE(paths.size() >= 3u);
+    for (const auto &path : paths) {
+        Parsed parsed = parseUnit(readFile(path));
+        CHECK(parsed.sink.errorCount() >= 1u);
+    }
+}
