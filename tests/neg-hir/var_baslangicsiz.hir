@@ -1,5 +1,5 @@
-; HATA: 4:11: $x başlangıç değeri zorunlu ('var T $x = ...')
-; $değişken başlangıç değeri zorunlu
+; ERROR: 4:11: $x requires an initial value ('var T $x = ...')
+; a $variable requires an initial value
 func i64 @main() {
   var i64 $x
   ret i64 0

@@ -1,5 +1,5 @@
-; HATA: 5:3: ulaşılamaz komut: blok 'entry' daha önce bir terminator ile bitti
-; terminator sonrası komut
+; ERROR: 5:3: unreachable instruction: block 'entry' already ended with a terminator
+; an instruction after a terminator
 func i64 @main() {
   ret i64 0
   %x = add i64 1, 2

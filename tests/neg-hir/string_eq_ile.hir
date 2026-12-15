@@ -1,5 +1,5 @@
-; HATA: 4:3: eq: string içerik karşılaştırması string_eq ile yapılır
-; string eşitliği eq ile değil
+; ERROR: 4:3: eq: compare string contents with string_eq
+; string equality is not done with eq
 func bool @f(string %a, string %b) {
   %e = eq string %a, %b
   ret bool %e

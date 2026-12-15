@@ -54,22 +54,22 @@ private:
     std::unordered_map<const BasicBlock *, llvm::BasicBlock *> blocks_;
     std::unordered_map<const Variable *, llvm::AllocaInst *> vars_;
 
-    // fonksiyon başına durum
+    // per-function state
     const Function *curFn_ = nullptr;
     llvm::Value *gcFrame_ = nullptr;
     llvm::StructType *gcFrameTy_ = nullptr;
 
     // debug
     std::unique_ptr<llvm::DIBuilder> dib_;
-    llvm::DIFile *diFile_ = nullptr;           // fonksiyonun dosyası
-    llvm::DINamespace *diNs_ = nullptr;          // tüm saQut tipleri bu ad alanında (ileride modül adı)
-    std::vector<llvm::DIFile *> diFiles_;       // Module::files ile paralel (0 tabanlı)
-    std::unordered_map<unsigned, llvm::DILexicalBlockFile *> lexFiles_; // başka dosyadan gelen konumlar
+    llvm::DIFile *diFile_ = nullptr;           // the function's file
+    llvm::DINamespace *diNs_ = nullptr;          // all saQut types live in this namespace (the module name in the future)
+    std::vector<llvm::DIFile *> diFiles_;       // parallel to Module::files (0-based)
+    std::unordered_map<unsigned, llvm::DILexicalBlockFile *> lexFiles_; // locations coming from another file
     llvm::DISubprogram *curSP_ = nullptr;
     std::unordered_map<const Type *, llvm::DIType *> diTypes_;
-    std::unordered_map<const DIType *, llvm::DIType *> diModel_; // LightIR debug tipleri -> DWARF
+    std::unordered_map<const DIType *, llvm::DIType *> diModel_; // LightIR debug types -> DWARF
 
-    // ------------------------------------------------------------ tipler
+    // ------------------------------------------------------------ types
     llvm::Type *ty(const Type *t) {
         auto it = types_.find(t);
         if (it != types_.end()) return it->second;
@@ -120,7 +120,7 @@ private:
         out_->addModuleFlag(llvm::Module::Warning, "Dwarf Version", 5);
     }
 
-    // ---- LightIR debug tip modeli -> DWARF
+    // ---- LightIR debug type model -> DWARF
     llvm::DIType *diOf(const DIType *t) {
         if (!t) return nullptr;
         auto it = diModel_.find(t);
@@ -140,14 +140,14 @@ private:
         case DIType::Kind::Pointer:
             r = dib_->createPointerType(diOf(t->target), 64, 0, std::nullopt, t->name);
             break;
-        case DIType::Kind::FlexArray: { // uzunluğu bellekte tutulan dizi (count yok)
+        case DIType::Kind::FlexArray: { // an array whose length is kept in memory (no count)
             auto *sub = dib_->getOrCreateSubrange(0, (int64_t)-1);
             auto *e = diOf(t->target);
             r = dib_->createArrayType(0, e ? e->getAlignInBits() : 8, e, dib_->getOrCreateArray({sub}));
             break;
         }
         case DIType::Kind::Struct: {
-            // kendine referans veren tipler için önce geçici composite, sonra gerçeği
+            // for self-referencing types, first a temporary composite, then the real one
             unsigned tag = t->isClass ? llvm::dwarf::DW_TAG_class_type : llvm::dwarf::DW_TAG_structure_type;
             auto *st = llvm::cast<llvm::StructType>(ty(t->layout));
             auto *lay = DL.getStructLayout(st);
@@ -171,7 +171,7 @@ private:
                            : dib_->createStructType(diNs_, t->name, diFiles_[0], 0, lay->getSizeInBits(),
                                                     DL.getABITypeAlign(st).value() * 8, llvm::DINode::FlagZero, nullptr,
                                                     elems, 0, nullptr, t->name);
-            // geçici düğümün tüm kullanımları (üye kapsamları, kendine pointer'lar) gerçeğe yönlenir
+            // all uses of the temporary node (member scopes, self pointers) are redirected to the real one
             r = dib_->replaceTemporary(llvm::TempDIType(tmp), real);
             break;
         }
@@ -194,7 +194,7 @@ private:
         case TypeKind::Float: r = dib_->createBasicType(t->str(), t->bits, llvm::dwarf::DW_ATE_float); break;
         case TypeKind::Ptr:
         case TypeKind::Func: r = dib_->createPointerType(nullptr, 64); break;
-        // gdb ham i128 gösterir; gerçek değer = ham / 10^18 (ileride pretty-printer)
+        // gdb shows the raw i128; the real value = raw / 10^18 (a pretty-printer in the future)
         case TypeKind::Dec: r = dib_->createBasicType("dec", 128, llvm::dwarf::DW_ATE_signed); break;
         case TypeKind::Array: {
             auto *sub = dib_->getOrCreateSubrange(0, (int64_t)t->count);
@@ -227,7 +227,7 @@ private:
         return file >= 1 && file <= diFiles_.size() ? diFiles_[file - 1] : diFiles_[0];
     }
 
-    // Konumun kapsamı: fonksiyonla aynı dosyadaysa subprogram, değilse ona bağlı bir "lexical block file"
+    // Scope of a location: the subprogram if it is in the same file as the function, otherwise a "lexical block file" attached to it
     llvm::DILocation *diLoc(const SrcLoc &loc) {
         if (!loc.valid()) return llvm::DILocation::get(ctx_, curFn_->loc.line, 0, curSP_);
         llvm::DIScope *scope = curSP_;
@@ -244,7 +244,7 @@ private:
         b_.SetCurrentDebugLocation(diLoc(loc));
     }
 
-    // ------------------------------------------------------------ globaller
+    // ------------------------------------------------------------ globals
     void declareGlobal(const Global &g) {
         auto link = g.linkage == Linkage::Internal ? llvm::GlobalValue::InternalLinkage
                                                    : llvm::GlobalValue::ExternalLinkage;
@@ -271,14 +271,14 @@ private:
         gv->setInitializer(init);
     }
 
-    // ------------------------------------------------------------ fonksiyonlar
+    // ------------------------------------------------------------ functions
     void declare(const Function &f) {
         auto *ft = fnTy(f.funcType());
         auto link = f.linkage == Linkage::Internal ? llvm::Function::InternalLinkage : llvm::Function::ExternalLinkage;
         auto *F = llvm::Function::Create(ft, link, f.name, *out_);
         if (f.cc == CallConv::Fast) F->setCallingConv(llvm::CallingConv::Fast);
 
-        // Dilde exception yok: unwind tablosu/landing pad üretilmesin
+        // The language has no exceptions: do not generate unwind tables/landing pads
         F->addFnAttr(llvm::Attribute::NoUnwind);
         if (f.attrs & FnAttr::NoInline) F->addFnAttr(llvm::Attribute::NoInline);
         if (f.attrs & FnAttr::AlwaysInline) F->addFnAttr(llvm::Attribute::AlwaysInline);
@@ -302,10 +302,10 @@ private:
         if (!f.isDeclaration()) {
             if (!target_.cpu.empty()) F->addFnAttr("target-cpu", target_.cpu);
             if (!target_.features.empty()) F->addFnAttr("target-features", target_.features);
-            // debug veya GC çerçevesi varsa frame pointer tut (stack walk/backtrace için)
+            // keep the frame pointer if there is debug or a GC frame (for stack walk/backtrace)
             if (f.gcSlots || dib_) F->addFnAttr("frame-pointer", "all");
-            // debug: asenkron unwind tablosu (.eh_frame). nounwind fonksiyonlarda LLVM bunu üretmez;
-            // debugger bir çağrının üzerinden adım atarken (next) dönüş çerçevesini bununla tanır.
+            // debug: an asynchronous unwind table (.eh_frame). LLVM does not produce it for nounwind functions;
+            // the debugger uses it to recognize the return frame when stepping over a call (next).
             if (dib_) F->setUWTableKind(llvm::UWTableKind::Async);
         }
         for (size_t i = 0; i < f.args.size(); ++i) {
@@ -328,10 +328,10 @@ private:
         if (dib_) {
             diFile_ = diFileFor(f.loc.file);
             lexFiles_.clear();
-            // debug tipleri: üst katman verdiyse onlar, yoksa LightIR tipinden
+            // debug types: those the upper layer gave, otherwise derived from the LightIR type
             auto argDI = [&](size_t i) -> llvm::DIType * {
                 llvm::DIType *t = i < f.dbgParams.size() && f.dbgParams[i] ? diOf(f.dbgParams[i]) : diTy(f.args[i]->type);
-                if ((int)i == f.dbgSelf) t = dib_->createObjectPointerType(t, true); // C++ 'this' gibi: yapay
+                if ((int)i == f.dbgSelf) t = dib_->createObjectPointerType(t, true); // like C++ 'this': artificial
                 return t;
             };
             std::vector<llvm::Metadata *> sig{f.dbgRet ? diOf(f.dbgRet) : diTy(f.retType)};
@@ -339,14 +339,14 @@ private:
             auto spFlags = llvm::DISubprogram::SPFlagDefinition |
                            (target_.optimized ? llvm::DISubprogram::SPFlagOptimized : llvm::DISubprogram::SPFlagZero);
             if (f.linkage == Linkage::Internal) spFlags |= llvm::DISubprogram::SPFlagLocalToUnit;
-            // ad = görünen ad ("Panel.rect"), linkage name = IR adı; metot ise kapsam sahip sınıf
+            // name = visible name ("Panel.rect"), linkage name = the IR name; for a method the scope is the owner class
             llvm::DIScope *scope = f.dbgOwner ? (llvm::DIScope *)diOf(f.dbgOwner) : (llvm::DIScope *)diFile_;
             curSP_ = dib_->createFunction(scope, f.dbgName.empty() ? f.name : f.dbgName, f.name, diFile_, f.loc.line,
                                           dib_->createSubroutineType(dib_->getOrCreateTypeArray(sig)), f.loc.line,
                                           llvm::DINode::FlagPrototyped, spFlags);
             F->setSubprogram(curSP_);
-            // isimli parametreler: Clang gibi bir yığın yuvasına yazılıp dbg.declare ile bağlanır
-            // (-O0'da her noktada okunabilir; -O1+ mem2reg yuvayı eritir)
+            // named parameters: like Clang, written to a stack slot and bound with dbg.declare
+            // (readable at every point at -O0; at -O1+ mem2reg removes the slot)
             llvm::IRBuilder<> pb(entry);
             for (size_t i = 0; i < f.args.size(); ++i)
                 if (!f.args[i]->name.empty()) {
@@ -361,15 +361,15 @@ private:
                 }
         }
 
-        // $değişkenler: entry'de alloca (+ DWARF yerel değişkeni + başlangıç değeri).
-        // mem2reg/SROA bunları register'a (SSA'ya) çevirir.
+        // $variables: an alloca in entry (+ a DWARF local variable + the initial value).
+        // mem2reg/SROA turns them into registers (SSA).
         b_.SetInsertPoint(entry);
         vars_.clear();
         for (auto &v : f.vars) {
             setLoc(v->loc);
             auto *A = b_.CreateAlloca(ty(v->type), nullptr, v->name);
             vars_[v.get()] = A;
-            if (dib_ && !v->dbgArtificial) { // yapay değişkenler DWARF'a hiç yazılmaz
+            if (dib_ && !v->dbgArtificial) { // artificial variables are never written to DWARF
                 auto *dv = dib_->createAutoVariable(curSP_, v->dbgName.empty() ? v->name : v->dbgName,
                                                     diFileFor(v->loc.file), v->loc.valid() ? v->loc.line : f.loc.line,
                                                     v->dbgType ? diOf(v->dbgType) : diTy(v->type), true);
@@ -384,7 +384,7 @@ private:
 
         if (f.gcSlots) emitGcPrologue(f, F);
 
-        // %geçiciler blok-yerel olduğu için bloklar metin sırasıyla işlenebilir
+        // %temporaries are block-local, so the blocks can be processed in text order
         for (auto &bb : f.blocks) {
             b_.SetInsertPoint(blocks_[bb.get()]);
             for (auto &I : bb->insts) {
@@ -394,7 +394,7 @@ private:
                 else if (v) vals_[I.get()] = v;
             }
         }
-        // ulaşılamayan bloklar: LLVM verifier'ı mutlu etmek için unreachable ile kapat
+        // unreachable blocks: close them with unreachable to keep the LLVM verifier happy
         for (auto &bb : f.blocks) {
             auto *B = blocks_[bb.get()];
             if (B->empty()) {
@@ -408,10 +408,10 @@ private:
     // ------------------------------------------------------------ shadow stack
     //   frame = alloca { ptr prev, i64 count, [N x ptr] roots }
     //   frame.prev = ctx->top ; frame.count = N ; roots = null ; ctx->top = frame
-    // Her ret öncesi: ctx->top = frame.prev
-    // Çerçeve adresi ctx'e yazıldığı için çerçeve "kaçmış" sayılır; LLVM kökleri
-    // çağrılar boyunca register'da saklayamaz: GC her safepoint'te doğru değeri görür.
-    // ctx thread/görev başına olduğu için zincir thread-safe (global değil).
+    // Before every ret: ctx->top = frame.prev
+    // Since the frame address is written to ctx, the frame counts as "escaped"; LLVM cannot keep the roots
+    // in registers across calls: the GC sees the right value at every safepoint.
+    // ctx is per thread/task, so the chain is thread-safe (not global).
     void emitGcPrologue(const Function &f, llvm::Function *F) {
         gcFrameTy_ = llvm::StructType::get(ctx_, {ptrTy(), i64(), llvm::ArrayType::get(ptrTy(), f.gcSlots)});
         b_.SetInsertPoint(&F->getEntryBlock());
@@ -435,7 +435,7 @@ private:
         return b_.CreateInBoundsGEP(gcFrameTy_, gcFrame_, {b_.getInt32(0), b_.getInt32(2), b_.getInt32(slot)});
     }
 
-    // ------------------------------------------------------------ değerler
+    // ------------------------------------------------------------ values
     llvm::Value *val(const Value *v) {
         switch (v->vkind) {
         case ValueKind::ConstInt: {
@@ -464,7 +464,7 @@ private:
         }
         case ValueKind::ConstFunc: return funcs_.at(static_cast<const ConstFunc *>(v)->func);
         case ValueKind::Global: return globals_.at(static_cast<const Global *>(v));
-        case ValueKind::Variable: { // $x okuma = load
+        case ValueKind::Variable: { // reading $x = load
             auto *var = static_cast<const Variable *>(v);
             return b_.CreateLoad(ty(var->type), vars_.at(var), var->name);
         }
@@ -501,7 +501,7 @@ private:
         return llvm::AtomicOrdering::SequentiallyConsistent;
     }
 
-    // cmpxchg başarısızlık sıralaması release içeremez
+    // the cmpxchg failure ordering cannot contain release
     static llvm::AtomicOrdering failureOrdering(Ordering o) {
         switch (o) {
         case Ordering::Release: return llvm::AtomicOrdering::Monotonic;
@@ -522,9 +522,9 @@ private:
         return B::Add;
     }
 
-    // x / d (işaretsiz, d sabit) — Granlund-Montgomery: q = (x * M) >> (N + l)
-    //   N: x'in en fazla kaç bit olduğu, l = ceil(log2 d), M = ceil(2^(N+l) / d)
-    // Bölme komutu veya kütüphane çağrısı olmadan, sadece çarpma + shift.
+    // x / d (unsigned, d constant), Granlund-Montgomery: q = (x * M) >> (N + l)
+    //   N: the maximum number of bits of x, l = ceil(log2 d), M = ceil(2^(N+l) / d)
+    // Without a division instruction or a library call, only a multiplication + shift.
     llvm::Value *udivConst(llvm::Value *x, const llvm::APInt &dIn, unsigned N) {
         auto *t = x->getType();
         unsigned l = dIn.ceilLogBase2();
@@ -538,7 +538,7 @@ private:
         return b_.CreateTrunc(b_.CreateLShr(p, N + l), t);
     }
 
-    // İşaretli, sıfıra doğru yuvarlayan (sdiv semantiği) sabit bölme; dalsız.
+    // Signed constant division rounding toward zero (sdiv semantics); branch-free.
     llvm::Value *sdivConst(llvm::Value *x, const llvm::APInt &d, unsigned N, const std::string &n = "") {
         auto *zero = llvm::ConstantInt::get(x->getType(), 0);
         auto *neg = b_.CreateICmpSLT(x, zero);
@@ -550,8 +550,8 @@ private:
     llvm::Constant *decOne(llvm::Type *t) { return llvm::ConstantInt::get(t, (uint64_t)DEC_ONE); }
 
     // ------------------------------------------------------------ syscall
-    // Düşük seviye kaçış kapısı: runtime'ın OS katmanı normalde libc'yi kullanır;
-    // bu op sadece libc'nin sarmadığı/yavaş sardığı yerler için (io_uring_enter, futex...).
+    // A low-level escape hatch: the runtime's OS layer normally uses libc;
+    // this op is only for places libc does not wrap or wraps slowly (io_uring_enter, futex...).
     llvm::Value *syscall(const Instruction &I) {
         llvm::Triple tt(out_->getTargetTriple());
         std::vector<llvm::Value *> args;
@@ -577,7 +577,7 @@ private:
             for (size_t i = 0; i < args.size(); ++i) cons += std::string(",") + regs[i];
             cons += ",~{memory}";
         } else {
-            // TODO: arm (32-bit): svc #0, r7 = numara, r0-r5 argümanlar
+            // TODO: arm (32-bit): svc #0, r7 = number, r0-r5 arguments
             b_.CreateIntrinsic(llvm::Intrinsic::trap, {});
             return llvm::ConstantInt::get(i64(), -38); // -ENOSYS
         }
@@ -628,7 +628,7 @@ private:
         case Intrin::Expect: return b_.CreateIntrinsic(In::expect, {op(0)->getType()}, {op(0), op(1)}, nullptr, I.name);
         case Intrin::Assume: b_.CreateAssumption(op(0)); return nullptr;
         case Intrin::Prefetch: {
-            // ops: ptr, rw (0 okuma / 1 yazma), locality (0..3)
+            // ops: ptr, rw (0 read / 1 write), locality (0..3)
             auto *rw = b_.CreateSExtOrTrunc(op(1), b_.getInt32Ty());
             auto *loc = b_.CreateSExtOrTrunc(op(2), b_.getInt32Ty());
             b_.CreateIntrinsic(In::prefetch, {ptrTy()}, {op(0), rw, loc, b_.getInt32(1)});
@@ -639,7 +639,7 @@ private:
         return nullptr;
     }
 
-    // ------------------------------------------------------------ komutlar
+    // ------------------------------------------------------------ instructions
     llvm::Value *inst(const Instruction &I) {
         auto op = [&](size_t i) { return val(I.ops[i]); };
         const std::string &n = I.name;
@@ -667,12 +667,12 @@ private:
         case Opcode::FRem: return b_.CreateBinOp(BO::FRem, op(0), op(1), n);
         case Opcode::FNeg: return b_.CreateFNeg(op(0), n);
 
-        // ---- decimal: hepsi inline, runtime çağrısı yok
+        // ---- decimal: all inline, no runtime call
         case Opcode::DAdd: return b_.CreateAdd(op(0), op(1), n);
         case Opcode::DSub: return b_.CreateSub(op(0), op(1), n);
         case Opcode::DNeg: return b_.CreateNeg(op(0), n);
         case Opcode::DMul: {
-            // (a * b) / 10^18  — ara sonuç taşmasın diye i256
+            // (a * b) / 10^18  (i256 so the intermediate result does not overflow)
             auto *a = b_.CreateSExt(op(0), i256());
             auto *c = b_.CreateSExt(op(1), i256());
             auto *p = b_.CreateMul(a, c, "", false, true); // |p| < 2^254
@@ -711,7 +711,7 @@ private:
         case Opcode::Bitcast: return b_.CreateBitCast(op(0), ty(I.type), n);
 
         case Opcode::Alloca: {
-            // alloca'lar her zaman entry blokta olmalı (mem2reg/SROA için şart)
+            // allocas must always be in the entry block (required for mem2reg/SROA)
             auto *F = b_.GetInsertBlock()->getParent();
             llvm::IRBuilder<> eb(&F->getEntryBlock(), F->getEntryBlock().getFirstInsertionPt());
             return eb.CreateAlloca(ty(I.auxType), nullptr, n);
@@ -748,7 +748,7 @@ private:
             for (size_t i = 0; i < I.ops.size(); ++i) args.push_back(op(i));
             auto *F = funcs_.at(I.callee);
             auto *C = b_.CreateCall(F, args, I.type->isVoid() ? "" : n);
-            C->setCallingConv(F->getCallingConv()); // uyuşmazlık = UB
+            C->setCallingConv(F->getCallingConv()); // a mismatch = UB
             if (I.tail && !gcFrame_) C->setTailCall();
             return C;
         }
@@ -786,7 +786,7 @@ private:
         }
 
         case Opcode::Select: return b_.CreateSelect(op(0), op(1), op(2), n);
-        case Opcode::Copy: return op(0); // $x = copy T v  -> sadece store (define() yapar)
+        case Opcode::Copy: return op(0); // $x = copy T v  -> just a store (define() does it)
 
         case Opcode::Ret:
             if (gcFrame_) emitGcEpilogue();

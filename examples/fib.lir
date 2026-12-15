@@ -1,5 +1,5 @@
-; fibonacci — v1'deki examples/fibonacci.sqt'nin LightIR karşılığı
-; Bloklar arası değerler $değişkenlerle taşınır; phi yok. SSA'yı LLVM kurar.
+; fibonacci: the LightIR counterpart of examples/fibonacci.sqt in v1
+; Values between blocks are carried through $variables; there is no phi. LLVM builds the SSA.
 
 extern void @host_print_i64(i64)
 

@@ -1,5 +1,5 @@
-; HATA: 5:3: field_set: struct bir değer tipidir; sadece $değişkendeki struct değiştirilebilir
-; %geçici struct yerinde değiştirilemez
+; ERROR: 5:3: field_set: a struct is a value type; only a struct in a $variable can be modified
+; a %temporary struct cannot be modified in place
 struct P { x: i64 }
 func void @f(P %p) {
   field_set P %p, x, i64 2

@@ -1,15 +1,15 @@
-; decimal + struct dizisi + global string + kaynak konumları
+; decimal + struct array + global string + source locations
 
 file #1 "examples/invoice.sqt"
 
-type Line = { dec, i64 }          ; birim fiyat, adet
+type Line = { dec, i64 }          ; unit price, quantity
 
 extern void @host_print_dec(dec)
 extern void @host_print_str(ptr, i64)
 
 @TITLE = internal const [14 x i8] "Fatura toplam\0A"
 
-; toplam = sum(fiyat * adet) * (1 + kdv)
+; total = sum(price * quantity) * (1 + tax)
 func dec @total(readonly ptr %lines, i64 %n, dec %vat) @1:3:1 {
   var i64 $i = 0
   var dec $acc = 0d

@@ -1,5 +1,5 @@
-; HATA: 6:21: debug: tanımsız sahip tip 'Yok'
-; owner var olan bir tip olmalı
+; ERROR: 6:21: debug: undefined owner type 'Yok'
+; owner must be an existing type
 func i64 @f() {
   ret i64 0
 }

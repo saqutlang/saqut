@@ -1,4 +1,4 @@
-// Builder testlerinin yürütülebilir dosyası (ctest: `builder`). CLI'ın parçası değildir; docs/ARCHITECTURE.md §6.
+// Executable of the Builder tests (ctest: `builder`). Not part of the CLI; see docs/ARCHITECTURE.md §6.
 #include "backend/Jit.h"
 #include "driver/BuilderTests.h"
 

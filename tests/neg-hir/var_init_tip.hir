@@ -1,5 +1,5 @@
-; HATA: 5:17: $n tipi Node, başlangıç komutunun sonucu array<i64>
-; başlangıç komutunun sonuç tipi değişkenle aynı olmalı
+; ERROR: 5:17: $n has type Node, the initial instruction's result has type array<i64>
+; the result type of the initial instruction must be the same as the variable's
 obj Node { v: i64 }
 func i64 @main() {
   var Node $n = array_new i64 4

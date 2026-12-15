@@ -1,5 +1,5 @@
-; HATA: 5:27: Item tipinde 'agirlik' alanı yok
-; tanımsız alan
+; ERROR: 5:27: type Item has no field 'agirlik'
+; undefined field
 obj Item { key: i64 }
 func i64 @f(Item %x) {
   %v = field_get Item %x, agirlik

@@ -1,5 +1,5 @@
-// .hir ayrıştırıcısı: genel parse() işlevi, geçiş sürücüsü ve token yardımcıları.
-// Biçim örneği:
+// The .hir parser: the public parse() function, the pass driver and token helpers.
+// Format example:
 //
 //   file #1 "src/list.sqt"
 //   obj Node { val: i64, next: opt<Node> }
@@ -11,7 +11,7 @@
 //     loop { ... }
 //   }
 //
-// Sınıf bildirimi HeavyIrParser.h'de; gerçekleştirme ParserDebug/Declarations/Instructions.cpp'de.
+// The class declaration is in HeavyIrParser.h; the implementation is in ParserDebug/Declarations/Instructions.cpp.
 #include "heavyir/Parser.h"
 
 #include "heavyir/HeavyIrParser.h"
@@ -34,14 +34,14 @@ void HeavyIrParser::run() {
     }
 }
 
-// ---------------------------------------------------------------- token yardımcıları
+// ---------------------------------------------------------------- token helpers
 
 std::string HeavyIrParser::describe(const Token &token) {
     switch (token.kind) {
     case TokenKind::EndOfFile:
-        return "dosya sonu";
+        return "end of file";
     case TokenKind::Newline:
-        return "satır sonu";
+        return "end of line";
     case TokenKind::Local:
         return "%" + token.text;
     case TokenKind::Variable:
@@ -57,36 +57,36 @@ std::string HeavyIrParser::describe(const Token &token) {
 
 void HeavyIrParser::expectPunctuation(const char *text) {
     if (!atPunctuation(text))
-        fail(std::string("'") + text + "' bekleniyor, '" + describe(current()) + "' bulundu");
+        fail(std::string("expected '") + text + "', found '" + describe(current()) + "'");
     ++position_;
 }
 
 void HeavyIrParser::expectIdentifier(const char *text) {
     if (!atIdentifier(text))
-        fail(std::string("'") + text + "' bekleniyor, '" + describe(current()) + "' bulundu");
+        fail(std::string("expected '") + text + "', found '" + describe(current()) + "'");
     ++position_;
 }
 
 std::string HeavyIrParser::expectIdentifierName() {
     if (!at(TokenKind::Identifier))
-        fail("isim bekleniyor, '" + describe(current()) + "' bulundu");
+        fail("expected a name, found '" + describe(current()) + "'");
     return next().text;
 }
 
 void HeavyIrParser::expectEndOfLine() {
     if (!at(TokenKind::Newline) && !at(TokenKind::EndOfFile))
-        fail("satır sonu bekleniyor, '" + describe(current()) + "' bulundu");
+        fail("expected end of line, found '" + describe(current()) + "'");
     skipNewlines();
 }
 
 uint64_t HeavyIrParser::expectUnsigned() {
     if (!at(TokenKind::Number))
-        fail("sayı bekleniyor, '" + describe(current()) + "' bulundu");
+        fail("expected a number, found '" + describe(current()) + "'");
     Token token = next();
     char *end = nullptr;
     uint64_t value = std::strtoull(token.text.c_str(), &end, 10);
     if (*end)
-        fail(token, "geçersiz tamsayı '" + token.text + "'");
+        fail(token, "invalid integer '" + token.text + "'");
     return value;
 }
 
@@ -108,7 +108,7 @@ void HeavyIrParser::skipBraces() {
         else if (atPunctuation("}"))
             --depth;
         else if (at(TokenKind::EndOfFile))
-            fail("kapanmamış '{'");
+            fail("unclosed '{'");
         ++position_;
     } while (depth > 0);
 }
@@ -118,14 +118,14 @@ bool HeavyIrParser::atLocation() const {
            std::all_of(current().text.begin(), current().text.end(), isDigit);
 }
 
-// @dosya:satır:sütun; dosya numarası metindeki `file #N` ile tanımlı olmalı
+// @file:line:column; the file number must be defined by `file #N` in the text
 SrcLoc HeavyIrParser::parseLocation() {
     Token fileToken = next();
     unsigned id = (unsigned)std::strtoul(fileToken.text.c_str(), nullptr, 10);
     auto found = fileIds_.find(id);
     if (found == fileIds_.end())
-        fail(fileToken, "tanımsız dosya #" + fileToken.text + " (modül başında 'file #" +
-                            fileToken.text + " \"...\"' gerekli)");
+        fail(fileToken, "undefined file #" + fileToken.text + " ('file #" +
+                            fileToken.text + " \"...\"' is required at the start of the module)");
     expectPunctuation(":");
     SrcLoc location;
     location.file = found->second;
@@ -135,7 +135,7 @@ SrcLoc HeavyIrParser::parseLocation() {
     return location;
 }
 
-// ---------------------------------------------------------------- üst seviye
+// ---------------------------------------------------------------- top level
 
 void HeavyIrParser::parseTopLevel(int pass) {
     if (atIdentifier("debug")) {
@@ -156,8 +156,8 @@ void HeavyIrParser::parseTopLevel(int pass) {
         else
             skipLine();
     } else {
-        fail("üst seviyede beklenmeyen '" + describe(current()) +
-             "' (file/struct/obj/func/extern bekleniyor)");
+        fail("unexpected '" + describe(current()) +
+             "' at top level (expected file/struct/obj/func/extern)");
     }
     expectEndOfLine();
 }
@@ -172,9 +172,9 @@ void HeavyIrParser::parseFileDirective(int pass) {
     Token idToken = current();
     unsigned id = (unsigned)expectUnsigned();
     if (!at(TokenKind::String))
-        fail("dosya yolu bekleniyor");
+        fail("expected a file path");
     if (fileIds_.count(id))
-        fail(idToken, "dosya #" + std::to_string(id) + " iki kez tanımlandı");
+        fail(idToken, "file #" + std::to_string(id) + " defined twice");
     fileIds_[id] = builder_.addFile(next().text);
 }
 
@@ -191,9 +191,9 @@ void HeavyIrParser::parseTypeDirective(int pass) {
     Token nameToken = current();
     std::string name = expectIdentifierName();
     if (Builder::isReservedTypeName(name))
-        fail(nameToken, "'" + name + "' tip adı olarak kullanılamaz");
+        fail(nameToken, "'" + name + "' cannot be used as a type name");
     if (builder_.findType(name))
-        fail(nameToken, "tip " + name + " iki kez tanımlandı");
+        fail(nameToken, "type " + name + " defined twice");
     TypeDef *definition = isObject ? builder_.declareObject(name) : builder_.declareStruct(name);
     definition->textLine = nameToken.line;
     definition->textCol = nameToken.column;

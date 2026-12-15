@@ -1,4 +1,4 @@
-; HATA: 4:3: array_new_zero: Pair elemanı sıfır değeriyle geçerli değil
+; ERROR: 4:3: array_new_zero: Pair elements are not valid as zero
 struct Pair { s: string, n: i64 }
 func i64 @f() {
   %a = array_new_zero Pair 3

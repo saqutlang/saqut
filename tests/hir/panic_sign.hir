@@ -1,4 +1,4 @@
-; PANIC: panic: dönüşümde değer hedef tipe sığmıyor at tests/hir/panic_sign.sqt:2:12
+; PANIC: panic: conversion: value does not fit the target type at tests/hir/panic_sign.sqt:2:12
 
 file #1 "tests/hir/panic_sign.sqt"
 

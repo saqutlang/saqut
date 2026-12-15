@@ -1,6 +1,6 @@
-// .lir metin formatı ayrıştırıcısı. "Aptal" parser: yazılanı okur, tip çıkarımı yapmaz.
-// Format = print(Module) çıktısı; print -> parse -> print aynı metni verir (testte doğrulanıyor).
-// Anlamsal kontroller (kapsam, tip uyumu, terminator) verify()'ın işidir.
+// Parser for the .lir text format. A "dumb" parser: it reads what is written and does no type inference.
+// Format = the output of print(Module); print -> parse -> print gives the same text (verified in tests).
+// Semantic checks (scope, type agreement, terminators) are verify()'s job.
 #pragma once
 
 #include "lightir/IR.h"
@@ -12,13 +12,13 @@ namespace saqut::lir {
 
 struct ParseOptions {
     std::string moduleName = "module";
-    // true ise: konumu (@dosya:satır:sütun) verilmemiş her komuta .lir dosyasındaki
-    // kendi yeri yazılır ve .lir dosyası tabloya eklenir -> gdb .lir'de adım atar.
+    // if true: every instruction without a given location (@file:line:column) gets its own
+    // place in the .lir file and the .lir file is added to the table -> gdb steps through the .lir.
     bool lirLinesAsDebug = false;
-    std::string filePath; // lirLinesAsDebug için
+    std::string filePath; // for lirLinesAsDebug
 };
 
-// Başarısızsa nullptr; `error` "satır:sütun: mesaj" biçiminde.
+// Returns nullptr on failure; `error` is in the form "line:column: message".
 std::unique_ptr<Module> parse(const std::string &text, const ParseOptions &opts, std::string &error);
 
 } // namespace saqut::lir

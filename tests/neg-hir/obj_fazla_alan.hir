@@ -1,5 +1,5 @@
-; HATA: 5:3: obj_new: alan 'x' iki kez verildi
-; obj_new'de fazla (tekrarlanan) alan
+; ERROR: 5:3: obj_new: field 'x' given twice
+; an extra (repeated) field in obj_new
 obj P { x: i64, y: i64 }
 func i64 @main() {
   %p = obj_new P { x: i64 1, y: i64 2, x: i64 3 }

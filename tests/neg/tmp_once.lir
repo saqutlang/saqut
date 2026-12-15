@@ -1,5 +1,5 @@
-; HATA: 5:3: %b tanımlanmadan önce kullanılıyor
-; %geçici tanımından önce kullanılamaz
+; ERROR: 5:3: %b is used before it is defined
+; a %temporary cannot be used before its definition
 
 func i64 @main() {
   %a = add i64 %b, 1

@@ -1,5 +1,5 @@
-; HATA: 6:17: debug: @main içinde tanımsız değişken $yok
-; debug etiketi var olmayan değişkene işaret edemez
+; ERROR: 6:17: debug: undefined variable $yok in @main
+; a debug tag cannot point at a variable that does not exist
 func i64 @main() {
   ret i64 0
 }

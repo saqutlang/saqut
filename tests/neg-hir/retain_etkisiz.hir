@@ -1,5 +1,5 @@
-; HATA: 4:3: retain: i64 referans içermiyor; retain'in etkisi yok
-; referans içermeyen tipte retain
+; ERROR: 4:3: retain: i64 contains no references; retain has no effect
+; retain on a type that contains no references
 func void @f(i64 %x) {
   retain i64 %x
   ret void

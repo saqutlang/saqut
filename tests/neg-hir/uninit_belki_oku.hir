@@ -1,5 +1,5 @@
-; HATA: 18:5: string_len: $x belki başlatılmamış (okuma yapılamaz): 'else' dalında başlatılmamış
-; sadece then dalında init, sonra okuma
+; ERROR: 18:5: string_len: $x may be uninitialized (reading is not allowed): 'else' branch is uninitialized
+; init only in the then branch, then a read
 func i64 @f(i64 %n) {
   var string $x = uninit
   var string $a = "a"

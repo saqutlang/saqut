@@ -1,7 +1,7 @@
-// Builder ile elle kurulan beş program: tests/hir/{fib,structs,strings,list,uninit_branch}.hir
-// karşılıkları. Kapsam: aritmetik, dallanma, döngü, çağrı (doğrudan/dolaylı), struct, string,
-// obj/opt, uninit/init, açık retain/release, SrcLoc ve debug etiketleri. Metin ve çıktı eşitliği
-// BuilderTests.cpp'de denetlenir.
+// Five programs built by hand with the Builder: counterparts of tests/hir/{fib,structs,strings,list,uninit_branch}.hir.
+// Coverage: arithmetic, branching, loops, calls (direct/indirect), struct, string,
+// obj/opt, uninit/init, explicit retain/release, SrcLoc and debug tags. Text and output equality
+// is checked in BuilderTests.cpp.
 #include "driver/BuilderTests.h"
 
 namespace saqut::driver {
@@ -15,7 +15,7 @@ void locate(Builder &builder, Instruction *instruction, unsigned file, unsigned 
     builder.setLocation(instruction, SrcLoc{file, line, column});
 }
 
-// Blok yerleştir ve ekleme noktası yap (tests/hir dosyalarında bloklar tanım sırasıyla gelir)
+// Place a block and make it the insertion point (in the tests/hir files blocks come in definition order)
 void openBlock(Builder &builder, Block *block) {
     builder.placeBlock(block);
     builder.setInsertionBlock(block);
@@ -143,7 +143,7 @@ std::unique_ptr<Module> buildStructsProgram() {
     b.fieldSet(point, pt, 0, b.constSigned(i64, 4));
     b.fieldSet(point, pt, 1, b.constSigned(i64, 6));
     auto *px = b.fieldGet(point, pt, 0,
-                          "px"); // C++ argüman sırası belirsiz: komut sırası için ayrı ifadeler
+                          "px"); // C++ argument order is unspecified: separate statements for instruction order
     auto *py = b.fieldGet(point, pt, 1, "py");
     auto *sum = b.add(i64, px, py, "sum");
     b.call(printInt, {sum});
@@ -206,7 +206,7 @@ std::unique_ptr<Module> buildStringsProgram() {
 
 // ---------------------------------------------------------------- list.hir
 
-// Dolaşma döngüsü: sum ve count aynı iskeleti paylaşır; yalnız gövde farklıdır
+// Walk loop: sum and count share the same skeleton; only the body differs
 static void buildListWalk(Builder &b, Function *function, TypeDef *nodeDef, bool sumValues) {
     Type *i64 = b.intType(64, true);
     Type *node = nodeDef->type;
@@ -278,8 +278,8 @@ std::unique_ptr<Module> buildListProgram() {
     buildListWalk(b, count, nodeDef, false);
 
     b.beginFunction(mainFunction);
-    b.setInsertionInitializers(); // `var Node $h = call Node @build(...)`: +1 sahipli çağrı
-                                  // başlangıç değeridir
+    b.setInsertionInitializers(); // `var Node $h = call Node @build(...)`: an owned (+1) call
+                                  // is the initial value
     auto *built = b.call(build, {b.constSigned(i64, 1000)});
     Var *h = b.declareVariableFrom(node, "h", built);
     b.setInsertionBlock(b.entryBlock());
@@ -303,8 +303,8 @@ static void buildUninitLabel(Builder &b, Function *label) {
     Type *text = b.stringType();
     b.beginFunction(label);
     Var *result = b.declareUninitializedVariable(text, "s");
-    Var *small = b.declareVariable(text, "a", b.constString("kucuk"));
-    Var *large = b.declareVariable(text, "b", b.constString("buyuk"));
+    Var *small = b.declareVariable(text, "a", b.constString("small"));
+    Var *large = b.declareVariable(text, "b", b.constString("large"));
     Var *empty = b.declareVariable(text, "e", b.constString(""));
     auto *isLarge = b.compare(Op::Gt, i64, label->params[0].get(), b.constSigned(i64, 10), "c");
     Block *yes = b.declareBlock("yes");
@@ -365,7 +365,7 @@ std::unique_ptr<Module> buildUninitBranchProgram() {
     Type *text = b.stringType();
     Function *printString = b.declareExternFunction("print_str", b.voidType(), {text});
     Function *printInt = b.declareExternFunction("print_i64", b.voidType(), {i64});
-    Function *label = b.declareFunction("etiket", text, {i64}, {"n"});
+    Function *label = b.declareFunction("label", text, {i64}, {"n"});
     Function *mainFunction = b.declareFunction("main", i64, {});
     buildUninitLabel(b, label);
     buildUninitMain(b, mainFunction, label, printString, printInt);

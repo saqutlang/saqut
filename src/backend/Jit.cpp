@@ -23,7 +23,7 @@ namespace saqut::backend {
 struct Jit::Impl {
     JitOptions opts;
     std::unique_ptr<llvm::orc::LLJIT> jit;
-    std::unique_ptr<llvm::TargetMachine> tm; // optimizasyon pipeline'ı için
+    std::unique_ptr<llvm::TargetMachine> tm; // for the optimization pipeline
     TargetAttrs target;
 };
 
@@ -44,9 +44,9 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     static bool inited = [] {
         llvm::InitializeNativeTarget();
         llvm::InitializeNativeTargetAsmPrinter();
-        llvm::InitializeNativeTargetAsmParser(); // inline asm (syscall) için
-        // 64 bitten geniş değişken bölmeler (__divti3 vb.) inline koda açılsın:
-        // davranış libgcc'nin process'te bulunup bulunmamasına bağlı kalmasın.
+        llvm::InitializeNativeTargetAsmParser(); // for inline asm (syscall)
+        // let variable divisions wider than 64 bits (__divti3 etc.) expand to inline code:
+        // so that behavior does not depend on libgcc being present in the process.
         const char *args[] = {"saqut", "-expand-div-rem-bits=64"};
         llvm::cl::ParseCommandLineOptions(2, args);
         return true;
@@ -57,9 +57,9 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     auto &I = *self->impl_;
     I.opts = opts;
 #ifdef SAQUT_ASAN_BUILD
-    I.opts.asan = true; // ASan'lı saqut: JIT kodu da her zaman enstrümante
+    I.opts.asan = true; // ASan build of saqut: the JIT code is always instrumented too
     static bool asanInit = [] {
-        // globaller için kayıt ctor'u üretmiyoruz; global enstrümantasyonu kapalı
+        // we do not generate a registration ctor for globals; global instrumentation is off
         const char *args[] = {"saqut", "-asan-globals=0"};
         llvm::cl::ParseCommandLineOptions(2, args);
         return true;
@@ -67,15 +67,15 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     (void)asanInit;
 #endif
 
-    // Host CPU'nun tüm özellikleri (AVX2/AVX-512, NEON/SVE...) açık
+    // All features of the host CPU (AVX2/AVX-512, NEON/SVE...) are on
     auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!jtmb) { error = errStr(jtmb.takeError()); return nullptr; }
     jtmb->setCodeGenOptLevel(opts.optLevel >= 3 ? llvm::CodeGenOptLevel::Aggressive
                              : opts.optLevel == 0 ? llvm::CodeGenOptLevel::None
                                                   : llvm::CodeGenOptLevel::Default);
-    // Debug: büyük kod modeli -> uzak (host) çağrılar `movabs + call reg` olur, JIT belleğinde
-    // sembolsüz PLT stub'ı oluşmaz. Stub'lar debugger'ın `next` ile çağrı üzerinden adım atarken
-    // çerçeveyi yanlış çözmesine yol açıyor (stub'ı çerçeve sanıp yanlış dönüş adresine koşuyor).
+    // Debug: large code model -> remote (host) calls become `movabs + call reg`, and no symbol-less PLT stub appears in
+    // JIT memory. Stubs make the debugger, when stepping over a call with `next`,
+    // unwind the frame wrongly (it mistakes the stub for a frame and runs to a wrong return address).
     if (opts.debugger) jtmb->setCodeModel(llvm::CodeModel::Large);
     I.target.cpu = jtmb->getCPU();
     I.target.features = jtmb->getFeatures().getString();
@@ -87,8 +87,8 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     I.tm = std::move(*tm);
     I.target.dataLayout = I.tm->createDataLayout().getStringRepresentation();
 
-    // Process sembolleri (libc: malloc, memcpy, ...) açık: bağımlılık serbest,
-    // ama runtime bunlara kendi OS soyutlama katmanı üzerinden gidecek.
+    // Process symbols (libc: malloc, memcpy, ...) are open: dependencies are free,
+    // but the runtime will reach them through its own OS abstraction layer.
     auto jit = llvm::orc::LLJITBuilder().setJITTargetMachineBuilder(std::move(*jtmb)).create();
     if (!jit) { error = errStr(jit.takeError()); return nullptr; }
     I.jit = std::move(*jit);
@@ -110,7 +110,7 @@ bool Jit::defineHost(const std::string &name, void *addr, std::string &error) {
     return true;
 }
 
-// LightIR -> doğrulanmış, optimize edilmiş LLVM modülü (JIT ve AOT ortak hattı)
+// LightIR -> a verified, optimized LLVM module (the shared pipeline of JIT and AOT)
 static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLVMContext &ctx, const TargetAttrs &target,
                                                  llvm::TargetMachine *tm, const JitOptions &opts, std::string &error) {
     auto mod = lowerToLLVM(m, ctx, target);
@@ -118,7 +118,7 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
         std::string msg;
         llvm::raw_string_ostream os(msg);
         if (llvm::verifyModule(*mod, &os)) {
-            error = "LLVM IR doğrulanamadı (lowering hatası):\n" + msg;
+            error = "LLVM IR failed verification (lowering error):\n" + msg;
             return nullptr;
         }
     }
@@ -146,7 +146,7 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
             pb.registerOptimizerLastEPCallback(
                 [](llvm::ModulePassManager &mpm, llvm::OptimizationLevel, llvm::ThinOrFullLTOPhase) {
                     llvm::AddressSanitizerOptions ao;
-                    ao.InsertVersionCheck = false; // runtime GCC libasan olabilir
+                    ao.InsertVersionCheck = false; // the runtime may use GCC's libasan
                     ao.UseAfterReturn = llvm::AsanDetectStackUseAfterReturnMode::Never;
                     mpm.addPass(llvm::AddressSanitizerPass(ao, false, false, llvm::AsanDtorKind::None,
                                                            llvm::AsanCtorKind::None));
@@ -192,7 +192,7 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
     (void)inited;
     auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!jtmb) { error = errStr(jtmb.takeError()); return false; }
-    jtmb->setRelocationModel(llvm::Reloc::PIC_); // PIE yürütülebilir dosyalar için
+    jtmb->setRelocationModel(llvm::Reloc::PIC_); // for PIE executables
     jtmb->setCodeGenOptLevel(opts.optLevel >= 3 ? llvm::CodeGenOptLevel::Aggressive
                              : opts.optLevel == 0 ? llvm::CodeGenOptLevel::None
                                                   : llvm::CodeGenOptLevel::Default);
@@ -215,7 +215,7 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
     if (ec) { error = path + ": " + ec.message(); return false; }
     llvm::legacy::PassManager pm;
     if ((*tm)->addPassesToEmitFile(pm, out, nullptr, llvm::CodeGenFileType::ObjectFile)) {
-        error = "hedef object dosyası üretemiyor";
+        error = "the target cannot produce an object file";
         return false;
     }
     pm.run(*mod);

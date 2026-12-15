@@ -1,5 +1,5 @@
-// .hir sözcük çözümleyicisi: metni Token dizisine çevirir (Parser.cpp'nin ilk aşaması).
-// Satır sonları token'dır (komutlar satır tabanlı); `;` yorumları atılır. Biçim:
+// The .hir lexer: turns the text into a Token sequence (the first stage of Parser.cpp).
+// Line ends are tokens (instructions are line based); `;` comments are dropped. Format:
 // docs/ARCHITECTURE.md §3.
 #pragma once
 
@@ -28,7 +28,7 @@ struct Token {
     unsigned column = 0;
 };
 
-// Ayrıştırma hatası: Parser.cpp "satır:sütun: mesaj" biçimine çevirir
+// Parse error: Parser.cpp turns it into the "line:column: message" form
 struct ParseError {
     unsigned line;
     unsigned column;
@@ -37,7 +37,7 @@ struct ParseError {
 
 bool isDigit(char c);
 
-// Geçersiz karakterde veya kapanmamış string'de ParseError fırlatır
+// Throws ParseError on an invalid character or an unterminated string
 std::vector<Token> tokenize(const std::string &source);
 
 } // namespace saqut::hir::detail

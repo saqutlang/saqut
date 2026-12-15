@@ -1,5 +1,5 @@
-; HATA: 8:5: %x blok 'entry' içinde tanımlı; blok 'b' içinde kullanılamaz
-; %geçici kendi bloğu dışında kullanılamaz
+; ERROR: 8:5: %x is defined in block 'entry'; it cannot be used in block 'b'
+; a %temporary cannot be used outside its own block
 
 func i64 @main() {
   %x = add i64 1, 2

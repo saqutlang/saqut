@@ -1,5 +1,5 @@
-; HATA: 6:3: add: operand tipi i32, beklenen i64
-; operand tipi komutun tipiyle uyuşmuyor
+; ERROR: 6:3: add: operand has type i32, expected i64
+; the operand type does not match the instruction's type
 
 func i64 @main(i32 %k) {
   var i64 $s = 0

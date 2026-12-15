@@ -1,6 +1,6 @@
-// HeavyIR Builder: komut üretimi (yapı ve tanımlar Builder.cpp'de). Her komutun operand sırası
-// metindeki sıradır; sonuç tipleri docs/heavyir-ownership.md tablosuyla aynıdır. Operandlar okunmaz
-// (nullptr serbest).
+// HeavyIR Builder: instruction production (structure and definitions are in Builder.cpp). The operand order of each instruction
+// is the order in the text; result types match the docs/heavyir-ownership.md table. Operands are not read
+// (nullptr is allowed).
 #include "heavyir/Builder.h"
 #include "heavyir/BuilderMutation.h"
 
@@ -9,11 +9,11 @@
 
 namespace saqut::hir {
 
-// ---------------------------------------------------------------- ortak üretim
+// ---------------------------------------------------------------- shared production
 
 Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> operands,
                            const std::string &name) {
-    requireOpenFunction("komut üretimi");
+    requireOpenFunction("instruction production");
     auto owned = std::make_unique<Instruction>(op, type);
     Instruction *instruction = owned.get();
     instruction->aux = aux;
@@ -27,7 +27,7 @@ Instruction *Builder::emit(Op op, Type *type, Type *aux, std::vector<Value *> op
         return instruction;
     }
     if (!block_)
-        throw std::logic_error("Builder: ekleme noktası yok (setInsertionBlock)");
+        throw std::logic_error("Builder: no insertion point (setInsertionBlock)");
     instruction->parent = block_;
     block_->insts.push_back(std::move(owned));
     return instruction;
@@ -42,15 +42,15 @@ Instruction *Builder::assignTo(Instruction *instruction, Var *variable) {
 
 void Builder::replaceOperand(Instruction *instruction, size_t index, Value *value) {
     if (index >= instruction->ops.size())
-        throw std::logic_error("Builder: operand indeksi " + std::to_string(index) + ", komutta " +
+        throw std::logic_error("Builder: operand index " + std::to_string(index) + ", the instruction has " +
                                std::to_string(instruction->ops.size()) + " operand var");
     if (builderMutation() != 14)
         instruction->ops[index] = value;
 }
 
-// ---------------------------------------------------------------- aritmetik ve karşılaştırma
+// ---------------------------------------------------------------- arithmetic and comparison
 
-// Neg ve Not ikili aralıkların ortasında durur; bu yüzden aralık yerine açık liste
+// Neg and Not sit in the middle of the binary ranges; that is why an explicit list is used instead of a range
 static bool isBinaryArithmetic(Op op) {
     switch (op) {
     case Op::Add:
@@ -76,14 +76,14 @@ Instruction *Builder::binary(Op op, Type *type, Value *left, Value *right,
                              const std::string &name) {
     if (builderMutation() != 13 && !isBinaryArithmetic(op))
         throw std::logic_error(std::string("Builder::binary: '") + opName(op) +
-                               " ikili aritmetik komutu değil");
+                               " is not a binary arithmetic instruction");
     return emit(op, type, type, {left, right}, name);
 }
 
 Instruction *Builder::unary(Op op, Type *type, Value *operand, const std::string &name) {
     if (op != Op::Neg && op != Op::Not)
         throw std::logic_error(std::string("Builder::unary: '") + opName(op) +
-                               " tekli komut değil");
+                               " is not a unary instruction");
     return emit(op, type, type, {operand}, name);
 }
 
@@ -91,7 +91,7 @@ Instruction *Builder::compare(Op op, Type *operandType, Value *left, Value *righ
                               const std::string &name) {
     if (op < Op::Eq || op > Op::Ge)
         throw std::logic_error(std::string("Builder::compare: '") + opName(op) +
-                               " karşılaştırma değil");
+                               " is not a comparison");
     if (builderMutation() == 1)
         std::swap(left, right);
     return emit(op, boolType(), operandType, {left, right}, name);
@@ -137,9 +137,9 @@ Instruction *Builder::objNew(Type *type, const std::vector<FieldValue> &fields,
 Instruction *Builder::fieldGet(Type *container, Value *object, int field, const std::string &name) {
     if (!container || !container->def || field < 0 ||
         (size_t)field >= container->def->fields.size())
-        throw std::logic_error("Builder::fieldGet: alan " + std::to_string(field) + " için tip " +
+        throw std::logic_error("Builder::fieldGet: field " + std::to_string(field) + ": type " +
                                (container ? container->str() : std::string("(yok)")) +
-                               " üzerinde alan tanımı yok");
+                               " has no field definition");
     Instruction *instruction =
         emit(Op::FieldGet, container->def->fields[builderMutation() == 8 ? 0 : field].type,
              container, {object}, name);
@@ -235,7 +235,7 @@ Instruction *Builder::init(Type *type, Value *variable, Value *value) {
     return emit(Op::Init, voidType(), type, {variable, value});
 }
 
-// ---------------------------------------------------------------- çağrılar
+// ---------------------------------------------------------------- calls
 
 Instruction *Builder::functionReference(Function *callee, const std::string &name) {
     return functionReference(builderMutation() == 11 ? callee->retType : callee->fnType(), callee,

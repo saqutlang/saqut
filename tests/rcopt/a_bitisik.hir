@@ -1,7 +1,7 @@
-; Kural A: aynı blokta retain'in hemen ardından aynı değerin release'i -> ikisi de silinir
-; KURAL_A: 1
-; KURAL_B: 0
-; KALAN: retain=0 release=1
+; Rule A: a retain immediately followed by a release of the same value in the same block -> both are deleted
+; RULE_A: 1
+; RULE_B: 0
+; REMAINING: retain=0 release=1
 
 func i64 @f(string %s) {
   var string $a = "x"

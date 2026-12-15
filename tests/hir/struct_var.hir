@@ -1,8 +1,8 @@
-; Referans içeren struct bir $değişkende: struct_new alanları taşıdığı için sonuç
-; sahiplidir ve başlangıç değeri olabilir. Struct değeri bırakılınca alanları da bırakılır.
-; CIKTI: veli-2
-; CIKTI: 42
-; CIKTI: 43
+; A struct with references in a $variable: struct_new moves its fields, so the result
+; is owned and can be an initial value. Releasing the struct value releases its fields too.
+; OUTPUT: veli-2
+; OUTPUT: 42
+; OUTPUT: 43
 
 struct Pair { name: string, score: i64 }
 

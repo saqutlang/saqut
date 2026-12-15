@@ -1,11 +1,11 @@
-; OOP benzeri program: frontend'in üreteceği türden debug etiketleriyle.
-; Etiketler semantiği değiştirmez; backend onları anlamadan DWARF'a taşır.
-; CIKTI: ana
-; CIKTI: 2
-; CIKTI: 1200
-; CIKTI: 6
-; CIKTI: true
-; CIKTI: false
+; An OOP-like program: with the kind of debug tags a frontend will produce.
+; Tags do not change semantics; the backend carries them into DWARF without understanding them.
+; OUTPUT: ana
+; OUTPUT: 2
+; OUTPUT: 1200
+; OUTPUT: 6
+; OUTPUT: true
+; OUTPUT: false
 
 file #1 "tests/hir/panel.sqt"
 

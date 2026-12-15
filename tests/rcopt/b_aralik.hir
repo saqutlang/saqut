@@ -1,8 +1,8 @@
-; Kural B: aradaki komutlar yalnızca güvenli (aritmetik, karşılaştırma, field_get, array_get, array_len,
-; string_len, string_get, copy, opt_is) ise çift silinir
-; KURAL_A: 0
-; KURAL_B: 1
-; KALAN: retain=0 release=1
+; Rule B: if the instructions in between are only safe ones (arithmetic, comparison, field_get, array_get, array_len,
+; string_len, string_get, copy, opt_is) the pair is deleted
+; RULE_A: 0
+; RULE_B: 1
+; REMAINING: retain=0 release=1
 
 obj Node { v: i64 }
 

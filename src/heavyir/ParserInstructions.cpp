@@ -1,11 +1,11 @@
-// .hir ayrıştırıcısı: komutlar. Her komut metindeki sırayla okunup Builder işleviyle üretilir;
-// operandlar operands_'ta toplanır (Builder operand sırası = metin sırası). Sahiplik kuralları:
+// The .hir parser: instructions. Each instruction is read in text order and produced by a Builder function;
+// operands are collected in operands_ (Builder operand order = text order). Ownership rules:
 // docs/heavyir-ownership.md.
 #include "heavyir/HeavyIrParser.h"
 
 namespace saqut::hir::detail {
 
-// Metindeki komut adı -> Op. `br` hem br hem condbr'ı, `call` hem call hem call_indirect'i kapsar
+// Instruction name in the text -> Op. `br` covers both br and condbr, `call` covers both call and call_indirect
 bool HeavyIrParser::lookupOpcode(const std::string &text, Op &op) {
     for (unsigned i = 0; i < OP_COUNT; ++i) {
         auto candidate = (Op)i;
@@ -24,13 +24,13 @@ int HeavyIrParser::fieldReference(TypeDef *definition) {
     std::string name = expectIdentifierName();
     int field = definition->fieldIndex(name);
     if (field < 0)
-        fail(token, definition->name + " tipinde '" + name + "' alanı yok");
+        fail(token, "type " + definition->name + " has no field '" + name + "'");
     return field;
 }
 
 TypeDef *HeavyIrParser::definitionOf(Type *type, const Token &where) {
     if (!type->def)
-        fail(where, type->str() + " alanları olan bir struct/obj değil");
+        fail(where, type->str() + " is not a struct/obj with fields");
     return type->def;
 }
 
@@ -47,9 +47,9 @@ void HeavyIrParser::parseInstruction() {
     std::string keyword = expectIdentifierName();
     Op op;
     if (!lookupOpcode(keyword, op))
-        fail(opToken, "bilinmeyen komut '" + keyword + "'");
+        fail(opToken, "unknown instruction '" + keyword + "'");
     Var *destination = toVariable ? variableReference(result)
-                                  : nullptr; // gövdeden önce: tanımsız $değişken hatası önce gelir
+                                  : nullptr; // before the body: an undefined $variable error comes first
     Instruction *instruction = parseBody(op, keyword, opToken, toVariable ? "" : result.text);
     instruction->textLine = statement.line;
     instruction->textCol = statement.column;
@@ -61,18 +61,18 @@ void HeavyIrParser::parseInstruction() {
     bool callLike = instruction->op == Op::Call || instruction->op == Op::CallIndirect;
     if (result.text.empty() && !instruction->type->isVoid() && !callLike)
         fail(statement,
-             keyword + " bir değer üretir; sonucu '%ad = ...' veya '$ad = ...' ile alınmalı");
+             keyword + " produces a value; take its result with '%name = ...' or '$name = ...'");
     if (!result.text.empty() && !toVariable) {
         if (instruction->type->isVoid())
-            fail(result, keyword + " değer üretmiyor, %" + result.text + " atanamaz");
+            fail(result, keyword + " produces no value, so %" + result.text + " cannot be assigned");
         if (locals_.count(result.text))
-            fail(result, "%" + result.text + " iki kez tanımlandı");
+            fail(result, "%" + result.text + " defined twice");
         locals_[result.text] = instruction;
     }
 }
 
-// Komutun "<op> ..." kısmını okuyup Builder ile üretir (sonuç ataması ve konum hariç). Tanımsız
-// %geçici başvuruları üretimden sonra düzeltme listesine (fixups_) girer.
+// Reads the "<op> ..." part of an instruction and produces it with the Builder (result assignment and location excluded). References to
+// undefined %temporaries go to the fixup list (fixups_) after production.
 Instruction *HeavyIrParser::parseBody(Op op, const std::string &keyword, const Token &opToken,
                                       const std::string &name) {
     operands_.clear();
@@ -83,8 +83,8 @@ Instruction *HeavyIrParser::parseBody(Op op, const std::string &keyword, const T
     return instruction;
 }
 
-// Aritmetik, mantık, karşılaştırma ve tekli komutlar (Neg/Not sıralamada ikili komutların arasında
-// durur)
+// Arithmetic, logic, comparison and unary instructions (Neg/Not sit in the middle of the binary instructions in the
+// enum order)
 static bool isArithmeticOpcode(Op op) {
     switch (op) {
     case Op::Add:
@@ -161,7 +161,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::Unreachable:
         return builder_.unreachable();
     default:
-        fail(opToken, "'" + keyword + "' burada kullanılamaz");
+        fail(opToken, "'" + keyword + "' cannot be used here");
     }
 }
 
@@ -173,7 +173,7 @@ Instruction *HeavyIrParser::buildReturn() {
     return builder_.ret(operands_[0]);
 }
 
-// Aritmetik, karşılaştırma ve tekli komutlar: `<op> T a, b` / `<op> T a`
+// Arithmetic, comparison and unary instructions: `<op> T a, b` / `<op> T a`
 Instruction *HeavyIrParser::buildArithmetic(Op op, const std::string &name) {
     Type *type = parseType();
     operand(type);
@@ -244,7 +244,7 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
     Type *text = builder_.stringType();
     if (op == Op::StringConst) {
         if (!at(TokenKind::String))
-            fail("string literal (\"...\") bekleniyor");
+            fail("expected a string literal (\"...\")");
         return builder_.stringConst(next().text, name);
     }
     operand(text);
@@ -308,18 +308,18 @@ Instruction *HeavyIrParser::buildReferenceCounting(Op op) {
     expectPunctuation(",");
     operand(type);
     return builder_.init(type, operands_[0],
-                         operands_[1]); // operands_[0] $değişken değilse verify() yakalar
+                         operands_[1]); // verify() catches it if operands_[0] is not a $variable
 }
 
 Instruction *HeavyIrParser::buildCallLike(Op op, const std::string &name) {
     Type *type = parseType();
     if (op == Op::FnRef) {
         if (!at(TokenKind::Global))
-            fail("fonksiyon adı (@ad) bekleniyor");
+            fail("expected a function name (@name)");
         Token functionToken = next();
         Function *callee = builder_.findFunction(functionToken.text);
         if (!callee)
-            fail(functionToken, "tanımsız fonksiyon @" + functionToken.text);
+            fail(functionToken, "undefined function @" + functionToken.text);
         return builder_.functionReference(type, callee, name);
     }
     Function *callee = nullptr;
@@ -328,12 +328,12 @@ Instruction *HeavyIrParser::buildCallLike(Op op, const std::string &name) {
         Token functionToken = next();
         callee = builder_.findFunction(functionToken.text);
         if (!callee)
-            fail(functionToken, "tanımsız fonksiyon @" + functionToken.text);
+            fail(functionToken, "undefined function @" + functionToken.text);
     } else if (at(TokenKind::Local) || at(TokenKind::Variable)) {
         indirect = true;
-        operand(nullptr); // yalnız %geçici/$değişken: sabit okunmaz, tip gerekmez
+        operand(nullptr); // only a %temporary/$variable: no constant is read, no type is needed
     } else {
-        fail("çağrılacak @fonksiyon veya fonksiyon pointer'ı bekleniyor");
+        fail("expected a @function or a function pointer to call");
     }
     expectPunctuation("(");
     if (!atPunctuation(")"))

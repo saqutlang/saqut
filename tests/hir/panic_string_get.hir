@@ -1,5 +1,5 @@
-; string_get sınır dışı (indeks == len) panic verir.
-; PANIC: panic: dizi sınırı aşıldı at tests/hir/panic_string_get.sqt:7:13
+; string_get out of bounds (index == len) panics.
+; PANIC: panic: array index out of bounds at tests/hir/panic_string_get.sqt:7:13
 
 file #1 "tests/hir/panic_string_get.sqt"
 

@@ -1,5 +1,5 @@
-// LightIR Builder: HeavyIR -> LightIR lowering'inin (ve testlerin) kullandığı API.
-// LLVM IRBuilder'a bilerek benzer tutuldu.
+// LightIR Builder: the API used by the HeavyIR -> LightIR lowering (and by the tests).
+// Deliberately kept similar to LLVM's IRBuilder.
 #pragma once
 
 #include "lightir/IR.h"
@@ -15,19 +15,19 @@ public:
     Module &module() { return m_; }
     TypeContext &types() { return t_; }
 
-    // Sonraki tüm komutlara kaynak konumu iliştir (DWARF). file: Module::addFile() indeksi, 0 = konum yok.
+    // Attach a source location to all following instructions (DWARF). file: Module::addFile() index, 0 = no location.
     void setLoc(unsigned file, unsigned line, unsigned col = 0) { loc_ = {file, line, col}; }
     void clearLoc() { loc_ = {}; }
 
-    // ---- $değişkenler
-    // Fonksiyon başında bildirilir; LLVM'de entry'de alloca olur.
+    // ---- $variables
+    // Declared at the start of the function; becomes an alloca in the entry block in LLVM.
     Variable *var(Type *t, std::string name, Value *init = nullptr) {
         auto *v = bb_->parent->addVar(t, std::move(name), init);
         v->loc = loc_;
         return v;
     }
-    // $v = x. x bu blokta az önce üretilmiş bir komutsa sonucu doğrudan $v'ye yazılır
-    // (`$i = add i64 $i, 1`), değilse `$v = copy T x` üretilir.
+    // $v = x. If x is an instruction just produced in this block, its result is written straight to $v
+    // (`$i = add i64 $i, 1`), otherwise `$v = copy T x` is produced.
     void assign(Variable *v, Value *x) {
         if (x->vkind == ValueKind::Instruction && !bb_->insts.empty() && bb_->insts.back().get() == x &&
             !static_cast<Instruction *>(x)->dest) {
@@ -38,14 +38,14 @@ public:
         }
         copyTo(v, x);
     }
-    // Her zaman `$v = copy T x` üretir (x başka yerde de kullanılıyorsa bunu seçin)
+    // Always produces `$v = copy T x` (choose this if x is also used elsewhere)
     void copyTo(Variable *v, Value *x) {
         auto *I = make(Opcode::Copy, x->type, "");
         I->ops = {x};
         I->dest = v;
     }
 
-    // ---- sabitler
+    // ---- constants
     Value *i1(bool b) { return m_.constBool(b); }
     Value *i8(int8_t v) { return m_.constInt(t_.i8(), (u128)(i128)v); }
     Value *i32(int32_t v) { return m_.constInt(t_.i32(), (u128)(i128)v); }
@@ -58,7 +58,7 @@ public:
     Value *zero(Type *t) { return m_.constZero(t); }
     Value *funcAddr(Function *f) { return m_.funcAddr(f); }
 
-    // ---- tamsayı
+    // ---- integer
     Value *add(Value *a, Value *b, std::string n = "") { return bin(Opcode::Add, a, b, n); }
     Value *sub(Value *a, Value *b, std::string n = "") { return bin(Opcode::Sub, a, b, n); }
     Value *mul(Value *a, Value *b, std::string n = "") { return bin(Opcode::Mul, a, b, n); }
@@ -88,7 +88,7 @@ public:
     Value *ddiv(Value *a, Value *b, std::string n = "") { return bin(Opcode::DDiv, a, b, n); }
     Value *dneg(Value *a, std::string n = "") { return un(Opcode::DNeg, a, n); }
 
-    // ---- karşılaştırma
+    // ---- comparison
     Value *icmp(Pred p, Value *a, Value *b, std::string n = "") {
         auto *I = make(Opcode::ICmp, t_.i1(), n);
         I->pred = p;
@@ -102,7 +102,7 @@ public:
         return I;
     }
 
-    // ---- dönüşüm
+    // ---- conversion
     Value *cast(Opcode op, Value *v, Type *to, std::string n = "") {
         auto *I = make(op, to, n);
         I->ops = {v};
@@ -119,7 +119,7 @@ public:
     Value *intToDec(Value *v, std::string n = "") { return cast(Opcode::IntToDec, v, t_.dec(), n); }
     Value *decToInt(Value *v, Type *to, std::string n = "") { return cast(Opcode::DecToInt, v, to, n); }
 
-    // ---- bellek
+    // ---- memory
     Value *alloca_(Type *t, std::string n = "") {
         auto *I = make(Opcode::Alloca, t_.ptr(), n);
         I->auxType = t;
@@ -137,7 +137,7 @@ public:
         I->ordering = o;
         return I;
     }
-    // LLVM getelementptr: srcElem kaynak eleman tipi, idx listesi
+    // LLVM getelementptr: srcElem is the source element type, idx is the index list
     Value *gep(Type *srcElem, Value *base, std::vector<Value *> idx, std::string n = "", bool inBounds = true) {
         auto *I = make(Opcode::GEP, t_.ptr(), n);
         I->auxType = srcElem;
@@ -155,7 +155,7 @@ public:
         I->ordering = o;
         return I;
     }
-    // { T eski, i1 başarılı } döner
+    // returns { T old, i1 succeeded }
     Value *cmpXchg(Value *ptr, Value *expected, Value *desired, Ordering o = Ordering::SeqCst, std::string n = "") {
         auto *I = make(Opcode::CmpXchg, t_.structTy({expected->type, t_.i1()}), n);
         I->ops = {ptr, expected, desired};
@@ -180,7 +180,7 @@ public:
         return I;
     }
 
-    // ---- çağrılar
+    // ---- calls
     Instruction *call(Function *f, std::vector<Value *> args, std::string n = "") {
         auto *I = make(Opcode::Call, f->retType, n);
         I->callee = f;
@@ -209,7 +209,7 @@ public:
         I->ops = std::move(args);
         return I;
     }
-    // Linux syscall: numara + en fazla 6 argüman (hepsi i64). Dönüş: i64 (negatifse -errno).
+    // Linux syscall: number + at most 6 arguments (all i64). Returns i64 (-errno if negative).
     Value *syscall(Value *nr, std::vector<Value *> args, std::string n = "") {
         auto *I = make(Opcode::Syscall, t_.i64(), n);
         I->ops.push_back(nr);
@@ -229,7 +229,7 @@ public:
         return I;
     }
 
-    // ---- debug: alloca'yı kaynak değişkenine bağla
+    // ---- debug: bind an alloca to its source variable
     void dbgDeclare(Value *alloca, std::string varName, Type *varType) {
         auto *I = make(Opcode::DbgDeclare, t_.voidTy(), "");
         I->name = std::move(varName);
@@ -237,7 +237,7 @@ public:
         I->ops = {alloca};
     }
 
-    // ---- diğer
+    // ---- other
     Value *select(Value *c, Value *a, Value *b, std::string n = "") {
         auto *I = make(Opcode::Select, a->type, n);
         I->ops = {c, a, b};

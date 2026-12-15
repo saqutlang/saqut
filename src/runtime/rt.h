@@ -1,21 +1,21 @@
-// saqut runtime — HeavyIR'ın indirgediği kodun çağırdığı küçük, bağımlılıksız C++ katmanı.
+// saqut runtime: the small, dependency-free C++ layer called by code lowered from HeavyIR.
 //
-// HEAP NESNELERİ: hepsi aynı başlıkla başlar  { i64 rc, const TypeDesc *desc }
+// HEAP OBJECTS: all start with the same header  { i64 rc, const TypeDesc *desc }
 //   obj    : { rc, desc, alanlar... }
-//   string : { rc, desc, i64 len, u8 bytes[len] }        (bytes başlıkla aynı blokta)
-//   array  : { rc, desc, i64 len, i64 cap, ptr data }    (data ayrı blok; büyüyünce sadece
-//                                                         data taşınır, referans sabit kalır)
-// Debugger ve ileride heap gezgini hiçbir türü özel durum olarak ele almaz: başlıktaki
-// desc her şeyi anlatır.
+//   string : { rc, desc, i64 len, u8 bytes[len] }        (bytes live in the same block as the header)
+//   array  : { rc, desc, i64 len, i64 cap, ptr data }    (data is a separate block; on growth only
+//                                                         data moves, the reference stays fixed)
+// A debugger and a future heap explorer special-case no type: the desc in the header
+// describes everything.
 //
-// rc < 0 (RT_IMMORTAL): statik/ölümsüz nesne (string_const). retain/release dokunmaz.
+// rc < 0 (RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch it.
 //
-// İteratif drop: sayacı 0'a inen nesne rt_release_dead'e verilir. rc alanı "sıradaki ölü
-// nesne" pointer'ı olarak yeniden kullanılır (intrusive liste, ek ayırma yok). desc->drop
-// sadece referans alanlarını/elemanlarını release eder (onlar da listeye eklenir); belleği
-// (array için data bloğu dahil) runtime verir. Stack derinliği zincir uzunluğundan bağımsız.
+// Iterative drop: an object whose count reaches 0 is handed to rt_release_dead. The rc field is
+// reused as the "next dead object" pointer (an intrusive list, no extra allocation). desc->drop
+// only releases reference fields/elements (they are appended to the list too); the runtime
+// frees the memory (including an array's data block). Stack depth is independent of chain length.
 //
-// RC atomik DEĞİL: nesneler isolate'e yereldir.
+// RC is NOT atomic: objects are local to an isolate.
 #pragma once
 
 #include <cstddef>
@@ -28,44 +28,44 @@ namespace saqut::rt {
 
 inline constexpr int64_t RT_IMMORTAL = -1;
 
-// ------------------------------------------------------------------ tip tanımlayıcısı
-// Derleme zamanında üretilir, salt okunur bellekte durur; her heap tipi için tek.
-// Biçim SÜRÜMLÜDÜR: `version` her zaman ilk alandır (ofset 0). Alan eklemek/değiştirmek
-// sürümü artırır. DWARF'tan bağımsızdır; runtime'ın ihtiyacıdır (drop, eleman boyutu).
+// ------------------------------------------------------------------ type descriptor
+// Produced at compile time, lives in read-only memory; one per heap type.
+// The format is VERSIONED: `version` is always the first field (offset 0). Adding or changing
+// a field bumps the version. Independent of DWARF; the runtime needs it (drop, element size).
 inline constexpr uint32_t TYPEDESC_VERSION = 1;
 
 enum DescKind : uint32_t {
-    KIND_OBJ = 1,     // heap, referans sayımlı
+    KIND_OBJ = 1,     // heap, reference counted
     KIND_ARRAY = 2,   // heap
     KIND_STRING = 3,  // heap
-    KIND_STRUCT = 4,  // DEĞER tipi: hiçbir başlıkta görünmez; sadece alan tablolarında yerleşimi anlatır
+    KIND_STRUCT = 4,  // VALUE type: appears in no header; only describes layout inside field tables
 };
 
-// Alan / eleman tip kodu
+// Field / element type code
 enum TypeCode : uint32_t {
     CODE_VOID = 0,
     CODE_BOOL = 1,
     CODE_I8 = 2, CODE_I16 = 3, CODE_I32 = 4, CODE_I64 = 5,
     CODE_U8 = 6, CODE_U16 = 7, CODE_U32 = 8, CODE_U64 = 9,
     CODE_F32 = 10, CODE_F64 = 11,
-    CODE_REF = 12,    // null olamayan heap referansı; `type` = hedefin tanımlayıcısı
-    CODE_OPT = 13,    // null olabilen heap referansı; `type` = hedefin tanımlayıcısı
-    CODE_STRUCT = 14, // gömülü değer struct'ı; `type` = struct tanımlayıcısı
-    CODE_FN = 15,     // fonksiyon pointer'ı
+    CODE_REF = 12,    // non-null heap reference; `type` = descriptor of the target
+    CODE_OPT = 13,    // nullable heap reference; `type` = descriptor of the target
+    CODE_STRUCT = 14, // embedded value struct; `type` = struct descriptor
+    CODE_FN = 15,     // function pointer
 };
 
 enum FieldFlags : uint32_t {
-    FIELD_OWNED_REF = 1, // sahip olunan referans: drop'ta release edilir (REF/OPT)
-    FIELD_NULLABLE = 2,  // null olabilir (OPT)
-    FIELD_HAS_REFS = 4,  // gömülü struct referans içeriyor
+    FIELD_OWNED_REF = 1, // an owned reference: released in drop (REF/OPT)
+    FIELD_NULLABLE = 2,  // may be null (OPT)
+    FIELD_HAS_REFS = 4,  // the embedded struct contains references
 };
 
 struct TypeDesc;
 
 struct FieldDesc {
     const char *name;
-    int64_t offset;       // nesnenin başından (başlık dahil) bayt
-    const TypeDesc *type; // REF/OPT/STRUCT için tanımlayıcı, diğerlerinde null
+    int64_t offset;       // bytes from the start of the object (header included)
+    const TypeDesc *type; // descriptor for REF/OPT/STRUCT, null for the others
     uint32_t code;        // TypeCode
     uint32_t flags;       // FieldFlags
 };
@@ -74,16 +74,16 @@ struct TypeDesc {
     uint32_t version;     // = TYPEDESC_VERSION, ofset 0 (sabit)
     uint32_t kind;        // DescKind
     const char *name;     // "Node", "array<Item>", "string"
-    int64_t size;         // obj/struct: tam boyut; array/string: başlık boyutu
-    void (*drop)(void *); // referans alanlarını/elemanlarını bırakır; bırakacak yoksa null
-    const TypeDesc *elem; // array: eleman tanımlayıcısı (REF/OPT/STRUCT ise), değilse null
-    uint32_t elemCode;    // array: eleman TypeCode
-    uint32_t fieldCount;  // obj/struct: alan sayısı
+    int64_t size;         // obj/struct: full size; array/string: header size
+    void (*drop)(void *); // releases reference fields/elements; null when there is nothing to release
+    const TypeDesc *elem; // array: element descriptor (if REF/OPT/STRUCT), otherwise null
+    uint32_t elemCode;    // array: element TypeCode
+    uint32_t fieldCount;  // obj/struct: number of fields
     const FieldDesc *fields;
-    int64_t elemSize;     // array: eleman boyutu
+    int64_t elemSize;     // array: element size
 };
 
-// LightIR indirgemesi bu yerleşimi `rt.typedesc` / `rt.fielddesc` struct'larıyla üretir.
+// The LightIR lowering emits this layout as `rt.typedesc` / `rt.fielddesc` structs.
 static_assert(offsetof(TypeDesc, version) == 0 && offsetof(TypeDesc, kind) == 4 && offsetof(TypeDesc, name) == 8 &&
               offsetof(TypeDesc, size) == 16 && offsetof(TypeDesc, drop) == 24 && offsetof(TypeDesc, elem) == 32 &&
               offsetof(TypeDesc, elemCode) == 40 && offsetof(TypeDesc, fieldCount) == 44 &&
@@ -91,42 +91,42 @@ static_assert(offsetof(TypeDesc, version) == 0 && offsetof(TypeDesc, kind) == 4 
 static_assert(offsetof(FieldDesc, name) == 0 && offsetof(FieldDesc, offset) == 8 && offsetof(FieldDesc, type) == 16 &&
               offsetof(FieldDesc, code) == 24 && offsetof(FieldDesc, flags) == 28 && sizeof(FieldDesc) == 32);
 
-// Tüm heap nesnelerinin ortak başlığı
+// Common header of all heap objects
 struct ObjHeader {
     int64_t rc;
     const TypeDesc *desc;
 };
 
 enum PanicCode : int32_t {
-    PANIC_BOUNDS = 1,     // dizi sınırı aşıldı
-    PANIC_OVERFLOW = 2,   // tamsayı taşması
-    PANIC_DIV_ZERO = 3,   // sıfıra bölme / INT_MIN / -1
-    PANIC_UNWRAP = 4,     // boş opt_unwrap
-    PANIC_CONV = 5,       // daraltan dönüşüm sığmadı
-    PANIC_SHIFT = 6,      // kaydırma miktarı >= bit genişliği
-    PANIC_CAPACITY = 7,   // negatif dizi kapasitesi
-    PANIC_OOM = 8,        // bellek yetersiz
+    PANIC_BOUNDS = 1,     // array index out of bounds
+    PANIC_OVERFLOW = 2,   // integer overflow
+    PANIC_DIV_ZERO = 3,   // division by zero / INT_MIN / -1
+    PANIC_UNWRAP = 4,     // opt_unwrap of an empty opt
+    PANIC_CONV = 5,       // narrowing conversion did not fit
+    PANIC_SHIFT = 6,      // shift amount >= bit width
+    PANIC_CAPACITY = 7,   // negative array capacity
+    PANIC_OOM = 8,        // out of memory
 };
 
 const char *panicMessage(int32_t code);
 
-// Program argümanları (frontend'in `main(string[] args)` köprüsü rt_argc/rt_arg ile okur).
-// JIT'te sürücü, AOT'de rt_aot_init(argc, argv) ayarlar. args[0] program adı DEĞİL, ilk argümandır.
+// Program arguments (the frontend's `main(string[] args)` bridge reads them with rt_argc/rt_arg).
+// The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program name; it is the first argument.
 void setProgramArgs(std::vector<std::string> args);
 
-// Canlı (serbest bırakılmamış) ayırma sayısı — sızıntı testi
+// Number of live (not yet freed) allocations: leak test
 int64_t liveAllocations();
 
-// Debug denetimi: her nesnenin başlığı (desc sürümü ve türü) doğumda ve ölümde doğrulanır.
-// Geçersiz başlık süreci "desc doğrulanamadı" mesajıyla 102 koduyla sonlandırır.
+// Debug checking: every object's header (desc version and kind) is validated at birth and death.
+// An invalid header ends the process with exit code 102 and the message "desc validation failed".
 void setDebugChecks(bool on);
 struct DebugStats {
-    int64_t created;   // rt_new / runtime'ın oluşturduğu heap nesneleri
-    int64_t validated; // ölümde başlığı doğrulanan nesneler
+    int64_t created;   // heap objects created by rt_new / the runtime
+    int64_t validated; // objects whose header was validated at death
 };
 DebugStats debugStats();
 
-// JIT'e açılacak semboller: { isim, adres } (fonksiyonlar ve rt_desc_string verisi)
+// Symbols exposed to the JIT: { name, address } (functions and rt_desc_string data)
 const std::vector<std::pair<const char *, void *>> &symbols();
 
 } // namespace saqut::rt

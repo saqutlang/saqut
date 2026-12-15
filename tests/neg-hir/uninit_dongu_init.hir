@@ -1,5 +1,5 @@
-; HATA: 15:5: init: $x belki zaten başlatılmış: 'body' dalında başlatılmış
-; döngü içinde init: ikinci turda kesin-başlatılmamış değil
+; ERROR: 15:5: init: $x may already be initialized: 'body' branch is initialized
+; init inside a loop: on the second iteration it is not definitely uninitialized
 func i64 @f() {
   var string $x = uninit
   var string $a = "a"

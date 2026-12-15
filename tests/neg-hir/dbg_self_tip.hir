@@ -1,5 +1,5 @@
-; HATA: @f: debug: self parametresinin tipi i64, sahip tip P
-; self parametresi sahip tipte olmalı
+; ERROR: @f: debug: the self parameter has type i64, the owner type is P
+; the self parameter must have the owner type
 obj P { x: i64 }
 func i64 @f(i64 %a) {
   ret i64 0

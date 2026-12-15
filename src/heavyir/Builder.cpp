@@ -1,5 +1,5 @@
-// HeavyIR Builder: tipler, fonksiyonlar, bloklar ve $değişkenler (komutlar
-// BuilderInstructions.cpp'de). Tasarım ve hata sözleşmesi: Builder.h. Sahiplik tablosu:
+// HeavyIR Builder: types, functions, blocks and $variables (instructions are in
+// BuilderInstructions.cpp). Design and error contract: Builder.h. Ownership table:
 // docs/heavyir-ownership.md.
 #include "heavyir/Builder.h"
 #include "heavyir/BuilderMutation.h"
@@ -16,7 +16,7 @@ Builder::~Builder() {
         endFunction();
 }
 
-// ---------------------------------------------------------------- dosya ve konum
+// ---------------------------------------------------------------- file and location
 
 unsigned Builder::addFile(const std::string &path) { return module_.addFile(path); }
 
@@ -26,7 +26,7 @@ void Builder::setLocation(Instruction *instruction, SrcLoc location) {
 void Builder::setLocation(Var *variable, SrcLoc location) { variable->loc = location; }
 void Builder::setLocation(Function *function, SrcLoc location) { function->loc = location; }
 
-// ---------------------------------------------------------------- tipler
+// ---------------------------------------------------------------- types
 
 bool Builder::isReservedTypeName(const std::string &name) {
     static const char *const kReserved[] = {"void", "bool", "string", "array", "opt",  "fn",
@@ -54,13 +54,13 @@ int Builder::addField(TypeDef *definition, const std::string &name, Type *type) 
 
 void Builder::setFieldDebugName(TypeDef *definition, int field, const std::string &name) {
     if (field < 0 || (size_t)field >= definition->fields.size())
-        throw std::logic_error("Builder: debug alan indeksi " + std::to_string(field) + ", " +
-                               definition->name + " tipinde " +
-                               std::to_string(definition->fields.size()) + " alan var");
+        throw std::logic_error("Builder: debug field index " + std::to_string(field) + ", " +
+                               definition->name + " has " +
+                               std::to_string(definition->fields.size()) + " fields");
     definition->fields[field].dbgName = name;
 }
 
-// ---------------------------------------------------------------- fonksiyonlar
+// ---------------------------------------------------------------- functions
 
 Function *Builder::declareFunctionImpl(const std::string &name, Type *returnType,
                                        std::vector<Type *> parameters,
@@ -69,9 +69,9 @@ Function *Builder::declareFunctionImpl(const std::string &name, Type *returnType
     if (module_.getFunction(name))
         return nullptr;
     if (!parameterNames.empty() && parameterNames.size() != parameters.size())
-        throw std::logic_error("Builder: @" + name + " için " +
-                               std::to_string(parameterNames.size()) + " parametre adı, " +
-                               std::to_string(parameters.size()) + " parametre var");
+        throw std::logic_error("Builder: @" + name + " has " +
+                               std::to_string(parameterNames.size()) + " parameter names, " +
+                               std::to_string(parameters.size()) + " parameters");
     Function *function = module_.addFunction(name, returnType, parameters);
     function->isExtern = isExtern;
     for (size_t i = 0; i < parameterNames.size(); ++i)
@@ -94,16 +94,16 @@ Function *Builder::declareExternFunction(const std::string &name, Type *returnTy
 void Builder::requireOpenFunction(const char *what) const {
     if (!function_)
         throw std::logic_error(std::string("Builder: ") + what +
-                               " için açık fonksiyon yok (beginFunction)");
+                               ": no open function (beginFunction)");
 }
 
 void Builder::beginFunction(Function *function) {
     if (function_)
-        throw std::logic_error("Builder: @" + function_->name + " hâlâ açık (önce endFunction)");
+        throw std::logic_error("Builder: @" + function_->name + " is still open (call endFunction first)");
     if (function->isExtern)
-        throw std::logic_error("Builder: extern @" + function->name + " gövde alamaz");
+        throw std::logic_error("Builder: extern @" + function->name + " cannot have a body");
     if (builderMutation() != 16 && !function->blocks.empty())
-        throw std::logic_error("Builder: @" + function->name + " gövdesi zaten kurulmuş");
+        throw std::logic_error("Builder: @" + function->name + " already has a body");
     function_ = function;
     pendingBlocks_.clear();
     block_ = function->addBlock("entry");
@@ -120,7 +120,7 @@ void Builder::endFunction() {
     insertInitializers_ = false;
 }
 
-// ---------------------------------------------------------------- bloklar
+// ---------------------------------------------------------------- blocks
 
 Block *Builder::entryBlock() const {
     requireOpenFunction("entryBlock");
@@ -176,8 +176,8 @@ std::vector<Block *> Builder::unplacedBlocks() const {
 void Builder::setInsertionBlock(Block *block) {
     requireOpenFunction("setInsertionBlock");
     if (block->parent != function_)
-        throw std::logic_error("Builder: blok '" + block->name + "' açık fonksiyona (@" +
-                               function_->name + ") ait değil");
+        throw std::logic_error("Builder: block '" + block->name + "' does not belong to the open function (@" +
+                               function_->name + ")");
     block_ = block;
     insertInitializers_ = false;
 }
@@ -187,7 +187,7 @@ void Builder::setInsertionInitializers() {
     insertInitializers_ = true;
 }
 
-// ---------------------------------------------------------------- $değişkenler
+// ---------------------------------------------------------------- $variables
 
 Var *Builder::declareVariable(Type *type, const std::string &name, Value *init) {
     requireOpenFunction("declareVariable");
@@ -205,7 +205,7 @@ Var *Builder::declareVariableFrom(Type *type, const std::string &name, Instructi
                     [&](const std::unique_ptr<Instruction> &owned) { return owned.get() == init; });
     if (!isInitializer)
         throw std::logic_error("Builder: $" + name +
-                               " başlangıç komutu setInsertionInitializers ile üretilmeli");
+                               " initial instruction must be produced under setInsertionInitializers");
     Var *variable = declareVariable(type, name, nullptr);
     if (variable)
         variable->initInst = init;

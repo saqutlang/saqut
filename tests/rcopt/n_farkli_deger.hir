@@ -1,7 +1,7 @@
-; Farklı değerler (retain $a / release $b) eşleşmez: SİLİNMEZ
-; KURAL_A: 0
-; KURAL_B: 0
-; KALAN: retain=1 release=1
+; Different values (retain $a / release $b) do not match: NOT deleted
+; RULE_A: 0
+; RULE_B: 0
+; REMAINING: retain=1 release=1
 
 func i64 @f() {
   var string $a = "a"

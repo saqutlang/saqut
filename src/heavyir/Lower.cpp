@@ -23,14 +23,14 @@ public:
 
     std::unique_ptr<L::Module> run() {
         if (opts_.debug)
-            for (auto &f : hm_.files) out_->addFile(f); // dosya indeksleri birebir aynı
+            for (auto &f : hm_.files) out_->addFile(f); // file indices are exactly the same
         declareRuntime();
-        // Tanımlı her obj/struct tipinin tanımlayıcısı (kullanılmasa da) her zaman üretilir
+        // The descriptor of every defined obj/struct type is always produced (even if unused)
         for (auto &d : hm_.types.defs()) desc(d->type);
         for (auto &f : hm_.functions()) declare(*f);
         for (auto &f : hm_.functions())
             if (!f->isExtern) define(*f);
-        // drop fonksiyonları, ihtiyaç duyuldukça kuyruğa girer (iç içe tipler yenilerini doğurabilir)
+        // drop functions are queued as they are needed (nested types may produce new ones)
         while (!dropQueue_.empty()) {
             auto *t = dropQueue_.front();
             dropQueue_.pop_front();
@@ -48,7 +48,7 @@ private:
     std::unordered_map<const TypeDef *, L::DIType *> diDef_;
     L::DIType *diString_ = nullptr;
 
-    // ============================================================ debug tip modeli (sadece debug açıkken)
+    // ============================================================ debug type model (only when debug is on)
     L::DIType *diBasic(const std::string &n, unsigned bits, L::DIType::Enc e) {
         auto &t = diBasic_[n];
         if (!t) {
@@ -65,7 +65,7 @@ private:
         p->name = name;
         return p;
     }
-    // obj/struct tanımının composite tipi (görünen ad, görünen tür "class" ise class_type)
+    // composite type of an obj/struct definition (visible name; class_type if the visible kind is "class")
     L::DIType *diDef(const TypeDef *d) {
         auto it = diDef_.find(d);
         if (it != diDef_.end()) return it->second;
@@ -75,7 +75,7 @@ private:
         t->isClass = d->dbgKind == "class";
         t->layout = d->isObj ? objLayout(d) : ty(d->type);
         unsigned base = 0;
-        if (d->isObj) { // ortak başlık: debugger'da yapay üyeler
+        if (d->isObj) { // common header: artificial members in the debugger
             t->members.push_back({"__rc", 0, diBasic("i64", 64, L::DIType::Enc::Signed), true});
             t->members.push_back({"__desc", 1, diPtr(nullptr), true});
             base = 2;
@@ -86,7 +86,7 @@ private:
         }
         return t;
     }
-    // string: { __rc, __desc, len, bytes[] } — bytes sonu NUL ile biter; debugger metin gösterir
+    // string: { __rc, __desc, len, bytes[] }: bytes ends with NUL; the debugger shows text
     L::DIType *diStringStruct() {
         if (diString_) return diString_;
         diString_ = out_->addDIType(L::DIType::Kind::Struct);
@@ -100,7 +100,7 @@ private:
                               {"bytes", 3, bytes, false}};
         return diString_;
     }
-    // HeavyIR tipi -> değişkenin/alanın debug tipi
+    // HeavyIR type -> debug type of the variable/field
     L::DIType *diOf(const Type *t) {
         auto it = di_.find(t);
         if (it != di_.end()) return it->second;
@@ -113,7 +113,7 @@ private:
         case TypeKind::Struct: r = diDef(t->def); break;
         case TypeKind::Obj: r = diPtr(diDef(t->def)); break;
         case TypeKind::String: r = diPtr(diStringStruct()); break;
-        case TypeKind::Opt: di_[t] = r = diOf(t->elem); return r; // null olabilen pointer: hedefle aynı
+        case TypeKind::Opt: di_[t] = r = diOf(t->elem); return r; // a nullable pointer: same as its target
         case TypeKind::Fn: r = diPtr(nullptr, t->str()); break;
         case TypeKind::Array: {
             // array<T>: { __rc, __desc, len, cap, data: T* }
@@ -134,7 +134,7 @@ private:
         return r;
     }
 
-    // .saqut_debug v1: DWARF'a sığmayan dile özgü bilgi (docs/heavyir-debug.md)
+    // .saqut_debug v1: language-specific information that does not fit in DWARF (docs/heavyir-debug.md)
     //   { [8 x i8] "SQDBG\0\0\0", i32 version = 1, i32 typeCount, i32 fnCount, i32 pad,
     //     typeCount x { ptr dwarfName, ptr langKind, ptr desc, ptr irName },
     //     fnCount   x { ptr dwarfName, ptr langKind, ptr linkageName, ptr ownerDwarfName } }
@@ -186,24 +186,24 @@ private:
     std::unordered_map<const Type *, L::Function *> drops_;
     std::deque<const Type *> dropQueue_;
 
-    // ---- fonksiyon başına bağlam
+    // ---- per-function context
     struct Ctx {
         L::Function *lf = nullptr;
-        std::vector<L::BasicBlock *> order; // sıcak bloklar (metin sırası)
-        std::vector<L::BasicBlock *> cold;  // panic blokları (sona)
-        size_t pos = 0;                     // order içinde şu anki segment
-        std::string base;                   // şu anki HeavyIR bloğunun adı
+        std::vector<L::BasicBlock *> order; // hot blocks (text order)
+        std::vector<L::BasicBlock *> cold;  // panic blocks (at the end)
+        size_t pos = 0;                     // the current segment within order
+        std::string base;                   // name of the current HeavyIR block
         unsigned segN = 0, carryN = 0, coldN = 0;
     } c_;
-    std::unordered_map<const Value *, L::Value *> vmap_;   // %param, %geçici (bölünmeyen)
-    std::unordered_set<const L::Value *> mapped_;           // bir HeavyIR değerine bağlı LightIR değerleri
+    std::unordered_map<const Value *, L::Value *> vmap_;   // %param, %temporary (not split)
+    std::unordered_set<const L::Value *> mapped_;           // LightIR values bound to a HeavyIR value
     std::unordered_map<const Var *, L::Variable *> vars_;
     std::unordered_set<const Instruction *> spilled_;
-    std::unordered_map<const Instruction *, const Var *> initOf_; // $değişken başlangıç komutu -> değişken
+    std::unordered_map<const Instruction *, const Var *> initOf_; // $variable initial instruction -> variable
     std::unordered_map<const Block *, L::BasicBlock *> blocks_;
     SrcLoc loc_;
 
-    // ============================================================ tipler
+    // ============================================================ types
     L::Type *ty(const Type *t) {
         auto it = types_.find(t);
         if (it != types_.end()) return it->second;
@@ -225,7 +225,7 @@ private:
         return r;
     }
 
-    // obj bellek düzeni: { i64 rc, ptr drop, alanlar... }  (rt.h)
+    // obj memory layout: { i64 rc, ptr drop, fields... }  (rt.h)
     L::Type *objLayout(const TypeDef *d) {
         auto it = objLayout_.find(d);
         if (it != objLayout_.end()) return it->second;
@@ -234,7 +234,7 @@ private:
         return objLayout_[d] = lt_.structTy(fs, d->name + ".obj");
     }
     // string: { i64 rc, ptr desc, i64 len } + bytes (rt.h)
-    // string: { i64 rc, ptr desc, i64 len, [0 x i8] bytes } — bytes'ın sonunda NUL (len saymaz)
+    // string: { i64 rc, ptr desc, i64 len, [0 x i8] bytes }: NUL after the bytes (not counted in len)
     L::Type *strHdr() {
         return strHdr_ ? strHdr_ : strHdr_ = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
     }
@@ -242,7 +242,7 @@ private:
         return arrHdr_ ? arrHdr_ : arrHdr_ = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.ptr()}, "rt.array");
     }
 
-    // sizeof(T): LightIR sabiti; değerini LLVM DataLayout'u hesaplar
+    // sizeof(T): a LightIR constant; its value is computed by LLVM's DataLayout
     L::Value *sizeOf(L::Type *t) { return out_->sizeOf(t); }
 
     std::string mangle(const Type *t) {
@@ -251,7 +251,7 @@ private:
         return o;
     }
 
-    // ============================================================ bildirimler
+    // ============================================================ declarations
     L::Function *ext(const char *n, L::Type *ret, std::vector<L::Type *> ps, uint32_t attrs = 0) {
         auto *f = out_->addFunction(n, ret, ps, L::Linkage::Extern);
         f->attrs = attrs;
@@ -286,13 +286,13 @@ private:
         funcs_[&f] = lf;
     }
 
-    // ============================================================ segment / kontrol yardımcıları
+    // ============================================================ segment / control helpers
     void beginFunction(L::Function *lf) {
         c_ = Ctx{};
         c_.lf = lf;
     }
     void endFunction() {
-        // blokları sıraya diz: sıcak yol metin sırasıyla, panic blokları sonda
+        // order the blocks: the hot path in text order, panic blocks at the end
         std::vector<L::BasicBlock *> want = c_.order;
         want.insert(want.end(), c_.cold.begin(), c_.cold.end());
         std::vector<std::unique_ptr<L::BasicBlock>> sorted;
@@ -316,12 +316,12 @@ private:
         else b_.clearLoc();
     }
 
-    // Bölünmeyi aşacak LightIR değerini bir $değişkene taşı (mem2reg eritir).
+    // Move a LightIR value that must survive a split into a $variable (mem2reg removes it).
     L::Value *carry(L::Value *v) {
         if (v->isConstant() || v->vkind == L::ValueKind::Argument || v->vkind == L::ValueKind::Variable) return v;
         auto *var = b_.var(v->type, "c" + std::to_string(++c_.carryN));
-        if (opts_.debug) var->dbgArtificial = true; // derleyici geçicisi: debugger'da görünmez
-        b_.copyTo(var, v); // v başka yerde de kullanılabilir: her zaman açık copy
+        if (opts_.debug) var->dbgArtificial = true; // compiler temporary: invisible in the debugger
+        b_.copyTo(var, v); // v may be used elsewhere too: always an explicit copy
         return var;
     }
 
@@ -332,7 +332,7 @@ private:
         return g;
     }
 
-    // `fail` doğruysa panic: br fail ? panic : devam (!unlikely). Devam bloğuna geçer.
+    // If `fail` is true, panic: br fail ? panic : continue (!unlikely). Moves on to the continuation block.
     void check(L::Value *fail, rt::PanicCode code) {
         auto *pb = c_.lf->addBlock("panic." + std::to_string(++c_.coldN));
         c_.cold.push_back(pb);
@@ -345,10 +345,10 @@ private:
         enter(cont);
     }
 
-    // `cond` doğruysa `then` gövdesini çalıştır, sonra devam et (ör. drop çağrısı, büyütme)
+    // If `cond` is true run the `then` body, then continue (e.g. a drop call, growth)
     template <typename F> void when(L::Value *cond, const char *tag, F then, L::BranchHint h = L::BranchHint::None) {
         auto *tb = newSeg(tag);
-        c_.pos++; // tb şimdi geçerli; devam bloğu ondan sonra
+        c_.pos++; // tb is current now; the continuation block comes after it
         auto *cont = newSeg("");
         c_.pos--;
         b_.condBr(cond, tb, cont, h);
@@ -358,7 +358,7 @@ private:
         enter(cont);
     }
 
-    // ============================================================ değerler
+    // ============================================================ values
     L::Value *constant(const Value *v) {
         switch (v->vkind) {
         case ValueKind::ConstInt: return out_->constInt(ty(v->type), static_cast<const ConstInt *>(v)->value);
@@ -371,7 +371,7 @@ private:
         }
     }
 
-    // Ölümsüz string literal: { rc = -1, desc = rt_desc_string, len, bytes } salt okunur global
+    // Immortal string literal: { rc = -1, desc = rt_desc_string, len, bytes } a read-only global
     L::Value *stringConst(const std::string &s) {
         auto *t = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + 1)}); // + NUL
         auto *g = out_->addGlobal("str." + std::to_string(++strN_), t, true);
@@ -380,7 +380,7 @@ private:
         return g;
     }
 
-    // ============================================================ tip tanımlayıcıları (rt.h)
+    // ============================================================ type descriptors (rt.h)
     // rt.typedesc = { i32 version, i32 kind, ptr name, i64 size, ptr drop, ptr elem,
     //                 i32 elemCode, i32 fieldCount, ptr fields, i64 elemSize }
     L::Type *descTy() {
@@ -412,7 +412,7 @@ private:
         if (t->isStruct() && t->hasRefs()) return rt::FIELD_HAS_REFS;
         return 0;
     }
-    // REF/OPT/STRUCT alanlarının hedef tanımlayıcısı; diğerlerinde null
+    // target descriptor of REF/OPT/STRUCT fields; null for the others
     L::Value *targetDesc(const Type *t) {
         if (t->isRef() || t->isStruct()) return desc(t);
         if (t->isOpt()) return desc(t->elem);
@@ -421,15 +421,15 @@ private:
     L::Value *i32k(uint32_t v) { return out_->constInt(lt_.i32(), v); }
     L::Value *i64k(int64_t v) { return out_->constInt(lt_.i64(), (L::u128)(__int128)v); }
 
-    // Tipin (heap tipi ya da struct) tek tanımlayıcısı. Önce global yaratılır, sonra doldurulur:
-    // kendine referans veren tipler (obj Node { next: opt<Node> }) böylece çözülür.
+    // The single descriptor of a type (a heap type or a struct). The global is created first, then filled:
+    // this is how self-referencing types (obj Node { next: opt<Node> }) are resolved.
     L::Global *desc(const Type *t) {
         if (t->isString()) return rtDescString_;
         auto it = descs_.find(t);
         if (it != descs_.end()) return it->second;
         std::string m = mangle(t);
         auto *g = out_->addGlobal("desc." + m, descTy(), true);
-        g->linkage = L::Linkage::Export; // görünür sembol: debugger / .saqut_debug / testler adıyla bulur
+        g->linkage = L::Linkage::Export; // a visible symbol: the debugger / .saqut_debug / tests find it by name
         descs_[t] = g;
         auto *name = out_->addString("desc." + m + ".name", t->str(), true);
 
@@ -442,14 +442,14 @@ private:
             elemCode = typeCode(t->elem);
             elemSize = sizeOf(ty(t->elem));
         } else {
-            // obj: alanlar başlıktan ({rc, desc}) sonra gelir; struct: doğrudan
+            // obj: fields come after the header ({rc, desc}); struct: directly
             L::Type *lay = t->isObj() ? objLayout(t->def) : ty(t);
             unsigned base = t->isObj() ? 2 : 0;
             size = sizeOf(lay);
             fieldCount = (uint32_t)t->def->fields.size();
             if (fieldCount) {
-                // FieldDesc dizisi = { ptr name, i64 offset, ptr type, i32 code, i32 flags } x N
-                // (düz struct olarak: bellekte FieldDesc[N] ile aynı yerleşim)
+                // FieldDesc array = { ptr name, i64 offset, ptr type, i32 code, i32 flags } x N
+                // (as a plain struct: the same layout in memory as FieldDesc[N])
                 std::vector<L::Type *> ft;
                 std::vector<L::Value *> fe;
                 for (unsigned i = 0; i < fieldCount; ++i) {
@@ -478,8 +478,8 @@ private:
         return vmap_.at(v);
     }
 
-    // HeavyIR komutunun sonucunu bağla
-    // v yeni üretilmiş ve hiçbir yere bağlanmamışsa sonucu doğrudan $değişkene yaz, değilse copy
+    // Bind the result of a HeavyIR instruction
+    // If v was just produced and is bound nowhere, write the result straight into the $variable, otherwise copy
     void store(L::Variable *var, L::Value *v) {
         if (v->vkind == L::ValueKind::Instruction && !mapped_.count(v)) b_.assign(var, v);
         else b_.copyTo(var, v);
@@ -489,7 +489,7 @@ private:
         if (auto it = initOf_.find(&I); it != initOf_.end()) { store(vars_.at(it->second), v); return; }
         if (spilled_.count(&I)) {
             auto *var = b_.var(v->type, I.name.empty() ? "s" + std::to_string(++c_.carryN) : I.name);
-            if (opts_.debug) var->dbgArtificial = true; // %geçici taşıyıcısı: kaynak değişkeni değil
+            if (opts_.debug) var->dbgArtificial = true; // a %temporary carrier: not a source variable
             store(var, v);
             vmap_[&I] = var;
             return;
@@ -499,7 +499,7 @@ private:
         mapped_.insert(v);
     }
 
-    // Bu komutun açılımı bloğu bölebilir mi? (temkinli; yanlış "evet" zararsızdır)
+    // Can the expansion of this instruction split the block? (conservative; a wrong "yes" is harmless)
     static bool splits(const Instruction &I) {
         switch (I.op) {
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem: case Op::Neg:
@@ -512,9 +512,9 @@ private:
         }
     }
 
-    // %geçici tanımı ile bir kullanımı arasında bölen komut varsa $değişkene taşınır
+    // If a splitting instruction lies between the definition of a %temporary and a use, it is moved into a $variable
     void computeSpills(const Block &bb) {
-        std::vector<int> splitBefore(bb.insts.size() + 1, 0); // [0, i) arasındaki bölen sayısı
+        std::vector<int> splitBefore(bb.insts.size() + 1, 0); // number of splitters in [0, i)
         for (size_t i = 0; i < bb.insts.size(); ++i) splitBefore[i + 1] = splitBefore[i] + (splits(*bb.insts[i]) ? 1 : 0);
         std::unordered_map<const Instruction *, size_t> idx;
         for (size_t i = 0; i < bb.insts.size(); ++i) idx[bb.insts[i].get()] = i;
@@ -524,7 +524,7 @@ private:
                     auto *d = static_cast<const Instruction *>(op);
                     auto it = idx.find(d);
                     if (it == idx.end()) continue;
-                    // (i, j] aralığında bölen komut: splitBefore[j+1] - splitBefore[i+1]
+                    // a splitting instruction in the range (i, j]: splitBefore[j+1] - splitBefore[i+1]
                     if (splitBefore[j + 1] - splitBefore[it->second + 1] > 0) spilled_.insert(d);
                 }
     }
@@ -537,7 +537,7 @@ private:
             b_.store(b_.add(rc, b_.i64(1)), x);
             break;
         }
-        case TypeKind::String: { // ölümsüz literal (rc < 0, salt okunur bellek) hiç yazılmaz
+        case TypeKind::String: { // an immortal literal (rc < 0, read-only memory) is never written
             x = carry(x);
             auto *rc = b_.load(lt_.i64(), x, "rc");
             when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain", [&] {
@@ -567,11 +567,11 @@ private:
             auto dec = [&] {
                 auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
                 b_.store(nrc, x);
-                // ölü: obj/array iteratif drop kuyruğuna; string'in alt nesnesi yok, doğrudan serbest
-                // ölü: tüm heap türleri aynı yoldan (iteratif drop kuyruğu)
+                // dead: obj/array go to the iterative drop queue; a string has no sub-objects, freed directly
+                // dead: all heap kinds take the same path (the iterative drop queue)
                 when(b_.icmp(L::Pred::EQ, nrc, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
             };
-            if (t->isString()) // ölümsüz literal (rc < 0, salt okunur bellek) hiç yazılmaz
+            if (t->isString()) // an immortal literal (rc < 0, read-only memory) is never written
                 when(b_.icmp(L::Pred::SGE, b_.load(lt_.i64(), x, "rc"), b_.i64(0)), "release", dec);
             else dec();
             break;
@@ -591,8 +591,8 @@ private:
         }
     }
 
-    // drop.<Tip>: SADECE sahip olunan alanları/elemanları release eder. Başka drop'u
-    // çağırmaz (release'ler rt_release_dead kuyruğuna ekler); nesnenin belleğini runtime verir.
+    // drop.<Type>: releases ONLY the owned fields/elements. It does not call another drop
+    // (releases append to the rt_release_dead queue); the runtime frees the object's memory.
     L::Function *drop(const Type *t) {
         auto it = drops_.find(t);
         if (it != drops_.end()) return it->second;
@@ -622,7 +622,7 @@ private:
                 auto *fp = b_.gep(lay, p, {b_.intConst(lt_.i32(), 0), b_.intConst(lt_.i32(), (int)i + 2)});
                 release(ft, b_.load(ty(ft), fp));
             }
-        } else if (t->isArray() && t->elem->hasRefs()) { // her elemanı bırak (veri bloğunu runtime verir)
+        } else if (t->isArray() && t->elem->hasRefs()) { // release every element (the runtime frees the data block)
             auto *data = carry(b_.load(lt_.ptr(), arrField(p, ARR_DATA)));
             {
                 auto *len = carry(b_.load(lt_.i64(), arrField(p, ARR_LEN)));
@@ -645,7 +645,7 @@ private:
         endFunction();
     }
 
-    // ============================================================ fonksiyon gövdesi
+    // ============================================================ function body
     void define(const Function &f) {
         auto *lf = funcs_.at(&f);
         beginFunction(lf);
@@ -661,7 +661,7 @@ private:
             c_.order.push_back(lb);
         }
         enter(blocks_[f.blocks[0].get()]);
-        // $değişkenler bildirim sırasıyla; başlangıç komutları entry'nin başında çalışır
+        // $variables in declaration order; the initial instructions run at the start of entry
         initOf_.clear();
         for (auto &v : f.vars) {
             loc_ = v->loc;
@@ -671,7 +671,7 @@ private:
                 initOf_[v->initInst] = v.get();
                 inst(*v->initInst);
             } else if (v->uninit) {
-                // alloca'ya hiçbir şey yazılmaz; sadece debug modunda lldb çöp göstermesin diye sıfırlanır
+                // nothing is written to the alloca; it is zeroed only in debug mode so that lldb shows no garbage
                 vars_[v.get()] = b_.var(ty(v->type), v->name, opts_.debug ? out_->constZero(ty(v->type)) : nullptr);
             } else vars_[v.get()] = b_.var(ty(v->type), v->name, val(v->init));
             if (opts_.debug) {
@@ -717,7 +717,7 @@ private:
         }
     }
 
-    // T tipinin tamsayı sınırları (LightIR sabiti olarak, `in` tipinde)
+    // integer bounds of type T (as a LightIR constant, of type `in`)
     L::Value *intConstOf(L::Type *in, __int128 v) { return out_->constInt(in, (L::u128)v); }
     static __int128 tMin(const Type *t) { return t->isSigned ? -((__int128)1 << (t->bits - 1)) : 0; }
     static __int128 tMax(const Type *t) { return t->isSigned ? ((__int128)1 << (t->bits - 1)) - 1 : ((__int128)1 << t->bits) - 1; }
@@ -729,14 +729,14 @@ private:
             x = carry(x);
             L::Type *st = ty(S);
             if (D->bits >= S->bits) {
-                // genişleme (veya eşit genişlik): sadece işaretli -> işaretsiz negatif olamaz,
-                // eşit genişlikte işaretsiz -> işaretli üst biti dolu olamaz
+                // widening (or equal width): only signed -> unsigned can be negative,
+                // at equal width unsigned -> signed cannot have its top bit set
                 if (S->isSigned && !D->isSigned) check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
                 if (!S->isSigned && D->isSigned && D->bits == S->bits) check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
                 if (D->bits == S->bits) return x;
                 return S->isSigned ? b_.sext(x, ty(D)) : b_.zext(x, ty(D));
             }
-            // daraltma: değer D aralığında olmalı
+            // narrowing: the value must be in range D
             __int128 lo = tMin(D), hi = tMax(D);
             if (S->isSigned) {
                 check(b_.or_(b_.icmp(L::Pred::SLT, x, intConstOf(st, lo)), b_.icmp(L::Pred::SGT, x, intConstOf(st, hi))),
@@ -748,7 +748,7 @@ private:
         }
         if (S->isInt() && D->isFloat()) return b_.cast(S->isSigned ? L::Opcode::SIToFP : L::Opcode::UIToFP, x, ty(D));
         if (S->isFloat() && D->isInt()) {
-            // NaN karşılaştırmaları false döner -> panic
+            // NaN comparisons return false -> panic
             x = carry(x);
             double lo = (double)tMin(D), hiEx = D->isSigned ? std::ldexp(1.0, (int)D->bits - 1) : std::ldexp(1.0, (int)D->bits);
             auto *fl = out_->constFloat(ty(S), lo), *fh = out_->constFloat(ty(S), hiEx);
@@ -758,7 +758,7 @@ private:
         }
         if (S->isFloat() && D->isFloat()) {
             if (D->bits > S->bits) return b_.cast(L::Opcode::FPExt, x, ty(D));
-            // f64 -> f32: sonlu değer f32'ye sığmalı (inf/nan olduğu gibi geçer)
+            // f64 -> f32: a finite value must fit in f32 (inf/nan pass through as they are)
             x = carry(x);
             auto *ax = b_.intrinsic(L::Intrin::FAbs, {x});
             auto *big = b_.fcmp(L::Pred::OGT, ax, out_->constFloat(ty(S), (double)FLT_MAX));
@@ -774,7 +774,7 @@ private:
     enum ArrSlot { ARR_LEN = 2, ARR_CAP = 3, ARR_DATA = 4 };
     L::Value *arrField(L::Value *a, int k) { return b_.gep(arrHdr(), a, {i32c(0), i32c(k)}); }
 
-    // Tipin drop fonksiyonu adresi; bırakılacak bir şeyi yoksa null (runtime sadece belleği verir)
+    // Address of the type's drop function; null if there is nothing to release (the runtime only frees the memory)
     L::Value *dropFnOrNull(const Type *t) {
         bool any = false;
         if (t->isObj())
@@ -783,7 +783,7 @@ private:
         return any ? (L::Value *)out_->funcAddr(drop(t)) : b_.null();
     }
 
-    // dizi erişiminde sınır kontrolü: işaretsiz karşılaştırma negatif indeksi de yakalar
+    // bounds check on array access: an unsigned comparison also catches a negative index
     void boundsCheck(L::Value *a, L::Value *i) {
         auto *len = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
         check(b_.icmp(L::Pred::UGE, i, len), rt::PANIC_BOUNDS);
@@ -797,7 +797,7 @@ private:
         auto op = [&](size_t k) { return val(I.ops[k]); };
         const Type *T = I.aux;
         switch (I.op) {
-        // ---- aritmetik
+        // ---- arithmetic
         case Op::Add: case Op::Sub: case Op::Mul: {
             if (T->isFloat()) {
                 L::Opcode fo = I.op == Op::Add ? L::Opcode::FAdd : I.op == Op::Sub ? L::Opcode::FSub : L::Opcode::FMul;
@@ -846,7 +846,7 @@ private:
             define(I, I.op == Op::Shl ? b_.shl(a, s) : (T->isSigned ? b_.ashr(a, s) : b_.lshr(a, s)));
             break;
         }
-        // ---- karşılaştırma
+        // ---- comparison
         case Op::Eq: case Op::Ne: case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge:
             if (T->isFloat() && I.op == Op::Ne) // IEEE: NaN != x her zaman true
                 define(I, b_.xor_(b_.fcmp(L::Pred::OEQ, op(0), op(1)), b_.i1(true)));
@@ -857,7 +857,7 @@ private:
         case Op::Copy: define(I, op(0)); break;
         case Op::Select: define(I, b_.select(op(0), op(1), op(2))); break;
 
-        // ---- struct / obj (ASLA çağrı değil: derleme zamanı yerleşimi)
+        // ---- struct / obj (NEVER a call: compile-time layout)
         case Op::StructNew: {
             L::Value *s = out_->constZero(ty(T));
             for (size_t k = 0; k < I.ops.size(); ++k) s = b_.insertValue(s, op(k), {(unsigned)I.fieldOrder[k]});
@@ -866,7 +866,7 @@ private:
         }
         case Op::ObjNew: {
             auto *lay = objLayout(T->def);
-            auto *p = b_.call(rtNew_, {desc(T), sizeOf(lay)}); // rc = 1 (sahipli), desc yazılı
+            auto *p = b_.call(rtNew_, {desc(T), sizeOf(lay)}); // rc = 1 (owned), desc written
             for (size_t k = 0; k < I.ops.size(); ++k) b_.store(op(k), fieldPtr(T->def, p, I.fieldOrder[k]));
             define(I, p);
             break;
@@ -885,7 +885,7 @@ private:
         // ---- string
         case Op::StringConst: define(I, stringConst(I.str)); break;
         case Op::StringLen: define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(2)}))); break;
-        case Op::StringGet: { // bayt okuma, sınır kontrollü (negatif indeks de yakalanır)
+        case Op::StringGet: { // byte read, bounds checked (a negative index is caught too)
             auto *s = carry(op(0)), *i = carry(op(1));
             auto *len = b_.load(lt_.i64(), b_.gep(strHdr(), s, {i32c(0), i32c(2)}), "len");
             check(b_.icmp(L::Pred::UGE, i, len), rt::PANIC_BOUNDS);
@@ -895,12 +895,12 @@ private:
         case Op::StringConcat: define(I, b_.call(rtConcat_, {op(0), op(1)})); break;
         case Op::StringEq: define(I, b_.icmp(L::Pred::NE, b_.call(rtStrEq_, {op(0), op(1)}), b_.i64(0))); break;
 
-        // ---- array (her erişim sınır kontrollü)
+        // ---- array (every access is bounds checked)
         case Op::ArrayNew:
             define(I, b_.call(rtArrNew_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(const_cast<Type *>(T))), op(0)}));
             break;
         case Op::ArrayNewZero: {
-            // n < 0 ve n * sizeof(T) taşması konumlu panic; sıfırlama runtime'da (calloc), döngüyle değil
+            // n < 0 and n * sizeof(T) overflow give a located panic; zeroing happens in the runtime (calloc), not in a loop
             auto *n = carry(op(0));
             check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
             auto *r = b_.intrinsic(L::Intrin::UMulOv, {n, sizeOf(ty(T))});
@@ -932,7 +932,7 @@ private:
             break;
         }
 
-        // ---- opt (null sadece burada)
+        // ---- opt (null only here)
         case Op::OptNone: define(I, b_.null()); break;
         case Op::OptSome: define(I, op(0)); break;
         case Op::OptIs: define(I, b_.icmp(L::Pred::NE, op(0), b_.null())); break;
@@ -948,7 +948,7 @@ private:
         case Op::Release: release(T, op(0)); break;
         case Op::Init: store(vars_.at(static_cast<Var *>(I.ops[0])), op(1)); break;
 
-        // ---- fonksiyonlar
+        // ---- functions
         case Op::FnRef: define(I, out_->funcAddr(funcs_.at(I.callee))); break;
         case Op::Call: case Op::CallIndirect: {
             std::vector<L::Value *> args;

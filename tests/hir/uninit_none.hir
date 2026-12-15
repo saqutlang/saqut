@@ -1,6 +1,6 @@
-; Hiç başlatılmayan uninit referans değişkenler: ret'te KESİN-BAŞLATILMAMIŞ olmak sorun değildir,
-; release gerekmez (zaten sahipli bir şey yok). Başka bir uninit değişken init edilip bırakılır.
-; CIKTI: tamam
+; Uninit reference variables that are never initialized: being DEFINITELY-UNINITIALIZED at ret is not a problem,
+; no release is needed (there is nothing owned). Another uninit variable is initialized and released.
+; OUTPUT: done
 
 struct Kutu { ad: string }
 obj Dugum { v: i64 }
@@ -13,7 +13,7 @@ func i64 @main() {
   var Kutu $k = uninit
   var string $t = uninit
   var string $e = ""
-  var string $m = "tamam"
+  var string $m = "done"
   %c = string_concat $m, $e
   init string $t, %c
   call void @print_str(string $t)

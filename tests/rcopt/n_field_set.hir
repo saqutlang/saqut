@@ -1,7 +1,7 @@
-; Aralıkta field_set varsa çift SİLİNMEZ
-; KURAL_A: 0
-; KURAL_B: 0
-; KALAN: retain=1 release=2
+; If the interval has a field_set the pair is NOT deleted
+; RULE_A: 0
+; RULE_B: 0
+; REMAINING: retain=1 release=2
 
 obj Node { v: i64 }
 

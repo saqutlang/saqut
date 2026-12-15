@@ -1,8 +1,8 @@
-; string_get: sınır kontrollü bayt okuma, inline açılım (çağrı yok).
-; CAGRISIZ: @byteAt
-; CIKTI: 77
-; CIKTI: 97
-; CIKTI: 108
+; string_get: a bounds-checked byte read, expanded inline (no call).
+; NO_CALLS: @byteAt
+; OUTPUT: 77
+; OUTPUT: 97
+; OUTPUT: 108
 
 file #1 "tests/hir/string_get.sqt"
 

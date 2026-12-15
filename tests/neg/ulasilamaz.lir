@@ -1,5 +1,5 @@
-; HATA: 6:3: ulaşılamaz komut: blok 'entry' daha önce bir terminator ile bitti
-; terminator'dan sonra komut
+; ERROR: 6:3: unreachable instruction: block 'entry' already ended with a terminator
+; an instruction after a terminator
 
 func i64 @main() {
   ret i64 0

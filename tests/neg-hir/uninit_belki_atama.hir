@@ -1,5 +1,5 @@
-; HATA: 18:5: copy: $x belki başlatılmamış (atama yapılamaz): 'else' dalında başlatılmamış
-; BELKİ durumunda $x = ... ataması
+; ERROR: 18:5: copy: $x may be uninitialized (assignment is not allowed): 'else' branch is uninitialized
+; an assignment $x = ... in the MAYBE state
 func i64 @f(i64 %n) {
   var string $x = uninit
   var string $a = "a"

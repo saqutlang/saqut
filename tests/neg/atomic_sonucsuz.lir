@@ -1,5 +1,5 @@
-; HATA: 5:3: atomicrmw bir değer üretir; sonucu '%ad = ...' veya '$ad = ...' ile alınmalı
-; atomic işlemin dönüş değeri zorunlu (LLVM'de her zaman değer döner)
+; ERROR: 5:3: atomicrmw produces a value; take its result with '%name = ...' or '$name = ...'
+; the result of an atomic operation is mandatory (in LLVM it always returns a value)
 
 func void @inc(ptr %p) {
   atomicrmw add i64 %p, 1 relaxed

@@ -1,5 +1,5 @@
-; HATA: 5:40: tanımsız değişken $b
-; başlangıç komutu sadece daha önce bildirilmiş $değişkenleri kullanabilir
+; ERROR: 5:40: undefined variable $b
+; the initial instruction can only use $variables declared earlier
 obj Box { s: string }
 func i64 @main() {
   var Box $a = obj_new Box { s: string $b }

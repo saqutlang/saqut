@@ -1,4 +1,4 @@
-; PANIC: panic: tamsayı taşması at tests/hir/panic_overflow.sqt:2:14
+; PANIC: panic: integer overflow at tests/hir/panic_overflow.sqt:2:14
 
 file #1 "tests/hir/panic_overflow.sqt"
 

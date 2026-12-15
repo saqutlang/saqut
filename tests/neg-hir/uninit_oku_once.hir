@@ -1,5 +1,5 @@
-; HATA: 5:3: ret: $x başlatılmamış; okuma öncesi 'init string $x, ...' gerekir
-; init edilmeden okunuyor
+; ERROR: 5:3: ret: $x is uninitialized; 'init string $x, ...' is required before reading
+; read before init
 func string @f() {
   var string $x = uninit
   ret string $x

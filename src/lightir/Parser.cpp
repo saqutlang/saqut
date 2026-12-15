@@ -1,7 +1,7 @@
-// .lir ayrıştırıcısı — "aptal" parser: yazılanı okur, tip çıkarımı yapmaz.
-// Sabitlerin tipi, komutun açıkça yazılmış tipinden gelir (LLVM'deki gibi).
-// Kapsam, tip uyumu, terminator gibi anlamsal kontroller verify()'ın işidir;
-// parser sadece sözdizimini ve isim çözümlemeyi (tanımsız $değişken/blok/@ad) denetler.
+// .lir parser: a "dumb" parser that reads what is written and does no type inference.
+// The type of constants comes from the instruction's explicitly written type (as in LLVM).
+// Semantic checks such as scope, type agreement and terminators are verify()'s job;
+// the parser only checks syntax and name resolution (undefined $variable/block/@name).
 
 #include "lightir/Parser.h"
 
@@ -63,7 +63,7 @@ std::vector<Tok> lex(const std::string &src) {
             adv();
             std::string s;
             while (i < n && identChar(src[i])) { s += src[i]; adv(); }
-            if (s.empty()) throw ParseError{l, cc, std::string("'") + c + "' sonrasında isim bekleniyor"};
+            if (s.empty()) throw ParseError{l, cc, std::string("'") + c + "' must be followed by a name"};
             push(c == '%' ? TK::Local : c == '$' ? TK::Var : TK::Global, s, l, cc);
             continue;
         }
@@ -71,7 +71,7 @@ std::vector<Tok> lex(const std::string &src) {
             adv();
             std::string s;
             while (true) {
-                if (i >= n || src[i] == '\n') throw ParseError{l, cc, "kapanmamış string"};
+                if (i >= n || src[i] == '\n') throw ParseError{l, cc, "unterminated string"};
                 if (src[i] == '"') { adv(); break; }
                 if (src[i] == '\\') {
                     adv();
@@ -112,7 +112,7 @@ std::vector<Tok> lex(const std::string &src) {
             adv();
             continue;
         }
-        throw ParseError{l, cc, std::string("beklenmeyen karakter '") + c + "'"};
+        throw ParseError{l, cc, std::string("unexpected character '") + c + "'"};
     }
     push(TK::Nl, "", line, col);
     out.push_back({TK::Eof, "", line, col});
@@ -126,10 +126,10 @@ public:
     Parser(std::vector<Tok> toks, Module &m, const ParseOptions &o) : t_(std::move(toks)), m_(m), opts_(o) {}
 
     void run() {
-        // 1) dosya tablosu + tipler  2) fonksiyon imzaları + global başlıkları  3) gövdeler + başlangıç değerleri
-        // 4) debug satırları (ditype tanımları geçiş 2'de, func/var etiketleri gövdelerden sonra)
+        // 1) file table + types  2) function signatures + global headers  3) bodies + initial values
+        // 4) debug lines (ditype definitions in pass 2, func/var tags after the bodies)
         for (int pass = 1; pass <= 4; ++pass) {
-            // .lir dosyasının kendisi, metindeki file #N'lerden sonra tabloya girer (numaralar kaymasın)
+            // the .lir file itself enters the table after the file #N entries in the text (so numbers do not shift)
             if (pass == 2 && opts_.lirLinesAsDebug) lirFile_ = m_.addFile(opts_.filePath);
             if (pass == 2) prescanDI();
             p_ = 0;
@@ -147,14 +147,14 @@ private:
     Module &m_;
     const ParseOptions &opts_;
     unsigned lirFile_ = 0;
-    std::unordered_map<unsigned, unsigned> fileIds_; // metindeki #N -> Module::files indeksi
+    std::unordered_map<unsigned, unsigned> fileIds_; // #N in the text -> Module::files index
     std::unordered_map<std::string, Type *> named_;
     std::unordered_map<std::string, Global *> globals_;
 
-    // ---- fonksiyon başına
+    // ---- per function
     Function *fn_ = nullptr;
     BasicBlock *bb_ = nullptr;
-    std::unordered_map<std::string, Value *> locals_; // %parametre ve %geçiciler
+    std::unordered_map<std::string, Value *> locals_; // %parameters and %temporaries
     std::vector<std::unique_ptr<BasicBlock>> allBlocks_;
     std::unordered_map<std::string, BasicBlock *> blockByName_;
     std::unordered_map<std::string, Tok> blockFirstUse_;
@@ -166,7 +166,7 @@ private:
     };
     std::vector<Fixup> fixups_;
 
-    // ------------------------------------------------------------ token yardımcıları
+    // ------------------------------------------------------------ token helpers
     const Tok &cur() const { return t_[p_]; }
     const Tok &peek(size_t k = 1) const { return t_[std::min(p_ + k, t_.size() - 1)]; }
     bool at(TK k) const { return cur().k == k; }
@@ -181,8 +181,8 @@ private:
 
     static std::string describe(const Tok &t) {
         switch (t.k) {
-        case TK::Eof: return "dosya sonu";
-        case TK::Nl: return "satır sonu";
+        case TK::Eof: return "end of file";
+        case TK::Nl: return "end of line";
         case TK::Local: return "%" + t.s;
         case TK::Var: return "$" + t.s;
         case TK::Global: return "@" + t.s;
@@ -191,29 +191,29 @@ private:
         }
     }
     void expectP(const char *s) {
-        if (!atP(s)) fail(std::string("'") + s + "' bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!atP(s)) fail(std::string("expected '") + s + "', found '" + describe(cur()) + "'");
         ++p_;
     }
     void expectId(const char *s) {
-        if (!atId(s)) fail(std::string("'") + s + "' bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!atId(s)) fail(std::string("expected '") + s + "', found '" + describe(cur()) + "'");
         ++p_;
     }
     bool acceptP(const char *s) { return atP(s) ? (++p_, true) : false; }
     bool acceptId(const char *s) { return atId(s) ? (++p_, true) : false; }
     std::string expectIdent() {
-        if (!at(TK::Ident)) fail("isim bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Ident)) fail("expected a name, found '" + describe(cur()) + "'");
         return next().s;
     }
     void expectEol() {
-        if (!at(TK::Nl) && !at(TK::Eof)) fail("satır sonu bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Nl) && !at(TK::Eof)) fail("expected end of line, found '" + describe(cur()) + "'");
         skipNl();
     }
     uint64_t expectUInt() {
-        if (!at(TK::Num)) fail("sayı bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Num)) fail("expected a number, found '" + describe(cur()) + "'");
         auto t = next();
         char *end = nullptr;
         uint64_t v = std::strtoull(t.s.c_str(), &end, 10);
-        if (*end) fail(t, "geçersiz tamsayı '" + t.s + "'");
+        if (*end) fail(t, "invalid integer '" + t.s + "'");
         return v;
     }
     void skipLine() {
@@ -227,12 +227,12 @@ private:
         do {
             if (atP("{")) ++depth;
             else if (atP("}")) --depth;
-            else if (at(TK::Eof)) fail("kapanmamış '{'");
+            else if (at(TK::Eof)) fail("unclosed '{'");
             ++p_;
         } while (depth > 0);
     }
 
-    // ------------------------------------------------------------ konum: @dosya:satır:sütun
+    // ------------------------------------------------------------ location: @file:line:column
     bool atLoc() const {
         if (!at(TK::Global) || !peekP(":")) return false;
         return std::all_of(cur().s.begin(), cur().s.end(), digit);
@@ -241,7 +241,7 @@ private:
         auto t = next();
         unsigned id = (unsigned)std::strtoul(t.s.c_str(), nullptr, 10);
         auto it = fileIds_.find(id);
-        if (it == fileIds_.end()) fail(t, "tanımsız dosya #" + t.s + " (modül başında 'file #" + t.s + " \"...\"' gerekli)");
+        if (it == fileIds_.end()) fail(t, "undefined file #" + t.s + " ('file #" + t.s + " \"...\"' is required at the start of the module)");
         expectP(":");
         SrcLoc l;
         l.file = it->second;
@@ -251,7 +251,7 @@ private:
         return l;
     }
 
-    // ------------------------------------------------------------ üst seviye
+    // ------------------------------------------------------------ top level
     void topLevel(int pass) {
         if (atP("!")) { // !N = ditype ...
             if (pass == 2) parseDIType();
@@ -275,7 +275,7 @@ private:
             else if (pass == 3) parseGlobal(false);
             else skipLine();
         } else {
-            fail("üst seviyede beklenmeyen '" + describe(cur()) + "' (file/type/func/extern/@global bekleniyor)");
+            fail("unexpected '" + describe(cur()) + "' at top level (expected file/type/func/extern/@global)");
         }
         expectEol();
     }
@@ -285,9 +285,9 @@ private:
         expectP("#");
         auto nt = cur();
         unsigned id = (unsigned)expectUInt();
-        if (!at(TK::Str)) fail("dosya yolu (\"...\") bekleniyor");
+        if (!at(TK::Str)) fail("expected a file path (\"...\")");
         auto path = next().s;
-        if (fileIds_.count(id)) fail(nt, "dosya #" + std::to_string(id) + " iki kez tanımlandı");
+        if (fileIds_.count(id)) fail(nt, "file #" + std::to_string(id) + " defined twice");
         fileIds_[id] = m_.addFile(path);
     }
 
@@ -302,8 +302,8 @@ private:
         expectId("type");
         auto name = cur();
         std::string n = expectIdent();
-        if (reservedTypeName(n)) fail(name, "'" + n + "' tip adı olarak kullanılamaz");
-        if (named_.count(n)) fail(name, "tip " + n + " iki kez tanımlandı");
+        if (reservedTypeName(n)) fail(name, "'" + n + "' cannot be used as a type name");
+        if (named_.count(n)) fail(name, "type " + n + " defined twice");
         expectP("=");
         expectP("{");
         std::vector<Type *> fields;
@@ -312,26 +312,26 @@ private:
         named_[n] = m_.types.structTy(fields, n);
     }
 
-    // ------------------------------------------------------------ debug tipleri
+    // ------------------------------------------------------------ debug types
     std::unordered_map<unsigned, DIType *> di_;
     std::unordered_map<unsigned, Tok> diFirstUse_;
     std::vector<unsigned> diDefined_;
-    // !N: metindeki tanım sırasıyla yaratılır (printer'ın numaralandırmasıyla aynı)
+    // !N: created in the order of the definitions in the text (same as the printer's numbering)
     DIType *diRef() {
         if (atId("void")) { ++p_; return nullptr; }
         expectP("!");
         auto t = cur();
         unsigned id = (unsigned)expectUInt();
         auto it = di_.find(id);
-        if (it == di_.end()) fail(t, "tanımsız debug tipi !" + t.s);
+        if (it == di_.end()) fail(t, "undefined debug type !" + t.s);
         return it->second;
     }
-    void prescanDI() { // tüm "!N =" satırlarını sırayla yarat (ileri referanslar için)
+    void prescanDI() { // create all "!N =" lines in order (for forward references)
         for (size_t k = 0; k + 2 < t_.size(); ++k)
             if ((k == 0 || t_[k - 1].k == TK::Nl) && t_[k].k == TK::Punct && t_[k].s == "!" && t_[k + 1].k == TK::Num &&
                 t_[k + 2].k == TK::Punct && t_[k + 2].s == "=") {
                 unsigned id = (unsigned)std::strtoul(t_[k + 1].s.c_str(), nullptr, 10);
-                if (di_.count(id)) throw ParseError{t_[k].line, t_[k].col, "debug tipi !" + t_[k + 1].s + " iki kez tanımlandı"};
+                if (di_.count(id)) throw ParseError{t_[k].line, t_[k].col, "debug type !" + t_[k + 1].s + " defined twice"};
                 di_[id] = m_.addDIType(DIType::Kind::Basic);
             }
     }
@@ -344,7 +344,7 @@ private:
         auto kt = cur();
         std::string k = expectIdent();
         auto str = [&] {
-            if (!at(TK::Str)) fail("\"ad\" bekleniyor");
+            if (!at(TK::Str)) fail("expected a \"name\"");
             return next().s;
         };
         if (k == "basic") {
@@ -357,7 +357,7 @@ private:
             bool ok = false;
             for (unsigned i = 0; i < 5; ++i)
                 if (e == enc[i]) { t->enc = (DIType::Enc)i; ok = true; }
-            if (!ok) fail(et, "bilinmeyen kodlama '" + e + "'");
+            if (!ok) fail(et, "unknown encoding '" + e + "'");
         } else if (k == "pointer") {
             t->kind = DIType::Kind::Pointer;
             t->name = str();
@@ -372,7 +372,7 @@ private:
             expectId("layout");
             auto lt = cur();
             t->layout = parseType();
-            if (!t->layout->isStruct()) fail(lt, "layout bir struct tipi olmalı");
+            if (!t->layout->isStruct()) fail(lt, "layout must be a struct type");
             expectP("{");
             if (!atP("}")) do {
                     DIMember mb;
@@ -385,18 +385,18 @@ private:
                     t->members.push_back(mb);
                 } while (acceptP(","));
             expectP("}");
-        } else fail(kt, "bilinmeyen ditype türü '" + k + "'");
+        } else fail(kt, "unknown ditype kind '" + k + "'");
     }
     void parseDebugLine() {
         expectId("debug");
         auto kt = cur();
         std::string what = expectIdent();
-        if (!at(TK::Global)) fail("@fonksiyon bekleniyor");
+        if (!at(TK::Global)) fail("expected a @function");
         auto ft = next();
         auto *f = m_.getFunction(ft.s);
-        if (!f) fail(ft, "debug: tanımsız fonksiyon @" + ft.s);
+        if (!f) fail(ft, "debug: undefined function @" + ft.s);
         auto str = [&] {
-            if (!at(TK::Str)) fail("\"metin\" bekleniyor");
+            if (!at(TK::Str)) fail("expected a \"text\"");
             return next().s;
         };
         if (what == "func") {
@@ -409,30 +409,30 @@ private:
                 else if (k.s == "params") {
                     expectP("[");
                     if (!atP("]")) do {
-                            f->dbgParams.push_back(diRef()); // void = LightIR tipinden
+                            f->dbgParams.push_back(diRef()); // void = from the LightIR type
                         } while (acceptP(","));
                     expectP("]");
-                } else fail(k, "debug func: bilinmeyen anahtar '" + k.s + "'");
+                } else fail(k, "debug func: unknown key '" + k.s + "'");
             }
         } else if (what == "var") {
-            if (!at(TK::Var)) fail("$değişken bekleniyor");
+            if (!at(TK::Var)) fail("expected a $variable");
             auto vt = next();
             auto *v = f->getVar(vt.s);
-            if (!v) fail(vt, "debug: @" + ft.s + " içinde tanımsız değişken $" + vt.s);
+            if (!v) fail(vt, "debug: undefined variable $" + vt.s + " in @" + ft.s);
             while (at(TK::Ident)) {
                 auto k = next();
                 if (k.s == "type") v->dbgType = diRef();
                 else if (k.s == "name") v->dbgName = str();
                 else if (k.s == "artificial") v->dbgArtificial = true;
-                else fail(k, "debug var: bilinmeyen anahtar '" + k.s + "'");
+                else fail(k, "debug var: unknown key '" + k.s + "'");
             }
-        } else fail(kt, "debug: 'func' veya 'var' bekleniyor");
+        } else fail(kt, "debug: expected 'func' or 'var'");
     }
 
-    // ------------------------------------------------------------ tipler
+    // ------------------------------------------------------------ types
     Type *parseType() {
         Type *t = parseBaseType();
-        if (atP("(")) { // fonksiyon tipi: RET (P1, P2)
+        if (atP("(")) { // function type: RET (P1, P2)
             ++p_;
             std::vector<Type *> ps;
             if (!atP(")")) do ps.push_back(parseType()); while (acceptP(","));
@@ -457,7 +457,7 @@ private:
             expectP("}");
             return tc.structTy(fs);
         }
-        if (!at(TK::Ident)) fail("tip bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Ident)) fail("expected a type, found '" + describe(cur()) + "'");
         auto t = next();
         if (t.s == "void") return tc.voidTy();
         if (t.s == "ptr") return tc.ptr();
@@ -470,37 +470,37 @@ private:
             unsigned long b = std::strtoul(t.s.c_str() + 1, &end, 10);
             if (!*end && b >= 1 && b <= 128) return tc.intTy((unsigned)b);
         }
-        fail(t, "bilinmeyen tip '" + t.s + "'");
+        fail(t, "unknown type '" + t.s + "'");
     }
 
-    // ------------------------------------------------------------ değerler
-    // Sabit / global / fonksiyon adresi. `ty` = bu konumun yazılı tipi (sabitler onu alır).
+    // ------------------------------------------------------------ values
+    // Constant / global / function address. `ty` = the written type of this position (constants take it).
     Value *constant(const Tok &t, Type *ty) {
         switch (t.k) {
         case TK::Global: {
             if (auto g = globals_.find(t.s); g != globals_.end()) return g->second;
             if (auto *f = m_.getFunction(t.s)) return m_.funcAddr(f);
-            fail(t, "tanımsız @" + t.s);
+            fail(t, "undefined @" + t.s);
         }
         case TK::Num: {
             std::string s = t.s;
             if (s.back() == 'd') {
                 s.pop_back();
                 i128 raw;
-                if (!parseDecimal(s, raw)) fail(t, "geçersiz dec sabiti");
+                if (!parseDecimal(s, raw)) fail(t, "invalid dec constant");
                 return m_.constDecRaw(raw);
             }
-            if (ty->isDec()) fail(t, "dec sabiti 'd' ekiyle yazılır (ör. " + s + "d)");
+            if (ty->isDec()) fail(t, "a dec constant is written with a 'd' suffix (e.g. " + s + "d)");
             if (ty->isFloat()) return m_.constFloat(ty, std::strtod(s.c_str(), nullptr));
             if (ty->isInt()) {
-                if (s.find_first_of(".eE") != std::string::npos) fail(t, ty->str() + " için tamsayı bekleniyor");
+                if (s.find_first_of(".eE") != std::string::npos) fail(t, "expected an integer for " + ty->str());
                 bool neg = s[0] == '-';
                 u128 v = 0;
                 for (size_t i = neg ? 1 : 0; i < s.size(); ++i)
                     if (s[i] != '_') v = v * 10 + (u128)(s[i] - '0');
                 return m_.constInt(ty, neg ? (u128)(-(i128)v) : v);
             }
-            fail(t, "sayı " + ty->str() + " tipine verilemez");
+            fail(t, "a number cannot be given to type " + ty->str());
         }
         case TK::Ident:
             if (t.s == "true" || t.s == "false") return m_.constBool(t.s == "true");
@@ -508,8 +508,8 @@ private:
             if (t.s == "zeroinit") return m_.constZero(ty);
             if ((t.s == "inf" || t.s == "nan") && ty->isFloat())
                 return m_.constFloat(ty, t.s == "inf" ? __builtin_inf() : __builtin_nan(""));
-            fail(t, "değer bekleniyor, '" + t.s + "' bulundu");
-        default: fail(t, "değer bekleniyor, '" + describe(t) + "' bulundu");
+            fail(t, "expected a value, found '" + t.s + "'");
+        default: fail(t, "expected a value, found '" + describe(t) + "'");
         }
     }
 
@@ -521,13 +521,13 @@ private:
                s == "sizeof" || s == "offsetof";
     }
 
-    // Çok token'lı sabitler: sizeof(T), offsetof(T, i), "bayt dizisi"
+    // Multi-token constants: sizeof(T), offsetof(T, i), "byte array"
     bool atConstExpr() const { return atId("sizeof") || atId("offsetof") || at(TK::Str); }
     Value *constExpr(Type *ty) {
         auto t = next();
         if (t.k == TK::Str) {
             if (!ty || ty->kind != TypeKind::Array || !ty->elem->isInt(8) || ty->count != t.s.size())
-                fail(t, "bayt dizisi sabiti için [" + std::to_string(t.s.size()) + " x i8] tipi gerekli");
+                fail(t, "a byte-array constant requires type [" + std::to_string(t.s.size()) + " x i8]");
             return m_.constBytes(t.s);
         }
         expectP("(");
@@ -543,14 +543,14 @@ private:
 
     Variable *varRef(const Tok &t) {
         auto *v = fn_->getVar(t.s);
-        if (!v) fail(t, "tanımsız değişken $" + t.s + " (fonksiyon başında 'var T $" + t.s + "' ile bildirin)");
+        if (!v) fail(t, "undefined variable $" + t.s + " (declare it at the start of the function with 'var T $" + t.s + "')");
         return v;
     }
 
-    // Operand oku ve komuta ekle. %geçici henüz görülmediyse sonradan bağlanır
-    // (kapsam/sıra hatasını verifier konumuyla raporlar).
+    // Read an operand and add it to the instruction. If the %temporary has not been seen yet it is bound later
+    // (scope/order errors are reported with the verifier's location).
     void operand(Instruction *I, Type *ty) {
-        if (!atValue()) fail("değer bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!atValue()) fail("expected a value, found '" + describe(cur()) + "'");
         if (atConstExpr()) { I->ops.push_back(constExpr(ty)); return; }
         auto t = next();
         if (t.k == TK::Var) { I->ops.push_back(varRef(t)); return; }
@@ -567,7 +567,7 @@ private:
     }
     void typedOperand(Instruction *I) { operand(I, parseType()); }
 
-    // ------------------------------------------------------------ globaller
+    // ------------------------------------------------------------ globals
     void parseGlobal(bool header) {
         auto nameTok = next();
         expectP("=");
@@ -577,18 +577,18 @@ private:
         bool isConst;
         if (acceptId("const")) isConst = true;
         else if (acceptId("global")) isConst = false;
-        else fail("'const' veya 'global' bekleniyor");
+        else fail("expected 'const' or 'global'");
         Type *vt = parseType();
         unsigned align = 0;
         if (acceptId("align")) align = (unsigned)expectUInt();
         std::string section;
         if (acceptId("section")) {
-            if (!at(TK::Str)) fail("bölüm adı (\"...\") bekleniyor");
+            if (!at(TK::Str)) fail("expected a section name (\"...\")");
             section = next().s;
         }
 
         if (header) {
-            if (globals_.count(nameTok.s) || m_.getFunction(nameTok.s)) fail(nameTok, "@" + nameTok.s + " iki kez tanımlandı");
+            if (globals_.count(nameTok.s) || m_.getFunction(nameTok.s)) fail(nameTok, "@" + nameTok.s + " defined twice");
             auto *g = m_.addGlobal(nameTok.s, vt, isConst);
             g->linkage = link;
             g->align = align;
@@ -606,17 +606,17 @@ private:
         } else if (acceptP("[")) {
             if (!atP("]")) do {
                     Type *et = parseType();
-                    if (!atValue() || at(TK::Local) || at(TK::Var)) fail("global başlangıç değeri sabit olmalı");
+                    if (!atValue() || at(TK::Local) || at(TK::Var)) fail("a global initial value must be a constant");
                     g->elems.push_back(atConstExpr() ? constExpr(et) : constant(next(), et));
                 } while (acceptP(","));
             expectP("]");
         } else if (!acceptId("zeroinit")) {
-            if (!atValue() || at(TK::Local) || at(TK::Var)) fail("global başlangıç değeri sabit olmalı");
+            if (!atValue() || at(TK::Local) || at(TK::Var)) fail("a global initial value must be a constant");
             g->init = constant(next(), vt);
         }
     }
 
-    // ------------------------------------------------------------ fonksiyonlar
+    // ------------------------------------------------------------ functions
     Function *parseFuncHeader(bool create) {
         auto kw = next();
         bool ext = kw.s == "extern";
@@ -624,7 +624,7 @@ private:
         if (!ext && acceptId("internal")) link = Linkage::Internal;
         CallConv cc = acceptId("fastcc") ? CallConv::Fast : CallConv::C;
         Type *ret = parseType();
-        if (!at(TK::Global)) fail("fonksiyon adı (@ad) bekleniyor");
+        if (!at(TK::Global)) fail("expected a function name (@name)");
         auto nameTok = next();
         expectP("(");
         std::vector<Type *> ps;
@@ -672,7 +672,7 @@ private:
         }
         if (!create) return m_.getFunction(nameTok.s);
 
-        if (m_.getFunction(nameTok.s) || globals_.count(nameTok.s)) fail(nameTok, "@" + nameTok.s + " iki kez tanımlandı");
+        if (m_.getFunction(nameTok.s) || globals_.count(nameTok.s)) fail(nameTok, "@" + nameTok.s + " defined twice");
         auto *f = m_.addFunction(nameTok.s, ret, ps, link);
         f->cc = cc;
         f->attrs = attrs;
@@ -695,7 +695,7 @@ private:
         return allBlocks_.back().get();
     }
     BasicBlock *blockRef() {
-        if (!at(TK::Ident)) fail("blok adı bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Ident)) fail("expected a block name, found '" + describe(cur()) + "'");
         return blockNamed(next());
     }
     bool isOrdered(BasicBlock *bb) const { return std::find(order_.begin(), order_.end(), bb) != order_.end(); }
@@ -703,20 +703,20 @@ private:
     void parseVar() {
         auto kw = next(); // var
         Type *t = parseType();
-        if (!at(TK::Var)) fail("değişken adı ($ad) bekleniyor");
+        if (!at(TK::Var)) fail("expected a variable name ($name)");
         auto nt = next();
-        if (fn_->getVar(nt.s)) fail(nt, "$" + nt.s + " iki kez bildirildi");
+        if (fn_->getVar(nt.s)) fail(nt, "$" + nt.s + " declared twice");
         auto *v = fn_->addVar(t, nt.s);
         v->textLine = kw.line;
         v->textCol = kw.col;
         if (acceptP("=")) {
-            if (!atValue() || at(TK::Var)) fail("başlangıç değeri sabit, %parametre veya @global olmalı");
+            if (!atValue() || at(TK::Var)) fail("the initial value must be a constant, %parameter or @global");
             auto it = cur();
             if (it.k == TK::Local) {
                 ++p_;
                 auto l = locals_.find(it.s);
                 if (l == locals_.end() || l->second->vkind != ValueKind::Argument)
-                    fail(it, "başlangıç değeri olarak sadece parametre kullanılabilir");
+                    fail(it, "only a parameter can be used as the initial value");
                 v->init = l->second;
             } else v->init = constant(next(), t);
         }
@@ -728,7 +728,7 @@ private:
         bool ext = atId("extern");
         Function *f = parseFuncHeader(false);
         if (ext) {
-            if (atP("{")) fail("extern fonksiyon gövde alamaz");
+            if (atP("{")) fail("an extern function cannot have a body");
             return;
         }
         fn_ = f;
@@ -740,7 +740,7 @@ private:
         fixups_.clear();
         for (auto &a : f->args)
             if (!a->name.empty()) {
-                if (locals_.count(a->name)) fail("parametre adı %" + a->name + " tekrarlanıyor");
+                if (locals_.count(a->name)) fail("parameter name %" + a->name + " is repeated");
                 locals_[a->name] = a.get();
             }
 
@@ -758,27 +758,27 @@ private:
 
         while (true) {
             skipNl();
-            if (at(TK::Eof)) fail(open, "fonksiyon gövdesi kapanmadı");
+            if (at(TK::Eof)) fail(open, "function body is not closed");
             if (atP("}")) {
                 ++p_;
                 if (inBlock) { inBlock = false; expectEol(); continue; }
                 break;
             }
             if (atId("var") && at(TK::Ident) && !peekP("{")) {
-                if (seenInst || seenBlock) fail("'var' bildirimleri fonksiyonun başında olmalı");
+                if (seenInst || seenBlock) fail("'var' declarations must be at the start of the function");
                 parseVar();
                 expectEol();
                 continue;
             }
-            if (at(TK::Ident) && peekP("{")) { // blok başlangıcı
+            if (at(TK::Ident) && peekP("{")) { // block start
                 auto name = cur();
-                if (inBlock) fail(name, "bloklar iç içe olamaz");
+                if (inBlock) fail(name, "blocks cannot be nested");
                 p_ += 2;
                 BasicBlock *bb = blockNamed(name);
                 if (bb == entry) {
-                    if (seenBlock || !entry->insts.empty()) fail(name, "'entry' bloğu zaten var (ilk bloktan önceki komutlar entry'dir)");
+                    if (seenBlock || !entry->insts.empty()) fail(name, "block 'entry' already exists (instructions before the first block belong to entry)");
                 } else {
-                    if (isOrdered(bb)) fail(name, "blok '" + name.s + "' iki kez tanımlandı");
+                    if (isOrdered(bb)) fail(name, "block '" + name.s + "' defined twice");
                     order_.push_back(bb);
                 }
                 bb->textLine = name.line;
@@ -788,7 +788,7 @@ private:
                 expectEol();
                 continue;
             }
-            if (seenBlock && !inBlock) fail("bloklar arasında komut olamaz (bir blok içine yazın)");
+            if (seenBlock && !inBlock) fail("instructions cannot sit between blocks (write them inside a block)");
             parseInstruction();
             seenInst = true;
             expectEol();
@@ -796,11 +796,11 @@ private:
 
         for (auto &fx : fixups_) {
             auto it = locals_.find(fx.tok.s);
-            if (it == locals_.end()) fail(fx.tok, "tanımsız değer %" + fx.tok.s);
+            if (it == locals_.end()) fail(fx.tok, "undefined value %" + fx.tok.s);
             fx.I->ops[fx.idx] = it->second;
         }
         for (auto &bb : allBlocks_)
-            if (!isOrdered(bb.get())) fail(blockFirstUse_[bb->name], "tanımsız blok '" + bb->name + "'");
+            if (!isOrdered(bb.get())) fail(blockFirstUse_[bb->name], "undefined block '" + bb->name + "'");
         for (auto *bb : order_)
             for (auto &own : allBlocks_)
                 if (own.get() == bb) f->blocks.push_back(std::move(own));
@@ -808,11 +808,11 @@ private:
         fn_ = nullptr;
     }
 
-    // ------------------------------------------------------------ komutlar
+    // ------------------------------------------------------------ instructions
     Ordering parseOrdering(bool required) {
         for (unsigned i = 1; i <= (unsigned)Ordering::SeqCst; ++i)
             if (acceptId(orderingName((Ordering)i))) return (Ordering)i;
-        if (required) fail("bellek sıralaması bekleniyor (relaxed/acquire/release/acq_rel/seq_cst)");
+        if (required) fail("expected a memory ordering (relaxed/acquire/release/acq_rel/seq_cst)");
         return Ordering::NotAtomic;
     }
 
@@ -821,7 +821,7 @@ private:
             auto o = (Opcode)i;
             if (o == Opcode::ICmp || o == Opcode::FCmp || o == Opcode::Call || o == Opcode::CallIndirect ||
                 o == Opcode::Intrinsic || o == Opcode::CondBr)
-                continue; // bunların ayrı yazımı var
+                continue; // these have their own spelling
             if (s == opcodeName(o)) { op = o; return true; }
         }
         return false;
@@ -830,7 +830,7 @@ private:
     void parseInstruction() {
         auto &tc = m_.types;
         Tok resTok;
-        const Tok stmtTok = cur(); // hata konumu: ifadenin başı
+        const Tok stmtTok = cur(); // error location: the start of the statement
         bool toVar = false;
         if ((at(TK::Local) || at(TK::Var)) && peekP("=")) {
             resTok = next();
@@ -844,9 +844,9 @@ private:
         I->textCol = stmtTok.col;
         if (toVar) I->dest = varRef(resTok);
 
-        if (!at(TK::Ident)) fail("komut bekleniyor, '" + describe(cur()) + "' bulundu");
+        if (!at(TK::Ident)) fail("expected an instruction, found '" + describe(cur()) + "'");
         bool tail = acceptId("tail");
-        if (tail && !atId("call")) fail("'tail' sonrasında 'call' bekleniyor");
+        if (tail && !atId("call")) fail("expected 'call' after 'tail'");
         std::string kw = expectIdent();
         I->tail = tail;
         if (kw == "call") parseCall(ip);
@@ -856,21 +856,21 @@ private:
             ++p_;
             if (acceptId("likely")) I->hint = BranchHint::Likely;
             else if (acceptId("unlikely")) I->hint = BranchHint::Unlikely;
-            else fail("!likely veya !unlikely bekleniyor");
+            else fail("expected !likely or !unlikely");
         }
         if (atLoc()) I->loc = parseLoc();
         else if (lirFile_) I->loc = {lirFile_, opTok.line, opTok.col};
 
-        // Değer üreten her komutun sonucu adlandırılmalı (LLVM'deki gibi). Sadece çağrılarda
-        // (call/intrinsic/asm/syscall) sonuç yok sayılabilir. atomicrmw/cmpxchg de buna dahil.
+        // The result of every value-producing instruction must be named (as in LLVM). Only calls
+        // (call/intrinsic/asm/syscall) may ignore the result. atomicrmw/cmpxchg are included.
         bool callLike = I->op == Opcode::Call || I->op == Opcode::CallIndirect || I->op == Opcode::Intrinsic ||
                         I->op == Opcode::InlineAsm || I->op == Opcode::Syscall;
         if (resTok.s.empty() && !I->type->isVoid() && !callLike)
             fail(stmtTok, std::string(I->op == Opcode::ICmp || I->op == Opcode::FCmp ? predName(I->pred) : opcodeName(I->op)) +
-                              " bir değer üretir; sonucu '%ad = ...' veya '$ad = ...' ile alınmalı");
+                              " produces a value; take its result with '%name = ...' or '$name = ...'");
         if (!resTok.s.empty() && !toVar) {
-            if (I->type->isVoid()) fail(resTok, "bu komut değer üretmiyor, %" + resTok.s + " atanamaz");
-            if (locals_.count(resTok.s)) fail(resTok, "%" + resTok.s + " iki kez tanımlandı");
+            if (I->type->isVoid()) fail(resTok, "this instruction produces no value, so %" + resTok.s + " cannot be assigned");
+            if (locals_.count(resTok.s)) fail(resTok, "%" + resTok.s + " defined twice");
             I->name = resTok.s;
             locals_[resTok.s] = ip;
         }
@@ -901,11 +901,11 @@ private:
                 args();
                 return;
             }
-            if (!globals_.count(ft.s)) fail(ft, "tanımsız fonksiyon @" + ft.s);
-            // global'den okunan fonksiyon pointer'ı değil, global'in kendisi: dolaylı çağrı
+            if (!globals_.count(ft.s)) fail(ft, "undefined function @" + ft.s);
+            // what is read from the global is not a function pointer but the global itself: an indirect call
             --p_;
         }
-        if (at(TK::Local) || at(TK::Var) || at(TK::Global)) { // dolaylı çağrı; imza = dönüş + argüman tipleri
+        if (at(TK::Local) || at(TK::Var) || at(TK::Global)) { // indirect call; signature = return + argument types
             I->op = Opcode::CallIndirect;
             operand(I, tc.ptr());
             args();
@@ -917,19 +917,19 @@ private:
             bool found = false;
             for (unsigned i = 0; i <= (unsigned)Intrin::ReadCycleCounter; ++i)
                 if (nt.s == intrinName((Intrin)i)) { I->intrin = (Intrin)i; found = true; }
-            if (!found) fail(nt, "bilinmeyen intrinsic '" + nt.s + "'");
+            if (!found) fail(nt, "unknown intrinsic '" + nt.s + "'");
             I->op = Opcode::Intrinsic;
             args();
             return;
         }
-        fail(ct, "çağrılacak @fonksiyon, %pointer veya intrinsic adı bekleniyor");
+        fail(ct, "expected a @function, %pointer or intrinsic name");
     }
 
     void parseOp(Instruction *I, const std::string &kw, const Tok &opTok) {
         auto &tc = m_.types;
         Type *ptr = tc.ptr();
 
-        // karşılaştırma: predikat adı doğrudan komut — slt i64 %a, %b
+        // comparison: the predicate name is the instruction itself: slt i64 %a, %b
         for (unsigned i = 1; i <= (unsigned)Pred::ORD; ++i)
             if (kw == predName((Pred)i)) {
                 I->pred = (Pred)i;
@@ -944,7 +944,7 @@ private:
 
         Opcode op;
         if (kw == "asm") op = Opcode::InlineAsm;
-        else if (!lookupOpcode(kw, op)) fail(opTok, "bilinmeyen komut '" + kw + "'");
+        else if (!lookupOpcode(kw, op)) fail(opTok, "unknown instruction '" + kw + "'");
         I->op = op;
 
         switch (op) {
@@ -991,7 +991,7 @@ private:
             bool found = false;
             for (unsigned i = 0; i <= (unsigned)RMWOp::UMin; ++i)
                 if (rn == rmwName((RMWOp)i)) { I->rmw = (RMWOp)i; found = true; }
-            if (!found) fail(rt, "bilinmeyen atomicrmw işlemi '" + rn + "'");
+            if (!found) fail(rt, "unknown atomicrmw operation '" + rn + "'");
             I->type = parseType();
             operand(I, ptr);
             expectP(",");
@@ -1022,20 +1022,20 @@ private:
                 unsigned idx = (unsigned)expectUInt();
                 if (t->isStruct() && idx < t->fields.size()) t = t->fields[idx];
                 else if (t->kind == TypeKind::Array) t = t->elem;
-                else fail(it, "geçersiz indeks " + std::to_string(idx) + " (" + t->str() + ")");
+                else fail(it, "invalid index " + std::to_string(idx) + " (" + t->str() + ")");
                 I->indices.push_back(idx);
             }
-            if (I->indices.empty()) fail("en az bir indeks bekleniyor");
+            if (I->indices.empty()) fail("expected at least one index");
             I->type = op == Opcode::ExtractValue ? t : aggT;
             return;
         }
         case Opcode::InlineAsm:
             I->type = parseType();
             I->asmSideEffect = acceptId("sideeffect");
-            if (!at(TK::Str)) fail("asm metni (\"...\") bekleniyor");
+            if (!at(TK::Str)) fail("expected asm text (\"...\")");
             I->asmText = next().s;
             expectP(",");
-            if (!at(TK::Str)) fail("asm constraint (\"...\") bekleniyor");
+            if (!at(TK::Str)) fail("expected an asm constraint (\"...\")");
             I->asmConstraints = next().s;
             while (acceptP(",")) typedOperand(I);
             return;
@@ -1055,7 +1055,7 @@ private:
         case Opcode::DbgDeclare:
             operand(I, ptr);
             expectP(",");
-            if (!at(TK::Str)) fail("değişken adı (\"...\") bekleniyor");
+            if (!at(TK::Str)) fail("expected a variable name (\"...\")");
             I->name = next().s;
             expectP(":");
             I->auxType = parseType();
@@ -1102,7 +1102,7 @@ private:
             return;
         }
         case Opcode::Unreachable: return;
-        default: // ikili aritmetik: add i64 %a, %b
+        default: // binary arithmetic: add i64 %a, %b
             I->type = parseType();
             operand(I, I->type);
             expectP(",");

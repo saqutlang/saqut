@@ -1,6 +1,6 @@
-; bench: sort5000 (elle yazılmış HeavyIR; takasta RC yok: array_get ödünç, array_set taşır)
-; CIKTI: 5000
-; CIKTI: 12497500
+; bench: sort5000 (hand-written HeavyIR; no RC in a swap: array_get borrows, array_set moves)
+; OUTPUT: 5000
+; OUTPUT: 12497500
 
 obj Item { key: i64, id: i64 }
 

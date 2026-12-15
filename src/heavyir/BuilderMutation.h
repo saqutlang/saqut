@@ -1,7 +1,7 @@
-// TEST AMAÇLI mutasyon anahtarı: SAQUT_BUILDER_MUTATE=N Builder'a bilerek hata ekler
-// (scripts/builder_mutation.sh). Builder testleri her mutasyonu yakalamalı. Yalnızca
-// -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır; normal ikilide kod ve getenv yoktur (her zaman 0).
-// Numaralar scripts/builder_mutation.sh'ta açıklanır.
+// FOR TESTING: the SAQUT_BUILDER_MUTATE=N switch deliberately injects a bug into the Builder
+// (scripts/builder_mutation.sh). The Builder tests must catch every mutation. It exists only in a
+// -DSAQUT_MUTATION_TESTS=ON build; the normal binary has no such code or getenv (always 0).
+// The numbers are explained in scripts/builder_mutation.sh.
 #pragma once
 
 #ifdef SAQUT_MUTATION_TESTS

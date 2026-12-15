@@ -1,5 +1,5 @@
-// LightIR modüllerini host CPU için agresif optimize edip JIT'leyen motor.
-// Felsefe: derleme yavaş olabilir, üretilen kod en hızlı olmalı.
+// An engine that aggressively optimizes LightIR modules for the host CPU and JITs them.
+// Philosophy: compilation may be slow, the generated code must be the fastest.
 #pragma once
 
 #include "lightir/IR.h"
@@ -11,26 +11,26 @@ namespace saqut::backend {
 
 struct JitOptions {
     unsigned optLevel = 3;  // 0..3 (LLVM pass pipeline)
-    bool dumpLLVM = false;  // optimize edilmiş LLVM IR'ı stderr'e yaz
-    bool debugger = false;  // JIT kodunu gdb/lldb'ye kaydet (DWARF ile birlikte)
-    bool rcOpt = true;      // HeavyIR rc-opt geçişi (yalnızca -O1 ve üstü; --no-rc-opt kapatır)
-    bool asan = false;      // JIT kodunu AddressSanitizer ile enstrümante et (ASan'lı saqut gerekir)
+    bool dumpLLVM = false;  // write the optimized LLVM IR to stderr
+    bool debugger = false;  // register the JIT code with gdb/lldb (together with DWARF)
+    bool rcOpt = true;      // HeavyIR rc-opt pass (only -O1 and above; --no-rc-opt turns it off)
+    bool asan = false;      // instrument the JIT code with AddressSanitizer (needs an ASan build of saqut)
 };
 
 class Jit {
 public:
-    // Hata durumunda nullptr döner, mesaj `error`a yazılır.
+    // Returns nullptr on failure; the message is written to `error`.
     static std::unique_ptr<Jit> create(const JitOptions &opts, std::string &error);
     ~Jit();
 
-    // Host (C++) fonksiyonunu/verisini JIT koduna isimle aç: FFI/call_host'un temeli.
-    // LightIR tarafında `Linkage::Extern` bir declare ile çağrılır.
+    // Expose a host (C++) function/data to the JIT code by name: the foundation of FFI/call_host.
+    // On the LightIR side it is called through a `Linkage::Extern` declare.
     bool defineHost(const std::string &name, void *addr, std::string &error);
 
-    // Modülü çevir, optimize et, JIT'e ekle. Başarısızsa false + error.
+    // Translate the module, optimize it and add it to the JIT. false + error on failure.
     bool add(const lir::Module &m, std::string &error);
 
-    // Derlenmiş fonksiyonun adresi (ilk lookup'ta makine kodu üretilir).
+    // Address of a compiled function (machine code is generated at the first lookup).
     void *lookup(const std::string &name, std::string &error);
 
     template <typename Fn> Fn get(const std::string &name, std::string &error) {
@@ -46,8 +46,8 @@ private:
     Jit();
 };
 
-// AOT: LightIR modülünü host için optimize edip ELF object dosyası olarak yaz
-// (DWARF dahil; debug bilgisi modülde varsa). Linkleme sürücünün işi.
+// AOT: optimize the LightIR module for the host and write it as an ELF object file
+// (DWARF included, if the module has debug information). Linking is the driver's job.
 bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string &path, std::string &error);
 
 } // namespace saqut::backend

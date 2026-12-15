@@ -1,4 +1,4 @@
-// .hir printer — Parser.cpp'nin tam tersi; print -> parse -> print aynı metni verir.
+// .hir printer: the exact opposite of Parser.cpp; print -> parse -> print gives the same text.
 
 #include "heavyir/HIR.h"
 
@@ -167,7 +167,7 @@ private:
         case Op::Br: o += "br " + block(I.blocks[0]); break;
         case Op::CondBr: o += "br " + name(I.ops[0]) + " ? " + block(I.blocks[0]) + " : " + block(I.blocks[1]); break;
         case Op::Unreachable: o += "unreachable"; break;
-        default: // "<op> T a, b, ..." biçimi: aritmetik, karşılaştırma, copy, array_*, opt_*, retain/release
+        default: // "<op> T a, b, ..." form: arithmetic, comparison, copy, array_*, opt_*, retain/release
             o += on + " " + I.aux->str() + " " + ops(I, 0);
             break;
         }
@@ -186,7 +186,7 @@ std::string print(const Module &m) {
         for (size_t i = 0; i < d->fields.size(); ++i) o += std::string(i ? ", " : " ") + d->fields[i].name + ": " + d->fields[i].type->str();
         o += " }\n";
     }
-    // tip/alan debug etiketleri
+    // type/field debug tags
     bool anyT = false;
     for (auto &d : m.types.defs()) {
         if (!d->dbgName.empty() || !d->dbgKind.empty()) {
@@ -217,7 +217,7 @@ std::string print(const Module &m) {
         o += " {\n";
         fp.body();
         o += "}\n";
-        // fonksiyon ve değişken debug etiketleri
+        // function and variable debug tags
         if (!f->dbgName.empty() || !f->dbgKind.empty() || f->dbgOwner || f->dbgSelf >= 0) {
             o += "debug func @" + f->name;
             if (!f->dbgName.empty()) o += " name " + escape(f->dbgName);

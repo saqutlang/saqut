@@ -1,10 +1,10 @@
-; sortByIntField — obj dizisini int alanına göre bubble sort.
-; field_get / array_get / array_set inline açılmalı: indirgenmiş LightIR'da çağrı yok.
-; Takas sahipliği değiştirmez (array_get ödünç, array_set taşır) -> retain/release gerekmez.
-; CAGRISIZ: @sortByIntField
-; CIKTI: 1
-; CIKTI: 2000
-; CIKTI: 1999000
+; sortByIntField: bubble sort of an obj array by an int field.
+; field_get / array_get / array_set must expand inline: the lowered LightIR has no calls.
+; A swap does not change ownership (array_get borrows, array_set moves) -> no retain/release needed.
+; NO_CALLS: @sortByIntField
+; OUTPUT: 1
+; OUTPUT: 2000
+; OUTPUT: 1999000
 
 file #1 "tests/hir/sort.sqt"
 
@@ -58,7 +58,7 @@ func void @sortByIntField(array<Item> %a) @1:1:1 {
   }
 }
 
-; 1: sıralı, 0: değil
+; 1: sorted, 0: not
 func i64 @isSorted(array<Item> %a) {
   var i64 $j = 1
   var i64 $n = 0
@@ -86,7 +86,7 @@ func i64 @isSorted(array<Item> %a) {
   }
 }
 
-; id toplamı: permütasyonda değişmez (kayıp/çift eleman olmadığını kanıtlar)
+; sum of ids: unchanged by a permutation (proves no element was lost or duplicated)
 func i64 @idSum(array<Item> %a) {
   var i64 $j = 0
   var i64 $s = 0
@@ -109,8 +109,8 @@ func i64 @idSum(array<Item> %a) {
   }
 }
 
-; Dizi bir $değişkende yaşar: array_new +1 sahipli sonuç döndüğü için başlangıç değeri olabilir.
-; Anahtarlar sahte-rastgele (LCG, açıkça taşmalı aritmetik).
+; The array lives in a $variable: array_new returns an owned (+1) result, so it can be an initial value.
+; The keys are pseudo-random (an LCG, explicitly wrapping arithmetic).
 func i64 @main() {
   var array<Item> $a = array_new Item 0
   var i64 $k = 0

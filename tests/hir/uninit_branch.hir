@@ -1,17 +1,17 @@
-; uninit + init: if/else'in iki dalında init, döngüden önce init, sonra atama ($x = ...).
-; Referans yerel null olamayan tipte kalır; opt<T> sarmalaması gerekmez.
-; CIKTI: kucuk
-; CIKTI: buyuk
-; CIKTI: ababab
-; CIKTI: 2
+; uninit + init: init in both branches of an if/else, init before a loop, then assignment ($x = ...).
+; A reference local stays a non-null type; no opt<T> wrapping is needed.
+; OUTPUT: small
+; OUTPUT: large
+; OUTPUT: ababab
+; OUTPUT: 2
 
 extern void @print_str(string)
 extern void @print_i64(i64)
 
-func string @etiket(i64 %n) {
+func string @label(i64 %n) {
   var string $s = uninit
-  var string $a = "kucuk"
-  var string $b = "buyuk"
+  var string $a = "small"
+  var string $b = "large"
   var string $e = ""
   %c = gt i64 %n, 10
   br %c ? yes : no
@@ -50,10 +50,10 @@ func i64 @main() {
     br loop
   }
   done {
-    %x = call string @etiket(i64 3)
+    %x = call string @label(i64 3)
     call void @print_str(string %x)
     release string %x
-    %y = call string @etiket(i64 30)
+    %y = call string @label(i64 30)
     call void @print_str(string %y)
     release string %y
     call void @print_str(string $acc)

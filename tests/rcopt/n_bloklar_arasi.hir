@@ -1,7 +1,7 @@
-; Bloklar arası optimizasyon yok: retain ve release farklı blokta -> SİLİNMEZ
-; KURAL_A: 0
-; KURAL_B: 0
-; KALAN: retain=1 release=1
+; No cross-block optimization: retain and release in different blocks -> NOT deleted
+; RULE_A: 0
+; RULE_B: 0
+; REMAINING: retain=1 release=1
 
 func i64 @f() {
   var string $a = "a"

@@ -1,5 +1,5 @@
-; Sızıntı dedektörünün kendisini test eder: bilerek bırakılmayan bir nesne.
-; SIZINTI_BEKLENIR
+; Tests the leak detector itself: an object that is deliberately not released.
+; LEAK_EXPECTED
 
 obj Box { v: i64 }
 

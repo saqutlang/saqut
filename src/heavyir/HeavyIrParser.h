@@ -1,6 +1,6 @@
-// .hir ayrıştırıcısının dahili sınıfı (Parser.h genel arayüzdür). "Aptal" ayrıştırıcı: yazılanı
-// okur, tip çıkarımı yapmaz, yalnız isim çözümler; IR'ı yalnız Builder çağrılarıyla kurar (issue
-// #310, HANDOFF #44). Gerçekleştirme dosyaları: Parser.cpp (üst seviye), ParserDebug.cpp,
+// Internal class of the .hir parser (Parser.h is the public interface). A "dumb" parser: it
+// reads what is written, does no type inference and only resolves names; it builds IR only through
+// Builder calls (issue #310, HANDOFF #44). Implementation files: Parser.cpp (top level), ParserDebug.cpp,
 // ParserDeclarations.cpp, ParserInstructions.cpp.
 #pragma once
 
@@ -20,18 +20,18 @@ class HeavyIrParser {
     HeavyIrParser(std::vector<Token> tokens, Module &module)
         : tokens_(std::move(tokens)), module_(module), builder_(module) {}
 
-    // Beş geçiş: 1) dosyalar + tip adları 2) tip alanları 3) fonksiyon imzaları 4) gövdeler
-    // 5) debug etiketleri (tüm tanımlar hazır olduktan sonra)
+    // Five passes: 1) files + type names 2) type fields 3) function signatures 4) bodies
+    // 5) debug tags (after all definitions are ready)
     void run();
 
   private:
-    // Fonksiyon gövdesinin satır satır ayrıştırma durumu
+    // Line-by-line parsing state of a function body
     struct BodyState {
         bool inBlock = false;
         bool seenBlock = false;
         bool seenInstruction = false;
     };
-    // Tanımlanmadan kullanılan %geçici: komut üretildikten sonra operandı doldurulur
+    // A %temporary used before it is defined: its operand is filled in after the instruction is produced
     struct Fixup {
         Instruction *instruction;
         size_t index;
@@ -48,12 +48,12 @@ class HeavyIrParser {
     std::unordered_map<std::string, Value *> locals_;
     std::unordered_map<std::string, Token> blockFirstUse_;
     std::vector<Fixup> fixups_;
-    // Ayrıştırılmakta olan komutun operandları (metindeki sırayla) ve henüz tanımlanmamış %geçici
-    // başvuruları
+    // Operands of the instruction being parsed (in text order) and %temporary references that
+    // are not defined yet
     std::vector<Value *> operands_;
     std::vector<std::pair<size_t, Token>> pendingOperands_;
 
-    // ---- token yardımcıları (Parser.cpp)
+    // ---- token helpers (Parser.cpp)
     const Token &current() const { return tokens_[position_]; }
     const Token &peek(size_t distance = 1) const {
         return tokens_[std::min(position_ + distance, tokens_.size() - 1)];
@@ -91,12 +91,12 @@ class HeavyIrParser {
     bool atLocation() const;
     SrcLoc parseLocation();
 
-    // ---- üst seviye (Parser.cpp)
+    // ---- top level (Parser.cpp)
     void parseTopLevel(int pass);
     void parseFileDirective(int pass);
     void parseTypeDirective(int pass);
 
-    // ---- debug etiketleri (ParserDebug.cpp)
+    // ---- debug tags (ParserDebug.cpp)
     std::string debugText(const char *key);
     void parseDebug();
     void parseDebugType(const Token &typeToken, const std::string &typeName);
@@ -106,7 +106,7 @@ class HeavyIrParser {
     void parseDebugFunction(Function *function, const Token &functionToken);
     void rejectDuplicateDebug(bool alreadyTagged, const Token &where, const std::string &name);
 
-    // ---- tipler, sabitler, fonksiyonlar (ParserDeclarations.cpp)
+    // ---- types, constants, functions (ParserDeclarations.cpp)
     void parseFields();
     Type *parseType();
     bool atValue() const;
@@ -125,7 +125,7 @@ class HeavyIrParser {
     bool parseBodyItem(const Token &open, Block *entry, BodyState &state);
     void resolveForwardOperands();
 
-    // ---- komutlar (ParserInstructions.cpp)
+    // ---- instructions (ParserInstructions.cpp)
     static bool lookupOpcode(const std::string &text, Op &op);
     int fieldReference(TypeDef *definition);
     TypeDef *definitionOf(Type *type, const Token &where);

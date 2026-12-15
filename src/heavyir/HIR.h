@@ -1,25 +1,25 @@
-// HeavyIR — saqut'un yüksek seviyeli IR'ı. Metin uzantısı: .hir
+// HeavyIR: saqut's high-level IR. Text extension: .hir
 //
 //   Frontend (OOP, sugar) -> HeavyIR -> LightIR -> LLVM
 //
-// Felsefe: dil Java/C++ kadar katı. Bellek, hız ve güvenlikten taviz yok;
-// örtük hiçbir şey yok, her maliyet IR'da görünür.
+// Philosophy: the language is as strict as Java/C++. No compromise on memory, speed or safety;
+// nothing is implicit, every cost is visible in the IR.
 //
-// Temel model (LightIR ile aynı):
-//  - CFG: isimli bloklar, açık terminator'lar. SSA yok, phi yok.
-//  - $değişken: fonksiyon başında tipiyle ve ZORUNLU başlangıç değeriyle bildirilir;
-//    ya da `= uninit` (sadece referans tipleri/referans alanlı struct) + `init T $x, v` ile geç başlatılır.
-//  - %geçici: sadece kendi bloğunda; %param: değişmez, her blokta.
-//  - Tipler her komutta açıkça yazılır; parser çıkarım yapmaz, hataları verifier bulur.
+// Core model (same as LightIR):
+//  - CFG: named blocks, explicit terminators. No SSA, no phi.
+//  - $variable: declared at the start of the function with its type and a MANDATORY initial value;
+//    or `= uninit` (only reference types / structs with reference fields) + a late `init T $x, v`.
+//  - %temporary: only in its own block; %param: immutable, in every block.
+//  - Types are written explicitly on every instruction; the parser does no inference, the verifier finds the errors.
 //
-// Sahiplik (RC) sözleşmesi — retain/release her zaman açık komuttur:
-//  - obj_new, array_new, string_concat ve çağrı dönüş değerleri SAHİPLİ (+1) döner.
-//  - Fonksiyon parametreleri ÖDÜNÇ alınır (çağıran sahipliği korur).
-//  - field_get, array_get, opt_unwrap ÖDÜNÇ referans verir (retain yok).
-//  - obj_new/struct_new alanları, field_set, array_set, array_push, opt_some değeri
-//    TAŞIR (move): sayaç değişmez, sahiplik hedefe geçer. Eski değeri bırakmak
-//    (field_set/array_set öncesi) frontend'in işidir.
-//  - copy hiçbir zaman retain etmez; struct kopyası gerekiyorsa `retain Struct %s`.
+// Ownership (RC) contract: retain/release are always explicit instructions:
+//  - obj_new, array_new, string_concat and call return values come back OWNED (+1).
+//  - Function parameters are BORROWED (the caller keeps ownership).
+//  - field_get, array_get, opt_unwrap give a BORROWED reference (no retain).
+//  - The fields of obj_new/struct_new and the values of field_set, array_set, array_push, opt_some
+//    are MOVED: the count does not change, ownership passes to the target. Releasing the old value
+//    (before field_set/array_set) is the frontend's job.
+//  - copy never retains; if a struct copy is needed, use `retain Struct %s`.
 #pragma once
 
 #include <cstdint>
@@ -31,21 +31,21 @@ namespace saqut::hir {
 
 using u128 = unsigned __int128;
 
-// ---------------------------------------------------------------- Kaynak konumu
+// ---------------------------------------------------------------- Source location
 
 struct SrcLoc {
-    unsigned file = 0, line = 0, col = 0; // file: Module::files'a 1 tabanlı indeks
+    unsigned file = 0, line = 0, col = 0; // file: 1-based index into Module::files
     bool valid() const { return file && line; }
 };
 
-// ---------------------------------------------------------------- Tipler
+// ---------------------------------------------------------------- Types
 
 enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn };
 inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::Fn + 1;
-// Metindeki adı (docs/heavyir-debug.md tablosu bu adlarla eşleşir): void, bool, int, float, struct, obj, string, array, opt, fn
+// Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int, float, struct, obj, string, array, opt, fn
 const char *typeKindName(TypeKind k);
 
-struct TypeDef; // struct / obj tanımı
+struct TypeDef; // struct / obj definition
 
 class Type {
 public:
@@ -53,7 +53,7 @@ public:
     unsigned bits = 0;       // Int/Float
     bool isSigned = false;   // Int
     TypeDef *def = nullptr;  // Struct/Obj
-    Type *elem = nullptr;    // Array/Opt eleman tipi, Fn dönüş tipi
+    Type *elem = nullptr;    // Array/Opt element type, Fn return type
     std::vector<Type *> params; // Fn
 
     explicit Type(TypeKind k) : kind(k) {}
@@ -67,34 +67,34 @@ public:
     bool isArray() const { return kind == TypeKind::Array; }
     bool isOpt() const { return kind == TypeKind::Opt; }
     bool isFn() const { return kind == TypeKind::Fn; }
-    // Heap'te yaşayan, RC'li, asla null olmayan referans
+    // Lives on the heap, RC-counted, a reference that is never null
     bool isRef() const { return isObj() || isString() || isArray(); }
     bool isNumeric() const { return isInt() || isFloat(); }
-    // retain/release'in bir şey yaptığı tipler (ref, opt<ref>, ref içeren struct)
+    // Types for which retain/release do something (ref, opt<ref>, struct containing a ref)
     bool hasRefs() const;
-    // Değerin "sıfır" olabildiği tipler: içinde non-null referans yok
+    // Types whose value can be "zero": they contain no non-null reference
     bool zeroable() const;
     std::string str() const;
 };
 
-// ---------------------------------------------------------------- Debug etiketleri
-// Semantikten tamamen ayrıdır: backend bunları ANLAMADAN DWARF'a taşır. Tüm etiketler
-// silindiğinde programın çıktısı ve davranışı birebir aynı kalır (testte doğrulanır).
-// Metinde ayrı satırlardır:  debug type|field|func|var ...
+// ---------------------------------------------------------------- Debug tags
+// Entirely separate from semantics: the backend carries these into DWARF WITHOUT understanding them. When all tags are
+// removed, the program's output and behavior stay exactly the same (verified in tests).
+// In the text they are separate lines:  debug type|field|func|var ...
 
 struct Field {
     std::string name;
     Type *type;
-    std::string dbgName; // görünen ad (boş = IR adı)
+    std::string dbgName; // visible name (empty = IR name)
 };
 
 struct TypeDef {
     std::string name;
-    bool isObj;              // true: obj (referans), false: struct (değer)
+    bool isObj;              // true: obj (reference), false: struct (value)
     std::vector<Field> fields;
-    Type *type = nullptr;    // bu tanımın tipi
+    Type *type = nullptr;    // the type of this definition
     unsigned textLine = 0, textCol = 0;
-    // debug: görünen ad ve görünen tür (serbest metin: "class", "interface", ... backend anlamaz)
+    // debug: visible name and visible kind (free text: "class", "interface", ... the backend does not understand it)
     std::string dbgName, dbgKind;
     bool hasDebug() const {
         if (!dbgName.empty() || !dbgKind.empty()) return true;
@@ -133,10 +133,10 @@ private:
     Type *make(TypeKind k);
 };
 
-// ---------------------------------------------------------------- Değerler
+// ---------------------------------------------------------------- Values
 
 enum class ValueKind : uint8_t {
-    ConstInt, ConstFloat, ConstBool, ConstNull, ConstZero, ConstStr, // sabitler
+    ConstInt, ConstFloat, ConstBool, ConstNull, ConstZero, ConstStr, // constants
     Param, Var, Inst,
 };
 
@@ -156,7 +156,7 @@ public:
 
 class ConstInt : public Value {
 public:
-    u128 value; // bit deseni
+    u128 value; // bit pattern
     ConstInt(Type *t, u128 v) : Value(ValueKind::ConstInt, t), value(v) {}
 };
 class ConstFloat : public Value {
@@ -169,17 +169,17 @@ public:
     bool value;
     ConstBool(Type *t, bool v) : Value(ValueKind::ConstBool, t), value(v) {}
 };
-// `null`: sadece opt<T> tipinde geçerlidir (verifier denetler)
+// `null`: valid only with an opt<T> type (the verifier checks)
 class ConstNull : public Value {
 public:
     explicit ConstNull(Type *t) : Value(ValueKind::ConstNull, t) {}
 };
-// `zeroinit`: sadece zeroable() tiplerde geçerlidir
+// `zeroinit`: valid only with zeroable() types
 class ConstZero : public Value {
 public:
     explicit ConstZero(Type *t) : Value(ValueKind::ConstZero, t) {}
 };
-// "..." string literal'i: sadece $değişken başlangıcında; statik ve ölümsüz
+// "..." string literal: only as a $variable initializer; static and immortal
 class ConstStr : public Value {
 public:
     std::string text;
@@ -196,34 +196,34 @@ public:
 class Var : public Value {
 public:
     Function *parent;
-    // Başlangıç değeri zorunlu; ikisinden biri:
-    //  - init: sabit, %param veya string literal
-    //  - initInst: +1 sahipli sonuç dönen komut (obj_new, array_new, struct_new, string_concat, call);
-    //    fonksiyon girişinde, bildirim sırasıyla çalışır. Sahibi Function::initInsts.
+    // The initial value is mandatory; one of the two:
+    //  - init: a constant, a %param or a string literal
+    //  - initInst: an instruction returning an owned (+1) result (obj_new, array_new, struct_new, string_concat, call);
+    //    runs at function entry, in declaration order. Owned by Function::initInsts.
     Value *init = nullptr;
     Instruction *initInst = nullptr;
-    // debug: kaynak adı (IR adından farklıysa) ve yapay bayrağı (frontend geçicisi: debugger'da görünmez)
+    // debug: source name (if different from the IR name) and the artificial flag (frontend temporary: invisible in the debugger)
     std::string dbgName;
     bool dbgArtificial = false;
-    // `var T $x = uninit`: başlangıç değeri yok; ilk atama `init` ile. Kesin atama analizi (verifier) denetler.
+    // `var T $x = uninit`: no initial value; the first assignment is `init`. Definite-assignment analysis (the verifier) checks it.
     bool uninit = false;
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;
     Var(Type *t, Function *f, std::string n) : Value(ValueKind::Var, t), parent(f) { name = std::move(n); }
 };
 
-// ---------------------------------------------------------------- Komutlar
+// ---------------------------------------------------------------- Instructions
 
 enum class Op : uint8_t {
-    // aritmetik (tamsayıda taşma -> panic; float'ta IEEE)
+    // arithmetic (integer overflow -> panic; IEEE for float)
     Add, Sub, Mul, Div, Rem, Neg,
-    AddWrap, SubWrap, MulWrap,      // açıkça taşmalı
-    And, Or, Xor, Not, Shl, Shr,    // Shl/Shr: kaydırma >= bit genişliği -> panic
-    // karşılaştırma (sonuç bool; işaretlilik tipten gelir)
+    AddWrap, SubWrap, MulWrap,      // explicitly wrapping
+    And, Or, Xor, Not, Shl, Shr,    // Shl/Shr: shift amount >= bit width -> panic
+    // comparison (result bool; signedness comes from the type)
     Eq, Ne, Lt, Le, Gt, Ge,
-    // dönüşüm (daraltan/işaret değiştiren her durumda kontrollü)
+    // conversion (checked in every narrowing/sign-changing case)
     Conv,
-    // değer
+    // value
     Copy, Select,
     // struct / obj
     StructNew, ObjNew, FieldGet, FieldSet,
@@ -235,14 +235,14 @@ enum class Op : uint8_t {
     OptNone, OptSome, OptIs, OptUnwrap,
     // RC
     Retain, Release,
-    Init, // init T $x, v: uninit $değişkenin ilk ataması (v taşınır, eski değer yok)
-    // fonksiyon
+    Init, // init T $x, v: the first assignment of an uninit $variable (v is moved, there is no old value)
+    // function
     FnRef, Call, CallIndirect,
-    // terminator (sonda kalmalı)
+    // terminators (must stay last)
     Ret, Br, CondBr, Unreachable,
 };
 
-// Komut sayısı: terminator'lar sonda, Unreachable sonuncu kalmalı (yeni komutlar terminator'lardan önce eklenir)
+// Instruction count: terminators come last and Unreachable stays the last (new instructions are added before the terminators)
 inline constexpr unsigned OP_COUNT = (unsigned)Op::Unreachable + 1;
 const char *opName(Op op);
 
@@ -251,12 +251,12 @@ public:
     Op op;
     std::vector<Value *> ops;
     std::vector<Block *> blocks;     // Br/CondBr
-    Type *aux = nullptr;             // komutun yazılı tipi (container/eleman/kaynak)
-    int field = -1;                  // FieldGet/FieldSet alan indeksi
-    std::vector<int> fieldOrder;     // StructNew/ObjNew: ops[i] hangi alana (metindeki sıra)
-    std::string str;                 // StringConst metni
+    Type *aux = nullptr;             // the written type of the instruction (container/element/source)
+    int field = -1;                  // FieldGet/FieldSet field index
+    std::vector<int> fieldOrder;     // StructNew/ObjNew: which field ops[i] is for (the order in the text)
+    std::string str;                 // StringConst text
     Function *callee = nullptr;      // Call / FnRef
-    Var *dest = nullptr;             // sonuç $değişkene yazılıyorsa
+    Var *dest = nullptr;             // if the result is written to a $variable
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;
     Block *parent = nullptr;
@@ -285,14 +285,14 @@ public:
     Type *retType;
     std::vector<std::unique_ptr<Param>> params;
     std::vector<std::unique_ptr<Var>> vars;
-    std::vector<std::unique_ptr<Instruction>> initInsts; // $değişken başlangıç komutları
+    std::vector<std::unique_ptr<Instruction>> initInsts; // $variable initial instructions
     std::vector<std::unique_ptr<Block>> blocks; // blocks[0] = entry
     bool isExtern = false;
     SrcLoc loc;
     unsigned textLine = 0;
     Module *parent;
-    // debug: görünen ad ("Panel.rect"), sahip tip, tür (serbest metin: "method", "static", "free"...),
-    // self parametresinin indeksi (-1 = yok). IR adı (linkage name) ayrı kalır.
+    // debug: visible name ("Panel.rect"), owner type, kind (free text: "method", "static", "free"...),
+    // index of the self parameter (-1 = none). The IR name (linkage name) stays separate.
     std::string dbgName, dbgKind;
     TypeDef *dbgOwner = nullptr;
     int dbgSelf = -1;
@@ -314,7 +314,7 @@ class Module {
 public:
     std::string name;
     TypeContext types;
-    std::vector<std::string> files; // 1 tabanlı: files[0] = #1
+    std::vector<std::string> files; // 1-based: files[0] = #1
 
     explicit Module(std::string n) : name(std::move(n)) {}
     unsigned addFile(const std::string &path);
@@ -334,12 +334,12 @@ private:
     std::vector<std::unique_ptr<Value>> consts_;
 };
 
-// Tüm debug etiketlerini sil (kritik test: davranış değişmemeli)
+// Remove all debug tags (critical test: behavior must not change)
 void stripDebug(Module &m);
 
-// .hir metni
+// .hir text
 std::string print(const Module &m);
-// Doğrulama: "satır:sütun: mesaj" (metinden geldiyse) veya "@fonksiyon/blok: mesaj"
+// Verification: "line:column: message" (if it came from text) or "@function/block: message"
 std::vector<std::string> verify(const Module &m);
 
 } // namespace saqut::hir

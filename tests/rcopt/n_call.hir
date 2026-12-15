@@ -1,7 +1,7 @@
-; Aralıkta call varsa çift SİLİNMEZ (çağrılan nesneyi bırakabilir)
-; KURAL_A: 0
-; KURAL_B: 0
-; KALAN: retain=1 release=2
+; If the interval has a call the pair is NOT deleted (the callee may release the object)
+; RULE_A: 0
+; RULE_B: 0
+; REMAINING: retain=1 release=2
 
 obj Node { v: i64 }
 

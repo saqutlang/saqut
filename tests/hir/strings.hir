@@ -1,11 +1,11 @@
-; string birleştirme, karşılaştırma ve literal ölümsüzlüğü.
-; string_const statiktir (rc = -1): retain/release dokunmaz, rt_free'ye hiç gitmez.
-; CIKTI: Merhaba, dünya
-; CIKTI: 15
-; CIKTI: true
-; CIKTI: false
-; CIKTI: Merhaba
-; CIKTI: Merhaba
+; string concatenation, comparison and literal immortality.
+; string_const is static (rc = -1): retain/release do not touch it and it never reaches rt_free.
+; OUTPUT: Merhaba, dünya
+; OUTPUT: 15
+; OUTPUT: true
+; OUTPUT: false
+; OUTPUT: Merhaba
+; OUTPUT: Merhaba
 
 file #1 "tests/hir/strings.sqt"
 
@@ -40,7 +40,7 @@ func i64 @main() {
   ret i64 0
 }
 
-; literal döndürmek de güvenli: çağıran release etse bile ölümsüz
+; returning a literal is safe too: it is immortal even if the caller releases it
 func string @greeting() {
   %s = string_const "Merhaba"
   ret string %s

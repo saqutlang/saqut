@@ -1,5 +1,5 @@
-; HATA: 5:3: $n: null sadece opt<T> olabilir, Node asla null olamaz
-; null sadece opt<T>
+; ERROR: 5:3: $n: null can only be opt<T>, Node is never null
+; null can only be opt<T>
 obj Node { v: i64 }
 func i64 @main() {
   var Node $n = null

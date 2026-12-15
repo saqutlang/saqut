@@ -1,5 +1,5 @@
-; HATA: 6:3: condbr: koşul tipi i64, beklenen i1
-; br koşulu i1 olmalı
+; ERROR: 6:3: condbr: condition has type i64, expected i1
+; the br condition must be i1
 
 func i64 @main(i64 %n) {
   var i64 $c = 1

@@ -6,11 +6,11 @@ namespace saqut::hir {
 
 namespace {
 
-// TEST AMAÇLI mutasyon: SAQUT_RCOPT_MUTATE=N geçişe bilerek hata ekler (scripts/rcopt_mutation.sh; test paketi yakalamalı).
-//  1 = aralıkta call/call_indirect olsa da sil      2 = aralıkta field_set/array_set/array_push olsa da sil
-//  3 = aralıkta başka bir değerin release'i olsa da sil
-//  4 = x'e yazan (dest) komutu güvenli say           5 = retain ve release'in aynı değer olduğunu denetleme
-// Yalnızca -DSAQUT_MUTATION_TESTS=ON derlemesinde vardır; normal ikilide kod ve getenv yoktur (her zaman 0).
+// FOR TESTING: SAQUT_RCOPT_MUTATE=N deliberately injects a bug into the pass (scripts/rcopt_mutation.sh; the test suite must catch it).
+//  1 = delete even if the interval has call/call_indirect      2 = delete even if the interval has field_set/array_set/array_push
+//  3 = delete even if the interval has another value's release
+//  4 = treat an instruction that writes to x (dest) as safe    5 = do not check that retain and release are on the same value
+// Exists only in a -DSAQUT_MUTATION_TESTS=ON build; the normal binary has no such code or getenv (always 0).
 #ifdef SAQUT_MUTATION_TESTS
 int mutation() {
     static int m = [] {
@@ -23,7 +23,7 @@ int mutation() {
 constexpr int mutation() { return 0; }
 #endif
 
-// Aralıkta bulunabilen komutlar. Burada olmayan her komut çifti engeller.
+// Instructions allowed inside an interval. Any instruction not listed here blocks the pair.
 bool safeBetween(const Instruction &I, const Value *x) {
     switch (I.op) {
     case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem: case Op::Neg:
@@ -40,12 +40,12 @@ bool safeBetween(const Instruction &I, const Value *x) {
         return mutation() == 3;
     default: return false;
     }
-    // x bir $değişkense ve aralıkta ona yazılırsa release başka bir değeri bırakır: silme
+    // if x is a $variable and it is written inside the interval, release drops another value: do not delete
     if (I.dest && I.dest == x && mutation() != 4) return false;
     return true;
 }
 
-// Bir blokta tek bir çift bul-sil. Sildiyse true.
+// Find and delete a single pair in one block. Returns true if it deleted one.
 bool pairOnce(Block &bb, RcOptStats &st) {
     auto &v = bb.insts;
     for (size_t i = 0; i < v.size(); ++i) {

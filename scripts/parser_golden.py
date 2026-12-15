@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Ayrıştırıcı altın testi (issue #310): tests/ altındaki .hir dosyalarından deterministik olarak bozulmuş
-# varyantlar (satır silme/kopyalama/takas, token silme) üretir, `saqut fmt` çıktısının (stdout+stderr+çıkış kodu,
-# geçici yol normalleştirilmiş) SHA-256 özetini tests/parser-golden/variants.txt ile karşılaştırır.
-# Ek olarak başarılı her çıktıda fmt(fmt(x)) == fmt(x) denetlenir (print->parse->print kararlılığı).
-# Ayrıştırıcı/Builder davranışı değişirse düşer; bilerek değiştiyse: scripts/parser_golden.py --update <saqut>
-# Eski bir ikiliyle doğrudan karşılaştırma: scripts/parser_golden.py --compare <eski-saqut> <yeni-saqut>
+# Parser golden test (issue #310): deterministically generates corrupted variants from the .hir files under tests/
+# (line delete/duplicate/swap, token delete) and compares the SHA-256 digest of the `saqut fmt` output (stdout+stderr+exit code,
+# temporary path normalized) with tests/parser-golden/variants.txt.
+# In addition, fmt(fmt(x)) == fmt(x) is checked on every successful output (print->parse->print stability).
+# It fails when parser/Builder behavior changes; if the change is deliberate: scripts/parser_golden.py --update <saqut>
+# Direct comparison with an old binary: scripts/parser_golden.py --compare <old-saqut> <new-saqut>
 import concurrent.futures as cf, glob, hashlib, os, random, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -43,13 +43,13 @@ def corpus():
 
 def run(binary, job):
     name, kind, index, text = job
-    # Sabit dosya adı: çıktıdaki modül adı/yol koşudan koşuya değişmesin (dizin yolu <D> ile normalleştirilir)
+    # Fixed file name: so the module name/path in the output does not change from run to run (the directory path is normalized to <D>)
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "v.hir")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(text)
         proc = subprocess.run([binary, "fmt", path], capture_output=True, timeout=60)
-        # Kararlılık: başarılı çıktı yeniden biçimlenince aynı kalmalı, fmt(fmt(x)) == fmt(x)
+        # Stability: a successful output must stay the same when formatted again, fmt(fmt(x)) == fmt(x)
         stable = True
         if proc.returncode == 0:
             with open(path, "wb") as handle:
@@ -72,7 +72,7 @@ def main():
         with cf.ThreadPoolExecutor(8) as pool:
             a, b = list(pool.map(lambda j: digest(old, j), jobs)), list(pool.map(lambda j: digest(new, j), jobs))
         bad = [jobs[i][:3] for i in range(len(jobs)) if a[i][:2] != b[i][:2]]
-        print(f"varyant={len(jobs)} aynı={len(jobs) - len(bad)} farklı={len(bad)}")
+        print(f"variants={len(jobs)} same={len(jobs) - len(bad)} different={len(bad)}")
         for name, kind, index in bad[:30]:
             print("  fark:", name, kind, index)
         return 1 if bad else 0
@@ -84,26 +84,26 @@ def main():
     lines = [f"{j[0]} {j[1]} {j[2]} {r[0]} {r[1]}" for j, r in zip(jobs, results)]
     unstable = [j[:3] for j, r in zip(jobs, results) if not r[2]]
     if unstable:
-        print(f"fmt(fmt(x)) != fmt(x): {len(unstable)} varyant")
+        print(f"fmt(fmt(x)) != fmt(x): {len(unstable)} variants")
         for item in unstable[:5]:
-            print("  kararsız:", *item)
+            print("  unstable:", *item)
         if not update:
             return 1
     if update:
         with open(MANIFEST, "w", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
-        print(f"{len(lines)} varyant yazıldı: {MANIFEST}")
+        print(f"{len(lines)} variants written: {MANIFEST}")
         return 0
     with open(MANIFEST, encoding="utf-8") as handle:
         expected = handle.read().split("\n")[:-1]
     bad = [(a, b) for a, b in zip(expected, lines) if a != b]
     if bad or len(expected) != len(lines):
-        print(f"ayrıştırıcı altın testi BAŞARISIZ: {len(bad)} farklı, beklenen {len(expected)} varyant, üretilen {len(lines)}")
+        print(f"parser golden test FAILED: {len(bad)} different, expected {len(expected)} variants, produced {len(lines)}")
         for a, b in bad[:5]:
-            print("  beklenen:", a, "\n  alınan:  ", b)
+            print("  expected:", a, "\n  got:     ", b)
         return 1
     ok = sum(1 for line in lines if line.endswith(" 0"))
-    print(f"ayrıştırıcı altın testi: {len(lines)}/{len(lines)} varyant aynı ({ok} başarılı, {len(lines) - ok} hata durumu); "
+    print(f"parser golden test: {len(lines)}/{len(lines)} variants same ({ok} passed, {len(lines) - ok} failed); "
           f"fmt(fmt(x)) == fmt(x) {ok}/{ok}")
     return 0
 

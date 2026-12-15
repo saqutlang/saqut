@@ -1,14 +1,14 @@
-; array_new_zero: len = cap = n, tüm baytlar sıfır. int, ilkel alanlı struct, opt<Node> ve n = 0.
-; opt<Node> elemanları null başlar; yazılan Node dizi tarafından taşınır ve dizi bırakılınca serbest kalır.
-; CIKTI: 5
-; CIKTI: 0
-; CIKTI: 77
-; CIKTI: 3
-; CIKTI: 0
-; CIKTI: true
-; CIKTI: 9
-; CIKTI: 0
-; CIKTI: 4
+; array_new_zero: len = cap = n, all bytes zero. int, a struct with primitive fields, opt<Node> and n = 0.
+; opt<Node> elements start as null; a written Node is moved by the array and freed when the array is released.
+; OUTPUT: 5
+; OUTPUT: 0
+; OUTPUT: 77
+; OUTPUT: 3
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 9
+; OUTPUT: 0
+; OUTPUT: 4
 
 struct P { x: i64, y: f64 }
 obj Node { val: i64 }
@@ -27,7 +27,7 @@ func i64 @main() {
   %w = array_get i64 %a, 3
   call void @print_i64(i64 %w)
   release array<i64> %a
-  ; struct[3] (ilkel alanlı): sıfır struct
+  ; struct[3] (primitive fields): a zero struct
   %s = array_new_zero P 3
   %sl = array_len P %s
   call void @print_i64(i64 %sl)
@@ -35,7 +35,7 @@ func i64 @main() {
   %px = field_get P %p0, x
   call void @print_i64(i64 %px)
   release array<P> %s
-  ; opt<Node>[4]: hepsi null, sonra bir tanesi dolar
+  ; opt<Node>[4]: all null, then one of them gets filled
   %o = array_new_zero opt<Node> 4
   %e = array_get opt<Node> %o, 2
   %is = opt_is Node %e
@@ -49,7 +49,7 @@ func i64 @main() {
   %gv = field_get Node %gu, val
   call void @print_i64(i64 %gv)
   release array<opt<Node>> %o
-  ; boş dizi
+  ; empty array
   %n = array_new_zero i64 0
   %nl = array_len i64 %n
   call void @print_i64(i64 %nl)

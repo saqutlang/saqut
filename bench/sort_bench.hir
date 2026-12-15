@@ -1,4 +1,4 @@
-; sortByIntField performans karşılaştırması (v1: /tmp/.../sort_v1.sqt eşdeğeri)
+; sortByIntField performance comparison (equivalent of v1: /tmp/.../sort_v1.sqt)
 
 file #1 "bench/sort_bench.sqt"
 
@@ -52,7 +52,7 @@ func void @sortByIntField(array<Item> %a) @1:1:1 {
   }
 }
 
-; n adet Item üret: v1 ile birebir aynı LCG (seed = (seed * 1103515245 + 12345) % 2^31)
+; produce n Items: exactly the same LCG as v1 (seed = (seed * 1103515245 + 12345) % 2^31)
 func void @fill(array<Item> %a, i64 %n) {
   var i64 $k = 0
   var i64 $seed = 12345
@@ -76,7 +76,7 @@ func void @fill(array<Item> %a, i64 %n) {
   }
 }
 
-; 1: sıralı, 0: değil
+; 1: sorted, 0: not
 func i64 @isSorted(array<Item> %a) {
   var i64 $j = 1
   var i64 $n = 0
@@ -104,7 +104,7 @@ func i64 @isSorted(array<Item> %a) {
   }
 }
 
-; id toplamı: permütasyonda değişmez (kayıp/çift eleman olmadığını kanıtlar)
+; sum of ids: unchanged by a permutation (proves no element was lost or duplicated)
 func i64 @idSum(array<Item> %a) {
   var i64 $j = 0
   var i64 $s = 0

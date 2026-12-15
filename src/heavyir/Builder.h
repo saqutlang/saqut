@@ -1,10 +1,10 @@
-// HeavyIR Builder: HeavyIR'ı açık fonksiyon çağrılarıyla kuran tek arayüz (issue #310, HANDOFF
-// #44). Hem .hir ayrıştırıcısı (Parser.cpp) hem kalıcı frontend bunu kullanır; metin üretmez, metin
-// okumaz. Sahiplik kuralları docs/heavyir-ownership.md'dedir; Builder onları DENETLEMEZ, son
-// doğrulama verify()'dadır. Yalnız API yanlış kullanımı (açık fonksiyon yok, alan tipi
-// hesaplanamıyor) std::logic_error fırlatır; aynı ad ikinci kez tanımlanırsa tanımlayan çağrı
-// nullptr döner. Operand olarak nullptr verilebilir (ileri başvuru): Builder operandı okumaz;
-// verify()'dan önce replaceOperand ile doldurulmalıdır.
+// HeavyIR Builder: the single interface that builds HeavyIR through explicit function calls
+// (issue #310, HANDOFF #44). Both the .hir parser (Parser.cpp) and the permanent frontend use it;
+// it neither produces nor reads text. The ownership rules are in docs/heavyir-ownership.md;
+// the Builder does NOT check them, the final verification is in verify(). Only API misuse (no open
+// function, a field type that cannot be computed) throws std::logic_error; if the same name is
+// defined a second time, the defining call returns nullptr. An operand may be nullptr (a forward
+// reference): the Builder never reads operands; fill them with replaceOperand before verify().
 #pragma once
 
 #include "heavyir/BuilderMutation.h"
@@ -16,7 +16,7 @@
 
 namespace saqut::hir {
 
-// struct_new / obj_new için alan ataması: field = TypeDef::fields indeksi
+// Field assignment for struct_new / obj_new: field = index into TypeDef::fields
 struct FieldValue {
     int field;
     Value *value;
@@ -25,7 +25,7 @@ struct FieldValue {
 class Builder {
   public:
     explicit Builder(Module &module);
-    // Açık kalmış fonksiyon varsa kapatır (yerleştirilmemiş bloklar modülde sahipsiz kalmasın)
+    // Closes the open function if there is one (so unplaced blocks are not left ownerless in the module)
     ~Builder();
     Builder(const Builder &) = delete;
     Builder &operator=(const Builder &) = delete;
@@ -33,18 +33,18 @@ class Builder {
     Module &module() { return module_; }
     TypeContext &types() { return module_.types; }
 
-    // ---- dosya ve kaynak konumu
-    // Kaynak dosyayı kaydeder; SrcLoc::file bu değerdir (1 tabanlı). Aynı yol aynı değeri döner.
+    // ---- file and source location
+    // Registers a source file; SrcLoc::file is this value (1-based). The same path returns the same value.
     unsigned addFile(const std::string &path);
-    // Bundan sonra üretilen komut ve $değişkenlere iliştirilir; geçersiz konum = iliştirme
+    // Attached to the instructions and $variables produced from now on; an invalid location = attach nothing
     void setCurrentLocation(SrcLoc location) { currentLocation_ = location; }
     void clearCurrentLocation() { currentLocation_ = {}; }
-    // Üretilmiş bir nesnenin konumunu sonradan ayarla
+    // Set the location of an already produced object afterwards
     void setLocation(Instruction *instruction, SrcLoc location);
     void setLocation(Var *variable, SrcLoc location);
     void setLocation(Function *function, SrcLoc location);
 
-    // ---- tipler
+    // ---- types
     Type *voidType() { return module_.types.voidTy(); }
     Type *boolType() { return module_.types.boolTy(); }
     Type *intType(unsigned bits, bool isSigned) { return module_.types.intTy(bits, isSigned); }
@@ -56,18 +56,18 @@ class Builder {
         return module_.types.fnTy(returnType, std::move(parameters));
     }
 
-    // `void`, `i64`, `opt`, `true` gibi dilin ayırdığı adlar tip adı olamaz
+    // Names the language reserves, such as `void`, `i64`, `opt`, `true`, cannot be type names
     static bool isReservedTypeName(const std::string &name);
-    // Ad ayrılmışsa veya zaten varsa nullptr. Alanlar sonra addField ile eklenir (öz-referans
-    // için).
+    // nullptr if the name is reserved or already exists. Fields are added later with addField (for
+    // self-reference).
     TypeDef *declareStruct(const std::string &name) { return declareType(name, false); }
     TypeDef *declareObject(const std::string &name) { return declareType(name, true); }
     TypeDef *findType(const std::string &name) const { return module_.types.getDef(name); }
-    // Alan indeksini döner. Aynı ad ikinci kez gelirse alan EKLENMEZ ve -1 döner (alan adı → indeks
-    // eşlemesi belirsiz kalmasın diye Builder'ın tek yapısal reddi).
+    // Returns the field index. If the same name comes a second time the field is NOT added and -1 is returned
+    // (the Builder's only structural rejection, so that the field name -> index mapping stays unambiguous).
     int addField(TypeDef *definition, const std::string &name, Type *type);
 
-    // ---- debug etiketleri (semantikten ayrı; backend anlamadan DWARF'a taşır)
+    // ---- debug tags (separate from semantics; the backend carries them into DWARF without understanding them)
     void setTypeDebugName(TypeDef *definition, const std::string &name) {
         definition->dbgName = name;
     }
@@ -88,53 +88,53 @@ class Builder {
     void setVariableDebugName(Var *variable, const std::string &name) { variable->dbgName = name; }
     void markVariableArtificial(Var *variable) { variable->dbgArtificial = true; }
 
-    // ---- fonksiyonlar
-    // Ad zaten varsa nullptr. parameterNames boş olabilir; verilirse parametre sayısı kadar
-    // olmalıdır.
+    // ---- functions
+    // nullptr if the name already exists. parameterNames may be empty; if given, it must have as many
+    // entries as there are parameters.
     Function *declareFunction(const std::string &name, Type *returnType,
                               std::vector<Type *> parameters,
                               const std::vector<std::string> &parameterNames = {});
-    // Gövdesiz (`extern`) fonksiyon
+    // A function without a body (`extern`)
     Function *declareExternFunction(const std::string &name, Type *returnType,
                                     std::vector<Type *> parameters,
                                     const std::vector<std::string> &parameterNames = {});
     Function *findFunction(const std::string &name) const { return module_.getFunction(name); }
 
-    // Gövde kurmayı başlatır: `entry` bloğunu açar ve ekleme noktası yapar. Extern fonksiyon veya
-    // gövdesi zaten kurulmuş fonksiyon için, ya da başka fonksiyon açıkken std::logic_error.
+    // Starts building a body: opens the `entry` block and makes it the insertion point. std::logic_error for an
+    // extern function, for a function whose body is already built, or when another function is open.
     void beginFunction(Function *function);
-    // Bitirir. Başvurulup yerleştirilmemiş bloklar sona eklenir (boş kalır, verify() yakalar).
+    // Finishes. Blocks that were referenced but never placed are appended at the end (they stay empty; verify() catches them).
     void endFunction();
     Function *currentFunction() const { return function_; }
 
-    // ---- bloklar
+    // ---- blocks
     Block *entryBlock() const;
-    // Ada göre bul-ya-da-yarat. Yeni blok yerleştirilmemiştir (ileri başvuru için); placeBlock ile
-    // sıraya girer.
+    // Find-or-create by name. A new block is not placed (for forward references); placeBlock puts it
+    // in order.
     Block *declareBlock(const std::string &name);
-    // Bloğu fonksiyonun blok sırasının sonuna ekler. Zaten yerleştirilmişse false.
+    // Appends the block to the end of the function's block order. false if it is already placed.
     bool placeBlock(Block *block);
     bool isPlaced(const Block *block) const;
-    // declareBlock + placeBlock: ad zaten yerleştirilmişse nullptr
+    // declareBlock + placeBlock: nullptr if the name is already placed
     Block *appendBlock(const std::string &name);
-    // Başvurulmuş ama henüz yerleştirilmemiş bloklar (oluşturulma sırasıyla)
+    // Blocks that were referenced but not placed yet (in creation order)
     std::vector<Block *> unplacedBlocks() const;
     void setInsertionBlock(Block *block);
     Block *insertionBlock() const { return block_; }
-    // Sonraki komutlar $değişken başlangıç komutu olur (Function::initInsts); declareVariableFrom
-    // ile bağlanır
+    // The following instructions become $variable initial instructions (Function::initInsts); they are bound
+    // with declareVariableFrom
     void setInsertionInitializers();
 
-    // ---- $değişkenler (fonksiyon başında bildirilir; ad zaten varsa nullptr)
-    // init: sabit, %parametre veya constString
+    // ---- $variables (declared at the start of the function; nullptr if the name already exists)
+    // init: a constant, a %parameter or constString
     Var *declareVariable(Type *type, const std::string &name, Value *init);
-    // init: setInsertionInitializers sırasında üretilmiş, +1 sahipli sonuç dönen komut
+    // init: an instruction produced under setInsertionInitializers that returns an owned (+1) result
     Var *declareVariableFrom(Type *type, const std::string &name, Instruction *init);
-    // `= uninit`: geç başlatma; ilk atama init() ile, kesin atama analizi verify()'da
+    // `= uninit`: late initialization; the first assignment is init(), definite-assignment analysis is in verify()
     Var *declareUninitializedVariable(Type *type, const std::string &name);
     Var *findVariable(const std::string &name) const;
 
-    // ---- sabitler
+    // ---- constants
     Value *constInt(Type *type, u128 bitPattern) { return module_.constInt(type, bitPattern); }
     Value *constSigned(Type *type, int64_t value) {
         return module_.constInt(
@@ -144,16 +144,16 @@ class Builder {
     Value *constBool(bool value) { return module_.constBool(value); }
     Value *constNull(Type *optionalType) { return module_.constNull(optionalType); }
     Value *constZero(Type *type) { return module_.constZero(type); }
-    // "..." literal'i: yalnız $değişken başlangıcında geçerli
+    // "..." literal: valid only as a $variable initializer
     Value *constString(const std::string &text) { return module_.constStr(text); }
 
-    // ---- sonucu yönlendirme
-    // Komutun sonucunu %geçici yerine $değişkene yazar (`$x = add ...`); komutu döner
+    // ---- redirecting the result
+    // Writes the instruction's result to a $variable instead of a %temporary (`$x = add ...`); returns the instruction
     Instruction *assignTo(Instruction *instruction, Var *variable);
-    // İleri başvurular için: operands[index] = value
+    // For forward references: operands[index] = value
     void replaceOperand(Instruction *instruction, size_t index, Value *value);
 
-    // ---- aritmetik ve mantık (Add..Shr; sonuç tipi = type). name boşsa %geçici adı verilmez.
+    // ---- arithmetic and logic (Add..Shr; result type = type). If name is empty no %temporary name is given.
     Instruction *binary(Op op, Type *type, Value *left, Value *right, const std::string &name = "");
     Instruction *add(Type *t, Value *a, Value *b, const std::string &n = "") {
         return binary(Op::Add, t, a, b, n);
@@ -202,7 +202,7 @@ class Builder {
     Instruction *bitNot(Type *t, Value *a, const std::string &n = "") {
         return unary(Op::Not, t, a, n);
     }
-    // Eq..Ge: operand tipi `operandType`, sonuç bool
+    // Eq..Ge: the operand type is `operandType`, the result is bool
     Instruction *compare(Op op, Type *operandType, Value *left, Value *right,
                          const std::string &name = "");
     Instruction *conv(Type *from, Value *value, Type *to, const std::string &name = "");
@@ -210,13 +210,13 @@ class Builder {
     Instruction *select(Type *type, Value *condition, Value *whenTrue, Value *whenFalse,
                         const std::string &name = "");
 
-    // ---- struct / obj (alanlar TAŞINIR; fields sırası metindeki sıradır)
+    // ---- struct / obj (fields are MOVED; the order of fields is the order in the text)
     Instruction *structNew(Type *type, const std::vector<FieldValue> &fields,
                            const std::string &name = "");
     Instruction *objNew(Type *type, const std::vector<FieldValue> &fields,
                         const std::string &name = "");
-    // Sonuç tipi container->def->fields[field].type; tanım yoksa veya indeks taşıyorsa
-    // std::logic_error
+    // Result type is container->def->fields[field].type; std::logic_error if there is no definition or the index overflows
+    // otherwise.
     Instruction *fieldGet(Type *container, Value *object, int field, const std::string &name = "");
     Instruction *fieldSet(Type *container, Value *object, int field, Value *value);
 
@@ -241,16 +241,16 @@ class Builder {
     Instruction *optIs(Type *inner, Value *optional, const std::string &name = "");
     Instruction *optUnwrap(Type *inner, Value *optional, const std::string &name = "");
 
-    // ---- RC (her zaman açık komut)
+    // ---- RC (always an explicit instruction)
     Instruction *retain(Type *type, Value *value);
     Instruction *release(Type *type, Value *value);
-    // init T $x, v: uninit $değişkenin ilk ataması (v taşınır). `variable` bir $değişken olmalıdır;
-    // değilse (metinden gelen hatalı program) Builder reddetmez, verify() yakalar.
+    // init T $x, v: the first assignment of an uninit $variable (v is moved). `variable` must be a $variable;
+    // if not (a faulty program coming from text) the Builder does not reject it, verify() catches it.
     Instruction *init(Type *type, Value *variable, Value *value);
 
-    // ---- fonksiyon çağrıları
+    // ---- function calls
     Instruction *functionReference(Function *callee, const std::string &name = "");
-    // Yazılı fonksiyon tipiyle (callee->fnType() ile uyuşmazsa verify() yakalar)
+    // With the written function type (verify() catches a mismatch with callee->fnType())
     Instruction *functionReference(Type *writtenType, Function *callee,
                                    const std::string &name = "");
     Instruction *call(Function *callee, const std::vector<Value *> &arguments,
@@ -280,7 +280,7 @@ class Builder {
                                   std::vector<Type *> parameters,
                                   const std::vector<std::string> &parameterNames, bool isExtern);
     void requireOpenFunction(const char *what) const;
-    // Komutu üretir ve ekleme noktasına (blok sonu veya başlangıç komutları) yerleştirir
+    // Produces the instruction and places it at the insertion point (end of a block or the initial instructions)
     Instruction *emit(Op op, Type *type, Type *aux, std::vector<Value *> operands,
                       const std::string &name = "");
     Instruction *emitNew(Op op, Type *type, const std::vector<FieldValue> &fields,

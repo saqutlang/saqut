@@ -41,10 +41,10 @@ bool readFile(const std::string &path, std::string &out) {
     return true;
 }
 
-// Ayrıştır + doğrula. Hata varsa ilkini `err`e yazar ("dosya:satır:sütun: mesaj").
+// Parse + verify. On error writes the first one to `err` ("file:line:column: message").
 std::unique_ptr<hir::Module> load(const std::string &path, std::string &err, std::vector<std::string> *allErrs = nullptr) {
     std::string text;
-    if (!readFile(path, text)) { err = path + ": okunamadı"; return nullptr; }
+    if (!readFile(path, text)) { err = path + ": could not be read"; return nullptr; }
     hir::ParseOptions po;
     po.moduleName = fs::path(path).filename().string();
     std::string perr;
@@ -60,21 +60,21 @@ std::unique_ptr<hir::Module> load(const std::string &path, std::string &err, std
     return m;
 }
 
-// İndir + LightIR'ı doğrula (indirgeme hatası = derleyici hatası)
+// Lower + verify the LightIR (a lowering error = a compiler bug)
 std::unique_ptr<lir::Module> lowerChecked(const hir::Module &m, std::string &err, bool debug = false) {
     hir::LowerOptions lo;
     lo.debug = debug;
     auto lm = hir::lower(m, lo);
     auto errs = lir::verify(*lm);
     if (!errs.empty()) {
-        err = "indirgeme hatası (LightIR doğrulanamadı): " + errs[0];
+        err = "lowering error (LightIR failed verification): " + errs[0];
         return nullptr;
     }
     return lm;
 }
 
-// Modülü JIT'le, @main'i çağır, sızıntı kontrolü yap. Çıkış kodu döner.
-// @main'i verilen stack boyutunda ayrı bir thread'de çalıştır (goroutine benzetimi)
+// JIT the module, call @main, check for leaks. Returns the exit code.
+// Run @main on a separate thread with the given stack size (goroutine simulation)
 struct MainCall {
     void *fp;
     bool isVoid;
@@ -87,7 +87,7 @@ void *mainThunk(void *p) {
     return nullptr;
 }
 
-// rtChecks: runtime debug denetimi (her heap nesnesinin desc sürümü/türü doğumda ve ölümde doğrulanır)
+// rtChecks: runtime debug checking (every heap object's desc version/kind is validated at birth and death)
 int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing, unsigned stackKB = 0,
             bool rtChecks = false) {
     rt::setDebugChecks(rtChecks);
@@ -99,7 +99,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     auto *mainFn = m.getFunction("main");
     if (!mainFn || mainFn->isExtern || !mainFn->params.empty() ||
         !(mainFn->retType->isVoid() || (mainFn->retType->isInt() && mainFn->retType->bits == 64))) {
-        std::fprintf(stderr, "saqut: @main tanımı yok (beklenen: func i64 @main() veya func void @main())\n");
+        std::fprintf(stderr, "saqut: no @main definition (expected: func i64 @main() or func void @main())\n");
         return 1;
     }
     auto jit = backend::Jit::create(opts, err);
@@ -117,7 +117,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
         pthread_attr_init(&attr);
         pthread_attr_setstacksize(&attr, (size_t)stackKB * 1024);
         pthread_t th;
-        if (pthread_create(&th, &attr, mainThunk, &mc) != 0) { std::fprintf(stderr, "saqut: thread oluşturulamadı\n"); return 1; }
+        if (pthread_create(&th, &attr, mainThunk, &mc) != 0) { std::fprintf(stderr, "saqut: could not create thread\n"); return 1; }
         pthread_join(th, nullptr);
         pthread_attr_destroy(&attr);
     } else mainThunk(&mc);
@@ -126,18 +126,18 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     std::fflush(stdout);
     if (timing) {
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-        std::fprintf(stderr, "[saqut] indir+derle: %.1f ms, çalıştır: %.1f ms\n", ms(t0, t1), ms(t1, t2));
+        std::fprintf(stderr, "[saqut] lower+compile: %.1f ms, run: %.1f ms\n", ms(t0, t1), ms(t1, t2));
     }
     int64_t live = rt::liveAllocations();
     if (live != 0) {
-        std::fprintf(stderr, "SIZINTI: @main bittiğinde %lld canlı ayırma var\n", (long long)live);
+        std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }
     if (rtChecks) {
         auto st = rt::debugStats();
         std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)st.created, (long long)st.validated);
         if (st.created != st.validated) {
-            std::fprintf(stderr, "DESC: %lld nesne oluşturuldu ama %lld tanesinin başlığı ölümde doğrulandı\n",
+            std::fprintf(stderr, "DESC: %lld objects were created but only %lld had their header validated at death\n",
                          (long long)st.created, (long long)st.validated);
             return 4;
         }
@@ -160,12 +160,12 @@ int hirRun(const char *path, const backend::JitOptions &opts, bool dumpLIR, bool
     return execute(*m, opts, dumpLIR, timing, 0, opts.debugger);
 }
 
-// Hazır (doğrulanmış) bir HeavyIR modülünü JIT'le çalıştır (frontend'ler için). args: program argümanları.
+// JIT-run a ready (verified) HeavyIR module (for frontends). args: program arguments.
 hir::RcOptStats applyRcOpt(hir::Module &m, const backend::JitOptions &opts) {
     if (opts.optLevel < 1 || !opts.rcOpt) return {};
     auto st = hir::rcOpt(m);
     if (auto errs = hir::verify(m); !errs.empty())
-        std::fprintf(stderr, "saqut: iç hata: rc-opt sonrası HeavyIR doğrulanamadı: %s\n", errs[0].c_str());
+        std::fprintf(stderr, "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n", errs[0].c_str());
     return st;
 }
 
@@ -188,23 +188,23 @@ int hirBuild(const char *path, const backend::JitOptions &opts, const char *outP
     return buildModule(*m, opts, outPath ? outPath : fs::path(path).stem().string());
 }
 
-// AOT: HeavyIR modülü -> object -> runtime ile linklenmiş yürütülebilir dosya
+// AOT: HeavyIR module -> object -> executable linked with the runtime
 int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const std::string &out) {
     std::string err;
     const hir::Module *m = &mod;
     auto *hmain = m->getFunction("main");
     if (!hmain || hmain->isExtern || !hmain->params.empty() ||
         !(hmain->retType->isVoid() || (hmain->retType->isInt() && hmain->retType->bits == 64))) {
-        std::fprintf(stderr, "saqut: @main tanımı yok (beklenen: func i64 @main() veya func void @main())\n");
+        std::fprintf(stderr, "saqut: no @main definition (expected: func i64 @main() or func void @main())\n");
         return 1;
     }
     auto lm = lowerChecked(*m, err, opts.debugger);
     if (!lm) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
 
-    // C girişi: int main() { rt_aot_init(); r = saqut_main(); return rt_aot_finish(r); }
+    // C entry point: int main() { rt_aot_init(); r = saqut_main(); return rt_aot_finish(r); }
     auto &t = lm->types;
     auto *um = lm->getFunction("main");
-    um->name = "saqut_main"; // linkage adı; görünen ad "main" kalır
+    um->name = "saqut_main"; // linkage name; the visible name stays "main"
     if (opts.debugger && um->dbgName.empty()) um->dbgName = "main";
     auto *init = lm->addFunction("rt_aot_init", t.voidTy(), {t.i32(), t.ptr()}, lir::Linkage::Extern);
     auto *fin = lm->addFunction("rt_aot_finish", t.i32(), {t.i64()}, lir::Linkage::Extern);
@@ -216,16 +216,16 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
     if (um->retType->isVoid()) b.call(um, {});
     else r = b.call(um, {});
     b.ret(b.call(fin, {r}));
-    if (auto ve = lir::verify(*lm); !ve.empty()) { std::fprintf(stderr, "saqut: giriş köprüsü: %s\n", ve[0].c_str()); return 1; }
+    if (auto ve = lir::verify(*lm); !ve.empty()) { std::fprintf(stderr, "saqut: entry bridge: %s\n", ve[0].c_str()); return 1; }
 
     std::string obj = out + ".o";
     if (!backend::emitObject(*lm, opts, obj, err)) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     // link: c++ -fuse-ld=lld -B<llvm/bin> <obj> libsaqutrt.a -o <out>
-    // Derlediğimiz LLVM'in lld'si zorunlu: sistem ld'si (örn. Ubuntu 2.42) .debug_str'yi sondan birleştirip
-    // .debug_str_offsets girdilerini başka string'lerin ortasına işaret ettirir (llvm-dwarfdump --verify reddeder).
+    // The lld of the LLVM we build is mandatory: the system ld (e.g. Ubuntu 2.42) merges .debug_str from the end
+    // and makes .debug_str_offsets entries point into the middle of other strings (llvm-dwarfdump --verify rejects it).
     std::string lldPath = std::string(SAQUT_LLD_DIR) + "/ld.lld";
     if (!fs::exists(lldPath)) {
-        std::fprintf(stderr, "saqut: lld bulunamadı: %s (docs/BUILD.md: LLVM lld ile derlenmeli); sistem ld'sine düşülmez\n",
+        std::fprintf(stderr, "saqut: lld not found: %s (docs/BUILD.md: must be built with LLVM lld); no fallback to the system ld\n",
                      lldPath.c_str());
         if (!std::getenv("SAQUT_KEEP_OBJ")) std::remove(obj.c_str());
         return 1;
@@ -240,7 +240,7 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
     int st = 0;
     waitpid(pid, &st, 0);
     if (!std::getenv("SAQUT_KEEP_OBJ")) std::remove(obj.c_str());
-    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { std::fprintf(stderr, "saqut: linkleme başarısız (c++ + lld)\n"); return 1; }
+    if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) { std::fprintf(stderr, "saqut: linking failed (c++ + lld)\n"); return 1; }
     return 0;
 }
 
@@ -261,17 +261,17 @@ int hirLower(const char *path) {
     return 0;
 }
 
-// ================================================================ testler
+// ================================================================ tests
 
 namespace {
 
 struct Directives {
-    std::vector<std::string> out;   // ; CIKTI: satır
-    std::string panic;              // ; PANIC: alt metin (çıkış 101 beklenir)
-    std::vector<std::string> nocall;// ; CAGRISIZ: @fonksiyon  (indirgenmiş LightIR'da rt_panic dışında call yok)
-    std::string error;              // ; HATA: alt metin (negatif test)
-    bool leakExpected = false;      // ; SIZINTI_BEKLENIR (dedektörün kendi testi: çıkış 3)
-    unsigned stackKB = 0;           // ; STACK_KB: N  (@main N KB stack'li thread'de çalışır)
+    std::vector<std::string> out;   // ; OUTPUT: line
+    std::string panic;              // ; PANIC: substring (exit 101 expected)
+    std::vector<std::string> nocall;// ; NO_CALLS: @function  (no call other than rt_panic in the lowered LightIR)
+    std::string error;              // ; ERROR: substring (negative test)
+    bool leakExpected = false;      // ; LEAK_EXPECTED (the detector's own test: exit 3)
+    unsigned stackKB = 0;           // ; STACK_KB: N  (@main runs on a thread with an N KB stack)
 };
 
 Directives directives(const std::string &text) {
@@ -285,12 +285,12 @@ Directives directives(const std::string &text) {
     };
     while (std::getline(in, line)) {
         std::string v;
-        if (tag("; CIKTI: ", v)) d.out.push_back(v);
-        else if (line == "; CIKTI:") d.out.push_back("");
+        if (tag("; OUTPUT: ", v)) d.out.push_back(v);
+        else if (line == "; OUTPUT:") d.out.push_back("");
         else if (tag("; PANIC: ", v)) d.panic = v;
-        else if (tag("; CAGRISIZ: @", v)) d.nocall.push_back(v);
-        else if (tag("; HATA: ", v)) d.error = v;
-        else if (line == "; SIZINTI_BEKLENIR") d.leakExpected = true;
+        else if (tag("; NO_CALLS: @", v)) d.nocall.push_back(v);
+        else if (tag("; ERROR: ", v)) d.error = v;
+        else if (line == "; LEAK_EXPECTED") d.leakExpected = true;
         else if (tag("; STACK_KB: ", v)) d.stackKB = (unsigned)std::stoul(v);
     }
     return d;
@@ -305,7 +305,7 @@ std::vector<fs::path> listDir(const fs::path &dir, const char *ext) {
     return v;
 }
 
-// Modülü ayrı bir süreçte çalıştır (panic süreci sonlandırır, sızıntı sayacı test başına temiz)
+// Run the module in a separate process (a panic ends the process; the leak counter is clean per test)
 struct RunResult {
     int code;
     std::string out, err;
@@ -318,7 +318,7 @@ RunResult runIsolated(const hir::Module &m, const backend::JitOptions &opts, uns
     if (pid == 0) {
         dup2(fileno(fo), 1);
         dup2(fileno(fe), 2);
-        int c = execute(m, opts, false, false, stackKB, true); // testlerde desc denetimi her zaman açık
+        int c = execute(m, opts, false, false, stackKB, true); // desc checking is always on in tests
         std::fflush(stdout);
         std::fflush(stderr);
         _exit(c);
@@ -376,27 +376,27 @@ int hirTests(const backend::JitOptions &opts) {
         hir::ParseOptions po;
         po.moduleName = m->name;
         auto m2 = hir::parse(t1, po, perr);
-        check(m2 && hir::print(*m2) == t1, name + " tur testi", perr.empty() ? "metin farklı" : perr);
+        check(m2 && hir::print(*m2) == t1, name + " round trip", perr.empty() ? "text differs" : perr);
 
-        // indirgeme ve CAGRISIZ (field_get/array erişimi çağrı üretmemeli)
+        // lowering and NO_CALLS (field_get/array access must not produce calls)
         auto lm = lowerChecked(*m, err);
-        if (!lm) { check(false, name + " indirgeme", err); continue; }
-        { // debug açık indirgeme: LightIR doğrulanmalı ve debug modeliyle birlikte tur testinden geçmeli
+        if (!lm) { check(false, name + " lowering", err); continue; }
+        { // lowering with debug on: the LightIR must verify and round-trip together with its debug model
             std::string derr;
             auto dm = lowerChecked(*m, derr, true);
             std::string d1 = dm ? lir::print(*dm) : "", lerr;
             lir::ParseOptions lpo;
             lpo.moduleName = m->name;
             auto dm2 = dm ? lir::parse(d1, lpo, lerr) : nullptr;
-            check(dm && dm2 && lir::print(*dm2) == d1, name + " debug'lı LightIR (doğrulama + tur testi)",
-                  !derr.empty() ? derr : lerr.empty() ? "metin farklı" : lerr);
+            check(dm && dm2 && lir::print(*dm2) == d1, name + " LightIR with debug (verification + round trip)",
+                  !derr.empty() ? derr : lerr.empty() ? "text differs" : lerr);
         }
-        { // indirgenmiş LightIR de metin olarak tur testinden geçmeli
+        { // the lowered LightIR must also round-trip as text
             std::string l1 = lir::print(*lm), lerr;
             lir::ParseOptions lpo;
             lpo.moduleName = lm->name;
             auto lm2 = lir::parse(l1, lpo, lerr);
-            check(lm2 && lir::print(*lm2) == l1, name + " indirgenmiş LightIR tur testi", lerr.empty() ? "metin farklı" : lerr);
+            check(lm2 && lir::print(*lm2) == l1, name + " lowered LightIR round trip", lerr.empty() ? "text differs" : lerr);
         }
         for (auto &fn : d.nocall) {
             auto *lf = lm->getFunction(fn);
@@ -409,39 +409,39 @@ int hirTests(const backend::JitOptions &opts) {
                             ++calls;
                             which += " @" + (I->callee ? I->callee->name : std::string("?"));
                         }
-            check(lf && calls == 0, name + ": @" + fn + " indirgenmiş LightIR'da çağrısız",
-                  lf ? std::to_string(calls) + " çağrı bulundu:" + which : "fonksiyon yok");
+            check(lf && calls == 0, name + ": @" + fn + " has no calls in the lowered LightIR",
+                  lf ? std::to_string(calls) + " calls found:" + which : "no such function");
         }
 
-        // çalıştır
+        // run
         ++runs;
         auto r = runIsolated(*m, opts, d.stackKB);
 
-        // rc-opt eşdeğerliği: aynı program rc-opt açık (-O3) ve kapalı çalıştırıldığında çıktı, çıkış kodu (3 = sızıntı) ve
-        // (panic'te) stderr birebir aynı olmalı. `r` (yukarıdaki koşu) rc-opt'suz.
+        // rc-opt equivalence: when the same program runs with rc-opt on (-O3) and off, the output, exit code (3 = leak) and
+        // (on panic) stderr must be identical. `r` (the run above) is without rc-opt.
         {
             std::string rerr;
             auto mo = load(path.string(), rerr);
             auto st = mo ? applyRcOpt(*mo, opts) : hir::RcOptStats{};
             auto vo = mo ? hir::verify(*mo) : std::vector<std::string>{};
-            check(mo && vo.empty(), name + " rc-opt sonrası HeavyIR doğrulaması", vo.empty() ? rerr : vo[0]);
+            check(mo && vo.empty(), name + " HeavyIR verification after rc-opt", vo.empty() ? rerr : vo[0]);
             if (mo) {
                 auto ro = runIsolated(*mo, opts, d.stackKB);
                 bool same = ro.code == r.code && ro.out == r.out && (d.panic.empty() || ro.err == r.err);
-                check(same, name + " rc-opt açık/kapalı eşdeğer (" + std::to_string(st.pairs()) + " çift silindi)",
-                      "çıkış " + std::to_string(r.code) + " -> " + std::to_string(ro.code) + (ro.out != r.out ? ", stdout farklı" : "") +
-                          (ro.err != r.err && !d.panic.empty() ? ", stderr farklı" : ""));
+                check(same, name + " rc-opt on/off equivalent (" + std::to_string(st.pairs()) + " pairs removed)",
+                      "exit " + std::to_string(r.code) + " -> " + std::to_string(ro.code) + (ro.out != r.out ? ", stdout differs" : "") +
+                          (ro.err != r.err && !d.panic.empty() ? ", stderr differs" : ""));
                 rcPairs += st.pairs();
             }
         }
 
-        // KRİTİK: tüm debug etiketleri silinince davranış birebir aynı kalmalı
+        // CRITICAL: behavior must stay identical when all debug tags are removed
         {
             hir::ParseOptions spo;
             spo.moduleName = m->name;
             std::string serr;
             auto ms = hir::parse(t1, spo, serr);
-            if (!ms) { check(false, name + " etiketsiz kopya", serr); }
+            if (!ms) { check(false, name + " copy without tags", serr); }
             else {
                 bool hadTags = t1.find("\ndebug ") != std::string::npos;
                 hir::stripDebug(*ms);
@@ -449,38 +449,38 @@ int hirTests(const backend::JitOptions &opts) {
                 std::string lerr;
                 auto lms = lowerChecked(*ms, lerr);
                 check(st.find("\ndebug ") == std::string::npos && (!hadTags || st != t1),
-                      name + " etiketler silindi", "printer etiket yazmaya devam ediyor");
-                check(lms && lir::print(*lms) == lir::print(*lm), name + " etiketsiz: indirgenmiş LightIR aynı",
-                      lerr.empty() ? "LightIR metni farklı" : lerr);
+                      name + " tags removed", "the printer still writes tags");
+                check(lms && lir::print(*lms) == lir::print(*lm), name + " without tags: lowered LightIR is the same",
+                      lerr.empty() ? "LightIR text differs" : lerr);
                 auto rs = runIsolated(*ms, opts, d.stackKB);
-                check(rs.code == r.code && rs.out == r.out, name + " etiketsiz: çıktı ve çıkış kodu aynı",
-                      "çıkış " + std::to_string(r.code) + " -> " + std::to_string(rs.code));
+                check(rs.code == r.code && rs.out == r.out, name + " without tags: output and exit code are the same",
+                      "exit " + std::to_string(r.code) + " -> " + std::to_string(rs.code));
             }
         }
         if (d.leakExpected) {
-            check(r.code == 3 && r.err.find("SIZINTI: @main bittiğinde 1 canlı ayırma") != std::string::npos,
-                  name + " (sızıntı yakalanmalı)", "çıkış " + std::to_string(r.code) + ", stderr: " + r.err);
+            check(r.code == 3 && r.err.find("LEAK: 1 live allocations when @main finished") != std::string::npos,
+                  name + " (the leak must be caught)", "exit " + std::to_string(r.code) + ", stderr: " + r.err);
         } else if (!d.panic.empty()) {
-            check(r.code == 101 && r.err.find(d.panic) != std::string::npos, name + " (panic beklenir)",
-                  "çıkış " + std::to_string(r.code) + ", stderr: " + r.err);
+            check(r.code == 101 && r.err.find(d.panic) != std::string::npos, name + " (a panic is expected)",
+                  "exit " + std::to_string(r.code) + ", stderr: " + r.err);
         } else {
             auto got = lines(r.out);
-            check(r.code == 0, name + " (çıkış 0, sızıntı yok, desc doğrulandı)", "çıkış " + std::to_string(r.code) + ", stderr: " + r.err);
+            check(r.code == 0, name + " (exit 0, no leak, desc validated)", "exit " + std::to_string(r.code) + ", stderr: " + r.err);
             long long created = -1, validated = -2;
             if (auto p = r.err.find("saqut-desc: "); p != std::string::npos)
                 std::sscanf(r.err.c_str() + p, "saqut-desc: created=%lld validated=%lld", &created, &validated);
-            check(created == validated, name + " desc denetimi", r.err);
+            check(created == validated, name + " desc check", r.err);
             if (created > 0) descObjs += created;
             std::string diff;
             for (size_t k = 0; k < std::max(got.size(), d.out.size()); ++k) {
                 std::string g = k < got.size() ? got[k] : "<yok>", w = k < d.out.size() ? d.out[k] : "<yok>";
-                if (g != w) { diff = "satır " + std::to_string(k + 1) + ": beklenen '" + w + "', alınan '" + g + "'"; break; }
+                if (g != w) { diff = "line " + std::to_string(k + 1) + ": expected '" + w + "', got '" + g + "'"; break; }
             }
-            check(diff.empty(), name + " çıktısı", diff);
+            check(diff.empty(), name + " output", diff);
         }
     }
 
-    // ---- tip tanımlayıcısı içeriği: üretilen desc'ler runtime'ın beklediği yerleşimde mi?
+    // ---- type descriptor contents: do the generated descs have the layout the runtime expects?
     {
         std::string text = R"(
 obj Node { val: i64, next: opt<Node> }
@@ -510,29 +510,29 @@ func void @use(Node %n, Item %i, Holder %h) {
              *arr = get("desc.array.Item_");
         std::string why;
         auto need = [&](bool c, const char *w) { if (!c && why.empty()) why = w; };
-        need(node && item && pair && holder && arr, "desc sembolleri bulunamadı");
+        need(node && item && pair && holder && arr, "desc symbols not found");
         if (why.empty()) {
-            need(node->version == rt::TYPEDESC_VERSION && node->kind == rt::KIND_OBJ && std::string(node->name) == "Node", "Node başlığı");
-            need(node->size == 32 && node->fieldCount == 2, "Node boyut/alan sayısı");
+            need(node->version == rt::TYPEDESC_VERSION && node->kind == rt::KIND_OBJ && std::string(node->name) == "Node", "Node header");
+            need(node->size == 32 && node->fieldCount == 2, "Node size/field count");
             need(std::string(node->fields[0].name) == "val" && node->fields[0].offset == 16 && node->fields[0].code == rt::CODE_I64 &&
                      node->fields[0].flags == 0 && node->fields[0].type == nullptr, "Node.val");
             need(std::string(node->fields[1].name) == "next" && node->fields[1].offset == 24 && node->fields[1].code == rt::CODE_OPT &&
                      node->fields[1].flags == (rt::FIELD_OWNED_REF | rt::FIELD_NULLABLE) && node->fields[1].type == node,
-                 "Node.next (kendine referans)");
-            need(node->drop != nullptr, "Node drop (referans alanı var)");
-            need(item->drop == nullptr && item->fields[1].code == rt::CODE_U32 && item->size == 32, "Item (referanssız: drop null)");
+                 "Node.next (self reference)");
+            need(node->drop != nullptr, "Node drop (has a reference field)");
+            need(item->drop == nullptr && item->fields[1].code == rt::CODE_U32 && item->size == 32, "Item (no references: drop is null)");
             need(pair->kind == rt::KIND_STRUCT && pair->size == 16 && pair->fields[0].code == rt::CODE_REF &&
                      std::string(pair->fields[0].type->name) == "string" && pair->fields[0].type->kind == rt::KIND_STRING &&
-                     pair->fields[1].code == rt::CODE_F64 && pair->fields[1].offset == 8, "Pair (değer struct)");
+                     pair->fields[1].code == rt::CODE_F64 && pair->fields[1].offset == 8, "Pair (value struct)");
             need(holder->fields[0].code == rt::CODE_STRUCT && holder->fields[0].type == pair &&
                      holder->fields[0].flags == rt::FIELD_HAS_REFS && holder->fields[1].type == arr && holder->drop, "Holder");
             need(arr->kind == rt::KIND_ARRAY && arr->elem == item && arr->elemCode == rt::CODE_REF && arr->elemSize == 8 &&
                      arr->size == 40 && arr->drop != nullptr && std::string(arr->name) == "array<Item>", "array<Item>");
         }
-        check(why.empty(), "tip tanımlayıcısı içeriği", why + " " + perr + jerr);
+        check(why.empty(), "type descriptor contents", why + " " + perr + jerr);
     }
 
-    // ---- desc dedektörünün kendisi: bozuk başlık yakalanmalı (çıkış 102)
+    // ---- the desc detector itself: a corrupt header must be caught (exit 102)
     {
         std::fflush(stdout);
         pid_t pid = fork();
@@ -540,7 +540,7 @@ func void @use(Node %n, Item %i, Holder %h) {
             int devnull = open("/dev/null", O_WRONLY);
             dup2(devnull, 2);
             rt::setDebugChecks(true);
-            static const rt::TypeDesc bad = {99, rt::KIND_OBJ, "bozuk", 16, nullptr, nullptr, 0, 0, nullptr, 0};
+            static const rt::TypeDesc bad = {99, rt::KIND_OBJ, "corrupt", 16, nullptr, nullptr, 0, 0, nullptr, 0};
             void *(*rtNew)(const rt::TypeDesc *, int64_t) = nullptr;
             for (auto &[n, a] : rt::symbols())
                 if (!std::strcmp(n, "rt_new")) rtNew = reinterpret_cast<void *(*)(const rt::TypeDesc *, int64_t)>(a);
@@ -549,11 +549,11 @@ func void @use(Node %n, Item %i, Holder %h) {
         }
         int st = 0;
         waitpid(pid, &st, 0);
-        check(WIFEXITED(st) && WEXITSTATUS(st) == 102, "desc dedektörü bozuk sürümü yakalar",
-              "çıkış " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
+        check(WIFEXITED(st) && WEXITSTATUS(st) == 102, "desc detector catches a corrupt version",
+              "exit " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
     }
 
-    // ---- değişmezlik: her HeavyIR komutunun docs/heavyir-ownership.md tablosunda satırı olmalı
+    // ---- invariant: every HeavyIR instruction must have a row in the docs/heavyir-ownership.md table
     {
         std::string doc;
         bool have = readFile((root / "docs" / "heavyir-ownership.md").string(), doc);
@@ -564,11 +564,11 @@ func void @use(Node %n, Item %i, Holder %h) {
                                   doc.find("\n" + row) != std::string::npos);
             if (!found) missing += std::string(" ") + hir::opName((hir::Op)k);
         }
-        check(have && missing.empty(), "sahiplik tablosu her komutu kapsar (docs/heavyir-ownership.md)",
-              have ? "tabloda satırı olmayan komutlar:" + missing : "docs/heavyir-ownership.md okunamadı");
+        check(have && missing.empty(), "the ownership table covers every instruction (docs/heavyir-ownership.md)",
+              have ? "instructions with no row in the table:" + missing : "docs/heavyir-ownership.md could not be read");
     }
 
-    // ---- rc-opt birim testleri: tests/rcopt/*.hir (silinen çift sayıları + kalan retain/release sayıları)
+    // ---- rc-opt unit tests: tests/rcopt/*.hir (removed pair counts + remaining retain/release counts)
     for (auto &path : listDir(root / "tests" / "rcopt", ".hir")) {
         std::string name = path.filename().string(), text, err;
         readFile(path.string(), text);
@@ -596,11 +596,11 @@ func void @use(Node %n, Item %i, Holder %h) {
         }
         char want[64];
         std::snprintf(want, sizeof want, "retain=%d release=%d", ret, rel);
-        std::string detail = "silinen A=" + std::to_string(st.adjacent) + " B=" + std::to_string(st.interval) + ", kalan " + want;
-        check(std::to_string(st.adjacent) == field("KURAL_A", "?") && std::to_string(st.interval) == field("KURAL_B", "?") &&
-                  field("KALAN", "?") == want,
-              "rcopt: " + name, detail + "; beklenen A=" + field("KURAL_A", "?") + " B=" + field("KURAL_B", "?") + " kalan " + field("KALAN", "?"));
-        // -O0 ve --no-rc-opt: geçiş hiç çalışmaz
+        std::string detail = "removed A=" + std::to_string(st.adjacent) + " B=" + std::to_string(st.interval) + ", remaining " + want;
+        check(std::to_string(st.adjacent) == field("RULE_A", "?") && std::to_string(st.interval) == field("RULE_B", "?") &&
+                  field("REMAINING", "?") == want,
+              "rcopt: " + name, detail + "; expected A=" + field("RULE_A", "?") + " B=" + field("RULE_B", "?") + " remaining " + field("REMAINING", "?"));
+        // -O0 and --no-rc-opt: the pass never runs
         for (int mode = 0; mode < 2; ++mode) {
             std::string e2;
             auto m0 = load(path.string(), e2);
@@ -609,7 +609,7 @@ func void @use(Node %n, Item %i, Holder %h) {
             else o.rcOpt = false;
             auto s0 = applyRcOpt(*m0, o);
             check(s0.pairs() == 0 && hir::print(*m0) == hir::print(*load(path.string(), e2)),
-                  "rcopt: " + name + (mode == 0 ? " -O0'da çalışmaz" : " --no-rc-opt ile çalışmaz"), "geçiş yine de çalıştı");
+                  "rcopt: " + name + (mode == 0 ? " does not run at -O0" : " does not run with --no-rc-opt"), "the pass ran anyway");
         }
     }
 
@@ -619,11 +619,11 @@ func void @use(Node %n, Item %i, Holder %h) {
         auto d = directives(text);
         auto m = load(path.string(), err);
         ++neg;
-        check(!m && !d.error.empty() && err.find(d.error) != std::string::npos, "negatif: " + name,
-              "beklenen: '" + d.error + "'  alınan: '" + (m ? std::string("(hata yok)") : err) + "'");
+        check(!m && !d.error.empty() && err.find(d.error) != std::string::npos, "negative: " + name,
+              "expected: '" + d.error + "'  got: '" + (m ? std::string("(no error)") : err) + "'");
     }
-    std::printf("hir testleri: %d/%d geçti (%d program çalıştırıldı, %d negatif; %lld heap nesnesinin desc başlığı doğum+ölümde doğrulandı; "
-                "rc-opt eşdeğerliğinde %u çift silindi)\n",
+    std::printf("hir tests: %d/%d passed (%d programs run, %d negative; %lld heap objects had their desc header validated at birth+death; "
+                "rc-opt equivalence removed %u pairs)\n",
                 count - fails, count, runs, neg, descObjs, rcPairs);
     return fails;
 }

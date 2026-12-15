@@ -1,7 +1,7 @@
 #!/bin/bash
-# LLVM'i docs/BUILD.md'deki ayarlarla kaynaktan derleyip llvm-install-shared/ altına kurar.
-# CI önbellek anahtarı bu dosyanın içeriğinin özetidir: commit veya ayar değişirse önbellek yenilenir.
-# Ek kapatılan şeyler (test/örnek/benchmark) kurulan kütüphaneleri değiştirmez, yalnızca derleme süresini ve diski azaltır.
+# Builds LLVM from source with the settings in docs/BUILD.md and installs it under llvm-install-shared/.
+# The CI cache key is a digest of this file's content: if the commit or a setting changes, the cache is renewed.
+# The extra things turned off (tests/examples/benchmarks) do not change the installed libraries; they only reduce build time and disk use.
 set -euo pipefail
 LLVM_COMMIT=21ef2ddb806006eba611b8a769ae72e5f86f9418
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)

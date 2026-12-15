@@ -1,5 +1,5 @@
-; HATA: 7:3: call: argüman tipi f64, beklenen i64
-; argüman tipi fonksiyon bildirimiyle uyuşmuyor
+; ERROR: 7:3: call: argument has type f64, expected i64
+; the argument type does not match the function declaration
 
 extern i64 @f(i64)
 

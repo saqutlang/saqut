@@ -1,12 +1,12 @@
-// saqut — LightIR backend sürücüsü
+// saqut: LightIR backend driver
 //
-//   saqut run  <dosya.lir> [seçenekler]   .lir dosyasını ayrıştır, JIT'le, @main'i çalıştır
-//   saqut fmt  <dosya.lir>                ayrıştır ve kanonik biçimde yazdır
-//   saqut test [seçenekler]               dahili backend testleri (+ print/parse tur testi)
+//   saqut run  <file.lir> [options]   parse the .lir file, JIT it, run @main
+//   saqut fmt  <file.lir>             parse and print in canonical form
+//   saqut test [options]              built-in backend tests (+ print/parse round trip)
 //
-// seçenekler: -O0..-O3  --dump-lir  --dump-llvm  --debug  --time
+// options: -O0..-O3  --dump-lir  --dump-llvm  --debug  --time
 //
-// Frontend henüz yok: testler lir::Builder ile, .lir dosyaları elle yazılıyor.
+// There is no frontend yet: tests use lir::Builder, and .lir files are written by hand.
 
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
@@ -31,12 +31,12 @@
 using namespace saqut;
 using namespace saqut::lir;
 
-// ================================================================ temel testler
+// ================================================================ basic tests
 
-// --debug ile testler sahte bir kaynak dosyaya (test.saq) konum iliştirir
+// with --debug the tests attach locations to a fake source file (test.saq)
 static unsigned gSrc = 0;
 
-// i64 fib(i64 n) { return n < 2 ? n : fib(n-1) + fib(n-2); }   (test.saq satır 1-3)
+// i64 fib(i64 n) { return n < 2 ? n : fib(n-1) + fib(n-2); }   (test.saq lines 1-3)
 static void buildFib(Module &m) {
     Builder b(m);
     auto *t = &m.types;
@@ -109,9 +109,9 @@ static void buildDecimal(Module &m) {
     }
 }
 
-// ================================================================ yeni özellikler
+// ================================================================ new features
 
-// switch + yerel değişken (alloca + dbg.declare)
+// switch + local variable (alloca + dbg.declare)
 // i64 classify(i64 x) { switch x { 0 -> 10, 1 -> 20, 5 -> 50, _ -> -1 } }
 static void buildSwitch(Module &m) {
     Builder b(m);
@@ -123,7 +123,7 @@ static void buildSwitch(Module &m) {
          *c5 = f->addBlock("c5"), *def = f->addBlock("default"), *done = f->addBlock("done");
     b.setInsertPoint(entry);
     b.setLoc(gSrc, 11, 3);
-    auto *res = b.var(t->i64(), "result"); // $değişken: DWARF yerel değişkeni otomatik
+    auto *res = b.var(t->i64(), "result"); // $variable: automatically a DWARF local variable
     auto *sw = b.switch_(f->arg(0), def);
     sw->addCase(b.i64(0), c0);
     sw->addCase(b.i64(1), c1);
@@ -138,7 +138,7 @@ static void buildSwitch(Module &m) {
     b.clearLoc();
 }
 
-// taşma kontrollü toplama: taşarsa INT64_MIN döner
+// checked addition: returns INT64_MIN on overflow
 static void buildChecked(Module &m) {
     Builder b(m);
     auto *t = &m.types;
@@ -181,7 +181,7 @@ static void buildAtomics(Module &m) {
     }
 }
 
-// fonksiyon tablosu (global sabit) + dolaylı çağrı
+// function table (global constant) + indirect call
 // i64 apply(i64 idx, i64 v) { return TABLE[idx](v); }   TABLE = [square, twice]
 static void buildIndirect(Module &m) {
     Builder b(m);
@@ -204,7 +204,7 @@ static void buildIndirect(Module &m) {
     b.ret(b.callIndirect(fnT, fp, {f->arg(1)}));
 }
 
-// intrinsic'ler
+// intrinsics
 static void buildIntrinsics(Module &m) {
     Builder b(m);
     auto *t = &m.types;
@@ -228,12 +228,12 @@ static void buildIntrinsics(Module &m) {
     }
 }
 
-// host fonksiyonu (FFI temeli) + global string + syscall kaçış kapısı
+// host function (FFI foundation) + global string + syscall escape hatch
 static void buildHost(Module &m, bool x86) {
     Builder b(m);
     auto *t = &m.types;
     auto *hostWrite = m.addFunction("host_write", t->i64(), {t->ptr(), t->i64()}, Linkage::Extern);
-    auto *msg = m.addString("MSG", "  (JIT kodundan host_write ile merhaba)\n");
+    auto *msg = m.addString("MSG", "  (hello from JIT code through host_write)\n");
     {
         auto *f = m.addFunction("hello", t->i64(), {});
         b.setInsertPoint(f->addBlock("entry"));
@@ -261,7 +261,7 @@ static void buildGc(Module &m) {
     b.ret(b.ptrToInt(b.gcRootLoad(1)));
 }
 
-// ================================================================ host tarafı
+// ================================================================ host side
 
 static int64_t host_write(const char *p, int64_t n) { return (int64_t)fwrite(p, 1, (size_t)n, stdout); }
 
@@ -269,7 +269,7 @@ struct TaskCtx { GcFrameLayout *top = nullptr; };
 static int gcSeenCount = -1;
 static bool gcRootsOk = false;
 static void *gcA, *gcB;
-static void gcCallback(TaskCtx *ctx) { // "GC" safepoint: zinciri yürü
+static void gcCallback(TaskCtx *ctx) { // "GC" safepoint: walk the chain
     auto *fr = ctx->top;
     gcSeenCount = fr ? (int)fr->count : -1;
     gcRootsOk = fr && fr->roots[0] == gcA && fr->roots[1] == gcB && fr->prev == nullptr;
@@ -286,9 +286,9 @@ static void checkTrue(const char *what, bool ok, const std::string &shown = "") 
     std::printf("  [%s] %-30s %s\n", ok ? "OK  " : "FAIL", what, shown.c_str());
 }
 
-// ================================================================ .lir çalıştırma
+// ================================================================ running .lir
 
-// .lir kodunun kullanabileceği host fonksiyonları (declare ile bildirilir)
+// Host functions that .lir code may use (declared with declare)
 static void host_print_i64(int64_t v) { std::printf("%lld\n", (long long)v); }
 static void host_print_f64(double v) { std::printf("%.17g\n", v); }
 static void host_print_dec(i128 v) { std::printf("%s\n", formatDecimal(v).c_str()); }
@@ -305,7 +305,7 @@ static bool readFile(const char *path, std::string &out) {
 
 static std::unique_ptr<Module> loadLir(const char *path, bool debugLines) {
     std::string text, err;
-    if (!readFile(path, text)) { std::fprintf(stderr, "saqut: %s okunamadı\n", path); return nullptr; }
+    if (!readFile(path, text)) { std::fprintf(stderr, "saqut: %s could not be read\n", path); return nullptr; }
     ParseOptions po;
     std::string base = path;
     if (auto s = base.find_last_of('/'); s != std::string::npos) base = base.substr(s + 1);
@@ -329,7 +329,7 @@ static int runLir(const char *path, const backend::JitOptions &opts, bool dumpLI
 
     Function *mainFn = m->getFunction("main");
     if (!mainFn || mainFn->isDeclaration() || !mainFn->args.empty()) {
-        std::fprintf(stderr, "saqut: %s içinde parametresiz bir @main tanımı yok\n", path);
+        std::fprintf(stderr, "saqut: %s has no parameterless @main definition\n", path);
         return 1;
     }
     Type *rt = mainFn->retType;
@@ -353,13 +353,13 @@ static int runLir(const char *path, const backend::JitOptions &opts, bool dumpLI
         shown = std::to_string(r);
     } else if (rt->isDec()) shown = formatDecimal(reinterpret_cast<i128 (*)()>(fp)());
     else if (rt->isFloat() && rt->bits == 64) shown = std::to_string(reinterpret_cast<double (*)()>(fp)());
-    else { std::fprintf(stderr, "saqut: @main dönüş tipi desteklenmiyor: %s\n", rt->str().c_str()); return 1; }
+    else { std::fprintf(stderr, "saqut: @main return type is not supported: %s\n", rt->str().c_str()); return 1; }
     auto t2 = std::chrono::steady_clock::now();
     std::fflush(stdout);
 
     if (timing) {
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-        std::fprintf(stderr, "[saqut] ayrıştır+derle: %.1f ms, çalıştır: %.1f ms%s%s\n", ms(t0, t1), ms(t1, t2),
+        std::fprintf(stderr, "[saqut] parse+compile: %.1f ms, run: %.1f ms%s%s\n", ms(t0, t1), ms(t1, t2),
                      shown.empty() ? "" : ", @main = ", shown.c_str());
     }
     return code;
@@ -390,23 +390,23 @@ int main(int argc, char **argv) {
         else if (argv[i][0] == '-' && argv[i][1] == 'O' && argv[i][2] >= '0' && argv[i][2] <= '3') opts.optLevel = argv[i][2] - '0';
         else if (!std::strcmp(argv[i], "-h") || !std::strcmp(argv[i], "--help")) {
             std::puts("saqut v2 (HeavyIR + LightIR backend)\n\n"
-                      "  saqut run   <dosya.hir|.lir> [seçenekler]  ayrıştır, JIT'le, @main'i çalıştır\n"
-                      "  saqut fmt   <dosya.hir|.lir>               ayrıştır ve kanonik biçimde yazdır\n"
-                      "  saqut lower <dosya.hir>                    indirgenmiş LightIR'ı yazdır\n"
-                      "  saqut build <dosya.hir> [-o çıktı] [-g]    AOT: yürütülebilir dosya (-g: DWARF)\n"
-                      "  saqut test  [seçenekler]                   tüm testler\n\n"
-                      "seçenekler: -O0..-O3  --dump-lir  --dump-llvm  --debug (gdb, .lir satırları)  --time\n"
-                      "            --no-rc-opt (HeavyIR rc-opt geçişini kapat; zaten yalnızca -O1+ çalışır)");
+                      "  saqut run   <file.hir|.lir> [options]      parse, JIT, run @main\n"
+                      "  saqut fmt   <file.hir|.lir>                parse and print in canonical form\n"
+                      "  saqut lower <file.hir>                     print the lowered LightIR\n"
+                      "  saqut build <file.hir> [-o output] [-g]    AOT: executable (-g: DWARF)\n"
+                      "  saqut test  [options]                      all tests\n\n"
+                      "options: -O0..-O3  --dump-lir  --dump-llvm  --debug (gdb, .lir lines)  --time\n"
+                      "         --no-rc-opt (turn off the HeavyIR rc-opt pass; it only runs at -O1+ anyway)");
             return 0;
-        } else if (argv[i][0] == '-') { std::fprintf(stderr, "saqut: bilinmeyen seçenek %s\n", argv[i]); return 2; }
+        } else if (argv[i][0] == '-') { std::fprintf(stderr, "saqut: unknown option %s\n", argv[i]); return 2; }
         else if (i == 1) cmd = argv[i];
         else if (!file) file = argv[i];
-        else { std::fprintf(stderr, "saqut: fazla argüman %s\n", argv[i]); return 2; }
+        else { std::fprintf(stderr, "saqut: extra argument %s\n", argv[i]); return 2; }
     }
     if (cmd == "test") return runTests(opts, dumpLIR);
-    if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // yalnızca tests/hir, tests/neg-hir, tests/rcopt
+    if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // only tests/hir, tests/neg-hir, tests/rcopt
     if ((cmd == "run" || cmd == "fmt" || cmd == "lower" || cmd == "build") && !file) {
-        std::fprintf(stderr, "saqut: %s bir .hir/.lir dosyası istiyor\n", cmd.c_str());
+        std::fprintf(stderr, "saqut: %s needs a .hir/.lir file\n", cmd.c_str());
         return 2;
     }
     bool hir = std::string(file ? file : "").size() > 4 && std::string(file).substr(std::strlen(file) - 4) == ".hir";
@@ -414,13 +414,13 @@ int main(int argc, char **argv) {
     if (cmd == "fmt") return hir ? driver::hirFmt(file) : fmtLir(file);
     if (cmd == "lower" && hir) return driver::hirLower(file);
     if (cmd == "build" && hir) return driver::hirBuild(file, opts, outPath);
-    std::fprintf(stderr, "saqut: bilinmeyen komut '%s' (run/fmt/test)\n", cmd.c_str());
+    std::fprintf(stderr, "saqut: unknown command '%s' (run/fmt/test)\n", cmd.c_str());
     return 2;
 }
 
-// .lir dosya testleri:
-//   examples/*.lir   -> ayrıştırılmalı, doğrulanmalı, print -> parse -> print aynı olmalı
-//   tests/neg/*.lir  -> ilk satır "; HATA: <beklenen metin>"; o hata alınmalı (satır:sütun dahil)
+// .lir file tests:
+//   examples/*.lir   -> must parse, verify, and print -> parse -> print must be identical
+//   tests/neg/*.lir  -> first line "; ERROR: <expected text>"; that error must be produced (including line:column)
 static int lirFileTests() {
     namespace fs = std::filesystem;
     int fails = 0, count = 0;
@@ -437,7 +437,7 @@ static int lirFileTests() {
         fails += !ok;
         if (!ok) std::printf("  [FAIL] %s\n         %s\n", what.c_str(), detail.c_str());
     };
-    // ilk hata: ayrıştırma hatası ya da verifier'ın ilk mesajı
+    // first error: a parse error or the verifier's first message
     auto firstError = [](const std::string &text, const std::string &name, std::unique_ptr<Module> &out) {
         ParseOptions po;
         po.moduleName = name;
@@ -458,21 +458,21 @@ static int lirFileTests() {
         ParseOptions po;
         po.moduleName = m->name;
         auto m2 = parse(t1, po, perr);
-        check(m2 && print(*m2) == t1, path.filename().string() + " tur testi", perr.empty() ? "metin farklı" : perr);
+        check(m2 && print(*m2) == t1, path.filename().string() + " round trip", perr.empty() ? "text differs" : perr);
     }
     unsigned neg = 0;
     for (auto &path : files(fs::path(SAQUT_SOURCE_DIR) / "tests" / "neg")) {
         std::string text;
         readFile(path.c_str(), text);
-        const std::string tag = "; HATA: ";
+        const std::string tag = "; ERROR: ";
         std::string want = text.rfind(tag, 0) == 0 ? text.substr(tag.size(), text.find('\n') - tag.size()) : "";
         std::unique_ptr<Module> m;
         std::string got = firstError(text, path.filename(), m);
         ++neg;
-        check(!want.empty() && got.find(want) != std::string::npos, "negatif: " + path.filename().string(),
-              "beklenen: '" + want + "'  alınan: '" + (got.empty() ? "(hata yok)" : got) + "'");
+        check(!want.empty() && got.find(want) != std::string::npos, "negative: " + path.filename().string(),
+              "expected: '" + want + "'  got: '" + (got.empty() ? "(no error)" : got) + "'");
     }
-    std::printf("lir dosya testleri: %d/%d geçti (%u negatif)\n", count - fails, count, neg);
+    std::printf("lir file tests: %d/%d passed (%u negative)\n", count - fails, count, neg);
     return fails;
 }
 
@@ -505,7 +505,7 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     }
     if (dumpLIR) std::fputs(print(m).c_str(), stdout);
 
-    // print -> parse -> print aynı metni vermeli
+    // print -> parse -> print must give the same text
     {
         std::string text1 = print(m), perr;
         ParseOptions po;
@@ -513,11 +513,11 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
         auto m2 = parse(text1, po, perr);
         std::string text2 = m2 ? print(*m2) : "";
         if (!m2 || text1 != text2 || !verify(*m2).empty()) {
-            std::fprintf(stderr, "lir tur testi başarısız: %s\n", perr.c_str());
+            std::fprintf(stderr, "lir round trip failed: %s\n", perr.c_str());
             if (m2) {
                 std::ofstream("/tmp/lir_a.lir") << text1;
                 std::ofstream("/tmp/lir_b.lir") << text2;
-                std::fprintf(stderr, "  farkı görmek için: diff /tmp/lir_a.lir /tmp/lir_b.lir\n");
+                std::fprintf(stderr, "  to see the difference: diff /tmp/lir_a.lir /tmp/lir_b.lir\n");
             }
             return 1;
         }
@@ -549,12 +549,12 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     GET(gcDemo, int64_t (*)(TaskCtx *, void (*)(TaskCtx *), void *, void *), "gc_demo");
     auto t1 = std::chrono::steady_clock::now();
 
-    std::printf("lir tur testi: print -> parse -> print aynı (OK)\n");
+    std::printf("lir round trip: print -> parse -> print identical (OK)\n");
     std::printf("host     : %s / %s\n", jit->hostTriple().c_str(), jit->hostCPU().c_str());
-    std::printf("derleme  : %.1f ms (O%u%s)\n", std::chrono::duration<double, std::milli>(t1 - t0).count(),
+    std::printf("compile  : %.1f ms (O%u%s)\n", std::chrono::duration<double, std::milli>(t1 - t0).count(),
                 opts.optLevel, opts.debugger ? ", debug" : "");
 
-    std::printf("\n-- temel\n");
+    std::printf("\n-- basic\n");
     {
         auto f0 = std::chrono::steady_clock::now();
         int64_t r40 = fib(40);
@@ -582,12 +582,12 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     parseDecimal("-7.9", neg);
     check("dec_floor(-7.9)", decFloor(neg), (int64_t)-7, std::to_string(decFloor(neg)));
 
-    std::printf("\n-- kontrol akışı\n");
+    std::printf("\n-- control flow\n");
     checkTrue("switch", classify(0) == 10 && classify(1) == 20 && classify(5) == 50 && classify(7) == -1,
               "0->10 1->20 5->50 7->-1");
     check("checked_add(1, 2)", checkedAdd(1, 2), (int64_t)3, "3");
-    check("checked_add(MAX, 1) taşma", checkedAdd(INT64_MAX, 1), INT64_MIN, "INT64_MIN");
-    checkTrue("fonksiyon tablosu + call_indirect", apply(0, 7) == 49 && apply(1, 7) == 14, "sq(7)=49 twice(7)=14");
+    check("checked_add(MAX, 1) overflow", checkedAdd(INT64_MAX, 1), INT64_MIN, "INT64_MIN");
+    checkTrue("function table + call_indirect", apply(0, 7) == 49 && apply(1, 7) == 14, "sq(7)=49 twice(7)=14");
 
     std::printf("\n-- atomic (4 thread)\n");
     int64_t counter = 0;
@@ -599,12 +599,12 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     check("atomic_inc 4 x 1M", counter, (int64_t)4'000'000, std::to_string(counter));
     int64_t cell = 5;
     bool c1 = cas(&cell, 5, 9), c2 = cas(&cell, 5, 11);
-    checkTrue("cmpxchg", c1 && !c2 && cell == 9, "5->9 başarılı, 5->11 başarısız");
+    checkTrue("cmpxchg", c1 && !c2 && cell == 9, "5->9 succeeded, 5->11 failed");
 
     std::printf("\n-- intrinsic\n");
     check("ctpop(0xFF00FF)", popcnt(0xFF00FF), (int64_t)16, std::to_string(popcnt(0xFF00FF)));
     check("sqrt(fma(3,3,4*4))", hypotFma(3, 4), 5.0, std::to_string(hypotFma(3, 4)));
-    char src[] = "kopyalandi", dst[16] = {};
+    char src[] = "copied", dst[16] = {};
     copy(dst, src, sizeof src);
     checkTrue("memcpy", !std::strcmp(dst, src), dst);
 
@@ -619,9 +619,9 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     gcA = &objA;
     gcB = &objB;
     int64_t r = gcDemo(&ctx, gcCallback, gcA, gcB);
-    checkTrue("safepoint'te çerçeve görüldü", gcSeenCount == 2 && gcRootsOk, "count=2, kökler doğru");
-    checkTrue("çıkışta zincir geri alındı", ctx.top == nullptr && r == (int64_t)(intptr_t)gcB);
+    checkTrue("frame seen at the safepoint", gcSeenCount == 2 && gcRootsOk, "count=2, roots correct");
+    checkTrue("chain restored on exit", ctx.top == nullptr && r == (int64_t)(intptr_t)gcB);
 
-    std::printf("\n%s\n", failures ? "BAŞARISIZ" : "tüm testler geçti");
+    std::printf("\n%s\n", failures ? "FAILED" : "all tests passed");
     return failures ? 1 : 0;
 }

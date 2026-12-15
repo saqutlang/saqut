@@ -1,5 +1,5 @@
-// Builder bozma testleri (1/2): adlar, durum makinesi, komut önkoşulları, konum ve sabit sınırları.
-// Sözleşme (Builder.h): yinelenen ad -> nullptr; API yanlış kullanımı -> std::logic_error.
+// Builder breaking tests (1/2): names, state machine, instruction preconditions, location and constant limits.
+// Contract (Builder.h): a duplicate name -> nullptr; API misuse -> std::logic_error.
 #include "driver/BuilderTests.h"
 
 #include "heavyir/Parser.h"
@@ -20,32 +20,32 @@ void testReservedAndDuplicateNames(BuilderTestReport &report) {
     for (const char *reserved : {"i64", "u8", "i1", "opt", "array", "string", "null", "zeroinit",
                                  "true", "fn", "f32", "void", "bool"})
         report.check(s.builder.declareStruct(reserved) == nullptr,
-                     std::string("ad: ayrılmış tip adı '") + reserved + "' reddedilir");
+                     std::string("name: reserved type name '") + reserved + "' is rejected");
     for (const char *allowed : {"i", "u", "I64", "i64x", "_i8", "Node"})
         report.check(s.builder.declareStruct(allowed) != nullptr,
-                     std::string("ad: '") + allowed + "' ayrılmış değildir");
+                     std::string("name: '") + allowed + "' is not reserved");
     report.check(s.builder.declareObject("Node") == nullptr,
-                 "ad: struct olarak varolan ad obj olarak tekrar tanımlanamaz");
+                 "name: a name that exists as a struct cannot be defined again as an obj");
     report.check(s.builder.declareStruct("Node") == nullptr,
-                 "ad: aynı struct iki kez tanımlanamaz");
+                 "name: the same struct cannot be defined twice");
     Type *i64 = s.builder.intType(64, true);
     report.check(s.builder.declareFunction("f", i64, {}) != nullptr &&
                      s.builder.declareFunction("f", i64, {}) == nullptr,
-                 "ad: fonksiyon tekrarı nullptr");
+                 "name: a repeated function is nullptr");
     report.check(s.builder.declareExternFunction("f", i64, {}) == nullptr,
-                 "ad: extern ile aynı ada fonksiyon tekrarı nullptr");
-    report.expectLogicError("ad: parametre adı sayısı uyuşmazsa logic_error",
+                 "name: a function with the same name as an extern is nullptr");
+    report.expectLogicError("name: a mismatched parameter name count is logic_error",
                             [&] { s.builder.declareFunction("g", i64, {i64, i64}, {"a"}); });
     TypeDef *twice = s.builder.declareStruct("Twice");
     report.check(s.builder.addField(twice, "a", i64) == 0 && s.builder.addField(twice, "b", i64) == 1,
-                 "ad: alan indeksleri sırayla verilir");
-    report.check(s.builder.addField(twice, "a", s.builder.boolType()) == -1, "ad: yinelenen alan adı -1 döner");
+                 "name: field indices are given in order");
+    report.check(s.builder.addField(twice, "a", s.builder.boolType()) == -1, "name: a duplicate field name returns -1");
     report.check(twice->fields.size() == 2 && twice->fields[0].type == i64,
-                 "ad: reddedilen alan eklenmez ve ilk alan değişmez");
-    report.check(s.builder.addField(twice, "A", i64) == 2, "ad: alan adları büyük/küçük harfe duyarlıdır");
+                 "name: a rejected field is not added and the first field does not change");
+    report.check(s.builder.addField(twice, "A", i64) == 2, "name: field names are case sensitive");
     Function *unnamed = s.builder.declareFunction("h", i64, {i64, i64});
     report.check(unnamed && unnamed->params[0]->name.empty(),
-                 "ad: parametre adları boş bırakılabilir");
+                 "name: parameter names may be left empty");
 }
 
 void testVariableAndBlockNames(BuilderTestReport &report) {
@@ -54,21 +54,21 @@ void testVariableAndBlockNames(BuilderTestReport &report) {
     Function *f = s.builder.declareFunction("f", i64, {});
     s.builder.beginFunction(f);
     report.check(s.builder.declareVariable(i64, "x", s.builder.constSigned(i64, 0)) != nullptr,
-                 "ad: ilk değişken tanımlanır");
+                 "name: the first variable is defined");
     report.check(s.builder.declareVariable(i64, "x", s.builder.constSigned(i64, 1)) == nullptr,
-                 "ad: değişken tekrarı nullptr");
+                 "name: a repeated variable is nullptr");
     report.check(s.builder.declareUninitializedVariable(i64, "x") == nullptr,
-                 "ad: uninit değişken tekrarı nullptr");
-    report.check(f->vars.size() == 1, "ad: reddedilen değişken fonksiyona eklenmedi",
+                 "name: a repeated uninit variable is nullptr");
+    report.check(f->vars.size() == 1, "name: a rejected variable was not added to the function",
                  std::to_string(f->vars.size()));
     report.check(s.builder.declareBlock("entry") == s.builder.entryBlock(),
-                 "ad: 'entry' adı entry bloğunu bulur");
+                 "name: the name 'entry' finds the entry block");
     report.check(s.builder.appendBlock("entry") == nullptr,
-                 "ad: entry bloğu ikinci kez yerleştirilemez");
+                 "name: the entry block cannot be placed a second time");
     report.check(s.builder.appendBlock("b") != nullptr && s.builder.appendBlock("b") == nullptr,
-                 "ad: blok tekrarı nullptr");
+                 "name: a repeated block is nullptr");
     report.check(s.builder.findVariable("x") != nullptr && s.builder.findVariable("y") == nullptr,
-                 "ad: findVariable");
+                 "name: findVariable");
     s.builder.endFunction();
 }
 
@@ -76,30 +76,30 @@ void testStateMachine(BuilderTestReport &report) {
     Scratch s;
     Builder &b = s.builder;
     Type *i64 = b.intType(64, true);
-    report.expectLogicError("durum: açık fonksiyon yokken komut",
+    report.expectLogicError("state: an instruction with no open function",
                             [&] { b.add(i64, nullptr, nullptr); });
-    report.expectLogicError("durum: açık fonksiyon yokken blok", [&] { b.declareBlock("x"); });
-    report.expectLogicError("durum: açık fonksiyon yokken değişken",
+    report.expectLogicError("state: a block with no open function", [&] { b.declareBlock("x"); });
+    report.expectLogicError("state: a variable with no open function",
                             [&] { b.declareVariable(i64, "x", nullptr); });
-    report.expectLogicError("durum: açık fonksiyon yokken endFunction", [&] { b.endFunction(); });
+    report.expectLogicError("state: endFunction with no open function", [&] { b.endFunction(); });
     Function *f = b.declareFunction("f", i64, {});
     Function *g = b.declareFunction("g", i64, {});
     Function *external = b.declareExternFunction("e", i64, {});
-    report.expectLogicError("durum: extern fonksiyona gövde kurulamaz",
+    report.expectLogicError("state: an extern function cannot get a body",
                             [&] { b.beginFunction(external); });
     b.beginFunction(f);
-    report.expectLogicError("durum: ikinci beginFunction", [&] { b.beginFunction(g); });
+    report.expectLogicError("state: a second beginFunction", [&] { b.beginFunction(g); });
     b.ret(b.constSigned(i64, 0));
     b.endFunction();
-    report.expectLogicError("durum: gövdesi kurulmuş fonksiyon yeniden açılamaz",
+    report.expectLogicError("state: a function whose body is built cannot be reopened",
                             [&] { b.beginFunction(f); });
     b.beginFunction(g);
     Block *foreign = f->blocks[0].get();
-    report.expectLogicError("durum: başka fonksiyonun bloğu ekleme noktası olamaz",
+    report.expectLogicError("state: a block of another function cannot be the insertion point",
                             [&] { b.setInsertionBlock(foreign); });
     b.ret(b.constSigned(i64, 0));
     b.endFunction();
-    report.check(verify(s.module).empty(), "durum: reddedilen çağrılar modülü bozmadı",
+    report.check(verify(s.module).empty(), "state: rejected calls did not corrupt the module",
                  verify(s.module).empty() ? "" : verify(s.module)[0]);
 }
 
@@ -112,39 +112,39 @@ void testCommandPreconditions(BuilderTestReport &report) {
     Function *f = b.declareFunction("f", i64, {i64}, {"x"});
     b.beginFunction(f);
     Value *x = f->params[0].get();
-    report.expectLogicError("komut: binary(Neg) logic_error",
+    report.expectLogicError("instruction: binary(Neg) logic_error",
                             [&] { b.binary(Op::Neg, i64, x, x); });
-    report.expectLogicError("komut: binary(Not) logic_error",
+    report.expectLogicError("instruction: binary(Not) logic_error",
                             [&] { b.binary(Op::Not, i64, x, x); });
-    report.expectLogicError("komut: unary(Add) logic_error", [&] { b.unary(Op::Add, i64, x); });
-    report.expectLogicError("komut: compare(Add) logic_error",
+    report.expectLogicError("instruction: unary(Add) logic_error", [&] { b.unary(Op::Add, i64, x); });
+    report.expectLogicError("instruction: compare(Add) logic_error",
                             [&] { b.compare(Op::Add, i64, x, x); });
-    report.expectLogicError("komut: fieldGet negatif alan indeksi",
+    report.expectLogicError("instruction: fieldGet with a negative field index",
                             [&] { b.fieldGet(pair->type, x, -1); });
-    report.expectLogicError("komut: fieldGet taşan alan indeksi",
+    report.expectLogicError("instruction: fieldGet with an overflowing field index",
                             [&] { b.fieldGet(pair->type, x, 1); });
-    report.expectLogicError("komut: fieldGet alanı olmayan tip (i64)",
+    report.expectLogicError("instruction: fieldGet on a type with no fields (i64)",
                             [&] { b.fieldGet(i64, x, 0); });
-    report.expectLogicError("komut: fieldGet null tip", [&] { b.fieldGet(nullptr, x, 0); });
-    report.expectLogicError("komut: debug alan indeksi taşarsa",
+    report.expectLogicError("instruction: fieldGet with a null type", [&] { b.fieldGet(nullptr, x, 0); });
+    report.expectLogicError("instruction: a debug field index that overflows",
                             [&] { b.setFieldDebugName(pair, 1, "x"); });
     Instruction *blockInstruction = b.add(i64, x, x);
-    report.expectLogicError("komut: blok komutu $değişken başlangıcı olamaz",
+    report.expectLogicError("instruction: a block instruction cannot be a $variable initializer",
                             [&] { b.declareVariableFrom(i64, "v", blockInstruction); });
-    report.check(f->blocks[0]->insts.size() == 1, "komut: reddedilen çağrılar komut eklemedi",
+    report.check(f->blocks[0]->insts.size() == 1, "instruction: rejected calls added no instruction",
                  std::to_string(f->blocks[0]->insts.size()));
     for (Op op : {Op::Add, Op::Sub, Op::Mul, Op::Div, Op::Rem, Op::AddWrap, Op::SubWrap,
                   Op::MulWrap, Op::And, Op::Or, Op::Xor, Op::Shl, Op::Shr})
         report.check(b.binary(op, i64, x, x)->op == op,
-                     std::string("komut: binary(") + opName(op) + ") kabul edilir");
+                     std::string("instruction: binary(") + opName(op) + ") is accepted");
     for (Op op : {Op::Eq, Op::Ne, Op::Lt, Op::Le, Op::Gt, Op::Ge})
         report.check(b.compare(op, i64, x, x)->type->isBool(),
-                     std::string("komut: compare(") + opName(op) + ") bool döner");
+                     std::string("instruction: compare(") + opName(op) + ") returns bool");
     b.ret(x);
     b.endFunction();
 }
 
-// struct_new/obj_new: fieldOrder ve operandlar, verilen alan sırasını (metindeki sırayı) korur
+// struct_new/obj_new: fieldOrder and the operands keep the given field order (the order in the text)
 void testNewFieldOrder(BuilderTestReport &report) {
     Scratch s;
     Builder &b = s.builder;
@@ -157,14 +157,14 @@ void testNewFieldOrder(BuilderTestReport &report) {
     Instruction *created = b.structNew(pair->type, {{1, two}, {0, one}});
     report.check(created->fieldOrder == std::vector<int>({1, 0}) &&
                      created->ops == std::vector<Value *>({two, one}),
-                 "komut: struct_new alan sırası ve operandlar verilen sırayla saklanır");
+                 "instruction: the struct_new field order and operands are stored in the given order");
     Var *target = b.declareVariable(i64, "t", one);
-    Instruction *assigned = b.assignTo(b.add(i64, one, two, "gecici"), target);
+    Instruction *assigned = b.assignTo(b.add(i64, one, two, "temp"), target);
     report.check(assigned->dest == target && assigned->name.empty(),
-                 "komut: assignTo sonucu $değişkene yönlendirir ve %geçici adını siler");
+                 "instruction: assignTo redirects the result to the $variable and erases the %temporary name");
     Instruction *empty = b.structNew(pair->type, {});
     report.check(empty->fieldOrder.empty() && empty->ops.empty(),
-                 "komut: alansız struct_new (boş liste) kabul edilir");
+                 "instruction: a struct_new with no fields (an empty list) is accepted");
     b.retVoid();
     b.endFunction();
 }
@@ -174,7 +174,7 @@ void testLocations(BuilderTestReport &report) {
     Builder &b = s.builder;
     unsigned file = b.addFile("a.sqt");
     report.check(file == 1 && b.addFile("a.sqt") == 1 && b.addFile("b.sqt") == 2,
-                 "konum: dosya numaraları 1 tabanlı, aynı yol aynı numara");
+                 "location: file numbers are 1-based, the same path gets the same number");
     Type *i64 = b.intType(64, true);
     Function *f = b.declareFunction("f", i64, {i64}, {"x"});
     b.beginFunction(f);
@@ -190,16 +190,16 @@ void testLocations(BuilderTestReport &report) {
     b.setInsertionBlock(b.entryBlock());
     b.setLocation(unlocated, {file, 9, 9});
     report.check(located->loc.line == 5 && located->loc.col == 3 && located->loc.file == file,
-                 "konum: geçerli konum komuta iliştirilir");
-    report.check(v->loc.line == 5, "konum: geçerli konum $değişkene iliştirilir");
+                 "location: the current location is attached to the instruction");
+    report.check(v->loc.line == 5, "location: the current location is attached to the $variable");
     report.check(unlocated->loc.line == 9 && unlocated->loc.valid(),
-                 "konum: setLocation sonradan üzerine yazar");
-    report.check(initializer->loc.line == 6, "konum: başlangıç komutuna da iliştirilir");
+                 "location: setLocation overwrites it afterwards");
+    report.check(initializer->loc.line == 6, "location: it is attached to the initial instruction too");
     Instruction *after = b.add(i64, x, x);
     report.check(after->loc.line == 6,
-                 "konum: temizlenmedikçe kalıcıdır (sonraki komuta da iliştirilir)");
+                 "location: it persists until cleared (attached to the next instruction too)");
     b.clearCurrentLocation();
-    report.check(!b.add(i64, x, x)->loc.valid(), "konum: clearCurrentLocation sonrası konumsuz");
+    report.check(!b.add(i64, x, x)->loc.valid(), "location: no location after clearCurrentLocation");
     b.ret(x);
     b.endFunction();
 }
@@ -222,35 +222,35 @@ void testConstantExtremes(BuilderTestReport &report) {
     b.endFunction();
     auto *minusOne = static_cast<ConstInt *>(b.constSigned(b.intType(8, true), -1));
     report.check(minusOne->value == 0xFF,
-                 "sabit: constSigned(i8, -1) tip genişliğinde bit desenidir (0xFF)");
+                 "constant: constSigned(i8, -1) is a bit pattern of the type width (0xFF)");
     auto *wide = static_cast<ConstInt *>(b.constSigned(b.intType(64, true), INT64_MIN));
-    report.check(wide->value == (u128)1 << 63, "sabit: constSigned 64 bit değeri kırpmaz");
+    report.check(wide->value == (u128)1 << 63, "constant: constSigned does not truncate a 64-bit value");
     std::string text = print(s.module);
     for (const char *expected : {"-9223372036854775808", "18446744073709551615", "-128", " 255",
                                  "0.10000000000000001", "true"})
         report.check(text.find(expected) != std::string::npos,
-                     std::string("sabit: sınır değeri '") + expected + "' yazdırılır", text);
+                     std::string("constant: limit value '") + expected + "' is printed", text);
     auto errors = verify(s.module);
-    report.check(errors.empty(), "sabit: sınır değerli modül doğrulanır",
+    report.check(errors.empty(), "constant: the module with limit values verifies",
                  errors.empty() ? "" : errors[0]);
     std::string error;
     ParseOptions options;
     options.moduleName = "scratch";
     auto reparsed = parse(text, options, error);
     report.check(reparsed && print(*reparsed) == text,
-                 "sabit: sınır değerleri ve kaçışlı string tur testinden geçer", error);
+                 "constant: limit values and an escaped string pass the round trip", error);
 }
 
 } // namespace
 
 void runBuilderMisuseTests(BuilderTestReport &report) {
-    report.guard("adlar", [&] { testReservedAndDuplicateNames(report); });
-    report.guard("değişken ve blok adları", [&] { testVariableAndBlockNames(report); });
-    report.guard("durum makinesi", [&] { testStateMachine(report); });
-    report.guard("komut önkoşulları", [&] { testCommandPreconditions(report); });
-    report.guard("alan sırası", [&] { testNewFieldOrder(report); });
-    report.guard("konum", [&] { testLocations(report); });
-    report.guard("sabit sınırları", [&] { testConstantExtremes(report); });
+    report.guard("names", [&] { testReservedAndDuplicateNames(report); });
+    report.guard("variable and block names", [&] { testVariableAndBlockNames(report); });
+    report.guard("state machine", [&] { testStateMachine(report); });
+    report.guard("instruction preconditions", [&] { testCommandPreconditions(report); });
+    report.guard("field order", [&] { testNewFieldOrder(report); });
+    report.guard("location", [&] { testLocations(report); });
+    report.guard("constant limits", [&] { testConstantExtremes(report); });
 }
 
 } // namespace saqut::driver

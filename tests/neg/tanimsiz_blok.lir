@@ -1,5 +1,5 @@
-; HATA: 5:6: tanımsız blok 'hicbiryer'
-; var olmayan bloğa dallanma
+; ERROR: 5:6: undefined block 'hicbiryer'
+; a branch to a block that does not exist
 
 func i64 @main() {
   br hicbiryer

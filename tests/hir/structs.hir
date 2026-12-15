@@ -1,10 +1,10 @@
-; struct değer tipidir: içindeki referanslar `retain Struct` ile birlikte retain edilir.
-; struct dizisi bırakılınca her elemanın alanları da bırakılır (drop.array).
-; CIKTI: ali-1
-; CIKTI: 7
-; CIKTI: 3
-; CIKTI: ali-1
-; CIKTI: 10
+; A struct is a value type: the references inside it are retained together by `retain Struct`.
+; Releasing a struct array releases the fields of every element too (drop.array).
+; OUTPUT: ali-1
+; OUTPUT: 7
+; OUTPUT: 3
+; OUTPUT: ali-1
+; OUTPUT: 10
 
 file #1 "tests/hir/structs.sqt"
 
@@ -24,7 +24,7 @@ func i64 @main() {
   call void @print_str(string %nm)
   %sc = field_get Pair %p, score
   call void @print_i64(i64 %sc)
-  ; kopya: struct'ı ikinci kez sahiplen -> name.rc = 2
+  ; copy: take ownership of the struct a second time -> name.rc = 2
   retain Pair %p
   %arr = array_new Pair 1
   array_push Pair %arr, %p
@@ -36,7 +36,7 @@ func i64 @main() {
   %first = array_get Pair %arr, 1
   %fn = field_get Pair %first, name
   call void @print_str(string %fn)
-  ; $değişkendeki struct yerinde değiştirilebilir
+  ; a struct in a $variable can be modified in place
   field_set Point $pt, x, i64 4
   field_set Point $pt, y, i64 6
   %px = field_get Point $pt, x

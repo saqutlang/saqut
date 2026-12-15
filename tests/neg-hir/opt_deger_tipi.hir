@@ -1,5 +1,5 @@
-; HATA: 4:3: $x: opt<i64>: opt sadece obj, string veya array sarar
-; opt sadece referans tiplerini sarar
+; ERROR: 4:3: $x: opt<i64>: opt wraps only obj, string or array
+; opt wraps only reference types
 func i64 @main() {
   var opt<i64> $x = null
   ret i64 0

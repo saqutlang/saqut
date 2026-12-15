@@ -1,4 +1,4 @@
-// .lir printer. Her komut tipini açıkça yazar; hiçbir şey çıkarıma bırakılmaz.
+// .lir printer. Writes every instruction type explicitly; nothing is left to inference.
 //
 //   file #1 "src/main.sqt"
 //
@@ -63,7 +63,7 @@ std::string constText(const Value *v) {
     case ValueKind::ConstInt: {
         auto *c = static_cast<const ConstInt *>(v);
         if (c->type->bits == 1) return c->value ? "true" : "false";
-        i128 s = (i128)c->value; // işaretli göster
+        i128 s = (i128)c->value; // show as signed
         if (c->type->bits < 128 && (c->value >> (c->type->bits - 1)) & 1)
             s = (i128)(c->value | ~((((u128)1) << c->type->bits) - 1));
         return formatI128(s);
@@ -271,7 +271,7 @@ private:
             o += "]";
             break;
         case Opcode::Unreachable: o += "unreachable"; break;
-        default: // ikili aritmetik
+        default: // binary arithmetic
             o += std::string(opcodeName(I.op)) + " " + I.type->str() + " " + list(I, 0);
             break;
         }
@@ -294,7 +294,7 @@ std::string print(const Module &m) {
     }
     if (!structs.empty()) o += "\n";
 
-    // debug tipleri:  !N = ditype ...
+    // debug types:  !N = ditype ...
     std::unordered_map<const DIType *, unsigned> did;
     for (auto &t : m.diTypes()) did[t.get()] = (unsigned)did.size();
     auto dref = [&](const DIType *t) { return t ? "!" + std::to_string(did.at(t)) : std::string("void"); };
@@ -321,7 +321,7 @@ std::string print(const Module &m) {
         o += "\n";
     }
 
-    FnPrinter gp(o, nullptr); // globaller (sadece sabitler)
+    FnPrinter gp(o, nullptr); // globals (constants only)
     for (auto &g : m.globals()) {
         const char *link = g->linkage == Linkage::Internal ? "internal " : g->linkage == Linkage::Extern ? "extern " : "";
         o += "\n@" + g->name + " = " + link + (g->isConstant ? "const " : "global ") + g->valueType->str();

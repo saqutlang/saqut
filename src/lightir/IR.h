@@ -1,28 +1,28 @@
-// LightIR — saqut light IR. Metin formatı uzantısı: .lir
+// LightIR: the saqut light IR. Text format extension: .lir
 //
 //   Kod -> AST -> HeavyIR -> LightIR -> LLVM IR -> native
 //
-// LightIR, LLVM IR'ın SSA'sız, phi'siz, LLVM sürümünden bağımsız bir alt kümesidir.
-// Her komutun LLVM'de birebir karşılığı vardır. SSA'yı LLVM kurar (mem2reg/SROA),
-// tıpkı Clang'ın yaptığı gibi.
+// LightIR is a subset of LLVM IR without SSA and phi, independent of the LLVM version.
+// Every instruction has an exact LLVM counterpart. LLVM builds the SSA (mem2reg/SROA),
+// just like Clang does.
 //
-// Değer modeli:
-//  - $isim : fonksiyon başında tipiyle bildirilen, değiştirilebilir yerel değişken
-//            (LLVM'de entry'de alloca; okuma = load, atama = store)
-//  - %isim : geçici değer; tek atamalı ve SADECE tanımlandığı blokta kullanılabilir
-//  - %param: fonksiyon parametreleri değişmezdir ve her blokta kullanılabilir
-//  - Bloklar arası taşınan her değer $değişken üzerinden gider. phi yoktur.
+// Value model:
+//  - $name : a mutable local variable declared with its type at the start of the function
+//            (an alloca in the entry block in LLVM; read = load, assign = store)
+//  - %name : a temporary value; single-assignment and usable ONLY in the block where it is defined
+//  - %param: function parameters are immutable and usable in every block
+//  - Every value carried between blocks goes through a $variable. There is no phi.
 //
-// Tasarım ilkeleri:
-//  - field_get / new_array gibi yüksek seviyeli op YOK; onlar HeavyIR'ın işi.
-//  - LLVM'in doğrudan sunduğu her şey (aritmetik, cmp, cast, bellek, atomic,
-//    intrinsic, inline asm, attribute, DWARF) burada birebir karşılık bulur.
-//  - LLVM'de zahmetli ama mekanik işler burada tek op/tek bayrak olur:
-//      * `dec` tipi       -> inline i128/i256 aritmetiği (runtime çağrısı yok)
-//      * `syscall`        -> hedef mimariye göre inline asm (libc yok)
-//      * shadow stack     -> prolog/epilog otomatik eklenir
-//      * debug konumları  -> DIBuilder ile DWARF
-//  - Backend frontend'e güvenir; Verifier sadece debug amaçlı hafif kontroldür.
+// Design principles:
+//  - There are NO high-level ops such as field_get / new_array; those are HeavyIR's job.
+//  - Everything LLVM offers directly (arithmetic, cmp, cast, memory, atomic,
+//    intrinsic, inline asm, attribute, DWARF) has an exact counterpart here.
+//  - Tedious but mechanical work in LLVM becomes a single op/flag here:
+//      * `dec` type       -> inline i128/i256 arithmetic (no runtime call)
+//      * `syscall`        -> inline asm per target architecture (no libc)
+//      * shadow stack     -> prologue/epilogue added automatically
+//      * debug locations  -> DWARF through DIBuilder
+//  - The backend trusts the frontend; the verifier is only a light check for debugging.
 #pragma once
 
 #include <cstdint>
@@ -39,8 +39,8 @@ using u128 = unsigned __int128;
 
 enum class TypeKind : uint8_t { Void, Int, Float, Ptr, Dec, Struct, Array, Func };
 
-// `dec`: i128 içinde 10^DEC_SCALE ile ölçeklenmiş sabit noktalı ondalık.
-//   aralık ~ ±1.7e20, 18 hane kesir. Toplama/çıkarma tek bir i128 işlemi.
+// `dec`: fixed-point decimal scaled by 10^DEC_SCALE inside an i128.
+//   range ~ ±1.7e20, 18 fractional digits. Addition/subtraction is a single i128 operation.
 inline constexpr unsigned DEC_SCALE = 18;
 inline constexpr int64_t DEC_ONE = 1'000'000'000'000'000'000LL; // 10^18
 
@@ -48,10 +48,10 @@ class Type {
 public:
     TypeKind kind;
     unsigned bits = 0;           // Int: 1..128, Float: 32/64
-    std::vector<Type *> fields;  // Struct alanları / Func parametreleri
-    Type *elem = nullptr;        // Array elemanı / Func dönüş tipi
+    std::vector<Type *> fields;  // struct fields / Func parameters
+    Type *elem = nullptr;        // Array element / Func return type
     uint64_t count = 0;          // Array
-    std::string name;            // Struct (boşsa yapısal/literal struct)
+    std::string name;            // Struct (if empty: structural/literal struct)
 
     explicit Type(TypeKind k, unsigned b = 0) : kind(k), bits(b) {}
 
@@ -66,7 +66,7 @@ public:
     std::string str() const;
 };
 
-// Tipler uniqued: aynı tip her zaman aynı pointer (isimli struct'lar hariç, nominal).
+// Types are uniqued: the same type is always the same pointer (except named structs, which are nominal).
 class TypeContext {
 public:
     TypeContext();
@@ -85,7 +85,7 @@ public:
     Type *structTy(std::vector<Type *> fields, std::string name = "");
     Type *arrayTy(Type *elem, uint64_t count);
     Type *funcTy(Type *ret, std::vector<Type *> params);
-    // İsimli struct'lar (tanım sırasıyla); printer `type %Ad = {...}` satırları için
+    // Named structs (in definition order); for the printer's `type %Name = {...}` lines
     std::vector<Type *> namedStructs() const;
 
 private:
@@ -102,7 +102,7 @@ class Function;
 class Module;
 
 enum class ValueKind : uint8_t {
-    ConstInt, ConstFloat, ConstDec, ConstZero, ConstFunc, ConstBytes, ConstSizeOf, ConstOffsetOf, Global, // sabitler
+    ConstInt, ConstFloat, ConstDec, ConstZero, ConstFunc, ConstBytes, ConstSizeOf, ConstOffsetOf, Global, // constants
     Argument, Variable, Instruction,
 };
 
@@ -110,7 +110,7 @@ class Value {
 public:
     const ValueKind vkind;
     Type *type;
-    std::string name; // boşsa printer numara verir
+    std::string name; // if empty the printer assigns a number
 
     Value(ValueKind k, Type *t) : vkind(k), type(t) {}
     virtual ~Value() = default;
@@ -119,7 +119,7 @@ public:
 
 class ConstInt : public Value {
 public:
-    u128 value; // bit deseni; genişlik type->bits
+    u128 value; // bit pattern; width is type->bits
     ConstInt(Type *t, u128 v) : Value(ValueKind::ConstInt, t), value(v) {}
 };
 
@@ -131,31 +131,31 @@ public:
 
 class ConstDec : public Value {
 public:
-    i128 raw; // gerçek değer * 10^18
+    i128 raw; // real value * 10^18
     ConstDec(Type *t, i128 r) : Value(ValueKind::ConstDec, t), raw(r) {}
 };
 
-// Her tip için sıfır değeri: ptr için null, struct/array için zeroinitializer.
+// Zero value for each type: null for ptr, zeroinitializer for struct/array.
 class ConstZero : public Value {
 public:
     explicit ConstZero(Type *t) : Value(ValueKind::ConstZero, t) {}
 };
 
-// Fonksiyonun adresi (ptr). Fonksiyon tabloları, callback'ler, vtable'lar için.
+// Address of a function (ptr). For function tables, callbacks and vtables.
 class ConstFunc : public Value {
 public:
     Function *func;
     ConstFunc(Type *ptrTy, Function *f) : Value(ValueKind::ConstFunc, ptrTy), func(f) {}
 };
 
-// Bayt dizisi sabiti ([N x i8]); sadece global başlangıç değerlerinde (ör. string gövdesi)
+// Byte-array constant ([N x i8]); only in global initializers (e.g. a string body)
 class ConstBytes : public Value {
 public:
     std::string bytes;
     ConstBytes(Type *t, std::string b) : Value(ValueKind::ConstBytes, t), bytes(std::move(b)) {}
 };
 
-// sizeof(T) / offsetof(T, alan): i64 sabiti; değeri LLVM DataLayout'u hesaplar
+// sizeof(T) / offsetof(T, field): an i64 constant; its value is computed by LLVM's DataLayout
 class ConstSizeOf : public Value {
 public:
     Type *of;
@@ -170,13 +170,13 @@ public:
 
 enum class Linkage : uint8_t { Export, Internal, Extern };
 
-// ---------------------------------------------------------------- Debug tipleri (DWARF)
-// Dilden bağımsız, düz bir model: üst katman (HeavyIR) kendi tiplerini buna çevirir,
-// backend anlamadan DWARF'a taşır. Metinde:  !N = ditype ...
+// ---------------------------------------------------------------- Debug types (DWARF)
+// A language-independent, flat model: the upper layer (HeavyIR) converts its own types into this,
+// and the backend carries them into DWARF without understanding them. In text:  !N = ditype ...
 struct DIType;
 struct DIMember {
     std::string name;
-    unsigned field;     // `layout` içindeki alan indeksi (ofseti DataLayout hesaplar)
+    unsigned field;     // field index in `layout` (the offset is computed by DataLayout)
     DIType *type;
     bool artificial = false;
 };
@@ -185,23 +185,23 @@ struct DIType {
     enum class Enc : uint8_t { Signed, Unsigned, Float, Bool, Char } enc = Enc::Signed;
     std::string name;
     unsigned bits = 0;           // Basic
-    bool isClass = false;        // Struct: DW_TAG_class_type mı
-    Type *layout = nullptr;      // Struct: bellek yerleşimi (LightIR struct tipi)
+    bool isClass = false;        // Struct: whether it is DW_TAG_class_type
+    Type *layout = nullptr;      // Struct: memory layout (a LightIR struct type)
     std::vector<DIMember> members;
-    DIType *target = nullptr;    // Pointer hedefi / FlexArray elemanı
-    unsigned id = 0;             // metindeki !N
+    DIType *target = nullptr;    // Pointer target / FlexArray element
+    unsigned id = 0;             // the !N in the text
     explicit DIType(Kind k) : kind(k) {}
 };
 
-// Global değişken / sabit veri. Değer olarak adresi (ptr) temsil eder.
+// Global variable / constant data. Represents its address (ptr) as the value.
 class Global : public Value {
 public:
-    Type *valueType;             // bellekteki tip
-    std::vector<uint8_t> bytes;  // ham başlangıç verisi (valueType = [N x i8])
-    std::vector<Value *> elems;  // eleman eleman başlangıç (array/struct sabitleri)
-    Value *init = nullptr;       // tek skaler başlangıç
-    bool isConstant = false;     // salt okunur (.rodata)
-    std::string section;         // özel bölüm (ör. ".saqut_debug"); boş = varsayılan
+    Type *valueType;             // the type in memory
+    std::vector<uint8_t> bytes;  // raw initial data (valueType = [N x i8])
+    std::vector<Value *> elems;  // element-by-element initial value (array/struct constants)
+    Value *init = nullptr;       // a single scalar initial value
+    bool isConstant = false;     // read-only (.rodata)
+    std::string section;         // custom section (e.g. ".saqut_debug"); empty = default
     Linkage linkage = Linkage::Internal;
     unsigned align = 0;
 
@@ -215,56 +215,56 @@ public:
     Argument(Type *t, Function *f, unsigned i) : Value(ValueKind::Argument, t), parent(f), index(i) {}
 };
 
-// Kaynak konumu: Module::files tablosuna 1 tabanlı indeks + satır + sütun (0 = yok)
+// Source location: 1-based index into the Module::files table + line + column (0 = none)
 struct SrcLoc {
     unsigned file = 0, line = 0, col = 0;
     bool valid() const { return file && line; }
 };
 
-// $değişken: operand olarak kullanıldığında o noktadaki değeri okunur (load).
+// $variable: when used as an operand, the value at that point is read (load).
 class Variable : public Value {
 public:
     Function *parent;
-    Value *init = nullptr; // opsiyonel başlangıç (sabit, parametre veya global)
-    DIType *dbgType = nullptr;  // debug tipi (null = LightIR tipinden)
-    std::string dbgName;        // kaynak adı (boş = IR adı)
-    bool dbgArtificial = false; // debugger'da görünmez
+    Value *init = nullptr; // optional initial value (constant, parameter or global)
+    DIType *dbgType = nullptr;  // debug type (null = from the LightIR type)
+    std::string dbgName;        // source name (empty = IR name)
+    bool dbgArtificial = false; // not visible in the debugger
     SrcLoc loc;
-    unsigned textLine = 0, textCol = 0; // .lir'deki yeri (hata mesajları için)
+    unsigned textLine = 0, textCol = 0; // its place in the .lir (for error messages)
     Variable(Type *t, Function *f, std::string n) : Value(ValueKind::Variable, t), parent(f) { name = std::move(n); }
 };
 
 // ---------------------------------------------------------------- Instructions
 
 enum class Opcode : uint8_t {
-    // tamsayı
+    // integer
     Add, Sub, Mul, SDiv, UDiv, SRem, URem, And, Or, Xor, Shl, LShr, AShr,
-    // kayan nokta
+    // floating point
     FAdd, FSub, FMul, FDiv, FRem, FNeg,
-    // decimal (inline açılır, runtime çağrısı yok)
+    // decimal (expanded inline, no runtime call)
     DAdd, DSub, DMul, DDiv, DNeg,
-    // karşılaştırma (dec için ICmp signed predikatları kullanılır)
+    // comparison (signed predicates of ICmp are used for dec)
     ICmp, FCmp,
-    // dönüşüm
+    // conversion
     Trunc, ZExt, SExt, FPTrunc, FPExt, FPToSI, FPToUI, SIToFP, UIToFP,
     PtrToInt, IntToPtr, Bitcast, IntToDec, DecToInt,
-    // bellek (Load/Store `ordering` ile atomic olabilir)
+    // memory (Load/Store can be atomic via `ordering`)
     Alloca, Load, Store, GEP,
     // atomic
     AtomicRMW, CmpXchg, Fence,
     // aggregate SSA
     ExtractValue, InsertValue,
-    // çağrılar
+    // calls
     Call, CallIndirect, Intrinsic, InlineAsm, Syscall,
-    // shadow stack (GC kökleri)
+    // shadow stack (GC roots)
     GcRootStore, GcRootLoad,
     // debug
     DbgDeclare,
-    // $değişkene değer kopyala: $x = copy T v
+    // copy a value into a $variable: $x = copy T v
     Copy,
-    // diğer
+    // other
     Select,
-    // terminator (hepsi en sonda olmalı: isTerminator buna bakar)
+    // terminators (all must come last: isTerminator relies on this)
     Ret, Br, CondBr, Switch, Unreachable,
 };
 
@@ -274,21 +274,21 @@ enum class Pred : uint8_t {
     OEQ, ONE, OLT, OLE, OGT, OGE, UNO, ORD,             // FCmp
 };
 
-// C++11 bellek modeli
+// C++11 memory model
 enum class Ordering : uint8_t { NotAtomic, Relaxed, Acquire, Release, AcqRel, SeqCst };
 
 enum class RMWOp : uint8_t { Xchg, Add, Sub, And, Or, Xor, Max, Min, UMax, UMin };
 
 enum class Intrin : uint8_t {
-    // bellek (void)
+    // memory (void)
     Memcpy, Memmove, Memset,
     // float
     Sqrt, FAbs, Floor, Ceil, Round, FTrunc, Fma, FMin, FMax,
-    // tamsayı
+    // integer
     Abs, SMin, SMax, UMin, UMax, Ctpop, Ctlz, Cttz, Bswap,
-    // taşma kontrollü: { T, i1 } döner
+    // overflow-checked: returns { T, i1 }
     SAddOv, UAddOv, SSubOv, USubOv, SMulOv, UMulOv,
-    // kontrol / ipuçları
+    // control / hints
     Trap, DebugTrap, Expect, Assume, Prefetch, ReadCycleCounter,
 };
 
@@ -304,9 +304,9 @@ class Instruction : public Value {
 public:
     Opcode op;
     Pred pred = Pred::None;
-    std::vector<Value *> ops;          // operandlar
-    std::vector<BasicBlock *> blocks;  // Br/CondBr/Switch hedefleri
-    Type *auxType = nullptr;           // Alloca/Load/GEP kaynak tipi, CallIndirect fonksiyon tipi, DbgDeclare değişken tipi
+    std::vector<Value *> ops;          // operands
+    std::vector<BasicBlock *> blocks;  // Br/CondBr/Switch targets
+    Type *auxType = nullptr;           // Alloca/Load/GEP source type, CallIndirect function type, DbgDeclare variable type
     Function *callee = nullptr;        // Call
     bool inBounds = true;              // GEP
     bool tail = false;                 // Call/CallIndirect: tail call ipucu
@@ -319,15 +319,15 @@ public:
     unsigned slot = 0;                 // GcRootStore/GcRootLoad
     std::string asmText, asmConstraints; // InlineAsm
     bool asmSideEffect = true;
-    Variable *dest = nullptr;          // sonuç bir $değişkene yazılıyorsa (o zaman %değer değildir)
-    SrcLoc loc;                        // kaynak konumu (DWARF)
-    unsigned textLine = 0, textCol = 0;// .lir'deki yeri (hata mesajları için)
+    Variable *dest = nullptr;          // if the result is written to a $variable (then it is not a %value)
+    SrcLoc loc;                        // source location (DWARF)
+    unsigned textLine = 0, textCol = 0;// its place in the .lir (for error messages)
     BasicBlock *parent = nullptr;
 
     Instruction(Opcode o, Type *t) : Value(ValueKind::Instruction, t), op(o) {}
     bool isTerminator() const { return op >= Opcode::Ret; }
 
-    // Switch: ops[0] koşul, ops[1..] case değerleri; blocks[0] default, blocks[1..] case hedefleri
+    // Switch: ops[0] condition, ops[1..] case values; blocks[0] default, blocks[1..] case targets
     void addCase(Value *v, BasicBlock *bb) { ops.push_back(v); blocks.push_back(bb); }
 };
 
@@ -337,7 +337,7 @@ public:
     Function *parent;
     std::vector<std::unique_ptr<Instruction>> insts;
 
-    unsigned textLine = 0, textCol = 0; // .lir'deki etiket yeri (hata mesajları için)
+    unsigned textLine = 0, textCol = 0; // the label's place in the .lir (for error messages)
 
     BasicBlock(std::string n, Function *f) : name(std::move(n)), parent(f) {}
     Instruction *terminator() const {
@@ -346,7 +346,7 @@ public:
     std::vector<BasicBlock *> successors() const;
 };
 
-// Fonksiyon attribute'ları (bit bayrakları)
+// Function attributes (bit flags)
 namespace FnAttr {
 enum : uint32_t {
     NoInline     = 1u << 0,
@@ -354,14 +354,14 @@ enum : uint32_t {
     Cold         = 1u << 2,
     Hot          = 1u << 3,
     NoReturn     = 1u << 4,
-    ReadNone     = 1u << 5,  // belleğe hiç dokunmaz (saf fonksiyon)
-    ReadOnly     = 1u << 6,  // sadece okur
+    ReadNone     = 1u << 5,  // never touches memory (a pure function)
+    ReadOnly     = 1u << 6,  // only reads
     MinSize      = 1u << 7,
 };
 }
 
-// Parametre attribute'ları: frontend'in sahiplik bilgisi (iso/frozen) burada
-// noalias/readonly olarak LLVM'e geçer; vektörleştirmenin anahtarı.
+// Parameter attributes: the frontend's ownership information (iso/frozen) goes to LLVM here
+// as noalias/readonly; the key to vectorization.
 struct ParamAttrs {
     bool noAlias = false;
     bool nonNull = false;
@@ -378,25 +378,25 @@ public:
     std::string name;
     Type *retType;
     std::vector<std::unique_ptr<Argument>> args;
-    // debug (DWARF): görünen ad (boş = IR adı; IR adı linkage name olarak kalır), sahip tip,
-    // self parametresi (yapay object pointer), dönüş/parametre debug tipleri (null = LightIR tipinden)
+    // debug (DWARF): visible name (empty = IR name; the IR name stays as the linkage name), owner type,
+    // self parameter (artificial object pointer), return/parameter debug types (null = from the LightIR type)
     std::string dbgName;
     DIType *dbgOwner = nullptr;
     int dbgSelf = -1;
     DIType *dbgRet = nullptr;
     std::vector<DIType *> dbgParams;
     std::vector<std::unique_ptr<BasicBlock>> blocks; // blocks[0] = entry
-    std::vector<std::unique_ptr<Variable>> vars;     // $değişkenler (bildirim sırasıyla)
+    std::vector<std::unique_ptr<Variable>> vars;     // $variables (in declaration order)
     Linkage linkage = Linkage::Export;
     CallConv cc = CallConv::C;
     uint32_t attrs = 0;
     std::vector<ParamAttrs> paramAttrs;
-    SrcLoc loc;          // debug: tanım yeri
+    SrcLoc loc;          // debug: definition location
     unsigned textLine = 0;
 
-    // Shadow stack: gcSlots > 0 ise fonksiyona otomatik GC çerçevesi eklenir.
-    // gcCtxArg: görev bağlamı (ctx) parametresinin indeksi. ctx'in ilk alanı
-    // (offset 0) zincirin tepesini tutan `ptr`dır.
+    // Shadow stack: if gcSlots > 0 an automatic GC frame is added to the function.
+    // gcCtxArg: index of the task context (ctx) parameter. The first field of ctx
+    // (offset 0) is a `ptr` holding the top of the chain.
     unsigned gcSlots = 0;
     int gcCtxArg = -1;
 
@@ -411,7 +411,7 @@ public:
     Type *funcType() const;
 };
 
-// Shadow stack çerçeve düzeni (runtime/GC bu düzeni okur):
+// Shadow stack frame layout (the runtime/GC reads this layout):
 //   struct GcFrame { GcFrame *prev; i64 count; ptr roots[count]; }
 //   struct TaskCtx { GcFrame *top; ... }
 struct GcFrameLayout {
@@ -425,9 +425,9 @@ public:
     std::string name;
     TypeContext types;
 
-    // Kaynak dosya tablosu (1 tabanlı: files[0] = #1). Boş değilse DWARF üretilir.
+    // Source file table (1-based: files[0] = #1). DWARF is produced if it is non-empty.
     std::vector<std::string> files;
-    unsigned addFile(const std::string &path); // varsa mevcut indeksi döner
+    unsigned addFile(const std::string &path); // returns the existing index if present
 
     explicit Module(std::string n) : name(std::move(n)) {}
 
@@ -442,7 +442,7 @@ public:
     Global *addString(std::string name, const std::string &bytes, bool nulTerminate = false);
     const std::vector<std::unique_ptr<Global>> &globals() const { return globals_; }
 
-    // sabitler
+    // constants
     ConstInt *constInt(Type *t, u128 v);
     ConstInt *constBool(bool b) { return constInt(types.i1(), b ? 1 : 0); }
     ConstFloat *constFloat(Type *t, double v);
@@ -462,21 +462,21 @@ private:
     std::vector<std::unique_ptr<Value>> consts_;
 };
 
-// ---------------------------------------------------------------- Yardımcılar
+// ---------------------------------------------------------------- Helpers
 
-// "12.5" -> 12500000000000000000 ; geçersizse false
+// "12.5" -> 12500000000000000000 ; false if invalid
 bool parseDecimal(const std::string &s, i128 &out);
 std::string formatDecimal(i128 raw);
 std::string formatI128(i128 v);
 
-// Intrinsic sonuç tipi (taşma kontrollüler için {T, i1} struct'ı)
+// Intrinsic result type (a {T, i1} struct for the overflow-checked ones)
 Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops);
 
-// Metin çıktısı (.lir)
+// Text output (.lir)
 std::string print(const Module &m);
 
-// Doğrulama; hata mesajlarını döner (boş = geçerli).
-// Komut .lir'den geldiyse mesaj "satır:sütun: ..." ile başlar, değilse "@fonksiyon/blok: ...".
+// Verification; returns the error messages (empty = valid).
+// If the instruction came from a .lir, the message starts with "line:column: ...", otherwise "@function/block: ...".
 std::vector<std::string> verify(const Module &m);
 
 } // namespace saqut::lir

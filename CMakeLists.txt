@@ -21,34 +21,34 @@ add_compile_options(
     -Wextra
 )
 
-# src/ altındaki tüm .cpp dosyalarını recursive olarak bul
+# Find all .cpp files under src/ recursively
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
-# Derleme ayarları üç hedefte ortaktır: saqut_core (src/ nesneleri), saqut (CLI) ve saqut-builder-tests
+# Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
 add_library(saqut_core OBJECT ${SRC_FILES})
 add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
-# Builder testleri CLI'da görünmez: ayrı yürütülebilir dosya + ctest (docs/ARCHITECTURE.md §6)
+# The Builder tests are not visible in the CLI: a separate executable + ctest (docs/ARCHITECTURE.md §6)
 add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-# Ayrıştırıcı altın testi: bozulmuş .hir varyantlarının `saqut fmt` çıktı özetleri (scripts/parser_golden.py)
+# Parser golden test: digests of the `saqut fmt` output for corrupted .hir variants (scripts/parser_golden.py)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME parser-golden COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/scripts/parser_golden.py" $<TARGET_FILE:saqut>)
 endif()
 
 
-# Proje header'ları
+# Project headers
 target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 #####################################
-# LLVM (şimdilik paylaşımlı: llvm-install-shared; dağıtımda llvm-install ile statik yapılabilir)
+# LLVM (shared for now: llvm-install-shared; a release can be made static with llvm-install)
 #####################################
 
 find_package(LLVM CONFIG REQUIRED
@@ -58,7 +58,7 @@ find_package(LLVM CONFIG REQUIRED
 
 message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
-# LLVM RTTI'siz derlendiyse bizim kod da öyle olmalı (typeinfo link hataları)
+# If LLVM was built without RTTI our code must be too (typeinfo link errors)
 foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
     if(NOT LLVM_ENABLE_RTTI)
         target_compile_options(${target} PRIVATE -fno-rtti)
@@ -76,7 +76,7 @@ foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
     target_compile_definitions(${target} PRIVATE ${LLVM_DEFINITIONS_LIST})
 endforeach()
 
-# native + nativecodegen: JIT için host hedefinin (X86/AArch64) backend'i
+# native + nativecodegen: the backend of the host target (X86/AArch64) for the JIT
 foreach(target IN LISTS SAQUT_LINK_TARGETS)
 llvm_config(${target}
     core
@@ -97,7 +97,7 @@ llvm_config(${target}
 endforeach()
 
 #####################################
-# Binary boyutunu küçült
+# Reduce the binary size
 #####################################
 
 foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
@@ -108,16 +108,16 @@ foreach(target IN LISTS SAQUT_LINK_TARGETS)
 endforeach()
 
 #####################################
-# AddressSanitizer derlemesi:  cmake -B build-asan -DSAQUT_ASAN=ON
-# Hem saqut/runtime hem de JIT'in ürettiği kod enstrümante edilir.
+# AddressSanitizer build:  cmake -B build-asan -DSAQUT_ASAN=ON
+# Both saqut/runtime and the code produced by the JIT are instrumented.
 #####################################
-# AOT için runtime static kütüphanesi (saqut build -> c++ obj libsaqutrt.a)
+# The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
 add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC)
 add_dependencies(saqut_core saqutrt)
 
-# AOT bağlama: derlediğimiz LLVM'in lld'si (docs/BUILD.md). Sistem ld'sine düşülmez.
+# AOT linking: the lld of the LLVM we build (docs/BUILD.md). It never falls back to the system ld.
 foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
     target_compile_definitions(${target} PRIVATE
         SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
@@ -139,8 +139,8 @@ else()
     endforeach()
 endif()
 
-# Mutasyon taraması için bilerek hata ekleyen anahtarlar (scripts/rcopt_mutation.sh). Üretim ikilisinde KAPALI.
-option(SAQUT_MUTATION_TESTS "Mutasyon test anahtarlarını derle (yalnızca CI taraması)" OFF)
+# Switches that deliberately inject bugs for the mutation sweep (scripts/rcopt_mutation.sh). OFF in the production binary.
+option(SAQUT_MUTATION_TESTS "Build the mutation test switches (CI sweep only)" OFF)
 if(SAQUT_MUTATION_TESTS)
     foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
         target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)

@@ -1,7 +1,7 @@
-; İç içe çiftler: içteki silinince dıştaki bitişik olur (A), toplam 2 çift
-; KURAL_A: 2
-; KURAL_B: 0
-; KALAN: retain=0 release=0
+; Nested pairs: when the inner one is deleted the outer becomes adjacent (A), 2 pairs in total
+; RULE_A: 2
+; RULE_B: 0
+; REMAINING: retain=0 release=0
 
 func i64 @f() {
   var string $a = "a"

@@ -1,4 +1,4 @@
-# CI: LLVM önbelleği, Release+ASan testleri ve mutasyon taraması (issue #308).
+# CI: LLVM cache, Release+ASan tests and the mutation sweep (issue #308).
 name: ci
 on:
   push:
@@ -11,19 +11,19 @@ jobs:
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
-      - name: Önbellek
+      - name: Cache
         id: cache
         uses: actions/cache@v4
         with:
           path: llvm-install-shared
           key: llvm-linux-${{ hashFiles('scripts/ci/build-llvm.sh') }}
-      - name: Derleme bağımlılıkları
+      - name: Build dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-      - name: LLVM derle (önbellek yok)
+      - name: Build LLVM (no cache)
         if: steps.cache.outputs.cache-hit != 'true'
         run: scripts/ci/build-llvm.sh
 
@@ -40,18 +40,18 @@ jobs:
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM önbelleği
+      - name: LLVM cache
         uses: actions/cache/restore@v4
         with:
           path: llvm-install-shared
           key: llvm-linux-${{ hashFiles('scripts/ci/build-llvm.sh') }}
           fail-on-cache-miss: true
-      - name: Bağımlılıklar
+      - name: Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
           echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
-      - name: "lldb (apt.llvm.org, derleyicinin LLVM ana sürümü 23)"
+      - name: "lldb (apt.llvm.org, the major LLVM version of the compiler: 23)"
         run: |
           wget -q https://apt.llvm.org/llvm.sh -O /tmp/llvm.sh
           sudo bash /tmp/llvm.sh 23
@@ -68,7 +68,7 @@ jobs:
       - name: Builder testleri (ctest)
         if: matrix.name != 'mutasyon'
         run: ctest --test-dir ${{ matrix.dir }} --output-on-failure
-      - name: Mutasyon taraması
+      - name: Mutation sweep
         if: matrix.name == 'mutasyon'
         run: |
           scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut

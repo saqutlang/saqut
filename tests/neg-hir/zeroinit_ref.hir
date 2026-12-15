@@ -1,5 +1,5 @@
-; HATA: 4:3: $s: zeroinit string için geçersiz (null olamayan referans içeriyor)
-; null olamayan referansa zeroinit verilemez
+; ERROR: 4:3: $s: zeroinit is invalid for string (it contains a non-null reference)
+; zeroinit cannot be given to a non-null reference
 func i64 @main() {
   var string $s = zeroinit
   ret i64 0

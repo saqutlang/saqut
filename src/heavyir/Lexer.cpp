@@ -1,4 +1,4 @@
-// .hir sözcük çözümleyicisi (Lexer.h). Satır/sütun 1 tabanlıdır; hatalar ParseError ile bildirilir.
+// The .hir lexer (Lexer.h). Line/column are 1-based; errors are reported with ParseError.
 #include "heavyir/Lexer.h"
 
 #include <cstring>
@@ -44,7 +44,7 @@ class Lexer {
     unsigned line_ = 1;
     unsigned column_ = 1;
 
-    // Art arda satır sonları ve baştaki satır sonu tek token'a iner
+    // Consecutive newlines and a leading newline collapse into a single token
     void push(TokenKind kind, std::string text, unsigned line, unsigned column) {
         bool redundantNewline = kind == TokenKind::Newline &&
                                 (tokens_.empty() || tokens_.back().kind == TokenKind::Newline);
@@ -92,7 +92,7 @@ class Lexer {
             push(TokenKind::Punctuation, std::string(1, c), line, column);
             advance();
         } else {
-            throw ParseError{line, column, std::string("beklenmeyen karakter '") + c + "'"};
+            throw ParseError{line, column, std::string("unexpected character '") + c + "'"};
         }
     }
 
@@ -105,26 +105,26 @@ class Lexer {
         return text;
     }
 
-    // %yerel, $değişken, @global
+    // %local, $variable, @global
     void lexSigilName(char sigil, unsigned line, unsigned column) {
         advance();
         std::string text = takeIdentifierText();
         if (text.empty())
             throw ParseError{line, column,
-                             std::string("'") + sigil + "' sonrasında isim bekleniyor"};
+                             std::string("'") + sigil + "' must be followed by a name"};
         TokenKind kind = sigil == '%'   ? TokenKind::Local
                          : sigil == '$' ? TokenKind::Variable
                                         : TokenKind::Global;
         push(kind, text, line, column);
     }
 
-    // "..." içinde \XX iki hane onaltılık bayt; \ sonrası başka karakter olduğu gibi alınır
+    // Inside "...": \XX is a two-digit hexadecimal byte; any other character after \ is taken as it is
     void lexString(unsigned line, unsigned column) {
         advance();
         std::string text;
         while (true) {
             if (index_ >= source_.size() || source_[index_] == '\n')
-                throw ParseError{line, column, "kapanmamış string"};
+                throw ParseError{line, column, "unterminated string"};
             if (source_[index_] == '"') {
                 advance();
                 break;

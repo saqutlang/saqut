@@ -1,5 +1,5 @@
-; HATA: 6:3: $s tipi i64, atanan değer i32
-; $değişkene farklı tipte değer atanıyor
+; ERROR: 6:3: $s has type i64, assigned value has type i32
+; a value of a different type is assigned to a $variable
 
 func i64 @main() {
   var i64 $s = 0

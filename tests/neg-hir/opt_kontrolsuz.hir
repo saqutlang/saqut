@@ -1,5 +1,5 @@
-; HATA: 6:3: field_get: hedef tipi opt<Node>, beklenen Node
-; opt kontrol edilmeden (opt_is/opt_unwrap olmadan) kullanılamaz
+; ERROR: 6:3: field_get: target has type opt<Node>, expected Node
+; an opt cannot be used without a check (without opt_is/opt_unwrap)
 obj Node { v: i64, next: opt<Node> }
 func i64 @f(Node %n) {
   %nx = field_get Node %n, next

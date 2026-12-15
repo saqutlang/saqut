@@ -1,5 +1,5 @@
-; HATA: 6:3: blok 'son' bir terminator (ret/br/switch/unreachable) ile bitmiyor
-; terminator'sız blok
+; ERROR: 6:3: block 'son' does not end with a terminator (ret/br/switch/unreachable)
+; a block without a terminator
 
 func i64 @main() {
   br son

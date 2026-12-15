@@ -1,4 +1,4 @@
-; PANIC: panic: boş opt açıldı (opt_unwrap) at tests/hir/panic_unwrap.sqt:3:11
+; PANIC: panic: unwrapped an empty opt (opt_unwrap) at tests/hir/panic_unwrap.sqt:3:11
 
 file #1 "tests/hir/panic_unwrap.sqt"
 

@@ -1,4 +1,4 @@
-; PANIC: panic: dizi sınırı aşıldı at tests/hir/panic_bounds.sqt:4:13
+; PANIC: panic: array index out of bounds at tests/hir/panic_bounds.sqt:4:13
 
 file #1 "tests/hir/panic_bounds.sqt"
 

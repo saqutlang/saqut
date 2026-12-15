@@ -1,5 +1,5 @@
-; HATA: 4:3: ret: dönüş değeri tipi i32, beklenen i64
-; dönüş tipi uyuşmazlığı
+; ERROR: 4:3: ret: return value has type i32, expected i64
+; return type mismatch
 func i64 @main() {
   ret i32 0
 }

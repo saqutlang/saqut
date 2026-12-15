@@ -1,5 +1,5 @@
-; HATA: 5:11: tanımsız değer %hayalet
-; hiç tanımlanmamış %değer
+; ERROR: 5:11: undefined value %hayalet
+; a %value that is never defined
 
 func i64 @main() {
   ret i64 %hayalet

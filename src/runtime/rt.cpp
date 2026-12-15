@@ -9,7 +9,7 @@ namespace saqut::rt {
 
 namespace {
 
-int64_t gLive = 0; // isolate-yerel; atomik değil
+int64_t gLive = 0; // isolate-local; not atomic
 bool gChecks = false;
 DebugStats gStats{0, 0};
 std::vector<std::string> gArgs;
@@ -28,15 +28,15 @@ struct ArrHdr {
 };
 static_assert(offsetof(StrHdr, bytes) == 24 && sizeof(ArrHdr) == 40);
 
-// Ölü nesne listesi ve boşaltma bayrağı.
-// NOT: Şimdilik thread'e yerel. Goroutine'ler geldiğinde bu ikili goroutine
-// bağlamına taşınacak (her goroutine kendi listesini kendi stack'inde boşaltır).
+// Dead-object list and the draining flag.
+// NOTE: thread-local for now. When goroutines arrive, this pair will move into the
+// goroutine context (each goroutine drains its own list on its own stack).
 thread_local void *tDeadHead = nullptr;
 thread_local bool tDraining = false;
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
     std::fflush(stdout);
-    std::fprintf(stderr, "saqut runtime: desc doğrulanamadı (%s) nesne=%p\n", when, obj);
+    std::fprintf(stderr, "saqut runtime: desc validation failed (%s) object=%p\n", when, obj);
     std::fflush(stderr);
     _exit(102);
 }
@@ -49,15 +49,15 @@ void checkDesc(const TypeDesc *d, const void *obj, const char *when) {
 
 const char *panicMessage(int32_t code) {
     switch (code) {
-    case PANIC_BOUNDS: return "dizi sınırı aşıldı";
-    case PANIC_OVERFLOW: return "tamsayı taşması";
-    case PANIC_DIV_ZERO: return "sıfıra bölme veya INT_MIN / -1";
-    case PANIC_UNWRAP: return "boş opt açıldı (opt_unwrap)";
-    case PANIC_CONV: return "dönüşümde değer hedef tipe sığmıyor";
-    case PANIC_SHIFT: return "kaydırma miktarı bit genişliğinden büyük";
-    case PANIC_CAPACITY: return "geçersiz dizi kapasitesi";
-    case PANIC_OOM: return "bellek yetersiz";
-    default: return "bilinmeyen panic";
+    case PANIC_BOUNDS: return "array index out of bounds";
+    case PANIC_OVERFLOW: return "integer overflow";
+    case PANIC_DIV_ZERO: return "division by zero or INT_MIN / -1";
+    case PANIC_UNWRAP: return "unwrapped an empty opt (opt_unwrap)";
+    case PANIC_CONV: return "conversion: value does not fit the target type";
+    case PANIC_SHIFT: return "shift amount is not less than the bit width";
+    case PANIC_CAPACITY: return "invalid array capacity";
+    case PANIC_OOM: return "out of memory";
+    default: return "unknown panic";
     }
 }
 
@@ -68,14 +68,14 @@ DebugStats debugStats() { return gStats; }
 
 extern "C" {
 
-// string tipinin tek tanımlayıcısı (runtime'ın da string üretebilmesi için burada)
+// The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
 const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64_t)sizeof(StrHdr), nullptr,
                                  nullptr, CODE_U8, 0, nullptr, 1};
 
 [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col) {
     std::fflush(stdout);
-    std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<bilinmiyor>", line, col);
+    std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>", line, col);
     std::fflush(stderr);
     _exit(101);
 }
@@ -94,10 +94,10 @@ void rt_free(void *p) {
     std::free(p);
 }
 
-// Yeni heap nesnesi: rc = 1 (sahipli), desc yazılı. Tüm heap nesneleri buradan doğar.
+// New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
     if (gChecks) {
-        checkDesc(desc, nullptr, "oluşturma");
+        checkDesc(desc, nullptr, "creation");
         ++gStats.created;
     }
     auto *h = static_cast<ObjHeader *>(rt_alloc(size));
@@ -106,16 +106,16 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
     return h;
 }
 
-// Sayacı 0'a inen nesne. İlk çağrı listeyi boşaltır; boşaltma sırasında gelen iç içe
-// çağrılar (drop fonksiyonlarının alan release'leri) sadece listeye ekler.
+// An object whose count dropped to 0. The first call drains the list; nested calls made
+// during draining (the field releases of drop functions) only append to the list.
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
-    if (gChecks) { // nesne hâlâ canlıyken (rc = 0, desc sağlam) doğrula
-        if (h->rc != 0) badHeader(obj, "ölüm: rc != 0");
-        checkDesc(h->desc, obj, "ölüm");
+    if (gChecks) { // validate while the object is still alive (rc = 0, desc intact)
+        if (h->rc != 0) badHeader(obj, "death: rc != 0");
+        checkDesc(h->desc, obj, "death");
         ++gStats.validated;
     }
-    h->rc = reinterpret_cast<int64_t>(tDeadHead); // rc alanı artık "sıradaki ölü"
+    h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
     tDeadHead = obj;
     if (tDraining) return;
     tDraining = true;
@@ -123,8 +123,8 @@ void rt_release_dead(void *obj) {
         auto *o = static_cast<ObjHeader *>(tDeadHead);
         tDeadHead = reinterpret_cast<void *>(o->rc);
         const TypeDesc *d = o->desc;
-        if (d->drop) d->drop(o);                                       // sadece alanları bırakır
-        if (d->kind == KIND_ARRAY) rt_free(static_cast<ArrHdr *>(static_cast<void *>(o))->data); // veri bloğu
+        if (d->drop) d->drop(o);                                       // releases fields only
+        if (d->kind == KIND_ARRAY) rt_free(static_cast<ArrHdr *>(static_cast<void *>(o))->data); // data block
         rt_free(o);
     }
     tDraining = false;
@@ -138,7 +138,7 @@ void *rt_string_concat(void *a, void *b) {
     s->len = n;
     std::memcpy(s->bytes, x->bytes, (size_t)x->len);
     std::memcpy(s->bytes + x->len, y->bytes, (size_t)y->len);
-    s->bytes[n] = 0; // NUL: len'e dahil değil (debugger metni burada bitirir)
+    s->bytes[n] = 0; // NUL: not counted in len (a debugger ends the text here)
     return s;
 }
 
@@ -158,8 +158,8 @@ void *rt_array_new(const TypeDesc *desc, int64_t cap) {
     return a;
 }
 
-// n elemanlı, len = cap = n, tüm baytları sıfır dizi. Sıfır, çağıran tarafından geçerli bir eleman değeri
-// olduğu doğrulanmış tiplerde kullanılır (verifier). calloc ile ayrılır; elle sıfırlama döngüsü yok.
+// n elements, len = cap = n, all bytes zero. Zero must already be a valid element value for the
+// caller (the verifier checks this). Allocated with calloc; no manual zeroing loop.
 void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     if (n < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     int64_t es = desc->elemSize;
@@ -175,7 +175,7 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     return a;
 }
 
-// Sadece len == cap iken çağrılır (hızlı yol inline). Veri bloğu taşınır, başlık yerinde kalır.
+// Called only when len == cap (the fast path is inline). The data block moves, the header stays.
 void rt_array_grow(void *arr) {
     auto *a = static_cast<ArrHdr *>(arr);
     int64_t es = a->desc->elemSize;
@@ -188,8 +188,8 @@ void rt_array_grow(void *arr) {
     a->cap = ncap;
 }
 
-// ---- AOT girişi: derleyicinin ürettiği C `main`, saqut_main'i bunlarla sarar
-// SAQUT_RT_CHECKS=1 ortam değişkeni desc denetimini açar (JIT'teki --debug ile aynı).
+// ---- AOT entry: the C `main` emitted by the compiler wraps saqut_main with these
+// SAQUT_RT_CHECKS=1 turns on desc checking (same as --debug in the JIT).
 void rt_aot_init(int32_t argc, char **argv) {
     gArgs.clear();
     for (int i = 1; i < argc; ++i) gArgs.emplace_back(argv[i]);
@@ -199,7 +199,7 @@ void rt_aot_init(int32_t argc, char **argv) {
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
     if (gLive != 0) {
-        std::fprintf(stderr, "SIZINTI: @main bittiğinde %lld canlı ayırma var\n", (long long)gLive);
+        std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)gLive);
         return 3;
     }
     if (gChecks) {
@@ -210,12 +210,12 @@ int32_t rt_aot_finish(int64_t ret) {
     return (int32_t)ret;
 }
 
-// ---- .hir programlarının çıktı fonksiyonları (extern ile bildirilir)
+// ---- output functions of .hir programs (declared with extern)
 void print_i64(int64_t v) { std::printf("%lld\n", (long long)v); }
 void print_u64(uint64_t v) { std::printf("%llu\n", (unsigned long long)v); }
 void print_f64(double v) { std::printf("%.17g\n", v); }
-void print_bool(uint64_t v) { std::printf("%s\n", (v & 1) ? "true" : "false"); } // i1: sadece bit 0 geçerli
-// ---- frontend (.sqt) yerleşikleri. Hepsi string üretirken sahipli (+1) döner.
+void print_bool(uint64_t v) { std::printf("%s\n", (v & 1) ? "true" : "false"); } // i1: only bit 0 is valid
+// ---- frontend (.sqt) builtins. All return an owned (+1) string when they produce one.
 static void *newString(const char *p, int64_t n) {
     auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + 1));
     s->len = n;
@@ -239,7 +239,7 @@ void *rt_i64_to_string(int64_t v) {
 void *rt_f64_to_string(double v) {
     char b[40];
     int n = 0;
-    for (int prec = 1; prec <= 17; ++prec) { // en kısa gidiş-dönüş doğru gösterim
+    for (int prec = 1; prec <= 17; ++prec) { // shortest representation that round-trips
         n = std::snprintf(b, sizeof b, "%.*g", prec, v);
         if (std::strtod(b, nullptr) == v) break;
     }

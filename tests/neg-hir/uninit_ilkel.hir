@@ -1,4 +1,4 @@
-; HATA: 3:3: $x: i64 için uninit kullanılamaz
+; ERROR: 3:3: $x: i64: uninit cannot be used for this type
 func i64 @f() {
   var i64 $x = uninit
   ret i64 0

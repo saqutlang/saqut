@@ -1,4 +1,4 @@
-; PANIC: panic: sıfıra bölme veya INT_MIN / -1 at tests/hir/panic_intmin.sqt:2:12
+; PANIC: panic: division by zero or INT_MIN / -1 at tests/hir/panic_intmin.sqt:2:12
 
 file #1 "tests/hir/panic_intmin.sqt"
 

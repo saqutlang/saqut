@@ -1,9 +1,9 @@
-; Referans alanlı struct bir uninit $değişkende: struct_new sonucu init ile taşınır.
-; Dallara göre farklı değer; field_set/field_get init'ten sonra serbest.
-; CIKTI: ali
-; CIKTI: 2
-; CIKTI: veli
-; CIKTI: 5
+; A struct with reference fields in an uninit $variable: the struct_new result is moved with init.
+; Different values per branch; field_set/field_get are free after init.
+; OUTPUT: ali
+; OUTPUT: 2
+; OUTPUT: veli
+; OUTPUT: 5
 
 struct Pair { name: string, score: i64 }
 

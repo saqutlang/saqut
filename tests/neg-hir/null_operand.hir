@@ -1,5 +1,5 @@
-; HATA: 5:3: field_get: null sadece opt<T> olabilir, Node asla null olamaz
-; komut operandında null
+; ERROR: 5:3: field_get: null can only be opt<T>, Node is never null
+; null in an instruction operand
 obj Node { v: i64 }
 func i64 @main() {
   %v = field_get Node null, v

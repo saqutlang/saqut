@@ -1,5 +1,5 @@
-; HATA: 4:3: add: operand tipi i32, beklenen i64
-; tip uyuşmazlığı
+; ERROR: 4:3: add: operand has type i32, expected i64
+; type mismatch
 func i64 @f(i64 %a, i32 %b) {
   %r = add i64 %a, %b
   ret i64 %r

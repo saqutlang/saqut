@@ -1,5 +1,5 @@
-; HATA: 5:3: struct_new: alan 'y' verilmedi (başlatılmamış alan olamaz)
-; struct_new'de eksik alan
+; ERROR: 5:3: struct_new: field 'y' is missing (an uninitialized field is not allowed)
+; a missing field in struct_new
 struct P { x: i64, y: i64 }
 func i64 @main() {
   %p = struct_new P { x: i64 1 }

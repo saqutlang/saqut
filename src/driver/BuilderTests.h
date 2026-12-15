@@ -1,5 +1,5 @@
-// HeavyIR Builder testleri (issue #310): Builder ile elle kurulan programlar tests/hir/*.hir ile
-// aynı metni ve aynı çıktıyı vermeli; API'yi bozmaya çalışan testler
+// HeavyIR Builder tests (issue #310): programs built by hand with the Builder must give the same text as tests/hir/*.hir
+// and the same output; tests that try to break the API
 // (BuilderMisuseTests/BuilderStructureTests).
 #pragma once
 
@@ -12,15 +12,15 @@
 
 namespace saqut::driver {
 
-// Test sayacı: başarısız olan her kontrol adıyla ve ayrıntısıyla yazdırılır
+// Test counter: every failed check is printed with its name and details
 struct BuilderTestReport {
     int count = 0;
     int failures = 0;
     void check(bool passed, const std::string &name, const std::string &detail = "");
-    // action std::logic_error fırlatmalı (API yanlış kullanımı)
+    // action must throw std::logic_error (API misuse)
     void expectLogicError(const std::string &name, const std::function<void()> &action);
-    // Test grubunu çalıştır; beklenmeyen istisna süreci öldürmez, başarısız kontrol olarak
-    // kaydedilir
+    // Run a test group; an unexpected exception does not kill the process, it is recorded as a failed check
+    // recorded
     void guard(const std::string &name, const std::function<void()> &body);
 };
 
@@ -30,11 +30,11 @@ struct BuilderRunResult {
     std::string errors;
 };
 
-// Modülü ayrı süreçte JIT'le çalıştır (panic ve sızıntı süreci öldürebilir); stdout/stderr
-// yakalanır
+// Run the module in a separate process through the JIT (a panic or a leak can kill the process); stdout/stderr
+// are captured
 BuilderRunResult runBuiltModule(const hir::Module &module, const backend::JitOptions &options);
 
-// tests/hir karşılıkları (BuilderTestPrograms.cpp)
+// counterparts of tests/hir (BuilderTestPrograms.cpp)
 std::unique_ptr<hir::Module> buildFibProgram();
 std::unique_ptr<hir::Module> buildStructsProgram();
 std::unique_ptr<hir::Module> buildStringsProgram();
@@ -44,7 +44,7 @@ std::unique_ptr<hir::Module> buildUninitBranchProgram();
 void runBuilderMisuseTests(BuilderTestReport &report);
 void runBuilderStructureTests(BuilderTestReport &report, const backend::JitOptions &options);
 
-// Başarısız test sayısını döner
+// Returns the number of failed tests
 int builderTests(const backend::JitOptions &options);
 
 } // namespace saqut::driver

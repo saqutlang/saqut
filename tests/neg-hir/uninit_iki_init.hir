@@ -1,4 +1,4 @@
-; HATA: 9:3: init: $x zaten başlatılmış
+; ERROR: 9:3: init: $x is already initialized
 func i64 @f() {
   var string $x = uninit
   var string $a = "a"

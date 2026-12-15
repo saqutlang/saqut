@@ -1,6 +1,6 @@
-// .hir ayrıştırıcısı. "Aptal" parser: yazılanı okur, tip çıkarımı yapmaz.
-// Sadece isim çözümler (tip, alan adı -> indeks, fonksiyon, blok, $değişken).
-// Anlamsal kontroller verify()'ın işidir.
+// Parser for .hir. A "dumb" parser: it reads what is written and does no type inference.
+// It only resolves names (type, field name -> index, function, block, $variable).
+// Semantic checks are verify()'s job.
 #pragma once
 
 #include "heavyir/HIR.h"
@@ -14,7 +14,7 @@ struct ParseOptions {
     std::string moduleName = "module";
 };
 
-// Başarısızsa nullptr; error = "satır:sütun: mesaj"
+// Returns nullptr on failure; error = "line:column: message"
 std::unique_ptr<Module> parse(const std::string &text, const ParseOptions &opts, std::string &error);
 
 } // namespace saqut::hir

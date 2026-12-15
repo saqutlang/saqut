@@ -1,13 +1,13 @@
-// .hir ayrıştırıcısı: tip alanları, tipler, sabitler, operandlar, fonksiyon başlığı/gövdesi ve
-// $değişkenler. IR yalnız Builder ile kurulur; ileri başvurular (blok, %geçici) Builder'ın ileri
-// başvuru işlevleriyle çözülür.
+// The .hir parser: type fields, types, constants, operands, function header/body and
+// $variables. IR is built only through the Builder; forward references (block, %temporary) are resolved with the
+// Builder's forward-reference functions.
 #include "heavyir/HeavyIrParser.h"
 
 #include <cstdlib>
 
 namespace saqut::hir::detail {
 
-// ---------------------------------------------------------------- tip alanları ve tipler
+// ---------------------------------------------------------------- type fields and types
 
 void HeavyIrParser::parseFields() {
     ++position_;
@@ -22,7 +22,7 @@ void HeavyIrParser::parseFields() {
             expectPunctuation(":");
             Type *fieldType = parseType();
             if (builder_.addField(definition, fieldName, fieldType) < 0)
-                fail(fieldToken, "tipte '" + fieldName + "' alanı iki kez tanımlandı");
+                fail(fieldToken, "field '" + fieldName + "' defined twice in the type");
             skipNewlines();
         } while (acceptPunctuation(","));
     skipNewlines();
@@ -32,7 +32,7 @@ void HeavyIrParser::parseFields() {
 Type *HeavyIrParser::parseType() {
     Token token = current();
     if (!at(TokenKind::Identifier))
-        fail("tip bekleniyor, '" + describe(token) + "' bulundu");
+        fail("expected a type, found '" + describe(token) + "'");
     ++position_;
     const std::string &name = token.text;
     if (name == "void")
@@ -72,10 +72,10 @@ Type *HeavyIrParser::parseType() {
     }
     if (TypeDef *definition = builder_.findType(name))
         return definition->type;
-    fail(token, "tanımsız tip '" + name + "'");
+    fail(token, "undefined type '" + name + "'");
 }
 
-// ---------------------------------------------------------------- değerler
+// ---------------------------------------------------------------- values
 
 bool HeavyIrParser::atValue() const {
     if (at(TokenKind::Local) || at(TokenKind::Variable) || at(TokenKind::Number))
@@ -86,22 +86,22 @@ bool HeavyIrParser::atValue() const {
 
 Value *HeavyIrParser::integerConstant(const Token &token, Type *type) {
     if (!type->isInt())
-        fail(token, "sayı " + type->str() + " tipine verilemez");
+        fail(token, "a number cannot be given to type " + type->str());
     if (token.text.find_first_of(".eE") != std::string::npos)
-        fail(token, type->str() + " için tamsayı bekleniyor");
+        fail(token, "expected an integer for " + type->str());
     bool negative = token.text[0] == '-';
     if (negative && !type->isSigned)
-        fail(token, "işaretsiz " + type->str() + " negatif olamaz");
+        fail(token, "unsigned " + type->str() + " cannot be negative");
     u128 value = 0;
     for (size_t i = negative ? 1 : 0; i < token.text.size(); ++i)
         if (token.text[i] != '_')
             value = value * 10 + (u128)(token.text[i] - '0');
-    // aralık kontrolü (sabitler de daraltma kuralına tabi)
+    // range check (constants are also subject to the narrowing rule)
     unsigned bits = type->bits;
     u128 limit =
         type->isSigned ? ((u128)1 << (bits - 1)) - (negative ? 0 : 1) : (((u128)1 << bits) - 1);
     if (value > limit)
-        fail(token, token.text + " " + type->str() + " aralığına sığmıyor");
+        fail(token, token.text + " " + type->str() + " does not fit the range of " + type->str());
     return builder_.constInt(type, negative ? (u128)(-(__int128)value) : value);
 }
 
@@ -113,29 +113,29 @@ Value *HeavyIrParser::constant(const Token &token, Type *type) {
     }
     if (token.text == "true" || token.text == "false") {
         if (!type->isBool())
-            fail(token, token.text + " sadece bool olabilir");
+            fail(token, token.text + " can only be bool");
         return builder_.constBool(token.text == "true");
     }
     if (token.text == "null")
-        return builder_.constNull(type); // opt dışı ise verifier yakalar
+        return builder_.constNull(type); // the verifier catches it if it is not opt
     if (token.text == "zeroinit")
-        return builder_.constZero(type); // zeroable değilse verifier yakalar
-    fail(token, "değer bekleniyor, '" + describe(token) + "' bulundu");
+        return builder_.constZero(type); // the verifier catches it if it is not zeroable
+    fail(token, "expected a value, found '" + describe(token) + "'");
 }
 
 Var *HeavyIrParser::variableReference(const Token &token) {
     Var *variable = builder_.findVariable(token.text);
     if (!variable)
-        fail(token, "tanımsız değişken $" + token.text + " (fonksiyon başında 'var T $" +
-                        token.text + " = ...' ile bildirin)");
+        fail(token, "undefined variable $" + token.text + " (declare it at the start of the function with 'var T $" +
+                        token.text + " = ...')");
     return variable;
 }
 
-// Operandı operands_'a ekler; henüz tanımlanmamış %geçici ise nullptr koyar ve sonradan doldurmak
-// üzere kaydeder
+// Appends the operand to operands_; if it is a %temporary that is not defined yet it puts nullptr and records it to fill in
+// later
 void HeavyIrParser::operand(Type *type) {
     if (!atValue())
-        fail("değer bekleniyor, '" + describe(current()) + "' bulundu");
+        fail("expected a value, found '" + describe(current()) + "'");
     Token token = next();
     if (token.kind == TokenKind::Variable) {
         operands_.push_back(variableReference(token));
@@ -154,14 +154,14 @@ void HeavyIrParser::operand(Type *type) {
     operands_.push_back(constant(token, type));
 }
 
-// ---------------------------------------------------------------- fonksiyon başlığı
+// ---------------------------------------------------------------- function header
 
 Function *HeavyIrParser::parseFunctionHeader(bool create) {
     Token keyword = next();
     bool isExtern = keyword.text == "extern";
     Type *returnType = parseType();
     if (!at(TokenKind::Global))
-        fail("fonksiyon adı (@ad) bekleniyor");
+        fail("expected a function name (@name)");
     Token nameToken = next();
     expectPunctuation("(");
     std::vector<Type *> parameters;
@@ -178,7 +178,7 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
     if (!create)
         return builder_.findFunction(nameToken.text);
     if (builder_.findFunction(nameToken.text))
-        fail(nameToken, "@" + nameToken.text + " iki kez tanımlandı");
+        fail(nameToken, "@" + nameToken.text + " defined twice");
     Function *function =
         isExtern ? builder_.declareExternFunction(nameToken.text, returnType, parameters, names)
                  : builder_.declareFunction(nameToken.text, returnType, parameters, names);
@@ -187,29 +187,29 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
     return function;
 }
 
-// ---------------------------------------------------------------- bloklar
+// ---------------------------------------------------------------- blocks
 
 Block *HeavyIrParser::blockNamed(const Token &name) {
     blockFirstUse_.emplace(name.text,
-                           name); // yalnız ilk başvuru: "tanımsız blok" hatası oraya işaret eder
+                           name); // only the first reference: the "undefined block" error points there
     return builder_.declareBlock(name.text);
 }
 
 Block *HeavyIrParser::blockReference() {
     if (!at(TokenKind::Identifier))
-        fail("blok adı bekleniyor, '" + describe(current()) + "' bulundu");
+        fail("expected a block name, found '" + describe(current()) + "'");
     return blockNamed(next());
 }
 
-// `name {` satırı (iki token zaten tüketildi): entry'yi yeniden açmayı ve çift tanımı reddeder
+// The `name {` line (two tokens already consumed): rejects reopening entry and a double definition
 void HeavyIrParser::parseBlockHeader(const Token &name, Block *entry, BodyState &state) {
     Block *block = blockNamed(name);
     if (block == entry) {
         if (state.seenBlock || !entry->insts.empty())
-            fail(name, "'entry' bloğu zaten var");
+            fail(name, "block 'entry' already exists");
     } else {
         if (builder_.isPlaced(block))
-            fail(name, "blok '" + name.text + "' iki kez tanımlandı");
+            fail(name, "block '" + name.text + "' defined twice");
         builder_.placeBlock(block);
     }
     block->textLine = name.line;
@@ -219,19 +219,19 @@ void HeavyIrParser::parseBlockHeader(const Token &name, Block *entry, BodyState 
     expectEndOfLine();
 }
 
-// ---------------------------------------------------------------- $değişkenler
+// ---------------------------------------------------------------- $variables
 
 void HeavyIrParser::parseVariable() {
     Token keyword = next();
     Type *type = parseType();
     if (!at(TokenKind::Variable))
-        fail("değişken adı ($ad) bekleniyor");
+        fail("expected a variable name ($name)");
     Token nameToken = next();
     if (builder_.findVariable(nameToken.text))
-        fail(nameToken, "$" + nameToken.text + " iki kez bildirildi");
+        fail(nameToken, "$" + nameToken.text + " declared twice");
     if (!atPunctuation("="))
-        fail(nameToken, "$" + nameToken.text + " başlangıç değeri zorunlu ('var T $" +
-                            nameToken.text + " = ...') (geç başlatma için '= uninit' yazın)");
+        fail(nameToken, "$" + nameToken.text + " requires an initial value ('var T $" +
+                            nameToken.text + " = ...') (for late initialization write '= uninit')");
     ++position_;
     Var *variable = nullptr;
     if (atIdentifier("uninit")) {
@@ -246,7 +246,7 @@ void HeavyIrParser::parseVariable() {
         builder_.setLocation(variable, parseLocation());
 }
 
-// +1 sahipli komut, string literal, %parametre veya sabit
+// an owned (+1) instruction, a string literal, a %parameter or a constant
 Var *HeavyIrParser::parseVariableInitializer(Type *type, const Token &nameToken) {
     Token first = current();
     Op opcode;
@@ -257,7 +257,7 @@ Var *HeavyIrParser::parseVariableInitializer(Type *type, const Token &nameToken)
         initializer->textLine = first.line;
         initializer->textCol = first.column;
         builder_.setInsertionBlock(
-            builder_.entryBlock()); // 'var' bildirimleri entry'den önce gelir
+            builder_.entryBlock()); // 'var' declarations come before entry
         return builder_.declareVariableFrom(type, nameToken.text, initializer);
     }
     Value *init = nullptr;
@@ -267,35 +267,35 @@ Var *HeavyIrParser::parseVariableInitializer(Type *type, const Token &nameToken)
         ++position_;
         auto found = locals_.find(first.text);
         if (found == locals_.end() || found->second->vkind != ValueKind::Param)
-            fail(first, "başlangıç değeri olarak sadece %parametre kullanılabilir");
+            fail(first, "only a %parameter can be used as the initial value");
         init = found->second;
     } else if (atValue() && !at(TokenKind::Variable)) {
         init = constant(next(), type);
     } else {
-        fail("başlangıç değeri sabit, %parametre veya \"string\" olmalı");
+        fail("the initial value must be a constant, a %parameter or a \"string\"");
     }
     return builder_.declareVariable(type, nameToken.text, init);
 }
 
-// ---------------------------------------------------------------- fonksiyon gövdesi
+// ---------------------------------------------------------------- function body
 
 void HeavyIrParser::parseFunction() {
     bool isExtern = atIdentifier("extern");
     Function *function = parseFunctionHeader(false);
     if (isExtern) {
         if (atPunctuation("{"))
-            fail("extern fonksiyon gövde alamaz");
+            fail("an extern function cannot have a body");
         return;
     }
     function_ = function;
-    builder_.beginFunction(function); // entry bloğunu açar ve ekleme noktası yapar
+    builder_.beginFunction(function); // opens the entry block and makes it the insertion point
     locals_.clear();
     blockFirstUse_.clear();
     fixups_.clear();
     for (auto &parameter : function->params)
         if (!parameter->name.empty()) {
             if (locals_.count(parameter->name))
-                fail("parametre adı %" + parameter->name + " tekrarlanıyor");
+                fail("parameter name %" + parameter->name + " is repeated");
             locals_[parameter->name] = parameter.get();
         }
     Token open = current();
@@ -309,16 +309,16 @@ void HeavyIrParser::parseFunction() {
     }
     resolveForwardOperands();
     for (Block *block : builder_.unplacedBlocks())
-        fail(blockFirstUse_[block->name], "tanımsız blok '" + block->name + "'");
+        fail(blockFirstUse_[block->name], "undefined block '" + block->name + "'");
     builder_.endFunction();
     function_ = nullptr;
 }
 
-// Gövdede bir öğe (var, blok başlığı, komut veya kapanış) ayrıştırır; gövde kapandıysa false
+// Parses one item in the body (var, block header, instruction or the closing brace); false once the body is closed
 bool HeavyIrParser::parseBodyItem(const Token &open, Block *entry, BodyState &state) {
     skipNewlines();
     if (at(TokenKind::EndOfFile))
-        fail(open, "fonksiyon gövdesi kapanmadı");
+        fail(open, "function body is not closed");
     if (atPunctuation("}")) {
         ++position_;
         if (!state.inBlock)
@@ -329,7 +329,7 @@ bool HeavyIrParser::parseBodyItem(const Token &open, Block *entry, BodyState &st
     }
     if (atIdentifier("var") && !peekPunctuation("{")) {
         if (state.seenInstruction || state.seenBlock)
-            fail("'var' bildirimleri fonksiyonun başında olmalı");
+            fail("'var' declarations must be at the start of the function");
         parseVariable();
         expectEndOfLine();
         return true;
@@ -337,25 +337,25 @@ bool HeavyIrParser::parseBodyItem(const Token &open, Block *entry, BodyState &st
     if (at(TokenKind::Identifier) && peekPunctuation("{")) {
         Token name = current();
         if (state.inBlock)
-            fail(name, "bloklar iç içe olamaz");
+            fail(name, "blocks cannot be nested");
         position_ += 2;
         parseBlockHeader(name, entry, state);
         return true;
     }
     if (state.seenBlock && !state.inBlock)
-        fail("bloklar arasında komut olamaz (bir blok içine yazın)");
+        fail("instructions cannot sit between blocks (write them inside a block)");
     parseInstruction();
     state.seenInstruction = true;
     expectEndOfLine();
     return true;
 }
 
-// Sonradan tanımlanan %geçiciler: kullanımları şimdi doldurulur (yoksa hata)
+// %temporaries defined later: their uses are filled in now (an error if missing)
 void HeavyIrParser::resolveForwardOperands() {
     for (const Fixup &fixup : fixups_) {
         auto found = locals_.find(fixup.token.text);
         if (found == locals_.end())
-            fail(fixup.token, "tanımsız değer %" + fixup.token.text);
+            fail(fixup.token, "undefined value %" + fixup.token.text);
         builder_.replaceOperand(fixup.instruction, fixup.index, found->second);
     }
 }

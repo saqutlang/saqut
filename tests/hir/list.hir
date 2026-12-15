@@ -1,8 +1,8 @@
-; Bağlı liste: obj Node { val: i64, next: opt<Node> }. Oluştur, dolaş, bırak.
-; Baş düğümü bırakmak (release) drop.Node zinciriyle tüm listeyi serbest bırakır.
-; CIKTI: 1000
-; CIKTI: 500500
-; CIKTI: 1000
+; Linked list: obj Node { val: i64, next: opt<Node> }. Build, walk, release.
+; Releasing the head node (release) frees the whole list through the drop.Node chain.
+; OUTPUT: 1000
+; OUTPUT: 500500
+; OUTPUT: 1000
 
 file #1 "tests/hir/list.sqt"
 
@@ -10,7 +10,7 @@ obj Node { val: i64, next: opt<Node> }
 
 extern void @print_i64(i64)
 
-; 1..n değerli liste (n önde). Dönüş sahiplidir.
+; A list with values 1..n (n first). The return value is owned.
 func Node @build(i64 %n) {
   var opt<Node> $head = null
   var i64 $i = 0
@@ -32,7 +32,7 @@ func Node @build(i64 %n) {
   }
 }
 
-; dolaşma ödünç referanslarla: RC işlemi yok
+; walking uses borrowed references: no RC operations
 func i64 @sum(Node %head) {
   var opt<Node> $cur = null
   var i64 $s = 0
@@ -74,7 +74,7 @@ func i64 @count(Node %head) {
   }
 }
 
-; Liste bir $değişkende: call +1 sahipli sonuç döndüğü için başlangıç değeri olabilir.
+; The list lives in a $variable: a call returns an owned (+1) result, so it can be an initial value.
 func i64 @main() {
   var Node $h = call Node @build(i64 1000)
   %c = call i64 @count(Node $h)

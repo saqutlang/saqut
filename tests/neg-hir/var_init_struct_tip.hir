@@ -1,5 +1,5 @@
-; HATA: 6:17: $p tipi Pair, başlangıç komutunun sonucu Point
-; struct_new sonucunun tipi değişkenle aynı olmalı
+; ERROR: 6:17: $p has type Pair, the initial instruction's result has type Point
+; the type of the struct_new result must be the same as the variable's
 struct Pair { name: string, score: i64 }
 struct Point { x: i64 }
 func i64 @main() {

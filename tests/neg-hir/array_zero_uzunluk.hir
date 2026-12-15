@@ -1,4 +1,4 @@
-; HATA: 3:27: true sadece bool olabilir
+; ERROR: 3:27: true can only be bool
 func i64 @f() {
   %a = array_new_zero i64 true
   ret i64 0

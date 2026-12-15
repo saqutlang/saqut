@@ -1,7 +1,7 @@
-; Aralıkta başka bir değerin release'i varsa çift SİLİNMEZ (o release bir nesneyi öldürüp x'i etkileyebilir)
-; KURAL_A: 0
-; KURAL_B: 0
-; KALAN: retain=1 release=3
+; If the interval has a release of another value the pair is NOT deleted (that release may kill an object and affect x)
+; RULE_A: 0
+; RULE_B: 0
+; REMAINING: retain=1 release=3
 
 obj Node { v: i64 }
 

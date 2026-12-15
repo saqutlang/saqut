@@ -33,7 +33,7 @@ bool Type::zeroable() const {
         for (auto &f : def->fields)
             if (!f.type->zeroable()) return false;
         return true;
-    default: return true; // sayılar, bool, opt (null)
+    default: return true; // numbers, bool, opt (null)
     }
 }
 
@@ -249,12 +249,12 @@ private:
         else errs_.push_back("@" + (f_ ? f_->name : std::string("?")) + (bb ? "/" + bb->name : "") + ": " + msg);
     }
 
-    // tip iyi biçimli mi (opt sadece referansla, void sadece dönüşte...)
+    // is the type well formed (opt only around a reference, void only as a return type...)
     bool typeOk(const Type *t, std::string &why) {
         switch (t->kind) {
-        case TypeKind::Void: why = "void burada kullanılamaz"; return false;
+        case TypeKind::Void: why = "void cannot be used here"; return false;
         case TypeKind::Opt:
-            if (!t->elem->isRef()) { why = "opt<" + t->elem->str() + ">: opt sadece obj, string veya array sarar"; return false; }
+            if (!t->elem->isRef()) { why = "opt<" + t->elem->str() + ">: opt wraps only obj, string or array"; return false; }
             return true;
         case TypeKind::Array: return typeOk(t->elem, why);
         case TypeKind::Fn:
@@ -272,11 +272,11 @@ private:
             };
             std::unordered_set<std::string> seen;
             for (auto &f : d->fields) {
-                if (!seen.insert(f.name).second) where(d->name + "." + f.name + " iki kez tanımlandı");
+                if (!seen.insert(f.name).second) where(d->name + "." + f.name + " defined twice");
                 std::string why;
                 if (!typeOk(f.type, why)) where(d->name + "." + f.name + ": " + why);
             }
-            // değer tipi struct kendini (doğrudan veya iç struct'lar üzerinden) içeremez
+            // a value-type struct cannot contain itself (directly or through inner structs)
             if (!d->isObj) {
                 std::unordered_set<const TypeDef *> path;
                 std::function<bool(const TypeDef *)> cyc = [&](const TypeDef *x) {
@@ -286,45 +286,45 @@ private:
                     path.erase(x);
                     return false;
                 };
-                if (cyc(d.get())) where("struct " + d->name + " kendini değer olarak içeriyor (sonsuz boyut); obj veya array kullanın");
+                if (cyc(d.get())) where("struct " + d->name + " contains itself by value (infinite size); use obj or array");
             }
         }
     }
 
-    // sabitlerin tip kuralları
+    // type rules of constants
     bool constOk(const Value *v, std::string &why) {
         switch (v->vkind) {
         case ValueKind::ConstNull:
-            if (!v->type->isOpt()) { why = "null sadece opt<T> olabilir, " + v->type->str() + " asla null olamaz"; return false; }
+            if (!v->type->isOpt()) { why = "null can only be opt<T>, " + v->type->str() + " is never null"; return false; }
             return true;
         case ValueKind::ConstZero:
-            if (!v->type->zeroable()) { why = "zeroinit " + v->type->str() + " için geçersiz (null olamayan referans içeriyor)"; return false; }
+            if (!v->type->zeroable()) { why = "zeroinit is invalid for " + v->type->str() + " (it contains a non-null reference)"; return false; }
             return true;
         case ValueKind::ConstStr:
-            if (!v->type->isString()) { why = "string literal " + v->type->str() + " olamaz"; return false; }
+            if (!v->type->isString()) { why = "a string literal cannot be " + v->type->str(); return false; }
             return true;
         case ValueKind::ConstBool:
-            if (!v->type->isBool()) { why = "true/false sadece bool"; return false; }
+            if (!v->type->isBool()) { why = "true/false can only be bool"; return false; }
             return true;
         case ValueKind::ConstInt:
-            if (!v->type->isInt()) { why = "tamsayı sabiti " + v->type->str() + " olamaz"; return false; }
+            if (!v->type->isInt()) { why = "an integer constant cannot be " + v->type->str(); return false; }
             return true;
         case ValueKind::ConstFloat:
-            if (!v->type->isFloat()) { why = "float sabiti " + v->type->str() + " olamaz"; return false; }
+            if (!v->type->isFloat()) { why = "a float constant cannot be " + v->type->str(); return false; }
             return true;
         default: return true;
         }
     }
 
-    // debug etiketleri var olan tip/alan/fonksiyon/parametrelere işaret etmeli
+    // debug tags must point at existing types/fields/functions/parameters
     void debugTags(const Function &f) {
         auto E = [&](const std::string &m) { errs_.push_back("@" + f.name + ": debug: " + m); };
-        if (f.dbgOwner && !tc_.getDef(f.dbgOwner->name)) E("sahip tip tanımlı değil");
+        if (f.dbgOwner && !tc_.getDef(f.dbgOwner->name)) E("the owner type is not defined");
         if (f.dbgSelf >= 0) {
-            if (f.dbgSelf >= (int)f.params.size()) E("self parametresi " + std::to_string(f.dbgSelf) + " yok (" + std::to_string(f.params.size()) + " parametre)");
-            else if (!f.dbgOwner) E("self verilmiş ama sahip tip (owner) yok");
+            if (f.dbgSelf >= (int)f.params.size()) E("self parameter " + std::to_string(f.dbgSelf) + " does not exist (the function has " + std::to_string(f.params.size()) + " parameter(s))");
+            else if (!f.dbgOwner) E("self is given but there is no owner type (owner)");
             else if (f.params[f.dbgSelf]->type != f.dbgOwner->type)
-                E("self parametresinin tipi " + f.params[f.dbgSelf]->type->str() + ", sahip tip " + f.dbgOwner->name);
+                E("the self parameter has type " + f.params[f.dbgSelf]->type->str() + ", the owner type is " + f.dbgOwner->name);
         }
     }
 
@@ -343,14 +343,14 @@ private:
             if (!typeOk(v->type, why)) E("$" + v->name + ": " + why);
             if (v->initInst) {
                 auto *I = v->initInst;
-                // struct_new: alanları taşıdığı (move) için sonuç sahiplidir
+                // struct_new: it moves the fields, so the result is owned
                 bool owned = I->op == Op::ObjNew || I->op == Op::ArrayNew || I->op == Op::ArrayNewZero || I->op == Op::StringConcat ||
                              I->op == Op::Call || I->op == Op::StructNew;
                 if (!owned)
-                    at(I, nullptr, std::string("$") + v->name + ": başlangıç komutu +1 sahipli sonuç dönmeli (obj_new, array_new, array_new_zero, struct_new, string_concat, call); '" + opName(I->op) + "' olamaz");
+                    at(I, nullptr, std::string("$") + v->name + ": the initial instruction must return an owned (+1) result (obj_new, array_new, array_new_zero, struct_new, string_concat, call); '" + opName(I->op) + "' is not allowed");
                 else if (I->type != v->type)
-                    at(I, nullptr, "$" + v->name + " tipi " + v->type->str() + ", başlangıç komutunun sonucu " + I->type->str());
-                // operandlar: sadece sabit, %param ve DAHA ÖNCE bildirilmiş $değişken
+                    at(I, nullptr, "$" + v->name + " has type " + v->type->str() + ", the initial instruction's result has type " + I->type->str());
+                // operands: only constants, %param and an EARLIER declared $variable
                 for (auto *op : I->ops)
                     if (op && op->vkind == ValueKind::Var) {
                         bool earlier = false;
@@ -358,25 +358,25 @@ private:
                             if (w.get() == v.get()) break;
                             if (w.get() == op) earlier = true;
                         }
-                        if (!earlier) at(I, nullptr, "$" + v->name + " başlangıcında $" + op->name + " henüz bildirilmemiş");
+                        if (!earlier) at(I, nullptr, "$" + v->name + " initializer uses $" + op->name + ", which is not declared yet");
                         else if (static_cast<const Var *>(op)->uninit)
-                            at(I, nullptr, "$" + v->name + " başlangıcında uninit $" + op->name + " okunamaz (başlatılmamış)");
+                            at(I, nullptr, "$" + v->name + " initializer cannot read uninit $" + op->name + " (not initialized)");
                     }
                 inst(nullptr, *I, 0, {});
                 continue;
             }
             if (v->uninit) {
-                // uninit: sadece başlangıç değeri verilemeyen tipler (null olamayan referans, referans içeren struct)
+                // uninit: only types that cannot be given an initial value (a non-null reference, a struct containing references)
                 if (!(v->type->isRef() || (v->type->isStruct() && !v->type->zeroable())))
-                    E("$" + v->name + ": " + v->type->str() + " için uninit kullanılamaz; sadece obj/string/array ve referans alanlı struct uninit olabilir, "
-                      "diğer tiplere normal başlangıç değeri verin");
+                    E("$" + v->name + ": " + v->type->str() + ": uninit cannot be used for this type; only obj/string/array and structs with reference fields can be uninit, "
+                      "give other types a normal initial value");
                 continue;
             }
-            if (!v->init) { E("$" + v->name + " başlangıç değeri zorunlu"); continue; }
+            if (!v->init) { E("$" + v->name + " requires an initial value"); continue; }
             if (v->init->vkind == ValueKind::Inst || v->init->vkind == ValueKind::Var)
-                E("$" + v->name + " başlangıç değeri sabit, %param veya string literal olmalı");
+                E("$" + v->name + " initial value must be a constant, a %param or a string literal");
             else if (!constOk(v->init, why)) E("$" + v->name + ": " + why);
-            else if (v->init->type != v->type) E("$" + v->name + " tipi " + v->type->str() + ", başlangıç değeri " + v->init->type->str());
+            else if (v->init->type != v->type) E("$" + v->name + " has type " + v->type->str() + ", initial value has type " + v->init->type->str());
         }
         std::unordered_map<const Instruction *, size_t> idx;
         for (auto &bb : f.blocks)
@@ -384,19 +384,19 @@ private:
         for (auto &bb : f.blocks) {
             bool anyTerm = false;
             for (auto &I : bb->insts) anyTerm |= I->isTerminator();
-            if (!anyTerm) at(nullptr, bb.get(), "blok '" + bb->name + "' bir terminator (ret/br/unreachable) ile bitmiyor");
+            if (!anyTerm) at(nullptr, bb.get(), "block '" + bb->name + "' does not end with a terminator (ret/br/unreachable)");
             for (size_t i = 0; i < bb->insts.size(); ++i) {
                 auto &I = *bb->insts[i];
                 if (I.isTerminator() && i + 1 < bb->insts.size())
-                    at(bb->insts[i + 1].get(), bb.get(), "ulaşılamaz komut: blok '" + bb->name + "' daha önce bir terminator ile bitti");
+                    at(bb->insts[i + 1].get(), bb.get(), "unreachable instruction: block '" + bb->name + "' already ended with a terminator");
                 inst(bb.get(), I, i, idx);
             }
         }
         definiteAssign(f);
     }
 
-    // ---- KESİN ATAMA (definite assignment): uninit $değişkenler için CFG üzerinde ileri veri akışı.
-    // Durum: U = kesin başlatılmamış, I = kesin başlatılmış, M = belki. (0 = bu noktaya henüz yol yok)
+    // ---- DEFINITE ASSIGNMENT: forward dataflow over the CFG for uninit $variables.
+    // State: U = definitely uninitialized, I = definitely initialized, M = maybe. (0 = no path reaches this point yet)
     enum : uint8_t { DA_NONE = 0, DA_U = 1, DA_I = 2, DA_M = 3 };
     static uint8_t daJoin(uint8_t a, uint8_t b) { if (a == DA_NONE) return b; if (b == DA_NONE) return a; return a == b ? a : (uint8_t)DA_M; }
 
@@ -433,7 +433,7 @@ private:
                 if (it != ui.end()) assigned = (int)it->second;
             }
         };
-        // geçiş: init -> I; (diğer işlemler durumu değiştirmez)
+        // transfer: init -> I; (other operations do not change the state)
         auto transfer = [&](size_t b, St s) {
             for (auto &I : f.blocks[b]->insts) {
                 std::vector<size_t> r; int it, as;
@@ -442,12 +442,12 @@ private:
             }
             return s;
         };
-        // entry: hepsi U
+        // entry: all U
         std::vector<size_t> work{0};
         in[0].assign(nv, DA_U);
         std::vector<bool> queued(nb, false);
         queued[0] = true;
-        // başlangıç: entry'den başla, değişen blokları yeniden dolaş
+        // start: begin at entry and revisit the blocks that changed
         while (!work.empty()) {
             size_t b = work.back();
             work.pop_back();
@@ -466,7 +466,7 @@ private:
                     if (ch && !queued[sb]) { queued[sb] = true; work.push_back(sb); }
                 }
         }
-        // M durumunun nedeni: hangi yoldan 'hedef' durumuna sahip değil / sahip
+        // The reason for state M: via which path the value does / does not have the 'target' state
         std::function<std::string(size_t, size_t, uint8_t, std::unordered_set<size_t> &)> via =
             [&](size_t b, size_t v, uint8_t want, std::unordered_set<size_t> &seen) -> std::string {
             if (!seen.insert(b).second) return "";
@@ -480,13 +480,13 @@ private:
             return "";
         };
         auto why = [&](size_t b, size_t v, uint8_t s) -> std::string {
-            // s = bu noktadaki durum M; kullanım için eksik olan: 'başlatılmamış yol'
+            // s = the state at this point is M; what is missing for the use: the 'uninitialized path'
             std::unordered_set<size_t> seen;
             std::string n = via(b, v, s, seen);
-            return n.empty() ? std::string() : ": '" + n + "' dalında " + (s == DA_U ? "başlatılmamış" : "başlatılmış");
+            return n.empty() ? std::string() : ": '" + n + "' branch is " + (s == DA_U ? "uninitialized" : "initialized");
         };
         for (size_t b = 0; b < nb; ++b) {
-            if (b != 0 && preds[b].empty()) continue; // ulaşılamaz blok
+            if (b != 0 && preds[b].empty()) continue; // unreachable block
             const Block &bb = *f.blocks[b];
             St s = in[b];
             for (auto &Ip : bb.insts) {
@@ -495,190 +495,190 @@ private:
                 varOps(I, r, it, as);
                 auto needInit = [&](size_t v, const char *what) {
                     std::string n = "$" + uv[v]->name;
-                    if (s[v] == DA_U) at(&I, &bb, std::string(opName(I.op)) + ": " + n + " başlatılmamış; " + what + " öncesi 'init " + uv[v]->type->str() + " " + n + ", ...' gerekir");
-                    else if (s[v] == DA_M) at(&I, &bb, std::string(opName(I.op)) + ": " + n + " belki başlatılmamış (" + what + " yapılamaz)" + why(b, v, DA_U));
+                    if (s[v] == DA_U) at(&I, &bb, std::string(opName(I.op)) + ": " + n + " is uninitialized; 'init " + uv[v]->type->str() + " " + n + ", ...' is required before " + what);
+                    else if (s[v] == DA_M) at(&I, &bb, std::string(opName(I.op)) + ": " + n + " may be uninitialized (" + what + " is not allowed)" + why(b, v, DA_U));
                 };
-                for (size_t v : r) needInit(v, "okuma");
-                if (as >= 0) needInit((size_t)as, "atama");
+                for (size_t v : r) needInit(v, "reading");
+                if (as >= 0) needInit((size_t)as, "assignment");
                 if (it >= 0) {
                     std::string n = "$" + uv[it]->name;
-                    if (s[it] == DA_I) at(&I, &bb, "init: " + n + " zaten başlatılmış (sonraki değişiklikler '" + n + " = ...' atamasıdır)");
-                    else if (s[it] == DA_M) at(&I, &bb, "init: " + n + " belki zaten başlatılmış" + why(b, it, DA_I));
+                    if (s[it] == DA_I) at(&I, &bb, "init: " + n + " is already initialized (later changes are the assignment '" + n + " = ...')");
+                    else if (s[it] == DA_M) at(&I, &bb, "init: " + n + " may already be initialized" + why(b, it, DA_I));
                     s[it] = DA_I;
                 }
                 if (I.op == Op::Ret)
                     for (size_t v = 0; v < nv; ++v)
                         if (s[v] == DA_M)
-                            at(&I, &bb, "ret: $" + uv[v]->name + " belki başlatılmamış (ret'te kesin durumlu olmalı)" + why(b, v, DA_U));
+                            at(&I, &bb, "ret: $" + uv[v]->name + " may be uninitialized (it must be definite at ret)" + why(b, v, DA_U));
             }
         }
     }
 
-    // bb == nullptr: $değişken başlangıç komutu (henüz hiçbir %geçici yok)
+    // bb == nullptr: a $variable initial instruction (there is no %temporary yet)
     void inst(const Block *bbp, const Instruction &I, size_t i, const std::unordered_map<const Instruction *, size_t> &idx) {
         std::string on = opName(I.op);
         auto E = [&](const std::string &m) { at(&I, bbp, m); };
         for (auto *v : I.ops) {
-            if (!v) { E(on + ": eksik operand"); return; }
+            if (!v) { E(on + ": missing operand"); return; }
             std::string why;
             if (v->isConstant() && !constOk(v, why)) E(on + ": " + why);
-            if (v->vkind == ValueKind::Inst && !bbp) { E("$değişken başlangıcında %geçici kullanılamaz"); continue; }
+            if (v->vkind == ValueKind::Inst && !bbp) { E("a %temporary cannot be used in a $variable initializer"); continue; }
             if (v->vkind == ValueKind::Inst) {
                 const Block &bb = *bbp;
                 auto *d = static_cast<const Instruction *>(v);
                 if (d->parent != &bb)
-                    E("%" + d->name + " blok '" + d->parent->name + "' içinde tanımlı; blok '" + bb.name +
-                      "' içinde kullanılamaz (bloklar arası değerler $değişken ile taşınır)");
-                else if (idx.at(d) >= i) E("%" + d->name + " tanımlanmadan önce kullanılıyor");
+                    E("%" + d->name + " is defined in block '" + d->parent->name + "'; it cannot be used in block '" + bb.name +
+                      "' (values between blocks are carried through $variables)");
+                else if (idx.at(d) >= i) E("%" + d->name + " is used before it is defined");
             }
-            if (v->vkind == ValueKind::ConstStr) E(on + ": string literal sadece $değişken başlangıcında; string_const kullanın");
+            if (v->vkind == ValueKind::ConstStr) E(on + ": a string literal is allowed only as a $variable initializer; use string_const");
         }
         if (I.dest) {
-            if (I.type->isVoid()) E(on + " değer üretmiyor, $" + I.dest->name + " değişkenine atanamaz");
-            else if (I.dest->type != I.type) E("$" + I.dest->name + " tipi " + I.dest->type->str() + ", atanan değer " + I.type->str());
+            if (I.type->isVoid()) E(on + " produces no value, so it cannot be assigned to $" + I.dest->name);
+            else if (I.dest->type != I.type) E("$" + I.dest->name + " has type " + I.dest->type->str() + ", assigned value has type " + I.type->str());
         }
         auto opT = [&](size_t k, const Type *t, const char *what) {
             if (k < I.ops.size() && I.ops[k]->type != t)
-                E(on + ": " + what + " tipi " + I.ops[k]->type->str() + ", beklenen " + t->str());
+                E(on + ": " + what + " has type " + I.ops[k]->type->str() + ", expected " + t->str());
         };
         auto need = [&](bool ok, const std::string &m) { if (!ok) E(on + ": " + m); };
         Type *T = I.aux;
 
         switch (I.op) {
         case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem:
-            need(T->isNumeric(), T->str() + " ile aritmetik yapılamaz");
+            need(T->isNumeric(), "arithmetic is not allowed on " + T->str());
             opT(0, T, "operand"); opT(1, T, "operand");
             break;
         case Op::Neg:
-            need((T->isInt() && T->isSigned) || T->isFloat(), "neg işaretli tamsayı veya float ister");
+            need((T->isInt() && T->isSigned) || T->isFloat(), "neg requires a signed integer or float");
             opT(0, T, "operand");
             break;
         case Op::AddWrap: case Op::SubWrap: case Op::MulWrap:
-            need(T->isInt(), "taşmalı aritmetik sadece tamsayılarda");
+            need(T->isInt(), "wrapping arithmetic is only for integers");
             opT(0, T, "operand"); opT(1, T, "operand");
             break;
         case Op::And: case Op::Or: case Op::Xor:
-            need(T->isInt() || T->isBool(), "bit işlemleri tamsayı veya bool ister");
+            need(T->isInt() || T->isBool(), "bit operations require an integer or bool");
             opT(0, T, "operand"); opT(1, T, "operand");
             break;
         case Op::Not:
-            need(T->isInt() || T->isBool(), "not tamsayı veya bool ister");
+            need(T->isInt() || T->isBool(), "not requires an integer or bool");
             opT(0, T, "operand");
             break;
         case Op::Shl: case Op::Shr:
-            need(T->isInt(), "kaydırma tamsayı ister");
-            opT(0, T, "operand"); opT(1, T, "kaydırma miktarı");
+            need(T->isInt(), "a shift requires an integer");
+            opT(0, T, "operand"); opT(1, T, "shift amount");
             break;
         case Op::Eq: case Op::Ne:
             need(T->isNumeric() || T->isBool() || T->isObj() || T->isArray() || T->isOpt() || T->isFn(),
-                 T->isString() ? "string içerik karşılaştırması string_eq ile yapılır" : T->str() + " eşitlikle karşılaştırılamaz");
+                 T->isString() ? "compare string contents with string_eq" : T->str() + " cannot be compared for equality");
             opT(0, T, "operand"); opT(1, T, "operand");
             break;
         case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge:
-            need(T->isNumeric(), T->str() + " sıralamayla karşılaştırılamaz");
+            need(T->isNumeric(), T->str() + " cannot be compared by ordering");
             opT(0, T, "operand"); opT(1, T, "operand");
             break;
         case Op::Conv:
-            opT(0, T, "kaynak");
+            opT(0, T, "source");
             need((T->isNumeric() || T->isBool()) && I.type->isNumeric(),
-                 T->str() + " -> " + I.type->str() + " dönüşümü yok (bool'a dönüşüm için ne 0 kullanın)");
+                 T->str() + " -> " + I.type->str() + " conversion does not exist (for a conversion to bool use ne 0)");
             break;
         case Op::Copy:
-            opT(0, T, "değer");
-            need(I.dest != nullptr, "copy sonucu bir $değişkene yazılmalı");
+            opT(0, T, "value");
+            need(I.dest != nullptr, "the result of copy must be written to a $variable");
             break;
         case Op::Select:
-            opT(0, tc_.boolTy(), "koşul"); opT(1, T, "değer"); opT(2, T, "değer");
+            opT(0, tc_.boolTy(), "condition"); opT(1, T, "value"); opT(2, T, "value");
             break;
         case Op::StructNew: case Op::ObjNew: {
             bool obj = I.op == Op::ObjNew;
-            if (!T->def || T->def->isObj != obj) { E(on + ": " + T->str() + (obj ? " bir obj değil" : " bir struct değil")); break; }
+            if (!T->def || T->def->isObj != obj) { E(on + ": " + T->str() + (obj ? " is not an obj" : " is not a struct")); break; }
             std::vector<int> count(T->def->fields.size(), 0);
             for (size_t k = 0; k < I.fieldOrder.size(); ++k) {
                 int fi = I.fieldOrder[k];
                 if (fi < 0) continue;
-                if (++count[fi] > 1) E(on + ": alan '" + T->def->fields[fi].name + "' iki kez verildi");
+                if (++count[fi] > 1) E(on + ": field '" + T->def->fields[fi].name + "' given twice");
                 opT(k, T->def->fields[fi].type, ("alan '" + T->def->fields[fi].name + "'").c_str());
             }
             for (size_t k = 0; k < count.size(); ++k)
-                if (!count[k]) E(on + ": alan '" + T->def->fields[k].name + "' verilmedi (başlatılmamış alan olamaz)");
+                if (!count[k]) E(on + ": field '" + T->def->fields[k].name + "' is missing (an uninitialized field is not allowed)");
             break;
         }
         case Op::FieldGet: case Op::FieldSet:
-            if (!T->def) { E(on + ": " + T->str() + " alanı olan bir tip değil"); break; }
-            opT(0, T, "hedef");
+            if (!T->def) { E(on + ": " + T->str() + " is not a type with fields"); break; }
+            opT(0, T, "target");
             if (I.op == Op::FieldSet) {
                 if (!T->def->isObj && (I.ops.empty() || I.ops[0]->vkind != ValueKind::Var))
-                    E("field_set: struct bir değer tipidir; sadece $değişkendeki struct değiştirilebilir");
-                opT(1, T->def->fields[I.field].type, "değer");
+                    E("field_set: a struct is a value type; only a struct in a $variable can be modified");
+                opT(1, T->def->fields[I.field].type, "value");
             }
             break;
         case Op::StringLen: opT(0, tc_.stringTy(), "operand"); break;
         case Op::StringConcat: case Op::StringEq: opT(0, tc_.stringTy(), "operand"); opT(1, tc_.stringTy(), "operand"); break;
-        case Op::StringGet: opT(0, tc_.stringTy(), "string"); opT(1, tc_.i64(), "indeks"); break;
+        case Op::StringGet: opT(0, tc_.stringTy(), "string"); opT(1, tc_.i64(), "index"); break;
         case Op::ArrayNew: {
             std::string why;
             need(typeOk(T, why), why);
-            opT(0, tc_.i64(), "kapasite");
+            opT(0, tc_.i64(), "capacity");
             break;
         }
         case Op::ArrayNewZero: {
             std::string why;
             need(typeOk(T, why), why);
-            need(T->zeroable(), T->str() + " elemanı sıfır değeriyle geçerli değil (null olamayan referans içeriyor): array_new + array_push kullanın; "
-                                "sıfırlı dizi sadece sayı/bool, ilkel alanlı struct ve opt<T> elemanlarında olur");
-            opT(0, tc_.i64(), "uzunluk");
+            need(T->zeroable(), T->str() + " elements are not valid as zero (it contains a non-null reference): use array_new + array_push; "
+                                "a zeroed array is only possible for numbers/bool, structs with primitive fields and opt<T> elements");
+            opT(0, tc_.i64(), "length");
             break;
         }
-        case Op::ArrayLen: opT(0, tc_.arrayTy(T), "dizi"); break;
-        case Op::ArrayGet: opT(0, tc_.arrayTy(T), "dizi"); opT(1, tc_.i64(), "indeks"); break;
-        case Op::ArraySet: opT(0, tc_.arrayTy(T), "dizi"); opT(1, tc_.i64(), "indeks"); opT(2, T, "değer"); break;
-        case Op::ArrayPush: opT(0, tc_.arrayTy(T), "dizi"); opT(1, T, "değer"); break;
+        case Op::ArrayLen: opT(0, tc_.arrayTy(T), "array"); break;
+        case Op::ArrayGet: opT(0, tc_.arrayTy(T), "array"); opT(1, tc_.i64(), "index"); break;
+        case Op::ArraySet: opT(0, tc_.arrayTy(T), "array"); opT(1, tc_.i64(), "index"); opT(2, T, "value"); break;
+        case Op::ArrayPush: opT(0, tc_.arrayTy(T), "array"); opT(1, T, "value"); break;
         case Op::OptNone: case Op::OptSome: case Op::OptIs: case Op::OptUnwrap: {
-            need(T->isRef(), "opt sadece obj, string veya array sarar");
-            if (I.op == Op::OptSome) opT(0, T, "değer");
+            need(T->isRef(), "opt wraps only obj, string or array");
+            if (I.op == Op::OptSome) opT(0, T, "value");
             if (I.op == Op::OptIs || I.op == Op::OptUnwrap) opT(0, tc_.optTy(T), "operand");
             break;
         }
         case Op::Retain: case Op::Release:
             opT(0, T, "operand");
-            need(T->hasRefs(), T->str() + " referans içermiyor; " + on + "'in etkisi yok");
+            need(T->hasRefs(), T->str() + " contains no references; " + on + " has no effect");
             break;
         case Op::Init: {
             auto *x = I.ops.empty() ? nullptr : I.ops[0];
-            if (!x || x->vkind != ValueKind::Var) { E("init: hedef bir $değişken olmalı"); break; }
-            if (!static_cast<const Var *>(x)->uninit) E("init: $" + x->name + " 'uninit' bildirilmemiş; başlangıç değeri zaten var");
-            opT(0, T, "hedef");
-            opT(1, T, "değer");
+            if (!x || x->vkind != ValueKind::Var) { E("init: the target must be a $variable"); break; }
+            if (!static_cast<const Var *>(x)->uninit) E("init: $" + x->name + " is not declared uninit; it already has an initial value");
+            opT(0, T, "target");
+            opT(1, T, "value");
             break;
         }
         case Op::FnRef:
-            need(I.callee && !I.callee->isExtern ? true : I.callee != nullptr, "fonksiyon yok");
+            need(I.callee && !I.callee->isExtern ? true : I.callee != nullptr, "no such function");
             if (I.callee && const_cast<Function *>(I.callee)->fnType() != I.type)
-                E("fn_ref: @" + I.callee->name + " tipi " + const_cast<Function *>(I.callee)->fnType()->str());
+                E("fn_ref: @" + I.callee->name + " has type " + const_cast<Function *>(I.callee)->fnType()->str());
             break;
         case Op::Call:
             if (I.ops.size() != I.callee->params.size())
-                E("@" + I.callee->name + " " + std::to_string(I.callee->params.size()) + " argüman bekliyor, " +
-                  std::to_string(I.ops.size()) + " verildi");
+                E("@" + I.callee->name + " expects " + std::to_string(I.callee->params.size()) + " arguments, got " +
+                  std::to_string(I.ops.size()));
             else
-                for (size_t k = 0; k < I.ops.size(); ++k) opT(k, I.callee->params[k]->type, "argüman");
-            if (I.type != I.callee->retType) E("call: @" + I.callee->name + " dönüş tipi " + I.callee->retType->str());
+                for (size_t k = 0; k < I.ops.size(); ++k) opT(k, I.callee->params[k]->type, "argument");
+            if (I.type != I.callee->retType) E("call: @" + I.callee->name + " returns " + I.callee->retType->str());
             break;
         case Op::CallIndirect: {
             auto *ft = I.ops.empty() ? nullptr : I.ops[0]->type;
-            if (!ft || !ft->isFn()) { E("call: çağrılan değer bir fonksiyon pointer'ı değil"); break; }
-            if (I.ops.size() - 1 != ft->params.size()) E("call: argüman sayısı fonksiyon tipiyle uyuşmuyor");
+            if (!ft || !ft->isFn()) { E("call: the called value is not a function pointer"); break; }
+            if (I.ops.size() - 1 != ft->params.size()) E("call: the argument count does not match the function type");
             else
-                for (size_t k = 1; k < I.ops.size(); ++k) opT(k, ft->params[k - 1], "argüman");
-            if (I.type != ft->elem) E("call: dönüş tipi " + ft->elem->str());
+                for (size_t k = 1; k < I.ops.size(); ++k) opT(k, ft->params[k - 1], "argument");
+            if (I.type != ft->elem) E("call: the return type is " + ft->elem->str());
             break;
         }
         case Op::Ret:
-            if (f_->retType->isVoid() ? !I.ops.empty() : I.ops.size() != 1) E("ret: fonksiyon " + f_->retType->str() + " döndürüyor");
-            else if (!I.ops.empty()) opT(0, f_->retType, "dönüş değeri");
+            if (f_->retType->isVoid() ? !I.ops.empty() : I.ops.size() != 1) E("ret: the function returns " + f_->retType->str());
+            else if (!I.ops.empty()) opT(0, f_->retType, "return value");
             break;
-        case Op::CondBr: opT(0, tc_.boolTy(), "koşul"); break;
+        case Op::CondBr: opT(0, tc_.boolTy(), "condition"); break;
         default: break;
         }
     }

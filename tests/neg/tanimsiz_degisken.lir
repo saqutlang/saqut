@@ -1,5 +1,5 @@
-; HATA: 5:16: tanımsız değişken $yok
-; bildirilmemiş $değişken
+; ERROR: 5:16: undefined variable $yok
+; an undeclared $variable
 
 func i64 @main() {
   %a = add i64 $yok, 1

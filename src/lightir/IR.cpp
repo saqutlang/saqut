@@ -52,7 +52,7 @@ Type *TypeContext::intTy(unsigned bits) {
 }
 
 Type *TypeContext::structTy(std::vector<Type *> fields, std::string name) {
-    if (name.empty()) // literal struct'lar yapısal olarak uniqued
+    if (name.empty()) // literal structs are structurally uniqued
         for (auto &t : owned_)
             if (t->kind == TypeKind::Struct && t->name.empty() && t->fields == fields) return t.get();
     auto t = std::make_unique<Type>(TypeKind::Struct);
@@ -180,7 +180,7 @@ ConstDec *Module::constDecRaw(i128 raw) {
 
 ConstDec *Module::constDec(const std::string &literal) {
     i128 raw = 0;
-    parseDecimal(literal, raw); // frontend literal'i zaten doğrulamış olmalı
+    parseDecimal(literal, raw); // the frontend must already have validated the literal
     return constDecRaw(raw);
 }
 
@@ -207,7 +207,7 @@ ConstFunc *Module::funcAddr(Function *f) {
     return static_cast<ConstFunc *>(consts_.back().get());
 }
 
-// ---------------------------------------------------------------- Intrinsic tipleri
+// ---------------------------------------------------------------- Intrinsic types
 
 Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops) {
     switch (i) {
@@ -222,7 +222,7 @@ Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops
     }
 }
 
-// ---------------------------------------------------------------- Decimal yardımcıları
+// ---------------------------------------------------------------- Decimal helpers
 
 bool parseDecimal(const std::string &s, i128 &out) {
     size_t i = 0;
@@ -239,7 +239,7 @@ bool parseDecimal(const std::string &s, i128 &out) {
         any = true;
         if (!dot) ip = ip * 10 + (c - '0');
         else if (fd < DEC_SCALE) { fp = fp * 10 + (c - '0'); ++fd; }
-        // DEC_SCALE'den fazla kesir hanesi kesilir
+        // fractional digits beyond DEC_SCALE are truncated
     }
     if (!any) return false;
     while (fd < DEC_SCALE) { fp *= 10; ++fd; }
@@ -273,7 +273,7 @@ std::string formatDecimal(i128 raw) {
     return s;
 }
 
-// ---------------------------------------------------------------- İsimler
+// ---------------------------------------------------------------- Names
 
 const char *opcodeName(Opcode op) {
     static const char *names[] = {
@@ -358,29 +358,29 @@ private:
     void fn(const Function &f) {
         f_ = &f;
         if (f.gcSlots && (f.gcCtxArg < 0 || f.gcCtxArg >= (int)f.args.size() || !f.args[f.gcCtxArg]->type->isPtr()))
-            err(nullptr, nullptr, "gc fonksiyonu geçerli bir ptr ctx parametresi istiyor");
+            err(nullptr, nullptr, "a gc function needs a valid ptr ctx parameter");
         for (auto &v : f.vars) {
-            if (v->type->isVoid()) errVar(v.get(), "$" + v->name + " void olamaz");
+            if (v->type->isVoid()) errVar(v.get(), "$" + v->name + " cannot be void");
             if (v->init) {
                 if (v->init->vkind == ValueKind::Instruction || v->init->vkind == ValueKind::Variable)
-                    errVar(v.get(), "$" + v->name + " başlangıç değeri sabit, parametre veya global olmalı");
+                    errVar(v.get(), "$" + v->name + " initial value must be a constant, parameter or global");
                 else if (v->init->type != v->type)
-                    errVar(v.get(), "$" + v->name + " tipi " + v->type->str() + ", başlangıç değeri " + v->init->type->str());
+                    errVar(v.get(), "$" + v->name + " has type " + v->type->str() + ", initial value has type " + v->init->type->str());
             }
         }
-        std::unordered_map<const Instruction *, size_t> pos; // blok içi sıra
+        std::unordered_map<const Instruction *, size_t> pos; // order within the block
         for (auto &bb : f.blocks)
             for (size_t i = 0; i < bb->insts.size(); ++i) pos[bb->insts[i].get()] = i;
 
         for (auto &bb : f.blocks) {
             bool anyTerm = false;
             for (auto &I : bb->insts) anyTerm |= I->isTerminator();
-            if (!anyTerm) err(bb.get(), nullptr, "blok '" + bb->name + "' bir terminator (ret/br/switch/unreachable) ile bitmiyor");
+            if (!anyTerm) err(bb.get(), nullptr, "block '" + bb->name + "' does not end with a terminator (ret/br/switch/unreachable)");
             for (size_t i = 0; i < bb->insts.size(); ++i) {
                 auto &I = *bb->insts[i];
                 if (I.isTerminator() && i + 1 != bb->insts.size()) {
                     auto &next = *bb->insts[i + 1];
-                    err(bb.get(), &next, "ulaşılamaz komut: blok '" + bb->name + "' daha önce bir terminator ile bitti");
+                    err(bb.get(), &next, "unreachable instruction: block '" + bb->name + "' already ended with a terminator");
                 }
                 inst(*bb, I, i, pos);
             }
@@ -392,39 +392,39 @@ private:
         std::string on = opcodeName(I.op);
         auto E = [&](const std::string &m) { err(&bb, &I, m); };
 
-        // operandlar: var mı, kapsam kuralları
+        // operands: do they exist, scope rules
         for (auto *v : I.ops) {
-            if (!v) { E(on + ": eksik operand"); return; }
+            if (!v) { E(on + ": missing operand"); return; }
             if (v->vkind == ValueKind::Instruction) {
                 auto *d = static_cast<const Instruction *>(v);
                 if (d->parent != &bb)
-                    E("%" + d->name + " blok '" + (d->parent ? d->parent->name : "?") + "' içinde tanımlı; blok '" + bb.name +
-                      "' içinde kullanılamaz (bloklar arası değerler $değişken ile taşınır)");
-                else if (pos.at(d) >= idx) E("%" + d->name + " tanımlanmadan önce kullanılıyor");
-                if (d->dest) E("%" + d->name + " bir $değişkene yazıldı, değer olarak kullanılamaz");
+                    E("%" + d->name + " is defined in block '" + (d->parent ? d->parent->name : "?") + "'; it cannot be used in block '" + bb.name +
+                      "' (values between blocks are carried through $variables)");
+                else if (pos.at(d) >= idx) E("%" + d->name + " is used before it is defined");
+                if (d->dest) E("%" + d->name + " was written to a $variable and cannot be used as a value");
             } else if (v->vkind == ValueKind::Variable) {
-                if (static_cast<const Variable *>(v)->parent != f_) E("$" + v->name + " bu fonksiyona ait değil");
+                if (static_cast<const Variable *>(v)->parent != f_) E("$" + v->name + " does not belong to this function");
             } else if (v->vkind == ValueKind::Argument) {
-                if (static_cast<const Argument *>(v)->parent != f_) E("%" + v->name + " bu fonksiyonun parametresi değil");
+                if (static_cast<const Argument *>(v)->parent != f_) E("%" + v->name + " is not a parameter of this function");
             }
         }
         if (I.dest) {
-            if (I.dest->parent != f_) E("$" + I.dest->name + " bu fonksiyona ait değil");
-            else if (I.type->isVoid()) E(on + " değer üretmiyor, $" + I.dest->name + " değişkenine atanamaz");
+            if (I.dest->parent != f_) E("$" + I.dest->name + " does not belong to this function");
+            else if (I.type->isVoid()) E(on + " produces no value, so it cannot be assigned to $" + I.dest->name + "");
             else if (I.dest->type != I.type)
-                E("$" + I.dest->name + " tipi " + I.dest->type->str() + ", atanan değer " + I.type->str());
+                E("$" + I.dest->name + " has type " + I.dest->type->str() + ", assigned value has type " + I.type->str());
         }
         auto same = [&](size_t a, const Type *t, const char *what) {
             if (a < I.ops.size() && I.ops[a]->type != t)
-                E(on + ": " + what + " tipi " + I.ops[a]->type->str() + ", beklenen " + t->str());
+                E(on + ": " + what + " has type " + I.ops[a]->type->str() + ", expected " + t->str());
         };
 
-        if (I.op <= Opcode::DNeg) { // aritmetik
+        if (I.op <= Opcode::DNeg) { // arithmetic
             for (size_t k = 0; k < I.ops.size(); ++k) same(k, I.type, "operand");
             bool ok = I.op <= Opcode::AShr ? I.type->isInt()
                     : I.op <= Opcode::FNeg ? I.type->isFloat()
                                            : I.type->isDec();
-            if (!ok) E(on + ": " + I.type->str() + " tipiyle kullanılamaz");
+            if (!ok) E(on + ": cannot be used with type " + I.type->str());
             return;
         }
         auto &tc = const_cast<TypeContext &>(m_.types);
@@ -432,62 +432,62 @@ private:
         case Opcode::ICmp:
         case Opcode::FCmp:
             if (I.ops.size() == 2 && I.ops[0]->type != I.ops[1]->type)
-                E(std::string(predName(I.pred)) + ": operand tipleri farklı (" + I.ops[0]->type->str() + ", " +
+                E(std::string(predName(I.pred)) + ": operand types differ (" + I.ops[0]->type->str() + ", " +
                   I.ops[1]->type->str() + ")");
             break;
         case Opcode::Ret:
             if (f_->retType->isVoid() ? !I.ops.empty() : (I.ops.size() != 1))
-                E("ret: fonksiyon " + f_->retType->str() + " döndürüyor");
-            else same(0, f_->retType, "dönüş değeri");
+                E("ret: the function returns " + f_->retType->str() + "");
+            else same(0, f_->retType, "return value");
             break;
         case Opcode::Call:
             if (I.ops.size() != I.callee->args.size())
-                E("@" + I.callee->name + " " + std::to_string(I.callee->args.size()) + " argüman bekliyor, " +
-                  std::to_string(I.ops.size()) + " verildi");
+                E("@" + I.callee->name + " expects " + std::to_string(I.callee->args.size()) + " arguments, got " +
+                  std::to_string(I.ops.size()));
             else
-                for (size_t a = 0; a < I.ops.size(); ++a) same(a, I.callee->args[a]->type, "argüman");
-            if (I.type != I.callee->retType) E("@" + I.callee->name + " dönüş tipi " + I.callee->retType->str());
+                for (size_t a = 0; a < I.ops.size(); ++a) same(a, I.callee->args[a]->type, "argument");
+            if (I.type != I.callee->retType) E("@" + I.callee->name + " return type is " + I.callee->retType->str());
             break;
         case Opcode::CallIndirect:
-            if (!I.auxType || I.auxType->kind != TypeKind::Func) E("dolaylı çağrının fonksiyon tipi yok");
-            else if (I.ops.size() - 1 != I.auxType->fields.size()) E("dolaylı çağrı argüman sayısı yanlış");
+            if (!I.auxType || I.auxType->kind != TypeKind::Func) E("the indirect call has no function type");
+            else if (I.ops.size() - 1 != I.auxType->fields.size()) E("wrong argument count for the indirect call");
             else {
-                same(0, tc.ptr(), "fonksiyon pointer'ı");
-                for (size_t a = 1; a < I.ops.size(); ++a) same(a, I.auxType->fields[a - 1], "argüman");
+                same(0, tc.ptr(), "function pointer");
+                for (size_t a = 1; a < I.ops.size(); ++a) same(a, I.auxType->fields[a - 1], "argument");
             }
             break;
-        case Opcode::CondBr: same(0, tc.i1(), "koşul"); break;
+        case Opcode::CondBr: same(0, tc.i1(), "condition"); break;
         case Opcode::Switch:
             for (size_t c = 1; c < I.ops.size(); ++c) {
-                if (I.ops[c]->vkind != ValueKind::ConstInt) E("switch case değeri sabit tamsayı olmalı");
+                if (I.ops[c]->vkind != ValueKind::ConstInt) E("a switch case value must be a constant integer");
                 same(c, I.ops[0]->type, "case");
             }
             break;
-        case Opcode::Load: same(0, tc.ptr(), "adres"); break;
-        case Opcode::Store: same(1, tc.ptr(), "adres"); break;
-        case Opcode::GEP: same(0, tc.ptr(), "taban"); break;
+        case Opcode::Load: same(0, tc.ptr(), "address"); break;
+        case Opcode::Store: same(1, tc.ptr(), "address"); break;
+        case Opcode::GEP: same(0, tc.ptr(), "base"); break;
         case Opcode::AtomicRMW:
-            same(0, tc.ptr(), "adres");
-            same(1, I.type, "değer");
-            if (I.ordering == Ordering::NotAtomic) E("atomicrmw: bellek sıralaması gerekli");
+            same(0, tc.ptr(), "address");
+            same(1, I.type, "value");
+            if (I.ordering == Ordering::NotAtomic) E("atomicrmw: a memory ordering is required");
             break;
         case Opcode::CmpXchg:
-            same(0, tc.ptr(), "adres");
-            if (I.ops.size() == 3 && I.ops[1]->type != I.ops[2]->type) E("cmpxchg: beklenen/yeni değer tipleri farklı");
-            if (I.ordering == Ordering::NotAtomic) E("cmpxchg: bellek sıralaması gerekli");
+            same(0, tc.ptr(), "address");
+            if (I.ops.size() == 3 && I.ops[1]->type != I.ops[2]->type) E("cmpxchg: expected/new value types differ");
+            if (I.ordering == Ordering::NotAtomic) E("cmpxchg: a memory ordering is required");
             break;
         case Opcode::Select:
-            same(0, tc.i1(), "koşul");
-            same(1, I.type, "değer");
-            same(2, I.type, "değer");
+            same(0, tc.i1(), "condition");
+            same(1, I.type, "value");
+            same(2, I.type, "value");
             break;
-        case Opcode::Copy: same(0, I.type, "değer"); if (!I.dest) E("copy sonucu bir $değişkene yazılmalı"); break;
+        case Opcode::Copy: same(0, I.type, "value"); if (!I.dest) E("the result of copy must be written to a $variable"); break;
         case Opcode::GcRootStore:
         case Opcode::GcRootLoad:
-            if (I.slot >= f_->gcSlots) E(on + ": slot " + std::to_string(I.slot) + ", fonksiyonda gc(" + std::to_string(f_->gcSlots) + ")");
+            if (I.slot >= f_->gcSlots) E(on + ": slot " + std::to_string(I.slot) + ", the function has gc(" + std::to_string(f_->gcSlots) + ")");
             break;
         case Opcode::Syscall:
-            if (I.ops.empty() || I.ops.size() > 7) E("syscall: 1 numara + en fazla 6 argüman");
+            if (I.ops.empty() || I.ops.size() > 7) E("syscall: 1 number + at most 6 arguments");
             break;
         default: break;
         }

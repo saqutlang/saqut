@@ -1,7 +1,7 @@
-; fib — özyinelemeli ve döngülü. Aritmetik taşma kontrollü (taşarsa panic).
-; CIKTI: 102334155
-; CIKTI: 2880067194370816120
-; CIKTI: 832040
+; fib: recursive and iterative. Arithmetic overflow is checked (it panics on overflow).
+; OUTPUT: 102334155
+; OUTPUT: 2880067194370816120
+; OUTPUT: 832040
 
 file #1 "tests/hir/fib.sqt"
 
@@ -44,7 +44,7 @@ func i64 @fibIter(i64 %n) @1:6:1 {
   }
 }
 
-; fonksiyon pointer'ı ile dolaylı çağrı
+; an indirect call through a function pointer
 func i64 @apply(fn(i64) -> i64 %f, i64 %x) {
   %r = call i64 %f(i64 %x)
   ret i64 %r

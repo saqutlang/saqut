@@ -1,5 +1,5 @@
-; HATA: @f: debug: self verilmiş ama sahip tip (owner) yok
-; self için owner zorunlu
+; ERROR: @f: debug: self is given but there is no owner type (owner)
+; owner is mandatory for self
 obj P { x: i64 }
 func i64 @f(P %p) {
   ret i64 0

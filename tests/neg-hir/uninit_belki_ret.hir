@@ -1,5 +1,5 @@
-; HATA: 18:5: ret: $x belki başlatılmamış (ret'te kesin durumlu olmalı): 'else' dalında başlatılmamış
-; BELKİ durumunda ret
+; ERROR: 18:5: ret: $x may be uninitialized (it must be definite at ret): 'else' branch is uninitialized
+; ret in the MAYBE state
 func i64 @f(i64 %n) {
   var string $x = uninit
   var string $a = "a"

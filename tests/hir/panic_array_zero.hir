@@ -1,4 +1,4 @@
-; PANIC: panic: geçersiz dizi kapasitesi at tests/hir/panic_array_zero.sqt:5:8
+; PANIC: panic: invalid array capacity at tests/hir/panic_array_zero.sqt:5:8
 
 file #1 "tests/hir/panic_array_zero.sqt"
 

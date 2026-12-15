@@ -1,4 +1,4 @@
-; HATA: 4:3: array_new_zero: Node elemanı sıfır değeriyle geçerli değil
+; ERROR: 4:3: array_new_zero: Node elements are not valid as zero
 obj Node { v: i64 }
 func i64 @f() {
   %a = array_new_zero Node 3

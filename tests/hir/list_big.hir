@@ -1,9 +1,9 @@
-; 10 000 000 düğümlü bağlı liste, 256 KB stack'te (goroutine boyutu) oluşturulur,
-; dolaşılır ve bırakılır. Bırakma iteratiftir (rt_release_dead kuyruğu): stack
-; derinliği zincir uzunluğundan bağımsız. Sonunda canlı ayırma 0 olmalı.
+; A linked list of 10 000 000 nodes is built on a 256 KB stack (goroutine size),
+; walked and released. Releasing is iterative (the rt_release_dead queue): the stack
+; depth is independent of the chain length. Live allocations must be 0 at the end.
 ; STACK_KB: 256
-; CIKTI: 10000000
-; CIKTI: 50000005000000
+; OUTPUT: 10000000
+; OUTPUT: 50000005000000
 
 file #1 "tests/hir/list_big.sqt"
 

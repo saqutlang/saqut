@@ -1,4 +1,4 @@
-; HATA: 4:19: 'name' boş olamaz
-; görünen ad boş olamaz
+; ERROR: 4:19: 'name' cannot be empty
+; the visible name cannot be empty
 obj P { x: i64 }
 debug type P name ""
