@@ -190,7 +190,7 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   (`fib`, `structs`, `strings`, `list`, `uninit_branch`) `tests/hir/*.hir` ile aynı metni ve JIT çıktısını vermeli;
   ayrıca API'yi bozmaya çalışan testler (`BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
 - Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`) ve `scripts/builder_mutation.sh`
-  (`SAQUT_BUILDER_MUTATE=1..16`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
+  (`SAQUT_BUILDER_MUTATE=1..17`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
 
 ## 7. Bilinen sınırlar
 

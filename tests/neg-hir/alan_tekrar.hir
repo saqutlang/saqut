@@ -1,0 +1,5 @@
+; HATA: 5:25: tipte 'x' alanı iki kez tanımlandı
+; aynı tipte aynı alan adı iki kez
+struct Nokta { x: i64, y: i64 }
+func i64 @main() { ret i64 0 }
+struct Yanlis { x: i64, x: i64 }

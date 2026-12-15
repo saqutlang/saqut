@@ -17,10 +17,12 @@ void HeavyIrParser::parseFields() {
     if (!atPunctuation("}"))
         do {
             skipNewlines();
+            Token fieldToken = current();
             std::string fieldName = expectIdentifierName();
             expectPunctuation(":");
             Type *fieldType = parseType();
-            builder_.addField(definition, fieldName, fieldType);
+            if (builder_.addField(definition, fieldName, fieldType) < 0)
+                fail(fieldToken, "tipte '" + fieldName + "' alanı iki kez tanımlandı");
             skipNewlines();
         } while (acceptPunctuation(","));
     skipNewlines();

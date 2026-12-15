@@ -63,7 +63,8 @@ class Builder {
     TypeDef *declareStruct(const std::string &name) { return declareType(name, false); }
     TypeDef *declareObject(const std::string &name) { return declareType(name, true); }
     TypeDef *findType(const std::string &name) const { return module_.types.getDef(name); }
-    // Alan indeksini döner. Aynı alan adı tekrar edilirse reddedilmez (verify() yakalar).
+    // Alan indeksini döner. Aynı ad ikinci kez gelirse alan EKLENMEZ ve -1 döner (alan adı → indeks
+    // eşlemesi belirsiz kalmasın diye Builder'ın tek yapısal reddi).
     int addField(TypeDef *definition, const std::string &name, Type *type);
 
     // ---- debug etiketleri (semantikten ayrı; backend anlamadan DWARF'a taşır)

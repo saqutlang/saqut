@@ -11,10 +11,11 @@
 # 11 functionReference tipi dönüş tipi          12 constSigned değeri int32'ye kırpar
 # 13 binary() op denetimi yok                   14 replaceOperand yazmaz
 # 15 iN/uN tip adı ayrılmış sayılmaz            16 beginFunction gövde-zaten-var denetimi yok
-# Çıkış kodu: kontrol temiz değilse veya 1..16'dan biri yakalanmadıysa 1.
+# 17 addField yinelenen alan adını kabul eder
+# Çıkış kodu: kontrol temiz değilse veya 1..17'den biri yakalanmadıysa 1.
 SQ=${1:-build-mutation/saqut-builder-tests}
 status=0
-for n in $(seq 0 16); do
+for n in $(seq 0 17); do
   out=$(SAQUT_BUILDER_MUTATE=$n "$SQ" 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'builder testleri' | cut -c1-50)

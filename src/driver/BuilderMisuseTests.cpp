@@ -36,6 +36,13 @@ void testReservedAndDuplicateNames(BuilderTestReport &report) {
                  "ad: extern ile aynı ada fonksiyon tekrarı nullptr");
     report.expectLogicError("ad: parametre adı sayısı uyuşmazsa logic_error",
                             [&] { s.builder.declareFunction("g", i64, {i64, i64}, {"a"}); });
+    TypeDef *twice = s.builder.declareStruct("Twice");
+    report.check(s.builder.addField(twice, "a", i64) == 0 && s.builder.addField(twice, "b", i64) == 1,
+                 "ad: alan indeksleri sırayla verilir");
+    report.check(s.builder.addField(twice, "a", s.builder.boolType()) == -1, "ad: yinelenen alan adı -1 döner");
+    report.check(twice->fields.size() == 2 && twice->fields[0].type == i64,
+                 "ad: reddedilen alan eklenmez ve ilk alan değişmez");
+    report.check(s.builder.addField(twice, "A", i64) == 2, "ad: alan adları büyük/küçük harfe duyarlıdır");
     Function *unnamed = s.builder.declareFunction("h", i64, {i64, i64});
     report.check(unnamed && unnamed->params[0]->name.empty(),
                  "ad: parametre adları boş bırakılabilir");

@@ -46,6 +46,8 @@ TypeDef *Builder::declareType(const std::string &name, bool isObject) {
 }
 
 int Builder::addField(TypeDef *definition, const std::string &name, Type *type) {
+    if (builderMutation() != 17 && definition->fieldIndex(name) >= 0)
+        return -1;
     definition->fields.push_back({name, type, ""});
     return (int)definition->fields.size() - 1;
 }
