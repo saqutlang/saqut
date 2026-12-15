@@ -12,6 +12,7 @@
 | P6 | **Unsafe paylaşım** (thread'ler arası engelsiz) | #30 engelsiz paylaşıma izin vermiyor | belirsiz | #30 |
 | P7 | **`collect_cycles()`** | `weak T` dışında döngü toplama | belirsiz | #40 |
 | P8 | **Paket/manifest ayrıntısı** | manifest yalnızca dış bağımlılık olduğunda gerekli | belirsiz | #21, #45 |
+| P9 | **`HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması** | STYLE kısaltma yasağı (`hir`) mevcut adlarla çelişiyor | şimdilik ertelendi | C13 |
 
 ## Gelecek yönü (karar verildi, takvimi yok)
 
