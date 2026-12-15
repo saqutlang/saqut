@@ -5,6 +5,7 @@
 #include <functional>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace saqut::frontend::testing {
@@ -25,7 +26,10 @@ struct Registrar {
 
 template <typename T> std::string show(const T &value) {
     std::ostringstream stream;
-    stream << value;
+    if constexpr (std::is_enum_v<T>)
+        stream << static_cast<long long>(value); // enum sınıfları sayı olarak yazılır
+    else
+        stream << value;
     return stream.str();
 }
 

@@ -1,0 +1,493 @@
+// Adım 2 testleri: Lexer (sayılar, yorumlar, stringler, operatörler, kayıpsızlık, kurtarma). Issue
+// #311. Test adları C++ tanımlayıcısı olduğundan ASCII'dir (issue'daki `artiartı` → `arti_arti`).
+#include "LexerSupport.h"
+#include "TestSupport.h"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+using namespace saqut::frontend;
+using saqut::frontend::testing::lex;
+using saqut::frontend::testing::Lexed;
+
+namespace {
+
+// ---- sayılar ----
+
+Token only(const Lexed &lexed) {
+    std::vector<Token> tokens = lexed.significant();
+    return tokens.size() == 1 ? tokens[0] : Token{};
+}
+
+} // namespace
+
+TEST(sayi_0xFF_0xff) {
+    Lexed lexed = lex("0xFF 0xff 0xfF 0x0");
+    REQUIRE(lexed.significant().size() == 4u);
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+    CHECK_EQ(lexed.significant()[0].integerValue, 255u);
+    CHECK_EQ(lexed.significant()[1].integerValue, 255u);
+    CHECK_EQ(lexed.significant()[2].integerValue, 255u);
+    CHECK_EQ(lexed.significant()[3].integerValue, 0u);
+}
+
+TEST(sayi_0x_haneyok) {
+    Lexed lexed = lex("0x");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+}
+
+TEST(sayi_0xG) {
+    Lexed lexed = lex("0xG");
+    CHECK_EQ(lexed.kinds(), std::string("Error")); // artık `G` sözcüğü yutulur: tek token, tek tanı
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+    Lexed trailing = lex("0xFFg");
+    CHECK_EQ(trailing.kinds(), std::string("Error"));
+    Lexed upper = lex("0XFF");
+    CHECK_EQ(upper.kinds(), std::string("Error"));
+}
+
+TEST(sayi_u64_sigmaz) {
+    Lexed decimal = lex("18446744073709551616");
+    CHECK_EQ(decimal.kinds(), std::string("Error"));
+    CHECK_EQ(decimal.codes(), std::string("NumberTooLarge"));
+    Lexed hex = lex("0x10000000000000000");
+    CHECK_EQ(hex.kinds(), std::string("Error"));
+    CHECK_EQ(hex.codes(), std::string("NumberTooLarge"));
+    Lexed huge = lex("99999999999999999999999999999999");
+    CHECK_EQ(huge.codes(), std::string("NumberTooLarge"));
+}
+
+TEST(sayi_u64_max_sigar) {
+    Lexed decimal = lex("18446744073709551615");
+    CHECK_EQ(decimal.kinds(), std::string("IntegerLiteral"));
+    CHECK_EQ(decimal.sink.diagnostics().size(), 0u);
+    CHECK_EQ(only(decimal).integerValue, 18446744073709551615ull);
+    Lexed hex = lex("0xFFFFFFFFFFFFFFFF");
+    CHECK_EQ(only(hex).integerValue, 18446744073709551615ull);
+    CHECK_EQ(hex.sink.diagnostics().size(), 0u);
+}
+
+TEST(sayi_007_hata) {
+    Lexed lexed = lex("007");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+    Lexed zero = lex("0");
+    CHECK_EQ(zero.kinds(), std::string("IntegerLiteral"));
+    CHECK_EQ(zero.sink.diagnostics().size(), 0u);
+    Lexed doubleZero = lex("00");
+    CHECK_EQ(doubleZero.kinds(), std::string("Error"));
+    Lexed fraction = lex("0.5");
+    CHECK_EQ(fraction.kinds(), std::string("DoubleLiteral"));
+}
+
+TEST(sayi_nokta5_hata) {
+    Lexed lexed = lex(".5");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+    Lexed member = lex("a.b"); // noktadan sonra rakam yoksa üye erişimidir
+    CHECK_EQ(member.kinds(), std::string("Identifier Dot Identifier"));
+}
+
+TEST(sayi_5nokta_hata) {
+    Lexed lexed = lex("5.;");
+    CHECK_EQ(lexed.kinds(), std::string("Error Semicolon"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+}
+
+TEST(sayi_1e5_double) {
+    Lexed lexed = lex("1e5 2.5E-3 1E+2");
+    REQUIRE(lexed.significant().size() == 3u);
+    CHECK_EQ(lexed.kinds(), std::string("DoubleLiteral DoubleLiteral DoubleLiteral"));
+    CHECK(lexed.significant()[0].doubleValue == 100000.0);
+    CHECK(lexed.significant()[1].doubleValue == 2.5E-3);
+    CHECK(lexed.significant()[2].doubleValue == 100.0);
+}
+
+TEST(sayi_1e_hata) {
+    Lexed lexed = lex("1e");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+    Lexed signOnly = lex("1e+;");
+    CHECK_EQ(signOnly.kinds(), std::string("Error Semicolon"));
+}
+
+TEST(sayi_0_07e_arti_3) {
+    Lexed lexed = lex("0.07e+3");
+    CHECK_EQ(lexed.kinds(), std::string("DoubleLiteral"));
+    CHECK(only(lexed).doubleValue == 0.07e+3);
+}
+
+TEST(sayi_altcizgi_hata) {
+    Lexed lexed = lex("1_000");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidNumber"));
+    CHECK_EQ(lex("0b101").kinds(), std::string("Error"));
+    CHECK_EQ(lex("0o17").kinds(), std::string("Error"));
+    CHECK_EQ(lex("12abc").kinds(), std::string("Error"));
+    CHECK_EQ(lex("0x1.8").kinds(), std::string("Error"));
+}
+
+TEST(sayi_isaret_sabitin_parcasi_degil) {
+    Lexed lexed = lex("-5");
+    CHECK_EQ(lexed.kinds(), std::string("Minus IntegerLiteral"));
+}
+
+TEST(sayi_asiri_buyuk_double) {
+    Lexed lexed = lex("1e999");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("NumberTooLarge"));
+}
+
+// ---- yorumlar ----
+
+TEST(yorum_ic_ice_kapanir) {
+    Lexed lexed = lex("/* a /* b */ c */ x");
+    CHECK_EQ(lexed.kinds(true), std::string("BlockComment Whitespace Identifier"));
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+    Lexed deep = lex("/*/*/*/* d */*/*/*/ x");
+    CHECK_EQ(deep.kinds(true), std::string("BlockComment Whitespace Identifier"));
+}
+
+TEST(yorum_ic_ice_kapanmaz_hata) {
+    Lexed lexed = lex("/* a /* b */ x");
+    CHECK_EQ(lexed.codes(), std::string("UnterminatedBlockComment"));
+    REQUIRE(lexed.sink.diagnostics().size() == 1u);
+    CHECK_EQ(lexed.sink.diagnostics()[0].span.begin, 0u);     // başlangıç konumu
+    CHECK_EQ(lexed.kinds(true), std::string("BlockComment")); // dosya sonuna kadar yutar
+    CHECK_EQ(lex("/*").codes(), std::string("UnterminatedBlockComment"));
+    CHECK_EQ(lex("/*/").codes(), std::string("UnterminatedBlockComment"));
+}
+
+TEST(yorum_belge_bayragi) {
+    Lexed lexed = lex("/// doc\n// no\n//// four\n/** blok */ x");
+    std::vector<bool> flags;
+    for (const Token &token : lexed.tokens)
+        if (token.kind == TokenKind::LineComment)
+            flags.push_back(token.documentation);
+    REQUIRE(flags.size() == 3u);
+    CHECK(flags[0]);
+    CHECK(!flags[1]);
+    CHECK(!flags[2]);
+    for (const Token &token : lexed.tokens)
+        if (token.kind == TokenKind::BlockComment)
+            CHECK(!token.documentation);
+}
+
+TEST(yorum_satir_sonu_dahil_degil) {
+    Lexed lexed = lex("a // c\nb");
+    CHECK_EQ(lexed.kinds(true),
+             std::string("Identifier Whitespace LineComment Whitespace Identifier"));
+    CHECK(lexed.tokens[2].text == "// c");
+}
+
+// ---- stringler ----
+
+TEST(string_gecerli_kacislar) {
+    Lexed lexed = lex("\"a\\n\\t\\r\\\\\\\"\\x41\"");
+    CHECK_EQ(lexed.kinds(), std::string("StringLiteral"));
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+    CHECK_EQ(decodeStringLiteral(lexed.tokens[0].text), std::string("a\n\t\r\\\"A"));
+    CHECK_EQ(decodeStringLiteral("\"\""), std::string(""));
+}
+
+TEST(string_kapanmamis) {
+    Lexed lexed = lex("\"abc");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("UnterminatedString"));
+    Lexed afterEof = lex("\"abc\\");
+    CHECK_EQ(afterEof.codes(), std::string("UnterminatedString"));
+}
+
+TEST(string_satir_sonu) {
+    Lexed lexed = lex("\"ab\ncd\"");
+    REQUIRE(lexed.sink.diagnostics().size() >= 1u);
+    CHECK_EQ(lexed.tokens[0].kind, TokenKind::Error);
+    CHECK(lexed.sink.diagnostics()[0].code == DiagnosticCode::UnterminatedString);
+    CHECK(lexed.tokens[0].text ==
+          "\"ab"); // satır sonu string'e dahil değil; lexer sonraki satırda sürer
+    Lexed carriage = lex("\"ab\rx");
+    CHECK_EQ(carriage.codes(), std::string("UnterminatedString"));
+}
+
+TEST(string_bilinmeyen_kacis) {
+    Lexed lexed = lex("\"a\\qb\"");
+    CHECK_EQ(lexed.kinds(), std::string("Error"));
+    CHECK_EQ(lexed.codes(), std::string("InvalidEscape"));
+    CHECK_EQ(lex("\"\\0\"").codes(), std::string("InvalidEscape"));   // `\0` yok
+    CHECK_EQ(lex("\"\\x00\"").codes(), std::string("InvalidEscape")); // NUL string'e girmez
+    CHECK_EQ(lex("\"\\x80\"").codes(), std::string("InvalidEscape")); // UTF-8 bozar
+    CHECK_EQ(lex("\"\\x4\"").codes(), std::string("InvalidEscape"));
+    CHECK_EQ(lex("\"\\xZZ\"").codes(), std::string("InvalidEscape"));
+    CHECK_EQ(lex("\"\\\xC4\x9F\"").codes(), std::string("InvalidEscape")); // `\ğ`
+}
+
+TEST(string_suslu_tek_hata) {
+    Lexed open = lex("\"{x}\"");
+    CHECK_EQ(open.kinds(), std::string("Error"));
+    CHECK_EQ(open.codes(), std::string("UnsupportedSyntax UnsupportedSyntax"));
+    Lexed closeOnly = lex("\"a}\"");
+    CHECK_EQ(closeOnly.kinds(), std::string("Error"));
+    Lexed triple = lex("\"{{{\""); // `{{` + tek `{`
+    CHECK_EQ(triple.codes(), std::string("UnsupportedSyntax"));
+}
+
+TEST(string_suslu_cift_gecerli) {
+    Lexed lexed = lex("\"{{x}}\"");
+    CHECK_EQ(lexed.kinds(), std::string("StringLiteral"));
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+    CHECK_EQ(decodeStringLiteral(lexed.tokens[0].text), std::string("{x}"));
+    Lexed four = lex("\"{{{{\"");
+    CHECK_EQ(four.kinds(), std::string("StringLiteral"));
+    CHECK_EQ(decodeStringLiteral(four.tokens[0].text), std::string("{{"));
+}
+
+TEST(string_utf8) {
+    Lexed lexed = lex("\"merhaba \xC4\x9F\xC3\xBC \xE2\x82\xAC \xF0\x9F\x98\x80\"");
+    CHECK_EQ(lexed.kinds(), std::string("StringLiteral"));
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+    CHECK_EQ(decodeStringLiteral(lexed.tokens[0].text),
+             std::string("merhaba \xC4\x9F\xC3\xBC \xE2\x82\xAC \xF0\x9F\x98\x80"));
+}
+
+// ---- operatörler ----
+
+TEST(operator_hepsi_en_uzun_eslesme) {
+    Lexed lexed = lex("+ - * / % & | ^ ~ << && || ! == != < <= > >= = += -= *= /= %= . , ; : "
+                      "( ) { } [ ] ? ??");
+    std::string expected =
+        "Plus Minus Star Slash Percent Ampersand Pipe Caret Tilde ShiftLeft AmpersandAmpersand "
+        "PipePipe Bang EqualEqual BangEqual Less LessEqual Greater GreaterEqual Equal PlusEqual "
+        "MinusEqual StarEqual SlashEqual PercentEqual Dot Comma Semicolon Colon LeftParen "
+        "RightParen LeftBrace RightBrace LeftBracket RightBracket Question QuestionQuestion";
+    CHECK_EQ(lexed.kinds(), expected);
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u);
+}
+
+TEST(operator_uc_esittir) {
+    Lexed lexed = lex("a === b");
+    CHECK_EQ(lexed.kinds(), std::string("Identifier Error Identifier"));
+    CHECK_EQ(lexed.codes(), std::string("UnknownOperator"));
+    CHECK(lexed.significant()[1].text == "===");
+    CHECK_EQ(lex("====").kinds(), std::string("Error Equal")); // `===` + `=`
+}
+
+TEST(operator_arti_arti) {
+    Lexed lexed = lex("i++ j--");
+    CHECK_EQ(lexed.kinds(), std::string("Identifier Error Identifier Error"));
+    CHECK_EQ(lexed.codes(), std::string("UnsupportedSyntax UnsupportedSyntax"));
+    CHECK_EQ(lex("a + +b").kinds(), std::string("Identifier Plus Plus Identifier"));
+    CHECK_EQ(lex("a += 1").kinds(), std::string("Identifier PlusEqual IntegerLiteral"));
+}
+
+TEST(operator_ok) {
+    Lexed arrow = lex("a -> b");
+    CHECK_EQ(arrow.kinds(), std::string("Identifier Error Identifier"));
+    CHECK_EQ(arrow.codes(), std::string("UnknownOperator"));
+    Lexed fat = lex("a => b");
+    CHECK_EQ(fat.codes(), std::string("UnknownOperator"));
+    CHECK_EQ(lex("a >= b").kinds(), std::string("Identifier GreaterEqual Identifier"));
+}
+
+TEST(operator_gt_gt_birlesik_bayrak) {
+    Lexed lexed = lex(">>");
+    std::vector<Token> tokens = lexed.significant();
+    REQUIRE(tokens.size() == 2u);
+    CHECK_EQ(lexed.kinds(), std::string("Greater Greater"));
+    CHECK(tokens[0].joinedGreater);
+    CHECK(!tokens[1].joinedGreater);
+    Lexed triple = lex(">>>");
+    REQUIRE(triple.significant().size() == 3u);
+    CHECK(triple.significant()[0].joinedGreater);
+    CHECK(triple.significant()[1].joinedGreater);
+    CHECK(!triple.significant()[2].joinedGreater);
+    Lexed generic = lex("List<List<int>>");
+    CHECK_EQ(generic.kinds(), std::string("Identifier Less Identifier Less Int Greater Greater"));
+    Lexed shiftLeft = lex("a << b");
+    CHECK_EQ(shiftLeft.kinds(), std::string("Identifier ShiftLeft Identifier"));
+}
+
+TEST(operator_gt_bosluk_gt) {
+    Lexed lexed = lex("> >");
+    std::vector<Token> tokens = lexed.significant();
+    REQUIRE(tokens.size() == 2u);
+    CHECK(!tokens[0].joinedGreater);
+    CHECK(!tokens[1].joinedGreater);
+    Lexed comment = lex(">/**/>");
+    REQUIRE(comment.significant().size() == 2u);
+    CHECK(!comment.significant()[0].joinedGreater); // araya yorum girince bitişik değil
+}
+
+TEST(operator_soru_soru_soru) {
+    CHECK_EQ(lex("???").kinds(), std::string("QuestionQuestion Question"));
+    CHECK_EQ(lex("a ?? b").kinds(), std::string("Identifier QuestionQuestion Identifier"));
+    CHECK_EQ(lex("? ?").kinds(), std::string("Question Question"));
+}
+
+TEST(tirnak_char_hata) {
+    Lexed lexed = lex("'a'");
+    CHECK_EQ(lexed.kinds(), std::string("Error Identifier Error"));
+    CHECK_EQ(lexed.codes(), std::string("UnsupportedSyntax UnsupportedSyntax"));
+}
+
+// ---- tanımlayıcı ve anahtar kelimeler ----
+
+TEST(kimlik_ascii_disi_hata) {
+    Lexed lexed = lex("de\xC4\x9F"
+                      "er = 1");
+    CHECK_EQ(lexed.kinds(), std::string("Identifier Error Identifier Equal IntegerLiteral"));
+    CHECK_EQ(lexed.codes(), std::string("UnexpectedCharacter"));
+    REQUIRE(lexed.significant().size() == 5u);
+    CHECK_EQ(lexed.significant()[1].text.size(), 2u); // bütün UTF-8 karakter tek hata token'ı
+    Lexed inside = lex("// \xC4\x9F\n\"\xC4\x9F\" /* \xC4\x9F */");
+    CHECK_EQ(inside.sink.diagnostics().size(), 0u); // yorum ve string içinde serbest
+}
+
+TEST(kimlik_anahtar_kelimeler) {
+    Lexed lexed =
+        lex("let const new class struct enum export import from as if else while for yield "
+            "return break continue catch move copy public private void true false null this "
+            "bool byte int uint long ulong double string");
+    for (const Token &token : lexed.significant()) {
+        CHECK(token.kind != TokenKind::Identifier);
+        CHECK(token.text == tokenKindSpelling(token.kind));
+    }
+    CHECK(isTypeKeyword(TokenKind::Int));
+    CHECK(!isTypeKeyword(TokenKind::Let));
+    Lexed ordinary = lex("opt Result Error Let int_ _int int2 intx");
+    CHECK_EQ(ordinary.kinds(), std::string("Identifier Identifier Identifier Identifier Identifier "
+                                           "Identifier Identifier Identifier"));
+}
+
+TEST(kimlik_ayrilmis_kelimeler) {
+    Lexed lexed =
+        lex("switch case default interface virtual override extends implements weak static in "
+            "unsafe");
+    for (const Token &token : lexed.significant())
+        CHECK(isReservedKeyword(token.kind));
+    CHECK_EQ(lexed.significant().size(), 12u);
+    CHECK_EQ(lexed.sink.diagnostics().size(), 0u); // tanıyı ayrıştırıcı verir (adım 6)
+}
+
+// ---- trivia, konum, kurtarma ----
+
+TEST(trivia_satir_sonu_bayragi) {
+    Lexed lexed = lex("a b\n c /* x\n */ d // y\ne");
+    std::vector<Token> tokens = lexed.significant();
+    REQUIRE(tokens.size() == 5u);
+    CHECK(!tokens[0].newlineBefore);
+    CHECK(!tokens[1].newlineBefore);
+    CHECK(tokens[2].newlineBefore);
+    CHECK(tokens[3].newlineBefore); // satır sonu bloğun içinde
+    CHECK(tokens[4].newlineBefore);
+}
+
+TEST(token_konumlari) {
+    Lexed lexed = lex("ab\n  cd");
+    std::vector<Token> tokens = lexed.significant();
+    REQUIRE(tokens.size() == 2u);
+    CHECK_EQ(tokens[1].span.begin, 5u);
+    CHECK_EQ(tokens[1].span.end, 7u);
+    LineColumn position = lexed.file->lineColumn(tokens[1].span.begin);
+    CHECK_EQ(position.line, 2u);
+    CHECK_EQ(position.column, 3u);
+    CHECK_EQ(lexed.tokens.back().kind, TokenKind::EndOfFile);
+    CHECK_EQ(lexed.tokens.back().span.begin, 7u);
+}
+
+TEST(token_eof_bos_ve_tekrar) {
+    Lexed empty = lex("");
+    CHECK_EQ(empty.tokens.size(), 1u);
+    CHECK_EQ(empty.tokens[0].kind, TokenKind::EndOfFile);
+    SourceFile file("x.sqt", "a");
+    DiagnosticSink sink;
+    Lexer lexer(file, sink);
+    lexer.next();
+    CHECK_EQ(lexer.next().kind, TokenKind::EndOfFile);
+    CHECK_EQ(lexer.next().kind, TokenKind::EndOfFile);
+}
+
+TEST(kurtarma_her_bayt_tek_basina) {
+    // Her bayt değeri: akış biter, kayıpsız kalır, ilerlemeyen token yok, koruma sayacı 0.
+    for (int byte = 0; byte < 256; ++byte) {
+        std::string source = std::string("a") + static_cast<char>(byte) + "b";
+        Lexed lexed = lex(source);
+        CHECK_EQ(lexed.joined(), source);
+        for (const Token &token : lexed.tokens)
+            CHECK(token.kind == TokenKind::EndOfFile || token.span.length() > 0);
+    }
+}
+
+TEST(kurtarma_ilerleme_korumasi_tetiklenmez) {
+    std::string garbage = "@#$`\\ \xFF\xC3 \x01 ''' \"{ } 0x 1e +++ --- === 5. .5 /* ";
+    SourceFile file("x.sqt", garbage);
+    DiagnosticSink sink;
+    Lexer lexer(file, sink);
+    size_t guard = 0;
+    while (lexer.next().kind != TokenKind::EndOfFile && ++guard < garbage.size() + 2) {
+    }
+    CHECK(guard <= garbage.size());
+    CHECK_EQ(lexer.guardTrips(), 0u);
+}
+
+TEST(kurtarma_hata_sonrasi_lexer_surer) {
+    Lexed lexed = lex("let a @ = 5;");
+    CHECK_EQ(lexed.kinds(), std::string("Let Identifier Error Equal IntegerLiteral Semicolon"));
+    CHECK_EQ(lexed.codes(), std::string("UnexpectedCharacter"));
+}
+
+// ---- kayıpsızlık ----
+
+namespace {
+
+const char *kSamples[] = {
+    "",
+    "let a : int = 5;\n",
+    "// yorum\n/// belge\n/* iç /* içe */ yorum */\nlet x : string = \"{{a}}\\n\\x41\";",
+    "export int add(a : int, b : int) { return a + b; }\r\nvoid main() {\r}\n",
+    "a >> b > c >= d ?? e? f() catch e { yield 1; } else { }",
+    "0xFF 0.07e+3 1e5 007 5. .5 1_000 0b1 18446744073709551616 'c' === ++ -> =>",
+    "\"kapanmamış\n/* kapanmamış",
+    "\xEF\xBB\xBF"
+    "x",
+    "değişken ğ €",
+};
+
+void collectSources(const std::filesystem::path &directory, std::vector<std::string> &out) {
+    std::error_code error;
+    if (!std::filesystem::exists(directory, error))
+        return;
+    for (const auto &entry : std::filesystem::recursive_directory_iterator(directory, error)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".sqt")
+            continue;
+        std::ifstream stream(entry.path(), std::ios::binary);
+        std::stringstream buffer;
+        buffer << stream.rdbuf();
+        out.push_back(buffer.str());
+    }
+}
+
+} // namespace
+
+TEST(kayipsiz_tum_ornekler) {
+    std::vector<std::string> sources(std::begin(kSamples), std::end(kSamples));
+    collectSources("tests/frontend", sources);
+    collectSources("examples", sources);
+    for (const std::string &source : sources) {
+        DiagnosticSink sink;
+        SourceFile file = SourceFile::load("t.sqt", source, sink);
+        std::vector<Token> tokens = lexAll(file, sink);
+        std::string joined;
+        for (const Token &token : tokens)
+            joined += token.text;
+        CHECK_EQ(joined, std::string(file.text()));
+        // Token aralıkları bitişik ve sıralı: boşluk yok, çakışma yok.
+        size_t expectedBegin = 0;
+        for (const Token &token : tokens) {
+            CHECK_EQ(token.span.begin, expectedBegin);
+            expectedBegin = token.span.end;
+        }
+        CHECK_EQ(expectedBegin, file.size());
+    }
+}

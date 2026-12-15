@@ -7,12 +7,19 @@
 #  3 sütun 0 tabanlı                             4 BOM atılmaz
 #  5 lineColumn satır başı bayt önceki satıra   6 NUL baytı tanısız
 #  7 UTF-8 ikinci bayt aralığı denetimsiz        8 tanı sınırı bir fazla
+#  9 iç içe yorum derinliği sayılmaz             10 u64 taşma denetimi yok
+# 11 baştaki sıfır (007) kabul                   12 `>` bitişik bayrağı hep false
+# 13 newlineBefore hiç set edilmez               14 `{{`/`}}` kaçışı yok (hep hata)
+# 15 bilinmeyen string kaçışı kabul              16 `///` belge bayrağı kapalı
+# 17 `??` en uzun eşleşme değil iki `?`          18 `0x` hanesiz kabul
+# 19 `.5` kabul                                  20 hata token'ı ilerlemez (koruma devreye girer)
+# 21 string satır sonunda bitmez
 # Çıkış kodu: kontrol temiz değilse veya 1..son numaradan biri yakalanmadıysa 1.
 FT=${1:-build-mutation/frontendtest}
-LAST=8
+LAST=21
 status=0
 for n in $(seq 0 $LAST); do
-  out=$(SAQUT_FRONTEND_MUTATE=$n "$FT" 2>&1)
+  out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'frontend testleri' | cut -c1-50)
   # özet satırı yoksa süreç öldü/takıldı: yakalanmış sayılır ama ayrıca belirtilir
