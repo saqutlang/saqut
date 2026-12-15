@@ -11,10 +11,6 @@
 Seçenekler: (a) `release $x` U'ya döndürsün, (b) yeni `kill $x` komutu, (c) kapsam başına yeni `$değişken`.
 Ajanın önerisi: (b). Kalıcı frontend de aynı sorunla karşılaşacak.
 
-**Q3. HeavyIR için ortak `Builder` API'si açılsın mı?** — FE0-Q3, OQ1
-Ajanın önerisi: evet, kalıcı frontend'den önce. frontend silindi (#26); HeavyIR'ı tek kuran `Parser.cpp` kalıyor;
-kalıcı frontend #44 gereği kütüphane olacak. PARKING P1 ile çelişki: `CONFLICTS.md` C7.
-
 ## B. Dil tasarımı (kalıcı frontend)
 
 **Q4. Struct alanları referans içerebilsin mi?** — FE0-Q4, OQ2, FE1-Q3
@@ -58,4 +54,5 @@ Not: #26 "fixture saklanmaz" diyor; (b) bununla çelişiyorsa düşer.
 
 - FE0-Q1a geç başlatılan yerel → `uninit` + `init` (#10). FE0-Q1b uzunluklu dizi → `array_new_zero` (#11).
 - **Q2** sort'taki RC farkı → yön: önce borrow parametre varsayılanı, sonra Perceus reuse (#39). rc-opt'a 3. kural seçilmedi.
+- **Q3** HeavyIR ortak `Builder` API'si → açıldı: `src/heavyir/Builder.h`; `.hir` ayrıştırıcısı da onu kullanır (#310, PARKING P1, CONFLICTS C7).
 - **Q7** eşzamanlılık iletişim modeli → move / copy / share / `mutex<T>` (#30).

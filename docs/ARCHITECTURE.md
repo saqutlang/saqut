@@ -17,7 +17,7 @@ Frontend (.sqt) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
 | LightIR | kalıcı | LLVM IR'ın SSA'sız, phi'siz alt kümesi |
 | LLVM | kalıcı | JIT (ORC) ve AOT (object + `libsaqutrt.a`) |
 
-Kod yerleri: `src/heavyir/` (HIR, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
+Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
 `src/driver/`.
 
 ## 2. LightIR
@@ -62,6 +62,39 @@ konumunu miras alır. Alan/eleman erişimi inline (çağrısız). Runtime çağr
 | geçersiz dizi kapasitesi (`array_new_zero` n<0 / taşma) | 7 |
 
 Panic çıktısı `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış 101. Panic yolunda temizlik yok.
+
+## 3b. Builder: HeavyIR'ı kurma arayüzü (#310, HANDOFF #44)
+
+HeavyIR'ı kuran tek yol `src/heavyir/Builder.h`'dir; metin üretmez, metin okumaz. `.hir` ayrıştırıcısı
+(`Parser.cpp`, `Lexer.cpp`, `Parser*.cpp`) IR'ı yalnız Builder çağrılarıyla kurar; kalıcı frontend de aynısını
+kullanır (kütüphane, LSP ile ortak). İki yol aynı kuralları paylaşır.
+
+```cpp
+hir::Module module("örnek");
+hir::Builder b(module);
+Type *i64 = b.intType(64, true);
+Function *f = b.declareFunction("fib", i64, {i64}, {"n"});
+b.beginFunction(f);                                   // entry bloğu açılır
+Block *base = b.declareBlock("base"), *rec = b.declareBlock("rec");   // ileri başvuru
+b.condBr(b.compare(Op::Le, i64, f->params[0].get(), b.constSigned(i64, 1), "small"), base, rec);
+b.placeBlock(base); b.setInsertionBlock(base);        // yerleştirme sırası = blok sırası
+b.ret(f->params[0].get());
+// ...
+b.endFunction();
+```
+
+- **Kapsam:** tipler ve struct/obj tanımı (`declareStruct/declareObject/addField`), fonksiyon (`declareFunction`,
+  `declareExternFunction`, `beginFunction/endFunction`), bloklar (`declareBlock/placeBlock/appendBlock/setInsertionBlock`),
+  `$değişken` (`declareVariable`, `declareVariableFrom` = +1 sahipli başlangıç komutu, `declareUninitializedVariable` + `init`),
+  sabitler, her HeavyIR komutu (açık `retain/release` dahil), SrcLoc (`setCurrentLocation`, `setLocation`) ve debug etiketleri.
+- **Doğrulamaz:** sahiplik tablosu (`heavyir-ownership.md`), tip uyumu ve kesin atama Builder'da denetlenmez; son doğrulama
+  `hir::verify()`'dadır. Builder'ın reddettikleri yalnız API yanlış kullanımıdır: yinelenen ad → `nullptr`;
+  açık fonksiyon yok, alan tipi hesaplanamıyor, `binary(Op::Neg)` gibi durumlar → `std::logic_error`.
+- **İleri başvuru:** kullanılıp sonra tanımlanan blok `declareBlock` ile alınır, `placeBlock` ile sıraya girer;
+  yerleştirilmeden kalan bloklar `endFunction`'da sona eklenir (verify yakalar). Henüz var olmayan operand için `nullptr`
+  verilir ve `replaceOperand` ile doldurulur (Builder operandı okumaz).
+- **Backend'e yeni kavram yok:** HIR komut kümesi değişmedi (HANDOFF #1).
+- Testler: `src/driver/Builder*Tests.cpp`, `scripts/builder_mutation.sh` (bkz. §6).
 
 ## 4. Sahiplik / RC modeli
 
@@ -153,7 +186,11 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), debug (lldb AOT+JIT,
   `llvm-dwarfdump --verify`), sahiplik tablosu değişmezlik testi, rc-opt açık/kapalı eşdeğerlik.
 - ASan = ASan'lı `saqut` içinde JIT koşusu (AOT kapsamda değil).
-- Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
+- Builder: `saqut buildertest` (`saqut test` içinde de koşar). Builder ile elle kurulan 5 program
+  (`fib`, `structs`, `strings`, `list`, `uninit_branch`) `tests/hir/*.hir` ile aynı metni ve JIT çıktısını vermeli;
+  ayrıca API'yi bozmaya çalışan testler (`BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
+- Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`) ve `scripts/builder_mutation.sh`
+  (`SAQUT_BUILDER_MUTATE=1..16`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
 
 ## 7. Bilinen sınırlar
 

@@ -137,7 +137,8 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 - Backend: LightIR, HeavyIR (verifier, parser/printer, indirgeme), TypeDesc, iteratif drop, DWARF (JIT+AOT), lldb testleri.
 - frontend0 + frontend1 turları tamamlandı; frontend0 #307 ile silindi (geri dönüş: `v2.0.0-alpha`). Eski raporlar
   `docs/reports/` altında tarihî kayıt olarak durur.
-- Son test sayıları (normal ve ASan): LightIR 15, HeavyIR 331, debug 93; rc-opt mutasyonu 5/5.
+- HeavyIR Builder API'si (`src/heavyir/Builder.h`, #310): `.hir` ayrıştırıcısı IR'ı yalnız Builder ile kurar; frontend de aynısını kullanacak.
+- Son test sayıları (normal ve ASan): LightIR 15, HeavyIR 331, Builder 149, debug 93; rc-opt mutasyonu 5/5, Builder mutasyonu 16/16.
   (Silinmeden önce: sqt 140, frontend0 RC mutasyonu 12/12.)
 - `docs/STYLE.md` yazıldı; `docs/research/v1-callhost.md` (v1 host çağrısı araştırması) yazıldı.
 - v2 `v2` dalına push edildi (`v2.0.0-alpha` = 30d63de, ls-remote ile doğrulandı).
