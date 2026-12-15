@@ -35,6 +35,11 @@ set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+# Ayrıştırıcı altın testi: bozulmuş .hir varyantlarının `saqut fmt` çıktı özetleri (scripts/parser_golden.py)
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME parser-golden COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/scripts/parser_golden.py" $<TARGET_FILE:saqut>)
+endif()
 
 
 # Proje header'ları

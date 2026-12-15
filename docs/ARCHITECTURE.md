@@ -189,6 +189,10 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - Builder: ayrı yürütülebilir `saqut-builder-tests` (`ctest --test-dir <derleme-dizini>`; CLI'da görünmez, `saqut test` içinde koşmaz). Builder ile elle kurulan 5 program
   (`fib`, `structs`, `strings`, `list`, `uninit_branch`) `tests/hir/*.hir` ile aynı metni ve JIT çıktısını vermeli;
   ayrıca API'yi bozmaya çalışan testler (`BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
+- Ayrıştırıcı altın testi (`ctest` içinde `parser-golden`): `tests/` altındaki `.hir` dosyalarından üretilen 6831 bozulmuş
+  varyantın `saqut fmt` çıktı özetleri `tests/parser-golden/variants.txt` ile aynı kalmalı. Davranış bilerek değiştiyse
+  `scripts/parser_golden.py --update <saqut>` ile yenilenir; eski ikiliyle karşılaştırma: `--compare <eski> <yeni>`.
+  Yeni `.hir` test dosyası eklenince de manifest yenilenmelidir.
 - Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`) ve `scripts/builder_mutation.sh`
   (`SAQUT_BUILDER_MUTATE=1..17`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
 
