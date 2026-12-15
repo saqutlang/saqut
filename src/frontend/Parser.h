@@ -98,7 +98,7 @@ class Parser {
     const SyntaxNode *parseMoveCopyMisplaced();
     const SyntaxNode *parsePrimaryError();
     bool isLambdaStart() const;
-    const SyntaxNode *parseParameterList();
+    const SyntaxNode *parseParameterList(bool isLambda = false);
 
     // ---- ParserType.cpp ----
     const SyntaxNode *parseType(bool allowFunctionType = true);

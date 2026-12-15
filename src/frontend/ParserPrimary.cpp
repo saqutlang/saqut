@@ -194,13 +194,27 @@ bool Parser::isLambdaStart() const {
         return true;
     if (frontendMutation() == 28)
         return false; // mutation 28: a parameterless lambda is not recognized
-    return first.kind == TokenKind::RightParen && lookahead(3).kind == TokenKind::LeftBrace;
+    if (first.kind == TokenKind::RightParen && lookahead(3).kind == TokenKind::LeftBrace)
+        return true;
+    // `Type(a, b) {`: only bare names inside the parentheses and a block right after them is a lambda
+    // whose parameters forgot their types (reported by parseParameterList).
+    if (frontendMutation() == 57)
+        return false; // mutation 57: untyped-parameter lambdas are not recognized
+    size_t index = 2;
+    while (lookahead(index).kind == TokenKind::Identifier &&
+           (lookahead(index + 1).kind == TokenKind::Comma ||
+            lookahead(index + 1).kind == TokenKind::RightParen)) {
+        if (lookahead(index + 1).kind == TokenKind::RightParen)
+            return lookahead(index + 2).kind == TokenKind::LeftBrace;
+        index += 2;
+    }
+    return false;
 }
 
 const SyntaxNode *Parser::parseLambda() {
     Token typeName = advance();
     SyntaxNode *returnType = makeNodeSpan(NodeKind::NamedType, typeName.span, typeName.text);
-    const SyntaxNode *parameters = parseParameterList();
+    const SyntaxNode *parameters = parseParameterList(true);
     const SyntaxNode *body = parseBlockOrRecover();
     SyntaxNode *node = makeNode(NodeKind::Lambda, typeName.span.begin);
     node->children = {returnType, parameters, body};
@@ -208,7 +222,7 @@ const SyntaxNode *Parser::parseLambda() {
 }
 
 // `(name : type, ...)`; an untyped parameter is diagnosed but still enters the list.
-const SyntaxNode *Parser::parseParameterList() {
+const SyntaxNode *Parser::parseParameterList(bool isLambda) {
     size_t begin = current().span.begin;
     SyntaxNode *list = makeNodeSpan(NodeKind::ParameterList, point(begin));
     if (!expect(TokenKind::LeftParen, "parametre listesi"))
@@ -227,9 +241,14 @@ const SyntaxNode *Parser::parseParameterList() {
                 parameter = makeNode(NodeKind::Parameter, name.span.begin, name.text);
                 parameter->children = {type};
             } else {
-                error(DiagnosticCode::MissingTypeAnnotation, name.span,
-                      "parameter `" + std::string(name.text) + "` has no type",
-                      "`" + std::string(name.text) + " : type`");
+                if (isLambda)
+                    error(DiagnosticCode::MissingTypeAnnotation, name.span,
+                          "lambda parameter needs a type: " + std::string(name.text) + " : int",
+                          "write `" + std::string(name.text) + " : type`");
+                else
+                    error(DiagnosticCode::MissingTypeAnnotation, name.span,
+                          "parameter `" + std::string(name.text) + "` has no type",
+                          "`" + std::string(name.text) + " : type`");
                 parameter = makeNode(NodeKind::Parameter, name.span.begin, name.text);
                 parameter->children = {makeMissing()};
             }

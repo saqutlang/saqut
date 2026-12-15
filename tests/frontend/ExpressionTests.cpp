@@ -455,3 +455,45 @@ TEST(derinlik_siniri_ifade) {
     std::string shallow = std::string(200, '(') + "a" + std::string(200, ')');
     CHECK_EQ(parseExpressionText(shallow).codes(), std::string(""));
 }
+
+// ---- untyped lambda parameters: `bool(a) { }` gets a dedicated diagnostic ----
+
+TEST(lambda_untyped_parameter_diagnostic) {
+    Parsed parsed = parseExpressionText("bool(a) { return true; }");
+    CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
+    REQUIRE(parsed.sink.diagnostics().size() == 1u);
+    CHECK_EQ(parsed.sink.diagnostics()[0].message, std::string("lambda parameter needs a type: a : int"));
+    CHECK_EQ(parsed.count(NodeKind::Lambda), 1u); // the lambda node is still built
+    CHECK_EQ(parsed.count(NodeKind::Call), 0u);
+    CHECK_EQ(parsed.count(NodeKind::Parameter), 1u);
+}
+
+TEST(lambda_untyped_parameter_variants) {
+    // several untyped parameters: one diagnostic each, all parameters kept
+    Parsed several = parseExpressionText("Position(x, y) { return x; }");
+    CHECK_EQ(several.codes(), std::string("MissingTypeAnnotation MissingTypeAnnotation"));
+    CHECK_EQ(several.count(NodeKind::Parameter), 2u);
+    // mixed typed and untyped: only the untyped one is reported, with the lambda wording
+    Parsed mixed = parseExpressionText("bool(a : int, b) { return true; }");
+    REQUIRE(mixed.sink.diagnostics().size() == 1u);
+    CHECK_EQ(mixed.sink.diagnostics()[0].message, std::string("lambda parameter needs a type: b : int"));
+    // as a call argument, followed by more statements: siblings survive
+    Parsed inCall = parseUnit("apply(values, bool(a) { return a > 1; });\nlet after : int = 2;");
+    CHECK_EQ(inCall.codes(), std::string("MissingTypeAnnotation"));
+    CHECK_EQ(inCall.count(NodeKind::Lambda), 1u);
+    CHECK_EQ(inCall.count(NodeKind::Let), 1u);
+    CHECK_EQ(inCall.tree.progressGuardTrips, 0u);
+}
+
+TEST(lambda_untyped_parameter_does_not_steal_calls) {
+    // calls without a block right after the parentheses stay calls
+    CHECK_EQ(parseExpressionText("f(a)").shape(), std::string("(Call (Name \"f\") (Name \"a\"))"));
+    CHECK_EQ(parseExpressionText("f(a, b)").count(NodeKind::Lambda), 0u);
+    CHECK_EQ(parseUnit("if (check(a)) { f(); }").codes(), std::string(""));
+    CHECK_EQ(parseUnit("while (more(a, b)) { f(); }").codes(), std::string(""));
+    // an expression argument is not a bare name: `f(a + 1) {` is not a lambda
+    CHECK_EQ(parseExpressionText("f(a + 1)").count(NodeKind::Lambda), 0u);
+    // typed lambdas stay free of diagnostics
+    CHECK_EQ(parseExpressionText("bool(a : int) { return true; }").codes(), std::string(""));
+    CHECK_EQ(parseExpressionText("bool() { return true; }").codes(), std::string(""));
+}
