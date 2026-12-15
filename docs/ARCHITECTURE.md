@@ -171,6 +171,26 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   başlatıcı döngüsü derleme hatası.
 - Üst seviye serbest kod yalnızca giriş dosyasında.
 
+## 4f. Frontend: sözdizimi katmanı (#311)
+
+- **Dizin ve hedefler:** `src/frontend/` tek katman; LLVM'e bağlanmayan statik kütüphane `saqutfrontend`. Testler ayrı
+  yürütülebilir dosya `frontendtest` (`tests/frontend/`, ctest adı `frontend`); `saqut` ikilisine bağlanmaz ve CLI komutu
+  eklemez (`saqut tokens/ast` #325). `saqut_core` glob'u `src/frontend/`'i dışarıda bırakır.
+- **Kaynak ve tanı:** `SourceFile` (UTF-8, BOM atılır, satır tablosu; CRLF/LF/tek CR) ve `SourceSpan` (dosya, bayt aralığı).
+  Satır/sütun gerektiğinde hesaplanır, 1 tabanlı, sütun bayt sayısıdır. `Diagnostic` = şiddet + kararlı `DiagnosticCode`
+  (testler mesaja değil koda bakar) + konum + mesaj + öneri; `DiagnosticSink` sınırı 100'dür, aşılınca bir not ekler ve durur.
+- **Kayıpsız token:** `Lexer` boşluk ve yorumları trivia token'ı olarak tutar; token'ların birleşimi kaynağı birebir verir.
+  Hatalı sözcük `TokenKind::Error` olur, her çağrı en az 1 bayt ilerler. `>` her zaman tek karakterli, `joinedGreater` bayrağıyla.
+- **Ayrıştırıcı:** Pratt ifade ayrıştırıcı + komut/bildirim ayrıştırıcı; ağaç tek tip `SyntaxNode`'lardan oluşur, arena'da
+  tutulur, semantik bilgi taşımaz. Çocuk düzeni `SyntaxTree.h` başında yazılıdır. `Tip isim (` örüntüsü fonksiyon, aksi ifadedir.
+- **Hata toleransı:** ilk hatada durmaz; `ErrorExpression/ErrorStatement` bırakır, `;`/`}`/satır başı bildirim anahtar kelimesinde
+  kurtarır, aynı konumda ikinci tanı basmaz, özyineleme derinliği 256 ile sınırlıdır (aşılınca ayrıştırma dosya sonuna atlar).
+  Kapsam dışı yazımlar (`switch`, for-each, `interface`, generic bildirim, dizi sabiti, `weak`, enterpolasyon...) `UnsupportedSyntax`
+  verir ve atlanır; yanlış ağaç üretilmez.
+- **Döküm:** `dumpTokens`, `dumpSyntaxTree`, `dumpDiagnostics` deterministiktir. Golden dosyaları (`tests/frontend/valid|invalid`)
+  otomatik güncellenmez; `SAQUT_UPDATE_GOLDEN=1` ile elle güncellenir ve fark rapora yazılır.
+- **Mutasyon:** `scripts/frontend_mutation.sh` (`SAQUT_FRONTEND_MUTATE=N`, yalnız `-DSAQUT_MUTATION_TESTS=ON`).
+
 ## 5. Debug
 
 - Sözleşme backend'de yaşar, frontend doldurur. HeavyIR dil kavramlarını bilmez; sadece taşır.

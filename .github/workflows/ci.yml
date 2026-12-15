@@ -73,3 +73,4 @@ jobs:
         run: |
           scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
           scripts/builder_mutation.sh ${{ matrix.dir }}/saqut-builder-tests
+          scripts/frontend_mutation.sh ${{ matrix.dir }}/frontendtest
