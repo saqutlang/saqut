@@ -106,6 +106,11 @@ class Parser {
     const SyntaxNode *parseFor(bool isExpression);
     void expectSemicolon();
     void skipToStatementBoundary();
+    // Step 6: reports `UnsupportedSyntax` for the construct starting at the current token, skips it
+    // (to a `;` or the end of its first balanced `{ }`) and returns an ErrorStatement.
+    SyntaxNode *parseUnsupported(const std::string &what, const std::string &suggestion = {});
+    // True for `Type name<...>(`: a generic function declaration (unsupported).
+    bool looksLikeGenericFunction() const;
 
     // ---- ParserDeclaration.cpp ----
     const SyntaxNode *parseTopLevelItem();

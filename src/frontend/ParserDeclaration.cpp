@@ -94,6 +94,22 @@ bool Parser::looksLikeFunction() const {
            lookahead(index + 1).kind == TokenKind::LeftParen;
 }
 
+// `Type name<T, U>(`: generic function declaration, out of scope (step 6).
+bool Parser::looksLikeGenericFunction() const {
+    size_t index = 0;
+    if (!skipTypeTokens(index) || lookahead(index).kind != TokenKind::Identifier ||
+        lookahead(index + 1).kind != TokenKind::Less)
+        return false;
+    for (index += 1;; ++index) {
+        TokenKind kind = lookahead(index).kind;
+        if (kind == TokenKind::Greater)
+            return lookahead(index + 1).kind == TokenKind::LeftParen;
+        if (kind != TokenKind::Less && kind != TokenKind::Identifier && kind != TokenKind::Comma &&
+            !isTypeStart(kind))
+            return false;
+    }
+}
+
 SyntaxNode *Parser::parseDeclaration(bool topLevel) {
     switch (current().kind) {
     case TokenKind::Export:
@@ -203,7 +219,10 @@ SyntaxNode *Parser::parseStruct() {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();
             size_t memberBegin = current().span.begin;
-            if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
+            if (isReservedKeyword(current().kind)) {
+                node->children.push_back(
+                    parseUnsupported("`" + std::string(current().text) + "` is a reserved word"));
+            } else if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
                 node->children.push_back(parseMethod(memberBegin, ""));
                 error(DiagnosticCode::UnsupportedSyntax, node->children.back()->span,
                       "struct içinde metot/yapıcı tanımlanamaz (struct yalnız alan taşır)",
@@ -299,6 +318,10 @@ SyntaxNode *Parser::parseMemberGroup() {
 
 SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     size_t begin = current().span.begin;
+    if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
+        return parseUnsupported(isReservedKeyword(current().kind)
+                                    ? "`" + std::string(current().text) + "` is a reserved word"
+                                    : "generic method declarations");
     std::string_view access;
     if (at(TokenKind::Public) || at(TokenKind::Private)) {
         if (!insideGroup && lookahead(1).kind == TokenKind::LeftBrace)
@@ -330,9 +353,18 @@ SyntaxNode *Parser::parseClass() {
     else
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
               "class adı bekleniyordu, bulunan: " + describe(current()));
-    if (at(TokenKind::Less))
+    if (at(TokenKind::Less)) {
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "generic class bildirimi henüz desteklenmiyor");
+              "generic class declarations are not supported yet");
+        while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon))
+            advance();
+    }
+    if (at(TokenKind::Extends) || at(TokenKind::Implements)) {
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "`" + std::string(current().text) + "` (inheritance) is not supported yet");
+        while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon))
+            advance();
+    }
     SyntaxNode *node = makeNode(NodeKind::Class, begin, name);
     if (expect(TokenKind::LeftBrace, "class gövdesi")) {
         while (!at(TokenKind::RightBrace) && !atEnd()) {

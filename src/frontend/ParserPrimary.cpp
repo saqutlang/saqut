@@ -64,6 +64,22 @@ const SyntaxNode *Parser::parsePrimary() {
     }
     case TokenKind::LeftBrace:
         return parseStructLiteral();
+    case TokenKind::LeftBracket: {
+        size_t begin = current().span.begin;
+        if (frontendMutation() != 49) // mutation 49: array literal skipped without a diagnostic
+            error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+                  "array literals (`[1, 2]`) are not supported yet; the literal is skipped",
+                  "build the array with `new` and assign the elements");
+        size_t nesting = 0;
+        do {
+            if (at(TokenKind::LeftBracket))
+                ++nesting;
+            else if (at(TokenKind::RightBracket))
+                --nesting;
+            advance();
+        } while (nesting > 0 && !atEnd());
+        return makeNode(NodeKind::ErrorExpression, begin);
+    }
     case TokenKind::New:
         return parseNew();
     case TokenKind::If:

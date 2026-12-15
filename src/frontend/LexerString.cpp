@@ -84,8 +84,9 @@ Token Lexer::lexString() {
         int c = peek();
         if (c < 0 || ((c == '\n' || c == '\r') && frontendMutation() != 21)) {
             report(DiagnosticCode::UnterminatedString, begin, position_,
-                   "kapanmamış string; satır bitmeden `\"` bekleniyordu",
-                   "string tek satırdır; kapanış `\"` ekle");
+                   "unterminated string: closing `\"` expected before the line ends "
+                   "(multi-line strings are not supported)",
+                   "strings are single-line; add the closing `\"` or join lines with +");
             failed = true;
             break;
         }

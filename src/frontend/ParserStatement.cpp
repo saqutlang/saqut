@@ -131,6 +131,10 @@ const SyntaxNode *Parser::parseStatement() {
     default:
         break;
     }
+    if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
+        return parseUnsupported(isReservedKeyword(current().kind)
+                                    ? "`" + std::string(current().text) + "` is a reserved word"
+                                    : "generic function declarations");
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {
@@ -322,6 +326,27 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         node->children.push_back(parseLetOrConst(false));
     else
         node->children.push_back(parseSimpleStatement(false));
+    if (at(TokenKind::In) && frontendMutation() != 50) { // mutation 50: for-each not recognized
+        // for-each is out of scope (step 6): skip the rest of the header, keep the body.
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "for-each (`for (let x : T in items)`) is not supported yet",
+              "use the three-part `for (let i : int = 0; i < n; i += 1) { }`");
+        size_t nesting = 0;
+        while (!atEnd() && !(nesting == 0 && at(TokenKind::RightParen))) {
+            if (at(TokenKind::LeftParen))
+                ++nesting;
+            else if (at(TokenKind::RightParen))
+                --nesting;
+            advance();
+        }
+        node->children.push_back(makeMissing());
+        node->children.push_back(makeMissing());
+        if (hasParen)
+            expect(TokenKind::RightParen, "`for` header end");
+        node->children.push_back(parseBlockOrRecover());
+        node->span = file_.span(keyword.span.begin, previousEnd_);
+        return node;
+    }
     expect(TokenKind::Semicolon, "`for` başlatıcı sonrası");
     node->children.push_back(at(TokenKind::Semicolon) ? makeMissing() : parseExpression());
     expect(TokenKind::Semicolon, "`for` koşul sonrası");
@@ -332,6 +357,43 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
     node->children.push_back(parseBlockOrRecover());
     node->span = file_.span(keyword.span.begin, previousEnd_);
     return node;
+}
+
+} // namespace saqut::frontend
+
+namespace saqut::frontend {
+
+SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string &suggestion) {
+    size_t begin = current().span.begin;
+    if (frontendMutation() != 48) // mutation 48: unsupported construct is silently accepted
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              what + " is not supported yet; the construct is skipped", suggestion);
+    size_t nesting = 0;
+    bool sawBrace = false;
+    advance(); // the first token is always consumed: guarantees progress
+    while (!atEnd()) {
+        TokenKind kind = current().kind;
+        if (kind == TokenKind::Semicolon && nesting == 0) {
+            advance();
+            break;
+        }
+        if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
+            kind == TokenKind::LeftBrace) {
+            sawBrace = sawBrace || kind == TokenKind::LeftBrace;
+            ++nesting;
+        } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
+                   kind == TokenKind::RightBrace) {
+            if (nesting == 0)
+                break; // belongs to an enclosing construct
+            --nesting;
+            if (nesting == 0 && sawBrace && kind == TokenKind::RightBrace) {
+                advance();
+                break;
+            }
+        }
+        advance();
+    }
+    return makeNode(NodeKind::ErrorStatement, begin);
 }
 
 } // namespace saqut::frontend
