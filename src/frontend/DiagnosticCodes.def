@@ -1,0 +1,5 @@
+// Kararlı tanı kodları (X-makro). Testler mesaj metnine değil bu koda bakar; ad değişmez, yalnız eklenir.
+// Sıra: DIAGNOSTIC_CODE(Ad)
+DIAGNOSTIC_CODE(InvalidUtf8)
+DIAGNOSTIC_CODE(NullByte)
+DIAGNOSTIC_CODE(TooManyErrors)

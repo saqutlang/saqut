@@ -25,6 +25,8 @@ add_compile_options(
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+# Frontend (src/frontend/) LLVM'e bağımlı değildir: ayrı statik kütüphane saqutfrontend (aşağıda)
+list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
 
 # Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
 add_library(saqut_core OBJECT ${SRC_FILES})
@@ -145,4 +147,27 @@ if(SAQUT_MUTATION_TESTS)
     foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
         target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)
     endforeach()
+endif()
+
+#####################################
+# Frontend: sözdizimi katmanı (issue #311). LLVM'e bağlanmaz; `saqut` ikilisine girmez.
+# saqutfrontend statik kütüphane, frontendtest ayrı yürütülebilir dosya + ctest (`frontend`).
+#####################################
+file(GLOB_RECURSE FRONTEND_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/*.cpp")
+file(GLOB FRONTEND_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/frontend/*.cpp")
+add_library(saqutfrontend STATIC ${FRONTEND_SOURCES})
+target_include_directories(saqutfrontend PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+add_executable(frontendtest ${FRONTEND_TEST_SOURCES})
+target_link_libraries(frontendtest PRIVATE saqutfrontend)
+add_test(NAME frontend COMMAND frontendtest WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+foreach(target saqutfrontend frontendtest)
+    if(SAQUT_ASAN)
+        target_compile_options(${target} PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+    endif()
+    if(SAQUT_MUTATION_TESTS)
+        target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)
+    endif()
+endforeach()
+if(SAQUT_ASAN)
+    target_link_options(frontendtest PRIVATE -fsanitize=address)
 endif()
