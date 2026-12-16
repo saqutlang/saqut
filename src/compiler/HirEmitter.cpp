@@ -89,9 +89,9 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     parameterCopies_.clear();
     for (size_t i = 0; i < info.parameters.size(); ++i)
         bindParameter(info, i, function->params[i].get());
-    emitBlock(*info.node->children[2], true);
-    // Falling off the end releases the parameter copies (scope 0). A void function returns, a
-    // non-void one cannot reach here on a live path (the checker proved it), only dead code does.
+    emitBlock(*info.node->children[2], false); // the body's top level shares the parameters' scope
+    // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
+    // function returns, a non-void one cannot reach here on a live path (the checker proved it).
     popScope();
     if (!terminated_) {
         if (info.returnType == Ty::Void)

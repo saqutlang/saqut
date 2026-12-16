@@ -1,0 +1,25 @@
+int f(a : int) {
+    let a : int = 1;
+    return a;
+}
+int main() {
+    let x : int = 1;
+    let x : int = 2;
+    {
+        print(y);
+        let y : int = 3;
+        let y : int = 4;
+    }
+    let s : string = "outer";
+    {
+        let s : int = s;
+    }
+    let z : int = z;
+    return 0;
+}
+// ERROR: 2:9: error: `a` is already a parameter of this function [DuplicateDeclaration]
+// ERROR: 7:9: error: `x` is already declared in this scope [DuplicateDeclaration]
+// ERROR: 9:15: error: unknown name `y` [UndefinedName]
+// ERROR: 11:13: error: `y` is already declared in this scope [DuplicateDeclaration]
+// ERROR: 15:23: error: cannot initialize int variable `s` with string [TypeMismatch]
+// ERROR: 17:19: error: unknown name `z` [UndefinedName]

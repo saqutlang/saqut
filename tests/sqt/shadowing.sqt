@@ -1,0 +1,93 @@
+// Shadowing in inner blocks (#332 step 2): a name is looked up from the innermost scope outwards;
+// the inner declaration never changes the outer variable.
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: inner
+// OUTPUT: 1
+// OUTPUT: 11
+// OUTPUT: 1
+// OUTPUT: then
+// OUTPUT: else
+// OUTPUT: 1
+// OUTPUT: 6
+// OUTPUT: 100
+// OUTPUT: 3
+// OUTPUT: 50
+// OUTPUT: 5
+// OUTPUT: 1
+// OUTPUT: 7
+int parameterShadow(p : int) {
+    {
+        let p : int = 50; // an inner block may shadow a parameter
+        print(p);
+    }
+    return p; // the parameter is visible again
+}
+int main() {
+    let a : int = 1;
+    {
+        let a : int = 2; // level 2
+        print(a);
+        {
+            let a : int = 3; // level 3
+            print(a);
+        }
+        print(a);
+    }
+    print(a);
+    {
+        let a : string = "inner"; // a different type than the outer `a`
+        print(a);
+    }
+    print(a);
+    {
+        let a : int = a + 10; // the initializer still sees the outer `a` (1)
+        print(a);
+    }
+    print(a);
+    if (a == 1) {
+        let a : string = "then";
+        print(a);
+    }
+    if (a == 2) {
+        let a : string = "then";
+        print(a);
+    } else {
+        let a : string = "else";
+        print(a);
+    }
+    print(a);
+    // loop body: a fresh shadow every iteration, with break/continue
+    let total : int = 0;
+    let i : int = 0;
+    while (i < 10) {
+        i += 1;
+        let a : int = i;
+        if (a == 2) { continue; }
+        if (a == 4) { break; }
+        total += a;
+    }
+    print(total + 2); // 1 + 3 + 2
+    // the for header's variable is shadowed in the body
+    for (let k : int = 0; k < 3; k += 1) {
+        let k : int = 100;
+        if (i == 4) { print(k); i = 0; }
+    }
+    let count : int = 0;
+    for (let k : int = 0; k < 3; k += 1) {
+        count += 1;
+    }
+    print(count);
+    print(parameterShadow(5));
+    // assigning inside the inner block assigns the inner variable
+    {
+        let a : int = 0;
+        a = 7;
+    }
+    print(a);
+    a = 7;
+    print(a);
+    return 0;
+}

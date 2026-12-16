@@ -1,0 +1,66 @@
+// RC of shadowed string locals (#332 step 2): the inner `s` is released at the end of its own
+// scope (rule 7), on break/continue (rule 8) and on an early return together with the outer `s`
+// (rule 12); the outer `s` is never touched by the inner scope. Heap strings on purpose.
+// OUTPUT: inner-1
+// OUTPUT: outer-s
+// OUTPUT: inner-2
+// OUTPUT: inner-3
+// OUTPUT: outer-s
+// OUTPUT: early-inner
+// OUTPUT: outer-s
+// OUTPUT: loop-3
+// OUTPUT: changed-p
+// OUTPUT: param-x
+string join(a : string, b : string) { return a + b; }
+string earlyReturn(early : bool) {
+    let s : string = join("outer-", "r");
+    {
+        let s : string = join("early-", "inner");
+        if (early) { return s; } // releases both `s` after securing the result
+    }
+    return s;
+}
+string loop() {
+    let s : string = join("loop-", "0");
+    let i : int = 0;
+    while (i < 5) {
+        i += 1;
+        let s : string = join("loop-", "x");
+        if (i == 1) { continue; }
+        s = join("loop-", "y"); // assigns the inner `s`
+        if (i == 3) { break; }
+    }
+    return join("loop-", "3");
+}
+string parameterShadow(p : string) {
+    {
+        let p : string = join("inner-", "p");
+        p = join("changed-", "p");
+        print(p);
+    }
+    return join("param-", p);
+}
+int main() {
+    let s : string = join("outer-", "s");
+    {
+        let s : string = join("inner-", "1");
+        print(s);
+    }
+    print(s);
+    {
+        let s : string = join("inner-", "2");
+        print(s);
+        {
+            let s : string = s + ""; // initializer reads the middle `s`
+            s = join("inner-", "3");
+            print(s);
+        }
+    }
+    print(s);
+    print(earlyReturn(true));
+    print(s);
+    print(loop());
+    let r : string = parameterShadow(join("", "x"));
+    print(r);
+    return 0;
+}

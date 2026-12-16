@@ -2,6 +2,8 @@
 // TypeCheckerStmt.cpp, expressions in TypeCheckerExpr.cpp.
 #include "compiler/TypeChecker.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include <algorithm>
 
 namespace saqut::compiler {
@@ -66,12 +68,22 @@ const TypeChecker::Symbol *TypeChecker::lookup(const std::string &name) const {
     return nullptr;
 }
 
-// Strict: a name may not repeat anywhere in the function (no shadowing of parameters or outer locals).
+// #332: shadowing is allowed. Only the innermost scope is searched for a clash; `lookup` finds the
+// innermost declaration. The parameters and the top level of the body share one scope (C++ rule),
+// so redeclaring a parameter there stays an error; an inner block may shadow it.
 bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbol symbol) {
-    if (lookup(name) != nullptr) {
-        report(DiagnosticCode::DuplicateDeclaration, node,
-               "`" + name + "` is already declared in this function",
-               "use a different name (shadowing is not allowed)");
+    bool clash = scopes_.back().count(name) != 0;
+    if (compilerMutation() == 16) // mutation 16: the old rule, no shadowing at all
+        clash = lookup(name) != nullptr;
+    if (clash) {
+        const Symbol *existing = lookup(name);
+        if (existing != nullptr && existing->isParameter)
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "`" + name + "` is already a parameter of this function",
+                   "declare it in an inner block or use a different name");
+        else
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "`" + name + "` is already declared in this scope");
         return false;
     }
     scopes_.back()[name] = symbol;
@@ -133,7 +145,8 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
             report(DiagnosticCode::TypeMismatch, parameter, "a parameter cannot have type void");
         declare(parameter, info.parameterNames[i], {info.parameters[i], false, true, i});
     }
-    bool terminates = checkBlock(*info.node->children[2], true);
+    // same scope as the parameters (mutation 19: the body gets a scope of its own)
+    bool terminates = checkBlock(*info.node->children[2], compilerMutation() == 19);
     if (!terminates && info.returnType != Ty::Void && info.returnType != Ty::Error)
         report(DiagnosticCode::MissingReturn, *info.node,
                "function `" + info.name + "` must return a value of type " +

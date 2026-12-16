@@ -8,7 +8,16 @@ namespace saqut::compiler {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+// Innermost declaration first: a shadowing local hides the outer one (#332).
 const HirEmitter::Binding *HirEmitter::findBinding(const std::string &name) const {
+    if (compilerMutation() == 17) { // mutation 17: the outermost declaration wins
+        for (const Scope &scope : scopes_) {
+            auto found = scope.names.find(name);
+            if (found != scope.names.end())
+                return &found->second;
+        }
+        return nullptr;
+    }
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
         auto found = it->names.find(name);
         if (found != it->names.end())
@@ -103,8 +112,10 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         builder_.setVariableDebugName(variable, name);
         locate(*declarator);
         storeIntoVariable(variable, value, true);
+        // mutation 18: a local that shadows an outer name is never released
+        bool skipRelease = compilerMutation() == 18 && findBinding(name) != nullptr;
         scopes_.back().names[name] = {variable, value.type};
-        if (value.type == Ty::String)
+        if (value.type == Ty::String && !skipRelease)
             scopes_.back().strings.push_back(variable);
     }
 }
