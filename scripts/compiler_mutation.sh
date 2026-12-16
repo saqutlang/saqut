@@ -21,13 +21,18 @@
 # 22 `&&` / `||` do not short-circuit             24 `x op= y` behaves like `x = y`
 # 25 `<` is compiled as `<=`                      26 print(int) does not widen to i64 (verifier must reject)
 # 27 main's return value is dropped (exit code 0) 28 the sign of a negative literal is lost
+# Mutation 12 is a silent use-after-free: it is only visible to AddressSanitizer, so it runs on a second binary built with
+# -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table need fields or arrays and cannot be exercised in this milestone.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
+SQ_ASAN=${2:-build-asan-mutation/saqut}
 MUTATIONS="$(seq 0 12) 20 21 22 24 25 26 27 28"
 status=0
 for n in $MUTATIONS; do
-  out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$SQ" sqttest 2>&1)
+  binary="$SQ"
+  [ "$n" = 12 ] && binary="$SQ_ASAN"
+  out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi

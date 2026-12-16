@@ -111,6 +111,7 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
     if (child == 0) {
         dup2(fileno(outFile), 1);
         dup2(fileno(errFile), 2);
+        alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
         int code = sqtRun(path.c_str(), options, false, false);
         std::fflush(stdout);
         std::fflush(stderr);
