@@ -1,0 +1,12 @@
+// RC rule 11: assignment releases the old value (otherwise it leaks).
+// OUTPUT: cd
+// OUTPUT: ef
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let s : string = make("a", "b");
+    s = make("c", "d");
+    print(s);
+    s = make("e", "f");
+    print(s);
+    return 0;
+}

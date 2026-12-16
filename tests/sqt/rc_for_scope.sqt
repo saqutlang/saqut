@@ -1,0 +1,15 @@
+// A string declared in a for initializer lives until the loop ends and is released exactly once,
+// also when the body breaks or continues.
+// OUTPUT: ab
+// OUTPUT: 3
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let count : int = 0;
+    for (let s : string = make("a", "b"); count < 10; count += 1) {
+        if (count == 1) { continue; }
+        if (count == 3) { break; }
+    }
+    print("ab");
+    print(count);
+    return 0;
+}

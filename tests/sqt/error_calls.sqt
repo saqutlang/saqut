@@ -1,0 +1,19 @@
+int add(a : int, b : int) { return a + b; }
+void nothing() { }
+int print(x : int) { return x; }
+int add(x : int) { return x; }
+int main() {
+    add(1);
+    add(1, 2, 3);
+    add(1, "2");
+    let v : int = nothing();
+    print(nothing());
+    return 0;
+}
+// ERROR: 3:1: error: `print` is a builtin function and cannot be redefined [DuplicateDeclaration]
+// ERROR: 4:1: error: function `add` is already defined [DuplicateDeclaration]
+// ERROR: 6:5: error: function `add` takes 2 argument(s), found 1 [WrongArgumentCount]
+// ERROR: 7:5: error: function `add` takes 2 argument(s), found 3 [WrongArgumentCount]
+// ERROR: 8:12: error: argument 2 of `add`: expected int, found string [TypeMismatch]
+// ERROR: 9:19: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 10:11: error: a void call has no value to use [VoidValueUsed]

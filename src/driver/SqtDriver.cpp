@@ -1,0 +1,210 @@
+// .sqt driver (issue #312): read -> parse (frontend) -> compile (type check + HeavyIR) -> rc-opt
+// -> JIT. Errors are printed as `path:line:column: error: message [Code]` on stderr.
+#include "driver/SqtDriver.h"
+
+#include "compiler/Compiler.h"
+#include "driver/HirDriver.h"
+#include "frontend/Diagnostic.h"
+#include "frontend/Parser.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <sys/wait.h>
+#include <unistd.h>
+
+namespace saqut::driver {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+void printDiagnostics(const frontend::DiagnosticSink &sink, const frontend::SourceFile &file) {
+    for (const frontend::Diagnostic &diagnostic : sink.diagnostics())
+        std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, file).c_str());
+}
+
+} // namespace
+
+int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
+           bool dumpHir) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        std::fprintf(stderr, "saqut: cannot open file '%s': %s\n", path, std::strerror(errno));
+        return 2;
+    }
+    std::stringstream buffer;
+    buffer << input.rdbuf();
+    frontend::DiagnosticSink sink;
+    frontend::SourceFile file = frontend::SourceFile::load(path, buffer.str(), sink);
+    frontend::SyntaxTree tree = frontend::parseSourceUnit(file, sink);
+    std::unique_ptr<hir::Module> module;
+    if (sink.errorCount() == 0)
+        module = compiler::compileProgram(file, *tree.root, sink);
+    printDiagnostics(sink, file);
+    if (module == nullptr || sink.errorCount() > 0)
+        return 1; // the program never runs when there is a compile error
+    if (dumpHir)
+        {
+        std::fputs(hir::print(*module).c_str(), stdout);
+        std::fflush(stdout);
+    }
+    applyRcOpt(*module, options);
+    return runModule(*module, options, dumpLIR, timing, {});
+}
+
+// ================================================================ tests
+
+namespace {
+
+struct Expectations {
+    std::vector<std::string> output;
+    std::vector<std::string> errors;
+    std::string panic;
+    int exitCode = 0;
+    bool exitGiven = false;
+};
+
+Expectations readExpectations(const std::string &text) {
+    Expectations expected;
+    std::istringstream stream(text);
+    std::string line;
+    auto tag = [&](const char *name, std::string &value) {
+        size_t length = std::strlen(name);
+        if (line.compare(0, length, name) != 0)
+            return false;
+        value = line.substr(length);
+        return true;
+    };
+    while (std::getline(stream, line)) {
+        std::string value;
+        if (tag("// OUTPUT: ", value))
+            expected.output.push_back(value);
+        else if (line == "// OUTPUT:")
+            expected.output.push_back("");
+        else if (tag("// ERROR: ", value))
+            expected.errors.push_back(value);
+        else if (tag("// PANIC: ", value))
+            expected.panic = value;
+        else if (tag("// EXIT: ", value)) {
+            expected.exitCode = std::stoi(value);
+            expected.exitGiven = true;
+        }
+    }
+    return expected;
+}
+
+struct RunResult {
+    int code = 0;
+    std::string out, err;
+};
+
+// Each program runs in its own process: a panic ends the process and the leak counter starts clean.
+RunResult runIsolated(const std::string &path, const backend::JitOptions &options) {
+    std::FILE *outFile = std::tmpfile(), *errFile = std::tmpfile();
+    std::fflush(stdout);
+    std::fflush(stderr);
+    pid_t child = fork();
+    if (child == 0) {
+        dup2(fileno(outFile), 1);
+        dup2(fileno(errFile), 2);
+        int code = sqtRun(path.c_str(), options, false, false);
+        std::fflush(stdout);
+        std::fflush(stderr);
+        _exit(code);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    auto slurp = [](std::FILE *file) {
+        std::string text;
+        std::fseek(file, 0, SEEK_SET);
+        char chunk[4096];
+        size_t count;
+        while ((count = std::fread(chunk, 1, sizeof chunk, file)) > 0)
+            text.append(chunk, count);
+        std::fclose(file);
+        return text;
+    };
+    RunResult result;
+    result.code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    result.out = slurp(outFile);
+    result.err = slurp(errFile);
+    return result;
+}
+
+std::vector<std::string> splitLines(const std::string &text) {
+    std::vector<std::string> lines;
+    std::istringstream stream(text);
+    std::string line;
+    while (std::getline(stream, line))
+        lines.push_back(line);
+    return lines;
+}
+
+} // namespace
+
+int sqtTests(const backend::JitOptions &options) {
+    int failures = 0, checks = 0, programs = 0;
+    auto check = [&](bool ok, const std::string &what, const std::string &detail) {
+        ++checks;
+        if (!ok) {
+            ++failures;
+            std::printf("  [FAIL] sqt: %s\n         %s\n", what.c_str(), detail.c_str());
+        }
+    };
+    fs::path directory = fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt";
+    std::vector<fs::path> files;
+    if (fs::exists(directory))
+        for (auto &entry : fs::directory_iterator(directory))
+            if (entry.path().extension() == ".sqt")
+                files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    for (const fs::path &path : files) {
+        std::string name = path.filename().string(), text;
+        {
+            std::ifstream input(path, std::ios::binary);
+            std::stringstream buffer;
+            buffer << input.rdbuf();
+            text = buffer.str();
+        }
+        Expectations expected = readExpectations(text);
+        ++programs;
+        RunResult result = runIsolated(path.string(), options);
+        int expectedCode = expected.exitGiven ? expected.exitCode
+                           : !expected.errors.empty() ? 1
+                           : !expected.panic.empty()  ? 101
+                                                      : 0;
+        check(result.code == expectedCode, name + ": exit code",
+              "expected " + std::to_string(expectedCode) + ", got " + std::to_string(result.code) +
+                  "; stderr: " + result.err.substr(0, 300));
+        if (expected.errors.empty() && expected.panic.empty())
+            check(splitLines(result.out) == expected.output, name + ": output",
+                  "got: " + result.out.substr(0, 300));
+        for (const std::string &error : expected.errors)
+            check(result.err.find(error) != std::string::npos, name + ": diagnostic `" + error + "`",
+                  "stderr: " + result.err.substr(0, 400));
+        if (!expected.panic.empty())
+            check(result.err.find(expected.panic) != std::string::npos, name + ": panic message",
+                  "stderr: " + result.err.substr(0, 300));
+        if (!expected.errors.empty()) {
+            size_t reported = 0;
+            for (size_t at = result.err.find(": error: "); at != std::string::npos;
+                 at = result.err.find(": error: ", at + 1))
+                ++reported;
+            check(reported == expected.errors.size(), name + ": exactly the expected diagnostics",
+                  std::to_string(reported) + " errors reported, " +
+                      std::to_string(expected.errors.size()) + " expected; stderr: " +
+                      result.err.substr(0, 600));
+        }
+        if (!expected.errors.empty())
+            check(result.out.empty(), name + ": a program with compile errors prints nothing",
+                  "stdout: " + result.out.substr(0, 200));
+    }
+    std::printf("sqt tests: %d checks, %d programs, %d failed\n", checks, programs, failures);
+    return failures;
+}
+
+} // namespace saqut::driver

@@ -1,0 +1,15 @@
+int main() {
+    const total : int = 0;
+    for (const e : int in 5) {
+        e = 7;
+        total = e;
+    }
+    for (let v : int in 5) {
+        v = 1;
+    }
+    return 0;
+}
+// ERROR: 3:27: error: for-each needs an array, and arrays are not supported yet [NotSupportedYet]
+// ERROR: 4:9: error: cannot assign to `e`: it is declared const [AssignToConst]
+// ERROR: 5:9: error: cannot assign to `total`: it is declared const [AssignToConst]
+// ERROR: 7:25: error: for-each needs an array, and arrays are not supported yet [NotSupportedYet]

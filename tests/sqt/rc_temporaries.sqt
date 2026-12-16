@@ -1,0 +1,15 @@
+// RC rules 5 and 3: owned temporaries (call results, concatenations) are released after use.
+// OUTPUT: ab
+// OUTPUT: abcd
+// OUTPUT: equal
+// OUTPUT: ok
+string make(a : string, b : string) { return a + b; }
+bool check(s : string) { return s == "ab"; }
+int main() {
+    print(make("a", "b"));
+    print(make("a", "b") + make("c", "d"));
+    if (make("a", "b") == make("a", "b")) { print("equal"); }
+    make("x", "y");
+    if (check(make("a", "b"))) { print("ok"); }
+    return 0;
+}

@@ -1,0 +1,31 @@
+// Strings: concatenation, comparison, locals, parameters, returns, assignment, compound assignment.
+// OUTPUT: Hello, world
+// OUTPUT: abc
+// OUTPUT: same
+// OUTPUT: different
+// OUTPUT: x-x-x
+// OUTPUT: second
+// OUTPUT: ab
+// OUTPUT: abab
+string twice(s : string) { return s + s; }
+string pick(flag : bool, a : string, b : string) {
+    if (flag) { return a; }
+    return b;
+}
+int main() {
+    let greeting : string = "Hello" + ", " + "world";
+    print(greeting);
+    let a : string = "a";
+    let abc : string = a + "b" + "c";
+    print(abc);
+    if (abc == "abc") { print("same"); }
+    if (abc != "abd") { print("different"); }
+    print(twice("x-") + "x");
+    print(pick(false, "first", "second"));
+    let s : string = "a";
+    s = s + "b";
+    print(s);
+    s += s;
+    print(s);
+    return 0;
+}

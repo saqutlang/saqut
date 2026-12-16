@@ -1,0 +1,141 @@
+// HIR generation: module level (issue #312). Types, function declarations, the `main` wrapper and
+// the per-function frame. Expressions, statements and RC helpers are in the HirEmitter*.cpp files.
+#include "compiler/HirEmitter.h"
+
+#include "compiler/CompilerMutation.h"
+
+namespace saqut::compiler {
+
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+HirEmitter::HirEmitter(const frontend::SourceFile &file, const TypedProgram &program,
+                       hir::Module &module)
+    : file_(file), program_(program), module_(module), builder_(module) {
+    fileId_ = builder_.addFile(file.name());
+}
+
+hir::Type *HirEmitter::hirType(Ty type) {
+    switch (type) {
+    case Ty::Bool:
+        return builder_.boolType();
+    case Ty::Byte:
+        return builder_.intType(8, false);
+    case Ty::Int:
+        return builder_.intType(32, true);
+    case Ty::Uint:
+        return builder_.intType(32, false);
+    case Ty::Long:
+        return builder_.intType(64, true);
+    case Ty::Ulong:
+        return builder_.intType(64, false);
+    case Ty::Double:
+        return builder_.floatType(64);
+    case Ty::String:
+        return builder_.stringType();
+    default:
+        return builder_.voidType();
+    }
+}
+
+// The initial value of a $variable (HeavyIR demands one). A real value is stored at the declaration.
+// Strings start as the immortal empty literal, so releasing a not-yet-declared slot can never happen
+// and even a stray release would not touch a heap object.
+hir::Value *HirEmitter::zeroValue(Ty type) {
+    if (type == Ty::String)
+        return builder_.constString("");
+    return builder_.constZero(hirType(type));
+}
+
+std::string HirEmitter::uniqueName(const std::string &base) {
+    return base + "." + std::to_string(++counter_);
+}
+
+void HirEmitter::locate(const SyntaxNode &node) {
+    frontend::LineColumn at = file_.lineColumn(node.span.begin);
+    builder_.setCurrentLocation({fileId_, static_cast<unsigned>(at.line),
+                                 static_cast<unsigned>(at.column)});
+}
+
+void HirEmitter::declareFunctions() {
+    for (auto &info : program_.functions) {
+        std::vector<hir::Type *> parameters;
+        for (Ty parameter : info->parameters)
+            parameters.push_back(hirType(parameter));
+        // user functions live under a prefix so they can never clash with runtime symbols or `main`
+        hir::Function *function = builder_.declareFunction(
+            "sqt." + info->name, hirType(info->returnType), parameters, info->parameterNames);
+        builder_.setFunctionDebugName(function, info->name);
+        hirFunctions_[info.get()] = function;
+    }
+}
+
+hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *parameter) {
+    if (hir::Function *existing = builder_.findFunction(name))
+        return existing;
+    return builder_.declareExternFunction(name, builder_.voidType(), {parameter});
+}
+
+void HirEmitter::emitFunction(FunctionInfo &info) {
+    info_ = &info;
+    hir::Function *function = hirFunctions_.at(&info);
+    scopes_.clear();
+    loops_.clear();
+    terminated_ = false;
+    builder_.beginFunction(function);
+    locate(*info.node);
+    builder_.setLocation(function, {fileId_, 0, 0});
+    pushScope();
+    for (size_t i = 0; i < info.parameters.size(); ++i)
+        scopes_.back().names[info.parameterNames[i]] = {function->params[i].get(),
+                                                        info.parameters[i]};
+    emitBlock(*info.node->children[2], true);
+    // Falling off the end: a void function returns, a non-void one cannot reach here on a live path
+    // (the checker proved it), only dead code does.
+    if (!terminated_) {
+        if (info.returnType == Ty::Void)
+            builder_.retVoid();
+        else
+            builder_.unreachable();
+    }
+    scopes_.clear();
+    builder_.endFunction();
+}
+
+// The JIT calls `i64 @main()`. The user's `int main()` (32-bit) is wrapped so its result becomes the
+// process exit code; a `void main()` exits with 0.
+void HirEmitter::emitMainWrapper() {
+    hir::Type *i64 = builder_.intType(64, true);
+    hir::Function *wrapper = builder_.declareFunction("main", i64, {});
+    builder_.beginFunction(wrapper);
+    builder_.clearCurrentLocation();
+    hir::Function *user = hirFunctions_.at(program_.main);
+    hir::Instruction *result = builder_.call(user, {});
+    if (program_.main->returnType == Ty::Int && compilerMutation() != 27) // mutation 27: exit code lost
+        builder_.ret(builder_.conv(hirType(Ty::Int), result, i64));
+    else
+        builder_.ret(builder_.constSigned(i64, 0));
+    builder_.endFunction();
+}
+
+// The lowering binds an instruction result only when it has a name (or a $variable destination), so
+// every value-producing instruction the emitter left unnamed gets a block-local name here.
+static void nameTemporaries(hir::Module &module) {
+    for (const auto &function : module.functions()) {
+        unsigned next = 0;
+        for (const auto &block : function->blocks)
+            for (const auto &instruction : block->insts)
+                if (!instruction->type->isVoid() && instruction->name.empty() && instruction->dest == nullptr)
+                    instruction->name = "t" + std::to_string(++next);
+    }
+}
+
+void HirEmitter::emit() {
+    declareFunctions();
+    for (auto &info : program_.functions)
+        emitFunction(*info);
+    emitMainWrapper();
+    nameTemporaries(module_);
+}
+
+} // namespace saqut::compiler

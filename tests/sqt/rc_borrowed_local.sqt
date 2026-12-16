@@ -1,0 +1,11 @@
+// RC rule 6: a borrowed value stored into a local is retained (declaration).
+// OUTPUT: xy
+// OUTPUT: xy
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let owner : string = make("x", "y");
+    let alias : string = owner;
+    print(alias);
+    print(owner);
+    return 0;
+}

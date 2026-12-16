@@ -1,0 +1,14 @@
+// Statements after return/break/continue are accepted and never run.
+// OUTPUT: 1
+int pick() {
+    return 1;
+    print("never");
+}
+int main() {
+    print(pick());
+    while (true) {
+        break;
+        print("never");
+    }
+    return 0;
+}

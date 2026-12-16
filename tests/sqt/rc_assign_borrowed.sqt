@@ -1,0 +1,12 @@
+// RC rule 6 (assignment): a borrowed value assigned to a local is retained.
+// OUTPUT: cd
+// OUTPUT: cd
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let s : string = make("a", "b");
+    let t : string = make("c", "d");
+    s = t;
+    print(s);
+    print(t);
+    return 0;
+}

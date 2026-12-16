@@ -1,0 +1,30 @@
+// RC rule 12: return releases every local declared so far, also from nested scopes and loops.
+// OUTPUT: 3
+// OUTPUT: ab
+// OUTPUT: 7
+string make(a : string, b : string) { return a + b; }
+int search(limit : int) {
+    let first : string = make("a", "b");
+    let i : int = 0;
+    while (i < 10) {
+        let second : string = make("c", "d");
+        {
+            let third : string = make("e", "f");
+            if (i == limit) { return i; }
+        }
+        i += 1;
+    }
+    return -1;
+}
+void early(flag : bool) {
+    let s : string = make("a", "b");
+    if (flag) { return; }
+    print(s);
+}
+int main() {
+    print(search(3));
+    early(true);
+    early(false);
+    print(search(7));
+    return 0;
+}

@@ -1,0 +1,17 @@
+// RC rule 7: the end of a scope releases its string locals (blocks and loop bodies).
+// OUTPUT: cd
+// OUTPUT: 3
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let i : int = 0;
+    while (i < 3) {
+        let s : string = make("a", "b");
+        i += 1;
+    }
+    {
+        let t : string = make("c", "d");
+        print(t);
+    }
+    print(i);
+    return 0;
+}

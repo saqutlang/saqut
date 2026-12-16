@@ -1,0 +1,15 @@
+int noReturn() {
+    let x : int = 1;
+}
+int partial(flag : bool) {
+    if (flag) { return 1; }
+}
+void voidValue() { return 1; }
+int wrongType() { return "s"; }
+int emptyReturn() { return; }
+int main() { return 0; }
+// ERROR: 1:1: error: function `noReturn` must return a value of type int on every path [MissingReturn]
+// ERROR: 4:1: error: function `partial` must return a value of type int on every path [MissingReturn]
+// ERROR: 7:20: error: function `voidValue` returns void and cannot return a value [ReturnTypeMismatch]
+// ERROR: 8:19: error: function `wrongType` returns int, found string [ReturnTypeMismatch]
+// ERROR: 9:21: error: function `emptyReturn` must return int [ReturnTypeMismatch]

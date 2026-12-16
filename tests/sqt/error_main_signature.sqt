@@ -1,0 +1,2 @@
+long main() { return 0; }
+// ERROR: 1:1: error: main must be `int main()` or `void main()` without parameters [InvalidMain]

@@ -1,0 +1,10 @@
+int main() {
+    let a : int = "text";
+    let b : long = 5;
+    let c : int = b;
+    let d : string = 5;
+    return 0;
+}
+// ERROR: 2:19: error: cannot initialize int variable `a` with string [TypeMismatch]
+// ERROR: 4:19: error: cannot initialize int variable `c` with long [TypeMismatch]
+// ERROR: 5:22: error: cannot initialize string variable `d` with int [TypeMismatch]

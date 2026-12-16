@@ -11,6 +11,7 @@
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
 #include "driver/HirDriver.h"
+#include "driver/SqtDriver.h"
 #include "lightir/Builder.h"
 #include "lightir/Parser.h"
 
@@ -376,7 +377,7 @@ static int runTests(backend::JitOptions opts, bool dumpLIR);
 
 int main(int argc, char **argv) {
     backend::JitOptions opts;
-    bool dumpLIR = false, timing = false;
+    bool dumpLIR = false, timing = false, dumpHir = false;
     std::string cmd = "test";
     const char *file = nullptr, *outPath = nullptr;
     for (int i = 1; i < argc; ++i) {
@@ -384,6 +385,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "-o") && i + 1 < argc) outPath = argv[++i];
         else if (!std::strcmp(argv[i], "-g")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--dump-lir")) dumpLIR = true;
+        else if (!std::strcmp(argv[i], "--dump-hir")) dumpHir = true;
         else if (!std::strcmp(argv[i], "--dump-llvm")) opts.dumpLLVM = true;
         else if (!std::strcmp(argv[i], "--debug")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--time")) timing = true;
@@ -391,6 +393,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "-h") || !std::strcmp(argv[i], "--help")) {
             std::puts("saqut v2 (HeavyIR + LightIR backend)\n\n"
                       "  saqut run   <file.hir|.lir> [options]      parse, JIT, run @main\n"
+                      "  saqut <file.sqt>                           compile and run a source file (--dump-hir prints the HeavyIR)\n"
                       "  saqut fmt   <file.hir|.lir>                parse and print in canonical form\n"
                       "  saqut lower <file.hir>                     print the lowered LightIR\n"
                       "  saqut build <file.hir> [-o output] [-g]    AOT: executable (-g: DWARF)\n"
@@ -403,12 +406,22 @@ int main(int argc, char **argv) {
         else if (!file) file = argv[i];
         else { std::fprintf(stderr, "saqut: extra argument %s\n", argv[i]); return 2; }
     }
+    std::string fileShorthand;
+    // `saqut main.sqt` is shorthand for `saqut run main.sqt`
+    if (!file && cmd.size() > 4 && cmd.compare(cmd.size() - 4, 4, ".sqt") == 0) {
+        fileShorthand = cmd;
+        file = fileShorthand.c_str();
+        cmd = "run";
+    }
+    if (cmd == "sqttest") return driver::sqtTests(opts) ? 1 : 0;
     if (cmd == "test") return runTests(opts, dumpLIR);
     if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // only tests/hir, tests/neg-hir, tests/rcopt
     if ((cmd == "run" || cmd == "fmt" || cmd == "lower" || cmd == "build") && !file) {
         std::fprintf(stderr, "saqut: %s needs a .hir/.lir file\n", cmd.c_str());
         return 2;
     }
+    if (file && cmd == "run" && std::strlen(file) > 4 && !std::strcmp(file + std::strlen(file) - 4, ".sqt"))
+        return driver::sqtRun(file, opts, dumpLIR, timing, dumpHir);
     bool hir = std::string(file ? file : "").size() > 4 && std::string(file).substr(std::strlen(file) - 4) == ".hir";
     if (cmd == "run") return hir ? driver::hirRun(file, opts, dumpLIR, timing) : runLir(file, opts, dumpLIR, timing);
     if (cmd == "fmt") return hir ? driver::hirFmt(file) : fmtLir(file);
@@ -480,6 +493,7 @@ static int runTests(backend::JitOptions opts, bool dumpLIR) {
     failures += lirFileTests();
     failures += driver::hirTests(opts);
     failures += driver::debugTests(opts);
+    failures += driver::sqtTests(opts);
     std::string err;
     auto t0 = std::chrono::steady_clock::now();
     auto jit = backend::Jit::create(opts, err);

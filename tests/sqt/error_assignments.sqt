@@ -1,0 +1,16 @@
+int change(p : int) {
+    p = 5;
+    const c : int = 1;
+    c = 2;
+    c += 1;
+    let s : string = "a";
+    s = 1;
+    s -= "b";
+    return 0;
+}
+int main() { return 0; }
+// ERROR: 2:5: error: cannot assign to parameter `p` [AssignToParameter]
+// ERROR: 4:5: error: cannot assign to `c`: it is declared const [AssignToConst]
+// ERROR: 5:5: error: cannot assign to `c`: it is declared const [AssignToConst]
+// ERROR: 7:9: error: cannot assign int to string variable `s` [TypeMismatch]
+// ERROR: 8:5: error: operator `-` cannot be applied to string [InvalidOperandType]

@@ -1,0 +1,18 @@
+// `as` between integer types and from integer to double.
+// OUTPUT: 200
+// OUTPUT: 70000
+// OUTPUT: 3000
+// OUTPUT: yes
+int main() {
+    let b : byte = 200;
+    print(b as int);
+    let i : int = 70000;
+    let l : long = i as long;
+    print(l as int);
+    let u : uint = 3000000000;
+    let w : long = u as long;
+    print((w / 1000000) as int);
+    let d : double = i as double;
+    if (d == 70000.0) { print("yes"); }
+    return 0;
+}

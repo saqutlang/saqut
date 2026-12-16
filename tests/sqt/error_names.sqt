@@ -1,0 +1,10 @@
+int main() {
+    print(missing);
+    unknown(1);
+    let x : int = 1;
+    let x : int = 2;
+    return 0;
+}
+// ERROR: 2:11: error: unknown name `missing` [UndefinedName]
+// ERROR: 3:5: error: unknown function `unknown` [UndefinedFunction]
+// ERROR: 5:9: error: `x` is already declared in this function [DuplicateDeclaration]

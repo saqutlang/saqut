@@ -1,0 +1,242 @@
+// HIR generation: statements (issue #312). Scopes, loops and early exits carry the RC rules 7, 8
+// and 12: whoever leaves a scope releases the string locals declared in it.
+#include "compiler/CompilerMutation.h"
+#include "compiler/HirEmitter.h"
+
+namespace saqut::compiler {
+
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+const HirEmitter::Binding *HirEmitter::findBinding(const std::string &name) const {
+    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+        auto found = it->names.find(name);
+        if (found != it->names.end())
+            return &found->second;
+    }
+    return nullptr;
+}
+
+void HirEmitter::startBlock(hir::Block *block) {
+    builder_.placeBlock(block);
+    builder_.setInsertionBlock(block);
+    terminated_ = false;
+}
+
+hir::Block *HirEmitter::useLazy(LazyBlock &lazy) {
+    if (lazy.block == nullptr)
+        lazy.block = builder_.declareBlock(lazy.name);
+    return lazy.block;
+}
+
+// Rule 7: the end of a scope releases its string locals, unless control already left through a
+// return/break/continue (those released them on their own way out).
+void HirEmitter::popScope() {
+    if (!terminated_ && compilerMutation() != 4) // mutation 4: scope end releases nothing
+        releaseScopes(scopes_.size() - 1);
+    scopes_.pop_back();
+}
+
+void HirEmitter::emitBlock(const SyntaxNode &node, bool newScope) {
+    if (newScope)
+        pushScope();
+    for (const SyntaxNode *statement : node.children)
+        emitStatement(*statement);
+    if (newScope)
+        popScope();
+}
+
+void HirEmitter::emitStatement(const SyntaxNode &node) {
+    if (terminated_) {
+        // Code after return/break/continue is unreachable but still has to live in a block.
+        hir::Block *dead = builder_.appendBlock(uniqueName("dead"));
+        builder_.setInsertionBlock(dead);
+        terminated_ = false;
+    }
+    locate(node);
+    switch (node.kind) {
+    case NodeKind::Let:
+    case NodeKind::Const:
+        emitDeclaration(node);
+        break;
+    case NodeKind::Assignment:
+        emitAssignment(node);
+        break;
+    case NodeKind::ExpressionStatement: {
+        Val value = emitExpression(*node.children[0]);
+        if (compilerMutation() != 10) // mutation 10: an unused owned result leaks
+            releaseIfOwned(value);
+        break;
+    }
+    case NodeKind::Block:
+        emitBlock(node, true);
+        break;
+    case NodeKind::IfStatement:
+        emitIf(node);
+        break;
+    case NodeKind::WhileStatement:
+        emitWhile(node);
+        break;
+    case NodeKind::ForStatement:
+        emitFor(node);
+        break;
+    case NodeKind::Return:
+        emitReturn(node);
+        break;
+    case NodeKind::Break:
+        emitJump(true);
+        break;
+    case NodeKind::Continue:
+        emitJump(false);
+        break;
+    default:
+        break; // EmptyStatement
+    }
+}
+
+void HirEmitter::emitDeclaration(const SyntaxNode &node) {
+    for (const SyntaxNode *declarator : node.children) {
+        Val value = emitExpression(*declarator->children[1]);
+        std::string name(declarator->text);
+        hir::Var *variable =
+            builder_.declareVariable(hirType(value.type), uniqueName(name), zeroValue(value.type));
+        builder_.setVariableDebugName(variable, name);
+        locate(*declarator);
+        storeIntoVariable(variable, value, true);
+        scopes_.back().names[name] = {variable, value.type};
+        if (value.type == Ty::String)
+            scopes_.back().strings.push_back(variable);
+    }
+}
+
+void HirEmitter::emitAssignment(const SyntaxNode &node) {
+    const Binding *binding = findBinding(std::string(node.children[0]->text));
+    auto *variable = static_cast<hir::Var *>(binding->value);
+    Val value = emitExpression(*node.children[1]);
+    locate(node);
+    if (node.text != "=") {
+        std::string op(node.text.substr(0, node.text.size() - 1));
+        if (compilerMutation() == 24) // mutation 24: `x op= y` behaves like `x = y`
+            op.clear();
+        if (!op.empty()) {
+            Val current{variable, binding->type == Ty::String ? Own::Borrowed : Own::Plain, binding->type};
+            Val combined = applyBinary(op, binding->type, current, value);
+            releaseIfOwned(value);
+            value = combined;
+        }
+    }
+    storeIntoVariable(variable, value, false);
+}
+
+void HirEmitter::emitIf(const SyntaxNode &node) {
+    Val condition = emitExpression(*node.children[0]);
+    bool hasElse = node.children.size() > 2;
+    LazyBlock end{uniqueName("if.end"), nullptr};
+    hir::Block *thenBlock = builder_.declareBlock(uniqueName("then"));
+    hir::Block *elseBlock = hasElse ? builder_.declareBlock(uniqueName("else")) : useLazy(end);
+    builder_.condBr(condition.value, thenBlock, elseBlock);
+    startBlock(thenBlock);
+    emitBlock(*node.children[1], true);
+    if (!terminated_)
+        builder_.br(useLazy(end));
+    if (hasElse) {
+        startBlock(elseBlock);
+        const SyntaxNode &otherwise = *node.children[2];
+        if (otherwise.kind == NodeKind::Block)
+            emitBlock(otherwise, true);
+        else
+            emitIf(otherwise);
+        if (!terminated_)
+            builder_.br(useLazy(end));
+    }
+    if (end.block != nullptr)
+        startBlock(end.block);
+    else
+        terminated_ = true; // both branches left the function or the loop
+}
+
+void HirEmitter::emitWhile(const SyntaxNode &node) {
+    hir::Block *condBlock = builder_.declareBlock(uniqueName("while.cond"));
+    hir::Block *bodyBlock = builder_.declareBlock(uniqueName("while.body"));
+    hir::Block *endBlock = builder_.declareBlock(uniqueName("while.end"));
+    builder_.br(condBlock);
+    startBlock(condBlock);
+    Val condition = emitExpression(*node.children[0]);
+    builder_.condBr(condition.value, bodyBlock, endBlock);
+    startBlock(bodyBlock);
+    loops_.push_back({endBlock, condBlock, scopes_.size()});
+    emitBlock(*node.children[1], true);
+    if (!terminated_)
+        builder_.br(condBlock);
+    loops_.pop_back();
+    startBlock(endBlock);
+}
+
+// for (init; condition; step) { body }: `continue` jumps to the step block. The initializer's
+// variables belong to a scope that ends after the loop, so they survive every iteration.
+void HirEmitter::emitFor(const SyntaxNode &node) {
+    pushScope();
+    if (node.children[0]->kind != NodeKind::Missing)
+        emitStatement(*node.children[0]);
+    hir::Block *condBlock = builder_.declareBlock(uniqueName("for.cond"));
+    hir::Block *bodyBlock = builder_.declareBlock(uniqueName("for.body"));
+    hir::Block *stepBlock = builder_.declareBlock(uniqueName("for.step"));
+    hir::Block *endBlock = builder_.declareBlock(uniqueName("for.end"));
+    builder_.br(condBlock);
+    startBlock(condBlock);
+    if (node.children[1]->kind == NodeKind::Missing) {
+        builder_.br(bodyBlock);
+    } else {
+        Val condition = emitExpression(*node.children[1]);
+        builder_.condBr(condition.value, bodyBlock, endBlock);
+    }
+    startBlock(bodyBlock);
+    loops_.push_back({endBlock, stepBlock, scopes_.size()});
+    emitBlock(*node.children[3], true);
+    if (!terminated_)
+        builder_.br(stepBlock);
+    loops_.pop_back();
+    startBlock(stepBlock);
+    if (node.children[2]->kind != NodeKind::Missing)
+        emitStatement(*node.children[2]);
+    builder_.br(condBlock);
+    startBlock(endBlock);
+    popScope();
+}
+
+// Rule 9: a borrowed value is retained so the caller receives +1. Rule 12: return releases every
+// string local declared so far (all enclosing scopes), after the result has been secured.
+void HirEmitter::emitReturn(const SyntaxNode &node) {
+    if (node.children.empty()) {
+        if (compilerMutation() != 7)
+            releaseScopes(0);
+        builder_.retVoid();
+        terminated_ = true;
+        return;
+    }
+    Val value = emitExpression(*node.children[0]);
+    locate(node);
+    hir::Value *result = value.value;
+    if (value.type == Ty::String) {
+        if (value.own == Own::Borrowed && compilerMutation() != 6) // mutation 6
+            retainValue(value);
+        // read the pointer into a temporary first: the variable it came from may be released below
+        result = aliasOf(Ty::String, value.value, "result");
+    }
+    if (compilerMutation() != 7) // mutation 7: return leaks the locals
+        releaseScopes(0);
+    builder_.ret(result);
+    terminated_ = true;
+}
+
+// Rule 8: break/continue release the locals of the scopes they leave (not the loop's own for-scope).
+void HirEmitter::emitJump(bool isBreak) {
+    const Loop &loop = loops_.back();
+    bool skipRelease = (isBreak && compilerMutation() == 5) || (!isBreak && compilerMutation() == 11);
+    if (!skipRelease)
+        releaseScopes(loop.scopeDepth);
+    builder_.br(isBreak ? loop.breakTarget : loop.continueTarget);
+    terminated_ = true;
+}
+
+} // namespace saqut::compiler

@@ -171,3 +171,8 @@ endforeach()
 if(SAQUT_ASAN)
     target_link_options(frontendtest PRIVATE -fsanitize=address)
 endif()
+
+# The compiler (src/compiler, src/driver) uses the frontend library; the CLI and the Builder tests link it.
+target_link_libraries(saqut PRIVATE saqutfrontend)
+target_link_libraries(saqut-builder-tests PRIVATE saqutfrontend)
+add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)

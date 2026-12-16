@@ -1,0 +1,10 @@
+// Integer overflow panics; it cannot be switched off.
+// OUTPUT: 2147483647
+// PANIC: panic
+int main() {
+    let big : int = 2147483647;
+    print(big);
+    big += 1;
+    print(big);
+    return 0;
+}

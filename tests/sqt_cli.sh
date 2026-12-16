@@ -1,0 +1,58 @@
+#!/bin/bash
+# CLI-level tests of `saqut <file>.sqt` (issue #312, extra step B): exit codes, output, error paths.
+# usage: tests/sqt_cli.sh <path-to-saqut>
+SAQUT=${1:-build/saqut}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+failures=0
+check() { # name, condition result (0 = ok), detail
+  if [ "$2" != 0 ]; then echo "  [FAIL] sqt-cli: $1: $3"; failures=$((failures + 1)); fi
+}
+
+# hello world: the output is byte for byte `Hello, world` + newline, exit code 0
+out=$("$SAQUT" "$ROOT/examples/hello.sqt"); code=$?
+[ "$out" = "Hello, world" ]; check "hello output" $? "got: $out"
+[ "$code" = 0 ]; check "hello exit code" $? "got: $code"
+[ "$("$SAQUT" "$ROOT/examples/hello.sqt" | od -An -c | tr -d ' \n')" = 'Hello,world\n' ]; check "hello bytes" $? "newline handling"
+[ "$("$SAQUT" run "$ROOT/examples/hello.sqt")" = "Hello, world" ]; check "run subcommand" $? "saqut run x.sqt"
+
+# main's return value is the exit code
+printf 'int main() { return 7; }\n' > "$WORK/seven.sqt"
+"$SAQUT" "$WORK/seven.sqt"; code=$?
+[ "$code" = 7 ]; check "exit code 7" $? "got: $code"
+printf 'int main() { return 0; }\n' > "$WORK/zero.sqt"
+"$SAQUT" "$WORK/zero.sqt"; [ "$?" = 0 ]; check "exit code 0" $? ""
+printf 'int main() { return 300; }\n' > "$WORK/wide.sqt"
+"$SAQUT" "$WORK/wide.sqt"; code=$?
+[ "$code" = 44 ]; check "exit code is truncated by the OS to 8 bits (300 -> 44)" $? "got: $code"
+
+# a panic keeps the runtime's panic exit code (101) and message
+printf 'int main() { let a : int = 0; print(1 / a); return 0; }\n' > "$WORK/panic.sqt"
+err=$("$SAQUT" "$WORK/panic.sqt" 2>&1 >/dev/null); code=$?
+[ "$code" = 101 ]; check "panic exit code" $? "got: $code"
+echo "$err" | grep -q "panic: division by zero"; check "panic message" $? "got: $err"
+
+# a missing file: a clear message and a non-zero exit code
+err=$("$SAQUT" "$WORK/missing.sqt" 2>&1); code=$?
+[ "$code" != 0 ]; check "missing file exit code" $? "got: $code"
+echo "$err" | grep -q "cannot open file '$WORK/missing.sqt'"; check "missing file message" $? "got: $err"
+
+# an empty file has no main
+: > "$WORK/empty.sqt"
+err=$("$SAQUT" "$WORK/empty.sqt" 2>&1); code=$?
+[ "$code" = 1 ]; check "empty file exit code" $? "got: $code"
+echo "$err" | grep -q "no main function"; check "empty file message" $? "got: $err"
+
+# a syntax error: located, and the program never runs
+printf 'int main() {\n    print("never");\n    let a = 5;\n    return 0;\n}\n' > "$WORK/bad.sqt"
+out=$("$SAQUT" "$WORK/bad.sqt" 2>"$WORK/bad.err"); code=$?
+[ "$code" = 1 ]; check "syntax error exit code" $? "got: $code"
+[ -z "$out" ]; check "a program with a compile error does not run" $? "stdout: $out"
+grep -q "bad.sqt:3:9: error:" "$WORK/bad.err"; check "syntax error location" $? "$(cat "$WORK/bad.err")"
+
+# `.hir` files keep working
+"$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
+
+if [ "$failures" = 0 ]; then echo "sqt-cli tests: all passed"; else echo "sqt-cli tests: $failures failed"; fi
+exit $((failures != 0))

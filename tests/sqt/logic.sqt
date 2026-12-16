@@ -1,0 +1,19 @@
+// && and || short-circuit: the right side runs only when needed.
+// OUTPUT: left
+// OUTPUT: left
+// OUTPUT: or-true
+// OUTPUT: right
+// OUTPUT: and-true
+// OUTPUT: not
+bool announce(name : string, value : bool) {
+    print(name);
+    return value;
+}
+int main() {
+    if (announce("left", false) && announce("right", true)) { print("never"); }
+    if (announce("left", true) || announce("right", true)) { print("or-true"); } else { print("never"); }
+    if (announce("right", true) && true) { print("and-true"); }
+    let x : bool = !false;
+    if (!x || false) { print("never"); } else { print("not"); }
+    return 0;
+}

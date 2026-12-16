@@ -1,0 +1,32 @@
+// Integer arithmetic, precedence, unary operators, bitwise operators and shifts.
+// OUTPUT: 7
+// OUTPUT: 9
+// OUTPUT: -5
+// OUTPUT: 3
+// OUTPUT: 1
+// OUTPUT: -3
+// OUTPUT: -1
+// OUTPUT: 6
+// OUTPUT: 7
+// OUTPUT: 1
+// OUTPUT: 8
+// OUTPUT: 2
+// OUTPUT: -2147483648
+// OUTPUT: 2147483647
+int main() {
+    print(1 + 2 * 3);
+    print((1 + 2) * 3);
+    print(-5);
+    print(10 / 3);
+    print(10 % 3);
+    print(-10 / 3);
+    print(-10 % 3 + 0);
+    print(2 * 3);
+    print(5 | 2);
+    print(5 & 3);
+    print(1 << 3);
+    print(8 >> 2);
+    print(-2147483648);
+    print(2147483647);
+    return 0;
+}

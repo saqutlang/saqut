@@ -1,0 +1,22 @@
+int main() {
+    if (1) { }
+    while ("x") { }
+    let a : int = 1;
+    let b : long = 2;
+    let c : int = a + b;
+    let d : bool = a && true;
+    let e : string = "a" - "b";
+    let f : int = -"s";
+    let g : uint = 5;
+    let h : uint = -g;
+    let i : int = !a;
+    return 0;
+}
+// ERROR: 2:9: error: a condition must be bool, found int [ConditionNotBool]
+// ERROR: 3:12: error: a condition must be bool, found string [ConditionNotBool]
+// ERROR: 6:19: error: operator `+` needs operands of the same type, found int and long [TypeMismatch]
+// ERROR: 7:20: error: operator `&&` needs operands of the same type, found int and bool [TypeMismatch]
+// ERROR: 8:22: error: operator `-` cannot be applied to string [InvalidOperandType]
+// ERROR: 9:19: error: operator `-` cannot be applied to string [InvalidOperandType]
+// ERROR: 11:20: error: operator `-` cannot be applied to uint [InvalidOperandType]
+// ERROR: 12:19: error: operator `!` needs a bool operand, found int [InvalidOperandType]

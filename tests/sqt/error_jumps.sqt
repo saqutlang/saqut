@@ -1,0 +1,7 @@
+int main() {
+    break;
+    continue;
+    return 0;
+}
+// ERROR: 2:5: error: `break` is only allowed inside a loop [JumpOutsideLoop]
+// ERROR: 3:5: error: `continue` is only allowed inside a loop [JumpOutsideLoop]

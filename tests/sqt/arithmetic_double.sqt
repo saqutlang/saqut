@@ -1,0 +1,16 @@
+// double arithmetic and comparisons (there is no print(double) in this milestone).
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+int main() {
+    if (0.5 + 0.25 == 0.75) { print("yes"); }
+    if (3.0 * 2.0 > 5.5) { print("yes"); }
+    if (7.5 / 2.5 == 3.0) { print("yes"); }
+    if (-1.5 < 0.0) { print("yes"); }
+    let d : double = 10.0;
+    d -= 2.5;
+    if (d == 7.5) { print("yes"); }
+    return 0;
+}

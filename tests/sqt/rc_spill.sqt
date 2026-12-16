@@ -1,0 +1,15 @@
+// Owned temporaries that are still needed when `&&` splits the block are spilled and released later.
+// OUTPUT: abcd
+// OUTPUT: ab
+string make(a : string, b : string) { return a + b; }
+bool yes() { return true; }
+string join(a : string, b : string, ok : bool) {
+    if (ok) { return a + b; }
+    return a;
+}
+int main() {
+    print(join(make("a", "b"), make("c", "d"), true && yes()));
+    print(join(make("a", "b"), make("c", "d"), false && yes()));
+    if (make("a", "b") == "ab" && make("c", "d") == "cd") { }
+    return 0;
+}

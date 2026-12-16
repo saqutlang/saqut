@@ -1,0 +1,14 @@
+// RC rule 9: returning a borrowed value retains it (the caller receives +1).
+// OUTPUT: xy
+// OUTPUT: xy
+string make(a : string, b : string) { return a + b; }
+string same(s : string) { return s; }
+string viaLocal(s : string) { let duplicate : string = s; return duplicate; }
+int main() {
+    let x : string = make("x", "y");
+    let y : string = same(x);
+    print(y);
+    let z : string = viaLocal(x);
+    print(z);
+    return 0;
+}

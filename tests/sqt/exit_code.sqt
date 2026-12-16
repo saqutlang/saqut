@@ -1,0 +1,5 @@
+// main's return value becomes the process exit code.
+// EXIT: 7
+int main() {
+    return 7;
+}

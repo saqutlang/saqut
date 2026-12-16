@@ -1,0 +1,8 @@
+// Division by zero panics (exit 101).
+// PANIC: panic
+int divide(a : int, b : int) { return a / b; }
+int main() {
+    print(divide(10, 2));
+    print(divide(1, 0));
+    return 0;
+}

@@ -1,0 +1,19 @@
+int main() {
+    let a : byte = 256;
+    let b : int = 2147483648;
+    let c : int = -2147483649;
+    let d : uint = -1;
+    let e : int = 1.5;
+    let f : double = 1;
+    let g : long = 9223372036854775808;
+    print(3000000000);
+    return 0;
+}
+// ERROR: 2:20: error: the literal 256 does not fit byte [LiteralOutOfRange]
+// ERROR: 3:19: error: the literal 2147483648 does not fit int [LiteralOutOfRange]
+// ERROR: 4:20: error: the literal -2147483649 does not fit int [LiteralOutOfRange]
+// ERROR: 5:21: error: the literal -1 does not fit uint [LiteralOutOfRange]
+// ERROR: 6:19: error: a fractional literal cannot be used as int [TypeMismatch]
+// ERROR: 7:22: error: an integer literal cannot be used as double [TypeMismatch]
+// ERROR: 8:20: error: the literal 9223372036854775808 does not fit long [LiteralOutOfRange]
+// ERROR: 9:11: error: the literal 3000000000 does not fit int [LiteralOutOfRange]

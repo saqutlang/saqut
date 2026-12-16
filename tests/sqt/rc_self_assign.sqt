@@ -1,0 +1,17 @@
+// RC rule 11 order: take the new value, store it, release the old one; `s = s` must stay correct.
+// OUTPUT: ab
+// OUTPUT: abab
+// OUTPUT: ab
+string make(a : string, b : string) { return a + b; }
+int main() {
+    let s : string = make("a", "b");
+    s = s;
+    print(s);
+    s = s + s;
+    print(s);
+    let t : string = make("a", "b");
+    t = t;
+    t = t;
+    print(t);
+    return 0;
+}
