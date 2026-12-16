@@ -1,0 +1,39 @@
+#!/bin/bash
+# Compiler mutation sweep: SAQUT_COMPILER_MUTATE=N deliberately breaks one RC or type rule of src/compiler/.
+# `saqut sqttest` (tests/sqt) must catch every one. The binary must be built with
+# -DSAQUT_MUTATION_TESTS=ON (the normal binary has no switch).   usage: scripts/compiler_mutation.sh [path-to-saqut]
+#  0 control (no mutation, 0 failures expected)
+# RC mutations (docs/heavyir-ownership.md part b; the "rule" column names the ownership rule they break):
+#  1 a borrowed value stored into a new local is not retained (rule 6, declaration)
+#  2 a borrowed value assigned to a local is not retained (rule 6, assignment)
+#  3 assignment does not release the old value (rule 11)
+#  4 the end of a scope does not release its string locals (rule 7)
+#  5 `break` does not release the loop-body locals (rule 8)
+#  6 `return` of a borrowed value does not retain it (rule 9)
+#  7 `return` does not release the locals (rule 12)
+#  8 call: owned argument temporaries are not released (rule 5)
+#  9 binary operators: owned operand temporaries are not released (rule 3 analogue)
+# 10 an unused owned call result (expression statement) is not released (rule 5 family)
+# 11 `continue` does not release the loop-body locals (rule 8)
+# 12 assignment releases the old value BEFORE taking the new one (rule 11 order; `s = s` becomes use-after-free)
+# Type/semantic mutations:
+# 20 integer literal range check is off          21 assignment to `const` is accepted
+# 22 `&&` / `||` do not short-circuit             24 `x op= y` behaves like `x = y`
+# 25 `<` is compiled as `<=`                      26 print(int) does not widen to i64 (verifier must reject)
+# 27 main's return value is dropped (exit code 0) 28 the sign of a negative literal is lost
+# Rules 1, 2, 4 and 10 of the ownership table need fields or arrays and cannot be exercised in this milestone.
+# Exit code: 1 if the control is not clean or any mutation is not caught.
+SQ=${1:-build-mutation/saqut}
+MUTATIONS="$(seq 0 12) 20 21 22 24 25 26 27 28"
+status=0
+for n in $MUTATIONS; do
+  out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$SQ" sqttest 2>&1)
+  fails=$(echo "$out" | grep -c '\[FAIL\]')
+  summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)
+  if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
+  echo "COMPILER-MUT $n: $fails failed | $summary"
+  echo "$out" | grep '\[FAIL\] sqt:' | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
+  if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
+  if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
+done
+exit $status

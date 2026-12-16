@@ -194,6 +194,24 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   otomatik güncellenmez; `SAQUT_UPDATE_GOLDEN=1` ile elle güncellenir ve fark rapora yazılır.
 - **Mutasyon:** `scripts/frontend_mutation.sh` (`SAQUT_FRONTEND_MUTATE=N`, yalnız `-DSAQUT_MUTATION_TESTS=ON`).
 
+## 4g. Derleyici: tip denetimi ve HIR üretimi (#312)
+
+- **Dizin:** `src/compiler/` (saqut_core'a girer, `saqutfrontend`'e bağlanır). Akış: `.sqt` → `saqutfrontend` ayrıştırıcısı → `TypeChecker`
+  (ad çözümleme + tip denetimi, `TypedProgram`) → `HirEmitter` (Builder ile HeavyIR) → `hir::verify` → rc-opt → JIT (`src/driver/SqtDriver.cpp`).
+  Tip hatası varsa HIR hiç üretilmez; doğrulayıcı hatası iç hata sayılır.
+- **Kapsam (M1):** fonksiyon, parametre, yerel `let`/`const`, `int uint long ulong byte double bool string`, aritmetik/karşılaştırma/mantık, `if`/`while`/`for`,
+  `break`/`continue`/`return`, string `+ == !=`, `as` (tamsayı↔tamsayı, tamsayı→double), yerleşik `print(string)` ve `print(int)`.
+  Örtük dönüşüm yok; bağlamsız sabit `int`/`double`, bağlam tipi veriyorsa bağlam kazanır (#309 tur 3). Kapsam dışı yapılar `NotSupportedYet` verir.
+- **Değer modeli (RC):** ifade sonucu `Plain` (sayı/bool), `Borrowed` (literal, parametre, yerel) ya da `Owned` (+1 geçici: birleştirme, çağrı sonucu) olur.
+  Kurallar `HirEmitterRc.cpp`'de: ödünç değer yerele yazılmadan önce retain (rule 6), atamada yeni al → yaz → eskiyi bırak (rule 11), kapsam sonu / `break` /
+  `continue` / `return` o noktaya kadar bildirilmiş string yerelleri bırakır (rule 7, 8, 12), ödünç dönüş retain edilir (rule 9), sahipli geçici tüketildikten
+  sonra bırakılır (rule 3, 5). `&&`/`||` bloğu böldüğünde önceki geçiciler gizli `$` değişkene taşınır (spill).
+- **Yerleşik `print`:** `print_str` / `print_i64`'e geçici elle bağlama (`int` → `i64` genişletilir); #320'de `native fn` kayıt sistemine taşınacak.
+- **Çalıştırma:** `saqut main.sqt` (= `saqut run main.sqt`); çıkış kodu `main`'in `int` dönüşü (`void main` → 0), derleme hatası 1, dosya açılamazsa 2,
+  panic 101, sızıntı 3. Kullanıcı `main`'i HIR'da `sqt.main` olur, JIT'in beklediği `i64 @main` onu çağıran bir sarmalayıcıdır.
+- **Testler:** `tests/sqt/*.sqt` (`saqut sqttest`, ayrıca `saqut test` içinde; yönergeler `// OUTPUT:`, `// EXIT:`, `// PANIC:`, `// ERROR: satır:sütun: error: ...`),
+  `tests/sqt_cli.sh` (ctest `sqt-cli`), mutasyon: `scripts/compiler_mutation.sh` (`SAQUT_COMPILER_MUTATE=N`).
+
 ## 5. Debug
 
 - Sözleşme backend'de yaşar, frontend doldurur. HeavyIR dil kavramlarını bilmez; sadece taşır.
