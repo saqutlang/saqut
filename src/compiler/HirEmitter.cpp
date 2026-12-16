@@ -86,12 +86,13 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
     pushScope();
+    parameterCopies_.clear();
     for (size_t i = 0; i < info.parameters.size(); ++i)
-        scopes_.back().names[info.parameterNames[i]] = {function->params[i].get(),
-                                                        info.parameters[i]};
+        bindParameter(info, i, function->params[i].get());
     emitBlock(*info.node->children[2], true);
-    // Falling off the end: a void function returns, a non-void one cannot reach here on a live path
-    // (the checker proved it), only dead code does.
+    // Falling off the end releases the parameter copies (scope 0). A void function returns, a
+    // non-void one cannot reach here on a live path (the checker proved it), only dead code does.
+    popScope();
     if (!terminated_) {
         if (info.returnType == Ty::Void)
             builder_.retVoid();

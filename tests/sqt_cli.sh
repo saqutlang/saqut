@@ -51,6 +51,16 @@ out=$("$SAQUT" "$WORK/bad.sqt" 2>"$WORK/bad.err"); code=$?
 [ -z "$out" ]; check "a program with a compile error does not run" $? "stdout: $out"
 grep -q "bad.sqt:3:9: error:" "$WORK/bad.err"; check "syntax error location" $? "$(cat "$WORK/bad.err")"
 
+# #332 step 1: only an assigned parameter gets the entry retain + owned local copy; a parameter that
+# is never assigned stays borrowed (HANDOFF #39), so its function contains no retain at all
+printf 'string keep(p : string) { return p + "!"; }\nstring change(p : string) { p = p + "?"; return p; }\nint main() { print(keep("a")); print(change("b")); return 0; }\n' > "$WORK/borrow.sqt"
+hir=$("$SAQUT" "$WORK/borrow.sqt" --dump-hir)
+keep=$(echo "$hir" | sed -n '/^func string @sqt.keep/,/^}/p')
+change=$(echo "$hir" | sed -n '/^func string @sqt.change/,/^}/p')
+[ -n "$keep" ] && ! echo "$keep" | grep -q 'retain'; check "unassigned parameter: no entry retain" $? "$keep"
+echo "$change" | grep -q 'retain string %p' && echo "$change" | grep -q 'copy string %p'
+check "assigned parameter: entry retain + local copy" $? "$change"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

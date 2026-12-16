@@ -25,6 +25,7 @@ class TypeChecker {
         Ty type = Ty::Error;
         bool isConst = false;
         bool isParameter = false;
+        size_t parameterIndex = 0; // only meaningful when isParameter
     };
 
     // ---- TypeChecker.cpp: declarations

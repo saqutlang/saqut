@@ -26,6 +26,9 @@ struct FunctionInfo {
     Ty returnType = Ty::Void;
     std::vector<Ty> parameters;
     std::vector<std::string> parameterNames;
+    // Set by the checker: parameter i is assigned somewhere in the body. Only such a parameter gets
+    // an owned local copy in the HIR; the others stay borrowed (HANDOFF #39).
+    std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
     bool builtin = false;
     std::string externName; // builtins: the runtime function that implements it

@@ -16,6 +16,9 @@
 # 10 an unused owned call result (expression statement) is not released (rule 5 family)
 # 11 `continue` does not release the loop-body locals (rule 8)
 # 12 assignment releases the old value BEFORE taking the new one (rule 11 order; `s = s` becomes use-after-free)
+# 13 an assigned string parameter's local copy is not retained at entry (#332; over-release of the caller's value)
+# 14 assigning an assigned parameter's copy releases the borrowed %parameter instead of the old value (#332)
+# 15 an assigned string parameter's local copy is never released (#332; leak)
 # Type/semantic mutations:
 # 20 integer literal range check is off          21 assignment to `const` is accepted
 # 22 `&&` / `||` do not short-circuit             24 `x op= y` behaves like `x = y`
@@ -27,7 +30,7 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 12) 20 21 22 24 25 26 27 28"
+MUTATIONS="$(seq 0 15) 20 21 22 24 25 26 27 28"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

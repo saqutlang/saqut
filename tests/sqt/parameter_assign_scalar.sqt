@@ -1,0 +1,53 @@
+// Assigning to a number/bool parameter changes only the callee's copy (#332 step 1).
+// OUTPUT: 11
+// OUTPUT: 10
+// OUTPUT: 25
+// OUTPUT: 3
+// OUTPUT: no
+// OUTPUT: 120
+// OUTPUT: 7
+int increment(a : int) {
+    a = a + 1;
+    return a;
+}
+int compound(a : int) {
+    a += 5;
+    a *= 5;
+    return a;
+}
+int countDown(n : int) {
+    let steps : int = 0;
+    while (n > 0) {
+        n -= 1;
+        steps += 1;
+        if (steps == 3) { break; }
+    }
+    return steps;
+}
+bool flip(b : bool) {
+    b = !b;
+    return b;
+}
+// recursion: every frame has its own copy
+int factorial(n : int) {
+    let result : int = n;
+    n = n - 1;
+    if (n <= 1) { return result; }
+    return result * factorial(n);
+}
+// assignment only in one branch: the other branch still sees the caller's value
+int pick(a : int, other : int) {
+    if (a > 100) { a = other; }
+    return a;
+}
+int main() {
+    let x : int = 10;
+    print(increment(x));
+    print(x);
+    print(compound(0));
+    print(countDown(10));
+    if (flip(true)) { print("yes"); } else { print("no"); }
+    print(factorial(5));
+    print(pick(7, 99));
+    return 0;
+}

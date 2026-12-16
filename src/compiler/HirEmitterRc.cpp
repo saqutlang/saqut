@@ -80,8 +80,38 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         retainValue(value);
     hir::Var *old = aliasOf(Ty::String, variable, "old"); // alias of the old value
     builder_.assignTo(builder_.copy(type, value.value), variable);
+    auto copy = parameterCopies_.find(variable);
+    if (compilerMutation() == 14 && copy != parameterCopies_.end()) { // mutation 14
+        // the caller's borrowed argument is released instead of the copy's old value
+        releaseValue({copy->second, Own::Owned, Ty::String});
+        return;
+    }
     if (compilerMutation() != 3) // mutation 3: the old value leaks
         releaseValue({old, Own::Owned, Ty::String});
+}
+
+// Parameters are borrowed (HANDOFF #39): the caller owns them and the callee never releases them.
+// A parameter that the body assigns to gets an owned local copy at entry instead (retain, rule 6);
+// every use and assignment goes to the copy, which then follows the ordinary local rules (7, 8, 11,
+// 12). Releasing the old value on assignment is then safe: the entry retain separated the copy's
+// count from the caller's. Parameters that are never assigned stay borrowed and cost nothing.
+void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
+    Ty type = info.parameters[index];
+    const std::string &name = info.parameterNames[index];
+    if (!info.assignedParameters[index]) {
+        scopes_.back().names[name] = {parameter, type};
+        return;
+    }
+    hir::Var *copy = builder_.declareVariable(hirType(type), uniqueName(name), zeroValue(type));
+    builder_.setVariableDebugName(copy, name);
+    Val value{parameter, type == Ty::String ? Own::Borrowed : Own::Plain, type};
+    if (compilerMutation() == 13) // mutation 13: the copy does not own its value
+        value.own = Own::Owned;
+    storeIntoVariable(copy, value, true);
+    scopes_.back().names[name] = {copy, type};
+    parameterCopies_[copy] = parameter;
+    if (type == Ty::String && compilerMutation() != 15) // mutation 15: the copy is never released
+        scopes_.back().strings.push_back(copy);
 }
 
 } // namespace saqut::compiler

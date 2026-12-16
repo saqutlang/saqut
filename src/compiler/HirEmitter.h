@@ -66,6 +66,7 @@ class HirEmitter {
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     void storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration);
+    void bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter);
 
     // ---- HirEmitterExpr.cpp
     Val emitExpression(const frontend::SyntaxNode &node);
@@ -105,6 +106,8 @@ class HirEmitter {
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;
+    // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
+    std::unordered_map<hir::Var *, hir::Value *> parameterCopies_;
     bool terminated_ = false; // the current block already has its terminator
     unsigned counter_ = 0;
 };

@@ -1,0 +1,97 @@
+// RC of an assigned string parameter (#332 step 1): the body works on an owned local copy (entry
+// retain); the caller's string stays valid, and every value the copy held is released exactly once.
+// Heap strings (concatenations) are used on purpose: literals are immortal and hide RC mistakes.
+// OUTPUT: x-new
+// OUTPUT: caller-a
+// OUTPUT: caller-a
+// OUTPUT: caller-a!!
+// OUTPUT: caller-a
+// OUTPUT: second-b
+// OUTPUT: caller-b
+// OUTPUT: caller-a
+// OUTPUT: fx-x-wrapped
+// OUTPUT: tail-3
+// OUTPUT: early
+// OUTPUT: late
+// OUTPUT: second-temp-b
+// OUTPUT: loop-2
+// OUTPUT: same-caller-a
+string join(a : string, b : string) { return a + b; }
+string replaceOnce(p : string) {
+    p = join("x-", "new");
+    return p;
+}
+// two assignments: the first new value must be released by the second (rule 11)
+string replaceTwice(p : string, q : string) {
+    p = join("first-", "a");
+    p = join("second-", q);
+    return p;
+}
+string keepOrReplace(p : string, replace : bool) {
+    if (replace) { p = join("replaced-", "x"); }
+    return p;
+}
+string appendTwice(p : string) {
+    p += "!";
+    p = p + "!";
+    return p;
+}
+string selfAssign(p : string) {
+    p = p;
+    return join("same-", p);
+}
+string otherParameter(p : string, q : string) {
+    p = q;
+    return p;
+}
+string wrap(p : string) { return join("fx-", p); }
+string throughCall(p : string) {
+    p = wrap(p);
+    p = join(p, "-wrapped");
+    return p;
+}
+string recurse(p : string, n : int) {
+    if (n == 0) { return p; }
+    p = join("tail-", join("", "3"));
+    return recurse(p, n - 1);
+}
+// return before the assignment ever happens: the copy is still released (rule 12)
+string earlyReturn(p : string, early : bool) {
+    if (early) { return join("ear", "ly"); }
+    p = join("late", "");
+    return p;
+}
+// loop with break/continue after the assignment
+string loop(p : string) {
+    let i : int = 0;
+    while (true) {
+        i += 1;
+        p = join("loop-", "x");
+        if (i == 1) { continue; }
+        if (i == 2) { p = join("loop-", "2"); break; }
+    }
+    return p;
+}
+void voidAssign(p : string) {
+    p = join("void-", "end"); // falling off the end of a void function releases the copy
+}
+int main() {
+    let a : string = join("caller-", "a");
+    print(replaceOnce(a));
+    print(a);
+    print(keepOrReplace(a, false));
+    print(appendTwice(a));
+    print(a);
+    print(replaceTwice(a, "b"));
+    print(otherParameter(a, join("caller-", "b")));
+    print(a);
+    print(throughCall(join("", "x")));
+    print(recurse(a, 3));
+    print(earlyReturn(a, true));
+    print(earlyReturn(a, false));
+    print(replaceTwice(join("temp", "!"), join("", "temp-b")));
+    print(loop(a));
+    voidAssign(a);
+    print(selfAssign(a));
+    return 0;
+}

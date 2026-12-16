@@ -89,6 +89,7 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(resolveType(*parameter->children[0]));
     }
+    info->assignedParameters.assign(info->parameters.size(), false);
     if (name == "print") {
         report(DiagnosticCode::DuplicateDeclaration, node,
                "`print` is a builtin function and cannot be redefined");
@@ -130,7 +131,7 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
         const SyntaxNode &parameter = *parameters.children[i];
         if (info.parameters[i] == Ty::Void)
             report(DiagnosticCode::TypeMismatch, parameter, "a parameter cannot have type void");
-        declare(parameter, info.parameterNames[i], {info.parameters[i], false, true});
+        declare(parameter, info.parameterNames[i], {info.parameters[i], false, true, i});
     }
     bool terminates = checkBlock(*info.node->children[2], true);
     if (!terminates && info.returnType != Ty::Void && info.returnType != Ty::Error)

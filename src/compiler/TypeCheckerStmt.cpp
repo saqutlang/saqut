@@ -75,10 +75,8 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         report(DiagnosticCode::AssignToConst, target,
                "cannot assign to `" + std::string(target.text) + "`: it is declared const",
                "declare it with `let` if it has to change");
-    else if (symbol->isParameter)
-        report(DiagnosticCode::AssignToParameter, target,
-               "cannot assign to parameter `" + std::string(target.text) + "`",
-               "copy it into a local variable first");
+    else if (symbol->isParameter) // #332: allowed; the emitter gives the parameter a local copy
+        current_->assignedParameters[symbol->parameterIndex] = true;
     Ty value = checkValue(*node.children[1], symbol->type);
     if (value == Ty::Error || symbol->type == Ty::Error)
         return;
