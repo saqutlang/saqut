@@ -1,0 +1,27 @@
+// #332: a mode inside an expression keeps left-to-right evaluation and composes with other casts.
+// OUTPUT: f
+// OUTPUT: g
+// OUTPUT: 45
+// OUTPUT: g
+// OUTPUT: f
+// OUTPUT: 256
+// OUTPUT: 400
+// OUTPUT: 200
+// OUTPUT: -56
+// OUTPUT: 3
+// OUTPUT: -3
+int f() { print("f"); return 300; }
+int g() { print("g"); return 1; }
+int add(a : int, b : int) { return a + b; }
+double half(x : double) { return x / 2.0; }
+int main() {
+    print((f() as<wrap> byte) as int + g());
+    print(add(g(), (f() as<clamp> byte) as int));
+    let x : int = 200;
+    print((x as<wrap> byte) as int + (x as<clamp> byte) as int); // 200 fits byte: both keep it
+    print((x as<wrap> byte) as<clamp> int); // byte -> int never clamps
+    print((x as<wrap> byte) as<wrap> int as<wrap> byte as<wrap> int - 256); // chained casts
+    print(half(5.0) as<round> int);
+    print(half(-5.0) as<round> int);
+    return 0;
+}

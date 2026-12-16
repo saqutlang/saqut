@@ -1,6 +1,7 @@
 // Type checker: expressions (issue #312). Every expression node gets its type recorded; a bare
 // numeric literal takes the type of its context (the `hint`), an unconstrained one is int/double.
 #include "compiler/CompilerMutation.h"
+#include "compiler/CastRules.h"
 #include "compiler/TypeChecker.h"
 
 #include <cstdint>
@@ -197,27 +198,17 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     return binaryResult(node, op, leftType, rightType);
 }
 
+// Every source x target x mode cell is decided by castRule (CastRules.cpp, #332 step 3).
 Ty TypeChecker::checkCast(const SyntaxNode &node) {
     Ty source = checkValue(*node.children[0], Ty::Error);
     Ty target = resolveType(*node.children[1]);
-    if (!node.text.empty()) {
-        report(DiagnosticCode::NotSupportedYet, node,
-               "conversion modes (`as<" + std::string(node.text) + ">`) are not supported yet");
-        return Ty::Error;
-    }
     if (source == Ty::Error || target == Ty::Error)
         return Ty::Error;
-    bool integerToInteger = isIntegerTy(source) && isIntegerTy(target);
-    bool integerToDouble = isIntegerTy(source) && target == Ty::Double;
-    if (source == target || integerToInteger || integerToDouble)
+    CastRule rule = castRule(source, target, node.text);
+    if (rule.action != CastAction::Invalid)
         return target;
-    if (source == Ty::Double && isIntegerTy(target)) {
-        report(DiagnosticCode::NotSupportedYet, node,
-               "double to integer conversion is not supported yet (rounding rules are undecided)");
-        return Ty::Error;
-    }
-    report(DiagnosticCode::InvalidCast, node,
-           "cannot convert " + std::string(tyName(source)) + " to " + tyName(target));
+    report(rule.badMode ? DiagnosticCode::InvalidCastMode : DiagnosticCode::InvalidCast, node,
+           rule.message, rule.hint);
     return Ty::Error;
 }
 

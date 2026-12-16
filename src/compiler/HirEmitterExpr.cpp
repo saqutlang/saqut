@@ -154,15 +154,6 @@ HirEmitter::Val HirEmitter::emitBinary(const SyntaxNode &node) {
     return result;
 }
 
-HirEmitter::Val HirEmitter::emitCast(const SyntaxNode &node) {
-    Val value = emitExpression(*node.children[0]);
-    Ty from = typeOf(*node.children[0]), to = typeOf(node);
-    if (from == to)
-        return value;
-    locate(node);
-    return {builder_.conv(hirType(from), value.value, hirType(to)), Own::Plain, to};
-}
-
 HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     FunctionInfo *target = program_.callTargets.at(&node);
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());

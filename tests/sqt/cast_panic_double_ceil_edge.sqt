@@ -1,0 +1,8 @@
+// #332: the range check applies to the ROUNDED value: 2147483647.5 truncates to int.max but ceils to 2^31.
+// PANIC: panic: conversion: value does not fit the target type
+int main() {
+    let x : double = 2147483647.5;
+    print(x as<truncate> int);
+    print(x as<ceil> int);
+    return 0;
+}

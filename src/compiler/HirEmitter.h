@@ -7,6 +7,7 @@
 // temporary (concat result, call result) that the consumer must release or move.
 #pragma once
 
+#include "compiler/CastRules.h"
 #include "compiler/ProgramInfo.h"
 #include "frontend/SourceFile.h"
 #include "heavyir/Builder.h"
@@ -73,12 +74,18 @@ class HirEmitter {
     Val emitBinary(const frontend::SyntaxNode &node);
     Val emitLogical(const frontend::SyntaxNode &node);
     Val emitUnary(const frontend::SyntaxNode &node);
-    Val emitCast(const frontend::SyntaxNode &node);
     Val emitCall(const frontend::SyntaxNode &node);
     Val applyBinary(const std::string &op, Ty operandType, const Val &left, const Val &right);
     std::vector<Val> emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes);
     static bool mayBranch(const frontend::SyntaxNode &node);
     Ty typeOf(const frontend::SyntaxNode &node) const;
+
+    // ---- HirEmitterCast.cpp: `as` (the rules are in CastRules.cpp)
+    Val emitCast(const frontend::SyntaxNode &node);
+    hir::Value *bitPattern(Ty from, hir::Value *value);
+    hir::Value *wrapInteger(Ty from, Ty to, hir::Value *value);
+    hir::Value *clampInteger(Ty from, Ty to, hir::Value *value);
+    hir::Value *roundDouble(CastAction mode, Ty to, hir::Value *value);
 
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);

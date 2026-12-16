@@ -1,0 +1,9 @@
+// #332: long 2^31 -> int is one past int.max (2^31-1 fits); int.min - 1 is checked by the table.
+// PANIC: panic: conversion: value does not fit the target type
+int main() {
+    let fits : long = 2147483647;
+    print(fits as int);
+    let wide : long = 2147483648;
+    print(wide as int);
+    return 0;
+}

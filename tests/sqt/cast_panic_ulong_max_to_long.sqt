@@ -1,0 +1,10 @@
+// #332: ulong 2^64-1 -> long does not fit (the top bit is set).
+// PANIC: panic: conversion: value does not fit the target type
+int main() {
+    let fits : ulong = 9223372036854775807;
+    let l : long = fits as long;
+    let max : ulong = 18446744073709551615;
+    let bad : long = max as long;
+    print(1);
+    return 0;
+}

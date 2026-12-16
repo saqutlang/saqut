@@ -4,8 +4,8 @@ int main() {
     let list : int[] = 1;
     let p : opt<int> = 1;
     let f : bool(int) = 1;
-    let x : int = 5 as<wrap> byte;
-    let y : int = 1.5 as int;
+    let x : int = 5; // cast modes are supported since #332 (tests/sqt/error_cast_modes.sqt)
+    let y : int = 1;
     for (const e : int in numbers) { }
     return 0;
 }
@@ -14,7 +14,5 @@ int main() {
 // ERROR: 4:16: error: this type form is not supported yet (only scalar types and string) [NotSupportedYet]
 // ERROR: 5:13: error: this type form is not supported yet (only scalar types and string) [NotSupportedYet]
 // ERROR: 6:13: error: this type form is not supported yet (only scalar types and string) [NotSupportedYet]
-// ERROR: 7:19: error: conversion modes (`as<wrap>`) are not supported yet [NotSupportedYet]
-// ERROR: 8:19: error: double to integer conversion is not supported yet (rounding rules are undecided) [NotSupportedYet]
 // ERROR: 9:27: error: unknown name `numbers` [UndefinedName]
 // ERROR: 9:27: error: for-each needs an array, and arrays are not supported yet [NotSupportedYet]
