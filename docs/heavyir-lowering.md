@@ -50,7 +50,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `copy` | asla retain etmez; struct kopyası için `retain Struct %s` |
 | `field_set` / `array_set` eski değeri | bırakılmaz — önce okuyup `release` etmek frontend'in işi |
 | `release` sayacı 0'a indirirse | obj/array: `rt_release_dead` (iteratif drop kuyruğu); string: `rt_free` |
-| `$değişken` başlangıcı | zorunlu: sabit, `%param`, `"literal"` **veya** +1 sahipli sonuç dönen komut (`obj_new`, `array_new`, `string_concat`, `call`); değişken o sahipliği alır |
+| `$değişken` başlangıcı | zorunlu: sabit, `%param`, `"literal"` **veya** +1 sahipli sonuç dönen komut (`obj_new`, `array_new`, `array_new_zero`, `string_concat`, `call`) ya da `struct_new`; değişken o sahipliği alır |
 
 ## Komut tablosu
 
@@ -81,7 +81,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |
-| `array_new_zero T, n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
+| `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
 | `array_len` | `gep rt.array, 0, 1` + `load` | — |
 | `array_get T %a, %i` | `uge i, len` → panic (negatif indeks de yakalanır); `load data` + `gep T` + `load` | sınır (1) |
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
@@ -200,10 +200,10 @@ Panic çıktısı: `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış kodu
 
 ## Bilinen sınırlar
 
-- **Döngüsel referanslar sızar.** `weak<T>` yok (kapsam dışı). Örn. `A.next = B`, `B.next = A`
+- **Döngüsel referanslar sızar.** `weak T` karar verildi ama henüz uygulanmadı (HANDOFF #40, #319). Örn. `A.next = B`, `B.next = A`
   sonra ikisi de bırakılırsa sayaçlar 0'a inmez.
-- **RC atomik değil:** nesneler isolate'e yereldir. İsolate'ler arası paylaşım (shared,
-  atomik RC) kapsam dışı; düzen (`rc` ilk alan) atomik sayaca geçişi engellemez.
+- **RC atomik değil:** nesneler isolate'e yereldir. İsolate'ler arası paylaşım henüz yok;
+  gelecekte `share` = atomik RC + derin dondurma (HANDOFF #29–#30); düzen (`rc` ilk alan) atomik sayaca geçişi engellemez.
 - **Referans içeren `struct` `$değişkenleri`** `zeroinit` ile başlayamaz; `struct_new` başlangıcı
   ya da `var T $x = uninit` + `init` kullanılır (aşağıda "Geç başlatılan değişkenler").
 - **Taşma kontrolü maliyeti:** `fib(40)` kontrolsüz LightIR'da ~250 ms, HeavyIR'da ~385 ms
