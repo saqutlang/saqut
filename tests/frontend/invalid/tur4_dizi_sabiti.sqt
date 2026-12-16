@@ -1,2 +1,0 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (tur 4, "Bozulduğu durumlar"): dizi sabiti kapsam dışı (adım 6).
-let all : bool(int)[] = [big];

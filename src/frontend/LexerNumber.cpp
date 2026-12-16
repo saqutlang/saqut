@@ -65,7 +65,7 @@ Token Lexer::lexNumber() {
         error.fail(DiagnosticCode::InvalidNumber, "a decimal number needs a digit before the point",
                    "`0.5` yaz");
         if (frontendMutation() == 19) {
-            // Mutasyon 19: `.5` kabul edilir.
+            // Mutation 19: `.5` is accepted.
             Token token = make(TokenKind::DoubleLiteral, begin);
             token.doubleValue = 0.5;
             return token;

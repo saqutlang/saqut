@@ -1,0 +1,6 @@
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737837800 (round 1 fix). The `fn` spelling and the `DivisionResult { quotient: ... }` literal
+// were converted to the `{field = value}` form by round 2 (https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563) and its struct literal rule.
+struct DivisionResult { quotient : int; remainder : int; }
+DivisionResult divide(a : int, b : int) {
+    return {quotient = a / b, remainder = a % b};
+}

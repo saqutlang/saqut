@@ -240,7 +240,7 @@ Token Lexer::lexUnexpected() {
         position_ += length;
         return make(TokenKind::Error, begin);
     }
-    position_ += frontendMutation() == 20 ? 0 : length; // mutasyon 20: ilerlemez
+    position_ += frontendMutation() == 20 ? 0 : length; // mutation 20: does not advance
     if (c == 0) {
         // NUL: load already reported it.
     } else if (c == '\'') {
@@ -250,11 +250,11 @@ Token Lexer::lexUnexpected() {
     } else if (c >= 0x80) {
         report(DiagnosticCode::UnexpectedCharacter, begin, position_,
                "only ASCII characters are allowed in identifiers and operators; unexpected "
-               "karakter",
+               "character",
                "non-ASCII characters may appear only inside strings and comments");
     } else {
         report(DiagnosticCode::UnexpectedCharacter, begin, position_,
-               "beklenmeyen karakter `" + std::string(text_.substr(begin, 1)) + "`");
+               "unexpected character `" + std::string(text_.substr(begin, 1)) + "`");
     }
     return make(TokenKind::Error, begin);
 }

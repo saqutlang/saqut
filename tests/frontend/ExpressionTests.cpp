@@ -8,7 +8,7 @@ using saqut::frontend::testing::Parsed;
 using saqut::frontend::testing::parseExpressionText;
 using saqut::frontend::testing::parseUnit;
 
-TEST(oncelik_carpma_toplama) {
+TEST(precedence_multiplication_addition) {
     Parsed parsed = parseExpressionText("a + b * c");
     CHECK_EQ(parsed.shape(),
              std::string("(Binary \"+\" (Name \"a\") (Binary \"*\" (Name \"b\") (Name \"c\")))"));
@@ -19,14 +19,14 @@ TEST(oncelik_carpma_toplama) {
              std::string("(Binary \"+\" (Binary \"*\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
 }
 
-TEST(oncelik_sol_birlesim) {
+TEST(precedence_left_combination) {
     CHECK_EQ(parseExpressionText("a - b - c").shape(),
              std::string("(Binary \"-\" (Binary \"-\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
     CHECK_EQ(parseExpressionText("a / b % c").shape(),
              std::string("(Binary \"%\" (Binary \"/\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
 }
 
-TEST(oncelik_tum_duzeyler) {
+TEST(precedence_all_levels) {
     // Low to high: ?? || && == < | ^ & << + *
     CHECK_EQ(parseExpressionText("a ?? b || c").shape(),
              std::string("(Binary \"??\" (Name \"a\") (Binary \"||\" (Name \"b\") (Name \"c\")))"));
@@ -48,7 +48,7 @@ TEST(oncelik_tum_duzeyler) {
              std::string("(Binary \"<<\" (Name \"a\") (Binary \"+\" (Name \"b\") (Name \"c\")))"));
 }
 
-TEST(oncelik_as_tekli_eksi) {
+TEST(precedence_as_unary_minus) {
     Parsed parsed = parseExpressionText("-x as byte");
     CHECK_EQ(parsed.shape(), std::string("(Cast (Unary \"-\" (Name \"x\")) (NamedType \"byte\"))"));
     CHECK_EQ(parsed.codes(), std::string(""));
@@ -56,21 +56,21 @@ TEST(oncelik_as_tekli_eksi) {
              std::string("(Cast (Unary \"!\" (Name \"a\")) (NamedType \"bool\"))"));
 }
 
-TEST(oncelik_as_carpmadan_siki) {
+TEST(precedence_as_than_multiplication_tight) {
     CHECK_EQ(parseExpressionText("a * b as int").shape(),
              std::string("(Binary \"*\" (Name \"a\") (Cast (Name \"b\") (NamedType \"int\")))"));
     CHECK_EQ(parseExpressionText("x as int as byte").shape(),
              std::string("(Cast (Cast (Name \"x\") (NamedType \"int\")) (NamedType \"byte\"))"));
 }
 
-TEST(oncelik_bitsel_karsilastirma) {
+TEST(precedence_bitwise_comparison) {
     CHECK_EQ(parseExpressionText("a & b == c").shape(),
              std::string("(Binary \"==\" (Binary \"&\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
     CHECK_EQ(parseExpressionText("a | b != c").shape(),
              std::string("(Binary \"!=\" (Binary \"|\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
 }
 
-TEST(oncelik_soru_soru_sag) {
+TEST(precedence_question_question_right) {
     CHECK_EQ(parseExpressionText("a ?? b ?? c").shape(),
              std::string("(Binary \"??\" (Name \"a\") (Binary \"??\" (Name \"b\") (Name \"c\")))"));
     // negative: a left-associative operator gives the opposite shape
@@ -78,15 +78,13 @@ TEST(oncelik_soru_soru_sag) {
              std::string("(Binary \"+\" (Binary \"+\" (Name \"a\") (Name \"b\")) (Name \"c\"))"));
 }
 
-TEST(karsilastirma_zincir_tani) {
+TEST(comparison_chain_diagnostic) {
     Parsed parsed = parseExpressionText("a < b < c");
     CHECK_EQ(parsed.codes(), std::string("ComparisonChain"));
     CHECK_EQ(
         parsed.shape(),
         std::string(
-            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // the tree is
-                                                                                      // still
-                                                                                      // kurulur
+            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // the tree is still built
     CHECK_EQ(parseExpressionText("a == b == c").codes(), std::string("ComparisonChain"));
     CHECK_EQ(parseExpressionText("a <= b >= c").codes(), std::string("ComparisonChain"));
     // negative: different levels are not a chain; a parenthesized chain is not a chain
@@ -95,14 +93,14 @@ TEST(karsilastirma_zincir_tani) {
     CHECK_EQ(parseExpressionText("a < b && b < c").codes(), std::string(""));
 }
 
-TEST(jenerik_vs_karsilastirma) {
+TEST(generic_vs_comparison) {
     Parsed parsed = parseExpressionText("a < b > c");
     CHECK_EQ(parsed.codes(), std::string("ComparisonChain"));
     CHECK_EQ(parsed.count(NodeKind::NamedType), 0u); // never type arguments in an expression
     CHECK_EQ(parsed.count(NodeKind::Binary), 2u);
 }
 
-TEST(jenerik_kapanis_cift) {
+TEST(generic_closing_double) {
     Parsed parsed = parseUnit("let a : List<List<int>> = b;");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(
@@ -115,7 +113,7 @@ TEST(jenerik_kapanis_cift) {
     CHECK_EQ(spaced.codes(), std::string(""));
 }
 
-TEST(kaydirma_bitisik) {
+TEST(shift_adjacent) {
     Parsed parsed = parseExpressionText("a >> b");
     CHECK_EQ(parsed.shape(), std::string("(Binary \">>\" (Name \"a\") (Name \"b\"))"));
     CHECK_EQ(parsed.codes(), std::string(""));
@@ -125,7 +123,7 @@ TEST(kaydirma_bitisik) {
              std::string("(Binary \">\" (Name \"a\") (Name \"b\"))"));
 }
 
-TEST(kaydirma_bosluklu_hata) {
+TEST(shift_spaced_error) {
     Parsed parsed = parseExpressionText("a > > b");
     CHECK(parsed.sink.errorCount() >= 1u);
     CHECK_EQ(parsed.codes().substr(0, 18), std::string("ExpectedExpression"));
@@ -133,7 +131,7 @@ TEST(kaydirma_bosluklu_hata) {
              std::string("ExpectedExpression"));
 }
 
-TEST(as_kip_gecerli) {
+TEST(as_mode_valid) {
     Parsed parsed = parseExpressionText("x as<wrap> byte < 3");
     CHECK_EQ(
         parsed.shape(),
@@ -148,7 +146,7 @@ TEST(as_kip_gecerli) {
     }
 }
 
-TEST(as_kip_bilinmeyen) {
+TEST(as_mode_unknown) {
     Parsed parsed = parseExpressionText("x as<promotion> int");
     CHECK_EQ(parsed.codes(), std::string("InvalidCastMode"));
     CHECK_EQ(parseExpressionText("x as<Wrap> int").codes(),
@@ -157,25 +155,25 @@ TEST(as_kip_bilinmeyen) {
              std::string("InvalidCastMode"));
 }
 
-TEST(as_sonra_kucuktur) {
+TEST(as_after_less_than) {
     Parsed parsed = parseExpressionText("x as <");
     CHECK(parsed.codes().find("InvalidCastMode") != std::string::npos);
     CHECK(parseExpressionText("x as < 5").codes().find("InvalidCastMode") != std::string::npos);
 }
 
-TEST(as_enum_karsilastirma) {
+TEST(as_enum_comparison) {
     Parsed parsed = parseExpressionText("a as Color < b");
     CHECK_EQ(parsed.shape(),
              std::string("(Binary \"<\" (Cast (Name \"a\") (NamedType \"Color\")) (Name \"b\"))"));
     CHECK_EQ(parsed.codes(), std::string(""));
 }
 
-TEST(as_hedef_eksik) {
+TEST(as_target_missing) {
     Parsed parsed = parseExpressionText("x as ;");
     CHECK_EQ(parsed.codes().substr(0, 12), std::string("ExpectedType"));
 }
 
-TEST(lambda_vs_cagri_pozisyon) {
+TEST(lambda_vs_call_position) {
     Parsed call = parseExpressionText("Position(1, 2)");
     CHECK_EQ(call.shape(),
              std::string("(Call (Name \"Position\") (Integer \"1\") (Integer \"2\"))"));
@@ -191,7 +189,7 @@ TEST(lambda_vs_cagri_pozisyon) {
     CHECK_EQ(parseExpressionText("f()").shape(), std::string("(Call (Name \"f\"))"));
 }
 
-TEST(lambda_bos_parametre) {
+TEST(lambda_empty_parameter) {
     Parsed lambda = parseExpressionText("bool() { }");
     CHECK_EQ(lambda.shape(), std::string("(Lambda (NamedType \"bool\") (ParameterList) (Block))"));
     CHECK_EQ(lambda.codes(), std::string(""));
@@ -201,13 +199,13 @@ TEST(lambda_bos_parametre) {
     CHECK_EQ(parseExpressionText("Item() { }").count(NodeKind::Lambda), 1u);
 }
 
-TEST(lambda_parametre_tipsiz) {
+TEST(lambda_parameter_untyped) {
     Parsed parsed = parseExpressionText("bool(a : int, b) { return true; }");
     CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
     CHECK_EQ(parsed.count(NodeKind::Lambda), 1u);
 }
 
-TEST(fonksiyon_tipi_cok_parametre) {
+TEST(function_type_many_parameter) {
     Parsed parsed = parseUnit("let f : bool(int, string) = g;");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.shape(),
@@ -219,7 +217,7 @@ TEST(fonksiyon_tipi_cok_parametre) {
     CHECK_EQ(parseUnit("let a : bool(int)[] = g;").count(NodeKind::ArrayType), 1u);
 }
 
-TEST(struct_sabiti_vs_blok) {
+TEST(struct_constant_vs_block) {
     Parsed literal = parseExpressionText("{a = 1}");
     CHECK_EQ(literal.shape(),
              std::string("(StructLiteral (FieldInitializer \"a\" (Integer \"1\")))"));
@@ -236,20 +234,20 @@ TEST(struct_sabiti_vs_blok) {
     CHECK_EQ(parseUnit("void f() { return {left = 1}; }").count(NodeKind::StructLiteral), 1u);
 }
 
-TEST(bos_suslu_ifadede) {
+TEST(empty_braced_in_expression) {
     CHECK_EQ(parseExpressionText("{}").shape(), std::string("(StructLiteral)"));
     CHECK_EQ(parseUnit("let a : P = {};").count(NodeKind::StructLiteral), 1u);
     CHECK_EQ(parseUnit("{}").shape(),
              std::string("(SourceUnit (Block))")); // a block at statement start
 }
 
-TEST(struct_sabiti_hatali_alan) {
+TEST(struct_constant_faulty_field) {
     CHECK_EQ(parseExpressionText("{1, 2}").codes().substr(0, 18),
              std::string("ExpectedIdentifier"));
     CHECK(parseExpressionText("{a 1}").sink.errorCount() >= 1u);
 }
 
-TEST(ternary_tani) {
+TEST(ternary_diagnostic) {
     Parsed parsed = parseExpressionText("a ? b : c");
     CHECK_EQ(parsed.codes(), std::string("TernaryNotSupported")); // a single diagnostic
     CHECK_EQ(parsed.shape(),
@@ -259,7 +257,7 @@ TEST(ternary_tani) {
     CHECK_EQ(parseExpressionText("a ? 1 : 2").codes(), std::string("TernaryNotSupported"));
 }
 
-TEST(soru_sonek_gecerli) {
+TEST(question_suffix_valid) {
     Parsed parsed = parseExpressionText("f()? + 1");
     CHECK_EQ(parsed.shape(),
              std::string("(Binary \"+\" (Propagate (Call (Name \"f\"))) (Integer \"1\"))"));
@@ -273,7 +271,7 @@ TEST(soru_sonek_gecerli) {
     CHECK_EQ(parseExpressionText("f()?;").count(NodeKind::Propagate), 1u);
 }
 
-TEST(soru_sonek_ternary_sezgisi) {
+TEST(question_suffix_ternary_heuristic) {
     CHECK_EQ(parseExpressionText("f()? x").codes().substr(0, 19),
              std::string("TernaryNotSupported"));
     CHECK_EQ(parseExpressionText("f()? 1").codes().substr(0, 19),
@@ -289,7 +287,7 @@ TEST(soru_sonek_ternary_sezgisi) {
     CHECK_EQ(newline.codes(), std::string("ExpectedSemicolon"));
 }
 
-TEST(catch_else_zincir) {
+TEST(catch_else_chain) {
     Parsed parsed = parseExpressionText("f() catch e { yield 1; } else { yield 2; }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.shape(),
@@ -303,7 +301,7 @@ TEST(catch_else_zincir) {
              std::string("(Else (Call (Member \"b\" (Name \"a\"))) (Block (Return)))"));
 }
 
-TEST(catch_oncelik) {
+TEST(catch_precedence) {
     Parsed parsed = parseExpressionText("a + f() catch e { yield 1; }");
     CHECK_EQ(
         parsed.shape(),
@@ -315,7 +313,7 @@ TEST(catch_oncelik) {
              std::string("ExpectedIdentifier"));
 }
 
-TEST(move_yalniz_argumanda) {
+TEST(move_only_in_argument) {
     Parsed good = parseExpressionText("c.send(move a, copy b)");
     CHECK_EQ(good.codes(), std::string(""));
     CHECK_EQ(good.shape(),
@@ -328,7 +326,7 @@ TEST(move_yalniz_argumanda) {
     CHECK_EQ(parseUnit("move a;").codes(), std::string("MoveCopyOutsideArgument"));
 }
 
-TEST(atama_zinciri_hata) {
+TEST(assignment_chain_error) {
     CHECK_EQ(parseUnit("a = b = c;").codes(), std::string("ChainedAssignment"));
     CHECK_EQ(parseUnit("a = b;").codes(), std::string(""));
     CHECK_EQ(parseUnit("a += 1; a -= 1; a *= 2; a /= 2; a %= 2;").codes(), std::string(""));
@@ -338,20 +336,20 @@ TEST(atama_zinciri_hata) {
     CHECK_EQ(parseUnit("f() = 3;").codes(), std::string("InvalidAssignmentTarget"));
 }
 
-TEST(atama_ifade_degil) {
+TEST(assignment_expression_not) {
     // assignment is not an expression: it cannot appear in an argument or a condition
     CHECK(parseExpressionText("f(a = 1)").sink.errorCount() >= 1u);
     CHECK(parseUnit("if (a = 1) { }").sink.errorCount() >= 1u);
 }
 
-TEST(if_ifade_else_yok_tani) {
+TEST(if_expression_else_none_diagnostic) {
     Parsed parsed = parseUnit("let a : int = if (c) { yield 1; };");
     CHECK_EQ(parsed.codes(), std::string("ExpressionIfMissingElse"));
     // negative: in statement position else is not required
     CHECK_EQ(parseUnit("if (c) { f(); }").codes(), std::string(""));
 }
 
-TEST(if_ifade_else_if) {
+TEST(if_expression_else_if) {
     Parsed parsed =
         parseUnit("let a : int = if (c) { yield 1; } else if (d) { yield 2; } else { yield 3; };");
     CHECK_EQ(parsed.codes(), std::string(""));
@@ -367,14 +365,14 @@ TEST(if_ifade_else_if) {
 TEST(if_body_braces_required) {
     Parsed parsed = parseUnit("if (a) x = 1;");
     CHECK_EQ(parsed.codes(), std::string("ExpectedBlock"));
-    CHECK_EQ(parsed.count(NodeKind::Assignment), 1u); // komut korunur
+    CHECK_EQ(parsed.count(NodeKind::Assignment), 1u); // the statement is kept
     CHECK_EQ(parseUnit("while (a) f();").codes(), std::string("ExpectedBlock"));
     CHECK_EQ(parseUnit("for (;;) f();").codes(), std::string("ExpectedBlock"));
     CHECK_EQ(parseUnit("if (a) { } else f();").codes(), std::string("ExpectedBlock"));
     CHECK_EQ(parseUnit("if (a) { }").codes(), std::string(""));
 }
 
-TEST(if_parantezsiz_hata) {
+TEST(if_without_parentheses_error) {
     Parsed parsed = parseUnit("if x < 20 { }");
     CHECK_EQ(parsed.codes(),
              std::string("ExpectedToken")); // a single diagnostic; the body is still a block
@@ -382,7 +380,7 @@ TEST(if_parantezsiz_hata) {
     CHECK_EQ(parseUnit("while x { }").codes(), std::string("ExpectedToken"));
 }
 
-TEST(ic_ice_for_yield) {
+TEST(nested_for_yield) {
     Parsed parsed = parseUnit("let a : int[] = for (let i : int = 0; i < 3; i += 1) {"
                               " let b : int[] = for (let j : int = 0; j < i; j += 1) { yield j; };"
                               " yield i; };");
@@ -391,7 +389,7 @@ TEST(ic_ice_for_yield) {
     CHECK_EQ(parsed.count(NodeKind::Yield), 2u);
 }
 
-TEST(for_parcalari_bos_olabilir) {
+TEST(for_parts_empty_may_be) {
     Parsed parsed = parseUnit("for (;;) { break; }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(
@@ -401,7 +399,7 @@ TEST(for_parcalari_bos_olabilir) {
     CHECK_EQ(parseUnit("for (i = 0; i < 3; i += 1) { }").codes(), std::string(""));
 }
 
-TEST(sonek_zincir) {
+TEST(suffix_chain) {
     CHECK_EQ(parseExpressionText("a.b.c").shape(),
              std::string("(Member \"c\" (Member \"b\" (Name \"a\")))"));
     CHECK_EQ(parseExpressionText("a[1][2]").shape(),
@@ -414,7 +412,7 @@ TEST(sonek_zincir) {
     CHECK(parseExpressionText("a[1").sink.errorCount() >= 1u);
 }
 
-TEST(new_ifadesi) {
+TEST(new_expression) {
     Parsed parsed = parseExpressionText("new List<int>(1)");
     CHECK_EQ(parsed.shape(),
              std::string("(New (NamedType \"List\" (NamedType \"int\")) (Integer \"1\"))"));
@@ -423,7 +421,7 @@ TEST(new_ifadesi) {
     CHECK(parseExpressionText("new").sink.errorCount() >= 1u);
 }
 
-TEST(sabitler_ve_tekli) {
+TEST(constants_and_unary) {
     CHECK_EQ(parseExpressionText("true").shape(), std::string("(Bool \"true\")"));
     CHECK_EQ(parseExpressionText("null").shape(), std::string("(Null \"null\")"));
     CHECK_EQ(parseExpressionText("this.x").shape(), std::string("(Member \"x\" (This \"this\"))"));
@@ -438,7 +436,7 @@ TEST(sabitler_ve_tekli) {
                  "(Binary \"*\" (Paren (Binary \"+\" (Name \"a\") (Name \"b\"))) (Name \"c\"))"));
 }
 
-TEST(ifade_bekleniyor_tek_tani) {
+TEST(expression_expected_single_diagnostic) {
     Parsed parsed = parseExpressionText("a + ;");
     CHECK_EQ(parsed.codes().substr(0, 18), std::string("ExpectedExpression"));
     CHECK_EQ(parseExpressionText(")").codes().substr(0, 18), std::string("ExpectedExpression"));
@@ -446,7 +444,7 @@ TEST(ifade_bekleniyor_tek_tani) {
     CHECK_EQ(parseExpressionText("a b").codes(), std::string("UnexpectedToken"));
 }
 
-TEST(derinlik_siniri_ifade) {
+TEST(depth_limit_expression) {
     std::string source(1000, '(');
     Parsed parsed = parseExpressionText(source);
     CHECK(parsed.codes().find("NestingTooDeep") != std::string::npos);

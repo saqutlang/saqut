@@ -12,7 +12,7 @@ using namespace saqut::frontend;
 using saqut::frontend::testing::Parsed;
 using saqut::frontend::testing::parseUnit;
 
-TEST(let_coklu_bildirim) {
+TEST(let_multiple_declaration) {
     Parsed parsed = parseUnit("let x : int = 5, y : int = 6, z : int = x + y;");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::Declarator), 3u);
@@ -29,7 +29,7 @@ TEST(let_coklu_bildirim) {
              std::string("(SourceUnit (Let (Declarator \"a\" (NamedType \"int\"))))"));
 }
 
-TEST(let_tipsiz_tani) {
+TEST(let_untyped_diagnostic) {
     Parsed parsed = parseUnit("let a = 5;");
     CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
     CHECK_EQ(
@@ -42,7 +42,7 @@ TEST(let_tipsiz_tani) {
     CHECK_EQ(parseUnit("let a : int = 5;").codes(), std::string(""));
 }
 
-TEST(const_baslaticisiz_tani) {
+TEST(const_uninitialized_diagnostic) {
     CHECK_EQ(parseUnit("const a : int;").codes(), std::string("ConstWithoutInitializer"));
     CHECK_EQ(parseUnit("const a : int = 1;").codes(), std::string(""));
     CHECK_EQ(parseUnit("const a : int = 1, b : int;").codes(),
@@ -50,7 +50,7 @@ TEST(const_baslaticisiz_tani) {
     CHECK_EQ(parseUnit("const a : int = 1;").count(NodeKind::Const), 1u);
 }
 
-TEST(fonksiyon_vs_ifade) {
+TEST(function_vs_expression) {
     Parsed function = parseUnit("List<int> f() { }");
     CHECK_EQ(function.codes(), std::string(""));
     CHECK_EQ(
@@ -69,14 +69,14 @@ TEST(fonksiyon_vs_ifade) {
     CHECK_EQ(parseUnit("Dict<string, List<int>> h() { }").count(NodeKind::Function), 1u);
 }
 
-TEST(fonksiyon_parametre_tipsiz) {
+TEST(function_parameter_untyped) {
     Parsed parsed = parseUnit("int f(a, b : int) { }");
     CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
     CHECK_EQ(parsed.count(NodeKind::Parameter), 2u);
     CHECK_EQ(parseUnit("int f(a : int) { }").codes(), std::string(""));
 }
 
-TEST(fonksiyon_eski_yazim_oneri) {
+TEST(function_old_spelling_suggestion) {
     Parsed parsed = parseUnit("fn add(a : int, b : int) : int { return a + b; }");
     CHECK_EQ(parsed.codes(), std::string("LegacyFunctionSyntax"));
     REQUIRE(parsed.sink.diagnostics().size() == 1u);
@@ -90,7 +90,7 @@ TEST(fonksiyon_eski_yazim_oneri) {
             "\"+\" (Name \"a\") (Name \"b\"))))))"));
 }
 
-TEST(fonksiyon_ic_ice_tani) {
+TEST(function_nested_diagnostic) {
     Parsed parsed = parseUnit("void f() { int g(a : int) { return a; } }");
     CHECK_EQ(parsed.codes(), std::string("NestedFunction"));
     CHECK_EQ(parsed.count(NodeKind::Function), 2u); // the tree is still built
@@ -98,7 +98,7 @@ TEST(fonksiyon_ic_ice_tani) {
              std::string(""));
 }
 
-TEST(export_her_bildirim) {
+TEST(export_every_declaration) {
     const char *sources[] = {
         "export int add(a : int, b : int) { return a + b; }",
         "export struct S { a : int; }",
@@ -118,7 +118,7 @@ TEST(export_her_bildirim) {
     CHECK(!plain.tree.root->children[0]->exported);
 }
 
-TEST(export_import_onunde_hata) {
+TEST(export_import_before_error) {
     CHECK_EQ(parseUnit("export import { a } from \"x.sqt\";").codes(),
              std::string("InvalidExport"));
     CHECK_EQ(parseUnit("export export int f() { }").codes(), std::string("InvalidExport"));
@@ -126,7 +126,7 @@ TEST(export_import_onunde_hata) {
     CHECK_EQ(parseUnit("export;").codes().substr(0, 13), std::string("InvalidExport"));
 }
 
-TEST(export_blok_icinde_hata) {
+TEST(export_block_inside_error) {
     CHECK_EQ(parseUnit("void f() { export let a : int = 1; }").codes(),
              std::string("MisplacedDeclaration"));
     CHECK_EQ(parseUnit("void f() { struct S { a : int; } }").codes(),
@@ -134,7 +134,7 @@ TEST(export_blok_icinde_hata) {
     CHECK_EQ(parseUnit("void f() { enum E { A } }").codes(), std::string("MisplacedDeclaration"));
 }
 
-TEST(class_grup_bloklari) {
+TEST(class_group_blocks) {
     Parsed parsed = parseUnit(
         "class Box { private { id : int = 0; name : string = \"a\"; } public size : float = 1.5; "
         "int area() { return 1; } private int secret() { return 2; } }");
@@ -156,20 +156,20 @@ TEST(class_grup_bloklari) {
              std::string("AccessModifierMisplaced"));
 }
 
-TEST(class_ayni_alan_iki_kez_ayristirilir) {
+TEST(class_same_field_two_times_is_parsed) {
     Parsed parsed = parseUnit("class A { a : int; a : string; private { a : byte; } }");
     CHECK_EQ(parsed.codes(),
              std::string("")); // duplicate names are the semantic checker's job (#313)
     CHECK_EQ(parsed.count(NodeKind::Field), 3u);
 }
 
-TEST(class_yapici_ve_jenerik_kapsam_disi) {
+TEST(class_constructor_and_generic_scope_outside) {
     CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("UnsupportedSyntax"));
     CHECK_EQ(parseUnit("class A { A(x : int) { } }").count(NodeKind::Method), 1u);
     CHECK(parseUnit("class Box<T> { }").codes().find("UnsupportedSyntax") != std::string::npos);
 }
 
-TEST(struct_yalniz_alan_metot_tani) {
+TEST(struct_only_field_method_diagnostic) {
     Parsed parsed = parseUnit("struct S { a : int; b : opt<string>; }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::Field), 2u);
@@ -181,7 +181,7 @@ TEST(struct_yalniz_alan_metot_tani) {
     CHECK_EQ(parseUnit("struct S { }").codes(), std::string(""));
 }
 
-TEST(enum_degerli) {
+TEST(enum_valued) {
     Parsed parsed = parseUnit("enum E { A, B = 2, C, D = 0xFF }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::EnumMember), 4u);
@@ -197,7 +197,7 @@ TEST(enum_degerli) {
              std::string("ExpectedIdentifier")); // no trailing comma
 }
 
-TEST(enum_bos) {
+TEST(enum_empty) {
     Parsed parsed = parseUnit("enum E { }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.shape(), std::string("(SourceUnit (Enum \"E\"))"));
@@ -219,14 +219,14 @@ TEST(import_as) {
              std::string("MisplacedDeclaration"));
 }
 
-TEST(import_yildiz_tani) {
+TEST(import_star_diagnostic) {
     CHECK_EQ(parseUnit("import * as m from \"x.sqt\";").codes(), std::string("InvalidImport"));
     CHECK_EQ(parseUnit("import m from \"x.sqt\";").codes(), std::string("InvalidImport"));
     Parsed recovery = parseUnit("import * from \"x.sqt\";\nlet a : int = 1;");
-    CHECK_EQ(recovery.count(NodeKind::Let), 1u); // sonraki komut korunur
+    CHECK_EQ(recovery.count(NodeKind::Let), 1u); // the next statement is kept
 }
 
-TEST(noktalivirgul_eksik_let) {
+TEST(semicolon_missing_let) {
     Parsed parsed = parseUnit("let a : int = 5\nlet b : int = 6;");
     CHECK_EQ(parsed.codes(), std::string("ExpectedSemicolon"));
     REQUIRE(parsed.sink.diagnostics().size() == 1u);
@@ -234,10 +234,10 @@ TEST(noktalivirgul_eksik_let) {
     LineColumn at = parsed.file->lineColumn(parsed.sink.diagnostics()[0].span.begin);
     CHECK_EQ(at.line, 1u);
     CHECK_EQ(at.column, 16u);
-    CHECK_EQ(parsed.count(NodeKind::Let), 2u); // kurtarma: ikinci let korunur
+    CHECK_EQ(parsed.count(NodeKind::Let), 2u); // recovery: the second let is kept
 }
 
-TEST(noktalivirgul_eksik_return) {
+TEST(semicolon_missing_return) {
     CHECK_EQ(parseUnit("void f() { return 1 }").codes(), std::string("ExpectedSemicolon"));
     CHECK_EQ(parseUnit("void f() { return }").codes(), std::string("ExpectedSemicolon"));
     CHECK_EQ(parseUnit("void f() { yield 1 }").codes(), std::string("ExpectedSemicolon"));
@@ -246,7 +246,7 @@ TEST(noktalivirgul_eksik_return) {
     CHECK_EQ(parseUnit("void f() { g() }").codes(), std::string("ExpectedSemicolon"));
 }
 
-TEST(noktalivirgul_fazla_uyari) {
+TEST(semicolon_extra_warning) {
     Parsed parsed = parseUnit("let a : int = 1;;");
     CHECK_EQ(parsed.codes(), std::string("RedundantSemicolon"));
     REQUIRE(parsed.sink.diagnostics().size() == 1u);
@@ -257,7 +257,7 @@ TEST(noktalivirgul_fazla_uyari) {
     CHECK_EQ(parseUnit("struct A { a : int; };").codes(), std::string("RedundantSemicolon"));
 }
 
-TEST(noktalivirgul_blok_sonrasi_gerekmez) {
+TEST(semicolon_block_after_not_needed) {
     Parsed parsed = parseUnit("if (a) { } while (b) { } for (;;) { } { } int f() { } struct S { a "
                               ": int; } class C { } enum E { A } "
                               "let x : int = 1;");
@@ -265,7 +265,7 @@ TEST(noktalivirgul_blok_sonrasi_gerekmez) {
     CHECK_EQ(parsed.tree.root->children.size(), 9u);
 }
 
-TEST(noktalivirgul_ifadede_if_ister) {
+TEST(semicolon_in_expression_if_requires) {
     Parsed missing = parseUnit("let a : int = if (c) { yield 1; } else { yield 2; }");
     CHECK_EQ(missing.codes(), std::string("ExpectedSemicolon"));
     Parsed present = parseUnit("let a : int = if (c) { yield 1; } else { yield 2; };");
@@ -276,7 +276,7 @@ TEST(noktalivirgul_ifadede_if_ister) {
              std::string("ExpectedSemicolon"));
 }
 
-TEST(return_bos_ve_degerli) {
+TEST(return_empty_and_valued) {
     Parsed parsed = parseUnit("void f() { return; } int g() { return 1 + 2; }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(
@@ -295,21 +295,21 @@ TEST(break_continue) {
     CHECK_EQ(parsed.count(NodeKind::Continue), 1u);
 }
 
-TEST(ifade_komutu_yan_etkisiz_ayristirilir) {
+TEST(expression_instruction_side_ineffective_is_parsed) {
     Parsed parsed = parseUnit("a + b; 5; x; f();");
     CHECK_EQ(parsed.codes(),
              std::string("")); // having no side effect is the semantic checker's job
     CHECK_EQ(parsed.count(NodeKind::ExpressionStatement), 4u);
 }
 
-TEST(erisim_belirteci_modul_duzeyinde_hata) {
+TEST(access_specifier_module_at_level_error) {
     Parsed parsed = parseUnit("public int f() { }");
     CHECK_EQ(parsed.codes(), std::string("AccessModifierMisplaced"));
     CHECK_EQ(parsed.count(NodeKind::Function), 1u);
     CHECK_EQ(parseUnit("private let a : int = 1;").codes(), std::string("AccessModifierMisplaced"));
 }
 
-TEST(ust_seviye_serbest_kod) {
+TEST(upper_level_free_code) {
     Parsed parsed = parseUnit("let a : int = 1; a += 1; print(a); if (a > 1) { print(a); }");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.tree.root->children.size(), 4u);
@@ -338,7 +338,7 @@ std::string readFile(const std::filesystem::path &path) {
 
 } // namespace
 
-TEST(ornek_dosyalar_309_hatasiz) {
+TEST(example_files_309_error_free) {
     std::vector<std::filesystem::path> paths = sourcesIn("tests/frontend/valid");
     REQUIRE(paths.size() >=
             8u); // the working directory must be the repository root; must not pass silently
@@ -352,7 +352,7 @@ TEST(ornek_dosyalar_309_hatasiz) {
     }
 }
 
-TEST(ornek_dosyalar_309_gecersiz_olanlar_tani_verir) {
+TEST(example_files_309_invalid_ones_that_are_diagnostic_gives) {
     std::vector<std::filesystem::path> paths = sourcesIn("tests/frontend/invalid");
     REQUIRE(paths.size() >= 3u);
     for (const auto &path : paths) {

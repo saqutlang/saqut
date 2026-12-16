@@ -1,0 +1,7 @@
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (round 4, "Cases that break"). All of them will be errors in semantic checking but the syntax
+// must be valid. The `[big]` array literal line is out of scope: under invalid/.
+bool(int) make(limit : int) { return bool(a : int) { return a > limit; }; }   // return
+class Holder { callback : bool(int); }                                         // field
+channel.send(move big);                                                        // thread
+let list : List<bool(int)> = new List<bool(int)>();                            // generic argument
+void keep(check : bool(int)) { saved = check; }                                // storing

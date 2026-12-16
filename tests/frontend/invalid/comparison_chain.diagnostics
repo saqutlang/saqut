@@ -1,2 +1,2 @@
 2:22 error ComparisonChain comparisons do not chain: `<` and `<` cannot be written together
-  hint: parantez kullan: `(a < b) == c`
+  hint: use parentheses: `(a < b) == c`

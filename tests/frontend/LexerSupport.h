@@ -53,7 +53,7 @@ inline Lexed lex(const std::string &source) {
     Lexed result;
     result.file = std::make_unique<SourceFile>(SourceFile::load("t.sqt", source, result.sink));
     // Load diagnostics (invalid UTF-8/NUL) are counted separately in tests; to separate lexer
-    // diagnostics temizlenmez.
+    // diagnostics is not cleared.
     result.tokens = lexAll(*result.file, result.sink);
     return result;
 }

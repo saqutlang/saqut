@@ -1,7 +1,0 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (tur 4, "Bozulduğu durumlar"). Hepsi anlam denetiminde hata olacak ama sözdizimi
-// geçerli olmalı. `[big]` dizi sabiti satırı kapsam dışı: invalid/ altında.
-bool(int) make(limit : int) { return bool(a : int) { return a > limit; }; }   // return
-class Holder { callback : bool(int); }                                         // alan
-channel.send(move big);                                                        // thread
-let list : List<bool(int)> = new List<bool(int)>();                            // generic argüman
-void keep(check : bool(int)) { saved = check; }                                // saklama

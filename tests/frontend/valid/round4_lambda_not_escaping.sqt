@@ -1,0 +1,13 @@
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (round 4, the "A lambda cannot escape" example)
+void apply(values : int[], check : bool(int)) {
+    let count : int = 0;
+    for (let i : int = 0; i < values.length; i += 1) {
+        if (check(values[i])) { count += 1; }
+    }
+}
+
+void main() {
+    let limit : int = 5;
+    let big : bool(int) = bool(a : int) { return a > limit; };   // local let: allowed
+    apply(numbers, big);                                          // parameter: allowed
+}

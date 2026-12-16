@@ -1,0 +1,11 @@
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737748754 (round 1, items 5–6). The `fn name() : type` spelling in the example was changed in round 2
+// (https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563) to the C++ style; it stands here in its valid spelling.
+Result<int> parse(text : string) {
+    if (text.length == 0) { return Error("empty"); }
+    return 42;
+}
+Result<string> load(path : string) {
+    let text : string = readFile(path)?;
+    return text;
+}
+let name : string = findName(id) ?? "none";

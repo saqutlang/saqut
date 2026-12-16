@@ -15,7 +15,7 @@
           (Return 4:29
             (Call 4:36
               (Name 4:36 "Error")
-              (String 4:42 "\"boş\"")))))
+              (String 4:42 "\"empty\"")))))
       (Return 5:5
         (Integer 5:12 "42"))))
   (Function 7:1 "load"
@@ -41,4 +41,4 @@
         (Call 11:21
           (Name 11:21 "findName")
           (Name 11:30 "id"))
-        (String 11:37 "\"yok\"")))))
+        (String 11:37 "\"none\"")))))

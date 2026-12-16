@@ -220,7 +220,7 @@ const SyntaxNode *Parser::parseDeclarator(bool isConst) {
 }
 
 // An expression statement or an assignment (`target = expression;`, `+= -= *= /= %=`). Assignment
-// is not an expression, zincirlenmez.
+// is not an expression, it does not chain.
 const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
     size_t begin = current().span.begin;
     const SyntaxNode *expression = parseExpression();
@@ -277,7 +277,7 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     const SyntaxNode *condition = nullptr;
     if (at(TokenKind::Let)) {
         // There is no spelling decision for `if let v : T = a.b { }` (#309 round 1/11):
-        // unsupported, the binding korunur.
+        // unsupported, the binding is kept.
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
               "the `if let` binding is not supported yet (its spelling is undecided)");
         condition = parseLetOrConst(false);

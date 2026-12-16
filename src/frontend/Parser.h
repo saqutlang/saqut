@@ -1,7 +1,7 @@
 // Parser: builds the syntax tree from the lossless Lexer stream. It is error tolerant: it reports,
 // leaves an ErrorExpression/ErrorStatement and goes on. Rules: issue #311 steps 3-6, #309 rounds
 // 1-4. Files: ParserCore (helpers), ParserExpression/ParserPrimary (expressions), ParserType,
-// ParserStatement, ParserDeclaration (bildirimler), ParserRecovery (kurtarma).
+// ParserStatement, ParserDeclaration (declarations), ParserRecovery (recovery).
 #pragma once
 
 #include "frontend/Diagnostic.h"
@@ -144,7 +144,7 @@ class Parser {
     SyntaxNode *parseEnum();
     SyntaxNode *parseImport();
     // The `Type name (` pattern: a token scan that creates no nodes and reports nothing (instead of
-    // a trial parse yerine).
+    // a trial parse instead of).
     bool looksLikeFunction() const;
     bool skipTypeTokens(size_t &index) const;
 

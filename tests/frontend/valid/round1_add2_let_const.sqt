@@ -1,4 +1,4 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7738021806 (tur 1 ek 2)
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7738021806 (round 1 addendum 2)
 let counter : int = 0;
 const limit : int = 10;
 let a : int = if (x < 20) { yield 3; } else { yield 4; };

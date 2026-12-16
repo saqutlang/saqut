@@ -27,7 +27,7 @@ struct Token {
     bool newlineBefore =
         false; // there is a line break since the previous significant token (trivia included)
     bool joinedGreater = false; // `>`: a `>` follows immediately (the `>>` spelling)
-    bool documentation = false; // `///` belge yorumu (LineComment)
+    bool documentation = false; // `///` documentation comment (LineComment)
 
     bool isTrivia() const {
         return kind == TokenKind::Whitespace || kind == TokenKind::LineComment ||

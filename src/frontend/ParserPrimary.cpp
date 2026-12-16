@@ -138,7 +138,7 @@ const SyntaxNode *Parser::parseLiteral(NodeKind kind) {
 }
 
 // No expression where one was expected: boundary tokens are left alone, others are swallowed one at
-// a time (progress garantisi).
+// a time (progress guarantee).
 const SyntaxNode *Parser::parsePrimaryError() {
     size_t begin = current().span.begin;
     if (current().kind == TokenKind::Error) {
@@ -225,7 +225,7 @@ const SyntaxNode *Parser::parseLambda() {
 const SyntaxNode *Parser::parseParameterList(bool isLambda) {
     size_t begin = current().span.begin;
     SyntaxNode *list = makeNodeSpan(NodeKind::ParameterList, point(begin));
-    if (!expect(TokenKind::LeftParen, "parametre listesi"))
+    if (!expect(TokenKind::LeftParen, "parameter list"))
         return list;
     if (!at(TokenKind::RightParen)) {
         do {

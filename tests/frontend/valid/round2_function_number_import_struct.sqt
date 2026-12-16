@@ -1,4 +1,4 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563 (tur 2)
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563 (round 2)
 export int add(a : int, b : int) { return a + b; }
 void main(args : string[]) { }
 let big : long = 9000000000;
@@ -7,7 +7,7 @@ let mask : int = 0xFF;
 let scale : double = 0.07e+3;
 if (x < 20) { y = 1; }
 let a : int = if (x < 20) { yield 24; } else { yield 25; };
-import { toplama as Toplam } from "math.sqt";
+import { addition as Addition } from "math.sqt";
 struct HasResult { result : int; message : opt<string>; }
 let ok : HasResult = {result = 1};
-let full : HasResult = {result = 1, message = "Noolur"};
+let full : HasResult = {result = 1, message = "Whatever"};

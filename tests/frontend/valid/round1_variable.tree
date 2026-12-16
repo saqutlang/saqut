@@ -59,7 +59,7 @@
           (Return 7:36
             (Call 7:43
               (Name 7:43 "Error")
-              (String 7:49 "\"kullanıcı yok\"")))))))
+              (String 7:49 "\"no such user\"")))))))
   (Let 8:1
     (Declarator 8:5 "sign"
       (NamedType 8:12 "int")

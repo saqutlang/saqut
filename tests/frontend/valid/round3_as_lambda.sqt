@@ -1,4 +1,4 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739072172 (tur 3). `let n = 15;` satırı hata örneğidir, invalid/ altında.
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739072172 (round 3). The `let n = 15;` line is an error example, under invalid/.
 let big : int = 300;
 let a : byte = big as<wrap> byte;      // 44
 let b : byte = big as<clamp> byte;     // 255

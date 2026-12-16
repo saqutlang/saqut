@@ -197,7 +197,7 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
     } else {
         returnType = parseType();
     }
-    Token name = advance(); // looksLikeFunction Identifier garantiledi
+    Token name = advance(); // looksLikeFunction Identifier guaranteed it
     const SyntaxNode *parameters = parseParameterList();
     if (legacy) {
         returnType = accept(TokenKind::Colon) ? parseType() : makeMissing();
@@ -248,7 +248,7 @@ SyntaxNode *Parser::parseStruct() {
     return node;
 }
 
-// `isim : tip [= ifade];`
+// `name : type [= expression];`
 SyntaxNode *Parser::parseField(size_t begin, std::string_view access, bool allowInitializer) {
     if (!at(TokenKind::Identifier)) {
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
@@ -471,7 +471,7 @@ SyntaxNode *Parser::parseImport() {
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightBrace, "import list closing");
-    if (expect(TokenKind::From, "`import { ... } from \"dosya\"`")) {
+    if (expect(TokenKind::From, "`import { ... } from \"file\"`")) {
         if (at(TokenKind::StringLiteral)) {
             Token path = advance();
             node->children.push_back(makeNodeSpan(NodeKind::String, path.span, path.text));

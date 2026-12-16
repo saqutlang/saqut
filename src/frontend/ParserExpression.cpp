@@ -102,7 +102,7 @@ const SyntaxNode *Parser::parseBinary(int minimumPrecedence) {
                 error(DiagnosticCode::ComparisonChain, spanOf(current()),
                       "comparisons do not chain: `" + std::string(operatorToken.text) + "` and `" +
                           std::string(current().text) + "` cannot be written together",
-                      "parantez kullan: `(a < b) == c`");
+                      "use parentheses: `(a < b) == c`");
         }
         ensureProgress(mark);
     }
@@ -128,16 +128,16 @@ const SyntaxNode *Parser::parseCastSuffix(const SyntaxNode *operand) {
             if (!isCastMode(mode) && frontendMutation() != 36)
                 error(DiagnosticCode::InvalidCastMode, name.span,
                       "unknown cast mode `" + std::string(mode) + "`",
-                      "kipler: wrap clamp truncate round floor ceil");
+                      "modes: wrap clamp truncate round floor ceil");
         } else {
             error(DiagnosticCode::InvalidCastMode, spanOf(current()),
                   "a cast mode was expected after `as<`, found: " + describe(current()),
-                  "kipler: wrap clamp truncate round floor ceil");
+                  "modes: wrap clamp truncate round floor ceil");
         }
         expect(TokenKind::Greater, "`as<mode>` closing");
     }
-    // Target: only a type keyword or (for enums) an identifier; no type arguments
-    // almaz.
+    // Target: only a type keyword or (for enums) an identifier; it takes no
+    // type arguments.
     SyntaxNode *target = nullptr;
     if (isTypeKeyword(current().kind) || at(TokenKind::Identifier)) {
         Token name = advance();

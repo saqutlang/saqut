@@ -56,7 +56,7 @@ template <typename T> std::string show(const T &value) {
         if (!(actualValue == expectedValue))                                                       \
             ::saqut::frontend::testing::recordFailure(                                             \
                 std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": " #actual " = " +      \
-                ::saqut::frontend::testing::show(actualValue) + ", beklenen " +                    \
+                ::saqut::frontend::testing::show(actualValue) + ", expected " +                    \
                 ::saqut::frontend::testing::show(expectedValue));                                  \
     } while (0)
 

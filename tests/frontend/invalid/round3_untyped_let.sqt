@@ -1,0 +1,2 @@
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739072172 (round 3, item 2): "let n = 15;   // error: no type written"
+let n = 15;

@@ -56,9 +56,9 @@
           (Yield 9:48
             (Integer 9:54 "25"))))))
   (Import 10:1
-    (ImportSpecifier 10:10 "toplama"
-      (Name 10:21 "Toplam"))
-    (String 10:35 "\"math.sqt\""))
+    (ImportSpecifier 10:10 "addition"
+      (Name 10:22 "Addition"))
+    (String 10:38 "\"math.sqt\""))
   (Struct 11:1 "HasResult"
     (Field 11:20 "result"
       (NamedType 11:29 "int"))
@@ -78,4 +78,4 @@
         (FieldInitializer 13:25 "result"
           (Integer 13:34 "1"))
         (FieldInitializer 13:37 "message"
-          (String 13:47 "\"Noolur\""))))))
+          (String 13:47 "\"Whatever\""))))))

@@ -1,6 +1,0 @@
-// Kaynak: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737837800 (tur 1 düzeltmesi). `fn` yazımı ve `DivisionResult { quotient: ... }` sabiti
-// tur 2 (https://github.com/saqutlang/saqut/issues/309#issuecomment-7738901563) ve tur 2 struct sabiti kuralıyla `{alan = değer}` biçimine çevrildi.
-struct DivisionResult { quotient : int; remainder : int; }
-DivisionResult divide(a : int, b : int) {
-    return {quotient = a / b, remainder = a % b};
-}

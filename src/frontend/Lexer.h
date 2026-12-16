@@ -20,7 +20,7 @@ class Lexer {
     // Next token (trivia included). At the end of the file it keeps returning EndOfFile.
     Token next();
     // Infinite-loop guard counter: grows when a token was returned without advancing (must never
-    // happen; testler 0 bekler).
+    // happen; the tests expect 0).
     size_t guardTrips() const { return guardTrips_; }
 
   private:
