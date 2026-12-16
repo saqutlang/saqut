@@ -1,13 +1,20 @@
 #include "backend/Jit.h"
 #include "backend/Lowering.h"
 
+#include <cstdlib>
+#include <set>
+
 #include <llvm/ExecutionEngine/Orc/AbsoluteSymbols.h>
 #include <llvm/ExecutionEngine/Orc/Debugging/DebuggerSupport.h>
 #include <llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
+#include <llvm/Bitcode/BitcodeReader.h>
 #include <llvm/IR/LLVMContext.h>
+#include <llvm/Linker/Linker.h>
+#include <llvm/Support/MemoryBuffer.h>
 #include <llvm/IR/Module.h>
+#include <llvm/IR/InstIterator.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/FileSystem.h>
@@ -111,6 +118,68 @@ bool Jit::defineHost(const std::string &name, void *addr, std::string &error) {
 }
 
 // LightIR -> a verified, optimized LLVM module (the shared pipeline of JIT and AOT)
+
+// EXPERIMENT (runtime as bitcode, HANDOFF #35 `call_runtime`): SAQUT_RUNTIME_BITCODE=<rt.bc> links
+// the clang-compiled runtime into the module before optimization so the optimizer can inline it.
+// Runtime functions become available_externally: their bodies only feed inlining, a call that is
+// not inlined still goes to the host's runtime. A function that touches a runtime-private global
+// (the leak counter, the debug flags) keeps only its declaration, so that state stays single.
+static void linkRuntimeBitcode(llvm::Module &mod) {
+    const char *path = std::getenv("SAQUT_RUNTIME_BITCODE");
+    if (path == nullptr)
+        return;
+    auto buffer = llvm::MemoryBuffer::getFile(path);
+    if (!buffer)
+        return;
+    auto parsed = llvm::parseBitcodeFile(buffer.get()->getMemBufferRef(), mod.getContext());
+    if (!parsed) {
+        llvm::consumeError(parsed.takeError());
+        return;
+    }
+    std::unique_ptr<llvm::Module> runtime = std::move(*parsed);
+    runtime->setDataLayout(mod.getDataLayout());
+    runtime->setTargetTriple(mod.getTargetTriple());
+    // eligible = no direct use of a local global, and every local callee is eligible (fixpoint)
+    std::set<llvm::Function *> blocked;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (llvm::Function &function : *runtime) {
+            if (function.isDeclaration() || blocked.count(&function))
+                continue;
+            bool bad = false;
+            for (llvm::Instruction &instruction : llvm::instructions(function))
+                for (llvm::Value *operand : instruction.operands()) {
+                    auto *global = llvm::dyn_cast<llvm::GlobalValue>(operand->stripPointerCasts());
+                    if (global == nullptr || !global->hasLocalLinkage())
+                        continue;
+                    auto *callee = llvm::dyn_cast<llvm::Function>(global);
+                    if (callee == nullptr || blocked.count(callee))
+                        bad = true;
+                }
+            if (bad) {
+                blocked.insert(&function);
+                changed = true;
+            }
+        }
+    }
+    for (llvm::Function &function : *runtime) {
+        if (function.isDeclaration())
+            continue;
+        if (blocked.count(&function) && !function.hasLocalLinkage()) {
+            function.deleteBody(); // external declaration: the host's definition runs
+        } else if (!function.hasLocalLinkage()) {
+            function.setLinkage(llvm::GlobalValue::AvailableExternallyLinkage);
+        }
+    }
+    for (llvm::GlobalVariable &variable : runtime->globals())
+        if (!variable.hasLocalLinkage() && variable.hasInitializer()) {
+            variable.setInitializer(nullptr); // one copy only: the host's (type descriptors)
+            variable.setComdat(nullptr);
+            variable.setLinkage(llvm::GlobalValue::ExternalLinkage);
+        }
+    llvm::Linker::linkModules(mod, std::move(runtime), llvm::Linker::LinkOnlyNeeded);
+}
+
 static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLVMContext &ctx, const TargetAttrs &target,
                                                  llvm::TargetMachine *tm, const JitOptions &opts, std::string &error) {
     auto mod = lowerToLLVM(m, ctx, target);
@@ -126,6 +195,8 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
         for (auto &F : *mod)
             if (!F.isDeclaration()) F.addFnAttr(llvm::Attribute::SanitizeAddress);
 
+    if (opts.optLevel > 0 && !opts.asan)
+        linkRuntimeBitcode(*mod);
     if (opts.optLevel > 0 || opts.asan) {
         llvm::LoopAnalysisManager lam;
         llvm::FunctionAnalysisManager fam;

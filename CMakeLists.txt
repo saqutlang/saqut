@@ -89,6 +89,8 @@ llvm_config(${target}
     nativecodegen
     passes
     analysis
+    bitreader
+    linker
     transformutils
     target
     targetparser
