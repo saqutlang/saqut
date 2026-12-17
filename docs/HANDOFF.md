@@ -60,6 +60,7 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 
 **Güvenlik ve hata**
 13. Taşma, sıfıra bölme, sınır aşımı, daraltma taşması panic verir; kapatılamaz (`*_wrap` açık istisna). (H, L)
+    — **2026-12-17 değişti:** `as` dönüşümü panic vermez (daraltma alt bitleri alır, double kesri atar); ayrıntı `LANGUAGE.md` §3.
 14. Panic kurtarılamaz (unwinding yok). Hata modeli: Result + panic. (H)
 
 **Debug**
@@ -112,12 +113,14 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 **Bellek**
 39. RC iyileştirme sırası: önce borrow parametre varsayılanı, sonra Perceus tarzı reuse.
 40. Döngüsel referanslar için `weak T`. `collect_cycles()` PARKING'de.
+    — **2026-12-17 değişti:** `weak` yok; kendine referans yalnız `opt<T>` ile, döngü belgelenmiş sızıntı (`LANGUAGE.md` 7.4).
 
 **OOP ve dil**
 41. Generics: monomorphization, frontend üretir; backend'de generic yok.
 42. Tekli kalıtım + interface (C# modeli). Backend sınıf/OOP bilmez: tip kesinse frontend doğrudan çağrı üretir,
     değilse desc'teki fn pointer tablosu + `call_indirect`. Yeni OOP opcode'u yok.
 43. `fn` tipi birinci sınıf pointer, yakalama taşımaz; closure frontend'de struct + fn olarak desugar edilir.
+    — **değişti (#309 tur 4, tur 8):** lambda yalnız çağrı argümanı olarak yerinde oluşur, saklanamaz, dış yerelleri doğrudan kullanır (`LANGUAGE.md` §5).
 44. Frontend kütüphane olarak yazılır; LSP ile derleyici aynı kodu kullanır; parse hata toleranslı.
 
 **Modüller**
@@ -130,6 +133,10 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 48. Struct'lar nominal: aynı alanlara sahip farklı struct'lar birbirine atanamaz (derleme hatası); açık dönüşüm gerekir.
 49. enum→int yalnız açık `as` ile. Örtük enum↔int dönüşümü yok.
 50. int→enum kontrollüdür ve `Result` döner (geçersiz değer hata).
+
+### 2026-12-17 (tur 8)
+
+51. Dilin yazım ve anlam kararlarının toplu, güncel metni `docs/LANGUAGE.md`'dir (#309 turları 1–7 + tur 8). Örnek programlar `pseudo/`.
 
 ## 5. Mevcut durum (2026-12-14)
 
