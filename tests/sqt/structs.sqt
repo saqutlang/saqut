@@ -1,0 +1,106 @@
+// #315: structs: literal, field read/write, nesting, sharing (a reference type), parameters and
+// returns, structs in arrays, arrays in structs, opt fields, self reference through opt, a const
+// struct is shallow, field access on a temporary.
+// OUTPUT: 3
+// OUTPUT: 9
+// OUTPUT: 9
+// OUTPUT: Ada
+// OUTPUT: 7
+// OUTPUT: 1
+// OUTPUT: 50
+// OUTPUT: 2
+// OUTPUT: 5
+// OUTPUT: 10
+// OUTPUT: 11
+// OUTPUT: 4
+// OUTPUT: none
+// OUTPUT: 3
+// OUTPUT: 8
+// OUTPUT: 2
+struct Point {
+    x : int;
+    y : int;
+}
+struct Person {
+    name : string;
+    age : int;
+    nickname : opt<string>;
+}
+struct Line {
+    start : Point;
+    end : Point;
+    label : string;
+}
+struct Polygon {
+    corners : Point[];
+}
+struct DivisionResult {
+    quotient : int;
+    remainder : int;
+}
+struct Node {
+    value : int;
+    next : opt<Node>;
+}
+DivisionResult divide(a : int, b : int) {
+    return {quotient = a / b, remainder = a % b};
+}
+void moveRight(p : Point, by : int) {
+    p.x += by;
+}
+void replace(p : Point) {
+    p = {x = 0, y = 0};
+    p.x = 100;
+}
+int lengthSquared(line : Line) {
+    let dx : int = line.end.x - line.start.x;
+    let dy : int = line.end.y - line.start.y;
+    return dx * dx + dy * dy;
+}
+Point makePoint(x : int, y : int) {
+    return {x = x, y = y};
+}
+int main() {
+    let p : Point = {y = 4, x = 3};
+    print(p.x);
+    let q : Point = p;
+    q.x = 9;
+    print(p.x);
+    print(q.x);
+    let ada : Person = {age = 36, name = "Ada"};
+    print(ada.name);
+    let line : Line = {start = {x = 0, y = 0}, end = {x = 3, y = 4}, label = "d"};
+    line.end.y = 2;
+    print(lengthSquared(line) - 6);
+    moveRight(line.start, 1);
+    print(line.start.x);
+    let keep : Point = {x = 50, y = 50};
+    replace(keep);
+    print(keep.x);
+    let corners : Point[] = [{x = 0, y = 0}, {x = 2, y = 0}, {x = 2, y = 3}];
+    print(corners[1].x);
+    let shape : Polygon = {corners = corners};
+    shape.corners[0].x = 5;
+    print(corners[0].x);
+    let result : DivisionResult = divide(41, 4);
+    print(result.quotient);
+    print(result.remainder + 10);
+    print(makePoint(4, 5).x);
+    print(ada.nickname ?? "none");
+    let third : Node = {value = 3};
+    let second : Node = {value = 2, next = third};
+    let first : Node = {value = 1, next = second};
+    let count : int = 0;
+    let cursor : opt<Node> = first;
+    while (cursor != null) {
+        count += 1;
+        let current : Node = cursor ?? first;
+        cursor = current.next;
+    }
+    print(count);
+    const fixed : Point = {x = 1, y = 1};
+    fixed.x = 8;
+    print(fixed.x);
+    print(divide(7, 6).quotient + 1);
+    return 0;
+}

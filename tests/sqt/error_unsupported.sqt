@@ -1,5 +1,5 @@
 let global : int = 1;
-struct Point { x : int; }
+class Point { x : int = 0; }
 int main() {
     let list : int[] = 1;
     let p : opt<int> = 1;
@@ -10,7 +10,7 @@ int main() {
     return 0;
 }
 // ERROR: 1:1: error: global variables are not supported yet [NotSupportedYet]
-// ERROR: 2:1: error: struct, class, enum and import declarations are not supported yet [NotSupportedYet]
+// ERROR: 2:1: error: class, enum and import declarations are not supported yet [NotSupportedYet]
 // ERROR: 4:24: error: cannot initialize int[] variable `list` with int [TypeMismatch]
 // ERROR: 6:13: error: this type form is not supported yet [NotSupportedYet]
 // ERROR: 9:27: error: unknown name `numbers` [UndefinedName]

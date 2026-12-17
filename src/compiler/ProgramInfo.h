@@ -36,6 +36,8 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
     // Member nodes that name a built-in member (`a.length`, `int.create`)
     std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;
+    // Member nodes that read or write a struct field: the field's index
+    std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
     FunctionInfo *main = nullptr;
 };
 

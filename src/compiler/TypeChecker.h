@@ -103,6 +103,14 @@ class TypeChecker {
     Ty checkElseBlock(const frontend::SyntaxNode &node, Ty hint);
     Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
 
+    // ---- TypeCheckerStruct.cpp: structs (#315)
+    void declareStruct(const frontend::SyntaxNode &node);
+    void resolveStructFields(StructInfo &info);
+    void checkStructCycles();
+    Ty checkStructLiteral(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkFieldAccess(const frontend::SyntaxNode &node, Ty base);
+    static std::string fieldList(const StructInfo &info);
+
     // ---- TypeCheckerMember.cpp: arrays and built-in members (#333)
     Ty checkArrayLiteral(const frontend::SyntaxNode &node, Ty hint);
     Ty checkIndex(const frontend::SyntaxNode &node);

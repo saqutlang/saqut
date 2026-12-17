@@ -81,6 +81,18 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         Ty base = checkValue(object, Ty::Error);
         if (base == Ty::Error)
             return std::nullopt;
+        if (base.is(TyKind::Struct)) {
+            if (asCall) {
+                report(DiagnosticCode::InvalidOperandType, node,
+                       "`" + tyName(base) + "` has no methods: a struct holds only fields",
+                       "write a function that takes the struct as a parameter");
+                return std::nullopt;
+            }
+            Ty field = checkFieldAccess(node, base);
+            if (field == Ty::Error)
+                return std::nullopt;
+            return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
+        }
         member = valueMember(base, name);
         available = availableValueMembers(base);
         owner = "`" + tyName(base) + "`";

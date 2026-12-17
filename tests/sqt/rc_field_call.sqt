@@ -1,0 +1,17 @@
+// #315 rule 1 (field): a field passed to a call is retained for the call; the call replaces that
+// very field (ASan + mutation 58).
+// OUTPUT: first-name
+// OUTPUT: replaced
+struct Person {
+    name : string;
+}
+string useAfterReplace(value : string, owner : Person) {
+    owner.name = "replaced" + "";
+    return value + "";
+}
+int main() {
+    let p : Person = {name = "first" + "-name"};
+    print(useAfterReplace(p.name, p));
+    print(p.name);
+    return 0;
+}

@@ -1,0 +1,33 @@
+struct Point { x : int; y : int; }
+struct Size { x : int; y : int; }
+struct Loop { inner : Loop; }
+struct A { b : B; }
+struct B { a : A; }
+struct Twice { x : int; x : int; }
+int main() {
+    let p : Point = {x = 1};
+    let q : Point = {x = 1, y = 2, z = 3};
+    let r : Point = {x = 1, x = 2, y = 3};
+    let s : Point = {x = "a", y = 2};
+    let size : Size = p;
+    let t : int = p.z;
+    let u : bool = p == p;
+    print({x = 1, y = 2}.x);
+    p.shift();
+    let v : Point = 5;
+    return 0;
+}
+// ERROR: 6:25: error: field `x` is already defined in `Twice` [DuplicateDeclaration]
+// ERROR: 3:1: error: struct `Loop` contains itself, so it could never be built [TypeMismatch]
+// ERROR: 4:1: error: struct `A` contains itself, so it could never be built [TypeMismatch]
+// ERROR: 5:1: error: struct `B` contains itself, so it could never be built [TypeMismatch]
+// ERROR: 8:21: error: missing field(s) of `Point`: y [TypeMismatch]
+// ERROR: 9:36: error: `Point` has no field `z` [UndefinedName]
+// ERROR: 10:29: error: field `x` is given twice [DuplicateDeclaration]
+// ERROR: 11:26: error: field `x`: expected int, found string [TypeMismatch]
+// ERROR: 12:23: error: cannot initialize Size variable `size` with Point [TypeMismatch]
+// ERROR: 13:19: error: `Point` has no field `z` [UndefinedName]
+// ERROR: 14:20: error: operator `==` cannot be applied to Point [InvalidOperandType]
+// ERROR: 15:11: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 16:5: error: `Point` has no methods: a struct holds only fields [InvalidOperandType]
+// ERROR: 17:21: error: cannot initialize Point variable `v` with int [TypeMismatch]

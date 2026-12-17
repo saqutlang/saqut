@@ -50,17 +50,24 @@
 # Late initialization (TypeCheckerFlow.cpp, HirEmitterStmt.cpp):
 # 51 a late local read before it is assigned is accepted
 # 52 a late local's slot is not reset at its declaration (a loop frees the old string twice)
+# Structs (#315, TypeCheckerStruct.cpp, HirEmitterStruct.cpp), the field side of the RC rules:
+# 53 rule 4: an overwritten field is not released (leak)
+# 54 rule 10: a field of an owned temporary struct is not retained before the struct dies (ASan)
+# 55 rule 6: a struct literal does not retain a borrowed field value (double free)
+# 56 a struct that contains itself is accepted         57 a missing field in a literal is accepted
+# 58 rule 1: a field passed to a call is not retained for the call (ASan)
+# 59 rule 2: a field read before an operand with a call is not retained (ASan)
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 52)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 59)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|54|58|59) binary="$SQ_ASAN" ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)

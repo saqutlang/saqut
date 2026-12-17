@@ -72,10 +72,13 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
     if (target.kind == NodeKind::Index)
         return record(target, checkIndex(target));
     if (target.kind == NodeKind::Member) {
-        Ty type = checkMember(target);
-        if (type != Ty::Error)
-            report(DiagnosticCode::AssignToConst, target,
-                   "`" + std::string(target.text) + "` cannot be assigned");
+        std::optional<MemberSignature> member = resolveMember(target, false);
+        if (!member)
+            return Ty::Error;
+        if (member->member == BuiltinMember::StructField) // `p.x = v` (also on a const p: 1.3)
+            return record(target, member->result);
+        report(DiagnosticCode::AssignToConst, target,
+               "`" + std::string(target.text) + "` cannot be assigned");
         return Ty::Error;
     }
     if (target.kind != NodeKind::Name) {

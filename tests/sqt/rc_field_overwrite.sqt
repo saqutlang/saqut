@@ -1,0 +1,29 @@
+// #315 rule 4 (field): an overwritten field is released; `p.name = p.name` keeps working; a struct
+// literal retains a borrowed field value (rule 6, mutation 55); 100000 structs are freed.
+// OUTPUT: c
+// OUTPUT: kept
+// OUTPUT: 100000
+struct Person {
+    name : string;
+    tags : string[];
+}
+int main() {
+    let p : Person = {name = "a" + "", tags = []};
+    for (let i : int = 0; i < 1000; i += 1) {
+        p.name = "c" + "";
+        p.name = p.name;
+        p.tags = p.tags;
+    }
+    print(p.name);
+    let source : string = "kept" + "";
+    let q : Person = {name = source, tags = [source]};
+    source = "other" + "";
+    print(q.name);
+    let made : int = 0;
+    for (let i : int = 0; i < 100000; i += 1) {
+        let temporary : Person = {name = "n" + "", tags = []};
+        made += 1;
+    }
+    print(made);
+    return 0;
+}

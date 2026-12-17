@@ -1,0 +1,15 @@
+// #315 rule 2 (field): a field read before an operand with a call is retained while the call
+// replaces it (ASan + mutation 59).
+// OUTPUT: old-valuenew
+struct Box {
+    text : string;
+}
+string replaceText(owner : Box) {
+    owner.text = "new" + "";
+    return owner.text;
+}
+int main() {
+    let b : Box = {text = "old" + "-value"};
+    print(b.text + replaceText(b));
+    return 0;
+}

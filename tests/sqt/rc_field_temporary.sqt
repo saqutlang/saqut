@@ -1,0 +1,20 @@
+// #315 rules 3 and 10 (field): a field of an owned temporary struct is retained before the struct
+// is released; nested temporaries too (ASan + mutation 54, leak counter).
+// OUTPUT: made
+// OUTPUT: inner
+struct Inner {
+    name : string;
+}
+struct Outer {
+    inner : Inner;
+    name : string;
+}
+Outer make() {
+    return {inner = {name = "inner" + ""}, name = "made" + ""};
+}
+int main() {
+    let name : string = make().name;
+    print(name);
+    print(make().inner.name);
+    return 0;
+}

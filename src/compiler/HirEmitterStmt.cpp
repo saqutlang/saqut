@@ -150,6 +150,10 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
         emitIndexAssignment(node);
         return;
     }
+    if (node.children[0]->kind == NodeKind::Member) {
+        emitFieldAssignment(node);
+        return;
+    }
     const Binding *binding = findBinding(std::string(node.children[0]->text));
     auto *variable = static_cast<hir::Var *>(binding->value);
     Val value = convertTo(emitExpression(*node.children[1]), binding->type);

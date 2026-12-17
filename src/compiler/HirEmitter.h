@@ -39,6 +39,7 @@ class HirEmitter {
         Own own = Own::Plain;
         Ty type = Ty::Error;
         bool fromContainer = false;
+        bool fromField = false; // the container is a struct (separate mutation hooks)
     };
     struct Binding {
         hir::Value *value = nullptr; // a %parameter or a $variable
@@ -91,8 +92,8 @@ class HirEmitter {
     static Ty slotTypeOf(Ty type);
     hir::Var *declareLocal(Ty type, const std::string &name);
     Val readBinding(const Binding &binding);
-    void keepReference(hir::Var *variable, Ty type);    // the scope releases it at its end
-    Val retainIfFromContainer(Val value, int mutation); // rules 1 and 2
+    void keepReference(hir::Var *variable, Ty type); // the scope releases it at its end
+    Val retainIfFromContainer(Val value, int elementMutation, int fieldMutation); // rules 1, 2
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     void storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration);
@@ -151,6 +152,11 @@ class HirEmitter {
     Val emitIfExpression(const frontend::SyntaxNode &node);
     Val emitLoopExpression(const frontend::SyntaxNode &node);
     void emitYield(const frontend::SyntaxNode &node);
+
+    // ---- HirEmitterStruct.cpp: structs (#315)
+    Val emitStructLiteral(const frontend::SyntaxNode &node);
+    Val emitFieldRead(const frontend::SyntaxNode &node);
+    void emitFieldAssignment(const frontend::SyntaxNode &node);
 
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);

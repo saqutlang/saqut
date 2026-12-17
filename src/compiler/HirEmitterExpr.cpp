@@ -42,7 +42,7 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     for (const SyntaxNode *node : nodes) {
         if (containsCall(*node))
             for (Val &earlier : values)
-                earlier = retainIfFromContainer(earlier, 41); // mutation 41: rule 2 is skipped
+                earlier = retainIfFromContainer(earlier, 41, 59); // mutations 41/59: rule 2
         if (mayBranch(*node)) {
             for (Val &earlier : values)
                 earlier = spill(earlier);
@@ -110,9 +110,13 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return emitCall(node);
     case NodeKind::ArrayLiteral:
         return emitArrayLiteral(node);
+    case NodeKind::StructLiteral:
+        return emitStructLiteral(node);
     case NodeKind::Index:
         return emitIndex(node);
     case NodeKind::Member:
+        if (program_.fieldIndices.count(&node) != 0)
+            return emitFieldRead(node);
         return emitMember(node);
     default:
         throw std::logic_error("HirEmitter: unsupported expression reached the emitter");
@@ -210,7 +214,7 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     std::vector<Val> arguments = emitOperands(argumentNodes);
     for (size_t i = 0; i < arguments.size(); ++i) {
         // rule 1: a container element lives through the call
-        arguments[i] = retainIfFromContainer(arguments[i], 40); // mutation 40: rule 1 is skipped
+        arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // mutations 40/58: rule 1
         arguments[i] = convertTo(arguments[i], target->parameters[i]);
     }
     locate(node);

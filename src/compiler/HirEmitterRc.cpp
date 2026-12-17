@@ -65,13 +65,15 @@ void HirEmitter::releaseScopes(size_t fromDepth) {
 
 // Rules 1 and 2: a value borrowed out of an array element (or a field) is retained before a call
 // that could change its owner; it becomes an owned temporary that its consumer releases.
-HirEmitter::Val HirEmitter::retainIfFromContainer(Val value, int mutation) {
+HirEmitter::Val HirEmitter::retainIfFromContainer(Val value, int elementMutation,
+                                                  int fieldMutation) {
     if (!value.fromContainer || value.own != Own::Borrowed || !isReferenceTy(value.type) ||
-        compilerMutation() == mutation)
+        compilerMutation() == (value.fromField ? fieldMutation : elementMutation))
         return value;
     retainValue(value);
     value.own = Own::Owned;
     value.fromContainer = false;
+    value.fromField = false;
     return value;
 }
 

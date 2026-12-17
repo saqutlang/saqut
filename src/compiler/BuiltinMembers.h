@@ -20,6 +20,7 @@ enum class BuiltinMember {
     TypeMaximum,      // int.max : int (integer types)
     TypeMinimum,      // int.min : int
     TypeCreate,       // T.create(n : int) / T.create(n : int, value : T) : T[]
+    StructField,      // not built in: a user struct's field (TypedProgram::fieldIndices)
 };
 
 struct MemberSignature {

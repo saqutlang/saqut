@@ -67,6 +67,9 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         {"int", Ty::Int},     {"uint", Ty::Uint},     {"long", Ty::Long},
         {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
     auto it = names.find(std::string(typeNode.text));
+    auto userStruct = program_.structsByName.find(std::string(typeNode.text));
+    if (it == names.end() && userStruct != program_.structsByName.end())
+        return Ty::structOf(userStruct->second);
     if (it == names.end()) {
         report(DiagnosticCode::NotSupportedYet, typeNode,
                "unknown or unsupported type `" + std::string(typeNode.text) + "`");
@@ -173,16 +176,25 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
 
 void TypeChecker::check(const SyntaxNode &unit) {
     declareBuiltins();
+    // Types first: a function signature or a field may name a struct declared further down.
+    for (const SyntaxNode *item : unit.children)
+        if (item->kind == NodeKind::Struct)
+            declareStruct(*item);
+    for (auto &info : program_.structs)
+        resolveStructFields(*info);
+    checkStructCycles();
     for (const SyntaxNode *item : unit.children) {
-        if (item->kind == NodeKind::Function) {
+        if (item->kind == NodeKind::Struct) {
+            continue;
+        } else if (item->kind == NodeKind::Function) {
             declareFunction(*item);
         } else if (item->kind == NodeKind::Let || item->kind == NodeKind::Const) {
             report(DiagnosticCode::NotSupportedYet, *item,
                    "global variables are not supported yet");
-        } else if (item->kind == NodeKind::Struct || item->kind == NodeKind::Class ||
-                   item->kind == NodeKind::Enum || item->kind == NodeKind::Import) {
+        } else if (item->kind == NodeKind::Class || item->kind == NodeKind::Enum ||
+                   item->kind == NodeKind::Import) {
             report(DiagnosticCode::NotSupportedYet, *item,
-                   "struct, class, enum and import declarations are not supported yet");
+                   "class, enum and import declarations are not supported yet");
         } else {
             report(DiagnosticCode::NotSupportedYet, *item,
                    "top-level statements are not supported yet; put the code in a function");

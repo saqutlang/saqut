@@ -132,6 +132,8 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkCall(node));
     case NodeKind::ArrayLiteral:
         return record(node, checkArrayLiteral(node, hint));
+    case NodeKind::StructLiteral:
+        return record(node, checkStructLiteral(node, hint));
     case NodeKind::Index:
         return record(node, checkIndex(node));
     case NodeKind::Member:
