@@ -97,6 +97,8 @@ class Parser {
     const SyntaxNode *parseStructLiteral();
     const SyntaxNode *parseArrayLiteral();
     const SyntaxNode *parseMoveCopyMisplaced();
+    const SyntaxNode *parseSpreadMisplaced();
+    void checkVariadicPlacement(const SyntaxNode &list);
     const SyntaxNode *parsePrimaryError();
     bool isLambdaStart() const;
     const SyntaxNode *parseParameterList(bool isLambda = false);

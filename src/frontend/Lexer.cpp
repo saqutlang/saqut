@@ -26,6 +26,7 @@ struct OperatorSpelling {
 // Ordered longest first for longest-match lexing. There is no `>>` token: `>` is always a single
 // character.
 constexpr OperatorSpelling kOperators[] = {
+    {"...", TokenKind::Ellipsis},
     {"<<", TokenKind::ShiftLeft},
     {"&&", TokenKind::AmpersandAmpersand},
     {"||", TokenKind::PipePipe},

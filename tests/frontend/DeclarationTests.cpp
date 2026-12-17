@@ -360,3 +360,28 @@ TEST(example_files_309_invalid_ones_that_are_diagnostic_gives) {
         CHECK(parsed.sink.errorCount() >= 1u);
     }
 }
+
+// docs/LANGUAGE.md 4.7 (#309 round 6): `...name : T[]` only as the last parameter, at most once;
+// `...array` only as a call argument; a lambda has no variadic parameter.
+TEST(variadic_parameters) {
+    Parsed good = parseUnit("int sum(first : int, ...rest : int[]) { return f(...rest); }");
+    CHECK_EQ(good.codes(), std::string(""));
+    CHECK_EQ(good.count(NodeKind::SpreadArgument), 1u);
+    CHECK(good.shape().find("(Parameter \"rest\" ...") != std::string::npos);
+    CHECK(good.shape().find("(Parameter \"first\" ...") == std::string::npos);
+    CHECK_EQ(parseUnit("void f(...a : int[], b : int) { }").codes(),
+             std::string("InvalidVariadic"));
+    // the first is not last, the second is one too many
+    CHECK_EQ(parseUnit("void f(...a : int[], ...b : int[]) { }").codes(),
+             std::string("InvalidVariadic InvalidVariadic"));
+    CHECK_EQ(parseUnit("void f(a : int, ...b : int[]) { }").codes(), std::string(""));
+    CHECK_EQ(parseUnit("void f(...a : int[], ...b : int[], c : int) { }").codes(),
+             std::string("InvalidVariadic InvalidVariadic"));
+    CHECK_EQ(parseUnit("let x : int[] = ...a;").codes(), std::string("InvalidVariadic"));
+    CHECK_EQ(parseUnit("void g() { f(bool(...a : int[]) { return true; }); }").codes(),
+             std::string("InvalidVariadic"));
+    CHECK(parseUnit("void f(... : int[]) { }").sink.errorCount() >= 1u);
+    CHECK_EQ(parseUnit("void g() { f(...a, ...b); }").count(NodeKind::SpreadArgument), 2u);
+    CHECK_EQ(parseUnit("let x : double = 1.5; let y : int = a.b.c;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("void g() { Point(...p); }").count(NodeKind::Lambda), 0u);
+}

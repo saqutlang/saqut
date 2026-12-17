@@ -1,0 +1,7 @@
+int sum(...numbers : int[]) {
+    return count(...numbers);
+}
+
+string joinWith(separator : string, ...parts : string[]) {
+    return separator;
+}

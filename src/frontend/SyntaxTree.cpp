@@ -55,6 +55,8 @@ std::string openText(const SyntaxNode &node, const SourceFile *positions) {
         text += node.isConst ? " const" : " let"; // for-each always shows its binding kind
     if (node.exported)
         text += " export";
+    if (node.variadic)
+        text += " ...";
     if (node.hasValue)
         text += " =" + std::to_string(node.integerValue);
     return text;

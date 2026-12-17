@@ -7,7 +7,7 @@
 //   Integer/Double/String/Bool/Null/This/Name   text = source spelling; no children
 //   Paren [expression]   Unary text=op [operand]   Binary text=op [left, right]
 //   Cast text=mode("" or wrap clamp truncate round floor ceil) [expression, target type]
-//   Call [callee, arguments...]   MoveArgument/CopyArgument [expression]
+//   Call [callee, arguments...]   MoveArgument/CopyArgument/SpreadArgument [expression]
 //   Member text=field [object]   Index [object, index]   Propagate [expression]
 //   Catch text=bound name [expression, block]   Else [expression, block]
 //   Lambda [return type, ParameterList, block]   New [type, arguments...]
@@ -21,7 +21,7 @@
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
 //   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   Return
-//   [expression?]   Yield [expression] Parameter text=name [type|Missing]   ParameterList
+//   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
 //   [Parameter...] Function(exported) text=name [return type, ParameterList, block]
 //   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
 //   in `access`, not in text)   Class(exported) text=name [members...] MemberGroup access
@@ -61,6 +61,7 @@ struct SyntaxNode {
     bool exported = false;     // the `export` prefix
     bool isConst = false;      // ForEach*: the loop variable is `const` (false: `let`)
     bool hasValue = false;     // EnumMember: `= value` was written
+    bool variadic = false;     // Parameter: written `...name : T[]`
     std::vector<const SyntaxNode *> children;
 };
 

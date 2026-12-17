@@ -228,6 +228,12 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
                              modifier.span.begin);
                 argument->children = {value};
                 call->children.push_back(argument);
+            } else if (at(TokenKind::Ellipsis)) { // `sum(...numbers)`
+                size_t spreadBegin = advance().span.begin;
+                const SyntaxNode *value = parseExpression();
+                SyntaxNode *argument = makeNode(NodeKind::SpreadArgument, spreadBegin);
+                argument->children = {value};
+                call->children.push_back(argument);
             } else {
                 call->children.push_back(parseExpression());
             }

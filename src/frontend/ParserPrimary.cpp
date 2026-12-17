@@ -4,6 +4,8 @@
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 
+#include <optional>
+
 namespace saqut::frontend {
 
 namespace {
@@ -82,6 +84,8 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::Move:
     case TokenKind::Copy:
         return parseMoveCopyMisplaced();
+    case TokenKind::Ellipsis:
+        return parseSpreadMisplaced();
     case TokenKind::Identifier:
     case TokenKind::Void:
     case TokenKind::Bool:
@@ -163,6 +167,17 @@ const SyntaxNode *Parser::parseMoveCopyMisplaced() {
     return node;
 }
 
+// `...array` is valid only as a call argument (docs/LANGUAGE.md 4.7, #309 round 6).
+const SyntaxNode *Parser::parseSpreadMisplaced() {
+    Token spread = advance();
+    error(DiagnosticCode::InvalidVariadic, spread.span,
+          "`...` spreads an array only as a call argument", "`sum(...numbers)`");
+    SyntaxNode *node = makeNode(NodeKind::SpreadArgument, spread.span.begin);
+    node->children = {parseUnary()};
+    node->span = spanFrom(spread.span.begin);
+    return node;
+}
+
 const SyntaxNode *Parser::parseNew() {
     size_t begin = advance().span.begin;
     SyntaxNode *node = makeNode(NodeKind::New, begin);
@@ -180,12 +195,17 @@ const SyntaxNode *Parser::parseNew() {
     return node;
 }
 
-// Lambda: after `Type(` comes either `name :` or an immediate `)` + `{` (otherwise it is a call).
+// Lambda: after `Type(` comes either `name :` (or `...name :`) or an immediate `)` + `{` (otherwise
+// it is a call).
 bool Parser::isLambdaStart() const {
     if (lookahead(1).kind != TokenKind::LeftParen)
         return false;
     const Token &first = lookahead(2);
     if (first.kind == TokenKind::Identifier && lookahead(3).kind == TokenKind::Colon)
+        return true;
+    // `Type(...name :` (reported: a lambda has no variadic parameter); `f(...xs)` stays a call
+    if (first.kind == TokenKind::Ellipsis && lookahead(3).kind == TokenKind::Identifier &&
+        lookahead(4).kind == TokenKind::Colon)
         return true;
     if (frontendMutation() == 28)
         return false; // mutation 28: a parameterless lambda is not recognized
@@ -224,6 +244,9 @@ const SyntaxNode *Parser::parseParameterList(bool isLambda) {
         return list;
     if (!at(TokenKind::RightParen)) {
         do {
+            std::optional<Token> spread;
+            if (at(TokenKind::Ellipsis))
+                spread = advance();
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "a parameter name was expected, found: " + describe(current()));
@@ -247,12 +270,37 @@ const SyntaxNode *Parser::parseParameterList(bool isLambda) {
                 parameter = makeNode(NodeKind::Parameter, name.span.begin, name.text);
                 parameter->children = {makeMissing()};
             }
+            if (spread) {
+                parameter->variadic = true;
+                parameter->span.begin = spread->span.begin;
+                if (isLambda)
+                    error(DiagnosticCode::InvalidVariadic, spread->span,
+                          "a lambda cannot have a variadic parameter");
+            }
             list->children.push_back(parameter);
         } while (accept(TokenKind::Comma));
     }
     expect(TokenKind::RightParen, "parameter list closing");
     list->span = spanFrom(begin);
+    checkVariadicPlacement(*list);
     return list;
+}
+
+// #309 round 6: `...` only on the last parameter, at most once.
+void Parser::checkVariadicPlacement(const SyntaxNode &list) {
+    bool seen = false;
+    for (size_t i = 0; i < list.children.size(); ++i) {
+        const SyntaxNode &parameter = *list.children[i];
+        if (!parameter.variadic)
+            continue;
+        if (seen && frontendMutation() != 63) // mutation 63: two variadic parameters are accepted
+            error(DiagnosticCode::InvalidVariadic, parameter.span,
+                  "only one variadic parameter is allowed");
+        else if (i + 1 != list.children.size())
+            error(DiagnosticCode::InvalidVariadic, parameter.span,
+                  "the variadic parameter must be the last one");
+        seen = true;
+    }
 }
 
 // Array literal `[a, b, c]` (docs/LANGUAGE.md 9.2); `[]` is an empty literal. A trailing comma is

@@ -37,7 +37,8 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 FT=${1:-build-mutation/frontendtest}
 # 62 `case 1, 2:` keeps only its first value (switch, docs/LANGUAGE.md 6.6)
-MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62"
+# 63 a second variadic parameter is accepted (docs/LANGUAGE.md 4.7)
+MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63"
 status=0
 for n in $MUTATIONS; do
   out=$(SAQUT_FRONTEND_MUTATE=$n timeout 120 "$FT" 2>&1)

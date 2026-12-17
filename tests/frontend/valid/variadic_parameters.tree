@@ -1,0 +1,24 @@
+(SourceUnit 1:1
+  (Function 1:1 "sum"
+    (NamedType 1:1 "int")
+    (ParameterList 1:8
+      (Parameter 1:9 "numbers" ...
+        (ArrayType 1:22
+          (NamedType 1:22 "int"))))
+    (Block 1:29
+      (Return 2:5
+        (Call 2:12
+          (Name 2:12 "count")
+          (SpreadArgument 2:18
+            (Name 2:21 "numbers"))))))
+  (Function 5:1 "joinWith"
+    (NamedType 5:1 "string")
+    (ParameterList 5:16
+      (Parameter 5:17 "separator"
+        (NamedType 5:29 "string"))
+      (Parameter 5:37 "parts" ...
+        (ArrayType 5:48
+          (NamedType 5:48 "string"))))
+    (Block 5:58
+      (Return 6:5
+        (Name 6:12 "separator")))))
