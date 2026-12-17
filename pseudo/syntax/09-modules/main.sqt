@@ -1,0 +1,37 @@
+// Modules: one file is one module. Names are private unless marked `export`; another file brings
+// them in with `import { name, other as alias } from "file.sqt";`. Circular imports are allowed;
+// a cycle between global initializers is a compile error.
+// Decisions: HANDOFF #45-#47, #309 round 2 (6: TypeScript style import, `as` alias, importing a
+// non-exported name or the same name twice is an error; `public`/`private` are for classes only).
+// Not here (undecided): free top-level code in the entry file next to `main` (#47 allows it, how
+// it relates to `main` is not written), path rules beyond a sibling file.
+// Stage: #313.
+// OUTPUT: 25
+// OUTPUT: 7
+// OUTPUT: [saQut]
+// OUTPUT: 100
+// OUTPUT: 3
+// OUTPUT: even
+// OUTPUT: done
+import { Point, distanceSquared, origin as makeOrigin } from "geometry.sqt";
+import { bracket, kLimit } from "text.sqt";
+import { isEven } from "parity.sqt";
+
+int main() {
+    let p : Point = {x = 3, y = 4};
+    print(distanceSquared(makeOrigin(), p));
+    print(p.x + p.y);
+    print(bracket("saQut"));
+    print(kLimit);
+    // Compile errors:
+    //   import { hidden } from "geometry.sqt";        `hidden` is not exported
+    //   import { bracket } from "geometry.sqt";        `bracket` imported twice (use `as`)
+    //   import * from "text.sqt";                      no star import
+    //   public int f() { return 1; }                   `public` is only used inside a class
+    print(makeOrigin().x + 3);
+    if (isEven(10)) {
+        print("even");
+    }
+    print("done");
+    return 0;
+}

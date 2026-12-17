@@ -1,0 +1,140 @@
+// Structs: declaration, named literal, field read/write, nesting, structs in arrays, arrays in
+// structs, parameters and return values. A struct is a REFERENCE type: assigning or passing it
+// shares the same object, a field write is visible through every name.
+// Decisions: #309 round 2 (7: named literal `{field = value}`, no positional literal, all non-opt
+// fields required), round 1 correction (no tuples: several results go into a named struct),
+// HANDOFF #48 (nominal: two structs with the same fields are not assignable), #315 (reference
+// type, `==` on structs is a compile error).
+// `const p : Point` is shallow: `p = other` is an error, `p.x = 1` is allowed (LANGUAGE.md 1.3).
+// Not here (undecided): `copy`. A struct holds only fields (methods belong to classes).
+// Stage: #315 steps 1-2.
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 9
+// OUTPUT: 9
+// OUTPUT: Ada
+// OUTPUT: 36
+// OUTPUT: 7
+// OUTPUT: 1
+// OUTPUT: 50
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 10
+// OUTPUT: 11
+// OUTPUT: 4
+// OUTPUT: 1
+// OUTPUT: done
+
+struct Point {
+    x : int;
+    y : int;
+}
+
+// Same fields as Point but a different type: `let p : Point = size;` is a compile error.
+struct Size {
+    x : int;
+    y : int;
+}
+
+struct Person {
+    name : string;
+    age : int;
+}
+
+// Fields may hold strings, arrays and other structs. A struct refers to itself only through
+// `opt<T>` (pseudo/syntax/07-optionals-and-results.sqt), LANGUAGE.md 7.4.
+struct Line {
+    start : Point;
+    end : Point;
+    label : string;
+}
+
+struct Polygon {
+    corners : Point[];
+    name : string;
+}
+
+// Several results: a small named struct (there are no tuples).
+struct DivisionResult {
+    quotient : int;
+    remainder : int;
+}
+
+DivisionResult divide(a : int, b : int) {
+    return {quotient = a / b, remainder = a % b};
+}
+
+// A struct parameter is the caller's object: a field write is visible to the caller.
+void moveRight(p : Point, by : int) {
+    p.x += by;
+}
+
+// Assigning the parameter itself only rebinds the local name; the caller keeps its object.
+void replace(p : Point) {
+    p = {x = 0, y = 0};
+    p.x = 100;
+}
+
+int lengthSquared(line : Line) {
+    let dx : int = line.end.x - line.start.x;
+    let dy : int = line.end.y - line.start.y;
+    return dx * dx + dy * dy;
+}
+
+Point makePoint(x : int, y : int) {
+    return {x = x, y = y};
+}
+
+int main() {
+    // Literal: every field by name, any order. Missing, extra, duplicate or unknown fields and the
+    // positional form `{3, 4}` are compile errors.
+    let p : Point = {x = 3, y = 4};
+    print(p.x);
+    print(p.y);
+
+    // Sharing: `q` is the same object as `p`.
+    let q : Point = p;
+    q.x = 9;
+    print(p.x);
+    print(q.x);
+
+    let ada : Person = {age = 36, name = "Ada"};
+    print(ada.name);
+    print(ada.age);
+
+    // Nested structs and nested field writes.
+    let line : Line = {start = {x = 0, y = 0}, end = {x = 3, y = 4}, label = "diagonal"};
+    line.end.y = 2;
+    print(lengthSquared(line) - 6);
+
+    // Field write through a parameter.
+    moveRight(line.start, 1);
+    print(line.start.x);
+
+    // Rebinding a parameter does not touch the caller's object.
+    let keep : Point = {x = 50, y = 50};
+    replace(keep);
+    print(keep.x);
+
+    // Structs in an array: every element is its own object.
+    let corners : Point[] = [{x = 0, y = 0}, {x = 2, y = 0}, {x = 2, y = 3}];
+    print(corners[1].x);
+    print(corners[2].y);
+
+    // An array inside a struct.
+    let shape : Polygon = {corners = corners, name = "triangle"};
+    shape.corners[0].x = 5;
+    print(corners[0].x); // same array, same objects
+
+    // A struct returned from a function.
+    let result : DivisionResult = divide(41, 4);
+    print(result.quotient);
+    print(result.remainder + 10);
+    print(makePoint(4, 5).x);
+
+    // Field access on a temporary.
+    print(divide(7, 6).quotient);
+    print("done");
+    return 0;
+}

@@ -1,0 +1,9 @@
+// The other half of the circular import in parity.sqt.
+import { isEven } from "parity.sqt";
+
+export bool isOdd(n : int) {
+    if (n == 0) {
+        return false;
+    }
+    return isEven(n - 1);
+}

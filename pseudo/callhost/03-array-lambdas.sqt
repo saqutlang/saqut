@@ -1,0 +1,101 @@
+// Built-in array members that take a lambda: filter, map, find, any, all, count, sortBy, forEach,
+// reduce. The lambda is a parameter, so it never escapes (#309 round 4); it may read and write
+// outer locals directly.
+// Decided: lambda spelling, lambdas only in place as an argument (LANGUAGE.md §5); the result type
+// of a built-in member comes from the compiler's member table, so `map` and `reduce` need no
+// generic call syntax (10.1). Member names: LANGUAGE.md 10.3.
+// Stage: needs lambdas (no issue yet) and the host call boundary (#320).
+// OUTPUT: 1
+// OUTPUT: 4
+// OUTPUT: 6
+// OUTPUT: lambdas: ok
+// OUTPUT: done
+
+struct Person {
+    name : string;
+    age : int;
+}
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int main() {
+    let f : int = 0;
+    let numbers : int[] = [1, 4, 6, 7, 10];
+
+    // filter: a new array with the elements that pass.
+    let big : int[] = numbers.filter(bool(n : int) { return n > 5; });
+    f += check("filter", big.length == 3 && big[0] == 6 && big[2] == 10);
+
+    // map: a new array; the element type is the lambda's return type.
+    let doubled : int[] = numbers.map(int(n : int) { return n * 2; });
+    f += check("map", doubled[4] == 20 && numbers[4] == 10);
+    let labels : string[] = numbers.map(string(n : int) {
+        if (n % 2 == 0) {
+            return "even";
+        }
+        return "odd";
+    });
+    f += check("map to string", labels[0] == "odd" && labels[1] == "even");
+
+    // find / findIndex: `null` when nothing matches.
+    f += check("find", (numbers.find(bool(n : int) { return n > 6; }) ?? -1) == 7);
+    f += check("find none", numbers.find(bool(n : int) { return n > 100; }) == null);
+    f += check("findIndex", (numbers.findIndex(bool(n : int) { return n == 6; }) ?? -1) == 2);
+
+    // any / all / count.
+    f += check("any", numbers.any(bool(n : int) { return n == 7; }));
+    f += check("all", numbers.all(bool(n : int) { return n > 0; }));
+    f += check("all fails", !numbers.all(bool(n : int) { return n < 10; }));
+    f += check("count", numbers.count(bool(n : int) { return n % 2 == 0; }) == 3);
+    let empty : int[] = [];
+    f += check("any on empty", !empty.any(bool(n : int) { return true; }));
+    f += check("all on empty", empty.all(bool(n : int) { return false; }));
+
+    // forEach: the lambda changes an outer local directly.
+    let total : int = 0;
+    numbers.forEach(void(n : int) { total += n; });
+    f += check("forEach", total == 28);
+
+    // reduce: start value + accumulator; the result type is the start value's type.
+    let product : long = numbers.reduce(1 as long, long(acc : long, n : int) {
+        return acc * (n as long);
+    });
+    f += check("reduce", product == 1680);
+
+    // sortBy: the comparator returns a negative, zero or positive int; in place and stable.
+    let people : Person[] = [{name = "Cem", age = 40}, {name = "Ada", age = 36},
+                             {name = "Bo", age = 40}];
+    people.sortBy(int(a : Person, b : Person) { return a.age - b.age; });
+    f += check("sortBy", people[0].name == "Ada" && people[1].name == "Cem" &&
+                         people[2].name == "Bo");
+
+    // The lambda sees outer locals as they are when it runs.
+    let limit : int = 5;
+    limit = 9;
+    f += check("captured local", numbers.count(bool(n : int) { return n > limit; }) == 1);
+
+    // The order of calls is the array order.
+    let seen : int[] = [];
+    numbers.forEach(void(n : int) {
+        if (n < 7) {
+            seen.push(n);
+        }
+    });
+    for (const s : int in seen) {
+        print(s);
+    }
+
+    // Changing the array's length inside its own lambda panics, like in for-each:
+    //   numbers.forEach(void(n : int) { numbers.push(n); });
+    if (f == 0) {
+        print("lambdas: ok");
+    }
+    print("done");
+    return 0;
+}

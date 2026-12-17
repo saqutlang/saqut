@@ -1,0 +1,9 @@
+// Circular import: parity.sqt and oddity.sqt import each other; this is allowed.
+import { isOdd } from "oddity.sqt";
+
+export bool isEven(n : int) {
+    if (n == 0) {
+        return true;
+    }
+    return isOdd(n - 1);
+}

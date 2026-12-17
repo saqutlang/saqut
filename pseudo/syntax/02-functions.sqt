@@ -1,0 +1,127 @@
+// Functions: declaration, parameters, return values, recursion, `let` / `const`, parameter
+// assignment and shadowing. Decisions: #309 rounds 1-2 (C++ style `ReturnType name(p : type)`),
+// #332 (assigning a parameter, shadowing in an inner block).
+// Stage: M1 (#312) + #332.
+// OUTPUT: 7
+// OUTPUT: 832040
+// OUTPUT: 1
+// OUTPUT: 0
+// OUTPUT: 120
+// OUTPUT: 3
+// OUTPUT: Hello, saQut
+// OUTPUT: ab-ab
+// OUTPUT: 10
+// OUTPUT: 5
+// OUTPUT: 13
+// OUTPUT: inner
+// OUTPUT: outer
+// OUTPUT: 9
+// OUTPUT: done
+
+// A plain function: every parameter and the return type are written.
+int add(a : int, b : int) {
+    return a + b;
+}
+
+// Recursion.
+int fib(n : int) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+// Mutual recursion: a function may call one declared below it.
+bool isEven(n : int) {
+    if (n == 0) {
+        return true;
+    }
+    return isOdd(n - 1);
+}
+
+bool isOdd(n : int) {
+    if (n == 0) {
+        return false;
+    }
+    return isEven(n - 1);
+}
+
+// `void` function with an early `return;`.
+void printFlag(flag : bool) {
+    if (flag) {
+        print(1);
+        return;
+    }
+    print(0);
+}
+
+// A loop with a mutable local.
+long factorial(n : int) {
+    let result : long = 1;
+    for (let i : int = 2; i <= n; i += 1) {
+        result *= i as long;
+    }
+    return result;
+}
+
+// Many parameters of different types.
+int pick(flag : bool, a : int, b : int, c : int) {
+    if (flag) {
+        return a + b;
+    }
+    return c;
+}
+
+// String parameters and string return value.
+string greet(name : string) {
+    return "Hello, " + name;
+}
+
+string twice(text : string) {
+    return text + "-" + text;
+}
+
+// Assigning a parameter changes only the local binding (#332), never the caller's variable.
+int clampToTen(value : int) {
+    if (value > 10) {
+        value = 10;
+    }
+    return value;
+}
+
+// `const` cannot be assigned; `let` can.
+int constants() {
+    const base : int = 4;
+    let total : int = base;
+    total += 9;
+    return total;
+}
+
+// An inner block may shadow an outer name; the outer one comes back after the block (#332).
+void shadowing() {
+    let label : string = "outer";
+    if (true) {
+        let label : string = "inner";
+        print(label);
+    }
+    print(label);
+}
+
+int main() {
+    print(add(3, 4));
+    print(fib(30));
+    printFlag(isEven(10));
+    printFlag(isOdd(10));
+    print(factorial(5) as int);
+    print(pick(true, 1, 2, 99));
+    print(greet("saQut"));
+    print(twice("ab"));
+    let original : int = 5;
+    print(clampToTen(50));
+    print(clampToTen(original));
+    print(constants());
+    shadowing();
+    print(add(add(1, 2), add(3, 3)));
+    print("done");
+    return 0;
+}

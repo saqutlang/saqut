@@ -1,0 +1,150 @@
+// Classes (LANGUAGE.md 7.5-7.6, C#/Java model): fields with access levels and default values,
+// constructors, methods, `this`, `new`, single inheritance with `extends`, interfaces with
+// `implements`, non-virtual by default, `virtual` / `override` required for dynamic dispatch.
+// The backend knows no classes (HANDOFF #42): a call whose target is known is a direct call,
+// otherwise a function pointer table in the type descriptor + `call_indirect`.
+// To confirm (LANGUAGE.md open list): calling the base constructor `super(...)`, the interface
+// method form `string speak();`, whether `this.` may be left out, a `protected` level.
+// Stage: not yet.
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 25
+// OUTPUT: Rex: woof
+// OUTPUT: Tom: meow
+// OUTPUT: Rex: woof
+// OUTPUT: animal
+// OUTPUT: 2
+// OUTPUT: 11
+// OUTPUT: done
+
+class Point {
+    private {
+        x : int;
+        y : int;
+    }
+
+    // Constructor: at its end every field must be assigned (definite assignment).
+    Point(x : int, y : int) {
+        this.x = x;
+        this.y = y;
+    }
+
+    public int getX() {
+        return this.x;
+    }
+
+    public int getY() {
+        return this.y;
+    }
+
+    public int lengthSquared() {
+        return this.x * this.x + this.y * this.y;
+    }
+}
+
+// A field with a default value does not need the constructor to assign it.
+class Counter {
+    private count : int = 0;
+    public step : int = 1;
+
+    Counter() {
+    }
+
+    public void tick() {
+        this.count += this.step;
+    }
+
+    public int value() {
+        return this.count;
+    }
+}
+
+interface Speaker {
+    string speak();
+}
+
+class Animal {
+    public name : string;
+
+    Animal(name : string) {
+        this.name = name;
+    }
+
+    // `virtual`: subclasses may override; the call goes through the table.
+    public virtual string sound() {
+        return "...";
+    }
+
+    // Not virtual: always this body, a direct call.
+    public string kind() {
+        return "animal";
+    }
+}
+
+class Dog extends Animal implements Speaker {
+    Dog(name : string) {
+        super(name);
+    }
+
+    public override string sound() {
+        return "woof";
+    }
+
+    public string speak() {
+        return this.name + ": " + this.sound();
+    }
+}
+
+class Cat extends Animal implements Speaker {
+    Cat(name : string) {
+        super(name);
+    }
+
+    public override string sound() {
+        return "meow";
+    }
+
+    public string speak() {
+        return this.name + ": " + this.sound();
+    }
+}
+
+void introduce(speaker : Speaker) {
+    print(speaker.speak());
+}
+
+int main() {
+    let p : Point = new Point(3, 4);
+    print(p.getX());
+    print(p.getY());
+    print(p.lengthSquared());
+
+    let rex : Dog = new Dog("Rex");
+    let tom : Cat = new Cat("Tom");
+    introduce(rex);
+    introduce(tom);
+    let someone : Animal = rex; // a subclass where its base class is expected
+    print("Rex: " + someone.sound()); // virtual: the Dog body runs
+    print(someone.kind());
+
+    let speakers : Speaker[] = [rex, tom];
+    print(speakers.length);
+
+    let counter : Counter = new Counter();
+    counter.step = 5;
+    counter.tick();
+    counter.tick();
+    counter.step = 1;
+    counter.tick();
+    print(counter.value());
+
+    // Compile errors:
+    //   p.x                               `x` is private
+    //   new Point(1)                      no constructor takes (int)
+    //   class Bad { a : int; Bad() { } }  `a` is not assigned in the constructor
+    //   override without `virtual` in the base, `virtual` method hidden without `override`
+    //   class Two extends Dog, Cat        single inheritance only
+    //   let n : Point = new int(1)        `new` is only for classes
+    print("done");
+    return 0;
+}

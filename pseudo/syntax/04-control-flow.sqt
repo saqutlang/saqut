@@ -1,0 +1,184 @@
+// Control flow: if / else if / else, while, classic for, break, continue, early return, late
+// initialization with definite assignment, and `if` as an expression with `yield`.
+// Decisions: #309 round 1 (8: if/while/for are expressions with `yield`, a value `if` needs
+// `else`), round 2 (5: parentheses are required), HANDOFF #10 (late initialization, definite
+// assignment). Ternary `a ? b : c` does not exist (#309 round 1, addition 2).
+// Stage: if/while/for/break/continue: M1 (#312). Late initialization and `if` expressions: not yet.
+// OUTPUT: negative
+// OUTPUT: zero
+// OUTPUT: small
+// OUTPUT: large
+// OUTPUT: 55
+// OUTPUT: 25
+// OUTPUT: 11
+// OUTPUT: 6
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: -1
+// OUTPUT: 9
+// OUTPUT: 0
+// OUTPUT: 100
+// OUTPUT: 1
+// OUTPUT: -1
+// OUTPUT: 3
+// OUTPUT: big
+// OUTPUT: 30
+// OUTPUT: 7
+// OUTPUT: done
+
+// if / else if / else chain.
+string classify(n : int) {
+    if (n < 0) {
+        return "negative";
+    } else if (n == 0) {
+        return "zero";
+    } else if (n < 10) {
+        return "small";
+    } else {
+        return "large";
+    }
+}
+
+// while with a condition, while(true) with break.
+void whileLoops() {
+    let sum : int = 0;
+    let i : int = 1;
+    while (i <= 10) {
+        sum += i;
+        i += 1;
+    }
+    print(sum);
+}
+
+// Classic for: all three parts, `continue`, nested loops with `break`, `for (;;)`.
+void forLoops() {
+    let odd : int = 0;
+    for (let k : int = 0; k < 10; k += 1) {
+        if (k % 2 == 0) {
+            continue;
+        }
+        odd += k;
+    }
+    print(odd);
+
+    let found : int = 0;
+    for (let a : int = 1; a < 10; a += 1) {
+        for (let b : int = 1; b < 10; b += 1) {
+            if (a * b == 12) {
+                found += 1;
+            }
+            if (b > a) {
+                break; // leaves the inner loop only
+            }
+        }
+    }
+    print(found + 8);
+
+    let steps : int = 0;
+    for (;;) {
+        steps += 1;
+        if (steps == 6) {
+            break;
+        }
+    }
+    print(steps);
+
+    let n : int = 0;
+    while (true) {
+        let next : int = n + 1; // loop-local, fresh each round
+        n = next;
+        if (n >= 3) {
+            break;
+        }
+    }
+    print(n);
+}
+
+// `return` from inside nested loops.
+int firstMultiple(of : int, limit : int) {
+    for (let i : int = 1; i <= limit; i += 1) {
+        let j : int = 0;
+        while (j < limit) {
+            if (i * j == of) {
+                return i + j;
+            }
+            j += 1;
+        }
+    }
+    return -1;
+}
+
+// Late initialization: `let x : T;` without a value is allowed only for locals, and every path must
+// assign it before it is read (HANDOFF #10). Reading it before is a compile error:
+//   let x : int; print(x);                      error: `x` is not assigned
+//   let x : int; if (c) { x = 1; } print(x);    error: not assigned on every path
+//   const x : int;                              error: `const` needs a value
+int lateInitialization(n : int) {
+    let result : int;
+    if (n > 5) {
+        result = n * 2;
+    } else {
+        result = n - 1;
+    }
+    return result;
+}
+
+int lateInitializationInLoop(limit : int) {
+    let last : int = 0;
+    for (let i : int = 0; i < limit; i += 1) {
+        let square : int; // inner scope: assigned fresh in every round
+        square = i * i;
+        last = square;
+    }
+    return last;
+}
+
+// `if` as an expression: every branch gives its value with `yield`; `else` is required; all
+// branches have the same type. A missing `yield`, a missing `else` or two branch types are
+// compile errors. The value `if` ends with `;` because the declaration ends there.
+int sign(n : int) {
+    let value : int = if (n < 0) {
+        yield -1;
+    } else if (n == 0) {
+        yield 0;
+    } else {
+        yield 1;
+    };
+    return value;
+}
+
+string size(n : int) {
+    return if (n > 100) { yield "big"; } else { yield "small"; };
+}
+
+// A branch may leave the function with `return` instead of yielding.
+int halfOrZero(n : int) {
+    let half : int = if (n % 2 == 0) {
+        yield n / 2;
+    } else {
+        return 0;
+    };
+    return half;
+}
+
+int main() {
+    print(classify(-4));
+    print(classify(0));
+    print(classify(7));
+    print(classify(70));
+    whileLoops();
+    forLoops();
+    print(firstMultiple(12, 5)); // 3 * 4 == 12 -> 3 + 4
+    print(firstMultiple(1000, 5));
+    print(lateInitialization(7) - 5);
+    print(lateInitialization(1));
+    print(lateInitializationInLoop(11));
+    print(sign(42));
+    print(sign(-42));
+    print(sign(0) + 3);
+    print(size(500));
+    print(halfOrZero(60));
+    print(halfOrZero(7) + 7);
+    print("done");
+    return 0;
+}

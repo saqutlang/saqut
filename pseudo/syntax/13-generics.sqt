@@ -1,0 +1,80 @@
+// Generics (LANGUAGE.md 7.7): a type becomes a parameter. `T first<T>(items : T[])` is written once
+// and works for every element type. At a call the type argument is worked out from the arguments
+// (`first(xs)`); where no argument shows it (`new Box<int>()`) it is written. The compiler makes a
+// separate copy for every type used (monomorphization, HANDOFF #41): the backend never sees `T`.
+// To confirm (LANGUAGE.md open list): constraints (`T` must have `<`), generic interfaces.
+// Stage: not yet.
+// OUTPUT: 1
+// OUTPUT: x
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: b
+// OUTPUT: 2
+// OUTPUT: 0
+// OUTPUT: done
+
+struct Pair<A, B> {
+    first : A;
+    second : B;
+}
+
+T first<T>(items : T[]) {
+    return items[0];
+}
+
+T last<T>(items : T[]) {
+    return items[items.length - 1];
+}
+
+int countEqual<T>(items : T[], wanted : T) {
+    let count : int = 0;
+    for (const item : T in items) {
+        if (item == wanted) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+class Stack<T> {
+    private items : T[];
+
+    Stack() {
+        this.items = [];
+    }
+
+    public void push(value : T) {
+        this.items.push(value);
+    }
+
+    public opt<T> pop() {
+        return this.items.pop();
+    }
+
+    public int size() {
+        return this.items.length;
+    }
+}
+
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    let words : string[] = ["x", "y"];
+    print(first(numbers));            // T = int, worked out from `numbers`
+    print(first(words));              // T = string
+    print(last(numbers));
+    let pair : Pair<int, string> = {first = 7, second = "b"};
+    print(pair.first);
+    print(pair.second);
+    print(countEqual(numbers, 2) + 1);
+
+    let stack : Stack<int> = new Stack<int>();
+    stack.push(10);
+    stack.pop();
+    print(stack.size());
+    // Compile errors:
+    //   first(5)                       5 is not an array: T cannot be worked out
+    //   countEqual(numbers, "a")       T is int from the first argument, "a" is a string
+    //   let s : Stack<int> = new Stack<string>();   different types
+    print("done");
+    return 0;
+}

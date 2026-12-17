@@ -1,0 +1,61 @@
+// toString on every type (LANGUAGE.md 10.6). Numbers, bool and string are exact and never cut
+// (this is what CSV/JSON writers, labels and log lines use). Arrays and structs are for debugging:
+// shallow (an inner array or struct shows its type name), at most 100 elements, then
+// `... N more`; `toString(n)` changes the limit.
+// Stage: needs the host call boundary (#320).
+// OUTPUT: 42
+// OUTPUT: -7
+// OUTPUT: 18446744073709551615
+// OUTPUT: 2.5
+// OUTPUT: true
+// OUTPUT: text
+// OUTPUT: [1, 2, 3]
+// OUTPUT: ["a", "b"]
+// OUTPUT: [int[], int[]]
+// OUTPUT: Point{x = 1, y = 2}
+// OUTPUT: Line{start = Point, end = Point}
+// OUTPUT: [0, 0, 0, ... 997 more]
+// OUTPUT: 314
+// OUTPUT: []
+// OUTPUT: done
+
+struct Point {
+    x : int;
+    y : int;
+}
+
+struct Line {
+    start : Point;
+    end : Point;
+}
+
+int main() {
+    print((42).toString());
+    let negative : int = -7;
+    print(negative.toString());
+    let big : ulong = 18446744073709551615;
+    print(big.toString());
+    print((2.5).toString());
+    print(true.toString());
+    print("text".toString());
+
+    let numbers : int[] = [1, 2, 3];
+    print(numbers.toString());
+    let words : string[] = ["a", "b"];
+    print(words.toString());
+    let nested : int[][] = [[1, 2], [3]];
+    print(nested.toString());
+
+    let p : Point = {x = 1, y = 2};
+    print(p.toString());
+    let line : Line = {start = p, end = p};
+    print(line.toString());
+
+    let thousand : int[] = int.create(1000);
+    print(thousand.toString(3));
+    print(thousand.toString().length);
+    let empty : int[] = [];
+    print(empty.toString());
+    print("done");
+    return 0;
+}

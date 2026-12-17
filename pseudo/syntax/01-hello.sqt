@@ -1,0 +1,8 @@
+// Stage M1 (#312): the smallest program. `print` takes a string or an int.
+// OUTPUT: Hello, world
+// OUTPUT: 42
+int main() {
+    print("Hello, world");
+    print(42);
+    return 0;
+}

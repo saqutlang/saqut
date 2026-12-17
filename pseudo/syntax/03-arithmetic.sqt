@@ -1,0 +1,542 @@
+// Arithmetic: number types, literals, every operator, precedence, compound assignment and `as`
+// conversions. Decisions: #309 round 2 (number types, hex/exponent literals, no implicit
+// conversion, signed/unsigned mixing is an error), round 3 (`as` modes, literal typing by
+// context), #311 step 3 (precedence table), HANDOFF #13 (overflow, division by zero panic),
+// docs/LANGUAGE.md §2-3 (round 8: a plain `as` never panics).
+// Note: the operand of `as` gets no context, so `4294967295 as ulong` is a compile error (the
+// literal is an `int` first); write `let x : ulong = 4294967295;`.
+// Stage: M1 (#312) + #332 (`as` modes).
+//
+// Each section returns its failure count; a failing check prints `FAIL <label>`, so a regression
+// shows up as an extra output line. Panicking cases cannot run in the same program: they are listed
+// as comments at the end of the section they belong to.
+// OUTPUT: literals: ok
+// OUTPUT: literal typing: ok
+// OUTPUT: int arithmetic: ok
+// OUTPUT: byte arithmetic: ok
+// OUTPUT: uint arithmetic: ok
+// OUTPUT: long arithmetic: ok
+// OUTPUT: ulong arithmetic: ok
+// OUTPUT: double arithmetic: ok
+// OUTPUT: unary operators: ok
+// OUTPUT: bitwise operators: ok
+// OUTPUT: shifts: ok
+// OUTPUT: comparisons: ok
+// OUTPUT: equality: ok
+// OUTPUT: left
+// OUTPUT: left
+// OUTPUT: right
+// OUTPUT: logic: ok
+// OUTPUT: precedence: ok
+// OUTPUT: compound assignment: ok
+// OUTPUT: widening: ok
+// OUTPUT: narrowing: ok
+// OUTPUT: wrap and clamp: ok
+// OUTPUT: double to integer: ok
+// OUTPUT: integer to double: ok
+// OUTPUT: strings: ok
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 5
+// OUTPUT: evaluation order: ok
+// OUTPUT: total failures
+// OUTPUT: 0
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int report(section : string, failures : int) {
+    if (failures == 0) {
+        print(section + ": ok");
+    } else {
+        print(section + ": failed");
+    }
+    return failures;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Literals: decimal, hexadecimal, fraction, exponent. A leading zero (`007`), `_`, `0b` and `0o`
+// are compile errors (#311 step 2), and so is an upper-case `0X` prefix.
+int literals() {
+    let f : int = 0;
+    let decimal : int = 1234567;
+    let hex : int = 0xFF;
+    let hexMixed : int = 0xAb;
+    let hexMax : int = 0x7FFFFFFF;
+    let fraction : double = 0.5;
+    let exponent : double = 0.07e+3;
+    let exponentNegative : double = 25e-1;
+    let zero : int = 0;
+    f += check("decimal", decimal == 1234567);
+    f += check("hex", hex == 255);
+    f += check("hex mixed case", hexMixed == 171);
+    f += check("hex max int", hexMax == 2147483647);
+    f += check("fraction", fraction * 2.0 == 1.0);
+    f += check("exponent", exponent == 70.0);
+    f += check("negative exponent", exponentNegative == 2.5);
+    f += check("zero", zero == 0);
+    return f;
+}
+
+// The type of an integer literal comes from its context; without context it is `int`, a literal
+// with a point is always `double` (#309 round 3). A literal that does not fit its context is a
+// compile error: `let d : byte = 300;`, `let i : int = 7.5;`.
+int literalTyping() {
+    let f : int = 0;
+    let b : byte = 255;
+    let u : uint = 4294967295;
+    let l : long = 9000000000;
+    let ul : ulong = 18446744073709551615;
+    let intMin : int = -2147483648;
+    let longMin : long = -9223372036854775808;
+    let d : double = 15.0;
+    f += check("byte max", b == 255);
+    f += check("uint max", u == 4294967295);
+    f += check("long beyond int", l == 9000000000);
+    f += check("ulong max", ul == 18446744073709551615);
+    f += check("int min", intMin == -2147483648);
+    f += check("long min", longMin == -9223372036854775808);
+    f += check("double literal", d == 15.0);
+    f += check("literal takes the other operand's type", l > 8999999999);
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Integer arithmetic. Division truncates toward zero; `%` takes the sign of the left operand.
+int intArithmetic() {
+    let f : int = 0;
+    let a : int = 17;
+    let b : int = 5;
+    f += check("add", a + b == 22);
+    f += check("subtract", a - b == 12);
+    f += check("subtract below zero", b - a == -12);
+    f += check("multiply", a * b == 85);
+    f += check("divide", a / b == 3);
+    f += check("remainder", a % b == 2);
+    f += check("divide negative left", -17 / 5 == -3);
+    f += check("divide negative right", 17 / -5 == -3);
+    f += check("divide both negative", -17 / -5 == 3);
+    f += check("remainder negative left", -17 % 5 == -2);
+    f += check("remainder negative right", 17 % -5 == 2);
+    f += check("divide exact", 20 / 5 == 4);
+    f += check("divide smaller", 3 / 7 == 0);
+    f += check("max", 2147483646 + 1 == 2147483647);
+    f += check("min", -2147483647 - 1 == -2147483648);
+    f += check("multiply negative", -6 * 7 == -42);
+    // Panics (HANDOFF #13, cannot be turned off):
+    //   2147483647 + 1           overflow
+    //   -2147483648 - 1          overflow
+    //   65536 * 65536            overflow
+    //   a / 0, a % 0             division by zero
+    //   -2147483648 / -1         overflow
+    return f;
+}
+
+int byteArithmetic() {
+    let f : int = 0;
+    let a : byte = 200;
+    let b : byte = 55;
+    let c : byte = 7;
+    f += check("byte add to max", a + b == 255);
+    f += check("byte subtract", a - b == 145);
+    f += check("byte multiply", c * c == 49);
+    f += check("byte divide", a / c == 28);
+    f += check("byte remainder", a % c == 4);
+    // Panics: a + a (overflow, > 255), b - a (below zero), a / (c - c) (division by zero).
+    return f;
+}
+
+int uintArithmetic() {
+    let f : int = 0;
+    let a : uint = 4000000000;
+    let b : uint = 294967295;
+    f += check("uint add to max", a + b == 4294967295);
+    f += check("uint subtract", a - b == 3705032705);
+    f += check("uint multiply", 65536 * (65535 as uint) == 4294901760);
+    f += check("uint divide", a / 3 == 1333333333);
+    f += check("uint remainder", a % 7 == 3);
+    // Panics: a + a (overflow), b - a (below zero).
+    // Compile errors: mixing signed and unsigned, `let x : int = 1; x + a`.
+    return f;
+}
+
+int longArithmetic() {
+    let f : int = 0;
+    let a : long = 9000000000;
+    let b : long = 3;
+    f += check("long add", a + a == 18000000000);
+    f += check("long subtract", b - a == -8999999997);
+    f += check("long multiply", a * b == 27000000000);
+    f += check("long divide", a / b == 3000000000);
+    f += check("long remainder", (a + 2) % b == 2);
+    f += check("long max", 9223372036854775806 + (1 as long) == 9223372036854775807);
+    f += check("long negative divide", -a / b == -3000000000);
+    // Panics: 9223372036854775807 + 1, (-9223372036854775807 - 1) / -1, a / 0.
+    return f;
+}
+
+int ulongArithmetic() {
+    let f : int = 0;
+    let a : ulong = 18446744073709551000;
+    let b : ulong = 615;
+    f += check("ulong add to max", a + b == 18446744073709551615);
+    f += check("ulong subtract", a - b == 18446744073709550385);
+    let high : ulong = 4294967296;
+    f += check("ulong multiply", high * 4294967295 == 18446744069414584320);
+    f += check("ulong divide", a / b == 29994705810909839);
+    f += check("ulong remainder", a % b == 15);
+    // Panics: a + a (overflow), b - a (below zero).
+    return f;
+}
+
+// Doubles follow IEEE 754. Decimal fractions are not exact, so comparisons use exactly
+// representable values.
+int doubleArithmetic() {
+    let f : int = 0;
+    let a : double = 7.5;
+    let b : double = 2.5;
+    f += check("double add", a + b == 10.0);
+    f += check("double subtract", b - a == -5.0);
+    f += check("double multiply", a * b == 18.75);
+    f += check("double divide", a / b == 3.0);
+    f += check("double fraction result", 1.0 / 4.0 == 0.25);
+    f += check("double negative", -a == -7.5);
+    f += check("double big", 1.0e300 * 10.0 == 1.0e301);
+    f += check("double small", 0.5 * 0.5 * 0.5 == 0.125);
+    f += check("double order", 0.1 < 0.2);
+    // Compile errors: `7.5 + 1` is fine (1 becomes double), but `let i : int = 1; a + i` is not.
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Unary: `-` (numbers), `~` (integers only), `!` (bool only). There is no `++`/`--` (use `+= 1`)
+// and no unary `+`.
+int unaryOperators() {
+    let f : int = 0;
+    let n : int = 5;
+    let t : bool = true;
+    f += check("negate", -n == -5);
+    f += check("negate twice", -(-n) == 5);
+    f += check("negate zero", -0 == 0);
+    f += check("complement int", ~n == -6);
+    f += check("complement zero", ~0 == -1);
+    f += check("complement byte", ~(0 as byte) == 255);
+    f += check("complement uint", ~(0 as uint) == 4294967295);
+    f += check("not", !t == false);
+    f += check("not twice", !!t);
+    // Panic: -(-2147483648) on an int (overflow).
+    // Compile errors: `-x` on byte/uint/ulong (negation needs a signed type), `~1.5`, `!1`.
+    return f;
+}
+
+int bitwiseOperators() {
+    let f : int = 0;
+    let a : int = 12;
+    let b : int = 10;
+    f += check("and", (a & b) == 8);
+    f += check("or", (a | b) == 14);
+    f += check("xor", (a ^ b) == 6);
+    f += check("xor self", (a ^ a) == 0);
+    f += check("and mask", (0x12345678 & 0xFF) == 0x78);
+    f += check("byte and", ((0xF0 as byte) & (0x3C as byte)) == 0x30);
+    f += check("ulong or", ((1 as ulong) | 18446744073709551614) == 18446744073709551615);
+    f += check("negative and", (-1 & 255) == 255);
+    // Compile error: `1.5 & 1.0`, `true & false` (logic uses && ||).
+    return f;
+}
+
+int shifts() {
+    let f : int = 0;
+    let one : int = 1;
+    f += check("shift left", (one << 4) == 16);
+    f += check("shift right", (256 >> 4) == 16);
+    f += check("shift left long", ((1 as long) << 40) == 1099511627776);
+    let allBits : uint = 4294967295;
+    f += check("shift right uint", (allBits >> 28) == 15);
+    f += check("shift by zero", (one << 0) == 1);
+    let negativeEight : int = -8;
+    f += check("arithmetic shift right", (negativeEight >> 1) == -4);
+    // Panic: a shift amount >= the bit width (`one << 32`), LANGUAGE.md 2.7.
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparison works on numbers; `==`/`!=` also on bool and string. Comparisons do not chain:
+// `a < b < c` is a compile error.
+int comparisons() {
+    let f : int = 0;
+    let small : int = -3;
+    let big : int = 7;
+    f += check("less", small < big);
+    f += check("less equal same", big <= 7);
+    f += check("greater", big > small);
+    f += check("greater equal", small >= -3);
+    f += check("not less", !(big < small));
+    let bigUnsigned : uint = 4000000000;
+    f += check("uint compare", bigUnsigned > 5);
+    let farNegative : long = -9000000000;
+    f += check("long compare", farNegative < 1);
+    f += check("double compare", 2.5 < 2.75);
+    f += check("byte compare", (255 as byte) > (254 as byte));
+    return f;
+}
+
+int equality() {
+    let f : int = 0;
+    f += check("int equal", 5 == 5);
+    f += check("int not equal", 5 != 6);
+    f += check("bool equal", (1 < 2) == true);
+    f += check("bool not equal", true != false);
+    f += check("string equal", "abc" == "abc");
+    f += check("string not equal", "abc" != "abd");
+    f += check("string empty", "" == "");
+    f += check("double equal", 0.25 == 0.25);
+    return f;
+}
+
+// `&&` and `||` short-circuit: the right side runs only when needed.
+bool announce(name : string, value : bool) {
+    print(name);
+    return value;
+}
+
+int logic() {
+    let f : int = 0;
+    if (announce("left", false) && announce("never", true)) {
+        f += 1;
+    }
+    if (announce("left", true) || announce("never", true)) {
+        f += 0;
+    }
+    let both : bool = true && announce("right", true);
+    f += check("and table", (true && true) && !(true && false) && !(false && false));
+    f += check("or table", (true || false) && (false || true) && !(false || false));
+    f += check("right side ran", both);
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Precedence, low to high (#311 step 3):
+//   ??   ||   &&   == !=   < <= > >=   |   ^   &   << >>   + -   * / %   as   unary   postfix
+// Note: `|`, `^`, `&` bind tighter than comparison (unlike C), so `a & b == c` is `(a & b) == c`.
+int precedence() {
+    let f : int = 0;
+    f += check("mul before add", 1 + 2 * 3 == 7);
+    f += check("parentheses", (1 + 2) * 3 == 9);
+    f += check("left assoc subtract", 10 - 3 - 2 == 5);
+    f += check("left assoc divide", 100 / 10 / 5 == 2);
+    f += check("remainder with mul", 7 * 3 % 4 == 1);
+    f += check("add before shift", 1 << 2 + 1 == 8);
+    f += check("and before xor", 6 ^ 3 & 1 == 7);
+    f += check("xor before or", 1 | 6 ^ 3 == 5);
+    f += check("and before or", 5 & 3 | 8 == 9);
+    f += check("or before equality", 1 | 2 == 3);
+    f += check("comparison before equality", 1 < 2 == true);
+    f += check("and before or logic", true || false && false);
+    f += check("unary before mul", -2 * -3 == 6);
+    f += check("as before mul", 3 * 2 as long == 6);
+    f += check("unary before as", -7.5 as<truncate> int == -7);
+    return f;
+}
+
+// `+=` `-=` `*=` `/=` `%=` are the only compound assignments (no `&=`, `<<=`, `++`, `--`).
+int compoundAssignment() {
+    let f : int = 0;
+    let n : int = 10;
+    n += 5;
+    f += check("plus equal", n == 15);
+    n -= 20;
+    f += check("minus equal", n == -5);
+    n *= -4;
+    f += check("times equal", n == 20);
+    n /= 3;
+    f += check("divide equal", n == 6);
+    n %= 4;
+    f += check("remainder equal", n == 2);
+    let l : long = 1;
+    for (let i : int = 0; i < 40; i += 1) {
+        l *= 2;
+    }
+    f += check("long doubling", l == 1099511627776);
+    let d : double = 1.0;
+    d /= 4.0;
+    d += 0.5;
+    f += check("double compound", d == 0.75);
+    let s : string = "ab";
+    s += "cd";
+    s += s;
+    f += check("string plus equal", s == "abcdabcd");
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// `as` conversions (LANGUAGE.md §3). A plain `as` never panics: it does what the processor does
+// cheapest. Widening keeps the value; integer narrowing keeps the low bits; double to integer drops
+// the fraction and sticks to the range (NaN gives 0). `as<mode>` states a different intent.
+// double -> byte directly is a compile error: write `x as int as byte`.
+int widening() {
+    let f : int = 0;
+    let b : byte = 200;
+    let i : int = -5;
+    let u : uint = 4000000000;
+    f += check("byte to int", b as int == 200);
+    f += check("byte to uint", b as uint == 200);
+    f += check("int to long", i as long == -5);
+    f += check("uint to long", u as long == 4000000000);
+    f += check("uint to ulong", u as ulong == 4000000000);
+    f += check("long to long", (i as long) as long == -5);
+    return f;
+}
+
+int narrowing() {
+    let f : int = 0;
+    let big : long = 2147483647;
+    let small : int = 200;
+    let positive : int = 7;
+    f += check("long to int fits", big as int == 2147483647);
+    f += check("int to byte fits", small as byte == 200);
+    f += check("int to uint fits", positive as uint == 7);
+    let longMaxUnsigned : ulong = 9223372036854775807;
+    f += check("ulong to long fits", longMaxUnsigned as long == 9223372036854775807);
+    // Values that do not fit: the low bits are kept, like `x & 0xFF...`.
+    let big300 : int = 300;
+    let minusOne : int = -1;
+    let overInt : long = 2147483648;
+    let ulongMax : ulong = 18446744073709551615;
+    f += check("int to byte low bits", big300 as byte == 44);
+    f += check("negative to byte", minusOne as byte == 255);
+    f += check("negative to uint", minusOne as uint == 4294967295);
+    f += check("long to int low bits", overInt as int == -2147483648);
+    f += check("ulong to long bits", ulongMax as long == -1);
+    f += check("plain as equals wrap", big300 as byte == big300 as<wrap> byte);
+    return f;
+}
+
+int wrapAndClamp() {
+    let f : int = 0;
+    let big : int = 300;
+    let negative : int = -1;
+    f += check("wrap down", big as<wrap> byte == 44);
+    f += check("wrap negative", negative as<wrap> byte == 255);
+    f += check("wrap to uint", negative as<wrap> uint == 4294967295);
+    f += check("wrap to signed", (200 as byte) as<wrap> int == 200);
+    let justOver : long = 4294967297;
+    let lowBitsSet : long = 4294967295;
+    let farBelow : long = -9000000000;
+    f += check("wrap long to int", justOver as<wrap> int == 1);
+    f += check("wrap sign extends", lowBitsSet as<wrap> int == -1);
+    f += check("clamp high", big as<clamp> byte == 255);
+    f += check("clamp low", negative as<clamp> byte == 0);
+    f += check("clamp inside", (100 as int) as<clamp> byte == 100);
+    f += check("clamp long to int", farBelow as<clamp> int == -2147483648);
+    // Compile errors: `7.5 as<wrap> int`, `7.5 as<clamp> int` (integers only).
+    return f;
+}
+
+int doubleToInteger() {
+    let f : int = 0;
+    let positive : double = 7.5;
+    let negative : double = -7.5;
+    let small : double = 2.4;
+    f += check("truncate", positive as<truncate> int == 7);
+    f += check("truncate negative", negative as<truncate> int == -7);
+    f += check("round half up", positive as<round> int == 8);
+    f += check("round half away", negative as<round> int == -8);
+    f += check("round down", small as<round> int == 2);
+    f += check("floor", positive as<floor> int == 7);
+    f += check("floor negative", negative as<floor> int == -8);
+    f += check("ceil", small as<ceil> int == 3);
+    f += check("ceil negative", negative as<ceil> int == -7);
+    f += check("to long", 1.0e15 as<truncate> long == 1000000000000000);
+    f += check("to byte through int", 255.9 as<floor> int as byte == 255);
+    // Plain `as` from double drops the fraction (the same as `as<truncate>`).
+    f += check("plain as positive", positive as int == 7);
+    f += check("plain as negative", -7.9 as int == -7);
+    f += check("plain as whole", 42.0 as int == 42);
+    f += check("plain as to long", 1.0e15 as long == 1000000000000000);
+    // Out of range sticks to the limit, never panics (NaN gives 0: pseudo/callhost/05-math.sqt).
+    f += check("too big", 1.0e300 as int == 2147483647);
+    f += check("too small", -1.0e300 as<truncate> int == -2147483648);
+    f += check("negative to unsigned", -0.5 as<floor> uint == 0);
+    f += check("too big unsigned", 1.0e30 as ulong == 18446744073709551615);
+    // Compile error: `255.9 as byte`, `255.9 as<floor> byte` (double -> byte goes through int).
+    return f;
+}
+
+int integerToDouble() {
+    let f : int = 0;
+    let i : int = -3;
+    let l : long = 9007199254740992;
+    f += check("int to double", i as double == -3.0);
+    f += check("long to double exact", l as double == 9007199254740992.0);
+    f += check("byte to double", (255 as byte) as double == 255.0);
+    f += check("double math after conversion", (i as double) / 2.0 == -1.5);
+    return f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Strings: `+` concatenates, `==`/`!=` compare contents. `<` on strings and `string + int` are
+// compile errors (no implicit conversion).
+int strings() {
+    let f : int = 0;
+    let a : string = "Hello";
+    let b : string = a + ", " + "world";
+    f += check("concat", b == "Hello, world");
+    f += check("concat empty", a + "" == a);
+    f += check("empty plus empty", "" + "" == "");
+    f += check("contents not identity", a + "x" == "Hellox");
+    f += check("unicode", "ç" + "ğ" == "çğ");
+    return f;
+}
+
+// Operands run left to right; a cast runs after its operand.
+int counter(value : int) {
+    print(value);
+    return value;
+}
+
+int evaluationOrder() {
+    let f : int = 0;
+    let sum : int = counter(1) + counter(2) * counter(3);
+    f += check("value", sum == 7);
+    let cast : long = counter(4) as long * (counter(5) as long);
+    f += check("cast value", cast == 20);
+    return f;
+}
+
+int main() {
+    let failures : int = 0;
+    failures += report("literals", literals());
+    failures += report("literal typing", literalTyping());
+    failures += report("int arithmetic", intArithmetic());
+    failures += report("byte arithmetic", byteArithmetic());
+    failures += report("uint arithmetic", uintArithmetic());
+    failures += report("long arithmetic", longArithmetic());
+    failures += report("ulong arithmetic", ulongArithmetic());
+    failures += report("double arithmetic", doubleArithmetic());
+    failures += report("unary operators", unaryOperators());
+    failures += report("bitwise operators", bitwiseOperators());
+    failures += report("shifts", shifts());
+    failures += report("comparisons", comparisons());
+    failures += report("equality", equality());
+    failures += report("logic", logic());
+    failures += report("precedence", precedence());
+    failures += report("compound assignment", compoundAssignment());
+    failures += report("widening", widening());
+    failures += report("narrowing", narrowing());
+    failures += report("wrap and clamp", wrapAndClamp());
+    failures += report("double to integer", doubleToInteger());
+    failures += report("integer to double", integerToDouble());
+    failures += report("strings", strings());
+    failures += report("evaluation order", evaluationOrder());
+    print("total failures");
+    print(failures);
+    return 0;
+}

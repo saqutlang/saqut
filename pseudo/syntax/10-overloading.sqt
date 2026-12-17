@@ -1,0 +1,74 @@
+// Function overloading: the same name with different parameter lists. A call picks the candidate
+// whose parameter types are EXACTLY the argument types; there is no implicit conversion and no
+// "best match". A bare literal is `int` or `double`.
+// Decisions: #309 round 7 (overloading after M1; functions that differ only in their return type
+// are a compile error until 2.0.2, #330).
+// Stage: after M1 (no issue yet; `print(string)` / `print(int)` are built in today).
+// OUTPUT: int
+// OUTPUT: 5
+// OUTPUT: long
+// OUTPUT: double
+// OUTPUT: string hi
+// OUTPUT: two ints
+// OUTPUT: 7
+// OUTPUT: byte
+// OUTPUT: point
+// OUTPUT: int
+// OUTPUT: 300
+// OUTPUT: done
+
+struct Point {
+    x : int;
+    y : int;
+}
+
+void describe(value : int) {
+    print("int");
+    print(value);
+}
+
+void describe(value : long) {
+    print("long");
+}
+
+void describe(value : double) {
+    print("double");
+}
+
+void describe(value : string) {
+    print("string " + value);
+}
+
+void describe(a : int, b : int) {
+    print("two ints");
+    print(a + b);
+}
+
+void describe(value : byte) {
+    print("byte");
+}
+
+void describe(value : Point) {
+    print("point");
+}
+
+int main() {
+    describe(5);               // a bare integer literal is int
+    describe(5 as long);
+    describe(2.5);             // a bare fraction literal is double
+    describe("hi");
+    describe(3, 4);
+    let small : byte = 7;
+    describe(small);           // exact match: byte
+    let p : Point = {x = 1, y = 2};
+    describe(p);               // a literal takes its type from context; an overloaded call gives none
+    let wide : int = 300;
+    describe(wide);
+    // Compile errors:
+    //   void describe(other : int) { }             same parameter types: duplicate function
+    //   int parse(s : string) + double parse(s : string)  only the return type differs (2.0.2)
+    //   describe(true)                              no candidate takes bool
+    //   describe(1, "x")                            no candidate takes (int, string)
+    print("done");
+    return 0;
+}

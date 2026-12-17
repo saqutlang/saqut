@@ -1,0 +1,94 @@
+// Lambdas (LANGUAGE.md §5, round 8). In 2.0 a lambda is created ONLY in place, as the argument
+// of a call. The called function may call it or pass it on as an argument; nothing else: it
+// cannot be kept in a `let`, returned, put in a field or an array, and a named function cannot be
+// passed as a value. A function type `ReturnType(ParameterTypes)` is written only as a parameter
+// type. A lambda reads and writes the outer locals directly (no hidden struct, no hidden RC).
+// Decisions: #309 round 3 (spelling), round 4 (no escape, direct captures), round 8 (only in
+// place as an argument; storing functions is a 2.7 topic).
+// Stage: not yet.
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 12
+// OUTPUT: 7
+// OUTPUT: 10
+// OUTPUT: 30
+// OUTPUT: 5
+// OUTPUT: 42
+// OUTPUT: 6
+// OUTPUT: done
+
+struct Point {
+    x : int;
+    y : int;
+}
+
+// A function-typed parameter is called like a function.
+int countMatching(values : int[], check : bool(int)) {
+    let count : int = 0;
+    for (const v : int in values) {
+        if (check(v)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+int combine(a : int, b : int, operation : int(int, int)) {
+    return operation(a, b);
+}
+
+// A received lambda may be passed further down.
+int countTwice(values : int[], check : bool(int)) {
+    return countMatching(values, check) + countMatching(values, check);
+}
+
+void each(values : int[], action : void(int)) {
+    for (const v : int in values) {
+        action(v);
+    }
+}
+
+// Passing it to itself (recursion) is passing it down as well.
+int applyTimes(n : int, value : int, step : int(int)) {
+    if (n == 0) {
+        return value;
+    }
+    return applyTimes(n - 1, step(value), step);
+}
+
+Point build(x : int, maker : Point(int, int)) {
+    return maker(x, 0);
+}
+
+int main() {
+    let numbers : int[] = [1, 4, 6, 7, 10];
+
+    print(countMatching(numbers, bool(a : int) { return a > 5; }));
+    print(countMatching(numbers, bool(a : int) { return a < 5; }));
+    print(combine(3, 4, int(a : int, b : int) { return a * b; }));
+    print(combine(3, 4, int(a : int, b : int) { return a + b; }));
+
+    // Captures: the lambda sees the outer local as it is when the lambda runs.
+    let limit : int = 0;
+    print(countTwice(numbers, bool(a : int) { return a > limit; }));
+    let total : int = 0;
+    each(numbers, void(v : int) {
+        total += v;
+    });
+    print(total + 2);
+    print(applyTimes(5, 0, int(v : int) { return v + 1; }));
+
+    // A lambda that returns a struct; the literal takes its type from the return type.
+    print(build(42, Point(x : int, y : int) { return {x = x, y = y}; }).x);
+    print(combine(10, 4, int(a : int, b : int) { return a - b; }));
+
+    // Compile errors:
+    //   let f : bool(int) = bool(a : int) { return a > 5; };      a lambda cannot be kept in a let
+    //   bool(int) make() { return bool(a : int) { return a > 1; }; }   cannot be returned
+    //   struct Holder { callback : bool(int); }                   cannot be a field
+    //   void keep(c : bool(int)) { let saved : bool(int) = c; }   cannot be kept, even a parameter
+    //   combine(3, 4, multiply)                                   a named function is not a value
+    //   bool(a) { return a; }                                     the parameter needs a type
+    print("done");
+    return 0;
+}

@@ -1,0 +1,105 @@
+// Built-in array members: length, adding and removing, searching, ordering, copying out a part.
+// Decided: `a.length`, `a.push(v)` as members (#333; `a.length` cannot be assigned, an unknown
+// member is an error with an "available: ..." hint); changing the length inside a for-each over
+// the same array panics (#309 round 5).
+// Decided (round 8, LANGUAGE.md 9.4, 10.3): `T.create(n)` / `T.create(n, value)`; "not found" and
+// "empty" are `null`; `sort`/`reverse` work in place, `slice`/`concat` return new arrays.
+// Stage: `length` and `push` with #333; the rest needs the host call boundary (#320).
+// OUTPUT: arrays: ok
+// OUTPUT: done
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int sum(values : int[]) {
+    let total : int = 0;
+    for (const v : int in values) {
+        total += v;
+    }
+    return total;
+}
+
+int main() {
+    let f : int = 0;
+    let numbers : int[] = [5, 3, 8];
+
+    // length / push (decided).
+    f += check("length", numbers.length == 3);
+    numbers.push(1);
+    f += check("push", numbers.length == 4 && numbers[3] == 1);
+
+    // pop / first / last: `null` when the array is empty.
+    let popped : opt<int> = numbers.pop();
+    f += check("pop", (popped ?? -1) == 1 && numbers.length == 3);
+    let empty : int[] = [];
+    f += check("pop empty", empty.pop() == null);
+    f += check("first", (numbers.first() ?? -1) == 5);
+    f += check("last", (numbers.last() ?? -1) == 8);
+    f += check("last empty", empty.last() == null);
+
+    // insert / removeAt: an index outside 0..length panics.
+    numbers.insert(0, 9);
+    f += check("insert front", numbers[0] == 9 && numbers.length == 4);
+    numbers.insert(numbers.length, 7);
+    f += check("insert end", numbers[4] == 7);
+    let removed : int = numbers.removeAt(1);
+    f += check("removeAt", removed == 5 && numbers.length == 4);
+    f += check("after removeAt", sum(numbers) == 27);
+
+    // Searching: "not found" is `null`.
+    f += check("indexOf", (numbers.indexOf(8) ?? -1) == 2);
+    f += check("indexOf missing", numbers.indexOf(100) == null);
+    f += check("contains", numbers.contains(3) && !numbers.contains(4));
+
+    // Ordering in place.
+    numbers.sort();
+    f += check("sort", numbers[0] == 3 && numbers[1] == 7 && numbers[2] == 8 && numbers[3] == 9);
+    numbers.reverse();
+    f += check("reverse", numbers[0] == 9 && numbers[3] == 3);
+    let words : string[] = ["pear", "apple", "fig"];
+    words.sort();
+    f += check("sort strings", words[0] == "apple" && words[2] == "pear");
+
+    // Parts: slice [start, end) and concat return NEW arrays; the source does not change.
+    let part : int[] = numbers.slice(1, 3);
+    f += check("slice", part.length == 2 && part[0] == 8 && part[1] == 7);
+    part[0] = 100;
+    f += check("slice is a new array", numbers[1] == 8);
+    let joined : int[] = numbers.concat([1, 2]);
+    f += check("concat", joined.length == 6 && joined[5] == 2 && numbers.length == 4);
+
+    // n elements at once: zero (or empty string) filled, or with a given value.
+    let zeros : int[] = int.create(4);
+    f += check("create", zeros.length == 4 && sum(zeros) == 0);
+    let fives : byte[] = byte.create(3, 5);
+    f += check("create with value", fives.length == 3 && fives[2] == 5);
+    let blank : string[] = string.create(2);
+    f += check("create strings", blank[1] == "");
+
+    // Filling and clearing.
+    let buffer : int[] = [1, 2, 3];
+    buffer.fill(0);
+    f += check("fill", sum(buffer) == 0 && buffer.length == 3);
+    buffer.clear();
+    f += check("clear", buffer.length == 0);
+
+    // Strings in arrays: removing an element releases it (no leak, checked by the leak counter).
+    let names : string[] = ["a", "b"];
+    names.removeAt(0);
+    names.push("c");
+    f += check("string array", names.length == 2 && names[0] == "b" && names[1] == "c");
+
+    // Panics (not run here): numbers[numbers.length], numbers.removeAt(-1), numbers.insert(99, 0),
+    // `for (const v : int in numbers) { numbers.push(v); }`.
+    // Compile errors: `numbers.length = 3`, `numbers.size`, `numbers.push("x")`.
+    if (f == 0) {
+        print("arrays: ok");
+    }
+    print("done");
+    return 0;
+}

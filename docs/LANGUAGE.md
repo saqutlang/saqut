@@ -158,3 +158,8 @@ bu turda konuşulmadı. 2.0 frontend'i bunları uygulamaz.
 - `longint` adı: sohbette geçti; dilde tip `long` (2.1). Değişecekse ayrı karar.
 - `copy` ifade konumu (#315 sorusu).
 - String'de grafem düzeyi (`graphemes()`), ileride.
+- Class ayrıntıları (`pseudo/syntax/12-classes.sqt` bunları varsayıyor, onay gerekli): taban yapıcıyı çağırma
+  `super(...)`; interface metodu gövdesiz `string speak();`; niteleyici sırası `public virtual string f()`;
+  `this.` yazılmadan alan erişimi; `protected` düzeyi.
+- Generics ayrıntıları: kısıtlar (`T` için `<` gerekirse), generic struct (`struct Pair<A, B>`, 13'te var),
+  generic interface.

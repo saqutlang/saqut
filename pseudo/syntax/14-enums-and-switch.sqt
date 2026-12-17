@@ -1,0 +1,91 @@
+// Enums and switch (LANGUAGE.md 6.4, 6.6, 7.8). Enum members are written `Color.Red`; an enum
+// becomes an int only with `as int`; an int becomes an enum only through `Color.from(n)`, which
+// returns a Result (an unknown value is an error). `switch` has no fallthrough; over an enum it
+// must handle every member (or have `default`). As a value, a complete switch has type T, an
+// incomplete one `opt<T>`.
+// Stage: not yet.
+// OUTPUT: 2
+// OUTPUT: green
+// OUTPUT: stop
+// OUTPUT: go
+// OUTPUT: 0
+// OUTPUT: two or three
+// OUTPUT: other
+// OUTPUT: 20
+// OUTPUT: -1
+// OUTPUT: 99
+// OUTPUT: done
+
+enum Color {
+    Red,
+    Green = 2,
+    Blue
+}
+
+string colorName(c : Color) {
+    switch (c) {
+        case Color.Red:
+            return "red";
+        case Color.Green:
+            return "green";
+        case Color.Blue:
+            return "blue";
+    }
+}
+
+string signal(c : Color) {
+    // Value form: every enum member is handled, so the type is string (not opt<string>).
+    let text : string = switch (c) {
+        case Color.Red: yield "stop";
+        case Color.Green: yield "go";
+        case Color.Blue: yield "wait";
+    };
+    return text;
+}
+
+void describe(n : int) {
+    switch (n) {
+        case 1:
+            print("one");
+        case 2, 3:
+            print("two or three"); // no fallthrough: only this case runs
+        default:
+            print("other");
+    }
+}
+
+int main() {
+    print(Color.Green as int);
+    print(colorName(Color.Green));
+    print(signal(Color.Red));
+    print(signal(Color.Green));
+    print(Color.Red as int);
+    describe(3);
+    describe(8);
+
+    // Value switch over an int: `default` makes it complete.
+    let n : int = 2;
+    let tens : int = switch (n) {
+        case 1: yield 10;
+        case 2: yield 20;
+        default: yield 0;
+    };
+    print(tens);
+
+    // Without `default` it is opt<int>.
+    let maybe : opt<int> = switch (n) {
+        case 7: yield 70;
+    };
+    print(maybe ?? -1);
+
+    // int -> enum is checked.
+    let parsed : Color = Color.from(5) ?? Color.Red;
+    print((Color.from(3) ?? Color.Red) as int + 96);
+    // Compile errors:
+    //   let c : Color = 2;                    no implicit int -> enum
+    //   let i : int = Color.Red;              no implicit enum -> int
+    //   switch over Color without Blue and without default
+    //   let t : int = switch (n) { case 1: yield 1; };   incomplete switch is opt<int>
+    print("done");
+    return 0;
+}

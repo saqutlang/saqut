@@ -1,0 +1,166 @@
+// Values that may be missing (`opt<T>`) and operations that may fail (`Result<T>`): `null`, `??`,
+// `?`, `catch e { yield }`, `else { yield }`, optional struct fields.
+// Decisions: HANDOFF #4 (`opt<T>` is the only nullable type), #13-#14 (panic cannot be caught,
+// errors are Result + panic), #309 round 1 (5: `Result<T>`, `return Error("...")`, a plain
+// `return value` is success; 6: `?` and `??` open one layer; 7: `catch` / `else` blocks give a
+// value with `yield` or leave with return/break/panic; 11: no narrowing on a field path),
+// round 1 addition 2 (`int?` does not exist), round 2 (7: an omitted opt field is null).
+// LANGUAGE.md §6, §8 (round 8): there is no `if let`; an `if` without `else` (or a `switch`
+// without `default`) used as a value has type `opt<T>`; the left side of `??` must be opt;
+// `T` may be written where `opt<T>` is expected, never the other way. Error is `{message}`.
+// Stage: not yet (needs opt types and Result in the type checker).
+// OUTPUT: Ada
+// OUTPUT: nobody
+// OUTPUT: 1
+// OUTPUT: 42
+// OUTPUT: 0
+// OUTPUT: 7
+// OUTPUT: -1
+// OUTPUT: empty text
+// OUTPUT: 43
+// OUTPUT: failed
+// OUTPUT: 0
+// OUTPUT: none
+// OUTPUT: -
+// OUTPUT: 5
+// OUTPUT: 0
+// OUTPUT: no message
+// OUTPUT: saved
+// OUTPUT: 63
+// OUTPUT: 75
+// OUTPUT: 3
+// OUTPUT: done
+
+// A struct refers to itself only through opt; cycles are possible and are not freed by RC
+// (there is no `weak`, LANGUAGE.md 7.4).
+struct Node {
+    value : int;
+    next : opt<Node>;
+}
+
+struct User {
+    name : string;
+    nickname : opt<string>; // may be omitted in a literal: it is null then
+}
+
+// `opt<T>` holds a value or `null`. A plain `string` is never null: `let s : string = null;` is a
+// compile error.
+opt<string> findName(id : int) {
+    if (id == 1) {
+        return "Ada";
+    }
+    return null;
+}
+
+// A failing function says so in its type. `return Error(...)` is the failure, a plain return is
+// success. A function without Result in its type cannot return an Error (compile error).
+Result<int> parseDigit(text : string) {
+    if (text == "") {
+        return Error("empty text");
+    }
+    if (text == "7") {
+        return 7;
+    }
+    return Error("not a digit");
+}
+
+// `?` passes a failure up to the caller; it is only valid where the function itself returns a
+// Result (otherwise a compile error).
+Result<int> parseAndAdd(text : string, extra : int) {
+    let digit : int = parseDigit(text)?;
+    return digit + extra;
+}
+
+// Result<opt<T>>: may fail, and may succeed with "nothing" (the standard library uses this order).
+Result<opt<int>> lookup(key : string) {
+    if (key == "") {
+        return Error("bad key");
+    }
+    if (key == "known") {
+        return 5;
+    }
+    return null;
+}
+
+int main() {
+    // `??`: the value, or the fallback when it is null.
+    let first : string = findName(1) ?? "nobody";
+    let second : string = findName(2) ?? "nobody";
+    print(first);
+    print(second);
+
+    // Comparing with null keeps the type opt (no narrowing).
+    let maybe : opt<string> = findName(1);
+    if (maybe != null) {
+        print(1);
+    }
+
+    // `??` on a Result: the value, or the fallback on failure.
+    let fallback : int = parseDigit("x") ?? 42;
+    print(fallback);
+    print(parseDigit("") ?? 0);
+    print(parseDigit("7") ?? 0);
+
+    // `catch e { ... }`: handle the failure; the block gives the value with `yield`.
+    let caught : int = parseDigit("x") catch e {
+        yield -1;
+    };
+    print(caught);
+    let reported : int = parseDigit("") catch e {
+        print(e.message);
+        yield 0;
+    };
+    let added : int = parseAndAdd("7", 36) ?? 0;
+    print(added);
+    let propagated : int = parseAndAdd("q", 1) catch e {
+        print("failed");
+        yield reported;
+    };
+    print(propagated);
+
+    // `else { ... }`: handle null; the block gives the value with `yield` or leaves.
+    let named : string = findName(3) else {
+        print("none");
+        yield "";
+    };
+    print(named + "-");
+
+    // Result<opt<int>>: `catch` opens the Result layer, `??` the opt layer. One `??` opens only
+    // one layer: `lookup(k) ?? ?? 0` is a compile error.
+    let value : int = lookup("known") catch e { yield null; } ?? 0;
+    print(value);
+    let missing : int = lookup("other") catch e { yield null; } ?? 0;
+    print(missing);
+
+    // Optional struct field: omitted means null.
+    let ada : User = {name = "Ada"};
+    print(ada.nickname ?? "no message");
+    ada.nickname = "saved";
+    print(ada.nickname ?? "");
+
+    // An `if` without `else` is opt: null when the condition is false.
+    let never : int = if (false) { yield 75; } ?? 63;
+    let always : int = if (true) { yield 75; } ?? 63;
+    print(never);
+    print(always);
+    // Compile errors:
+    //   let a : int = if (true) { yield 75; };        opt<int> is not int
+    //   let b : int = null ?? 74;                     `null` alone has no type
+    //   let c : int = 5 ?? 6;                         the left side of `??` is never null
+    //   let d : int = (if (true) { yield 1; } else { yield 2; }) ?? 3;   never null either
+
+    // A list through opt links.
+    let third : Node = {value = 3};
+    let second : Node = {value = 2, next = third};
+    let first : Node = {value = 1, next = second};
+    let length : int = 0;
+    let cursor : opt<Node> = first;
+    while (cursor != null) {
+        length += 1;
+        let current : Node = cursor ?? first;
+        cursor = current.next;
+    }
+    print(length);
+    print("done");
+    return 0;
+}

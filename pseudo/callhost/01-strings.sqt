@@ -1,0 +1,85 @@
+// Built-in string members: length, slicing, searching, case, trimming, replacing.
+// Decided: member spelling `s.length` (#333); strings are immutable UTF-8 (HANDOFF #5), so every
+// member returns a NEW string and never changes `s`.
+// Decided (round 8, LANGUAGE.md 10.4): a letter is a Unicode code point; `length`, `at`, `slice`,
+// `indexOf` count code points; `byteLength` counts bytes; "not found" is `null`. The runtime keeps
+// the code point count in the string header, so `length` is O(1), and indexing an ASCII string is
+// O(1). The member names follow the proposal list (LANGUAGE.md 10.3-10.4).
+// Stage: `length` with #333; the rest needs the host call boundary (#320).
+// OUTPUT: strings: ok
+// OUTPUT: done
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int main() {
+    let f : int = 0;
+    let text : string = "Hello, World";
+
+    // Length in code points (ASCII here, so the same as bytes).
+    f += check("length", text.length == 12);
+    f += check("empty length", "".length == 0);
+    f += check("isEmpty", "".isEmpty() && !text.isEmpty());
+
+    // Code points, not bytes: 👍 is one letter, `ç` is one letter of two bytes.
+    let thumbs : string = "a👍ç";
+    f += check("emoji length", thumbs.length == 3);
+    f += check("emoji bytes", thumbs.byteLength == 7);
+    f += check("at", thumbs.at(1) == "👍");
+    f += check("slice emoji", thumbs.slice(1, 3) == "👍ç");
+    f += check("indexOf after emoji", (thumbs.indexOf("ç") ?? -1) == 2);
+    // A flag or a skin-tone emoji is two code points, so two letters (graphemes are later).
+
+    // Slicing: [start, end), end exclusive. start > end or end > length panics.
+    f += check("slice", text.slice(0, 5) == "Hello");
+    f += check("slice to end", text.slice(7, text.length) == "World");
+    f += check("slice empty", text.slice(3, 3) == "");
+
+    // Searching: "not found" is `null`, not -1.
+    f += check("indexOf", (text.indexOf("o") ?? -1) == 4);
+    f += check("indexOf missing", text.indexOf("xyz") == null);
+    f += check("lastIndexOf", (text.lastIndexOf("o") ?? -1) == 8);
+    f += check("indexOf from", (text.indexOfFrom("o", 5) ?? -1) == 8);
+    f += check("contains", text.contains("lo, W"));
+    f += check("startsWith", text.startsWith("Hell"));
+    f += check("endsWith", text.endsWith("World"));
+    f += check("count", text.count("l") == 3);
+
+    // Case (ASCII letters only in the first version).
+    f += check("toUpper", text.toUpper() == "HELLO, WORLD");
+    f += check("toLower", text.toLower() == "hello, world");
+
+    // Trimming: spaces, tabs and newlines.
+    let padded : string = "  \tvalue \n";
+    f += check("trim", padded.trim() == "value");
+    f += check("trimStart", padded.trimStart() == "value \n");
+    f += check("trimEnd", padded.trimEnd() == "  \tvalue");
+
+    // Replacing and repeating.
+    f += check("replace all", "a-b-c".replace("-", "+") == "a+b+c");
+    f += check("replace first", "a-b-c".replaceFirst("-", "+") == "a+b-c");
+    f += check("repeat", "ab".repeat(3) == "ababab");
+    f += check("repeat zero", "ab".repeat(0) == "");
+    f += check("padStart", "7".padStart(3, "0") == "007");
+    f += check("padEnd", "7".padEnd(3, ".") == "7..");
+
+    // Immutability: members return new strings.
+    let original : string = "abc";
+    let upper : string = original.toUpper();
+    f += check("original unchanged", original == "abc" && upper == "ABC");
+
+    // Ordering (strings have no `<`): compare returns -1, 0 or 1 by bytes.
+    f += check("compare less", "apple".compare("banana") == -1);
+    f += check("compare equal", "same".compare("same") == 0);
+
+    if (f == 0) {
+        print("strings: ok");
+    }
+    print("done");
+    return 0;
+}

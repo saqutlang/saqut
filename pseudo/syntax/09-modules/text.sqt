@@ -1,0 +1,7 @@
+// Exported constant and function. A global's initializer may not depend on itself through other
+// globals (compile error).
+export const kLimit : int = 100;
+
+export string bracket(text : string) {
+    return "[" + text + "]";
+}

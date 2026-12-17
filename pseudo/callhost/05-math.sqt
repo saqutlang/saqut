@@ -1,0 +1,72 @@
+// Math built-ins: abs, min, max, clamp, pow, sqrt, rounding on doubles, constants, NaN checks,
+// type limits.
+// Decided: `double -> double` truncation is not a conversion, it is `trunc(x)` (#309 round 3);
+// overflow panics and cannot be turned off (HANDOFF #13), so `abs` of the smallest int
+// panics.
+// Decided (round 8): math is a module, `import { ... } from "math";` (LANGUAGE.md 10.5); type
+// limits are type members `int.max` (10.2); `as` never panics (NaN as int is 0, §3). Most of these
+// map to an LLVM intrinsic (`call_intrinsic`, HANDOFF #35), not to the runtime.
+// Stage: needs the host call boundary (#320).
+// OUTPUT: math: ok
+// OUTPUT: done
+
+import { abs, min, max, clamp, pow, sqrt, floor, ceil, round, trunc, pi, e, isNaN, isInfinite,
+         floorDiv, floorMod } from "math";
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int main() {
+    let f : int = 0;
+
+    // Integers: one overload per number type, exact match (no conversion).
+    f += check("abs", abs(-5) == 5);
+    let far : long = -9000000000;
+    f += check("abs long", abs(far) == 9000000000);
+    f += check("min", min(3, -2) == -2);
+    f += check("max", max(3, -2) == 3);
+    f += check("clamp", clamp(15, 0, 10) == 10);
+    f += check("clamp inside", clamp(5, 0, 10) == 5);
+    f += check("pow int", pow(2, 10) == 1024);
+    // Panics: abs(-2147483648), pow(2, 31) (int overflow), clamp(1, 10, 0).
+
+    // Doubles.
+    f += check("abs double", abs(-2.5) == 2.5);
+    f += check("sqrt", sqrt(16.0) == 4.0);
+    f += check("pow double", pow(2.0, 0.5) * pow(2.0, 0.5) > 1.99);
+    f += check("floor", floor(-2.5) == -3.0);
+    f += check("ceil", ceil(-2.5) == -2.0);
+    f += check("round", round(2.5) == 3.0);
+    f += check("trunc", trunc(-2.7) == -2.0);
+    f += check("min double", min(0.5, 0.25) == 0.25);
+
+    // Constants and special values.
+    f += check("pi", pi > 3.14159 && pi < 3.1416);
+    f += check("e", e > 2.718 && e < 2.719);
+    let nan : double = sqrt(-1.0);
+    f += check("nan", isNaN(nan) && nan != nan);
+    f += check("infinity", isInfinite(1.0e308 * 10.0));
+
+    f += check("nan as int", nan as int == 0);
+
+    // Type limits are type members.
+    f += check("int max", int.max == 2147483647);
+    f += check("int min", int.min == -2147483648);
+    f += check("long max", long.max == 9223372036854775807);
+    f += check("byte max", byte.max == 255);
+
+    // Integer helpers that the as-modes do not cover.
+    f += check("divide floor", floorDiv(-7, 2) == -4);
+    f += check("modulo floor", floorMod(-7, 2) == 1);
+
+    if (f == 0) {
+        print("math: ok");
+    }
+    print("done");
+    return 0;
+}

@@ -1,0 +1,22 @@
+// A library module: only declarations, no free code (HANDOFF #47).
+export struct Point {
+    x : int;
+    y : int;
+}
+
+export Point origin() {
+    return {x = 0, y = 0};
+}
+
+export int distanceSquared(a : Point, b : Point) {
+    return square(b.x - a.x) + square(b.y - a.y);
+}
+
+// Not exported: visible only in this file.
+int square(n : int) {
+    return n * n;
+}
+
+int hidden() {
+    return 0;
+}

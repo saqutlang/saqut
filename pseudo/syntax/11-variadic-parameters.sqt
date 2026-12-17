@@ -1,0 +1,66 @@
+// Variadic parameters: `...name : T[]` as the last parameter collects the remaining arguments into
+// an array; zero arguments give an empty array; a ready array is passed with `...array`.
+// Decisions: #309 round 6 (version 2.0.1), round 7 (overloading rules it depends on).
+// Stage: 2.0.1 (#329).
+// OUTPUT: 0
+// OUTPUT: 6
+// OUTPUT: 10
+// OUTPUT: 15
+// OUTPUT: [a|b|c]
+// OUTPUT: []
+// OUTPUT: int
+// OUTPUT: string
+// OUTPUT: done
+
+int sum(...numbers : int[]) {
+    let total : int = 0;
+    for (const n : int in numbers) {
+        total += n;
+    }
+    return total;
+}
+
+// Fixed parameters first, the variadic one last.
+string joinWith(separator : string, ...parts : string[]) {
+    let result : string = "";
+    let first : bool = true;
+    for (const part : string in parts) {
+        if (!first) {
+            result += separator;
+        }
+        result += part;
+        first = false;
+    }
+    return "[" + result + "]";
+}
+
+// Overloads that differ only in the variadic element type.
+void kind(...values : int[]) {
+    print("int");
+}
+
+void kind(...values : string[]) {
+    print("string");
+}
+
+int main() {
+    print(sum());
+    print(sum(1, 2, 3));
+    print(sum(1, 2, 3, 4));
+    let ready : int[] = [4, 5, 6];
+    print(sum(...ready));
+    print(joinWith("|", "a", "b", "c"));
+    print(joinWith("|"));
+    kind(1, 2);
+    kind("x");
+    // Compile errors:
+    //   void f(...a : int[], b : int)        the variadic parameter must be last
+    //   void f(...a : int[], ...b : int[])   only one variadic parameter
+    //   void f(...a : int)                   its type must be an array
+    //   sum(ready)                           pass `...ready` to spread an array
+    //   sum(1, ...ready)                     spreading cannot be mixed with other arguments
+    //   sum(1, "a")                          every argument must be the element type
+    //   kind()                               ambiguous call: both overloads accept zero arguments
+    print("done");
+    return 0;
+}

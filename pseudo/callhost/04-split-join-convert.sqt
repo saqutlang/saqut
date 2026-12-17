@@ -1,0 +1,125 @@
+// Text to pieces and back: split, join, lines, characters; numbers to text and text to numbers.
+// These are what the first target programs (csv/json/xml command-line parsers, a text editor)
+// need first.
+// Decided: there is no `char` type, a character is a `string` (#309 round 2); no implicit
+// conversion, so `"a" + 5` is a compile error; `toString()` on every type (LANGUAGE.md 10.6);
+// `"12x" as int` takes the leading number like JS parseInt, `int.parse` is strict and returns a
+// Result (3.5, 10.2); string interpolation `"{x}"` is in PARKING. Other names: LANGUAGE.md 10.3.
+// Stage: needs the host call boundary (#320) and Result (#309 round 1).
+// OUTPUT: 3 fields
+// OUTPUT: name=Ada
+// OUTPUT: age=36
+// OUTPUT: split and join: ok
+// OUTPUT: conversions: ok
+// OUTPUT: bad number: not a number: 12x
+// OUTPUT: done
+
+int check(label : string, ok : bool) {
+    if (ok) {
+        return 0;
+    }
+    print("FAIL " + label);
+    return 1;
+}
+
+int splitAndJoin() {
+    let f : int = 0;
+
+    // split: separator is a string; empty fields are kept; an empty separator panics.
+    let fields : string[] = "a,b,,c".split(",");
+    f += check("split", fields.length == 4 && fields[2] == "" && fields[3] == "c");
+    f += check("split no separator", "abc".split(",").length == 1);
+    f += check("split empty", "".split(",").length == 1);
+    f += check("split limit", "k=v=w".splitFirst("=").length == 2);
+
+    // join: the separator goes between elements.
+    let parts : string[] = ["x", "y", "z"];
+    f += check("join", parts.join("-") == "x-y-z");
+    let none : string[] = [];
+    let one : string[] = ["solo"];
+    f += check("join empty array", none.join("-") == "");
+    f += check("join one", one.join(", ") == "solo");
+
+    // lines: splits on \n and \r\n; a trailing newline does not add an empty line.
+    let text : string = "one\ntwo\r\nthree\n";
+    let lines : string[] = text.lines();
+    f += check("lines", lines.length == 3 && lines[1] == "two");
+
+    // characters: one string per Unicode code point (not per byte).
+    let letters : string[] = "çay".characters();
+    f += check("characters", letters.length == 3 && letters[0] == "ç");
+    f += check("bytes", "çay".bytes().length == 4);
+    return f;
+}
+
+int conversions() {
+    let f : int = 0;
+
+    // Number to text.
+    f += check("int toString", (42).toString() == "42");
+    f += check("negative toString", (-7).toString() == "-7");
+    let big : ulong = 18446744073709551615;
+    f += check("ulong toString", big.toString() == "18446744073709551615");
+    f += check("double toString", (2.5).toString() == "2.5");
+    f += check("bool toString", true.toString() == "true");
+    f += check("hex", (255).toHex() == "ff");
+
+    // Strict: a Result, never a silent 0.
+    f += check("parse", (int.parse("123") ?? -1) == 123);
+    f += check("parse negative", (int.parse("-45") ?? 0) == -45);
+    f += check("parse bad", (int.parse("12x") ?? -1) == -1);
+    f += check("parse overflow", (int.parse("99999999999") ?? -1) == -1);
+    f += check("parse long", (long.parse("99999999999") ?? 0) == 99999999999);
+    f += check("parse double", (double.parse("0.25") ?? 0.0) == 0.25);
+    f += check("parse bool", (bool.parse("true") ?? false));
+
+    // Loose: `as` takes the leading number like JS parseInt / parseFloat; no digits give 0.
+    let loose : string = "12x";
+    let none : string = "abc";
+    let fraction : string = "2.75kg";
+    f += check("as int", loose as int == 12);
+    f += check("as int no digits", none as int == 0);
+    f += check("as double", fraction as double == 2.75);
+    f += check("limits", int.max == 2147483647 && int.min == -2147483648);
+
+    // Building text in a loop: push pieces into an array and join once.
+    let pieces : string[] = [];
+    for (let i : int = 0; i < 3; i += 1) {
+        pieces.push(i.toString());
+    }
+    f += check("build", pieces.join("") == "012");
+    return f;
+}
+
+// A tiny `key=value` reader: the kind of code the first target programs are made of.
+void readRecord(line : string) {
+    let fields : string[] = line.split(";");
+    print(fields.length.toString() + " fields");
+    for (const field : string in fields) {
+        let pair : string[] = field.splitFirst("=");
+        if (pair.length == 2 && pair[0].trim() != "id") {
+            print(pair[0].trim() + "=" + pair[1].trim());
+        }
+    }
+}
+
+Result<int> parseAge(text : string) {
+    let value : int = int.parse(text)?;
+    return value;
+}
+
+int main() {
+    readRecord("id=1; name = Ada; age=36");
+    if (splitAndJoin() == 0) {
+        print("split and join: ok");
+    }
+    if (conversions() == 0) {
+        print("conversions: ok");
+    }
+    let age : int = parseAge("12x") catch e {
+        print("bad number: " + e.message);
+        yield 0;
+    };
+    print("done");
+    return age;
+}

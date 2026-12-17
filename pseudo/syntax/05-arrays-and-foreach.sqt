@@ -1,0 +1,169 @@
+// Arrays and loops over them: `T[]`, array literals, indexing, element assignment, arrays as
+// reference values, nested arrays, for-each, and for/while expressions that collect `yield`s.
+// Decisions: #309 round 1 (8: loop expressions collect yields into an array, zero rounds = empty
+// array, `break` stops collecting), round 5 (for-each), #333 (literal typing, `a.length`, index is
+// `int`), #315 (an array is a reference: a callee that changes an element changes the caller's).
+// The built-in members (`length`, `push`, ...) are listed in pseudo/callhost/02-array.sqt.
+// n elements: `int.create(n)` (zero filled), `T.create(n, value)` (LANGUAGE.md 9.4).
+// `const` is shallow: `const a : int[]` allows `a[0] = 1` but not `a = b` (LANGUAGE.md 1.3).
+// Stage: #333 (arrays). Loop expressions: not yet.
+// OUTPUT: 6
+// OUTPUT: 3
+// OUTPUT: 10
+// OUTPUT: 20
+// OUTPUT: 0
+// OUTPUT: 99
+// OUTPUT: 99
+// OUTPUT: 7
+// OUTPUT: b
+// OUTPUT: 21
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 6
+// OUTPUT: x!
+// OUTPUT: y!
+// OUTPUT: 8
+// OUTPUT: 9
+// OUTPUT: 15
+// OUTPUT: 30
+// OUTPUT: 4
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: 0
+// OUTPUT: 256
+// OUTPUT: 7
+// OUTPUT: 3
+// OUTPUT: done
+
+// Arrays are passed as references; reading through a parameter.
+int sum(values : int[]) {
+    let total : int = 0;
+    for (let i : int = 0; i < values.length; i += 1) {
+        total += values[i];
+    }
+    return total;
+}
+
+// Writing an element through a parameter changes the caller's array (#315: arrays are references).
+void setFirst(values : int[], value : int) {
+    values[0] = value;
+}
+
+// An array can be returned; the literal is a new array.
+string[] names() {
+    return ["a", "b", "c"];
+}
+
+int main() {
+    // Literal: the element type comes from the declaration. `[1, 2.0]` is a compile error (no
+    // implicit conversion); `[]` is valid only where the type is known.
+    let numbers : int[] = [1, 2, 3];
+    print(sum(numbers));
+    print(numbers.length);
+
+    // Index read and write; the index is an `int` (a `long` index needs `as int`).
+    // Out of range (-1, length, length + 1) panics.
+    let tens : int[] = [10, 20, 30];
+    print(tens[0]);
+    print(tens[1]);
+    let empty : int[] = [];
+    print(empty.length);
+
+    // Reference semantics: both names see the same array.
+    let alias : int[] = tens;
+    alias[2] = 99;
+    print(tens[2]);
+    setFirst(tens, 99);
+    print(alias[0]);
+
+    // Element expressions.
+    let index : int = 1;
+    let mixed : int[] = [index + 1, index * 7, -index];
+    print(mixed[1]);
+    print(names()[1]);
+
+    // Nested arrays.
+    let grid : int[][] = [[1, 2, 3], [4, 5, 6]];
+    print(sum(grid[0]) + sum(grid[1]));
+    print(grid[1].length - grid[0].length + 3);
+
+    // for-each: the element type is written and must equal the array's element type
+    // (`for (const e : long in numbers)` is a compile error). `const e` cannot be assigned;
+    // `let e` is a local copy, assigning it does not write back. There is no index variable.
+    // Changing the length of the array while looping over it panics.
+    let reversed : int[] = [2, 1];
+    for (const e : int in reversed) {
+        print(e);
+    }
+    let total : int = 0;
+    for (let e : int in numbers) {
+        e = e * 1;
+        total += e;
+    }
+    print(total);
+    let words : string[] = ["x", "y"];
+    for (const word : string in words) {
+        print(word + "!");
+    }
+
+    // break / continue in for-each.
+    let six : int[] = [1, 2, 3, 4, 5, 6];
+    let picked : int = 0;
+    for (const e : int in six) {
+        if (e == 2) {
+            continue;
+        }
+        if (e == 5) {
+            break;
+        }
+        picked += e;
+    }
+    print(picked);
+
+    // Loop expressions: every `yield` adds an element; zero rounds give an empty array.
+    let squares : int[] = for (let i : int = 1; i <= 3; i += 1) {
+        yield i * i;
+    };
+    print(sum(squares) - 5);
+    let doubled : int[] = for (const e : int in numbers) {
+        yield e * 2;
+        yield e * 0;
+    };
+    print(sum(doubled) + 3);
+    let n : int = 0;
+    let evens : int[] = while (n < 10) {
+        n += 1;
+        if (n % 2 == 0) {
+            yield n;
+        }
+    };
+    print(sum(evens));
+    let withSeven : int[] = [1, 1, 7, 1];
+    let untilBreak : int[] = for (const e : int in withSeven) {
+        if (e == 7) {
+            break;
+        }
+        yield e;
+    };
+    print(untilBreak.length + 2);
+    let none : int[] = for (const e : int in empty) {
+        yield e;
+    };
+    print(none.length);
+    print(grid.length + 1);
+
+    // n elements at once.
+    let counts : int[] = int.create(256);
+    print(counts[255]);
+    print(counts.length);
+    let sevens : long[] = long.create(3, 7);
+    print(sevens[2] as int);
+    let blanks : string[] = string.create(3);
+    print(blanks.length);
+    // Compile error: `Point.create(3, p)` (a reference element would be shared). Panic: create(-1).
+    const fixed : int[] = [1, 2];
+    fixed[0] = 5; // shallow const: the elements may change, `fixed = other;` is an error
+    print("done");
+    return 0;
+}
