@@ -63,6 +63,8 @@ HirEmitter::Val HirEmitter::emitIndex(const SyntaxNode &node) {
 
 HirEmitter::Val HirEmitter::emitMember(const SyntaxNode &node) {
     BuiltinMember member = program_.builtinMembers.at(&node);
+    if (member == BuiltinMember::EnumValue)
+        return emitEnumValue(node);
     Ty type = typeOf(node);
     if (member == BuiltinMember::TypeMaximum || member == BuiltinMember::TypeMinimum) {
         __int128 bound =
@@ -92,6 +94,8 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     BuiltinMember member = program_.builtinMembers.at(&callee);
     if (member == BuiltinMember::TypeCreate)
         return emitTypeCreate(node);
+    if (member == BuiltinMember::EnumFrom)
+        return emitEnumFrom(node);
     // ArrayPush: `a.push(v)` moves v into the array (rule 6: a borrowed v is retained first).
     std::vector<Val> operands = emitOperands({callee.children[0], node.children[1]});
     locate(node);

@@ -16,8 +16,8 @@ HirEmitter::Val HirEmitter::emitCast(const frontend::SyntaxNode &node) {
     CastRule rule = castRule(from, to, node.text);
     locate(node);
     switch (rule.action) {
-    case CastAction::Identity:
-        return value;
+    case CastAction::Identity: // also enum -> int: the same i32
+        return {value.value, value.own, to};
     case CastAction::Wrap:
         return {wrapInteger(from, to, value.value), Own::Plain, to};
     case CastAction::Clamp:

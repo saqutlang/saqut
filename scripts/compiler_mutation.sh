@@ -61,13 +61,16 @@
 # 60 `?` is accepted in a function that does not return a Result
 # 61 `?` never passes a failure up                    62 a failed owned Result leaks in `catch` / `??`
 # 63 overloading: any candidate with the right argument count is taken (no exact match)
+# Enums and switch (TypeCheckerEnum.cpp, TypeCheckerSwitch.cpp, HirEmitterSwitch.cpp):
+# 64 a switch over an enum may miss members           65 `Color.from(n)` accepts every int
+# 66 `case 2, 3:` tests only its first value
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 63)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 66)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

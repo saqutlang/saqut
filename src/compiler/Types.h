@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -32,16 +33,19 @@ enum class TyKind {
     Struct,   // structInfo()
     Function, // element() is the return type, parameters()
     Result,   // element() is the success type; the failure is the built-in struct Error
+    Enum,     // enumInfo(); an int32 at run time
 };
 
 class Ty;
 struct StructInfo;
+struct EnumInfo;
 
 struct TyData {
     TyKind kind = TyKind::Error;
     const TyData *element = nullptr;
     StructInfo *structInfo = nullptr;
     std::vector<const TyData *> parameters;
+    EnumInfo *enumInfo = nullptr;
 };
 
 class Ty {
@@ -54,12 +58,14 @@ class Ty {
     static Ty optionalOf(Ty inner);
     static Ty resultOf(Ty success);
     static Ty structOf(StructInfo *info);
+    static Ty enumOf(EnumInfo *info);
     static Ty functionOf(Ty returnType, const std::vector<Ty> &parameters);
 
     TyKind kind() const { return data_->kind; }
     bool is(TyKind kind) const { return data_->kind == kind; }
     Ty element() const { return Ty(data_->element); } // array element, opt inner, fn return
     StructInfo *structInfo() const { return data_->structInfo; }
+    EnumInfo *enumInfo() const { return data_->enumInfo; }
     std::vector<Ty> parameters() const;
     const TyData *data() const { return data_; }
 
@@ -83,6 +89,18 @@ struct StructInfo {
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
     int fieldIndex(const std::string &fieldName) const;
+};
+
+// A user enum (docs/LANGUAGE.md 7.8): members with int values; `Red, Green = 2, Blue` is 0, 2, 3.
+struct EnumMember {
+    std::string name;
+    int64_t value = 0;
+};
+struct EnumInfo {
+    std::string name;
+    std::vector<EnumMember> members;
+    const frontend::SyntaxNode *node = nullptr;
+    int memberIndex(const std::string &memberName) const;
 };
 
 std::string tyName(Ty type);

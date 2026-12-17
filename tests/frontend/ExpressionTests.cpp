@@ -547,3 +547,8 @@ TEST(switch_shapes) {
                  .count(NodeKind::SwitchStatement),
              2u);
 }
+
+TEST(member_named_from) {
+    CHECK_EQ(parseExpressionText("Color.from(3)").shape(),
+             std::string("(Call (Member \"from\" (Name \"Color\")) (Integer \"3\"))"));
+}

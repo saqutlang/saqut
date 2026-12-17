@@ -92,6 +92,9 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::ForEachStatement:
         emitForEach(node);
         break;
+    case NodeKind::SwitchStatement:
+        emitSwitchStatement(node);
+        break;
     case NodeKind::Return:
         emitReturn(node);
         break;

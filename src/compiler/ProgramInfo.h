@@ -35,6 +35,10 @@ struct TypedProgram {
     std::unordered_map<std::string, std::vector<FunctionInfo *>> byName;
     std::vector<std::unique_ptr<StructInfo>> structs; // in source order
     std::unordered_map<std::string, StructInfo *> structsByName;
+    std::vector<std::unique_ptr<EnumInfo>> enums;
+    std::unordered_map<std::string, EnumInfo *> enumsByName;
+    // Member nodes naming an enum member (`Color.Red`): its value
+    std::unordered_map<const frontend::SyntaxNode *, int64_t> enumValues;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
     // Member nodes that name a built-in member (`a.length`, `int.create`)

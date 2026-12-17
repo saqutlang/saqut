@@ -263,6 +263,8 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
         return true;
     case NodeKind::Yield:
         return checkYield(node);
+    case NodeKind::SwitchStatement:
+        return checkSwitchStatement(node);
     case NodeKind::Break:
     case NodeKind::Continue:
         if (loopDepth_ == 0)

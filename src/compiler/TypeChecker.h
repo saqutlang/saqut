@@ -112,6 +112,19 @@ class TypeChecker {
     Ty checkPropagate(const frontend::SyntaxNode &node);
     Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
 
+    // ---- TypeCheckerEnum.cpp / TypeCheckerSwitch.cpp
+    struct SwitchShape {
+        bool complete = false;   // default, or every enum member
+        bool terminates = false; // every case leaves (statement form)
+    };
+    void declareEnum(const frontend::SyntaxNode &node);
+    std::optional<MemberSignature> enumMember(const frontend::SyntaxNode &node, Ty type,
+                                              bool asCall);
+    std::string caseConstant(const frontend::SyntaxNode &value, Ty subject);
+    SwitchShape checkSwitchCases(const frontend::SyntaxNode &node, bool isValue);
+    bool checkSwitchStatement(const frontend::SyntaxNode &node);
+    Ty checkSwitchExpression(const frontend::SyntaxNode &node, Ty hint);
+
     // ---- TypeCheckerStruct.cpp: structs (#315)
     void declareStruct(const frontend::SyntaxNode &node);
     void resolveStructFields(StructInfo &info);

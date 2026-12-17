@@ -62,6 +62,9 @@ Ty TypeChecker::checkIndex(const SyntaxNode &node) {
 Ty TypeChecker::typeNameOf(const SyntaxNode &node) const {
     if (node.kind != NodeKind::Name || lookup(std::string(node.text)) != nullptr)
         return Ty::Error;
+    auto userEnum = program_.enumsByName.find(std::string(node.text));
+    if (userEnum != program_.enumsByName.end())
+        return Ty::enumOf(userEnum->second);
     return typeKeyword(std::string(node.text));
 }
 
@@ -72,6 +75,10 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     std::optional<MemberSignature> member;
     std::string available;
     std::string owner;
+    if (typeName.is(TyKind::Enum)) {
+        record(object, typeName);
+        return enumMember(node, typeName, asCall);
+    }
     if (typeName != Ty::Error) {
         record(object, typeName);
         member = typeMember(typeName, name);

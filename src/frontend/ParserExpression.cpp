@@ -173,7 +173,10 @@ const SyntaxNode *Parser::parsePostfix() {
         size_t mark = progressMark();
         if (at(TokenKind::Dot)) {
             advance();
-            if (!at(TokenKind::Identifier)) {
+            // `from` is a keyword of `import`, but after `.` it names a member: `Color.from(n)`
+            // (docs/LANGUAGE.md 7.8)
+            bool member = at(TokenKind::Identifier) || at(TokenKind::From);
+            if (!member) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "a field name was expected after `.`, found: " + describe(current()));
                 SyntaxNode *node = makeNode(NodeKind::Member, expression->span.begin);

@@ -1,0 +1,34 @@
+enum Color { Red, Green = 2, Blue }
+enum Twice { A, A }
+enum Clash { X = 1, Y = 1 }
+int main() {
+    let c : Color = 2;
+    let i : int = Color.Red;
+    let j : Color = 2 as Color;
+    let k : Color = Color.Purple;
+    let l : bool = Color.Red < Color.Blue;
+    switch (c) {
+        case Color.Red: print(1);
+    }
+    let d : double = 1.5;
+    switch (d) { default: print(1); }
+    let n : int = 1;
+    switch (n) { case 1: print(1); case 1: print(2); }
+    switch (n) { case n: print(1); }
+    switch (n) { case "a": print(1); }
+    let t : int = switch (n) { case 1: yield 1; };
+    return 0;
+}
+// ERROR: 2:17: error: `Twice.A` is defined twice [DuplicateDeclaration]
+// ERROR: 3:21: error: the value 1 is used twice in `Clash` [DuplicateDeclaration]
+// ERROR: 5:21: error: cannot initialize Color variable `c` with int [TypeMismatch]
+// ERROR: 6:19: error: cannot initialize int variable `i` with Color [TypeMismatch]
+// ERROR: 7:21: error: cannot convert int to Color [InvalidCast]
+// ERROR: 8:21: error: `Color` has no member `Purple` [UndefinedName]
+// ERROR: 9:20: error: operator `<` cannot be applied to Color [InvalidOperandType]
+// ERROR: 10:5: error: the switch does not handle Color.Green, Color.Blue [TypeMismatch]
+// ERROR: 14:13: error: a switch needs an integer, an enum or a string, found double [TypeMismatch]
+// ERROR: 16:41: error: this case value is handled twice [DuplicateDeclaration]
+// ERROR: 17:23: error: a case value must be a constant [TypeMismatch]
+// ERROR: 18:23: error: a case value must be int, found string [TypeMismatch]
+// ERROR: 19:19: error: cannot initialize int variable `t` with opt<int> [TypeMismatch]

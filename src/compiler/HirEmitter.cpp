@@ -22,6 +22,7 @@ hir::Type *HirEmitter::hirType(Ty type) {
     case TyKind::Byte:
         return builder_.intType(8, false);
     case TyKind::Int:
+    case TyKind::Enum: // docs/LANGUAGE.md 7.8: an enum is an int at run time
         return builder_.intType(32, true);
     case TyKind::Uint:
         return builder_.intType(32, false);

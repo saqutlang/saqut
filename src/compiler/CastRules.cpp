@@ -42,6 +42,12 @@ CastRule doubleToByte() {
 CastRule plainRule(Ty source, Ty target) {
     if (source == target)
         return {CastAction::Identity, false, "", ""};
+    if (source.is(TyKind::Enum) && target == Ty::Int) // an enum is an int at run time (7.8)
+        return {CastAction::Identity, false, "", ""};
+    if (target.is(TyKind::Enum))
+        return {CastAction::Invalid, false,
+                "cannot convert " + tyName(source) + " to " + tyName(target),
+                "use `" + tyName(target) + ".from(n)`, which checks the value"};
     // Widening keeps the value; every other integer conversion keeps the low bits.
     if (isIntegerTy(source) && isIntegerTy(target)) {
         bool widening = integerMinimum(target) <= integerMinimum(source) &&

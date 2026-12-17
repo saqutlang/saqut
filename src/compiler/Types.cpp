@@ -27,7 +27,8 @@ const TyData *intern(TyKind kind, const TyData *element, StructInfo *info,
     auto found = table.find(key);
     if (found != table.end())
         return found->second.get();
-    auto data = std::make_unique<TyData>(TyData{kind, element, info, std::move(parameters)});
+    auto data =
+        std::make_unique<TyData>(TyData{kind, element, info, std::move(parameters), nullptr});
     const TyData *result = data.get();
     table.emplace(std::move(key), std::move(data));
     return result;
@@ -56,6 +57,21 @@ Ty Ty::optionalOf(Ty inner) { return Ty(intern(TyKind::Optional, inner.data(), n
 Ty Ty::resultOf(Ty success) { return Ty(intern(TyKind::Result, success.data(), nullptr)); }
 
 Ty Ty::structOf(StructInfo *info) { return Ty(intern(TyKind::Struct, nullptr, info)); }
+
+Ty Ty::enumOf(EnumInfo *info) {
+    static std::map<EnumInfo *, std::unique_ptr<TyData>> table;
+    auto &slot = table[info];
+    if (!slot)
+        slot = std::make_unique<TyData>(TyData{TyKind::Enum, nullptr, nullptr, {}, info});
+    return Ty(slot.get());
+}
+
+int EnumInfo::memberIndex(const std::string &memberName) const {
+    for (size_t i = 0; i < members.size(); ++i)
+        if (members[i].name == memberName)
+            return static_cast<int>(i);
+    return -1;
+}
 
 Ty Ty::functionOf(Ty returnType, const std::vector<Ty> &parameters) {
     std::vector<const TyData *> data;
@@ -110,6 +126,8 @@ std::string tyName(Ty type) {
         return "Result<" + tyName(type.element()) + ">";
     case TyKind::Struct:
         return type.structInfo()->name;
+    case TyKind::Enum:
+        return type.enumInfo()->name;
     case TyKind::Function: {
         std::string text = tyName(type.element()) + "(";
         std::vector<Ty> parameters = type.parameters();

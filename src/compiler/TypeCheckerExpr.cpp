@@ -119,6 +119,8 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkBinary(node, hint));
     case NodeKind::IfExpression:
         return record(node, checkIfExpression(node, outerHint));
+    case NodeKind::SwitchExpression:
+        return record(node, checkSwitchExpression(node, outerHint));
     case NodeKind::Else:
         return record(node, checkElseBlock(node, outerHint));
     case NodeKind::Catch:
@@ -210,7 +212,10 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
     if (op == "<" || op == "<=" || op == ">" || op == ">=")
         return isNumericTy(left) ? Ty::Bool : invalid();
     if (op == "==" || op == "!=")
-        return (isNumericTy(left) || left == Ty::Bool || left == Ty::String) ? Ty::Bool : invalid();
+        return (isNumericTy(left) || left == Ty::Bool || left == Ty::String ||
+                left.is(TyKind::Enum))
+                   ? Ty::Bool
+                   : invalid();
     if (op == "&&" || op == "||")
         return left == Ty::Bool ? Ty::Bool : invalid();
     return invalid();

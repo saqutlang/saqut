@@ -104,6 +104,8 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return emitPropagate(node);
     case NodeKind::IfExpression:
         return emitIfExpression(node);
+    case NodeKind::SwitchExpression:
+        return emitSwitchExpression(node);
     case NodeKind::WhileExpression:
     case NodeKind::ForExpression:
     case NodeKind::ForEachExpression:

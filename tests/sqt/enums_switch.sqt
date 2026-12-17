@@ -1,0 +1,112 @@
+// LANGUAGE.md 6.4, 6.6, 7.8: enums (values, `as int`, `from`, equality, fields, arrays) and switch
+// over enums, integers and strings: statement and value form, several values per case, no
+// fallthrough, `break` inside a switch leaves the enclosing loop, `return` in a case, an owned
+// string subject (leak counter), a late local assigned in every case.
+// OUTPUT: 0
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: green
+// OUTPUT: stop
+// OUTPUT: two or three
+// OUTPUT: other
+// OUTPUT: 20
+// OUTPUT: -1
+// OUTPUT: 3
+// OUTPUT: not a Color
+// OUTPUT: same
+// OUTPUT: verb
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: 12
+enum Color { Red, Green = 2, Blue }
+struct Pixel { color : Color; }
+string colorName(c : Color) {
+    switch (c) {
+        case Color.Red:
+            return "red";
+        case Color.Green:
+            return "green";
+        case Color.Blue:
+            return "blue";
+    }
+}
+string signal(c : Color) {
+    return switch (c) {
+        case Color.Red: yield "stop";
+        case Color.Green, Color.Blue: yield "go";
+    };
+}
+void describe(n : int) {
+    switch (n) {
+        case 1:
+            print("one");
+        case 2, 3:
+            print("two or three");
+        default:
+            print("other");
+    }
+}
+string kind(word : string) {
+    switch (word) {
+        case "run", "jump":
+            return "verb";
+        default:
+            return "other";
+    }
+}
+int main() {
+    print(Color.Red as int);
+    print(Color.Green as int);
+    print(Color.Blue as int);
+    print(colorName(Color.Green));
+    print(signal(Color.Red));
+    describe(3);
+    describe(8);
+    let n : int = 2;
+    let tens : int = switch (n) { case 1: yield 10; case 2: yield 20; default: yield 0; };
+    print(tens);
+    let maybe : opt<int> = switch (n) { case 7: yield 70; };
+    print(maybe ?? -1);
+    print((Color.from(3) ?? Color.Red) as int);
+    let bad : Color = Color.from(5) catch e {
+        print("not a Color");
+        yield Color.Red;
+    };
+    let p : Pixel = {color = Color.Blue};
+    if (p.color == Color.Blue && p.color != Color.Red) {
+        print("same");
+    }
+    print(kind("ju" + "mp"));
+    let rounds : int = 0;
+    for (let i : int = 0; i < 10; i += 1) {
+        rounds += 1;
+        switch (i) {
+            case 2:
+                break;
+            default:
+                continue;
+        }
+    }
+    print(rounds);
+    let colors : Color[] = [Color.Red, Color.Blue, Color.Green];
+    let sum : int = 0;
+    for (const c : Color in colors) {
+        let weight : int;
+        switch (c) {
+            case Color.Red: weight = 1;
+            case Color.Green: weight = 2;
+            case Color.Blue: weight = 4;
+        }
+        sum += weight;
+    }
+    print(sum);
+    let total : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        switch ("x" + "") {
+            case "x": total += 0;
+            default: total += 1;
+        }
+    }
+    print(total + 12);
+    return 0;
+}

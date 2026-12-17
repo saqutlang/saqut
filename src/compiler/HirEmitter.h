@@ -171,6 +171,14 @@ class HirEmitter {
     Val emitFieldRead(const frontend::SyntaxNode &node);
     void emitFieldAssignment(const frontend::SyntaxNode &node);
 
+    // ---- HirEmitterSwitch.cpp: enums and switch
+    Val emitEnumValue(const frontend::SyntaxNode &node);
+    Val emitEnumFrom(const frontend::SyntaxNode &node);
+    hir::Value *caseMatches(const Val &subject, const frontend::SyntaxNode &value);
+    void emitSwitchCases(const frontend::SyntaxNode &node, hir::Var *slot, Ty type, LazyBlock &end);
+    void emitSwitchStatement(const frontend::SyntaxNode &node);
+    Val emitSwitchExpression(const frontend::SyntaxNode &node);
+
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
     void emitBlock(const frontend::SyntaxNode &node, bool newScope);
