@@ -1,0 +1,74 @@
+// LANGUAGE.md 6.3: `if` as a value: else chains, a branch that returns, yield inside a statement
+// loop, string results (RC), and an `if` without `else` (opt) opened with `??`.
+// OUTPUT: -1
+// OUTPUT: 0
+// OUTPUT: 1
+// OUTPUT: big
+// OUTPUT: 30
+// OUTPUT: 0
+// OUTPUT: 63
+// OUTPUT: 75
+// OUTPUT: 3
+// OUTPUT: hello world
+// OUTPUT: 12
+int sign(n : int) {
+    let value : int = if (n < 0) {
+        yield -1;
+    } else if (n == 0) {
+        yield 0;
+    } else {
+        yield 1;
+    };
+    return value;
+}
+string size(n : int) {
+    return if (n > 100) { yield "big"; } else { yield "small"; };
+}
+int halfOrZero(n : int) {
+    let half : int = if (n % 2 == 0) {
+        yield n / 2;
+    } else {
+        return 0;
+    };
+    return half;
+}
+int firstMultipleOfThree(values : int[]) {
+    return if (values.length > 0) {
+        for (const v : int in values) {
+            let doubled : string = "x" + "";
+            if (v % 3 == 0) {
+                yield v;
+            }
+        }
+        yield -1;
+    } else {
+        yield -2;
+    };
+}
+int main() {
+    print(sign(-5));
+    print(sign(0));
+    print(sign(8));
+    print(size(500));
+    print(halfOrZero(60));
+    print(halfOrZero(7));
+    let never : int = if (false) { yield 75; } ?? 63;
+    let always : int = if (true) { yield 75; } ?? 63;
+    print(never);
+    print(always);
+    print(firstMultipleOfThree([1, 2, 3, 4]));
+    let greeting : string = if (always > 0) {
+        let left : string = "hello" + " ";
+        yield left + "world";
+    } else {
+        yield "";
+    };
+    print(greeting);
+    let count : int = 0;
+    for (let i : int = 0; i < 4; i += 1) {
+        let step : int = if (i % 2 == 0) { yield 5; } else { yield 1; };
+        count += step;
+    }
+    print(count);
+    return 0;
+}

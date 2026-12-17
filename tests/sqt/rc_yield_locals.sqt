@@ -1,0 +1,21 @@
+// LANGUAGE.md 6.3: `yield` leaves the branch: the branch's string locals are released (leak
+// counter, mutation 48), the yielded value survives.
+// OUTPUT: ab
+// OUTPUT: 1000
+int main() {
+    let last : string = "";
+    let rounds : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        last = if (i >= 0) {
+            let a : string = "a" + "";
+            let b : string = "b" + "";
+            yield a + b;
+        } else {
+            yield "";
+        };
+        rounds += 1;
+    }
+    print(last);
+    print(rounds);
+    return 0;
+}

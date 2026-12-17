@@ -23,6 +23,14 @@ class TypeChecker {
     void check(const frontend::SyntaxNode &unit);
 
   private:
+    // The value `if` / `else` / loop that a `yield` gives its value to (TypeCheckerValue.cpp).
+    struct YieldContext {
+        Ty hint;
+        Ty result;
+        bool seen = false;
+        bool failed = false;
+        bool isLoop = false;
+    };
     struct Symbol {
         Ty type = Ty::Error;
         bool isConst = false;
@@ -73,6 +81,20 @@ class TypeChecker {
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     static bool isLiteralLike(const frontend::SyntaxNode &node);
 
+    // ---- TypeCheckerValue.cpp: opt values and control flow as a value
+    static bool accepts(Ty target, Ty actual);
+    Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkOptionalOperand(const frontend::SyntaxNode &node, Ty hint, const char *what);
+    Ty checkCoalesce(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkNullComparison(const frontend::SyntaxNode &node);
+    void unifyYield(YieldContext &context, const frontend::SyntaxNode &at, Ty type);
+    bool checkYield(const frontend::SyntaxNode &node);
+    Ty finishYield(const YieldContext &context, const frontend::SyntaxNode &node, bool complete);
+    void checkValueBranch(const frontend::SyntaxNode &block);
+    Ty checkIfExpression(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkElseBlock(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
+
     // ---- TypeCheckerMember.cpp: arrays and built-in members (#333)
     Ty checkArrayLiteral(const frontend::SyntaxNode &node, Ty hint);
     Ty checkIndex(const frontend::SyntaxNode &node);
@@ -87,6 +109,7 @@ class TypeChecker {
     std::vector<std::unordered_map<std::string, Symbol>> scopes_;
     FunctionInfo *current_ = nullptr;
     size_t loopDepth_ = 0;
+    std::vector<YieldContext> yields_;
 };
 
 } // namespace saqut::compiler

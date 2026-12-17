@@ -31,7 +31,7 @@ Ty TypeChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
         Ty actual = checkValue(*item, element);
         if (actual == Ty::Error) {
             ok = false;
-        } else if (actual != element && compilerMutation() != 37) { // mutation 37
+        } else if (!accepts(element, actual) && compilerMutation() != 37) { // mutation 37
             report(DiagnosticCode::TypeMismatch, *item,
                    "array element: expected " + tyName(element) + ", found " + tyName(actual));
             ok = false;
@@ -131,7 +131,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         Ty actual = checkValue(*node.children[i + 1], expected);
         if (actual == Ty::Error) {
             ok = false;
-        } else if (actual != expected) {
+        } else if (!accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + std::string(callee.text) +
                        "`: expected " + tyName(expected) + ", found " + tyName(actual));

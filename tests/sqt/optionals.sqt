@@ -1,0 +1,67 @@
+// LANGUAGE.md §8: opt<T>, null, `??`, `else { yield }`, comparison with null, T -> opt<T> in
+// declarations, arguments, returns, array elements; opt of a string and of an array (RC).
+// OUTPUT: Ada
+// OUTPUT: nobody
+// OUTPUT: 1
+// OUTPUT: 42
+// OUTPUT: none
+// OUTPUT: -
+// OUTPUT: 7
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: second
+// OUTPUT: 2
+// OUTPUT: x
+// OUTPUT: early
+opt<string> findName(id : int) {
+    if (id == 1) {
+        return "Ada";
+    }
+    return null;
+}
+opt<int> half(n : int) {
+    if (n % 2 == 0) {
+        return n / 2;
+    }
+    return null;
+}
+int orZero(value : opt<int>) {
+    return value ?? 0;
+}
+string firstOrLeave(values : opt<string[]>) {
+    let list : string[] = values else {
+        return "early";
+    };
+    return list[0];
+}
+int main() {
+    print(findName(1) ?? "nobody");
+    print(findName(2) ?? "nobody");
+    let maybe : opt<string> = findName(1);
+    if (maybe != null) {
+        print(1);
+    }
+    if (findName(9) == null) {
+        print(42);
+    }
+    let named : string = findName(3) else {
+        print("none");
+        yield "";
+    };
+    print(named + "-");
+    print(orZero(14) / 2);
+    print(orZero(null));
+    print(half(6) ?? -1);
+    let fallback : opt<int> = half(7) ?? half(10);
+    print(fallback ?? -1);
+    let names : opt<string>[] = [null, "second" + ""];
+    print(names[1] ?? "?");
+    let counter : opt<int> = null;
+    counter = 2;
+    print(counter ?? 0);
+    let words : opt<string[]> = ["x"];
+    print(firstOrLeave(words));
+    print(firstOrLeave(null));
+    return 0;
+}

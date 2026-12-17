@@ -21,5 +21,5 @@ int main() {
 // ERROR: 10:5: error: no matching overload for print(uint); available: print(string), print(int) [NoMatchingOverload]
 // ERROR: 11:5: error: print takes exactly one argument, found 0 [WrongArgumentCount]
 // ERROR: 12:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
-// ERROR: 13:11: error: `null` is not supported yet (it needs opt types) [NotSupportedYet]
+// ERROR: 13:11: error: `null` alone has no type [TypeMismatch]
 // ERROR: 14:5: error: unknown function `print2` [UndefinedFunction]

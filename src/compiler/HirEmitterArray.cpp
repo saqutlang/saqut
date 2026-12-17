@@ -30,7 +30,8 @@ HirEmitter::Val HirEmitter::emitArrayLiteral(const SyntaxNode &node) {
     hir::Value *count =
         builder_.constSigned(hirType(Ty::Long), static_cast<int64_t>(values.size()));
     hir::Instruction *array = builder_.arrayNew(elementT, count);
-    for (const Val &value : values) {
+    for (Val value : values) {
+        value = convertTo(value, element);
         if (value.own == Own::Borrowed)
             retainValue(value); // rule 6: the array keeps its own count
         builder_.arrayPush(elementT, array, value.value);
@@ -95,8 +96,8 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     std::vector<Val> operands = emitOperands({callee.children[0], node.children[1]});
     locate(node);
     const Val &array = operands[0];
-    const Val &value = operands[1];
     Ty element = typeOf(*callee.children[0]).element();
+    Val value = convertTo(operands[1], element);
     if (value.own == Own::Borrowed && compilerMutation() != 43) // mutation 43: push borrows
         retainValue(value);
     builder_.arrayPush(hirType(element), array.value, value.value);
@@ -170,7 +171,7 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
     hir::Type *elementT = hirType(element);
     const Val &array = operands[0];
     hir::Value *index = toIndex(operands[1].value);
-    Val value = operands[2];
+    Val value = convertTo(operands[2], element);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
         Val current{builder_.arrayGet(elementT, array.value, index),

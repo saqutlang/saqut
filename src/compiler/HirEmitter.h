@@ -61,6 +61,13 @@ class HirEmitter {
         std::string name;
         hir::Block *block = nullptr;
     };
+    struct YieldTarget { // the value form a `yield` gives its value to (HirEmitterValue.cpp)
+        hir::Var *slot = nullptr;
+        Ty type;             // the form's type (a loop: the array type)
+        bool isLoop = false; // push into the array instead of leaving the branch
+        LazyBlock *end = nullptr;
+        size_t scopeDepth = 0; // scopes at or above this index die when the branch is left
+    };
 
     // ---- HirEmitter.cpp: module level
     hir::Type *hirType(Ty type);
@@ -124,6 +131,27 @@ class HirEmitter {
     hir::Function *codePointCounter();
     void emitCodePointCounter();
 
+    // ---- HirEmitterOptional.cpp: the representation of a language opt<T>
+    static bool isNativeOptional(Ty optionalType);
+    hir::TypeDef *optionalStruct(Ty optionalType);
+    hir::Value *optionalNone(Ty optionalType);
+    hir::Value *optionalWrap(Ty optionalType, hir::Value *value);
+    hir::Value *optionalHas(Ty optionalType, hir::Value *value);
+    hir::Value *optionalGet(Ty optionalType, hir::Value *value);
+
+    // ---- HirEmitterValue.cpp: opt values and control flow as a value
+    Val convertTo(Val value, Ty target);
+    Val makeOwned(Val value);
+    void storeRaw(hir::Var *slot, const Val &value);
+    Val readSlot(hir::Var *slot, Ty type);
+    void finishValueForm(LazyBlock &end);
+    Val emitNull(const frontend::SyntaxNode &node);
+    Val emitNullComparison(const frontend::SyntaxNode &node);
+    Val emitOptionalChoice(const frontend::SyntaxNode &node, bool isElseBlock);
+    Val emitIfExpression(const frontend::SyntaxNode &node);
+    Val emitLoopExpression(const frontend::SyntaxNode &node);
+    void emitYield(const frontend::SyntaxNode &node);
+
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
     void emitBlock(const frontend::SyntaxNode &node, bool newScope);
@@ -150,11 +178,13 @@ class HirEmitter {
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
-    std::unordered_set<const hir::Var *> boxed_; // $variables that are opt<T> slots
-    hir::Function *codePointCounter_ = nullptr;  // emitted after the user functions
-    hir::Value *fileName_ = nullptr;             // per function: the panic location's file
+    std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
+    std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
+    hir::Function *codePointCounter_ = nullptr;              // emitted after the user functions
+    hir::Value *fileName_ = nullptr; // per function: the panic location's file
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;
+    std::vector<YieldTarget> yieldTargets_;
     // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
     std::unordered_map<hir::Var *, hir::Value *> parameterCopies_;
     bool terminated_ = false; // the current block already has its terminator

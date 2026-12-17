@@ -1,0 +1,68 @@
+// LANGUAGE.md 6.5: a loop used as a value collects every yield into a new array: zero rounds give
+// an empty array, `break` stops collecting, strings are owned by the array, a `return` inside the
+// loop releases the partial array (leak counter, mutation 50).
+// OUTPUT: 14
+// OUTPUT: 12
+// OUTPUT: 30
+// OUTPUT: 2
+// OUTPUT: 0
+// OUTPUT: a!
+// OUTPUT: b!
+// OUTPUT: found
+int sum(values : int[]) {
+    let total : int = 0;
+    for (const v : int in values) {
+        total += v;
+    }
+    return total;
+}
+string findBang(words : string[]) {
+    let collected : string[] = for (const w : string in words) {
+        if (w == "stop") {
+            return "found";
+        }
+        yield w + "!";
+    };
+    return collected[0];
+}
+int main() {
+    let squares : int[] = for (let i : int = 1; i <= 3; i += 1) {
+        yield i * i;
+    };
+    print(sum(squares));
+    let numbers : int[] = [1, 2, 3];
+    let doubled : int[] = for (const e : int in numbers) {
+        yield e * 2;
+        yield e * 0;
+    };
+    print(sum(doubled));
+    let n : int = 0;
+    let evens : int[] = while (n < 10) {
+        n += 1;
+        if (n % 2 == 0) {
+            yield n;
+        }
+    };
+    print(sum(evens));
+    let withSeven : int[] = [1, 1, 7, 1];
+    let untilBreak : int[] = for (const e : int in withSeven) {
+        if (e == 7) {
+            break;
+        }
+        yield e;
+    };
+    print(untilBreak.length);
+    let empty : int[] = [];
+    let none : int[] = for (const e : int in empty) {
+        yield e;
+    };
+    print(none.length);
+    let shouted : string[] = for (const w : string in ["a", "b"]) {
+        yield w + "!";
+    };
+    for (const s : string in shouted) {
+        print(s);
+    }
+    print(findBang(["x", "stop", "y"]));
+    return 0;
+}

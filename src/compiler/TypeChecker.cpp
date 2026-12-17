@@ -49,6 +49,15 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return element == Ty::Error ? Ty::Error : Ty::arrayOf(element);
     }
+    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "opt" &&
+        typeNode.children.size() == 1) {
+        Ty inner = resolveType(*typeNode.children[0]);
+        if (inner == Ty::Void) {
+            report(DiagnosticCode::TypeMismatch, typeNode, "`opt<void>` does not exist");
+            return Ty::Error;
+        }
+        return inner == Ty::Error ? Ty::Error : Ty::optionalOf(inner);
+    }
     if (typeNode.kind != NodeKind::NamedType || !typeNode.children.empty()) {
         report(DiagnosticCode::NotSupportedYet, typeNode, "this type form is not supported yet");
         return Ty::Error;

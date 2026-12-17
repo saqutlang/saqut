@@ -36,6 +36,8 @@ hir::Type *HirEmitter::hirType(Ty type) {
     case TyKind::Array:
         return builder_.arrayType(hirType(type.element()));
     case TyKind::Optional:
+        if (!isNativeOptional(type))
+            return optionalStruct(type)->type;
         return builder_.optType(hirType(type.element()));
     case TyKind::Struct:
         return structDefinition(type.structInfo())->type;
@@ -72,7 +74,7 @@ hir::Value *HirEmitter::zeroValue(Ty type) {
     if (type == Ty::String)
         return builder_.constString("");
     if (type.is(TyKind::Optional))
-        return builder_.constNull(hirType(type));
+        return optionalNone(type);
     return builder_.constZero(hirType(type));
 }
 

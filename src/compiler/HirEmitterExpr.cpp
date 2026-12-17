@@ -87,7 +87,21 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     case NodeKind::Binary:
         if (node.text == "&&" || node.text == "||")
             return emitLogical(node);
+        if (node.text == "??")
+            return emitOptionalChoice(node, false);
+        if (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null)
+            return emitNullComparison(node);
         return emitBinary(node);
+    case NodeKind::Null:
+        return emitNull(node);
+    case NodeKind::Else:
+        return emitOptionalChoice(node, true);
+    case NodeKind::IfExpression:
+        return emitIfExpression(node);
+    case NodeKind::WhileExpression:
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
+        return emitLoopExpression(node);
     case NodeKind::Cast:
         return emitCast(node);
     case NodeKind::Call:
@@ -194,8 +208,11 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     FunctionInfo *target = program_.callTargets.at(&node);
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
-    for (Val &argument : arguments) // rule 1: a container element lives through the call
-        argument = retainIfFromContainer(argument, 40); // mutation 40: rule 1 is skipped
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        // rule 1: a container element lives through the call
+        arguments[i] = retainIfFromContainer(arguments[i], 40); // mutation 40: rule 1 is skipped
+        arguments[i] = convertTo(arguments[i], target->parameters[i]);
+    }
     locate(node);
     Val result{nullptr, Own::Plain, target->returnType};
     if (target->builtin) {

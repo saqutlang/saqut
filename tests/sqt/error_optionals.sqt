@@ -1,0 +1,30 @@
+int main() {
+    let a : int = null;
+    let b : int = 5 ?? 6;
+    let c : opt<int> = 1;
+    let d : int = c;
+    let e : int = null ?? 74;
+    let f : int = if (true) { yield 75; };
+    let g : int = if (true) { yield 1; } else { yield "x"; };
+    let h : int = if (true) { print(1); } else { yield 2; };
+    let i : int = c else { print(2); };
+    yield 3;
+    let j : bool = d == null;
+    let k : opt<string> = c ?? "x";
+    let l : int[] = for (let n : int = 0; n < 2; n += 1) { yield "s"; };
+    print(for (let n : int = 0; n < 2; n += 1) { }.length);
+    return 0;
+}
+// ERROR: 2:19: error: `null` cannot be used as int: only an opt can be null [TypeMismatch]
+// ERROR: 3:19: error: the left side of `??` is never null (it is int) [TypeMismatch]
+// ERROR: 5:19: error: cannot initialize int variable `d` with opt<int> [TypeMismatch]
+// ERROR: 6:19: error: `null` alone on the left of `??` has no type [TypeMismatch]
+// ERROR: 7:19: error: cannot initialize int variable `f` with opt<int> [TypeMismatch]
+// ERROR: 8:49: error: the branches give different types: int and string [TypeMismatch]
+// ERROR: 9:29: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 10:26: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 11:5: error: `yield` is only allowed inside a value if, else block or loop [InvalidOperandType]
+// ERROR: 12:20: error: int is never null: comparing it with `null` is always false [TypeMismatch]
+// ERROR: 13:32: error: the fallback of `??` must be int, found string [TypeMismatch]
+// ERROR: 14:21: error: cannot initialize int[] variable `l` with string[] [TypeMismatch]
+// ERROR: 15:11: error: the element type of this loop's array is not known [TypeMismatch]

@@ -66,7 +66,10 @@ Ty TypeChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool negate
     return type;
 }
 
-Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
+Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
+    // A literal or an arithmetic result written where an opt<T> is expected is a T (`null` and the
+    // value-producing forms keep the opt hint).
+    Ty hint = outerHint.is(TyKind::Optional) ? outerHint.element() : outerHint;
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -101,7 +104,20 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
     case NodeKind::Unary:
         return record(node, checkUnary(node, hint));
     case NodeKind::Binary:
+        if (node.text == "??")
+            return record(node, checkCoalesce(node, outerHint));
+        if ((node.text == "==" || node.text == "!=") &&
+            (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null))
+            return record(node, checkNullComparison(node));
         return record(node, checkBinary(node, hint));
+    case NodeKind::IfExpression:
+        return record(node, checkIfExpression(node, outerHint));
+    case NodeKind::Else:
+        return record(node, checkElseBlock(node, outerHint));
+    case NodeKind::WhileExpression:
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
+        return record(node, checkLoopExpression(node, outerHint));
     case NodeKind::Cast:
         return record(node, checkCast(node));
     case NodeKind::Call:
@@ -117,9 +133,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
     case NodeKind::Null:
-        report(DiagnosticCode::NotSupportedYet, node,
-               "`null` is not supported yet (it needs opt types)");
-        return record(node, Ty::Error);
+        return record(node, checkNull(node, outerHint));
     default:
         report(DiagnosticCode::NotSupportedYet, node, "this expression form is not supported yet");
         return record(node, Ty::Error);
@@ -192,11 +206,6 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     std::string op(node.text);
     const SyntaxNode &left = *node.children[0];
     const SyntaxNode &right = *node.children[1];
-    if (op == "??") {
-        report(DiagnosticCode::NotSupportedYet, node,
-               "`??` is not supported yet (needs opt types)");
-        return Ty::Error;
-    }
     bool comparison =
         op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!=";
     bool logical = op == "&&" || op == "||";
@@ -291,7 +300,7 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     for (size_t i = 0; i < argumentCount; ++i) {
         Ty expected = target.parameters[i];
         Ty actual = checkValue(*node.children[i + 1], expected);
-        if (actual != Ty::Error && expected != Ty::Error && actual != expected)
+        if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual))
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + name + "`: expected " +
                        tyName(expected) + ", found " + tyName(actual));

@@ -95,6 +95,9 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::Return:
         emitReturn(node);
         break;
+    case NodeKind::Yield:
+        emitYield(node);
+        break;
     case NodeKind::Break:
         emitJump(true);
         break;
@@ -108,9 +111,8 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
 
 void HirEmitter::emitDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
-        Val value = emitExpression(*declarator->children[1]);
-        Ty type = typeOf(*declarator->children[1]);
-        value.type = type;
+        Ty type = typeOf(*declarator); // the declared type
+        Val value = convertTo(emitExpression(*declarator->children[1]), type);
         std::string name(declarator->text);
         hir::Var *variable = declareLocal(type, name);
         builder_.setVariableDebugName(variable, name);
@@ -131,7 +133,7 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
     }
     const Binding *binding = findBinding(std::string(node.children[0]->text));
     auto *variable = static_cast<hir::Var *>(binding->value);
-    Val value = emitExpression(*node.children[1]);
+    Val value = convertTo(emitExpression(*node.children[1]), binding->type);
     locate(node);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
@@ -233,7 +235,7 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
         terminated_ = true;
         return;
     }
-    Val value = emitExpression(*node.children[0]);
+    Val value = convertTo(emitExpression(*node.children[0]), info_->returnType);
     locate(node);
     hir::Value *result = value.value;
     if (isReferenceTy(value.type)) {

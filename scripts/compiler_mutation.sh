@@ -42,17 +42,22 @@
 # 42 rule 10: an element of an owned temporary array is not retained before the array dies (ASan)
 # 43 push borrows: a pushed borrowed value is not retained (double free)
 # 44 a length change during for-each is not detected  45 a nested for-each does not restart at 0
+# opt and control flow as a value (TypeCheckerValue.cpp, HirEmitterValue.cpp):
+# 46 T is not accepted where opt<T> is expected       47 a value `if` without `else` is not opt
+# 48 `yield` leaves the branch locals alive (leak)
+# 49 `x ?? y` does not retain a borrowed x value (double free, ASan)
+# 50 a `return` inside a loop expression leaks the partial array
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 45)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 50)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49) binary="$SQ_ASAN" ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)

@@ -45,12 +45,13 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
                    "uninitialized variables are not supported yet");
         } else {
             Ty actual = checkValue(*declarator->children[1], declared);
-            if (actual != Ty::Error && declared != Ty::Error && actual != declared)
+            if (actual != Ty::Error && declared != Ty::Error && !accepts(declared, actual))
                 report(DiagnosticCode::TypeMismatch, *declarator->children[1],
                        "cannot initialize " + std::string(tyName(declared)) + " variable `" +
                            std::string(declarator->text) + "` with " + tyName(actual),
                        "convert explicitly with `as`");
         }
+        record(*declarator, declared); // the emitter converts the value to the declared type
         // The initializer is checked before the name enters scope: `let x : int = x;` is an error.
         declare(*declarator, std::string(declarator->text), {declared, isConst, false});
     }
@@ -98,7 +99,7 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         std::string what = target.kind == NodeKind::Name
                                ? " variable `" + std::string(target.text) + "`"
                                : " element";
-        if (value != targetType)
+        if (!accepts(targetType, value))
             report(DiagnosticCode::TypeMismatch, *node.children[1],
                    "cannot assign " + tyName(value) + " to " + tyName(targetType) + what,
                    "convert explicitly with `as`");
@@ -162,7 +163,7 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
     if (expected == Ty::Void) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                "function `" + current_->name + "` returns void and cannot return a value");
-    } else if (actual != Ty::Error && expected != Ty::Error && actual != expected) {
+    } else if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual)) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                "function `" + current_->name + "` returns " + tyName(expected) + ", found " +
                    tyName(actual),
@@ -175,7 +176,9 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
 void TypeChecker::checkForEach(const SyntaxNode &node) {
     pushScope();
     Ty declared = resolveType(*node.children[0]);
-    Ty sequence = checkValue(*node.children[1], Ty::Error);
+    // an array literal takes its element type from the loop variable
+    Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
+    Ty sequence = checkValue(*node.children[1], sequenceHint);
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "for-each needs an array, found " + tyName(sequence));
@@ -219,6 +222,8 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
     case NodeKind::Return:
         checkReturn(node);
         return true;
+    case NodeKind::Yield:
+        return checkYield(node);
     case NodeKind::Break:
     case NodeKind::Continue:
         if (loopDepth_ == 0)
