@@ -50,8 +50,7 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
     printDiagnostics(sink, loader);
     if (module == nullptr || sink.errorCount() > 0)
         return 1; // the program never runs when there is a compile error
-    if (dumpHir)
-        {
+    if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
     }
@@ -177,7 +176,7 @@ int sqtTests(const backend::JitOptions &options) {
         Expectations expected = readExpectations(text);
         ++programs;
         RunResult result = runIsolated(path.string(), options);
-        int expectedCode = expected.exitGiven ? expected.exitCode
+        int expectedCode = expected.exitGiven         ? expected.exitCode
                            : !expected.errors.empty() ? 1
                            : !expected.panic.empty()  ? 101
                                                       : 0;
@@ -188,8 +187,8 @@ int sqtTests(const backend::JitOptions &options) {
             check(splitLines(result.out) == expected.output, name + ": output",
                   "got: " + result.out.substr(0, 300));
         for (const std::string &error : expected.errors)
-            check(result.err.find(error) != std::string::npos, name + ": diagnostic `" + error + "`",
-                  "stderr: " + result.err.substr(0, 400));
+            check(result.err.find(error) != std::string::npos,
+                  name + ": diagnostic `" + error + "`", "stderr: " + result.err.substr(0, 400));
         if (!expected.panic.empty())
             check(result.err.find(expected.panic) != std::string::npos, name + ": panic message",
                   "stderr: " + result.err.substr(0, 300));
@@ -200,8 +199,8 @@ int sqtTests(const backend::JitOptions &options) {
                 ++reported;
             check(reported == expected.errors.size(), name + ": exactly the expected diagnostics",
                   std::to_string(reported) + " errors reported, " +
-                      std::to_string(expected.errors.size()) + " expected; stderr: " +
-                      result.err.substr(0, 600));
+                      std::to_string(expected.errors.size()) +
+                      " expected; stderr: " + result.err.substr(0, 600));
         }
         if (!expected.errors.empty())
             check(result.out.empty(), name + ": a program with compile errors prints nothing",
