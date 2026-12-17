@@ -1,2 +1,0 @@
-// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (round 4, "Cases that break"): an array literal is out of scope (step 6).
-let all : bool(int)[] = [big];

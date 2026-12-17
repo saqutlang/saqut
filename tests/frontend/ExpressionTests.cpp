@@ -84,7 +84,8 @@ TEST(comparison_chain_diagnostic) {
     CHECK_EQ(
         parsed.shape(),
         std::string(
-            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // the tree is still built
+            "(Binary \"<\" (Binary \"<\" (Name \"a\") (Name \"b\")) (Name \"c\"))")); // the tree is
+                                                                                      // still built
     CHECK_EQ(parseExpressionText("a == b == c").codes(), std::string("ComparisonChain"));
     CHECK_EQ(parseExpressionText("a <= b >= c").codes(), std::string("ComparisonChain"));
     // negative: different levels are not a chain; a parenthesized chain is not a chain
@@ -496,4 +497,29 @@ TEST(lambda_untyped_parameter_does_not_steal_calls) {
     // typed lambdas stay free of diagnostics
     CHECK_EQ(parseExpressionText("bool(a : int) { return true; }").codes(), std::string(""));
     CHECK_EQ(parseExpressionText("bool() { return true; }").codes(), std::string(""));
+}
+
+// #333: array literals (docs/LANGUAGE.md 9.2) and members of a type keyword (10.2).
+TEST(array_literal_shapes) {
+    CHECK_EQ(parseExpressionText("[1, 2, [3]]").shape(),
+             std::string(
+                 "(ArrayLiteral (Integer \"1\") (Integer \"2\") (ArrayLiteral (Integer \"3\")))"));
+    CHECK_EQ(parseExpressionText("[]").shape(), std::string("(ArrayLiteral)"));
+    CHECK_EQ(
+        parseExpressionText("[a + 1][0]").shape(),
+        std::string(
+            "(Index (ArrayLiteral (Binary \"+\" (Name \"a\") (Integer \"1\"))) (Integer \"0\"))"));
+    Parsed trailing = parseUnit("let a : int[] = [1, 2,];");
+    CHECK(trailing.sink.errorCount() >= 1u);
+    Parsed unclosed = parseUnit("let a : int[] = [1, 2;");
+    CHECK(unclosed.sink.errorCount() >= 1u);
+}
+
+TEST(type_keyword_member) {
+    CHECK_EQ(parseExpressionText("int.max").shape(),
+             std::string("(Member \"max\" (Name \"int\"))"));
+    CHECK_EQ(parseExpressionText("string.create(3)").shape(),
+             std::string("(Call (Member \"create\" (Name \"string\")) (Integer \"3\"))"));
+    Parsed call = parseUnit("let n : int = int(5);");
+    CHECK(call.sink.errorCount() >= 1u); // a type keyword is still not a function
 }

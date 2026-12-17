@@ -82,6 +82,7 @@ bool isExpressionKind(NodeKind kind) {
     case NodeKind::Propagate:
     case NodeKind::New:
     case NodeKind::StructLiteral:
+    case NodeKind::ArrayLiteral:
         return true;
     default:
         return false;

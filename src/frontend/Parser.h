@@ -95,6 +95,7 @@ class Parser {
     const SyntaxNode *parseNew();
     const SyntaxNode *parseLambda();
     const SyntaxNode *parseStructLiteral();
+    const SyntaxNode *parseArrayLiteral();
     const SyntaxNode *parseMoveCopyMisplaced();
     const SyntaxNode *parsePrimaryError();
     bool isLambdaStart() const;

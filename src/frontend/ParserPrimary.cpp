@@ -67,22 +67,8 @@ const SyntaxNode *Parser::parsePrimary() {
     }
     case TokenKind::LeftBrace:
         return parseStructLiteral();
-    case TokenKind::LeftBracket: {
-        size_t begin = current().span.begin;
-        if (frontendMutation() != 49) // mutation 49: array literal skipped without a diagnostic
-            error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-                  "array literals (`[1, 2]`) are not supported yet; the literal is skipped",
-                  "build the array with `new` and assign the elements");
-        size_t nesting = 0;
-        do {
-            if (at(TokenKind::LeftBracket))
-                ++nesting;
-            else if (at(TokenKind::RightBracket))
-                --nesting;
-            advance();
-        } while (nesting > 0 && !atEnd());
-        return makeNode(NodeKind::ErrorExpression, begin);
-    }
+    case TokenKind::LeftBracket:
+        return parseArrayLiteral();
     case TokenKind::New:
         return parseNew();
     case TokenKind::If:
@@ -106,6 +92,13 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::String:
         if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
             return parseLambda();
+        // `int.create(n)`, `int.max`: a member of a type (docs/LANGUAGE.md 10.2). The type keyword
+        // becomes a Name; the checker resolves it.
+        if (current().kind != TokenKind::Identifier && current().kind != TokenKind::Void &&
+            lookahead(1).kind == TokenKind::Dot && frontendMutation() != 49) {
+            Token name = advance();
+            return makeNodeSpan(NodeKind::Name, name.span, name.text);
+        }
         if (current().kind != TokenKind::Identifier) {
             if (lookahead(1).kind == TokenKind::LeftParen) {
                 error(DiagnosticCode::TypeKeywordCall, spanOf(current()),
@@ -258,6 +251,21 @@ const SyntaxNode *Parser::parseParameterList(bool isLambda) {
     expect(TokenKind::RightParen, "parameter list closing");
     list->span = spanFrom(begin);
     return list;
+}
+
+// Array literal `[a, b, c]` (docs/LANGUAGE.md 9.2); `[]` is an empty literal. A trailing comma is
+// an error (strict choice, like enum members).
+const SyntaxNode *Parser::parseArrayLiteral() {
+    size_t begin = advance().span.begin;
+    SyntaxNode *node = makeNode(NodeKind::ArrayLiteral, begin);
+    if (!at(TokenKind::RightBracket)) {
+        do {
+            node->children.push_back(parseExpression());
+        } while (accept(TokenKind::Comma));
+    }
+    expect(TokenKind::RightBracket, "array literal closing");
+    node->span = spanFrom(begin);
+    return node;
 }
 
 // Struct literal `{field = expression, ...}`: only in expression position; an empty `{}` is an

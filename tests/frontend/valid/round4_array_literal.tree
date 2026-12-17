@@ -1,0 +1,9 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "all"
+      (ArrayType 2:11
+        (FunctionType 2:11
+          (NamedType 2:11 "bool")
+          (NamedType 2:16 "int")))
+      (ArrayLiteral 2:25
+        (Name 2:26 "big")))))

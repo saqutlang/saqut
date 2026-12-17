@@ -78,15 +78,6 @@ TEST(unsupported_struct_method) {
     CHECK_EQ(parsed.count(NodeKind::Field), 2u);
 }
 
-TEST(unsupported_array_literal) {
-    Parsed parsed = parseBetween("let all : int[] = [1, 2, [3]];");
-    CHECK(hasCode(parsed, "UnsupportedSyntax"));
-    CHECK_EQ(parsed.count(NodeKind::Let), 3u);
-    CHECK_EQ(parsed.count(NodeKind::ErrorExpression), 1u);
-    CHECK_EQ(parsed.count(NodeKind::Integer),
-             2u); // only `1` and `2` from before/after; nothing from the literal
-}
-
 TEST(unsupported_weak) {
     Parsed inType = parseBetween("let w : weak Node = n;");
     CHECK(hasCode(inType, "UnsupportedSyntax"));
@@ -159,7 +150,6 @@ TEST(unsupported_never_accepted_silently) {
         "class A extends B { }",
         "class A<T> { }",
         "T f<T>() { }",
-        "let a : int[] = [1];",
         "let a : weak T = b;",
         "unsafe { }",
         "virtual int f() { }",

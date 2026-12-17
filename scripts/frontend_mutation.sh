@@ -25,7 +25,7 @@
 # 43 the export flag is never set                44 the `Type name (` function pattern is never recognized
 # 45 a missing `;` is silent                     46 a class member group loses its access level
 # 47 recovery does not stop at a new line (swallows following statements)
-# 48 an unsupported construct is accepted without a diagnostic   49 array literal without a diagnostic
+# 48 an unsupported construct is accepted without a diagnostic   49 a type keyword before `.` is not a name (`int.max`)
 # 50 for-each is not recognized                  51 `weak` is ignored silently
 # 52 the printer drops the space between unary minuses (`- -x` -> `--x`)   53 the printer drops `as<mode>`
 # 54 the diagnostics dump omits the hint line

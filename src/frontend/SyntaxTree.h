@@ -12,6 +12,7 @@
 //   Catch text=bound name [expression, block]   Else [expression, block]
 //   Lambda [return type, ParameterList, block]   New [type, arguments...]
 //   StructLiteral [FieldInitializer...]   FieldInitializer text=field [expression]
+//   ArrayLiteral [elements...]
 //   IfStatement/IfExpression [condition, block, (block | If)?]   While* [condition, block]
 //   For* [initializer|Missing, condition|Missing, step|Missing, block]
 //   ForEach* text=variable name, isConst [type|Missing, sequence expression, block]

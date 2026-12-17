@@ -99,6 +99,12 @@ bool printNode(const SyntaxNode &node, std::string &out) {
             return false;
         out += ")";
         return true;
+    case NodeKind::ArrayLiteral:
+        out += "[";
+        if (!printList(node, 0, out))
+            return false;
+        out += "]";
+        return true;
     case NodeKind::StructLiteral:
         out += "{";
         for (size_t i = 0; i < node.children.size(); ++i) {

@@ -1,2 +1,0 @@
-2:25 error UnsupportedSyntax array literals (`[1, 2]`) are not supported yet; the literal is skipped
-  hint: build the array with `new` and assign the elements
