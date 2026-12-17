@@ -105,6 +105,12 @@ class TypeChecker {
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);
+    bool checkArguments(const frontend::SyntaxNode &node, const FunctionInfo &target);
+    void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
+    Ty argumentType(const frontend::SyntaxNode &argument); // without context; `...a` is a's type
+    static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
+                                 bool spread);
+    static std::string signatureOf(const FunctionInfo &function);
 
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
     bool accepts(Ty target, Ty actual) const;

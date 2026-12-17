@@ -1,0 +1,109 @@
+// Variadic parameters (docs/LANGUAGE.md 4.7): zero/many arguments, fixed + variadic, `...array`,
+// overloads by element type, reference elements (RC), recursion, nested variadic calls.
+struct Point {
+    x : int;
+}
+
+int sum(...numbers : int[]) {
+    let total : int = 0;
+    for (const n : int in numbers) {
+        total += n;
+    }
+    return total;
+}
+
+string joinWith(separator : string, ...parts : string[]) {
+    let result : string = "";
+    for (const part : string in parts) {
+        if (result.length > 0) {
+            result += separator;
+        }
+        result += part;
+    }
+    return result;
+}
+
+string twice(text : string) {
+    return text + text;
+}
+
+int sumX(...points : Point[]) {
+    let total : int = 0;
+    for (const p : Point in points) {
+        total += p.x;
+    }
+    return total;
+}
+
+// Recursion through `...`: the array itself is passed on.
+int countDown(...values : int[]) {
+    if (values.length == 0) {
+        return 0;
+    }
+    values.push(0); // the caller's array when it was spread (arrays are references)
+    return values.length;
+}
+
+void kind(...values : int[]) {
+    print("int");
+}
+
+void kind(...values : string[]) {
+    print("string");
+}
+
+int[] makeNumbers() {
+    return [10, 20];
+}
+
+int main() {
+    print(sum());
+    print(sum(7));
+    print(sum(1, 2, 3, 4));
+    print(sum(sum(1, 2), sum(), sum(3)));
+    let ready : int[] = [4, 5, 6];
+    print(sum(...ready));
+    print(sum(...makeNumbers()));
+    print(sum(ready[0], ready[2]));
+    print(joinWith("-"));
+    print(joinWith("-", "a"));
+    print(joinWith("-", twice("a"), "b", twice("c")));
+    let p : Point = {x = 3};
+    print(sumX(p, p, {x = 4}));
+    p.x = 100;
+    print(sumX(p));
+    print(countDown(...ready));
+    print(ready.length);
+    print(countDown(1, 2));
+    kind(1, 2);
+    kind("x");
+    let names : string[] = ["a", "b"];
+    kind(...names);
+    let i : int = 0;
+    while (i < 3) {
+        print(joinWith(",", twice("z"), joinWith("+", "q", "r")));
+        i += 1;
+    }
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: 7
+// OUTPUT: 10
+// OUTPUT: 6
+// OUTPUT: 15
+// OUTPUT: 30
+// OUTPUT: 10
+// OUTPUT:
+// OUTPUT: a
+// OUTPUT: aa-b-cc
+// OUTPUT: 10
+// OUTPUT: 100
+// OUTPUT: 4
+// OUTPUT: 4
+// OUTPUT: 3
+// OUTPUT: int
+// OUTPUT: string
+// OUTPUT: string
+// OUTPUT: zz,q+r
+// OUTPUT: zz,q+r
+// OUTPUT: zz,q+r

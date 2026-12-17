@@ -21,11 +21,16 @@ hir::Value *HirEmitter::toInt(hir::Value *longValue) {
 }
 
 HirEmitter::Val HirEmitter::emitArrayLiteral(const SyntaxNode &node) {
-    Ty type = typeOf(node);
-    Ty element = type.element();
     std::vector<const SyntaxNode *> items(node.children.begin(), node.children.end());
     std::vector<Val> values = emitOperands(items);
     locate(node);
+    return arrayOf(values, typeOf(node));
+}
+
+// A new array holding `values` (already evaluated): an owned value moves in, a borrowed one is
+// retained.
+HirEmitter::Val HirEmitter::arrayOf(const std::vector<Val> &values, Ty type) {
+    Ty element = type.element();
     hir::Type *elementT = hirType(element);
     hir::Value *count =
         builder_.constSigned(hirType(Ty::Long), static_cast<int64_t>(values.size()));

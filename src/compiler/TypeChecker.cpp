@@ -138,6 +138,14 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
         info->parameters.push_back(resolveType(*parameter->children[0]));
     }
     info->assignedParameters.assign(info->parameters.size(), false);
+    if (!parameters.children.empty() && parameters.children.back()->variadic) {
+        Ty type = info->parameters.back();
+        info->variadic = type.is(TyKind::Array);
+        if (!info->variadic && type != Ty::Error)
+            report(DiagnosticCode::InvalidVariadic, *parameters.children.back(),
+                   "a variadic parameter must have an array type, found " + tyName(type),
+                   "`..." + info->parameterNames.back() + " : " + tyName(type) + "[]`");
+    }
     info->module = module_;
     info->exported = node.exported;
     if (name == "print") {

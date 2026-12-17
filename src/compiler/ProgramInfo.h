@@ -31,6 +31,7 @@ struct FunctionInfo {
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
+    bool variadic = false; // the last parameter is `...name : T[]` (docs/LANGUAGE.md 4.7)
 };
 
 // A module-level `const` (docs/LANGUAGE.md 11.1): a compile-time constant with a literal value.

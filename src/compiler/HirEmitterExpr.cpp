@@ -85,6 +85,7 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return readBinding(*findBinding(std::string(node.text)));
     }
     case NodeKind::Paren:
+    case NodeKind::SpreadArgument: // `f(...array)`: the array itself (packVariadic)
         return emitExpression(*node.children[0]);
     case NodeKind::Unary:
         return emitUnary(node);
@@ -220,12 +221,32 @@ HirEmitter::Val HirEmitter::emitBinary(const SyntaxNode &node) {
     return result;
 }
 
+// docs/LANGUAGE.md 4.7: the arguments after the fixed ones become one new array (owned, released
+// after the call like any owned argument); `...array` passes that array itself.
+void HirEmitter::packVariadic(const FunctionInfo &target,
+                              const std::vector<const SyntaxNode *> &argumentNodes,
+                              std::vector<Val> &arguments) {
+    size_t fixed = target.parameters.size() - 1;
+    bool spread =
+        argumentNodes.size() == fixed + 1 && argumentNodes[fixed]->kind == NodeKind::SpreadArgument;
+    if (spread)
+        return;
+    std::vector<Val> extra(arguments.begin() + static_cast<long>(fixed), arguments.end());
+    arguments.resize(fixed);
+    Val packed = arrayOf(extra, target.parameters.back());
+    if (compilerMutation() == 76) // mutation 76: the packed array is never released (leak)
+        packed.own = Own::Borrowed;
+    arguments.push_back(packed);
+}
+
 HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     if (program_.errorCalls.count(&node) != 0)
         return emitErrorCall(node);
     FunctionInfo *target = program_.callTargets.at(&node);
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
+    if (target->variadic)
+        packVariadic(*target, argumentNodes, arguments);
     for (size_t i = 0; i < arguments.size(); ++i) {
         // rule 1: a container element lives through the call
         arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // mutations 40/58: rule 1

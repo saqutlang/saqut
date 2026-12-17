@@ -35,47 +35,150 @@ Ty TypeChecker::checkPrint(const SyntaxNode &node) {
     return Ty::Error;
 }
 
+// The type of an argument without context (a bare literal is int / double); for `...array` the
+// array's type. Used where the target is not known yet.
+Ty TypeChecker::argumentType(const SyntaxNode &argument) {
+    if (argument.kind != NodeKind::SpreadArgument)
+        return checkValue(argument, Ty::Error);
+    return record(argument, checkValue(*argument.children[0], Ty::Error));
+}
+
+// Overload matching by exact types (#309 round 7). A variadic candidate (LANGUAGE 4.7) takes its
+// fixed parameters, then any number of element-typed arguments, or a single `...array`.
+bool TypeChecker::acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
+                                   bool spread) {
+    if (!candidate.variadic)
+        return !spread && candidate.parameters == arguments;
+    size_t fixed = candidate.parameters.size() - 1;
+    if (arguments.size() < fixed || (spread && arguments.size() != fixed + 1))
+        return false;
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        Ty expected = i < fixed ? candidate.parameters[i]
+                      : spread  ? candidate.parameters.back()
+                                : candidate.parameters.back().element();
+        if (compilerMutation() == 77 && i >= fixed) // mutation 77: extras match any type
+            continue;
+        if (arguments[i] != expected)
+            return false;
+    }
+    return true;
+}
+
+std::string TypeChecker::signatureOf(const FunctionInfo &function) {
+    std::string text = function.name + "(";
+    for (size_t i = 0; i < function.parameters.size(); ++i) {
+        bool spread = function.variadic && i + 1 == function.parameters.size();
+        text += (i == 0 ? "" : ", ") + std::string(spread ? "..." : "") +
+                tyName(function.parameters[i]);
+    }
+    return text + ")";
+}
+
 // A call of an overloaded name (#309 round 7): the arguments are typed without context (a bare
-// literal is int / double), then exactly one candidate must have exactly these parameter types.
+// literal is int / double), then exactly one candidate must accept exactly these types.
 Ty TypeChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
     std::string name(node.children[0]->text);
     std::vector<Ty> arguments;
-    for (size_t i = 1; i < node.children.size(); ++i)
-        arguments.push_back(checkValue(*node.children[i], Ty::Error));
+    bool spread = false;
+    for (size_t i = 1; i < node.children.size(); ++i) {
+        arguments.push_back(argumentType(*node.children[i]));
+        spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
+    }
     for (Ty argument : arguments)
         if (argument == Ty::Error)
             return Ty::Error;
+    if (spread && arguments.size() != 1 && compilerMutation() != 74) { // mutation 74
+        report(DiagnosticCode::InvalidVariadic, node,
+               "a spread argument `...array` must be the only argument of the call");
+        return Ty::Error;
+    }
     std::vector<FunctionInfo *> matches;
     for (FunctionInfo *candidate : overloads) {
-        bool same = candidate->parameters == arguments;
+        bool same = acceptsArguments(*candidate, arguments, spread);
         if (compilerMutation() == 63 && candidate->parameters.size() == arguments.size())
             same = true; // mutation 63: any candidate with the right count is taken
         if (same)
             matches.push_back(candidate);
     }
-    auto signature = [&](const std::vector<Ty> &types) {
-        std::string text = name + "(";
-        for (size_t i = 0; i < types.size(); ++i)
-            text += (i == 0 ? "" : ", ") + tyName(types[i]);
-        return text + ")";
-    };
+    std::string called = name + "(";
+    for (size_t i = 0; i < arguments.size(); ++i)
+        called += (i == 0 ? "" : ", ") + std::string(spread ? "..." : "") + tyName(arguments[i]);
+    called += ")";
     std::string available;
     for (const FunctionInfo *candidate : overloads)
-        available += (available.empty() ? "" : ", ") + signature(candidate->parameters);
+        available += (available.empty() ? "" : ", ") + signatureOf(*candidate);
     if (matches.empty()) {
         report(DiagnosticCode::NoMatchingOverload, node,
-               "no matching overload for " + signature(arguments) + "; available: " + available,
+               "no matching overload for " + called + "; available: " + available,
                "convert explicitly, for example `5 as long`");
         return Ty::Error;
     }
     if (matches.size() > 1) {
         report(DiagnosticCode::NoMatchingOverload, node,
-               "ambiguous call " + signature(arguments) + "; candidates: " + available);
+               "ambiguous call " + called + "; candidates: " + available);
         return Ty::Error;
     }
     program_.callTargets[&node] = matches.front();
     return matches.front()->returnType;
+}
+
+// `...array` against a known target: only into a variadic parameter, only as the whole call
+// (#309 round 6: it is not mixed with other arguments), the array type exactly.
+void TypeChecker::checkSpread(const SyntaxNode &spread, const FunctionInfo &target, size_t count) {
+    Ty expected = target.variadic ? target.parameters.back() : Ty::Error;
+    Ty actual = record(spread, checkValue(*spread.children[0], expected));
+    if (!target.variadic) {
+        report(DiagnosticCode::InvalidVariadic, spread,
+               "`...` spreads an array only into a variadic parameter; `" + target.name +
+                   "` has none");
+        return;
+    }
+    if (count != 1 && compilerMutation() != 74) { // mutation 74: spreading is mixed
+        report(DiagnosticCode::InvalidVariadic, spread,
+               "a spread argument `...array` must be the only argument of the call");
+        return;
+    }
+    if (actual != Ty::Error && !accepts(expected, actual)) {
+        report(DiagnosticCode::TypeMismatch, spread,
+               "cannot spread " + tyName(actual) + " into `..." + target.parameterNames.back() +
+                   " : " + tyName(expected) + "`");
+    }
+}
+
+// Arguments against one known function. A variadic function (LANGUAGE 4.7) takes its fixed
+// parameters, then any number of arguments of the element type. False: a wrong argument count
+// (the call has no type then); a type mismatch is reported and the call keeps its type.
+bool TypeChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &target) {
+    size_t count = node.children.size() - 1;
+    size_t fixed = target.parameters.size() - (target.variadic ? 1 : 0);
+    if (target.variadic ? count < fixed : count != fixed) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "function `" + target.name + "` takes " + (target.variadic ? "at least " : "") +
+                   std::to_string(fixed) + " argument(s), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            argumentType(*node.children[i]);
+        return false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const SyntaxNode &argument = *node.children[i + 1];
+        if (argument.kind == NodeKind::SpreadArgument) {
+            checkSpread(argument, target, count);
+            continue;
+        }
+        Ty expected = i < fixed ? target.parameters[i] : target.parameters.back().element();
+        if (compilerMutation() == 75 && i >= fixed) // mutation 75: extra arguments are not checked
+            expected = Ty::Error;
+        Ty actual = checkValue(argument, expected);
+        if (actual == Ty::Error || expected == Ty::Error || accepts(expected, actual))
+            continue;
+        bool wholeArray = i >= fixed && actual == target.parameters.back();
+        report(DiagnosticCode::TypeMismatch, argument,
+               "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
+                   tyName(expected) + ", found " + tyName(actual),
+               wholeArray ? "pass `...` before the array to spread it" : "");
+    }
+    return true;
 }
 
 Ty TypeChecker::checkCall(const SyntaxNode &node) {
@@ -102,29 +205,14 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     if (it == module_->functions.end()) {
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)
-            checkValue(*node.children[i], Ty::Error);
+            argumentType(*node.children[i]);
         return Ty::Error;
     }
     if (it->second.size() > 1)
         return checkOverloadedCall(node, it->second);
     FunctionInfo &target = *it->second.front();
-    size_t argumentCount = node.children.size() - 1;
-    if (argumentCount != target.parameters.size()) {
-        report(DiagnosticCode::WrongArgumentCount, node,
-               "function `" + name + "` takes " + std::to_string(target.parameters.size()) +
-                   " argument(s), found " + std::to_string(argumentCount));
-        for (size_t i = 1; i < node.children.size(); ++i)
-            checkValue(*node.children[i], Ty::Error);
+    if (!checkArguments(node, target))
         return Ty::Error;
-    }
-    for (size_t i = 0; i < argumentCount; ++i) {
-        Ty expected = target.parameters[i];
-        Ty actual = checkValue(*node.children[i + 1], expected);
-        if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual))
-            report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
-                   "argument " + std::to_string(i + 1) + " of `" + name + "`: expected " +
-                       tyName(expected) + ", found " + tyName(actual));
-    }
     program_.callTargets[&node] = &target;
     return target.returnType;
 }

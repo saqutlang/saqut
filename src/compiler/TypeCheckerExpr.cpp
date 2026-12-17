@@ -153,6 +153,11 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkMember(node));
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
+    case NodeKind::SpreadArgument:      // a call of a variadic function handles its own `...array`
+        report(DiagnosticCode::InvalidVariadic, node,
+               "`...` spreads an array only into a variadic parameter");
+        checkValue(*node.children[0], Ty::Error);
+        return record(node, Ty::Error);
     case NodeKind::Null: // `return null;` in a Result<opt<T>> function is a success holding null
         return record(
             node, checkNull(node, outerHint.is(TyKind::Result) ? outerHint.element() : outerHint));

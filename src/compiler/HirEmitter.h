@@ -105,6 +105,9 @@ class HirEmitter {
     Val emitLogical(const frontend::SyntaxNode &node);
     Val emitUnary(const frontend::SyntaxNode &node);
     Val emitCall(const frontend::SyntaxNode &node);
+    void packVariadic(const FunctionInfo &target,
+                      const std::vector<const frontend::SyntaxNode *> &argumentNodes,
+                      std::vector<Val> &arguments);
     Val applyBinary(const std::string &op, Ty operandType, const Val &left, const Val &right);
     std::vector<Val> emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes);
     static bool mayBranch(const frontend::SyntaxNode &node);
@@ -120,6 +123,7 @@ class HirEmitter {
 
     // ---- HirEmitterArray.cpp: arrays and built-in members (#333)
     Val emitArrayLiteral(const frontend::SyntaxNode &node);
+    Val arrayOf(const std::vector<Val> &values, Ty type);
     Val emitIndex(const frontend::SyntaxNode &node);
     Val emitMember(const frontend::SyntaxNode &node);
     Val emitMethodCall(const frontend::SyntaxNode &node);

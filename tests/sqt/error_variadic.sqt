@@ -1,0 +1,49 @@
+void notArray(...values : int) {
+}
+
+int sum(...numbers : int[]) {
+    return numbers.length;
+}
+
+string joinWith(separator : string, ...parts : string[]) {
+    return separator;
+}
+
+void kind(...values : int[]) {
+}
+
+void kind(...values : string[]) {
+}
+
+int plain(a : int) {
+    return a;
+}
+
+int main() {
+    let ready : int[] = [1, 2];
+    let longs : long[] = [1, 2];
+    sum(ready);
+    sum(1, ...ready);
+    sum(1, "a");
+    kind();
+    plain(...ready);
+    print(...ready);
+    sum(...longs);
+    joinWith();
+    kind(1, ...ready);
+    joinWith("-", ...["a"]);
+    return 0;
+}
+// Variadic errors (docs/LANGUAGE.md 4.7, #309 round 6). `...array` is the only argument of its call
+// (strict reading of "not mixed with other arguments": also after a fixed parameter).
+// ERROR: 1:15: error: a variadic parameter must have an array type, found int [InvalidVariadic]
+// ERROR: 25:9: error: argument 1 of `sum`: expected int, found int[] [TypeMismatch]
+// ERROR: 26:12: error: a spread argument `...array` must be the only argument of the call [InvalidVariadic]
+// ERROR: 27:12: error: argument 2 of `sum`: expected int, found string [TypeMismatch]
+// ERROR: 28:5: error: ambiguous call kind(); candidates: kind(...int[]), kind(...string[]) [NoMatchingOverload]
+// ERROR: 29:11: error: `...` spreads an array only into a variadic parameter; `plain` has none [InvalidVariadic]
+// ERROR: 30:11: error: `...` spreads an array only into a variadic parameter [InvalidVariadic]
+// ERROR: 31:9: error: cannot spread long[] into `...numbers : int[]` [TypeMismatch]
+// ERROR: 32:5: error: function `joinWith` takes at least 1 argument(s), found 0 [WrongArgumentCount]
+// ERROR: 33:5: error: a spread argument `...array` must be the only argument of the call [InvalidVariadic]
+// ERROR: 34:19: error: a spread argument `...array` must be the only argument of the call [InvalidVariadic]
