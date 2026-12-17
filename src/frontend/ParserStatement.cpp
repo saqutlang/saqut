@@ -276,10 +276,10 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     Token keyword = advance();
     const SyntaxNode *condition = nullptr;
     if (at(TokenKind::Let)) {
-        // There is no spelling decision for `if let v : T = a.b { }` (#309 round 1/11):
-        // unsupported, the binding is kept.
-        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "the `if let` binding is not supported yet (its spelling is undecided)");
+        // There is no `if let` (docs/LANGUAGE.md 1.9): an opt is opened with `??` or
+        // `else { }`. The binding is kept for recovery.
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()), "there is no `if let`",
+              "open an opt with `??` or `else { ... }`: `let v : T = a.b else { return; };`");
         condition = parseLetOrConst(false);
     } else {
         bool hasParen = expect(TokenKind::LeftParen, "`if (condition)` parentheses");
@@ -291,14 +291,15 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     SyntaxNode *node =
         makeNode(isExpression ? NodeKind::IfExpression : NodeKind::IfStatement, keyword.span.begin);
     node->children = {condition, thenBlock};
+    // A value `if` without `else` is valid: its type is opt<T> (docs/LANGUAGE.md 6.3).
     if (accept(TokenKind::Else)) {
         DepthScope depth(*this); // long `else if` chains recurse
         if (!depth.ok())
             return node;
-        node->children.push_back(at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover());
-    } else if (isExpression && frontendMutation() != 34) {
-        error(DiagnosticCode::ExpressionIfMissingElse, keyword.span,
-              "an `if` used as a value requires `else`", "add `else { yield value; }`");
+        const SyntaxNode *otherwise =
+            at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover();
+        if (!(isExpression && frontendMutation() == 34)) // mutation 34: a value if loses its else
+            node->children.push_back(otherwise);
     }
     node->span = spanFrom(keyword.span.begin);
     return node;

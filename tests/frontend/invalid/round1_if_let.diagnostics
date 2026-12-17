@@ -1,1 +1,2 @@
-2:4 error UnsupportedSyntax the `if let` binding is not supported yet (its spelling is undecided)
+2:4 error UnsupportedSyntax there is no `if let`
+  hint: open an opt with `??` or `else { ... }`: `let v : T = a.b else { return; };`

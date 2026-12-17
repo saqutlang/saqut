@@ -343,11 +343,14 @@ TEST(assignment_expression_not) {
     CHECK(parseUnit("if (a = 1) { }").sink.errorCount() >= 1u);
 }
 
-TEST(if_expression_else_none_diagnostic) {
-    Parsed parsed = parseUnit("let a : int = if (c) { yield 1; };");
-    CHECK_EQ(parsed.codes(), std::string("ExpressionIfMissingElse"));
-    // negative: in statement position else is not required
+// docs/LANGUAGE.md 6.3 (round 8): a value `if` without `else` is valid syntax (its type is opt).
+TEST(if_expression_else_optional) {
+    Parsed parsed = parseUnit("let a : opt<int> = if (c) { yield 1; };");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::IfExpression), 1u);
     CHECK_EQ(parseUnit("if (c) { f(); }").codes(), std::string(""));
+    Parsed withElse = parseUnit("let a : int = if (c) { yield 1; } else { yield 2; };");
+    CHECK_EQ(withElse.tree.root->children[0]->children[0]->children[1]->children.size(), 3u);
 }
 
 TEST(if_expression_else_if) {
@@ -355,9 +358,10 @@ TEST(if_expression_else_if) {
         parseUnit("let a : int = if (c) { yield 1; } else if (d) { yield 2; } else { yield 3; };");
     CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::IfExpression), 2u);
-    // no else at the end of the chain: a single diagnostic (on the inner if)
-    Parsed missing = parseUnit("let a : int = if (c) { yield 1; } else if (d) { yield 2; };");
-    CHECK_EQ(missing.codes(), std::string("ExpressionIfMissingElse"));
+    // no else at the end of the chain: valid (the value is opt)
+    Parsed missing = parseUnit("let a : opt<int> = if (c) { yield 1; } else if (d) { yield 2; };");
+    CHECK_EQ(missing.codes(), std::string(""));
+    CHECK_EQ(missing.count(NodeKind::IfExpression), 2u);
     Parsed statementChain = parseUnit("if (a) { } else if (b) { } else { }");
     CHECK_EQ(statementChain.codes(), std::string(""));
     CHECK_EQ(statementChain.count(NodeKind::IfStatement), 2u);

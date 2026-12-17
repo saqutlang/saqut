@@ -19,7 +19,7 @@
 # 26 unary binds looser than `as`                27 `> >` (with a space) counts as a shift
 # 28 `bool() { }` is not recognized as a lambda  30 the `?` ternary heuristic is off
 # 31 catch/else do not chain                     32 `move` is allowed everywhere
-# 33 `a = b = c` without a diagnostic            34 else-less if in expression position without a diagnostic
+# 33 `a = b = c` without a diagnostic            34 a value `if` loses its `else` branch
 # 35 the `?` heuristic ignores line breaks       36 `as<mode>` accepts any name
 # 40 same-offset diagnostic dedup is off         41 depth limit effectively off
 # 43 the export flag is never set                44 the `Type name (` function pattern is never recognized

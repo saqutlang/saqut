@@ -1,2 +1,0 @@
-// An if used as a value needs else.
-let a : int = if (c) { yield 1; };

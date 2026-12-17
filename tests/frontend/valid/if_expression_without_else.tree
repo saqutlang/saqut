@@ -1,0 +1,10 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "a"
+      (NamedType 2:9 "opt"
+        (NamedType 2:13 "int"))
+      (IfExpression 2:20
+        (Name 2:24 "c")
+        (Block 2:27
+          (Yield 2:29
+            (Integer 2:35 "1")))))))
