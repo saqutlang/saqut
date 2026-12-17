@@ -1,0 +1,100 @@
+// Semantic types of the checker (docs/LANGUAGE.md §2, §7-§9). A Ty is a small value that points to
+// an interned type node: the same type always gives the same pointer, so `==` is identity. Scalars
+// are constants (`Ty::Int`); composite types are built with arrayOf / optionalOf / structOf /
+// functionOf. Error is the type of a broken expression: it silences follow-up diagnostics.
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace saqut::frontend {
+struct SyntaxNode;
+}
+
+namespace saqut::compiler {
+
+enum class TyKind {
+    Error,
+    Void,
+    Bool,
+    Byte,
+    Int,
+    Uint,
+    Long,
+    Ulong,
+    Double,
+    String,
+    Null,     // the type of a bare `null` before it meets an opt context
+    Array,    // element()
+    Optional, // element() is the inner type
+    Struct,   // structInfo()
+    Function, // element() is the return type, parameters()
+};
+
+class Ty;
+struct StructInfo;
+
+struct TyData {
+    TyKind kind = TyKind::Error;
+    const TyData *element = nullptr;
+    StructInfo *structInfo = nullptr;
+    std::vector<const TyData *> parameters;
+};
+
+class Ty {
+  public:
+    Ty();
+    constexpr explicit Ty(const TyData *data) : data_(data) {}
+
+    static const Ty Error, Void, Bool, Byte, Int, Uint, Long, Ulong, Double, String, Null;
+    static Ty arrayOf(Ty element);
+    static Ty optionalOf(Ty inner);
+    static Ty structOf(StructInfo *info);
+    static Ty functionOf(Ty returnType, const std::vector<Ty> &parameters);
+
+    TyKind kind() const { return data_->kind; }
+    bool is(TyKind kind) const { return data_->kind == kind; }
+    Ty element() const { return Ty(data_->element); } // array element, opt inner, fn return
+    StructInfo *structInfo() const { return data_->structInfo; }
+    std::vector<Ty> parameters() const;
+    const TyData *data() const { return data_; }
+
+    bool operator==(const Ty &other) const { return data_ == other.data_; }
+    bool operator!=(const Ty &other) const { return data_ != other.data_; }
+
+  private:
+    const TyData *data_;
+};
+
+struct FieldInfo {
+    std::string name;
+    Ty type;
+    const frontend::SyntaxNode *node = nullptr;
+};
+
+// A user struct (a reference type, #315). Fields are filled after every struct name is known, so
+// a field may name a struct declared later.
+struct StructInfo {
+    std::string name;
+    std::vector<FieldInfo> fields;
+    const frontend::SyntaxNode *node = nullptr;
+    int fieldIndex(const std::string &fieldName) const;
+};
+
+std::string tyName(Ty type);
+bool isIntegerTy(Ty type);
+bool isSignedIntegerTy(Ty type);
+bool isNumericTy(Ty type);
+unsigned bitsOf(Ty type); // integer/double width
+// Values that are references counted by RC: string, array, struct, opt of those.
+bool isReferenceTy(Ty type);
+
+} // namespace saqut::compiler
+
+template <> struct std::hash<saqut::compiler::Ty> {
+    size_t operator()(const saqut::compiler::Ty &type) const {
+        return std::hash<const void *>()(type.data());
+    }
+};

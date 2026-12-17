@@ -16,31 +16,58 @@ HirEmitter::HirEmitter(const frontend::SourceFile &file, const TypedProgram &pro
 }
 
 hir::Type *HirEmitter::hirType(Ty type) {
-    switch (type) {
-    case Ty::Bool:
+    switch (type.kind()) {
+    case TyKind::Bool:
         return builder_.boolType();
-    case Ty::Byte:
+    case TyKind::Byte:
         return builder_.intType(8, false);
-    case Ty::Int:
+    case TyKind::Int:
         return builder_.intType(32, true);
-    case Ty::Uint:
+    case TyKind::Uint:
         return builder_.intType(32, false);
-    case Ty::Long:
+    case TyKind::Long:
         return builder_.intType(64, true);
-    case Ty::Ulong:
+    case TyKind::Ulong:
         return builder_.intType(64, false);
-    case Ty::Double:
+    case TyKind::Double:
         return builder_.floatType(64);
-    case Ty::String:
+    case TyKind::String:
         return builder_.stringType();
+    case TyKind::Array:
+        return builder_.arrayType(hirType(type.element()));
+    case TyKind::Optional:
+        return builder_.optType(hirType(type.element()));
+    case TyKind::Struct:
+        return structDefinition(type.structInfo())->type;
+    case TyKind::Function: {
+        std::vector<hir::Type *> parameters;
+        for (Ty parameter : type.parameters())
+            parameters.push_back(hirType(parameter));
+        return builder_.functionType(hirType(type.element()), parameters);
+    }
     default:
         return builder_.voidType();
     }
 }
 
-// The initial value of a $variable (HeavyIR demands one). A real value is stored at the declaration.
-// Strings start as the immortal empty literal, so releasing a not-yet-declared slot can never happen
-// and even a stray release would not touch a heap object.
+// A user struct is an RC `obj` (a reference type, #315). Declared on first use; the fields are
+// added right after, so a field may refer back to the struct itself through opt.
+hir::TypeDef *HirEmitter::structDefinition(StructInfo *info) {
+    auto found = structDefinitions_.find(info);
+    if (found != structDefinitions_.end())
+        return found->second;
+    hir::TypeDef *definition = builder_.declareObject("sqt." + info->name);
+    builder_.setTypeDebugName(definition, info->name);
+    builder_.setTypeDebugKind(definition, "struct");
+    structDefinitions_[info] = definition;
+    for (const FieldInfo &field : info->fields)
+        builder_.addField(definition, field.name, hirType(field.type));
+    return definition;
+}
+
+// The initial value of a $variable (HeavyIR demands one). A real value is stored at the
+// declaration. Strings start as the immortal empty literal, so releasing a not-yet-declared slot
+// can never happen and even a stray release would not touch a heap object.
 hir::Value *HirEmitter::zeroValue(Ty type) {
     if (type == Ty::String)
         return builder_.constString("");
@@ -53,8 +80,8 @@ std::string HirEmitter::uniqueName(const std::string &base) {
 
 void HirEmitter::locate(const SyntaxNode &node) {
     frontend::LineColumn at = file_.lineColumn(node.span.begin);
-    builder_.setCurrentLocation({fileId_, static_cast<unsigned>(at.line),
-                                 static_cast<unsigned>(at.column)});
+    builder_.setCurrentLocation(
+        {fileId_, static_cast<unsigned>(at.line), static_cast<unsigned>(at.column)});
 }
 
 void HirEmitter::declareFunctions() {
@@ -103,8 +130,8 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     builder_.endFunction();
 }
 
-// The JIT calls `i64 @main()`. The user's `int main()` (32-bit) is wrapped so its result becomes the
-// process exit code; a `void main()` exits with 0.
+// The JIT calls `i64 @main()`. The user's `int main()` (32-bit) is wrapped so its result becomes
+// the process exit code; a `void main()` exits with 0.
 void HirEmitter::emitMainWrapper() {
     hir::Type *i64 = builder_.intType(64, true);
     hir::Function *wrapper = builder_.declareFunction("main", i64, {});
@@ -112,7 +139,8 @@ void HirEmitter::emitMainWrapper() {
     builder_.clearCurrentLocation();
     hir::Function *user = hirFunctions_.at(program_.main);
     hir::Instruction *result = builder_.call(user, {});
-    if (program_.main->returnType == Ty::Int && compilerMutation() != 27) // mutation 27: exit code lost
+    if (program_.main->returnType == Ty::Int &&
+        compilerMutation() != 27) // mutation 27: exit code lost
         builder_.ret(builder_.conv(hirType(Ty::Int), result, i64));
     else
         builder_.ret(builder_.constSigned(i64, 0));
@@ -126,7 +154,8 @@ static void nameTemporaries(hir::Module &module) {
         unsigned next = 0;
         for (const auto &block : function->blocks)
             for (const auto &instruction : block->insts)
-                if (!instruction->type->isVoid() && instruction->name.empty() && instruction->dest == nullptr)
+                if (!instruction->type->isVoid() && instruction->name.empty() &&
+                    instruction->dest == nullptr)
                     instruction->name = "t" + std::to_string(++next);
     }
 }

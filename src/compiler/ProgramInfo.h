@@ -1,7 +1,8 @@
-// Semantic types and the result of the type-checking stage (issue #312). The checker fills a
-// TypedProgram; the HIR emitter only reads it and assumes the program is well typed.
+// The result of the type-checking stage (issue #312). The checker fills a TypedProgram; the HIR
+// emitter only reads it and assumes the program is well typed. Types: compiler/Types.h.
 #pragma once
 
+#include "compiler/Types.h"
 #include "frontend/SyntaxTree.h"
 
 #include <memory>
@@ -10,16 +11,6 @@
 #include <vector>
 
 namespace saqut::compiler {
-
-// The scalar/string types of the first milestone. Error is the type of a broken expression: it
-// silences follow-up diagnostics.
-enum class Ty { Error, Void, Bool, Byte, Int, Uint, Long, Ulong, Double, String };
-
-const char *tyName(Ty type);
-bool isIntegerTy(Ty type);
-bool isSignedIntegerTy(Ty type);
-bool isNumericTy(Ty type);
-unsigned bitsOf(Ty type); // integer/double width
 
 struct FunctionInfo {
     std::string name;
@@ -38,6 +29,8 @@ struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
     std::unordered_map<std::string, FunctionInfo *> byName;
+    std::vector<std::unique_ptr<StructInfo>> structs; // in source order
+    std::unordered_map<std::string, StructInfo *> structsByName;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
     FunctionInfo *main = nullptr;

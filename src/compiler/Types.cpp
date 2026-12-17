@@ -1,0 +1,159 @@
+// Semantic types: interning and helpers (docs/LANGUAGE.md). Composite type nodes live for the
+// whole process: a type is a few pointers and the compiler runs one program at a time.
+#include "compiler/Types.h"
+
+#include <map>
+#include <memory>
+
+namespace saqut::compiler {
+
+namespace {
+
+TyData kScalars[] = {
+    {TyKind::Error},  {TyKind::Void},   {TyKind::Bool}, {TyKind::Byte},
+    {TyKind::Int},    {TyKind::Uint},   {TyKind::Long}, {TyKind::Ulong},
+    {TyKind::Double}, {TyKind::String}, {TyKind::Null},
+};
+
+const TyData *scalar(TyKind kind) { return &kScalars[static_cast<int>(kind)]; }
+
+// Every composite node is unique per (kind, element, struct, parameters).
+using Key = std::tuple<TyKind, const TyData *, StructInfo *, std::vector<const TyData *>>;
+
+const TyData *intern(TyKind kind, const TyData *element, StructInfo *info,
+                     std::vector<const TyData *> parameters = {}) {
+    static std::map<Key, std::unique_ptr<TyData>> table;
+    Key key{kind, element, info, parameters};
+    auto found = table.find(key);
+    if (found != table.end())
+        return found->second.get();
+    auto data = std::make_unique<TyData>(TyData{kind, element, info, std::move(parameters)});
+    const TyData *result = data.get();
+    table.emplace(std::move(key), std::move(data));
+    return result;
+}
+
+} // namespace
+
+Ty::Ty() : data_(scalar(TyKind::Error)) {}
+
+const Ty Ty::Error{scalar(TyKind::Error)};
+const Ty Ty::Void{scalar(TyKind::Void)};
+const Ty Ty::Bool{scalar(TyKind::Bool)};
+const Ty Ty::Byte{scalar(TyKind::Byte)};
+const Ty Ty::Int{scalar(TyKind::Int)};
+const Ty Ty::Uint{scalar(TyKind::Uint)};
+const Ty Ty::Long{scalar(TyKind::Long)};
+const Ty Ty::Ulong{scalar(TyKind::Ulong)};
+const Ty Ty::Double{scalar(TyKind::Double)};
+const Ty Ty::String{scalar(TyKind::String)};
+const Ty Ty::Null{scalar(TyKind::Null)};
+
+Ty Ty::arrayOf(Ty element) { return Ty(intern(TyKind::Array, element.data(), nullptr)); }
+
+Ty Ty::optionalOf(Ty inner) { return Ty(intern(TyKind::Optional, inner.data(), nullptr)); }
+
+Ty Ty::structOf(StructInfo *info) { return Ty(intern(TyKind::Struct, nullptr, info)); }
+
+Ty Ty::functionOf(Ty returnType, const std::vector<Ty> &parameters) {
+    std::vector<const TyData *> data;
+    for (Ty parameter : parameters)
+        data.push_back(parameter.data());
+    return Ty(intern(TyKind::Function, returnType.data(), nullptr, std::move(data)));
+}
+
+std::vector<Ty> Ty::parameters() const {
+    std::vector<Ty> result;
+    for (const TyData *parameter : data_->parameters)
+        result.push_back(Ty(parameter));
+    return result;
+}
+
+int StructInfo::fieldIndex(const std::string &fieldName) const {
+    for (size_t i = 0; i < fields.size(); ++i)
+        if (fields[i].name == fieldName)
+            return static_cast<int>(i);
+    return -1;
+}
+
+std::string tyName(Ty type) {
+    switch (type.kind()) {
+    case TyKind::Error:
+        return "<error>";
+    case TyKind::Void:
+        return "void";
+    case TyKind::Bool:
+        return "bool";
+    case TyKind::Byte:
+        return "byte";
+    case TyKind::Int:
+        return "int";
+    case TyKind::Uint:
+        return "uint";
+    case TyKind::Long:
+        return "long";
+    case TyKind::Ulong:
+        return "ulong";
+    case TyKind::Double:
+        return "double";
+    case TyKind::String:
+        return "string";
+    case TyKind::Null:
+        return "null";
+    case TyKind::Array:
+        return tyName(type.element()) + "[]";
+    case TyKind::Optional:
+        return "opt<" + tyName(type.element()) + ">";
+    case TyKind::Struct:
+        return type.structInfo()->name;
+    case TyKind::Function: {
+        std::string text = tyName(type.element()) + "(";
+        std::vector<Ty> parameters = type.parameters();
+        for (size_t i = 0; i < parameters.size(); ++i)
+            text += (i == 0 ? "" : ", ") + tyName(parameters[i]);
+        return text + ")";
+    }
+    }
+    return "<error>";
+}
+
+bool isIntegerTy(Ty type) {
+    TyKind kind = type.kind();
+    return kind == TyKind::Byte || kind == TyKind::Int || kind == TyKind::Uint ||
+           kind == TyKind::Long || kind == TyKind::Ulong;
+}
+
+bool isSignedIntegerTy(Ty type) { return type == Ty::Int || type == Ty::Long; }
+
+bool isNumericTy(Ty type) { return isIntegerTy(type) || type == Ty::Double; }
+
+unsigned bitsOf(Ty type) {
+    switch (type.kind()) {
+    case TyKind::Byte:
+        return 8;
+    case TyKind::Int:
+    case TyKind::Uint:
+        return 32;
+    case TyKind::Long:
+    case TyKind::Ulong:
+    case TyKind::Double:
+        return 64;
+    default:
+        return 0;
+    }
+}
+
+bool isReferenceTy(Ty type) {
+    switch (type.kind()) {
+    case TyKind::String:
+    case TyKind::Array:
+    case TyKind::Struct:
+        return true;
+    case TyKind::Optional:
+        return isReferenceTy(type.element());
+    default:
+        return false;
+    }
+}
+
+} // namespace saqut::compiler

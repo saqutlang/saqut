@@ -51,6 +51,7 @@ class HirEmitter {
 
     // ---- HirEmitter.cpp: module level
     hir::Type *hirType(Ty type);
+    hir::TypeDef *structDefinition(StructInfo *info);
     hir::Value *zeroValue(Ty type);
     void declareFunctions();
     void emitFunction(FunctionInfo &info);
@@ -114,6 +115,7 @@ class HirEmitter {
     unsigned fileId_ = 0;
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
+    std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;
     // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
