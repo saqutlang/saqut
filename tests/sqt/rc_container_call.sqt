@@ -1,0 +1,14 @@
+// #333 rule 1: an element passed to a call is retained for the call; the call replaces that very
+// element, the parameter must still be valid (ASan + mutation 40).
+// OUTPUT: first-element
+// OUTPUT: replaced
+string useAfterReplace(value : string, owner : string[]) {
+    owner[0] = "replaced" + "";
+    return value + "";
+}
+int main() {
+    let a : string[] = ["first" + "-element"];
+    print(useAfterReplace(a[0], a));
+    print(a[0]);
+    return 0;
+}

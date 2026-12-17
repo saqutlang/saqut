@@ -57,6 +57,7 @@ const char *panicMessage(int32_t code) {
     case PANIC_SHIFT: return "shift amount is not less than the bit width";
     case PANIC_CAPACITY: return "invalid array capacity";
     case PANIC_OOM: return "out of memory";
+    case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
     default: return "unknown panic";
     }
 }
@@ -78,6 +79,13 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>", line, col);
     std::fflush(stderr);
     _exit(101);
+}
+
+// A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
+// string (its bytes are NUL-terminated), the code is a PanicCode.
+[[noreturn]] void rt_panic_at(void *file, int32_t code, int32_t line, int32_t col) {
+    auto *name = static_cast<StrHdr *>(file);
+    rt_panic(code, name ? reinterpret_cast<const char *>(name->bytes) : nullptr, line, col);
 }
 
 void *rt_alloc(int64_t size) {
@@ -263,6 +271,7 @@ void print_str(void *s) {
 const std::vector<std::pair<const char *, void *>> &symbols() {
     static const std::vector<std::pair<const char *, void *>> s = {
         {"rt_panic", (void *)&rt_panic},
+        {"rt_panic_at", (void *)&rt_panic_at},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_string_concat", (void *)&rt_string_concat},

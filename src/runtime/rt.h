@@ -106,6 +106,7 @@ enum PanicCode : int32_t {
     PANIC_SHIFT = 6,      // shift amount >= bit width
     PANIC_CAPACITY = 7,   // negative array capacity
     PANIC_OOM = 8,        // out of memory
+    PANIC_LENGTH_CHANGED = 9, // an array's length changed during a for-each over it (frontend)
 };
 
 const char *panicMessage(int32_t code);

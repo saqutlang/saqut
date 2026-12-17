@@ -5,8 +5,10 @@
 #pragma once
 
 #include "compiler/ProgramInfo.h"
+
 #include "frontend/Diagnostic.h"
 #include "frontend/SourceFile.h"
+#include <optional>
 
 #include <string>
 #include <unordered_map>
@@ -34,8 +36,8 @@ class TypeChecker {
     void checkMain(const frontend::SyntaxNode &unit);
     Ty resolveType(const frontend::SyntaxNode &typeNode);
     void checkFunctionBody(FunctionInfo &info);
-    void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node, std::string message,
-                std::string hint = {});
+    void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
+                std::string message, std::string hint = {});
 
     // ---- scopes
     void pushScope() { scopes_.emplace_back(); }
@@ -49,6 +51,7 @@ class TypeChecker {
     bool checkBlock(const frontend::SyntaxNode &node, bool newScope);
     void checkDeclaration(const frontend::SyntaxNode &node);
     void checkAssignment(const frontend::SyntaxNode &node);
+    Ty checkAssignmentTarget(const frontend::SyntaxNode &target);
     bool checkIf(const frontend::SyntaxNode &node);
     void checkWhile(const frontend::SyntaxNode &node);
     void checkFor(const frontend::SyntaxNode &node);
@@ -58,7 +61,8 @@ class TypeChecker {
 
     // ---- TypeCheckerExpr.cpp
     Ty checkExpression(const frontend::SyntaxNode &node, Ty hint);
-    Ty checkValue(const frontend::SyntaxNode &node, Ty hint); // like checkExpression, but void is an error
+    Ty checkValue(const frontend::SyntaxNode &node,
+                  Ty hint); // like checkExpression, but void is an error
     Ty record(const frontend::SyntaxNode &node, Ty type);
     Ty checkIntegerLiteral(const frontend::SyntaxNode &node, Ty hint, bool negated);
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
@@ -68,6 +72,14 @@ class TypeChecker {
     Ty checkPrint(const frontend::SyntaxNode &node);
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     static bool isLiteralLike(const frontend::SyntaxNode &node);
+
+    // ---- TypeCheckerMember.cpp: arrays and built-in members (#333)
+    Ty checkArrayLiteral(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkIndex(const frontend::SyntaxNode &node);
+    Ty checkMember(const frontend::SyntaxNode &node);
+    Ty checkMethodCall(const frontend::SyntaxNode &node);
+    Ty typeNameOf(const frontend::SyntaxNode &node) const;
+    std::optional<MemberSignature> resolveMember(const frontend::SyntaxNode &node, bool asCall);
 
     const frontend::SourceFile &file_;
     frontend::DiagnosticSink &sink_;

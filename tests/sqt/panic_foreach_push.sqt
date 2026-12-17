@@ -1,0 +1,11 @@
+// #309 round 5: changing the array's length inside a for-each over it panics.
+// OUTPUT: 1
+// PANIC: panic: array length changed during for-each
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    for (const e : int in numbers) {
+        print(e);
+        numbers.push(e);
+    }
+    return 0;
+}

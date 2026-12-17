@@ -34,17 +34,25 @@
 # 34 a plain double -> integer `as` rounds instead of truncating
 # 35 `as<wrap>` to a signed target does not sign-extend
 # 36 double -> integer does not saturate (out of range / NaN panics again)
-# Mutation 12 is a silent use-after-free: it is only visible to AddressSanitizer, so it runs on a second binary built with
+# Arrays (#333, src/compiler/HirEmitterArray.cpp, TypeCheckerMember.cpp):
+# 37 an array literal element of another type is accepted  38 a for-each variable of another type is accepted
+# 39 rule 4: an overwritten element is not released (leak)
+# 40 rule 1: an element passed to a call is not retained for the call (use-after-free, ASan)
+# 41 rule 2: an element read before an operand with a call is not retained (use-after-free, ASan)
+# 42 rule 10: an element of an owned temporary array is not retained before the array dies (ASan)
+# 43 push borrows: a pushed borrowed value is not retained (double free)
+# 44 a length change during for-each is not detected  45 a nested for-each does not restart at 0
+# Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
-# Rules 1, 2, 4 and 10 of the ownership table need fields or arrays and cannot be exercised in this milestone.
+# Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 45)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  [ "$n" = 12 ] && binary="$SQ_ASAN"
+  case $n in 12|40|41|42) binary="$SQ_ASAN" ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)

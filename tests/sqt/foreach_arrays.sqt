@@ -1,0 +1,62 @@
+// #333, #309 round 5: for-each over arrays: const and let variables, break, continue, early return,
+// nested loops, string elements, reassigning the array's name inside the loop.
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 6
+// OUTPUT: x!
+// OUTPUT: y!
+// OUTPUT: 8
+// OUTPUT: 3
+// OUTPUT: 45
+// OUTPUT: a
+// OUTPUT: b
+// OUTPUT: 3
+string firstLong(words : string[]) {
+    for (const word : string in words) {
+        if (word.length > 2) {
+            return word;
+        }
+    }
+    return "";
+}
+int main() {
+    let reversed : int[] = [2, 1];
+    for (const e : int in reversed) {
+        print(e);
+    }
+    let numbers : int[] = [1, 2, 3];
+    let total : int = 0;
+    for (let e : int in numbers) {
+        e = e * 1;
+        total += e;
+    }
+    print(total);
+    let words : string[] = ["x", "y"];
+    for (const word : string in words) {
+        print(word + "!");
+    }
+    let six : int[] = [1, 2, 3, 4, 5, 6];
+    let picked : int = 0;
+    for (const e : int in six) {
+        if (e == 2) { continue; }
+        if (e == 5) { break; }
+        picked += e;
+    }
+    print(picked);
+    print(firstLong(["ab", "abc", "abcd"]).length);
+    let grid : int[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
+    let all : int = 0;
+    for (const row : int[] in grid) {
+        for (const cell : int in row) {
+            all += cell;
+        }
+    }
+    print(all);
+    let names : string[] = ["a" + "", "b" + ""];
+    for (const name : string in names) {
+        names = ["other"];
+        print(name);
+    }
+    print(firstLong(["no", "yes", "x"]).length);
+    return 0;
+}

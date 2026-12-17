@@ -1,0 +1,8 @@
+// LANGUAGE.md 9.4: a negative count for T.create panics.
+// PANIC: panic: invalid array capacity
+int main() {
+    let n : int = -1;
+    let values : int[] = int.create(n);
+    print(values.length);
+    return 0;
+}

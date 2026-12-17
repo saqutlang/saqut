@@ -1,7 +1,7 @@
 // Type checker: expressions (issue #312). Every expression node gets its type recorded; a bare
 // numeric literal takes the type of its context (the `hint`), an unconstrained one is int/double.
-#include "compiler/CompilerMutation.h"
 #include "compiler/CastRules.h"
+#include "compiler/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <cstdint>
@@ -85,6 +85,12 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::Name: {
         const Symbol *symbol = lookup(std::string(node.text));
+        if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {
+            report(DiagnosticCode::UndefinedName, node,
+                   "`" + std::string(node.text) + "` is a type, not a value",
+                   "a type is used with a member: `" + std::string(node.text) + ".max`");
+            return record(node, Ty::Error);
+        }
         if (symbol == nullptr) {
             report(DiagnosticCode::UndefinedName, node,
                    "unknown name `" + std::string(node.text) + "`");
@@ -99,7 +105,15 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
     case NodeKind::Cast:
         return record(node, checkCast(node));
     case NodeKind::Call:
+        if (node.children[0]->kind == NodeKind::Member)
+            return record(node, checkMethodCall(node));
         return record(node, checkCall(node));
+    case NodeKind::ArrayLiteral:
+        return record(node, checkArrayLiteral(node, hint));
+    case NodeKind::Index:
+        return record(node, checkIndex(node));
+    case NodeKind::Member:
+        return record(node, checkMember(node));
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
     case NodeKind::Null:
@@ -107,8 +121,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty hint) {
                "`null` is not supported yet (it needs opt types)");
         return record(node, Ty::Error);
     default:
-        report(DiagnosticCode::NotSupportedYet, node,
-               "this expression form is not supported yet");
+        report(DiagnosticCode::NotSupportedYet, node, "this expression form is not supported yet");
         return record(node, Ty::Error);
     }
 }
@@ -180,10 +193,12 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     const SyntaxNode &left = *node.children[0];
     const SyntaxNode &right = *node.children[1];
     if (op == "??") {
-        report(DiagnosticCode::NotSupportedYet, node, "`??` is not supported yet (needs opt types)");
+        report(DiagnosticCode::NotSupportedYet, node,
+               "`??` is not supported yet (needs opt types)");
         return Ty::Error;
     }
-    bool comparison = op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!=";
+    bool comparison =
+        op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!=";
     bool logical = op == "&&" || op == "||";
     // Context for literals: arithmetic passes the outer hint, comparisons and logic none/bool.
     Ty operandHint = logical ? Ty::Bool : comparison ? Ty::Error : hint;
@@ -258,8 +273,7 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         return checkPrint(node);
     auto it = program_.byName.find(name);
     if (it == program_.byName.end()) {
-        report(DiagnosticCode::UndefinedFunction, callee,
-               "unknown function `" + name + "`");
+        report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)
             checkValue(*node.children[i], Ty::Error);
         return Ty::Error;

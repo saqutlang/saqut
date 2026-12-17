@@ -1,0 +1,37 @@
+int main() {
+    let a : int[] = [1, 2.0];
+    let b : int[] = [1, "x"];
+    let c : string = [1];
+    let d : int[] = [1, 2];
+    let e : int = d["0"];
+    let f : int = 5;
+    let g : int = f[0];
+    let h : long = d[0];
+    d.length = 3;
+    let i : int = d.size;
+    d.push("x");
+    d.push();
+    for (const x : long in d) { }
+    let j : int = d.length();
+    let k : int = int.size;
+    let l : int[] = int.create();
+    let m : bool = d == d;
+    print([1, 2].length);
+    return 0;
+}
+// ERROR: 2:25: error: a fractional literal cannot be used as int [TypeMismatch]
+// ERROR: 3:25: error: array element: expected int, found string [TypeMismatch]
+// ERROR: 4:22: error: an array literal cannot be used as string [TypeMismatch]
+// ERROR: 6:21: error: an index must be int, found string [TypeMismatch]
+// ERROR: 8:19: error: only an array can be indexed, found int [InvalidOperandType]
+// ERROR: 9:20: error: cannot initialize long variable `h` with int [TypeMismatch]
+// ERROR: 10:5: error: `length` cannot be assigned [AssignToConst]
+// ERROR: 11:19: error: `int[]` has no member `size` [UndefinedName]
+// ERROR: 12:12: error: argument 1 of `push`: expected int, found string [TypeMismatch]
+// ERROR: 13:5: error: `push` takes 1 argument(s), found 0 [WrongArgumentCount]
+// ERROR: 14:5: error: the loop variable has type long but the elements are int [TypeMismatch]
+// ERROR: 15:19: error: `length` is not a method: remove the `(...)` [InvalidOperandType]
+// ERROR: 16:19: error: type `int` has no member `size` [UndefinedName]
+// ERROR: 17:21: error: `create` takes 1 or 2 argument(s), found 0 [WrongArgumentCount]
+// ERROR: 18:20: error: operator `==` cannot be applied to int[] [InvalidOperandType]
+// ERROR: 19:11: error: the element type of this array literal is not known [TypeMismatch]

@@ -71,6 +71,8 @@ hir::TypeDef *HirEmitter::structDefinition(StructInfo *info) {
 hir::Value *HirEmitter::zeroValue(Ty type) {
     if (type == Ty::String)
         return builder_.constString("");
+    if (type.is(TyKind::Optional))
+        return builder_.constNull(hirType(type));
     return builder_.constZero(hirType(type));
 }
 
@@ -98,9 +100,14 @@ void HirEmitter::declareFunctions() {
 }
 
 hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *parameter) {
+    return externFunction(name, builder_.voidType(), {parameter});
+}
+
+hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *returnType,
+                                          const std::vector<hir::Type *> &parameters) {
     if (hir::Function *existing = builder_.findFunction(name))
         return existing;
-    return builder_.declareExternFunction(name, builder_.voidType(), {parameter});
+    return builder_.declareExternFunction(name, returnType, parameters);
 }
 
 void HirEmitter::emitFunction(FunctionInfo &info) {
@@ -110,6 +117,7 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     loops_.clear();
     terminated_ = false;
     builder_.beginFunction(function);
+    fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
     pushScope();
@@ -164,6 +172,8 @@ void HirEmitter::emit() {
     declareFunctions();
     for (auto &info : program_.functions)
         emitFunction(*info);
+    if (codePointCounter_ != nullptr)
+        emitCodePointCounter();
     emitMainWrapper();
     nameTemporaries(module_);
 }

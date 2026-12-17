@@ -30,7 +30,8 @@ std::unique_ptr<hir::Module> compileProgram(const frontend::SourceFile &file,
     std::vector<std::string> errors = hir::verify(*module);
     if (!errors.empty()) {
         sink.error(frontend::DiagnosticCode::NotSupportedYet, unit.span,
-                   "internal compiler error: the generated HeavyIR failed verification: " + errors[0]);
+                   "internal compiler error: the generated HeavyIR failed verification: " +
+                       errors[0]);
         return nullptr;
     }
     return module;

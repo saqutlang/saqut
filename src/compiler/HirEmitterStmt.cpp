@@ -1,5 +1,5 @@
-// HIR generation: statements (issue #312). Scopes, loops and early exits carry the RC rules 7, 8
-// and 12: whoever leaves a scope releases the string locals declared in it.
+// HIR generation: statements (issue #312, #333). Scopes, loops and early exits carry the RC rules
+// 7, 8 and 12: whoever leaves a scope releases the reference locals declared in it.
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
@@ -89,6 +89,9 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::ForStatement:
         emitFor(node);
         break;
+    case NodeKind::ForEachStatement:
+        emitForEach(node);
+        break;
     case NodeKind::Return:
         emitReturn(node);
         break;
@@ -106,21 +109,26 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
 void HirEmitter::emitDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
         Val value = emitExpression(*declarator->children[1]);
+        Ty type = typeOf(*declarator->children[1]);
+        value.type = type;
         std::string name(declarator->text);
-        hir::Var *variable =
-            builder_.declareVariable(hirType(value.type), uniqueName(name), zeroValue(value.type));
+        hir::Var *variable = declareLocal(type, name);
         builder_.setVariableDebugName(variable, name);
         locate(*declarator);
         storeIntoVariable(variable, value, true);
         // mutation 18: a local that shadows an outer name is never released
         bool skipRelease = compilerMutation() == 18 && findBinding(name) != nullptr;
-        scopes_.back().names[name] = {variable, value.type};
-        if (value.type == Ty::String && !skipRelease)
-            scopes_.back().strings.push_back(variable);
+        scopes_.back().names[name] = {variable, type};
+        if (!skipRelease)
+            keepReference(variable, type);
     }
 }
 
 void HirEmitter::emitAssignment(const SyntaxNode &node) {
+    if (node.children[0]->kind == NodeKind::Index) {
+        emitIndexAssignment(node);
+        return;
+    }
     const Binding *binding = findBinding(std::string(node.children[0]->text));
     auto *variable = static_cast<hir::Var *>(binding->value);
     Val value = emitExpression(*node.children[1]);
@@ -130,7 +138,7 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
         if (compilerMutation() == 24) // mutation 24: `x op= y` behaves like `x = y`
             op.clear();
         if (!op.empty()) {
-            Val current{variable, binding->type == Ty::String ? Own::Borrowed : Own::Plain, binding->type};
+            Val current = readBinding(*binding);
             Val combined = applyBinary(op, binding->type, current, value);
             releaseIfOwned(value);
             value = combined;
@@ -228,11 +236,12 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
     Val value = emitExpression(*node.children[0]);
     locate(node);
     hir::Value *result = value.value;
-    if (value.type == Ty::String) {
+    if (isReferenceTy(value.type)) {
         if (value.own == Own::Borrowed && compilerMutation() != 6) // mutation 6
             retainValue(value);
         // read the pointer into a temporary first: the variable it came from may be released below
-        result = aliasOf(Ty::String, value.value, "result");
+        if (value.value->vkind == hir::ValueKind::Var)
+            result = aliasOf(value.type, value.value, "result");
     }
     if (compilerMutation() != 7) // mutation 7: return leaks the locals
         releaseScopes(0);
@@ -240,10 +249,12 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
     terminated_ = true;
 }
 
-// Rule 8: break/continue release the locals of the scopes they leave (not the loop's own for-scope).
+// Rule 8: break/continue release the locals of the scopes they leave (not the loop's own
+// for-scope).
 void HirEmitter::emitJump(bool isBreak) {
     const Loop &loop = loops_.back();
-    bool skipRelease = (isBreak && compilerMutation() == 5) || (!isBreak && compilerMutation() == 11);
+    bool skipRelease =
+        (isBreak && compilerMutation() == 5) || (!isBreak && compilerMutation() == 11);
     if (!skipRelease)
         releaseScopes(loop.scopeDepth);
     builder_.br(isBreak ? loop.breakTarget : loop.continueTarget);

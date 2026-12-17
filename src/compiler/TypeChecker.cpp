@@ -41,15 +41,22 @@ void TypeChecker::declareBuiltins() {
 Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
     if (typeNode.kind == NodeKind::Missing)
         return Ty::Error; // the parser already reported the missing type
+    if (typeNode.kind == NodeKind::ArrayType) {
+        Ty element = resolveType(*typeNode.children[0]);
+        if (element == Ty::Void) {
+            report(DiagnosticCode::TypeMismatch, typeNode, "an array of void does not exist");
+            return Ty::Error;
+        }
+        return element == Ty::Error ? Ty::Error : Ty::arrayOf(element);
+    }
     if (typeNode.kind != NodeKind::NamedType || !typeNode.children.empty()) {
-        report(DiagnosticCode::NotSupportedYet, typeNode,
-               "this type form is not supported yet (only scalar types and string)");
+        report(DiagnosticCode::NotSupportedYet, typeNode, "this type form is not supported yet");
         return Ty::Error;
     }
     static const std::unordered_map<std::string, Ty> names = {
-        {"void", Ty::Void}, {"bool", Ty::Bool},   {"byte", Ty::Byte},   {"int", Ty::Int},
-        {"uint", Ty::Uint}, {"long", Ty::Long},   {"ulong", Ty::Ulong}, {"double", Ty::Double},
-        {"string", Ty::String}};
+        {"void", Ty::Void},   {"bool", Ty::Bool},     {"byte", Ty::Byte},
+        {"int", Ty::Int},     {"uint", Ty::Uint},     {"long", Ty::Long},
+        {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
     auto it = names.find(std::string(typeNode.text));
     if (it == names.end()) {
         report(DiagnosticCode::NotSupportedYet, typeNode,
@@ -109,8 +116,7 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     }
     if (program_.byName.count(name) != 0) {
         report(DiagnosticCode::DuplicateDeclaration, node,
-               "function `" + name + "` is already defined",
-               "overloading is not supported yet");
+               "function `" + name + "` is already defined", "overloading is not supported yet");
         return;
     }
     program_.byName[name] = info.get();

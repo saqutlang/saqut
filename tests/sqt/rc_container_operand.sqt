@@ -1,0 +1,14 @@
+// #333 rule 2: an element read before an operand with a call is retained: the call replaces the
+// element while the concatenation still needs it (ASan + mutation 41).
+// OUTPUT: old-valuenew
+// OUTPUT: new
+string replaceFirst(owner : string[]) {
+    owner[0] = "new" + "";
+    return owner[0];
+}
+int main() {
+    let a : string[] = ["old" + "-value"];
+    print(a[0] + replaceFirst(a));
+    print(a[0]);
+    return 0;
+}

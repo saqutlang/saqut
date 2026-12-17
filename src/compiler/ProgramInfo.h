@@ -2,6 +2,7 @@
 // emitter only reads it and assumes the program is well typed. Types: compiler/Types.h.
 #pragma once
 
+#include "compiler/BuiltinMembers.h"
 #include "compiler/Types.h"
 #include "frontend/SyntaxTree.h"
 
@@ -33,6 +34,8 @@ struct TypedProgram {
     std::unordered_map<std::string, StructInfo *> structsByName;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
+    // Member nodes that name a built-in member (`a.length`, `int.create`)
+    std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;
     FunctionInfo *main = nullptr;
 };
 

@@ -1,0 +1,15 @@
+// #333 rules 3 and 10: an element of an owned temporary array is retained before the array is
+// released; the temporary itself does not leak (ASan + mutation 42, leak counter).
+// OUTPUT: made-0
+// OUTPUT: made-1
+// OUTPUT: 2
+string[] make() {
+    return ["made" + "-0", "made" + "-1"];
+}
+int main() {
+    let first : string = make()[0];
+    print(first);
+    print(make()[1]);
+    print(make().length);
+    return 0;
+}

@@ -1,0 +1,20 @@
+// #333 rule 6 for push: a borrowed value pushed into an array is retained; the array keeps it
+// after its source changes (ASan + mutation 43; without the retain the string is freed twice).
+// OUTPUT: ab
+// OUTPUT: cd
+// OUTPUT: ab
+int main() {
+    let s : string = "a" + "b";
+    let values : string[] = [];
+    values.push(s);
+    s = "x" + "";
+    print(values[0]);
+    let others : string[] = ["c" + "d"];
+    values.push(others[0]);
+    others[0] = "y" + "";
+    print(values[1]);
+    let kept : string = values[0];
+    values = [];
+    print(kept);
+    return 0;
+}

@@ -1,0 +1,8 @@
+// #333: a negative index panics.
+// PANIC: panic: array index out of bounds
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    let i : int = -1;
+    print(numbers[i]);
+    return 0;
+}

@@ -1,0 +1,43 @@
+// #333: string elements: every store keeps its own count; overwritten and removed elements are
+// released (leak counter), aliases survive (rule 6 kanıtı from the issue).
+// OUTPUT: x
+// OUTPUT: y
+// OUTPUT: ab
+// OUTPUT: abab
+// OUTPUT: same
+// OUTPUT: z
+// OUTPUT: 100000
+// OUTPUT: q
+string[] build() {
+    let parts : string[] = [];
+    parts.push("a" + "b");
+    return parts;
+}
+int main() {
+    let a : string[] = ["x0", "x1"];
+    a[0] = "x";
+    let s : string = a[0];
+    a[0] = "y";
+    print(s);
+    print(a[0]);
+    let built : string[] = build();
+    print(built[0]);
+    built[0] += built[0];
+    print(built[0]);
+    a[1] = a[0] + "";
+    a[1] = a[1];
+    if (a[1] == a[0]) { print("same"); }
+    let nested : string[][] = [["z" + ""], []];
+    let inner : string[] = nested[0];
+    nested[0] = [];
+    print(inner[0]);
+    let many : string[] = [];
+    for (let i : int = 0; i < 100000; i += 1) {
+        many.push("n" + "m");
+    }
+    print(many.length);
+    let kept : string[] = many;
+    many = ["q"];
+    print(many[0]);
+    return 0;
+}

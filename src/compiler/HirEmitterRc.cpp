@@ -1,19 +1,20 @@
-// HIR generation: the reference-counting rules (issue #312, docs/heavyir-ownership.md part b).
-// Strings are the only reference values of this milestone. Every mutation hook below breaks exactly
-// one rule on purpose (scripts/compiler_mutation.sh); the sqt tests must notice each of them.
+// HIR generation: the reference-counting rules (issue #312, #333; docs/heavyir-ownership.md part
+// b). Reference values are strings, arrays and structs (and opt of those). Every mutation hook
+// below breaks exactly one rule on purpose (scripts/compiler_mutation.sh); the sqt tests must
+// notice each of them.
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {
 
 void HirEmitter::retainValue(const Val &value) {
-    if (value.type == Ty::String)
-        builder_.retain(builder_.stringType(), value.value);
+    if (isReferenceTy(value.type))
+        builder_.retain(hirType(value.type), value.value);
 }
 
 void HirEmitter::releaseValue(const Val &value) {
-    if (value.type == Ty::String)
-        builder_.release(builder_.stringType(), value.value);
+    if (isReferenceTy(value.type))
+        builder_.release(hirType(value.type), value.value);
 }
 
 void HirEmitter::releaseIfOwned(const Val &value) {
@@ -21,27 +22,76 @@ void HirEmitter::releaseIfOwned(const Val &value) {
         releaseValue(value);
 }
 
-// Rules 7, 8, 12: release the string locals of scopes[fromDepth..], innermost scope and latest
+bool HirEmitter::isBoxed(Ty type) { return type.is(TyKind::Array) || type.is(TyKind::Struct); }
+
+Ty HirEmitter::slotTypeOf(Ty type) { return isBoxed(type) ? Ty::optionalOf(type) : type; }
+
+// A $variable for a local of `type`; an array/struct local gets an opt<T> slot (see HirEmitter.h).
+hir::Var *HirEmitter::declareLocal(Ty type, const std::string &name) {
+    Ty slot = slotTypeOf(type);
+    hir::Var *variable = builder_.declareVariable(hirType(slot), uniqueName(name), zeroValue(slot));
+    if (isBoxed(type))
+        boxed_.insert(variable);
+    return variable;
+}
+
+// Reading a name: a %parameter or an unboxed $variable is used directly, a boxed one is unwrapped
+// (the slot is never null once the name is in scope).
+HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
+    Own own = isReferenceTy(binding.type) ? Own::Borrowed : Own::Plain;
+    auto *variable = binding.value->vkind == hir::ValueKind::Var
+                         ? static_cast<hir::Var *>(binding.value)
+                         : nullptr;
+    if (variable != nullptr && boxed_.count(variable) != 0)
+        return {builder_.optUnwrap(hirType(binding.type), variable), own, binding.type};
+    return {binding.value, own, binding.type};
+}
+
+void HirEmitter::keepReference(hir::Var *variable, Ty type) {
+    if (isReferenceTy(type))
+        scopes_.back().references.push_back({variable, slotTypeOf(type)});
+}
+
+// Rules 7, 8, 12: release the reference locals of scopes[fromDepth..], innermost scope and latest
 // declaration first. Only locals that were already declared are in the lists, so a not-yet-declared
 // slot is never released.
 void HirEmitter::releaseScopes(size_t fromDepth) {
     for (size_t i = scopes_.size(); i-- > fromDepth;) {
-        auto &strings = scopes_[i].strings;
-        for (size_t j = strings.size(); j-- > 0;)
-            builder_.release(builder_.stringType(), strings[j]);
+        auto &references = scopes_[i].references;
+        for (size_t j = references.size(); j-- > 0;)
+            builder_.release(hirType(references[j].slotType), references[j].variable);
     }
 }
 
-// A %temporary dies at the end of its block. Before control flow splits (`&&`, `||`) a temporary that
-// is still needed afterwards moves into a hidden $variable; ownership travels with it.
+// Rules 1 and 2: a value borrowed out of an array element (or a field) is retained before a call
+// that could change its owner; it becomes an owned temporary that its consumer releases.
+HirEmitter::Val HirEmitter::retainIfFromContainer(Val value, int mutation) {
+    if (!value.fromContainer || value.own != Own::Borrowed || !isReferenceTy(value.type) ||
+        compilerMutation() == mutation)
+        return value;
+    retainValue(value);
+    value.own = Own::Owned;
+    value.fromContainer = false;
+    return value;
+}
+
+// A %temporary dies at the end of its block. Before control flow splits (`&&`, `||`) a temporary
+// that is still needed afterwards moves into a hidden $variable; ownership travels with it. A boxed
+// value is read back by the caller (emitOperands) once the split is over.
 HirEmitter::Val HirEmitter::spill(const Val &value) {
     if (value.value == nullptr || value.value->vkind != hir::ValueKind::Inst)
         return value;
-    hir::Var *slot = builder_.declareVariable(hirType(value.type), uniqueName("spill"),
-                                              zeroValue(value.type));
-    builder_.markVariableArtificial(slot);
-    builder_.assignTo(builder_.copy(hirType(value.type), value.value), slot);
-    return {slot, value.own, value.type};
+    Ty slot = slotTypeOf(value.type);
+    hir::Var *variable =
+        builder_.declareVariable(hirType(slot), uniqueName("spill"), zeroValue(slot));
+    builder_.markVariableArtificial(variable);
+    if (isBoxed(value.type)) {
+        boxed_.insert(variable);
+        builder_.assignTo(builder_.optSome(hirType(value.type), value.value), variable);
+    } else {
+        builder_.assignTo(builder_.copy(hirType(slot), value.value), variable);
+    }
+    return {variable, value.own, value.type, value.fromContainer};
 }
 
 // A hidden $variable holding a borrowed alias of `value` (the verifier only allows `copy` into a
@@ -55,39 +105,47 @@ hir::Var *HirEmitter::aliasOf(Ty type, hir::Value *value, const std::string &nam
 
 // Rule 6: a borrowed value must be retained before a variable keeps it. Rule 11: on assignment
 // the order is "take the new value, store it, release the old one", so `x = x` stays correct.
-// A declaration has no old value (the slot only holds the immortal placeholder).
+// A declaration has no old value (the slot only holds the immortal placeholder or null).
 void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration) {
-    hir::Type *type = hirType(value.type);
-    if (value.type != Ty::String) {
-        builder_.assignTo(builder_.copy(type, value.value), variable);
+    bool boxed = boxed_.count(variable) != 0;
+    Ty slot = boxed ? Ty::optionalOf(value.type) : value.type;
+    auto write = [&]() {
+        if (boxed)
+            builder_.assignTo(builder_.optSome(hirType(value.type), value.value), variable);
+        else
+            builder_.assignTo(builder_.copy(hirType(slot), value.value), variable);
+    };
+    if (!isReferenceTy(value.type)) {
+        write();
         return;
     }
     if (isDeclaration) {
         if (value.own == Own::Borrowed && compilerMutation() != 1) // mutation 1
             retainValue(value);
-        builder_.assignTo(builder_.copy(type, value.value), variable);
+        write();
         return;
     }
-    if (compilerMutation() == 12) { // mutation 12: the old value is released before the new one is taken
-        hir::Var *old = aliasOf(Ty::String, variable, "old");
-        releaseValue({old, Own::Owned, Ty::String});
+    if (compilerMutation() ==
+        12) { // mutation 12: the old value is released before the new one is taken
+        hir::Var *old = aliasOf(slot, variable, "old");
+        releaseValue({old, Own::Owned, slot});
         if (value.own == Own::Borrowed)
             retainValue(value);
-        builder_.assignTo(builder_.copy(type, value.value), variable);
+        write();
         return;
     }
     if (value.own == Own::Borrowed && compilerMutation() != 2) // mutation 2
         retainValue(value);
-    hir::Var *old = aliasOf(Ty::String, variable, "old"); // alias of the old value
-    builder_.assignTo(builder_.copy(type, value.value), variable);
+    hir::Var *old = aliasOf(slot, variable, "old"); // alias of the old value
+    write();
     auto copy = parameterCopies_.find(variable);
     if (compilerMutation() == 14 && copy != parameterCopies_.end()) { // mutation 14
         // the caller's borrowed argument is released instead of the copy's old value
-        releaseValue({copy->second, Own::Owned, Ty::String});
+        releaseValue({copy->second, Own::Owned, value.type});
         return;
     }
     if (compilerMutation() != 3) // mutation 3: the old value leaks
-        releaseValue({old, Own::Owned, Ty::String});
+        releaseValue({old, Own::Owned, slot});
 }
 
 // Parameters are borrowed (HANDOFF #39): the caller owns them and the callee never releases them.
@@ -102,16 +160,16 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
         scopes_.back().names[name] = {parameter, type};
         return;
     }
-    hir::Var *copy = builder_.declareVariable(hirType(type), uniqueName(name), zeroValue(type));
+    hir::Var *copy = declareLocal(type, name);
     builder_.setVariableDebugName(copy, name);
-    Val value{parameter, type == Ty::String ? Own::Borrowed : Own::Plain, type};
+    Val value{parameter, isReferenceTy(type) ? Own::Borrowed : Own::Plain, type};
     if (compilerMutation() == 13) // mutation 13: the copy does not own its value
         value.own = Own::Owned;
     storeIntoVariable(copy, value, true);
     scopes_.back().names[name] = {copy, type};
     parameterCopies_[copy] = parameter;
-    if (type == Ty::String && compilerMutation() != 15) // mutation 15: the copy is never released
-        scopes_.back().strings.push_back(copy);
+    if (compilerMutation() != 15) // mutation 15: the copy is never released
+        keepReference(copy, type);
 }
 
 } // namespace saqut::compiler

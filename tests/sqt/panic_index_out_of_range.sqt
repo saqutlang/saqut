@@ -1,0 +1,9 @@
+// #333: an index equal to the length panics (0 .. length-1 are valid).
+// OUTPUT: 3
+// PANIC: panic: array index out of bounds
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    print(numbers[2]);
+    print(numbers[numbers.length]);
+    return 0;
+}

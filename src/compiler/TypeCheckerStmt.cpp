@@ -1,5 +1,5 @@
-// Type checker: statements (issue #312). `checkStatement` returns true when control never falls
-// through the statement; that drives the "missing return" analysis.
+// Type checker: statements (issue #312, arrays #333). `checkStatement` returns true when control
+// never falls through the statement; that drives the "missing return" analysis.
 #include "compiler/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
@@ -56,19 +56,27 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
     }
 }
 
-void TypeChecker::checkAssignment(const SyntaxNode &node) {
-    const SyntaxNode &target = *node.children[0];
+// The type of an assignment target: a local, an array element (`a[i]`), and later a field. A
+// built-in member (`a.length`) is read only. Ty::Error when it cannot be assigned (reported).
+Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
+    if (target.kind == NodeKind::Index)
+        return record(target, checkIndex(target));
+    if (target.kind == NodeKind::Member) {
+        Ty type = checkMember(target);
+        if (type != Ty::Error)
+            report(DiagnosticCode::AssignToConst, target,
+                   "`" + std::string(target.text) + "` cannot be assigned");
+        return Ty::Error;
+    }
     if (target.kind != NodeKind::Name) {
-        report(DiagnosticCode::NotSupportedYet, target,
-               "only local variables can be assigned yet");
-        checkValue(*node.children[1], Ty::Error);
-        return;
+        report(DiagnosticCode::InvalidOperandType, target, "this expression cannot be assigned");
+        return Ty::Error;
     }
     const Symbol *symbol = lookup(std::string(target.text));
     if (symbol == nullptr) {
-        report(DiagnosticCode::UndefinedName, target, "unknown name `" + std::string(target.text) + "`");
-        checkValue(*node.children[1], Ty::Error);
-        return;
+        report(DiagnosticCode::UndefinedName, target,
+               "unknown name `" + std::string(target.text) + "`");
+        return Ty::Error;
     }
     record(target, symbol->type);
     if (symbol->isConst && compilerMutation() != 21)
@@ -77,20 +85,28 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
                "declare it with `let` if it has to change");
     else if (symbol->isParameter) // #332: allowed; the emitter gives the parameter a local copy
         current_->assignedParameters[symbol->parameterIndex] = true;
-    Ty value = checkValue(*node.children[1], symbol->type);
-    if (value == Ty::Error || symbol->type == Ty::Error)
+    return symbol->type;
+}
+
+void TypeChecker::checkAssignment(const SyntaxNode &node) {
+    const SyntaxNode &target = *node.children[0];
+    Ty targetType = checkAssignmentTarget(target);
+    Ty value = checkValue(*node.children[1], targetType);
+    if (value == Ty::Error || targetType == Ty::Error)
         return;
     if (node.text == "=") {
-        if (value != symbol->type)
+        std::string what = target.kind == NodeKind::Name
+                               ? " variable `" + std::string(target.text) + "`"
+                               : " element";
+        if (value != targetType)
             report(DiagnosticCode::TypeMismatch, *node.children[1],
-                   "cannot assign " + std::string(tyName(value)) + " to " + tyName(symbol->type) +
-                       " variable `" + std::string(target.text) + "`",
+                   "cannot assign " + tyName(value) + " to " + tyName(targetType) + what,
                    "convert explicitly with `as`");
         return;
     }
     std::string op(node.text.substr(0, node.text.size() - 1)); // `+=` -> `+`
-    Ty result = binaryResult(node, op, symbol->type, value);
-    if (result != Ty::Error && result != symbol->type)
+    Ty result = binaryResult(node, op, targetType, value);
+    if (result != Ty::Error && result != targetType)
         report(DiagnosticCode::TypeMismatch, node, "invalid compound assignment");
 }
 
@@ -104,8 +120,8 @@ bool TypeChecker::checkIf(const SyntaxNode &node) {
     if (node.children.size() < 3)
         return false;
     const SyntaxNode &otherwise = *node.children[2];
-    bool elseTerminates = otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true)
-                                                            : checkIf(otherwise);
+    bool elseTerminates =
+        otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true) : checkIf(otherwise);
     return thenTerminates && elseTerminates;
 }
 
@@ -154,17 +170,23 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
     }
 }
 
-// for-each (#311 step 10, #309 round 5). Arrays do not exist in this milestone, so the loop can never
-// be compiled: the sequence is reported as unsupported. The rules that need no array are checked
-// for real: the variable is declared with its type and const-ness, so assigning to a `const`
-// loop variable is an error already (the deferred #311 test). The element-type match (round 5,
-// rule 1) needs an array type and waits for it.
+// for-each (#309 round 5): the loop variable's type is written and must equal the element type;
+// `const e` cannot be assigned, `let e` is a local copy. The emitter lowers it to an index loop.
 void TypeChecker::checkForEach(const SyntaxNode &node) {
     pushScope();
     Ty declared = resolveType(*node.children[0]);
-    checkValue(*node.children[1], Ty::Error);
-    report(DiagnosticCode::NotSupportedYet, *node.children[1],
-           "for-each needs an array, and arrays are not supported yet");
+    Ty sequence = checkValue(*node.children[1], Ty::Error);
+    if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "for-each needs an array, found " + tyName(sequence));
+    } else if (sequence != Ty::Error && declared != Ty::Error && declared != sequence.element() &&
+               compilerMutation() != 38) { // mutation 38
+        report(DiagnosticCode::TypeMismatch, node,
+               "the loop variable has type " + tyName(declared) + " but the elements are " +
+                   tyName(sequence.element()),
+               "write `" + std::string(node.isConst ? "const " : "let ") + std::string(node.text) +
+                   " : " + tyName(sequence.element()) + "`");
+    }
     declare(node, std::string(node.text), {declared, node.isConst, false});
     ++loopDepth_;
     checkBlock(*node.children[2], true);

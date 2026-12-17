@@ -1,0 +1,43 @@
+// Built-in members of the language's own types (docs/LANGUAGE.md 10.1-10.2): `a.length`,
+// `a.push(v)`, `s.length`, `int.max`, `int.create(n)`. This table is the only place that knows
+// them; the checker asks it for the type of a member and the emitter for what to generate. A new
+// member is one row here plus its emitter case.
+#pragma once
+
+#include "compiler/Types.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace saqut::compiler {
+
+enum class BuiltinMember {
+    ArrayLength,      // a.length : int (read only)
+    ArrayPush,        // a.push(v : T) : void
+    StringLength,     // s.length : int, Unicode code points
+    StringByteLength, // s.byteLength : int, UTF-8 bytes
+    TypeMaximum,      // int.max : int (integer types)
+    TypeMinimum,      // int.min : int
+    TypeCreate,       // T.create(n : int) / T.create(n : int, value : T) : T[]
+};
+
+struct MemberSignature {
+    BuiltinMember member;
+    bool isMethod = false;      // called with `(...)`
+    Ty result;                  // type of the property / return type of the method
+    std::vector<Ty> parameters; // methods; T.create has an optional second parameter
+    size_t requiredParameters = 0;
+};
+
+// A member of a value of type `base` (`a.length`, `a.push`). nullopt: no such member.
+std::optional<MemberSignature> valueMember(Ty base, const std::string &name);
+// A member of a type written by name (`int.max`, `int.create`). nullopt: no such member.
+std::optional<MemberSignature> typeMember(Ty type, const std::string &name);
+// "length, push" for the diagnostic hint.
+std::string availableValueMembers(Ty base);
+std::string availableTypeMembers(Ty type);
+// The scalar type a keyword names (`int` -> Ty::Int), Ty::Error if the text is not one.
+Ty typeKeyword(const std::string &text);
+
+} // namespace saqut::compiler

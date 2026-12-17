@@ -1,10 +1,17 @@
 // HIR generation (issue #312): turns a type-checked program into a HeavyIR module through the
-// Builder (#310). RC follows docs/heavyir-ownership.md: strings are the only reference values of
-// this milestone; every owned (+1) value is either moved into a variable/return value or released.
+// Builder (#310). RC follows docs/heavyir-ownership.md: reference values (string, array, struct)
+// are counted; every owned (+1) value is either moved into a variable/container/return value or
+// released.
 //
 // Value model: an expression yields a Val {value, ownership}. Plain = no RC (numbers, bool);
 // Borrowed = a reference somebody else owns (literal, parameter, local variable); Owned = a +1
-// temporary (concat result, call result) that the consumer must release or move.
+// temporary (concat result, call result) that the consumer must release or move. `fromContainer`:
+// a borrowed value read out of an array element or a field; its owner can change it under us, so
+// the rules 1 and 2 retain it around calls.
+//
+// Array/struct locals live in an `opt<T>` slot that starts as null (HIR demands an initial value
+// and has no "empty array" constant; `uninit` cannot be declared in a branch or a loop, open
+// question Q1). A declaration stores `opt_some` (the same pointer), a read is `opt_unwrap`.
 #pragma once
 
 #include "compiler/CastRules.h"
@@ -14,6 +21,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace saqut::compiler {
@@ -30,14 +38,19 @@ class HirEmitter {
         hir::Value *value = nullptr;
         Own own = Own::Plain;
         Ty type = Ty::Error;
+        bool fromContainer = false;
     };
     struct Binding {
         hir::Value *value = nullptr; // a %parameter or a $variable
         Ty type = Ty::Error;
     };
+    struct Local {
+        hir::Var *variable = nullptr;
+        Ty slotType; // the variable's type: T, or opt<T> for a boxed array/struct local
+    };
     struct Scope {
         std::unordered_map<std::string, Binding> names;
-        std::vector<hir::Var *> strings; // string locals declared here, in declaration order
+        std::vector<Local> references; // reference locals declared here, in declaration order
     };
     struct Loop {
         hir::Block *breakTarget = nullptr;
@@ -57,6 +70,8 @@ class HirEmitter {
     void emitFunction(FunctionInfo &info);
     void emitMainWrapper();
     hir::Function *externFunction(const std::string &name, hir::Type *parameter);
+    hir::Function *externFunction(const std::string &name, hir::Type *returnType,
+                                  const std::vector<hir::Type *> &parameters);
     std::string uniqueName(const std::string &base);
     void locate(const frontend::SyntaxNode &node);
 
@@ -64,8 +79,13 @@ class HirEmitter {
     void retainValue(const Val &value);
     void releaseValue(const Val &value);
     void releaseIfOwned(const Val &value);
-    void
-    releaseScopes(size_t fromDepth); // release string locals of scopes[fromDepth..] innermost first
+    void releaseScopes(size_t fromDepth); // release reference locals of scopes[fromDepth..]
+    static bool isBoxed(Ty type);         // array/struct locals live in an opt<T> slot
+    static Ty slotTypeOf(Ty type);
+    hir::Var *declareLocal(Ty type, const std::string &name);
+    Val readBinding(const Binding &binding);
+    void keepReference(hir::Var *variable, Ty type);    // the scope releases it at its end
+    Val retainIfFromContainer(Val value, int mutation); // rules 1 and 2
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     void storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration);
@@ -89,6 +109,20 @@ class HirEmitter {
     hir::Value *clampInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *roundDouble(CastAction mode, Ty to, hir::Value *value);
     hir::Value *saturateToInteger(hir::Value *original, hir::Value *rounded, Ty to);
+
+    // ---- HirEmitterArray.cpp: arrays and built-in members (#333)
+    Val emitArrayLiteral(const frontend::SyntaxNode &node);
+    Val emitIndex(const frontend::SyntaxNode &node);
+    Val emitMember(const frontend::SyntaxNode &node);
+    Val emitMethodCall(const frontend::SyntaxNode &node);
+    Val emitTypeCreate(const frontend::SyntaxNode &node);
+    void emitIndexAssignment(const frontend::SyntaxNode &node);
+    void emitForEach(const frontend::SyntaxNode &node);
+    void emitPanic(const frontend::SyntaxNode &at, int code);
+    hir::Value *toIndex(hir::Value *intValue);
+    hir::Value *toInt(hir::Value *longValue);
+    hir::Function *codePointCounter();
+    void emitCodePointCounter();
 
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
@@ -116,6 +150,9 @@ class HirEmitter {
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
+    std::unordered_set<const hir::Var *> boxed_; // $variables that are opt<T> slots
+    hir::Function *codePointCounter_ = nullptr;  // emitted after the user functions
+    hir::Value *fileName_ = nullptr;             // per function: the panic location's file
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;
     // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)

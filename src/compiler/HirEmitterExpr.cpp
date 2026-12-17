@@ -14,6 +14,16 @@ using hir::Op;
 
 Ty HirEmitter::typeOf(const SyntaxNode &node) const { return program_.types.at(&node); }
 
+// A call anywhere inside: it may change what an earlier operand borrowed (rule 2).
+static bool containsCall(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Call)
+        return true;
+    for (const SyntaxNode *child : node.children)
+        if (containsCall(*child))
+            return true;
+    return false;
+}
+
 bool HirEmitter::mayBranch(const SyntaxNode &node) {
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;
@@ -23,15 +33,28 @@ bool HirEmitter::mayBranch(const SyntaxNode &node) {
     return false;
 }
 
-// Left-to-right evaluation. A value computed before an operand that may split the block is spilled.
-std::vector<HirEmitter::Val> HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
+// Left-to-right evaluation. A value computed before an operand that may split the block is spilled;
+// one borrowed out of a container is retained before an operand with a call (rule 2).
+std::vector<HirEmitter::Val>
+HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     std::vector<Val> values;
+    bool spilled = false;
     for (const SyntaxNode *node : nodes) {
-        if (mayBranch(*node))
+        if (containsCall(*node))
+            for (Val &earlier : values)
+                earlier = retainIfFromContainer(earlier, 41); // mutation 41: rule 2 is skipped
+        if (mayBranch(*node)) {
             for (Val &earlier : values)
                 earlier = spill(earlier);
+            spilled = true;
+        }
         values.push_back(emitExpression(*node));
     }
+    if (spilled) // a boxed spill slot is read back in the block where the operands are used
+        for (Val &value : values)
+            if (value.value != nullptr && value.value->vkind == hir::ValueKind::Var &&
+                boxed_.count(static_cast<hir::Var *>(value.value)) != 0)
+                value.value = builder_.optUnwrap(hirType(value.type), value.value);
     return values;
 }
 
@@ -42,7 +65,8 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     case NodeKind::Integer: {
         hir::Type *hirT = hirType(type);
         if (isSignedIntegerTy(type))
-            return {builder_.constSigned(hirT, static_cast<int64_t>(node.integerValue)), Own::Plain, type};
+            return {builder_.constSigned(hirT, static_cast<int64_t>(node.integerValue)), Own::Plain,
+                    type};
         return {builder_.constInt(hirT, node.integerValue), Own::Plain, type};
     }
     case NodeKind::Double:
@@ -51,12 +75,11 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return {builder_.constBool(node.text == "true"), Own::Plain, type};
     case NodeKind::String: {
         hir::Instruction *literal = builder_.stringConst(frontend::decodeStringLiteral(node.text));
-        return {literal, Own::Borrowed, type}; // an immortal literal: nobody owns it, retain/release are no-ops
+        return {literal, Own::Borrowed,
+                type}; // an immortal literal: nobody owns it, retain/release are no-ops
     }
-    case NodeKind::Name: {
-        const Binding *binding = findBinding(std::string(node.text));
-        return {binding->value, type == Ty::String ? Own::Borrowed : Own::Plain, type};
-    }
+    case NodeKind::Name:
+        return readBinding(*findBinding(std::string(node.text)));
     case NodeKind::Paren:
         return emitExpression(*node.children[0]);
     case NodeKind::Unary:
@@ -68,7 +91,15 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     case NodeKind::Cast:
         return emitCast(node);
     case NodeKind::Call:
+        if (node.children[0]->kind == NodeKind::Member)
+            return emitMethodCall(node);
         return emitCall(node);
+    case NodeKind::ArrayLiteral:
+        return emitArrayLiteral(node);
+    case NodeKind::Index:
+        return emitIndex(node);
+    case NodeKind::Member:
+        return emitMember(node);
     default:
         throw std::logic_error("HirEmitter: unsupported expression reached the emitter");
     }
@@ -79,10 +110,12 @@ HirEmitter::Val HirEmitter::emitUnary(const SyntaxNode &node) {
     Ty type = typeOf(node);
     hir::Type *hirT = hirType(type);
     if (node.text == "-" && operand.kind == NodeKind::Integer) {
-        // `-5` is one constant (so -2147483648 fits int); the unsigned subtraction avoids UB at INT64_MIN
+        // `-5` is one constant (so -2147483648 fits int); the unsigned subtraction avoids UB at
+        // INT64_MIN
         uint64_t magnitude = operand.integerValue;
-        int64_t value = compilerMutation() == 28 ? static_cast<int64_t>(magnitude) // mutation 28: sign lost
-                                                  : static_cast<int64_t>(0 - magnitude);
+        int64_t value = compilerMutation() == 28
+                            ? static_cast<int64_t>(magnitude) // mutation 28: sign lost
+                            : static_cast<int64_t>(0 - magnitude);
         return {builder_.constSigned(hirT, value), Own::Plain, type};
     }
     Val value = emitExpression(operand);
@@ -98,7 +131,8 @@ HirEmitter::Val HirEmitter::emitLogical(const SyntaxNode &node) {
     bool isAnd = node.text == "&&";
     hir::Type *boolT = hirType(Ty::Bool);
     Val left = emitExpression(*node.children[0]);
-    hir::Var *result = builder_.declareVariable(boolT, uniqueName("logic"), builder_.constZero(boolT));
+    hir::Var *result =
+        builder_.declareVariable(boolT, uniqueName("logic"), builder_.constZero(boolT));
     builder_.markVariableArtificial(result);
     builder_.assignTo(builder_.copy(boolT, left.value), result);
     hir::Block *rhs = builder_.declareBlock(uniqueName("rhs"));
@@ -130,14 +164,15 @@ HirEmitter::Val HirEmitter::applyBinary(const std::string &op, Ty operandType, c
         return {builder_.unary(Op::Not, hirType(Ty::Bool), equal), Own::Plain, Ty::Bool};
     }
     static const std::unordered_map<std::string, Op> arithmetic = {
-        {"+", Op::Add}, {"-", Op::Sub}, {"*", Op::Mul}, {"/", Op::Div}, {"%", Op::Rem},
+        {"+", Op::Add}, {"-", Op::Sub}, {"*", Op::Mul}, {"/", Op::Div},  {"%", Op::Rem},
         {"&", Op::And}, {"|", Op::Or},  {"^", Op::Xor}, {"<<", Op::Shl}, {">>", Op::Shr}};
-    static const std::unordered_map<std::string, Op> comparison = {
-        {"==", Op::Eq}, {"!=", Op::Ne}, {"<", Op::Lt}, {"<=", Op::Le}, {">", Op::Gt}, {">=", Op::Ge}};
+    static const std::unordered_map<std::string, Op> comparison = {{"==", Op::Eq}, {"!=", Op::Ne},
+                                                                   {"<", Op::Lt},  {"<=", Op::Le},
+                                                                   {">", Op::Gt},  {">=", Op::Ge}};
     auto arithmeticOp = arithmetic.find(op);
     if (arithmeticOp != arithmetic.end())
-        return {builder_.binary(arithmeticOp->second, operandT, left.value, right.value), Own::Plain,
-                operandType};
+        return {builder_.binary(arithmeticOp->second, operandT, left.value, right.value),
+                Own::Plain, operandType};
     Op compareOp = comparison.at(op);
     if (compilerMutation() == 25 && compareOp == Op::Lt) // mutation 25: `<` becomes `<=`
         compareOp = Op::Le;
@@ -147,7 +182,8 @@ HirEmitter::Val HirEmitter::applyBinary(const std::string &op, Ty operandType, c
 HirEmitter::Val HirEmitter::emitBinary(const SyntaxNode &node) {
     std::vector<Val> operands = emitOperands({node.children[0], node.children[1]});
     locate(node);
-    Val result = applyBinary(std::string(node.text), typeOf(*node.children[0]), operands[0], operands[1]);
+    Val result =
+        applyBinary(std::string(node.text), typeOf(*node.children[0]), operands[0], operands[1]);
     if (compilerMutation() != 9) // mutation 9: owned operand temporaries leak
         for (const Val &operand : operands)
             releaseIfOwned(operand);
@@ -158,10 +194,13 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     FunctionInfo *target = program_.callTargets.at(&node);
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
+    for (Val &argument : arguments) // rule 1: a container element lives through the call
+        argument = retainIfFromContainer(argument, 40); // mutation 40: rule 1 is skipped
     locate(node);
     Val result{nullptr, Own::Plain, target->returnType};
     if (target->builtin) {
-        // TEMPORARY binding (#320 moves it to the native-function registry): print(int) widens to i64.
+        // TEMPORARY binding (#320 moves it to the native-function registry): print(int) widens to
+        // i64.
         hir::Value *argument = arguments[0].value;
         hir::Type *parameter = hirType(target->parameters[0]);
         if (target->parameters[0] == Ty::Int) {
@@ -175,7 +214,8 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
         for (const Val &argument : arguments)
             values.push_back(argument.value);
         hir::Instruction *call = builder_.call(hirFunctions_.at(target), values);
-        result = {call, target->returnType == Ty::String ? Own::Owned : Own::Plain, target->returnType};
+        result = {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain,
+                  target->returnType};
     }
     if (compilerMutation() != 8) // mutation 8: owned argument temporaries leak
         for (const Val &argument : arguments)

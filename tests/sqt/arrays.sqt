@@ -1,0 +1,71 @@
+// #333: arrays: literal, index read/write, length, push, nested arrays, arrays as references,
+// T.create, string length in code points.
+// OUTPUT: 3
+// OUTPUT: 20
+// OUTPUT: 99
+// OUTPUT: 99
+// OUTPUT: 4
+// OUTPUT: 7
+// OUTPUT: 0
+// OUTPUT: 21
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 0
+// OUTPUT: 256
+// OUTPUT: 7
+// OUTPUT: 3
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: 15
+// OUTPUT: 2147483647
+// OUTPUT: -128
+// OUTPUT: 255
+int sum(values : int[]) {
+    let total : int = 0;
+    for (let i : int = 0; i < values.length; i += 1) {
+        total += values[i];
+    }
+    return total;
+}
+void setFirst(values : int[], value : int) {
+    values[0] = value;
+}
+int[] makeArray() {
+    return [5, 6, 7];
+}
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    print(numbers.length);
+    let tens : int[] = [10, 20, 30];
+    print(tens[1]);
+    let alias : int[] = tens;
+    alias[2] = 99;
+    print(tens[2]);
+    setFirst(tens, 99);
+    print(alias[0]);
+    numbers.push(4);
+    print(numbers.length);
+    numbers[3] += 3;
+    print(numbers[3]);
+    let empty : int[] = [];
+    print(empty.length);
+    let grid : int[][] = [[1, 2, 3], [4, 5, 6]];
+    print(sum(grid[0]) + sum(grid[1]));
+    print(grid[1].length);
+    print(makeArray()[0]);
+    let zeros : int[] = int.create(256);
+    print(zeros[255]);
+    print(zeros.length);
+    let sevens : long[] = long.create(3, 7);
+    print(sevens[2] as int);
+    let blanks : string[] = string.create(3);
+    print(blanks.length);
+    print("aça".length);
+    print("a👍ç".byteLength);
+    print(sum(numbers) + 2);
+    print(int.max);
+    let low : long = long.min;
+    print((low >> 56) as int);
+    print(byte.max as int);
+    return 0;
+}
