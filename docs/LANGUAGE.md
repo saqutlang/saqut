@@ -1,6 +1,6 @@
 # saQut v2 dil kararları (toplu)
 
-> #309'daki 7 tur, #315, #331, #332, #333 ve 2026-12-17 sohbetindeki kararlar (bu belgede **tur 8**) tek yerde,
+> #309'daki 7 tur, #315, #331, #332, #333 ve 2026-12-17 sohbetlerindeki kararlar (bu belgede **tur 8** ve **tur 9**) tek yerde,
 > birbirini değiştirenler son hâliyle. Kaynak sütunu kararın nereden geldiğini gösterir. Üst düzey mimari kararlar
 > `HANDOFF.md` §4'te; bu belge dilin yazımı ve anlamı içindir. Burada "değişti" diye işaretli maddeler HANDOFF §4'teki
 > karşılığını günceller (§4'te not var). Örnek programlar: `pseudo/syntax/`, `pseudo/callhost/`.
@@ -79,6 +79,7 @@ HANDOFF #13'teki "daraltma taşması panic" maddesi `as` için kalkmıştır; di
 | 5.5 | İsimli fonksiyon değer olarak verilemez (`apply(xs, multiply)` hata); gerekirse lambda ile sarılır. | tur 8 |
 | 5.6 | Lambda dış yerelleri doğrudan okur ve yazar (gizli struct/RC yok); `const` yerele yazmak hata. | #309 t4 |
 | 5.7 | Fonksiyonların veri olarak saklanması 2.7'de yeniden konuşulacak. | tur 8 |
+| 5.8 | Uygulama: yakalanan yereller çağıranın yığınında bir ortamda durur; lambda = fonksiyon adresi + ortamın adresi. HIR'a kaçamayan yığın referansı mekanizması eklenir (heap yok, RC yok). | tur 9 |
 
 ## 6. Kontrol akışı ve ifadeler
 
@@ -105,6 +106,8 @@ HANDOFF #13'teki "daraltma taşması panic" maddesi `as` için kalkmıştır; di
 | 7.6 | Kalıtım: `class Dog extends Animal implements Pet`. Tekli kalıtım + interface. Metotlar varsayılan non-virtual; `virtual` ve `override` zorunlu. Backend sınıf bilmez (HANDOFF #42). | HANDOFF #42, tur 8 |
 | 7.7 | Generics: `class Box<T>`, `T first<T>(items : T[])`. Çağrıda tip argümanı argümanlardan çıkarılır (`first(xs)`); argümandan çıkmayan yerde (ör. `new Box<int>()`) açık yazılır. Monomorphization (HANDOFF #41). | tur 8 |
 | 7.8 | Enum: `enum Color { Red, Green = 2 }`; erişim `Color.Red`; `c as int`; `int → enum` `Color.from(n) : Result<Color>`. Örtük enum↔int yok. | HANDOFF #49-50, tur 8 |
+| 7.9 | Class ayrıntıları: taban yapıcı `super(...)` ile çağrılır; interface metodu gövdesiz `string speak();`; niteleyici sırası `public virtual string f()`; alana erişimde `this.` zorunlu; erişim düzeyleri `private` (varsayılan), `protected` (alt sınıflar), `public`. | tur 9 |
+| 7.10 | Generic kısıtı tanımda yazılır: `int countEqual<T : Equatable>(...)`. Kısıtsız `T` üzerinde `==`/`<` hata. Yerleşik kısıtlar: `Equatable` (`==`, `!=`), `Comparable` (`<`, `<=`, `>`, `>=` ve `Equatable`). Kısıtı karşılamayan tip argümanı çağrı yerinde hata. | tur 9 |
 
 ## 8. Null ve hata
 
@@ -158,8 +161,4 @@ bu turda konuşulmadı. 2.0 frontend'i bunları uygulamaz.
 - `longint` adı: sohbette geçti; dilde tip `long` (2.1). Değişecekse ayrı karar.
 - `copy` ifade konumu (#315 sorusu).
 - String'de grafem düzeyi (`graphemes()`), ileride.
-- Class ayrıntıları (`pseudo/syntax/12-classes.sqt` bunları varsayıyor, onay gerekli): taban yapıcıyı çağırma
-  `super(...)`; interface metodu gövdesiz `string speak();`; niteleyici sırası `public virtual string f()`;
-  `this.` yazılmadan alan erişimi; `protected` düzeyi.
-- Generics ayrıntıları: kısıtlar (`T` için `<` gerekirse), generic struct (`struct Pair<A, B>`, 13'te var),
-  generic interface.
+- Generics ayrıntıları: generic interface; kullanıcı interface'inin kısıt olarak kullanılması.

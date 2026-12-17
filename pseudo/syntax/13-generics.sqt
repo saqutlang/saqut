@@ -2,7 +2,9 @@
 // and works for every element type. At a call the type argument is worked out from the arguments
 // (`first(xs)`); where no argument shows it (`new Box<int>()`) it is written. The compiler makes a
 // separate copy for every type used (monomorphization, HANDOFF #41): the backend never sees `T`.
-// To confirm (LANGUAGE.md open list): constraints (`T` must have `<`), generic interfaces.
+// Round 9 (LANGUAGE.md 7.10): a constraint is written in the definition (`<T : Equatable>`); `==` or
+// `<` on an unconstrained T is an error. Built-in constraints: Equatable, Comparable.
+// Open: generic interfaces.
 // Stage: not yet.
 // OUTPUT: 1
 // OUTPUT: x
@@ -26,7 +28,8 @@ T last<T>(items : T[]) {
     return items[items.length - 1];
 }
 
-int countEqual<T>(items : T[], wanted : T) {
+// `==` on T needs the Equatable constraint.
+int countEqual<T : Equatable>(items : T[], wanted : T) {
     let count : int = 0;
     for (const item : T in items) {
         if (item == wanted) {
@@ -75,6 +78,8 @@ int main() {
     //   first(5)                       5 is not an array: T cannot be worked out
     //   countEqual(numbers, "a")       T is int from the first argument, "a" is a string
     //   let s : Stack<int> = new Stack<string>();   different types
+    //   countEqual(pairs, pair)        Pair is not Equatable (a struct has no `==`)
+    //   bool same<T>(a : T, b : T) { return a == b; }   `==` on T needs `T : Equatable`
     print("done");
     return 0;
 }
