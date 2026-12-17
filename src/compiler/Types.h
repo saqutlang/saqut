@@ -31,6 +31,7 @@ enum class TyKind {
     Optional, // element() is the inner type
     Struct,   // structInfo()
     Function, // element() is the return type, parameters()
+    Result,   // element() is the success type; the failure is the built-in struct Error
 };
 
 class Ty;
@@ -51,6 +52,7 @@ class Ty {
     static const Ty Error, Void, Bool, Byte, Int, Uint, Long, Ulong, Double, String, Null;
     static Ty arrayOf(Ty element);
     static Ty optionalOf(Ty inner);
+    static Ty resultOf(Ty success);
     static Ty structOf(StructInfo *info);
     static Ty functionOf(Ty returnType, const std::vector<Ty> &parameters);
 

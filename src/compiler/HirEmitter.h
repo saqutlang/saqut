@@ -140,6 +140,19 @@ class HirEmitter {
     hir::Value *optionalHas(Ty optionalType, hir::Value *value);
     hir::Value *optionalGet(Ty optionalType, hir::Value *value);
 
+    // ---- HirEmitterResult.cpp: Result<T>, Error, `?`, `catch`
+    Ty errorTy() const;
+    hir::TypeDef *resultStruct(Ty resultType);
+    Val resultSuccess(Ty resultType, Val value);
+    Val resultFailure(Ty resultType, Val error);
+    hir::Value *resultFailed(Ty resultType, hir::Value *result);
+    hir::Value *resultValue(Ty resultType, hir::Value *result);
+    hir::Value *resultError(Ty resultType, hir::Value *result);
+    Val emitErrorCall(const frontend::SyntaxNode &node);
+    Val takeResultValue(const Val &left);
+    Val emitPropagate(const frontend::SyntaxNode &node);
+    Val emitResultChoice(const frontend::SyntaxNode &node, bool isCatch);
+
     // ---- HirEmitterValue.cpp: opt values and control flow as a value
     Val convertTo(Val value, Ty target);
     Val makeOwned(Val value);
@@ -186,6 +199,7 @@ class HirEmitter {
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
+    std::unordered_map<Ty, hir::TypeDef *> resultStructs_;   // Result<T>
     hir::Function *codePointCounter_ = nullptr;              // emitted after the user functions
     hir::Value *fileName_ = nullptr; // per function: the panic location's file
     std::vector<Scope> scopes_;

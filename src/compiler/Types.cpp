@@ -53,6 +53,8 @@ Ty Ty::arrayOf(Ty element) { return Ty(intern(TyKind::Array, element.data(), nul
 
 Ty Ty::optionalOf(Ty inner) { return Ty(intern(TyKind::Optional, inner.data(), nullptr)); }
 
+Ty Ty::resultOf(Ty success) { return Ty(intern(TyKind::Result, success.data(), nullptr)); }
+
 Ty Ty::structOf(StructInfo *info) { return Ty(intern(TyKind::Struct, nullptr, info)); }
 
 Ty Ty::functionOf(Ty returnType, const std::vector<Ty> &parameters) {
@@ -104,6 +106,8 @@ std::string tyName(Ty type) {
         return tyName(type.element()) + "[]";
     case TyKind::Optional:
         return "opt<" + tyName(type.element()) + ">";
+    case TyKind::Result:
+        return "Result<" + tyName(type.element()) + ">";
     case TyKind::Struct:
         return type.structInfo()->name;
     case TyKind::Function: {
@@ -148,6 +152,7 @@ bool isReferenceTy(Ty type) {
     case TyKind::String:
     case TyKind::Array:
     case TyKind::Struct:
+    case TyKind::Result: // its Error is a reference
         return true;
     case TyKind::Optional:
         return isReferenceTy(type.element());

@@ -13,7 +13,12 @@ using frontend::SyntaxNode;
 // The one implicit conversion T -> opt<T> (LANGUAGE.md 6.8): `opt_some` keeps the pointer and the
 // count, so the ownership does not change.
 HirEmitter::Val HirEmitter::convertTo(Val value, Ty target) {
-    if (value.type == target || !target.is(TyKind::Optional) || value.value == nullptr)
+    if (value.type == target || value.value == nullptr)
+        return value;
+    if (target.is(TyKind::Result)) // T -> success, Error -> failure (LANGUAGE.md 8.5)
+        return value.type == errorTy() ? resultFailure(target, value)
+                                       : resultSuccess(target, value);
+    if (!target.is(TyKind::Optional))
         return value;
     value.value = optionalWrap(target, value.value);
     value.type = target;

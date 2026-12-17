@@ -1,0 +1,33 @@
+// LANGUAGE.md 8.6: an owned temporary Result that failed is released on every way out of its
+// catch block: yield, return, break (leak counter, mutation 62).
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: left
+Result<string> fail(text : string) {
+    return Error(text + "!");
+}
+string leave() {
+    let unused : string = fail("r") catch e {
+        return "left";
+    };
+    return unused;
+}
+int main() {
+    let total : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        let value : string = fail("y") catch e { yield ""; };
+        total += value.length;
+    }
+    print(total);
+    let rounds : int = 0;
+    while (true) {
+        rounds += 1;
+        let value : string = fail("b") catch e {
+            if (rounds == 3) { break; }
+            yield "";
+        };
+    }
+    print(rounds);
+    print(leave());
+    return 0;
+}

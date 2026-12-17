@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace saqut::compiler {
@@ -38,6 +39,8 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;
     // Member nodes that read or write a struct field: the field's index
     std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
+    StructInfo *errorStruct = nullptr; // the built-in `Error { message : string }`
+    std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     FunctionInfo *main = nullptr;
 };
 

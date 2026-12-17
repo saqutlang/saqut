@@ -87,6 +87,8 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     case NodeKind::Binary:
         if (node.text == "&&" || node.text == "||")
             return emitLogical(node);
+        if (node.text == "??" && typeOf(*node.children[0]).is(TyKind::Result))
+            return emitResultChoice(node, false);
         if (node.text == "??")
             return emitOptionalChoice(node, false);
         if (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null)
@@ -96,6 +98,10 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return emitNull(node);
     case NodeKind::Else:
         return emitOptionalChoice(node, true);
+    case NodeKind::Catch:
+        return emitResultChoice(node, true);
+    case NodeKind::Propagate:
+        return emitPropagate(node);
     case NodeKind::IfExpression:
         return emitIfExpression(node);
     case NodeKind::WhileExpression:
@@ -209,6 +215,8 @@ HirEmitter::Val HirEmitter::emitBinary(const SyntaxNode &node) {
 }
 
 HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
+    if (program_.errorCalls.count(&node) != 0)
+        return emitErrorCall(node);
     FunctionInfo *target = program_.callTargets.at(&node);
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);

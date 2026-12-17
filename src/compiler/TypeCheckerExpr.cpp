@@ -69,7 +69,8 @@ Ty TypeChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool negate
 Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // A literal or an arithmetic result written where an opt<T> is expected is a T (`null` and the
     // value-producing forms keep the opt hint).
-    Ty hint = outerHint.is(TyKind::Optional) ? outerHint.element() : outerHint;
+    Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
+    hint = hint.is(TyKind::Optional) ? hint.element() : hint;
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -120,6 +121,10 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkIfExpression(node, outerHint));
     case NodeKind::Else:
         return record(node, checkElseBlock(node, outerHint));
+    case NodeKind::Catch:
+        return record(node, checkCatch(node, outerHint));
+    case NodeKind::Propagate:
+        return record(node, checkPropagate(node));
     case NodeKind::WhileExpression:
     case NodeKind::ForExpression:
     case NodeKind::ForEachExpression:
@@ -140,8 +145,9 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkMember(node));
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
-    case NodeKind::Null:
-        return record(node, checkNull(node, outerHint));
+    case NodeKind::Null: // `return null;` in a Result<opt<T>> function is a success holding null
+        return record(
+            node, checkNull(node, outerHint.is(TyKind::Result) ? outerHint.element() : outerHint));
     default:
         report(DiagnosticCode::NotSupportedYet, node, "this expression form is not supported yet");
         return record(node, Ty::Error);
@@ -288,6 +294,8 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     std::string name(callee.text);
     if (name == "print")
         return checkPrint(node);
+    if (name == "Error" && program_.byName.count(name) == 0)
+        return checkErrorCall(node);
     auto it = program_.byName.find(name);
     if (it == program_.byName.end()) {
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");

@@ -49,6 +49,15 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return element == Ty::Error ? Ty::Error : Ty::arrayOf(element);
     }
+    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "Result" &&
+        typeNode.children.size() == 1) {
+        Ty success = resolveType(*typeNode.children[0]);
+        if (success == Ty::Void) {
+            report(DiagnosticCode::TypeMismatch, typeNode, "`Result<void>` does not exist yet");
+            return Ty::Error;
+        }
+        return success == Ty::Error ? Ty::Error : Ty::resultOf(success);
+    }
     if (typeNode.kind == NodeKind::NamedType && typeNode.text == "opt" &&
         typeNode.children.size() == 1) {
         Ty inner = resolveType(*typeNode.children[0]);
@@ -176,12 +185,14 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
 
 void TypeChecker::check(const SyntaxNode &unit) {
     declareBuiltins();
+    declareErrorType();
     // Types first: a function signature or a field may name a struct declared further down.
     for (const SyntaxNode *item : unit.children)
         if (item->kind == NodeKind::Struct)
             declareStruct(*item);
     for (auto &info : program_.structs)
-        resolveStructFields(*info);
+        if (info.get() != program_.errorStruct)
+            resolveStructFields(*info);
     checkStructCycles();
     for (const SyntaxNode *item : unit.children) {
         if (item->kind == NodeKind::Struct) {

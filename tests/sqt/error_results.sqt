@@ -1,0 +1,31 @@
+Result<int> parse(text : string) {
+    return 1;
+}
+int noResult() {
+    return Error("x");
+}
+int usesQuestion() {
+    let a : int = parse("1")?;
+    return a;
+}
+Result<int> wrongMessage() {
+    return Error(5);
+}
+int main() {
+    let b : int = 5 catch e { yield 0; };
+    let c : int = parse("1");
+    let d : string = parse("1") ?? "x";
+    let f : int = 5?;
+    let g : int = parse("1") catch e { yield e.code; };
+    let h : Result<void> = parse("1");
+    return 0;
+}
+// ERROR: 5:5: error: function `noResult` returns int, found Error [ReturnTypeMismatch]
+// ERROR: 8:19: error: `?` passes the failure up, so `usesQuestion` must return a Result [ReturnTypeMismatch]
+// ERROR: 12:18: error: the message of `Error` must be a string, found int [TypeMismatch]
+// ERROR: 15:19: error: `catch` needs a Result, found int [TypeMismatch]
+// ERROR: 16:19: error: cannot initialize int variable `c` with Result<int> [TypeMismatch]
+// ERROR: 17:36: error: the fallback of `??` must be int, found string [TypeMismatch]
+// ERROR: 18:19: error: `?` needs a Result, found int [TypeMismatch]
+// ERROR: 19:46: error: `Error` has no field `code` [UndefinedName]
+// ERROR: 20:13: error: `Result<void>` does not exist yet [TypeMismatch]

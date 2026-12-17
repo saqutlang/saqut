@@ -41,6 +41,8 @@ hir::Type *HirEmitter::hirType(Ty type) {
         return builder_.optType(hirType(type.element()));
     case TyKind::Struct:
         return structDefinition(type.structInfo())->type;
+    case TyKind::Result:
+        return resultStruct(type)->type;
     case TyKind::Function: {
         std::vector<hir::Type *> parameters;
         for (Ty parameter : type.parameters())
@@ -75,6 +77,8 @@ hir::Value *HirEmitter::zeroValue(Ty type) {
         return builder_.constString("");
     if (type.is(TyKind::Optional))
         return optionalNone(type);
+    if (type.is(TyKind::Result))
+        return builder_.constZero(hirType(type));
     return builder_.constZero(hirType(type));
 }
 

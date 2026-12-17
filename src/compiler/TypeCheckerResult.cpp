@@ -1,0 +1,94 @@
+// Type checker: errors as values (docs/LANGUAGE.md 8.5-8.7, HANDOFF #14). A failing function
+// returns Result<T>; `return value` is the success, `return Error("...")` the failure. `x?` passes
+// a failure up, `x catch e { ... }` handles it, `x ?? y` replaces it. Panics are not Results.
+#include "compiler/CompilerMutation.h"
+#include "compiler/TypeChecker.h"
+
+namespace saqut::compiler {
+
+using frontend::DiagnosticCode;
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+// The built-in `Error { message : string }` (LANGUAGE.md 8.6), declared before the user's structs.
+void TypeChecker::declareErrorType() {
+    auto info = std::make_unique<StructInfo>();
+    info->name = "Error";
+    info->fields.push_back({"message", Ty::String, nullptr});
+    program_.errorStruct = info.get();
+    program_.structsByName["Error"] = info.get();
+    program_.structs.push_back(std::move(info));
+}
+
+Ty TypeChecker::errorType() const { return Ty::structOf(program_.errorStruct); }
+
+// `Error("message")`: a value of the built-in Error struct.
+Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
+    size_t count = node.children.size() - 1;
+    if (count != 1) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`Error` takes 1 argument (the message), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    Ty message = checkValue(*node.children[1], Ty::String);
+    if (message != Ty::Error && message != Ty::String) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "the message of `Error` must be a string, found " + tyName(message));
+        return Ty::Error;
+    }
+    program_.errorCalls.insert(&node);
+    return message == Ty::Error ? Ty::Error : errorType();
+}
+
+// `x?`: the success value; a failure returns from the function, which must return a Result.
+Ty TypeChecker::checkPropagate(const SyntaxNode &node) {
+    Ty operand = checkValue(*node.children[0], Ty::Error);
+    if (operand == Ty::Error)
+        return Ty::Error;
+    if (!operand.is(TyKind::Result)) {
+        report(DiagnosticCode::TypeMismatch, node, "`?` needs a Result, found " + tyName(operand),
+               "only a Result can fail");
+        return Ty::Error;
+    }
+    if (!current_->returnType.is(TyKind::Result) && compilerMutation() != 60) { // mutation 60
+        report(DiagnosticCode::ReturnTypeMismatch, node,
+               "`?` passes the failure up, so `" + current_->name + "` must return a Result",
+               "handle it here with `catch e { ... }` or `??`");
+        return Ty::Error;
+    }
+    return operand.element();
+}
+
+// `x catch e { ... }`: the success value of x, or what the block yields; `e` is the Error.
+Ty TypeChecker::checkCatch(const SyntaxNode &node, Ty hint) {
+    Ty operand = checkValue(*node.children[0], hint == Ty::Error ? Ty::Error : Ty::resultOf(hint));
+    Ty inner = Ty::Error;
+    if (operand != Ty::Error && !operand.is(TyKind::Result))
+        report(DiagnosticCode::TypeMismatch, *node.children[0],
+               "`catch` needs a Result, found " + tyName(operand),
+               "an opt is handled with `else { ... }`");
+    else if (operand != Ty::Error)
+        inner = operand.element();
+    YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
+    if (inner != Ty::Error) {
+        context.result = inner;
+        context.seen = true;
+    }
+    yields_.push_back(context);
+    pushScope();
+    if (!node.text.empty())
+        declare(node, std::string(node.text), {errorType(), true, false});
+    std::vector<bool> before = assignmentState(); // the block may not run
+    checkValueBranch(*node.children[1]);
+    restoreAssignments(before);
+    popScope();
+    context = yields_.back();
+    yields_.pop_back();
+    if (inner == Ty::Error)
+        return Ty::Error;
+    return finishYield(context, node, true);
+}
+
+} // namespace saqut::compiler

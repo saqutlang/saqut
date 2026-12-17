@@ -90,7 +90,7 @@ class TypeChecker {
     static bool isLiteralLike(const frontend::SyntaxNode &node);
 
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
-    static bool accepts(Ty target, Ty actual);
+    bool accepts(Ty target, Ty actual) const;
     Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
     Ty checkOptionalOperand(const frontend::SyntaxNode &node, Ty hint, const char *what);
     Ty checkCoalesce(const frontend::SyntaxNode &node, Ty hint);
@@ -102,6 +102,13 @@ class TypeChecker {
     Ty checkIfExpression(const frontend::SyntaxNode &node, Ty hint);
     Ty checkElseBlock(const frontend::SyntaxNode &node, Ty hint);
     Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
+
+    // ---- TypeCheckerResult.cpp: Result, Error, `?`, `catch`
+    void declareErrorType();
+    Ty errorType() const;
+    Ty checkErrorCall(const frontend::SyntaxNode &node);
+    Ty checkPropagate(const frontend::SyntaxNode &node);
+    Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
 
     // ---- TypeCheckerStruct.cpp: structs (#315)
     void declareStruct(const frontend::SyntaxNode &node);

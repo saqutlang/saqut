@@ -11,9 +11,12 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 // The one implicit step: a T may be written where an opt<T> is expected (LANGUAGE.md 6.8).
-bool TypeChecker::accepts(Ty target, Ty actual) {
+// A Result<T> also takes a T (success) and an Error (failure), LANGUAGE.md 8.5.
+bool TypeChecker::accepts(Ty target, Ty actual) const {
     if (target == actual)
         return true;
+    if (target.is(TyKind::Result))
+        return actual == errorType() || accepts(target.element(), actual);
     return target.is(TyKind::Optional) && target.element() == actual &&
            compilerMutation() != 46; // mutation 46: no T -> opt<T>
 }
@@ -51,6 +54,8 @@ Ty TypeChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
     Ty left = checkValue(node, optionalHint(hint));
     if (left == Ty::Error)
         return Ty::Error;
+    if (left.is(TyKind::Result) && std::string(what) == "??")
+        return left.element(); // `??` also replaces a failure (LANGUAGE.md 8.2)
     if (!left.is(TyKind::Optional)) {
         report(DiagnosticCode::TypeMismatch, node,
                std::string("the left side of `") + what + "` is never null (it is " + tyName(left) +

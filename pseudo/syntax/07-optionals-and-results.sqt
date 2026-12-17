@@ -150,14 +150,14 @@ int main() {
     //   let d : int = (if (true) { yield 1; } else { yield 2; }) ?? 3;   never null either
 
     // A list through opt links.
-    let third : Node = {value = 3};
-    let second : Node = {value = 2, next = third};
-    let first : Node = {value = 1, next = second};
+    let node3 : Node = {value = 3};
+    let node2 : Node = {value = 2, next = node3};
+    let node1 : Node = {value = 1, next = node2};
     let length : int = 0;
-    let cursor : opt<Node> = first;
+    let cursor : opt<Node> = node1;
     while (cursor != null) {
         length += 1;
-        let current : Node = cursor ?? first;
+        let current : Node = cursor ?? node1;
         cursor = current.next;
     }
     print(length);

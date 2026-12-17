@@ -1,0 +1,78 @@
+// LANGUAGE.md 8.5-8.7: Result<T>, Error("..."), `?`, `catch e { yield }`, `??` on a Result,
+// Result<opt<T>>, Result<string> (RC), `?` releasing the locals on the failure path (leak counter).
+// OUTPUT: 7
+// OUTPUT: -1
+// OUTPUT: empty text
+// OUTPUT: 0
+// OUTPUT: 43
+// OUTPUT: passed up: not a digit
+// OUTPUT: 5
+// OUTPUT: 0
+// OUTPUT: bad key
+// OUTPUT: ok-value
+// OUTPUT: fallback
+// OUTPUT: 3
+Result<int> parseDigit(text : string) {
+    if (text == "") {
+        return Error("empty text");
+    }
+    if (text == "7") {
+        return 7;
+    }
+    return Error("not a" + " digit");
+}
+Result<int> parseAndAdd(text : string, extra : int) {
+    let local : string = "held" + "";
+    let digit : int = parseDigit(text)?;
+    return digit + extra;
+}
+Result<opt<int>> lookup(key : string) {
+    if (key == "") {
+        return Error("bad key");
+    }
+    if (key == "known") {
+        return 5;
+    }
+    return null;
+}
+Result<string> describe(ok : bool) {
+    if (ok) {
+        return "ok" + "-value";
+    }
+    return Error("failed" + "");
+}
+int countSuccesses(inputs : string[]) {
+    let count : int = 0;
+    for (const input : string in inputs) {
+        let value : int = parseDigit(input) catch e {
+            continue;
+        };
+        count += value / 7;
+    }
+    return count;
+}
+int main() {
+    print(parseDigit("7") ?? 0);
+    print(parseDigit("x") catch e { yield -1; });
+    let reported : int = parseDigit("") catch e {
+        print(e.message);
+        yield 0;
+    };
+    print(reported);
+    print(parseAndAdd("7", 36) ?? 0);
+    let passed : int = parseAndAdd("q", 1) catch e {
+        print("passed up: " + e.message);
+        yield 0;
+    };
+    print(lookup("known") catch e { yield null; } ?? 0);
+    print(lookup("other") catch e { yield null; } ?? 0);
+    let bad : opt<int> = lookup("") catch e {
+        print(e.message);
+        yield null;
+    };
+    print(describe(true) catch e { yield e.message; });
+    let text : string = describe(false) ?? "fallback";
+    print(text);
+    print(countSuccesses(["7", "x", "7", "", "7"]));
+    return passed;
+}
