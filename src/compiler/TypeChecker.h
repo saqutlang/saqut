@@ -36,6 +36,8 @@ class TypeChecker {
         bool isConst = false;
         bool isParameter = false;
         size_t parameterIndex = 0; // only meaningful when isParameter
+        bool late = false;         // `let x : T;` without a value
+        bool assigned = true;      // definite assignment state of a late local
     };
 
     // ---- TypeChecker.cpp: declarations
@@ -49,7 +51,13 @@ class TypeChecker {
 
     // ---- scopes
     void pushScope() { scopes_.emplace_back(); }
-    void popScope() { scopes_.pop_back(); }
+    void popScope(); // TypeCheckerFlow.cpp: also forgets the scope's late locals
+
+    // ---- TypeCheckerFlow.cpp: definite assignment of late locals
+    std::vector<bool> assignmentState() const;
+    void restoreAssignments(const std::vector<bool> &state);
+    void mergeAssignments(const std::vector<bool> &first, bool firstReaches,
+                          const std::vector<bool> &second, bool secondReaches);
     const Symbol *lookup(const std::string &name) const;
     bool declare(const frontend::SyntaxNode &node, const std::string &name, Symbol symbol);
 
@@ -110,6 +118,7 @@ class TypeChecker {
     FunctionInfo *current_ = nullptr;
     size_t loopDepth_ = 0;
     std::vector<YieldContext> yields_;
+    std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order
 };
 
 } // namespace saqut::compiler

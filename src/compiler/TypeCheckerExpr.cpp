@@ -99,6 +99,12 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
                    "unknown name `" + std::string(node.text) + "`");
             return record(node, Ty::Error);
         }
+        if (symbol->late && !symbol->assigned && compilerMutation() != 51) { // mutation 51
+            report(DiagnosticCode::UninitializedVariable, node,
+                   "`" + std::string(node.text) + "` is read before it is assigned on every path",
+                   "assign it on every path before this point");
+            return record(node, Ty::Error);
+        }
         return record(node, symbol->type);
     }
     case NodeKind::Unary:

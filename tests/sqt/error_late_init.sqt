@@ -1,0 +1,28 @@
+int f(c : bool) {
+    let a : int;
+    print(a);
+    let b : int;
+    if (c) { b = 1; }
+    print(b);
+    let d : int;
+    while (c) { d = 1; }
+    print(d);
+    let g : int;
+    if (c) { g = 1; } else { return 0; }
+    print(g);
+    let h : int;
+    h += 1;
+    let i : string;
+    let j : string = if (c) { i = "x"; yield i; } else { yield "y"; };
+    print(i);
+    let k : int;
+    k = k + 1;
+    return 0;
+}
+int main() { return 0; }
+// ERROR: 3:11: error: `a` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 6:11: error: `b` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 9:11: error: `d` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 14:5: error: `h` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 17:11: error: `i` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 19:9: error: `k` is read before it is assigned on every path [UninitializedVariable]

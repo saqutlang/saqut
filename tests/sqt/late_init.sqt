@@ -1,0 +1,61 @@
+// HANDOFF #10, LANGUAGE.md 1.2: a local declared without a value is assigned later; every path
+// assigns it before a read. Strings and arrays in loops: a late local is declared again in every
+// round (mutation 52: without resetting the slot the previous round's string is freed twice).
+// OUTPUT: 14
+// OUTPUT: 0
+// OUTPUT: 100
+// OUTPUT: odd-2
+// OUTPUT: 3
+// OUTPUT: big
+// OUTPUT: x
+int pick(n : int) {
+    let result : int;
+    if (n > 5) {
+        result = n * 2;
+    } else {
+        result = n - 1;
+    }
+    return result;
+}
+string describe(n : int) {
+    let text : string;
+    if (n % 2 == 0) {
+        text = "even-" + "";
+    } else if (n % 3 == 0) {
+        return "three";
+    } else {
+        text = "odd-" + "";
+    }
+    return text + "2";
+}
+int main() {
+    print(pick(7));
+    print(pick(1));
+    let last : int = 0;
+    for (let i : int = 0; i < 11; i += 1) {
+        let square : int;
+        square = i * i;
+        last = square;
+    }
+    print(last);
+    print(describe(5));
+    let total : int = 0;
+    for (let i : int = 0; i < 3; i += 1) {
+        let word : string;
+        word = "w" + "";
+        word = word + "!";
+        let values : int[];
+        values = [1];
+        total += values.length;
+    }
+    print(total);
+    let label : string;
+    let size : int = 500;
+    label = if (size > 100) { yield "big"; } else { yield "small"; };
+    print(label);
+    let late : string;
+    late = "x";
+    late = late;
+    print(late);
+    return 0;
+}

@@ -39,10 +39,14 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
             report(DiagnosticCode::TypeMismatch, *declarator, "a variable cannot have type void");
             declared = Ty::Error;
         }
-        if (declarator->children.size() < 2) {
+        bool late = declarator->children.size() < 2;
+        if (late && isConst) {
             report(DiagnosticCode::UninitializedVariable, *declarator,
-                   "variable `" + std::string(declarator->text) + "` needs an initializer",
-                   "uninitialized variables are not supported yet");
+                   "`const " + std::string(declarator->text) + "` needs a value",
+                   "a const is assigned once, where it is declared");
+            late = false;
+        } else if (late) {
+            // a late local: assigned later, read only where every path assigned it
         } else {
             Ty actual = checkValue(*declarator->children[1], declared);
             if (actual != Ty::Error && declared != Ty::Error && !accepts(declared, actual))
@@ -53,7 +57,12 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
         }
         record(*declarator, declared); // the emitter converts the value to the declared type
         // The initializer is checked before the name enters scope: `let x : int = x;` is an error.
-        declare(*declarator, std::string(declarator->text), {declared, isConst, false});
+        Symbol symbol{declared, isConst, false};
+        symbol.late = late;
+        symbol.assigned = !late;
+        std::string name(declarator->text);
+        if (declare(*declarator, name, symbol) && late)
+            lateLocals_.push_back(&scopes_.back()[name]);
     }
 }
 
@@ -92,7 +101,19 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
 void TypeChecker::checkAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     Ty targetType = checkAssignmentTarget(target);
+    Symbol *late = nullptr;
+    if (target.kind == NodeKind::Name) {
+        const Symbol *symbol = lookup(std::string(target.text));
+        if (symbol != nullptr && symbol->late)
+            late = const_cast<Symbol *>(symbol);
+    }
+    if (late != nullptr && !late->assigned && node.text != "=") // `x += 1` reads x first
+        report(DiagnosticCode::UninitializedVariable, target,
+               "`" + std::string(target.text) + "` is read before it is assigned on every path",
+               "assign it with `=` first");
     Ty value = checkValue(*node.children[1], targetType);
+    if (late != nullptr) // assigning makes a late local readable (after its value is checked)
+        late->assigned = true;
     if (value == Ty::Error || targetType == Ty::Error)
         return;
     if (node.text == "=") {
@@ -111,26 +132,37 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         report(DiagnosticCode::TypeMismatch, node, "invalid compound assignment");
 }
 
+// The state after an if: a late local is assigned when every branch that reaches the end assigned
+// it; a missing else is a path that assigns nothing.
 bool TypeChecker::checkIf(const SyntaxNode &node) {
     if (node.children[0]->kind == NodeKind::Let || node.children[0]->kind == NodeKind::Const) {
-        report(DiagnosticCode::NotSupportedYet, *node.children[0], "`if let` is not supported yet");
+        report(DiagnosticCode::NotSupportedYet, *node.children[0], "there is no `if let`");
         return false;
     }
     checkCondition(*node.children[0]);
+    std::vector<bool> before = assignmentState();
     bool thenTerminates = checkBlock(*node.children[1], true);
-    if (node.children.size() < 3)
-        return false;
-    const SyntaxNode &otherwise = *node.children[2];
-    bool elseTerminates =
-        otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true) : checkIf(otherwise);
+    std::vector<bool> afterThen = assignmentState();
+    restoreAssignments(before);
+    bool elseTerminates = false;
+    if (node.children.size() >= 3) {
+        const SyntaxNode &otherwise = *node.children[2];
+        elseTerminates =
+            otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true) : checkIf(otherwise);
+    }
+    std::vector<bool> afterElse = assignmentState();
+    mergeAssignments(afterThen, !thenTerminates, afterElse, !elseTerminates);
     return thenTerminates && elseTerminates;
 }
 
+// A loop body may run zero times: what it assigns does not count after the loop.
 void TypeChecker::checkWhile(const SyntaxNode &node) {
     checkCondition(*node.children[0]);
+    std::vector<bool> before = assignmentState();
     ++loopDepth_;
     checkBlock(*node.children[1], true);
     --loopDepth_;
+    restoreAssignments(before);
 }
 
 // for (init; condition; step) { body }: the initializer's variable lives in a scope of its own.
@@ -142,12 +174,14 @@ void TypeChecker::checkFor(const SyntaxNode &node) {
     const SyntaxNode &condition = *node.children[1];
     if (condition.kind != NodeKind::Missing)
         checkCondition(condition);
+    std::vector<bool> before = assignmentState();
     const SyntaxNode &step = *node.children[2];
     if (step.kind != NodeKind::Missing)
         checkStatement(step);
     ++loopDepth_;
     checkBlock(*node.children[3], true);
     --loopDepth_;
+    restoreAssignments(before);
     popScope();
 }
 
@@ -191,9 +225,11 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                    " : " + tyName(sequence.element()) + "`");
     }
     declare(node, std::string(node.text), {declared, node.isConst, false});
+    std::vector<bool> before = assignmentState();
     ++loopDepth_;
     checkBlock(*node.children[2], true);
     --loopDepth_;
+    restoreAssignments(before);
     popScope();
 }
 

@@ -112,8 +112,27 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
 void HirEmitter::emitDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
         Ty type = typeOf(*declarator); // the declared type
-        Val value = convertTo(emitExpression(*declarator->children[1]), type);
         std::string name(declarator->text);
+        if (declarator->children.size() < 2) {
+            // A late local (HANDOFF #10): the slot is reset to its placeholder ("" or null) here,
+            // so the first assignment's "release the old value" meets the placeholder, also when
+            // a loop comes back to this declaration after the previous round released the value.
+            hir::Var *variable = declareLocal(type, name);
+            builder_.setVariableDebugName(variable, name);
+            locate(*declarator);
+            Ty slot = slotTypeOf(type);
+            if (compilerMutation() ==
+                52) { // mutation 52: the slot keeps the previous round's value
+            } else if (slot == Ty::String) {
+                builder_.assignTo(builder_.stringConst(""), variable);
+            } else {
+                builder_.assignTo(builder_.copy(hirType(slot), zeroValue(slot)), variable);
+            }
+            scopes_.back().names[name] = {variable, type};
+            keepReference(variable, type);
+            continue;
+        }
+        Val value = convertTo(emitExpression(*declarator->children[1]), type);
         hir::Var *variable = declareLocal(type, name);
         builder_.setVariableDebugName(variable, name);
         locate(*declarator);

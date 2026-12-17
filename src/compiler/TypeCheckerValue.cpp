@@ -160,20 +160,41 @@ Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
     yields_.push_back({hint});
     const SyntaxNode *current = &node;
     bool complete = false;
+    // Every branch ends with yield/return/break, so each one "reaches" the end through its yield;
+    // the late locals assigned after the expression are those every branch assigned.
+    std::vector<bool> before = assignmentState();
+    std::vector<bool> merged;
+    bool first = true;
+    auto branch = [&](const SyntaxNode &block) {
+        restoreAssignments(before);
+        checkValueBranch(block);
+        std::vector<bool> state = assignmentState();
+        if (first)
+            merged = state;
+        else
+            for (size_t i = 0; i < merged.size() && i < state.size(); ++i)
+                merged[i] = merged[i] && state[i];
+        first = false;
+    };
     for (;;) {
         checkCondition(*current->children[0]);
-        checkValueBranch(*current->children[1]);
-        if (current->children.size() < 3)
+        before = assignmentState();
+        branch(*current->children[1]);
+        if (current->children.size() < 3) {
+            for (size_t i = 0; i < merged.size() && i < before.size(); ++i)
+                merged[i] = merged[i] && before[i]; // the missing else assigns nothing
             break;
+        }
         const SyntaxNode &otherwise = *current->children[2];
         if (otherwise.kind != NodeKind::IfExpression) {
-            checkValueBranch(otherwise);
+            branch(otherwise);
             complete = true;
             break;
         }
         record(otherwise, Ty::Error); // the inner `if` of a chain shares this context
         current = &otherwise;
     }
+    restoreAssignments(merged);
     YieldContext context = yields_.back();
     yields_.pop_back();
     return finishYield(context, node, complete);
@@ -188,7 +209,9 @@ Ty TypeChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
         context.seen = true;
     }
     yields_.push_back(context);
+    std::vector<bool> before = assignmentState(); // the block may not run
     checkValueBranch(*node.children[1]);
+    restoreAssignments(before);
     context = yields_.back();
     yields_.pop_back();
     if (inner == Ty::Error)
