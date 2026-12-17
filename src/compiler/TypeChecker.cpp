@@ -135,22 +135,34 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
                "`print` is a builtin function and cannot be redefined");
         return;
     }
-    if (program_.byName.count(name) != 0) {
+    // Overloads (#309 round 7): the same name with another parameter list. The same parameter
+    // types again is a duplicate, also when only the return type differs (2.0.2, #330).
+    std::vector<FunctionInfo *> &overloads = program_.byName[name];
+    for (const FunctionInfo *existing : overloads) {
+        if (existing->parameters != info->parameters)
+            continue;
         report(DiagnosticCode::DuplicateDeclaration, node,
-               "function `" + name + "` is already defined", "overloading is not supported yet");
+               "function `" + name + "` is already defined with the same parameter types",
+               existing->returnType != info->returnType
+                   ? "functions that differ only in their return type are not allowed"
+                   : "");
         return;
     }
-    program_.byName[name] = info.get();
+    info->overloadIndex = overloads.size();
+    overloads.push_back(info.get());
     program_.functions.push_back(std::move(info));
 }
 
 void TypeChecker::checkMain(const SyntaxNode &unit) {
     auto it = program_.byName.find("main");
-    if (it == program_.byName.end()) {
+    if (it == program_.byName.end() || it->second.empty()) {
         report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
         return;
     }
-    FunctionInfo *main = it->second;
+    FunctionInfo *main = it->second.front();
+    if (it->second.size() > 1)
+        report(DiagnosticCode::DuplicateDeclaration, *it->second[1]->node,
+               "`main` cannot be overloaded");
     program_.main = main;
     bool validReturn = main->returnType == Ty::Int || main->returnType == Ty::Void ||
                        main->returnType == Ty::Error;

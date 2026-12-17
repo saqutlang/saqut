@@ -98,8 +98,11 @@ void HirEmitter::declareFunctions() {
         for (Ty parameter : info->parameters)
             parameters.push_back(hirType(parameter));
         // user functions live under a prefix so they can never clash with runtime symbols or `main`
-        hir::Function *function = builder_.declareFunction(
-            "sqt." + info->name, hirType(info->returnType), parameters, info->parameterNames);
+        std::string symbol = "sqt." + info->name;
+        if (info->overloadIndex != 0) // overloads share a name (#309 round 7)
+            symbol += "." + std::to_string(info->overloadIndex);
+        hir::Function *function = builder_.declareFunction(symbol, hirType(info->returnType),
+                                                           parameters, info->parameterNames);
         builder_.setFunctionDebugName(function, info->name);
         hirFunctions_[info.get()] = function;
     }

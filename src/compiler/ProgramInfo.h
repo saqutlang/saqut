@@ -24,13 +24,15 @@ struct FunctionInfo {
     std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
     bool builtin = false;
-    std::string externName; // builtins: the runtime function that implements it
+    std::string externName;   // builtins: the runtime function that implements it
+    size_t overloadIndex = 0; // 0 for the first function of a name; the HIR symbol gets ".N"
 };
 
 struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
-    std::unordered_map<std::string, FunctionInfo *> byName;
+    // every function of a name (overloads, #309 round 7), in declaration order
+    std::unordered_map<std::string, std::vector<FunctionInfo *>> byName;
     std::vector<std::unique_ptr<StructInfo>> structs; // in source order
     std::unordered_map<std::string, StructInfo *> structsByName;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node

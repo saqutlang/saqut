@@ -1,0 +1,21 @@
+struct Point { x : int; }
+void f(x : int) { }
+void f(x : long) { }
+int f(y : int) { return 0; }
+void g(x : int) { }
+void g(x : string) { }
+void h(p : Point) { }
+void h(n : int) { }
+int main() {
+    f(true);
+    g(1, 2);
+    let b : byte = 1;
+    g(b);
+    h({x = 1});
+    return 0;
+}
+// ERROR: 4:1: error: function `f` is already defined with the same parameter types [DuplicateDeclaration]
+// ERROR: 10:5: error: no matching overload for f(bool); available: f(int), f(long) [NoMatchingOverload]
+// ERROR: 11:5: error: no matching overload for g(int, int); available: g(int), g(string) [NoMatchingOverload]
+// ERROR: 13:5: error: no matching overload for g(byte); available: g(int), g(string) [NoMatchingOverload]
+// ERROR: 14:7: error: the struct type of this literal is not known [TypeMismatch]

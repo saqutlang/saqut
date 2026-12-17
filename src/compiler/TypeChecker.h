@@ -85,6 +85,8 @@ class TypeChecker {
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkCast(const frontend::SyntaxNode &node);
     Ty checkCall(const frontend::SyntaxNode &node);
+    Ty checkOverloadedCall(const frontend::SyntaxNode &node,
+                           const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     static bool isLiteralLike(const frontend::SyntaxNode &node);

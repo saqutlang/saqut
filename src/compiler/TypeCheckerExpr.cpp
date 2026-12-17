@@ -276,6 +276,49 @@ Ty TypeChecker::checkPrint(const SyntaxNode &node) {
     return Ty::Error;
 }
 
+// A call of an overloaded name (#309 round 7): the arguments are typed without context (a bare
+// literal is int / double), then exactly one candidate must have exactly these parameter types.
+Ty TypeChecker::checkOverloadedCall(const SyntaxNode &node,
+                                    const std::vector<FunctionInfo *> &overloads) {
+    std::string name(node.children[0]->text);
+    std::vector<Ty> arguments;
+    for (size_t i = 1; i < node.children.size(); ++i)
+        arguments.push_back(checkValue(*node.children[i], Ty::Error));
+    for (Ty argument : arguments)
+        if (argument == Ty::Error)
+            return Ty::Error;
+    std::vector<FunctionInfo *> matches;
+    for (FunctionInfo *candidate : overloads) {
+        bool same = candidate->parameters == arguments;
+        if (compilerMutation() == 63 && candidate->parameters.size() == arguments.size())
+            same = true; // mutation 63: any candidate with the right count is taken
+        if (same)
+            matches.push_back(candidate);
+    }
+    auto signature = [&](const std::vector<Ty> &types) {
+        std::string text = name + "(";
+        for (size_t i = 0; i < types.size(); ++i)
+            text += (i == 0 ? "" : ", ") + tyName(types[i]);
+        return text + ")";
+    };
+    std::string available;
+    for (const FunctionInfo *candidate : overloads)
+        available += (available.empty() ? "" : ", ") + signature(candidate->parameters);
+    if (matches.empty()) {
+        report(DiagnosticCode::NoMatchingOverload, node,
+               "no matching overload for " + signature(arguments) + "; available: " + available,
+               "convert explicitly, for example `5 as long`");
+        return Ty::Error;
+    }
+    if (matches.size() > 1) {
+        report(DiagnosticCode::NoMatchingOverload, node,
+               "ambiguous call " + signature(arguments) + "; candidates: " + available);
+        return Ty::Error;
+    }
+    program_.callTargets[&node] = matches.front();
+    return matches.front()->returnType;
+}
+
 Ty TypeChecker::checkCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
     if (callee.kind != NodeKind::Name) {
@@ -294,7 +337,7 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     std::string name(callee.text);
     if (name == "print")
         return checkPrint(node);
-    if (name == "Error" && program_.byName.count(name) == 0)
+    if (name == "Error" && program_.byName.count(name) == 0) // the built-in Error
         return checkErrorCall(node);
     auto it = program_.byName.find(name);
     if (it == program_.byName.end()) {
@@ -303,7 +346,9 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
             checkValue(*node.children[i], Ty::Error);
         return Ty::Error;
     }
-    FunctionInfo &target = *it->second;
+    if (it->second.size() > 1)
+        return checkOverloadedCall(node, it->second);
+    FunctionInfo &target = *it->second.front();
     size_t argumentCount = node.children.size() - 1;
     if (argumentCount != target.parameters.size()) {
         report(DiagnosticCode::WrongArgumentCount, node,

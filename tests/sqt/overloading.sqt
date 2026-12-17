@@ -1,0 +1,45 @@
+// #309 round 7: overloading by parameter types; exact match, a bare literal is int/double, the
+// right overload of a string / struct / array parameter; overloads calling each other.
+// OUTPUT: int
+// OUTPUT: 5
+// OUTPUT: long
+// OUTPUT: double
+// OUTPUT: string hi
+// OUTPUT: two
+// OUTPUT: 7
+// OUTPUT: byte
+// OUTPUT: point
+// OUTPUT: 3
+// OUTPUT: array
+// OUTPUT: 2
+// OUTPUT: int
+// OUTPUT: 300
+// OUTPUT: 10
+struct Point { x : int; }
+void show(value : int) { print("int"); print(value); }
+void show(value : long) { print("long"); }
+void show(value : double) { print("double"); }
+void show(value : string) { print("string " + value); }
+void show(a : int, b : int) { print("two"); print(a + b); }
+void show(value : byte) { print("byte"); }
+void show(value : Point) { print("point"); print(value.x); }
+void show(values : int[]) { print("array"); print(values.length); }
+int twice(n : int) { return n * 2; }
+int twice(n : int, m : int) { return twice(n) + twice(m); }
+int main() {
+    show(5);
+    show(5 as long);
+    show(2.5);
+    show("hi");
+    show(3, 4);
+    let small : byte = 7;
+    show(small);
+    let p : Point = {x = 3};
+    show(p);
+    let values : int[] = [1, 2];
+    show(values);
+    let wide : int = 300;
+    show(wide);
+    print(twice(2, 3));
+    return 0;
+}
