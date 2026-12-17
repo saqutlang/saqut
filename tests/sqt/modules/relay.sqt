@@ -1,0 +1,6 @@
+// Tries to take `isOdd` from parity.sqt, which only imported it (error_module_reexport.sqt).
+import { isOdd } from "parity.sqt";
+
+export bool relayed(n : int) {
+    return isOdd(n);
+}

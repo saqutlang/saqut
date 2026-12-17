@@ -1,0 +1,47 @@
+import { helper } from "modules/shapes.sqt";
+import { nothingHere } from "modules/shapes.sqt";
+import { kAnswer, kAnswer } from "modules/shapes.sqt";
+import { makePoint } from "modules/shapes.sqt";
+import { Color } from "modules/shapes.sqt";
+import { isOdd } from "modules/parity.sqt";
+import { kHidden } from "modules/shapes.sqt";
+import { Secret } from "modules/shapes.sqt";
+import { makeBox } from "modules/left.sqt";
+
+int makePoint() {
+    return 0;
+}
+
+struct Color {
+    v : int;
+}
+
+const kBad : int = makePoint();
+const kWrong : int = "text";
+let kGlobal : int = 1;
+
+int useBox(box : Box) {
+    return 0;
+}
+
+int main() {
+    kAnswer = 1;
+    print(square(2));
+    return 0;
+}
+// Import and module-level const errors (docs/LANGUAGE.md 11). A name a file imported itself is not
+// re-exported (isOdd); a type imported by another file is not visible here (Box).
+// ERROR: 1:10: error: `helper` is not exported by
+// ERROR: 2:10: error: `nothingHere` is not declared in
+// ERROR: 3:19: error: `kAnswer` is imported twice [InvalidImport]
+// ERROR: 4:10: error: `makePoint` is already declared in this file [DuplicateDeclaration]
+// ERROR: 5:10: error: type `Color` is already defined in this file [DuplicateDeclaration]
+// ERROR: 6:10: error: `isOdd` is not declared in
+// ERROR: 7:10: error: `kHidden` is not exported by
+// ERROR: 8:10: error: `Secret` is not exported by
+// ERROR: 19:20: error: a module-level const must be a literal value for now [NotSupportedYet]
+// ERROR: 20:22: error: cannot initialize int const `kWrong` with string [TypeMismatch]
+// ERROR: 21:1: error: global variables are not supported yet [NotSupportedYet]
+// ERROR: 23:18: error: unknown or unsupported type `Box` [NotSupportedYet]
+// ERROR: 28:5: error: cannot assign to `kAnswer`: it is a module-level const [AssignToConst]
+// ERROR: 29:11: error: unknown function `square` [UndefinedFunction]

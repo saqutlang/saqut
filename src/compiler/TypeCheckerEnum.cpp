@@ -16,7 +16,7 @@ void TypeChecker::declareEnum(const SyntaxNode &node) {
     std::string name(node.text);
     if (name.empty())
         return;
-    if (program_.structsByName.count(name) != 0 || program_.enumsByName.count(name) != 0 ||
+    if (module_->structs.count(name) != 0 || module_->enums.count(name) != 0 ||
         typeKeyword(name) != Ty::Error) {
         report(DiagnosticCode::DuplicateDeclaration, node,
                "type `" + name + "` is already defined");
@@ -46,7 +46,7 @@ void TypeChecker::declareEnum(const SyntaxNode &node) {
         info->members.push_back({memberName, value});
         next = value + 1;
     }
-    program_.enumsByName[name] = info.get();
+    module_->enums[name] = info.get();
     program_.enums.push_back(std::move(info));
 }
 

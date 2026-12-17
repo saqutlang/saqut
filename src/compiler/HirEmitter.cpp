@@ -9,10 +9,16 @@ namespace saqut::compiler {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-HirEmitter::HirEmitter(const frontend::SourceFile &file, const TypedProgram &program,
-                       hir::Module &module)
-    : file_(file), program_(program), module_(module), builder_(module) {
-    fileId_ = builder_.addFile(file.name());
+HirEmitter::HirEmitter(const TypedProgram &program, hir::Module &module)
+    : program_(program), module_(module), builder_(module) {
+    for (const auto &scope : program.modules)
+        files_[scope->file->id()] = {scope->file, builder_.addFile(scope->file->name())};
+}
+
+const frontend::SourceFile &HirEmitter::fileOf(const SyntaxNode &node) const {
+    if (compilerMutation() == 69) // mutation 69: a panic names the entry file
+        return *program_.modules[0]->file;
+    return *files_.at(node.span.file).file;
 }
 
 hir::Type *HirEmitter::hirType(Ty type) {
@@ -61,7 +67,8 @@ hir::TypeDef *HirEmitter::structDefinition(StructInfo *info) {
     auto found = structDefinitions_.find(info);
     if (found != structDefinitions_.end())
         return found->second;
-    hir::TypeDef *definition = builder_.declareObject("sqt." + info->name);
+    std::string prefix = info->module == nullptr ? "" : info->module->symbolPrefix();
+    hir::TypeDef *definition = builder_.declareObject("sqt." + prefix + info->name);
     builder_.setTypeDebugName(definition, info->name);
     builder_.setTypeDebugKind(definition, "struct");
     structDefinitions_[info] = definition;
@@ -88,7 +95,10 @@ std::string HirEmitter::uniqueName(const std::string &base) {
 }
 
 void HirEmitter::locate(const SyntaxNode &node) {
-    frontend::LineColumn at = file_.lineColumn(node.span.begin);
+    uint32_t id = compilerMutation() == 69 ? program_.modules[0]->file->id() : node.span.file;
+    const FileEntry &entry = files_.at(id); // mutation 69: every location names the entry file
+    fileId_ = entry.hirFile;
+    frontend::LineColumn at = entry.file->lineColumn(node.span.begin);
     builder_.setCurrentLocation(
         {fileId_, static_cast<unsigned>(at.line), static_cast<unsigned>(at.column)});
 }
@@ -99,7 +109,7 @@ void HirEmitter::declareFunctions() {
         for (Ty parameter : info->parameters)
             parameters.push_back(hirType(parameter));
         // user functions live under a prefix so they can never clash with runtime symbols or `main`
-        std::string symbol = "sqt." + info->name;
+        std::string symbol = "sqt." + info->module->symbolPrefix() + info->name;
         if (info->overloadIndex != 0) // overloads share a name (#309 round 7)
             symbol += "." + std::to_string(info->overloadIndex);
         hir::Function *function = builder_.declareFunction(symbol, hirType(info->returnType),

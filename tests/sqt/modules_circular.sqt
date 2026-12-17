@@ -1,0 +1,24 @@
+// Circular import (parity <-> oddity) and a diamond (left and right both import base.sqt, spelled
+// two ways): base is loaded once, so `Box` from left is the `Box` right expects.
+import { isEven } from "modules/parity.sqt";
+import { isOdd } from "modules/oddity.sqt";
+import { makeBox } from "modules/left.sqt";
+import { boxValue } from "modules/right.sqt";
+
+int main() {
+    if (isEven(10)) {
+        print("10 even");
+    }
+    if (isOdd(7)) {
+        print("7 odd");
+    }
+    if (!isEven(7)) {
+        print("7 not even");
+    }
+    print(boxValue(makeBox(17)));
+    return 0;
+}
+// OUTPUT: 10 even
+// OUTPUT: 7 odd
+// OUTPUT: 7 not even
+// OUTPUT: 17

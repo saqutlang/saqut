@@ -1,0 +1,13 @@
+// No re-export: parity.sqt imports isOdd but does not declare it. parity is loaded (and its imports
+// are resolved) before relay.sqt asks it for isOdd.
+import { isEven } from "modules/parity.sqt";
+import { relayed } from "modules/relay.sqt";
+
+int main() {
+    if (isEven(2) && relayed(3)) {
+        print("unreachable");
+    }
+    return 0;
+}
+// ERROR: modules/relay.sqt:2:10: error: `isOdd` is not declared in
+// ERROR: modules/relay.sqt:5:12: error: unknown function `isOdd` [UndefinedFunction]

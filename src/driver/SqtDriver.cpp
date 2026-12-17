@@ -4,6 +4,7 @@
 
 #include "compiler/Compiler.h"
 #include "driver/HirDriver.h"
+#include "driver/ModuleLoader.h"
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
 
@@ -22,29 +23,31 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void printDiagnostics(const frontend::DiagnosticSink &sink, const frontend::SourceFile &file) {
-    for (const frontend::Diagnostic &diagnostic : sink.diagnostics())
-        std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, file).c_str());
+// Each diagnostic is printed against the file its span points into.
+void printDiagnostics(const frontend::DiagnosticSink &sink, const ModuleLoader &loader) {
+    for (const frontend::Diagnostic &diagnostic : sink.diagnostics()) {
+        const frontend::SourceFile *file = loader.fileById(diagnostic.span.file);
+        if (file == nullptr)
+            file = loader.fileById(0);
+        std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, *file).c_str());
+    }
 }
 
 } // namespace
 
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        std::fprintf(stderr, "saqut: cannot open file '%s': %s\n", path, std::strerror(errno));
+    frontend::DiagnosticSink sink;
+    ModuleLoader loader(sink);
+    if (!loader.load(path)) {
+        std::fprintf(stderr, "saqut: cannot open file '%s': %s\n", path,
+                     loader.entryError().c_str());
         return 2;
     }
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    frontend::DiagnosticSink sink;
-    frontend::SourceFile file = frontend::SourceFile::load(path, buffer.str(), sink);
-    frontend::SyntaxTree tree = frontend::parseSourceUnit(file, sink);
     std::unique_ptr<hir::Module> module;
     if (sink.errorCount() == 0)
-        module = compiler::compileProgram(file, *tree.root, sink);
-    printDiagnostics(sink, file);
+        module = compiler::compileProgram(loader.modules(), sink);
+    printDiagnostics(sink, loader);
     if (module == nullptr || sink.errorCount() > 0)
         return 1; // the program never runs when there is a compile error
     if (dumpHir)

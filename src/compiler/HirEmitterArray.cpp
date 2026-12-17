@@ -268,8 +268,9 @@ void HirEmitter::emitPanic(const SyntaxNode &at, int code) {
     hir::Type *intT = hirType(Ty::Int);
     hir::Function *panic = externFunction("rt_panic_at", builder_.voidType(),
                                           {builder_.stringType(), intT, intT, intT});
-    frontend::LineColumn position = file_.lineColumn(at.span.begin);
-    builder_.call(panic, {builder_.stringConst(file_.name()), builder_.constSigned(intT, code),
+    const frontend::SourceFile &file = fileOf(at);
+    frontend::LineColumn position = file.lineColumn(at.span.begin);
+    builder_.call(panic, {builder_.stringConst(file.name()), builder_.constSigned(intT, code),
                           builder_.constSigned(intT, static_cast<int64_t>(position.line)),
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});
     builder_.unreachable();

@@ -1,0 +1,14 @@
+import { describe } from "modules/missing.sqt";
+import { twice } from "/modules/strings.sqt";
+import { joined } from "modules";
+import { words } from "";
+import { makePoint } from "modules/shapes.sqt";
+
+int main() {
+    return 0;
+}
+// A file that cannot be read stops before type checking (like a parse error).
+// ERROR: 1:26: error: cannot read `modules/missing.sqt`
+// ERROR: 2:23: error: an import path names a file relative to this one [InvalidImport]
+// ERROR: 3:24: error: cannot read `modules`
+// ERROR: 4:23: error: an import path names a file relative to this one [InvalidImport]

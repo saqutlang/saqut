@@ -62,8 +62,8 @@ Ty TypeChecker::checkIndex(const SyntaxNode &node) {
 Ty TypeChecker::typeNameOf(const SyntaxNode &node) const {
     if (node.kind != NodeKind::Name || lookup(std::string(node.text)) != nullptr)
         return Ty::Error;
-    auto userEnum = program_.enumsByName.find(std::string(node.text));
-    if (userEnum != program_.enumsByName.end())
+    auto userEnum = module_->enums.find(std::string(node.text));
+    if (userEnum != module_->enums.end())
         return Ty::enumOf(userEnum->second);
     return typeKeyword(std::string(node.text));
 }

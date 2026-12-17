@@ -28,7 +28,7 @@ namespace saqut::compiler {
 
 class HirEmitter {
   public:
-    HirEmitter(const frontend::SourceFile &file, const TypedProgram &program, hir::Module &module);
+    HirEmitter(const TypedProgram &program, hir::Module &module);
     // Emits every function and the `main` wrapper; the caller runs hir::verify afterwards.
     void emit();
 
@@ -197,11 +197,18 @@ class HirEmitter {
     hir::Block *useLazy(LazyBlock &lazy);
     const Binding *findBinding(const std::string &name) const;
 
-    const frontend::SourceFile &file_;
     const TypedProgram &program_;
     hir::Module &module_;
     hir::Builder builder_;
-    unsigned fileId_ = 0;
+    unsigned fileId_ = 0; // the HIR file of the last located node
+    struct FileEntry {
+        const frontend::SourceFile *file = nullptr;
+        unsigned hirFile = 0;
+    };
+    // SourceFile id -> the file: a node is located in its own file (a const may be inlined into a
+    // function of another file)
+    std::unordered_map<uint32_t, FileEntry> files_;
+    const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;

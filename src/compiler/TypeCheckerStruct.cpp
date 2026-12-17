@@ -18,7 +18,7 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
     std::string name(node.text);
     if (name.empty())
         return; // the parser reported the missing name
-    if (program_.structsByName.count(name) != 0 || typeKeyword(name) != Ty::Error) {
+    if (module_->structs.count(name) != 0 || typeKeyword(name) != Ty::Error) {
         report(DiagnosticCode::DuplicateDeclaration, node,
                "type `" + name + "` is already defined");
         return;
@@ -26,7 +26,8 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
     auto info = std::make_unique<StructInfo>();
     info->name = name;
     info->node = &node;
-    program_.structsByName[name] = info.get();
+    info->module = module_;
+    module_->structs[name] = info.get();
     program_.structs.push_back(std::move(info));
 }
 

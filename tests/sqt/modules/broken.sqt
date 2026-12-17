@@ -1,0 +1,6 @@
+// Helper with errors: modules_error_in_helper.sqt checks they are reported against this file.
+export int wrong() {
+    return "text";
+}
+
+print("free code");

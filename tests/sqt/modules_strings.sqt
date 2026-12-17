@@ -1,0 +1,22 @@
+// Reference-counted values cross files: returned, passed, stored, overwritten in a loop.
+import { twice, words, joined } from "modules/strings.sqt";
+
+int main() {
+    let text : string = twice("ab");
+    print(text);
+    let list : string[] = words();
+    print(joined(list));
+    let i : int = 0;
+    while (i < 3) {
+        text = twice(text);
+        list.push(twice("x"));
+        i += 1;
+    }
+    print(text.length);
+    print(joined(list));
+    return 0;
+}
+// OUTPUT: abab
+// OUTPUT: abcc
+// OUTPUT: 32
+// OUTPUT: abccxxxxxx

@@ -1,0 +1,8 @@
+// Errors inside an imported file are reported against that file.
+import { wrong } from "modules/broken.sqt";
+
+int main() {
+    return wrong();
+}
+// ERROR: modules/broken.sqt:3:5: error: function `wrong` returns int, found string
+// ERROR: modules/broken.sqt:6:1: error: top-level statements are not supported yet

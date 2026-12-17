@@ -1,0 +1,5 @@
+import { Box } from "../modules/./base.sqt";
+
+export int boxValue(box : Box) {
+    return box.value;
+}

@@ -12,15 +12,16 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace saqut::compiler {
 
 class TypeChecker {
   public:
-    TypeChecker(const frontend::SourceFile &file, frontend::DiagnosticSink &sink,
-                TypedProgram &program);
-    void check(const frontend::SyntaxNode &unit);
+    TypeChecker(frontend::DiagnosticSink &sink, TypedProgram &program);
+    // `program.modules` is filled (file, unit, importTargets); [0] is the entry file.
+    void check();
 
   private:
     // The value `if` / `else` / loop that a `yield` gives its value to (TypeCheckerValue.cpp).
@@ -39,6 +40,18 @@ class TypeChecker {
         bool late = false;         // `let x : T;` without a value
         bool assigned = true;      // definite assignment state of a late local
     };
+
+    // ---- TypeCheckerModule.cpp: files, imports and module-level const (docs/LANGUAGE.md 11)
+    void declareModuleTypes(ModuleScope &module);
+    void declareModuleValues(ModuleScope &module);
+    void declareConstant(const frontend::SyntaxNode &declarator, bool exported);
+    void checkConstant(ConstantInfo &constant);
+    void importNames(ModuleScope &module, bool types);
+    bool importType(const frontend::SyntaxNode &specifier, const ModuleScope &from,
+                    const std::string &name, const std::string &alias);
+    void importValue(const frontend::SyntaxNode &specifier, const ModuleScope &from,
+                     const std::string &name, const std::string &alias);
+    const ConstantInfo *findConstant(const std::string &name) const;
 
     // ---- TypeChecker.cpp: declarations
     void declareBuiltins();
@@ -141,9 +154,11 @@ class TypeChecker {
     Ty typeNameOf(const frontend::SyntaxNode &node) const;
     std::optional<MemberSignature> resolveMember(const frontend::SyntaxNode &node, bool asCall);
 
-    const frontend::SourceFile &file_;
     frontend::DiagnosticSink &sink_;
     TypedProgram &program_;
+    ModuleScope *module_ = nullptr; // the file whose names are in scope
+    // ImportSpecifier nodes already handled (the type pass runs before the value pass)
+    std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
     std::vector<std::unordered_map<std::string, Symbol>> scopes_;
     FunctionInfo *current_ = nullptr;
     size_t loopDepth_ = 0;

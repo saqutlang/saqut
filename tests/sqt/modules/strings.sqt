@@ -1,0 +1,18 @@
+// Strings and arrays cross the file boundary (RC: the leak check of every test run).
+export string twice(text : string) {
+    return text + text;
+}
+
+export string[] words() {
+    let result : string[] = ["a", "b"];
+    result.push(twice("c"));
+    return result;
+}
+
+export string joined(parts : string[]) {
+    let text : string = "";
+    for (const part : string in parts) {
+        text = text + part;
+    }
+    return text;
+}

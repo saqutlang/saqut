@@ -78,8 +78,12 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         return {literal, Own::Borrowed,
                 type}; // an immortal literal: nobody owns it, retain/release are no-ops
     }
-    case NodeKind::Name:
+    case NodeKind::Name: {
+        auto constant = program_.constantReads.find(&node);
+        if (constant != program_.constantReads.end()) // a module-level const is its literal
+            return emitExpression(*constant->second->value);
         return readBinding(*findBinding(std::string(node.text)));
+    }
     case NodeKind::Paren:
         return emitExpression(*node.children[0]);
     case NodeKind::Unary:

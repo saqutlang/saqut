@@ -1,0 +1,46 @@
+// Modules (docs/LANGUAGE.md 11): an imported struct, enum, const, overloads and aliases; a private
+// name may exist in two files; an imported const is shadowed by a local.
+import { Point, Color, kAnswer, kGreeting, kBig, makePoint, describe, colorName, indexAt } from "modules/shapes.sqt";
+import { makePoint as mk, kAnswer as answer } from "modules/shapes.sqt";
+
+int helper(n : int) {
+    return n + 1;
+}
+
+int main() {
+    let p : Point = makePoint(3, 4);
+    print(p.x * p.y);
+    let q : Point = {x = 1, y = 2};
+    print(q.y);
+    print(kAnswer);
+    print(kGreeting);
+    print((kBig / 1000000) as int);
+    print(describe(4));
+    print(helper(4));
+    print(describe("hi"));
+    print(colorName(Color.Green));
+    print(colorName(Color.Red));
+    print(Color.Blue as int);
+    print(mk(5, 6).y);
+    print(answer + 1);
+    let values : int[] = [1, 2, 3];
+    print(indexAt(values, 2));
+    let kAnswer : int = 1;
+    print(kAnswer);
+    return 0;
+}
+// OUTPUT: 12
+// OUTPUT: 2
+// OUTPUT: 42
+// OUTPUT: hello
+// OUTPUT: 5000
+// OUTPUT: 40
+// OUTPUT: 5
+// OUTPUT: hi!
+// OUTPUT: green
+// OUTPUT: other
+// OUTPUT: 6
+// OUTPUT: 6
+// OUTPUT: 43
+// OUTPUT: 3
+// OUTPUT: 1

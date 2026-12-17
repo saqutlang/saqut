@@ -89,6 +89,12 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::Name: {
         const Symbol *symbol = lookup(std::string(node.text));
+        const ConstantInfo *constant =
+            symbol == nullptr ? findConstant(std::string(node.text)) : nullptr;
+        if (constant != nullptr) { // a module-level const: the emitter inlines its literal
+            program_.constantReads[&node] = constant;
+            return record(node, constant->type);
+        }
         if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {
             report(DiagnosticCode::UndefinedName, node,
                    "`" + std::string(node.text) + "` is a type, not a value",
@@ -342,10 +348,10 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     std::string name(callee.text);
     if (name == "print")
         return checkPrint(node);
-    if (name == "Error" && program_.byName.count(name) == 0) // the built-in Error
+    if (name == "Error" && module_->functions.count(name) == 0) // the built-in Error
         return checkErrorCall(node);
-    auto it = program_.byName.find(name);
-    if (it == program_.byName.end()) {
+    auto it = module_->functions.find(name);
+    if (it == module_->functions.end()) {
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)
             checkValue(*node.children[i], Ty::Error);

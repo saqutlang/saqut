@@ -9,18 +9,28 @@
 
 namespace saqut::compiler {
 
-std::unique_ptr<hir::Module> compileProgram(const frontend::SourceFile &file,
-                                            const frontend::SyntaxNode &unit,
+std::unique_ptr<hir::Module> compileProgram(const std::vector<SourceModule> &modules,
                                             frontend::DiagnosticSink &sink) {
     size_t errorsBefore = sink.errorCount();
     TypedProgram program;
-    TypeChecker checker(file, sink, program);
-    checker.check(unit);
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto scope = std::make_unique<ModuleScope>();
+        scope->index = i;
+        scope->file = modules[i].file;
+        scope->unit = modules[i].unit;
+        program.modules.push_back(std::move(scope));
+    }
+    for (size_t i = 0; i < modules.size(); ++i)
+        for (const auto &[node, target] : modules[i].imports)
+            program.modules[i]->importTargets[node] = program.modules[target].get();
+    TypeChecker checker(sink, program);
+    checker.check();
     if (sink.errorCount() > errorsBefore)
         return nullptr;
-    auto module = std::make_unique<hir::Module>(file.name());
+    const frontend::SyntaxNode &unit = *modules[0].unit;
+    auto module = std::make_unique<hir::Module>(modules[0].file->name());
     try {
-        HirEmitter emitter(file, program, *module);
+        HirEmitter emitter(program, *module);
         emitter.emit();
     } catch (const std::exception &failure) {
         sink.error(frontend::DiagnosticCode::NotSupportedYet, unit.span,

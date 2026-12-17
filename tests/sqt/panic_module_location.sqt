@@ -1,0 +1,10 @@
+// A panic inside a function of another file reports that file and line.
+import { indexAt } from "modules/shapes.sqt";
+
+int main() {
+    let values : int[] = [1, 2];
+    print(indexAt(values, 1));
+    print(indexAt(values, 5));
+    return 0;
+}
+// PANIC: modules/shapes.sqt:44:12

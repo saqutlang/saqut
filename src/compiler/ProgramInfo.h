@@ -4,6 +4,7 @@
 
 #include "compiler/BuiltinMembers.h"
 #include "compiler/Types.h"
+#include "frontend/SourceFile.h"
 #include "frontend/SyntaxTree.h"
 
 #include <memory>
@@ -13,6 +14,8 @@
 #include <vector>
 
 namespace saqut::compiler {
+
+struct ModuleScope;
 
 struct FunctionInfo {
     std::string name;
@@ -24,19 +27,49 @@ struct FunctionInfo {
     std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
     bool builtin = false;
-    std::string externName;   // builtins: the runtime function that implements it
-    size_t overloadIndex = 0; // 0 for the first function of a name; the HIR symbol gets ".N"
+    std::string externName;        // builtins: the runtime function that implements it
+    size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
+    ModuleScope *module = nullptr; // the file it is declared in
+    bool exported = false;
+};
+
+// A module-level `const` (docs/LANGUAGE.md 11.1): a compile-time constant with a literal value.
+struct ConstantInfo {
+    std::string name;
+    Ty type;
+    const frontend::SyntaxNode *value = nullptr; // the literal (typed by the checker)
+    const frontend::SyntaxNode *node = nullptr;  // its Declarator
+    ModuleScope *module = nullptr;
+    bool exported = false;
+};
+
+// One file = one module (HANDOFF #45). Its names: own declarations and imported ones (an import
+// adds the exporter's entity under the alias).
+struct ModuleScope {
+    size_t index = 0; // 0 = the entry file
+    const frontend::SourceFile *file = nullptr;
+    const frontend::SyntaxNode *unit = nullptr;
+    // Import node -> the module it names (an import whose file could not be read is absent)
+    std::unordered_map<const frontend::SyntaxNode *, ModuleScope *> importTargets;
+    std::unordered_map<std::string, std::vector<FunctionInfo *>> functions;
+    std::unordered_map<std::string, StructInfo *> structs;
+    std::unordered_map<std::string, EnumInfo *> enums;
+    std::unordered_map<std::string, ConstantInfo *> constants;
+    std::unordered_set<std::string> exportedTypes; // own structs/enums marked `export`
+    std::unordered_set<std::string> ownNames; // everything declared in this file (not imported)
+    // HIR symbols of the other files get a prefix: two files may declare the same private name
+    std::string symbolPrefix() const;
 };
 
 struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
-    // every function of a name (overloads, #309 round 7), in declaration order
-    std::unordered_map<std::string, std::vector<FunctionInfo *>> byName;
+    std::vector<std::unique_ptr<ModuleScope>> modules;    // [0] is the entry file
+    std::vector<std::unique_ptr<ConstantInfo>> constants;
     std::vector<std::unique_ptr<StructInfo>> structs; // in source order
-    std::unordered_map<std::string, StructInfo *> structsByName;
     std::vector<std::unique_ptr<EnumInfo>> enums;
-    std::unordered_map<std::string, EnumInfo *> enumsByName;
+    // Name nodes that read a module-level const: the constant
+    std::unordered_map<const frontend::SyntaxNode *, const ConstantInfo *> constantReads;
     // Member nodes naming an enum member (`Color.Red`): its value
     std::unordered_map<const frontend::SyntaxNode *, int64_t> enumValues;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node

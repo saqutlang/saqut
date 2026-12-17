@@ -1,0 +1,50 @@
+// Helper module for tests/sqt/modules_*.sqt (the test runner only reads the top level of tests/sqt).
+export struct Point {
+    x : int;
+    y : int;
+}
+
+export enum Color { Red, Green = 5, Blue }
+
+struct Secret {
+    v : int;
+}
+
+export const kAnswer : int = 42;
+export const kGreeting : string = "hello";
+export const kBig : long = 5000000000;
+const kHidden : int = 9;
+
+export Point makePoint(x : int, y : int) {
+    return {x = x, y = y};
+}
+
+// Two overloads, both exported: one import brings both.
+export int describe(n : int) {
+    return helper(n) + kHidden - kHidden;
+}
+
+export string describe(s : string) {
+    return s + "!";
+}
+
+// Private; the entry file of modules_basic.sqt declares its own `helper`.
+int helper(n : int) {
+    return n * 10;
+}
+
+export string colorName(c : Color) {
+    if (c == Color.Green) {
+        return "green";
+    }
+    return "other";
+}
+
+export int indexAt(values : int[], i : int) {
+    return values[i];
+}
+
+// A library's `main` is an ordinary private function; only the entry file's `main` runs.
+int main() {
+    return 7;
+}

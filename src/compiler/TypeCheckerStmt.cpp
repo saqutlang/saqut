@@ -86,6 +86,11 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         return Ty::Error;
     }
     const Symbol *symbol = lookup(std::string(target.text));
+    if (symbol == nullptr && findConstant(std::string(target.text)) != nullptr) {
+        report(DiagnosticCode::AssignToConst, target,
+               "cannot assign to `" + std::string(target.text) + "`: it is a module-level const");
+        return Ty::Error;
+    }
     if (symbol == nullptr) {
         report(DiagnosticCode::UndefinedName, target,
                "unknown name `" + std::string(target.text) + "`");

@@ -39,6 +39,7 @@ enum class TyKind {
 class Ty;
 struct StructInfo;
 struct EnumInfo;
+struct ModuleScope;
 
 struct TyData {
     TyKind kind = TyKind::Error;
@@ -88,6 +89,7 @@ struct StructInfo {
     std::string name;
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
+    ModuleScope *module = nullptr; // null for the built-in Error
     int fieldIndex(const std::string &fieldName) const;
 };
 

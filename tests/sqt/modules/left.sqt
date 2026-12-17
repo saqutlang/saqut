@@ -1,0 +1,5 @@
+import { Box } from "base.sqt";
+
+export Box makeBox(value : int) {
+    return {value = value};
+}

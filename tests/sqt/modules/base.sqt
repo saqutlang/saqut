@@ -1,0 +1,9 @@
+// Diamond: left.sqt and right.sqt both import this file (under two spellings of its path). It is
+// loaded once, so both see the same `Box` type (structs are nominal).
+export struct Box {
+    value : int;
+}
+
+export int loads() {
+    return 1;
+}

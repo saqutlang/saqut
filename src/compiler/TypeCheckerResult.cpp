@@ -16,7 +16,7 @@ void TypeChecker::declareErrorType() {
     info->name = "Error";
     info->fields.push_back({"message", Ty::String, nullptr});
     program_.errorStruct = info.get();
-    program_.structsByName["Error"] = info.get();
+    module_->structs["Error"] = info.get();
     program_.structs.push_back(std::move(info));
 }
 
