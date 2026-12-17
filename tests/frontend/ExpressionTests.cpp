@@ -527,3 +527,23 @@ TEST(type_keyword_member) {
     Parsed call = parseUnit("let n : int = int(5);");
     CHECK(call.sink.errorCount() >= 1u); // a type keyword is still not a function
 }
+
+// docs/LANGUAGE.md 6.6: switch, statement and value form; no fallthrough.
+TEST(switch_shapes) {
+    Parsed statement = parseUnit("switch (a) { case 1, 2: f(); g(); default: h(); }");
+    CHECK_EQ(statement.codes(), std::string(""));
+    CHECK_EQ(statement.count(NodeKind::SwitchStatement), 1u);
+    CHECK_EQ(statement.count(NodeKind::SwitchCase), 2u);
+    CHECK_EQ(statement.count(NodeKind::Call), 3u);
+    CHECK_EQ(statement.count(NodeKind::Integer), 2u); // both values of `case 1, 2`
+    Parsed value = parseUnit("let x : int = switch (n) { case 1: yield 10; default: yield 0; };");
+    CHECK_EQ(value.codes(), std::string(""));
+    CHECK_EQ(value.count(NodeKind::SwitchExpression), 1u);
+    CHECK_EQ(value.count(NodeKind::Yield), 2u);
+    CHECK(parseUnit("switch (a) { f(); }").sink.errorCount() >= 1u);
+    CHECK(parseUnit("switch (a) { case 1 f(); }").sink.errorCount() >= 1u);
+    CHECK(parseUnit("case 1: f();").sink.errorCount() >= 1u);
+    CHECK_EQ(parseUnit("switch (a) { case 1: switch (b) { default: f(); } }")
+                 .count(NodeKind::SwitchStatement),
+             2u);
+}

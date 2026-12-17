@@ -125,6 +125,8 @@ const SyntaxNode *Parser::parseStatement() {
     case TokenKind::Comma:
     case TokenKind::Colon:
     case TokenKind::Else:
+    case TokenKind::Case:
+    case TokenKind::Default:
         // A statement cannot start here: report once, drop the token, keep parsing siblings.
         error(DiagnosticCode::UnexpectedToken, spanOf(current()),
               "unexpected " + describe(current()) + " at the start of a statement");
@@ -151,6 +153,8 @@ const SyntaxNode *Parser::parseStatement() {
         return parseWhile(false);
     case TokenKind::For:
         return parseFor(false);
+    case TokenKind::Switch:
+        return parseSwitch(false);
     case TokenKind::Return:
     case TokenKind::Yield:
         return parseReturnOrYield();
@@ -269,6 +273,57 @@ const SyntaxNode *Parser::parseReturnOrYield() {
     node = makeNode(isReturn ? NodeKind::Return : NodeKind::Yield, keyword.span.begin);
     if (value != nullptr)
         node->children.push_back(value);
+    return node;
+}
+
+// `switch (subject) { case 1, 2: ... default: ... }` (docs/LANGUAGE.md 6.6): no fallthrough;
+// the statements of a case run until the next `case` / `default` / `}`.
+const SyntaxNode *Parser::parseSwitch(bool isExpression) {
+    Token keyword = advance();
+    bool hasParen = expect(TokenKind::LeftParen, "`switch (value)` parentheses");
+    const SyntaxNode *subject = parseExpression();
+    if (hasParen)
+        expect(TokenKind::RightParen, "`switch` value closing");
+    SyntaxNode *node = makeNode(
+        isExpression ? NodeKind::SwitchExpression : NodeKind::SwitchStatement, keyword.span.begin);
+    node->children.push_back(subject);
+    if (!expect(TokenKind::LeftBrace, "`switch` body"))
+        return node;
+    while (!at(TokenKind::RightBrace) && !atEnd()) {
+        size_t mark = progressMark();
+        size_t begin = current().span.begin;
+        SyntaxNode *item = makeNode(NodeKind::SwitchCase, begin);
+        if (accept(TokenKind::Default)) {
+            item->text = "default";
+        } else if (accept(TokenKind::Case)) {
+            do {
+                const SyntaxNode *value = parseExpression();
+                if (item->children.empty() || frontendMutation() != 62) // mutation 62
+                    item->children.push_back(value);
+            } while (accept(TokenKind::Comma));
+        } else {
+            error(DiagnosticCode::ExpectedToken, spanOf(current()),
+                  "`case` or `default` was expected in a switch, found: " + describe(current()));
+            advance();
+            ensureProgress(mark);
+            continue;
+        }
+        expect(TokenKind::Colon, "`case value:`");
+        SyntaxNode *body = makeNode(NodeKind::Block, current().span.begin);
+        while (!at(TokenKind::Case) && !at(TokenKind::Default) && !at(TokenKind::RightBrace) &&
+               !atEnd()) {
+            size_t statementMark = progressMark();
+            body->children.push_back(parseStatement());
+            ensureProgress(statementMark);
+        }
+        body->span = spanFrom(body->span.begin);
+        item->children.push_back(body);
+        item->span = spanFrom(begin);
+        node->children.push_back(item);
+        ensureProgress(mark);
+    }
+    expect(TokenKind::RightBrace, "`switch` closing");
+    node->span = spanFrom(keyword.span.begin);
     return node;
 }
 

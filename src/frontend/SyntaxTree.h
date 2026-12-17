@@ -16,6 +16,7 @@
 //   IfStatement/IfExpression [condition, block, (block | If)?]   While* [condition, block]
 //   For* [initializer|Missing, condition|Missing, step|Missing, block]
 //   ForEach* text=variable name, isConst [type|Missing, sequence expression, block]
+//   Switch* [subject, SwitchCase...]   SwitchCase text="default" or "" [values..., Block]
 //   NamedType text=name [type arguments...]   ArrayType [element type]
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,

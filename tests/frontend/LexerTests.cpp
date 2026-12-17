@@ -363,12 +363,13 @@ TEST(identifier_key_words) {
 }
 
 TEST(identifier_reserved_words) {
-    Lexed lexed =
-        lex("switch case default interface virtual override extends implements weak static in "
-            "unsafe");
+    Lexed lexed = lex("interface virtual override extends implements weak static in unsafe");
     for (const Token &token : lexed.significant())
         CHECK(isReservedKeyword(token.kind));
-    CHECK_EQ(lexed.significant().size(), 12u);
+    CHECK_EQ(lexed.significant().size(), 9u);
+    // switch / case / default are keywords since docs/LANGUAGE.md 6.6
+    Lexed keywords = lex("switch case default");
+    CHECK_EQ(keywords.kinds(), std::string("Switch Case Default"));
     CHECK_EQ(lexed.sink.diagnostics().size(), 0u); // the parser reports it (step 6)
 }
 

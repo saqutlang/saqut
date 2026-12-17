@@ -114,6 +114,7 @@ class Parser {
     const SyntaxNode *parseSimpleStatement(bool requireSemicolon);
     const SyntaxNode *parseReturnOrYield();
     const SyntaxNode *parseIf(bool isExpression);
+    const SyntaxNode *parseSwitch(bool isExpression);
     const SyntaxNode *parseWhile(bool isExpression);
     const SyntaxNode *parseFor(bool isExpression);
     // For-each (`for (const|let name : Type in sequence) { }`), issue #311 step 10.

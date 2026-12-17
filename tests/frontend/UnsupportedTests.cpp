@@ -29,12 +29,6 @@ void checkSkipped(const std::string &construct) {
 
 } // namespace
 
-TEST(unsupported_switch) {
-    checkSkipped("switch (a) { case 1: f(); default: g(); }");
-    Parsed parsed = parseBetween("switch (a) { case 1: f(); }");
-    CHECK_EQ(parsed.count(NodeKind::Call), 0u); // no wrong tree from inside the skipped block
-}
-
 TEST(unsupported_interface) {
     checkSkipped("interface Shape { int area(); }");
     checkSkipped("interface Shape;");
@@ -127,8 +121,8 @@ TEST(unsupported_ternary) {
 }
 
 TEST(unsupported_reserved_words_everywhere) {
-    const char *words[] = {"switch",  "case",       "default", "interface", "virtual", "override",
-                           "extends", "implements", "weak",    "static",    "in",      "unsafe"};
+    const char *words[] = {"interface", "virtual", "override", "extends", "implements",
+                           "weak",      "static",  "in",       "unsafe"};
     for (const char *word : words) {
         Parsed atStart = parseBetween(std::string(word) + " x;");
         CHECK(hasCode(atStart, "UnsupportedSyntax"));
@@ -142,10 +136,16 @@ TEST(unsupported_reserved_words_everywhere) {
     }
 }
 
+TEST(switch_words_are_not_names) {
+    for (const char *word : {"switch", "case", "default"}) {
+        Parsed asName = parseUnit(std::string("let ") + word + " : int = 1;");
+        CHECK(asName.sink.errorCount() >= 1u);
+    }
+}
+
 TEST(unsupported_never_accepted_silently) {
     // Every out-of-scope construct yields at least one error diagnostic.
     const char *sources[] = {
-        "switch (a) { }",
         "interface I { }",
         "class A extends B { }",
         "class A<T> { }",

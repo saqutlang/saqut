@@ -77,6 +77,8 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseWhile(true);
     case TokenKind::For:
         return parseFor(true);
+    case TokenKind::Switch:
+        return parseSwitch(true);
     case TokenKind::Move:
     case TokenKind::Copy:
         return parseMoveCopyMisplaced();

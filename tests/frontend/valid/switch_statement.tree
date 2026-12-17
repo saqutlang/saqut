@@ -1,0 +1,22 @@
+(SourceUnit 1:1
+  (Let 2:1
+    (Declarator 2:5 "before"
+      (NamedType 2:14 "int")
+      (Integer 2:20 "1")))
+  (SwitchStatement 3:1
+    (Name 3:9 "before")
+    (SwitchCase 3:19
+      (Integer 3:24 "1")
+      (Block 3:27
+        (ExpressionStatement 3:27
+          (Call 3:27
+            (Name 3:27 "f")))))
+    (SwitchCase 3:32 "default"
+      (Block 3:41
+        (ExpressionStatement 3:41
+          (Call 3:41
+            (Name 3:41 "g"))))))
+  (Let 4:1
+    (Declarator 4:5 "after"
+      (NamedType 4:13 "int")
+      (Integer 4:19 "2"))))
