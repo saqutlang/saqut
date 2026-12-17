@@ -1,0 +1,10 @@
+// LANGUAGE.md 3.8: -2147483648.5 truncates to int.min and rounds (away from zero) to int.min - 1,
+// which sticks to int.min.
+// OUTPUT: -2147483648
+// OUTPUT: -2147483648
+int main() {
+    let x : double = -2147483648.5;
+    print(x as<truncate> int);
+    print(x as<round> int);
+    return 0;
+}

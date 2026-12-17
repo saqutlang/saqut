@@ -1,0 +1,9 @@
+// LANGUAGE.md 3.2: a plain `as` that does not fit keeps the low bits; it never panics.
+// 5000000000 = 2^32 + 705032704.
+// OUTPUT: 705032704
+int main() {
+    let wide : long = 5000000000;
+    let narrow : int = wide as int;
+    print(narrow);
+    return 0;
+}

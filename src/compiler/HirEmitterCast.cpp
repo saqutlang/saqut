@@ -1,7 +1,7 @@
-// HIR generation: `as` conversions (#332 step 3). CastRules.cpp decides what a conversion does;
-// this file lowers each action with existing HIR instructions only (no backend change). The one
-// checked instruction is `conv` (docs/heavyir-lowering.md: it panics when the value does not fit);
-// every `conv` below except the plain `as` is applied to a value proven to fit, so it never panics.
+// HIR generation: `as` conversions (#332 step 3, docs/LANGUAGE.md §3). CastRules.cpp decides what a
+// conversion does; this file lowers each action with existing HIR instructions only (no backend
+// change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every `conv`
+// below is applied to a value proven to fit: an `as` never panics.
 #include "compiler/CastRules.h"
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
@@ -98,9 +98,9 @@ hir::Value *HirEmitter::clampInteger(Ty from, Ty to, hir::Value *value) {
 }
 
 // double -> integer with a rounding mode. `r = x % 1.0` (frem: exact, sign of x) and `t = x - r`
-// (exact: the integral part, -0.0 for -0.5). The mode adds -1, 0 or +1 to t; then the checked
-// `conv` panics on NaN, infinity (frem gives NaN) and values outside the target range. For
-// |x| >= 2^52, r is 0, so the +-1 never meets an inexact double.
+// (exact: the integral part, -0.0 for -0.5). The mode adds -1, 0 or +1 to t; saturate() then maps
+// NaN, infinity (frem gives NaN) and values outside the target range. For |x| >= 2^52, r is 0, so
+// the +-1 never meets an inexact double.
 hir::Value *HirEmitter::roundDouble(CastAction mode, Ty to, hir::Value *value) {
     hir::Type *doubleT = hirType(Ty::Double);
     hir::Value *fraction =
@@ -124,7 +124,41 @@ hir::Value *HirEmitter::roundDouble(CastAction mode, Ty to, hir::Value *value) {
         adjust = step(hir::Op::Gt, 0.5, 1.0, step(hir::Op::Lt, -0.5, -1.0, zero));
     hir::Value *rounded =
         adjust == nullptr ? whole : builder_.binary(hir::Op::Add, doubleT, whole, adjust);
-    return builder_.conv(doubleT, rounded, hirType(to));
+    // Infinity became NaN in `whole`; the original value decides the side.
+    return saturateToInteger(value, rounded, to);
+}
+
+// An integral double -> integer that never panics (LANGUAGE.md 3.3): below the range gives the
+// minimum, above it the maximum, NaN gives 0. The rounded value is compared; the original too,
+// because an infinity's `rounded` is NaN. The bounds are powers of two, exact in a double; the
+// `conv` only sees values that fit.
+hir::Value *HirEmitter::saturateToInteger(hir::Value *original, hir::Value *rounded, Ty to) {
+    hir::Type *doubleT = hirType(Ty::Double), *toT = hirType(to);
+    double lower = static_cast<double>(integerMinimum(to));
+    double upper = static_cast<double>(integerMaximum(to) + 1); // exclusive
+    hir::Value *zero = builder_.constFloat(doubleT, 0.0);
+    hir::Type *boolT = hirType(Ty::Bool);
+    auto outside = [&](hir::Op op, double bound) { // the rounded value, or an infinite original
+        hir::Value *limit = builder_.constFloat(doubleT, bound);
+        return builder_.bitOr(boolT, builder_.compare(op, doubleT, rounded, limit),
+                              builder_.compare(op, doubleT, original, limit));
+    };
+    hir::Value *tooHigh = outside(hir::Op::Ge, upper);
+    hir::Value *tooLow = outside(hir::Op::Lt, lower);
+    hir::Value *isNumber = builder_.compare(hir::Op::Eq, doubleT, rounded, rounded); // NaN: false
+    if (compilerMutation() == 36) // mutation 36: no saturation (out of range panics again)
+        return builder_.conv(doubleT, rounded, toT);
+    hir::Value *safe = builder_.select(doubleT, isNumber, rounded, zero);
+    safe = builder_.select(doubleT, tooHigh, zero, safe);
+    safe = builder_.select(doubleT, tooLow, zero, safe);
+    hir::Value *converted = builder_.conv(doubleT, safe, toT);
+    auto constant = [&](__int128 number) -> hir::Value * {
+        if (isSignedIntegerTy(to))
+            return builder_.constSigned(toT, static_cast<int64_t>(number));
+        return builder_.constInt(toT, static_cast<uint64_t>(number));
+    };
+    hir::Value *result = builder_.select(toT, tooHigh, constant(integerMaximum(to)), converted);
+    return builder_.select(toT, tooLow, constant(integerMinimum(to)), result);
 }
 
 } // namespace saqut::compiler

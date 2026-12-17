@@ -1,10 +1,12 @@
-// #332: ulong 2^64-1 -> long does not fit (the top bit is set).
-// PANIC: panic: conversion: value does not fit the target type
+// LANGUAGE.md 3.2: ulong 2^64-1 -> long is the same 64 bits: -1.
+// OUTPUT: same
+// OUTPUT: -1
 int main() {
     let fits : ulong = 9223372036854775807;
     let l : long = fits as long;
+    if (l == 9223372036854775807) { print("same"); }
     let max : ulong = 18446744073709551615;
     let bad : long = max as long;
-    print(1);
+    print(bad as int);
     return 0;
 }

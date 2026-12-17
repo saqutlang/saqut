@@ -1,8 +1,0 @@
-// `as` that does not fit panics.
-// PANIC: panic
-int main() {
-    let wide : long = 5000000000;
-    let narrow : int = wide as int;
-    print(narrow);
-    return 0;
-}

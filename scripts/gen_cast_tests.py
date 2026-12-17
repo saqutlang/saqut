@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-# Generates the `as` table tests (#332 step 3) from an independent reference implementation:
+# Generates the `as` table tests (#332 step 3, rules of docs/LANGUAGE.md §3) from an independent
+# reference implementation:
 #   tests/sqt/cast_table_integer.sqt  every integer -> integer cell (plain, wrap, clamp) and integer -> double
-#   tests/sqt/cast_table_double.sqt   every double -> integer cell (truncate, round, floor, ceil)
-# Exact arithmetic (Python integers, fractions.Fraction) is the oracle; only results that fit are
-# checked here, the panics have their own cast_panic_*.sqt files. When a cell of
+#   tests/sqt/cast_table_double.sqt   every double -> integer cell (plain, truncate, round, floor, ceil)
+# Exact arithmetic (Python integers, fractions.Fraction) is the oracle. A plain `as` never panics:
+# integer narrowing keeps the low bits, double -> integer drops the fraction and sticks to the
+# target range (NaN and infinity: tests/sqt/cast_double_special.sqt). double -> byte is a compile
+# error. When a cell of
 # src/compiler/CastRules.cpp changes, change the matching function below and rerun:
 #   python3 scripts/gen_cast_tests.py
 import math
@@ -71,9 +74,7 @@ def integer_table():
                 if target == source:
                     lines.append(f'        check("{source} {value} as {source}", (v as {source}) == {value});')
                     continue
-                low, high = bounds(target)
-                if low <= value <= high:
-                    lines.append(f'        check("{source} {value} as {target}", (v as {target}) == {value});')
+                lines.append(f'        check("{source} {value} as {target}", (v as {target}) == {wrap(value, target)});')
                 lines.append(f'        check("{source} {value} as<wrap> {target}", (v as<wrap> {target}) == {wrap(value, target)});')
                 lines.append(f'        check("{source} {value} as<clamp> {target}", (v as<clamp> {target}) == {clamp(value, target)});')
             lines.append(f'        check("{source} {value} as double", (v as double) == {float(value)!r});')
@@ -85,7 +86,7 @@ def integer_table():
 DOUBLE_VALUES = [2.5, -2.5, 0.5, -0.5, 1.5, -1.5, 0.49999999999999994, -0.49999999999999994, 2.0, -2.0,
                  0.0, -0.0, 0.1, -0.1, 0.9, -0.9, 255.5, 255.9, -0.99, 2147483647.9, -2147483648.5,
                  -2147483648.9, 4294967295.4, 1e15 + 0.5, 4503599627370497.0, 9007199254740993.0,
-                 9.2233720368547748e18, 1.8446744073709550e19]
+                 9.2233720368547748e18, 1.8446744073709550e19, 1e30, -1e30, 3e9, -3e9]
 
 
 def literal(x):
@@ -94,16 +95,18 @@ def literal(x):
 
 
 def double_table():
-    lines = [HEADER.format(what="// #332 step 3: double -> integer with truncate, round (halves away from zero), floor, ceil."),
+    lines = [HEADER.format(what="// double -> integer: plain `as` (= truncate) and truncate, round (halves away from zero), floor,\n// ceil; results outside the target range stick to the range (LANGUAGE.md 3.3, 3.8)."),
              "int main() {"]
     for x in DOUBLE_VALUES:
         lines.append(f"    {{\n        let x : double = {literal(x)};")
         for target in TYPES:
-            low, high = bounds(target)
+            if target == "byte":  # double -> byte is a compile error (LANGUAGE.md 3.4)
+                continue
+            plain = clamp(ROUNDING["truncate"](x), target)
+            lines.append(f'        check("{x!r} as {target}", (x as {target}) == {plain});')
             for mode, oracle in ROUNDING.items():
-                expected = oracle(x)
-                if low <= expected <= high:
-                    lines.append(f'        check("{x!r} as<{mode}> {target}", (x as<{mode}> {target}) == {expected});')
+                expected = clamp(oracle(x), target)
+                lines.append(f'        check("{x!r} as<{mode}> {target}", (x as<{mode}> {target}) == {expected});')
         lines.append("    }")
     lines += ['    print("done");', "    return 0;", "}"]
     return "\n".join(lines) + "\n"

@@ -94,28 +94,34 @@ int main() {
     }
     {
         let v : int = -2147483648;
+        check("int -2147483648 as byte", (v as byte) == 0);
         check("int -2147483648 as<wrap> byte", (v as<wrap> byte) == 0);
         check("int -2147483648 as<clamp> byte", (v as<clamp> byte) == 0);
         check("int -2147483648 as int", (v as int) == -2147483648);
+        check("int -2147483648 as uint", (v as uint) == 2147483648);
         check("int -2147483648 as<wrap> uint", (v as<wrap> uint) == 2147483648);
         check("int -2147483648 as<clamp> uint", (v as<clamp> uint) == 0);
         check("int -2147483648 as long", (v as long) == -2147483648);
         check("int -2147483648 as<wrap> long", (v as<wrap> long) == -2147483648);
         check("int -2147483648 as<clamp> long", (v as<clamp> long) == -2147483648);
+        check("int -2147483648 as ulong", (v as ulong) == 18446744071562067968);
         check("int -2147483648 as<wrap> ulong", (v as<wrap> ulong) == 18446744071562067968);
         check("int -2147483648 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("int -2147483648 as double", (v as double) == -2147483648.0);
     }
     {
         let v : int = -1;
+        check("int -1 as byte", (v as byte) == 255);
         check("int -1 as<wrap> byte", (v as<wrap> byte) == 255);
         check("int -1 as<clamp> byte", (v as<clamp> byte) == 0);
         check("int -1 as int", (v as int) == -1);
+        check("int -1 as uint", (v as uint) == 4294967295);
         check("int -1 as<wrap> uint", (v as<wrap> uint) == 4294967295);
         check("int -1 as<clamp> uint", (v as<clamp> uint) == 0);
         check("int -1 as long", (v as long) == -1);
         check("int -1 as<wrap> long", (v as<wrap> long) == -1);
         check("int -1 as<clamp> long", (v as<clamp> long) == -1);
+        check("int -1 as ulong", (v as ulong) == 18446744073709551615);
         check("int -1 as<wrap> ulong", (v as<wrap> ulong) == 18446744073709551615);
         check("int -1 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("int -1 as double", (v as double) == -1.0);
@@ -207,6 +213,7 @@ int main() {
     }
     {
         let v : int = 256;
+        check("int 256 as byte", (v as byte) == 0);
         check("int 256 as<wrap> byte", (v as<wrap> byte) == 0);
         check("int 256 as<clamp> byte", (v as<clamp> byte) == 255);
         check("int 256 as int", (v as int) == 256);
@@ -223,6 +230,7 @@ int main() {
     }
     {
         let v : int = 300;
+        check("int 300 as byte", (v as byte) == 44);
         check("int 300 as<wrap> byte", (v as<wrap> byte) == 44);
         check("int 300 as<clamp> byte", (v as<clamp> byte) == 255);
         check("int 300 as int", (v as int) == 300);
@@ -239,6 +247,7 @@ int main() {
     }
     {
         let v : int = 65535;
+        check("int 65535 as byte", (v as byte) == 255);
         check("int 65535 as<wrap> byte", (v as<wrap> byte) == 255);
         check("int 65535 as<clamp> byte", (v as<clamp> byte) == 255);
         check("int 65535 as int", (v as int) == 65535);
@@ -255,6 +264,7 @@ int main() {
     }
     {
         let v : int = 2147483647;
+        check("int 2147483647 as byte", (v as byte) == 255);
         check("int 2147483647 as<wrap> byte", (v as<wrap> byte) == 255);
         check("int 2147483647 as<clamp> byte", (v as<clamp> byte) == 255);
         check("int 2147483647 as int", (v as int) == 2147483647);
@@ -356,6 +366,7 @@ int main() {
     }
     {
         let v : uint = 256;
+        check("uint 256 as byte", (v as byte) == 0);
         check("uint 256 as<wrap> byte", (v as<wrap> byte) == 0);
         check("uint 256 as<clamp> byte", (v as<clamp> byte) == 255);
         check("uint 256 as int", (v as int) == 256);
@@ -372,6 +383,7 @@ int main() {
     }
     {
         let v : uint = 300;
+        check("uint 300 as byte", (v as byte) == 44);
         check("uint 300 as<wrap> byte", (v as<wrap> byte) == 44);
         check("uint 300 as<clamp> byte", (v as<clamp> byte) == 255);
         check("uint 300 as int", (v as int) == 300);
@@ -388,6 +400,7 @@ int main() {
     }
     {
         let v : uint = 65535;
+        check("uint 65535 as byte", (v as byte) == 255);
         check("uint 65535 as<wrap> byte", (v as<wrap> byte) == 255);
         check("uint 65535 as<clamp> byte", (v as<clamp> byte) == 255);
         check("uint 65535 as int", (v as int) == 65535);
@@ -404,6 +417,7 @@ int main() {
     }
     {
         let v : uint = 2147483647;
+        check("uint 2147483647 as byte", (v as byte) == 255);
         check("uint 2147483647 as<wrap> byte", (v as<wrap> byte) == 255);
         check("uint 2147483647 as<clamp> byte", (v as<clamp> byte) == 255);
         check("uint 2147483647 as int", (v as int) == 2147483647);
@@ -420,8 +434,10 @@ int main() {
     }
     {
         let v : uint = 2147483648;
+        check("uint 2147483648 as byte", (v as byte) == 0);
         check("uint 2147483648 as<wrap> byte", (v as<wrap> byte) == 0);
         check("uint 2147483648 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("uint 2147483648 as int", (v as int) == -2147483648);
         check("uint 2147483648 as<wrap> int", (v as<wrap> int) == -2147483648);
         check("uint 2147483648 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("uint 2147483648 as uint", (v as uint) == 2147483648);
@@ -435,8 +451,10 @@ int main() {
     }
     {
         let v : uint = 4294967295;
+        check("uint 4294967295 as byte", (v as byte) == 255);
         check("uint 4294967295 as<wrap> byte", (v as<wrap> byte) == 255);
         check("uint 4294967295 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("uint 4294967295 as int", (v as int) == -1);
         check("uint 4294967295 as<wrap> int", (v as<wrap> int) == -1);
         check("uint 4294967295 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("uint 4294967295 as uint", (v as uint) == 4294967295);
@@ -450,53 +468,68 @@ int main() {
     }
     {
         let v : long = -9223372036854775808;
+        check("long -9223372036854775808 as byte", (v as byte) == 0);
         check("long -9223372036854775808 as<wrap> byte", (v as<wrap> byte) == 0);
         check("long -9223372036854775808 as<clamp> byte", (v as<clamp> byte) == 0);
+        check("long -9223372036854775808 as int", (v as int) == 0);
         check("long -9223372036854775808 as<wrap> int", (v as<wrap> int) == 0);
         check("long -9223372036854775808 as<clamp> int", (v as<clamp> int) == -2147483648);
+        check("long -9223372036854775808 as uint", (v as uint) == 0);
         check("long -9223372036854775808 as<wrap> uint", (v as<wrap> uint) == 0);
         check("long -9223372036854775808 as<clamp> uint", (v as<clamp> uint) == 0);
         check("long -9223372036854775808 as long", (v as long) == -9223372036854775808);
+        check("long -9223372036854775808 as ulong", (v as ulong) == 9223372036854775808);
         check("long -9223372036854775808 as<wrap> ulong", (v as<wrap> ulong) == 9223372036854775808);
         check("long -9223372036854775808 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("long -9223372036854775808 as double", (v as double) == -9.223372036854776e+18);
     }
     {
         let v : long = -5000000000;
+        check("long -5000000000 as byte", (v as byte) == 0);
         check("long -5000000000 as<wrap> byte", (v as<wrap> byte) == 0);
         check("long -5000000000 as<clamp> byte", (v as<clamp> byte) == 0);
+        check("long -5000000000 as int", (v as int) == -705032704);
         check("long -5000000000 as<wrap> int", (v as<wrap> int) == -705032704);
         check("long -5000000000 as<clamp> int", (v as<clamp> int) == -2147483648);
+        check("long -5000000000 as uint", (v as uint) == 3589934592);
         check("long -5000000000 as<wrap> uint", (v as<wrap> uint) == 3589934592);
         check("long -5000000000 as<clamp> uint", (v as<clamp> uint) == 0);
         check("long -5000000000 as long", (v as long) == -5000000000);
+        check("long -5000000000 as ulong", (v as ulong) == 18446744068709551616);
         check("long -5000000000 as<wrap> ulong", (v as<wrap> ulong) == 18446744068709551616);
         check("long -5000000000 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("long -5000000000 as double", (v as double) == -5000000000.0);
     }
     {
         let v : long = -2147483649;
+        check("long -2147483649 as byte", (v as byte) == 255);
         check("long -2147483649 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long -2147483649 as<clamp> byte", (v as<clamp> byte) == 0);
+        check("long -2147483649 as int", (v as int) == 2147483647);
         check("long -2147483649 as<wrap> int", (v as<wrap> int) == 2147483647);
         check("long -2147483649 as<clamp> int", (v as<clamp> int) == -2147483648);
+        check("long -2147483649 as uint", (v as uint) == 2147483647);
         check("long -2147483649 as<wrap> uint", (v as<wrap> uint) == 2147483647);
         check("long -2147483649 as<clamp> uint", (v as<clamp> uint) == 0);
         check("long -2147483649 as long", (v as long) == -2147483649);
+        check("long -2147483649 as ulong", (v as ulong) == 18446744071562067967);
         check("long -2147483649 as<wrap> ulong", (v as<wrap> ulong) == 18446744071562067967);
         check("long -2147483649 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("long -2147483649 as double", (v as double) == -2147483649.0);
     }
     {
         let v : long = -1;
+        check("long -1 as byte", (v as byte) == 255);
         check("long -1 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long -1 as<clamp> byte", (v as<clamp> byte) == 0);
         check("long -1 as int", (v as int) == -1);
         check("long -1 as<wrap> int", (v as<wrap> int) == -1);
         check("long -1 as<clamp> int", (v as<clamp> int) == -1);
+        check("long -1 as uint", (v as uint) == 4294967295);
         check("long -1 as<wrap> uint", (v as<wrap> uint) == 4294967295);
         check("long -1 as<clamp> uint", (v as<clamp> uint) == 0);
         check("long -1 as long", (v as long) == -1);
+        check("long -1 as ulong", (v as ulong) == 18446744073709551615);
         check("long -1 as<wrap> ulong", (v as<wrap> ulong) == 18446744073709551615);
         check("long -1 as<clamp> ulong", (v as<clamp> ulong) == 0);
         check("long -1 as double", (v as double) == -1.0);
@@ -588,6 +621,7 @@ int main() {
     }
     {
         let v : long = 256;
+        check("long 256 as byte", (v as byte) == 0);
         check("long 256 as<wrap> byte", (v as<wrap> byte) == 0);
         check("long 256 as<clamp> byte", (v as<clamp> byte) == 255);
         check("long 256 as int", (v as int) == 256);
@@ -604,6 +638,7 @@ int main() {
     }
     {
         let v : long = 300;
+        check("long 300 as byte", (v as byte) == 44);
         check("long 300 as<wrap> byte", (v as<wrap> byte) == 44);
         check("long 300 as<clamp> byte", (v as<clamp> byte) == 255);
         check("long 300 as int", (v as int) == 300);
@@ -620,6 +655,7 @@ int main() {
     }
     {
         let v : long = 65535;
+        check("long 65535 as byte", (v as byte) == 255);
         check("long 65535 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long 65535 as<clamp> byte", (v as<clamp> byte) == 255);
         check("long 65535 as int", (v as int) == 65535);
@@ -636,6 +672,7 @@ int main() {
     }
     {
         let v : long = 2147483647;
+        check("long 2147483647 as byte", (v as byte) == 255);
         check("long 2147483647 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long 2147483647 as<clamp> byte", (v as<clamp> byte) == 255);
         check("long 2147483647 as int", (v as int) == 2147483647);
@@ -652,8 +689,10 @@ int main() {
     }
     {
         let v : long = 2147483648;
+        check("long 2147483648 as byte", (v as byte) == 0);
         check("long 2147483648 as<wrap> byte", (v as<wrap> byte) == 0);
         check("long 2147483648 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("long 2147483648 as int", (v as int) == -2147483648);
         check("long 2147483648 as<wrap> int", (v as<wrap> int) == -2147483648);
         check("long 2147483648 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("long 2147483648 as uint", (v as uint) == 2147483648);
@@ -667,8 +706,10 @@ int main() {
     }
     {
         let v : long = 4294967295;
+        check("long 4294967295 as byte", (v as byte) == 255);
         check("long 4294967295 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long 4294967295 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("long 4294967295 as int", (v as int) == -1);
         check("long 4294967295 as<wrap> int", (v as<wrap> int) == -1);
         check("long 4294967295 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("long 4294967295 as uint", (v as uint) == 4294967295);
@@ -682,10 +723,13 @@ int main() {
     }
     {
         let v : long = 4294967301;
+        check("long 4294967301 as byte", (v as byte) == 5);
         check("long 4294967301 as<wrap> byte", (v as<wrap> byte) == 5);
         check("long 4294967301 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("long 4294967301 as int", (v as int) == 5);
         check("long 4294967301 as<wrap> int", (v as<wrap> int) == 5);
         check("long 4294967301 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("long 4294967301 as uint", (v as uint) == 5);
         check("long 4294967301 as<wrap> uint", (v as<wrap> uint) == 5);
         check("long 4294967301 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("long 4294967301 as long", (v as long) == 4294967301);
@@ -696,10 +740,13 @@ int main() {
     }
     {
         let v : long = 5000000000;
+        check("long 5000000000 as byte", (v as byte) == 0);
         check("long 5000000000 as<wrap> byte", (v as<wrap> byte) == 0);
         check("long 5000000000 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("long 5000000000 as int", (v as int) == 705032704);
         check("long 5000000000 as<wrap> int", (v as<wrap> int) == 705032704);
         check("long 5000000000 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("long 5000000000 as uint", (v as uint) == 705032704);
         check("long 5000000000 as<wrap> uint", (v as<wrap> uint) == 705032704);
         check("long 5000000000 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("long 5000000000 as long", (v as long) == 5000000000);
@@ -710,10 +757,13 @@ int main() {
     }
     {
         let v : long = 9223372036854775807;
+        check("long 9223372036854775807 as byte", (v as byte) == 255);
         check("long 9223372036854775807 as<wrap> byte", (v as<wrap> byte) == 255);
         check("long 9223372036854775807 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("long 9223372036854775807 as int", (v as int) == -1);
         check("long 9223372036854775807 as<wrap> int", (v as<wrap> int) == -1);
         check("long 9223372036854775807 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("long 9223372036854775807 as uint", (v as uint) == 4294967295);
         check("long 9223372036854775807 as<wrap> uint", (v as<wrap> uint) == 4294967295);
         check("long 9223372036854775807 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("long 9223372036854775807 as long", (v as long) == 9223372036854775807);
@@ -809,6 +859,7 @@ int main() {
     }
     {
         let v : ulong = 256;
+        check("ulong 256 as byte", (v as byte) == 0);
         check("ulong 256 as<wrap> byte", (v as<wrap> byte) == 0);
         check("ulong 256 as<clamp> byte", (v as<clamp> byte) == 255);
         check("ulong 256 as int", (v as int) == 256);
@@ -825,6 +876,7 @@ int main() {
     }
     {
         let v : ulong = 300;
+        check("ulong 300 as byte", (v as byte) == 44);
         check("ulong 300 as<wrap> byte", (v as<wrap> byte) == 44);
         check("ulong 300 as<clamp> byte", (v as<clamp> byte) == 255);
         check("ulong 300 as int", (v as int) == 300);
@@ -841,6 +893,7 @@ int main() {
     }
     {
         let v : ulong = 65535;
+        check("ulong 65535 as byte", (v as byte) == 255);
         check("ulong 65535 as<wrap> byte", (v as<wrap> byte) == 255);
         check("ulong 65535 as<clamp> byte", (v as<clamp> byte) == 255);
         check("ulong 65535 as int", (v as int) == 65535);
@@ -857,6 +910,7 @@ int main() {
     }
     {
         let v : ulong = 2147483647;
+        check("ulong 2147483647 as byte", (v as byte) == 255);
         check("ulong 2147483647 as<wrap> byte", (v as<wrap> byte) == 255);
         check("ulong 2147483647 as<clamp> byte", (v as<clamp> byte) == 255);
         check("ulong 2147483647 as int", (v as int) == 2147483647);
@@ -873,8 +927,10 @@ int main() {
     }
     {
         let v : ulong = 2147483648;
+        check("ulong 2147483648 as byte", (v as byte) == 0);
         check("ulong 2147483648 as<wrap> byte", (v as<wrap> byte) == 0);
         check("ulong 2147483648 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 2147483648 as int", (v as int) == -2147483648);
         check("ulong 2147483648 as<wrap> int", (v as<wrap> int) == -2147483648);
         check("ulong 2147483648 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("ulong 2147483648 as uint", (v as uint) == 2147483648);
@@ -888,8 +944,10 @@ int main() {
     }
     {
         let v : ulong = 4294967295;
+        check("ulong 4294967295 as byte", (v as byte) == 255);
         check("ulong 4294967295 as<wrap> byte", (v as<wrap> byte) == 255);
         check("ulong 4294967295 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 4294967295 as int", (v as int) == -1);
         check("ulong 4294967295 as<wrap> int", (v as<wrap> int) == -1);
         check("ulong 4294967295 as<clamp> int", (v as<clamp> int) == 2147483647);
         check("ulong 4294967295 as uint", (v as uint) == 4294967295);
@@ -903,10 +961,13 @@ int main() {
     }
     {
         let v : ulong = 4294967301;
+        check("ulong 4294967301 as byte", (v as byte) == 5);
         check("ulong 4294967301 as<wrap> byte", (v as<wrap> byte) == 5);
         check("ulong 4294967301 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 4294967301 as int", (v as int) == 5);
         check("ulong 4294967301 as<wrap> int", (v as<wrap> int) == 5);
         check("ulong 4294967301 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("ulong 4294967301 as uint", (v as uint) == 5);
         check("ulong 4294967301 as<wrap> uint", (v as<wrap> uint) == 5);
         check("ulong 4294967301 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("ulong 4294967301 as long", (v as long) == 4294967301);
@@ -917,10 +978,13 @@ int main() {
     }
     {
         let v : ulong = 5000000000;
+        check("ulong 5000000000 as byte", (v as byte) == 0);
         check("ulong 5000000000 as<wrap> byte", (v as<wrap> byte) == 0);
         check("ulong 5000000000 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 5000000000 as int", (v as int) == 705032704);
         check("ulong 5000000000 as<wrap> int", (v as<wrap> int) == 705032704);
         check("ulong 5000000000 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("ulong 5000000000 as uint", (v as uint) == 705032704);
         check("ulong 5000000000 as<wrap> uint", (v as<wrap> uint) == 705032704);
         check("ulong 5000000000 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("ulong 5000000000 as long", (v as long) == 5000000000);
@@ -931,10 +995,13 @@ int main() {
     }
     {
         let v : ulong = 9223372036854775807;
+        check("ulong 9223372036854775807 as byte", (v as byte) == 255);
         check("ulong 9223372036854775807 as<wrap> byte", (v as<wrap> byte) == 255);
         check("ulong 9223372036854775807 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 9223372036854775807 as int", (v as int) == -1);
         check("ulong 9223372036854775807 as<wrap> int", (v as<wrap> int) == -1);
         check("ulong 9223372036854775807 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("ulong 9223372036854775807 as uint", (v as uint) == 4294967295);
         check("ulong 9223372036854775807 as<wrap> uint", (v as<wrap> uint) == 4294967295);
         check("ulong 9223372036854775807 as<clamp> uint", (v as<clamp> uint) == 4294967295);
         check("ulong 9223372036854775807 as long", (v as long) == 9223372036854775807);
@@ -945,12 +1012,16 @@ int main() {
     }
     {
         let v : ulong = 9223372036854775808;
+        check("ulong 9223372036854775808 as byte", (v as byte) == 0);
         check("ulong 9223372036854775808 as<wrap> byte", (v as<wrap> byte) == 0);
         check("ulong 9223372036854775808 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 9223372036854775808 as int", (v as int) == 0);
         check("ulong 9223372036854775808 as<wrap> int", (v as<wrap> int) == 0);
         check("ulong 9223372036854775808 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("ulong 9223372036854775808 as uint", (v as uint) == 0);
         check("ulong 9223372036854775808 as<wrap> uint", (v as<wrap> uint) == 0);
         check("ulong 9223372036854775808 as<clamp> uint", (v as<clamp> uint) == 4294967295);
+        check("ulong 9223372036854775808 as long", (v as long) == -9223372036854775808);
         check("ulong 9223372036854775808 as<wrap> long", (v as<wrap> long) == -9223372036854775808);
         check("ulong 9223372036854775808 as<clamp> long", (v as<clamp> long) == 9223372036854775807);
         check("ulong 9223372036854775808 as ulong", (v as ulong) == 9223372036854775808);
@@ -958,12 +1029,16 @@ int main() {
     }
     {
         let v : ulong = 18446744073709551615;
+        check("ulong 18446744073709551615 as byte", (v as byte) == 255);
         check("ulong 18446744073709551615 as<wrap> byte", (v as<wrap> byte) == 255);
         check("ulong 18446744073709551615 as<clamp> byte", (v as<clamp> byte) == 255);
+        check("ulong 18446744073709551615 as int", (v as int) == -1);
         check("ulong 18446744073709551615 as<wrap> int", (v as<wrap> int) == -1);
         check("ulong 18446744073709551615 as<clamp> int", (v as<clamp> int) == 2147483647);
+        check("ulong 18446744073709551615 as uint", (v as uint) == 4294967295);
         check("ulong 18446744073709551615 as<wrap> uint", (v as<wrap> uint) == 4294967295);
         check("ulong 18446744073709551615 as<clamp> uint", (v as<clamp> uint) == 4294967295);
+        check("ulong 18446744073709551615 as long", (v as long) == -1);
         check("ulong 18446744073709551615 as<wrap> long", (v as<wrap> long) == -1);
         check("ulong 18446744073709551615 as<clamp> long", (v as<clamp> long) == 9223372036854775807);
         check("ulong 18446744073709551615 as ulong", (v as ulong) == 18446744073709551615);

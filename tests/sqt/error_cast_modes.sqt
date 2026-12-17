@@ -19,6 +19,7 @@ int main() {
     let r : int = b as<wrap> int;
     let s : int = "1" as int;
     let t : bool = i as bool;
+    let u : byte = d as<floor> byte;
     return 0;
 }
 // ERROR: 5:20: error: `as<truncate>` needs a double source, found int [InvalidCastMode]
@@ -28,9 +29,7 @@ int main() {
 // ERROR: 9:22: error: `as<wrap>` cannot be used for a conversion to double [InvalidCastMode]
 // ERROR: 10:22: error: `as<clamp>` cannot be used for a conversion to double [InvalidCastMode]
 // ERROR: 11:22: error: `as<round>` cannot be used for a conversion to double [InvalidCastMode]
-// ERROR: 12:19: error: converting double to int needs a mode [InvalidCastMode]
-// ERROR: 13:20: error: converting double to byte needs a mode [InvalidCastMode]
-// ERROR: 14:21: error: converting double to ulong needs a mode [InvalidCastMode]
+// ERROR: 13:20: error: cannot convert double to byte directly [InvalidCast]
 // ERROR: 15:19: error: `as<wrap>` cannot convert double [InvalidCastMode]
 // ERROR: 16:19: error: `as<clamp>` cannot convert double [InvalidCastMode]
 // ERROR: 17:19: error: `as<wrap>` has nothing to do: the value already has type int [InvalidCastMode]
@@ -38,3 +37,4 @@ int main() {
 // ERROR: 19:19: error: cannot convert bool to int [InvalidCast]
 // ERROR: 20:19: error: cannot convert string to int [InvalidCast]
 // ERROR: 21:20: error: cannot convert int to bool [InvalidCast]
+// ERROR: 22:20: error: cannot convert double to byte directly [InvalidCast]

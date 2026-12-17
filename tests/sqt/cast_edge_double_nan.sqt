@@ -1,0 +1,17 @@
+// LANGUAGE.md 3.3: NaN has no integer value; every mode gives 0 (0.0 / 0.0 is NaN, no panic).
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+int main() {
+    let zero : double = 0.0;
+    let nan : double = zero / zero;
+    print(nan as int);
+    print(nan as<round> int);
+    print(nan as<floor> int);
+    print(nan as<ceil> int);
+    let l : long = nan as<truncate> long;
+    print(l as int);
+    return 0;
+}

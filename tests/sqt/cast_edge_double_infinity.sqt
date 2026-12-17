@@ -1,0 +1,13 @@
+// LANGUAGE.md 3.3: infinity sticks to the range (1.0 / 0.0 is +infinity, no panic for doubles).
+// OUTPUT: 2147483647
+// OUTPUT: -2147483648
+// OUTPUT: 0
+int main() {
+    let zero : double = 0.0;
+    let infinity : double = 1.0 / zero;
+    print(infinity as<floor> int);
+    print(-infinity as int);
+    let negative : uint = -infinity as uint;
+    print(negative as int);
+    return 0;
+}

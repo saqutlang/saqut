@@ -1,0 +1,11 @@
+// LANGUAGE.md 3.2: int -1 -> uint is the same 32 bits: 4294967295 (checked through long).
+// OUTPUT: 0
+// OUTPUT: same
+int main() {
+    let zero : int = 0;
+    print((zero as uint) as int);
+    let negative : int = -1;
+    let u : uint = negative as uint;
+    if (u == 4294967295) { print("same"); }
+    return 0;
+}

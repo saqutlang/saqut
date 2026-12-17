@@ -1,9 +1,0 @@
-// #332: a plain `as` that does not fit panics (int 256 -> byte; 255 fits).
-// PANIC: panic: conversion: value does not fit the target type
-int main() {
-    let fits : int = 255;
-    print((fits as byte) as int);
-    let wide : int = 256;
-    print((wide as byte) as int);
-    return 0;
-}

@@ -63,7 +63,8 @@ class HirEmitter {
     void retainValue(const Val &value);
     void releaseValue(const Val &value);
     void releaseIfOwned(const Val &value);
-    void releaseScopes(size_t fromDepth); // release string locals of scopes[fromDepth..] innermost first
+    void
+    releaseScopes(size_t fromDepth); // release string locals of scopes[fromDepth..] innermost first
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     void storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration);
@@ -86,6 +87,7 @@ class HirEmitter {
     hir::Value *wrapInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *clampInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *roundDouble(CastAction mode, Ty to, hir::Value *value);
+    hir::Value *saturateToInteger(hir::Value *original, hir::Value *rounded, Ty to);
 
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
@@ -100,7 +102,8 @@ class HirEmitter {
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);
-    // Creates the block on first use (an unreferenced declared block would stay empty and fail verification)
+    // Creates the block on first use (an unreferenced declared block would stay empty and fail
+    // verification)
     hir::Block *useLazy(LazyBlock &lazy);
     const Binding *findBinding(const std::string &name) const;
 

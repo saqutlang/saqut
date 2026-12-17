@@ -29,17 +29,18 @@
 # 25 `<` is compiled as `<=`                      26 print(int) does not widen to i64 (verifier must reject)
 # 27 main's return value is dropped (exit code 0) 28 the sign of a negative literal is lost
 # `as` modes (#332 step 3, src/compiler/CastRules.cpp and HirEmitterCast.cpp):
-# 30 `as<floor>` and `as<ceil>` are swapped        31 a plain integer narrowing wraps (the fit check is lost)
+# 30 `as<floor>` and `as<ceil>` are swapped        31 a plain integer narrowing is checked (panics again)
 # 32 `as<clamp>` behaves like `as<wrap>`            33 `as<round>` rounds halves toward zero
-# 34 a plain double -> integer `as` is accepted (as truncate)
+# 34 a plain double -> integer `as` rounds instead of truncating
 # 35 `as<wrap>` to a signed target does not sign-extend
+# 36 double -> integer does not saturate (out of range / NaN panics again)
 # Mutation 12 is a silent use-after-free: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table need fields or arrays and cannot be exercised in this milestone.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

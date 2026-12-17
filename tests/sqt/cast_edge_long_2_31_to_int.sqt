@@ -1,0 +1,13 @@
+// LANGUAGE.md 3.2: long 2^31 -> int keeps the low 32 bits: int.min (2^31-1 fits as it is).
+// OUTPUT: 2147483647
+// OUTPUT: -2147483648
+// OUTPUT: 1
+int main() {
+    let fits : long = 2147483647;
+    print(fits as int);
+    let wide : long = 2147483648;
+    print(wide as int);
+    let next : long = 4294967297;
+    print(next as int);
+    return 0;
+}

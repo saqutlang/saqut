@@ -1,5 +1,5 @@
-// The `as` conversion table (#332 step 3, saQut decisions 1-3 in the issue). Every cell lives in
-// castRule; tests: tests/sqt/cast_*.sqt and tests/sqt/error_cast_modes.sqt.
+// The `as` conversion table (#332 step 3; docs/LANGUAGE.md §3, round 8: a plain `as` never panics).
+// Every cell lives in castRule; tests: tests/sqt/cast_*.sqt and tests/sqt/error_cast_modes.sqt.
 #include "compiler/CastRules.h"
 
 #include "compiler/CompilerMutation.h"
@@ -32,21 +32,33 @@ CastAction roundingAction(std::string_view mode) {
     return compilerMutation() == 30 ? CastAction::Floor : CastAction::Ceil;
 }
 
-// A plain `as`: no mode.
+// double -> byte has no direct conversion (LANGUAGE.md 3.4): it goes through int.
+CastRule doubleToByte() {
+    return {CastAction::Invalid, false, "cannot convert double to byte directly",
+            "convert through int: `x as int as byte`"};
+}
+
+// A plain `as`: no mode. It does what the processor does cheapest (LANGUAGE.md §3).
 CastRule plainRule(Ty source, Ty target) {
     if (source == target)
         return {CastAction::Identity, false, "", ""};
-    if (isIntegerTy(source) && isIntegerTy(target)) // mutation 31: narrowing wraps silently
-        return {compilerMutation() == 31 ? CastAction::Wrap : CastAction::Checked, false, "", ""};
+    // Widening keeps the value; every other integer conversion keeps the low bits.
+    if (isIntegerTy(source) && isIntegerTy(target)) {
+        bool widening = integerMinimum(target) <= integerMinimum(source) &&
+                        integerMaximum(target) >= integerMaximum(source);
+        if (widening)
+            return {CastAction::Checked, false, "", ""}; // `conv` of a value that always fits
+        // mutation 31: a plain narrowing is checked again (panics when the value does not fit)
+        return {compilerMutation() == 31 ? CastAction::Checked : CastAction::Wrap, false, "", ""};
+    }
     if (isIntegerTy(source) && target == Ty::Double) // may round for long/ulong: IEEE, no panic
         return {CastAction::Checked, false, "", ""};
+    if (source == Ty::Double && target == Ty::Byte)
+        return doubleToByte();
     if (source == Ty::Double && isIntegerTy(target)) {
-        if (compilerMutation() == 34) // mutation 34: a plain double -> integer `as` is accepted
-            return {CastAction::Truncate, false, "", ""};
-        return {CastAction::Invalid, true,
-                "converting double to " + std::string(tyName(target)) + " needs a mode",
-                "choose a mode: truncate, round, floor or ceil, for example `x as<round> " +
-                    std::string(tyName(target)) + "`"};
+        if (compilerMutation() == 34) // mutation 34: a plain double -> integer `as` rounds
+            return {CastAction::Round, false, "", ""};
+        return {CastAction::Truncate, false, "", ""};
     }
     return invalid(source, target);
 }
@@ -75,6 +87,8 @@ CastRule castRule(Ty source, Ty target, std::string_view mode) {
         return {CastAction::Wrap, false, "", ""};
     }
     if (isRoundingMode(mode)) {
+        if (source == Ty::Double && target == Ty::Byte)
+            return doubleToByte();
         if (source != Ty::Double)
             return badMode(mode, "needs a double source, found " + std::string(tyName(source)),
                            "integer conversions use a plain `as`, `as<wrap>` or `as<clamp>`");

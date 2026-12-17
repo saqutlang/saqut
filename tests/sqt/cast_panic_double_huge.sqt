@@ -1,8 +1,0 @@
-// #332: double 1e30 does not fit long whatever the mode (here truncate).
-// PANIC: panic: conversion: value does not fit the target type
-int main() {
-    let x : double = 1e30;
-    let l : long = x as<truncate> long;
-    print(1);
-    return 0;
-}

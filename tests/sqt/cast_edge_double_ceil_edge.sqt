@@ -1,0 +1,12 @@
+// LANGUAGE.md 3.3/3.8: the range is checked on the ROUNDED value: 2147483647.5 truncates to int.max
+// and ceils to 2^31, which sticks to int.max instead of panicking.
+// OUTPUT: 2147483647
+// OUTPUT: 2147483647
+// OUTPUT: 2147483647
+int main() {
+    let x : double = 2147483647.5;
+    print(x as<truncate> int);
+    print(x as<ceil> int);
+    print(x as int);
+    return 0;
+}

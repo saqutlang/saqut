@@ -1,0 +1,15 @@
+// LANGUAGE.md 3.3: 1e30 does not fit long or ulong: it sticks to the maximum, -1e30 to the minimum.
+// OUTPUT: same
+// OUTPUT: same
+// OUTPUT: same
+int main() {
+    let x : double = 1e30;
+    let l : long = x as<truncate> long;
+    if (l == 9223372036854775807) { print("same"); }
+    let u : ulong = x as ulong;
+    if (u == 18446744073709551615) { print("same"); }
+    let y : double = -1e30;
+    let m : long = y as long;
+    if (m == -9223372036854775808) { print("same"); }
+    return 0;
+}

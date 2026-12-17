@@ -1,0 +1,13 @@
+// LANGUAGE.md 3.2: a plain integer narrowing keeps the low bits (int 256 -> byte is 0; 255 fits).
+// OUTPUT: 255
+// OUTPUT: 0
+// OUTPUT: 44
+int main() {
+    let fits : int = 255;
+    print((fits as byte) as int);
+    let wide : int = 256;
+    print((wide as byte) as int);
+    let three : int = 300;
+    print((three as byte) as int);
+    return 0;
+}
