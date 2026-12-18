@@ -94,6 +94,13 @@ class HirEmitter {
     hir::Function *functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments);
     hir::Function *methodFunction(FunctionInfo &method, Ty classType);
     void emitMainWrapper();
+    // ---- HirEmitterGlobal.cpp: module-level variables (DECISIONS.md K-72)
+    void declareGlobals();
+    void emitGlobalInitializers();
+    void releaseGlobals();
+    Val readGlobal(const ModuleValueInfo &info);
+    void storeIntoGlobal(const ModuleValueInfo &info, Val value, bool isInitialization);
+    void emitGlobalAssignment(const frontend::SyntaxNode &node, const ModuleValueInfo &info);
     hir::Function *externFunction(const std::string &name, hir::Type *parameter);
     hir::Function *externFunction(const std::string &name, hir::Type *returnType,
                                   const std::vector<hir::Type *> &parameters);
@@ -268,6 +275,8 @@ class HirEmitter {
     const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
+    std::unordered_map<const ModuleValueInfo *, hir::GlobalVariable *> globals_; // K-72
+    hir::Function *initializer_ = nullptr; // sqt.init_globals; null when there is no global
     std::map<InstanceKey, LambdaShape> lambdaShapes_;  // per lambda and type bindings
     std::map<InstanceKey, hir::Function *> instances_; // generic functions and methods
     std::vector<PendingBody> pending_;                 // bodies still to emit, in order

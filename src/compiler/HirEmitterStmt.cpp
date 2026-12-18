@@ -157,6 +157,11 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
         emitFieldAssignment(node);
         return;
     }
+    auto global = program_.valueReads.find(node.children[0]);
+    if (global != program_.valueReads.end() && !global->second->inlined) {
+        emitGlobalAssignment(node, *global->second);
+        return;
+    }
     const Binding *binding = findBinding(std::string(node.children[0]->text));
     auto *variable = static_cast<hir::Var *>(binding->value); // null for a captured name
     Val value = convertTo(emitExpression(*node.children[1]), binding->type);

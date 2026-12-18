@@ -46,6 +46,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] #325 `saqut tokens/ast/ir` + uyarılar (`--dump-hir`, `sqttest` burada gözden geçirilir).
 - [ ] #326 `saqut docs`.
 
+### Faz 2 ilk iş (callhost öncesi)
+- [ ] for-each kontrolsüz erişim (K-77): bugün indirgenen döngü sınır kontrollü `a[i]` mi kullanıyor, doğrula; öyleyse kontrolsüz erişim yolu ekle. String for-each (`uint`/`string`) ve `s.bytes()` (K-76). saQut ve C karşılığıyla bench (K-74).
+
 ### Aşama 2: backend performansı (thread'siz), ölçüm `bench/sort5000.*`
 - [ ] #317 Borrow parametre varsayılanı. (SORU S10)
 - [ ] #318 Perceus tarzı yeniden kullanım (#317'ye bağlı).

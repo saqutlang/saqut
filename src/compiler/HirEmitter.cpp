@@ -245,7 +245,10 @@ void HirEmitter::emitMainWrapper() {
     builder_.beginFunction(wrapper);
     builder_.clearCurrentLocation();
     hir::Function *user = hirFunctions_.at(program_.main);
+    if (initializer_ != nullptr && compilerMutation() != 111) // mutation 111: globals stay zero
+        builder_.call(initializer_, {});
     hir::Instruction *result = builder_.call(user, {});
+    releaseGlobals();
     if (program_.main->returnType == Ty::Int &&
         compilerMutation() != 27) // mutation 27: exit code lost
         builder_.ret(builder_.conv(hirType(Ty::Int), result, i64));
@@ -270,6 +273,8 @@ static void nameTemporaries(hir::Module &module) {
 void HirEmitter::emit() {
     declareFunctions();
     declareClasses();
+    declareGlobals();
+    emitGlobalInitializers(); // before the queue is drained: lambdas in an initializer join it
     // Bodies found on the way (lambdas, generic copies) are appended and emitted in turn.
     for (size_t i = 0; i < pending_.size(); ++i) {
         PendingBody body = pending_[i];

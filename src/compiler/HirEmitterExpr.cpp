@@ -94,8 +94,11 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     }
     case NodeKind::Name: {
         auto constant = program_.valueReads.find(&node);
-        if (constant != program_.valueReads.end()) // a module-level const is its literal
-            return emitExpression(*constant->second->value);
+        if (constant != program_.valueReads.end()) {
+            if (constant->second->inlined) // a literal const is its literal
+                return emitExpression(*constant->second->value);
+            return readGlobal(*constant->second);
+        }
         Val value = readBinding(*findBinding(std::string(node.text)));
         // A lambda may assign this variable during a later call of the same expression: the read
         // is taken now (a $variable operand would be read only at its use), and a borrowed one
