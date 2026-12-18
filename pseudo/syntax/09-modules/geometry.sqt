@@ -1,4 +1,4 @@
-// A library module: only declarations, no free code (HANDOFF #47).
+// A library module: only declarations, no free code (DECISIONS.md K-47).
 export struct Point {
     x : int;
     y : int;

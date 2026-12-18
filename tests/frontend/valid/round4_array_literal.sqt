@@ -1,2 +1,2 @@
-// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (round 4, "Cases that break"): `[big]` is valid syntax since #333; that a function value cannot be an array element is a type rule (docs/LANGUAGE.md 5.4).
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7739253215 (round 4, "Cases that break"): `[big]` is valid syntax since #333; that a function value cannot be an array element is a type rule (DECISIONS.md L-5.4).
 let all : bool(int)[] = [big];

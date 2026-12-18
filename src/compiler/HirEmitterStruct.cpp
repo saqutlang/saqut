@@ -1,4 +1,4 @@
-// HIR generation: structs (#315, docs/LANGUAGE.md 7.1-7.4). A struct is an RC `obj`; a literal is
+// HIR generation: structs (#315, DECISIONS.md L-7.1-7.4). A struct is an RC `obj`; a literal is
 // `obj_new` (+1, every field value moves in: a borrowed one is retained first, rule 6). A field
 // read is borrowed from its struct (`field_get`): rules 1 and 2 retain it around calls, rule 10
 // before an owned temporary struct dies. A field write releases the old value after the new one
@@ -30,7 +30,7 @@ HirEmitter::Val HirEmitter::emitStructLiteral(const SyntaxNode &node) {
         given[index] = true;
     }
     for (size_t i = 0; i < info.fields.size(); ++i)
-        if (!given[i]) // an omitted opt field is null (LANGUAGE.md 7.2)
+        if (!given[i]) // an omitted opt field is null (DECISIONS.md L-7.2)
             fields.push_back({static_cast<int>(i), optionalNone(fieldType(type, i))});
     return {builder_.objNew(hirType(type), fields), Own::Owned, type};
 }

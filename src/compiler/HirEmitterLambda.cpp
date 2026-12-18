@@ -1,4 +1,4 @@
-// HIR generation: lambdas (docs/LANGUAGE.md §5, 5.8). A lambda is a separate HIR function whose
+// HIR generation: lambdas (DECISIONS.md L-5, 5.8). A lambda is a separate HIR function whose
 // first parameter is a stackref to its environment: a struct with one field per captured outer
 // name. A captured variable is a stackref to the caller's $variable (the body reads and writes it
 // in place); a captured function value is the bound value itself. At the call site the
@@ -53,7 +53,7 @@ hir::Value *HirEmitter::captureField(int index) {
 }
 
 // The environment holds a reference to every captured variable; nothing is copied, so the lambda
-// sees the variable as it is when it runs (LANGUAGE 5.6).
+// sees the variable as it is when it runs (DECISIONS.md L-5.6).
 HirEmitter::Val HirEmitter::emitLambda(const SyntaxNode &node) {
     FunctionInfo &info = *program_.lambdaInfos.at(&node);
     LambdaShape &shape = lambdaShape(info);

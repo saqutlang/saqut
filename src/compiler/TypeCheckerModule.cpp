@@ -1,4 +1,4 @@
-// Type checker: files as modules (docs/LANGUAGE.md 11, HANDOFF #45-#47). Each file declares its own
+// Type checker: files as modules (DECISIONS.md L-11, DECISIONS.md K-45-K-47). Each file declares its own
 // names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file under the
 // local name. Module-level `const` is a literal constant, inlined where it is read.
 #include "compiler/TypeChecker.h"
@@ -81,7 +81,7 @@ void TypeChecker::declareConstant(const SyntaxNode &declarator, bool exported) {
 }
 
 // Only a literal for now: it needs no initialization order, so no initializer cycle can exist
-// (LANGUAGE 11.3 becomes relevant with computed globals).
+// (DECISIONS.md L-11.3 becomes relevant with computed globals).
 void TypeChecker::checkConstant(ConstantInfo &constant) {
     module_ = constant.module;
     if (constant.value == nullptr || constant.type == Ty::Error)

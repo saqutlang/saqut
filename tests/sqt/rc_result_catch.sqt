@@ -1,4 +1,4 @@
-// LANGUAGE.md 8.6: an owned temporary Result that failed is released on every way out of its
+// DECISIONS.md L-8.6: an owned temporary Result that failed is released on every way out of its
 // catch block: yield, return, break (leak counter, mutation 62).
 // OUTPUT: 0
 // OUTPUT: 3

@@ -29,7 +29,7 @@ int main() {
     print(square(2));
     return 0;
 }
-// Import and module-level const errors (docs/LANGUAGE.md 11). A name a file imported itself is not
+// Import and module-level const errors (DECISIONS.md L-11). A name a file imported itself is not
 // re-exported (isOdd); a type imported by another file is not visible here (Box).
 // ERROR: 1:10: error: `helper` is not exported by
 // ERROR: 2:10: error: `nothingHere` is not declared in

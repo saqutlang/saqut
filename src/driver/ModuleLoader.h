@@ -1,5 +1,5 @@
-// Reads the entry .sqt file and every file it imports, directly or not, each exactly once (HANDOFF
-// #46: one parse per file, circular imports allowed). An import path is relative to the directory
+// Reads the entry .sqt file and every file it imports, directly or not, each exactly once (DECISIONS.md
+// K-46: one parse per file, circular imports allowed). An import path is relative to the directory
 // of the importing file. Errors (unreadable file, parse errors) go to the shared sink.
 #pragma once
 

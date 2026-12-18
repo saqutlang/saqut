@@ -1,4 +1,4 @@
-// Type checker: class and interface declarations (docs/LANGUAGE.md 7.5-7.9, HANDOFF #42). A class
+// Type checker: class and interface declarations (DECISIONS.md L-7.5-7.9, DECISIONS.md K-42). A class
 // is a StructInfo with a ClassInfo: a reference type whose fields start with its base class's
 // fields. Methods are non-virtual by default; `virtual` opens a slot in the class's function
 // table, `override` replaces a base slot; hiding a base method without them is an error. An
@@ -278,7 +278,7 @@ void TypeChecker::declareMethod(StructInfo &info, const SyntaxNode &member,
     details.methods.push_back(std::move(method));
 }
 
-// docs/LANGUAGE.md 7.6: non-virtual by default; `virtual` opens a slot, `override` reuses the
+// DECISIONS.md L-7.6: non-virtual by default; `virtual` opens a slot, `override` reuses the
 // base's slot with the same signature; a same-named base method without them is an error.
 void TypeChecker::placeMethodSlot(StructInfo &info, MethodInfo &method) {
     const SyntaxNode &member = *method.node;

@@ -174,7 +174,7 @@ const SyntaxNode *Parser::parsePostfix() {
         if (at(TokenKind::Dot)) {
             advance();
             // `from` is a keyword of `import`, but after `.` it names a member: `Color.from(n)`
-            // (docs/LANGUAGE.md 7.8)
+            // (DECISIONS.md L-7.8)
             bool member = at(TokenKind::Identifier) || at(TokenKind::From);
             if (!member) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),

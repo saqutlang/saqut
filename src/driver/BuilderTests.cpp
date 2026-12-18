@@ -1,6 +1,6 @@
 // HeavyIR Builder tests: equivalence (a program built with the Builder == tests/hir/*.hir) and round
 // trip tests. The breaking tests are in BuilderMisuseTests.cpp and BuilderStructureTests.cpp. See issue #310,
-// HANDOFF #44.
+// DECISIONS.md K-44.
 #include "driver/BuilderTests.h"
 
 #include "driver/HirDriver.h"

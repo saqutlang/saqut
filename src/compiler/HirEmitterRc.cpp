@@ -152,7 +152,7 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         releaseValue({old, Own::Owned, slot});
 }
 
-// Parameters are borrowed (HANDOFF #39): the caller owns them and the callee never releases them.
+// Parameters are borrowed (DECISIONS.md K-39): the caller owns them and the callee never releases them.
 // A parameter that the body assigns to gets an owned local copy at entry instead (retain, rule 6);
 // every use and assignment goes to the copy, which then follows the ordinary local rules (7, 8, 11,
 // 12). Releasing the old value on assignment is then safe: the entry retain separated the copy's

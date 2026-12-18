@@ -29,7 +29,7 @@ hir::Type *HirEmitter::hirType(Ty type) {
     case TyKind::Byte:
         return builder_.intType(8, false);
     case TyKind::Int:
-    case TyKind::Enum: // docs/LANGUAGE.md 7.8: an enum is an int at run time
+    case TyKind::Enum: // DECISIONS.md L-7.8: an enum is an int at run time
         return builder_.intType(32, true);
     case TyKind::Uint:
         return builder_.intType(32, false);
@@ -53,7 +53,7 @@ hir::Type *HirEmitter::hirType(Ty type) {
         return structDefinition(type)->type;
     case TyKind::Result:
         return resultStruct(type)->type;
-    case TyKind::Function: { // a lambda value: function + environment (LANGUAGE 5.8)
+    case TyKind::Function: { // a lambda value: function + environment (DECISIONS.md L-5.8)
         std::vector<hir::Type *> parameters;
         for (Ty parameter : type.parameters())
             parameters.push_back(hirType(parameter));

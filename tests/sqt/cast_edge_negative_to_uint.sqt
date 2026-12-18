@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.2: int -1 -> uint is the same 32 bits: 4294967295 (checked through long).
+// DECISIONS.md L-3.2: int -1 -> uint is the same 32 bits: 4294967295 (checked through long).
 // OUTPUT: 0
 // OUTPUT: same
 int main() {

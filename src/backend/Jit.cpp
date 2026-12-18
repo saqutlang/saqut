@@ -119,7 +119,7 @@ bool Jit::defineHost(const std::string &name, void *addr, std::string &error) {
 
 // LightIR -> a verified, optimized LLVM module (the shared pipeline of JIT and AOT)
 
-// EXPERIMENT (runtime as bitcode, HANDOFF #35 `call_runtime`): SAQUT_RUNTIME_BITCODE=<rt.bc> links
+// EXPERIMENT (runtime as bitcode, DECISIONS.md K-35 `call_runtime`): SAQUT_RUNTIME_BITCODE=<rt.bc> links
 // the clang-compiled runtime into the module before optimization so the optimizer can inline it.
 // Runtime functions become available_externally: their bodies only feed inlining, a call that is
 // not inlined still goes to the host's runtime. A function that touches a runtime-private global

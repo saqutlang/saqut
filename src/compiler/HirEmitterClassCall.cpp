@@ -1,4 +1,4 @@
-// HIR generation: using classes (docs/LANGUAGE.md 7.5-7.9). A method call is direct when the
+// HIR generation: using classes (DECISIONS.md L-7.5-7.9). A method call is direct when the
 // method is not virtual; a virtual one goes through the receiver's own function table
 // (call_table), an interface call through anyobj<I>. A subclass where its base is expected is the
 // same reference seen as the base (obj_view); a class where an interface is expected becomes

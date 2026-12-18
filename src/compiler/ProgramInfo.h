@@ -23,7 +23,7 @@ struct FunctionInfo {
     std::vector<Ty> parameters;
     std::vector<std::string> parameterNames;
     // Set by the checker: parameter i is assigned somewhere in the body. Only such a parameter gets
-    // an owned local copy in the HIR; the others stay borrowed (HANDOFF #39).
+    // an owned local copy in the HIR; the others stay borrowed (DECISIONS.md K-39).
     std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
     bool builtin = false;
@@ -31,10 +31,10 @@ struct FunctionInfo {
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
-    bool variadic = false; // the last parameter is `...name : T[]` (docs/LANGUAGE.md 4.7)
-    // Lambdas (docs/LANGUAGE.md §5): `node` is the Lambda node (same children as a Function).
+    bool variadic = false; // the last parameter is `...name : T[]` (DECISIONS.md L-4.7)
+    // Lambdas (DECISIONS.md L-5): `node` is the Lambda node (same children as a Function).
     // A parameter that some lambda captures gets a local copy like an assigned one, so the lambda
-    // can reach it through a stack reference (LANGUAGE 5.8).
+    // can reach it through a stack reference (DECISIONS.md L-5.8).
     bool isLambda = false;
     std::vector<bool> capturedParameters;
     struct Capture {
@@ -42,11 +42,11 @@ struct FunctionInfo {
         Ty type; // a function type: the bound value is copied; otherwise the variable is referenced
     };
     std::vector<Capture> captures; // outer names the body uses, in first-use order
-    // Methods and constructors (docs/LANGUAGE.md 7.5): the class; `parameters` exclude the
+    // Methods and constructors (DECISIONS.md L-7.5): the class; `parameters` exclude the
     // receiver (`this`), which the HIR function takes first.
     StructInfo *methodOf = nullptr;
     bool isConstructor = false;
-    std::vector<TypeParameterInfo *> typeParameters; // a generic function (docs/LANGUAGE.md 7.7)
+    std::vector<TypeParameterInfo *> typeParameters; // a generic function (DECISIONS.md L-7.7)
 };
 
 // A method of a class or an interface (an interface method has no body).
@@ -62,7 +62,7 @@ struct MethodInfo {
     int slot = -1;                   // virtual / interface method: the slot index
 };
 
-// Class details (docs/LANGUAGE.md 7.5-7.9). The StructInfo's `fields` hold every field in layout
+// Class details (DECISIONS.md L-7.5-7.9). The StructInfo's `fields` hold every field in layout
 // order (the base class's first); the vectors below run parallel to it.
 struct ClassInfo {
     bool isInterface = false;
@@ -77,7 +77,7 @@ struct ClassInfo {
     int state = 0;                       // 0 new, 1 resolving, 2 done (base cycles)
 };
 
-// A module-level `const` (docs/LANGUAGE.md 11.1): a compile-time constant with a literal value.
+// A module-level `const` (DECISIONS.md L-11.1): a compile-time constant with a literal value.
 struct ConstantInfo {
     std::string name;
     Ty type;
@@ -87,7 +87,7 @@ struct ConstantInfo {
     bool exported = false;
 };
 
-// One file = one module (HANDOFF #45). Its names: own declarations and imported ones (an import
+// One file = one module (DECISIONS.md K-45). Its names: own declarations and imported ones (an import
 // adds the exporter's entity under the alias).
 struct ModuleScope {
     size_t index = 0; // 0 = the entry file

@@ -1,4 +1,4 @@
-// Type checker: generics (docs/LANGUAGE.md 7.7, 7.10; monomorphization HANDOFF #41). A generic
+// Type checker: generics (DECISIONS.md L-7.7, 7.10; monomorphization DECISIONS.md K-41). A generic
 // body is checked once with `T` as an opaque type: only what its constraint allows works on it
 // (`==`/`!=` with Equatable, also `<`... with Comparable). At a call the type arguments are worked
 // out from the arguments; the emitter makes one copy per set of type arguments.
@@ -49,7 +49,7 @@ const SyntaxNode *TypeChecker::typeParameterList(const SyntaxNode &declaration) 
     return nullptr;
 }
 
-// docs/LANGUAGE.md 7.10: Equatable = `==`/`!=` work, Comparable = also `<`, `<=`, `>`, `>=`.
+// DECISIONS.md L-7.10: Equatable = `==`/`!=` work, Comparable = also `<`, `<=`, `>`, `>=`.
 bool TypeChecker::satisfies(Ty type, Constraint constraint) {
     if (constraint == Constraint::None)
         return true;

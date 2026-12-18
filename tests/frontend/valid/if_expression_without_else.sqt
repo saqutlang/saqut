@@ -1,2 +1,2 @@
-// docs/LANGUAGE.md 6.3 (round 8): a value `if` without `else` is valid; its type is opt<int>.
+// DECISIONS.md L-6.3 (round 8): a value `if` without `else` is valid; its type is opt<int>.
 let a : opt<int> = if (c) { yield 1; };

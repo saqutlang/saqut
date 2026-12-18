@@ -29,7 +29,7 @@ void checkSkipped(const std::string &construct) {
 
 } // namespace
 
-// docs/LANGUAGE.md 7.9: an interface holds bodiless method declarations only.
+// DECISIONS.md L-7.9: an interface holds bodiless method declarations only.
 TEST(interface_declaration) {
     Parsed parsed = parseBetween("interface Shape { int area(); string name(x : int); }");
     CHECK_EQ(parsed.codes(), std::string(""));
@@ -93,7 +93,7 @@ TEST(class_member_modifiers) {
     CHECK(hasCode(parseUnit("class A { override virtual int f() { } }"), "UnsupportedSyntax"));
 }
 
-// docs/LANGUAGE.md 7.7, 7.10: generic struct, class and function declarations.
+// DECISIONS.md L-7.7, 7.10: generic struct, class and function declarations.
 TEST(generic_declarations) {
     Parsed classDeclaration = parseBetween("class Box<T> { a : T; }");
     CHECK_EQ(classDeclaration.codes(), std::string(""));

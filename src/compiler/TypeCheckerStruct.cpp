@@ -1,4 +1,4 @@
-// Type checker: structs (#315, docs/LANGUAGE.md 7.1-7.4). A struct is a nominal reference type.
+// Type checker: structs (#315, DECISIONS.md L-7.1-7.4). A struct is a nominal reference type.
 // Names are declared first, fields resolved after, so a field may name a struct declared later.
 // A struct may refer to itself only through opt (an opt field can be null; an array can be
 // empty); containing itself directly could never be built.
@@ -93,7 +93,7 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         return Ty::Error;
     }
     const StructInfo &info = *hint.structInfo();
-    if (info.classInfo != nullptr) { // docs/LANGUAGE.md 7.5: `new` only
+    if (info.classInfo != nullptr) { // DECISIONS.md L-7.5: `new` only
         report(DiagnosticCode::TypeMismatch, node,
                "`" + info.name + "` is a class: create it with `new " + info.name + "(...)`");
         for (const SyntaxNode *field : node.children)

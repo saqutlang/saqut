@@ -13,7 +13,7 @@
 
 namespace saqut::compiler {
 
-// One parsed file (HANDOFF #45: one file is one module).
+// One parsed file (DECISIONS.md K-45: one file is one module).
 struct SourceModule {
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;

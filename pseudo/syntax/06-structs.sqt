@@ -3,9 +3,9 @@
 // shares the same object, a field write is visible through every name.
 // Decisions: #309 round 2 (7: named literal `{field = value}`, no positional literal, all non-opt
 // fields required), round 1 correction (no tuples: several results go into a named struct),
-// HANDOFF #48 (nominal: two structs with the same fields are not assignable), #315 (reference
+// DECISIONS.md K-48 (nominal: two structs with the same fields are not assignable), #315 (reference
 // type, `==` on structs is a compile error).
-// `const p : Point` is shallow: `p = other` is an error, `p.x = 1` is allowed (LANGUAGE.md 1.3).
+// `const p : Point` is shallow: `p = other` is an error, `p.x = 1` is allowed (DECISIONS.md L-1.3).
 // Not here (undecided): `copy`. A struct holds only fields (methods belong to classes).
 // Stage: #315 steps 1-2.
 // OUTPUT: 3
@@ -43,7 +43,7 @@ struct Person {
 }
 
 // Fields may hold strings, arrays and other structs. A struct refers to itself only through
-// `opt<T>` (pseudo/syntax/07-optionals-and-results.sqt), LANGUAGE.md 7.4.
+// `opt<T>` (pseudo/syntax/07-optionals-and-results.sqt), DECISIONS.md L-7.4.
 struct Line {
     start : Point;
     end : Point;

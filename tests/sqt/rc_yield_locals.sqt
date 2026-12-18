@@ -1,4 +1,4 @@
-// LANGUAGE.md 6.3: `yield` leaves the branch: the branch's string locals are released (leak
+// DECISIONS.md L-6.3: `yield` leaves the branch: the branch's string locals are released (leak
 // counter, mutation 48), the yielded value survives.
 // OUTPUT: ab
 // OUTPUT: 1000

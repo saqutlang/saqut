@@ -1,4 +1,4 @@
-// LANGUAGE.md 6.4, 6.6, 7.8: enums (values, `as int`, `from`, equality, fields, arrays) and switch
+// DECISIONS.md L-6.4, 6.6, 7.8: enums (values, `as int`, `from`, equality, fields, arrays) and switch
 // over enums, integers and strings: statement and value form, several values per case, no
 // fallthrough, `break` inside a switch leaves the enclosing loop, `return` in a case, an owned
 // string subject (leak counter), a late local assigned in every case.

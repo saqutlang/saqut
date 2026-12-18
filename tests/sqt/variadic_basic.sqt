@@ -1,4 +1,4 @@
-// Variadic parameters (docs/LANGUAGE.md 4.7): zero/many arguments, fixed + variadic, `...array`,
+// Variadic parameters (DECISIONS.md L-4.7): zero/many arguments, fixed + variadic, `...array`,
 // overloads by element type, reference elements (RC), recursion, nested variadic calls.
 struct Point {
     x : int;

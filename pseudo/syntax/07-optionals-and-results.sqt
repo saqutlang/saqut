@@ -1,11 +1,11 @@
 // Values that may be missing (`opt<T>`) and operations that may fail (`Result<T>`): `null`, `??`,
 // `?`, `catch e { yield }`, `else { yield }`, optional struct fields.
-// Decisions: HANDOFF #4 (`opt<T>` is the only nullable type), #13-#14 (panic cannot be caught,
+// Decisions: DECISIONS.md K-4 (`opt<T>` is the only nullable type), #13-#14 (panic cannot be caught,
 // errors are Result + panic), #309 round 1 (5: `Result<T>`, `return Error("...")`, a plain
 // `return value` is success; 6: `?` and `??` open one layer; 7: `catch` / `else` blocks give a
 // value with `yield` or leave with return/break/panic; 11: no narrowing on a field path),
 // round 1 addition 2 (`int?` does not exist), round 2 (7: an omitted opt field is null).
-// LANGUAGE.md §6, §8 (round 8): there is no `if let`; an `if` without `else` (or a `switch`
+// DECISIONS.md L-6, L-8 (round 8): there is no `if let`; an `if` without `else` (or a `switch`
 // without `default`) used as a value has type `opt<T>`; the left side of `??` must be opt;
 // `T` may be written where `opt<T>` is expected, never the other way. Error is `{message}`.
 // Stage: not yet (needs opt types and Result in the type checker).
@@ -32,7 +32,7 @@
 // OUTPUT: done
 
 // A struct refers to itself only through opt; cycles are possible and are not freed by RC
-// (there is no `weak`, LANGUAGE.md 7.4).
+// (what to do about reference cycles is an open question, PLAN.md).
 struct Node {
     value : int;
     next : opt<Node>;

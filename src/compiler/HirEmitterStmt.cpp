@@ -117,7 +117,7 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         Ty type = typeOf(*declarator); // the declared type
         std::string name(declarator->text);
         if (declarator->children.size() < 2) {
-            // A late local (HANDOFF #10): the slot is reset to its placeholder ("" or null) here,
+            // A late local (DECISIONS.md K-10): the slot is reset to its placeholder ("" or null) here,
             // so the first assignment's "release the old value" meets the placeholder, also when
             // a loop comes back to this declaration after the previous round released the value.
             hir::Var *variable = declareLocal(type, name);

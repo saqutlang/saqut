@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.3: 1e30 does not fit long or ulong: it sticks to the maximum, -1e30 to the minimum.
+// DECISIONS.md L-3.3: 1e30 does not fit long or ulong: it sticks to the maximum, -1e30 to the minimum.
 // OUTPUT: same
 // OUTPUT: same
 // OUTPUT: same

@@ -164,9 +164,9 @@ TEST(class_same_field_two_times_is_parsed) {
 }
 
 TEST(class_constructor_and_generic_scope_outside) {
-    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("")); // LANGUAGE 7.5
+    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("")); // DECISIONS.md L-7.5
     CHECK_EQ(parseUnit("class A { A(x : int) { } }").count(NodeKind::Method), 1u);
-    CHECK_EQ(parseUnit("class Box<T> { }").codes(), std::string("")); // LANGUAGE 7.7
+    CHECK_EQ(parseUnit("class Box<T> { }").codes(), std::string("")); // DECISIONS.md L-7.7
 }
 
 TEST(struct_only_field_method_diagnostic) {
@@ -361,7 +361,7 @@ TEST(example_files_309_invalid_ones_that_are_diagnostic_gives) {
     }
 }
 
-// docs/LANGUAGE.md 4.7 (#309 round 6): `...name : T[]` only as the last parameter, at most once;
+// DECISIONS.md L-4.7 (#309 round 6): `...name : T[]` only as the last parameter, at most once;
 // `...array` only as a call argument; a lambda has no variadic parameter.
 TEST(variadic_parameters) {
     Parsed good = parseUnit("int sum(first : int, ...rest : int[]) { return f(...rest); }");

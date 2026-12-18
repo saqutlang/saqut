@@ -1,4 +1,4 @@
-// The built-in member table (docs/LANGUAGE.md 9.4, 10.1-10.4). See BuiltinMembers.h.
+// The built-in member table (DECISIONS.md L-9.4, 10.1-10.4). See BuiltinMembers.h.
 #include "compiler/BuiltinMembers.h"
 
 #include <unordered_map>

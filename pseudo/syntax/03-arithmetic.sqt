@@ -1,8 +1,8 @@
 // Arithmetic: number types, literals, every operator, precedence, compound assignment and `as`
 // conversions. Decisions: #309 round 2 (number types, hex/exponent literals, no implicit
 // conversion, signed/unsigned mixing is an error), round 3 (`as` modes, literal typing by
-// context), #311 step 3 (precedence table), HANDOFF #13 (overflow, division by zero panic),
-// docs/LANGUAGE.md §2-3 (round 8: a plain `as` never panics).
+// context), #311 step 3 (precedence table), DECISIONS.md K-13 (overflow, division by zero panic),
+// DECISIONS.md L-2-3 (round 8: a plain `as` never panics).
 // Note: the operand of `as` gets no context, so `4294967295 as ulong` is a compile error (the
 // literal is an `int` first); write `let x : ulong = 4294967295;`.
 // Stage: M1 (#312) + #332 (`as` modes).
@@ -130,7 +130,7 @@ int intArithmetic() {
     f += check("max", 2147483646 + 1 == 2147483647);
     f += check("min", -2147483647 - 1 == -2147483648);
     f += check("multiply negative", -6 * 7 == -42);
-    // Panics (HANDOFF #13, cannot be turned off):
+    // Panics (DECISIONS.md K-13, cannot be turned off):
     //   2147483647 + 1           overflow
     //   -2147483648 - 1          overflow
     //   65536 * 65536            overflow
@@ -263,7 +263,7 @@ int shifts() {
     f += check("shift by zero", (one << 0) == 1);
     let negativeEight : int = -8;
     f += check("arithmetic shift right", (negativeEight >> 1) == -4);
-    // Panic: a shift amount >= the bit width (`one << 32`), LANGUAGE.md 2.7.
+    // Panic: a shift amount >= the bit width (`one << 32`), DECISIONS.md L-2.7.
     return f;
 }
 
@@ -377,7 +377,7 @@ int compoundAssignment() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// `as` conversions (LANGUAGE.md §3). A plain `as` never panics: it does what the processor does
+// `as` conversions (DECISIONS.md L-3). A plain `as` never panics: it does what the processor does
 // cheapest. Widening keeps the value; integer narrowing keeps the low bits; double to integer drops
 // the fraction and sticks to the range (NaN gives 0). `as<mode>` states a different intent.
 // double -> byte directly is a compile error: write `x as int as byte`.

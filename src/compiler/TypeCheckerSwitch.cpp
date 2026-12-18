@@ -1,4 +1,4 @@
-// Type checker: switch (docs/LANGUAGE.md 6.4, 6.6). The subject is an integer, an enum or a string;
+// Type checker: switch (DECISIONS.md L-6.4, 6.6). The subject is an integer, an enum or a string;
 // a case value is a constant of the same type (a literal or an enum member) and appears once.
 // Over an enum every member must be handled (or `default` given). As a value, a complete switch
 // (default, or every member) has type T, otherwise opt<T>.

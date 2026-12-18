@@ -1,4 +1,4 @@
-// LANGUAGE.md 6.5: a loop used as a value collects every yield into a new array: zero rounds give
+// DECISIONS.md L-6.5: a loop used as a value collects every yield into a new array: zero rounds give
 // an empty array, `break` stops collecting, strings are owned by the array, a `return` inside the
 // loop releases the partial array (leak counter, mutation 50).
 // OUTPUT: 14

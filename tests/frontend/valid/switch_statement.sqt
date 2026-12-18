@@ -1,4 +1,4 @@
-// docs/LANGUAGE.md 6.6: a switch statement; no fallthrough.
+// DECISIONS.md L-6.6: a switch statement; no fallthrough.
 let before : int = 1;
 switch (before) { case 1: f(); default: g(); }
 let after : int = 2;

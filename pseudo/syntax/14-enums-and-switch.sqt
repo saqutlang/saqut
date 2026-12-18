@@ -1,4 +1,4 @@
-// Enums and switch (LANGUAGE.md 6.4, 6.6, 7.8). Enum members are written `Color.Red`; an enum
+// Enums and switch (DECISIONS.md L-6.4, 6.6, 7.8). Enum members are written `Color.Red`; an enum
 // becomes an int only with `as int`; an int becomes an enum only through `Color.from(n)`, which
 // returns a Result (an unknown value is an error). `switch` has no fallthrough; over an enum it
 // must handle every member (or have `default`). As a value, a complete switch has type T, an

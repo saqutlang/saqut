@@ -1,6 +1,6 @@
 // String literal: single line, escapes `\n \t \r \\ \" \xHH`, `{{`/`}}` are literal braces, a
 // single `{`/`}` is reserved for interpolation (an error). Rules from issue #311 step 2 (DECIDED).
-// `\x`: only 01..7F, because strings are UTF-8 and NUL-terminated (HANDOFF #5); strict choice,
+// `\x`: only 01..7F, because strings are UTF-8 and NUL-terminated (DECISIONS.md K-5); strict choice,
 // confirmed in the report.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Lexer.h"

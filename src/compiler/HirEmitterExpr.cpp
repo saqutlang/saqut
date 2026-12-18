@@ -250,7 +250,7 @@ HirEmitter::Val HirEmitter::emitBinary(const SyntaxNode &node) {
     return result;
 }
 
-// docs/LANGUAGE.md 4.7: the arguments after the fixed ones become one new array (owned, released
+// DECISIONS.md L-4.7: the arguments after the fixed ones become one new array (owned, released
 // after the call like any owned argument); `...array` passes that array itself.
 void HirEmitter::packVariadic(const FunctionInfo &target,
                               const std::vector<const SyntaxNode *> &argumentNodes,
@@ -274,7 +274,7 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     if (node.children[0]->kind == NodeKind::Super)
         return emitSuperCall(node);
     auto found = program_.callTargets.find(&node);
-    if (found == program_.callTargets.end()) // a function-typed parameter (LANGUAGE 5.3)
+    if (found == program_.callTargets.end()) // a function-typed parameter (DECISIONS.md L-5.3)
         return emitLocalCall(node);
     FunctionInfo *target = found->second;
     TypeBindings callBindings; // a generic callee: its type arguments, concrete here

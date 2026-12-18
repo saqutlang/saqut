@@ -1,7 +1,7 @@
 // Control flow: if / else if / else, while, classic for, break, continue, early return, late
 // initialization with definite assignment, and `if` as an expression with `yield`.
 // Decisions: #309 round 1 (8: if/while/for are expressions with `yield`, a value `if` needs
-// `else`), round 2 (5: parentheses are required), HANDOFF #10 (late initialization, definite
+// `else`), round 2 (5: parentheses are required), DECISIONS.md K-10 (late initialization, definite
 // assignment). Ternary `a ? b : c` does not exist (#309 round 1, addition 2).
 // Stage: if/while/for/break/continue: M1 (#312). Late initialization and `if` expressions: not yet.
 // OUTPUT: negative
@@ -109,7 +109,7 @@ int firstMultiple(of : int, limit : int) {
 }
 
 // Late initialization: `let x : T;` without a value is allowed only for locals, and every path must
-// assign it before it is read (HANDOFF #10). Reading it before is a compile error:
+// assign it before it is read (DECISIONS.md K-10). Reading it before is a compile error:
 //   let x : int; print(x);                      error: `x` is not assigned
 //   let x : int; if (c) { x = 1; } print(x);    error: not assigned on every path
 //   const x : int;                              error: `const` needs a value

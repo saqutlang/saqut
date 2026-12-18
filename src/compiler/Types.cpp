@@ -1,4 +1,4 @@
-// Semantic types: interning and helpers (docs/LANGUAGE.md). Composite type nodes live for the
+// Semantic types: interning and helpers (DECISIONS.md L-2, L-7). Composite type nodes live for the
 // whole process: a type is a few pointers and the compiler runs one program at a time.
 #include "compiler/Types.h"
 

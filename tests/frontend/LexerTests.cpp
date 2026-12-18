@@ -367,7 +367,7 @@ TEST(identifier_reserved_words) {
     for (const Token &token : lexed.significant())
         CHECK(isReservedKeyword(token.kind));
     CHECK_EQ(lexed.significant().size(), 9u);
-    // switch / case / default are keywords since docs/LANGUAGE.md 6.6
+    // switch / case / default are keywords since DECISIONS.md L-6.6
     Lexed keywords = lex("switch case default");
     CHECK_EQ(keywords.kinds(), std::string("Switch Case Default"));
     CHECK_EQ(lexed.sink.diagnostics().size(), 0u); // the parser reports it (step 6)

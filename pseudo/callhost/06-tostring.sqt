@@ -1,4 +1,4 @@
-// toString on every type (LANGUAGE.md 10.6). Numbers, bool and string are exact and never cut
+// toString on every type (DECISIONS.md L-10.6). Numbers, bool and string are exact and never cut
 // (this is what CSV/JSON writers, labels and log lines use). Arrays and structs are for debugging:
 // shallow (an inner array or struct shows its type name), at most 100 elements, then
 // `... N more`; `toString(n)` changes the limit.

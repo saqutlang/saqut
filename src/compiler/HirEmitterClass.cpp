@@ -1,4 +1,4 @@
-// HIR generation: classes (docs/LANGUAGE.md 7.5-7.9, docs/heavyir-lowering.md "Function tables").
+// HIR generation: classes (DECISIONS.md L-7.5-7.9, docs/heavyir-lowering.md "Function tables").
 // The backend knows no classes; this file maps them onto mechanisms:
 //  - a class is an obj whose layout prefix is its base class (`obj Dog : Animal`);
 //  - a method is a function taking the receiver first; `virtual` methods of a class form its

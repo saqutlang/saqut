@@ -1,4 +1,4 @@
-// HIR generation: arrays and built-in members (issue #333, docs/LANGUAGE.md §9-§10). The RC rules
+// HIR generation: arrays and built-in members (issue #333, DECISIONS.md L-9-L-10). The RC rules
 // that need a container live here: an element read is borrowed (`array_get`); rule 10 retains it
 // before an owned temporary base is released; rule 4 releases an overwritten element after the
 // write; storing into an array takes a count of its own (rule 6).
@@ -87,7 +87,7 @@ HirEmitter::Val HirEmitter::emitMember(const SyntaxNode &node) {
         length = builder_.arrayLen(hirType(baseType.element()), base.value);
     else if (member == BuiltinMember::StringByteLength)
         length = builder_.stringLen(base.value);
-    else // StringLength: Unicode code points (LANGUAGE.md 10.4)
+    else // StringLength: Unicode code points (DECISIONS.md L-10.4)
         length = builder_.call(codePointCounter(), {base.value});
     Val result{toInt(length), Own::Plain, Ty::Int};
     releaseIfOwned(base);

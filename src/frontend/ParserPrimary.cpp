@@ -100,7 +100,7 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::String:
         if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
             return parseLambda();
-        // `int.create(n)`, `int.max`: a member of a type (docs/LANGUAGE.md 10.2). The type keyword
+        // `int.create(n)`, `int.max`: a member of a type (DECISIONS.md L-10.2). The type keyword
         // becomes a Name; the checker resolves it.
         if (current().kind != TokenKind::Identifier && current().kind != TokenKind::Void &&
             lookahead(1).kind == TokenKind::Dot && frontendMutation() != 49) {
@@ -169,7 +169,7 @@ const SyntaxNode *Parser::parseMoveCopyMisplaced() {
     return node;
 }
 
-// `...array` is valid only as a call argument (docs/LANGUAGE.md 4.7, #309 round 6).
+// `...array` is valid only as a call argument (DECISIONS.md L-4.7, #309 round 6).
 const SyntaxNode *Parser::parseSpreadMisplaced() {
     Token spread = advance();
     error(DiagnosticCode::InvalidVariadic, spread.span,
@@ -305,7 +305,7 @@ void Parser::checkVariadicPlacement(const SyntaxNode &list) {
     }
 }
 
-// Array literal `[a, b, c]` (docs/LANGUAGE.md 9.2); `[]` is an empty literal. A trailing comma is
+// Array literal `[a, b, c]` (DECISIONS.md L-9.2); `[]` is an empty literal. A trailing comma is
 // an error (strict choice, like enum members).
 const SyntaxNode *Parser::parseArrayLiteral() {
     size_t begin = advance().span.begin;

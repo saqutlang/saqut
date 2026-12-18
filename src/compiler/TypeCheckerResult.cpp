@@ -1,4 +1,4 @@
-// Type checker: errors as values (docs/LANGUAGE.md 8.5-8.7, HANDOFF #14). A failing function
+// Type checker: errors as values (DECISIONS.md L-8.5-8.7, DECISIONS.md K-14). A failing function
 // returns Result<T>; `return value` is the success, `return Error("...")` the failure. `x?` passes
 // a failure up, `x catch e { ... }` handles it, `x ?? y` replaces it. Panics are not Results.
 #include "compiler/CompilerMutation.h"
@@ -10,7 +10,7 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The built-in `Error { message : string }` (LANGUAGE.md 8.6), declared before the user's structs.
+// The built-in `Error { message : string }` (DECISIONS.md L-8.6), declared before the user's structs.
 void TypeChecker::declareErrorType() {
     auto info = std::make_unique<StructInfo>();
     info->name = "Error";

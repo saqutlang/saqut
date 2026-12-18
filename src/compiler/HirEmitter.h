@@ -78,7 +78,7 @@ class HirEmitter {
     hir::Value *zeroValue(Ty type);
     void declareFunctions();
     // A body to emit: a function, method, lambda or init function with its type bindings
-    // (generics: one copy per set of type arguments, HANDOFF #41).
+    // (generics: one copy per set of type arguments, DECISIONS.md K-41).
     struct LambdaShape;
     struct PendingBody {
         FunctionInfo *info = nullptr; // null: the implicit init of `classType`
@@ -200,7 +200,7 @@ class HirEmitter {
     void emitSwitchStatement(const frontend::SyntaxNode &node);
     Val emitSwitchExpression(const frontend::SyntaxNode &node);
 
-    // ---- HirEmitterLambda.cpp: lambdas (docs/LANGUAGE.md §5, heavyir-lowering "Stack references")
+    // ---- HirEmitterLambda.cpp: lambdas (DECISIONS.md L-5, heavyir-lowering "Stack references")
     struct LambdaShape {
         hir::TypeDef *environment = nullptr; // one field per capture
         hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
@@ -212,7 +212,7 @@ class HirEmitter {
     Val readCapture(const Binding &binding);
     void storeIntoCapture(const Binding &binding, Val value);
 
-    // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (docs/LANGUAGE.md 7.5-7.9)
+    // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (DECISIONS.md L-7.5-7.9)
     static bool isClass(Ty type);
     static bool isInterface(Ty type);
     hir::FnTable *methodTable(const StructInfo &owner); // null: the class adds no virtual slot

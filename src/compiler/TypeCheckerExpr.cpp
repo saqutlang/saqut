@@ -72,7 +72,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
     hint = hint.is(TyKind::Optional) ? hint.element() : hint;
-    // a lambda or a function-typed name is a value only as a direct call argument (LANGUAGE 5.3)
+    // a lambda or a function-typed name is a value only as a direct call argument (DECISIONS.md L-5.3)
     bool functionAllowed = std::exchange(functionValueAllowed_, false);
     switch (node.kind) {
     case NodeKind::Integer:
@@ -117,7 +117,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
             report(DiagnosticCode::UndefinedName, node,
                    "unknown name `" + std::string(node.text) + "`",
                    field ? "a field is reached with `this." + std::string(node.text) +
-                               "` (docs/LANGUAGE.md 7.9)"
+                               "` (DECISIONS.md L-7.9)"
                          : "");
             return record(node, Ty::Error);
         }
@@ -248,7 +248,7 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
                "operator `" + op + "` cannot be applied to " + std::string(tyName(left)));
         return Ty::Error;
     };
-    if (left.is(TyKind::TypeParameter)) { // docs/LANGUAGE.md 7.10: only what the constraint allows
+    if (left.is(TyKind::TypeParameter)) { // DECISIONS.md L-7.10: only what the constraint allows
         bool ordering = op == "<" || op == "<=" || op == ">" || op == ">=";
         bool equality = op == "==" || op == "!=";
         auto needed = ordering ? TypeParameterInfo::Constraint::Comparable

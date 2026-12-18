@@ -1,4 +1,4 @@
-// Module loading for the .sqt driver (docs/LANGUAGE.md 11, HANDOFF #46).
+// Module loading for the .sqt driver (DECISIONS.md L-11, DECISIONS.md K-46).
 #include "driver/ModuleLoader.h"
 
 #include "compiler/CompilerMutation.h"

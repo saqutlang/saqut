@@ -1,4 +1,4 @@
-// Type checker: lambdas and function-typed parameters (docs/LANGUAGE.md §5). A lambda exists only
+// Type checker: lambdas and function-typed parameters (DECISIONS.md L-5). A lambda exists only
 // as a call argument (5.3); a function-typed parameter can only be called or passed on. The body
 // is checked in place, with the outer scopes visible: every outer name it uses becomes a capture
 // of this lambda and of every lambda between it and the name's scope (5.6, 5.8).

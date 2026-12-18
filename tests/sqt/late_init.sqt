@@ -1,4 +1,4 @@
-// HANDOFF #10, LANGUAGE.md 1.2: a local declared without a value is assigned later; every path
+// DECISIONS.md K-10, DECISIONS.md L-1.2: a local declared without a value is assigned later; every path
 // assigns it before a read. Strings and arrays in loops: a late local is declared again in every
 // round (mutation 52: without resetting the slot the previous round's string is freed twice).
 // OUTPUT: 14

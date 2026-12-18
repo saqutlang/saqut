@@ -343,7 +343,7 @@ TEST(assignment_expression_not) {
     CHECK(parseUnit("if (a = 1) { }").sink.errorCount() >= 1u);
 }
 
-// docs/LANGUAGE.md 6.3 (round 8): a value `if` without `else` is valid syntax (its type is opt).
+// DECISIONS.md L-6.3 (round 8): a value `if` without `else` is valid syntax (its type is opt).
 TEST(if_expression_else_optional) {
     Parsed parsed = parseUnit("let a : opt<int> = if (c) { yield 1; };");
     CHECK_EQ(parsed.codes(), std::string(""));
@@ -503,7 +503,7 @@ TEST(lambda_untyped_parameter_does_not_steal_calls) {
     CHECK_EQ(parseExpressionText("bool() { return true; }").codes(), std::string(""));
 }
 
-// #333: array literals (docs/LANGUAGE.md 9.2) and members of a type keyword (10.2).
+// #333: array literals (DECISIONS.md L-9.2) and members of a type keyword (10.2).
 TEST(array_literal_shapes) {
     CHECK_EQ(parseExpressionText("[1, 2, [3]]").shape(),
              std::string(
@@ -528,7 +528,7 @@ TEST(type_keyword_member) {
     CHECK(call.sink.errorCount() >= 1u); // a type keyword is still not a function
 }
 
-// docs/LANGUAGE.md 6.6: switch, statement and value form; no fallthrough.
+// DECISIONS.md L-6.6: switch, statement and value form; no fallthrough.
 TEST(switch_shapes) {
     Parsed statement = parseUnit("switch (a) { case 1, 2: f(); g(); default: h(); }");
     CHECK_EQ(statement.codes(), std::string(""));

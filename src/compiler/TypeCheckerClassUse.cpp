@@ -1,4 +1,4 @@
-// Type checker: using classes (docs/LANGUAGE.md 7.5-7.9): `this`, `new C(...)`, `super(...)`,
+// Type checker: using classes (DECISIONS.md L-7.5-7.9): `this`, `new C(...)`, `super(...)`,
 // method calls, access levels and the constructor rule. The object exists only after its
 // constructor: inside a constructor `this` may only assign and read fields (each own field must
 // be assigned on every path before it is read and before the constructor ends; base fields count
@@ -80,7 +80,7 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
     return selfType(type);
 }
 
-// docs/LANGUAGE.md 7.9: private = the declaring class, protected = it and its subclasses.
+// DECISIONS.md L-7.9: private = the declaring class, protected = it and its subclasses.
 bool TypeChecker::visible(const std::string &access, const StructInfo *owner) const {
     if (access == "public")
         return true;

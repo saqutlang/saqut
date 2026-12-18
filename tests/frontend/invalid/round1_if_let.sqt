@@ -1,2 +1,2 @@
-// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737748754 (round 1, item 11). There is no `if let` (docs/LANGUAGE.md 1.9): UnsupportedSyntax.
+// Source: https://github.com/saqutlang/saqut/issues/309#issuecomment-7737748754 (round 1, item 11). There is no `if let` (DECISIONS.md L-1.9): UnsupportedSyntax.
 if let v : Node = a.next { use(v); }

@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.3: NaN has no integer value; every mode gives 0 (0.0 / 0.0 is NaN, no panic).
+// DECISIONS.md L-3.3: NaN has no integer value; every mode gives 0 (0.0 / 0.0 is NaN, no panic).
 // OUTPUT: 0
 // OUTPUT: 0
 // OUTPUT: 0

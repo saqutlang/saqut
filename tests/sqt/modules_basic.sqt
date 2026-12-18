@@ -1,4 +1,4 @@
-// Modules (docs/LANGUAGE.md 11): an imported struct, enum, const, overloads and aliases; a private
+// Modules (DECISIONS.md L-11): an imported struct, enum, const, overloads and aliases; a private
 // name may exist in two files; an imported const is shadowed by a local.
 import { Point, Color, kAnswer, kGreeting, kBig, makePoint, describe, colorName, indexAt } from "modules/shapes.sqt";
 import { makePoint as mk, kAnswer as answer } from "modules/shapes.sqt";

@@ -1,4 +1,4 @@
-// LANGUAGE.md §8: opt<T>, null, `??`, `else { yield }`, comparison with null, T -> opt<T> in
+// DECISIONS.md L-8: opt<T>, null, `??`, `else { yield }`, comparison with null, T -> opt<T> in
 // declarations, arguments, returns, array elements; opt of a string and of an array (RC).
 // OUTPUT: Ada
 // OUTPUT: nobody

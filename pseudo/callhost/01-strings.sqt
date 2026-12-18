@@ -1,10 +1,10 @@
 // Built-in string members: length, slicing, searching, case, trimming, replacing.
-// Decided: member spelling `s.length` (#333); strings are immutable UTF-8 (HANDOFF #5), so every
+// Decided: member spelling `s.length` (#333); strings are immutable UTF-8 (DECISIONS.md K-5), so every
 // member returns a NEW string and never changes `s`.
-// Decided (round 8, LANGUAGE.md 10.4): a letter is a Unicode code point; `length`, `at`, `slice`,
+// Decided (round 8, DECISIONS.md L-10.4): a letter is a Unicode code point; `length`, `at`, `slice`,
 // `indexOf` count code points; `byteLength` counts bytes; "not found" is `null`. The runtime keeps
 // the code point count in the string header, so `length` is O(1), and indexing an ASCII string is
-// O(1). The member names follow the proposal list (LANGUAGE.md 10.3-10.4).
+// O(1). The member names follow the proposal list (DECISIONS.md L-10.3-10.4).
 // Stage: `length` with #333; the rest needs the host call boundary (#320).
 // OUTPUT: strings: ok
 // OUTPUT: done

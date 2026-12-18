@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.3: infinity sticks to the range (1.0 / 0.0 is +infinity, no panic for doubles).
+// DECISIONS.md L-3.3: infinity sticks to the range (1.0 / 0.0 is +infinity, no panic for doubles).
 // OUTPUT: 2147483647
 // OUTPUT: -2147483648
 // OUTPUT: 0

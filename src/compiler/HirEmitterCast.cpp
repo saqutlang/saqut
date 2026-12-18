@@ -1,4 +1,4 @@
-// HIR generation: `as` conversions (#332 step 3, docs/LANGUAGE.md §3). CastRules.cpp decides what a
+// HIR generation: `as` conversions (#332 step 3, DECISIONS.md L-3). CastRules.cpp decides what a
 // conversion does; this file lowers each action with existing HIR instructions only (no backend
 // change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every `conv`
 // below is applied to a value proven to fit: an `as` never panics.
@@ -128,7 +128,7 @@ hir::Value *HirEmitter::roundDouble(CastAction mode, Ty to, hir::Value *value) {
     return saturateToInteger(value, rounded, to);
 }
 
-// An integral double -> integer that never panics (LANGUAGE.md 3.3): below the range gives the
+// An integral double -> integer that never panics (DECISIONS.md L-3.3): below the range gives the
 // minimum, above it the maximum, NaN gives 0. The rounded value is compared; the original too,
 // because an infinity's `rounded` is NaN. The bounds are powers of two, exact in a double; the
 // `conv` only sees values that fit.

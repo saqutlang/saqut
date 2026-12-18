@@ -52,7 +52,7 @@ out=$("$SAQUT" "$WORK/bad.sqt" 2>"$WORK/bad.err"); code=$?
 grep -q "bad.sqt:3:9: error:" "$WORK/bad.err"; check "syntax error location" $? "$(cat "$WORK/bad.err")"
 
 # #332 step 1: only an assigned parameter gets the entry retain + owned local copy; a parameter that
-# is never assigned stays borrowed (HANDOFF #39), so its function contains no retain at all
+# is never assigned stays borrowed (DECISIONS.md K-39), so its function contains no retain at all
 printf 'string keep(p : string) { return p + "!"; }\nstring change(p : string) { p = p + "?"; return p; }\nint main() { print(keep("a")); print(change("b")); return 0; }\n' > "$WORK/borrow.sqt"
 hir=$("$SAQUT" "$WORK/borrow.sqt" --dump-hir)
 keep=$(echo "$hir" | sed -n '/^func string @sqt.keep/,/^}/p')

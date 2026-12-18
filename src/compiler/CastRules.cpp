@@ -1,4 +1,4 @@
-// The `as` conversion table (#332 step 3; docs/LANGUAGE.md §3, round 8: a plain `as` never panics).
+// The `as` conversion table (#332 step 3; DECISIONS.md L-3, round 8: a plain `as` never panics).
 // Every cell lives in castRule; tests: tests/sqt/cast_*.sqt and tests/sqt/error_cast_modes.sqt.
 #include "compiler/CastRules.h"
 
@@ -32,13 +32,13 @@ CastAction roundingAction(std::string_view mode) {
     return compilerMutation() == 30 ? CastAction::Floor : CastAction::Ceil;
 }
 
-// double -> byte has no direct conversion (LANGUAGE.md 3.4): it goes through int.
+// double -> byte has no direct conversion (DECISIONS.md L-3.4): it goes through int.
 CastRule doubleToByte() {
     return {CastAction::Invalid, false, "cannot convert double to byte directly",
             "convert through int: `x as int as byte`"};
 }
 
-// A plain `as`: no mode. It does what the processor does cheapest (LANGUAGE.md §3).
+// A plain `as`: no mode. It does what the processor does cheapest (DECISIONS.md L-3).
 CastRule plainRule(Ty source, Ty target) {
     if (source == target)
         return {CastAction::Identity, false, "", ""};

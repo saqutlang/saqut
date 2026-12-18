@@ -1,4 +1,4 @@
-// Built-in members of the language's own types (docs/LANGUAGE.md 10.1-10.2): `a.length`,
+// Built-in members of the language's own types (DECISIONS.md L-10.1-10.2): `a.length`,
 // `a.push(v)`, `s.length`, `int.max`, `int.create(n)`. This table is the only place that knows
 // them; the checker asks it for the type of a member and the emitter for what to generate. A new
 // member is one row here plus its emitter case.

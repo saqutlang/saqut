@@ -1,4 +1,4 @@
-// LANGUAGE.md 6.3: `if` as a value: else chains, a branch that returns, yield inside a statement
+// DECISIONS.md L-6.3: `if` as a value: else chains, a branch that returns, yield inside a statement
 // loop, string results (RC), and an `if` without `else` (opt) opened with `??`.
 // OUTPUT: -1
 // OUTPUT: 0

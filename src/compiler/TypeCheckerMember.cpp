@@ -1,4 +1,4 @@
-// Type checker: arrays and members (issue #333, docs/LANGUAGE.md §9-§10). Array literals take their
+// Type checker: arrays and members (issue #333, DECISIONS.md L-9-L-10). Array literals take their
 // element type from the context; `a[i]` needs an int index; members come from BuiltinMembers.
 #include "compiler/BuiltinMembers.h"
 #include "compiler/CompilerMutation.h"
@@ -13,7 +13,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 // `[a, b]`: the element type comes only from the context (`let a : int[] = [1, 2];`); without one
-// the literal is an error (LANGUAGE.md 9.2), also `[]`.
+// the literal is an error (DECISIONS.md L-9.2), also `[]`.
 Ty TypeChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
     if (!hint.is(TyKind::Array)) {
         if (hint != Ty::Error)

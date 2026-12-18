@@ -198,7 +198,7 @@ int apply(n : int, f : int(int)) {
 int useSecret(s : Secret) {
     return s.inner() + s.guarded();
 }
-// Class and interface errors (docs/LANGUAGE.md 7.5-7.9): access levels, `this.` for fields, the
+// Class and interface errors (DECISIONS.md L-7.5-7.9): access levels, `this.` for fields, the
 // constructor rule (fields assigned before reads and at the end, no method call on the half-built
 // object, `super(...)` first), virtual/override/hiding, interface implementation, single
 // inheritance, `new` only for classes, no struct literal for a class, no `this` in a lambda yet.

@@ -1,5 +1,5 @@
-// Generics (docs/LANGUAGE.md 7.7, 7.10): generic functions, structs and classes, type arguments
-// worked out from the arguments, constraints, one copy per type (HANDOFF #41). Breaking cases:
+// Generics (DECISIONS.md L-7.7, 7.10): generic functions, structs and classes, type arguments
+// worked out from the arguments, constraints, one copy per type (DECISIONS.md K-41). Breaking cases:
 // a generic calling a generic with its own T, a lambda in a generic body capturing a T, opt<T>
 // with a value type (int: a wrapper) and a reference type (string: a pointer), Result<T>,
 // nested instances (Pair<Pair<...>>, Box<Box<int>>), a class instance holding structs and strings

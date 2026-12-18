@@ -1,4 +1,4 @@
-// Semantic types of the checker (docs/LANGUAGE.md §2, §7-§9). A Ty is a small value that points to
+// Semantic types of the checker (DECISIONS.md L-2, L-7-L-9). A Ty is a small value that points to
 // an interned type node: the same type always gives the same pointer, so `==` is identity. Scalars
 // are constants (`Ty::Int`); composite types are built with arrayOf / optionalOf / structOf /
 // functionOf. Error is the type of a broken expression: it silences follow-up diagnostics.
@@ -34,7 +34,7 @@ enum class TyKind {
     Function,      // element() is the return type, parameters()
     Result,        // element() is the success type; the failure is the built-in struct Error
     Enum,          // enumInfo(); an int32 at run time
-    TypeParameter, // typeParameter(): `T` inside a generic declaration (docs/LANGUAGE.md 7.7)
+    TypeParameter, // typeParameter(): `T` inside a generic declaration (DECISIONS.md L-7.7)
 };
 
 class Ty;
@@ -92,7 +92,7 @@ struct FieldInfo {
 
 struct ClassInfo; // ProgramInfo.h
 
-// `T` of a generic declaration and its constraint (docs/LANGUAGE.md 7.10).
+// `T` of a generic declaration and its constraint (DECISIONS.md L-7.10).
 struct TypeParameterInfo {
     enum class Constraint { None, Equatable, Comparable };
     std::string name;
@@ -100,7 +100,7 @@ struct TypeParameterInfo {
     const frontend::SyntaxNode *node = nullptr;
 };
 
-// Type parameter -> type argument (monomorphization, HANDOFF #41)
+// Type parameter -> type argument (monomorphization, DECISIONS.md K-41)
 using TypeBindings = std::vector<std::pair<const TypeParameterInfo *, Ty>>;
 
 // A user struct (a reference type, #315). Fields are filled after every struct name is known, so
@@ -110,14 +110,14 @@ struct StructInfo {
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
     ModuleScope *module = nullptr; // null for the built-in Error
-    // A class or an interface (docs/LANGUAGE.md 7.5-7.9) is a StructInfo with this set: it is a
+    // A class or an interface (DECISIONS.md L-7.5-7.9) is a StructInfo with this set: it is a
     // reference type like a struct; `fields` then holds every field, the base class's first.
     ClassInfo *classInfo = nullptr;
     std::vector<TypeParameterInfo *> typeParameters; // a generic struct or class
     int fieldIndex(const std::string &fieldName) const;
 };
 
-// A user enum (docs/LANGUAGE.md 7.8): members with int values; `Red, Green = 2, Blue` is 0, 2, 3.
+// A user enum (DECISIONS.md L-7.8): members with int values; `Red, Green = 2, Blue` is 0, 2, 3.
 struct EnumMember {
     std::string name;
     int64_t value = 0;

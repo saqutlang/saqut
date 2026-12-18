@@ -2,7 +2,7 @@
 // Decided: `a.length`, `a.push(v)` as members (#333; `a.length` cannot be assigned, an unknown
 // member is an error with an "available: ..." hint); changing the length inside a for-each over
 // the same array panics (#309 round 5).
-// Decided (round 8, LANGUAGE.md 9.4, 10.3): `T.create(n)` / `T.create(n, value)`; "not found" and
+// Decided (round 8, DECISIONS.md L-9.4, 10.3): `T.create(n)` / `T.create(n, value)`; "not found" and
 // "empty" are `null`; `sort`/`reverse` work in place, `slice`/`concat` return new arrays.
 // Stage: `length` and `push` with #333; the rest needs the host call boundary (#320).
 // OUTPUT: arrays: ok

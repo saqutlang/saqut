@@ -36,8 +36,8 @@
 # (50 now means: for-each is never recognized, every `in` header falls back to the classic for path)
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 FT=${1:-build-mutation/frontendtest}
-# 62 `case 1, 2:` keeps only its first value (switch, docs/LANGUAGE.md 6.6)
-# 63 a second variadic parameter is accepted (docs/LANGUAGE.md 4.7)
+# 62 `case 1, 2:` keeps only its first value (switch, DECISIONS.md L-6.6)
+# 63 a second variadic parameter is accepted (DECISIONS.md L-4.7)
 # 64 `virtual`/`override` on a method is dropped         65 `extends` is read but not kept in the tree
 # 66 a type parameter's constraint (`<T : Equatable>`) is dropped
 MUTATIONS="$(seq 0 21) $(seq 22 28) $(seq 30 36) 40 41 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66"

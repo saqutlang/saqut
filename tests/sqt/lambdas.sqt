@@ -1,4 +1,4 @@
-// Lambdas (docs/LANGUAGE.md §5): created only as a call argument, called or passed on by the
+// Lambdas (DECISIONS.md L-5): created only as a call argument, called or passed on by the
 // receiver, outer locals read and written in place (5.6). Implementation: a stack environment of
 // references (5.8, docs/heavyir-lowering.md "Stack references"). Every program here also runs the
 // leak counter: captured strings, arrays and structs must be released exactly once.
@@ -185,7 +185,7 @@ int main() {
     }
     print(shade);
 
-    // a parameter named like a module function: the parameter is called (LANGUAGE 5.3)
+    // a parameter named like a module function: the parameter is called (DECISIONS.md L-5.3)
     print(shadowCall(int(v : int) { return v * 3; }));
 
     // a loop variable captured: every round has its own value

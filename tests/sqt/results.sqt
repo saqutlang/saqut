@@ -1,4 +1,4 @@
-// LANGUAGE.md 8.5-8.7: Result<T>, Error("..."), `?`, `catch e { yield }`, `??` on a Result,
+// DECISIONS.md L-8.5-8.7: Result<T>, Error("..."), `?`, `catch e { yield }`, `??` on a Result,
 // Result<opt<T>>, Result<string> (RC), `?` releasing the locals on the failure path (leak counter).
 // OUTPUT: 7
 // OUTPUT: -1

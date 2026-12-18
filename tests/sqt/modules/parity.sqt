@@ -1,4 +1,4 @@
-// Circular import: parity.sqt and oddity.sqt import each other (HANDOFF #46 allows it).
+// Circular import: parity.sqt and oddity.sqt import each other (DECISIONS.md K-46 allows it).
 import { isOdd } from "oddity.sqt";
 
 export bool isEven(n : int) {

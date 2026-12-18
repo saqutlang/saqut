@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.2: a plain integer narrowing keeps the low bits (int 256 -> byte is 0; 255 fits).
+// DECISIONS.md L-3.2: a plain integer narrowing keeps the low bits (int 256 -> byte is 0; 255 fits).
 // OUTPUT: 255
 // OUTPUT: 0
 // OUTPUT: 44

@@ -1,9 +1,9 @@
 // Built-in array members that take a lambda: filter, map, find, any, all, count, sortBy, forEach,
 // reduce. The lambda is a parameter, so it never escapes (#309 round 4); it may read and write
 // outer locals directly.
-// Decided: lambda spelling, lambdas only in place as an argument (LANGUAGE.md §5); the result type
+// Decided: lambda spelling, lambdas only in place as an argument (DECISIONS.md L-5); the result type
 // of a built-in member comes from the compiler's member table, so `map` and `reduce` need no
-// generic call syntax (10.1). Member names: LANGUAGE.md 10.3.
+// generic call syntax (10.1). Member names: DECISIONS.md L-10.3.
 // Stage: lambdas work (#309); needs the host call boundary (#320).
 // OUTPUT: 1
 // OUTPUT: 4

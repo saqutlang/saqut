@@ -1,4 +1,4 @@
-// Type checker: opt values and control flow used as a value (docs/LANGUAGE.md §6, §8). `null`,
+// Type checker: opt values and control flow used as a value (DECISIONS.md L-6, L-8). `null`,
 // `x ?? y`, `x else { ... }`, a value `if`, loop expressions and `yield`. "May it be null?" is
 // never a separate fact: it is the type (opt<T> or not), computed bottom-up.
 #include "compiler/CompilerMutation.h"
@@ -10,10 +10,10 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The one implicit step: a T may be written where an opt<T> is expected (LANGUAGE.md 6.8).
-// A Result<T> also takes a T (success) and an Error (failure), LANGUAGE.md 8.5.
+// The one implicit step: a T may be written where an opt<T> is expected (DECISIONS.md L-6.8).
+// A Result<T> also takes a T (success) and an Error (failure), DECISIONS.md L-8.5.
 // A subclass where its base class is expected, a class where an interface it implements is
-// expected (docs/LANGUAGE.md 7.6); no other implicit conversion.
+// expected (DECISIONS.md L-7.6); no other implicit conversion.
 static bool isClassSubtype(Ty target, Ty actual) {
     if (!target.is(TyKind::Struct) || !actual.is(TyKind::Struct))
         return false;
@@ -73,7 +73,7 @@ Ty TypeChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
     if (left == Ty::Error)
         return Ty::Error;
     if (left.is(TyKind::Result) && std::string(what) == "??")
-        return left.element(); // `??` also replaces a failure (LANGUAGE.md 8.2)
+        return left.element(); // `??` also replaces a failure (DECISIONS.md L-8.2)
     if (!left.is(TyKind::Optional)) {
         report(DiagnosticCode::TypeMismatch, node,
                std::string("the left side of `") + what + "` is never null (it is " + tyName(left) +
@@ -91,7 +91,7 @@ Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     Ty right = checkValue(*node.children[1], rightHint);
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
-    if (right != inner && isClassSubtype(inner, right)) // a subclass of T (LANGUAGE 7.6) is a T
+    if (right != inner && isClassSubtype(inner, right)) // a subclass of T (DECISIONS.md L-7.6) is a T
         right = inner;
     if (right != inner && right != Ty::optionalOf(inner)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],

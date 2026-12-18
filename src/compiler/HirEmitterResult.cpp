@@ -1,4 +1,4 @@
-// HIR generation: Result<T> (docs/LANGUAGE.md 8.5-8.7). A Result is a value struct
+// HIR generation: Result<T> (DECISIONS.md L-8.5-8.7). A Result is a value struct
 // {value : opt<T>, error : opt<Error>}: it failed when `error` holds a value. Both fields are opt,
 // so the struct's zero is a valid (empty) Result and RC releases whatever it holds. A success or
 // a failure is built with owned parts (a borrowed one is retained first, rule 6).

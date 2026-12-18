@@ -1,4 +1,4 @@
-// HIR generation: enums and switch (docs/LANGUAGE.md 6.4, 6.6, 7.8). An enum is an i32. A switch
+// HIR generation: enums and switch (DECISIONS.md L-6.4, 6.6, 7.8). An enum is an i32. A switch
 // evaluates its subject once (kept in a hidden local of a scope around the switch, so a string
 // subject is released on every way out) and tests the cases in order; there is no fallthrough.
 #include "compiler/CompilerMutation.h"

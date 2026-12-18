@@ -84,7 +84,7 @@ struct Keyed<K : Equatable> {
 int useKeyed(bad : Keyed<Pair<int, int>>, good : Keyed<string>) {
     return 0;
 }
-// Generic errors (docs/LANGUAGE.md 7.7, 7.10): T must be worked out from the arguments, operators
+// Generic errors (DECISIONS.md L-7.7, 7.10): T must be worked out from the arguments, operators
 // on T only through its constraint, constraints checked at the call and in a type, type
 // argument counts, no generic overload, generic classes cannot extend or be virtual yet, the same
 // generic class with other type arguments is another type.

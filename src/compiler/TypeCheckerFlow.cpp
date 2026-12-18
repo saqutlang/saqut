@@ -1,4 +1,4 @@
-// Type checker: definite assignment of late-initialized locals (HANDOFF #10, docs/LANGUAGE.md 1.2).
+// Type checker: definite assignment of late-initialized locals (DECISIONS.md K-10, DECISIONS.md L-1.2).
 // `let x : T;` may be read only where every path has assigned it. The state is one flag per
 // late local; branches are merged with AND, a loop body or an `else` block may not run, so what
 // they assign does not count after them.

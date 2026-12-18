@@ -97,7 +97,7 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         return Ty::Error;
     }
     record(target, symbol->type);
-    if (symbol->type.is(TyKind::Function)) { // LANGUAGE 5.4: a function is never kept
+    if (symbol->type.is(TyKind::Function)) { // DECISIONS.md L-5.4: a function is never kept
         report(DiagnosticCode::InvalidFunctionValue, target,
                "cannot assign to `" + std::string(target.text) + "`: it is a function");
         return Ty::Error;

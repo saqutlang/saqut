@@ -1,11 +1,11 @@
 // Math built-ins: abs, min, max, clamp, pow, sqrt, rounding on doubles, constants, NaN checks,
 // type limits.
 // Decided: `double -> double` truncation is not a conversion, it is `trunc(x)` (#309 round 3);
-// overflow panics and cannot be turned off (HANDOFF #13), so `abs` of the smallest int
+// overflow panics and cannot be turned off (DECISIONS.md K-13), so `abs` of the smallest int
 // panics.
-// Decided (round 8): math is a module, `import { ... } from "math";` (LANGUAGE.md 10.5); type
+// Decided (round 8): math is a module, `import { ... } from "math";` (DECISIONS.md L-10.5); type
 // limits are type members `int.max` (10.2); `as` never panics (NaN as int is 0, §3). Most of these
-// map to an LLVM intrinsic (`call_intrinsic`, HANDOFF #35), not to the runtime.
+// map to an LLVM intrinsic (`call_intrinsic`, DECISIONS.md K-35), not to the runtime.
 // Stage: needs the host call boundary (#320).
 // OUTPUT: math: ok
 // OUTPUT: done

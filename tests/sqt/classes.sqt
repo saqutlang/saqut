@@ -1,4 +1,4 @@
-// Classes (docs/LANGUAGE.md 7.5-7.9): constructors, field defaults, `this.`, access levels,
+// Classes (DECISIONS.md L-7.5-7.9): constructors, field defaults, `this.`, access levels,
 // single inheritance with `super(...)`, `virtual` / `override` dispatch through three
 // generations, interfaces, a subclass or an interface where a base is expected, classes in
 // fields, opts and arrays. Every object must be released exactly once (the leak counter runs).

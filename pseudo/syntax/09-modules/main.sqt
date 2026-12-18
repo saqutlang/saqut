@@ -1,7 +1,7 @@
 // Modules: one file is one module. Names are private unless marked `export`; another file brings
 // them in with `import { name, other as alias } from "file.sqt";`. Circular imports are allowed;
 // a cycle between global initializers is a compile error.
-// Decisions: HANDOFF #45-#47, #309 round 2 (6: TypeScript style import, `as` alias, importing a
+// Decisions: DECISIONS.md K-45-K-47, #309 round 2 (6: TypeScript style import, `as` alias, importing a
 // non-exported name or the same name twice is an error; `public`/`private` are for classes only).
 // Not here (undecided): free top-level code in the entry file next to `main` (#47 allows it, how
 // it relates to `main` is not written), path rules beyond a sibling file.

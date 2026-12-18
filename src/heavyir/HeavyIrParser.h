@@ -1,6 +1,6 @@
 // Internal class of the .hir parser (Parser.h is the public interface). A "dumb" parser: it
 // reads what is written, does no type inference and only resolves names; it builds IR only through
-// Builder calls (issue #310, HANDOFF #44). Implementation files: Parser.cpp (top level), ParserDebug.cpp,
+// Builder calls (issue #310, DECISIONS.md K-44). Implementation files: Parser.cpp (top level), ParserDebug.cpp,
 // ParserDeclarations.cpp, ParserInstructions.cpp.
 #pragma once
 

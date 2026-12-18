@@ -1,4 +1,4 @@
-// LANGUAGE.md 3.2: ulong 2^64-1 -> long is the same 64 bits: -1.
+// DECISIONS.md L-3.2: ulong 2^64-1 -> long is the same 64 bits: -1.
 // OUTPUT: same
 // OUTPUT: -1
 int main() {

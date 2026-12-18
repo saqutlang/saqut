@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Generates the `as` table tests (#332 step 3, rules of docs/LANGUAGE.md §3) from an independent
+# Generates the `as` table tests (#332 step 3, rules of DECISIONS.md L-3) from an independent
 # reference implementation:
 #   tests/sqt/cast_table_integer.sqt  every integer -> integer cell (plain, wrap, clamp) and integer -> double
 #   tests/sqt/cast_table_double.sqt   every double -> integer cell (plain, truncate, round, floor, ceil)
@@ -95,12 +95,12 @@ def literal(x):
 
 
 def double_table():
-    lines = [HEADER.format(what="// double -> integer: plain `as` (= truncate) and truncate, round (halves away from zero), floor,\n// ceil; results outside the target range stick to the range (LANGUAGE.md 3.3, 3.8)."),
+    lines = [HEADER.format(what="// double -> integer: plain `as` (= truncate) and truncate, round (halves away from zero), floor,\n// ceil; results outside the target range stick to the range (DECISIONS.md L-3.3, 3.8)."),
              "int main() {"]
     for x in DOUBLE_VALUES:
         lines.append(f"    {{\n        let x : double = {literal(x)};")
         for target in TYPES:
-            if target == "byte":  # double -> byte is a compile error (LANGUAGE.md 3.4)
+            if target == "byte":  # double -> byte is a compile error (DECISIONS.md L-3.4)
                 continue
             plain = clamp(ROUNDING["truncate"](x), target)
             lines.append(f'        check("{x!r} as {target}", (x as {target}) == {plain});')

@@ -2,9 +2,9 @@
 // These are what the first target programs (csv/json/xml command-line parsers, a text editor)
 // need first.
 // Decided: there is no `char` type, a character is a `string` (#309 round 2); no implicit
-// conversion, so `"a" + 5` is a compile error; `toString()` on every type (LANGUAGE.md 10.6);
+// conversion, so `"a" + 5` is a compile error; `toString()` on every type (DECISIONS.md L-10.6);
 // `"12x" as int` takes the leading number like JS parseInt, `int.parse` is strict and returns a
-// Result (3.5, 10.2); string interpolation `"{x}"` is in PARKING. Other names: LANGUAGE.md 10.3.
+// Result (3.5, 10.2); string interpolation `"{x}"` is parked (PLAN.md). Other names: DECISIONS.md L-10.3.
 // Stage: needs the host call boundary (#320) and Result (#309 round 1).
 // OUTPUT: 3 fields
 // OUTPUT: name=Ada

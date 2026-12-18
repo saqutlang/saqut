@@ -1,11 +1,11 @@
-// Lambdas (LANGUAGE.md §5, round 8). In 2.0 a lambda is created ONLY in place, as the argument
+// Lambdas (DECISIONS.md L-5, round 8). In 2.0 a lambda is created ONLY in place, as the argument
 // of a call. The called function may call it or pass it on as an argument; nothing else: it
 // cannot be kept in a `let`, returned, put in a field or an array, and a named function cannot be
 // passed as a value. A function type `ReturnType(ParameterTypes)` is written only as a parameter
 // type. A lambda reads and writes the outer locals directly (no hidden struct, no hidden RC).
 // Decisions: #309 round 3 (spelling), round 4 (no escape, direct captures), round 8 (only in
 // place as an argument; storing functions is a 2.7 topic).
-// Stage: #309 (stack environment, LANGUAGE 5.8; tests/sqt/lambdas*.sqt).
+// Stage: #309 (stack environment, DECISIONS.md L-5.8; tests/sqt/lambdas*.sqt).
 // OUTPUT: 3
 // OUTPUT: 2
 // OUTPUT: 12

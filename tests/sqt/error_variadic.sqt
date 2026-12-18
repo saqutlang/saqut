@@ -34,7 +34,7 @@ int main() {
     joinWith("-", ...["a"]);
     return 0;
 }
-// Variadic errors (docs/LANGUAGE.md 4.7, #309 round 6). `...array` is the only argument of its call
+// Variadic errors (DECISIONS.md L-4.7, #309 round 6). `...array` is the only argument of its call
 // (strict reading of "not mixed with other arguments": also after a fixed parameter).
 // ERROR: 1:15: error: a variadic parameter must have an array type, found int [InvalidVariadic]
 // ERROR: 25:9: error: argument 1 of `sum`: expected int, found int[] [TypeMismatch]

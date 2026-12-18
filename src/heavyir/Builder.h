@@ -1,5 +1,5 @@
 // HeavyIR Builder: the single interface that builds HeavyIR through explicit function calls
-// (issue #310, HANDOFF #44). Both the .hir parser (Parser.cpp) and the permanent frontend use it;
+// (issue #310, DECISIONS.md K-44). Both the .hir parser (Parser.cpp) and the permanent frontend use it;
 // it neither produces nor reads text. The ownership rules are in docs/heavyir-ownership.md;
 // the Builder does NOT check them, the final verification is in verify(). Only API misuse (no open
 // function, a field type that cannot be computed) throws std::logic_error; if the same name is

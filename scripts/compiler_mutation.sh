@@ -72,18 +72,18 @@
 # Variadic parameters (TypeCheckerCall.cpp, HirEmitterExpr.cpp):
 # 74 `...array` may be mixed with other arguments      75 extra arguments are not checked (one target)
 # 76 the packed argument array is never released       77 overloads: extra arguments match any type
-# Lambdas (docs/LANGUAGE.md §5):
+# Lambdas (DECISIONS.md L-5):
 # 78 a function-typed name is accepted as a plain value  79 a lambda may capture an unassigned late local
 # 80 reads of a variable a lambda assigns are not marked shared (rules 1, 2 skipped for them)
 # 81 assigning a captured variable does not retain a borrowed value (rule 6)
 # 82 assigning a captured variable does not release the old value (rule 11)
 # 83 a shared read is not taken at once (the $variable is read only where it is used)
-# Classes (docs/LANGUAGE.md 7.5-7.9):
+# Classes (DECISIONS.md L-7.5-7.9):
 # 84 an override may change the signature               85 a constructor may end with a field unassigned
 # 86 `protected` acts like `private` (a subclass cannot reach it)   87 access levels are not checked
 # 88 a constructor may read a field before assigning it   89 a class is not accepted where its interface is expected
 # 90 the constructor result borrows from its dying locals (use-after-free)   91 virtual calls are direct
-# Generics (docs/LANGUAGE.md 7.7, 7.10):
+# Generics (DECISIONS.md L-7.7, 7.10):
 # 92 a type argument may break its constraint (`Box<Pair>` with `T : Equatable`)
 # 93 a worked-out type argument may break its constraint at a call   94 operators on T need no constraint
 # 95 the same generic class with other type arguments is accepted (`Stack<int>` = `Stack<string>`)

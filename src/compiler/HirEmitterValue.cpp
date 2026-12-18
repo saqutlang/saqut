@@ -1,4 +1,4 @@
-// HIR generation: opt values and control flow used as a value (docs/LANGUAGE.md §6, §8). A value
+// HIR generation: opt values and control flow used as a value (DECISIONS.md L-6, L-8). A value
 // `if` / `else` block / `??` writes its result into a hidden slot: every path stores an owned value
 // (a borrowed one is retained) and jumps to the end, where the slot is read once as an owned
 // temporary. A loop expression pushes every `yield` into a new array instead.
@@ -10,17 +10,17 @@ namespace saqut::compiler {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The one implicit conversion T -> opt<T> (LANGUAGE.md 6.8): `opt_some` keeps the pointer and the
+// The one implicit conversion T -> opt<T> (DECISIONS.md L-6.8): `opt_some` keeps the pointer and the
 // count, so the ownership does not change.
 HirEmitter::Val HirEmitter::convertTo(Val value, Ty target) {
     if (value.type == target || value.value == nullptr)
         return value;
-    if (isClass(target) && isClass(value.type)) // docs/LANGUAGE.md 7.6: base class or interface
+    if (isClass(target) && isClass(value.type)) // DECISIONS.md L-7.6: base class or interface
         return upcast(value, target);
     if (target.is(TyKind::Optional) && isClass(target.element()) && isClass(value.type) &&
         value.type != target.element())
         value = upcast(value, target.element());
-    if (target.is(TyKind::Result)) // T -> success, Error -> failure (LANGUAGE.md 8.5)
+    if (target.is(TyKind::Result)) // T -> success, Error -> failure (DECISIONS.md L-8.5)
         return value.type == errorTy() ? resultFailure(target, value)
                                        : resultSuccess(target, value);
     if (!target.is(TyKind::Optional))

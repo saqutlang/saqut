@@ -1,7 +1,7 @@
 // The `as` conversion table (#332 step 3): source type x target type x mode -> what happens. This
 // is the only place that decides it; the checker reports the rule's error and the emitter lowers
 // the rule's action. Changing one cell of the table is a one-line change here plus its test.
-// No implicit conversions anywhere. A plain `as` never panics (docs/LANGUAGE.md §3, round 8).
+// No implicit conversions anywhere. A plain `as` never panics (DECISIONS.md L-3, round 8).
 #pragma once
 
 #include "compiler/ProgramInfo.h"

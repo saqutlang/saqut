@@ -1,4 +1,4 @@
-// HIR generation: how a language opt<T> is represented (docs/LANGUAGE.md 8.1, HANDOFF #4). HIR's
+// HIR generation: how a language opt<T> is represented (DECISIONS.md L-8.1, DECISIONS.md K-4). HIR's
 // own `opt` wraps only references (string, array, obj); an opt of anything else (opt<int>,
 // opt<opt<string>>) becomes a value struct {has : bool, value : T} whose zero is "no value". This
 // file is the only place that knows the difference.

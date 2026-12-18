@@ -1,4 +1,4 @@
-// LANGUAGE.md 8.2: `x ?? y` where x is a borrowed opt (a local): the result is retained, the local
+// DECISIONS.md L-8.2: `x ?? y` where x is a borrowed opt (a local): the result is retained, the local
 // may change afterwards (ASan + mutation 49; without the retain the string is freed twice).
 // OUTPUT: kept-value
 // OUTPUT: other

@@ -43,7 +43,7 @@ Ty TypeChecker::argumentType(const SyntaxNode &argument) {
     return record(argument, checkValue(*argument.children[0], Ty::Error));
 }
 
-// Overload matching by exact types (#309 round 7). A variadic candidate (LANGUAGE 4.7) takes its
+// Overload matching by exact types (#309 round 7). A variadic candidate (DECISIONS.md L-4.7) takes its
 // fixed parameters, then any number of element-typed arguments, or a single `...array`.
 bool TypeChecker::acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                    bool spread) {
@@ -146,7 +146,7 @@ void TypeChecker::checkSpread(const SyntaxNode &spread, const FunctionInfo &targ
     }
 }
 
-// Arguments against one known function. A variadic function (LANGUAGE 4.7) takes its fixed
+// Arguments against one known function. A variadic function (DECISIONS.md L-4.7) takes its fixed
 // parameters, then any number of arguments of the element type. False: a wrong argument count
 // (the call has no type then); a type mismatch is reported and the call keeps its type.
 bool TypeChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &target) {
@@ -199,7 +199,7 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         }
     }
     std::string name(callee.text);
-    // a function-typed parameter shadows a function of the same name (LANGUAGE 5.3)
+    // a function-typed parameter shadows a function of the same name (DECISIONS.md L-5.3)
     const Symbol *local = resolveName(callee, name, false);
     if (local != nullptr && local->type.is(TyKind::Function))
         return checkLocalCall(node, *local);
@@ -224,7 +224,7 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     if (it->second.size() > 1)
         return checkOverloadedCall(node, it->second);
     FunctionInfo &target = *it->second.front();
-    if (!target.typeParameters.empty()) { // docs/LANGUAGE.md 7.7
+    if (!target.typeParameters.empty()) { // DECISIONS.md L-7.7
         Ty result = checkGenericCall(node, target);
         if (result != Ty::Error)
             program_.callTargets[&node] = &target;

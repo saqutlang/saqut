@@ -215,7 +215,7 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
     return function;
 }
 
-// `<T, U : Equatable>` after a declared name (docs/LANGUAGE.md 7.7, 7.10).
+// `<T, U : Equatable>` after a declared name (DECISIONS.md L-7.7, 7.10).
 const SyntaxNode *Parser::parseTypeParameters() {
     SyntaxNode *list = makeNode(NodeKind::TypeParameters, advance().span.begin);
     do {
@@ -322,7 +322,7 @@ SyntaxNode *Parser::parseField(size_t begin, std::string_view access, bool allow
 }
 
 // `Type name(...) { }` (class method); the constructor `Name(...) { }` has a Missing return type
-// (docs/LANGUAGE.md 7.5); an interface method `Type name(...);` has a Missing body (7.9).
+// (DECISIONS.md L-7.5); an interface method `Type name(...);` has a Missing body (7.9).
 SyntaxNode *Parser::parseMethod(size_t begin, std::string_view access) {
     const SyntaxNode *returnType = nullptr;
     if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
@@ -355,7 +355,7 @@ SyntaxNode *Parser::parseMemberGroup() {
     return group;
 }
 
-// Modifiers in this order (docs/LANGUAGE.md 7.9): access, then `virtual` or `override`.
+// Modifiers in this order (DECISIONS.md L-7.9): access, then `virtual` or `override`.
 SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     size_t begin = current().span.begin;
     bool modifierWord =
@@ -425,7 +425,7 @@ void Parser::parseClassHeader(SyntaxNode *node) {
               "`extends` comes before `implements`");
 }
 
-// `interface Name { Type method(parameters); ... }`: bodiless methods only (docs/LANGUAGE.md 7.9).
+// `interface Name { Type method(parameters); ... }`: bodiless methods only (DECISIONS.md L-7.9).
 SyntaxNode *Parser::parseInterface() {
     size_t begin = advance().span.begin;
     std::string_view name;

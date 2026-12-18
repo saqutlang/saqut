@@ -276,7 +276,7 @@ const SyntaxNode *Parser::parseReturnOrYield() {
     return node;
 }
 
-// `switch (subject) { case 1, 2: ... default: ... }` (docs/LANGUAGE.md 6.6): no fallthrough;
+// `switch (subject) { case 1, 2: ... default: ... }` (DECISIONS.md L-6.6): no fallthrough;
 // the statements of a case run until the next `case` / `default` / `}`.
 const SyntaxNode *Parser::parseSwitch(bool isExpression) {
     Token keyword = advance();
@@ -331,7 +331,7 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     Token keyword = advance();
     const SyntaxNode *condition = nullptr;
     if (at(TokenKind::Let)) {
-        // There is no `if let` (docs/LANGUAGE.md 1.9): an opt is opened with `??` or
+        // There is no `if let` (DECISIONS.md L-1.9): an opt is opened with `??` or
         // `else { }`. The binding is kept for recovery.
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()), "there is no `if let`",
               "open an opt with `??` or `else { ... }`: `let v : T = a.b else { return; };`");
@@ -346,7 +346,7 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
     SyntaxNode *node =
         makeNode(isExpression ? NodeKind::IfExpression : NodeKind::IfStatement, keyword.span.begin);
     node->children = {condition, thenBlock};
-    // A value `if` without `else` is valid: its type is opt<T> (docs/LANGUAGE.md 6.3).
+    // A value `if` without `else` is valid: its type is opt<T> (DECISIONS.md L-6.3).
     if (accept(TokenKind::Else)) {
         DepthScope depth(*this); // long `else if` chains recurse
         if (!depth.ok())

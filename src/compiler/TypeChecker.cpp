@@ -77,8 +77,8 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
             if (parameter->name == typeNode.text)
                 return Ty::typeParameterOf(parameter);
     if (typeNode.kind == NodeKind::NamedType && !typeNode.children.empty())
-        return resolveGenericType(typeNode);       // docs/LANGUAGE.md 7.7
-    if (typeNode.kind == NodeKind::FunctionType) { // docs/LANGUAGE.md 5.2, 5.4
+        return resolveGenericType(typeNode);       // DECISIONS.md L-7.7
+    if (typeNode.kind == NodeKind::FunctionType) { // DECISIONS.md L-5.2, 5.4
         report(DiagnosticCode::InvalidFunctionValue, typeNode,
                "a function type can only be the type of a parameter",
                "a function cannot be stored, returned or kept in a field; pass a lambda as an "
@@ -270,7 +270,7 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a
-// type of another file, and imports are circular (HANDOFF #46). Types are imported before the
+// type of another file, and imports are circular (DECISIONS.md K-46). Types are imported before the
 // struct fields are resolved; functions and constants after all of them are declared.
 void TypeChecker::check() {
     declareBuiltins();

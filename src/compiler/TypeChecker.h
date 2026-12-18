@@ -48,7 +48,7 @@ class TypeChecker {
         size_t scopeBase = 0; // scopes below this index belong to the enclosing functions
     };
 
-    // ---- TypeCheckerModule.cpp: files, imports and module-level const (docs/LANGUAGE.md 11)
+    // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
     void declareModuleTypes(ModuleScope &module);
     void declareModuleValues(ModuleScope &module);
     void declareConstant(const frontend::SyntaxNode &declarator, bool exported);
@@ -120,7 +120,7 @@ class TypeChecker {
                                  bool spread);
     static std::string signatureOf(const FunctionInfo &function);
 
-    // ---- TypeCheckerClass.cpp: class and interface declarations (docs/LANGUAGE.md 7.5-7.9)
+    // ---- TypeCheckerClass.cpp: class and interface declarations (DECISIONS.md L-7.5-7.9)
     void declareClass(const frontend::SyntaxNode &node);
     void resolveClass(StructInfo &info);
     void resolveClassHeader(StructInfo &info);
@@ -158,7 +158,7 @@ class TypeChecker {
     Ty checkSuperCall(const frontend::SyntaxNode &node);
     void checkFieldDefaults(StructInfo &info);
 
-    // ---- TypeCheckerGeneric.cpp: generics (docs/LANGUAGE.md 7.7, 7.10)
+    // ---- TypeCheckerGeneric.cpp: generics (DECISIONS.md L-7.7, 7.10)
     std::vector<TypeParameterInfo *> declareTypeParameters(const frontend::SyntaxNode *list);
     static const frontend::SyntaxNode *typeParameterList(const frontend::SyntaxNode &declaration);
     static bool satisfies(Ty type, TypeParameterInfo::Constraint constraint);
@@ -168,7 +168,7 @@ class TypeChecker {
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
 
-    // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (docs/LANGUAGE.md §5)
+    // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (DECISIONS.md L-5)
     Ty checkLambda(const frontend::SyntaxNode &node);
     Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
     Ty checkLocalCall(const frontend::SyntaxNode &node, const Symbol &symbol);
