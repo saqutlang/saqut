@@ -28,7 +28,7 @@
 - **K-44** Frontend kütüphane olarak yazılır; LSP ile derleyici aynı kodu kullanır; parse hata toleranslı.
 - **K-57** HeavyIR Builder API'si (`src/heavyir/Builder.h`) tek kurma yolu; `.hir` ayrıştırıcısı da onu kullanır. (#310)
 - **K-58** `as<wrap>` için backend dönüşüm komutu (`conv_wrap`, mekanizma) eklenecek; bugün frontend birkaç komutla kuruyor. (#332 onayı)
-- **K-72** Modül düzeyi değişken mekanizması (2026-12-18): HIR'da modül düzeyinde `global T @ad` bildirimi; okuma `global_load` (ödünç değer, `field_get` gibi), yazma `global_store` (değeri sahiplenir, eski değeri bırakır, `field_set` gibi). Yığın referansı ailesi (`var_ref`/`ref_*`) globale UYGULANMAZ, onun kaçamama kuralı ayrı kalır. Başlangıç değeri sıfır; ref tipli globalin başlatılmadan okunmaması frontend'in garantisidir (L-11 başlatılmadan kullanım analizi), backend sıra bilmez. Frontend bir başlatma fonksiyonu üretir ve `main`'den önce çağırır; program normal bittiğinde ref tipli globaller ters sırayla bırakılır (sızıntı sayacı sıfır kalır). Globaller isolate'e yereldir (K-29).
+- **K-72** Modül düzeyi değişken mekanizması (2026-12-18): HIR'da modül düzeyinde `global T @ad` bildirimi; okuma `global_load` (ödünç değer, `field_get` gibi), yazma `global_store` (değeri sahiplenir, `field_set` gibi; eski değeri okuyup bırakmak frontend'in işidir: oku → yaz → release). Yığın referansı ailesi (`var_ref`/`ref_*`) globale UYGULANMAZ, onun kaçamama kuralı ayrı kalır. Başlangıç değeri sıfır; ref tipli globalin başlatılmadan okunmaması frontend'in garantisidir (L-11 başlatılmadan kullanım analizi), backend sıra bilmez. Frontend bir başlatma fonksiyonu üretir ve `main`'den önce çağırır; program normal bittiğinde ref tipli globaller ters sırayla bırakılır (sızıntı sayacı sıfır kalır). Globaller isolate'e yereldir (K-29).
 
 ## 3. Bellek
 
@@ -189,7 +189,7 @@
 - **10.1** `x.ad(...)`; derleyicide tek tablo (tip → üye → imza); bilinmeyen üye "available: ..." önerisiyle hata.
 - **10.2** Tip üyeleri: `int.parse(s) : Result<int>`, `int.max`, `int.min`, `T.create(...)`.
 - **10.3** Dizi: `length` (yazılamaz), `push`, `pop`/`first`/`last` (`opt<T>`), `insert`, `removeAt`, `indexOf` (`opt<int>`), `contains`, `sort`/`reverse` yerinde, `slice`/`concat`/`map`/`filter` yeni dizi, `fill`, `clear`, `find`, `findIndex`, `any`, `all`, `count`, `forEach`, `reduce`, `sortBy`, `join` (string[]).
-- **10.4** String: harf = Unicode kod noktası; `length`, `at`, `slice`, `indexOf` kod noktası sayar; başlıkta kod noktası sayısı tutulur (`length` O(1)); bayt sayısı `byteLength`; "bulunamadı" `null`.
+- **10.4** String: harf = Unicode kod noktası (grafem düzeyi desteklenmeyecek, 2026-12-18); `length`, `at`, `slice`, `indexOf` kod noktası sayar; başlıkta kod noktası sayısı tutulur (`length` O(1)); bayt sayısı `byteLength`; "bulunamadı" `null`.
 - **10.5** Matematik modüldür: `import { abs, sqrt } from "math";`.
 - **10.6** `toString()` her tipte; dizi/struct sığ; ilk 100 eleman, sonra `... N more`; `toString(n)`.
 - **10.7** `print(string)` ve `print(int)` yerleşik.

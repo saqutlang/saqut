@@ -49,6 +49,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ### Faz 2 ilk iş (callhost öncesi)
 - [ ] for-each kontrolsüz erişim (K-77): bugün indirgenen döngü sınır kontrollü `a[i]` mi kullanıyor, doğrula; öyleyse kontrolsüz erişim yolu ekle. String for-each (`uint`/`string`) ve `s.bytes()` (K-76). saQut ve C karşılığıyla bench (K-74).
 
+### Sonra (takvimsiz)
+- [ ] Globaller için DWARF (`DIGlobalVariable`): debugger'da modül düzeyi değişkenler görünsün (#313'te yapılmadı).
+
 ### Aşama 2: backend performansı (thread'siz), ölçüm `bench/sort5000.*`
 - [ ] #317 Borrow parametre varsayılanı. (SORU S10)
 - [ ] #318 Perceus tarzı yeniden kullanım (#317'ye bağlı).
@@ -75,7 +78,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - P7 `collect_cycles()` (RC döngüsü kararına bağlı, S2).
 - P8 Paket/manifest ayrıntısı (K-21).
 - P9 `HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması.
-- Dil: `Ref<T>`, toplu `new { }`/`export { }`, sınıf dışı metot, `===`, string içine değer gömme, `decimal`, grafem düzeyi string (`graphemes()`).
+- Dil: `Ref<T>`, toplu `new { }`/`export { }`, sınıf dışı metot, `===`, string içine değer gömme, `decimal`.
 - `clone` (derin değer kopyası; döngülü grafikte ne olacağı o zaman karara bağlanır).
 - Not: lisansı MIT'e çevirmek düşünülüyor (karar değil); README sonra düzeltilecek.
 
