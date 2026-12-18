@@ -1,0 +1,55 @@
+; bytes_copy: one memcpy between strings and byte arrays, in every direction, with a source offset
+; and with a count of 0. Reads of the copy show the bytes; the source is not changed.
+; OUTPUT: hello
+; OUTPUT: 5
+; OUTPUT: 104
+; OUTPUT: 111
+; OUTPUT: llo
+; OUTPUT: 0
+; OUTPUT: hello
+; OUTPUT: 3
+; NO_CALLS: @slice
+
+file #1 "tests/hir/bytes_copy.sqt"
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func string @slice(string %s, i64 %from, i64 %n) {
+  %r = string_new %n
+  bytes_copy %r, %s, %from, %n
+  ret string %r
+}
+
+func i64 @main() {
+  %s = string_const "hello"
+  ; string -> array<u8>
+  %a = array_new_zero u8 5
+  bytes_copy %a, %s, 0, 5
+  %n = array_len u8 %a
+  %first = array_get u8 %a, 0
+  %last = array_get u8 %a, 4
+  ; array<u8> -> string
+  %b = string_new 5
+  bytes_copy %b, %a, 0, 5
+  call void @print_str(string %b)
+  call void @print_i64(i64 %n)
+  %first64 = conv u8 %first to i64
+  call void @print_i64(i64 %first64)
+  %last64 = conv u8 %last to i64
+  call void @print_i64(i64 %last64)
+  ; a slice with an offset, and an empty one
+  %t = call string @slice(string %s, i64 2, i64 3)
+  call void @print_str(string %t)
+  %e = call string @slice(string %s, i64 5, i64 0)
+  %en = string_len %e
+  call void @print_i64(i64 %en)
+  call void @print_str(string %s)
+  %tn = string_len %t
+  call void @print_i64(i64 %tn)
+  release string %t
+  release string %e
+  release string %b
+  release array<u8> %a
+  ret i64 0
+}

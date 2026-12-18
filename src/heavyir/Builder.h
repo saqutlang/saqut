@@ -274,6 +274,10 @@ class Builder {
     Instruction *stringNew(Value *length, const std::string &name = "");
     // Writes one byte; the caller guarantees 0 <= index < length of a string it just made.
     Instruction *stringSetUnchecked(Value *string, Value *index, Value *byte);
+    // Copies `count` bytes from `source` (from its offset `from`) to the start of `destination`.
+    // Each is a string or an array<u8>; no bounds check (the caller guarantees both ranges), the
+    // two must not overlap, and a string destination is one that stringNew just made.
+    Instruction *bytesCopy(Value *destination, Value *source, Value *from, Value *count);
 
     // ---- array<element>
     Instruction *arrayNew(Type *element, Value *count, const std::string &name = "");

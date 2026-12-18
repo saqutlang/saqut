@@ -213,6 +213,10 @@ Instruction *Builder::stringSetUnchecked(Value *string, Value *index, Value *byt
     return emit(Op::StringSetUnchecked, voidType(), nullptr, {string, index, byte});
 }
 
+Instruction *Builder::bytesCopy(Value *destination, Value *source, Value *from, Value *count) {
+    return emit(Op::BytesCopy, voidType(), nullptr, {destination, source, from, count});
+}
+
 // ---------------------------------------------------------------- array
 
 Instruction *Builder::arrayNew(Type *element, Value *count, const std::string &name) {

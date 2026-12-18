@@ -318,7 +318,7 @@ const char *opName(Op op) {
         "global_store", "string_const",
         "string_len",   "string_concat",
         "string_eq",    "string_get",
-        "string_get_unchecked", "string_new", "string_set_unchecked",
+        "string_get_unchecked", "string_new", "string_set_unchecked", "bytes_copy",
         "array_new",    "array_new_zero",
         "array_len",    "array_get",
         "array_set",    "array_push",
@@ -1122,6 +1122,16 @@ class Verifier {
             opT(1, tc_.i64(), "index");
             opT(2, tc_.intTy(8, false), "byte");
             break;
+        case Op::BytesCopy: {
+            Type *bytes = tc_.arrayTy(tc_.intTy(8, false));
+            for (size_t k = 0; k < 2 && k < I.ops.size(); ++k)
+                need(I.ops[k]->type == tc_.stringTy() || I.ops[k]->type == bytes,
+                     std::string(k == 0 ? "destination" : "source") +
+                         " must be a string or an array<u8>, found " + I.ops[k]->type->str());
+            opT(2, tc_.i64(), "source offset");
+            opT(3, tc_.i64(), "count");
+            break;
+        }
         case Op::ArrayNew: {
             std::string why;
             need(typeOk(tc_.arrayTy(T), why), why);

@@ -146,6 +146,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::StringGetUnchecked:
     case Op::StringNew:
     case Op::StringSetUnchecked:
+    case Op::BytesCopy:
         return buildString(op, name);
     case Op::ArrayNew:
     case Op::ArrayNewZero:
@@ -308,6 +309,14 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
         return op == Op::StringGet
                    ? builder_.stringGet(operands_[0], operands_[1], name)
                    : builder_.stringGetUnchecked(operands_[0], operands_[1], name);
+    }
+    if (op == Op::BytesCopy) {
+        operand(text);
+        expectPunctuation(",");
+        operand(builder_.intType(64, true));
+        expectPunctuation(",");
+        operand(builder_.intType(64, true));
+        return builder_.bytesCopy(operands_[0], operands_[1], operands_[2], operands_[3]);
     }
     if (op == Op::StringSetUnchecked) {
         operand(builder_.intType(64, true));

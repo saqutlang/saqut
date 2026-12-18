@@ -97,6 +97,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 3, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `string_new %n` → string (+1) | `n < 0` ya da `n > 2^62` → panic (7); `rt_new(@rt_desc_string, 24 + n + 4)`; `len = n`; `memset(bytes, 0, n + 4)` | geçersiz kapasite (7) |
+| `bytes_copy %dst, %src, %from, %n` | tek `llvm.memcpy`; string tarafı `gep rt.string, 0, 3, ofs`, `array<u8>` tarafı `load data` + `gep i8`; sınır kontrolü YOK. Gerekçe: bayt bayt döngüde her turda `data` işaretçisi yeniden yüklenir (bayt yazması başlıkla örtüşebilir), LLVM döngüyü memcpy'ye çeviremez | — |
 | `string_set_unchecked %s, %i, %b` | `gep rt.string, 0, 3, i` + `store i8`; sınır kontrolü YOK; yalnız `string_new` sonucuna, paylaşılmadan önce | — |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes, 4 sıfır bayt }` (salt okunur) | — |
 | `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |

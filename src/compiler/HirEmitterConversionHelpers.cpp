@@ -1,7 +1,7 @@
 // HIR generation: the bodies of the `sqt.builtin.*` functions behind the string conversions of `as`
-// (DECISIONS.md L-3.10-3.13, K-73, K-74). They are plain HIR loops over `string_get_unchecked`,
-// `array_set_unchecked`, `string_new` and `string_set_unchecked`, so LLVM can inline them and turn
-// the copy loops into memcpy. Parameters are borrowed; the result is owned (+1).
+// (DECISIONS.md L-3.10-3.13, K-73, K-74). They are plain HIR over `string_new`, `bytes_copy`,
+// `string_set_unchecked`, `array_set_unchecked` and `string_get_unchecked`, so LLVM can inline
+// them. Parameters are borrowed; the result is owned (+1).
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
@@ -114,7 +114,7 @@ static void endLoop(hir::Builder &builder, const CountedLoop &loop) {
     builder.setInsertionBlock(loop.end);
 }
 
-// byte[] of a string: one owned array, filled by a plain byte copy loop.
+// byte[] of a string: one owned array, filled by one `bytes_copy` (a memcpy).
 void HirEmitter::emitStringToBytes(hir::Function *function) {
     hir::Type *longT = hirType(Ty::Long);
     hir::Type *byteT = hirType(Ty::Byte);
@@ -134,14 +134,10 @@ void HirEmitter::emitStringToBytes(hir::Function *function) {
     }
     hir::Var *length = builder_.declareVariable(longT, "length", builder_.constSigned(longT, 0));
     builder_.assignTo(builder_.stringLen(text), length);
-    hir::Var *index = builder_.declareVariable(longT, "i", builder_.constSigned(longT, 0));
     hir::Var *out = declareLocal(arrayType, "out");
     storeIntoVariable(out, {builder_.arrayNewZero(byteT, length), Own::Owned, arrayType}, true);
-    CountedLoop loop = beginLoop(*this, builder_, longT, index, length, "copy");
-    builder_.arraySetUnchecked(byteT, builder_.optUnwrap(hirType(arrayType), out), index,
-                               builder_.stringGetUnchecked(text, index));
-    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    endLoop(builder_, loop);
+    builder_.bytesCopy(builder_.optUnwrap(hirType(arrayType), out), text,
+                       builder_.constSigned(longT, 0), length);
     if (cache != nullptr) {
         builder_.retain(arrayT, builder_.optUnwrap(arrayT, out));
         builder_.globalStore(cache, builder_.optSome(arrayT, builder_.optUnwrap(arrayT, out)));
@@ -189,32 +185,22 @@ void HirEmitter::emitBytesToString(hir::Function *function) {
     hir::Value *bytes = function->params[0].get();
     hir::Var *length = builder_.declareVariable(longT, "length", builder_.constSigned(longT, 0));
     builder_.assignTo(builder_.arrayLen(byteT, bytes), length);
-    hir::Var *index = builder_.declareVariable(longT, "i", builder_.constSigned(longT, 0));
     hir::Var *out = builder_.declareVariable(stringT, "out", builder_.constString(""));
     builder_.assignTo(builder_.copy(stringT, builder_.stringNew(length)), out);
-    CountedLoop loop = beginLoop(*this, builder_, longT, index, length, "copy");
-    builder_.stringSetUnchecked(out, index, builder_.arrayGetUnchecked(byteT, bytes, index));
-    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    endLoop(builder_, loop);
+    builder_.bytesCopy(out, bytes, builder_.constSigned(longT, 0), length);
     builder_.ret(out);
 }
 
 // `count` bytes of `text` from `from` as a new string: one letter of a string for-each. The reads
 // may run into the zero tail of an invalid UTF-8 string, never past it.
 void HirEmitter::emitStringSlice(hir::Function *function) {
-    hir::Type *longT = hirType(Ty::Long);
     hir::Type *stringT = hirType(Ty::String);
     hir::Value *text = function->params[0].get();
     hir::Value *from = function->params[1].get();
     hir::Value *count = function->params[2].get();
-    hir::Var *index = builder_.declareVariable(longT, "i", builder_.constSigned(longT, 0));
     hir::Var *out = builder_.declareVariable(stringT, "out", builder_.constString(""));
     builder_.assignTo(builder_.copy(stringT, builder_.stringNew(count)), out);
-    CountedLoop loop = beginLoop(*this, builder_, longT, index, count, "copy");
-    builder_.stringSetUnchecked(
-        out, index, builder_.stringGetUnchecked(text, builder_.add(longT, from, index)));
-    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    endLoop(builder_, loop);
+    builder_.bytesCopy(out, text, from, count);
     builder_.ret(out);
 }
 

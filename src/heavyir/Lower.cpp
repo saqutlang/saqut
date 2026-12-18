@@ -1303,6 +1303,18 @@ class Lowerer {
             b_.store(op(2), b_.gep(strHdr(), s, {i32c(0), i32c(3), i}));
             break;
         }
+        case Op::BytesCopy: { // one memcpy: LLVM sees a real copy, not a loop it must prove
+            auto *to = carry(op(0)), *from = carry(op(1)), *start = carry(op(2));
+            auto *n = carry(op(3));
+            auto pointer = [&](const Value *holder, L::Value *object, L::Value *offset) {
+                if (holder->type->isString())
+                    return b_.gep(strHdr(), object, {i32c(0), i32c(3), offset});
+                return b_.gep(lt_.i8(), b_.load(lt_.ptr(), arrField(object, ARR_DATA)), {offset});
+            };
+            b_.intrinsic(L::Intrin::Memcpy,
+                         {pointer(I.ops[0], to, b_.i64(0)), pointer(I.ops[1], from, start), n});
+            break;
+        }
         case Op::StringConcat:
             define(I, b_.call(rtConcat_, {op(0), op(1)}));
             break;
