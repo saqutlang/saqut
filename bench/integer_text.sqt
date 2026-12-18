@@ -1,0 +1,11 @@
+// K-74 bench: 1M times `i as string` and `text as int`, the parsed values summed. The C twin is
+// bench/integer_text.c (snprintf + strtol).
+int main() {
+    let total : long = 0;
+    for (let i : int = 0; i < 1000000; i = i + 1) {
+        let text : string = i as string;
+        total = total + (text as long);
+    }
+    print(total as int);
+    return 0;
+}

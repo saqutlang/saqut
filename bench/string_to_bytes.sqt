@@ -1,0 +1,16 @@
+// K-74 bench: `s as byte[]` (a copy) of a 10 MB string, 100 passes. The string is "aç€👍" doubled 20
+// times: 10485760 bytes. Every pass copies once and reads two bytes of the copy so the work stays.
+// The C twin is bench/string_to_bytes.c (malloc + memcpy + free per pass).
+int main() {
+    let text : string = "aç€👍";
+    for (let i : int = 0; i < 20; i = i + 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 100; pass = pass + 1) {
+        let bytes : byte[] = text as byte[];
+        total = total + (bytes[pass] as long) + (bytes[bytes.length - 1 - pass] as long);
+    }
+    print(total as int);
+    return 0;
+}
