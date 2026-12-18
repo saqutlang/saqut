@@ -1,0 +1,2 @@
+2:16 error UnsupportedSyntax generic method declarations are not supported yet; the construct is skipped
+3:17 error UnsupportedSyntax generic interfaces are not supported yet

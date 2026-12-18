@@ -1,3 +1,0 @@
-// Generic declarations are out of scope.
-class Box<T> { value : int; }
-T first<T>(items : T[]) { }

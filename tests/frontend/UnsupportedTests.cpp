@@ -93,12 +93,30 @@ TEST(class_member_modifiers) {
     CHECK(hasCode(parseUnit("class A { override virtual int f() { } }"), "UnsupportedSyntax"));
 }
 
-TEST(unsupported_generic_declaration) {
-    Parsed classDeclaration = parseBetween("class Box<T> { a : int; }");
-    CHECK(hasCode(classDeclaration, "UnsupportedSyntax"));
-    CHECK_EQ(classDeclaration.count(NodeKind::Class), 1u);
+// docs/LANGUAGE.md 7.7, 7.10: generic struct, class and function declarations.
+TEST(generic_declarations) {
+    Parsed classDeclaration = parseBetween("class Box<T> { a : T; }");
+    CHECK_EQ(classDeclaration.codes(), std::string(""));
+    CHECK_EQ(classDeclaration.count(NodeKind::TypeParameter), 1u);
     CHECK_EQ(classDeclaration.count(NodeKind::Let), 2u);
-    checkSkipped("T first<T>(items : T[]) { return items[0]; }");
+    Parsed function = parseBetween("int count<T : Equatable, U>(items : T[]) { return 0; }");
+    CHECK_EQ(function.codes(), std::string(""));
+    const SyntaxNode *count = function.tree.root->children[1];
+    REQUIRE(count->kind == NodeKind::Function && count->children.size() == 4u);
+    REQUIRE(count->children[3]->children.size() == 2u);
+    CHECK(count->children[3]->children[0]->text == "T");
+    CHECK_EQ(count->children[3]->children[0]->children.size(), 1u); // the constraint
+    CHECK(count->children[3]->children[1]->children.empty());
+    CHECK_EQ(
+        parseUnit("struct Pair<A, B> { first : A; second : B; }").count(NodeKind::TypeParameter),
+        2u);
+    CHECK(parseUnit("struct P<> { }").sink.errorCount() >= 1u);
+    CHECK(parseUnit("struct P<A { }").sink.errorCount() >= 1u);
+    CHECK_EQ(parseUnit("void f() { T g<T>() { } }").codes().substr(0, 14),
+             std::string("NestedFunction"));
+}
+
+TEST(unsupported_generic_method) {
     Parsed method = parseUnit("class A { T get<T>() { } b : int; }");
     CHECK(hasCode(method, "UnsupportedSyntax"));
     CHECK_EQ(method.count(NodeKind::Field), 1u);
@@ -204,8 +222,8 @@ TEST(unsupported_never_accepted_silently) {
         "interface I;",
         "interface I { int f() { } }",
         "class A extends B, C { }",
-        "class A<T> { }",
-        "T f<T>() { }",
+        "class A<> { }",
+        "T f<T() { }",
         "let a : weak T = b;",
         "unsafe { }",
         "virtual int f() { }",

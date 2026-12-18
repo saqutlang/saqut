@@ -58,6 +58,8 @@ NODE(SwitchCase)
 NODE(ErrorStatement)
 NODE(Missing)
 // Declarations
+NODE(TypeParameters)
+NODE(TypeParameter)
 NODE(Parameter)
 NODE(ParameterList)
 NODE(Function)

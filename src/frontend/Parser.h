@@ -142,6 +142,7 @@ class Parser {
     SyntaxNode *parseStruct();
     SyntaxNode *parseClass();
     SyntaxNode *parseInterface();
+    const SyntaxNode *parseTypeParameters();
     void parseClassHeader(SyntaxNode *node);
     SyntaxNode *parseClassMember(bool insideGroup);
     SyntaxNode *parseMemberGroup();

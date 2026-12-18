@@ -1,0 +1,3 @@
+// Generic methods and generic interfaces are out of scope (docs/LANGUAGE.md open items).
+class Box<T> { T get<U>() { } value : T; }
+interface Source<T> { T next(); }

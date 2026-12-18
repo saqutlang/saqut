@@ -107,7 +107,7 @@ bool Parser::looksLikeGenericFunction() const {
         if (kind == TokenKind::Greater)
             return lookahead(index + 1).kind == TokenKind::LeftParen;
         if (kind != TokenKind::Less && kind != TokenKind::Identifier && kind != TokenKind::Comma &&
-            !isTypeStart(kind))
+            kind != TokenKind::Colon && !isTypeStart(kind)) // `<T : Equatable>`
             return false;
     }
 }
@@ -123,7 +123,7 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
     case TokenKind::Import:
         break;
     default:
-        if (!looksLikeFunction())
+        if (!looksLikeFunction() && !looksLikeGenericFunction())
             return nullptr;
         break;
     }
@@ -202,6 +202,7 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
         returnType = parseType();
     }
     Token name = advance(); // looksLikeFunction Identifier guaranteed it
+    const SyntaxNode *typeParameters = at(TokenKind::Less) ? parseTypeParameters() : nullptr;
     const SyntaxNode *parameters = parseParameterList();
     if (legacy) {
         returnType = accept(TokenKind::Colon) ? parseType() : makeMissing();
@@ -209,7 +210,33 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
     const SyntaxNode *body = parseBlockOrRecover();
     SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
     function->children = {returnType, parameters, body};
+    if (typeParameters != nullptr)
+        function->children.push_back(typeParameters);
     return function;
+}
+
+// `<T, U : Equatable>` after a declared name (docs/LANGUAGE.md 7.7, 7.10).
+const SyntaxNode *Parser::parseTypeParameters() {
+    SyntaxNode *list = makeNode(NodeKind::TypeParameters, advance().span.begin);
+    do {
+        size_t begin = current().span.begin;
+        if (!at(TokenKind::Identifier)) {
+            error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                  "a type parameter name was expected, found: " + describe(current()));
+            break;
+        }
+        SyntaxNode *parameter = makeNode(NodeKind::TypeParameter, begin, advance().text);
+        if (accept(TokenKind::Colon)) {
+            const SyntaxNode *constraint = parseType(false);
+            if (frontendMutation() != 66) // mutation 66: the constraint is dropped
+                parameter->children.push_back(constraint);
+        }
+        parameter->span = spanFrom(begin);
+        list->children.push_back(parameter);
+    } while (accept(TokenKind::Comma));
+    expect(TokenKind::Greater, "type parameter list closing");
+    list->span = spanFrom(list->span.begin);
+    return list;
 }
 
 // `struct Name { field : type; ... }`: fields only; methods and initializers are out of scope (step
@@ -223,6 +250,8 @@ SyntaxNode *Parser::parseStruct() {
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
               "a struct name was expected, found: " + describe(current()));
     SyntaxNode *node = makeNode(NodeKind::Struct, begin, name);
+    if (at(TokenKind::Less))
+        node->children.push_back(parseTypeParameters());
     if (expect(TokenKind::LeftBrace, "struct body")) {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();
@@ -445,13 +474,9 @@ SyntaxNode *Parser::parseClass() {
     else
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
               "a class name was expected, found: " + describe(current()));
-    if (at(TokenKind::Less)) {
-        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "generic class declarations are not supported yet");
-        while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon))
-            advance();
-    }
     SyntaxNode *node = makeNode(NodeKind::Class, begin, name);
+    if (at(TokenKind::Less))
+        node->children.push_back(parseTypeParameters());
     parseClassHeader(node);
     if (expect(TokenKind::LeftBrace, "class body")) {
         while (!at(TokenKind::RightBrace) && !atEnd()) {

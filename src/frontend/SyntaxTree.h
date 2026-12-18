@@ -28,6 +28,9 @@
 //   members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]   MemberGroup access
 //   [members...] Method [return type | Missing (constructor), ParameterList, block | Missing
 //   (interface)] text=name, modifier   Interface(exported) text=name [Method...]   Super (`super`)
+//   Generics (docs/LANGUAGE.md 7.7, 7.10): a Function gets TypeParameters as its 4th child, a
+//   Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
+//   text=name [constraint type?]
 //   Enum(exported) text=name [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import
 //   [ImportSpecifier..., String(path)]   ImportSpecifier text=name (with `as`: the second child is
 //   a Name) SourceUnit [top-level items...]

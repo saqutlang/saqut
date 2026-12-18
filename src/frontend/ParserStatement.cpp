@@ -137,10 +137,8 @@ const SyntaxNode *Parser::parseStatement() {
     }
     bool usable =
         at(TokenKind::Super) || at(TokenKind::Interface); // super(...); a misplaced interface
-    if ((isReservedKeyword(current().kind) && !usable) || looksLikeGenericFunction())
-        return parseUnsupported(isReservedKeyword(current().kind)
-                                    ? "`" + std::string(current().text) + "` is reserved and"
-                                    : "generic function declarations are");
+    if (isReservedKeyword(current().kind) && !usable)
+        return parseUnsupported("`" + std::string(current().text) + "` is reserved and");
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {
