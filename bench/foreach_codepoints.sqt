@@ -1,0 +1,16 @@
+// K-74 bench: for-each over the code points of a ~10 MB string (10 bytes "aç€👍" doubled 20 times:
+// 10485760 bytes, 4194304 code points), counted, 50 passes. The C twin is bench/foreach_codepoints.c.
+int main() {
+    let text : string = "aç€👍";
+    for (let i : int = 0; i < 20; i = i + 1) {
+        text = text + text;
+    }
+    let count : long = 0;
+    for (let pass : int = 0; pass < 50; pass = pass + 1) {
+        for (const c : uint in text) {
+            count = count + 1;
+        }
+    }
+    print(count as int);
+    return 0;
+}

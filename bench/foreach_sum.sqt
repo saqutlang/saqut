@@ -1,0 +1,16 @@
+// K-74 bench: for-each over a 10M-element int[], summed into a long, PASSES times.
+int main() {
+    const count : int = 10000000;
+    let values : int[] = [];
+    for (let i : int = 0; i < count; i = i + 1) {
+        values.push(i % 1000);
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 100; pass = pass + 1) {
+        for (const e : int in values) {
+            total = total + (e as long);
+        }
+    }
+    print(total as int);
+    return 0;
+}
