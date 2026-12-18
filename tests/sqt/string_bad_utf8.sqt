@@ -1,0 +1,79 @@
+// L-3.11: `bytes as string` does not validate. A string can end in half a sequence; the code point
+// decoder then reads only inside the string (it carries a zero tail), never past it. The numbers
+// for broken input follow the current decoder (a lead byte takes 2, 3 or 4 bytes, nothing is
+// checked); what matters is no crash, no read past the string, and that the
+// bytes round trip exactly.
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: decoded
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: decoded
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: decoded
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: decoded
+// OUTPUT: 4
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: decoded
+int sum(text : string) {
+    let total : int = 0;
+    for (const c : uint in text) {
+        total = total + (c as int) % 1000;
+    }
+    return total;
+}
+int main() {
+    let cut4 : byte[] = [97, 240, 159];       // a 4 byte lead, only 1 continuation byte
+    let cut3 : byte[] = [97, 226, 130];       // a 3 byte lead, only 1 continuation byte
+    let cut2 : byte[] = [97, 195];            // a 2 byte lead, no continuation byte
+    let lone : byte[] = [128, 191, 255];      // continuation bytes and 0xFF alone
+    let inner : byte[] = [240, 97, 98, 99];   // a lead followed by ordinary letters
+    let tables : byte[][] = [cut4, cut3, cut2, lone, inner];
+    for (const bytes : byte[] in tables) {
+        let text : string = bytes as string;
+        let letters : int = 0;
+        for (const c : uint in text) {
+            letters = letters + 1;
+        }
+        let pieces : int = 0;
+        for (const piece : string in text) {
+            pieces = pieces + 1;
+        }
+        let back : byte[] = text as byte[];
+        let same : int = 1;
+        let k : int = 0;
+        while (k < bytes.length) {
+            if (back[k] != bytes[k]) {
+                same = 0;
+            }
+            k = k + 1;
+        }
+        print(text.byteLength);
+        print(letters);
+        print(pieces);
+        print(same);
+        print((text as uint[]).length);
+        if (sum(text) >= 0) {
+            print("decoded");
+        }
+    }
+    return 0;
+}

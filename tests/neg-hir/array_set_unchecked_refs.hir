@@ -1,0 +1,8 @@
+; ERROR: 6:3: array_set_unchecked: the old element is not released, so only elements without references are allowed
+; array_set_unchecked does not release the old element: reference elements are not allowed
+func i64 @f() {
+  %a = array_new string 2
+  %s = string_const "x"
+  array_set_unchecked string %a, 0, %s
+  ret i64 0
+}

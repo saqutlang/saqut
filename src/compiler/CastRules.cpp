@@ -46,8 +46,8 @@ CastRule stringRule(Ty source, Ty target, std::string_view mode) {
     bool formatting = isIntegerTy(source) && target == Ty::String;
     if (radixMode && !parsing && !formatting)
         return badMode(mode, "converts only between a string and an integer",
-                       "`" + std::string(mode) + "` does not apply to " + tyName(source) +
-                           " to " + tyName(target));
+                       "`" + std::string(mode) + "` does not apply to " + tyName(source) + " to " +
+                           tyName(target));
     if (parsing)
         return {CastAction::ParseInteger, false, "", ""};
     if (formatting)
@@ -67,9 +67,7 @@ CastRule stringRule(Ty source, Ty target, std::string_view mode) {
     return {CastAction::Invalid, false, "", ""};
 }
 
-bool involvesString(Ty source, Ty target) {
-    return source == Ty::String || target == Ty::String;
-}
+bool involvesString(Ty source, Ty target) { return source == Ty::String || target == Ty::String; }
 
 // A plain `as`: no mode. It does what the processor does cheapest (DECISIONS.md L-3).
 CastRule plainRule(Ty source, Ty target) {
@@ -115,6 +113,9 @@ CastRule castRule(Ty source, Ty target, std::string_view mode) {
     }
     if (mode.empty())
         return plainRule(source, target);
+    if (involvesString(source, target)) // a numeric mode on a string conversion (L-3.12)
+        return badMode(mode, "is for number to number conversions",
+                       "a string converts with a plain `as`, `as<hexadecimal>` or `as<binary>`");
     bool numeric = isNumericTy(source) && isNumericTy(target);
     if (!numeric)
         return invalid(source, target);

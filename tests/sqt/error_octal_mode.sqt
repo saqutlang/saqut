@@ -1,0 +1,8 @@
+// L-3.12: there is no `octal` mode (and none for double).
+int main() {
+    let a : int = "17" as<octal> int;
+    let b : string = 15 as<octal> string;
+    return 0;
+}
+// ERROR: 3:27: error: unknown cast mode `octal` [InvalidCastMode]
+// ERROR: 4:28: error: unknown cast mode `octal` [InvalidCastMode]

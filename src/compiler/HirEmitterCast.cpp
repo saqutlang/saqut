@@ -1,7 +1,7 @@
-// HIR generation: `as` conversions (#332 step 3, DECISIONS.md L-3, K-58). CastRules.cpp decides what a
-// conversion does; this file lowers each action with existing HIR instructions only (no backend
-// change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every `conv`
-// below is applied to a value proven to fit: an `as` never panics.
+// HIR generation: `as` conversions (#332 step 3, DECISIONS.md L-3, K-58). CastRules.cpp decides
+// what a conversion does; this file lowers each action with existing HIR instructions only (no
+// backend change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every
+// `conv` below is applied to a value proven to fit: an `as` never panics.
 #include "compiler/CastRules.h"
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
@@ -16,6 +16,14 @@ HirEmitter::Val HirEmitter::emitCast(const frontend::SyntaxNode &node) {
     CastRule rule = castRule(from, to, node.text);
     locate(node);
     switch (rule.action) {
+    case CastAction::StringToBytes:
+    case CastAction::StringToCodePoints:
+    case CastAction::BytesToString:
+    case CastAction::ParseInteger:
+    case CastAction::FormatInteger:
+    case CastAction::StringToDouble:
+    case CastAction::DoubleToString:
+        return emitStringConversion(node, rule.action, value, from, to);
     case CastAction::Identity: // also enum -> int: the same i32
         return {value.value, value.own, to};
     case CastAction::Wrap:

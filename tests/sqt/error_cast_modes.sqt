@@ -17,7 +17,7 @@ int main() {
     let p : int = i as<wrap> int;
     let q : double = d as<round> double;
     let r : int = b as<wrap> int;
-    let s : int = "1" as int;
+    let s : int = true as int;
     let t : bool = i as bool;
     let u : byte = d as<floor> byte;
     return 0;
@@ -35,6 +35,6 @@ int main() {
 // ERROR: 17:19: error: `as<wrap>` has nothing to do: the value already has type int [InvalidCastMode]
 // ERROR: 18:22: error: `as<round>` has nothing to do: the value already has type double [InvalidCastMode]
 // ERROR: 19:19: error: cannot convert bool to int [InvalidCast]
-// ERROR: 20:19: error: cannot convert string to int [InvalidCast]
+// ERROR: 20:19: error: cannot convert bool to int [InvalidCast]
 // ERROR: 21:20: error: cannot convert int to bool [InvalidCast]
 // ERROR: 22:20: error: cannot convert double to byte directly [InvalidCast]

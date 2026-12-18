@@ -1,0 +1,90 @@
+// L-3.10, L-3.11: `s as byte[]` and `s as uint[]` copy the bytes / code points, `bytes as string`
+// builds a string from bytes. Tables: ASCII, multi byte, a thumbs-up with a skin tone, empty
+// string, empty array, copy independence, bytes that are not valid UTF-8.
+// OUTPUT: ascii 3: 97 98 99
+// OUTPUT: two 2: 195 167
+// OUTPUT: three 3: 226 130 172
+// OUTPUT: four 4: 240 159 145 141
+// OUTPUT: tone 8: 240 159 145 141 240 159 143 189
+// OUTPUT: empty 0:
+// OUTPUT: ascii 3: 97 98 99
+// OUTPUT: mixed 4: 97 231 8364 128077
+// OUTPUT: tone 2: 128077 127997
+// OUTPUT: empty 0:
+// OUTPUT: Hi€
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 0
+// OUTPUT: blank is empty
+// OUTPUT: round trip
+// OUTPUT: abc
+// OUTPUT: 97
+// OUTPUT: xbc
+// OUTPUT: xyc
+// OUTPUT: abc
+// OUTPUT: 97
+// OUTPUT: 4
+// OUTPUT: 4
+// OUTPUT: abcd
+void showBytes(label : string, text : string) {
+    let bytes : byte[] = text as byte[];
+    let line : string = label + " " + (bytes.length as string) + ":";
+    for (const b : byte in bytes) {
+        line = line + " " + (b as int as string);
+    }
+    print(line);
+}
+void showPoints(label : string, text : string) {
+    let points : uint[] = text as uint[];
+    let line : string = label + " " + (points.length as string) + ":";
+    for (const p : uint in points) {
+        line = line + " " + (p as int as string);
+    }
+    print(line);
+}
+int main() {
+    showBytes("ascii", "abc");
+    showBytes("two", "ç");
+    showBytes("three", "€");
+    showBytes("four", "👍");
+    showBytes("tone", "👍🏽");
+    showBytes("empty", "");
+    showPoints("ascii", "abc");
+    showPoints("mixed", "aç€👍");
+    showPoints("tone", "👍🏽");
+    showPoints("empty", "");
+
+    // bytes -> string
+    let hello : byte[] = [72, 105, 226, 130, 172];
+    let text : string = hello as string;
+    print(text);
+    print(text.length);
+    print(text.byteLength);
+    let none : byte[] = [];
+    let blank : string = none as string;
+    print(blank.length);
+    if (blank == "") { print("blank is empty"); }
+    if ((("é" as byte[]) as string) == "é") { print("round trip"); }
+
+    // the conversion is always a copy
+    let original : string = "abc";
+    let duplicate : byte[] = original as byte[];
+    duplicate[0] = 120;
+    print(original);
+    let again : byte[] = original as byte[];
+    print(again[0] as int);
+    let made : string = duplicate as string;
+    duplicate[1] = 121;
+    print(made);
+    print(duplicate as string);
+    let points : uint[] = original as uint[];
+    points[0] = 65;
+    print(original);
+    print((original as uint[])[0] as int);
+
+    // an owned temporary operand is released
+    print(((original + "d") as byte[]).length);
+    print(((original + "d") as uint[]).length);
+    print((((original + "d") as byte[]) as string));
+    return 0;
+}

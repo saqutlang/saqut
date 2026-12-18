@@ -1,0 +1,7 @@
+; ERROR: 5:31: true can only be bool
+; string_set_unchecked writes a u8
+func i64 @f() {
+  %s = string_new 2
+  string_set_unchecked %s, 0, true
+  ret i64 0
+}

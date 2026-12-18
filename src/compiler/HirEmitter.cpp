@@ -283,6 +283,7 @@ void HirEmitter::emit() {
     bindings_.clear();
     if (codePointCounter_ != nullptr)
         emitCodePointCounter();
+    emitConversionHelpers();
     emitMainWrapper();
     nameTemporaries(module_);
 }

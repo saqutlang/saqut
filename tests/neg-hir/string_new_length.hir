@@ -1,0 +1,6 @@
+; ERROR: 4:19: true can only be bool
+; string_new takes an i64 length
+func i64 @f() {
+  %s = string_new true
+  ret i64 0
+}

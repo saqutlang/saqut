@@ -21,6 +21,7 @@
 
 #include <map>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -153,7 +154,34 @@ class HirEmitter {
     Val emitTypeCreate(const frontend::SyntaxNode &node);
     void emitIndexAssignment(const frontend::SyntaxNode &node);
     void emitForEach(const frontend::SyntaxNode &node);
+    // ---- HirEmitterStringLoop.cpp: for-each over a string, UTF-8 decoding
     void emitStringForEach(const frontend::SyntaxNode &node);
+    void emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *width, hir::Var *current);
+    // ---- HirEmitterStringCast.cpp / HirEmitterConversionHelpers.cpp: string conversions with `as`
+    // (DECISIONS.md L-3.10-3.13). Each one is a generated HIR function `sqt.builtin.*`, emitted once
+    // per module after the user functions (like the code point counter); no C++ runtime call
+    // except the two double conversions.
+    enum class ConversionHelper {
+        StringToBytes,
+        StringToCodePoints,
+        BytesToString,
+        FormatInteger, // (magnitude : ulong, negative : bool, radix : ulong) -> string
+        ParseInteger,  // (text : string, radix : ulong, prefix : byte) -> ulong
+        StringSlice,   // (text : string, from : long, count : long) -> string
+    };
+    Val emitStringConversion(const frontend::SyntaxNode &node, CastAction action, const Val &value,
+                             Ty from, Ty to);
+    Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
+    Val emitParseInteger(const Val &value, Ty to, std::string_view mode);
+    hir::Function *conversionHelper(ConversionHelper which);
+    hir::Function *stringSlice() { return conversionHelper(ConversionHelper::StringSlice); }
+    void emitConversionHelpers();
+    void emitStringToBytes(hir::Function *function);
+    void emitStringToCodePoints(hir::Function *function);
+    void emitBytesToString(hir::Function *function);
+    void emitFormatIntegerHelper(hir::Function *function);
+    void emitParseIntegerHelper(hir::Function *function);
+    void emitStringSlice(hir::Function *function);
     void emitPanic(const frontend::SyntaxNode &at, int code);
     hir::Value *toIndex(hir::Value *intValue);
     hir::Value *toInt(hir::Value *longValue);
@@ -297,6 +325,7 @@ class HirEmitter {
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
     std::unordered_map<Ty, hir::TypeDef *> resultStructs_;   // Result<T>
     hir::Function *codePointCounter_ = nullptr;              // emitted after the user functions
+    std::map<ConversionHelper, hir::Function *> conversionHelpers_; // emitted after the user functions
     hir::Value *fileName_ = nullptr; // per function: the panic location's file
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;

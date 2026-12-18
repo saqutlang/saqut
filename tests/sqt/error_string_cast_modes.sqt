@@ -1,0 +1,38 @@
+// L-3.12: the radix modes are for string <-> integer only; numeric modes are for numbers only;
+// unsupported string conversions are plain errors.
+int main() {
+    let n : int = 5;
+    let d : double = 1.5;
+    let s : string = "ff";
+    let a : int = n as<hexadecimal> int;
+    let b : string = d as<hexadecimal> string;
+    let c : string = d as<binary> string;
+    let e : string = s as<hexadecimal> string;
+    let f : byte[] = s as<hexadecimal> byte[];
+    let g : double = s as<binary> double;
+    let h : int = s as<wrap> int;
+    let i : string = n as<clamp> string;
+    let j : bool = s as bool;
+    let k : byte[] = n as byte[];
+    let l : int[] = s as int[];
+    let m : string = true as string;
+    let o : uint[] = s as byte[];
+    let p : string = (s as byte[]) as<hexadecimal> string;
+    let q : int = s as<hexadecimal> long;
+    return 0;
+}
+// ERROR: 7:19: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 8:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 9:22: error: `as<binary>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 10:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 11:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 12:22: error: `as<binary>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 13:19: error: `as<wrap>` is for number to number conversions [InvalidCastMode]
+// ERROR: 14:22: error: `as<clamp>` is for number to number conversions [InvalidCastMode]
+// ERROR: 15:20: error: cannot convert string to bool [InvalidCast]
+// ERROR: 16:22: error: cannot convert int to byte[] [InvalidCast]
+// ERROR: 17:21: error: cannot convert string to int[] [InvalidCast]
+// ERROR: 18:22: error: cannot convert bool to string [InvalidCast]
+// ERROR: 19:22: error: cannot initialize uint[] variable `o` with byte[] [TypeMismatch]
+// ERROR: 20:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 21:19: error: cannot initialize int variable `q` with long [TypeMismatch]

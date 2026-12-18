@@ -101,17 +101,21 @@
 # String for-each (DECISIONS.md K-76, src/compiler/HirEmitterArray.cpp emitStringForEach):
 # 116 a 3-byte sequence is decoded with the 2-byte lead mask   117 a nested string for-each does not restart at 0
 # 118 the 4-byte branch is skipped (a 4-byte lead is decoded as 3 bytes)   119 `s.bytes()` is accepted outside a for-each
+# String conversions (DECISIONS.md L-3.10-3.13, K-76; src/runtime/rt.cpp, src/compiler/HirEmitterConversionHelpers.cpp):
+# 120 string allocation keeps the old 1 byte zero tail (an unchecked decoder reads past the block; ASan)
+# 121 `s as byte[]` hands out one shared array instead of a copy   122 upper case hexadecimal digits are not read
+# 123 the one-letter string of a string for-each round is never released (leak)
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 119)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 123)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49|54|58|59|109|112) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|54|58|59|109|112|120) binary="$SQ_ASAN" ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)

@@ -1149,8 +1149,8 @@ class Verifier {
         case Op::ArraySet:
         case Op::ArraySetUnchecked:
             if (I.op == Op::ArraySetUnchecked)
-                need(!T->hasRefs(), "array_set_unchecked does not release the old value: only "
-                                    "elements without references are allowed");
+                need(!T->hasRefs(), "the old element is not released, so only elements without "
+                                    "references are allowed");
             opT(0, tc_.arrayTy(T), "array");
             opT(1, tc_.i64(), "index");
             opT(2, T, "value");

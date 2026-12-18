@@ -1,0 +1,161 @@
+// L-3.5, L-3.10, L-3.12: string <-> integer. A plain `as` reads/writes decimal, `as<hexadecimal>`
+// and `as<binary>` the other radixes. Reading takes the valid leading part (none: 0), skips a `0x` /
+// `0b` prefix of its own radix, reads either letter case, and keeps the low bits on overflow;
+// writing is lower case, hexadecimal/binary show the bit pattern at the width of the type.
+// OUTPUT: dec 123
+// OUTPUT: dec-neg -45
+// OUTPUT: dec-tail 12
+// OUTPUT: dec-none 0
+// OUTPUT: dec-empty 0
+// OUTPUT: dec-minus-only 0
+// OUTPUT: dec-space 0
+// OUTPUT: dec-plus 0
+// OUTPUT: dec-zeros 7
+// OUTPUT: dec-prefix-ignored 0
+// OUTPUT: byte 200
+// OUTPUT: byte-wrap 44
+// OUTPUT: int-max 2147483647
+// OUTPUT: int-wrap -2147483648
+// OUTPUT: int-wrap-neg 2147483647
+// OUTPUT: uint-max 4294967295
+// OUTPUT: uint-wrap 0
+// OUTPUT: uint-neg 4294967295
+// OUTPUT: long-min -9223372036854775808
+// OUTPUT: long-wrap -9223372036854775808
+// OUTPUT: ulong-max 18446744073709551615
+// OUTPUT: ulong-wrap 0
+// OUTPUT: huge 200376420520689663
+// OUTPUT: hex 255
+// OUTPUT: hex-upper 255
+// OUTPUT: hex-mixed 43981
+// OUTPUT: hex-prefix 255
+// OUTPUT: hex-prefix-upper 255
+// OUTPUT: hex-neg -16
+// OUTPUT: hex-bad 0
+// OUTPUT: hex-tail 31
+// OUTPUT: hex-prefix-only 0
+// OUTPUT: hex-prefix-bad 0
+// OUTPUT: hex-b-is-digit 177
+// OUTPUT: hex-int-wrap -1
+// OUTPUT: hex-int-overflow -1
+// OUTPUT: hex-ulong 18446744073709551615
+// OUTPUT: hex-byte 255
+// OUTPUT: bin 5
+// OUTPUT: bin-prefix 10
+// OUTPUT: bin-prefix-upper 3
+// OUTPUT: bin-tail 5
+// OUTPUT: bin-none 0
+// OUTPUT: bin-hex-prefix 0
+// OUTPUT: bin-byte-wrap 1
+// OUTPUT: w-zero 0
+// OUTPUT: w-small 7
+// OUTPUT: w-neg -7
+// OUTPUT: w-int-min -2147483648
+// OUTPUT: w-int-max 2147483647
+// OUTPUT: w-byte 255
+// OUTPUT: w-uint 4294967295
+// OUTPUT: w-long-min -9223372036854775808
+// OUTPUT: w-ulong-max 18446744073709551615
+// OUTPUT: wh-255 ff
+// OUTPUT: wh-zero 0
+// OUTPUT: wh-neg-int ffffffff
+// OUTPUT: wh-neg-long ffffffffffffffff
+// OUTPUT: wh-int-min 80000000
+// OUTPUT: wh-byte ff
+// OUTPUT: wh-ulong ffffffffffffffff
+// OUTPUT: wb-5 101
+// OUTPUT: wb-zero 0
+// OUTPUT: wb-byte 11111111
+// OUTPUT: wb-neg-int 11111111111111111111111111111111
+// OUTPUT: round-dec -123456
+// OUTPUT: round-hex -123456
+// OUTPUT: round-bin -123456
+// OUTPUT: round-long -9223372036854775808
+void row(label : string, value : string) {
+    print(label + " " + value);
+}
+int main() {
+    // decimal reading
+    row("dec", ("123" as int) as string);
+    row("dec-neg", ("-45" as int) as string);
+    row("dec-tail", ("12x" as int) as string);
+    row("dec-none", ("x12" as int) as string);
+    row("dec-empty", ("" as int) as string);
+    row("dec-minus-only", ("-" as int) as string);
+    row("dec-space", (" 7" as int) as string);
+    row("dec-plus", ("+7" as int) as string);
+    row("dec-zeros", ("007" as int) as string);
+    row("dec-prefix-ignored", ("0xff" as int) as string);
+    // every integer type
+    row("byte", ("200" as byte) as string);
+    row("byte-wrap", ("300" as byte) as string);
+    row("int-max", ("2147483647" as int) as string);
+    row("int-wrap", ("2147483648" as int) as string);
+    row("int-wrap-neg", ("-2147483649" as int) as string);
+    row("uint-max", ("4294967295" as uint) as string);
+    row("uint-wrap", ("4294967296" as uint) as string);
+    row("uint-neg", ("-1" as uint) as string);
+    row("long-min", ("-9223372036854775808" as long) as string);
+    row("long-wrap", ("9223372036854775808" as long) as string);
+    row("ulong-max", ("18446744073709551615" as ulong) as string);
+    row("ulong-wrap", ("18446744073709551616" as ulong) as string);
+    row("huge", ("99999999999999999999999" as long) as string);
+    // hexadecimal reading
+    row("hex", ("ff" as<hexadecimal> int) as string);
+    row("hex-upper", ("FF" as<hexadecimal> int) as string);
+    row("hex-mixed", ("aBcD" as<hexadecimal> int) as string);
+    row("hex-prefix", ("0xFF" as<hexadecimal> int) as string);
+    row("hex-prefix-upper", ("0Xff" as<hexadecimal> int) as string);
+    row("hex-neg", ("-0x10" as<hexadecimal> int) as string);
+    row("hex-bad", ("zz" as<hexadecimal> int) as string);
+    row("hex-tail", ("1fg" as<hexadecimal> int) as string);
+    row("hex-prefix-only", ("0x" as<hexadecimal> int) as string);
+    row("hex-prefix-bad", ("0xg" as<hexadecimal> int) as string);
+    row("hex-b-is-digit", ("0b1" as<hexadecimal> int) as string);
+    row("hex-int-wrap", ("ffffffff" as<hexadecimal> int) as string);
+    row("hex-int-overflow", ("1ffffffff" as<hexadecimal> int) as string);
+    row("hex-ulong", ("ffffffffffffffff" as<hexadecimal> ulong) as string);
+    row("hex-byte", ("1ff" as<hexadecimal> byte) as string);
+    // binary reading
+    row("bin", ("101" as<binary> int) as string);
+    row("bin-prefix", ("0b1010" as<binary> int) as string);
+    row("bin-prefix-upper", ("0B11" as<binary> int) as string);
+    row("bin-tail", ("1012" as<binary> int) as string);
+    row("bin-none", ("2" as<binary> int) as string);
+    row("bin-hex-prefix", ("0x11" as<binary> int) as string);
+    row("bin-byte-wrap", ("100000001" as<binary> byte) as string);
+    // decimal writing
+    row("w-zero", 0 as string);
+    row("w-small", 7 as string);
+    row("w-neg", -7 as string);
+    row("w-int-min", (-2147483647 - 1) as string);
+    row("w-int-max", 2147483647 as string);
+    let b : byte = 255;
+    row("w-byte", b as string);
+    let u : uint = 4294967295;
+    row("w-uint", u as string);
+    let l : long = -9223372036854775807 - 1;
+    row("w-long-min", l as string);
+    let m : ulong = 18446744073709551615;
+    row("w-ulong-max", m as string);
+    // hexadecimal / binary writing: lower case, bit pattern, no prefix
+    row("wh-255", 255 as<hexadecimal> string);
+    row("wh-zero", 0 as<hexadecimal> string);
+    row("wh-neg-int", (-1) as<hexadecimal> string);
+    let negLong : long = -1;
+    row("wh-neg-long", negLong as<hexadecimal> string);
+    row("wh-int-min", (-2147483647 - 1) as<hexadecimal> string);
+    row("wh-byte", b as<hexadecimal> string);
+    row("wh-ulong", m as<hexadecimal> string);
+    row("wb-5", 5 as<binary> string);
+    row("wb-zero", 0 as<binary> string);
+    row("wb-byte", b as<binary> string);
+    row("wb-neg-int", (-1) as<binary> string);
+    // round trips
+    let n : int = -123456;
+    row("round-dec", ((n as string) as int) as string);
+    row("round-hex", ((n as<hexadecimal> string) as<hexadecimal> int) as string);
+    row("round-bin", ((n as<binary> string) as<binary> int) as string);
+    row("round-long", ((l as string) as long) as string);
+    return 0;
+}

@@ -491,7 +491,8 @@ class Lowerer {
     // Immortal string literal: { rc = -1, desc = rt_desc_string, len, bytes } a read-only global
     L::Value *stringConst(const std::string &s) {
         auto *t = lt_.structTy(
-            {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + rt::kStringTailBytes)}); // + NUL and 3 more zeros
+            {lt_.i64(), lt_.ptr(), lt_.i64(),
+             lt_.arrayTy(lt_.i8(), s.size() + rt::kStringTailBytes)}); // + NUL and 3 more zeros
         auto *g = out_->addGlobal("str." + std::to_string(++strN_), t, true);
         g->elems = {out_->constInt(lt_.i64(), (L::u128)(__int128)rt::RT_IMMORTAL), rtDescString_,
                     out_->constInt(lt_.i64(), s.size()),
@@ -1286,14 +1287,14 @@ class Lowerer {
         case Op::StringNew: { // header + n + the zero tail; the n bytes and the tail start zeroed
             auto *n = carry(op(0));
             check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
-            check(b_.icmp(L::Pred::UGT, n, b_.i64(INT64_C(0x3fffffffffffffff))), rt::PANIC_CAPACITY);
+            check(b_.icmp(L::Pred::UGT, n, b_.i64(INT64_C(0x3fffffffffffffff))),
+                  rt::PANIC_CAPACITY);
             auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 3 + rt::kStringTailBytes));
             auto *s = carry(b_.call(rtNew_, {rtDescString_, total}));
             b_.store(n, b_.gep(strHdr(), s, {i32c(0), i32c(2)}));
             auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(3), b_.i64(0)});
-            b_.intrinsic(L::Intrin::Memset,
-                         {bytes, b_.intConst(lt_.i8(), 0),
-                          b_.add(n, b_.i64(rt::kStringTailBytes))});
+            b_.intrinsic(L::Intrin::Memset, {bytes, b_.intConst(lt_.i8(), 0),
+                                             b_.add(n, b_.i64(rt::kStringTailBytes))});
             define(I, s);
             break;
         }

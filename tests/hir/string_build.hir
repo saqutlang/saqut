@@ -1,0 +1,58 @@
+; string_new / string_set_unchecked / array_set_unchecked: a string is built byte by byte before it is
+; shared, an array element is stored without a bounds check. The new string is owned (+1), has the
+; length asked for, and carries the zero tail (the byte after the last one reads as 0).
+; OUTPUT: hey
+; OUTPUT: 3
+; OUTPUT: 0
+; OUTPUT: 104
+; OUTPUT: 0
+; OUTPUT: 2
+; OUTPUT: 7
+; OUTPUT: 9
+; NO_CALLS: @fill
+
+file #1 "tests/hir/string_build.sqt"
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func void @fill(string %s) {
+  string_set_unchecked %s, 0, 104
+  string_set_unchecked %s, 1, 101
+  string_set_unchecked %s, 2, 121
+  ret void
+}
+
+func i64 @main() {
+  %s = string_new 3
+  call void @fill(string %s)
+  call void @print_str(string %s)
+  %n = string_len %s
+  call void @print_i64(i64 %n)
+  ; the byte after the last one is the zero tail
+  %tail = string_get_unchecked %s, 3
+  %tail64 = conv u8 %tail to i64
+  call void @print_i64(i64 %tail64)
+  %h = string_get %s, 0
+  %h64 = conv u8 %h to i64
+  call void @print_i64(i64 %h64)
+  release string %s
+  ; an empty string
+  %e = string_new 0
+  %en = string_len %e
+  call void @print_i64(i64 %en)
+  release string %e
+  ; array_set_unchecked on a zeroed array
+  %a = array_new_zero i64 3
+  array_set_unchecked i64 %a, 1, 2
+  array_set_unchecked i64 %a, 2, 7
+  %x = array_get i64 %a, 1
+  call void @print_i64(i64 %x)
+  %y = array_get i64 %a, 2
+  call void @print_i64(i64 %y)
+  array_set_unchecked i64 %a, 0, 9
+  %z = array_get i64 %a, 0
+  call void @print_i64(i64 %z)
+  release array<i64> %a
+  ret i64 0
+}

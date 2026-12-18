@@ -1,0 +1,87 @@
+// L-3.13: double <-> string is the one runtime call. Writing gives the shortest text that reads
+// back as the very same double; reading takes the valid leading decimal part (none: 0).
+// OUTPUT: w-half 1.5
+// OUTPUT: w-tenth 0.1
+// OUTPUT: w-whole 100
+// OUTPUT: w-neg -2.25
+// OUTPUT: w-zero 0
+// OUTPUT: w-sum 0.30000000000000004
+// OUTPUT: w-big 1e+21
+// OUTPUT: w-small 5e-324
+// OUTPUT: w-max 1.7976931348623157e+308
+// OUTPUT: w-fraction 123456.789
+// OUTPUT: w-inf inf
+// OUTPUT: w-neg-inf -inf
+// OUTPUT: r-plain 3.25
+// OUTPUT: r-tail 3.25
+// OUTPUT: r-none 0
+// OUTPUT: r-empty 0
+// OUTPUT: r-leading-dot 0.5
+// OUTPUT: r-trailing-dot 5
+// OUTPUT: r-dot-only 0
+// OUTPUT: r-exponent 1000
+// OUTPUT: r-exponent-sign -0.25
+// OUTPUT: r-exponent-incomplete 1
+// OUTPUT: r-exponent-sign-only 2
+// OUTPUT: r-too-big inf
+// OUTPUT: r-too-small 0
+// OUTPUT: r-minus-only 0
+// OUTPUT: r-space 0
+// OUTPUT: r-nan-word 0
+// OUTPUT: r-inf-word 0
+// OUTPUT: r-hex-float 0
+// OUTPUT: r-integer-text 42
+// OUTPUT: round trip exact
+// OUTPUT: round trip exact
+void row(label : string, value : string) {
+    print(label + " " + value);
+}
+double read(text : string) {
+    return text as double;
+}
+int main() {
+    // writing
+    row("w-half", 1.5 as string);
+    row("w-tenth", 0.1 as string);
+    row("w-whole", 100.0 as string);
+    row("w-neg", -2.25 as string);
+    row("w-zero", 0.0 as string);
+    row("w-sum", (0.1 + 0.2) as string);
+    row("w-big", 1.0e21 as string);
+    row("w-small", 5.0e-324 as string);
+    row("w-max", 1.7976931348623157e308 as string);
+    row("w-fraction", 123456.789 as string);
+    let zero : double = 0.0;
+    row("w-inf", (1.0 / zero) as string);
+    row("w-neg-inf", (-1.0 / zero) as string);
+    // reading
+    row("r-plain", read("3.25") as string);
+    row("r-tail", read("3.25abc") as string);
+    row("r-none", read("abc") as string);
+    row("r-empty", read("") as string);
+    row("r-leading-dot", read(".5") as string);
+    row("r-trailing-dot", read("5.") as string);
+    row("r-dot-only", read(".") as string);
+    row("r-exponent", read("1e3") as string);
+    row("r-exponent-sign", read("-2.5e-1x") as string);
+    row("r-exponent-incomplete", read("1e") as string);
+    row("r-exponent-sign-only", read("2e+") as string);
+    row("r-too-big", read("1e999") as string);
+    row("r-too-small", read("1e-999") as string);
+    row("r-minus-only", read("-") as string);
+    row("r-space", read(" 1") as string);
+    row("r-nan-word", read("nan") as string);
+    row("r-inf-word", read("inf") as string);
+    row("r-hex-float", read("0x1p3") as string);
+    row("r-integer-text", read("42") as string);
+    // round trip of the shortest text
+    let x : double = 0.1 + 0.2;
+    if (read(x as string) == x) {
+        print("round trip exact");
+    }
+    let y : double = 1.0 / 3.0;
+    if (read(y as string) == y) {
+        print("round trip exact");
+    }
+    return 0;
+}
