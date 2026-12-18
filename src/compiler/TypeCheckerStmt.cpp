@@ -264,8 +264,7 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                        " but the characters of a string are `uint` code points or `string` letters",
                    "write `" + std::string(node.isConst ? "const " : "let ") +
                        std::string(node.text) + " : uint`");
-        if (declared != Ty::Error)
-            record(node, declared); // the emitter reads the element kind from the loop node
+        program_.stringLoopElements[&node] = declared; // the emitter reads the element kind
         return checkForEachBody(node, declared);
     }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {

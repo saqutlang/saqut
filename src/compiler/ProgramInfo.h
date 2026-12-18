@@ -160,6 +160,8 @@ struct TypedProgram {
     // Member nodes naming an enum member (`Color.Red`): its value
     std::unordered_map<const frontend::SyntaxNode *, int64_t> enumValues;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node
+    // For-each nodes over a string: the declared loop variable type (`uint` or `string`, K-76)
+    std::unordered_map<const frontend::SyntaxNode *, Ty> stringLoopElements;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
     // Member nodes that name a built-in member (`a.length`, `int.create`)
     std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;

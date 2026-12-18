@@ -99,7 +99,7 @@ void HirEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *wid
 void HirEmitter::emitStringForEach(const SyntaxNode &node) {
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
     bool bytes = bytesOf != nullptr;
-    Ty element = bytes ? Ty::Byte : typeOf(node); // typeOf(node): the declared loop variable type
+    Ty element = bytes ? Ty::Byte : program_.stringLoopElements.at(&node);
     pushScope();
     hir::Type *longT = hirType(Ty::Long);
     hir::Type *wideT = hirType(Ty::Uint);
