@@ -16,6 +16,8 @@ void TypeChecker::declareModuleTypes(ModuleScope &module) {
     for (const SyntaxNode *item : module.unit->children) {
         if (item->kind == NodeKind::Struct)
             declareStruct(*item);
+        else if (item->kind == NodeKind::Class || item->kind == NodeKind::Interface)
+            declareClass(*item);
         else if (item->kind == NodeKind::Enum)
             declareEnum(*item);
         else
@@ -49,9 +51,8 @@ void TypeChecker::declareModuleValues(ModuleScope &module) {
                    "a module-level `const` is supported");
             break;
         case NodeKind::Class:
-            report(DiagnosticCode::NotSupportedYet, *item,
-                   "class declarations are not supported yet");
-            break;
+        case NodeKind::Interface:
+            break; // declared with the types
         default:
             report(DiagnosticCode::NotSupportedYet, *item,
                    "top-level statements are not supported yet; put the code in a function");

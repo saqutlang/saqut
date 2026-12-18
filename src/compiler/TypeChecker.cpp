@@ -206,8 +206,10 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
 
 void TypeChecker::checkFunctionBody(FunctionInfo &info) {
     current_ = &info;
+    currentClass_ = info.methodOf;
     loopDepth_ = 0;
     scopes_.clear();
+    lateLocals_.clear();
     pushScope();
     const SyntaxNode &parameters = *info.node->children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {
@@ -218,8 +220,12 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
         symbol.owner = &info;
         declare(parameter, info.parameterNames[i], symbol);
     }
+    if (info.isConstructor)
+        beginConstructor(info);
     // same scope as the parameters (mutation 19: the body gets a scope of its own)
     bool terminates = checkBlock(*info.node->children[2], compilerMutation() == 19);
+    if (info.isConstructor && !terminates)
+        checkConstructorComplete(*info.node);
     if (!terminates && info.returnType != Ty::Void && info.returnType != Ty::Error)
         report(DiagnosticCode::MissingReturn, *info.node,
                "function `" + info.name + "` must return a value of type " +
@@ -227,6 +233,7 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
                "add a `return` at the end of the function");
     popScope();
     current_ = nullptr;
+    currentClass_ = nullptr;
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a
@@ -245,7 +252,10 @@ void TypeChecker::check() {
     for (auto &info : program_.structs)
         if (info.get() != program_.errorStruct) {
             module_ = info->module;
-            resolveStructFields(*info);
+            if (info->classInfo != nullptr)
+                resolveClass(*info);
+            else
+                resolveStructFields(*info);
         }
     checkStructCycles();
     for (auto &module : program_.modules)
@@ -259,6 +269,19 @@ void TypeChecker::check() {
     for (auto &info : program_.functions) {
         module_ = info->module;
         checkFunctionBody(*info);
+    }
+    for (auto &info : program_.structs)
+        if (info->classInfo != nullptr && !info->classInfo->isInterface &&
+            info->classInfo->state == 2) {
+            module_ = info->module;
+            checkFieldDefaults(*info);
+        }
+    for (size_t i = 0; i < program_.methods.size(); ++i) {
+        FunctionInfo &method = *program_.methods[i];
+        if (method.node->children[2]->kind == NodeKind::Missing)
+            continue; // an interface method
+        module_ = method.module;
+        checkFunctionBody(method);
     }
     finishSharedReads();
 }

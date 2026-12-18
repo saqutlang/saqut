@@ -257,6 +257,10 @@ void HirEmitter::emitFor(const SyntaxNode &node) {
 // Rule 9: a borrowed value is retained so the caller receives +1. Rule 12: return releases every
 // string local declared so far (all enclosing scopes), after the result has been secured.
 void HirEmitter::emitReturn(const SyntaxNode &node) {
+    if (constructing_ != nullptr) { // `return;` in a constructor: the fields so far are complete
+        emitConstructorReturn();
+        return;
+    }
     if (node.children.empty()) {
         if (compilerMutation() != 7)
             releaseScopes(0);

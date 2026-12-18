@@ -12,12 +12,28 @@ using frontend::SyntaxNode;
 
 // The one implicit step: a T may be written where an opt<T> is expected (LANGUAGE.md 6.8).
 // A Result<T> also takes a T (success) and an Error (failure), LANGUAGE.md 8.5.
+// A subclass where its base class is expected, a class where an interface it implements is
+// expected (docs/LANGUAGE.md 7.6); no other implicit conversion.
+static bool isClassSubtype(Ty target, Ty actual) {
+    if (!target.is(TyKind::Struct) || !actual.is(TyKind::Struct))
+        return false;
+    const StructInfo *wanted = target.structInfo();
+    const StructInfo *given = actual.structInfo();
+    if (wanted->classInfo == nullptr || given->classInfo == nullptr)
+        return false;
+    if (wanted->classInfo->isInterface)
+        return !given->classInfo->isInterface && compilerMutation() != 89 && // mutation 89
+               TypeChecker::implementsInterfaceOf(given, wanted);
+    return TypeChecker::subclassOf(given, wanted);
+}
+
 bool TypeChecker::accepts(Ty target, Ty actual) const {
-    if (target == actual)
+    if (target == actual || isClassSubtype(target, actual))
         return true;
     if (target.is(TyKind::Result))
         return actual == errorType() || accepts(target.element(), actual);
-    return target.is(TyKind::Optional) && target.element() == actual &&
+    return target.is(TyKind::Optional) &&
+           (target.element() == actual || isClassSubtype(target.element(), actual)) &&
            compilerMutation() != 46; // mutation 46: no T -> opt<T>
 }
 
@@ -73,6 +89,8 @@ Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     Ty right = checkValue(*node.children[1], rightHint);
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
+    if (right != inner && isClassSubtype(inner, right)) // a subclass of T (LANGUAGE 7.6) is a T
+        right = inner;
     if (right != inner && right != Ty::optionalOf(inner)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "the fallback of `??` must be " + tyName(inner) + ", found " + tyName(right));

@@ -112,8 +112,13 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
             return record(node, Ty::Error);
         }
         if (symbol == nullptr) {
+            bool field =
+                currentClass_ != nullptr && currentClass_->fieldIndex(std::string(node.text)) >= 0;
             report(DiagnosticCode::UndefinedName, node,
-                   "unknown name `" + std::string(node.text) + "`");
+                   "unknown name `" + std::string(node.text) + "`",
+                   field ? "a field is reached with `this." + std::string(node.text) +
+                               "` (docs/LANGUAGE.md 7.9)"
+                         : "");
             return record(node, Ty::Error);
         }
         if (symbol->type.is(TyKind::Function) && !functionAllowed &&
@@ -169,6 +174,10 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkIndex(node));
     case NodeKind::Member:
         return record(node, checkMember(node));
+    case NodeKind::This:
+        return record(node, checkThis(node, false));
+    case NodeKind::New:
+        return record(node, checkNew(node));
     case NodeKind::Lambda:
         if (functionAllowed)
             return checkLambda(node);

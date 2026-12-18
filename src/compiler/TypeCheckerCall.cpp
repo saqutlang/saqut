@@ -183,6 +183,8 @@ bool TypeChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &tar
 
 Ty TypeChecker::checkCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
+    if (callee.kind == NodeKind::Super)
+        return checkSuperCall(node);
     if (callee.kind != NodeKind::Name) {
         report(DiagnosticCode::NotSupportedYet, callee,
                "only direct calls of named functions are supported yet");

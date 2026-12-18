@@ -120,6 +120,44 @@ class TypeChecker {
                                  bool spread);
     static std::string signatureOf(const FunctionInfo &function);
 
+    // ---- TypeCheckerClass.cpp: class and interface declarations (docs/LANGUAGE.md 7.5-7.9)
+    void declareClass(const frontend::SyntaxNode &node);
+    void resolveClass(StructInfo &info);
+    void resolveClassHeader(StructInfo &info);
+    void declareClassField(StructInfo &info, const frontend::SyntaxNode &field,
+                           const std::string &access);
+    FunctionInfo *methodFunction(StructInfo &info, const frontend::SyntaxNode &member);
+    void declareMethod(StructInfo &info, const frontend::SyntaxNode &member,
+                       const std::string &access);
+    void placeMethodSlot(StructInfo &info, MethodInfo &method);
+    void checkClassContracts(StructInfo &info);
+    static bool isSubclassOf(const StructInfo *type, const StructInfo *base);
+
+  public: // for the subtype rule in TypeCheckerValue.cpp
+    static bool subclassOf(const StructInfo *type, const StructInfo *base) {
+        return isSubclassOf(type, base);
+    }
+    static bool implementsInterfaceOf(const StructInfo *type, const StructInfo *interface) {
+        return implementsInterface(type, interface);
+    }
+
+  private:
+    static bool implementsInterface(const StructInfo *type, const StructInfo *interface);
+    static MethodInfo *findMethod(const StructInfo *type, const std::string &name);
+
+    // ---- TypeCheckerClassUse.cpp: this, new, super, methods, access, constructors
+    bool inConstructor() const;
+    Symbol *constructorSlot(const std::string &name);
+    void beginConstructor(FunctionInfo &info);
+    void checkConstructorComplete(const frontend::SyntaxNode &at);
+    Ty checkThis(const frontend::SyntaxNode &node, bool asObject);
+    bool visible(const std::string &access, const StructInfo *owner) const;
+    Ty checkClassField(const frontend::SyntaxNode &node, Ty base, bool writes);
+    std::optional<MemberSignature> classMethod(const frontend::SyntaxNode &node, Ty base);
+    Ty checkNew(const frontend::SyntaxNode &node);
+    Ty checkSuperCall(const frontend::SyntaxNode &node);
+    void checkFieldDefaults(StructInfo &info);
+
     // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (docs/LANGUAGE.md §5)
     Ty checkLambda(const frontend::SyntaxNode &node);
     Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
@@ -192,6 +230,8 @@ class TypeChecker {
     std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order
     std::vector<LambdaContext> lambdas_; // lambdas being checked, innermost last
     bool functionValueAllowed_ = false;  // the next expression is a direct call argument
+    StructInfo *currentClass_ = nullptr; // the class of the method being checked (also in lambdas)
+    bool assigningField_ = false;        // resolveMember for the target of `x.f = v`
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id
     std::unordered_set<uint32_t> lambdaWrites_; // symbols a lambda assigns

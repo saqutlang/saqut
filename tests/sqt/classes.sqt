@@ -1,0 +1,263 @@
+// Classes (docs/LANGUAGE.md 7.5-7.9): constructors, field defaults, `this.`, access levels,
+// single inheritance with `super(...)`, `virtual` / `override` dispatch through three
+// generations, interfaces, a subclass or an interface where a base is expected, classes in
+// fields, opts and arrays. Every object must be released exactly once (the leak counter runs).
+interface Speaker {
+    string speak();
+}
+
+interface Named {
+    string label();
+}
+
+class Animal {
+    public name : string;
+    protected legs : int = 4;
+    public sounds : int = 0;
+
+    Animal(name : string) {
+        this.name = name;
+    }
+
+    public virtual string sound() {
+        return "...";
+    }
+
+    public string kind() {
+        return "animal";
+    }
+
+    // non-virtual, but its `this.sound()` dispatches to the subclass
+    public string loud() {
+        this.sounds += 1;
+        return this.sound() + "!";
+    }
+}
+
+class Dog extends Animal implements Speaker {
+    public tricks : string[] = [];
+
+    Dog(name : string) {
+        super(name);
+        this.tricks.push("sit");
+    }
+
+    public override string sound() {
+        return "woof";
+    }
+
+    public int legCount() {
+        return this.legs; // protected: visible in a subclass
+    }
+
+    public string speak() {
+        return this.name + ": " + this.sound();
+    }
+}
+
+// three generations: overrides again, inherits speak() and the Speaker table entry
+class Puppy extends Dog implements Named {
+    age : int;
+
+    Puppy(name : string, age : int) {
+        super(name + " jr");
+        this.age = age;
+    }
+
+    public override string sound() {
+        return "yip";
+    }
+
+    public string label() {
+        return "puppy " + this.name;
+    }
+}
+
+class Cat extends Animal implements Speaker, Named {
+    Cat() {
+        super("Tom");
+        this.legs = 4;
+    }
+
+    public override string sound() {
+        return "meow";
+    }
+
+    public string speak() {
+        return this.name + ": " + this.sound();
+    }
+
+    public string label() {
+        return "cat";
+    }
+}
+
+// no constructor: the defaults, the base's implicit constructor
+class Counter {
+    private count : int = 0;
+    public step : int = 1;
+
+    public void tick() {
+        this.count += this.step;
+    }
+
+    public int value() {
+        return this.count;
+    }
+}
+
+// a linked list of class objects through opt; a constructor with an early return and a loop
+class Node {
+    public value : int;
+    public text : string;
+    public next : opt<Node>;
+
+    Node(value : int, next : opt<Node>) {
+        this.next = next;
+        if (value < 0) {
+            this.value = 0;
+            this.text = "negative";
+            return;
+        }
+        let digits : string = "";
+        let i : int = 0;
+        while (i < value) {
+            digits = digits + "#";
+            i += 1;
+        }
+        this.value = value;
+        this.text = digits;
+    }
+
+    public int sum() {
+        let total : int = this.value;
+        let current : opt<Node> = this.next;
+        while (current != null) {
+            let node : Node = current ?? this;
+            total += node.value;
+            current = node.next;
+        }
+        return total;
+    }
+}
+
+class Zoo {
+    public star : Speaker;
+    public spare : opt<Speaker> = null;
+
+    Zoo(star : Speaker) {
+        this.star = star;
+    }
+
+    public void swap(other : Speaker) {
+        this.spare = this.star;
+        this.star = other;
+    }
+}
+
+void introduce(speaker : Speaker) {
+    print(speaker.speak());
+}
+
+string describe(animal : Animal) {
+    return animal.kind() + "/" + animal.sound();
+}
+
+Speaker pick(first : bool, a : Speaker, b : Speaker) {
+    if (first) {
+        return a;
+    }
+    return b;
+}
+
+int apply(n : int, action : int(int)) {
+    return action(n);
+}
+
+int main() {
+    let rex : Dog = new Dog("Rex");
+    let bit : Puppy = new Puppy("Bit", 2);
+    let tom : Cat = new Cat();
+    introduce(rex);
+    introduce(bit); // Dog.speak through Puppy's table: the yip comes from Puppy
+    introduce(tom);
+    print(describe(bit));
+    let someone : Animal = tom;
+    print(someone.loud());
+    print(someone.loud());
+    print(tom.sounds);
+    print(rex.legCount());
+    print(rex.tricks.length);
+    print(bit.tricks[0]);
+    let names : Named[] = [bit, tom];
+    for (const n : Named in names) {
+        print(n.label());
+    }
+
+    // interfaces in a field and an opt; replaced (the old values must be released)
+    let zoo : Zoo = new Zoo(rex);
+    zoo.swap(tom);
+    print(zoo.star.speak());
+    print((zoo.spare ?? tom).speak());
+    zoo.star = pick(false, rex, bit);
+    print(zoo.star.speak());
+    zoo.spare = null;
+    if (zoo.spare == null) {
+        print("no spare");
+    }
+
+    // no constructor; receivers that are owned temporaries
+    let counter : Counter = new Counter();
+    counter.step = 5;
+    counter.tick();
+    counter.tick();
+    print(counter.value());
+    print(new Counter().value());
+    print(new Dog("Tmp").speak());
+
+    // a list built in a loop, objects created and dropped many times
+    let head : opt<Node> = null;
+    let i : int = 1;
+    while (i <= 4) {
+        head = new Node(i, head);
+        i += 1;
+    }
+    let first : Node = head ?? new Node(-1, null);
+    print(first.sum());
+    print(first.text);
+    print(new Node(-5, null).text);
+    let round : int = 0;
+    while (round < 1000) {
+        let temporary : Dog = new Dog("t");
+        temporary.tricks.push("roll");
+        round += 1;
+    }
+
+    // a lambda inside a method's caller; objects stay usable
+    let base : int = 10;
+    print(apply(3, int(v : int) { return v * base + counter.value(); }));
+    return 0;
+}
+// OUTPUT: Rex: woof
+// OUTPUT: Bit jr: yip
+// OUTPUT: Tom: meow
+// OUTPUT: animal/yip
+// OUTPUT: meow!
+// OUTPUT: meow!
+// OUTPUT: 2
+// OUTPUT: 4
+// OUTPUT: 1
+// OUTPUT: sit
+// OUTPUT: puppy Bit jr
+// OUTPUT: cat
+// OUTPUT: Tom: meow
+// OUTPUT: Rex: woof
+// OUTPUT: Bit jr: yip
+// OUTPUT: no spare
+// OUTPUT: 10
+// OUTPUT: 0
+// OUTPUT: Tmp: woof
+// OUTPUT: 10
+// OUTPUT: ####
+// OUTPUT: negative
+// OUTPUT: 40

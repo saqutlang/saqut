@@ -1,5 +1,5 @@
 let global : int = 1;
-class Point { x : int = 0; }
+class Point { x : int = 0; } // classes are supported since #309 (tests/sqt/classes.sqt)
 int main() {
     let list : int[] = 1;
     let p : opt<int> = 1;
@@ -10,7 +10,6 @@ int main() {
     return 0;
 }
 // ERROR: 1:1: error: global variables are not supported yet [NotSupportedYet]
-// ERROR: 2:1: error: class declarations are not supported yet [NotSupportedYet]
 // ERROR: 4:24: error: cannot initialize int[] variable `list` with int [TypeMismatch]
 // ERROR: 6:13: error: a function type can only be the type of a parameter [InvalidFunctionValue]
 // ERROR: 9:27: error: unknown name `numbers` [UndefinedName]

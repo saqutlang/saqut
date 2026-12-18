@@ -83,6 +83,8 @@ struct FieldInfo {
     const frontend::SyntaxNode *node = nullptr;
 };
 
+struct ClassInfo; // ProgramInfo.h
+
 // A user struct (a reference type, #315). Fields are filled after every struct name is known, so
 // a field may name a struct declared later.
 struct StructInfo {
@@ -90,6 +92,9 @@ struct StructInfo {
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
     ModuleScope *module = nullptr; // null for the built-in Error
+    // A class or an interface (docs/LANGUAGE.md 7.5-7.9) is a StructInfo with this set: it is a
+    // reference type like a struct; `fields` then holds every field, the base class's first.
+    ClassInfo *classInfo = nullptr;
     int fieldIndex(const std::string &fieldName) const;
 };
 

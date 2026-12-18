@@ -42,6 +42,38 @@ struct FunctionInfo {
         Ty type; // a function type: the bound value is copied; otherwise the variable is referenced
     };
     std::vector<Capture> captures; // outer names the body uses, in first-use order
+    // Methods and constructors (docs/LANGUAGE.md 7.5): the class; `parameters` exclude the
+    // receiver (`this`), which the HIR function takes first.
+    StructInfo *methodOf = nullptr;
+    bool isConstructor = false;
+};
+
+// A method of a class or an interface (an interface method has no body).
+struct MethodInfo {
+    std::string name;
+    FunctionInfo *function = nullptr;
+    std::string access;     // "private" | "protected" | "public"
+    bool isVirtual = false; // `virtual` or `override`: called through the function table
+    bool isOverride = false;
+    StructInfo *owner = nullptr; // the declaring class or interface
+    const frontend::SyntaxNode *node = nullptr;
+    StructInfo *slotOwner = nullptr; // virtual: the class that introduced the slot (its table)
+    int slot = -1;                   // virtual / interface method: the slot index
+};
+
+// Class details (docs/LANGUAGE.md 7.5-7.9). The StructInfo's `fields` hold every field in layout
+// order (the base class's first); the vectors below run parallel to it.
+struct ClassInfo {
+    bool isInterface = false;
+    StructInfo *base = nullptr;
+    std::vector<StructInfo *> interfaces; // declared with `implements` on this class
+    std::vector<std::string> fieldAccess;
+    std::vector<StructInfo *> fieldOwner;                    // the declaring class
+    std::vector<const frontend::SyntaxNode *> fieldDefaults; // `= value` or null
+    std::vector<std::unique_ptr<MethodInfo>> methods;        // own methods, not inherited
+    std::vector<MethodInfo *> newSlots;  // virtual methods introduced here (interface: all)
+    FunctionInfo *constructor = nullptr; // own constructor; null: the implicit one
+    int state = 0;                       // 0 new, 1 resolving, 2 done (base cycles)
 };
 
 // A module-level `const` (docs/LANGUAGE.md 11.1): a compile-time constant with a literal value.
@@ -90,6 +122,12 @@ struct TypedProgram {
     // Member nodes that read or write a struct field: the field's index
     std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
     std::vector<std::unique_ptr<FunctionInfo>> lambdas;
+    std::vector<std::unique_ptr<ClassInfo>> classes;
+    std::vector<std::unique_ptr<FunctionInfo>> methods; // methods and constructors of classes
+    // Call nodes of `x.m(...)` on a class or interface: the method; `new C(...)` and `super(...)`
+    // nodes: the class whose constructor runs
+    std::unordered_map<const frontend::SyntaxNode *, MethodInfo *> methodCalls;
+    std::unordered_map<const frontend::SyntaxNode *, StructInfo *> constructorCalls;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> lambdaInfos; // Lambda nodes
     // Name reads of a variable that some lambda assigns: a call may change it under a borrowed
     // read, so the emitter treats such a read like a container read (RC rules 1, 2)

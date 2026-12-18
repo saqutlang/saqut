@@ -4,6 +4,8 @@
 #include "compiler/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
+#include <utility>
+
 namespace saqut::compiler {
 
 using frontend::DiagnosticCode;
@@ -69,6 +71,7 @@ Ty TypeChecker::typeNameOf(const SyntaxNode &node) const {
 }
 
 std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node, bool asCall) {
+    bool writes = std::exchange(assigningField_, false); // only this member, not its object
     const SyntaxNode &object = *node.children[0];
     std::string name(node.text);
     Ty typeName = typeNameOf(object);
@@ -85,9 +88,18 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         available = availableTypeMembers(typeName);
         owner = "type `" + tyName(typeName) + "`";
     } else {
-        Ty base = checkValue(object, Ty::Error);
+        Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
+                                                : checkValue(object, Ty::Error);
         if (base == Ty::Error)
             return std::nullopt;
+        if (base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {
+            if (asCall)
+                return classMethod(node, base);
+            Ty field = checkClassField(node, base, writes);
+            if (field == Ty::Error)
+                return std::nullopt;
+            return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
+        }
         if (base.is(TyKind::Struct)) {
             if (asCall) {
                 report(DiagnosticCode::InvalidOperandType, node,
@@ -147,7 +159,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         Ty expected = member->parameters[i];
-        Ty actual = checkValue(*node.children[i + 1], expected);
+        Ty actual = checkArgumentValue(*node.children[i + 1], expected);
         if (actual == Ty::Error) {
             ok = false;
         } else if (!accepts(expected, actual)) {

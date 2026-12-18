@@ -90,6 +90,14 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         return Ty::Error;
     }
     const StructInfo &info = *hint.structInfo();
+    if (info.classInfo != nullptr) { // docs/LANGUAGE.md 7.5: `new` only
+        report(DiagnosticCode::TypeMismatch, node,
+               "`" + info.name + "` is a class: create it with `new " + info.name + "(...)`");
+        for (const SyntaxNode *field : node.children)
+            if (!field->children.empty())
+                checkValue(*field->children[0], Ty::Error);
+        return Ty::Error;
+    }
     std::vector<bool> given(info.fields.size(), false);
     bool ok = true;
     for (const SyntaxNode *initializer : node.children) {

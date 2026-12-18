@@ -47,6 +47,8 @@ hir::Type *HirEmitter::hirType(Ty type) {
             return optionalStruct(type)->type;
         return builder_.optType(hirType(type.element()));
     case TyKind::Struct:
+        if (isInterface(type)) // any object that carries the interface's table
+            return builder_.anyObjectType(methodTable(*type.structInfo()));
         return structDefinition(type.structInfo())->type;
     case TyKind::Result:
         return resultStruct(type)->type;
@@ -70,8 +72,10 @@ hir::TypeDef *HirEmitter::structDefinition(StructInfo *info) {
     std::string prefix = info->module == nullptr ? "" : info->module->symbolPrefix();
     hir::TypeDef *definition = builder_.declareObject("sqt." + prefix + info->name);
     builder_.setTypeDebugName(definition, info->name);
-    builder_.setTypeDebugKind(definition, "struct");
+    builder_.setTypeDebugKind(definition, info->classInfo != nullptr ? "class" : "struct");
     structDefinitions_[info] = definition;
+    if (info->classInfo != nullptr && info->classInfo->base != nullptr) // its fields come first
+        builder_.setPrefix(definition, structDefinition(info->classInfo->base));
     for (const FieldInfo &field : info->fields)
         builder_.addField(definition, field.name, hirType(field.type));
     return definition;
@@ -143,7 +147,13 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     parameterCopies_.clear();
     environment_ = nullptr;
     shape_ = nullptr;
-    size_t first = 0; // a lambda's first HIR parameter is its environment
+    size_t first = 0; // a lambda's first HIR parameter is its environment, a method's `this`
+    self_ = nullptr;
+    constructing_ = nullptr;
+    if (info.methodOf != nullptr && !info.isConstructor) {
+        self_ = function->params[0].get();
+        first = 1;
+    }
     if (info.isLambda) {
         shape_ = &lambdaShapes_.at(&info);
         environment_ = function->params[0].get();
@@ -156,7 +166,11 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)
         bindParameter(info, i, function->params[i + first].get());
+    if (info.isConstructor)
+        beginConstructorBody(*info.methodOf, startsWithSuper(info));
     emitBlock(*info.node->children[2], false); // the body's top level shares the parameters' scope
+    if (info.isConstructor && !terminated_)
+        emitConstructorReturn();
     // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
     // function returns, a non-void one cannot reach here on a live path (the checker proved it).
     popScope();
@@ -204,15 +218,25 @@ static void nameTemporaries(hir::Module &module) {
 
 void HirEmitter::emit() {
     declareFunctions();
-    for (auto &info : program_.functions) {
-        emitFunction(*info);
+    declareClasses();
+    auto emitWithLambdas = [&](FunctionInfo &info) {
+        emitFunction(info);
         // lambda bodies found on the way (they may contain lambdas themselves)
         while (!pendingLambdas_.empty()) {
             FunctionInfo *lambda = pendingLambdas_.back();
             pendingLambdas_.pop_back();
             emitFunction(*lambda);
         }
-    }
+    };
+    for (auto &info : program_.functions)
+        emitWithLambdas(*info);
+    for (auto &method : program_.methods)
+        if (!method->methodOf->classInfo->isInterface)
+            emitWithLambdas(*method);
+    for (auto &info : program_.structs)
+        if (info->classInfo != nullptr && !info->classInfo->isInterface &&
+            info->classInfo->constructor == nullptr)
+            emitImplicitInit(*info);
     if (codePointCounter_ != nullptr)
         emitCodePointCounter();
     emitMainWrapper();

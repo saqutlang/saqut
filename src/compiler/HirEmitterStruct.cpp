@@ -36,6 +36,8 @@ HirEmitter::Val HirEmitter::emitStructLiteral(const SyntaxNode &node) {
 }
 
 HirEmitter::Val HirEmitter::emitFieldRead(const SyntaxNode &node) {
+    if (constructing_ != nullptr && node.children[0]->kind == NodeKind::This)
+        return readConstructorField(node);
     int index = program_.fieldIndices.at(&node);
     Ty type = typeOf(node);
     Val base = emitExpression(*node.children[0]);
@@ -58,6 +60,10 @@ HirEmitter::Val HirEmitter::emitFieldRead(const SyntaxNode &node) {
 // `p.x = v` and `p.x op= v`: rule 4 for fields (read old -> write -> release old).
 void HirEmitter::emitFieldAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
+    if (constructing_ != nullptr && target.children[0]->kind == NodeKind::This) {
+        assignConstructorField(node);
+        return;
+    }
     int index = program_.fieldIndices.at(&target);
     Ty type = typeOf(target);
     std::vector<Val> operands = emitOperands({target.children[0], node.children[1]});

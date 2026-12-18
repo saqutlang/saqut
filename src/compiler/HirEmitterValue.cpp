@@ -15,6 +15,11 @@ using frontend::SyntaxNode;
 HirEmitter::Val HirEmitter::convertTo(Val value, Ty target) {
     if (value.type == target || value.value == nullptr)
         return value;
+    if (isClass(target) && isClass(value.type)) // docs/LANGUAGE.md 7.6: base class or interface
+        return upcast(value, target);
+    if (target.is(TyKind::Optional) && isClass(target.element()) && isClass(value.type) &&
+        value.type != target.element())
+        value = upcast(value, target.element());
     if (target.is(TyKind::Result)) // T -> success, Error -> failure (LANGUAGE.md 8.5)
         return value.type == errorTy() ? resultFailure(target, value)
                                        : resultSuccess(target, value);

@@ -6,7 +6,7 @@
 // Round 9 (LANGUAGE.md 7.9): the base constructor is called with `super(...)`, an interface method
 // has no body (`string speak();`), modifiers go `public virtual string f()`, a field is always
 // reached through `this.`, access levels are private (default), protected (subclasses) and public.
-// Stage: not yet.
+// Stage: #309 (fntable mechanism, docs/heavyir-lowering.md; tests/sqt/classes.sqt).
 // OUTPUT: 3
 // OUTPUT: 4
 // OUTPUT: 25

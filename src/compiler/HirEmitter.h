@@ -196,6 +196,30 @@ class HirEmitter {
     Val readCapture(const Binding &binding);
     void storeIntoCapture(const Binding &binding, Val value);
 
+    // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (docs/LANGUAGE.md 7.5-7.9)
+    static bool isClass(Ty type);
+    static bool isInterface(Ty type);
+    hir::FnTable *methodTable(const StructInfo &owner); // null: the class adds no virtual slot
+    hir::TypeDef *fieldsStruct(const StructInfo &type);
+    hir::Function *classInit(const StructInfo &type);
+    void declareClassTables(const StructInfo &type);
+    void declareClasses();
+    void emitImplicitInit(const StructInfo &type);
+    void beginConstructorBody(const StructInfo &type, bool explicitSuper);
+    void storeBaseFields(hir::Value *fields, const StructInfo &base);
+    void emitFieldDefaults(const StructInfo &type);
+    void emitConstructorReturn();
+    static bool startsWithSuper(const FunctionInfo &constructor);
+    Val emitSuperCall(const frontend::SyntaxNode &node);
+    std::vector<Val> initArguments(const frontend::SyntaxNode &node, const StructInfo &type);
+    static std::vector<hir::Value *> valuesOf(const std::vector<Val> &values);
+    Val emitNew(const frontend::SyntaxNode &node);
+    Val emitThis(const frontend::SyntaxNode &node);
+    Val upcast(Val value, Ty target);
+    Val emitClassMethodCall(const frontend::SyntaxNode &node);
+    Val readConstructorField(const frontend::SyntaxNode &node);
+    void assignConstructorField(const frontend::SyntaxNode &node);
+
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
     void emitBlock(const frontend::SyntaxNode &node, bool newScope);
@@ -231,6 +255,13 @@ class HirEmitter {
     std::unordered_map<const FunctionInfo *, LambdaShape> lambdaShapes_;
     std::vector<FunctionInfo *> pendingLambdas_; // bodies emitted after the current function
     hir::Value *environment_ = nullptr;          // a lambda body: its stackref<environment>
+    hir::Value *self_ = nullptr;                 // a method body: the receiver (`this`)
+    const StructInfo *constructing_ = nullptr;   // an init function: its class
+    std::vector<hir::Var *> fieldLocals_;        // an init function: one local per field
+    std::unordered_map<const StructInfo *, hir::FnTable *> tables_;
+    std::unordered_map<const hir::FnTable *, const StructInfo *> tableOwners_;
+    std::unordered_map<const StructInfo *, hir::TypeDef *> fieldStructs_;
+    std::unordered_map<const StructInfo *, hir::Function *> classInits_;
     const LambdaShape *shape_ = nullptr;         // a lambda body: its shape
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots

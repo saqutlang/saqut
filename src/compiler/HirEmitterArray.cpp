@@ -96,6 +96,8 @@ HirEmitter::Val HirEmitter::emitMember(const SyntaxNode &node) {
 
 HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
+    if (program_.methodCalls.count(&callee) != 0)
+        return emitClassMethodCall(node);
     BuiltinMember member = program_.builtinMembers.at(&callee);
     if (member == BuiltinMember::TypeCreate)
         return emitTypeCreate(node);

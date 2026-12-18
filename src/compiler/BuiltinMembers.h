@@ -21,6 +21,7 @@ enum class BuiltinMember {
     TypeMinimum,      // int.min : int
     TypeCreate,       // T.create(n : int) / T.create(n : int, value : T) : T[]
     StructField,      // not built in: a user struct's field (TypedProgram::fieldIndices)
+    ClassMethod,      // not built in: a class or interface method (TypedProgram::methodCalls)
     EnumValue,        // `Color.Red` (TypedProgram::enumValues)
     EnumFrom,         // `Color.from(n : int) : Result<Color>`
 };

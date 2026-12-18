@@ -1,0 +1,244 @@
+interface Speaker {
+    string speak();
+}
+
+class Point {
+    private {
+        x : int;
+        y : int;
+    }
+    Point(x : int, y : int) {
+        this.x = x;
+        this.y = y;
+    }
+    public int getX() {
+        return x;
+    }
+}
+
+class Bad {
+    a : int;
+    b : int;
+    Bad(v : int) {
+        print(this.a);
+        this.b = v;
+        this.show();
+        if (v > 0) {
+            this.a = 1;
+        }
+    }
+    public void show() {
+    }
+}
+
+class Animal {
+    public name : string;
+    protected legs : int = 4;
+    Animal(name : string) {
+        this.name = name;
+    }
+    public virtual string sound() {
+        return "...";
+    }
+    public string kind() {
+        return "animal";
+    }
+}
+
+class Dog extends Animal implements Speaker {
+    Dog(name : string) {
+        super(name);
+    }
+    public override string sound() {
+        return "woof";
+    }
+    public string kind() {
+        return "dog";
+    }
+    public override int legsCount() {
+        return this.legs;
+    }
+}
+
+class Quiet extends Animal implements Speaker {
+    Quiet() {
+        this.name = "q";
+    }
+    public virtual string sound() {
+        return "";
+    }
+}
+
+class Two extends Point implements Point {
+}
+
+class NoCtor {
+    value : int;
+}
+
+int main() {
+    let p : Point = new Point(3, 4);
+    print(p.x);
+    let d : Dog = new Dog("Rex");
+    print(d.legs);
+    let a : Animal = d;
+    let back : Dog = a;
+    let n : Point = new Point(1);
+    let i : int = new int(1);
+    let s : Speaker = new Speaker();
+    let lit : Point = {x = 1, y = 2};
+    print(this.x);
+    super(1);
+    if (a == a) {
+    }
+    return 0;
+}
+
+interface Shape {
+    int area();
+}
+
+class Square implements Shape {
+    side : int = 2;
+    int area() {
+        return this.side * this.side;
+    }
+}
+
+class Wrong {
+    a : int = 1;
+    Other() {
+    }
+}
+
+class TwoCtors {
+    a : int = 1;
+    TwoCtors() {
+    }
+    TwoCtors(x : int) {
+    }
+}
+
+class Overload {
+    public int f() {
+        return 1;
+    }
+    public int f(x : int) {
+        return x;
+    }
+}
+
+class Secret {
+    private virtual int hidden() {
+        return 1;
+    }
+    private int inner() {
+        return 2;
+    }
+    protected int guarded() {
+        return 3;
+    }
+}
+
+class Base {
+    public virtual int value() {
+        return 1;
+    }
+    protected virtual int scaled(k : int) {
+        return k;
+    }
+}
+
+class Derived extends Base {
+    public override string value() {
+        return "x";
+    }
+    public override int scaled(k : int) {
+        return k * 2;
+    }
+}
+
+class FromStruct extends Shape {
+}
+
+struct Plain {
+    x : int;
+}
+
+class FromPlain extends Plain {
+}
+
+class Twice implements Shape, Shape {
+    public int area() {
+        return 1;
+    }
+}
+
+class LoopA extends LoopB {
+}
+
+class LoopB extends LoopA {
+}
+
+class Lambdas {
+    n : int = 1;
+    public int run() {
+        return apply(1, int(v : int) { return this.n + v; });
+    }
+}
+
+class DupField extends Animal {
+    name : int = 1;
+}
+
+int apply(n : int, f : int(int)) {
+    return f(n);
+}
+
+int useSecret(s : Secret) {
+    return s.inner() + s.guarded();
+}
+// Class and interface errors (docs/LANGUAGE.md 7.5-7.9): access levels, `this.` for fields, the
+// constructor rule (fields assigned before reads and at the end, no method call on the half-built
+// object, `super(...)` first), virtual/override/hiding, interface implementation, single
+// inheritance, `new` only for classes, no struct literal for a class, no `this` in a lambda yet.
+// ERROR: 55:5: error: `kind` hides the method of `Animal` [DuplicateDeclaration]
+// ERROR: 58:5: error: `legsCount` overrides nothing: no base class has a method of that name [TypeMismatch]
+// ERROR: 48:1: error: `Dog` does not implement `Speaker.speak` [TypeMismatch]
+// ERROR: 67:5: error: `sound` hides the method of `Animal` [DuplicateDeclaration]
+// ERROR: 63:1: error: `Quiet` does not implement `Speaker.speak` [TypeMismatch]
+// ERROR: 72:36: error: only an interface can be implemented, found Point [TypeMismatch]
+// ERROR: 72:1: error: `Two` needs a constructor that calls `super(...)`: the constructor of `Point` takes arguments [TypeMismatch]
+// ERROR: 75:1: error: `NoCtor` has no constructor, so the field `value` needs a default value [TypeMismatch]
+// ERROR: 101:1: error: `Square` does not implement `Shape.area` [TypeMismatch]
+// ERROR: 110:5: error: a constructor is named like its class: `Wrong(...)`, found `Other` [TypeMismatch]
+// ERROR: 118:5: error: `TwoCtors` already has a constructor [DuplicateDeclaration]
+// ERROR: 126:5: error: method `f` is already defined in `Overload` [DuplicateDeclaration]
+// ERROR: 132:5: error: a private method cannot be virtual: no subclass can override it [TypeMismatch]
+// ERROR: 153:5: error: `value` must keep the signature of `Base.value` [TypeMismatch]
+// ERROR: 156:5: error: `scaled` must keep the access level `protected` of the base method [TypeMismatch]
+// ERROR: 161:18: error: a class can only extend a class, found Shape [TypeMismatch]
+// ERROR: 168:17: error: a class can only extend a class, found Plain [TypeMismatch]
+// ERROR: 171:31: error: `Shape` is implemented twice [DuplicateDeclaration]
+// ERROR: 177:1: error: `LoopA` extends itself through its base classes [TypeMismatch]
+// ERROR: 191:5: error: field `name` is already defined in the base class `Animal` [DuplicateDeclaration]
+// ERROR: 190:1: error: `DupField` needs a constructor that calls `super(...)`: the constructor of `Animal` takes arguments [TypeMismatch]
+// ERROR: 81:11: error: `x` is private to `Point` [InvalidOperandType]
+// ERROR: 83:11: error: `legs` is protected to `Animal` [InvalidOperandType]
+// ERROR: 85:22: error: cannot initialize Dog variable `back` with Animal [TypeMismatch]
+// ERROR: 86:21: error: function `Point` takes 2 argument(s), found 1 [WrongArgumentCount]
+// ERROR: 87:19: error: `new` creates a class object; int is not a class [TypeMismatch]
+// ERROR: 88:23: error: `new` creates a class object; Speaker is not a class [TypeMismatch]
+// ERROR: 89:23: error: `Point` is a class: create it with `new Point(...)` [TypeMismatch]
+// ERROR: 90:11: error: `this` is only available in a method or a constructor [UndefinedName]
+// ERROR: 91:5: error: `super(...)` calls the base class constructor: only in a constructor of a class that extends another [InvalidOperandType]
+// ERROR: 92:9: error: operator `==` cannot be applied to Animal [InvalidOperandType]
+// ERROR: 199:12: error: `inner` is private to `Secret` [InvalidOperandType]
+// ERROR: 199:24: error: `guarded` is protected to `Secret` [InvalidOperandType]
+// ERROR: 15:16: error: unknown name `x` [UndefinedName]
+// ERROR: 23:15: error: `this.a` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 25:9: error: the object is not built yet: a constructor cannot call its methods [UninitializedVariable]
+// ERROR: 22:5: error: the constructor of `Bad` can end without assigning: this.a [UninitializedVariable]
+// ERROR: 65:9: error: `name` belongs to the base class: call `super(...)` first [UninitializedVariable]
+// ERROR: 64:5: error: the constructor of `Quiet` can end without assigning: super [UninitializedVariable]
+// ERROR: 186:47: error: `this` cannot be used in a lambda yet [UndefinedName]

@@ -113,7 +113,9 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
 
 void TypeChecker::checkAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
+    assigningField_ = node.text == "="; // `this.x += 1` in a constructor reads x first
     Ty targetType = checkAssignmentTarget(target);
+    assigningField_ = false;
     Symbol *late = nullptr;
     if (target.kind == NodeKind::Name) {
         const Symbol *symbol = lookup(std::string(target.text));
@@ -127,6 +129,9 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
     Ty value = checkValue(*node.children[1], targetType);
     if (late != nullptr) // assigning makes a late local readable (after its value is checked)
         late->assigned = true;
+    if (target.kind == NodeKind::Member && target.children[0]->kind == NodeKind::This)
+        if (Symbol *slot = constructorSlot("this." + std::string(target.text)))
+            slot->assigned = true; // a constructor assigned an own field
     if (value == Ty::Error || targetType == Ty::Error)
         return;
     if (node.text == "=") {
@@ -199,6 +204,8 @@ void TypeChecker::checkFor(const SyntaxNode &node) {
 }
 
 void TypeChecker::checkReturn(const SyntaxNode &node) {
+    if (inConstructor())
+        checkConstructorComplete(node);
     Ty expected = current_->returnType;
     std::string owner = current_->isLambda ? "the lambda" : "function `" + current_->name + "`";
     if (node.children.empty()) {
