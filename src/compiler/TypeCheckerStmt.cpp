@@ -239,9 +239,36 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
 void TypeChecker::checkForEach(const SyntaxNode &node) {
     pushScope();
     Ty declared = resolveType(*node.children[0]);
+    if (const SyntaxNode *subject = bytesSubject(*node.children[1])) {
+        // `s.bytes()` (DECISIONS.md K-76): the bytes of a string, the loop variable is a `byte`
+        Ty text = checkValue(*subject, Ty::Error);
+        if (text != Ty::Error && text != Ty::String)
+            report(DiagnosticCode::TypeMismatch, *subject,
+                   "`bytes()` needs a string, found " + tyName(text));
+        else if (declared != Ty::Error && declared != Ty::Byte)
+            report(DiagnosticCode::TypeMismatch, node,
+                   "the loop variable has type " + tyName(declared) + " but `bytes()` gives byte",
+                   "write `" + std::string(node.isConst ? "const " : "let ") +
+                       std::string(node.text) + " : byte`");
+        return checkForEachBody(node, declared);
+    }
     // an array literal takes its element type from the loop variable
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
     Ty sequence = checkValue(*node.children[1], sequenceHint);
+    if (sequence == Ty::String) {
+        // a string gives its code points (DECISIONS.md K-76)
+        if (declared == Ty::String)
+            report(DiagnosticCode::NotSupportedYet, node,
+                   "for-each with string elements is not supported yet",
+                   "use `uint` for code points or `s.bytes()` for bytes");
+        else if (declared != Ty::Error && declared != Ty::Uint)
+            report(DiagnosticCode::TypeMismatch, node,
+                   "the loop variable has type " + tyName(declared) +
+                       " but the characters of a string are `uint` code points",
+                   "write `" + std::string(node.isConst ? "const " : "let ") +
+                       std::string(node.text) + " : uint`");
+        return checkForEachBody(node, declared);
+    }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "for-each needs an array, found " + tyName(sequence));
@@ -253,6 +280,11 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                "write `" + std::string(node.isConst ? "const " : "let ") + std::string(node.text) +
                    " : " + tyName(sequence.element()) + "`");
     }
+    checkForEachBody(node, declared);
+}
+
+// The part every for-each source shares: declare the loop variable and check the body.
+void TypeChecker::checkForEachBody(const SyntaxNode &node, Ty declared) {
     declare(node, std::string(node.text), {declared, node.isConst, false});
     std::vector<bool> before = assignmentState();
     ++loopDepth_;

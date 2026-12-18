@@ -14,6 +14,19 @@
 #include <vector>
 
 namespace saqut::compiler {
+// `s.bytes()` as a for-each source (DECISIONS.md K-76): the string expression `s`, else nullptr.
+// `bytes()` is valid nowhere else; the checker rejects any other use.
+inline const frontend::SyntaxNode *bytesSubject(const frontend::SyntaxNode &source) {
+    if (source.kind != frontend::NodeKind::Call || source.children.size() != 1)
+        return nullptr;
+    const frontend::SyntaxNode &callee = *source.children[0];
+    if (callee.kind != frontend::NodeKind::Member || callee.text != "bytes")
+        return nullptr;
+    return callee.children[0];
+}
+} // namespace saqut::compiler
+
+namespace saqut::compiler {
 
 struct ModuleScope;
 

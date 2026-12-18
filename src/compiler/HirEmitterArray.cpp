@@ -251,7 +251,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     loops_.push_back({end, step, scopes_.size()});
     pushScope();
     hir::Value *item =
-        builder_.arrayGet(elementT, builder_.optUnwrap(hirType(arrayType), array), index);
+        builder_.arrayGetUnchecked(elementT, builder_.optUnwrap(hirType(arrayType), array), index);
     hir::Var *variable = declareLocal(element, std::string(node.text));
     builder_.setVariableDebugName(variable, std::string(node.text));
     storeIntoVariable(variable,

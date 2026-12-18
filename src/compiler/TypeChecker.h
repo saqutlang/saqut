@@ -102,6 +102,7 @@ class TypeChecker {
     void checkWhile(const frontend::SyntaxNode &node);
     void checkFor(const frontend::SyntaxNode &node);
     void checkForEach(const frontend::SyntaxNode &node);
+    void checkForEachBody(const frontend::SyntaxNode &node, Ty declared);
     void checkReturn(const frontend::SyntaxNode &node);
     void checkCondition(const frontend::SyntaxNode &node);
 

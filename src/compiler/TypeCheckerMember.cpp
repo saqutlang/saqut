@@ -116,6 +116,12 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         available = availableValueMembers(base);
         owner = "`" + tyName(base) + "`";
     }
+    if (!member && name == "bytes" && owner == "`" + tyName(Ty::String) + "`") {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "`bytes()` is only valid as a for-each source",
+               "write `for (const b : byte in s.bytes())`");
+        return std::nullopt;
+    }
     if (!member) {
         report(DiagnosticCode::UndefinedName, node, owner + " has no member `" + name + "`",
                available.empty() ? "" : "available: " + available);
