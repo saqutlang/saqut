@@ -178,6 +178,13 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     }
     info->module = module_;
     info->exported = node.exported;
+    bool memberForm = !info->parameterNames.empty() && info->parameterNames[0] == "self";
+    if (memberForm && !declareStandardMember(*info, node))
+        return;
+    if (memberForm) { // K-78: a member is kept out of the function table
+        program_.functions.push_back(std::move(info));
+        return;
+    }
     if (name == "print") {
         report(DiagnosticCode::DuplicateDeclaration, node,
                "`print` is a builtin function and cannot be redefined");

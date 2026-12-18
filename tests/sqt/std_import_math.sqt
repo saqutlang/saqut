@@ -1,0 +1,31 @@
+// L-10.5, K-78: `import { abs } from "math";` loads the embedded std/math.sqt (no file is read).
+// `abs` is written in saQut with an `int` and a `long` overload.
+// OUTPUT: 5
+// OUTPUT: 5
+// OUTPUT: 0
+// OUTPUT: 2147483647
+// OUTPUT: 2147483647
+// OUTPUT: 9
+// OUTPUT: 9000000000
+// OUTPUT: 0
+// OUTPUT: 9223372036854775807
+// OUTPUT: 18000000000
+import { abs } from "math";
+import { abs as magnitude } from "math";
+int main() {
+    print(abs(5));
+    print(abs(-5));
+    print(abs(0));
+    print(abs(2147483647));
+    print(abs(-2147483647));
+    print(magnitude(-9));
+    let big : long = -9000000000;
+    print(abs(big) as string);
+    let zero : long = 0;
+    print(abs(zero) as string);
+    let edge : long = -9223372036854775807;
+    print(abs(edge) as string);
+    let result : long = abs(big) + abs(big);
+    print(result as string);
+    return 0;
+}

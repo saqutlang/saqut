@@ -112,11 +112,33 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
                 return std::nullopt;
             return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
         }
+        // a member written in std/ (DECISIONS.md K-78) is looked up before the built-in table
+        if (asCall) {
+            if (FunctionInfo *function = standardMemberFor(base, name)) {
+                program_.memberFunctions[&node] = function;
+                program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
+                std::vector<Ty> parameters(function->parameters.begin() + 1,
+                                           function->parameters.end());
+                size_t required = parameters.size();
+                return MemberSignature{BuiltinMember::StandardFunction, true, function->returnType,
+                                       std::move(parameters), required};
+            }
+        }
+        if (!asCall && standardMemberFor(base, name) != nullptr) {
+            report(DiagnosticCode::InvalidOperandType, node,
+                   "`" + name + "` is a method: call it with `(...)`");
+            return std::nullopt;
+        }
         member = valueMember(base, name);
         available = availableValueMembers(base);
+        for (const auto &[memberName, functions] : standardMembers_) // K-78: listed too
+            for (const FunctionInfo *function : functions)
+                if (function->parameters[0] == base)
+                    available += (available.empty() ? "" : ", ") + memberName;
         owner = "`" + tyName(base) + "`";
     }
-    if (!member && name == "bytes" && compilerMutation() == 119 && // mutation 119: bytes() works anywhere
+    if (!member && name == "bytes" &&
+        compilerMutation() == 119 && // mutation 119: bytes() works anywhere
         owner == "`" + tyName(Ty::String) + "`")
         member = MemberSignature{BuiltinMember::StringByteLength, true, Ty::Int, {}, 0};
     if (!member && name == "bytes" && owner == "`" + tyName(Ty::String) + "`") {
@@ -178,6 +200,8 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
             ok = false;
         }
     }
+    if (ok && member->member == BuiltinMember::StandardFunction)
+        recordCallTarget(node, *program_.memberFunctions.at(&callee));
     return ok ? member->result : Ty::Error;
 }
 

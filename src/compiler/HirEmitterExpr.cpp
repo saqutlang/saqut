@@ -279,14 +279,21 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     auto found = program_.callTargets.find(&node);
     if (found == program_.callTargets.end()) // a function-typed parameter (DECISIONS.md L-5.3)
         return emitLocalCall(node);
-    FunctionInfo *target = found->second;
+    std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
+    return emitCallTo(node, *found->second, argumentNodes);
+}
+
+// The call of `target` with the arguments written as `argumentNodes`: a call by name passes the
+// call's own arguments; a std member call (`s.byteCount()`) passes the receiver first.
+HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &targetInfo,
+                                       const std::vector<const SyntaxNode *> &argumentNodes) {
+    FunctionInfo *target = &targetInfo;
     TypeBindings callBindings; // a generic callee: its type arguments, concrete here
     if (!target->typeParameters.empty()) {
         const std::vector<Ty> &written = program_.typeArguments.at(&node);
         for (size_t i = 0; i < written.size(); ++i)
             callBindings.push_back({target->typeParameters[i], concrete(written[i])});
     }
-    std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
     if (target->variadic)
         packVariadic(*target, argumentNodes, arguments);
@@ -308,6 +315,18 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
                 argument = builder_.conv(hirType(Ty::Int), argument, parameter);
         }
         builder_.call(externFunction(target->externName, parameter), {argument});
+    } else if (target->primitive) { // a hidden primitive: its C++ runtime function (K-73, K-78)
+        std::vector<hir::Type *> parameterTypes;
+        std::vector<hir::Value *> values;
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            parameterTypes.push_back(hirType(target->parameters[i]));
+            values.push_back(arguments[i].value);
+        }
+        hir::Instruction *call = builder_.call(
+            externFunction(target->externName, hirType(target->returnType), parameterTypes),
+            values);
+        result = {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain,
+                  target->returnType};
     } else {
         std::vector<hir::Value *> values;
         for (const Val &argument : arguments)

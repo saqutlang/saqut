@@ -1,0 +1,8 @@
+// `abs` of the smallest int has no int result: `-n` overflows and panics (L-2.6), in std/math.sqt.
+import { abs } from "math";
+int main() {
+    let smallest : int = -2147483647 - 1;
+    print(abs(smallest));
+    return 0;
+}
+// PANIC: panic: integer overflow at std/math.sqt:6:17

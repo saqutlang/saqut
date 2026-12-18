@@ -130,6 +130,8 @@ class HirEmitter {
     Val emitLogical(const frontend::SyntaxNode &node);
     Val emitUnary(const frontend::SyntaxNode &node);
     Val emitCall(const frontend::SyntaxNode &node);
+    Val emitCallTo(const frontend::SyntaxNode &node, FunctionInfo &target,
+                   const std::vector<const frontend::SyntaxNode *> &argumentNodes);
     void packVariadic(const FunctionInfo &target,
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes,
                       std::vector<Val> &arguments);

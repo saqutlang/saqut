@@ -2,6 +2,7 @@
 #include "driver/ModuleLoader.h"
 
 #include "compiler/CompilerMutation.h"
+#include "driver/StandardLibrary.h"
 #include "frontend/Lexer.h"
 #include "frontend/Parser.h"
 
@@ -21,6 +22,8 @@ using frontend::SyntaxNode;
 bool ModuleLoader::load(const std::string &entryPath) {
     if (fileIndex(entryPath, entryError_) < 0)
         return false;
+    for (std::string_view name : implicitStandardModules())
+        standardIndex(std::string(name));
     // fileIndex appends; the loop also visits the files that resolving the imports added
     for (size_t index = 0; index < modules_.size(); ++index)
         resolveImports(index);
@@ -50,19 +53,37 @@ long ModuleLoader::fileIndex(const std::string &path, std::string &error) {
     }
     std::stringstream buffer;
     buffer << input.rdbuf();
+    return static_cast<long>(addModule(key, path, buffer.str(), false));
+}
+
+size_t ModuleLoader::addModule(const std::string &key, const std::string &path,
+                               const std::string &text, bool isStandard) {
     auto id = static_cast<uint32_t>(files_.size()); // a span's file id is the module index
     LoadedFile loaded;
-    loaded.file = std::make_unique<frontend::SourceFile>(
-        frontend::SourceFile::load(path, buffer.str(), sink_, id));
+    loaded.file =
+        std::make_unique<frontend::SourceFile>(frontend::SourceFile::load(path, text, sink_, id));
     loaded.tree =
         std::make_unique<frontend::SyntaxTree>(frontend::parseSourceUnit(*loaded.file, sink_));
     compiler::SourceModule module;
     module.file = loaded.file.get();
     module.unit = loaded.tree->root;
+    module.isStandard = isStandard;
     files_.push_back(std::move(loaded));
     modules_.push_back(std::move(module));
     byCanonicalPath_[key] = id;
     return id;
+}
+
+// The key starts with a character no canonical path has, so a user file can never be the std one.
+long ModuleLoader::standardIndex(const std::string &name) {
+    std::string key = "<std>/" + name;
+    auto known = byCanonicalPath_.find(key);
+    if (known != byCanonicalPath_.end())
+        return static_cast<long>(known->second);
+    const StandardSource *source = findStandardSource(name);
+    if (source == nullptr)
+        return -1;
+    return static_cast<long>(addModule(key, standardFileName(name), source->text, true));
 }
 
 void ModuleLoader::resolveImports(size_t index) {
@@ -77,6 +98,10 @@ void ModuleLoader::resolveImports(size_t index) {
             sink_.error(DiagnosticCode::InvalidImport, pathNode.span,
                         "an import path names a file relative to this one",
                         "`import { name } from \"other.sqt\";`");
+            continue;
+        }
+        if (findStandardSource(relative) != nullptr) { // `import { abs } from "math";` (K-78)
+            modules_[index].imports[item] = static_cast<size_t>(standardIndex(relative));
             continue;
         }
         std::string error;

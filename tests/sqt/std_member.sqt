@@ -1,0 +1,52 @@
+// K-73, K-78: `s.byteCount()` is not built in: it is `export int byteCount(self : string)` in
+// std/string.sqt, written with the byte for-each. It must give what the built-in `byteLength` gives.
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 8
+// OUTPUT: 0
+// OUTPUT: 14
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 5
+// OUTPUT: 10
+// OUTPUT: 7
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: 6
+int same(text : string) {
+    if (text.byteCount() == text.byteLength) {
+        return 1;
+    }
+    return 0;
+}
+int main() {
+    print("abc".byteCount());
+    print("ç".byteCount());
+    print("€".byteCount());
+    print("👍".byteCount());
+    print("👍🏽".byteCount());
+    print("".byteCount());
+    print("aç€👍🏽".byteCount());
+    // the same answer as byteLength
+    print(same(""));
+    print(same("abc"));
+    print(same("aç€👍🏽"));
+    // on a variable, on an owned temporary, in an expression, chained with another member
+    let s : string = "hello";
+    print(s.byteCount());
+    print((s + " 👍").byteCount());
+    print(s.byteCount() + "ç".byteCount());
+    print((s as byte[]).length - s.byteCount());
+    let pieces : string[] = ["a", "bb", "ccc"];
+    print(pieces[2].byteCount());
+    // a parameter and a returned string
+    let total : int = 0;
+    for (const word : string in pieces) {
+        total = total + word.byteCount();
+    }
+    print(total);
+    return 0;
+}

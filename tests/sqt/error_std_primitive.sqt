@@ -1,0 +1,10 @@
+// K-78: a hidden primitive cannot be called from a user file, directly or with wrong arguments.
+int main() {
+    let a : long = __probe(1);
+    print(__probe(2) as string);
+    let b : long = __probe("x");
+    return 0;
+}
+// ERROR: 3:20: error: `__probe` is a hidden primitive of the standard library [UndefinedFunction]
+// ERROR: 4:11: error: `__probe` is a hidden primitive of the standard library [UndefinedFunction]
+// ERROR: 5:20: error: `__probe` is a hidden primitive of the standard library [UndefinedFunction]

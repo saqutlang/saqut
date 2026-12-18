@@ -40,7 +40,10 @@ struct FunctionInfo {
     std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
     bool builtin = false;
-    std::string externName;        // builtins: the runtime function that implements it
+    // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
+    // may call by its `__name`. `externName` is the runtime symbol.
+    bool primitive = false;
+    std::string externName;        // builtins and primitives: the runtime function that implements it
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
@@ -129,6 +132,7 @@ struct ModuleScope {
     size_t index = 0; // 0 = the entry file
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;
+    bool isStandard = false; // a file of the embedded standard library (std/*.sqt, K-78)
     // Import node -> the module it names (an import whose file could not be read is absent)
     std::unordered_map<const frontend::SyntaxNode *, ModuleScope *> importTargets;
     std::unordered_map<std::string, std::vector<FunctionInfo *>> functions;
@@ -146,6 +150,7 @@ struct ModuleScope {
 struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
+    std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
     std::vector<std::unique_ptr<ModuleScope>> modules;    // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;
     // The globals in initialization order: modules by import dependency, then source order
@@ -165,6 +170,8 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;
     // Member nodes that name a built-in member (`a.length`, `int.create`)
     std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;
+    // Member nodes of a call written as a std function with a `self` parameter (K-78): the function
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> memberFunctions;
     // Member nodes that read or write a struct field: the field's index
     std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
     std::vector<std::unique_ptr<FunctionInfo>> lambdas;

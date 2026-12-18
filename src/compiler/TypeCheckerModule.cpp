@@ -205,7 +205,11 @@ void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &fr
         (constant->second->exported || compilerMutation() == 67))
         exportedConstant = constant->second;
     if (functions.empty() && exportedConstant == nullptr) {
-        if (from.ownNames.count(name) != 0)
+        if (from.isStandard && standardMembers_.count(name) != 0)
+            report(DiagnosticCode::InvalidImport, specifier,
+                   "`" + name + "` is a member of a type, not a function you can import",
+                   "call it on a value: `value." + name + "(...)`");
+        else if (from.ownNames.count(name) != 0)
             report(DiagnosticCode::InvalidImport, specifier,
                    "`" + name + "` is not exported by " + from.file->name(),
                    "mark it with `export` in that file");

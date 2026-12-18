@@ -103,6 +103,11 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
         return emitTypeCreate(node);
     if (member == BuiltinMember::EnumFrom)
         return emitEnumFrom(node);
+    if (member == BuiltinMember::StandardFunction) { // `s.byteCount()`: the receiver goes first
+        std::vector<const SyntaxNode *> argumentNodes = {callee.children[0]};
+        argumentNodes.insert(argumentNodes.end(), node.children.begin() + 1, node.children.end());
+        return emitCallTo(node, *program_.callTargets.at(&node), argumentNodes);
+    }
     // ArrayPush: `a.push(v)` moves v into the array (rule 6: a borrowed v is retained first).
     std::vector<Val> operands = emitOperands({callee.children[0], node.children[1]});
     locate(node);

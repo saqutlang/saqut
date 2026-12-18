@@ -1,0 +1,2 @@
+// Members of arrays, written in saQut (DECISIONS.md K-73, K-78). The compiler loads this file for
+// every program. Empty for now: the members (`map`, `filter`, `join`...) come with the next work.

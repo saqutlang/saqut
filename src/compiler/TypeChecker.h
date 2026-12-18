@@ -71,6 +71,11 @@ class TypeChecker {
 
     // ---- TypeChecker.cpp: declarations
     void declareBuiltins();
+    // Hidden primitives and std members (DECISIONS.md K-73, K-78; TypeCheckerStandard.cpp)
+    FunctionInfo *findPrimitive(const std::string &name);
+    Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
+    bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
+    FunctionInfo *standardMemberFor(Ty receiver, const std::string &name);
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
     Ty resolveType(const frontend::SyntaxNode &typeNode);
@@ -243,6 +248,8 @@ class TypeChecker {
     ModuleScope *module_ = nullptr; // the file whose names are in scope
     // ImportSpecifier nodes already handled (the type pass runs before the value pass)
     std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
+    // std/ functions with a `self` parameter, by member name (DECISIONS.md K-78)
+    std::unordered_map<std::string, std::vector<FunctionInfo *>> standardMembers_;
     std::vector<std::unordered_map<std::string, Symbol>> scopes_;
     FunctionInfo *current_ = nullptr;
     const void *graphOwner_ = nullptr; // the body whose reads and calls are being noted

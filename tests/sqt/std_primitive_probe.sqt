@@ -1,0 +1,15 @@
+// K-78: a hidden primitive (`__probe`, C++ runtime) is callable from a std file only. std/probe.sqt
+// wraps it in an ordinary exported function; the result is n + 1.
+// OUTPUT: 1
+// OUTPUT: 42
+// OUTPUT: 0
+// OUTPUT: 9000000001
+import { probeNext } from "probe";
+int main() {
+    print(probeNext(0) as string);
+    print(probeNext(41) as string);
+    print(probeNext(-1) as string);
+    let big : long = 9000000000;
+    print(probeNext(big) as string);
+    return 0;
+}

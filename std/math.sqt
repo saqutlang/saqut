@@ -1,0 +1,16 @@
+// `import { abs } from "math";` (DECISIONS.md L-10.5, K-78).
+
+// The absolute value; `abs` of the smallest value overflows and panics like `-n` does.
+export int abs(n : int) {
+    if (n < 0) {
+        return -n;
+    }
+    return n;
+}
+
+export long abs(n : long) {
+    if (n < 0) {
+        return -n;
+    }
+    return n;
+}

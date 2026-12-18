@@ -171,6 +171,28 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   başlatıcı döngüsü derleme hatası.
 - Üst seviye serbest kod yalnızca giriş dosyasında.
 
+## 4e-b. Standart kütüphane (DECISIONS.md K-73, K-78)
+
+Kaynaklar repoda `std/*.sqt`; derlemede `cmake/EmbedStandardLibrary.cmake` onları tek bir C++ dosyasına
+(ham string sabitleri) çevirir ve ikiliye gömer (`src/driver/StandardLibrary.h`). Çalışma anında dosya
+okunmaz, kurulum dizininden bağımsızdır.
+
+- **Örtük yükleme.** `ModuleLoader` her programa `std/string.sqt` ve `std/array.sqt` dosyalarını
+  (`SourceModule::isStandard`) ekler; kullanıcı import yazmaz.
+- **Açık import.** `import { abs } from "math";` gibi yalın adlar (`.sqt` yok, `/` yok) gömülü
+  `std/<ad>.sqt` dosyasına gider; adı gömülü dosyalarda olmayan yol eskisi gibi dosya yolu sayılır.
+- **Üye yazımı.** std dosyasında ilk parametresi `self` olan, `export`lu, jenerik olmayan bir fonksiyon
+  o tipin üyesidir: `s.byteCount()` → `byteCount(s)`. `TypeChecker::standardMembers_` ad → fonksiyonlar
+  tablosudur; `resolveMember` yerleşik tablodan ÖNCE ona bakar. Üye fonksiyon tablosuna girmez
+  (ad ile çağrılmaz, import edilmez). Aynı yazım std dışında derleme hatasıdır (sınıf dışı metot
+  PARKING'de).
+- **Gizli ilkeller.** `__ad` biçiminde, C++ runtime fonksiyonuna bağlanan çağrılar
+  (`TypeCheckerStandard.cpp` tablosu: `__probe` → `rt_primitive_probe`). Yalnız std dosyaları çağırabilir;
+  diğer dosyada "hidden primitive" hatası. Bugün tablodaki tek giriş mekanizmanın testi içindir
+  (`std/probe.sqt`).
+- **`as` dönüşümleri** (L-3.10–3.13) std değil dilin parçasıdır: her biri bir `sqt.builtin.*` HIR
+  fonksiyonudur (`HirEmitterConversionHelpers.cpp`); yalnız `double ↔ string` C++ runtime çağırır.
+
 ## 4f. Frontend: sözdizimi katmanı (#311)
 
 - **Dizin ve hedefler:** `src/frontend/` tek katman; LLVM'e bağlanmayan statik kütüphane `saqutfrontend`. Testler ayrı

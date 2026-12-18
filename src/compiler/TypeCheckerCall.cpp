@@ -43,8 +43,8 @@ Ty TypeChecker::argumentType(const SyntaxNode &argument) {
     return record(argument, checkValue(*argument.children[0], Ty::Error));
 }
 
-// Overload matching by exact types (#309 round 7). A variadic candidate (DECISIONS.md L-4.7) takes its
-// fixed parameters, then any number of element-typed arguments, or a single `...array`.
+// Overload matching by exact types (#309 round 7). A variadic candidate (DECISIONS.md L-4.7) takes
+// its fixed parameters, then any number of element-typed arguments, or a single `...array`.
 bool TypeChecker::acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                    bool spread) {
     if (!candidate.variadic)
@@ -216,6 +216,8 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         return Ty::Error;
     }
     if (it == module_->functions.end()) {
+        if (FunctionInfo *primitive = findPrimitive(name)) // hidden primitive (DECISIONS.md K-78)
+            return checkPrimitiveCall(node, *primitive);
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);

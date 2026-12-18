@@ -24,6 +24,7 @@ enum class BuiltinMember {
     ClassMethod,      // not built in: a class or interface method (TypedProgram::methodCalls)
     EnumValue,        // `Color.Red` (TypedProgram::enumValues)
     EnumFrom,         // `Color.from(n : int) : Result<Color>`
+    StandardFunction, // not built in: a std/ function with a `self` parameter (memberFunctions)
 };
 
 struct MemberSignature {

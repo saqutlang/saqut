@@ -28,8 +28,19 @@ file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
 # Frontend (src/frontend/) LLVM'e bağımlı değildir: ayrı statik kütüphane saqutfrontend (aşağıda)
 list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
 
+# The standard library (std/*.sqt) is embedded in the binary as generated C++ (DECISIONS.md K-55, K-78)
+file(GLOB STD_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.sqt")
+set(STD_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/StandardSources.cpp")
+add_custom_command(
+    OUTPUT "${STD_GENERATED}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND ${CMAKE_COMMAND} "-DSTD_DIR=${CMAKE_CURRENT_SOURCE_DIR}/std" "-DOUT=${STD_GENERATED}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStandardLibrary.cmake"
+    DEPENDS ${STD_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStandardLibrary.cmake"
+    COMMENT "Embedding std/*.sqt")
+
 # Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
-add_library(saqut_core OBJECT ${SRC_FILES})
+add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}")
 add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The Builder tests are not visible in the CLI: a separate executable + ctest (docs/ARCHITECTURE.md §6)
 add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)

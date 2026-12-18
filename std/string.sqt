@@ -1,0 +1,13 @@
+// Members of `string`, written in saQut (DECISIONS.md K-73, K-78). The compiler loads this file for
+// every program. A function whose first parameter is named `self` is a member: `s.byteCount()`
+// calls `byteCount(s)`. This form is valid only in std/ files.
+
+// The number of bytes of the UTF-8 text (the same as the built-in `byteLength`), counted with the
+// byte for-each of K-76.
+export int byteCount(self : string) {
+    let count : int = 0;
+    for (const b : byte in self.bytes()) {
+        count = count + 1;
+    }
+    return count;
+}

@@ -18,6 +18,7 @@ std::unique_ptr<hir::Module> compileProgram(const std::vector<SourceModule> &mod
         scope->index = i;
         scope->file = modules[i].file;
         scope->unit = modules[i].unit;
+        scope->isStandard = modules[i].isStandard;
         program.modules.push_back(std::move(scope));
     }
     for (size_t i = 0; i < modules.size(); ++i)
