@@ -1,0 +1,76 @@
+struct Pair<A, B> {
+    first : A;
+    second : B;
+}
+
+T first<T>(items : T[]) {
+    return items[0];
+}
+
+T last<T>(items : T[]) {
+    return items[items.length - 1];
+}
+
+int countEqual<T : Equatable>(items : T[], wanted : T) {
+    let count : int = 0;
+    for (const item : T in items) {
+        if (item == wanted) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+class Stack<T> {
+    private items : T[];
+
+    Stack() {
+        this.items = [];
+    }
+
+    public void push(value : T) {
+        this.items.push(value);
+    }
+
+    public T top() {
+        return this.items[this.items.length - 1];
+    }
+
+    public int size() {
+        return this.items.length;
+    }
+}
+
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    let words : string[] = ["x", "y"];
+    print(first(numbers));
+    print(first(words));
+    print(last(numbers));
+    let pair : Pair<int, string> = {first = 7, second = "b"};
+    print(pair.first);
+    print(pair.second);
+    print(countEqual(numbers, 2) + 1);
+    print(countEqual(words, "y"));
+    let stack : Stack<int> = new Stack<int>();
+    stack.push(10);
+    stack.push(20);
+    print(stack.top());
+    print(stack.size());
+    let names : Stack<string> = new Stack<string>();
+    names.push("a" + "b");
+    print(names.top());
+    print("done");
+    return 0;
+}
+// OUTPUT: 1
+// OUTPUT: x
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: b
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 20
+// OUTPUT: 2
+// OUTPUT: ab
+// OUTPUT: done

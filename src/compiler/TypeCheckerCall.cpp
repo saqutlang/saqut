@@ -224,6 +224,12 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     if (it->second.size() > 1)
         return checkOverloadedCall(node, it->second);
     FunctionInfo &target = *it->second.front();
+    if (!target.typeParameters.empty()) { // docs/LANGUAGE.md 7.7
+        Ty result = checkGenericCall(node, target);
+        if (result != Ty::Error)
+            program_.callTargets[&node] = &target;
+        return result;
+    }
     if (!checkArguments(node, target))
         return Ty::Error;
     program_.callTargets[&node] = &target;

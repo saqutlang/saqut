@@ -46,6 +46,7 @@ struct FunctionInfo {
     // receiver (`this`), which the HIR function takes first.
     StructInfo *methodOf = nullptr;
     bool isConstructor = false;
+    std::vector<TypeParameterInfo *> typeParameters; // a generic function (docs/LANGUAGE.md 7.7)
 };
 
 // A method of a class or an interface (an interface method has no body).
@@ -123,6 +124,10 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
     std::vector<std::unique_ptr<FunctionInfo>> lambdas;
     std::vector<std::unique_ptr<ClassInfo>> classes;
+    std::vector<std::unique_ptr<TypeParameterInfo>> typeParameters;
+    // Call nodes of generic functions: the type arguments, in the order of the type parameters
+    // (they may name the caller's own type parameters; the emitter substitutes them)
+    std::unordered_map<const frontend::SyntaxNode *, std::vector<Ty>> typeArguments;
     std::vector<std::unique_ptr<FunctionInfo>> methods; // methods and constructors of classes
     // Call nodes of `x.m(...)` on a class or interface: the method; `new C(...)` and `super(...)`
     // nodes: the class whose constructor runs

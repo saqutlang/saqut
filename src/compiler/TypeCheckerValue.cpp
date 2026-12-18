@@ -21,6 +21,8 @@ static bool isClassSubtype(Ty target, Ty actual) {
     const StructInfo *given = actual.structInfo();
     if (wanted->classInfo == nullptr || given->classInfo == nullptr)
         return false;
+    if (wanted == given) // the same generic class with other type arguments (`Stack<string>`)
+        return compilerMutation() == 95; // mutation 95: type arguments are ignored
     if (wanted->classInfo->isInterface)
         return !given->classInfo->isInterface && compilerMutation() != 89 && // mutation 89
                TypeChecker::implementsInterfaceOf(given, wanted);

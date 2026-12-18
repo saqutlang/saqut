@@ -22,6 +22,7 @@ const frontend::SourceFile &HirEmitter::fileOf(const SyntaxNode &node) const {
 }
 
 hir::Type *HirEmitter::hirType(Ty type) {
+    type = concrete(type); // inside a generic body `T` is the current type argument
     switch (type.kind()) {
     case TyKind::Bool:
         return builder_.boolType();
@@ -49,7 +50,7 @@ hir::Type *HirEmitter::hirType(Ty type) {
     case TyKind::Struct:
         if (isInterface(type)) // any object that carries the interface's table
             return builder_.anyObjectType(methodTable(*type.structInfo()));
-        return structDefinition(type.structInfo())->type;
+        return structDefinition(type)->type;
     case TyKind::Result:
         return resultStruct(type)->type;
     case TyKind::Function: { // a lambda value: function + environment (LANGUAGE 5.8)
@@ -65,20 +66,61 @@ hir::Type *HirEmitter::hirType(Ty type) {
 
 // A user struct is an RC `obj` (a reference type, #315). Declared on first use; the fields are
 // added right after, so a field may refer back to the struct itself through opt.
-hir::TypeDef *HirEmitter::structDefinition(StructInfo *info) {
-    auto found = structDefinitions_.find(info);
+// A generic one gets one definition per set of type arguments (`Pair<int, string>`).
+hir::TypeDef *HirEmitter::structDefinition(Ty type) {
+    auto found = structDefinitions_.find(type);
     if (found != structDefinitions_.end())
         return found->second;
+    StructInfo *info = type.structInfo();
     std::string prefix = info->module == nullptr ? "" : info->module->symbolPrefix();
-    hir::TypeDef *definition = builder_.declareObject("sqt." + prefix + info->name);
-    builder_.setTypeDebugName(definition, info->name);
+    std::string symbol = "sqt." + prefix + info->name;
+    if (!type.parameters().empty())
+        symbol += ".of." + std::to_string(++counter_);
+    hir::TypeDef *definition = builder_.declareObject(symbol);
+    builder_.setTypeDebugName(definition, tyName(type));
     builder_.setTypeDebugKind(definition, info->classInfo != nullptr ? "class" : "struct");
-    structDefinitions_[info] = definition;
+    structDefinitions_[type] = definition;
     if (info->classInfo != nullptr && info->classInfo->base != nullptr) // its fields come first
-        builder_.setPrefix(definition, structDefinition(info->classInfo->base));
-    for (const FieldInfo &field : info->fields)
-        builder_.addField(definition, field.name, hirType(field.type));
+        builder_.setPrefix(definition, structDefinition(Ty::structOf(info->classInfo->base)));
+    for (size_t i = 0; i < info->fields.size(); ++i)
+        builder_.addField(definition, info->fields[i].name, hirType(fieldType(type, i)));
     return definition;
+}
+
+Ty HirEmitter::fieldType(Ty owner, size_t index) const {
+    return substitute(owner.structInfo()->fields[index].type, bindingsOf(owner));
+}
+
+HirEmitter::InstanceKey HirEmitter::instanceKey(const void *owner, const std::vector<Ty> &types) {
+    std::vector<const void *> data;
+    for (Ty type : types)
+        data.push_back(type.data());
+    return {owner, data};
+}
+
+// One copy of a generic function per set of (concrete) type arguments.
+hir::Function *HirEmitter::functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments) {
+    InstanceKey key = instanceKey(&info, arguments);
+    auto found = instances_.find(key);
+    if (found != instances_.end())
+        return found->second;
+    TypeBindings bindings;
+    std::string debugName = info.name + "<";
+    for (size_t i = 0; i < info.typeParameters.size(); ++i) {
+        bindings.push_back({info.typeParameters[i], arguments[i]});
+        debugName += (i == 0 ? "" : ", ") + tyName(arguments[i]);
+    }
+    std::vector<hir::Type *> parameters;
+    for (Ty parameter : info.parameters)
+        parameters.push_back(hirType(substitute(parameter, bindings)));
+    std::string symbol =
+        "sqt." + info.module->symbolPrefix() + info.name + ".of." + std::to_string(++counter_);
+    hir::Function *function = builder_.declareFunction(
+        symbol, hirType(substitute(info.returnType, bindings)), parameters, info.parameterNames);
+    builder_.setFunctionDebugName(function, debugName + ">");
+    instances_[key] = function;
+    pending_.push_back({&info, function, bindings});
+    return function;
 }
 
 // The initial value of a $variable (HeavyIR demands one). A real value is stored at the
@@ -109,6 +151,8 @@ void HirEmitter::locate(const SyntaxNode &node) {
 
 void HirEmitter::declareFunctions() {
     for (auto &info : program_.functions) {
+        if (!info->typeParameters.empty())
+            continue; // a generic function is copied per call (functionInstance)
         std::vector<hir::Type *> parameters;
         for (Ty parameter : info->parameters)
             parameters.push_back(hirType(parameter));
@@ -120,6 +164,7 @@ void HirEmitter::declareFunctions() {
                                                            parameters, info->parameterNames);
         builder_.setFunctionDebugName(function, info->name);
         hirFunctions_[info.get()] = function;
+        pending_.push_back({info.get(), function});
     }
 }
 
@@ -134,9 +179,15 @@ hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *re
     return builder_.declareExternFunction(name, returnType, parameters);
 }
 
-void HirEmitter::emitFunction(FunctionInfo &info) {
+void HirEmitter::emitFunction(const PendingBody &body) {
+    bindings_ = body.bindings;
+    if (body.info == nullptr) {
+        emitImplicitInit(body);
+        return;
+    }
+    FunctionInfo &info = *body.info;
     info_ = &info;
-    hir::Function *function = hirFunctions_.at(&info);
+    hir::Function *function = body.function;
     scopes_.clear();
     loops_.clear();
     terminated_ = false;
@@ -155,19 +206,19 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
         first = 1;
     }
     if (info.isLambda) {
-        shape_ = &lambdaShapes_.at(&info);
+        shape_ = body.shape;
         environment_ = function->params[0].get();
         first = 1;
         pushScope(); // the captured names, outside the parameters' scope
         for (size_t i = 0; i < info.captures.size(); ++i)
-            scopes_.back().names[info.captures[i].name] = {nullptr, info.captures[i].type,
+            scopes_.back().names[info.captures[i].name] = {nullptr, concrete(info.captures[i].type),
                                                            static_cast<int>(i)};
     }
     pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)
         bindParameter(info, i, function->params[i + first].get());
     if (info.isConstructor)
-        beginConstructorBody(*info.methodOf, startsWithSuper(info));
+        beginConstructorBody(body.classType, startsWithSuper(info));
     emitBlock(*info.node->children[2], false); // the body's top level shares the parameters' scope
     if (info.isConstructor && !terminated_)
         emitConstructorReturn();
@@ -219,24 +270,12 @@ static void nameTemporaries(hir::Module &module) {
 void HirEmitter::emit() {
     declareFunctions();
     declareClasses();
-    auto emitWithLambdas = [&](FunctionInfo &info) {
-        emitFunction(info);
-        // lambda bodies found on the way (they may contain lambdas themselves)
-        while (!pendingLambdas_.empty()) {
-            FunctionInfo *lambda = pendingLambdas_.back();
-            pendingLambdas_.pop_back();
-            emitFunction(*lambda);
-        }
-    };
-    for (auto &info : program_.functions)
-        emitWithLambdas(*info);
-    for (auto &method : program_.methods)
-        if (!method->methodOf->classInfo->isInterface)
-            emitWithLambdas(*method);
-    for (auto &info : program_.structs)
-        if (info->classInfo != nullptr && !info->classInfo->isInterface &&
-            info->classInfo->constructor == nullptr)
-            emitImplicitInit(*info);
+    // Bodies found on the way (lambdas, generic copies) are appended and emitted in turn.
+    for (size_t i = 0; i < pending_.size(); ++i) {
+        PendingBody body = pending_[i];
+        emitFunction(body);
+    }
+    bindings_.clear();
     if (codePointCounter_ != nullptr)
         emitCodePointCounter();
     emitMainWrapper();

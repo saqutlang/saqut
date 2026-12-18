@@ -158,6 +158,16 @@ class TypeChecker {
     Ty checkSuperCall(const frontend::SyntaxNode &node);
     void checkFieldDefaults(StructInfo &info);
 
+    // ---- TypeCheckerGeneric.cpp: generics (docs/LANGUAGE.md 7.7, 7.10)
+    std::vector<TypeParameterInfo *> declareTypeParameters(const frontend::SyntaxNode *list);
+    static const frontend::SyntaxNode *typeParameterList(const frontend::SyntaxNode &declaration);
+    static bool satisfies(Ty type, TypeParameterInfo::Constraint constraint);
+    static Ty selfType(StructInfo *info);
+    Ty resolveGenericType(const frontend::SyntaxNode &typeNode);
+    void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
+    Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target);
+    static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
+
     // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (docs/LANGUAGE.md §5)
     Ty checkLambda(const frontend::SyntaxNode &node);
     Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
@@ -231,6 +241,7 @@ class TypeChecker {
     std::vector<LambdaContext> lambdas_; // lambdas being checked, innermost last
     bool functionValueAllowed_ = false;  // the next expression is a direct call argument
     StructInfo *currentClass_ = nullptr; // the class of the method being checked (also in lambdas)
+    std::vector<TypeParameterInfo *> typeParameters_; // the type parameters in scope
     bool assigningField_ = false;        // resolveMember for the target of `x.f = v`
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id

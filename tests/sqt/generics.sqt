@@ -1,0 +1,133 @@
+// Generics (docs/LANGUAGE.md 7.7, 7.10): generic functions, structs and classes, type arguments
+// worked out from the arguments, constraints, one copy per type (HANDOFF #41). Breaking cases:
+// a generic calling a generic with its own T, a lambda in a generic body capturing a T, opt<T>
+// with a value type (int: a wrapper) and a reference type (string: a pointer), Result<T>,
+// nested instances (Pair<Pair<...>>, Box<Box<int>>), a class instance holding structs and strings
+// that are replaced (the leak counter runs).
+struct Point {
+    x : int;
+    y : int;
+}
+
+struct Pair<A, B> {
+    first : A;
+    second : B;
+}
+
+class Box<T> {
+    public value : T;
+    public label : string = "box";
+    Box(value : T) {
+        this.value = value;
+    }
+    public T get() {
+        return this.value;
+    }
+    public void set(value : T) {
+        this.value = value;
+    }
+}
+
+T largest<T : Comparable>(items : T[]) {
+    let best : T = items[0];
+    for (const item : T in items) {
+        if (item > best) {
+            best = item;
+        }
+    }
+    return best;
+}
+
+T firstOf<T>(items : T[]) {
+    return items[0];
+}
+
+// a generic calling a generic with its own T
+T middle<T>(items : T[]) {
+    let rest : T[] = [items[1]];
+    return firstOf(rest);
+}
+
+Pair<T, T> twice<T>(value : T) {
+    return {first = value, second = value};
+}
+
+opt<T> find<T : Equatable>(items : T[], wanted : T) {
+    for (const item : T in items) {
+        if (item == wanted) {
+            return item;
+        }
+    }
+    return null;
+}
+
+int countIf<T>(items : T[], check : bool(T)) {
+    let count : int = 0;
+    for (const item : T in items) {
+        if (check(item)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+// a lambda inside a generic body captures a T
+int countSame<T : Equatable>(items : T[], wanted : T) {
+    return countIf(items, bool(item : T) { return item == wanted; });
+}
+
+Result<T> safeFirst<T>(items : T[]) {
+    if (items.length == 0) {
+        return Error("empty");
+    }
+    return items[0];
+}
+
+int main() {
+    let numbers : int[] = [3, 9, 4];
+    let letters : string[] = ["a", "b", "c"];
+    let small : int[] = [1, 2, 3];
+    let pq : string[] = ["p", "q"];
+    let aba : string[] = ["a", "b", "a"];
+    let mixed : int[] = [1, 5, 8];
+    let four : int[] = [4];
+    print(largest(numbers));
+    print(middle(letters));
+    let p : Pair<int, int> = twice(5);
+    print(p.first + p.second);
+    let nested : Pair<Pair<int, string>, string> = {first = {first = 1, second = "in"}, second = "out"};
+    print(nested.first.second + nested.second);
+    print(find(small, 2) ?? -1);
+    print(find(small, 7) ?? -1);
+    print(find(pq, "q") ?? "none");
+    print(countSame(aba, "a"));
+    print(countIf(mixed, bool(v : int) { return v > 4; }));
+    let points : Box<Point> = new Box<Point>({x = 1, y = 2});
+    print(points.get().y);
+    points.set({x = 40, y = 2});
+    print(points.value.x + points.get().y);
+    let strings : Box<string> = new Box<string>("s" + "1");
+    strings.set("s" + "2");
+    print(strings.get() + strings.label);
+    let boxes : Box<Box<int>> = new Box<Box<int>>(new Box<int>(7));
+    print(boxes.get().get());
+    let empty : int[] = [];
+    print(safeFirst(empty) ?? 0);
+    print(safeFirst(four) ?? 0);
+    return 0;
+}
+// OUTPUT: 9
+// OUTPUT: b
+// OUTPUT: 10
+// OUTPUT: inout
+// OUTPUT: 2
+// OUTPUT: -1
+// OUTPUT: q
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 42
+// OUTPUT: s2box
+// OUTPUT: 7
+// OUTPUT: 0
+// OUTPUT: 4

@@ -27,11 +27,13 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
     info->name = name;
     info->node = &node;
     info->module = module_;
+    info->typeParameters = declareTypeParameters(typeParameterList(node));
     module_->structs[name] = info.get();
     program_.structs.push_back(std::move(info));
 }
 
 void TypeChecker::resolveStructFields(StructInfo &info) {
+    typeParameters_ = info.typeParameters; // a generic struct's fields may use them
     for (const SyntaxNode *field : info.node->children) {
         if (field->kind != NodeKind::Field || field->children.empty())
             continue; // a method (reported by the parser) or a broken field
@@ -48,6 +50,7 @@ void TypeChecker::resolveStructFields(StructInfo &info) {
         }
         info.fields.push_back({name, type, field});
     }
+    typeParameters_.clear();
 }
 
 // A struct that contains itself through struct-typed fields (not opt, not array) is an error.
@@ -120,7 +123,7 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         given[index] = true;
         if (initializer->children.empty())
             continue;
-        Ty expected = info.fields[index].type;
+        Ty expected = substitute(info.fields[index].type, bindingsOf(hint));
         Ty actual = checkValue(*initializer->children[0], expected);
         if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *initializer->children[0],
@@ -160,7 +163,7 @@ Ty TypeChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
         return Ty::Error;
     }
     program_.fieldIndices[&node] = index;
-    return info.fields[index].type;
+    return substitute(info.fields[index].type, bindingsOf(base)); // `Pair<int, string>.first`
 }
 
 } // namespace saqut::compiler

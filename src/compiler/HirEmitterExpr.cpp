@@ -12,7 +12,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 using hir::Op;
 
-Ty HirEmitter::typeOf(const SyntaxNode &node) const { return program_.types.at(&node); }
+Ty HirEmitter::typeOf(const SyntaxNode &node) const { return concrete(program_.types.at(&node)); }
 
 // A call anywhere inside: it may change what an earlier operand borrowed (rule 2).
 // A lambda's body runs later, not where the lambda is written: it is not searched.
@@ -277,6 +277,12 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     if (found == program_.callTargets.end()) // a function-typed parameter (LANGUAGE 5.3)
         return emitLocalCall(node);
     FunctionInfo *target = found->second;
+    TypeBindings callBindings; // a generic callee: its type arguments, concrete here
+    if (!target->typeParameters.empty()) {
+        const std::vector<Ty> &written = program_.typeArguments.at(&node);
+        for (size_t i = 0; i < written.size(); ++i)
+            callBindings.push_back({target->typeParameters[i], concrete(written[i])});
+    }
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
     if (target->variadic)
@@ -284,7 +290,7 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     for (size_t i = 0; i < arguments.size(); ++i) {
         // rule 1: a container element lives through the call
         arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // mutations 40/58: rule 1
-        arguments[i] = convertTo(arguments[i], target->parameters[i]);
+        arguments[i] = convertTo(arguments[i], substitute(target->parameters[i], callBindings));
     }
     locate(node);
     Val result{nullptr, Own::Plain, target->returnType};
@@ -303,9 +309,17 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
         std::vector<hir::Value *> values;
         for (const Val &argument : arguments)
             values.push_back(argument.value);
-        hir::Instruction *call = builder_.call(hirFunctions_.at(target), values);
-        result = {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain,
-                  target->returnType};
+        hir::Function *callee =
+            hirFunctions_.count(target) != 0 ? hirFunctions_.at(target) : nullptr;
+        if (!callBindings.empty()) {
+            std::vector<Ty> types;
+            for (const auto &binding : callBindings)
+                types.push_back(binding.second);
+            callee = functionInstance(*target, types);
+        }
+        Ty returnType = substitute(target->returnType, callBindings);
+        hir::Instruction *call = builder_.call(callee, values);
+        result = {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
     }
     if (compilerMutation() != 8) // mutation 8: owned argument temporaries leak
         for (const Val &argument : arguments)

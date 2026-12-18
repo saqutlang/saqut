@@ -83,13 +83,17 @@
 # 86 `protected` acts like `private` (a subclass cannot reach it)   87 access levels are not checked
 # 88 a constructor may read a field before assigning it   89 a class is not accepted where its interface is expected
 # 90 the constructor result borrows from its dying locals (use-after-free)   91 virtual calls are direct
+# Generics (docs/LANGUAGE.md 7.7, 7.10):
+# 92 a type argument may break its constraint (`Box<Pair>` with `T : Equatable`)
+# 93 a worked-out type argument may break its constraint at a call   94 operators on T need no constraint
+# 95 the same generic class with other type arguments is accepted (`Stack<int>` = `Stack<string>`)
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 91)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 95)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

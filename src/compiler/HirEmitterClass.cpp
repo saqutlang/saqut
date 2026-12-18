@@ -52,37 +52,71 @@ hir::FnTable *HirEmitter::methodTable(const StructInfo &owner) {
 }
 
 // The fields of a class as a value struct: what its init function (constructor) returns.
-hir::TypeDef *HirEmitter::fieldsStruct(const StructInfo &type) {
-    auto found = fieldStructs_.find(&type);
+hir::TypeDef *HirEmitter::fieldsStruct(Ty classType) {
+    auto found = fieldStructs_.find(classType);
     if (found != fieldStructs_.end())
         return found->second;
-    hir::TypeDef *definition = builder_.declareStruct(classSymbol(type) + ".fields");
+    const StructInfo &type = *classType.structInfo();
+    hir::TypeDef *definition =
+        builder_.declareStruct(structDefinition(classType)->name + ".fields");
     builder_.setTypeDebugKind(definition, "constructor result");
-    fieldStructs_[&type] = definition;
-    for (const FieldInfo &field : type.fields)
-        builder_.addField(definition, field.name, hirType(field.type));
+    fieldStructs_[classType] = definition;
+    for (size_t i = 0; i < type.fields.size(); ++i)
+        builder_.addField(definition, type.fields[i].name, hirType(fieldType(classType, i)));
     return definition;
 }
 
-hir::Function *HirEmitter::classInit(const StructInfo &type) {
-    auto found = classInits_.find(&type);
+// The init function of a class type (a generic class: one per set of type arguments); its body
+// is queued here.
+hir::Function *HirEmitter::classInit(Ty classType) {
+    auto found = classInits_.find(classType);
     if (found != classInits_.end())
         return found->second;
-    const FunctionInfo *constructor = type.classInfo->constructor;
+    const StructInfo &type = *classType.structInfo();
+    FunctionInfo *constructor = type.classInfo->constructor;
+    TypeBindings bindings = bindingsOf(classType);
     std::vector<hir::Type *> parameters;
     std::vector<std::string> names;
     if (constructor != nullptr)
         for (size_t i = 0; i < constructor->parameters.size(); ++i) {
-            parameters.push_back(hirType(constructor->parameters[i]));
+            parameters.push_back(hirType(substitute(constructor->parameters[i], bindings)));
             names.push_back(constructor->parameterNames[i]);
         }
-    hir::Function *function = builder_.declareFunction(classSymbol(type) + ".init",
-                                                       fieldsStruct(type)->type, parameters, names);
-    builder_.setFunctionDebugName(function, type.name);
+    hir::Function *function =
+        builder_.declareFunction(structDefinition(classType)->name + ".init",
+                                 fieldsStruct(classType)->type, parameters, names);
+    builder_.setFunctionDebugName(function, tyName(classType));
     builder_.setFunctionDebugKind(function, "constructor");
-    if (constructor != nullptr)
-        hirFunctions_[constructor] = function;
-    classInits_[&type] = function;
+    classInits_[classType] = function;
+    pending_.push_back({constructor, function, bindings, nullptr, classType});
+    return function;
+}
+
+// A method's function for a class type: a generic class gets one copy per set of type arguments.
+hir::Function *HirEmitter::methodFunction(FunctionInfo &method, Ty classType) {
+    if (classType.parameters().empty())
+        return hirFunctions_.at(&method);
+    InstanceKey key = instanceKey(&method, {classType});
+    auto found = instances_.find(key);
+    if (found != instances_.end())
+        return found->second;
+    TypeBindings bindings = bindingsOf(classType);
+    hir::TypeDef *definition = structDefinition(classType);
+    std::vector<hir::Type *> parameters{definition->type};
+    std::vector<std::string> names{"this"};
+    for (size_t i = 0; i < method.parameters.size(); ++i) {
+        parameters.push_back(hirType(substitute(method.parameters[i], bindings)));
+        names.push_back(method.parameterNames[i]);
+    }
+    hir::Function *function = builder_.declareFunction(
+        definition->name + "." + method.name, hirType(substitute(method.returnType, bindings)),
+        parameters, names);
+    builder_.setFunctionDebugName(function, tyName(classType) + "." + method.name);
+    builder_.setFunctionDebugKind(function, "method");
+    builder_.setFunctionDebugOwner(function, definition);
+    builder_.setFunctionDebugSelf(function, 0);
+    instances_[key] = function;
+    pending_.push_back({&method, function, bindings});
     return function;
 }
 
@@ -115,7 +149,7 @@ void HirEmitter::declareClassTables(const StructInfo &type) {
             if (std::find(owners.begin(), owners.end(), interface) == owners.end())
                 owners.push_back(interface);
     }
-    hir::TypeDef *definition = structDefinition(const_cast<StructInfo *>(&type));
+    hir::TypeDef *definition = structDefinition(Ty::structOf(const_cast<StructInfo *>(&type)));
     for (const StructInfo *owner : owners) {
         std::vector<hir::Function *> functions;
         for (size_t k = 0; k < owner->classInfo->newSlots.size(); ++k)
@@ -125,17 +159,14 @@ void HirEmitter::declareClassTables(const StructInfo &type) {
     }
 }
 
-// Types, method functions, init functions and tables of every class, before any body.
+// Types, method functions, init functions and tables of every non-generic class, before any
+// body (a generic class is copied per type arguments when it is used).
 void HirEmitter::declareClasses() {
     for (const auto &method : program_.methods) {
-        const StructInfo &type = *method->methodOf;
-        if (type.classInfo->isInterface)
+        StructInfo &type = *method->methodOf;
+        if (type.classInfo->isInterface || !type.typeParameters.empty() || method->isConstructor)
             continue;
-        if (method->isConstructor) {
-            classInit(type);
-            continue;
-        }
-        hir::TypeDef *definition = structDefinition(const_cast<StructInfo *>(&type));
+        hir::TypeDef *definition = structDefinition(Ty::structOf(&type));
         std::vector<hir::Type *> parameters{definition->type};
         std::vector<std::string> names{"this"};
         for (size_t i = 0; i < method->parameters.size(); ++i) {
@@ -149,31 +180,33 @@ void HirEmitter::declareClasses() {
         builder_.setFunctionDebugOwner(function, definition);
         builder_.setFunctionDebugSelf(function, 0);
         hirFunctions_[method.get()] = function;
+        pending_.push_back({method.get(), function});
     }
     for (const auto &info : program_.structs)
-        if (info->classInfo != nullptr && !info->classInfo->isInterface) {
-            classInit(*info);
+        if (info->classInfo != nullptr && !info->classInfo->isInterface &&
+            info->typeParameters.empty()) {
+            classInit(Ty::structOf(info.get()));
             declareClassTables(*info);
         }
 }
 
 // A class without a constructor: its init function only runs the base's and the defaults.
-void HirEmitter::emitImplicitInit(const StructInfo &type) {
-    hir::Function *function = classInit(type);
+void HirEmitter::emitImplicitInit(const PendingBody &body) {
+    const StructInfo &type = *body.classType.structInfo();
     scopes_.clear();
     loops_.clear();
     terminated_ = false;
     info_ = nullptr;
-    builder_.beginFunction(function);
+    builder_.beginFunction(body.function);
     fileName_ = nullptr;
     locate(*type.node);
-    builder_.setLocation(function, {fileId_, 0, 0});
+    builder_.setLocation(body.function, {fileId_, 0, 0});
     parameterCopies_.clear();
     environment_ = nullptr;
     shape_ = nullptr;
     self_ = nullptr;
     pushScope();
-    beginConstructorBody(type, false);
+    beginConstructorBody(body.classType, false);
     emitConstructorReturn();
     scopes_.clear();
     builder_.endFunction();
@@ -181,26 +214,30 @@ void HirEmitter::emitImplicitInit(const StructInfo &type) {
 
 // One local per field (placeholders until assigned), then the base part and the defaults unless
 // the body starts with `super(...)` (they run right after it then).
-void HirEmitter::beginConstructorBody(const StructInfo &type, bool explicitSuper) {
+void HirEmitter::beginConstructorBody(Ty classType, bool explicitSuper) {
+    const StructInfo &type = *classType.structInfo();
     constructing_ = &type;
+    constructingType_ = classType;
     fieldLocals_.clear();
-    for (const FieldInfo &field : type.fields) {
-        hir::Var *local = declareLocal(field.type, "this." + field.name);
+    for (size_t i = 0; i < type.fields.size(); ++i) {
+        Ty field = fieldType(classType, i);
+        hir::Var *local = declareLocal(field, "this." + type.fields[i].name);
         builder_.markVariableArtificial(local);
-        keepReference(local, field.type);
+        keepReference(local, field);
         fieldLocals_.push_back(local);
     }
     const StructInfo *base = type.classInfo->base;
     if (explicitSuper)
         return;
     if (base != nullptr)
-        storeBaseFields(builder_.call(classInit(*base), {}), *base);
+        storeBaseFields(builder_.call(classInit(Ty::structOf(const_cast<StructInfo *>(base))), {}),
+                        *base);
     emitFieldDefaults(type);
 }
 
 // The base init's result moves field by field into the locals (it is not released: emptied).
 void HirEmitter::storeBaseFields(hir::Value *fields, const StructInfo &base) {
-    hir::Type *structT = fieldsStruct(base)->type;
+    hir::Type *structT = fieldsStruct(Ty::structOf(const_cast<StructInfo *>(&base)))->type;
     for (size_t i = 0; i < base.fields.size(); ++i) {
         Ty type = base.fields[i].type;
         Val value{builder_.fieldGet(structT, fields, static_cast<int>(i)),
@@ -215,7 +252,7 @@ void HirEmitter::emitFieldDefaults(const StructInfo &type) {
         const SyntaxNode *value = details.fieldDefaults[i];
         if (value == nullptr || details.fieldOwner[i] != &type)
             continue;
-        Val result = convertTo(emitExpression(*value), type.fields[i].type);
+        Val result = convertTo(emitExpression(*value), fieldType(constructingType_, i));
         storeIntoVariable(fieldLocals_[i], result, true);
     }
 }
@@ -225,12 +262,12 @@ void HirEmitter::emitConstructorReturn() {
     const StructInfo &type = *constructing_;
     std::vector<hir::FieldValue> fields;
     for (size_t i = 0; i < type.fields.size(); ++i) {
-        Val value = readBinding({fieldLocals_[i], type.fields[i].type});
+        Val value = readBinding({fieldLocals_[i], fieldType(constructingType_, i)});
         if (compilerMutation() != 90) // mutation 90: the result borrows from the dying locals
             value = makeOwned(value);
         fields.push_back({static_cast<int>(i), value.value});
     }
-    hir::Instruction *result = builder_.structNew(fieldsStruct(type)->type, fields);
+    hir::Instruction *result = builder_.structNew(fieldsStruct(constructingType_)->type, fields);
     releaseScopes(0);
     builder_.ret(result);
     terminated_ = true;
@@ -245,10 +282,10 @@ bool HirEmitter::startsWithSuper(const FunctionInfo &constructor) {
 }
 
 HirEmitter::Val HirEmitter::emitSuperCall(const SyntaxNode &node) {
-    const StructInfo &base = *program_.constructorCalls.at(&node);
-    std::vector<Val> arguments = initArguments(node, base);
+    StructInfo &base = *program_.constructorCalls.at(&node);
+    std::vector<Val> arguments = initArguments(node, Ty::structOf(&base));
     locate(node);
-    hir::Instruction *fields = builder_.call(classInit(base), valuesOf(arguments));
+    hir::Instruction *fields = builder_.call(classInit(Ty::structOf(&base)), valuesOf(arguments));
     for (const Val &argument : arguments)
         releaseIfOwned(argument);
     storeBaseFields(fields, base);
@@ -257,14 +294,14 @@ HirEmitter::Val HirEmitter::emitSuperCall(const SyntaxNode &node) {
 }
 
 // The arguments of `new C(...)` / `super(...)`, converted to the constructor's parameters.
-std::vector<HirEmitter::Val> HirEmitter::initArguments(const SyntaxNode &node,
-                                                       const StructInfo &type) {
+std::vector<HirEmitter::Val> HirEmitter::initArguments(const SyntaxNode &node, Ty classType) {
     std::vector<const SyntaxNode *> nodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(nodes);
-    const FunctionInfo *constructor = type.classInfo->constructor;
+    const FunctionInfo *constructor = classType.structInfo()->classInfo->constructor;
     for (size_t i = 0; i < arguments.size(); ++i) {
         arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // rule 1
-        arguments[i] = convertTo(arguments[i], constructor->parameters[i]);
+        arguments[i] =
+            convertTo(arguments[i], substitute(constructor->parameters[i], bindingsOf(classType)));
     }
     return arguments;
 }
@@ -278,19 +315,19 @@ std::vector<hir::Value *> HirEmitter::valuesOf(const std::vector<Val> &values) {
 
 // `new C(...)`: the init function's struct, moved field by field into one obj_new (+1).
 HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
-    const StructInfo &type = *program_.constructorCalls.at(&node);
-    std::vector<Val> arguments = initArguments(node, type);
+    Ty classType = typeOf(node);
+    const StructInfo &type = *classType.structInfo();
+    std::vector<Val> arguments = initArguments(node, classType);
     locate(node);
-    hir::Instruction *fields = builder_.call(classInit(type), valuesOf(arguments));
+    hir::Instruction *fields = builder_.call(classInit(classType), valuesOf(arguments));
     if (compilerMutation() != 8)
         for (const Val &argument : arguments)
             releaseIfOwned(argument);
-    hir::Type *structT = fieldsStruct(type)->type;
+    hir::Type *structT = fieldsStruct(classType)->type;
     std::vector<hir::FieldValue> values;
     for (size_t i = 0; i < type.fields.size(); ++i)
         values.push_back(
             {static_cast<int>(i), builder_.fieldGet(structT, fields, static_cast<int>(i))});
-    Ty classType = typeOf(node);
     return {builder_.objNew(hirType(classType), values), Own::Owned, classType};
 }
 

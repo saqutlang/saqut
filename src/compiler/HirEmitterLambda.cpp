@@ -12,19 +12,25 @@ namespace saqut::compiler {
 using frontend::SyntaxNode;
 
 // The environment type and the HIR function of a lambda, declared on first use.
-HirEmitter::LambdaShape &HirEmitter::lambdaShape(const FunctionInfo &info) {
-    auto found = lambdaShapes_.find(&info);
+// Inside a generic copy the lambda is copied too: the shape is per lambda and type bindings.
+HirEmitter::LambdaShape &HirEmitter::lambdaShape(FunctionInfo &info) {
+    std::vector<Ty> bound;
+    for (const auto &binding : bindings_)
+        bound.push_back(binding.second);
+    InstanceKey key = instanceKey(&info, bound);
+    auto found = lambdaShapes_.find(key);
     if (found != lambdaShapes_.end())
         return found->second;
     std::string base = "sqt." + info.module->symbolPrefix() + info.name + ".lambda." +
                        std::to_string(lambdaShapes_.size() + 1);
-    LambdaShape &shape = lambdaShapes_[&info];
+    LambdaShape &shape = lambdaShapes_[key];
     shape.environment = builder_.declareStruct(base + ".env");
     builder_.setTypeDebugKind(shape.environment, "lambda environment");
     for (const auto &capture : info.captures) {
-        hir::Type *field = capture.type.is(TyKind::Function)
-                               ? hirType(capture.type)
-                               : builder_.stackRefType(hirType(slotTypeOf(capture.type)));
+        Ty type = concrete(capture.type);
+        hir::Type *field = type.is(TyKind::Function)
+                               ? hirType(type)
+                               : builder_.stackRefType(hirType(slotTypeOf(type)));
         builder_.addField(shape.environment, capture.name, field);
     }
     std::vector<hir::Type *> parameters{builder_.stackRefType(shape.environment->type)};
@@ -36,8 +42,7 @@ HirEmitter::LambdaShape &HirEmitter::lambdaShape(const FunctionInfo &info) {
     shape.function = builder_.declareFunction(base, hirType(info.returnType), parameters, names);
     builder_.setFunctionDebugName(shape.function, "lambda");
     builder_.setFunctionDebugKind(shape.function, "lambda");
-    hirFunctions_[&info] = shape.function;
-    pendingLambdas_.push_back(const_cast<FunctionInfo *>(&info));
+    pending_.push_back({&info, shape.function, bindings_, &shape});
     return shape;
 }
 
@@ -50,19 +55,20 @@ hir::Value *HirEmitter::captureField(int index) {
 // The environment holds a reference to every captured variable; nothing is copied, so the lambda
 // sees the variable as it is when it runs (LANGUAGE 5.6).
 HirEmitter::Val HirEmitter::emitLambda(const SyntaxNode &node) {
-    const FunctionInfo &info = *program_.lambdaInfos.at(&node);
+    FunctionInfo &info = *program_.lambdaInfos.at(&node);
     LambdaShape &shape = lambdaShape(info);
     std::vector<hir::FieldValue> fields;
     for (size_t i = 0; i < info.captures.size(); ++i) {
         const auto &capture = info.captures[i];
+        Ty type = concrete(capture.type);
         const Binding &binding = *findBinding(capture.name);
         hir::Value *value = nullptr;
         if (binding.capture >= 0) // captured further out: pass the same reference on
             value = captureField(binding.capture);
-        else if (capture.type.is(TyKind::Function)) // a function-typed parameter: its bound value
+        else if (type.is(TyKind::Function)) // a function-typed parameter: its bound value
             value = binding.value;
         else
-            value = builder_.varRef(hirType(slotTypeOf(capture.type)), binding.value);
+            value = builder_.varRef(hirType(slotTypeOf(type)), binding.value);
         fields.push_back({static_cast<int>(i), value});
     }
     locate(node);

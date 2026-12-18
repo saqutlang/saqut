@@ -96,7 +96,7 @@ HirEmitter::Val HirEmitter::emitPropagate(const SyntaxNode &node) {
     builder_.condBr(condition, failed, ok);
     startBlock(failed);
     Val error{resultError(left.type, left.value), Own::Borrowed, errorTy()};
-    Val returned = resultFailure(info_->returnType, error);
+    Val returned = resultFailure(concrete(info_->returnType), error);
     releaseIfOwned(left);
     releaseScopes(0);
     builder_.ret(returned.value);

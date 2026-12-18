@@ -77,7 +77,7 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
                "call methods after `new`");
         return Ty::Error;
     }
-    return Ty::structOf(type);
+    return selfType(type);
 }
 
 // docs/LANGUAGE.md 7.9: private = the declaring class, protected = it and its subclasses.
@@ -145,7 +145,7 @@ std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, 
         return std::nullopt;
     }
     program_.methodCalls[&node] = method;
-    const FunctionInfo &function = *method->function;
+    FunctionInfo function = boundSignature(*method->function, base); // `Stack<int>.push(int)`
     return MemberSignature{BuiltinMember::ClassMethod, true, function.returnType,
                            function.parameters, function.parameters.size()};
 }
@@ -173,7 +173,7 @@ Ty TypeChecker::checkNew(const SyntaxNode &node) {
     implicit.name = info->name;
     const FunctionInfo &constructor =
         info->classInfo->constructor != nullptr ? *info->classInfo->constructor : implicit;
-    if (!checkArguments(node, constructor))
+    if (!checkArguments(node, boundSignature(constructor, type)))
         return Ty::Error;
     program_.constructorCalls[&node] = info;
     return type;
@@ -213,6 +213,7 @@ Ty TypeChecker::checkSuperCall(const SyntaxNode &node) {
 void TypeChecker::checkFieldDefaults(StructInfo &info) {
     const ClassInfo &details = *info.classInfo;
     currentClass_ = nullptr;
+    typeParameters_ = info.typeParameters;
     for (size_t i = 0; i < info.fields.size(); ++i) {
         const SyntaxNode *value = details.fieldDefaults[i];
         if (value == nullptr || details.fieldOwner[i] != &info)
@@ -224,6 +225,7 @@ void TypeChecker::checkFieldDefaults(StructInfo &info) {
                    "field `" + info.fields[i].name + "`: expected " + tyName(expected) +
                        ", found " + tyName(actual));
     }
+    typeParameters_.clear();
 }
 
 } // namespace saqut::compiler

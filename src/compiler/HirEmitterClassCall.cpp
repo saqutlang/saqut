@@ -31,22 +31,27 @@ HirEmitter::Val HirEmitter::upcast(Val value, Ty target) {
 HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
     const MethodInfo &method = *program_.methodCalls.at(&callee);
-    const FunctionInfo &function = *method.function;
+    FunctionInfo &function = *method.function;
     std::vector<const SyntaxNode *> nodes{callee.children[0]};
     nodes.insert(nodes.end(), node.children.begin() + 1, node.children.end());
     std::vector<Val> operands = emitOperands(nodes);
+    // a generic class's method sees the receiver's type arguments (generic classes have no base)
+    Ty ownerType = operands[0].type.structInfo() == method.owner ? operands[0].type
+                                                                 : Ty::structOf(method.owner);
+    TypeBindings bindings = bindingsOf(ownerType);
     for (size_t i = 0; i < operands.size(); ++i) {
         // rule 1: a receiver or argument read out of a container lives through the call
         operands[i] = retainIfFromContainer(operands[i], 40, 58);
         if (i > 0)
-            operands[i] = convertTo(operands[i], function.parameters[i - 1]);
+            operands[i] = convertTo(operands[i], substitute(function.parameters[i - 1], bindings));
     }
     locate(node);
     Val receiver = operands[0];
     std::vector<hir::Value *> arguments;
     for (size_t i = 1; i < operands.size(); ++i)
         arguments.push_back(operands[i].value);
-    hir::Type *returnT = hirType(function.returnType);
+    Ty returnType = typeOf(node);
+    hir::Type *returnT = hirType(returnType);
     hir::Instruction *call = nullptr;
     bool dispatch = method.isVirtual && compilerMutation() != 91; // mutation 91: always direct
     if (isInterface(receiver.type) || (dispatch && !isInterface(Ty::structOf(method.owner)))) {
@@ -54,29 +59,28 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
         call = builder_.callTable(returnT, table, method.slot, receiver.value, arguments);
     } else {
         Val self = receiver;
-        if (receiver.type != Ty::structOf(method.owner))
-            self = upcast(receiver, Ty::structOf(method.owner));
+        if (receiver.type != ownerType)
+            self = upcast(receiver, ownerType);
         std::vector<hir::Value *> values{self.value};
         values.insert(values.end(), arguments.begin(), arguments.end());
-        call = builder_.call(hirFunctions_.at(&function), values);
+        call = builder_.call(methodFunction(function, ownerType), values);
     }
     if (compilerMutation() != 8)
         for (const Val &operand : operands)
             releaseIfOwned(operand);
-    return {call, isReferenceTy(function.returnType) ? Own::Owned : Own::Plain,
-            function.returnType};
+    return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
 }
 
 // Inside a constructor `this.f` is the field's local (the object does not exist yet).
 HirEmitter::Val HirEmitter::readConstructorField(const SyntaxNode &node) {
     int index = program_.fieldIndices.at(&node);
-    return readBinding({fieldLocals_[index], constructing_->fields[index].type});
+    return readBinding({fieldLocals_[index], fieldType(constructingType_, index)});
 }
 
 void HirEmitter::assignConstructorField(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     int index = program_.fieldIndices.at(&target);
-    Ty type = constructing_->fields[index].type;
+    Ty type = fieldType(constructingType_, index);
     hir::Var *local = fieldLocals_[index];
     Val value = convertTo(emitExpression(*node.children[1]), type);
     locate(node);

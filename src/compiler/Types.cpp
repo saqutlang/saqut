@@ -58,6 +58,79 @@ Ty Ty::resultOf(Ty success) { return Ty(intern(TyKind::Result, success.data(), n
 
 Ty Ty::structOf(StructInfo *info) { return Ty(intern(TyKind::Struct, nullptr, info)); }
 
+Ty Ty::structOf(StructInfo *info, const std::vector<Ty> &arguments) {
+    std::vector<const TyData *> data;
+    for (Ty argument : arguments)
+        data.push_back(argument.data());
+    return Ty(intern(TyKind::Struct, nullptr, info, std::move(data)));
+}
+
+Ty Ty::typeParameterOf(TypeParameterInfo *info) {
+    static std::map<TypeParameterInfo *, std::unique_ptr<TyData>> table;
+    auto &slot = table[info];
+    if (!slot) {
+        slot = std::make_unique<TyData>(TyData{TyKind::TypeParameter, nullptr, nullptr, {}});
+        slot->typeParameter = info;
+    }
+    return Ty(slot.get());
+}
+
+Ty substitute(Ty type, const TypeBindings &bindings) {
+    if (bindings.empty())
+        return type;
+    switch (type.kind()) {
+    case TyKind::TypeParameter:
+        for (const auto &[parameter, argument] : bindings)
+            if (parameter == type.typeParameter())
+                return argument;
+        return type;
+    case TyKind::Array:
+        return Ty::arrayOf(substitute(type.element(), bindings));
+    case TyKind::Optional:
+        return Ty::optionalOf(substitute(type.element(), bindings));
+    case TyKind::Result:
+        return Ty::resultOf(substitute(type.element(), bindings));
+    case TyKind::Function: {
+        std::vector<Ty> parameters;
+        for (Ty parameter : type.parameters())
+            parameters.push_back(substitute(parameter, bindings));
+        return Ty::functionOf(substitute(type.element(), bindings), parameters);
+    }
+    case TyKind::Struct: {
+        if (type.parameters().empty())
+            return type;
+        std::vector<Ty> arguments;
+        for (Ty argument : type.parameters())
+            arguments.push_back(substitute(argument, bindings));
+        return Ty::structOf(type.structInfo(), arguments);
+    }
+    default:
+        return type;
+    }
+}
+
+bool containsTypeParameter(Ty type) {
+    if (type.is(TyKind::TypeParameter))
+        return true;
+    if (type.data()->element != nullptr && containsTypeParameter(type.element()))
+        return true;
+    for (Ty parameter : type.parameters())
+        if (containsTypeParameter(parameter))
+            return true;
+    return false;
+}
+
+TypeBindings bindingsOf(Ty structType) {
+    TypeBindings bindings;
+    if (!structType.is(TyKind::Struct))
+        return bindings;
+    const auto &parameters = structType.structInfo()->typeParameters;
+    std::vector<Ty> arguments = structType.parameters();
+    for (size_t i = 0; i < parameters.size() && i < arguments.size(); ++i)
+        bindings.push_back({parameters[i], arguments[i]});
+    return bindings;
+}
+
 Ty Ty::enumOf(EnumInfo *info) {
     static std::map<EnumInfo *, std::unique_ptr<TyData>> table;
     auto &slot = table[info];
@@ -124,8 +197,15 @@ std::string tyName(Ty type) {
         return "opt<" + tyName(type.element()) + ">";
     case TyKind::Result:
         return "Result<" + tyName(type.element()) + ">";
-    case TyKind::Struct:
-        return type.structInfo()->name;
+    case TyKind::Struct: {
+        std::string text = type.structInfo()->name;
+        std::vector<Ty> arguments = type.parameters();
+        for (size_t i = 0; i < arguments.size(); ++i)
+            text += (i == 0 ? "<" : ", ") + tyName(arguments[i]);
+        return arguments.empty() ? text : text + ">";
+    }
+    case TyKind::TypeParameter:
+        return type.typeParameter()->name;
     case TyKind::Enum:
         return type.enumInfo()->name;
     case TyKind::Function: {

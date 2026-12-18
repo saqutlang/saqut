@@ -23,7 +23,7 @@ HirEmitter::Val HirEmitter::emitStructLiteral(const SyntaxNode &node) {
     std::vector<bool> given(info.fields.size(), false);
     for (size_t i = 0; i < values.size(); ++i) {
         int index = info.fieldIndex(std::string(node.children[i]->text));
-        Val value = convertTo(values[i], info.fields[index].type);
+        Val value = convertTo(values[i], fieldType(type, index));
         if (value.own == Own::Borrowed && compilerMutation() != 55) // mutation 55: rule 6
             retainValue(value);
         fields.push_back({index, value.value});
@@ -31,7 +31,7 @@ HirEmitter::Val HirEmitter::emitStructLiteral(const SyntaxNode &node) {
     }
     for (size_t i = 0; i < info.fields.size(); ++i)
         if (!given[i]) // an omitted opt field is null (LANGUAGE.md 7.2)
-            fields.push_back({static_cast<int>(i), optionalNone(info.fields[i].type)});
+            fields.push_back({static_cast<int>(i), optionalNone(fieldType(type, i))});
     return {builder_.objNew(hirType(type), fields), Own::Owned, type};
 }
 

@@ -19,6 +19,7 @@
 #include "frontend/SourceFile.h"
 #include "heavyir/Builder.h"
 
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -73,10 +74,25 @@ class HirEmitter {
 
     // ---- HirEmitter.cpp: module level
     hir::Type *hirType(Ty type);
-    hir::TypeDef *structDefinition(StructInfo *info);
+    hir::TypeDef *structDefinition(Ty type); // a struct or class type (with its type arguments)
     hir::Value *zeroValue(Ty type);
     void declareFunctions();
-    void emitFunction(FunctionInfo &info);
+    // A body to emit: a function, method, lambda or init function with its type bindings
+    // (generics: one copy per set of type arguments, HANDOFF #41).
+    struct LambdaShape;
+    struct PendingBody {
+        FunctionInfo *info = nullptr; // null: the implicit init of `classType`
+        hir::Function *function = nullptr;
+        TypeBindings bindings;
+        const LambdaShape *shape = nullptr;
+        Ty classType; // init functions
+    };
+    void emitFunction(const PendingBody &body);
+    Ty concrete(Ty type) const { return substitute(type, bindings_); }
+    using InstanceKey = std::pair<const void *, std::vector<const void *>>;
+    static InstanceKey instanceKey(const void *owner, const std::vector<Ty> &types);
+    hir::Function *functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments);
+    hir::Function *methodFunction(FunctionInfo &method, Ty classType);
     void emitMainWrapper();
     hir::Function *externFunction(const std::string &name, hir::Type *parameter);
     hir::Function *externFunction(const std::string &name, hir::Type *returnType,
@@ -189,7 +205,7 @@ class HirEmitter {
         hir::TypeDef *environment = nullptr; // one field per capture
         hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
     };
-    LambdaShape &lambdaShape(const FunctionInfo &info);
+    LambdaShape &lambdaShape(FunctionInfo &info);
     Val emitLambda(const frontend::SyntaxNode &node);
     Val emitLocalCall(const frontend::SyntaxNode &node);
     hir::Value *captureField(int index);
@@ -200,18 +216,19 @@ class HirEmitter {
     static bool isClass(Ty type);
     static bool isInterface(Ty type);
     hir::FnTable *methodTable(const StructInfo &owner); // null: the class adds no virtual slot
-    hir::TypeDef *fieldsStruct(const StructInfo &type);
-    hir::Function *classInit(const StructInfo &type);
+    hir::TypeDef *fieldsStruct(Ty classType);
+    hir::Function *classInit(Ty classType);
+    Ty fieldType(Ty owner, size_t index) const; // a field's type in a (generic) struct/class type
     void declareClassTables(const StructInfo &type);
     void declareClasses();
-    void emitImplicitInit(const StructInfo &type);
-    void beginConstructorBody(const StructInfo &type, bool explicitSuper);
+    void emitImplicitInit(const PendingBody &body);
+    void beginConstructorBody(Ty classType, bool explicitSuper);
     void storeBaseFields(hir::Value *fields, const StructInfo &base);
     void emitFieldDefaults(const StructInfo &type);
     void emitConstructorReturn();
     static bool startsWithSuper(const FunctionInfo &constructor);
     Val emitSuperCall(const frontend::SyntaxNode &node);
-    std::vector<Val> initArguments(const frontend::SyntaxNode &node, const StructInfo &type);
+    std::vector<Val> initArguments(const frontend::SyntaxNode &node, Ty classType);
     static std::vector<hir::Value *> valuesOf(const std::vector<Val> &values);
     Val emitNew(const frontend::SyntaxNode &node);
     Val emitThis(const frontend::SyntaxNode &node);
@@ -252,18 +269,21 @@ class HirEmitter {
     const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
-    std::unordered_map<const FunctionInfo *, LambdaShape> lambdaShapes_;
-    std::vector<FunctionInfo *> pendingLambdas_; // bodies emitted after the current function
+    std::map<InstanceKey, LambdaShape> lambdaShapes_;  // per lambda and type bindings
+    std::map<InstanceKey, hir::Function *> instances_; // generic functions and methods
+    std::vector<PendingBody> pending_;                 // bodies still to emit, in order
+    TypeBindings bindings_;                            // the body being emitted
     hir::Value *environment_ = nullptr;          // a lambda body: its stackref<environment>
     hir::Value *self_ = nullptr;                 // a method body: the receiver (`this`)
     const StructInfo *constructing_ = nullptr;   // an init function: its class
+    Ty constructingType_;                        // ... with its type arguments
     std::vector<hir::Var *> fieldLocals_;        // an init function: one local per field
     std::unordered_map<const StructInfo *, hir::FnTable *> tables_;
     std::unordered_map<const hir::FnTable *, const StructInfo *> tableOwners_;
-    std::unordered_map<const StructInfo *, hir::TypeDef *> fieldStructs_;
-    std::unordered_map<const StructInfo *, hir::Function *> classInits_;
+    std::unordered_map<Ty, hir::TypeDef *> fieldStructs_;
+    std::unordered_map<Ty, hir::Function *> classInits_;
     const LambdaShape *shape_ = nullptr;         // a lambda body: its shape
-    std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
+    std::unordered_map<Ty, hir::TypeDef *> structDefinitions_;
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
     std::unordered_map<Ty, hir::TypeDef *> resultStructs_;   // Result<T>

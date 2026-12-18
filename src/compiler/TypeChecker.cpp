@@ -72,6 +72,12 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return inner == Ty::Error ? Ty::Error : Ty::optionalOf(inner);
     }
+    if (typeNode.kind == NodeKind::NamedType && typeNode.children.empty())
+        for (TypeParameterInfo *parameter : typeParameters_)
+            if (parameter->name == typeNode.text)
+                return Ty::typeParameterOf(parameter);
+    if (typeNode.kind == NodeKind::NamedType && !typeNode.children.empty())
+        return resolveGenericType(typeNode);       // docs/LANGUAGE.md 7.7
     if (typeNode.kind == NodeKind::FunctionType) { // docs/LANGUAGE.md 5.2, 5.4
         report(DiagnosticCode::InvalidFunctionValue, typeNode,
                "a function type can only be the type of a parameter",
@@ -89,8 +95,15 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
     auto it = names.find(std::string(typeNode.text));
     auto userStruct = module_->structs.find(std::string(typeNode.text));
-    if (it == names.end() && userStruct != module_->structs.end())
+    if (it == names.end() && userStruct != module_->structs.end()) {
+        if (!userStruct->second->typeParameters.empty()) {
+            report(DiagnosticCode::TypeMismatch, typeNode,
+                   "`" + userStruct->second->name + "` is generic: write its type arguments",
+                   "for example `" + userStruct->second->name + "<int>`");
+            return Ty::Error;
+        }
         return Ty::structOf(userStruct->second);
+    }
     auto userEnum = module_->enums.find(std::string(typeNode.text));
     if (it == names.end() && userEnum != module_->enums.end())
         return Ty::enumOf(userEnum->second);
@@ -139,12 +152,19 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     auto info = std::make_unique<FunctionInfo>();
     info->name = name;
     info->node = &node;
+    info->typeParameters = declareTypeParameters(typeParameterList(node));
+    typeParameters_ = info->typeParameters;
     info->returnType = resolveType(*node.children[0]);
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(resolveParameterType(*parameter->children[0]));
     }
+    typeParameters_.clear();
+    if (!info->typeParameters.empty() && !parameters.children.empty() &&
+        parameters.children.back()->variadic)
+        report(DiagnosticCode::InvalidVariadic, *parameters.children.back(),
+               "a generic function cannot have a variadic parameter yet");
     info->assignedParameters.assign(info->parameters.size(), false);
     info->capturedParameters.assign(info->parameters.size(), false);
     if (!parameters.children.empty() && parameters.children.back()->variadic) {
@@ -171,6 +191,13 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     // types again is a duplicate, also when only the return type differs (2.0.2, #330).
     std::vector<FunctionInfo *> &overloads = module_->functions[name];
     for (const FunctionInfo *existing : overloads) {
+        if (!existing->typeParameters.empty() || !info->typeParameters.empty()) {
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "function `" + name +
+                       "` is already defined; a generic function is not "
+                       "overloaded");
+            return;
+        }
         if (existing->parameters != info->parameters)
             continue;
         report(DiagnosticCode::DuplicateDeclaration, node,
@@ -198,6 +225,8 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
     program_.main = main;
     bool validReturn = main->returnType == Ty::Int || main->returnType == Ty::Void ||
                        main->returnType == Ty::Error;
+    if (!main->typeParameters.empty())
+        report(DiagnosticCode::InvalidMain, *main->node, "main cannot be generic");
     if (!main->parameters.empty() || !validReturn)
         report(DiagnosticCode::InvalidMain, *main->node,
                "main must be `int main()` or `void main()` without parameters",
@@ -207,6 +236,9 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
 void TypeChecker::checkFunctionBody(FunctionInfo &info) {
     current_ = &info;
     currentClass_ = info.methodOf;
+    typeParameters_ = info.typeParameters;
+    if (info.methodOf != nullptr)
+        typeParameters_ = info.methodOf->typeParameters;
     loopDepth_ = 0;
     scopes_.clear();
     lateLocals_.clear();
@@ -234,6 +266,7 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
     popScope();
     current_ = nullptr;
     currentClass_ = nullptr;
+    typeParameters_.clear();
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a

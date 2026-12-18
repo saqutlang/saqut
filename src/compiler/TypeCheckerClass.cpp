@@ -30,6 +30,7 @@ void TypeChecker::declareClass(const SyntaxNode &node) {
     info->node = &node;
     info->module = module_;
     info->classInfo = details.get();
+    info->typeParameters = declareTypeParameters(typeParameterList(node));
     module_->structs[name] = info.get();
     program_.structs.push_back(std::move(info));
     program_.classes.push_back(std::move(details));
@@ -88,8 +89,11 @@ void TypeChecker::resolveClass(StructInfo &info) {
     }
     details.state = 1;
     ModuleScope *outer = module_;
+    std::vector<TypeParameterInfo *> outerParameters = typeParameters_;
     module_ = info.module;
+    typeParameters_ = info.typeParameters;
     resolveClassHeader(info);
+    typeParameters_ = info.typeParameters; // resolving the base may have changed them
     if (details.base != nullptr && details.base->classInfo->state == 2) {
         const StructInfo &base = *details.base;
         info.fields = base.fields;
@@ -109,11 +113,19 @@ void TypeChecker::resolveClass(StructInfo &info) {
         checkClassContracts(info);
     details.state = 2;
     module_ = outer;
+    typeParameters_ = outerParameters;
 }
 
 void TypeChecker::resolveClassHeader(StructInfo &info) {
     ClassInfo &details = *info.classInfo;
     for (const SyntaxNode *child : info.node->children) {
+        bool header =
+            child->kind == NodeKind::ClassBase || child->kind == NodeKind::ClassInterfaces;
+        if (header && !info.typeParameters.empty()) {
+            report(DiagnosticCode::NotSupportedYet, *child,
+                   "a generic class cannot extend or implement yet");
+            continue;
+        }
         if (child->kind == NodeKind::ClassBase) {
             Ty base = resolveType(*child->children[0]);
             if (base == Ty::Error)
@@ -126,6 +138,11 @@ void TypeChecker::resolveClassHeader(StructInfo &info) {
                        baseInfo != nullptr && baseInfo->classInfo != nullptr
                            ? "an interface is written after `implements`"
                            : "");
+                continue;
+            }
+            if (!baseInfo->typeParameters.empty()) {
+                report(DiagnosticCode::NotSupportedYet, *child,
+                       "a generic class cannot be extended yet");
                 continue;
             }
             resolveClass(*baseInfo);
@@ -302,6 +319,11 @@ void TypeChecker::placeMethodSlot(StructInfo &info, MethodInfo &method) {
                "`" + method.name + "` hides the method of `" + inherited->owner->name + "`",
                inherited->isVirtual ? "write `override` to replace it"
                                     : "a non-virtual method cannot be replaced; rename it");
+        return;
+    }
+    if (modifier == "virtual" && !info.typeParameters.empty()) {
+        report(DiagnosticCode::NotSupportedYet, member,
+               "a generic class cannot have virtual methods yet (it cannot be extended)");
         return;
     }
     if (modifier == "virtual") {

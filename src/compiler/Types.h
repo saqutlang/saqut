@@ -27,19 +27,21 @@ enum class TyKind {
     Ulong,
     Double,
     String,
-    Null,     // the type of a bare `null` before it meets an opt context
-    Array,    // element()
-    Optional, // element() is the inner type
-    Struct,   // structInfo()
-    Function, // element() is the return type, parameters()
-    Result,   // element() is the success type; the failure is the built-in struct Error
-    Enum,     // enumInfo(); an int32 at run time
+    Null,          // the type of a bare `null` before it meets an opt context
+    Array,         // element()
+    Optional,      // element() is the inner type
+    Struct,        // structInfo()
+    Function,      // element() is the return type, parameters()
+    Result,        // element() is the success type; the failure is the built-in struct Error
+    Enum,          // enumInfo(); an int32 at run time
+    TypeParameter, // typeParameter(): `T` inside a generic declaration (docs/LANGUAGE.md 7.7)
 };
 
 class Ty;
 struct StructInfo;
 struct EnumInfo;
 struct ModuleScope;
+struct TypeParameterInfo;
 
 struct TyData {
     TyKind kind = TyKind::Error;
@@ -47,6 +49,7 @@ struct TyData {
     StructInfo *structInfo = nullptr;
     std::vector<const TyData *> parameters;
     EnumInfo *enumInfo = nullptr;
+    TypeParameterInfo *typeParameter = nullptr;
 };
 
 class Ty {
@@ -59,6 +62,9 @@ class Ty {
     static Ty optionalOf(Ty inner);
     static Ty resultOf(Ty success);
     static Ty structOf(StructInfo *info);
+    // a generic struct or class with its type arguments (`Pair<int, string>`); parameters()
+    static Ty structOf(StructInfo *info, const std::vector<Ty> &arguments);
+    static Ty typeParameterOf(TypeParameterInfo *info);
     static Ty enumOf(EnumInfo *info);
     static Ty functionOf(Ty returnType, const std::vector<Ty> &parameters);
 
@@ -67,6 +73,7 @@ class Ty {
     Ty element() const { return Ty(data_->element); } // array element, opt inner, fn return
     StructInfo *structInfo() const { return data_->structInfo; }
     EnumInfo *enumInfo() const { return data_->enumInfo; }
+    TypeParameterInfo *typeParameter() const { return data_->typeParameter; }
     std::vector<Ty> parameters() const;
     const TyData *data() const { return data_; }
 
@@ -85,6 +92,17 @@ struct FieldInfo {
 
 struct ClassInfo; // ProgramInfo.h
 
+// `T` of a generic declaration and its constraint (docs/LANGUAGE.md 7.10).
+struct TypeParameterInfo {
+    enum class Constraint { None, Equatable, Comparable };
+    std::string name;
+    Constraint constraint = Constraint::None;
+    const frontend::SyntaxNode *node = nullptr;
+};
+
+// Type parameter -> type argument (monomorphization, HANDOFF #41)
+using TypeBindings = std::vector<std::pair<const TypeParameterInfo *, Ty>>;
+
 // A user struct (a reference type, #315). Fields are filled after every struct name is known, so
 // a field may name a struct declared later.
 struct StructInfo {
@@ -95,6 +113,7 @@ struct StructInfo {
     // A class or an interface (docs/LANGUAGE.md 7.5-7.9) is a StructInfo with this set: it is a
     // reference type like a struct; `fields` then holds every field, the base class's first.
     ClassInfo *classInfo = nullptr;
+    std::vector<TypeParameterInfo *> typeParameters; // a generic struct or class
     int fieldIndex(const std::string &fieldName) const;
 };
 
@@ -117,6 +136,11 @@ bool isNumericTy(Ty type);
 unsigned bitsOf(Ty type); // integer/double width
 // Values that are references counted by RC: string, array, struct, opt of those.
 bool isReferenceTy(Ty type);
+// `type` with every bound type parameter replaced
+Ty substitute(Ty type, const TypeBindings &bindings);
+bool containsTypeParameter(Ty type);
+// a generic struct type's own bindings: its type parameters -> the type's arguments
+TypeBindings bindingsOf(Ty structType);
 
 } // namespace saqut::compiler
 

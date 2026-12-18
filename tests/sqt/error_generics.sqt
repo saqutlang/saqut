@@ -1,0 +1,113 @@
+struct Pair<A, B> {
+    first : A;
+    second : B;
+}
+
+class Stack<T> {
+    public items : T[] = [];
+}
+
+class Bad<T> extends Stack<int> {
+}
+
+class Virtual<T> {
+    public value : int = 0;
+    public virtual int f() {
+        return 1;
+    }
+}
+
+T first<T>(items : T[]) {
+    return items[0];
+}
+
+int countEqual<T : Equatable>(items : T[], wanted : T) {
+    return 0;
+}
+
+bool same<T>(a : T, b : T) {
+    return a == b;
+}
+
+bool less<T : Equatable>(a : T, b : T) {
+    return a < b;
+}
+
+T add<T : Comparable>(a : T, b : T) {
+    return a + b;
+}
+
+void show<T>(value : T) {
+    print(value);
+}
+
+T make<T>() {
+    return make();
+}
+
+int sized<T : Sized>(value : T) {
+    return 0;
+}
+
+int twiceNamed<T, T>(value : T) {
+    return 0;
+}
+
+int over<T>(value : T) {
+    return 0;
+}
+
+int over(value : int) {
+    return 1;
+}
+
+int main() {
+    let numbers : int[] = [1, 2];
+    first(5);
+    countEqual(numbers, "a");
+    let s : Stack<int> = new Stack<string>();
+    let pairs : Pair<int, int>[] = [];
+    let pair : Pair<int, int> = {first = 1, second = 2};
+    countEqual(pairs, pair);
+    let raw : Pair = {first = 1, second = 2};
+    let short : Pair<int> = {first = 1};
+    let scalar : int<int> = 1;
+    let empty : Stack<void> = new Stack<void>();
+    let wrong : Pair<int, string> = {first = "a", second = "b"};
+    return 0;
+}
+
+struct Keyed<K : Equatable> {
+    key : K;
+}
+
+int useKeyed(bad : Keyed<Pair<int, int>>, good : Keyed<string>) {
+    return 0;
+}
+// Generic errors (docs/LANGUAGE.md 7.7, 7.10): T must be worked out from the arguments, operators
+// on T only through its constraint, constraints checked at the call and in a type, type
+// argument counts, no generic overload, generic classes cannot extend or be virtual yet, the same
+// generic class with other type arguments is another type.
+// ERROR: 10:14: error: a generic class cannot extend or implement yet [NotSupportedYet]
+// ERROR: 15:5: error: a generic class cannot have virtual methods yet (it cannot be extended) [NotSupportedYet]
+// ERROR: 48:15: error: unknown constraint `Sized` [NotSupportedYet]
+// ERROR: 52:19: error: type parameter `T` is declared twice [DuplicateDeclaration]
+// ERROR: 60:1: error: function `over` is already defined; a generic function is not overloaded [DuplicateDeclaration]
+// ERROR: 84:26: error: Pair<int, int> is not Equatable (needed by `K` of `Keyed`) [TypeMismatch]
+// ERROR: 29:12: error: operator `==` cannot be applied to T [InvalidOperandType]
+// ERROR: 33:12: error: operator `<` cannot be applied to T [InvalidOperandType]
+// ERROR: 37:12: error: operator `+` cannot be applied to T [InvalidOperandType]
+// ERROR: 41:5: error: no matching overload for print(T); available: print(string), print(int) [NoMatchingOverload]
+// ERROR: 45:12: error: the type `T` of `make` cannot be worked out from the arguments [TypeMismatch]
+// ERROR: 66:5: error: the type `T` of `first` cannot be worked out from the arguments [TypeMismatch]
+// ERROR: 67:25: error: argument 2 of `countEqual`: expected int, found string [TypeMismatch]
+// ERROR: 68:26: error: cannot initialize Stack<int> variable `s` with Stack<string> [TypeMismatch]
+// ERROR: 71:5: error: Pair<int, int> is not Equatable (needed by `T` of `countEqual`) [TypeMismatch]
+// ERROR: 72:15: error: `Pair` is generic: write its type arguments [TypeMismatch]
+// ERROR: 72:22: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 73:17: error: `Pair` takes 2 type argument(s), found 1 [TypeMismatch]
+// ERROR: 73:29: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 74:18: error: `int` takes no type arguments [TypeMismatch]
+// ERROR: 75:23: error: void cannot be a type argument [TypeMismatch]
+// ERROR: 75:41: error: void cannot be a type argument [TypeMismatch]
+// ERROR: 76:46: error: field `first`: expected int, found string [TypeMismatch]

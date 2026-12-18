@@ -248,6 +248,20 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
                "operator `" + op + "` cannot be applied to " + std::string(tyName(left)));
         return Ty::Error;
     };
+    if (left.is(TyKind::TypeParameter)) { // docs/LANGUAGE.md 7.10: only what the constraint allows
+        bool ordering = op == "<" || op == "<=" || op == ">" || op == ">=";
+        bool equality = op == "==" || op == "!=";
+        auto needed = ordering ? TypeParameterInfo::Constraint::Comparable
+                               : TypeParameterInfo::Constraint::Equatable;
+        if ((ordering || equality) && (satisfies(left, needed) || compilerMutation() == 94))
+            return Ty::Bool; // mutation 94: no constraint needed
+        report(DiagnosticCode::InvalidOperandType, node,
+               "operator `" + op + "` cannot be applied to " + tyName(left),
+               ordering || equality ? "declare `" + tyName(left) + " : " +
+                                          (ordering ? "Comparable" : "Equatable") + "`"
+                                    : "a type parameter only supports what its constraint gives");
+        return Ty::Error;
+    }
     if (op == "+")
         return (isNumericTy(left) || left == Ty::String) ? left : invalid();
     if (op == "-" || op == "*" || op == "/" || op == "%")

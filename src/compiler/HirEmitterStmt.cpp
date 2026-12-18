@@ -268,7 +268,7 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
         terminated_ = true;
         return;
     }
-    Val value = convertTo(emitExpression(*node.children[0]), info_->returnType);
+    Val value = convertTo(emitExpression(*node.children[0]), concrete(info_->returnType));
     locate(node);
     hir::Value *result = value.value;
     if (isReferenceTy(value.type)) {

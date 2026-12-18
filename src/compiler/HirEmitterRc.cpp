@@ -158,7 +158,7 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
 // 12). Releasing the old value on assignment is then safe: the entry retain separated the copy's
 // count from the caller's. Parameters that are never assigned stay borrowed and cost nothing.
 void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
-    Ty type = info.parameters[index];
+    Ty type = concrete(info.parameters[index]);
     const std::string &name = info.parameterNames[index];
     if (!info.assignedParameters[index] && !info.capturedParameters[index]) {
         scopes_.back().names[name] = {parameter, type};
