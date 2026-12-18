@@ -1,0 +1,12 @@
+; ERROR: 10:3: call_table: the receiver anyobj<U> does not carry function table T
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func i64 @A.f(A %self) {
+  ret i64 1
+}
+fntables A { T: [@A.f] }
+func i64 @f(anyobj<U> %u) {
+  %r = call_table i64 T.f %u()
+  ret i64 %r
+}

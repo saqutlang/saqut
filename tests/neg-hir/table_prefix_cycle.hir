@@ -1,0 +1,3 @@
+; ERROR: 2:5: A: its layout prefix chain loops
+obj A : B { x: i64 }
+obj B : A { x: i64 }

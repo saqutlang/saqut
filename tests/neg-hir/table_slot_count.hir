@@ -1,0 +1,8 @@
+; ERROR: 4:5: A: function table T has 1 slot(s), 2 function(s) given
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func i64 @A.f(A %self) {
+  ret i64 1
+}
+fntables A { T: [@A.f, @A.f] }

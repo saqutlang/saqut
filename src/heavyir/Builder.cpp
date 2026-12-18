@@ -45,6 +45,19 @@ TypeDef *Builder::declareType(const std::string &name, bool isObject) {
     return module_.types.addDef(name, isObject);
 }
 
+FnTable *Builder::declareFunctionTable(const std::string &name) {
+    if (module_.types.getTable(name) != nullptr)
+        return nullptr;
+    return module_.types.addTable(name);
+}
+
+int Builder::addSlot(FnTable *table, const std::string &name, Type *functionType) {
+    if (table->slotIndex(name) >= 0)
+        return -1;
+    table->slots.push_back({name, functionType});
+    return static_cast<int>(table->slots.size()) - 1;
+}
+
 int Builder::addField(TypeDef *definition, const std::string &name, Type *type) {
     if (builderMutation() != 17 && definition->fieldIndex(name) >= 0)
         return -1;

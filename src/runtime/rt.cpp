@@ -72,7 +72,7 @@ extern "C" {
 // The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
 const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64_t)sizeof(StrHdr), nullptr,
-                                 nullptr, CODE_U8, 0, nullptr, 1};
+                                 nullptr, CODE_U8, 0, nullptr, 1, 0, 0, nullptr};
 
 [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col) {
     std::fflush(stdout);
@@ -183,6 +183,16 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     return a;
 }
 
+// call_table on an anyobj<T>: the functions of table `shape` in the object's descriptor. The
+// verifier guarantees the table is there (anyobj_from checks it); a miss is an internal error.
+void *const *rt_table_functions(const void *obj, const void *shape) {
+    const TypeDesc *d = static_cast<const ObjHeader *>(obj)->desc;
+    for (uint32_t i = 0; i < d->tableCount; ++i)
+        if (d->tables[i].shape == shape) return d->tables[i].functions;
+    std::fprintf(stderr, "internal error: %s carries no function table %p\n", d->name, shape);
+    std::abort();
+}
+
 // Called only when len == cap (the fast path is inline). The data block moves, the header stays.
 void rt_array_grow(void *arr) {
     auto *a = static_cast<ArrHdr *>(arr);
@@ -279,6 +289,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_array_new", (void *)&rt_array_new},
         {"rt_array_new_zero", (void *)&rt_array_new_zero},
         {"rt_array_grow", (void *)&rt_array_grow},
+        {"rt_table_functions", (void *)&rt_table_functions},
         {"rt_desc_string", (void *)&rt_desc_string},
         {"print_i64", (void *)&print_i64},
         {"print_u64", (void *)&print_u64},

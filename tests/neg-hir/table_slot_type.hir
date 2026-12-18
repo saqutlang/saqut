@@ -1,0 +1,2 @@
+; ERROR: 2:9: T.f: a slot must have a function type
+fntable T { f: i64 }

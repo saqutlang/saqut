@@ -12,6 +12,14 @@ namespace saqut::hir::detail {
 void HeavyIrParser::parseFields() {
     ++position_;
     TypeDef *definition = builder_.findType(expectIdentifierName());
+    if (acceptPunctuation(":")) { // obj Dog : Animal { ... }: the layout prefix
+        Token prefixToken = current();
+        std::string prefixName = expectIdentifierName();
+        TypeDef *prefix = builder_.findType(prefixName);
+        if (!prefix)
+            fail(prefixToken, "undefined type '" + prefixName + "'");
+        builder_.setPrefix(definition, prefix);
+    }
     expectPunctuation("{");
     skipNewlines();
     if (!atPunctuation("}"))
@@ -23,6 +31,84 @@ void HeavyIrParser::parseFields() {
             Type *fieldType = parseType();
             if (builder_.addField(definition, fieldName, fieldType) < 0)
                 fail(fieldToken, "field '" + fieldName + "' defined twice in the type");
+            skipNewlines();
+        } while (acceptPunctuation(","));
+    skipNewlines();
+    expectPunctuation("}");
+}
+
+// fntable Name { slot: fn(P...) -> R, ... }  (pass 1: the name, pass 2: the slots)
+void HeavyIrParser::parseTableDirective(int pass) {
+    if (pass != 1 && pass != 2) {
+        skipLine();
+        return;
+    }
+    ++position_;
+    Token nameToken = current();
+    std::string name = expectIdentifierName();
+    if (pass == 1) {
+        FnTable *table = builder_.declareFunctionTable(name);
+        if (!table)
+            fail(nameToken, "function table " + name + " defined twice");
+        table->textLine = nameToken.line;
+        table->textCol = nameToken.column;
+        skipLine();
+        return;
+    }
+    FnTable *table = builder_.findFunctionTable(name);
+    expectPunctuation("{");
+    skipNewlines();
+    if (!atPunctuation("}"))
+        do {
+            skipNewlines();
+            Token slotToken = current();
+            std::string slot = expectIdentifierName();
+            expectPunctuation(":");
+            if (builder_.addSlot(table, slot, parseType()) < 0)
+                fail(slotToken, "slot '" + slot + "' defined twice in the function table");
+            skipNewlines();
+        } while (acceptPunctuation(","));
+    skipNewlines();
+    expectPunctuation("}");
+}
+
+FnTable *HeavyIrParser::tableReference() {
+    Token token = current();
+    std::string name = expectIdentifierName();
+    FnTable *table = builder_.findFunctionTable(name);
+    if (!table)
+        fail(token, "undefined function table '" + name + "'");
+    return table;
+}
+
+// fntables Dog { Animal.virtual: [@a, @b], Speaker: [@c] }
+void HeavyIrParser::parseTableImplementations() {
+    ++position_;
+    Token typeToken = current();
+    TypeDef *definition = builder_.findType(expectIdentifierName());
+    if (!definition)
+        fail(typeToken, "undefined type '" + typeToken.text + "'");
+    expectPunctuation("{");
+    skipNewlines();
+    if (!atPunctuation("}"))
+        do {
+            skipNewlines();
+            FnTable *table = tableReference();
+            expectPunctuation(":");
+            expectPunctuation("[");
+            std::vector<Function *> functions;
+            if (!atPunctuation("]"))
+                do {
+                    if (!at(TokenKind::Global))
+                        fail("expected a function name (@name)");
+                    Token functionToken = next();
+                    Function *function = builder_.findFunction(functionToken.text);
+                    if (!function)
+                        fail(functionToken, "undefined function @" + functionToken.text);
+                    functions.push_back(function);
+                } while (acceptPunctuation(","));
+            expectPunctuation("]");
+            builder_.addTableImplementation(definition, table, functions);
             skipNewlines();
         } while (acceptPunctuation(","));
     skipNewlines();
@@ -45,6 +131,12 @@ Type *HeavyIrParser::parseType() {
         return builder_.floatType(32);
     if (name == "f64")
         return builder_.floatType(64);
+    if (name == "anyobj") {
+        expectPunctuation("<");
+        FnTable *table = tableReference();
+        expectPunctuation(">");
+        return builder_.anyObjectType(table);
+    }
     if (name == "array" || name == "opt" || name == "stackref") {
         expectPunctuation("<");
         Type *element = parseType();

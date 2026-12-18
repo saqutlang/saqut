@@ -164,6 +164,12 @@ private:
             break;
         }
         case Op::Bind: o += "bind " + I.aux->str() + " " + ops(I, 0); break;
+        case Op::AnyObjFrom: o += "anyobj_from " + I.table->name + " " + ops(I, 0); break;
+        case Op::CallTable:
+            o += "call_table " + I.type->str() + " " + I.table->name + "." + I.table->slots[I.field].name + " " + name(I.ops[0]) + "(";
+            for (size_t k = 1; k < I.ops.size(); ++k) o += (k > 1 ? ", " : "") + typed(I.ops[k]);
+            o += ")";
+            break;
         case Op::CallBound:
             o += "call_bound " + I.type->str() + " " + name(I.ops[0]) + "(";
             for (size_t k = 1; k < I.ops.size(); ++k) o += (k > 1 ? ", " : "") + typed(I.ops[k]);
@@ -186,9 +192,14 @@ private:
 std::string print(const Module &m) {
     std::string o = "; module " + m.name + "\n";
     for (size_t i = 0; i < m.files.size(); ++i) o += "file #" + std::to_string(i + 1) + " " + escape(m.files[i]) + "\n";
-    if (!m.types.defs().empty()) o += "\n";
+    if (!m.types.defs().empty() || !m.types.tables().empty()) o += "\n";
+    for (auto &t : m.types.tables()) {
+        o += "fntable " + t->name + " {";
+        for (size_t i = 0; i < t->slots.size(); ++i) o += std::string(i ? ", " : " ") + t->slots[i].name + ": " + t->slots[i].type->str();
+        o += " }\n";
+    }
     for (auto &d : m.types.defs()) {
-        o += std::string(d->isObj ? "obj " : "struct ") + d->name + " {";
+        o += std::string(d->isObj ? "obj " : "struct ") + d->name + (d->prefix ? " : " + d->prefix->name : "") + " {";
         for (size_t i = 0; i < d->fields.size(); ++i) o += std::string(i ? ", " : " ") + d->fields[i].name + ": " + d->fields[i].type->str();
         o += " }\n";
     }
@@ -239,6 +250,17 @@ std::string print(const Module &m) {
                 if (v->dbgArtificial) o += " artificial";
                 o += "\n";
             }
+    }
+    // function tables carried by each obj (after the functions they name)
+    for (auto &d : m.types.defs()) {
+        if (d->tables.empty()) continue;
+        o += "\nfntables " + d->name + " {";
+        for (size_t i = 0; i < d->tables.size(); ++i) {
+            o += std::string(i ? ", " : " ") + d->tables[i].table->name + ": [";
+            for (size_t k = 0; k < d->tables[i].functions.size(); ++k) o += (k ? ", @" : "@") + d->tables[i].functions[k]->name;
+            o += "]";
+        }
+        o += " }\n";
     }
     return o;
 }

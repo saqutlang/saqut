@@ -32,7 +32,7 @@ inline constexpr int64_t RT_IMMORTAL = -1;
 // Produced at compile time, lives in read-only memory; one per heap type.
 // The format is VERSIONED: `version` is always the first field (offset 0). Adding or changing
 // a field bumps the version. Independent of DWARF; the runtime needs it (drop, element size).
-inline constexpr uint32_t TYPEDESC_VERSION = 1;
+inline constexpr uint32_t TYPEDESC_VERSION = 2; // 2: function tables (tableCount, tables)
 
 enum DescKind : uint32_t {
     KIND_OBJ = 1,     // heap, reference counted
@@ -62,6 +62,15 @@ enum FieldFlags : uint32_t {
 
 struct TypeDesc;
 
+// A function table an obj carries (docs/heavyir-lowering.md "Function tables"): `shape` is the
+// address of the table shape's identity global (`fntable.<Name>`), `functions[k]` implements
+// slot k and takes the object first.
+struct TableDesc {
+    const void *shape;
+    void *const *functions;
+};
+static_assert(sizeof(TableDesc) == 16);
+
 struct FieldDesc {
     const char *name;
     int64_t offset;       // bytes from the start of the object (header included)
@@ -81,13 +90,17 @@ struct TypeDesc {
     uint32_t fieldCount;  // obj/struct: number of fields
     const FieldDesc *fields;
     int64_t elemSize;     // array: element size
+    uint32_t tableCount;  // obj: number of function tables (0 for the other kinds)
+    uint32_t reserved;    // 0
+    const TableDesc *tables; // the prefix's tables first, in the same order
 };
 
 // The LightIR lowering emits this layout as `rt.typedesc` / `rt.fielddesc` structs.
 static_assert(offsetof(TypeDesc, version) == 0 && offsetof(TypeDesc, kind) == 4 && offsetof(TypeDesc, name) == 8 &&
               offsetof(TypeDesc, size) == 16 && offsetof(TypeDesc, drop) == 24 && offsetof(TypeDesc, elem) == 32 &&
               offsetof(TypeDesc, elemCode) == 40 && offsetof(TypeDesc, fieldCount) == 44 &&
-              offsetof(TypeDesc, fields) == 48 && offsetof(TypeDesc, elemSize) == 56 && sizeof(TypeDesc) == 64);
+              offsetof(TypeDesc, fields) == 48 && offsetof(TypeDesc, elemSize) == 56 &&
+              offsetof(TypeDesc, tableCount) == 64 && offsetof(TypeDesc, tables) == 72 && sizeof(TypeDesc) == 80);
 static_assert(offsetof(FieldDesc, name) == 0 && offsetof(FieldDesc, offset) == 8 && offsetof(FieldDesc, type) == 16 &&
               offsetof(FieldDesc, code) == 24 && offsetof(FieldDesc, flags) == 28 && sizeof(FieldDesc) == 32);
 

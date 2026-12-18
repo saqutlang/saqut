@@ -147,6 +147,13 @@ void HeavyIrParser::parseTopLevel(int pass) {
         parseFileDirective(pass);
     } else if (atIdentifier("struct") || atIdentifier("obj")) {
         parseTypeDirective(pass);
+    } else if (atIdentifier("fntable")) {
+        parseTableDirective(pass);
+    } else if (atIdentifier("fntables")) {
+        if (pass == 4) // after every function header (pass 3)
+            parseTableImplementations();
+        else
+            skipLine();
     } else if (atIdentifier("func") || atIdentifier("extern")) {
         if (pass == 3) {
             parseFunctionHeader(true);
@@ -157,7 +164,7 @@ void HeavyIrParser::parseTopLevel(int pass) {
             skipLine();
     } else {
         fail("unexpected '" + describe(current()) +
-             "' at top level (expected file/struct/obj/func/extern)");
+             "' at top level (expected file/struct/obj/fntable/fntables/func/extern)");
     }
     expectEndOfLine();
 }

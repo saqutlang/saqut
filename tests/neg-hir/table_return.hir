@@ -1,0 +1,8 @@
+; ERROR: 4:5: A: T.f = @A.f: it returns bool, the slot returns i64
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func bool @A.f(A %self) {
+  ret bool true
+}
+fntables A { T: [@A.f] }

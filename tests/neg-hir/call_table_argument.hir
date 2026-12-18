@@ -1,0 +1,6 @@
+; ERROR: 4:3: call_table: argument has type bool, expected i64
+fntable T { f: fn(i64) -> i64 }
+func i64 @f(anyobj<T> %t) {
+  %r = call_table i64 T.f %t(bool true)
+  ret i64 %r
+}

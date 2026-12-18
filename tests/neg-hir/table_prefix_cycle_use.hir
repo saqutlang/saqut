@@ -1,0 +1,9 @@
+; ERROR: 2:5: C: its layout prefix chain loops
+obj C : A { x: i64 }
+obj A : B { x: i64 }
+obj B : A { x: i64 }
+obj D { x: i64 }
+func void @f(C %c) {
+  %d = obj_view D %c
+  ret void
+}

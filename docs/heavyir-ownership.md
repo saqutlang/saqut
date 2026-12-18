@@ -80,6 +80,9 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `ref_store` | referans: borrow, değer: **move** | — | **eski değer bırakılmaz** (`field_set` gibi): önce `ref_load` ile oku, yaz, sonra `release` |
 | `bind` | fonksiyon: —, ortam: **kopya** (çerçeve yuvasına yazılır) | değer (`bound`, RC'siz) | ortam RC'li alan taşımamalı; frontend'in ortamı yalnız `stackref`/`bound` alanlı struct'tır. Taşırsa sayaç değişmez, sahibi frontend'dir |
 | `call_bound` | bound: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
+| `obj_view` | borrow | **ödünç** (aynı nesne, önek tipiyle görünür) | sayaç değişmez; `copy` gibi |
+| `anyobj_from` | borrow | **ödünç** (aynı nesne, `anyobj<T>` tipiyle) | sayaç değişmez; saklanacaksa `retain anyobj<T>` |
+| `call_table` | alıcı: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi; fonksiyon alıcının kendi desc'indeki tablodan okunur |
 | `ret` | değer: **move** (ref ise çağırana +1 gider) | — | fonksiyon bitmeden sahipli yereller bırakılmış olmalı |
 | `br` | — | — | |
 | `condbr` | — | — | |

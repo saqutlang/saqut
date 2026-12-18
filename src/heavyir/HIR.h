@@ -43,13 +43,16 @@ struct SrcLoc {
 // StackRef and Bound are stack-bound (docs/heavyir-lowering.md "Stack references"): a stackref<T> is
 // the address of a $variable, a bound(...) -> R is a function address plus the address of its
 // environment. The verifier keeps them from outliving their frame (no return, heap, $variable).
-enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn, StackRef, Bound };
-inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::Bound + 1;
+// AnyObj (anyobj<T>): a reference to any obj that carries the function table T (docs/heavyir-lowering.md
+// "Function tables"); its concrete type is read from the object's own descriptor.
+enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn, StackRef, Bound, AnyObj };
+inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::AnyObj + 1;
 // Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int, float, struct, obj, string, array, opt, fn,
-// stackref, bound
+// stackref, bound, anyobj
 const char *typeKindName(TypeKind k);
 
 struct TypeDef; // struct / obj definition
+struct FnTable; // a function table shape
 
 class Type {
 public:
@@ -57,6 +60,7 @@ public:
     unsigned bits = 0;       // Int/Float
     bool isSigned = false;   // Int
     TypeDef *def = nullptr;  // Struct/Obj
+    FnTable *table = nullptr; // AnyObj
     Type *elem = nullptr;    // Array/Opt element type, Fn/Bound return type, StackRef target type
     std::vector<Type *> params; // Fn/Bound
 
@@ -72,12 +76,13 @@ public:
     bool isOpt() const { return kind == TypeKind::Opt; }
     bool isFn() const { return kind == TypeKind::Fn; }
     bool isStackRef() const { return kind == TypeKind::StackRef; }
+    bool isAnyObj() const { return kind == TypeKind::AnyObj; }
     bool isBound() const { return kind == TypeKind::Bound; }
     // A value that points into a stack frame: stackref, bound, or a struct holding one. It may live
     // only in %temporaries, parameters, arguments and struct values (verifier).
     bool isStackBound() const;
     // Lives on the heap, RC-counted, a reference that is never null
-    bool isRef() const { return isObj() || isString() || isArray(); }
+    bool isRef() const { return isObj() || isString() || isArray() || isAnyObj(); }
     bool isNumeric() const { return isInt() || isFloat(); }
     // Types for which retain/release do something (ref, opt<ref>, struct containing a ref)
     bool hasRefs() const;
@@ -97,10 +102,55 @@ struct Field {
     std::string dbgName; // visible name (empty = IR name)
 };
 
+class Function;
+
+// A function table shape: named slots, each a function type WITHOUT the receiver (the receiver is
+// always the first parameter of the implementing function). No language concept: the frontend
+// decides what a table means (docs/heavyir-lowering.md "Function tables").
+struct FnTable {
+    struct Slot {
+        std::string name;
+        Type *type; // fn(P...) -> R
+    };
+    std::string name;
+    std::vector<Slot> slots;
+    unsigned textLine = 0, textCol = 0;
+    int slotIndex(const std::string &n) const {
+        for (size_t i = 0; i < slots.size(); ++i)
+            if (slots[i].name == n) return (int)i;
+        return -1;
+    }
+};
+
 struct TypeDef {
     std::string name;
     bool isObj;              // true: obj (reference), false: struct (value)
     std::vector<Field> fields;
+    // obj only: the layout prefix. Its fields are exactly the first fields of this type, so a
+    // reference to this type may be viewed as the prefix type (obj_view).
+    TypeDef *prefix = nullptr;
+    // obj only: the function tables this type carries, in order; a prefix's tables come first,
+    // in the same order. functions[k] implements slot k; its first parameter is the receiver.
+    struct TableImpl {
+        FnTable *table;
+        std::vector<Function *> functions;
+    };
+    std::vector<TableImpl> tables;
+    int tableIndex(const FnTable *t) const {
+        for (size_t i = 0; i < tables.size(); ++i)
+            if (tables[i].table == t) return (int)i;
+        return -1;
+    }
+    // this type or one of its prefixes; stops on a looping chain (the verifier reports it)
+    bool hasPrefix(const TypeDef *d) const {
+        const TypeDef *fast = this;
+        for (const TypeDef *x = this; x; x = x->prefix) {
+            if (x == d) return true;
+            fast = fast && fast->prefix ? fast->prefix->prefix : nullptr;
+            if (fast && fast == x->prefix) return false;
+        }
+        return false;
+    }
     Type *type = nullptr;    // the type of this definition
     unsigned textLine = 0, textCol = 0;
     // debug: visible name and visible kind (free text: "class", "interface", ... the backend does not understand it)
@@ -133,6 +183,10 @@ public:
     Type *fnTy(Type *ret, std::vector<Type *> params);
     Type *stackRefTy(Type *target);
     Type *boundTy(Type *ret, std::vector<Type *> params);
+    Type *anyObjTy(FnTable *table);
+    FnTable *addTable(std::string name);
+    FnTable *getTable(const std::string &name) const;
+    const std::vector<std::unique_ptr<FnTable>> &tables() const { return tables_; }
     TypeDef *addDef(std::string name, bool isObj);
     TypeDef *getDef(const std::string &name) const;
     const std::vector<std::unique_ptr<TypeDef>> &defs() const { return defs_; }
@@ -140,6 +194,7 @@ public:
 private:
     std::vector<std::unique_ptr<Type>> owned_;
     std::vector<std::unique_ptr<TypeDef>> defs_;
+    std::vector<std::unique_ptr<FnTable>> tables_;
     Type *void_, *bool_, *f32_, *f64_, *string_;
     Type *make(TypeKind k);
 };
@@ -251,6 +306,8 @@ enum class Op : uint8_t {
     FnRef, Call, CallIndirect,
     // stack references (non-escaping; docs/heavyir-lowering.md "Stack references")
     VarRef, RefLoad, RefStore, Bind, CallBound,
+    // obj layout prefixes and function tables (docs/heavyir-lowering.md "Function tables")
+    ObjView, AnyObjFrom, CallTable,
     // terminators (must stay last)
     Ret, Br, CondBr, Unreachable,
 };
@@ -269,6 +326,7 @@ public:
     std::vector<int> fieldOrder;     // StructNew/ObjNew: which field ops[i] is for (the order in the text)
     std::string str;                 // StringConst text
     Function *callee = nullptr;      // Call / FnRef
+    FnTable *table = nullptr;        // AnyObjFrom / CallTable (CallTable: `field` is the slot)
     Var *dest = nullptr;             // if the result is written to a $variable
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;

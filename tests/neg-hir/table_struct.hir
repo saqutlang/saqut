@@ -1,0 +1,7 @@
+; ERROR: 3:8: S: only an obj can carry function tables
+fntable T { f: fn() -> i64 }
+struct S { x: i64 }
+func i64 @S.f(S %self) {
+  ret i64 1
+}
+fntables S { T: [@S.f] }

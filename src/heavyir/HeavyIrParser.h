@@ -108,6 +108,10 @@ class HeavyIrParser {
 
     // ---- types, constants, functions (ParserDeclarations.cpp)
     void parseFields();
+    void parseTableDirective(int pass);
+    void parseTableImplementations();
+    FnTable *tableReference();
+    Instruction *buildTableOperation(Op op, const std::string &name);
     Type *parseType();
     bool atValue() const;
     Value *constant(const Token &token, Type *type);

@@ -25,9 +25,10 @@ public:
         if (opts_.debug)
             for (auto &f : hm_.files) out_->addFile(f); // file indices are exactly the same
         declareRuntime();
+        // functions first: a descriptor's function tables hold their addresses
+        for (auto &f : hm_.functions()) declare(*f);
         // The descriptor of every defined obj/struct type is always produced (even if unused)
         for (auto &d : hm_.types.defs()) desc(d->type);
-        for (auto &f : hm_.functions()) declare(*f);
         for (auto &f : hm_.functions())
             if (!f->isExtern) define(*f);
         // drop functions are queued as they are needed (nested types may produce new ones)
@@ -116,6 +117,7 @@ private:
         case TypeKind::Opt: di_[t] = r = diOf(t->elem); return r; // a nullable pointer: same as its target
         case TypeKind::Fn: r = diPtr(nullptr, t->str()); break;
         case TypeKind::StackRef: r = diPtr(diOf(t->elem)); break;
+        case TypeKind::AnyObj: r = diPtr(nullptr, t->str()); break; // the object's own desc names its type
         case TypeKind::Bound: { // { fn, env }: two addresses
             r = out_->addDIType(L::DIType::Kind::Struct);
             r->name = t->str();
@@ -209,6 +211,8 @@ private:
     // $variables whose address is taken (var_ref): they live in a frame slot; the LightIR $variable
     // holds the slot's address and every read/write goes through load/store
     std::unordered_map<const Var *, L::Variable *> slots_;
+    std::unordered_map<const FnTable *, L::Global *> shapes_;
+    L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
     std::unordered_map<const Instruction *, const Var *> initOf_; // $variable initial instruction -> variable
     std::unordered_map<const Block *, L::BasicBlock *> blocks_;
@@ -278,6 +282,7 @@ private:
         rtArrNew_ = ext("rt_array_new", p, {p, i64});
         rtArrNewZero_ = ext("rt_array_new_zero", p, {p, i64});
         rtArrGrow_ = ext("rt_array_grow", v, {p});
+        rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
         rtDescString_ = out_->addGlobal("rt_desc_string", descTy(), true);
         rtDescString_->linkage = L::Linkage::Extern;
@@ -398,7 +403,7 @@ private:
     L::Type *descTy() {
         if (!descTy_)
             descTy_ = lt_.structTy({lt_.i32(), lt_.i32(), lt_.ptr(), lt_.i64(), lt_.ptr(), lt_.ptr(), lt_.i32(), lt_.i32(),
-                                    lt_.ptr(), lt_.i64()},
+                                    lt_.ptr(), lt_.i64(), lt_.i32(), lt_.i32(), lt_.ptr()},
                                    "rt.typedesc");
         return descTy_;
     }
@@ -411,7 +416,7 @@ private:
             return (t->isSigned ? rt::CODE_I8 : rt::CODE_U8) + k;
         }
         case TypeKind::Float: return t->bits == 32 ? rt::CODE_F32 : rt::CODE_F64;
-        case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: return rt::CODE_REF;
+        case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::AnyObj: return rt::CODE_REF;
         case TypeKind::Opt: return rt::CODE_OPT;
         case TypeKind::Struct: return rt::CODE_STRUCT;
         case TypeKind::Fn: return rt::CODE_FN;
@@ -426,6 +431,7 @@ private:
     }
     // target descriptor of REF/OPT/STRUCT fields; null for the others
     L::Value *targetDesc(const Type *t) {
+        if (t->isAnyObj() || (t->isOpt() && t->elem->isAnyObj())) return out_->constNull(); // only the object knows
         if (t->isRef() || t->isStruct()) return desc(t);
         if (t->isOpt()) return desc(t->elem);
         return out_->constNull();
@@ -479,8 +485,40 @@ private:
             }
         }
         L::Value *dropFn = kind == rt::KIND_STRUCT ? (L::Value *)out_->constNull() : dropFnOrNull(t);
+        L::Value *tables = out_->constNull();
+        uint32_t tableCount = t->isObj() ? (uint32_t)t->def->tables.size() : 0;
+        if (tableCount) tables = functionTables(*t->def, m);
         g->elems = {i32k(rt::TYPEDESC_VERSION), i32k(kind), name, size, dropFn, elem, i32k(elemCode), i32k(fieldCount),
-                    fields, elemSize};
+                    fields, elemSize, i32k(tableCount), i32k(0), tables};
+        return g;
+    }
+
+    // TableDesc[N] = { ptr shape, ptr functions } x N; functions = ptr[slots] (rt.h)
+    L::Global *functionTables(const TypeDef &d, const std::string &m) {
+        std::vector<L::Type *> tt;
+        std::vector<L::Value *> te;
+        for (size_t i = 0; i < d.tables.size(); ++i) {
+            auto &impl = d.tables[i];
+            std::vector<L::Type *> ft;
+            std::vector<L::Value *> fe;
+            for (auto *f : impl.functions) {
+                ft.push_back(lt_.ptr());
+                fe.push_back(out_->funcAddr(funcs_.at(f)));
+            }
+            auto *fg = out_->addGlobal("desc." + m + ".t" + std::to_string(i), lt_.structTy(ft), true);
+            fg->elems = std::move(fe);
+            tt.insert(tt.end(), {lt_.ptr(), lt_.ptr()});
+            te.push_back(tableShape(impl.table));
+            te.push_back(fg);
+        }
+        auto *g = out_->addGlobal("desc." + m + ".tables", lt_.structTy(tt), true);
+        g->elems = std::move(te);
+        return g;
+    }
+    // The identity of a table shape: a read-only global holding its name; only its address matters
+    L::Global *tableShape(const FnTable *t) {
+        auto &g = shapes_[t];
+        if (!g) g = out_->addString("fntable." + t->name, t->name, true);
         return g;
     }
 
@@ -553,7 +591,7 @@ private:
     // ============================================================ RC
     void retain(const Type *t, L::Value *x) {
         switch (t->kind) {
-        case TypeKind::Obj: case TypeKind::Array: {
+        case TypeKind::Obj: case TypeKind::Array: case TypeKind::AnyObj: {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             b_.store(b_.add(rc, b_.i64(1)), x);
             break;
@@ -583,7 +621,7 @@ private:
 
     void release(const Type *t, L::Value *x) {
         switch (t->kind) {
-        case TypeKind::Obj: case TypeKind::Array: case TypeKind::String: {
+        case TypeKind::Obj: case TypeKind::Array: case TypeKind::String: case TypeKind::AnyObj: {
             x = carry(x);
             auto dec = [&] {
                 auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
@@ -815,6 +853,7 @@ private:
     }
 
     L::Value *i32c(int v) { return b_.intConst(lt_.i32(), v); }
+    L::Value *i64c(int64_t v) { return b_.intConst(lt_.i64(), v); }
     L::Value *fieldPtr(const TypeDef *d, L::Value *p, int field) { return b_.gep(objLayout(d), p, {i32c(0), i32c(field + 2)}); }
     enum ArrSlot { ARR_LEN = 2, ARR_CAP = 3, ARR_DATA = 4 };
     L::Value *arrField(L::Value *a, int k) { return b_.gep(arrHdr(), a, {i32c(0), i32c(k)}); }
@@ -1029,6 +1068,29 @@ private:
             std::vector<L::Value *> args{b_.extractValue(bound, {1})};
             for (size_t k = 1; k < I.ops.size(); ++k) args.push_back(op(k));
             L::Value *r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), b_.extractValue(bound, {0}), args);
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
+            break;
+        }
+        // ---- layout prefixes and function tables (the same pointer; the table is in the desc)
+        case Op::ObjView: case Op::AnyObjFrom: define(I, op(0)); break;
+        case Op::CallTable: {
+            auto *self = op(0);
+            L::Value *functions;
+            const Type *S = I.ops[0]->type;
+            if (S->isObj()) { // a fixed position: a prefix's tables come first in every extension
+                auto *desc = b_.load(lt_.ptr(), b_.gep(objLayout(S->def), self, {i32c(0), i32c(1)}), "desc");
+                auto *tables = b_.load(lt_.ptr(), b_.gep(descTy(), desc, {i32c(0), i32c(12)}), "tables");
+                auto *entry = b_.gep(lt_.structTy({lt_.ptr(), lt_.ptr()}), tables,
+                                     {i64c(S->def->tableIndex(I.table)), i32c(1)});
+                functions = b_.load(lt_.ptr(), entry, "functions");
+            } else functions = b_.call(rtTableFunctions_, {self, tableShape(I.table)});
+            auto *fn = b_.load(lt_.ptr(), b_.gep(lt_.ptr(), functions, {i64c(I.field)}), "fn");
+            const Type *slot = I.table->slots[I.field].type;
+            std::vector<L::Type *> ps{lt_.ptr()};
+            for (auto *p : slot->params) ps.push_back(ty(p));
+            std::vector<L::Value *> args{self};
+            for (size_t k = 1; k < I.ops.size(); ++k) args.push_back(op(k));
+            L::Value *r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), fn, args);
             if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
             break;
         }

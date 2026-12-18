@@ -56,6 +56,7 @@ class Builder {
         return module_.types.fnTy(returnType, std::move(parameters));
     }
     Type *stackRefType(Type *target) { return module_.types.stackRefTy(target); }
+    Type *anyObjectType(FnTable *table) { return module_.types.anyObjTy(table); }
     Type *boundType(Type *returnType, std::vector<Type *> parameters) {
         return module_.types.boundTy(returnType, std::move(parameters));
     }
@@ -70,6 +71,22 @@ class Builder {
     // Returns the field index. If the same name comes a second time the field is NOT added and -1 is returned
     // (the Builder's only structural rejection, so that the field name -> index mapping stays unambiguous).
     int addField(TypeDef *definition, const std::string &name, Type *type);
+
+    // ---- layout prefixes and function tables (docs/heavyir-lowering.md "Function tables")
+    // The prefix's fields must be added to `definition` first, in the same order (verify() checks).
+    void setPrefix(TypeDef *definition, TypeDef *prefix) { definition->prefix = prefix; }
+    // nullptr if the name already exists
+    FnTable *declareFunctionTable(const std::string &name);
+    FnTable *findFunctionTable(const std::string &name) const {
+        return module_.types.getTable(name);
+    }
+    // Returns the slot index; -1 (nothing added) if the name already exists
+    int addSlot(FnTable *table, const std::string &name, Type *functionType);
+    // functions[k] implements slot k (verify() checks the signatures)
+    void addTableImplementation(TypeDef *definition, FnTable *table,
+                                std::vector<Function *> functions) {
+        definition->tables.push_back({table, std::move(functions)});
+    }
 
     // ---- debug tags (separate from semantics; the backend carries them into DWARF without understanding them)
     void setTypeDebugName(TypeDef *definition, const std::string &name) {
@@ -279,6 +296,16 @@ class Builder {
     // call_bound R %b(args): calls the bound function with its environment first
     Instruction *callBound(Type *returnType, Value *bound, const std::vector<Value *> &arguments,
                            const std::string &name = "");
+
+    // ---- layout prefixes and function tables
+    // obj_view T %x: the same reference seen as T (x's type or one of its prefixes), borrowed
+    Instruction *objView(Type *target, Value *object, const std::string &name = "");
+    // anyobj_from Table %x -> anyobj<Table>: the same reference, borrowed
+    Instruction *anyObjectFrom(FnTable *table, Value *object, const std::string &name = "");
+    // call_table R Table.slot %x(args): the function in slot `slot` of x's own table, x first.
+    // std::logic_error if the slot index is out of range.
+    Instruction *callTable(Type *returnType, FnTable *table, int slot, Value *receiver,
+                           const std::vector<Value *> &arguments, const std::string &name = "");
 
     // ---- terminator'lar
     Instruction *ret(Value *value);

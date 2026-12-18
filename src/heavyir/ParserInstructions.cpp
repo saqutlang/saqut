@@ -59,7 +59,7 @@ void HeavyIrParser::parseInstruction() {
         builder_.setLocation(instruction, parseLocation());
 
     bool callLike = instruction->op == Op::Call || instruction->op == Op::CallIndirect ||
-                    instruction->op == Op::CallBound;
+                    instruction->op == Op::CallBound || instruction->op == Op::CallTable;
     if (result.text.empty() && !instruction->type->isVoid() && !callLike)
         fail(statement,
              keyword + " produces a value; take its result with '%name = ...' or '$name = ...'");
@@ -161,6 +161,10 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::Bind:
     case Op::CallBound:
         return buildStackReference(op, name);
+    case Op::ObjView:
+    case Op::AnyObjFrom:
+    case Op::CallTable:
+        return buildTableOperation(op, name);
     case Op::Br:
         return buildBranch();
     case Op::Ret:
@@ -391,6 +395,43 @@ Instruction *HeavyIrParser::buildStackReference(Op op, const std::string &name) 
     expectPunctuation(")");
     std::vector<Value *> arguments(operands_.begin() + 1, operands_.end());
     return builder_.callBound(type, operands_[0], arguments, name);
+}
+
+// obj_view T %x | anyobj_from Table %x | call_table R Table.slot %x(T a, ...)
+Instruction *HeavyIrParser::buildTableOperation(Op op, const std::string &name) {
+    if (op == Op::ObjView) {
+        Type *target = parseType();
+        operand(nullptr);
+        return builder_.objView(target, operands_[0], name);
+    }
+    if (op == Op::AnyObjFrom) {
+        FnTable *table = tableReference();
+        operand(nullptr);
+        return builder_.anyObjectFrom(table, operands_[0], name);
+    }
+    Type *returnType = parseType();
+    Token slotToken = current();
+    std::string qualified = expectIdentifierName();
+    size_t dot = qualified.rfind('.');
+    FnTable *table =
+        dot == std::string::npos ? nullptr : builder_.findFunctionTable(qualified.substr(0, dot));
+    if (!table)
+        fail(slotToken, "expected Table.slot, found '" + qualified + "'");
+    int slot = table->slotIndex(qualified.substr(dot + 1));
+    if (slot < 0)
+        fail(slotToken,
+             "function table " + table->name + " has no slot '" + qualified.substr(dot + 1) + "'");
+    if (!at(TokenKind::Local) && !at(TokenKind::Variable))
+        fail("expected the receiver (%name)");
+    operand(nullptr);
+    expectPunctuation("(");
+    if (!atPunctuation(")"))
+        do
+            typedOperand();
+        while (acceptPunctuation(","));
+    expectPunctuation(")");
+    std::vector<Value *> arguments(operands_.begin() + 1, operands_.end());
+    return builder_.callTable(returnType, table, slot, operands_[0], arguments, name);
 }
 
 Instruction *HeavyIrParser::buildBranch() {

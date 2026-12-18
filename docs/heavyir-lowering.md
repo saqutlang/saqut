@@ -26,6 +26,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `fn(…) -> T` | fonksiyon adresi | `ptr` |
 | `stackref<T>` | bir `$değişkenin` çerçevedeki adresi | `ptr` |
 | `bound(…) -> T` | `{ fonksiyon adresi, ortam adresi }` | `{ ptr, ptr }` (adsız struct) |
+| `anyobj<T>` | `T` tablosunu taşıyan herhangi bir obj (heap, RC) | `ptr` → nesnenin kendi düzeni |
 
 - `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
   retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
@@ -227,6 +228,35 @@ değer çerçevesinden ancak dönüşle, heap'e yazılarak ya da daha yaşlı bi
 (runtime bu struct'ları hiç görmez: heap'e çıkamazlar). Debug modunda adresi alınan `$değişken` DWARF'ta
 `dbg.declare` ile yuvasına bağlanır. Test: `tests/hir/stack_ref.hir`, ret/değişken/obj alanı/dizi/opt/extern/
 `ref_store`/`bind`/`call_bound` ihlalleri `tests/neg-hir/`.
+
+## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; LANGUAGE.md 7.5–7.9)
+
+Sınıfların mekanizması. Backend sınıf, kalıtım, `virtual` ya da interface bilmez (HANDOFF #42); bunların anlamı ve
+kuralları frontend'dedir. HIR'da üç şey vardır:
+
+- **Düzen öneki:** `obj Dog : Animal { … }` yalnız "Dog'un ilk alanları Animal'ın alanlarıyla birebir aynı" demektir
+  (ad, tip, sıra; verifier). Böylece bir `Dog` referansı `Animal` olarak okunabilir.
+- **Fonksiyon tablosu:** `fntable Speaker { speak: fn() -> string }` slot imzalarıdır (alıcı hariç).
+  `fntables Dog { Animal.virtual: [@Dog.sound], Speaker: [@Dog.speak] }` bir obj'nin taşıdığı tablolardır; her
+  fonksiyonun ilk parametresi alıcıdır ve tipi o obj ya da öneklerinden biridir. Önek tabloları alt tipte **ilk sırada,
+  aynı düzende** bulunur; alt tip bir slotu değiştirmezse önekteki fonksiyonu yazar.
+- **`anyobj<T>`:** `T` tablosunu taşıyan herhangi bir obj referansı. Null olamaz (`opt<anyobj<T>>` olabilir); RC ve drop
+  obj ile aynıdır (başlık ortak, drop nesnenin kendi desc'inden).
+
+| HeavyIR | Anlam | LightIR açılımı |
+|---|---|---|
+| `%a = obj_view Animal %dog` | aynı referans, önek tipiyle (yalnız yukarı) | aynı `ptr` |
+| `%s = anyobj_from Speaker %dog` | aynı referans, `anyobj<Speaker>` tipiyle | aynı `ptr` |
+| `call_table R T.slot %x(args)`, `%x` obj | alıcının desc'indeki tablo; konumu sabit (öneklerde aynı) | `load desc` + `load tables` + `load functions` + `load fn` + dolaylı `call` |
+| `call_table R T.slot %x(args)`, `%x` `anyobj<T>` | tablo desc'te şekil kimliğiyle aranır | `call rt_table_functions(x, @fntable.T)` + `load fn` + dolaylı `call` |
+
+TypeDesc **sürüm 2**: sonuna `tableCount`, `tables` eklendi; `tables[i] = { şekil kimliği, fonksiyon dizisi }`. Şekil
+kimliği `fntable.<Ad>` adlı salt okunur global'in adresidir. Verifier kuralları: önek yalnız obj'de, zincir döngüsüz,
+alanlar birebir; tablolar yalnız obj'de, bir tablo iki kez yok, fonksiyon sayısı = slot sayısı, imza = slot imzası +
+alıcı (o obj ya da öneki; **alt tipi değil**); `obj_view` yalnız önek zincirinde yukarı; `anyobj_from` ve `call_table`
+yalnız tabloyu taşıyan alıcıda. Downcast komutu yoktur. Neden güvenli: fonksiyon her zaman alıcının kendi tablosundan
+okunur ve o tablodaki her fonksiyon alıcının gerçek tipini (ya da öneklerini) kabul eder.
+Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_down`, `anyobj_from_missing`, `call_table_*`.
 
 ## Bilinen sınırlar
 

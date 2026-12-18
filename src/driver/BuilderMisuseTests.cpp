@@ -130,6 +130,16 @@ void testCommandPreconditions(BuilderTestReport &report) {
                             [&] { b.bind(b.functionType(i64, {}), x, x); });
     report.expectLogicError("instruction: bind with a non-function type",
                             [&] { b.bind(i64, x, x); });
+    FnTable *table = b.declareFunctionTable("T");
+    b.addSlot(table, "f", b.functionType(i64, {}));
+    report.check(b.declareFunctionTable("T") == nullptr,
+                 "name: a function table defined twice is nullptr");
+    report.check(b.addSlot(table, "f", b.functionType(i64, {})) == -1,
+                 "name: a slot defined twice is -1");
+    report.expectLogicError("instruction: callTable with a slot out of range",
+                            [&] { b.callTable(i64, table, 1, x, {}); });
+    report.expectLogicError("instruction: callTable with a negative slot",
+                            [&] { b.callTable(i64, table, -1, x, {}); });
     report.expectLogicError("instruction: a debug field index that overflows",
                             [&] { b.setFieldDebugName(pair, 1, "x"); });
     Instruction *blockInstruction = b.add(i64, x, x);

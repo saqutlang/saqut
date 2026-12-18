@@ -1,0 +1,153 @@
+; Function tables and layout prefixes (docs/heavyir-lowering.md "Function tables"). The backend
+; knows no classes: Dog : Animal only says "Dog starts with Animal's fields"; a table is a list of
+; functions in the descriptor. call_table on an obj reads a fixed position (a prefix's tables come
+; first), on an anyobj<T> it finds T in the object's descriptor. Puppy : Dog : Animal overrides one
+; slot and inherits Dog's Speaker function, which dispatches back through Puppy's own table. An
+; anyobj kept in an obj field, an opt and an array keeps its object alive; releasing it drops the
+; concrete object through its own descriptor (no leak).
+; OUTPUT: woof
+; OUTPUT: yip
+; OUTPUT: meow
+; OUTPUT: ...
+; OUTPUT: 5
+; OUTPUT: Rex: woof
+; OUTPUT: Bit: yip
+; OUTPUT: Tom: meow
+; OUTPUT: Rex: woof
+; OUTPUT: Tom: meow
+; OUTPUT: Bit: yip
+
+fntable Animal.virtual { sound: fn() -> string, legs: fn(i64) -> i64 }
+fntable Speaker { speak: fn() -> string }
+
+obj Animal { name: string }
+obj Dog : Animal { name: string, tricks: i64 }
+obj Puppy : Dog { name: string, tricks: i64, age: i64 }
+obj Cat : Animal { name: string, lives: i64 }
+obj Zoo { star: anyobj<Speaker>, other: opt<anyobj<Speaker>> }
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func string @Animal.sound(Animal %self) {
+  %s = string_const "..."
+  ret string %s
+}
+
+func i64 @Animal.legs(Animal %self, i64 %extra) {
+  %r = add i64 4, %extra
+  ret i64 %r
+}
+
+func string @Dog.sound(Dog %self) {
+  %s = string_const "woof"
+  ret string %s
+}
+
+func string @Puppy.sound(Puppy %self) {
+  %s = string_const "yip"
+  ret string %s
+}
+
+func string @Cat.sound(Cat %self) {
+  %s = string_const "meow"
+  ret string %s
+}
+
+; inherited by Puppy: the sound comes from the receiver's own table
+func string @Dog.speak(Dog %self) {
+  %n = field_get Dog %self, name
+  %sep = string_const ": "
+  %head = string_concat %n, %sep
+  %s = call_table string Animal.virtual.sound %self()
+  %r = string_concat %head, %s
+  release string %head
+  release string %s
+  ret string %r
+}
+
+func string @Cat.speak(Cat %self) {
+  %n = field_get Cat %self, name
+  %sep = string_const ": "
+  %head = string_concat %n, %sep
+  %s = call_table string Animal.virtual.sound %self()
+  %r = string_concat %head, %s
+  release string %head
+  release string %s
+  ret string %r
+}
+
+fntables Animal { Animal.virtual: [@Animal.sound, @Animal.legs] }
+fntables Dog { Animal.virtual: [@Dog.sound, @Animal.legs], Speaker: [@Dog.speak] }
+fntables Puppy { Animal.virtual: [@Puppy.sound, @Animal.legs], Speaker: [@Dog.speak] }
+fntables Cat { Animal.virtual: [@Cat.sound, @Animal.legs], Speaker: [@Cat.speak] }
+
+func void @describe(Animal %a) {
+  %s = call_table string Animal.virtual.sound %a()
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func void @introduce(anyobj<Speaker> %who) {
+  %s = call_table string Speaker.speak %who()
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func i64 @main() {
+  var string $r = "R"
+  var string $ex = "ex"
+  var string $b = "B"
+  var string $it = "it"
+  var string $t = "T"
+  var string $om = "om"
+  var string $x = "x"
+  %rn = string_concat $r, $ex
+  %rex = obj_new Dog { name: string %rn, tricks: i64 3 }
+  %bn = string_concat $b, $it
+  %pup = obj_new Puppy { name: string %bn, tricks: i64 1, age: i64 1 }
+  %tn = string_concat $t, $om
+  %tom = obj_new Cat { name: string %tn, lives: i64 9 }
+  %xn = string_concat $x, $x
+  %base = obj_new Animal { name: string %xn }
+  %ra = obj_view Animal %rex
+  call void @describe(Animal %ra)
+  %pa = obj_view Animal %pup
+  call void @describe(Animal %pa)
+  %ta = obj_view Animal %tom
+  call void @describe(Animal %ta)
+  call void @describe(Animal %base)
+  %legs = call_table i64 Animal.virtual.legs %tom(i64 1)
+  call void @print_i64(i64 %legs)
+  %s1 = anyobj_from Speaker %rex
+  call void @introduce(anyobj<Speaker> %s1)
+  %s2 = anyobj_from Speaker %pup
+  call void @introduce(anyobj<Speaker> %s2)
+  %s3 = anyobj_from Speaker %tom
+  call void @introduce(anyobj<Speaker> %s3)
+  ; kept in a field and an opt: retained, the original references released
+  retain anyobj<Speaker> %s1
+  retain anyobj<Speaker> %s3
+  %o = opt_some anyobj<Speaker> %s3
+  %zoo = obj_new Zoo { star: anyobj<Speaker> %s1, other: opt<anyobj<Speaker>> %o }
+  release Dog %rex
+  release Cat %tom
+  %star = field_get Zoo %zoo, star
+  call void @introduce(anyobj<Speaker> %star)
+  %other = field_get Zoo %zoo, other
+  %oc = opt_unwrap anyobj<Speaker> %other
+  call void @introduce(anyobj<Speaker> %oc)
+  ; kept in an array
+  %arr = array_new anyobj<Speaker> 1
+  retain anyobj<Speaker> %s2
+  array_push anyobj<Speaker> %arr, %s2
+  release Puppy %pup
+  %first = array_get anyobj<Speaker> %arr, 0
+  call void @introduce(anyobj<Speaker> %first)
+  release Zoo %zoo
+  release array<anyobj<Speaker>> %arr
+  release Animal %base
+  ret i64 0
+}

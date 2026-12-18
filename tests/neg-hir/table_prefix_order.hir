@@ -1,0 +1,13 @@
+; ERROR: 5:5: B: function table 0 must be T (the order of prefix A)
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+obj B : A { x: i64 }
+func i64 @A.f(A %self) {
+  ret i64 1
+}
+func i64 @B.g(B %self) {
+  ret i64 2
+}
+fntables A { T: [@A.f] }
+fntables B { U: [@B.g], T: [@A.f] }

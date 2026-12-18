@@ -1,0 +1,5 @@
+; ERROR: 5:8: S: only an obj can have a layout prefix, and only an obj can be one
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+struct S : A { x: i64 }

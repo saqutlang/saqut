@@ -1,0 +1,9 @@
+; ERROR: 7:3: obj_view: A cannot be viewed as B (only as itself or one of its layout prefixes)
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+obj B : A { x: i64 }
+func void @f(A %a) {
+  %b = obj_view B %a
+  ret void
+}

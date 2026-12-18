@@ -119,6 +119,9 @@ Yeniden açılmaz. Kaynak: `Handoff.txt` (H), `heavyir-*.md` (L/O), `frontend1.m
 41. Generics: monomorphization, frontend üretir; backend'de generic yok.
 42. Tekli kalıtım + interface (C# modeli). Backend sınıf/OOP bilmez: tip kesinse frontend doğrudan çağrı üretir,
     değilse desc'teki fn pointer tablosu + `call_indirect`. Yeni OOP opcode'u yok.
+    — **2026-12-18 netleşti (#309):** HIR'a OOP kavramı değil, kavramsız tablo mekanizması girdi: düzen öneki, `fntable`,
+    `anyobj<T>`, `obj_view` / `anyobj_from` / `call_table` (dolaylı çağrı tek komutta). Anlam ve kurallar frontend'de
+    (`heavyir-lowering.md` "Fonksiyon tabloları").
 43. `fn` tipi birinci sınıf pointer, yakalama taşımaz; closure frontend'de struct + fn olarak desugar edilir.
     — **değişti (#309 tur 4, tur 8):** lambda yalnız çağrı argümanı olarak yerinde oluşur, saklanamaz, dış yerelleri doğrudan kullanır (`LANGUAGE.md` §5).
 44. Frontend kütüphane olarak yazılır; LSP ile derleyici aynı kodu kullanır; parse hata toleranslı.

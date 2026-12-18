@@ -9,14 +9,14 @@ namespace saqut::hir {
 // ---------------------------------------------------------------- Type
 
 const char *typeKindName(TypeKind k) {
-    static const char *n[] = {"void", "bool", "int", "float", "struct", "obj", "string", "array", "opt", "fn", "stackref", "bound"};
+    static const char *n[] = {"void", "bool", "int", "float", "struct", "obj", "string", "array", "opt", "fn", "stackref", "bound", "anyobj"};
     static_assert(sizeof(n) / sizeof(n[0]) == TYPE_KIND_COUNT);
     return n[(unsigned)k];
 }
 
 bool Type::hasRefs() const {
     switch (kind) {
-    case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::Opt: return true;
+    case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::Opt: case TypeKind::AnyObj: return true;
     case TypeKind::Struct:
         for (auto &f : def->fields)
             if (f.type->hasRefs()) return true;
@@ -36,7 +36,7 @@ bool Type::isStackBound() const {
 bool Type::zeroable() const {
     switch (kind) {
     case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::Fn: case TypeKind::Void:
-    case TypeKind::StackRef: case TypeKind::Bound:
+    case TypeKind::StackRef: case TypeKind::Bound: case TypeKind::AnyObj:
         return false;
     case TypeKind::Struct:
         for (auto &f : def->fields)
@@ -57,6 +57,7 @@ std::string Type::str() const {
     case TypeKind::Array: return "array<" + elem->str() + ">";
     case TypeKind::Opt: return "opt<" + elem->str() + ">";
     case TypeKind::StackRef: return "stackref<" + elem->str() + ">";
+    case TypeKind::AnyObj: return "anyobj<" + table->name + ">";
     case TypeKind::Fn: case TypeKind::Bound: {
         std::string s = kind == TypeKind::Fn ? "fn(" : "bound(";
         for (size_t i = 0; i < params.size(); ++i) s += (i ? ", " : "") + params[i]->str();
@@ -130,6 +131,26 @@ Type *TypeContext::boundTy(Type *ret, std::vector<Type *> params) {
     t->elem = ret;
     t->params = std::move(params);
     return t;
+}
+
+Type *TypeContext::anyObjTy(FnTable *table) {
+    for (auto &t : owned_)
+        if (t->kind == TypeKind::AnyObj && t->table == table) return t.get();
+    auto *t = make(TypeKind::AnyObj);
+    t->table = table;
+    return t;
+}
+
+FnTable *TypeContext::addTable(std::string name) {
+    tables_.push_back(std::make_unique<FnTable>());
+    tables_.back()->name = std::move(name);
+    return tables_.back().get();
+}
+
+FnTable *TypeContext::getTable(const std::string &name) const {
+    for (auto &t : tables_)
+        if (t->name == name) return t.get();
+    return nullptr;
 }
 
 TypeDef *TypeContext::addDef(std::string name, bool isObj) {
@@ -225,6 +246,7 @@ const char *opName(Op op) {
         "retain", "release", "init",
         "fn_ref", "call", "call_indirect",
         "var_ref", "ref_load", "ref_store", "bind", "call_bound",
+        "obj_view", "anyobj_from", "call_table",
         "ret", "br", "condbr", "unreachable",
     };
     static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Op::Unreachable + 1);
@@ -329,6 +351,67 @@ private:
                     return false;
                 };
                 if (cyc(d.get())) where("struct " + d->name + " contains itself by value (infinite size); use obj or array");
+            }
+            layoutPrefix(*d, where);
+            tableImpls(*d, where);
+        }
+        for (auto &t : tc_.tables()) {
+            auto where = [&](const std::string &m) {
+                errs_.push_back(t->textLine ? pos(t->textLine, t->textCol) + m : t->name + ": " + m);
+            };
+            std::unordered_set<std::string> seen;
+            for (auto &slot : t->slots) {
+                if (!seen.insert(slot.name).second) where(t->name + "." + slot.name + " defined twice");
+                std::string why;
+                if (!slot.type->isFn()) where(t->name + "." + slot.name + ": a slot must have a function type");
+                else if (!typeOk(slot.type, why)) where(t->name + "." + slot.name + ": " + why);
+            }
+        }
+    }
+
+    // obj D : P  -> D's first fields are exactly P's fields, P's tables come first in D (same order)
+    template <typename W> void layoutPrefix(const TypeDef &d, W &where) {
+        if (!d.prefix) return;
+        if (!d.isObj || !d.prefix->isObj) { where(d.name + ": only an obj can have a layout prefix, and only an obj can be one"); return; }
+        size_t steps = 0;
+        for (const TypeDef *x = d.prefix; x; x = x->prefix)
+            if (x == &d || ++steps > tc_.defs().size()) { where(d.name + ": its layout prefix chain loops"); return; }
+        const TypeDef &p = *d.prefix;
+        if (p.fields.size() > d.fields.size()) { where(d.name + " has fewer fields than its prefix " + p.name); return; }
+        for (size_t i = 0; i < p.fields.size(); ++i)
+            if (p.fields[i].name != d.fields[i].name || p.fields[i].type != d.fields[i].type)
+                where(d.name + ": field " + std::to_string(i) + " must be " + p.fields[i].name + ": " + p.fields[i].type->str() +
+                      " (the layout of prefix " + p.name + ")");
+        if (p.tables.size() > d.tables.size()) { where(d.name + " must carry every function table of its prefix " + p.name + " first"); return; }
+        for (size_t i = 0; i < p.tables.size(); ++i)
+            if (p.tables[i].table != d.tables[i].table)
+                where(d.name + ": function table " + std::to_string(i) + " must be " + p.tables[i].table->name + " (the order of prefix " + p.name + ")");
+    }
+
+    // every slot is implemented by a function taking the receiver first (this type or a prefix of it)
+    template <typename W> void tableImpls(const TypeDef &d, W &where) {
+        if (!d.tables.empty() && !d.isObj) { where(d.name + ": only an obj can carry function tables"); return; }
+        std::unordered_set<const FnTable *> seen;
+        for (auto &impl : d.tables) {
+            const FnTable &t = *impl.table;
+            if (!seen.insert(&t).second) where(d.name + " carries function table " + t.name + " twice");
+            if (impl.functions.size() != t.slots.size()) {
+                where(d.name + ": function table " + t.name + " has " + std::to_string(t.slots.size()) + " slot(s), " +
+                      std::to_string(impl.functions.size()) + " function(s) given");
+                continue;
+            }
+            for (size_t k = 0; k < t.slots.size(); ++k) {
+                const Function &f = *impl.functions[k];
+                const Type *slot = t.slots[k].type;
+                std::string at = d.name + ": " + t.name + "." + t.slots[k].name + " = @" + f.name + ": ";
+                if (f.params.size() != slot->params.size() + 1) { where(at + "it must take the receiver and " + std::to_string(slot->params.size()) + " argument(s)"); continue; }
+                const Type *self = f.params[0]->type;
+                if (!self->isObj() || !d.hasPrefix(self->def))
+                    where(at + "the receiver is " + self->str() + ", expected " + d.name + " or one of its prefixes");
+                for (size_t i = 0; i < slot->params.size(); ++i)
+                    if (f.params[i + 1]->type != slot->params[i])
+                        where(at + "parameter " + std::to_string(i + 2) + " is " + f.params[i + 1]->type->str() + ", the slot wants " + slot->params[i]->str());
+                if (f.retType != slot->elem) where(at + "it returns " + f.retType->str() + ", the slot returns " + slot->elem->str());
             }
         }
     }
@@ -754,6 +837,30 @@ private:
             else
                 for (size_t k = 1; k < I.ops.size(); ++k) opT(k, bt->params[k - 1], "argument");
             if (I.type != bt->elem) E("call_bound: the return type is " + bt->elem->str());
+            break;
+        }
+        case Op::ObjView: {
+            auto *from = I.ops.empty() ? nullptr : I.ops[0]->type;
+            if (!T->isObj() || !from || !from->isObj() || !from->def->hasPrefix(T->def))
+                E("obj_view: " + (from ? from->str() : std::string("?")) + " cannot be viewed as " + T->str() +
+                  " (only as itself or one of its layout prefixes)");
+            break;
+        }
+        case Op::AnyObjFrom: {
+            auto *from = I.ops.empty() ? nullptr : I.ops[0]->type;
+            if (!from || !from->isObj() || from->def->tableIndex(I.table) < 0)
+                E("anyobj_from: " + (from ? from->str() : std::string("?")) + " does not carry function table " + I.table->name);
+            break;
+        }
+        case Op::CallTable: {
+            auto *self = I.ops.empty() ? nullptr : I.ops[0]->type;
+            bool carries = self && ((self->isAnyObj() && self->table == I.table) || (self->isObj() && self->def->tableIndex(I.table) >= 0));
+            if (!carries) { E("call_table: the receiver " + (self ? self->str() : std::string("?")) + " does not carry function table " + I.table->name); break; }
+            const Type *slot = I.table->slots[I.field].type;
+            if (I.ops.size() - 1 != slot->params.size()) E("call_table: the argument count does not match " + I.table->name + "." + I.table->slots[I.field].name);
+            else
+                for (size_t k = 1; k < I.ops.size(); ++k) opT(k, slot->params[k - 1], "argument");
+            if (I.type != slot->elem) E("call_table: the slot returns " + slot->elem->str());
             break;
         }
         case Op::Ret:

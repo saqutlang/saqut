@@ -1,0 +1,8 @@
+; ERROR: 4:5: A carries function table T twice
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func i64 @A.f(A %self) {
+  ret i64 1
+}
+fntables A { T: [@A.f], T: [@A.f] }

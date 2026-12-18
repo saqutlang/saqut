@@ -1,0 +1,5 @@
+; ERROR: 5:5: B: field 0 must be x: i64 (the layout of prefix A)
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+obj B : A { y: i64, x: i64 }

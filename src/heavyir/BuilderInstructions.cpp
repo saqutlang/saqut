@@ -305,6 +305,32 @@ Instruction *Builder::callBound(Type *returnType, Value *bound,
     return emit(Op::CallBound, returnType, nullptr, std::move(operands), name);
 }
 
+// ---------------------------------------------------------------- layout prefixes and function
+// tables
+
+Instruction *Builder::objView(Type *target, Value *object, const std::string &name) {
+    return emit(Op::ObjView, target, target, {object}, name);
+}
+
+Instruction *Builder::anyObjectFrom(FnTable *table, Value *object, const std::string &name) {
+    Instruction *instruction = emit(Op::AnyObjFrom, anyObjectType(table), nullptr, {object}, name);
+    instruction->table = table;
+    return instruction;
+}
+
+Instruction *Builder::callTable(Type *returnType, FnTable *table, int slot, Value *receiver,
+                                const std::vector<Value *> &arguments, const std::string &name) {
+    if (slot < 0 || slot >= static_cast<int>(table->slots.size()))
+        throw std::logic_error("Builder::callTable: table " + table->name + " has no slot " +
+                               std::to_string(slot));
+    std::vector<Value *> operands{receiver};
+    operands.insert(operands.end(), arguments.begin(), arguments.end());
+    Instruction *instruction = emit(Op::CallTable, returnType, nullptr, std::move(operands), name);
+    instruction->table = table;
+    instruction->field = slot;
+    return instruction;
+}
+
 // ---------------------------------------------------------------- terminator'lar
 
 Instruction *Builder::ret(Value *value) { return emit(Op::Ret, voidType(), nullptr, {value}); }

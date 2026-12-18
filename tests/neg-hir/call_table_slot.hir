@@ -1,0 +1,8 @@
+; ERROR: 6:23: function table T has no slot 'nope'
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func i64 @f(anyobj<T> %t) {
+  %r = call_table i64 T.nope %t()
+  ret i64 %r
+}

@@ -1,0 +1,8 @@
+; ERROR: 6:3: anyobj_from: A does not carry function table T
+fntable T { f: fn() -> i64 }
+fntable U { g: fn() -> i64 }
+obj A { x: i64 }
+func void @f(A %a) {
+  %s = anyobj_from T %a
+  ret void
+}
