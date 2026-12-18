@@ -26,7 +26,7 @@ Amaç: okunaklılık. Kısaltma yok, küçük dosyalar, tek sorumluluk.
 
 ## Yorumlar
 - Her dosyanın başında 2–5 satır: ne yapar, hangi belgeye bağlı (ör. `docs/heavyir-ownership.md`).
-- "Ne" değil "neden" yorumu. Kapanmış karara dayanan kod karar numarasını anar (`// HANDOFF #13`).
+- "Ne" değil "neden" yorumu. Kapanmış karara dayanan kod karar numarasını anar (`// DECISIONS.md K-13`).
 
 ## Yeniden düzenleme kuralı
 - Dokunulan dosya bu kurallara getirilir (izci kuralı). Toplu yeniden yazım ayrı issue olarak açılır.
