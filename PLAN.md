@@ -21,7 +21,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 0 ihlal), debug 100/100, Builder 159/159, LIR 15/15. Derleyici mutasyonları 67–95 ve frontend 63–66 tek tek yakalandı.
 **Tam mutasyon taraması, ASan ve fuzz bu tur için henüz koşulmadı.**
 
-**Kapalı v2 issue'ları:** #307, #308, #310, #311, #312, #328, #329, #331, #332. #319 (weak) silindi.
+**Kapalı v2 issue'ları:** #307, #308, #309, #310, #311, #312, #313, #315, #328, #329, #331, #332, #333. **Faz 1 bitti** (v2 = 6c10844; normal + ASan + tüm mutasyon taramaları + fuzz yeşil). #319 (weak) silindi.
 
 ## 2. Sıradaki iş
 
@@ -38,7 +38,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Aşama 1: kalıcı frontend (kalanlar)
 - [ ] #315: adım 1–2 bitti, `copy` #322'ye taşındı.
-- [ ] #313 modüller, kalan kısım: `main` zorunlu tanısı, modül düzeyinde `let`/`const` ve `export let`, literal olmayan başlatıcılar, başlatma sırası, başlatılmadan kullanım analizi (DECISIONS.md L-11.3–11.5). Mekanizma: K-72.
+- [x] #313 modüller, kalan kısım (kapandı, 2026-12-18): `main` zorunlu tanısı, modül düzeyinde `let`/`const` ve `export let`, literal olmayan başlatıcılar, başlatma sırası, başlatılmadan kullanım analizi (DECISIONS.md L-11.3–11.5). Mekanizma: K-72.
 - [x] `conv_wrap` backend komutu (K-58), sonra frontend `as<wrap>` onu kullanır.
 - [ ] Callhost: yerleşik üyelerin kalanı (L-10.3; `pseudo/callhost/`), sözdizimi işleri bitince (K-68).
 - [ ] #314 Escape analizi.
