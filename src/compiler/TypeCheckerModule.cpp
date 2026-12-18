@@ -55,6 +55,8 @@ void TypeChecker::declareModuleValues(ModuleScope &module) {
         case NodeKind::Interface:
             break; // declared with the types
         default:
+            if (compilerMutation() == 113) // mutation 113: top-level code is ignored silently
+                break;
             // DECISIONS.md K-47: there is no script mode, every statement lives in a function
             report(DiagnosticCode::TopLevelCode, *item,
                    "top-level code is not allowed: put the code in main",
@@ -101,7 +103,7 @@ void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
     if (value.type == Ty::Error)
         return;
     if (value.value == nullptr) {
-        if (!value.isConst) // a const without a value was reported by the parser
+        if (!value.isConst && compilerMutation() != 114) // mutation 114; a const: the parser
             report(DiagnosticCode::UninitializedVariable, *value.node,
                    "module-level `let " + value.name + "` needs a value",
                    "it is initialized before `main` runs, so give it its first value here");

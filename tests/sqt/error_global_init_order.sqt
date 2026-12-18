@@ -1,0 +1,45 @@
+int level1() {
+    return lateValue;
+}
+int level2() {
+    return level1() + 1;
+}
+int walk(n : int) {
+    if (n <= 0) {
+        return lateValue;
+    }
+    return walk(n - 1);
+}
+int apply(action : int(int)) {
+    return action(1);
+}
+int viaLambda() {
+    return apply(int(x : int) { return x + lateValue; });
+}
+class Box {
+    public int peek() {
+        return lateValue;
+    }
+}
+int viaMethod() {
+    let box : Box = new Box();
+    return box.peek();
+}
+let direct : int = lateValue + 1;
+let ownRead : int = ownRead + 1;
+let viaOne : int = level1();
+let viaTwo : int = level2();
+let viaRecursion : int = walk(3);
+let viaClosure : int = viaLambda();
+let viaBox : int = viaMethod();
+let lateValue : int = 9;
+int main() {
+    return 0;
+}
+// ERROR: 28:20: error: `direct` reads `lateValue` before it is initialized (direct -> lateValue) [GlobalUsedBeforeInit]
+// ERROR: 29:21: error: `ownRead` reads `ownRead` before it is initialized (ownRead -> ownRead) [GlobalUsedBeforeInit]
+// ERROR: 30:5: error: `viaOne` reads `lateValue` before it is initialized (viaOne -> level1 -> lateValue) [GlobalUsedBeforeInit]
+// ERROR: 31:5: error: `viaTwo` reads `lateValue` before it is initialized (viaTwo -> level2 -> level1 -> lateValue) [GlobalUsedBeforeInit]
+// ERROR: 32:5: error: `viaRecursion` reads `lateValue` before it is initialized (viaRecursion -> walk -> lateValue) [GlobalUsedBeforeInit]
+// ERROR: 33:5: error: `viaClosure` reads `lateValue` before it is initialized (viaClosure -> viaLambda -> lateValue) [GlobalUsedBeforeInit]
+// ERROR: 34:5: error: `viaBox` reads `lateValue` before it is initialized (viaBox -> viaMethod -> Box.peek -> lateValue) [GlobalUsedBeforeInit]

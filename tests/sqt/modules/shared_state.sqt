@@ -1,0 +1,12 @@
+// Exported globals: another file may write a `let`, never a `const`.
+export let total : int = 100;
+export let names : string[] = ["root"];
+export const kLimit : int = twice(4);
+
+int twice(n : int) {
+    return n * 2;
+}
+
+export int readTotal() {
+    return total;
+}

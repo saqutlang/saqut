@@ -87,17 +87,28 @@
 # 92 a type argument may break its constraint (`Box<Pair>` with `T : Equatable`)
 # 93 a worked-out type argument may break its constraint at a call   94 operators on T need no constraint
 # 95 the same generic class with other type arguments is accepted (`Stack<int>` = `Stack<string>`)
+# Module-level variables (DECISIONS.md K-72, L-11.3-11.5): the order and the use-before-initialization analysis
+# 96 only the initializer's own reads are checked (calls are not followed)   97 a global may read itself
+# 98 calls are not recorded for the analysis   99 only globals of the same file are checked
+# 100 reads inside a lambda are lost   101 method calls are not followed
+# 102 what a recursive function reads is not looked at   103 `main` is analysed like an initializer
+# 104 a local that shadows a global counts as a read of the global   105 an imported or own const can be written
+# 106 a file's globals run in reverse order   107 modules run in reverse dependency order
+# 108 reassigning a reference global leaks the old value   109 a borrowed value is stored in a global without a retain
+# 110 the globals are never released after main (leak)   111 the initializer function is never called
+# 112 a global read is not retained before a call that may reassign it   113 top-level code is ignored silently
+# 114 a module-level `let` without a value is accepted   115 a write to a global is not a use
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 95)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 115)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49|54|58|59) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|54|58|59|109|112) binary="$SQ_ASAN" ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" sqttest 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep 'sqt tests' | cut -c1-60)

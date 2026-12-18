@@ -83,6 +83,12 @@ void checkBody(const TypedProgram &program, frontend::DiagnosticSink &sink, cons
         auto node = program.useGraph.find(step.key);
         if (node == program.useGraph.end())
             continue;
+        bool recursive = false;
+        for (const UseNode::Call &call : node->second.calls)
+            recursive = recursive || call.target == step.key;
+        // mutation 102: what a recursive function reads is not looked at
+        if (recursive && compilerMutation() == 102)
+            continue;
         for (const UseNode::Read &read : node->second.reads) {
             const ModuleValueInfo &value = *read.value;
             if (value.inlined || value.value == nullptr || value.type == Ty::Error)
@@ -107,8 +113,6 @@ void checkBody(const TypedProgram &program, frontend::DiagnosticSink &sink, cons
         if (compilerMutation() == 96) // mutation 96: only the initializer's own reads count
             continue;
         for (const UseNode::Call &call : node->second.calls) {
-            if (compilerMutation() == 102 && call.target == step.key)
-                continue; // mutation 102: a function that calls itself is not followed
             if (!visited.insert(call.target).second)
                 continue;
             Step next{call.target, step.path};

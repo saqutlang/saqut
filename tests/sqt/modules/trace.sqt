@@ -1,0 +1,5 @@
+// Prints a tag and returns the value: it shows when an initializer runs.
+export int trace(tag : string, value : int) {
+    print(tag);
+    return value;
+}

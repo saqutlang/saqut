@@ -22,6 +22,8 @@ void TypeChecker::beginUseNode(const void *key, const std::string &name) {
 void TypeChecker::noteRead(const ModuleValueInfo &value, const SyntaxNode &node, bool isWrite) {
     if (graphOwner_ == nullptr || value.inlined)
         return;
+    if (compilerMutation() == 115 && isWrite) // mutation 115: a write is not a use
+        return;
     if (compilerMutation() == 100 && !lambdas_.empty()) // mutation 100: a lambda's reads are lost
         return;
     program_.useGraph[graphOwner_].reads.push_back({&value, &node, isWrite});

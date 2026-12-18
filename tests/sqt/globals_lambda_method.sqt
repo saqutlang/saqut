@@ -1,0 +1,32 @@
+// A lambda and a class method read and write a global; the global stays one variable for all of them.
+class Counter {
+    public void tick() {
+        ticks += 1;
+    }
+
+    public int total() {
+        return ticks;
+    }
+}
+
+let ticks : int = 0;
+
+void each(values : int[], action : void(int)) {
+    for (const v : int in values) {
+        action(v);
+    }
+}
+
+int main() {
+    let counter : Counter = new Counter();
+    counter.tick();
+    counter.tick();
+    print(counter.total());
+    each([1, 2, 3], void(v : int) { ticks += v; });
+    print(ticks);
+    print(counter.total());
+    return 0;
+}
+// OUTPUT: 2
+// OUTPUT: 8
+// OUTPUT: 8

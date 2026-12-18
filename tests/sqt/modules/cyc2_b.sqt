@@ -1,0 +1,6 @@
+import { aFn } from "cyc2_a.sqt";
+
+export let bval : int = aFn();
+export int bFn() {
+    return 1;
+}

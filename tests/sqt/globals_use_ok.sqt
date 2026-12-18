@@ -1,0 +1,32 @@
+// Reads that look like a use before initialization but are not: a local that shadows the global,
+// a global read in `main` and in what `main` calls (everything is initialized by then), a global
+// read by a function nobody calls from an initializer, and a read of a global that came earlier.
+int shadowed() {
+    let later : int = 3;
+    return later;
+}
+
+int unused() {
+    return later;
+}
+
+int reader() {
+    return first + later;
+}
+
+let first : int = 1;
+let viaShadow : int = shadowed();
+let afterFirst : int = first + 1;
+let later : int = 2;
+
+int main() {
+    print(viaShadow);
+    print(afterFirst);
+    print(reader());
+    print(later);
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 2

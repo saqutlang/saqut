@@ -1,0 +1,12 @@
+// A panic in an initializer ends the program before `main` runs (tests/sqt_cli.sh checks that main printed nothing).
+int zero() {
+    return 0;
+}
+
+let broken : int = 10 / zero();
+
+int main() {
+    print("main ran");
+    return 0;
+}
+// PANIC: division by zero

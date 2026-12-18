@@ -1,0 +1,9 @@
+// Entering a first reaches b before a (b's import of a stops the walk), so b's initializer runs before
+// a's `aval`: b calls aFn, which reads it.
+import { aFn } from "modules/cyc2_a.sqt";
+
+int main() {
+    print(aFn());
+    return 0;
+}
+// ERROR: modules/cyc2_b.sqt:3:12: error: `bval` reads `aval` before it is initialized (bval -> aFn -> aval) [GlobalUsedBeforeInit]

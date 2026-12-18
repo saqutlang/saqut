@@ -1,0 +1,7 @@
+import { yFn, yv } from "cyc_y.sqt";
+import { trace } from "trace.sqt";
+
+export int xFn() {
+    return 1;
+}
+export let xv : int = trace("x", yFn() + yv);

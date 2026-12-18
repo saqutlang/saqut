@@ -1,0 +1,8 @@
+print("free code");
+if (true) {
+}
+int main() {
+    return 0;
+}
+// ERROR: 1:1: error: top-level code is not allowed: put the code in main [TopLevelCode]
+// ERROR: 2:1: error: top-level code is not allowed: put the code in main [TopLevelCode]

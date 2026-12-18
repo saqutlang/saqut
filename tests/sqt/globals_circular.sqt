@@ -1,0 +1,11 @@
+// A circular import (x <-> y) with globals: the import walk starts at this file, enters x, then y, and
+// y meets x again and stops, so y is initialized first and x may read yv.
+import { xv } from "modules/cyc_x.sqt";
+
+int main() {
+    print(xv);
+    return 0;
+}
+// OUTPUT: y
+// OUTPUT: x
+// OUTPUT: 21

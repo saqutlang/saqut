@@ -1,0 +1,21 @@
+import { kLimit, total } from "modules/shared_state.sqt";
+
+const own : int = twice(1);
+let missing : int;
+const kLiteral : int = 5;
+
+int twice(n : int) {
+    return n * 2;
+}
+
+int main() {
+    kLimit = 1;
+    own = 3;
+    kLiteral = 4;
+    total = 7;
+    return 0;
+}
+// ERROR: 4:5: error: module-level `let missing` needs a value [UninitializedVariable]
+// ERROR: 12:5: error: cannot assign to `kLimit`: it is a module-level const [AssignToConst]
+// ERROR: 13:5: error: cannot assign to `own`: it is a module-level const [AssignToConst]
+// ERROR: 14:5: error: cannot assign to `kLiteral`: it is a module-level const [AssignToConst]

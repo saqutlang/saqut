@@ -1,0 +1,4 @@
+import { trace } from "trace.sqt";
+
+export let c1 : int = trace("c1", 1);
+export let c2 : int = trace("c2", c1 + 1);

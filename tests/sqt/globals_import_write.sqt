@@ -1,0 +1,16 @@
+// An imported `let` is writable from this file, an imported non-literal `const` is readable.
+import { total, names, kLimit, readTotal } from "modules/shared_state.sqt";
+
+int main() {
+    total = total + 5;
+    print(total);
+    print(readTotal());
+    names.push("child");
+    print(names.length);
+    print(kLimit);
+    return 0;
+}
+// OUTPUT: 105
+// OUTPUT: 105
+// OUTPUT: 2
+// OUTPUT: 8

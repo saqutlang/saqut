@@ -1,0 +1,63 @@
+// Reference-counted globals (DECISIONS.md K-72): reassignment releases the old value, a value taken
+// from a global before it is replaced stays alive, a struct built from globals owns its own counts, a
+// self-assignment is safe. Globals are released in reverse order after `main`; the leak counter must
+// end at zero.
+struct Pair {
+    a : string;
+    b : int[];
+}
+
+let text : string = "start";
+let list : int[] = [1];
+let pair : Pair = {a = "p", b = [9]};
+let words : string[] = ["x"];
+
+void churn(n : int) {
+    for (let i : int = 0; i < n; i += 1) {
+        text = text + "+";
+        list = [i, i + 1];
+        pair = {a = text, b = list};
+        words.push(text);
+    }
+}
+
+string keepOld() {
+    let old : string = text;
+    text = "replaced";
+    return old;
+}
+
+void replaceWhileHeld(value : string) {
+    text = "other";
+    print(value);
+}
+
+int main() {
+    churn(3);
+    print(text);
+    print(list[1]);
+    print(pair.a);
+    print(pair.b[0]);
+    print(words.length);
+    print(words[3]);
+    let kept : string = keepOld();
+    print(kept);
+    print(text);
+    print(pair.a);
+    text = text;
+    print(text);
+    text = text + "!";
+    replaceWhileHeld(text);
+    return 0;
+}
+// OUTPUT: start+++
+// OUTPUT: 3
+// OUTPUT: start+++
+// OUTPUT: 2
+// OUTPUT: 4
+// OUTPUT: start+++
+// OUTPUT: start+++
+// OUTPUT: replaced
+// OUTPUT: start+++
+// OUTPUT: replaced
+// OUTPUT: replaced!

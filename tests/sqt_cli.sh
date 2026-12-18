@@ -61,6 +61,12 @@ change=$(echo "$hir" | sed -n '/^func string @sqt.change/,/^}/p')
 echo "$change" | grep -q 'retain string %p' && echo "$change" | grep -q 'copy string %p'
 check "assigned parameter: entry retain + local copy" $? "$change"
 
+# a global initializer that panics ends the program before main runs: main prints nothing (K-72)
+"$SAQUT" "$ROOT/tests/sqt/panic_global_init.sqt" >"$WORK/init.out" 2>"$WORK/init.err"; code=$?
+[ "$code" = 101 ]; check "panicking initializer exit code" $? "got: $code"
+[ ! -s "$WORK/init.out" ]; check "main does not run after a panicking initializer" $? "stdout: $(cat "$WORK/init.out")"
+grep -q "panic: division by zero" "$WORK/init.err"; check "panicking initializer message" $? "$(cat "$WORK/init.err")"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

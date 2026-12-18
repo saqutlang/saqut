@@ -1,0 +1,82 @@
+// Module-level `let` and non-literal `const` (DECISIONS.md L-11.3): initializers that call, compute and
+// build values; reads and writes from functions; `+=`; string, array, struct and opt globals; a local
+// that shadows a global; the leak counter runs at the end (every global is released).
+struct Point {
+    x : int;
+    y : int;
+}
+
+int seed() {
+    return 7;
+}
+
+int[] build() {
+    return [1, 2, 3];
+}
+
+let counter : int = seed();
+let doubled : int = counter * 2 + 1;
+const table : int[] = build();
+let label : string = "n=" + "x";
+let names : string[] = ["a", "b"];
+let origin : Point = {x = 1, y = 2};
+let maybe : opt<string> = null;
+
+void bump() {
+    counter += 1;
+}
+
+int readCounter() {
+    return counter;
+}
+
+void rename(text : string) {
+    label = text;
+}
+
+void addName(name : string) {
+    names.push(name);
+}
+
+int main() {
+    print(counter);
+    print(doubled);
+    print(table[2]);
+    print(label);
+    bump();
+    bump();
+    print(readCounter());
+    counter = counter * 10;
+    print(counter);
+    rename("first " + label);
+    print(label);
+    rename(label + "!");
+    print(label);
+    addName("c");
+    print(names.length);
+    print(names[2]);
+    origin.x = 40;
+    print(origin.x + origin.y);
+    if (maybe == null) {
+        print("none");
+    }
+    maybe = "set";
+    print(maybe ?? "none");
+    let counter : int = 1;
+    print(counter);
+    return 0;
+}
+// OUTPUT: 7
+// OUTPUT: 15
+// OUTPUT: 3
+// OUTPUT: n=x
+// OUTPUT: 9
+// OUTPUT: 90
+// OUTPUT: first n=x
+// OUTPUT: first n=x!
+// OUTPUT: 3
+// OUTPUT: c
+// OUTPUT: 42
+// OUTPUT: none
+// OUTPUT: set
+// OUTPUT: 1

@@ -1,0 +1,24 @@
+// Initialization order across files (DECISIONS.md L-11.4): imports first (c, then b, then a), each
+// file in source order, then this file; all of it before `main`. `trace` prints when an initializer runs.
+import { a1 } from "modules/order_a.sqt";
+import { trace } from "modules/trace.sqt";
+
+let m1 : int = trace("m1", a1 + 1);
+let m2 : int = trace("m2", m1 + 1);
+
+int main() {
+    print("main");
+    print(a1);
+    print(m2);
+    return 0;
+}
+// OUTPUT: c1
+// OUTPUT: c2
+// OUTPUT: b1
+// OUTPUT: b2
+// OUTPUT: a1
+// OUTPUT: m1
+// OUTPUT: m2
+// OUTPUT: main
+// OUTPUT: 112
+// OUTPUT: 114

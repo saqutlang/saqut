@@ -1,0 +1,4 @@
+import { trace } from "trace.sqt";
+import { b1 } from "order_b.sqt";
+
+export let a1 : int = trace("a1", b1 + 100);
