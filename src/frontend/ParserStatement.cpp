@@ -135,7 +135,9 @@ const SyntaxNode *Parser::parseStatement() {
     default:
         break;
     }
-    if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
+    bool usable =
+        at(TokenKind::Super) || at(TokenKind::Interface); // super(...); a misplaced interface
+    if ((isReservedKeyword(current().kind) && !usable) || looksLikeGenericFunction())
         return parseUnsupported(isReservedKeyword(current().kind)
                                     ? "`" + std::string(current().text) + "` is reserved and"
                                     : "generic function declarations are");

@@ -118,6 +118,7 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
         return parseExport(topLevel);
     case TokenKind::Struct:
     case TokenKind::Class:
+    case TokenKind::Interface:
     case TokenKind::Enum:
     case TokenKind::Import:
         break;
@@ -130,7 +131,8 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
     TokenKind kind = current().kind;
     if (!topLevel) {
         bool isFunction = kind != TokenKind::Struct && kind != TokenKind::Class &&
-                          kind != TokenKind::Enum && kind != TokenKind::Import;
+                          kind != TokenKind::Interface && kind != TokenKind::Enum &&
+                          kind != TokenKind::Import;
         if (isFunction)
             error(DiagnosticCode::NestedFunction, spanOf(lookahead(1)),
                   "function definitions are not allowed inside a block (nested functions are not "
@@ -146,6 +148,8 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
         return parseStruct();
     case TokenKind::Class:
         return parseClass();
+    case TokenKind::Interface:
+        return parseInterface();
     case TokenKind::Enum:
         return parseEnum();
     case TokenKind::Import:
@@ -288,8 +292,8 @@ SyntaxNode *Parser::parseField(size_t begin, std::string_view access, bool allow
     return field;
 }
 
-// `Type name(...) { }` (class method). The constructor form `Name(...) { }` is out of scope: its
-// return type Missing.
+// `Type name(...) { }` (class method); the constructor `Name(...) { }` has a Missing return type
+// (docs/LANGUAGE.md 7.5); an interface method `Type name(...);` has a Missing body (7.9).
 SyntaxNode *Parser::parseMethod(size_t begin, std::string_view access) {
     const SyntaxNode *returnType = nullptr;
     if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
@@ -299,7 +303,7 @@ SyntaxNode *Parser::parseMethod(size_t begin, std::string_view access) {
     }
     Token name = advance();
     const SyntaxNode *parameters = parseParameterList();
-    const SyntaxNode *body = parseBlockOrRecover();
+    const SyntaxNode *body = accept(TokenKind::Semicolon) ? makeMissing() : parseBlockOrRecover();
     SyntaxNode *method = makeNode(NodeKind::Method, begin, name.text);
     method->access = access;
     method->children = {returnType, parameters, body};
@@ -322,14 +326,17 @@ SyntaxNode *Parser::parseMemberGroup() {
     return group;
 }
 
+// Modifiers in this order (docs/LANGUAGE.md 7.9): access, then `virtual` or `override`.
 SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     size_t begin = current().span.begin;
-    if (isReservedKeyword(current().kind) || looksLikeGenericFunction())
+    bool modifierWord =
+        at(TokenKind::Protected) || at(TokenKind::Virtual) || at(TokenKind::Override);
+    if ((isReservedKeyword(current().kind) && !modifierWord) || looksLikeGenericFunction())
         return parseUnsupported(isReservedKeyword(current().kind)
                                     ? "`" + std::string(current().text) + "` is reserved and"
                                     : "generic method declarations are");
     std::string_view access;
-    if (at(TokenKind::Public) || at(TokenKind::Private)) {
+    if (at(TokenKind::Public) || at(TokenKind::Private) || at(TokenKind::Protected)) {
         if (!insideGroup && lookahead(1).kind == TokenKind::LeftBrace)
             return parseMemberGroup();
         Token modifier = advance();
@@ -340,16 +347,94 @@ SyntaxNode *Parser::parseClassMember(bool insideGroup) {
                       "`",
                   "move the member out of the group block or remove the modifier");
     }
-    if ((at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen)) {
-        SyntaxNode *constructor = parseMethod(begin, access);
-        error(DiagnosticCode::UnsupportedSyntax, constructor->span,
-              "constructor declarations are not supported yet",
-              "use a plain function for initialization");
+    std::string_view modifier;
+    if (at(TokenKind::Virtual) || at(TokenKind::Override))
+        modifier = advance().text;
+    if (isReservedKeyword(current().kind))
+        return parseUnsupported("`" + std::string(current().text) + "` is reserved and");
+    if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
+        SyntaxNode *constructor = parseMethod(begin, access); // the checker matches the name
+        constructor->modifier = modifier;
         return constructor;
     }
-    if (looksLikeFunction())
-        return parseMethod(begin, access);
+    if (looksLikeFunction()) {
+        SyntaxNode *method = parseMethod(begin, access);
+        method->modifier = frontendMutation() == 64 ? std::string_view{} : modifier; // mutation 64
+        return method;
+    }
+    if (!modifier.empty())
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "`" + std::string(modifier) + "` is only for methods");
     return parseField(begin, access, true);
+}
+
+// `extends Base` (one) and `implements A, B` after the class name.
+void Parser::parseClassHeader(SyntaxNode *node) {
+    if (at(TokenKind::Extends)) {
+        SyntaxNode *base = makeNode(NodeKind::ClassBase, advance().span.begin);
+        base->children.push_back(parseType());
+        if (at(TokenKind::Comma))
+            error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+                  "a class extends one class only (single inheritance)",
+                  "use `implements` for interfaces");
+        while (accept(TokenKind::Comma))
+            parseType();
+        base->span = spanFrom(base->span.begin);
+        if (frontendMutation() != 65) // mutation 65: the base class is lost
+            node->children.push_back(base);
+    }
+    if (at(TokenKind::Implements)) {
+        SyntaxNode *list = makeNode(NodeKind::ClassInterfaces, advance().span.begin);
+        do
+            list->children.push_back(parseType());
+        while (accept(TokenKind::Comma));
+        list->span = spanFrom(list->span.begin);
+        node->children.push_back(list);
+    }
+    if (at(TokenKind::Extends))
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "`extends` comes before `implements`");
+}
+
+// `interface Name { Type method(parameters); ... }`: bodiless methods only (docs/LANGUAGE.md 7.9).
+SyntaxNode *Parser::parseInterface() {
+    size_t begin = advance().span.begin;
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "an interface name was expected, found: " + describe(current()));
+    SyntaxNode *node = makeNode(NodeKind::Interface, begin, name);
+    if (at(TokenKind::Less) || at(TokenKind::Extends))
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              at(TokenKind::Less) ? "generic interfaces are not supported yet"
+                                  : "an interface cannot extend another one yet");
+    while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon) &&
+           !at(TokenKind::RightBrace))
+        advance();
+    if (expect(TokenKind::LeftBrace, "interface body")) {
+        while (!at(TokenKind::RightBrace) && !atEnd()) {
+            size_t mark = progressMark();
+            size_t memberBegin = current().span.begin;
+            if (looksLikeFunction()) {
+                SyntaxNode *method = parseMethod(memberBegin, "public");
+                if (method->children[2]->kind != NodeKind::Missing)
+                    error(DiagnosticCode::UnsupportedSyntax, method->span,
+                          "an interface method has no body",
+                          "`" + std::string(method->text) + "(...);`");
+                node->children.push_back(method);
+            } else {
+                node->children.push_back(parseUnsupported(
+                    "only method declarations `Type name(...);` are allowed in an interface; " +
+                    describe(current()) + " is"));
+            }
+            ensureProgress(mark);
+        }
+        expect(TokenKind::RightBrace, "interface closing");
+    }
+    node->span = spanFrom(begin);
+    return node;
 }
 
 SyntaxNode *Parser::parseClass() {
@@ -366,13 +451,8 @@ SyntaxNode *Parser::parseClass() {
         while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon))
             advance();
     }
-    if (at(TokenKind::Extends) || at(TokenKind::Implements)) {
-        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              "`" + std::string(current().text) + "` (inheritance) is not supported yet");
-        while (!at(TokenKind::LeftBrace) && !atEnd() && !at(TokenKind::Semicolon))
-            advance();
-    }
     SyntaxNode *node = makeNode(NodeKind::Class, begin, name);
+    parseClassHeader(node);
     if (expect(TokenKind::LeftBrace, "class body")) {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();

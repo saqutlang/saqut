@@ -29,6 +29,7 @@ bool printNode(const SyntaxNode &node, std::string &out) {
     case NodeKind::Bool:
     case NodeKind::Null:
     case NodeKind::This:
+    case NodeKind::Super:
     case NodeKind::Name:
         out += node.text;
         return true;

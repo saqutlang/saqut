@@ -164,7 +164,7 @@ TEST(class_same_field_two_times_is_parsed) {
 }
 
 TEST(class_constructor_and_generic_scope_outside) {
-    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("UnsupportedSyntax"));
+    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("")); // LANGUAGE 7.5
     CHECK_EQ(parseUnit("class A { A(x : int) { } }").count(NodeKind::Method), 1u);
     CHECK(parseUnit("class Box<T> { }").codes().find("UnsupportedSyntax") != std::string::npos);
 }

@@ -29,22 +29,68 @@ void checkSkipped(const std::string &construct) {
 
 } // namespace
 
-TEST(unsupported_interface) {
-    checkSkipped("interface Shape { int area(); }");
-    checkSkipped("interface Shape;");
+// docs/LANGUAGE.md 7.9: an interface holds bodiless method declarations only.
+TEST(interface_declaration) {
+    Parsed parsed = parseBetween("interface Shape { int area(); string name(x : int); }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::Interface), 1u);
+    CHECK_EQ(parsed.count(NodeKind::Method), 2u);
+    const SyntaxNode *shape = parsed.tree.root->children[1];
+    REQUIRE(shape->children.size() == 2u);
+    CHECK(shape->children[0]->children[2]->kind == NodeKind::Missing); // no body
+    CHECK_EQ(parsed.count(NodeKind::Let), 2u);
+    CHECK_EQ(parseUnit("interface Empty { }").codes(), std::string(""));
 }
 
-TEST(unsupported_inheritance_keywords) {
-    checkSkipped("virtual int f() { return 1; }");
+TEST(interface_errors) {
+    Parsed forward = parseBetween("interface Shape;");
+    CHECK(forward.sink.errorCount() >= 1u);
+    CHECK_EQ(forward.count(NodeKind::Let), 2u);
+    Parsed body = parseBetween("interface S { int area() { return 1; } }");
+    CHECK(hasCode(body, "UnsupportedSyntax")); // a body is not allowed
+    CHECK_EQ(body.count(NodeKind::Let), 2u);
+    Parsed field = parseBetween("interface S { x : int; int f(); }");
+    CHECK(hasCode(field, "UnsupportedSyntax"));
+    CHECK_EQ(field.count(NodeKind::Method), 1u); // the sibling method survives
+    CHECK(hasCode(parseUnit("interface S<T> { }"), "UnsupportedSyntax"));
+    CHECK(hasCode(parseUnit("interface S extends T { }"), "UnsupportedSyntax"));
+    CHECK_EQ(parseUnit("void f() { interface I { } }").codes().substr(0, 20),
+             std::string("MisplacedDeclaration"));
+}
+
+TEST(inheritance_header) {
+    checkSkipped("virtual int f() { return 1; }"); // only class methods take it
     checkSkipped("override int f() { return 1; }");
-    Parsed extended = parseBetween("class A extends B { a : int; }");
-    CHECK(hasCode(extended, "UnsupportedSyntax"));
-    CHECK_EQ(extended.count(NodeKind::Class), 1u);
+    Parsed extended = parseBetween("class A extends B implements I, J { a : int; }");
+    CHECK_EQ(extended.codes(), std::string(""));
+    CHECK_EQ(extended.count(NodeKind::ClassBase), 1u);
+    CHECK_EQ(extended.count(NodeKind::ClassInterfaces), 1u);
+    CHECK_EQ(extended.count(NodeKind::NamedType), 6u); // B, I, J, int + the two lets
     CHECK_EQ(extended.count(NodeKind::Field), 1u);
     CHECK_EQ(extended.count(NodeKind::Let), 2u);
-    Parsed implemented = parseBetween("class A implements I { }");
-    CHECK(hasCode(implemented, "UnsupportedSyntax"));
-    CHECK_EQ(implemented.count(NodeKind::Let), 2u);
+    CHECK_EQ(parseUnit("class A implements I { }").count(NodeKind::ClassInterfaces), 1u);
+    Parsed twoBases = parseBetween("class A extends B, C { a : int; }");
+    CHECK(hasCode(twoBases, "UnsupportedSyntax")); // single inheritance
+    CHECK_EQ(twoBases.count(NodeKind::Field), 1u);
+    CHECK(hasCode(parseUnit("class A implements I extends B { }"), "UnsupportedSyntax"));
+}
+
+TEST(class_member_modifiers) {
+    Parsed parsed = parseUnit("class A extends B { public virtual string f() { return \"a\"; } "
+                              "protected override int g() { return 1; } protected { x : int; } "
+                              "A(v : int) { super(v); } }");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    const SyntaxNode *a = parsed.tree.root->children[0];
+    REQUIRE(a->children.size() == 5u); // ClassBase + 4 members
+    CHECK(a->children[1]->modifier == "virtual");
+    CHECK(a->children[1]->access == "public");
+    CHECK(a->children[2]->modifier == "override");
+    CHECK(a->children[2]->access == "protected");
+    CHECK(a->children[3]->access == "protected");                  // a protected group
+    CHECK(a->children[4]->children[0]->kind == NodeKind::Missing); // constructor: no return type
+    CHECK_EQ(parsed.count(NodeKind::Super), 1u);
+    CHECK(hasCode(parseUnit("class A { virtual x : int; b : int; }"), "UnsupportedSyntax"));
+    CHECK(hasCode(parseUnit("class A { override virtual int f() { } }"), "UnsupportedSyntax"));
 }
 
 TEST(unsupported_generic_declaration) {
@@ -60,10 +106,11 @@ TEST(unsupported_generic_declaration) {
     CHECK_EQ(parseUnit("let a : List<int> = new List<int>();").codes(), std::string(""));
 }
 
-TEST(unsupported_constructor_declaration) {
+TEST(constructor_declaration) {
     Parsed parsed = parseUnit("class A { A(x : int) { } b : int; }");
-    CHECK(hasCode(parsed, "UnsupportedSyntax"));
+    CHECK_EQ(parsed.codes(), std::string(""));
     CHECK_EQ(parsed.count(NodeKind::Field), 1u);
+    CHECK_EQ(parsed.count(NodeKind::Method), 1u);
 }
 
 TEST(unsupported_struct_method) {
@@ -121,16 +168,24 @@ TEST(unsupported_ternary) {
 }
 
 TEST(unsupported_reserved_words_everywhere) {
-    const char *words[] = {"interface", "virtual", "override", "extends", "implements",
-                           "weak",      "static",  "in",       "unsafe"};
+    // still reserved at the start of a statement (class modifiers are only valid in a class)
+    const char *words[] = {"virtual", "override", "extends", "implements", "weak",
+                           "static",  "in",       "unsafe",  "protected"};
     for (const char *word : words) {
         Parsed atStart = parseBetween(std::string(word) + " x;");
         CHECK(hasCode(atStart, "UnsupportedSyntax"));
         CHECK_EQ(atStart.count(NodeKind::Let), 2u);
+    }
+    // not a member start: skipped, the sibling field survives
+    for (const char *word :
+         {"interface", "extends", "implements", "weak", "static", "in", "unsafe", "super"}) {
         Parsed inClass = parseUnit(std::string("class A { ") + word + " x; b : int; }");
         CHECK(hasCode(inClass, "UnsupportedSyntax"));
         CHECK_EQ(inClass.count(NodeKind::Field), 1u);
-        // reserved words cannot be variable names
+    }
+    // reserved words cannot be variable names
+    for (const char *word : {"interface", "virtual", "override", "extends", "implements", "weak",
+                             "static", "in", "unsafe", "protected", "super"}) {
         Parsed asName = parseUnit(std::string("let ") + word + " : int = 1;");
         CHECK(asName.sink.errorCount() >= 1u);
     }
@@ -146,8 +201,9 @@ TEST(switch_words_are_not_names) {
 TEST(unsupported_never_accepted_silently) {
     // Every out-of-scope construct yields at least one error diagnostic.
     const char *sources[] = {
-        "interface I { }",
-        "class A extends B { }",
+        "interface I;",
+        "interface I { int f() { } }",
+        "class A extends B, C { }",
         "class A<T> { }",
         "T f<T>() { }",
         "let a : weak T = b;",

@@ -141,6 +141,8 @@ class Parser {
     SyntaxNode *parseFunction(size_t begin, bool legacy);
     SyntaxNode *parseStruct();
     SyntaxNode *parseClass();
+    SyntaxNode *parseInterface();
+    void parseClassHeader(SyntaxNode *node);
     SyntaxNode *parseClassMember(bool insideGroup);
     SyntaxNode *parseMemberGroup();
     SyntaxNode *parseField(size_t begin, std::string_view access, bool allowInitializer);

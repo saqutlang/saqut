@@ -24,11 +24,13 @@
 //   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
 //   [Parameter...] Function(exported) text=name [return type, ParameterList, block]
 //   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
-//   in `access`, not in text)   Class(exported) text=name [members...] MemberGroup access
-//   [members...]   Method [return type, ParameterList, block] text=name Enum(exported) text=name
-//   [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import [ImportSpecifier...,
-//   String(path)]   ImportSpecifier text=name (with `as`: the second child is a Name) SourceUnit
-//   [top-level items...]
+//   in `access`, not in text)   Class(exported) text=name [ClassBase?, ClassInterfaces?,
+//   members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]   MemberGroup access
+//   [members...] Method [return type | Missing (constructor), ParameterList, block | Missing
+//   (interface)] text=name, modifier   Interface(exported) text=name [Method...]   Super (`super`)
+//   Enum(exported) text=name [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import
+//   [ImportSpecifier..., String(path)]   ImportSpecifier text=name (with `as`: the second child is
+//   a Name) SourceUnit [top-level items...]
 #pragma once
 
 #include "frontend/SourceFile.h"
@@ -62,6 +64,7 @@ struct SyntaxNode {
     bool isConst = false;      // ForEach*: the loop variable is `const` (false: `let`)
     bool hasValue = false;     // EnumMember: `= value` was written
     bool variadic = false;     // Parameter: written `...name : T[]`
+    std::string_view modifier; // Method: "virtual" | "override" | ""
     std::vector<const SyntaxNode *> children;
 };
 

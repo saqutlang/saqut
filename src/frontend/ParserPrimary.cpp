@@ -59,6 +59,8 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseLiteral(NodeKind::Null);
     case TokenKind::This:
         return parseLiteral(NodeKind::This);
+    case TokenKind::Super: // `super(...)`: the checker allows it only in a constructor
+        return parseLiteral(NodeKind::Super);
     case TokenKind::LeftParen: {
         size_t begin = advance().span.begin;
         const SyntaxNode *inner = parseExpression();
