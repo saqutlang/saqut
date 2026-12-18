@@ -107,8 +107,8 @@ HANDOFF #13'teki "daraltma taşması panic" maddesi `as` için kalkmıştır; di
 | 7.7 | Generics: `class Box<T>`, `T first<T>(items : T[])`. Çağrıda tip argümanı argümanlardan çıkarılır (`first(xs)`); argümandan çıkmayan yerde (ör. `new Box<int>()`) açık yazılır. Monomorphization (HANDOFF #41). | tur 8 |
 | 7.8 | Enum: `enum Color { Red, Green = 2 }`; erişim `Color.Red`; `c as int`; `int → enum` `Color.from(n) : Result<Color>`. Örtük enum↔int yok. | HANDOFF #49-50, tur 8 |
 | 7.9 | Class ayrıntıları: taban yapıcı `super(...)` ile çağrılır; interface metodu gövdesiz `string speak();`; niteleyici sırası `public virtual string f()`; alana erişimde `this.` zorunlu; erişim düzeyleri `private` (varsayılan), `protected` (alt sınıflar), `public`. | tur 9 |
-| 7.11 | Yapıcının varsayılan erişimi `public`; alan ve metotlar varsayılan `private` kalır. Bir sınıfta tek yapıcı. | #309 (2026-12-18) |
 | 7.10 | Generic kısıtı tanımda yazılır: `int countEqual<T : Equatable>(...)`. Kısıtsız `T` üzerinde `==`/`<` hata. Yerleşik kısıtlar: `Equatable` (`==`, `!=`), `Comparable` (`<`, `<=`, `>`, `>=` ve `Equatable`). Kısıtı karşılamayan tip argümanı çağrı yerinde hata. | tur 9 |
+| 7.11 | Yapıcının varsayılan erişimi `public`; alan ve metotlar varsayılan `private` kalır. Bir sınıfta tek yapıcı. | #309 (2026-12-18) |
 
 ## 8. Null ve hata
 
