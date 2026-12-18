@@ -27,6 +27,10 @@ class Lowerer {
             for (auto &f : hm_.files)
                 out_->addFile(f); // file indices are exactly the same
         declareRuntime();
+        // module-level variables: one zero-initialized static each; the prefix keeps them apart
+        // from functions with the same name
+        for (auto &g : hm_.globals())
+            globals_[g.get()] = out_->addGlobal("global." + g->name, ty(g->type), false);
         // functions first: a descriptor's function tables hold their addresses
         for (auto &f : hm_.functions())
             declare(*f);
@@ -258,6 +262,7 @@ class Lowerer {
     // holds the slot's address and every read/write goes through load/store
     std::unordered_map<const Var *, L::Variable *> slots_;
     std::unordered_map<const FnTable *, L::Global *> shapes_;
+    std::unordered_map<const GlobalVariable *, L::Global *> globals_;
     L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
     std::unordered_map<const Instruction *, const Var *>
@@ -1249,6 +1254,14 @@ class Lowerer {
                 writeVar(var, b_.insertValue(val(var), op(1), {(unsigned)I.field}));
             } else
                 b_.store(op(1), fieldPtr(T->def, op(0), I.field));
+            break;
+
+        // ---- module-level variable (no check, no RC: the frontend orders and releases)
+        case Op::GlobalLoad:
+            define(I, b_.load(ty(I.type), globals_.at(I.global)));
+            break;
+        case Op::GlobalStore:
+            b_.store(op(0), globals_.at(I.global));
             break;
 
         // ---- string

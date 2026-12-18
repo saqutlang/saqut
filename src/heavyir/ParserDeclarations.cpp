@@ -72,6 +72,24 @@ void HeavyIrParser::parseTableDirective(int pass) {
     expectPunctuation("}");
 }
 
+// global T @name  (pass 3: types exist, every function body comes later)
+void HeavyIrParser::parseGlobalDirective(int pass) {
+    if (pass != 3) {
+        skipLine();
+        return;
+    }
+    ++position_;
+    Type *type = parseType();
+    if (!at(TokenKind::Global))
+        fail("expected a global name (@name)");
+    Token nameToken = next();
+    GlobalVariable *global = builder_.declareGlobal(nameToken.text, type);
+    if (!global)
+        fail(nameToken, "global @" + nameToken.text + " defined twice");
+    global->textLine = nameToken.line;
+    global->textCol = nameToken.column;
+}
+
 FnTable *HeavyIrParser::tableReference() {
     Token token = current();
     std::string name = expectIdentifierName();

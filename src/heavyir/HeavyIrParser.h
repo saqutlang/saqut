@@ -110,6 +110,7 @@ class HeavyIrParser {
     // ---- types, constants, functions (ParserDeclarations.cpp)
     void parseFields();
     void parseTableDirective(int pass);
+    void parseGlobalDirective(int pass);
     void parseTableImplementations();
     FnTable *tableReference();
     Instruction *buildTableOperation(Op op, const std::string &name);
@@ -143,6 +144,7 @@ class HeavyIrParser {
     Instruction *buildValueOperation(Op op, const std::string &name);
     Instruction *buildNew(Op op, const std::string &name);
     Instruction *buildFieldAccess(Op op, const std::string &name);
+    Instruction *buildGlobalAccess(Op op, const std::string &name);
     Instruction *buildString(Op op, const std::string &name);
     Instruction *buildArray(Op op, const std::string &name);
     Instruction *buildOptional(Op op, const std::string &name);

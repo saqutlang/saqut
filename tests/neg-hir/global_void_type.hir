@@ -1,0 +1,6 @@
+; ERROR: 2:13: global @g: void cannot be used here
+global void @g
+
+func void @main() {
+  ret void
+}

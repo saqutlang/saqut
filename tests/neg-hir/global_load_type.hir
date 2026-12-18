@@ -1,0 +1,7 @@
+; ERROR: 5:24: global_load: global @g has type i64, the instruction says i32
+global i64 @g
+
+func i32 @main() {
+  %x = global_load i32 @g
+  ret i32 %x
+}

@@ -1,0 +1,6 @@
+; ERROR: 3:12: global @g defined twice
+global i64 @g
+global i64 @g
+func i64 @main() {
+  ret i64 0
+}

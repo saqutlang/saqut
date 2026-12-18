@@ -135,6 +135,9 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::FieldGet:
     case Op::FieldSet:
         return buildFieldAccess(op, name);
+    case Op::GlobalLoad:
+    case Op::GlobalStore:
+        return buildGlobalAccess(op, name);
     case Op::StringConst:
     case Op::StringLen:
     case Op::StringConcat:
@@ -255,6 +258,29 @@ Instruction *HeavyIrParser::buildFieldAccess(Op op, const std::string &name) {
     expectPunctuation(",");
     typedOperand();
     return builder_.fieldSet(type, operands_[0], field, operands_[1]);
+}
+
+// global_load T @name  /  global_store T @name, value
+Instruction *HeavyIrParser::buildGlobalAccess(Op op, const std::string &name) {
+    Type *type = parseType();
+    if (!at(TokenKind::Global))
+        fail("expected a global name (@name)");
+    Token globalToken = next();
+    GlobalVariable *global = builder_.findGlobal(globalToken.text);
+    if (!global)
+        fail(globalToken, "undefined global @" + globalToken.text);
+    if (op == Op::GlobalLoad) {
+        if (type != global->type)
+            fail(globalToken, "global_load: global @" + global->name + " has type " +
+                                  global->type->str() + ", the instruction says " + type->str());
+        return builder_.globalLoad(global, name);
+    }
+    expectPunctuation(",");
+    operand(type);
+    if (type != global->type)
+        fail(globalToken, "global_store: global @" + global->name + " has type " +
+                              global->type->str() + ", the instruction says " + type->str());
+    return builder_.globalStore(global, operands_[0]);
 }
 
 Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {

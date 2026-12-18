@@ -1,0 +1,5 @@
+; ERROR: 3:24: undefined global @missing
+func i64 @main() {
+  %x = global_load i64 @missing
+  ret i64 %x
+}

@@ -67,8 +67,9 @@ inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::AnyObj + 1;
 // float, struct, obj, string, array, opt, fn, stackref, bound, anyobj
 const char *typeKindName(TypeKind k);
 
-struct TypeDef; // struct / obj definition
-struct FnTable; // a function table shape
+struct TypeDef;        // struct / obj definition
+struct FnTable;        // a function table shape
+struct GlobalVariable; // a module-level variable
 
 class Type {
   public:
@@ -351,6 +352,9 @@ enum class Op : uint8_t {
     ObjNew,
     FieldGet,
     FieldSet,
+    // module-level variable
+    GlobalLoad,
+    GlobalStore,
     // string
     StringConst,
     StringLen,
@@ -410,9 +414,10 @@ class Instruction : public Value {
     std::vector<int>
         fieldOrder;  // StructNew/ObjNew: which field ops[i] is for (the order in the text)
     std::string str; // StringConst text
-    Function *callee = nullptr; // Call / FnRef
-    FnTable *table = nullptr;   // AnyObjFrom / CallTable (CallTable: `field` is the slot)
-    Var *dest = nullptr;        // if the result is written to a $variable
+    Function *callee = nullptr;       // Call / FnRef
+    GlobalVariable *global = nullptr; // GlobalLoad / GlobalStore
+    FnTable *table = nullptr;         // AnyObjFrom / CallTable (CallTable: `field` is the slot)
+    Var *dest = nullptr;              // if the result is written to a $variable
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;
     Block *parent = nullptr;
@@ -469,6 +474,14 @@ class Function {
     Type *fnType();
 };
 
+// A module-level variable (`global T @name`): one static variable, zero at program start. The
+// frontend initializes it; the backend knows no order (docs/heavyir-ownership.md global_load).
+struct GlobalVariable {
+    std::string name;
+    Type *type;
+    unsigned textLine = 0, textCol = 0;
+};
+
 class Module {
   public:
     std::string name;
@@ -480,6 +493,10 @@ class Module {
     Function *addFunction(std::string n, Type *ret, const std::vector<Type *> &ps);
     Function *getFunction(const std::string &n) const;
     const std::vector<std::unique_ptr<Function>> &functions() const { return funcs_; }
+    // nullptr if a global of that name already exists
+    GlobalVariable *addGlobal(std::string n, Type *type);
+    GlobalVariable *getGlobal(const std::string &n) const;
+    const std::vector<std::unique_ptr<GlobalVariable>> &globals() const { return globals_; }
 
     ConstInt *constInt(Type *t, u128 v);
     ConstFloat *constFloat(Type *t, double v);
@@ -490,6 +507,7 @@ class Module {
 
   private:
     std::vector<std::unique_ptr<Function>> funcs_;
+    std::vector<std::unique_ptr<GlobalVariable>> globals_;
     std::vector<std::unique_ptr<Value>> consts_;
 };
 

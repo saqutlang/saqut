@@ -1,0 +1,59 @@
+; global_load / global_store: zero start, scalar and string globals, a global written in one function and read in another,
+; the old value released by the frontend's contract (read, write, release), and a struct global
+; OUTPUT: 0
+; OUTPUT: 7
+; OUTPUT: 12
+; OUTPUT: hello
+; OUTPUT: hello world
+; OUTPUT: 3
+; OUTPUT: 4
+
+file #1 "tests/hir/global_basic.sqt"
+
+struct P { a: i64, b: i64 }
+
+global i64 @counter
+global string @text
+global P @point
+
+extern void @print_i64(i64)
+extern void @print_str(string)
+
+func void @bump(i64 %by) {
+  %old = global_load i64 @counter
+  %new = add i64 %old, %by
+  global_store i64 @counter, %new
+  ret void
+}
+
+func i64 @main() {
+  %zero = global_load i64 @counter
+  call void @print_i64(i64 %zero)
+  global_store i64 @counter, 7
+  %seven = global_load i64 @counter
+  call void @print_i64(i64 %seven)
+  call void @bump(i64 5)
+  %twelve = global_load i64 @counter
+  call void @print_i64(i64 %twelve)
+  %first = string_const "hello"
+  global_store string @text, %first
+  %read = global_load string @text
+  call void @print_str(string %read)
+  %old = global_load string @text
+  %world = string_const " world"
+  %joined = string_concat %old, %world
+  global_store string @text, %joined
+  release string %old
+  %again = global_load string @text
+  call void @print_str(string %again)
+  %made = struct_new P { a: i64 3, b: i64 4 }
+  global_store P @point, %made
+  %loaded = global_load P @point
+  %a = field_get P %loaded, a
+  call void @print_i64(i64 %a)
+  %b = field_get P %loaded, b
+  call void @print_i64(i64 %b)
+  %last = global_load string @text
+  release string %last
+  ret i64 0
+}

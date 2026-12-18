@@ -159,6 +159,24 @@ Instruction *Builder::fieldSet(Type *container, Value *object, int field, Value 
     return instruction;
 }
 
+// ---------------------------------------------------------------- global
+
+Instruction *Builder::globalLoad(GlobalVariable *global, const std::string &name) {
+    if (!global)
+        throw std::logic_error("Builder::globalLoad: the global is missing");
+    Instruction *instruction = emit(Op::GlobalLoad, global->type, global->type, {}, name);
+    instruction->global = global;
+    return instruction;
+}
+
+Instruction *Builder::globalStore(GlobalVariable *global, Value *value) {
+    if (!global)
+        throw std::logic_error("Builder::globalStore: the global is missing");
+    Instruction *instruction = emit(Op::GlobalStore, voidType(), global->type, {value});
+    instruction->global = global;
+    return instruction;
+}
+
 // ---------------------------------------------------------------- string
 
 Instruction *Builder::stringConst(const std::string &text, const std::string &name) {

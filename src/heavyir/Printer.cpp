@@ -197,6 +197,12 @@ class FnPrinter {
             o += "field_set " + I.aux->str() + " " + name(I.ops[0]) + ", " +
                  I.aux->def->fields[I.field].name + ", " + typed(I.ops[1]);
             break;
+        case Op::GlobalLoad:
+            o += "global_load " + I.aux->str() + " @" + I.global->name;
+            break;
+        case Op::GlobalStore:
+            o += "global_store " + I.aux->str() + " @" + I.global->name + ", " + name(I.ops[0]);
+            break;
         case Op::StringConst:
             o += "string_const " + escape(I.str);
             break;
@@ -290,6 +296,10 @@ std::string print(const Module &m) {
             o += std::string(i ? ", " : " ") + d->fields[i].name + ": " + d->fields[i].type->str();
         o += " }\n";
     }
+    if (!m.globals().empty())
+        o += "\n";
+    for (auto &g : m.globals())
+        o += "global " + g->type->str() + " @" + g->name + "\n";
     // type/field debug tags
     bool anyT = false;
     for (auto &d : m.types.defs()) {

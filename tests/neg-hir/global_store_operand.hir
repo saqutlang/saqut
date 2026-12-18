@@ -1,0 +1,7 @@
+; ERROR: 5:3: global_store: value has type i32, expected i64
+global i64 @g
+
+func void @main(i32 %v) {
+  global_store i64 @g, %v
+  ret void
+}

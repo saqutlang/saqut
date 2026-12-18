@@ -48,8 +48,8 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 |---|---|
 | `obj_new`, `array_new`, `string_concat`, çağrı dönüşü | **sahipli** (+1) döner |
 | fonksiyon parametresi | **ödünç** (çağıran sahipliği korur) |
-| `field_get`, `array_get`, `opt_unwrap` | **ödünç** referans verir |
-| `obj_new`/`struct_new` alanları, `field_set`, `array_set`, `array_push`, `opt_some` | değeri **taşır** (move): sayaç değişmez |
+| `field_get`, `array_get`, `opt_unwrap`, `global_load` | **ödünç** referans verir |
+| `obj_new`/`struct_new` alanları, `field_set`, `global_store`, `array_set`, `array_push`, `opt_some` | değeri **taşır** (move): sayaç değişmez |
 | `copy` | asla retain etmez; struct kopyası için `retain Struct %s` |
 | `field_set` / `array_set` eski değeri | bırakılmaz — önce okuyup `release` etmek frontend'in işi |
 | `release` sayacı 0'a indirirse | obj/array: `rt_release_dead` (iteratif drop kuyruğu); string: `rt_free` |
@@ -82,6 +82,9 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `field_set S $s, f, v` | `$s = insertvalue S $s, v, i` | — |
 | `field_get O %o, f` | `gep O.obj, %o, 0, i+1` + `load` — **asla çağrı değil** | — |
 | `field_set O %o, f, v` | `gep` + `store` | — |
+| `global T @ad` (bildirim) | modül başına bir statik LightIR global (`global.ad`), başlangıç sıfır | — |
+| `global_load T @ad` | `load` (kontrol yok) | — |
+| `global_store T @ad, v` | `store` (kontrol yok, RC yok) | — |
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |

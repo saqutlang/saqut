@@ -55,6 +55,8 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `obj_new` | alanlar: **move** | **+1** | `rt_new` rc = 1 verir |
 | `field_get` | taban: borrow | **ödünç** (alanın sahibi taban) | ref alanda sahiplik alınmaz; saklanacaksa `retain` |
 | `field_set` | taban: borrow, değer: **move** | — | **eski değer bırakılmaz**; önce `field_get` ile oku, yaz, sonra `release` |
+| `global_load` | — | **ödünç** (değerin sahibi global) | `field_get` gibi; saklanacaksa `retain`. Başlangıç değeri sıfırdır: ref tipli globalin başlatılmadan okunmaması frontend'in garantisidir (K-72) |
+| `global_store` | değer: **move** | — | **eski değer bırakılmaz** (`field_set` gibi): önce `global_load` ile oku, yaz, sonra `release`. Program sonunda ref tipli globalleri bırakmak frontend'in işi |
 | `string_const` | — | ödünç (ölümsüz) | `$değişken` başlangıcında literal olarak da yazılabilir |
 | `string_len` | borrow | değer | sayaç değişmez |
 | `string_concat` | borrow, borrow | **+1** | yeni string |

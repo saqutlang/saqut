@@ -252,6 +252,14 @@ class Builder {
     // or the index overflows otherwise.
     Instruction *fieldGet(Type *container, Value *object, int field, const std::string &name = "");
     Instruction *fieldSet(Type *container, Value *object, int field, Value *value);
+    // ---- module-level variables (K-72)
+    // nullptr if a global of that name already exists
+    GlobalVariable *declareGlobal(const std::string &name, Type *type) {
+        return module_.addGlobal(name, type);
+    }
+    GlobalVariable *findGlobal(const std::string &name) const { return module_.getGlobal(name); }
+    Instruction *globalLoad(GlobalVariable *global, const std::string &name = "");
+    Instruction *globalStore(GlobalVariable *global, Value *value);
 
     // ---- string
     Instruction *stringConst(const std::string &text, const std::string &name = "");

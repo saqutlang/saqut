@@ -281,39 +281,57 @@ ConstStr *Module::constStr(const std::string &s) {
     return keep<ConstStr>(consts_, types.stringTy(), s);
 }
 
+GlobalVariable *Module::addGlobal(std::string n, Type *type) {
+    if (getGlobal(n))
+        return nullptr;
+    auto variable = std::make_unique<GlobalVariable>();
+    variable->name = std::move(n);
+    variable->type = type;
+    globals_.push_back(std::move(variable));
+    return globals_.back().get();
+}
+
+GlobalVariable *Module::getGlobal(const std::string &n) const {
+    for (auto &variable : globals_)
+        if (variable->name == n)
+            return variable.get();
+    return nullptr;
+}
+
 const char *opName(Op op) {
     static const char *names[] = {
-        "add",         "sub",
-        "mul",         "div",
-        "rem",         "neg",
-        "add_wrap",    "sub_wrap",
-        "mul_wrap",    "and",
-        "or",          "xor",
-        "not",         "shl",
-        "shr",         "eq",
-        "ne",          "lt",
-        "le",          "gt",
-        "ge",          "conv",
-        "conv_wrap",   "copy",
-        "select",      "struct_new",
-        "obj_new",     "field_get",
-        "field_set",   "string_const",
-        "string_len",  "string_concat",
-        "string_eq",   "string_get",
-        "array_new",   "array_new_zero",
-        "array_len",   "array_get",
-        "array_set",   "array_push",
-        "opt_none",    "opt_some",
-        "opt_is",      "opt_unwrap",
-        "retain",      "release",
-        "init",        "fn_ref",
-        "call",        "call_indirect",
-        "var_ref",     "ref_load",
-        "ref_store",   "bind",
-        "call_bound",  "obj_view",
-        "anyobj_from", "call_table",
-        "ret",         "br",
-        "condbr",      "unreachable",
+        "add",          "sub",
+        "mul",          "div",
+        "rem",          "neg",
+        "add_wrap",     "sub_wrap",
+        "mul_wrap",     "and",
+        "or",           "xor",
+        "not",          "shl",
+        "shr",          "eq",
+        "ne",           "lt",
+        "le",           "gt",
+        "ge",           "conv",
+        "conv_wrap",    "copy",
+        "select",       "struct_new",
+        "obj_new",      "field_get",
+        "field_set",    "global_load",
+        "global_store", "string_const",
+        "string_len",   "string_concat",
+        "string_eq",    "string_get",
+        "array_new",    "array_new_zero",
+        "array_len",    "array_get",
+        "array_set",    "array_push",
+        "opt_none",     "opt_some",
+        "opt_is",       "opt_unwrap",
+        "retain",       "release",
+        "init",         "fn_ref",
+        "call",         "call_indirect",
+        "var_ref",      "ref_load",
+        "ref_store",    "bind",
+        "call_bound",   "obj_view",
+        "anyobj_from",  "call_table",
+        "ret",          "br",
+        "condbr",       "unreachable",
     };
     static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Op::Unreachable + 1);
     return names[(unsigned)op];
@@ -348,6 +366,7 @@ class Verifier {
 
     std::vector<std::string> run() {
         typeDefs();
+        globalDeclarations();
         for (auto &f : m_.functions()) {
             if (!f->isExtern) {
                 fn(*f);
@@ -419,6 +438,18 @@ class Verifier {
             return typeOk(t->elem, why);
         default:
             return true;
+        }
+    }
+
+    void globalDeclarations() {
+        for (auto &variable : m_.globals()) {
+            std::string why;
+            std::string where = variable->textLine ? pos(variable->textLine, variable->textCol)
+                                                   : "@" + variable->name + ": ";
+            if (!typeOk(variable->type, why))
+                errs_.push_back(where + "global @" + variable->name + ": " + why);
+            else if (variable->type->isStackBound())
+                errs_.push_back(where + "global @" + variable->name + ": " + stackBoundRule);
         }
     }
 
@@ -1054,6 +1085,18 @@ class Verifier {
                       "modified");
                 opT(1, T->def->fields[I.field].type, "value");
             }
+            break;
+        case Op::GlobalLoad:
+        case Op::GlobalStore:
+            if (!I.global) {
+                E(on + ": the global is missing");
+                break;
+            }
+            need(T == I.global->type, "global @" + I.global->name + " has type " +
+                                          I.global->type->str() + ", the instruction says " +
+                                          T->str());
+            if (I.op == Op::GlobalStore)
+                opT(0, I.global->type, "value");
             break;
         case Op::StringLen:
             opT(0, tc_.stringTy(), "operand");

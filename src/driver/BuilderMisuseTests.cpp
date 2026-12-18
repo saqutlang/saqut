@@ -1,5 +1,6 @@
-// Builder breaking tests (1/2): names, state machine, instruction preconditions, location and constant limits.
-// Contract (Builder.h): a duplicate name -> nullptr; API misuse -> std::logic_error.
+// Builder breaking tests (1/2): names, state machine, instruction preconditions, location and
+// constant limits. Contract (Builder.h): a duplicate name -> nullptr; API misuse ->
+// std::logic_error.
 #include "driver/BuilderTests.h"
 
 #include "heavyir/Parser.h"
@@ -37,9 +38,11 @@ void testReservedAndDuplicateNames(BuilderTestReport &report) {
     report.expectLogicError("name: a mismatched parameter name count is logic_error",
                             [&] { s.builder.declareFunction("g", i64, {i64, i64}, {"a"}); });
     TypeDef *twice = s.builder.declareStruct("Twice");
-    report.check(s.builder.addField(twice, "a", i64) == 0 && s.builder.addField(twice, "b", i64) == 1,
+    report.check(s.builder.addField(twice, "a", i64) == 0 &&
+                     s.builder.addField(twice, "b", i64) == 1,
                  "name: field indices are given in order");
-    report.check(s.builder.addField(twice, "a", s.builder.boolType()) == -1, "name: a duplicate field name returns -1");
+    report.check(s.builder.addField(twice, "a", s.builder.boolType()) == -1,
+                 "name: a duplicate field name returns -1");
     report.check(twice->fields.size() == 2 && twice->fields[0].type == i64,
                  "name: a rejected field is not added and the first field does not change");
     report.check(s.builder.addField(twice, "A", i64) == 2, "name: field names are case sensitive");
@@ -116,7 +119,8 @@ void testCommandPreconditions(BuilderTestReport &report) {
                             [&] { b.binary(Op::Neg, i64, x, x); });
     report.expectLogicError("instruction: binary(Not) logic_error",
                             [&] { b.binary(Op::Not, i64, x, x); });
-    report.expectLogicError("instruction: unary(Add) logic_error", [&] { b.unary(Op::Add, i64, x); });
+    report.expectLogicError("instruction: unary(Add) logic_error",
+                            [&] { b.unary(Op::Add, i64, x); });
     report.expectLogicError("instruction: compare(Add) logic_error",
                             [&] { b.compare(Op::Add, i64, x, x); });
     report.expectLogicError("instruction: fieldGet with a negative field index",
@@ -125,7 +129,8 @@ void testCommandPreconditions(BuilderTestReport &report) {
                             [&] { b.fieldGet(pair->type, x, 1); });
     report.expectLogicError("instruction: fieldGet on a type with no fields (i64)",
                             [&] { b.fieldGet(i64, x, 0); });
-    report.expectLogicError("instruction: fieldGet with a null type", [&] { b.fieldGet(nullptr, x, 0); });
+    report.expectLogicError("instruction: fieldGet with a null type",
+                            [&] { b.fieldGet(nullptr, x, 0); });
     report.expectLogicError("instruction: bind with a function type that has no parameters",
                             [&] { b.bind(b.functionType(i64, {}), x, x); });
     report.expectLogicError("instruction: bind with a non-function type",
@@ -145,8 +150,16 @@ void testCommandPreconditions(BuilderTestReport &report) {
     Instruction *blockInstruction = b.add(i64, x, x);
     report.expectLogicError("instruction: a block instruction cannot be a $variable initializer",
                             [&] { b.declareVariableFrom(i64, "v", blockInstruction); });
-    report.check(f->blocks[0]->insts.size() == 1, "instruction: rejected calls added no instruction",
+    report.check(f->blocks[0]->insts.size() == 1,
+                 "instruction: rejected calls added no instruction",
                  std::to_string(f->blocks[0]->insts.size()));
+    report.expectLogicError("instruction: globalLoad of a missing global",
+                            [&] { b.globalLoad(nullptr); });
+    report.expectLogicError("instruction: globalStore to a missing global",
+                            [&] { b.globalStore(nullptr, x); });
+    GlobalVariable *global = b.declareGlobal("g", i64);
+    report.check(global != nullptr && b.declareGlobal("g", i64) == nullptr,
+                 "name: a global defined twice is nullptr");
     for (Op op : {Op::Add, Op::Sub, Op::Mul, Op::Div, Op::Rem, Op::AddWrap, Op::SubWrap,
                   Op::MulWrap, Op::And, Op::Or, Op::Xor, Op::Shl, Op::Shr})
         report.check(b.binary(op, i64, x, x)->op == op,
@@ -158,7 +171,8 @@ void testCommandPreconditions(BuilderTestReport &report) {
     b.endFunction();
 }
 
-// struct_new/obj_new: fieldOrder and the operands keep the given field order (the order in the text)
+// struct_new/obj_new: fieldOrder and the operands keep the given field order (the order in the
+// text)
 void testNewFieldOrder(BuilderTestReport &report) {
     Scratch s;
     Builder &b = s.builder;
@@ -169,13 +183,15 @@ void testNewFieldOrder(BuilderTestReport &report) {
     b.beginFunction(b.declareFunction("f", b.voidType(), {}));
     Value *one = b.constSigned(i64, 1), *two = b.constSigned(i64, 2);
     Instruction *created = b.structNew(pair->type, {{1, two}, {0, one}});
-    report.check(created->fieldOrder == std::vector<int>({1, 0}) &&
-                     created->ops == std::vector<Value *>({two, one}),
-                 "instruction: the struct_new field order and operands are stored in the given order");
+    report.check(
+        created->fieldOrder == std::vector<int>({1, 0}) &&
+            created->ops == std::vector<Value *>({two, one}),
+        "instruction: the struct_new field order and operands are stored in the given order");
     Var *target = b.declareVariable(i64, "t", one);
     Instruction *assigned = b.assignTo(b.add(i64, one, two, "temp"), target);
     report.check(assigned->dest == target && assigned->name.empty(),
-                 "instruction: assignTo redirects the result to the $variable and erases the %temporary name");
+                 "instruction: assignTo redirects the result to the $variable and erases the "
+                 "%temporary name");
     Instruction *empty = b.structNew(pair->type, {});
     report.check(empty->fieldOrder.empty() && empty->ops.empty(),
                  "instruction: a struct_new with no fields (an empty list) is accepted");
@@ -208,12 +224,14 @@ void testLocations(BuilderTestReport &report) {
     report.check(v->loc.line == 5, "location: the current location is attached to the $variable");
     report.check(unlocated->loc.line == 9 && unlocated->loc.valid(),
                  "location: setLocation overwrites it afterwards");
-    report.check(initializer->loc.line == 6, "location: it is attached to the initial instruction too");
+    report.check(initializer->loc.line == 6,
+                 "location: it is attached to the initial instruction too");
     Instruction *after = b.add(i64, x, x);
     report.check(after->loc.line == 6,
                  "location: it persists until cleared (attached to the next instruction too)");
     b.clearCurrentLocation();
-    report.check(!b.add(i64, x, x)->loc.valid(), "location: no location after clearCurrentLocation");
+    report.check(!b.add(i64, x, x)->loc.valid(),
+                 "location: no location after clearCurrentLocation");
     b.ret(x);
     b.endFunction();
 }
@@ -238,7 +256,8 @@ void testConstantExtremes(BuilderTestReport &report) {
     report.check(minusOne->value == 0xFF,
                  "constant: constSigned(i8, -1) is a bit pattern of the type width (0xFF)");
     auto *wide = static_cast<ConstInt *>(b.constSigned(b.intType(64, true), INT64_MIN));
-    report.check(wide->value == (u128)1 << 63, "constant: constSigned does not truncate a 64-bit value");
+    report.check(wide->value == (u128)1 << 63,
+                 "constant: constSigned does not truncate a 64-bit value");
     std::string text = print(s.module);
     for (const char *expected : {"-9223372036854775808", "18446744073709551615", "-128", " 255",
                                  "0.10000000000000001", "true"})
