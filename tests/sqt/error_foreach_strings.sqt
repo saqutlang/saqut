@@ -1,0 +1,34 @@
+// K-76: `bytes()` and string elements are errors outside the supported forms; a wrong loop variable type.
+int main() {
+    let s : string = "abc";
+    let n : int = 5;
+    for (const c : string in s) {
+        print(c);
+    }
+    for (const c : int in s) {
+        print(c);
+    }
+    for (const b : uint in s.bytes()) {
+        print(b as int);
+    }
+    for (const c : byte in s) {
+        print(c as int);
+    }
+    for (const b : byte in n.bytes()) {
+        print(b as int);
+    }
+    let raw : int = s.bytes();
+    print(s.bytes().length);
+    for (const c : uint in s) {
+        c = 1;
+    }
+    return 0;
+}
+// ERROR: 5:5: error: for-each with string elements is not supported yet [NotSupportedYet]
+// ERROR: 8:5: error: the loop variable has type int but the characters of a string are `uint` code points [TypeMismatch]
+// ERROR: 11:5: error: the loop variable has type uint but `bytes()` gives byte [TypeMismatch]
+// ERROR: 14:5: error: the loop variable has type byte but the characters of a string are `uint` code points [TypeMismatch]
+// ERROR: 17:28: error: `bytes()` needs a string, found int [TypeMismatch]
+// ERROR: 20:21: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
+// ERROR: 21:11: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
+// ERROR: 23:9: error: cannot assign to `c`: it is declared const [AssignToConst]

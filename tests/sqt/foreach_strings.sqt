@@ -1,0 +1,117 @@
+// K-76: for-each over a string: `uint` code points (1-4 byte sequences) and `s.bytes()`.
+// OUTPUT: 97
+// OUTPUT: 98
+// OUTPUT: 99
+// OUTPUT: 231
+// OUTPUT: 8364
+// OUTPUT: 128077
+// OUTPUT: 128077
+// OUTPUT: 127997
+// OUTPUT: empty done
+// OUTPUT: 5
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 231
+// OUTPUT: 97
+// OUTPUT: 98
+// OUTPUT: 97
+// OUTPUT: 231
+// OUTPUT: 97
+// OUTPUT: 8364
+// OUTPUT: 98
+// OUTPUT: 231
+// OUTPUT: 98
+// OUTPUT: 8364
+// OUTPUT: 97
+// OUTPUT: 195
+// OUTPUT: 167
+// OUTPUT: 226
+// OUTPUT: 130
+// OUTPUT: 172
+// OUTPUT: 240
+// OUTPUT: 159
+// OUTPUT: 145
+// OUTPUT: 141
+// OUTPUT: 65
+// OUTPUT: 65
+// OUTPUT: 97
+// OUTPUT: 98
+// OUTPUT: 8364
+// OUTPUT: 97
+// OUTPUT: 231
+int firstWide(text : string) {
+    for (const c : uint in text) {
+        if ((c as int) > 255) {
+            return c as int;
+        }
+    }
+    return 0;
+}
+int main() {
+    for (const c : uint in "abc") {
+        print(c as int);
+    }
+    for (const c : uint in "ç€👍") {
+        print(c as int);
+    }
+    // a thumbs-up with a skin tone is two code points
+    for (const c : uint in "👍🏽") {
+        print(c as int);
+    }
+    for (const c : uint in "") {
+        print(-1);
+    }
+    print("empty done");
+    let s : string = "aç€👍b";
+    let n : int = 0;
+    for (const c : uint in s) {
+        n = n + 1;
+    }
+    print(n);
+    print(s.length);
+    // a for-each expression collects the code points
+    let cps : uint[] = for (const c : uint in "aç") {
+        yield c;
+    };
+    print(cps.length);
+    print(cps[1] as int);
+    // break and continue
+    for (const c : uint in "a€b👍c") {
+        if ((c as int) == 8364) {
+            continue;
+        }
+        if ((c as int) == 128077) {
+            break;
+        }
+        print(c as int);
+    }
+    // nested for-each
+    for (const o : uint in "ab") {
+        for (const i : uint in "ç€") {
+            print(o as int);
+            print(i as int);
+        }
+    }
+    for (const b : byte in "aç€".bytes()) {
+        print(b as int);
+    }
+    for (const b : byte in "👍".bytes()) {
+        print(b as int);
+    }
+    // `let` is a local copy
+    for (let c : uint in "ab") {
+        c = 65;
+        print(c as int);
+    }
+    // the string is kept for the whole loop even if its name is reassigned
+    let name : string = "ab";
+    for (const c : uint in name) {
+        name = "xyz";
+        print(c as int);
+    }
+    print(firstWide("ab€c"));
+    for (const c : uint in "a" + "ç") {
+        print(c as int);
+    }
+    return 0;
+}
