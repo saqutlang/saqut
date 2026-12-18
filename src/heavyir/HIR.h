@@ -289,6 +289,7 @@ enum class Op : uint8_t {
     Eq, Ne, Lt, Le, Gt, Ge,
     // conversion (checked in every narrowing/sign-changing case)
     Conv,
+    ConvWrap, // integer -> integer, unchecked: trunc / sext / zext, never panics
     // value
     Copy, Select,
     // struct / obj

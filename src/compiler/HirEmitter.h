@@ -132,7 +132,6 @@ class HirEmitter {
 
     // ---- HirEmitterCast.cpp: `as` (the rules are in CastRules.cpp)
     Val emitCast(const frontend::SyntaxNode &node);
-    hir::Value *bitPattern(Ty from, hir::Value *value);
     hir::Value *wrapInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *clampInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *roundDouble(CastAction mode, Ty to, hir::Value *value);

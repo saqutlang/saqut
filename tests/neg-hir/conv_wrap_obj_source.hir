@@ -1,0 +1,6 @@
+; ERROR: 4:3: conv_wrap: A -> i32 conv_wrap needs integer types on both sides
+obj A { x: i64 }
+func void @f(A %x) {
+  %r = conv_wrap A %x to i32
+  ret void
+}

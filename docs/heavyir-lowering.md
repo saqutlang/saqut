@@ -76,6 +76,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `conv` işaret değişimi (`i64→u64`, `u64→i64`) | `slt a, 0` kontrolü | dönüşüm (5) |
 | `conv fN → iN/uN` | `oge lo` & `olt hi` (NaN dahil başarısız) + `fptosi/fptoui` | dönüşüm (5) |
 | `conv f64 → f32` | `fabs > FLT_MAX` ve sonlu → panic; `fptrunc` | dönüşüm (5) |
+| `conv_wrap` (tamsayı → tamsayı) | dar: `trunc`; geniş: kaynak işaretliyse `sext`, değilse `zext`; aynı genişlik: bitler aynen | — (kontrolsüz, panic yok) |
 | `struct_new S {…}` | `insertvalue` zinciri (`zeroinit`'ten) | — |
 | `field_get S %s, f` | `extractvalue` | — |
 | `field_set S $s, f, v` | `$s = insertvalue S $s, v, i` | — |

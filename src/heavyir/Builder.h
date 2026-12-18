@@ -227,6 +227,7 @@ class Builder {
     Instruction *compare(Op op, Type *operandType, Value *left, Value *right,
                          const std::string &name = "");
     Instruction *conv(Type *from, Value *value, Type *to, const std::string &name = "");
+    Instruction *convWrap(Type *from, Value *value, Type *to, const std::string &name = "");
     Instruction *copy(Type *type, Value *value, const std::string &name = "");
     Instruction *select(Type *type, Value *condition, Value *whenTrue, Value *whenFalse,
                         const std::string &name = "");

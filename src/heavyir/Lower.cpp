@@ -805,6 +805,14 @@ private:
     static __int128 tMin(const Type *t) { return t->isSigned ? -((__int128)1 << (t->bits - 1)) : 0; }
     static __int128 tMax(const Type *t) { return t->isSigned ? ((__int128)1 << (t->bits - 1)) - 1 : ((__int128)1 << t->bits) - 1; }
 
+    // Unchecked integer conversion: trunc when narrowing, sext/zext by the source's signedness when
+    // widening, the same bits at equal width. Never panics.
+    L::Value *convWrap(const Type *S, const Type *D, L::Value *x) {
+        if (D->bits == S->bits) return x;
+        if (D->bits < S->bits) return b_.trunc(x, ty(D));
+        return S->isSigned ? b_.sext(x, ty(D)) : b_.zext(x, ty(D));
+    }
+
     L::Value *conv(const Type *S, const Type *D, L::Value *x) {
         if (S == D) return x;
         if (S->isBool()) return D->isFloat() ? b_.cast(L::Opcode::UIToFP, x, ty(D)) : b_.zext(x, ty(D));
@@ -938,6 +946,7 @@ private:
             else define(I, b_.icmp(cmpPred(I.op, T), op(0), op(1)));
             break;
         case Op::Conv: define(I, conv(T, I.type, op(0))); break;
+        case Op::ConvWrap: define(I, convWrap(T, I.type, op(0))); break;
         case Op::Copy: define(I, op(0)); break;
         case Op::Select: define(I, b_.select(op(0), op(1), op(2))); break;
 

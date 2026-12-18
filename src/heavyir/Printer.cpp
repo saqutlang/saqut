@@ -137,6 +137,7 @@ private:
         else if (!I.type->isVoid()) o += name(&I) + " = ";
         std::string on = opName(I.op);
         switch (I.op) {
+        case Op::ConvWrap: o += "conv_wrap " + typed(I.ops[0]) + " to " + I.type->str(); break;
         case Op::Conv: o += "conv " + typed(I.ops[0]) + " to " + I.type->str(); break;
         case Op::Select: o += "select " + I.aux->str() + " " + ops(I, 0); break;
         case Op::StructNew: case Op::ObjNew:

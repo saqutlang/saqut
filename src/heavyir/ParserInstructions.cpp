@@ -121,6 +121,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
         return buildArithmetic(op, name);
     switch (op) {
     case Op::Conv:
+    case Op::ConvWrap:
     case Op::Copy:
     case Op::Select:
         return buildValueOperation(op, name);
@@ -203,11 +204,12 @@ Instruction *HeavyIrParser::buildValueOperation(Op op, const std::string &name) 
         operand(type);
         return builder_.copy(type, operands_[0], name);
     }
-    if (op == Op::Conv) {
+    if (op == Op::Conv || op == Op::ConvWrap) {
         operand(type);
         expectIdentifier("to");
         Type *target = parseType();
-        return builder_.conv(type, operands_[0], target, name);
+        return op == Op::Conv ? builder_.conv(type, operands_[0], target, name)
+                              : builder_.convWrap(type, operands_[0], target, name);
     }
     operand(builder_.boolType()); // select T cond, a, b
     expectPunctuation(",");

@@ -1,0 +1,6 @@
+; ERROR: 4:3: conv_wrap: bool -> i32 conv_wrap needs integer types on both sides
+
+func void @f(bool %x) {
+  %r = conv_wrap bool %x to i32
+  ret void
+}

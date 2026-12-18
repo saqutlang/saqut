@@ -1,4 +1,4 @@
-// HIR generation: `as` conversions (#332 step 3, DECISIONS.md L-3). CastRules.cpp decides what a
+// HIR generation: `as` conversions (#332 step 3, DECISIONS.md L-3, K-58). CastRules.cpp decides what a
 // conversion does; this file lowers each action with existing HIR instructions only (no backend
 // change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every `conv`
 // below is applied to a value proven to fit: an `as` never panics.
@@ -32,46 +32,19 @@ HirEmitter::Val HirEmitter::emitCast(const frontend::SyntaxNode &node) {
     }
 }
 
-// The 64 bits of an integer as a ulong, without a check: a signed value is sign-extended to long,
-// then its low 63 bits and its sign bit are moved separately (a long -> ulong `conv` would panic
-// on a negative value).
-hir::Value *HirEmitter::bitPattern(Ty from, hir::Value *value) {
-    hir::Type *ulongT = hirType(Ty::Ulong), *longT = hirType(Ty::Long);
-    if (!isSignedIntegerTy(from))
-        return from == Ty::Ulong ? value : builder_.conv(hirType(from), value, ulongT);
-    hir::Value *wide = from == Ty::Long ? value : builder_.conv(hirType(from), value, longT);
-    hir::Value *low = builder_.bitAnd(longT, wide, builder_.constSigned(longT, INT64_MAX));
-    hir::Value *negative =
-        builder_.compare(hir::Op::Lt, longT, wide, builder_.constSigned(longT, 0));
-    hir::Value *sign = builder_.select(ulongT, negative, builder_.constInt(ulongT, 1ULL << 63),
-                                       builder_.constInt(ulongT, 0));
-    return builder_.bitOr(ulongT, builder_.conv(longT, low, ulongT), sign);
-}
-
-// `as<wrap>`: the low bits of the value, read in the target's signedness (two's complement).
+// `as<wrap>`: the low bits of the value, read in the target's signedness (two's complement), as
+// one unchecked `conv_wrap`.
 hir::Value *HirEmitter::wrapInteger(Ty from, Ty to, hir::Value *value) {
-    hir::Type *ulongT = hirType(Ty::Ulong), *longT = hirType(Ty::Long);
-    unsigned bits = bitsOf(to);
-    hir::Value *pattern = bitPattern(from, value);
-    if (bits < 64)
-        pattern = builder_.bitAnd(ulongT, pattern, builder_.constInt(ulongT, (1ULL << bits) - 1));
-    if (!isSignedIntegerTy(to) || compilerMutation() == 35) // mutation 35: no sign extension
-        return to == Ty::Ulong ? pattern : builder_.conv(ulongT, pattern, hirType(to));
-    if (bits == 64) { // ulong -> long: the same 64 bits
-        hir::Value *low = builder_.bitAnd(ulongT, pattern, builder_.constInt(ulongT, INT64_MAX));
-        hir::Value *negative =
-            builder_.compare(hir::Op::Ge, ulongT, pattern, builder_.constInt(ulongT, 1ULL << 63));
-        hir::Value *sign = builder_.select(longT, negative, builder_.constSigned(longT, INT64_MIN),
-                                           builder_.constSigned(longT, 0));
-        return builder_.bitOr(longT, builder_.conv(ulongT, low, longT), sign);
+    if (from == to)
+        return value;
+    // mutation 35: a signed source is first reread as the unsigned type of its width, so widening
+    // zero-extends instead of sign-extends
+    if (compilerMutation() == 35 && isSignedIntegerTy(from) && bitsOf(to) > bitsOf(from)) {
+        Ty unsignedFrom = from == Ty::Int ? Ty::Uint : Ty::Ulong;
+        value = builder_.convWrap(hirType(from), value, hirType(unsignedFrom));
+        from = unsignedFrom;
     }
-    // sign extension of a `bits`-wide pattern: (pattern ^ m) - m with m = the target's sign bit
-    uint64_t signBit = 1ULL << (bits - 1);
-    hir::Value *flipped = builder_.bitXor(ulongT, pattern, builder_.constInt(ulongT, signBit));
-    hir::Value *shifted = builder_.conv(ulongT, flipped, longT);
-    hir::Value *extended = builder_.binary(
-        hir::Op::Sub, longT, shifted, builder_.constSigned(longT, static_cast<int64_t>(signBit)));
-    return builder_.conv(longT, extended, hirType(to));
+    return builder_.convWrap(hirType(from), value, hirType(to));
 }
 
 // `as<clamp>`: values below/above the target range become its minimum/maximum. A bound is only

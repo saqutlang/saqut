@@ -101,6 +101,10 @@ Instruction *Builder::conv(Type *from, Value *value, Type *to, const std::string
     return emit(Op::Conv, to, from, {value}, name);
 }
 
+Instruction *Builder::convWrap(Type *from, Value *value, Type *to, const std::string &name) {
+    return emit(Op::ConvWrap, to, from, {value}, name);
+}
+
 Instruction *Builder::copy(Type *type, Value *value, const std::string &name) {
     return emit(Op::Copy, type, type, {value}, name);
 }

@@ -1,0 +1,6 @@
+; ERROR: 4:3: conv_wrap: source has type i64, expected i32
+
+func void @f(i64 %x) {
+  %r = conv_wrap i32 %x to i64
+  ret void
+}

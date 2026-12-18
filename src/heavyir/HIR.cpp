@@ -238,6 +238,7 @@ const char *opName(Op op) {
         "and", "or", "xor", "not", "shl", "shr",
         "eq", "ne", "lt", "le", "gt", "ge",
         "conv",
+        "conv_wrap",
         "copy", "select",
         "struct_new", "obj_new", "field_get", "field_set",
         "string_const", "string_len", "string_concat", "string_eq", "string_get",
@@ -710,6 +711,11 @@ private:
             opT(0, T, "source");
             need((T->isNumeric() || T->isBool()) && I.type->isNumeric(),
                  T->str() + " -> " + I.type->str() + " conversion does not exist (for a conversion to bool use ne 0)");
+            break;
+        case Op::ConvWrap:
+            opT(0, T, "source");
+            need(T->isInt() && I.type->isInt(),
+                 T->str() + " -> " + I.type->str() + " conv_wrap needs integer types on both sides");
             break;
         case Op::Copy:
             opT(0, T, "value");

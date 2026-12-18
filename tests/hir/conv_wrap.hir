@@ -1,0 +1,81 @@
+; conv_wrap: unchecked integer conversion over width/signedness pairs (trunc / sext by source / zext by source / same bits)
+; OUTPUT: 44
+; OUTPUT: 4294967295
+; OUTPUT: -1
+; OUTPUT: 200
+; OUTPUT: -1
+; OUTPUT: 4294967295
+; OUTPUT: 4294967295
+; OUTPUT: -1
+; OUTPUT: 255
+; OUTPUT: -1
+; OUTPUT: 128
+; OUTPUT: -129
+; OUTPUT: 0
+; OUTPUT: -2147483648
+; OUTPUT: -9223372036854775808
+; OUTPUT: 2147483648
+; OUTPUT: 0
+; OUTPUT: 5
+
+file #1 "tests/hir/conv_wrap.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %w0 = conv_wrap i64 300 to u8
+  %x0 = conv_wrap u8 %w0 to i64
+  call void @print_i64(i64 %x0)
+  %w1 = conv_wrap i64 -1 to u32
+  %x1 = conv_wrap u32 %w1 to i64
+  call void @print_i64(i64 %x1)
+  %w2 = conv_wrap u64 18446744073709551615 to i64
+  %x2 = conv_wrap i64 %w2 to i64
+  call void @print_i64(i64 %x2)
+  %w3 = conv_wrap u8 200 to i32
+  %x3 = conv_wrap i32 %w3 to i64
+  call void @print_i64(i64 %x3)
+  %w4 = conv_wrap i32 -1 to i64
+  %x4 = conv_wrap i64 %w4 to i64
+  call void @print_i64(i64 %x4)
+  %w5 = conv_wrap u32 4294967295 to i64
+  %x5 = conv_wrap i64 %w5 to i64
+  call void @print_i64(i64 %x5)
+  %w6 = conv_wrap i32 -1 to u32
+  %x6 = conv_wrap u32 %w6 to i64
+  call void @print_i64(i64 %x6)
+  %w7 = conv_wrap u32 4294967295 to i32
+  %x7 = conv_wrap i32 %w7 to i64
+  call void @print_i64(i64 %x7)
+  %w8 = conv_wrap u8 255 to i64
+  %x8 = conv_wrap i64 %w8 to i64
+  call void @print_i64(i64 %x8)
+  %w9 = conv_wrap i64 -1 to u64
+  %x9 = conv_wrap u64 %w9 to i64
+  call void @print_i64(i64 %x9)
+  %w10 = conv_wrap i64 128 to u8
+  %x10 = conv_wrap u8 %w10 to i64
+  call void @print_i64(i64 %x10)
+  %w11 = conv_wrap i64 -129 to i32
+  %x11 = conv_wrap i32 %w11 to i64
+  call void @print_i64(i64 %x11)
+  %w12 = conv_wrap i64 4294967296 to i32
+  %x12 = conv_wrap i32 %w12 to i64
+  call void @print_i64(i64 %x12)
+  %w13 = conv_wrap i64 2147483648 to i32
+  %x13 = conv_wrap i32 %w13 to i64
+  call void @print_i64(i64 %x13)
+  %w14 = conv_wrap u64 9223372036854775808 to i64
+  %x14 = conv_wrap i64 %w14 to i64
+  call void @print_i64(i64 %x14)
+  %w15 = conv_wrap i32 -2147483648 to u32
+  %x15 = conv_wrap u32 %w15 to i64
+  call void @print_i64(i64 %x15)
+  %w16 = conv_wrap u8 0 to u8
+  %x16 = conv_wrap u8 %w16 to i64
+  call void @print_i64(i64 %x16)
+  %w17 = conv_wrap i64 5 to i64
+  %x17 = conv_wrap i64 %w17 to i64
+  call void @print_i64(i64 %x17)
+  ret i64 0
+}

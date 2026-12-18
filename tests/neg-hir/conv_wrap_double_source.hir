@@ -1,0 +1,6 @@
+; ERROR: 4:3: conv_wrap: f64 -> i32 conv_wrap needs integer types on both sides
+
+func void @f(f64 %x) {
+  %r = conv_wrap f64 %x to i32
+  ret void
+}

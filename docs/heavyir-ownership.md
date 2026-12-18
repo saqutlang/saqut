@@ -48,6 +48,7 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `gt` | — | değer (bool) | sayısal |
 | `ge` | — | değer (bool) | sayısal |
 | `conv` | — | değer | sayısal dönüşüm |
+| `conv_wrap` | — | değer | kontrolsüz tamsayı dönüşümü |
 | `copy` | borrow | **ödünç** (kaynağın takma adı) | asla retain etmez; sonuç `$değişken`e yazılır. Struct kopyasına sahiplik gerekiyorsa ayrıca `retain Struct %s` |
 | `select` | borrow, borrow | **ödünç** (seçilen operand) | sayaç değişmez |
 | `struct_new` | alanlar: **move** | değer (struct); ref alanlarının payını taşır | sonuç `$değişken`e/`%geçici`ye gider; struct'ı bırakmak `release Struct` |

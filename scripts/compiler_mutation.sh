@@ -32,7 +32,7 @@
 # 30 `as<floor>` and `as<ceil>` are swapped        31 a plain integer narrowing is checked (panics again)
 # 32 `as<clamp>` behaves like `as<wrap>`            33 `as<round>` rounds halves toward zero
 # 34 a plain double -> integer `as` rounds instead of truncating
-# 35 `as<wrap>` to a signed target does not sign-extend
+# 35 `as<wrap>` widening from a signed source zero-extends instead of sign-extending (int -> long)
 # 36 double -> integer does not saturate (out of range / NaN panics again)
 # Arrays (#333, src/compiler/HirEmitterArray.cpp, TypeCheckerMember.cpp):
 # 37 an array literal element of another type is accepted  38 a for-each variable of another type is accepted
