@@ -153,6 +153,7 @@ class HirEmitter {
     Val emitTypeCreate(const frontend::SyntaxNode &node);
     void emitIndexAssignment(const frontend::SyntaxNode &node);
     void emitForEach(const frontend::SyntaxNode &node);
+    void emitStringForEach(const frontend::SyntaxNode &node);
     void emitPanic(const frontend::SyntaxNode &at, int code);
     hir::Value *toIndex(hir::Value *intValue);
     hir::Value *toInt(hir::Value *longValue);

@@ -116,6 +116,9 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         available = availableValueMembers(base);
         owner = "`" + tyName(base) + "`";
     }
+    if (!member && name == "bytes" && compilerMutation() == 119 && // mutation 119: bytes() works anywhere
+        owner == "`" + tyName(Ty::String) + "`")
+        member = MemberSignature{BuiltinMember::StringByteLength, true, Ty::Int, {}, 0};
     if (!member && name == "bytes" && owner == "`" + tyName(Ty::String) + "`") {
         report(DiagnosticCode::InvalidOperandType, node,
                "`bytes()` is only valid as a for-each source",

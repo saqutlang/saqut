@@ -61,6 +61,15 @@ change=$(echo "$hir" | sed -n '/^func string @sqt.change/,/^}/p')
 echo "$change" | grep -q 'retain string %p' && echo "$change" | grep -q 'copy string %p'
 check "assigned parameter: entry retain + local copy" $? "$change"
 
+# for-each reads its elements without a bounds check (K-77): only the unchecked reads appear in the
+# lowered loop, never `array_get` / `string_get`; the length-change check stays (L-6.7)
+printf 'int main() {\n    let a : int[] = [1, 2];\n    let t : int = 0;\n    for (const e : int in a) { t = t + e; }\n    for (const c : uint in "a\xc3\xa7") { t = t + 1; }\n    for (const b : byte in "ab".bytes()) { t = t + 1; }\n    print(t);\n    return 0;\n}\n' > "$WORK/each.sqt"
+hir=$("$SAQUT" "$WORK/each.sqt" --dump-hir)
+echo "$hir" | grep -q 'array_get_unchecked'; check "array for-each uses array_get_unchecked" $? "$hir"
+echo "$hir" | grep -q 'string_get_unchecked'; check "string for-each uses string_get_unchecked" $? "$hir"
+! echo "$hir" | grep -q -E '\b(array_get|string_get) '; check "for-each has no bounds-checked read" $? "$(echo "$hir" | grep -E '\b(array_get|string_get) ')"
+echo "$hir" | grep -q 'rt_panic_at'; check "array for-each keeps its length-change check" $? "$hir"
+
 # a global initializer that panics ends the program before main runs: main prints nothing (K-72)
 "$SAQUT" "$ROOT/tests/sqt/panic_global_init.sqt" >"$WORK/init.out" 2>"$WORK/init.err"; code=$?
 [ "$code" = 101 ]; check "panicking initializer exit code" $? "got: $code"

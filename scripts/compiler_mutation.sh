@@ -98,13 +98,16 @@
 # 110 the globals are never released after main (leak)   111 the initializer function is never called
 # 112 a global read is not retained before a call that may reassign it   113 top-level code is ignored silently
 # 114 a module-level `let` without a value is accepted   115 a write to a global is not a use
+# String for-each (DECISIONS.md K-76, src/compiler/HirEmitterArray.cpp emitStringForEach):
+# 116 a 3-byte sequence is decoded with the 2-byte lead mask   117 a nested string for-each does not restart at 0
+# 118 the 4-byte branch is skipped (a 4-byte lead is decoded as 3 bytes)   119 `s.bytes()` is accepted outside a for-each
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 115)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 119)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
