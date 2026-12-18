@@ -491,11 +491,11 @@ class Lowerer {
     // Immortal string literal: { rc = -1, desc = rt_desc_string, len, bytes } a read-only global
     L::Value *stringConst(const std::string &s) {
         auto *t = lt_.structTy(
-            {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + 1)}); // + NUL
+            {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + rt::kStringTailBytes)}); // + NUL and 3 more zeros
         auto *g = out_->addGlobal("str." + std::to_string(++strN_), t, true);
         g->elems = {out_->constInt(lt_.i64(), (L::u128)(__int128)rt::RT_IMMORTAL), rtDescString_,
                     out_->constInt(lt_.i64(), s.size()),
-                    out_->constBytes(s + std::string(1, '\0'))};
+                    out_->constBytes(s + std::string(rt::kStringTailBytes, '\0'))};
         return g;
     }
 

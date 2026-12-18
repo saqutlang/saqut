@@ -1,5 +1,7 @@
 #include "runtime/rt.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -138,15 +140,26 @@ void rt_release_dead(void *obj) {
     tDraining = false;
 }
 
+// Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus
+// three more): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
+// inside the block (DECISIONS.md L-3.11, docs/heavyir-lowering.md "String padding").
+static StrHdr *allocString(int64_t n) {
+    // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the block
+    int64_t tail = compiler::compilerMutation() == 120 ? 1 : kStringTailBytes;
+    if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail) rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
+    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail));
+    s->len = n;
+    std::memset(s->bytes + n, 0, (size_t)tail);
+    return s;
+}
+
 void *rt_string_concat(void *a, void *b) {
     auto *x = static_cast<StrHdr *>(a), *y = static_cast<StrHdr *>(b);
     int64_t n = x->len + y->len;
     if (n < x->len) rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
-    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + 1));
-    s->len = n;
+    StrHdr *s = allocString(n);
     std::memcpy(s->bytes, x->bytes, (size_t)x->len);
     std::memcpy(s->bytes + x->len, y->bytes, (size_t)y->len);
-    s->bytes[n] = 0; // NUL: not counted in len (a debugger ends the text here)
     return s;
 }
 
@@ -235,10 +248,8 @@ void print_f64(double v) { std::printf("%.17g\n", v); }
 void print_bool(uint64_t v) { std::printf("%s\n", (v & 1) ? "true" : "false"); } // i1: only bit 0 is valid
 // ---- frontend (.sqt) builtins. All return an owned (+1) string when they produce one.
 static void *newString(const char *p, int64_t n) {
-    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + 1));
-    s->len = n;
+    StrHdr *s = allocString(n);
     if (n) std::memcpy(s->bytes, p, (size_t)n);
-    s->bytes[n] = 0;
     return s;
 }
 void rt_print(void *s) {

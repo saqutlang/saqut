@@ -2,7 +2,8 @@
 //
 // HEAP OBJECTS: all start with the same header  { i64 rc, const TypeDesc *desc }
 //   obj    : { rc, desc, alanlar... }
-//   string : { rc, desc, i64 len, u8 bytes[len] }        (bytes live in the same block as the header)
+//   string : { rc, desc, i64 len, u8 bytes[len], u8 zero[4] } (bytes live in the same block as the header;
+//                                                         the 4 zero bytes are not counted in len)
 //   array  : { rc, desc, i64 len, i64 cap, ptr data }    (data is a separate block; on growth only
 //                                                         data moves, the reference stays fixed)
 // A debugger and a future heap explorer special-case no type: the desc in the header
@@ -27,6 +28,9 @@
 namespace saqut::rt {
 
 inline constexpr int64_t RT_IMMORTAL = -1;
+
+// Zero bytes after the last byte of every string: the NUL plus three more (DECISIONS.md L-3.11).
+inline constexpr int64_t kStringTailBytes = 4;
 
 // ------------------------------------------------------------------ type descriptor
 // Produced at compile time, lives in read-only memory; one per heap type.

@@ -20,7 +20,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `f32`, `f64` | değer | `f32`, `f64` |
 | `struct S {…}` | değer (kopyalanır, heap'e gitmez) | isimli LightIR struct'ı `S` |
 | `obj O {…}` | heap: `{ i64 rc, ptr desc, alanlar… }` | `ptr` → `O.obj` düzeni |
-| `string` | heap: `{ i64 rc, ptr desc, i64 len, u8 bytes[len] }` | `ptr` → `rt.string` |
+| `string` | heap: `{ i64 rc, ptr desc, i64 len, u8 bytes[len], u8 zero[4] }` (dolgu için aşağıya bak) | `ptr` → `rt.string` |
 | `array<T>` | heap: `{ i64 rc, ptr desc, i64 len, i64 cap, ptr data }` + ayrı `data` bloğu | `ptr` → `rt.array` |
 | `opt<T>` (T: obj/string/array) | T ile aynı pointer, boş = `null` | `ptr` |
 | `fn(…) -> T` | fonksiyon adresi | `ptr` |
@@ -30,6 +30,14 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 
 - `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
   retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
+- **String dolgusu (L-3.11).** Her string (literal ve runtime ayırması) son baytından sonra 4 sıfır
+  bayt taşır: NUL + 3 bayt daha (`rt::kStringTailBytes`); bunlar `len`'e sayılmaz. Gerekçe: `bytes as
+  string` UTF-8'i doğrulamaz, string sonu yarım bir dizilimle (ör. yalnız `F0 9F`) bitebilir.
+  Kontrolsüz kod noktası çözücü (K-77) 4 baytlık bir başlangıçta en çok 3 devam baytı okur; bu
+  okuma ayırmanın içinde kalır ve sıfır baytlar devam baytı olmadığından sonuç yanlış sayı olur ama
+  bellek dışına çıkılmaz. Çözücüye sınır kontrolü eklenmez. Ayırma yeri tek: `allocString`
+  (`rt.cpp`); yeni string üreten her runtime işlevi onu kullanır. Mutasyon 120 dolguyu eski
+  1 bayta indirir (ASan yakalar).
 - `array` verisi başlıktan ayrıdır: büyüyünce sadece `data` taşınır, dizi referansı sabit kalır.
 - **Tüm heap nesneleri aynı başlıkla başlar: `{ i64 rc, ptr desc }`** (string dahil).
   `desc`, tipin derleme zamanında üretilen, salt okunur **tip tanımlayıcısıdır** (`rt::TypeDesc`,
@@ -88,7 +96,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 3, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
-| `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |
+| `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes, 4 sıfır bayt }` (salt okunur) | — |
 | `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
 | `array_len` | `gep rt.array, 0, 1` + `load` | — |
 | `array_get T %a, %i` | `uge i, len` → panic (negatif indeks de yakalanır); `load data` + `gep T` + `load` | sınır (1) |
