@@ -77,14 +77,37 @@ struct ClassInfo {
     int state = 0;                       // 0 new, 1 resolving, 2 done (base cycles)
 };
 
-// A module-level `const` (DECISIONS.md L-11.1): a compile-time constant with a literal value.
-struct ConstantInfo {
+// A module-level `const` or `let` (DECISIONS.md L-11.1, 11.3). A `const` with a literal value is
+// inlined where it is read; every other one is a global variable (K-72) that an initializer
+// function fills before `main` runs.
+struct ModuleValueInfo {
     std::string name;
     Ty type;
-    const frontend::SyntaxNode *value = nullptr; // the literal (typed by the checker)
+    const frontend::SyntaxNode *value = nullptr; // its initializer (typed by the checker)
     const frontend::SyntaxNode *node = nullptr;  // its Declarator
     ModuleScope *module = nullptr;
     bool exported = false;
+    bool isConst = true;
+    bool inlined = false;   // a literal const: no global, the emitter reads the literal
+    size_t initIndex = 0;   // position in TypedProgram::globals (initialization order)
+};
+
+// What one body (a function, a global's initializer or a class's field defaults) reads and calls,
+// for the use-before-initialization analysis (DECISIONS.md L-11.5). A lambda counts for the body
+// it is written in.
+struct UseNode {
+    struct Read {
+        const ModuleValueInfo *value = nullptr;
+        const frontend::SyntaxNode *node = nullptr;
+        bool isWrite = false;
+    };
+    struct Call {
+        const void *target = nullptr; // a FunctionInfo or a StructInfo (field defaults)
+        std::string name;
+    };
+    std::string name;
+    std::vector<Read> reads;
+    std::vector<Call> calls;
 };
 
 // One file = one module (DECISIONS.md K-45). Its names: own declarations and imported ones (an import
@@ -98,9 +121,11 @@ struct ModuleScope {
     std::unordered_map<std::string, std::vector<FunctionInfo *>> functions;
     std::unordered_map<std::string, StructInfo *> structs;
     std::unordered_map<std::string, EnumInfo *> enums;
-    std::unordered_map<std::string, ConstantInfo *> constants;
+    std::unordered_map<std::string, ModuleValueInfo *> values;
     std::unordered_set<std::string> exportedTypes; // own structs/enums marked `export`
     std::unordered_set<std::string> ownNames; // everything declared in this file (not imported)
+    // The context its global initializers are checked and emitted in (never called by name)
+    std::unique_ptr<FunctionInfo> initializer;
     // HIR symbols of the other files get a prefix: two files may declare the same private name
     std::string symbolPrefix() const;
 };
@@ -109,11 +134,16 @@ struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
     std::vector<std::unique_ptr<ModuleScope>> modules;    // [0] is the entry file
-    std::vector<std::unique_ptr<ConstantInfo>> constants;
+    std::vector<std::unique_ptr<ModuleValueInfo>> values;
+    // The globals in initialization order: modules by import dependency, then source order
+    std::vector<ModuleValueInfo *> globals;
+    // Body (FunctionInfo, StructInfo or ModuleValueInfo) -> its reads and calls
+    std::unordered_map<const void *, UseNode> useGraph;
     std::vector<std::unique_ptr<StructInfo>> structs; // in source order
     std::vector<std::unique_ptr<EnumInfo>> enums;
     // Name nodes that read a module-level const: the constant
-    std::unordered_map<const frontend::SyntaxNode *, const ConstantInfo *> constantReads;
+    // Name nodes that read or write a module-level value (a const or a global)
+    std::unordered_map<const frontend::SyntaxNode *, const ModuleValueInfo *> valueReads;
     // Member nodes naming an enum member (`Color.Red`): its value
     std::unordered_map<const frontend::SyntaxNode *, int64_t> enumValues;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node

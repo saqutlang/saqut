@@ -92,10 +92,15 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::Name: {
         const Symbol *symbol = resolveName(node, std::string(node.text), false);
-        const ConstantInfo *constant =
-            symbol == nullptr ? findConstant(std::string(node.text)) : nullptr;
-        if (constant != nullptr) { // a module-level const: the emitter inlines its literal
-            program_.constantReads[&node] = constant;
+        const ModuleValueInfo *constant =
+            symbol == nullptr ? findModuleValue(std::string(node.text)) : nullptr;
+        if (symbol != nullptr && compilerMutation() == 104) { // mutation 104: a shadowed global counts
+            if (const ModuleValueInfo *shadowed = findModuleValue(std::string(node.text)))
+                noteRead(*shadowed, node, false);
+        }
+        if (constant != nullptr) { // a module-level value: a literal const is inlined, else a global
+            program_.valueReads[&node] = constant;
+            noteRead(*constant, node, false);
             return record(node, constant->type);
         }
         if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {

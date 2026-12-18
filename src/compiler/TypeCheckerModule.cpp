@@ -30,6 +30,10 @@ void TypeChecker::declareModuleTypes(ModuleScope &module) {
 
 void TypeChecker::declareModuleValues(ModuleScope &module) {
     module_ = &module;
+    module.initializer = std::make_unique<FunctionInfo>();
+    module.initializer->name = "initializer";
+    module.initializer->returnType = Ty::Void;
+    module.initializer->module = &module;
     for (const SyntaxNode *item : module.unit->children) {
         switch (item->kind) {
         case NodeKind::Struct:
@@ -41,74 +45,94 @@ void TypeChecker::declareModuleValues(ModuleScope &module) {
             module.ownNames.insert(std::string(item->text));
             break;
         case NodeKind::Const:
+        case NodeKind::Let:
             for (const SyntaxNode *declarator : item->children) {
-                declareConstant(*declarator, item->exported);
+                declareModuleValue(*declarator, item->exported, item->kind == NodeKind::Const);
                 module.ownNames.insert(std::string(declarator->text));
             }
-            break;
-        case NodeKind::Let:
-            report(DiagnosticCode::NotSupportedYet, *item, "global variables are not supported yet",
-                   "a module-level `const` is supported");
             break;
         case NodeKind::Class:
         case NodeKind::Interface:
             break; // declared with the types
         default:
-            report(DiagnosticCode::NotSupportedYet, *item,
-                   "top-level statements are not supported yet; put the code in a function");
+            // DECISIONS.md K-47: there is no script mode, every statement lives in a function
+            report(DiagnosticCode::TopLevelCode, *item,
+                   "top-level code is not allowed: put the code in main",
+                   "only declarations (function, struct, class, enum, let, const, import) can be "
+                   "written at the top of a file");
         }
     }
 }
 
-void TypeChecker::declareConstant(const SyntaxNode &declarator, bool exported) {
+void TypeChecker::declareModuleValue(const SyntaxNode &declarator, bool exported, bool isConst) {
     std::string name(declarator.text);
     if (name.empty() || declarator.children.empty())
         return; // the parser reported it
-    if (module_->constants.count(name) != 0 || module_->functions.count(name) != 0) {
+    if (module_->values.count(name) != 0 || module_->functions.count(name) != 0) {
         report(DiagnosticCode::DuplicateDeclaration, declarator,
                "`" + name + "` is already declared in this file");
         return;
     }
-    auto info = std::make_unique<ConstantInfo>();
+    auto info = std::make_unique<ModuleValueInfo>();
     info->name = name;
     info->type = resolveType(*declarator.children[0]);
     info->value = declarator.children.size() > 1 ? declarator.children[1] : nullptr;
     info->node = &declarator;
     info->module = module_;
     info->exported = exported;
-    module_->constants[name] = info.get();
-    program_.constants.push_back(std::move(info));
+    info->isConst = isConst;
+    // a literal const is inlined where it is read; everything else is a global (K-72)
+    info->inlined = isConst && info->value != nullptr &&
+                    (isLiteralLike(*info->value) || info->value->kind == NodeKind::String ||
+                     info->value->kind == NodeKind::Bool);
+    module_->values[name] = info.get();
+    program_.values.push_back(std::move(info));
 }
 
-// Only a literal for now: it needs no initialization order, so no initializer cycle can exist
-// (DECISIONS.md L-11.3 becomes relevant with computed globals).
-void TypeChecker::checkConstant(ConstantInfo &constant) {
-    module_ = constant.module;
-    if (constant.value == nullptr || constant.type == Ty::Error)
+// A literal const is typed like before. Any other initializer is an expression of the module's
+// initializer context: calls, operators and so on (DECISIONS.md L-11.3). Its reads and calls are
+// noted under the value itself for the initialization analysis (L-11.5).
+void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
+    module_ = value.module;
+    if (value.type == Ty::Void) {
+        report(DiagnosticCode::TypeMismatch, *value.node, "a variable cannot have type void");
+        value.type = Ty::Error;
+    }
+    if (value.type == Ty::Error)
         return;
-    const SyntaxNode &value = *constant.value;
-    bool literal =
-        isLiteralLike(value) || value.kind == NodeKind::String || value.kind == NodeKind::Bool;
-    if (!literal) {
-        report(DiagnosticCode::NotSupportedYet, value,
-               "a module-level const must be a literal value for now",
-               "compute the value inside a function");
+    if (value.value == nullptr) {
+        if (!value.isConst) // a const without a value was reported by the parser
+            report(DiagnosticCode::UninitializedVariable, *value.node,
+                   "module-level `let " + value.name + "` needs a value",
+                   "it is initialized before `main` runs, so give it its first value here");
         return;
     }
-    Ty type = checkValue(value, constant.type);
-    if (type != Ty::Error && !accepts(constant.type, type))
-        report(DiagnosticCode::TypeMismatch, value,
-               "cannot initialize " + tyName(constant.type) + " const `" + constant.name +
-                   "` with " + tyName(type));
+    current_ = value.module->initializer.get();
+    beginUseNode(&value, value.name);
+    scopes_.clear();
+    lateLocals_.clear();
+    loopDepth_ = 0;
+    currentClass_ = nullptr;
+    typeParameters_.clear();
+    pushScope();
+    Ty type = checkValue(*value.value, value.type);
+    popScope();
+    current_ = nullptr;
+    graphOwner_ = nullptr;
+    record(*value.node, value.type);
+    if (type != Ty::Error && !accepts(value.type, type))
+        report(DiagnosticCode::TypeMismatch, *value.value,
+               "cannot initialize " + tyName(value.type) + (value.isConst ? " const `" : " variable `") +
+                   value.name + "` with " + tyName(type));
 }
 
-const ConstantInfo *TypeChecker::findConstant(const std::string &name) const {
-    auto found = module_->constants.find(name);
-    return found == module_->constants.end() ? nullptr : found->second;
+const ModuleValueInfo *TypeChecker::findModuleValue(const std::string &name) const {
+    auto found = module_->values.find(name);
+    return found == module_->values.end() ? nullptr : found->second;
 }
 
 // Runs twice: `types` imports structs and enums (before field types are resolved), the second pass
-// functions and constants and reports the names that are neither.
+// functions and values and reports the names that are neither.
 void TypeChecker::importNames(ModuleScope &module, bool types) {
     module_ = &module;
     std::unordered_set<std::string> localNames;
@@ -173,9 +197,9 @@ void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &fr
             if (own && (info->exported || compilerMutation() == 67)) // mutation 67: private too
                 functions.push_back(info);
         }
-    auto constant = from.constants.find(name);
-    ConstantInfo *exportedConstant = nullptr;
-    if (constant != from.constants.end() && constant->second->module == &from &&
+    auto constant = from.values.find(name);
+    ModuleValueInfo *exportedConstant = nullptr;
+    if (constant != from.values.end() && constant->second->module == &from &&
         (constant->second->exported || compilerMutation() == 67))
         exportedConstant = constant->second;
     if (functions.empty() && exportedConstant == nullptr) {
@@ -188,7 +212,7 @@ void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &fr
                    "`" + name + "` is not declared in " + from.file->name());
         return;
     }
-    if (module_->functions.count(alias) != 0 || module_->constants.count(alias) != 0) {
+    if (module_->functions.count(alias) != 0 || module_->values.count(alias) != 0) {
         report(DiagnosticCode::DuplicateDeclaration, specifier,
                "`" + alias + "` is already declared in this file",
                "import it under another name with `as`");
@@ -197,7 +221,7 @@ void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &fr
     if (!functions.empty())
         module_->functions[alias] = functions;
     else
-        module_->constants[alias] = exportedConstant;
+        module_->values[alias] = exportedConstant;
 }
 
 } // namespace saqut::compiler

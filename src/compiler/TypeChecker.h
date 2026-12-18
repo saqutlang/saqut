@@ -51,14 +51,23 @@ class TypeChecker {
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
     void declareModuleTypes(ModuleScope &module);
     void declareModuleValues(ModuleScope &module);
-    void declareConstant(const frontend::SyntaxNode &declarator, bool exported);
-    void checkConstant(ConstantInfo &constant);
+    void declareModuleValue(const frontend::SyntaxNode &declarator, bool exported, bool isConst);
+    void checkModuleValue(ModuleValueInfo &value);
     void importNames(ModuleScope &module, bool types);
     bool importType(const frontend::SyntaxNode &specifier, const ModuleScope &from,
                     const std::string &name, const std::string &alias);
     void importValue(const frontend::SyntaxNode &specifier, const ModuleScope &from,
                      const std::string &name, const std::string &alias);
-    const ConstantInfo *findConstant(const std::string &name) const;
+    const ModuleValueInfo *findModuleValue(const std::string &name) const;
+
+    // ---- TypeCheckerUse.cpp: reads and calls per body (DECISIONS.md L-11.5)
+    static std::string functionDisplayName(const FunctionInfo &function);
+    void beginUseNode(const void *key, const std::string &name);
+    void noteRead(const ModuleValueInfo &value, const frontend::SyntaxNode &node, bool isWrite);
+    void noteCall(const void *target, const std::string &name);
+    void recordCallTarget(const frontend::SyntaxNode &node, FunctionInfo &target);
+    void noteMethodCall(const MethodInfo &method);
+    void noteConstructorCall(const StructInfo &type);
 
     // ---- TypeChecker.cpp: declarations
     void declareBuiltins();
@@ -235,6 +244,7 @@ class TypeChecker {
     std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
     std::vector<std::unordered_map<std::string, Symbol>> scopes_;
     FunctionInfo *current_ = nullptr;
+    const void *graphOwner_ = nullptr; // the body whose reads and calls are being noted
     size_t loopDepth_ = 0;
     std::vector<YieldContext> yields_;
     std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order

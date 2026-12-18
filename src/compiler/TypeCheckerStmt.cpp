@@ -86,10 +86,19 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         return Ty::Error;
     }
     const Symbol *symbol = resolveName(target, std::string(target.text), true);
-    if (symbol == nullptr && findConstant(std::string(target.text)) != nullptr) {
+    const ModuleValueInfo *global =
+        symbol == nullptr ? findModuleValue(std::string(target.text)) : nullptr;
+    if (global != nullptr && global->isConst && compilerMutation() != 105) { // mutation 105
+        bool imported = global->module != module_;
         report(DiagnosticCode::AssignToConst, target,
-               "cannot assign to `" + std::string(target.text) + "`: it is a module-level const");
+               "cannot assign to `" + std::string(target.text) + "`: it is a module-level const",
+               imported ? "an imported const cannot be written; only an imported `let` can" : "");
         return Ty::Error;
+    }
+    if (global != nullptr) { // a global `let` (K-72): any file that can name it may write it
+        program_.valueReads[&target] = global;
+        noteRead(*global, target, true);
+        return record(target, global->type);
     }
     if (symbol == nullptr) {
         report(DiagnosticCode::UndefinedName, target,

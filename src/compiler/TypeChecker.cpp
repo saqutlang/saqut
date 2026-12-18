@@ -3,6 +3,7 @@
 #include "compiler/TypeChecker.h"
 
 #include "compiler/CompilerMutation.h"
+#include "compiler/InitializationOrder.h"
 
 #include <algorithm>
 
@@ -182,7 +183,7 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
                "`print` is a builtin function and cannot be redefined");
         return;
     }
-    if (module_->constants.count(name) != 0) {
+    if (module_->values.count(name) != 0) {
         report(DiagnosticCode::DuplicateDeclaration, node,
                "`" + name + "` is already declared in this file");
         return;
@@ -235,6 +236,7 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
 
 void TypeChecker::checkFunctionBody(FunctionInfo &info) {
     current_ = &info;
+    beginUseNode(&info, functionDisplayName(info));
     currentClass_ = info.methodOf;
     typeParameters_ = info.typeParameters;
     if (info.methodOf != nullptr)
@@ -265,13 +267,14 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
                "add a `return` at the end of the function");
     popScope();
     current_ = nullptr;
+    graphOwner_ = nullptr;
     currentClass_ = nullptr;
     typeParameters_.clear();
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a
 // type of another file, and imports are circular (DECISIONS.md K-46). Types are imported before the
-// struct fields are resolved; functions and constants after all of them are declared.
+// struct fields are resolved; functions and values after all of them are declared.
 void TypeChecker::check() {
     declareBuiltins();
     module_ = program_.modules[0].get();
@@ -297,8 +300,8 @@ void TypeChecker::check() {
         importNames(*module, false);
     module_ = program_.modules[0].get();
     checkMain(*module_->unit);
-    for (auto &constant : program_.constants)
-        checkConstant(*constant);
+    for (auto &value : program_.values)
+        checkModuleValue(*value);
     for (auto &info : program_.functions) {
         module_ = info->module;
         checkFunctionBody(*info);
@@ -307,7 +310,9 @@ void TypeChecker::check() {
         if (info->classInfo != nullptr && !info->classInfo->isInterface &&
             info->classInfo->state == 2) {
             module_ = info->module;
+            beginUseNode(info.get(), info->name + " field defaults");
             checkFieldDefaults(*info);
+            graphOwner_ = nullptr;
         }
     for (size_t i = 0; i < program_.methods.size(); ++i) {
         FunctionInfo &method = *program_.methods[i];
@@ -317,6 +322,7 @@ void TypeChecker::check() {
         checkFunctionBody(method);
     }
     finishSharedReads();
+    analyzeInitialization(program_, sink_);
 }
 
 } // namespace saqut::compiler

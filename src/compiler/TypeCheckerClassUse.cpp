@@ -145,6 +145,7 @@ std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, 
         return std::nullopt;
     }
     program_.methodCalls[&node] = method;
+    noteMethodCall(*method);
     FunctionInfo function = boundSignature(*method->function, base); // `Stack<int>.push(int)`
     return MemberSignature{BuiltinMember::ClassMethod, true, function.returnType,
                            function.parameters, function.parameters.size()};
@@ -176,6 +177,7 @@ Ty TypeChecker::checkNew(const SyntaxNode &node) {
     if (!checkArguments(node, boundSignature(constructor, type)))
         return Ty::Error;
     program_.constructorCalls[&node] = info;
+    noteConstructorCall(*info);
     return type;
 }
 
@@ -206,6 +208,7 @@ Ty TypeChecker::checkSuperCall(const SyntaxNode &node) {
     if (!ok)
         return Ty::Error;
     program_.constructorCalls[&node] = base;
+    noteConstructorCall(*base);
     return Ty::Void;
 }
 

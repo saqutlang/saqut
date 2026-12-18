@@ -119,7 +119,7 @@ Ty TypeChecker::checkOverloadedCall(const SyntaxNode &node,
                "ambiguous call " + called + "; candidates: " + available);
         return Ty::Error;
     }
-    program_.callTargets[&node] = matches.front();
+    recordCallTarget(node, *matches.front());
     return matches.front()->returnType;
 }
 
@@ -227,12 +227,12 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     if (!target.typeParameters.empty()) { // DECISIONS.md L-7.7
         Ty result = checkGenericCall(node, target);
         if (result != Ty::Error)
-            program_.callTargets[&node] = &target;
+            recordCallTarget(node, target);
         return result;
     }
     if (!checkArguments(node, target))
         return Ty::Error;
-    program_.callTargets[&node] = &target;
+    recordCallTarget(node, target);
     return target.returnType;
 }
 
