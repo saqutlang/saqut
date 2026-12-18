@@ -92,7 +92,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - **S10 SORU** #317 "borrow parametre varsayılanı": frontend'de parametre zaten ödünç (L-4.3). #317'nin kalan kapsamı tam olarak ne (HIR çağrı sözleşmesi, rc-opt)?
 - **S15 SORU (eski Q1)** İç kapsam yerelleri için `uninit`: (a) `release $x` U'ya döndürsün, (b) yeni `kill $x`, (c) kapsam başına yeni `$değişken`. Ajan önerisi (b). Kalıcı frontend bugün yuvayı bildirimde sıfırlayarak çözüyor (1132b6c); soru hâlâ açık mı?
 - **S16 SORU (eski Q10)** `heavyir-ownership.md` ayrı belge kalsın mı (K-9 zaten öyle diyor; yalnız onay).
-- **S17 SORU (C13)** `native fn ... = rt "..."` içindeki `rt` STYLE'ın kısaltma yasağına girer mi?
 - Ölçülmemiş maliyetler (iddia değil, not): interface çağrısında doğrusal arama, yapıcıda fazladan retain, lambda kopyaları, `wrap`'in 6–10 komutu.
 
 ### Dil

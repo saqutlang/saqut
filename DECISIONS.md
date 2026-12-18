@@ -73,9 +73,10 @@
 - **K-20** C FFI birinci sınıf; C++ birlikte çalışma hedef değil. Crypto/TLS: OpenSSL veya libsodium sarmalanır.
 - **K-35** Host sınırı için üç HIR opcode'u (dolaylı çağrı bunlardan biri değildir, K-42 `call_table`): `call_intrinsic` (LLVM intrinsic), `call_runtime` (bitcode gömülü C++ runtime; hata kanalı yok, yalnız panic; inline edilebilir), `call_foreign` (C FFI; C hatasını stdlib sarmalayıcısı `Result`'a çevirir).
 - **K-36** Stdlib (dosya, ağ, env) saQut'ta, FFI üzerinden yazılır.
-- **K-37** Kayıt tek yerde, saQut tarafında: `native fn ... = intrinsic | rt "..."`; tipli imza, genel thunk/boxing yok. Yeni fonksiyon = 1 C++ fonksiyonu + 1 bildirim satırı.
+- **K-37** ~~`native fn ... = intrinsic | rt "..."` kaydı~~ — **değişti (2026-12-18):** K-73; kullanıcıya açık `native` bildirimi yok.
 - **K-38** OOP host tipleri: `native class` opak handle; desc'te drop fonksiyonu.
-- **K-73** Yerleşik üyelerin yeri (2026-12-18): lambda alan üyeler (`map`, `filter`, `sortBy`, `reduce`, `find`...) saQut'ta stdlib olarak yazılır. Sıcak string/dizi çekirdek işleri (`replace`, `split`, `indexOf`, `join`, `slice`...) C++ runtime'da, `call_runtime` ile (bitcode olarak gömülüp satır içine alınabilir, K-35).
+- **K-73** Yerleşik üyeler ve stdlib tamamen saQut'ta yazılır (`replace`, `split`, `map`, `filter`...; 2026-12-18). C++ runtime yalnız çekirdekte kalır: bellek ayırma, drop, panic. Stdlib'in ihtiyaç duyduğu birkaç düşük seviye ilkel komut (bayt okuma, bayt dizisinden string kurma, bellek kopyalama gibi) yalnız stdlib dosyalarında görünen yerleşik fonksiyonlardır; kullanıcı koduna açılmaz, `native` anahtar sözcüğü yoktur. C FFI'nin (`call_foreign`) yazımı FFI gelince konuşulur.
+- **K-74** Hız ilkesi (2026-12-18): kurallara uyan saQut kodu, aynı işi yapan C kodu hızında çalışmalıdır. Stdlib bunun kanıtıdır: stdlib'deki bir işlem yavaşsa sorun dil/backend'dedir ve orada düzeltilir. Gizli ilkel komutlar en az sayıda tutulur; stdlib'in hızı, kullanıcının da yazabileceği koddan gelmelidir (ör. döngüde bayt erişimi, LLVM'in kanıtlayıp kaldırabileceği sınır kontrolleri). Her stdlib dilimi bir C karşılığıyla bench'lenir (dosya + makine + komut).
 - **K-21** Yerleşik derleme ve paket aracı (cargo gibi).
 
 ## 8. OOP, generics, lambda (backend tarafı)
