@@ -67,6 +67,14 @@ string decorate(text : string, n : int) {
     return text;
 }
 
+int each2(v : int) {
+    return v;
+}
+
+int shadowCall(each2 : int(int)) {
+    return each2(7);
+}
+
 int main() {
     let numbers : int[] = [1, 4, 6, 7, 10];
     print(countMatching(numbers, bool(a : int) { return a > 5; }));
@@ -155,6 +163,31 @@ int main() {
     });
     print(alias);
 
+    // an opt local set to null and back inside the lambda
+    let maybe : opt<string> = "m" + "1";
+    times(1, void() {
+        maybe = null;
+    });
+    print(maybe ?? "none");
+    times(1, void() {
+        maybe = "m" + "2";
+    });
+    print(maybe ?? "none");
+
+    // shadowing: the lambda captures the inner name, the outer one stays
+    let shade : int = 1;
+    if (shade == 1) {
+        let shade : int = 50;
+        times(2, void() {
+            shade += 1;
+        });
+        print(shade);
+    }
+    print(shade);
+
+    // a parameter named like a module function: the parameter is called (LANGUAGE 5.3)
+    print(shadowCall(int(v : int) { return v * 3; }));
+
     // a loop variable captured: every round has its own value
     let seen : string = "";
     for (const k : int in [1, 2, 3]) {
@@ -202,5 +235,10 @@ int main() {
 // OUTPUT: 30
 // OUTPUT: k1z9k2
 // OUTPUT: v5
+// OUTPUT: none
+// OUTPUT: m2
+// OUTPUT: 52
+// OUTPUT: 1
+// OUTPUT: 21
 // OUTPUT: *|**|***|
 // OUTPUT: 2
