@@ -127,7 +127,7 @@
 - **4.5** Aşırı yükleme: aynı ad, farklı parametre listesi; seçim yalnız tam eşleşme; birden fazla aday `ambiguous call`; çıplak sabit `int`/`double`.
 - **4.6** Yalnız dönüş tipiyle ayrılan iki fonksiyon hata (2.0.2'de yeniden konuşulacak, #330).
 - **4.7** Değişken sayıda parametre: `...isim : T[]`, yalnız son parametre, bir kez; sıfır argüman boş dizi; hazır dizi `...arr` ile; `sum(xs)` ve `sum(1, ...xs)` hata; yalnız `...` tipiyle ayrılan aşırı yüklemede sıfır argüman belirsiz. Frontend diziye indirger. Uygulandı ve onaylandı (2026-12-18, #329 kapandı).
-- **4.8** `main`: `int main()` ya da `void main()`. Giriş dosyasında ya `main` ya üst seviye kod, ikisi birden hata.
+- **4.8** `main`: `int main()` ya da `void main()`. Giriş dosyasında `main` zorunlu; üst seviye serbest kod yoktur (K-47).
 
 ### L-5 Lambda
 - **5.1** `DönüşTipi(p : tip) { ... }`; parametresiz `int() { ... }`. Parametre tipi zorunlu.
@@ -162,7 +162,7 @@
 - **7.10** Generic kısıtı tanımda: `<T : Equatable>`; kısıtsız `T` üzerinde `==`/`<` hata; yerleşik kısıtlar `Equatable`, `Comparable`.
 - **7.11** Yapıcının varsayılan erişimi `public`; bir sınıfta tek yapıcı.
 - **K-48** Struct'lar nominal. **K-49** enum→int yalnız `as`. **K-50** int→enum kontrollü, `Result` döner.
-- **K-61** `copy` derin kopyadır: iç içe struct ve dizi yeniden oluşturulur, string paylaşılır. Bugünkü yeri yalnız çağrı argümanı (`f(copy p)`); ifade konumu açık soru. (#315)
+- **K-61** `copy` yalnız thread gönderimi içindir (K-30, #322 ile gelir). Değer kopyası gerekirse ileride `clone` (PLAN.md PARKING).
 
 ### L-8 Null ve hata
 - **8.1** Null olabilen tek tip `opt<T>`; `int?` yok; `null` yalnız `opt` beklenen yere.
@@ -191,9 +191,12 @@
 ### L-11 Modüller
 - **K-45** Önişlemci yok. Dosya = modül; `import`/`export`, varsayılan private.
 - **K-46** Parse dosya başına bir kez, sonra bağımlılık sırasıyla çözümleme. Döngüsel import serbest; global başlatıcı döngüsü hata.
-- **K-47** Üst seviye serbest kod yalnız giriş dosyasında.
+- **K-47** `main` zorunludur (giriş dosyasında). Script modu ve üst düzey serbest komut yoktur; tanı: "put the code in main". (2026-12-18)
 - **11.1** `export` fonksiyon, struct, class, enum, `let`, `const` önüne gelir; `public`/`private` yalnız class içinde.
 - **11.2** `import { ad, diğer as takma } from "dosya.sqt";`; yıldızlı/isimsiz import yok; export edilmemiş ad ya da aynı adın iki kez gelmesi hata.
+- **11.3** Modül düzeyinde `let` ve `const` serbesttir; `export let` / `export const` de. Başlatıcı herhangi bir ifade olabilir (çağrı, `math.pi * 3`). Başka modülden import edilen `let` yazılabilir; import edilen `const`'a yazmak hata. (2026-12-18)
+- **11.4** Başlatma sırası: modüller import bağımlılık sırasıyla (döngüsel import serbest, K-46), modül içinde yazılış sırasıyla. Tüm globaller `main`'den önce başlatılır; başlatıcı panic verirse program `main`'e girmeden biter.
+- **11.5** Başlatılmadan kullanım analizi frontend'dedir ve derleme hatasıdır; kod backend'e ulaşmaz. Bir global başlatıcı, başlatma sırasında henüz başlatılmamış bir globali (kendisi dahil) okursa hata. Okuma dolaylı da sayılır: başlatıcının çağırdığı fonksiyonların (geçişli; özyineleme, modüller arası, lambda gövdesi ve metot dahil) okuduğu globaller. Sembol tablosu + çağrı grafiği üzerinde tek analiz, muhafazakâr (emin değilse hata). Mesaj zinciri gösterir: "`a` reads `b` before it is initialized (a -> f -> b)". `main` ve `main`'den çağrılan kod analiz dışıdır.
 
 ### L-12 PARKING'e alınan dil fikirleri (v2.0'a girmez)
 `Ref<T>` (gerekirse yalnız parametrede `ref`), `new { }` / `export { }` toplu blokları, sınıf dışı metot (`Array::Set`), `===`, string içine değer gömme, `decimal`, tuple (iptal; PARKING'de de değil).

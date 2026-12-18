@@ -37,9 +37,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 3. Yol haritası
 
 ### Aşama 1: kalıcı frontend (kalanlar)
-- [ ] #315 adım 3: `copy` (derin kopya, tip başına kopya fonksiyonu); bugün `move`/`copy` argümanı "not supported yet". Alan için RC kural 1/2/4/10 mutasyonları.
-- [ ] #313 modüller, kalan kısım: üst seviye kod (bugün "not supported yet"), modül düzeyinde `let` ve `export let`, literal olmayan `const`, global başlatıcı döngüsü hatası. Önce S5a–S5e kararları.
-- [ ] `conv_wrap` backend komutu (K-58), sonra frontend `as<wrap>` onu kullanır.
+- [ ] #315: adım 1–2 bitti, `copy` #322'ye taşındı.
+- [ ] #313 modüller, kalan kısım: `main` zorunlu tanısı, modül düzeyinde `let`/`const` ve `export let`, literal olmayan başlatıcılar, başlatma sırası, başlatılmadan kullanım analizi (DECISIONS.md L-11.3–11.5). HIR'da modül düzeyi değişken mekanizması karar bekliyor.
+- [x] `conv_wrap` backend komutu (K-58), sonra frontend `as<wrap>` onu kullanır.
 - [ ] Callhost: yerleşik üyelerin kalanı (L-10.3; `pseudo/callhost/`), sözdizimi işleri bitince (K-68).
 - [ ] #314 Escape analizi.
 - [ ] #316 Basit LSP: tanılama + tanıma git.
@@ -73,17 +73,12 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - P8 Paket/manifest ayrıntısı (K-21).
 - P9 `HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması.
 - Dil: `Ref<T>`, toplu `new { }`/`export { }`, sınıf dışı metot, `===`, string içine değer gömme, `decimal`, grafem düzeyi string (`graphemes()`).
+- `clone` (derin değer kopyası; döngülü grafikte ne olacağı o zaman karara bağlanır).
 - Not: lisansı MIT'e çevirmek düşünülüyor (karar değil); README sonra düzeltilecek.
 
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler (frontend bitmeden)
-- **S5 SORU — #313 modüllerin kalanı.** Frontend bu kararlarla kapanır:
-  - **S5a** Üst seviye kod: giriş dosyasındaki serbest komutlar gizli bir `main` gövdesine mi iner? `return` ve çıkış kodu nasıl (ör. `return 3;` serbest mi)?
-  - **S5b** Modül düzeyinde `let` (değiştirilebilir global) olsun mu? Olursa başka modül `export let`'e yazabilir mi, yoksa yalnız okur mu?
-  - **S5c** Literal olmayan global başlatıcı (`const table : int[] = build();`) serbest mi? Serbestse başlatma sırası: bağımlılık sırası (K-46) ve döngü derleme hatası; fonksiyon gövdesi üzerinden dolaylı bağımlılık da sayılır mı?
-  - **S5d** Global başlatıcı panic verirse program başlamadan mı biter (`main` hiç koşmaz)?
-  - **S5e** Kütüphane modülü (giriş olmayan) yan etkili başlatıcı içerebilir mi (`let x : int = log("a");`), yoksa yalnız saf ifadeler mi?
 
 ### Sonra karar verilecek
 - **S2 SORU — RC döngüleri.** Alanlar `opt` üzerinden kendine/birbirine referans verebiliyor; döngü bugün sızıyor. `weak` kararı ve #319 silindi (2026-12-18), konu kararsız. Seçenekler: `weak T`, döngü toplayıcı (`collect_cycles()`), sahiplik kısıtı, belgelenmiş sızıntı. **Frontend ve callhost bittikten sonra** konuşulacak.
@@ -101,7 +96,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - Ölçülmemiş maliyetler (iddia değil, not): interface çağrısında doğrusal arama, yapıcıda fazladan retain, lambda kopyaları, `wrap`'in 6–10 komutu.
 
 ### Dil
-- **S18 SORU** `copy` değer ifadesi olarak da serbest olsun mu (`let q : Point = copy p;`)? Öneri: evet, tek biçim `copy <ifade>`. `copy 5` hata mı?
 - **S19 SORU** `main(args : string[])` hangi işte gelecek? Bugün derleyici parametreli `main`'i reddediyor.
 - **S20 SORU** `longint` adı (dilde `long`); değişecek mi?
 - **S21 SORU** Generics: generic interface, generic metot, kullanıcı interface'inin kısıt olması, açık `f<int>()`, generic overload/variadic/main, generic class'ta kalıtım/interface/virtual. Bugün hepsi hata (katı seçim).
