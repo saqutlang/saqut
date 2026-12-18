@@ -38,7 +38,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Aşama 1: kalıcı frontend (kalanlar)
 - [ ] #315: adım 1–2 bitti, `copy` #322'ye taşındı.
-- [ ] #313 modüller, kalan kısım: `main` zorunlu tanısı, modül düzeyinde `let`/`const` ve `export let`, literal olmayan başlatıcılar, başlatma sırası, başlatılmadan kullanım analizi (DECISIONS.md L-11.3–11.5). HIR'da modül düzeyi değişken mekanizması karar bekliyor.
+- [ ] #313 modüller, kalan kısım: `main` zorunlu tanısı, modül düzeyinde `let`/`const` ve `export let`, literal olmayan başlatıcılar, başlatma sırası, başlatılmadan kullanım analizi (DECISIONS.md L-11.3–11.5). HIR'da modül düzeyi değişken mekanizması karar bekliyor. Mekanizma: K-72.
 - [x] `conv_wrap` backend komutu (K-58), sonra frontend `as<wrap>` onu kullanır.
 - [ ] Callhost: yerleşik üyelerin kalanı (L-10.3; `pseudo/callhost/`), sözdizimi işleri bitince (K-68).
 - [ ] #314 Escape analizi.

@@ -28,6 +28,7 @@
 - **K-44** Frontend kütüphane olarak yazılır; LSP ile derleyici aynı kodu kullanır; parse hata toleranslı.
 - **K-57** HeavyIR Builder API'si (`src/heavyir/Builder.h`) tek kurma yolu; `.hir` ayrıştırıcısı da onu kullanır. (#310)
 - **K-58** `as<wrap>` için backend dönüşüm komutu (`conv_wrap`, mekanizma) eklenecek; bugün frontend birkaç komutla kuruyor. (#332 onayı)
+- **K-72** Modül düzeyi değişken mekanizması (2026-12-18): HIR'da modül düzeyinde `global T @ad` bildirimi; okuma `global_load` (ödünç değer, `field_get` gibi), yazma `global_store` (değeri sahiplenir, eski değeri bırakır, `field_set` gibi). Yığın referansı ailesi (`var_ref`/`ref_*`) globale UYGULANMAZ, onun kaçamama kuralı ayrı kalır. Başlangıç değeri sıfır; ref tipli globalin başlatılmadan okunmaması frontend'in garantisidir (L-11 başlatılmadan kullanım analizi), backend sıra bilmez. Frontend bir başlatma fonksiyonu üretir ve `main`'den önce çağırır; program normal bittiğinde ref tipli globaller ters sırayla bırakılır (sızıntı sayacı sıfır kalır). Globaller isolate'e yereldir (K-29).
 
 ## 3. Bellek
 
@@ -74,6 +75,7 @@
 - **K-36** Stdlib (dosya, ağ, env) saQut'ta, FFI üzerinden yazılır.
 - **K-37** Kayıt tek yerde, saQut tarafında: `native fn ... = intrinsic | rt "..."`; tipli imza, genel thunk/boxing yok. Yeni fonksiyon = 1 C++ fonksiyonu + 1 bildirim satırı.
 - **K-38** OOP host tipleri: `native class` opak handle; desc'te drop fonksiyonu.
+- **K-73** Yerleşik üyelerin yeri (2026-12-18): lambda alan üyeler (`map`, `filter`, `sortBy`, `reduce`, `find`...) saQut'ta stdlib olarak yazılır. Sıcak string/dizi çekirdek işleri (`replace`, `split`, `indexOf`, `join`, `slice`...) C++ runtime'da, `call_runtime` ile (bitcode olarak gömülüp satır içine alınabilir, K-35).
 - **K-21** Yerleşik derleme ve paket aracı (cargo gibi).
 
 ## 8. OOP, generics, lambda (backend tarafı)
