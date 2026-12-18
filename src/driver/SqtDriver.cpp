@@ -183,7 +183,8 @@ int sqtTests(const backend::JitOptions &options) {
         check(result.code == expectedCode, name + ": exit code",
               "expected " + std::to_string(expectedCode) + ", got " + std::to_string(result.code) +
                   "; stderr: " + result.err.substr(0, 300));
-        if (expected.errors.empty() && expected.panic.empty())
+        // a panic ends the program, but what it printed before must match too
+        if (expected.errors.empty())
             check(splitLines(result.out) == expected.output, name + ": output",
                   "got: " + result.out.substr(0, 300));
         for (const std::string &error : expected.errors)

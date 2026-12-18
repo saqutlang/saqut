@@ -8,3 +8,4 @@ int main() {
     return 0;
 }
 // PANIC: modules/shapes.sqt:44:12
+// OUTPUT: 2
