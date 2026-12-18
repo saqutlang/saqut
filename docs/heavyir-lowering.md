@@ -201,7 +201,7 @@ içinde 5 rc-opt mutasyonu (`SAQUT_RCOPT_MUTATE`).
 
 Panic çıktısı: `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış kodu 101.
 
-## Yığın referansları (`stackref`, `bound`; LANGUAGE.md 5.8)
+## Yığın referansları (`stackref`, `bound`; DECISIONS.md L-5.8)
 
 Lambda'nın mekanizması. Backend lambda bilmez: yalnız "bir `$değişkenin` adresi" ve "fonksiyon + ortam adresi"
 vardır. Heap yok, RC yok.
@@ -229,9 +229,9 @@ değer çerçevesinden ancak dönüşle, heap'e yazılarak ya da daha yaşlı bi
 `dbg.declare` ile yuvasına bağlanır. Test: `tests/hir/stack_ref.hir`, ret/değişken/obj alanı/dizi/opt/extern/
 `ref_store`/`bind`/`call_bound` ihlalleri `tests/neg-hir/`.
 
-## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; LANGUAGE.md 7.5–7.9)
+## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; DECISIONS.md L-7.5–7.9)
 
-Sınıfların mekanizması. Backend sınıf, kalıtım, `virtual` ya da interface bilmez (HANDOFF #42); bunların anlamı ve
+Sınıfların mekanizması. Backend sınıf, kalıtım, `virtual` ya da interface bilmez (DECISIONS.md K-42); bunların anlamı ve
 kuralları frontend'dedir. HIR'da üç şey vardır:
 
 - **Düzen öneki:** `obj Dog : Animal { … }` yalnız "Dog'un ilk alanları Animal'ın alanlarıyla birebir aynı" demektir
@@ -260,10 +260,10 @@ Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_dow
 
 ## Bilinen sınırlar
 
-- **Döngüsel referanslar sızar.** `weak T` karar verildi ama henüz uygulanmadı (HANDOFF #40, #319). Örn. `A.next = B`, `B.next = A`
+- **Döngüsel referanslar sızar.** RC döngülerinde ne yapılacağı açık soru (`PLAN.md`). Örn. `A.next = B`, `B.next = A`
   sonra ikisi de bırakılırsa sayaçlar 0'a inmez.
 - **RC atomik değil:** nesneler isolate'e yereldir. İsolate'ler arası paylaşım henüz yok;
-  gelecekte `share` = atomik RC + derin dondurma (HANDOFF #29–#30); düzen (`rc` ilk alan) atomik sayaca geçişi engellemez.
+  gelecekte `share` = atomik RC + derin dondurma (DECISIONS.md K-29–#30); düzen (`rc` ilk alan) atomik sayaca geçişi engellemez.
 - **Referans içeren `struct` `$değişkenleri`** `zeroinit` ile başlayamaz; `struct_new` başlangıcı
   ya da `var T $x = uninit` + `init` kullanılır (aşağıda "Geç başlatılan değişkenler").
 - **Taşma kontrolü maliyeti:** `fib(40)` kontrolsüz LightIR'da ~250 ms, HeavyIR'da ~385 ms

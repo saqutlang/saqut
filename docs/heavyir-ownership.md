@@ -98,7 +98,7 @@ listesinde değilse, geçiş onu engelleyici sayar (güvenli yön).
 ## b) Frontend'in sorumlulukları (12 RC kuralı)
 
 Bu kuralları tek tek bozan mutasyon taraması geçici frontend'le birlikte silindi; kalıcı frontend'in kabul şartı 12 mutasyonun
-hepsinin yakalanmasıdır (open-questions Q11). "Yakalayan" sütunu silinmeden önceki son taramanın sonucudur (kayıt: issue #307 raporu).
+hepsinin yakalanmasıdır (DECISIONS.md K-59). "Yakalayan" sütunu silinmeden önceki son taramanın sonucudur (kayıt: issue #307 raporu).
 Üç yakalama kanalı vardır: **sızıntı sayacı** (eksik release), **çökme/yanlış çıktı** (eksik retain)
 ve **ASan** (sessiz use-after-free). Sızıntı sayacı use-after-free'yi tek başına yakalamaz.
 

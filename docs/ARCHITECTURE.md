@@ -2,7 +2,7 @@
 
 > Kaynaklar: `heavyir-lowering.md`, `heavyir-ownership.md`, `debug-work.md`, `Handoff.txt`, frontend raporları.
 > Bu dosya özettir; komut komut tablolar kaynak dosyalarda (repoda `docs/heavyir-lowering.md`,
-> `docs/heavyir-ownership.md`) kalır ve onlar esastır. Çelişkiler: `CONFLICTS.md`.
+> `docs/heavyir-ownership.md`) kalır ve onlar esastır. Kararlar: `DECISIONS.md`, planlar ve açık sorular: `PLAN.md` (repo kökü).
 
 ## 1. Katmanlar
 
@@ -12,7 +12,7 @@ Frontend (.sqt) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
 
 | Katman | Kalıcılık | Görevi |
 |---|---|---|
-| Frontend | kalıcı frontend yazılacak (geçici frontend silindi, HANDOFF #26); kütüphane olarak, LSP ile ortak (#44) | dil kavramlarını (sınıf, generic, closure, sugar) HeavyIR'a desugar eder; **tüm RC yerleşiminden sorumlu** |
+| Frontend | kalıcı frontend yazılacak (geçici frontend silindi, DECISIONS.md K-26); kütüphane olarak, LSP ile ortak (#44) | dil kavramlarını (sınıf, generic, closure, sugar) HeavyIR'a desugar eder; **tüm RC yerleşiminden sorumlu** |
 | HeavyIR | kalıcı | bellek/güvenlik modeli; örtük hiçbir şey yok, her maliyet IR'da görünür |
 | LightIR | kalıcı | LLVM IR'ın SSA'sız, phi'siz alt kümesi |
 | LLVM | kalıcı | JIT (ORC) ve AOT (object + `libsaqutrt.a`) |
@@ -63,7 +63,7 @@ konumunu miras alır. Alan/eleman erişimi inline (çağrısız). Runtime çağr
 
 Panic çıktısı `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış 101. Panic yolunda temizlik yok.
 
-## 3b. Builder: HeavyIR'ı kurma arayüzü (#310, HANDOFF #44)
+## 3b. Builder: HeavyIR'ı kurma arayüzü (#310, DECISIONS.md K-44)
 
 HeavyIR'ı kuran tek yol `src/heavyir/Builder.h`'dir; metin üretmez, metin okumaz. `.hir` ayrıştırıcısı
 (`Parser.cpp`, `Lexer.cpp`, `Parser*.cpp`) IR'ı yalnız Builder çağrılarıyla kurar; kalıcı frontend de aynısını
@@ -93,7 +93,7 @@ b.endFunction();
 - **İleri başvuru:** kullanılıp sonra tanımlanan blok `declareBlock` ile alınır, `placeBlock` ile sıraya girer;
   yerleştirilmeden kalan bloklar `endFunction`'da sona eklenir (verify yakalar). Henüz var olmayan operand için `nullptr`
   verilir ve `replaceOperand` ile doldurulur (Builder operandı okumaz).
-- **Backend'e yeni kavram yok:** HIR komut kümesi değişmedi (HANDOFF #1).
+- **Backend'e yeni kavram yok:** HIR komut kümesi değişmedi (DECISIONS.md K-1).
 - Testler: `src/driver/Builder*Tests.cpp`, `scripts/builder_mutation.sh` (bkz. §6).
 
 ## 4. Sahiplik / RC modeli
@@ -126,7 +126,7 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - Kural B: arada yalnızca güvenli komut (aritmetik, karşılaştırma, `field_get`, `array_get`, `*_len`, `string_get`, `copy`, `opt_is`) varsa silinir.
 - Tabloda olmayan yeni komut otomatik engelleyici sayılır (güvenli yön).
 
-## 4b. Host sınırı (HANDOFF #35–#38)
+## 4b. Host sınırı (DECISIONS.md K-35–#38)
 
 | HIR opcode | Hedef | Hata |
 |---|---|---|
@@ -140,14 +140,14 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - Stdlib (dosya, ağ, env) saQut'ta, FFI üzerinden.
 - v1 karşılaştırması: `docs/research/v1-callhost.md`.
 
-## 4c. OOP'nin indirgenmesi (HANDOFF #41–#43)
+## 4c. OOP'nin indirgenmesi (DECISIONS.md K-41–#43)
 
 - Generics frontend'de monomorphize edilir; backend'de generic yok.
 - Tekli kalıtım + interface. Backend sınıf bilmez: tip kesinse doğrudan `call`; değilse desc'teki fn pointer tablosu
   + `call_indirect`. Yeni OOP opcode'u yok.
 - `fn` yakalama taşımaz; closure = frontend'de struct + fn.
 
-## 4d. Eşzamanlılık (HANDOFF #29–#34, henüz uygulanmadı)
+## 4d. Eşzamanlılık (DECISIONS.md K-29–#34, henüz uygulanmadı)
 
 - Isolate modeli; normal RC atomik değil. Go tarzı green thread, async renklenmesi yok.
 - v2.0: tek OS thread üzerinde green thread'ler; I/O ve FFI ayrı OS-thread havuzunda.
@@ -164,7 +164,7 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
 - Blocking FFI: syscall bayrağı + sysmon devri (keyword yok).
 - Stack: green thread başına büyük sanal mmap + guard page; taşmada panic.
 
-## 4e. Modüller (HANDOFF #45–#47)
+## 4e. Modüller (DECISIONS.md K-45–#47)
 
 - Önişlemci yok; dosya = modül; `import`/`export`, varsayılan private.
 - Parse dosya başına bir kez (önbellek), çözümleme bağımlılık sırasıyla. Döngüsel import serbest; global
@@ -235,11 +235,11 @@ atama analizi yapar. Bugünkü sınır: iç kapsam yerellerinde kullanılamıyor
   `scripts/parser_golden.py --update <saqut>` ile yenilenir; eski ikiliyle karşılaştırma: `--compare <eski> <yeni>`.
   Yeni `.hir` test dosyası eklenince de manifest yenilenmelidir.
 - Mutasyon: `scripts/rcopt_mutation.sh` (`SAQUT_RCOPT_MUTATE=1..5`) ve `scripts/builder_mutation.sh`
-  (`SAQUT_BUILDER_MUTATE=1..17`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (open-questions Q11).
+  (`SAQUT_BUILDER_MUTATE=1..17`; ikisi de `-DSAQUT_MUTATION_TESTS=ON` ikilisiyle, CI'da koşar). Frontend kaynaklı 12 RC kuralının mutasyon taraması frontend ile birlikte silindi (DECISIONS.md K-59).
 
 ## 7. Bilinen sınırlar
 
-- Döngüsel referanslar bugün sızar; karar `weak T` (#40), henüz uygulanmadı. `collect_cycles()` PARKING.
+- Döngüsel referanslar bugün sızar; RC döngülerinde ne yapılacağı açık soru (`PLAN.md`).
 - RC atomik değil; paylaşım yalnızca share/mutex ile (#30).
 - Taşma kontrolü maliyeti: `fib(40)` kontrolsüz LightIR ~250 ms, HeavyIR ~385 ms.
 - AOT çıktısı ASan'sız.

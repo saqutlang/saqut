@@ -1,0 +1,216 @@
+# saQut v2: kararlar
+
+> Kararların **tek doğruluk kaynağı** bu dosyadır. Planlar, durum ve açık sorular `PLAN.md`'de.
+> Derlendiği kaynaklar (2026-12-18): eski `docs/HANDOFF.md` §4, `docs/LANGUAGE.md`, `docs/open-questions.md`,
+> `docs/CONFLICTS.md`, `docs/INCONSISTENCIES.md` (bu dosyalar silindi, git geçmişinde duruyor), v2 issue'ları #306–#333 ve yorumları.
+> Kapanmış karar yeniden açılmaz. Burada olmayan bir konu karara bağlanmamıştır: tahmin edilmez, `PLAN.md`'ye soru yazılır.
+>
+> Numaralar: **K-n** = eski `HANDOFF.md` §4 madde n (aynı numara korunur; commit ve belgelerdeki "HANDOFF #n" atıfları
+> K-n'ye karşılık gelir); K-52 ve sonrası issue'lardan eklenenlerdir. **L-x.y** = eski `LANGUAGE.md` madde x.y.
+> "değişti" notu olan maddelerde yalnız son hâl geçerlidir.
+
+## 1. Konumlandırma ve hedef
+
+- **K-27** Hedef: OOP + generics, hız odaklı sistem dili. JIT; ileride AOT/wasm. Derleme hızı önemsiz; çalışma hızı ve kararlılık öncelikli.
+- **K-52** "Linux'un C#'ı, C++'ın kardeşi". Asıl değer çalışma ortamıdır. **Yalnız Linux** hedeflenir. (#306)
+- **K-53** İlk hedef uygulamalar: not defteri, küçük medya oynatıcı, küçük kod editörü, komut satırında xml/json/csv ayrıştırıcı. Sonra: web sunucusu, dns, udp/tcp, basit redis. (#306)
+- **K-54** "Pil dahil" stdlib: SDL, masaüstü ve ağ modülleri standart kütüphanede gelir. (#306)
+- **K-55** Tek ikili dağıtım: derleyici + JIT + runtime + stdlib tek dosya, `/usr/bin`'e atılır, `saqut main.sqt` anında çalışır. Ana ikili ~100 MB'a kadar. AOT: `saqut build main.sqt` tek ELF üretir; sistemde derleyici/linker/devel paketi gerekmez (gömülü LLD + glibc stub). Opsiyonel kütüphaneler (SDL, OpenSSL, libsodium) gömülmez, çalışma anında `dlopen` ile tembel yüklenir (sistem `.so` ya da `--bundle`). (#306, #324)
+- **K-56** Ajan dostu iç gözlem: `saqut tokens`, `saqut ast`, `saqut ir`, açık uyarılar, yerleşik `saqut docs`; ajan dili komuttan öğrenir. MCP sunucusu düşük öncelik, CLI yüzeyinin ince sarmalayıcısı. (#306, #325–#327)
+
+## 2. Mimari ve IR
+
+- **K-1** Katmanlar: Frontend → HeavyIR → LightIR → LLVM. Backend'e kavram değil mekanizma eklenir.
+- **K-2** LightIR: SSA'sız/phi'siz LLVM alt kümesi, tipler açık, parser çıkarım yapmaz.
+- **K-3** HeavyIR'da sınıf, generic, closure yok; frontend desugar eder.
+- **K-4** `opt<T>` null olabilen tek tip; düz obj/string/array asla null değil.
+- **K-5** string: değiştirilemez, UTF-8, NUL sonlu (NUL `len`'e sayılmaz).
+- **K-44** Frontend kütüphane olarak yazılır; LSP ile derleyici aynı kodu kullanır; parse hata toleranslı.
+- **K-57** HeavyIR Builder API'si (`src/heavyir/Builder.h`) tek kurma yolu; `.hir` ayrıştırıcısı da onu kullanır. (#310)
+- **K-58** `as<wrap>` için backend dönüşüm komutu (`conv_wrap`, mekanizma) eklenecek; bugün frontend birkaç komutla kuruyor. (#332 onayı)
+
+## 3. Bellek
+
+- **K-6** Açık retain/release (Swift SIL modeli), atomik değil. Backend RC eklemez/silmez (rc-opt hariç).
+- **K-7** İteratif drop: `rc` alanı ölü listesi olarak yeniden kullanılır.
+- **K-8** Heap başlığı `{rc, desc}`; `desc` sürümlü, salt okunur tip tanımlayıcısı.
+- **K-9** `docs/heavyir-ownership.md` sahiplik için tek kaynak; her komutun tabloda satırı olmak zorunda (test).
+- **K-10** Geç başlatma: `var T $x = uninit` + `init`, verifier'da kesin atama analizi.
+- **K-11** `array_new_zero`: yalnız sıfırın geçerli olduğu tiplerde.
+- **K-12** RC optimizasyonu HeavyIR'da `rc-opt` geçişi (bugün: blok içi, Kural A/B).
+- **K-39** RC iyileştirme sırası: önce borrow parametre varsayılanı, sonra Perceus tarzı reuse.
+- **K-40** (kaldırıldı, 2026-12-18) RC döngülerinde ne yapılacağı yeniden karar verilecek (`PLAN.md`); `weak` kararı ve #319 silindi.
+- **K-59** Frontend RC güvencesi: `heavyir-ownership.md` §b'deki 12 RC kuralının her biri mutasyonla bozulduğunda bir test düşmek zorunda (kalıcı frontend kabul şartı). (eski Q11, #307, #312)
+
+## 4. Güvenlik ve hata
+
+- **K-13** Taşma, sıfıra bölme, sınır aşımı panic verir; kapatılamaz. — **değişti (2026-12-17):** `as` dönüşümü panic vermez (§9 L-3).
+- **K-14** Panic kurtarılamaz (unwinding yok). Hata modeli: `Result` + panic.
+
+## 5. Debug
+
+- **K-15** SrcLoc tüm katmanlarda taşınır. Debug etiketleri semantikten ayrı satırlar.
+- **K-16** DWARF hem JIT (ORC GDB JIT arayüzü) hem AOT'de; tipler `saqut::` ad alanında; `.saqut_debug` bölümü.
+- **K-17** lldb ve llvm-dwarfdump test bağımlılığı zorunlu: yoksa test FAIL, atlanmaz.
+- **K-22** `saqut dap`: liblldb SB API üzerinde; sınıflar DWARF `class_type`.
+
+## 6. Eşzamanlılık (karar verildi, uygulanmadı)
+
+- **K-18** Gelecekte M:N zamanlayıcı (G/M/P, kooperatif, sabit mmap stack, chan ile move, `shared<T>` atomik RC); ayrıntı K-29–K-34.
+- **K-19** I/O: io_uring + epoll yedeği; API senkron görünür, async/await renklenmesi yok.
+- **K-29** Isolate modeli; normal RC atomik değil. Go tarzı green thread, renklenme yok. v2.0: tek OS thread + green thread'ler; I/O ve FFI ayrı OS-thread havuzunda.
+- **K-30** Thread'ler arası gönderim, gönderim anında 4 açık seçenekle: **move** (backend'de `rc == 1` kontrol opcode'u), **copy** (derin kopya), **share** (grafik derin dondurulur, başlık bayrağı, atomik RC, donmuşa yazma panic), **`mutex<T>`**. Engelsiz paylaşım yok.
+- **K-31** Frontend move-sonrası kullanımı statik yakalar.
+- **K-32** Zamanlayıcı: tek OS thread'de FIFO kuyruk + boşta io_uring yoklama, asm context switch; döngü geri dönüşlerinde `safepoint` (sayaç + yield).
+- **K-33** Blocking FFI: keyword yok; Go tarzı syscall bayrağı + sysmon devri.
+- **K-34** Green thread başına büyük sanal mmap stack + guard page; taşmada panic.
+- **K-66** Thread'ler arası move/copy/share/mutex (#322) backend'in veri paylaşım planıdır: değerin öbür thread'e nasıl geçeceğini belirleyen tek bir işaret gibi çalışır, RC buna göre davranır. 2.0 frontend'i thread sözdizimini uygulamaz. (2026-12-18)
+- **K-60** Thread gönderimi çağrı yerinde yazılır: `channel.send(move a)` / `channel.send(copy a)`; işaretsiz `send(a)` hata. Lambda kaçamadığı için görev lambda ile başlatılamaz (üst düzey fonksiyon + move/copy argüman). (#309 t1/9, t4)
+
+## 7. Host sınırı ve stdlib
+
+- **K-20** C FFI birinci sınıf; C++ birlikte çalışma hedef değil. Crypto/TLS: OpenSSL veya libsodium sarmalanır.
+- **K-35** Host sınırı için üç HIR opcode'u (dolaylı çağrı bunlardan biri değildir, K-42 `call_table`): `call_intrinsic` (LLVM intrinsic), `call_runtime` (bitcode gömülü C++ runtime; hata kanalı yok, yalnız panic; inline edilebilir), `call_foreign` (C FFI; C hatasını stdlib sarmalayıcısı `Result`'a çevirir).
+- **K-36** Stdlib (dosya, ağ, env) saQut'ta, FFI üzerinden yazılır.
+- **K-37** Kayıt tek yerde, saQut tarafında: `native fn ... = intrinsic | rt "..."`; tipli imza, genel thunk/boxing yok. Yeni fonksiyon = 1 C++ fonksiyonu + 1 bildirim satırı.
+- **K-38** OOP host tipleri: `native class` opak handle; desc'te drop fonksiyonu.
+- **K-21** Yerleşik derleme ve paket aracı (cargo gibi).
+
+## 8. OOP, generics, lambda (backend tarafı)
+
+- **K-41** Generics: monomorphization, frontend üretir; backend'de generic yok.
+- **K-42** Tekli kalıtım + interface (C# modeli). Backend sınıf/OOP bilmez. — **netleşti (2026-12-18, #309):** HIR'a kavramsız tablo mekanizması girdi: düzen öneki (`obj D : P`), `fntable`, `fntables`, `anyobj<T>`, `obj_view` / `anyobj_from` / `call_table` (dolaylı çağrı tek komutta). TypeDesc sürüm 2 (tablolar). Anlam frontend'de (`heavyir-lowering.md` "Fonksiyon tabloları").
+- **K-43** ~~`fn` birinci sınıf pointer, closure = struct + fn~~ — **değişti (#309 t4, tur 8, tur 9):** L-5. HIR'a kaçamayan yığın referansı mekanizması girdi: `stackref<T>`, `bound(P...) -> R`; `var_ref`, `ref_load`, `ref_store`, `bind`, `call_bound`; verifier kaçamama kuralı.
+
+## 9. Dil (yazım ve anlam)
+
+### L-1 Temel yazım
+- **1.1** Tip her zaman yazılır; `auto`/tip çıkarımı yok (`let a = 5;` hata). Tek istisna: generic çağrıda tip argümanı (L-7.7).
+- **1.2** `let isim : tip = değer;`, değişmez `const isim : tip = değer;`. `const`'a atama hata. Başlatıcı zorunlu; başlatıcısız yalnız yerel `let`, kesin atama kuralıyla.
+- **1.3** `const` sığdır: yalnız bağ değişmez (`const a : int[]` → `a[0] = 1` serbest, `a = b` hata).
+- **1.4** Toplu tanım virgülle, soldan sağa: `let x : int = 5, y : int = x + 1;`.
+- **1.5** Komutlar `;` ile biter; `}` ile biten bloktan sonra gerekmez; değer olarak kullanılan `if`/`for`/`switch` sonunda `;` ister.
+- **1.6** `if`, `while`, `for`, `switch` koşulu parantezli.
+- **1.7** Ternary `a ? b : c` yok; `?` yalnız hata iletme.
+- **1.8** `++`/`--` yok. Bileşik atama yalnız `+= -= *= /= %=`.
+- **1.9** `let` yalnız komut olarak ve `for` başlığında. `if let` yok.
+- **1.10** Sayı sabitleri: onluk, `0x` (büyük `0X` yok), `0.07e+3`. Baştaki sıfır, `_`, `0b`, `0o` hata. `char` tipi yok.
+- **1.11** Kaçışlar: `\n \t \r \\ \" \xHH`; `{{`/`}}` düz parantez. String içine değer gömme PARKING'de.
+
+### L-2 Tipler ve sayılar
+- **2.1** `byte` (u8), `int` (i32), `uint` (u32), `long` (i64), `ulong` (u64), `double` (f64). `float`, `decimal` yok.
+- **2.2** `bool`, `string` (değiştirilemez UTF-8), `void` (yalnız dönüş).
+- **2.3** Örtük dönüşüm yok; işaretli/işaretsiz karışık işlem hata; iki taraf birebir aynı tip.
+- **2.4** Tam sayı sabitinin tipi bağlamdan; sığmıyorsa hata. Bağlam yoksa `int`; noktalı sabit her zaman `double`; kesirli sabit tam sayıya yazılamaz.
+- **2.5** `as` operandı bağlam almaz: `4294967295 as ulong` hata.
+- **2.6** Aritmetik taşma, sıfıra bölme, dizi sınır aşımı panic; kapatılamaz.
+- **2.7** Kaydırma miktarı ≥ bit genişliği panic; işaretli `>>` aritmetik.
+- **2.8** Tekli `-` yalnız işaretli tam sayı ve `double`; `~` yalnız tam sayı; `!` yalnız `bool`.
+- **2.9** Öncelik (düşükten yükseğe): `??` · `||` · `&&` · `== !=` · `< <= > >=` · `|` · `^` · `&` · `<< >>` · `+ -` · `* / %` · `as` · tekli · sonek. Karşılaştırmalar zincirlenmez.
+- **2.10** `&&`, `||` kısa devre; işlenenler soldan sağa.
+
+### L-3 `as` dönüşümü (düz `as` panic vermez)
+- **3.1** Genişletme: değer korunur.
+- **3.2** Tam sayı daraltma ve işaret değişimi: alt bitler (`300 as byte == 44`, `-1 as uint == 4294967295`).
+- **3.3** `double → int/uint/long/ulong`: kesir atılır (sıfıra doğru), sığmayan sınıra yapışır, `NaN → 0`.
+- **3.4** `double → byte` derleme hatası (`x as int as byte`).
+- **3.5** `string → sayı`: baştaki geçerli kısım (`"12x" → 12`), rakam yoksa `0`. Katı ayrıştırma `int.parse(s) : Result<int>`.
+- **3.6** `as<wrap>`: alt bitler (yalnız tam sayı). **3.7** `as<clamp>`: sınıra yapıştırır (yalnız tam sayı).
+- **3.8** `as<truncate|round|floor|ceil>`: `double → tam sayı`; `round` .5'i sıfırdan uzağa; sığmayan sınıra, `NaN → 0`.
+- **3.9** `promotion` modu yok; `double` kırpma `Math.trunc(x)`.
+
+### L-4 Fonksiyonlar
+- **4.1** `DönüşTipi isim(p : tip, q : tip) { }`; dönüş yoksa `void`. `fn` yazımı ve `inline` yok.
+- **4.2** İç içe fonksiyon tanımı yok.
+- **4.3** Parametre ödünçtür (çağıran sahibi). Parametreye atama serbest, yalnız yerel bağı değiştirir.
+- **4.4** İç blokta gölgeleme serbest; gövdenin üst düzeyi parametre kapsamındadır.
+- **4.5** Aşırı yükleme: aynı ad, farklı parametre listesi; seçim yalnız tam eşleşme; birden fazla aday `ambiguous call`; çıplak sabit `int`/`double`.
+- **4.6** Yalnız dönüş tipiyle ayrılan iki fonksiyon hata (2.0.2'de yeniden konuşulacak, #330).
+- **4.7** Değişken sayıda parametre: `...isim : T[]`, yalnız son parametre, bir kez; sıfır argüman boş dizi; hazır dizi `...arr` ile; `sum(xs)` ve `sum(1, ...xs)` hata; yalnız `...` tipiyle ayrılan aşırı yüklemede sıfır argüman belirsiz. Frontend diziye indirger. Uygulandı ve onaylandı (2026-12-18, #329 kapandı).
+- **4.8** `main`: `int main()` ya da `void main()`. Giriş dosyasında ya `main` ya üst seviye kod, ikisi birden hata.
+
+### L-5 Lambda
+- **5.1** `DönüşTipi(p : tip) { ... }`; parametresiz `int() { ... }`. Parametre tipi zorunlu.
+- **5.2** Fonksiyon tipi `bool(int)` yalnız parametre tipi olarak yazılır.
+- **5.3** Lambda yalnız bir çağrının argümanı olarak yerinde oluşturulur; alan fonksiyon onu çağırabilir ya da argüman olarak iletebilir.
+- **5.4** `let`'te tutulamaz, `return` edilemez, alana/diziye konamaz, generic argümanı olamaz.
+- **5.5** İsimli fonksiyon değer olarak verilemez; lambda ile sarılır.
+- **5.6** Lambda dış yerelleri doğrudan okur ve yazar; `const` yerele yazmak hata.
+- **5.7** Fonksiyonların veri olarak saklanması 2.7'de yeniden konuşulacak.
+- **5.8** Uygulama: yakalanan yereller çağıranın yığınındaki ortamda; lambda = fonksiyon adresi + ortam adresi (K-43).
+
+### L-6 Kontrol akışı ve ifadeler
+- **6.1** `if/else if/else`, `while`, klasik `for(;;)`, `break`, `continue`, `return`.
+- **6.2** `if`, `switch`, `while`, `for` ifade olabilir; değer `yield` ile.
+- **6.3** Değerli `if`: `else` varsa tip `T`, yoksa `opt<T>`. Dalların tipi aynı; biri `opt<T>` ise sonuç `opt<T>`. Dal `return`/`break`/panic ile çıkabilir.
+- **6.4** Değerli `switch`: `default` ya da enum'un tüm değerleri varsa `T`, değilse `opt<T>`.
+- **6.5** Döngü ifadesi: her `yield` bir eleman; 0 tur boş dizi; `break` toplamayı bitirir; tip `T[]`.
+- **6.6** `switch (x) { case 1: ...; case 2, 3: ...; default: ...; }`; düşme yok. Enum switch'i tüm değerleri ele almak zorunda.
+- **6.7** for-each: `for (const e : T in dizi)` / `for (let e : T in dizi)`; `T` eleman tipiyle birebir; indeks yok; `let e` yerel kopya; döngüde dizi boyu değişirse panic; frontend klasik `for`'a indirger.
+- **6.8** Atama/bildirimde tip birebir aynı; tek örtük adım `T → opt<T>`.
+
+### L-7 Struct, class, enum, generics
+- **7.1** `struct Ad { alan : tip; }`: yalnız alan; metot ve varsayılan değer yok. Struct **referans** tipidir (atama/parametre aynı nesneyi paylaşır).
+- **7.2** Struct sabiti yalnız isimli `{x = 1, y = 2}`; tip bağlamdan; sıra serbest; `opt` olmayan her alan zorunlu, verilmeyen `opt` alan `null`; sıralı/eksik/fazla/yinelenen/bilinmeyen alan hata.
+- **7.3** Nominal; struct'ta `==` hata; tuple yok (K-48).
+- **7.4** Alanlar referans içerebilir. Kendine referans yalnız `opt` ile (`next : opt<Node>`); döngü kurulabilir ve bugün RC ile serbest kalmaz. Döngülerde ne yapılacağı açık soru (`PLAN.md`).
+- **7.5** Class: alanlar `public`/`private` (varsayılan private), `public { }`/`private { }` grupları, alan varsayılan değeri serbest. Yapıcı `Ad(p : tip) { this.x = p; }`; sonunda her alan atanmış olmalı. `new Ad(...)`; `new` yalnız class için.
+- **7.6** `class Dog extends Animal implements Pet`; tekli kalıtım + interface; metotlar varsayılan non-virtual; `virtual` ve `override` zorunlu.
+- **7.7** Generics: `class Box<T>`, `T first<T>(items : T[])`; tip argümanı argümanlardan çıkarılır; çıkmayan yerde açık yazılır (`new Box<int>()`). Monomorphization.
+- **7.8** Enum: `enum Color { Red, Green = 2 }`; `Color.Red`; `c as int`; `Color.from(n) : Result<Color>`; örtük enum↔int yok (K-49, K-50).
+- **7.9** Taban yapıcı `super(...)`; interface metodu gövdesiz; niteleyici sırası `public virtual string f()`; alana erişimde `this.` zorunlu; `private`/`protected`/`public`.
+- **7.10** Generic kısıtı tanımda: `<T : Equatable>`; kısıtsız `T` üzerinde `==`/`<` hata; yerleşik kısıtlar `Equatable`, `Comparable`.
+- **7.11** Yapıcının varsayılan erişimi `public`; bir sınıfta tek yapıcı.
+- **K-48** Struct'lar nominal. **K-49** enum→int yalnız `as`. **K-50** int→enum kontrollü, `Result` döner.
+- **K-61** `copy` derin kopyadır: iç içe struct ve dizi yeniden oluşturulur, string paylaşılır. Bugünkü yeri yalnız çağrı argümanı (`f(copy p)`); ifade konumu açık soru. (#315)
+
+### L-8 Null ve hata
+- **8.1** Null olabilen tek tip `opt<T>`; `int?` yok; `null` yalnız `opt` beklenen yere.
+- **8.2** `x ?? y`: `x` `opt<T>` ya da `Result<T>`; sonuç `y`'nin tipi; solu null olamayan `??` hata; tek katman.
+- **8.3** `x else { ...; yield y; }`: `??`'nin blok hâli.
+- **8.4** Alan yolunda daraltma yok.
+- **8.5** Hata dönen fonksiyon `Result<T>` döndürür; `return Error("mesaj")` hata, düz `return değer` başarı.
+- **8.6** `?` hatayı yukarı iletir; `catch e { ...; yield v; }`; `e.message : string`; yerleşik `Error { message : string }`.
+- **8.7** Panic yakalanmaz; try-catch yok. Stdlib `Result<opt<T>>` sırasını kullanır.
+
+### L-9 Diziler
+- **9.1** `T[]` (iç içe `T[][]`); dizi referans tipidir.
+- **9.2** Sabit `[1, 2, 3]`; eleman tipi bağlamdan; `[]` yalnız tipi belli yerde; `[1, 2.0]` hata.
+- **9.3** `a[i]`, `a[i] = v`; indeks `int`; sınır dışı panic.
+- **9.4** n elemanlı dizi: `T.create(n)` sıfır/boş dolu, `T.create(n, değer)`; negatif `n` panic; referans elemanlı tiplerde `create` hata. (#331'in kararı, issue kapandı)
+
+### L-10 Yerleşik üyeler
+- **10.1** `x.ad(...)`; derleyicide tek tablo (tip → üye → imza); bilinmeyen üye "available: ..." önerisiyle hata.
+- **10.2** Tip üyeleri: `int.parse(s) : Result<int>`, `int.max`, `int.min`, `T.create(...)`.
+- **10.3** Dizi: `length` (yazılamaz), `push`, `pop`/`first`/`last` (`opt<T>`), `insert`, `removeAt`, `indexOf` (`opt<int>`), `contains`, `sort`/`reverse` yerinde, `slice`/`concat`/`map`/`filter` yeni dizi, `fill`, `clear`, `find`, `findIndex`, `any`, `all`, `count`, `forEach`, `reduce`, `sortBy`, `join` (string[]).
+- **10.4** String: harf = Unicode kod noktası; `length`, `at`, `slice`, `indexOf` kod noktası sayar; başlıkta kod noktası sayısı tutulur (`length` O(1)); bayt sayısı `byteLength`; "bulunamadı" `null`.
+- **10.5** Matematik modüldür: `import { abs, sqrt } from "math";`.
+- **10.6** `toString()` her tipte; dizi/struct sığ; ilk 100 eleman, sonra `... N more`; `toString(n)`.
+- **10.7** `print(string)` ve `print(int)` yerleşik.
+
+### L-11 Modüller
+- **K-45** Önişlemci yok. Dosya = modül; `import`/`export`, varsayılan private.
+- **K-46** Parse dosya başına bir kez, sonra bağımlılık sırasıyla çözümleme. Döngüsel import serbest; global başlatıcı döngüsü hata.
+- **K-47** Üst seviye serbest kod yalnız giriş dosyasında.
+- **11.1** `export` fonksiyon, struct, class, enum, `let`, `const` önüne gelir; `public`/`private` yalnız class içinde.
+- **11.2** `import { ad, diğer as takma } from "dosya.sqt";`; yıldızlı/isimsiz import yok; export edilmemiş ad ya da aynı adın iki kez gelmesi hata.
+
+### L-12 PARKING'e alınan dil fikirleri (v2.0'a girmez)
+`Ref<T>` (gerekirse yalnız parametrede `ref`), `new { }` / `export { }` toplu blokları, sınıf dışı metot (`Array::Set`), `===`, string içine değer gömme, `decimal`, tuple (iptal; PARKING'de de değil).
+
+## 10. Süreç
+
+- **K-23** Bir özellik ancak hedef programlardan biri onsuz yazılamıyorsa eklenir; fikirler `PLAN.md` PARKING bölümüne.
+- **K-71** Kararların tek kaynağı `DECISIONS.md`, planların ve açık soruların tek kaynağı `PLAN.md` (repo kökü). `docs/` altındaki teknik belgeler (ARCHITECTURE, heavyir-*, STYLE, BUILD) ayrıntıdır. (2026-12-18)
+- **K-24 / K-26** frontend0 silindi (#307); geri dönüş etiketi `v2.0.0-alpha`.
+- **K-25** Tek performans referansı `bench/sort5000.*`; iddia bench dosyası + makine + komutla.
+- **K-28** Kod stili `docs/STYLE.md` zorunlu.
+- **K-51** Örnek programlar `pseudo/syntax/`, `pseudo/callhost/`.
+- **K-62** İş = issue gövdesi, rapor = issue yorumu; durum panosu #306. Issue başlığı `[Alan] Eylem: konu`; gövdenin ilk 1–3 cümlesi insan için düz açıklama. Commit'leri yalnız yerel ajan atar. Issue, koordinatörün "onaylandı" yorumundan sonra yerel ajan tarafından kapatılır. (#306)
+- **K-63** Tam mutasyon/ASan/fuzz taramaları birkaç iş biriktikten sonra toplu koşulur; iş sırasında yalnız yeni mutasyonlar tek tek denenir. Gerekçe: ajanların en verimli çalıştığı ritim bu (saQut, 2026-12-18). Kanıt her issue'nin kendi raporuna yazılır. (#306, `CLAUDE.md`)
+- **K-67** Bir issue'nun kodu başka bir koşuda yazılmış olsa da raporu kendi issue'suna yazılır. (2026-12-18)
+- **K-68** Sıra: dil sözdizimi tamamlanınca callhost sistemine (yerleşik üyeler, host sınırı) geçilir. (2026-12-18)
+- **K-69** Kodu yerel Claude Code ajanı yazar; tasarım kararları sohbette verilir. Fikir istendiğinde prompt yazılmaz, yalnız konuşulur; prompt açıkça istenince yazılır. Repo `github.com/saqutlang/saqut` (public), v2 `v2` dalında. (eski HANDOFF §1)
+- **K-70** Kaçınılacak tuzaklar: backend'in hiç bitmemesi; zor işlerin sessizce frontend'e itilmesi; her gün başka bir katmana zıplamak. (eski HANDOFF §6)
+- **K-64** CI: `lldb-23` sürümü sabitlenmez; "lld yok" için otomatik test yok. (#308)
+- **K-65** Geliştirici yüzeyleri `saqut sqttest` ve `--dump-hir` şimdilik kalır; #325'te gözden geçirilir. (#312 → #325)

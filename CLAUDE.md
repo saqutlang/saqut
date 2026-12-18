@@ -3,7 +3,7 @@
 Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 
 ## İş akışı
-- Her işe başlamadan `docs/HANDOFF.md` ve `docs/STYLE.md` dosyalarını oku.
+- Her işe başlamadan kökteki `DECISIONS.md`, `PLAN.md` ve `docs/STYLE.md` dosyalarını oku.
 - İş **GitHub issue**'sundadır. Issue gövdesi senin promptundur; başlamadan `git pull` yap, sonra gövdeyi sonuna kadar oku.
 - Rapor **issue yorumu** olarak yazılır (`gh issue comment <no> --body-file ...`). Rapor için repoya .md dosyası commit etme.
 - Genel durum pinli takip issue'sunda (#306). İş bitince oradaki ilgili kutuyu tikle ve "Şu an" bölümünü güncelle.
@@ -12,10 +12,10 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Adımları sırayla yap; her alt adımda durma. Soruları raporun sonunda topla.
 
 ## Kurallar
-- Belgeler `docs/` altında. Kararların tek kaynağı `docs/HANDOFF.md` §4; kapanmış kararı yeniden açma.
+- Kararların tek kaynağı kökteki `DECISIONS.md`, planların ve açık soruların tek kaynağı `PLAN.md`; kapanmış kararı yeniden açma. Yeni karar `DECISIONS.md`'ye, yeni soru ya da ertelenen iş `PLAN.md`'ye yazılır. Diğer belgeler `docs/` altında.
 - Kod stili `docs/STYLE.md` zorunlu.
 - Test atlama yok, stub yok, mevcut testi gevşetme yok.
-- Her adımda yalnız normal derleme + o adımın testleri koşulur. ASan + mutasyon betikleri + fark/fuzz testleri issue sonunda bir kez koşulur; kanıtı (hangi test düştü, sayılar) raporda yazılır.
+- İş sırasında yalnız normal derleme + o adımın testleri koşulur; yeni eklenen mutasyonlar tek tek denenir. Tam mutasyon taramaları + ASan + fark/fuzz testleri birkaç iş biriktikten sonra toplu koşulur (DECISIONS.md K-63); kanıtı (hangi test düştü, sayılar) ilgili her issue'nin raporunda yazılır.
 - Küçük kararda katı olanı (daha az şey değiştiren, geri alınabilir) seç ve raporla.
 - Büyük kararı (yeni komut, yeni tip, sözleşme değişikliği) uygulama; soru yaz.
 - Backend'e kavram değil mekanizma eklenir; backend sınıf/OOP bilmez.
