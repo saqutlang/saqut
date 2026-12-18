@@ -1,11 +1,12 @@
-// The .hir parser: instructions. Each instruction is read in text order and produced by a Builder function;
-// operands are collected in operands_ (Builder operand order = text order). Ownership rules:
-// docs/heavyir-ownership.md.
+// The .hir parser: instructions. Each instruction is read in text order and produced by a Builder
+// function; operands are collected in operands_ (Builder operand order = text order). Ownership
+// rules: docs/heavyir-ownership.md.
 #include "heavyir/HeavyIrParser.h"
 
 namespace saqut::hir::detail {
 
-// Instruction name in the text -> Op. `br` covers both br and condbr, `call` covers both call and call_indirect
+// Instruction name in the text -> Op. `br` covers both br and condbr, `call` covers both call and
+// call_indirect
 bool HeavyIrParser::lookupOpcode(const std::string &text, Op &op) {
     for (unsigned i = 0; i < OP_COUNT; ++i) {
         auto candidate = (Op)i;
@@ -48,8 +49,9 @@ void HeavyIrParser::parseInstruction() {
     Op op;
     if (!lookupOpcode(keyword, op))
         fail(opToken, "unknown instruction '" + keyword + "'");
-    Var *destination = toVariable ? variableReference(result)
-                                  : nullptr; // before the body: an undefined $variable error comes first
+    Var *destination = toVariable
+                           ? variableReference(result)
+                           : nullptr; // before the body: an undefined $variable error comes first
     Instruction *instruction = parseBody(op, keyword, opToken, toVariable ? "" : result.text);
     instruction->textLine = statement.line;
     instruction->textCol = statement.column;
@@ -65,15 +67,17 @@ void HeavyIrParser::parseInstruction() {
              keyword + " produces a value; take its result with '%name = ...' or '$name = ...'");
     if (!result.text.empty() && !toVariable) {
         if (instruction->type->isVoid())
-            fail(result, keyword + " produces no value, so %" + result.text + " cannot be assigned");
+            fail(result,
+                 keyword + " produces no value, so %" + result.text + " cannot be assigned");
         if (locals_.count(result.text))
             fail(result, "%" + result.text + " defined twice");
         locals_[result.text] = instruction;
     }
 }
 
-// Reads the "<op> ..." part of an instruction and produces it with the Builder (result assignment and location excluded). References to
-// undefined %temporaries go to the fixup list (fixups_) after production.
+// Reads the "<op> ..." part of an instruction and produces it with the Builder (result assignment
+// and location excluded). References to undefined %temporaries go to the fixup list (fixups_) after
+// production.
 Instruction *HeavyIrParser::parseBody(Op op, const std::string &keyword, const Token &opToken,
                                       const std::string &name) {
     operands_.clear();
@@ -84,8 +88,8 @@ Instruction *HeavyIrParser::parseBody(Op op, const std::string &keyword, const T
     return instruction;
 }
 
-// Arithmetic, logic, comparison and unary instructions (Neg/Not sit in the middle of the binary instructions in the
-// enum order)
+// Arithmetic, logic, comparison and unary instructions (Neg/Not sit in the middle of the binary
+// instructions in the enum order)
 static bool isArithmeticOpcode(Op op) {
     switch (op) {
     case Op::Add:

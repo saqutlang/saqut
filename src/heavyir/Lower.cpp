@@ -17,31 +17,37 @@ namespace {
 namespace L = saqut::lir;
 
 class Lowerer {
-public:
+  public:
     Lowerer(const Module &m, const LowerOptions &o)
-        : hm_(m), opts_(o), out_(std::make_unique<L::Module>(m.name)), b_(*out_), lt_(out_->types) {}
+        : hm_(m), opts_(o), out_(std::make_unique<L::Module>(m.name)), b_(*out_), lt_(out_->types) {
+    }
 
     std::unique_ptr<L::Module> run() {
         if (opts_.debug)
-            for (auto &f : hm_.files) out_->addFile(f); // file indices are exactly the same
+            for (auto &f : hm_.files)
+                out_->addFile(f); // file indices are exactly the same
         declareRuntime();
         // functions first: a descriptor's function tables hold their addresses
-        for (auto &f : hm_.functions()) declare(*f);
-        // The descriptor of every defined obj/struct type is always produced (even if unused)
-        for (auto &d : hm_.types.defs()) desc(d->type);
         for (auto &f : hm_.functions())
-            if (!f->isExtern) define(*f);
+            declare(*f);
+        // The descriptor of every defined obj/struct type is always produced (even if unused)
+        for (auto &d : hm_.types.defs())
+            desc(d->type);
+        for (auto &f : hm_.functions())
+            if (!f->isExtern)
+                define(*f);
         // drop functions are queued as they are needed (nested types may produce new ones)
         while (!dropQueue_.empty()) {
             auto *t = dropQueue_.front();
             dropQueue_.pop_front();
             defineDrop(t);
         }
-        if (opts_.debug) emitSaqutDebug();
+        if (opts_.debug)
+            emitSaqutDebug();
         return std::move(out_);
     }
 
-private:
+  private:
     const Module &hm_;
     LowerOptions opts_;
     std::unordered_map<const Type *, L::DIType *> di_;
@@ -49,7 +55,8 @@ private:
     std::unordered_map<const TypeDef *, L::DIType *> diDef_;
     L::DIType *diString_ = nullptr;
 
-    // ============================================================ debug type model (only when debug is on)
+    // ============================================================ debug type model (only when
+    // debug is on)
     L::DIType *diBasic(const std::string &n, unsigned bits, L::DIType::Enc e) {
         auto &t = diBasic_[n];
         if (!t) {
@@ -66,10 +73,12 @@ private:
         p->name = name;
         return p;
     }
-    // composite type of an obj/struct definition (visible name; class_type if the visible kind is "class")
+    // composite type of an obj/struct definition (visible name; class_type if the visible kind is
+    // "class")
     L::DIType *diDef(const TypeDef *d) {
         auto it = diDef_.find(d);
-        if (it != diDef_.end()) return it->second;
+        if (it != diDef_.end())
+            return it->second;
         auto *t = out_->addDIType(L::DIType::Kind::Struct);
         diDef_[d] = t;
         t->name = d->dbgName.empty() ? d->name : d->dbgName;
@@ -83,13 +92,15 @@ private:
         }
         for (size_t i = 0; i < d->fields.size(); ++i) {
             auto &f = d->fields[i];
-            t->members.push_back({f.dbgName.empty() ? f.name : f.dbgName, base + (unsigned)i, diOf(f.type), false});
+            t->members.push_back(
+                {f.dbgName.empty() ? f.name : f.dbgName, base + (unsigned)i, diOf(f.type), false});
         }
         return t;
     }
     // string: { __rc, __desc, len, bytes[] }: bytes ends with NUL; the debugger shows text
     L::DIType *diStringStruct() {
-        if (diString_) return diString_;
+        if (diString_)
+            return diString_;
         diString_ = out_->addDIType(L::DIType::Kind::Struct);
         diString_->name = "string";
         diString_->layout = strHdr();
@@ -104,20 +115,43 @@ private:
     // HeavyIR type -> debug type of the variable/field
     L::DIType *diOf(const Type *t) {
         auto it = di_.find(t);
-        if (it != di_.end()) return it->second;
+        if (it != di_.end())
+            return it->second;
         L::DIType *r = nullptr;
         switch (t->kind) {
-        case TypeKind::Void: return nullptr;
-        case TypeKind::Bool: r = diBasic("bool", 8, L::DIType::Enc::Bool); break;
-        case TypeKind::Int: r = diBasic(t->str(), t->bits, t->isSigned ? L::DIType::Enc::Signed : L::DIType::Enc::Unsigned); break;
-        case TypeKind::Float: r = diBasic(t->str(), t->bits, L::DIType::Enc::Float); break;
-        case TypeKind::Struct: r = diDef(t->def); break;
-        case TypeKind::Obj: r = diPtr(diDef(t->def)); break;
-        case TypeKind::String: r = diPtr(diStringStruct()); break;
-        case TypeKind::Opt: di_[t] = r = diOf(t->elem); return r; // a nullable pointer: same as its target
-        case TypeKind::Fn: r = diPtr(nullptr, t->str()); break;
-        case TypeKind::StackRef: r = diPtr(diOf(t->elem)); break;
-        case TypeKind::AnyObj: r = diPtr(nullptr, t->str()); break; // the object's own desc names its type
+        case TypeKind::Void:
+            return nullptr;
+        case TypeKind::Bool:
+            r = diBasic("bool", 8, L::DIType::Enc::Bool);
+            break;
+        case TypeKind::Int:
+            r = diBasic(t->str(), t->bits,
+                        t->isSigned ? L::DIType::Enc::Signed : L::DIType::Enc::Unsigned);
+            break;
+        case TypeKind::Float:
+            r = diBasic(t->str(), t->bits, L::DIType::Enc::Float);
+            break;
+        case TypeKind::Struct:
+            r = diDef(t->def);
+            break;
+        case TypeKind::Obj:
+            r = diPtr(diDef(t->def));
+            break;
+        case TypeKind::String:
+            r = diPtr(diStringStruct());
+            break;
+        case TypeKind::Opt:
+            di_[t] = r = diOf(t->elem);
+            return r; // a nullable pointer: same as its target
+        case TypeKind::Fn:
+            r = diPtr(nullptr, t->str());
+            break;
+        case TypeKind::StackRef:
+            r = diPtr(diOf(t->elem));
+            break;
+        case TypeKind::AnyObj:
+            r = diPtr(nullptr, t->str());
+            break;              // the object's own desc names its type
         case TypeKind::Bound: { // { fn, env }: two addresses
             r = out_->addDIType(L::DIType::Kind::Struct);
             r->name = t->str();
@@ -144,16 +178,24 @@ private:
         return r;
     }
 
-    // .saqut_debug v1: language-specific information that does not fit in DWARF (docs/heavyir-debug.md)
+    // .saqut_debug v1: language-specific information that does not fit in DWARF
+    // (docs/heavyir-debug.md)
     //   { [8 x i8] "SQDBG\0\0\0", i32 version = 1, i32 typeCount, i32 fnCount, i32 pad,
     //     typeCount x { ptr dwarfName, ptr langKind, ptr desc, ptr irName },
     //     fnCount   x { ptr dwarfName, ptr langKind, ptr linkageName, ptr ownerDwarfName } }
     void emitSaqutDebug() {
-        std::vector<L::Type *> ft{lt_.arrayTy(lt_.i8(), 8), lt_.i32(), lt_.i32(), lt_.i32(), lt_.i32()};
-        std::vector<L::Value *> fe{out_->constBytes(std::string("SQDBG\0\0\0", 8)), i32k(1), nullptr, nullptr, i32k(0)};
+        std::vector<L::Type *> ft{lt_.arrayTy(lt_.i8(), 8), lt_.i32(), lt_.i32(), lt_.i32(),
+                                  lt_.i32()};
+        std::vector<L::Value *> fe{out_->constBytes(std::string("SQDBG\0\0\0", 8)), i32k(1),
+                                   nullptr, nullptr, i32k(0)};
         unsigned nt = 0, nf = 0, sn = 0;
-        auto cstr = [&](const std::string &v) { return out_->addString("saqut_debug.s" + std::to_string(++sn), v, true); };
-        auto ptrs = [&](int n) { for (int i = 0; i < n; ++i) ft.push_back(lt_.ptr()); };
+        auto cstr = [&](const std::string &v) {
+            return out_->addString("saqut_debug.s" + std::to_string(++sn), v, true);
+        };
+        auto ptrs = [&](int n) {
+            for (int i = 0; i < n; ++i)
+                ft.push_back(lt_.ptr());
+        };
         for (auto &d : hm_.types.defs()) {
             ptrs(4);
             fe.push_back(cstr(d->dbgName.empty() ? d->name : d->dbgName));
@@ -163,13 +205,16 @@ private:
             ++nt;
         }
         for (auto &f : hm_.functions()) {
-            if (f->isExtern || (f->dbgName.empty() && f->dbgKind.empty() && !f->dbgOwner)) continue;
+            if (f->isExtern || (f->dbgName.empty() && f->dbgKind.empty() && !f->dbgOwner))
+                continue;
             ptrs(4);
             fe.push_back(cstr(f->dbgName.empty() ? f->name : f->dbgName));
             fe.push_back(cstr(f->dbgKind));
             fe.push_back(cstr(f->name));
-            fe.push_back(f->dbgOwner ? (L::Value *)cstr(f->dbgOwner->dbgName.empty() ? f->dbgOwner->name : f->dbgOwner->dbgName)
-                                     : (L::Value *)out_->constNull());
+            fe.push_back(f->dbgOwner
+                             ? (L::Value *)cstr(f->dbgOwner->dbgName.empty() ? f->dbgOwner->name
+                                                                             : f->dbgOwner->dbgName)
+                             : (L::Value *)out_->constNull());
             ++nf;
         }
         fe[2] = i32k(nt);
@@ -187,7 +232,8 @@ private:
     std::unordered_map<const TypeDef *, L::Type *> objLayout_;
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
-    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrGrow_, *rtDead_;
+    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrGrow_,
+        *rtDead_;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -205,8 +251,8 @@ private:
         std::string base;                   // name of the current HeavyIR block
         unsigned segN = 0, carryN = 0, coldN = 0;
     } c_;
-    std::unordered_map<const Value *, L::Value *> vmap_;   // %param, %temporary (not split)
-    std::unordered_set<const L::Value *> mapped_;           // LightIR values bound to a HeavyIR value
+    std::unordered_map<const Value *, L::Value *> vmap_; // %param, %temporary (not split)
+    std::unordered_set<const L::Value *> mapped_;        // LightIR values bound to a HeavyIR value
     std::unordered_map<const Var *, L::Variable *> vars_;
     // $variables whose address is taken (var_ref): they live in a frame slot; the LightIR $variable
     // holds the slot's address and every read/write goes through load/store
@@ -214,28 +260,43 @@ private:
     std::unordered_map<const FnTable *, L::Global *> shapes_;
     L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
-    std::unordered_map<const Instruction *, const Var *> initOf_; // $variable initial instruction -> variable
+    std::unordered_map<const Instruction *, const Var *>
+        initOf_; // $variable initial instruction -> variable
     std::unordered_map<const Block *, L::BasicBlock *> blocks_;
     SrcLoc loc_;
 
     // ============================================================ types
     L::Type *ty(const Type *t) {
         auto it = types_.find(t);
-        if (it != types_.end()) return it->second;
+        if (it != types_.end())
+            return it->second;
         L::Type *r = nullptr;
         switch (t->kind) {
-        case TypeKind::Void: r = lt_.voidTy(); break;
-        case TypeKind::Bool: r = lt_.i1(); break;
-        case TypeKind::Int: r = lt_.intTy(t->bits); break;
-        case TypeKind::Float: r = t->bits == 32 ? lt_.f32() : lt_.f64(); break;
+        case TypeKind::Void:
+            r = lt_.voidTy();
+            break;
+        case TypeKind::Bool:
+            r = lt_.i1();
+            break;
+        case TypeKind::Int:
+            r = lt_.intTy(t->bits);
+            break;
+        case TypeKind::Float:
+            r = t->bits == 32 ? lt_.f32() : lt_.f64();
+            break;
         case TypeKind::Struct: {
             std::vector<L::Type *> fs;
-            for (auto &f : t->def->fields) fs.push_back(ty(f.type));
+            for (auto &f : t->def->fields)
+                fs.push_back(ty(f.type));
             r = lt_.structTy(fs, t->def->name);
             break;
         }
-        case TypeKind::Bound: r = lt_.structTy({lt_.ptr(), lt_.ptr()}); break; // { fn, env }: one literal struct for every bound type
-        default: r = lt_.ptr(); break; // obj, string, array, opt, fn, stackref
+        case TypeKind::Bound:
+            r = lt_.structTy({lt_.ptr(), lt_.ptr()});
+            break; // { fn, env }: one literal struct for every bound type
+        default:
+            r = lt_.ptr();
+            break; // obj, string, array, opt, fn, stackref
         }
         types_[t] = r;
         return r;
@@ -244,18 +305,26 @@ private:
     // obj memory layout: { i64 rc, ptr drop, fields... }  (rt.h)
     L::Type *objLayout(const TypeDef *d) {
         auto it = objLayout_.find(d);
-        if (it != objLayout_.end()) return it->second;
+        if (it != objLayout_.end())
+            return it->second;
         std::vector<L::Type *> fs{lt_.i64(), lt_.ptr()};
-        for (auto &f : d->fields) fs.push_back(ty(f.type));
+        for (auto &f : d->fields)
+            fs.push_back(ty(f.type));
         return objLayout_[d] = lt_.structTy(fs, d->name + ".obj");
     }
     // string: { i64 rc, ptr desc, i64 len } + bytes (rt.h)
-    // string: { i64 rc, ptr desc, i64 len, [0 x i8] bytes }: NUL after the bytes (not counted in len)
+    // string: { i64 rc, ptr desc, i64 len, [0 x i8] bytes }: NUL after the bytes (not counted in
+    // len)
     L::Type *strHdr() {
-        return strHdr_ ? strHdr_ : strHdr_ = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
+        return strHdr_
+                   ? strHdr_
+                   : strHdr_ = lt_.structTy(
+                         {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
     }
     L::Type *arrHdr() {
-        return arrHdr_ ? arrHdr_ : arrHdr_ = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.ptr()}, "rt.array");
+        return arrHdr_ ? arrHdr_
+                       : arrHdr_ = lt_.structTy(
+                             {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.ptr()}, "rt.array");
     }
 
     // sizeof(T): a LightIR constant; its value is computed by LLVM's DataLayout
@@ -263,7 +332,10 @@ private:
 
     std::string mangle(const Type *t) {
         std::string s = t->str(), o;
-        for (char ch : s) o += (isalnum((unsigned char)ch) || ch == '_') ? ch : (ch == '<' ? '.' : (ch == '>' ? '_' : '_'));
+        for (char ch : s)
+            o += (isalnum((unsigned char)ch) || ch == '_')
+                     ? ch
+                     : (ch == '<' ? '.' : (ch == '>' ? '_' : '_'));
         return o;
     }
 
@@ -289,16 +361,20 @@ private:
     }
     void declare(const Function &f) {
         std::vector<L::Type *> ps;
-        for (auto &p : f.params) ps.push_back(ty(p->type));
-        auto *lf = out_->addFunction(f.name, ty(f.retType), ps, f.isExtern ? L::Linkage::Extern : L::Linkage::Export);
-        for (size_t i = 0; i < f.params.size(); ++i) lf->args[i]->name = f.params[i]->name;
+        for (auto &p : f.params)
+            ps.push_back(ty(p->type));
+        auto *lf = out_->addFunction(f.name, ty(f.retType), ps,
+                                     f.isExtern ? L::Linkage::Extern : L::Linkage::Export);
+        for (size_t i = 0; i < f.params.size(); ++i)
+            lf->args[i]->name = f.params[i]->name;
         if (opts_.debug) {
             lf->loc = {f.loc.file, f.loc.line, f.loc.col};
             lf->dbgName = f.dbgName;
             lf->dbgOwner = f.dbgOwner ? diDef(f.dbgOwner) : nullptr;
             lf->dbgSelf = f.dbgSelf;
             lf->dbgRet = diOf(f.retType);
-            for (auto &p : f.params) lf->dbgParams.push_back(diOf(p->type));
+            for (auto &p : f.params)
+                lf->dbgParams.push_back(diOf(p->type));
         }
         funcs_[&f] = lf;
     }
@@ -315,7 +391,8 @@ private:
         std::vector<std::unique_ptr<L::BasicBlock>> sorted;
         for (auto *bb : want)
             for (auto &own : c_.lf->blocks)
-                if (own.get() == bb) sorted.push_back(std::move(own));
+                if (own.get() == bb)
+                    sorted.push_back(std::move(own));
         c_.lf->blocks = std::move(sorted);
     }
     L::BasicBlock *newSeg(const std::string &suffix) {
@@ -326,44 +403,55 @@ private:
     void enter(L::BasicBlock *bb) {
         b_.setInsertPoint(bb);
         for (size_t i = 0; i < c_.order.size(); ++i)
-            if (c_.order[i] == bb) c_.pos = i;
+            if (c_.order[i] == bb)
+                c_.pos = i;
     }
     void applyLoc() {
-        if (opts_.debug && loc_.valid()) b_.setLoc(loc_.file, loc_.line, loc_.col);
-        else b_.clearLoc();
+        if (opts_.debug && loc_.valid())
+            b_.setLoc(loc_.file, loc_.line, loc_.col);
+        else
+            b_.clearLoc();
     }
 
     // Move a LightIR value that must survive a split into a $variable (mem2reg removes it).
     L::Value *carry(L::Value *v) {
-        if (v->isConstant() || v->vkind == L::ValueKind::Argument || v->vkind == L::ValueKind::Variable) return v;
+        if (v->isConstant() || v->vkind == L::ValueKind::Argument ||
+            v->vkind == L::ValueKind::Variable)
+            return v;
         auto *var = b_.var(v->type, "c" + std::to_string(++c_.carryN));
-        if (opts_.debug) var->dbgArtificial = true; // compiler temporary: invisible in the debugger
-        b_.copyTo(var, v); // v may be used elsewhere too: always an explicit copy
+        if (opts_.debug)
+            var->dbgArtificial = true; // compiler temporary: invisible in the debugger
+        b_.copyTo(var, v);             // v may be used elsewhere too: always an explicit copy
         return var;
     }
 
     L::Value *fileName(unsigned file) {
-        if (!file || file > hm_.files.size()) return b_.null();
+        if (!file || file > hm_.files.size())
+            return b_.null();
         auto &g = fileStr_[file];
-        if (!g) g = out_->addString("file." + std::to_string(file), hm_.files[file - 1], true);
+        if (!g)
+            g = out_->addString("file." + std::to_string(file), hm_.files[file - 1], true);
         return g;
     }
 
-    // If `fail` is true, panic: br fail ? panic : continue (!unlikely). Moves on to the continuation block.
+    // If `fail` is true, panic: br fail ? panic : continue (!unlikely). Moves on to the
+    // continuation block.
     void check(L::Value *fail, rt::PanicCode code) {
         auto *pb = c_.lf->addBlock("panic." + std::to_string(++c_.coldN));
         c_.cold.push_back(pb);
         auto *cont = newSeg("");
         b_.condBr(fail, pb, cont, L::BranchHint::Unlikely);
         b_.setInsertPoint(pb);
-        b_.call(rtPanic_, {b_.intConst(lt_.i32(), code), fileName(loc_.file), b_.intConst(lt_.i32(), (int32_t)loc_.line),
+        b_.call(rtPanic_, {b_.intConst(lt_.i32(), code), fileName(loc_.file),
+                           b_.intConst(lt_.i32(), (int32_t)loc_.line),
                            b_.intConst(lt_.i32(), (int32_t)loc_.col)});
         b_.unreachable();
         enter(cont);
     }
 
     // If `cond` is true run the `then` body, then continue (e.g. a drop call, growth)
-    template <typename F> void when(L::Value *cond, const char *tag, F then, L::BranchHint h = L::BranchHint::None) {
+    template <typename F>
+    void when(L::Value *cond, const char *tag, F then, L::BranchHint h = L::BranchHint::None) {
         auto *tb = newSeg(tag);
         c_.pos++; // tb is current now; the continuation block comes after it
         auto *cont = newSeg("");
@@ -378,22 +466,31 @@ private:
     // ============================================================ values
     L::Value *constant(const Value *v) {
         switch (v->vkind) {
-        case ValueKind::ConstInt: return out_->constInt(ty(v->type), static_cast<const ConstInt *>(v)->value);
-        case ValueKind::ConstFloat: return out_->constFloat(ty(v->type), static_cast<const ConstFloat *>(v)->value);
-        case ValueKind::ConstBool: return out_->constBool(static_cast<const ConstBool *>(v)->value);
-        case ValueKind::ConstNull: return out_->constNull();
-        case ValueKind::ConstZero: return out_->constZero(ty(v->type));
-        case ValueKind::ConstStr: return stringConst(static_cast<const ConstStr *>(v)->text);
-        default: return nullptr;
+        case ValueKind::ConstInt:
+            return out_->constInt(ty(v->type), static_cast<const ConstInt *>(v)->value);
+        case ValueKind::ConstFloat:
+            return out_->constFloat(ty(v->type), static_cast<const ConstFloat *>(v)->value);
+        case ValueKind::ConstBool:
+            return out_->constBool(static_cast<const ConstBool *>(v)->value);
+        case ValueKind::ConstNull:
+            return out_->constNull();
+        case ValueKind::ConstZero:
+            return out_->constZero(ty(v->type));
+        case ValueKind::ConstStr:
+            return stringConst(static_cast<const ConstStr *>(v)->text);
+        default:
+            return nullptr;
         }
     }
 
     // Immortal string literal: { rc = -1, desc = rt_desc_string, len, bytes } a read-only global
     L::Value *stringConst(const std::string &s) {
-        auto *t = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + 1)}); // + NUL
+        auto *t = lt_.structTy(
+            {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), s.size() + 1)}); // + NUL
         auto *g = out_->addGlobal("str." + std::to_string(++strN_), t, true);
         g->elems = {out_->constInt(lt_.i64(), (L::u128)(__int128)rt::RT_IMMORTAL), rtDescString_,
-                    out_->constInt(lt_.i64(), s.size()), out_->constBytes(s + std::string(1, '\0'))};
+                    out_->constInt(lt_.i64(), s.size()),
+                    out_->constBytes(s + std::string(1, '\0'))};
         return g;
     }
 
@@ -402,52 +499,72 @@ private:
     //                 i32 elemCode, i32 fieldCount, ptr fields, i64 elemSize }
     L::Type *descTy() {
         if (!descTy_)
-            descTy_ = lt_.structTy({lt_.i32(), lt_.i32(), lt_.ptr(), lt_.i64(), lt_.ptr(), lt_.ptr(), lt_.i32(), lt_.i32(),
-                                    lt_.ptr(), lt_.i64(), lt_.i32(), lt_.i32(), lt_.ptr()},
+            descTy_ = lt_.structTy({lt_.i32(), lt_.i32(), lt_.ptr(), lt_.i64(), lt_.ptr(),
+                                    lt_.ptr(), lt_.i32(), lt_.i32(), lt_.ptr(), lt_.i64(),
+                                    lt_.i32(), lt_.i32(), lt_.ptr()},
                                    "rt.typedesc");
         return descTy_;
     }
 
     static uint32_t typeCode(const Type *t) {
         switch (t->kind) {
-        case TypeKind::Bool: return rt::CODE_BOOL;
+        case TypeKind::Bool:
+            return rt::CODE_BOOL;
         case TypeKind::Int: {
             unsigned k = t->bits == 8 ? 0 : t->bits == 16 ? 1 : t->bits == 32 ? 2 : 3;
             return (t->isSigned ? rt::CODE_I8 : rt::CODE_U8) + k;
         }
-        case TypeKind::Float: return t->bits == 32 ? rt::CODE_F32 : rt::CODE_F64;
-        case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::AnyObj: return rt::CODE_REF;
-        case TypeKind::Opt: return rt::CODE_OPT;
-        case TypeKind::Struct: return rt::CODE_STRUCT;
-        case TypeKind::Fn: return rt::CODE_FN;
-        default: return rt::CODE_VOID;
+        case TypeKind::Float:
+            return t->bits == 32 ? rt::CODE_F32 : rt::CODE_F64;
+        case TypeKind::Obj:
+        case TypeKind::String:
+        case TypeKind::Array:
+        case TypeKind::AnyObj:
+            return rt::CODE_REF;
+        case TypeKind::Opt:
+            return rt::CODE_OPT;
+        case TypeKind::Struct:
+            return rt::CODE_STRUCT;
+        case TypeKind::Fn:
+            return rt::CODE_FN;
+        default:
+            return rt::CODE_VOID;
         }
     }
     static uint32_t fieldFlags(const Type *t) {
-        if (t->isRef()) return rt::FIELD_OWNED_REF;
-        if (t->isOpt()) return rt::FIELD_OWNED_REF | rt::FIELD_NULLABLE;
-        if (t->isStruct() && t->hasRefs()) return rt::FIELD_HAS_REFS;
+        if (t->isRef())
+            return rt::FIELD_OWNED_REF;
+        if (t->isOpt())
+            return rt::FIELD_OWNED_REF | rt::FIELD_NULLABLE;
+        if (t->isStruct() && t->hasRefs())
+            return rt::FIELD_HAS_REFS;
         return 0;
     }
     // target descriptor of REF/OPT/STRUCT fields; null for the others
     L::Value *targetDesc(const Type *t) {
-        if (t->isAnyObj() || (t->isOpt() && t->elem->isAnyObj())) return out_->constNull(); // only the object knows
-        if (t->isRef() || t->isStruct()) return desc(t);
-        if (t->isOpt()) return desc(t->elem);
+        if (t->isAnyObj() || (t->isOpt() && t->elem->isAnyObj()))
+            return out_->constNull(); // only the object knows
+        if (t->isRef() || t->isStruct())
+            return desc(t);
+        if (t->isOpt())
+            return desc(t->elem);
         return out_->constNull();
     }
     L::Value *i32k(uint32_t v) { return out_->constInt(lt_.i32(), v); }
     L::Value *i64k(int64_t v) { return out_->constInt(lt_.i64(), (L::u128)(__int128)v); }
 
-    // The single descriptor of a type (a heap type or a struct). The global is created first, then filled:
-    // this is how self-referencing types (obj Node { next: opt<Node> }) are resolved.
+    // The single descriptor of a type (a heap type or a struct). The global is created first, then
+    // filled: this is how self-referencing types (obj Node { next: opt<Node> }) are resolved.
     L::Global *desc(const Type *t) {
-        if (t->isString()) return rtDescString_;
+        if (t->isString())
+            return rtDescString_;
         auto it = descs_.find(t);
-        if (it != descs_.end()) return it->second;
+        if (it != descs_.end())
+            return it->second;
         std::string m = mangle(t);
         auto *g = out_->addGlobal("desc." + m, descTy(), true);
-        g->linkage = L::Linkage::Export; // a visible symbol: the debugger / .saqut_debug / tests find it by name
+        g->linkage = L::Linkage::Export; // a visible symbol: the debugger / .saqut_debug / tests
+                                         // find it by name
         descs_[t] = g;
         auto *name = out_->addString("desc." + m + ".name", t->str(), true);
 
@@ -473,7 +590,8 @@ private:
                 for (unsigned i = 0; i < fieldCount; ++i) {
                     auto &f = t->def->fields[i];
                     ft.insert(ft.end(), {lt_.ptr(), lt_.i64(), lt_.ptr(), lt_.i32(), lt_.i32()});
-                    fe.push_back(out_->addString("desc." + m + ".f" + std::to_string(i), f.name, true));
+                    fe.push_back(
+                        out_->addString("desc." + m + ".f" + std::to_string(i), f.name, true));
                     fe.push_back(out_->offsetOf(lay, base + i));
                     fe.push_back(targetDesc(f.type));
                     fe.push_back(i32k(typeCode(f.type)));
@@ -484,12 +602,25 @@ private:
                 fields = fg;
             }
         }
-        L::Value *dropFn = kind == rt::KIND_STRUCT ? (L::Value *)out_->constNull() : dropFnOrNull(t);
+        L::Value *dropFn =
+            kind == rt::KIND_STRUCT ? (L::Value *)out_->constNull() : dropFnOrNull(t);
         L::Value *tables = out_->constNull();
         uint32_t tableCount = t->isObj() ? (uint32_t)t->def->tables.size() : 0;
-        if (tableCount) tables = functionTables(*t->def, m);
-        g->elems = {i32k(rt::TYPEDESC_VERSION), i32k(kind), name, size, dropFn, elem, i32k(elemCode), i32k(fieldCount),
-                    fields, elemSize, i32k(tableCount), i32k(0), tables};
+        if (tableCount)
+            tables = functionTables(*t->def, m);
+        g->elems = {i32k(rt::TYPEDESC_VERSION),
+                    i32k(kind),
+                    name,
+                    size,
+                    dropFn,
+                    elem,
+                    i32k(elemCode),
+                    i32k(fieldCount),
+                    fields,
+                    elemSize,
+                    i32k(tableCount),
+                    i32k(0),
+                    tables};
         return g;
     }
 
@@ -505,7 +636,8 @@ private:
                 ft.push_back(lt_.ptr());
                 fe.push_back(out_->funcAddr(funcs_.at(f)));
             }
-            auto *fg = out_->addGlobal("desc." + m + ".t" + std::to_string(i), lt_.structTy(ft), true);
+            auto *fg =
+                out_->addGlobal("desc." + m + ".t" + std::to_string(i), lt_.structTy(ft), true);
             fg->elems = std::move(fe);
             tt.insert(tt.end(), {lt_.ptr(), lt_.ptr()});
             te.push_back(tableShape(impl.table));
@@ -518,80 +650,121 @@ private:
     // The identity of a table shape: a read-only global holding its name; only its address matters
     L::Global *tableShape(const FnTable *t) {
         auto &g = shapes_[t];
-        if (!g) g = out_->addString("fntable." + t->name, t->name, true);
+        if (!g)
+            g = out_->addString("fntable." + t->name, t->name, true);
         return g;
     }
 
     L::Value *val(const Value *v) {
-        if (v->isConstant()) return constant(v);
+        if (v->isConstant())
+            return constant(v);
         if (v->vkind == ValueKind::Var) {
             auto *var = static_cast<const Var *>(v);
-            if (auto it = slots_.find(var); it != slots_.end()) return b_.load(ty(var->type), it->second);
+            if (auto it = slots_.find(var); it != slots_.end())
+                return b_.load(ty(var->type), it->second);
             return vars_.at(var);
         }
         return vmap_.at(v);
     }
     // Writing a $variable: straight into it, or through its slot when its address is taken
     void writeVar(const Var *var, L::Value *v) {
-        if (auto it = slots_.find(var); it != slots_.end()) { b_.store(v, it->second); return; }
+        if (auto it = slots_.find(var); it != slots_.end()) {
+            b_.store(v, it->second);
+            return;
+        }
         store(vars_.at(var), v);
     }
 
     // Bind the result of a HeavyIR instruction
-    // If v was just produced and is bound nowhere, write the result straight into the $variable, otherwise copy
+    // If v was just produced and is bound nowhere, write the result straight into the $variable,
+    // otherwise copy
     void store(L::Variable *var, L::Value *v) {
-        if (v->vkind == L::ValueKind::Instruction && !mapped_.count(v)) b_.assign(var, v);
-        else b_.copyTo(var, v);
+        if (v->vkind == L::ValueKind::Instruction && !mapped_.count(v))
+            b_.assign(var, v);
+        else
+            b_.copyTo(var, v);
     }
     void define(const Instruction &I, L::Value *v) {
-        if (I.dest) { writeVar(I.dest, v); return; }
-        if (auto it = initOf_.find(&I); it != initOf_.end()) { writeVar(it->second, v); return; }
+        if (I.dest) {
+            writeVar(I.dest, v);
+            return;
+        }
+        if (auto it = initOf_.find(&I); it != initOf_.end()) {
+            writeVar(it->second, v);
+            return;
+        }
         if (spilled_.count(&I)) {
-            auto *var = b_.var(v->type, I.name.empty() ? "s" + std::to_string(++c_.carryN) : I.name);
-            if (opts_.debug) var->dbgArtificial = true; // a %temporary carrier: not a source variable
+            auto *var =
+                b_.var(v->type, I.name.empty() ? "s" + std::to_string(++c_.carryN) : I.name);
+            if (opts_.debug)
+                var->dbgArtificial = true; // a %temporary carrier: not a source variable
             store(var, v);
             vmap_[&I] = var;
             return;
         }
-        if (v->vkind == L::ValueKind::Instruction && v->name.empty() && !I.name.empty()) v->name = I.name;
+        if (v->vkind == L::ValueKind::Instruction && v->name.empty() && !I.name.empty())
+            v->name = I.name;
         vmap_[&I] = v;
         mapped_.insert(v);
     }
 
-    // Can the expansion of this instruction split the block? (conservative; a wrong "yes" is harmless)
+    // Can the expansion of this instruction split the block? (conservative; a wrong "yes" is
+    // harmless)
     static bool splits(const Instruction &I) {
         switch (I.op) {
-        case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Rem: case Op::Neg:
-        case Op::Shl: case Op::Shr:
+        case Op::Add:
+        case Op::Sub:
+        case Op::Mul:
+        case Op::Div:
+        case Op::Rem:
+        case Op::Neg:
+        case Op::Shl:
+        case Op::Shr:
             return I.aux->isInt();
-        case Op::Conv: case Op::StringGet: case Op::ArrayNewZero: case Op::ArrayGet: case Op::ArraySet: case Op::ArrayPush: case Op::OptUnwrap:
-        case Op::Retain: case Op::Release:
+        case Op::Conv:
+        case Op::StringGet:
+        case Op::ArrayNewZero:
+        case Op::ArrayGet:
+        case Op::ArraySet:
+        case Op::ArrayPush:
+        case Op::OptUnwrap:
+        case Op::Retain:
+        case Op::Release:
             return true;
-        default: return false;
+        default:
+            return false;
         }
     }
 
-    // If a splitting instruction lies between the definition of a %temporary and a use, it is moved into a $variable
+    // If a splitting instruction lies between the definition of a %temporary and a use, it is moved
+    // into a $variable
     void computeSpills(const Block &bb) {
         std::vector<int> splitBefore(bb.insts.size() + 1, 0); // number of splitters in [0, i)
-        for (size_t i = 0; i < bb.insts.size(); ++i) splitBefore[i + 1] = splitBefore[i] + (splits(*bb.insts[i]) ? 1 : 0);
+        for (size_t i = 0; i < bb.insts.size(); ++i)
+            splitBefore[i + 1] = splitBefore[i] + (splits(*bb.insts[i]) ? 1 : 0);
         std::unordered_map<const Instruction *, size_t> idx;
-        for (size_t i = 0; i < bb.insts.size(); ++i) idx[bb.insts[i].get()] = i;
+        for (size_t i = 0; i < bb.insts.size(); ++i)
+            idx[bb.insts[i].get()] = i;
         for (size_t j = 0; j < bb.insts.size(); ++j)
             for (auto *op : bb.insts[j]->ops)
                 if (op && op->vkind == ValueKind::Inst) {
                     auto *d = static_cast<const Instruction *>(op);
                     auto it = idx.find(d);
-                    if (it == idx.end()) continue;
-                    // a splitting instruction in the range (i, j]: splitBefore[j+1] - splitBefore[i+1]
-                    if (splitBefore[j + 1] - splitBefore[it->second + 1] > 0) spilled_.insert(d);
+                    if (it == idx.end())
+                        continue;
+                    // a splitting instruction in the range (i, j]: splitBefore[j+1] -
+                    // splitBefore[i+1]
+                    if (splitBefore[j + 1] - splitBefore[it->second + 1] > 0)
+                        spilled_.insert(d);
                 }
     }
 
     // ============================================================ RC
     void retain(const Type *t, L::Value *x) {
         switch (t->kind) {
-        case TypeKind::Obj: case TypeKind::Array: case TypeKind::AnyObj: {
+        case TypeKind::Obj:
+        case TypeKind::Array:
+        case TypeKind::AnyObj: {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             b_.store(b_.add(rc, b_.i64(1)), x);
             break;
@@ -599,9 +772,8 @@ private:
         case TypeKind::String: { // an immortal literal (rc < 0, read-only memory) is never written
             x = carry(x);
             auto *rc = b_.load(lt_.i64(), x, "rc");
-            when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain", [&] {
-                b_.store(b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1)), x);
-            });
+            when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain",
+                 [&] { b_.store(b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1)), x); });
             break;
         }
         case TypeKind::Opt: {
@@ -612,27 +784,33 @@ private:
         case TypeKind::Struct: {
             x = carry(x);
             for (size_t i = 0; i < t->def->fields.size(); ++i)
-                if (t->def->fields[i].type->hasRefs()) retain(t->def->fields[i].type, b_.extractValue(x, {(unsigned)i}));
+                if (t->def->fields[i].type->hasRefs())
+                    retain(t->def->fields[i].type, b_.extractValue(x, {(unsigned)i}));
             break;
         }
-        default: break;
+        default:
+            break;
         }
     }
 
     void release(const Type *t, L::Value *x) {
         switch (t->kind) {
-        case TypeKind::Obj: case TypeKind::Array: case TypeKind::String: case TypeKind::AnyObj: {
+        case TypeKind::Obj:
+        case TypeKind::Array:
+        case TypeKind::String:
+        case TypeKind::AnyObj: {
             x = carry(x);
             auto dec = [&] {
                 auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
                 b_.store(nrc, x);
-                // dead: obj/array go to the iterative drop queue; a string has no sub-objects, freed directly
-                // dead: all heap kinds take the same path (the iterative drop queue)
+                // dead: obj/array go to the iterative drop queue; a string has no sub-objects,
+                // freed directly dead: all heap kinds take the same path (the iterative drop queue)
                 when(b_.icmp(L::Pred::EQ, nrc, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
             };
             if (t->isString()) // an immortal literal (rc < 0, read-only memory) is never written
                 when(b_.icmp(L::Pred::SGE, b_.load(lt_.i64(), x, "rc"), b_.i64(0)), "release", dec);
-            else dec();
+            else
+                dec();
             break;
         }
         case TypeKind::Opt: {
@@ -643,10 +821,12 @@ private:
         case TypeKind::Struct: {
             x = carry(x);
             for (size_t i = 0; i < t->def->fields.size(); ++i)
-                if (t->def->fields[i].type->hasRefs()) release(t->def->fields[i].type, b_.extractValue(x, {(unsigned)i}));
+                if (t->def->fields[i].type->hasRefs())
+                    release(t->def->fields[i].type, b_.extractValue(x, {(unsigned)i}));
             break;
         }
-        default: break;
+        default:
+            break;
         }
     }
 
@@ -654,8 +834,10 @@ private:
     // (releases append to the rt_release_dead queue); the runtime frees the object's memory.
     L::Function *drop(const Type *t) {
         auto it = drops_.find(t);
-        if (it != drops_.end()) return it->second;
-        auto *f = out_->addFunction("drop." + mangle(t), lt_.voidTy(), {lt_.ptr()}, L::Linkage::Internal);
+        if (it != drops_.end())
+            return it->second;
+        auto *f =
+            out_->addFunction("drop." + mangle(t), lt_.voidTy(), {lt_.ptr()}, L::Linkage::Internal);
         f->args[0]->name = "p";
         f->attrs = L::FnAttr::NoInline | L::FnAttr::Cold;
         drops_[t] = f;
@@ -677,16 +859,20 @@ private:
             auto *lay = objLayout(t->def);
             for (size_t i = 0; i < t->def->fields.size(); ++i) {
                 auto *ft = t->def->fields[i].type;
-                if (!ft->hasRefs()) continue;
-                auto *fp = b_.gep(lay, p, {b_.intConst(lt_.i32(), 0), b_.intConst(lt_.i32(), (int)i + 2)});
+                if (!ft->hasRefs())
+                    continue;
+                auto *fp =
+                    b_.gep(lay, p, {b_.intConst(lt_.i32(), 0), b_.intConst(lt_.i32(), (int)i + 2)});
                 release(ft, b_.load(ty(ft), fp));
             }
-        } else if (t->isArray() && t->elem->hasRefs()) { // release every element (the runtime frees the data block)
+        } else if (t->isArray() &&
+                   t->elem->hasRefs()) { // release every element (the runtime frees the data block)
             auto *data = carry(b_.load(lt_.ptr(), arrField(p, ARR_DATA)));
             {
                 auto *len = carry(b_.load(lt_.i64(), arrField(p, ARR_LEN)));
                 auto *i = b_.var(lt_.i64(), "i", b_.i64(0));
-                auto *head = f->addBlock("loop"), *body = f->addBlock("body"), *done = f->addBlock("done");
+                auto *head = f->addBlock("loop"), *body = f->addBlock("body"),
+                     *done = f->addBlock("done");
                 c_.order.insert(c_.order.end(), {head, body, done});
                 b_.br(head);
                 enter(head);
@@ -714,7 +900,8 @@ private:
         slots_.clear();
         spilled_.clear();
         blocks_.clear();
-        for (size_t i = 0; i < f.params.size(); ++i) vmap_[f.params[i].get()] = lf->args[i].get();
+        for (size_t i = 0; i < f.params.size(); ++i)
+            vmap_[f.params[i].get()] = lf->args[i].get();
         for (auto &bb : f.blocks) {
             auto *lb = lf->addBlock(bb->name);
             blocks_[bb.get()] = lb;
@@ -726,7 +913,8 @@ private:
         std::unordered_set<const Value *> addressed;
         for (auto &bb : f.blocks)
             for (auto &I : bb->insts)
-                if (I->op == Op::VarRef) addressed.insert(I->ops[0]);
+                if (I->op == Op::VarRef)
+                    addressed.insert(I->ops[0]);
         for (auto &v : f.vars) {
             loc_ = v->loc;
             applyLoc();
@@ -739,9 +927,12 @@ private:
                 initOf_[v->initInst] = v.get();
                 inst(*v->initInst);
             } else if (v->uninit) {
-                // nothing is written to the alloca; it is zeroed only in debug mode so that lldb shows no garbage
-                vars_[v.get()] = b_.var(ty(v->type), v->name, opts_.debug ? out_->constZero(ty(v->type)) : nullptr);
-            } else vars_[v.get()] = b_.var(ty(v->type), v->name, val(v->init));
+                // nothing is written to the alloca; it is zeroed only in debug mode so that lldb
+                // shows no garbage
+                vars_[v.get()] = b_.var(ty(v->type), v->name,
+                                        opts_.debug ? out_->constZero(ty(v->type)) : nullptr);
+            } else
+                vars_[v.get()] = b_.var(ty(v->type), v->name, val(v->init));
             if (opts_.debug) {
                 auto *lv = vars_[v.get()];
                 lv->dbgType = diOf(v->type);
@@ -769,86 +960,115 @@ private:
     void declareSlot(const Var &v) {
         auto *slot = b_.alloca_(ty(v.type), v.name + ".slot");
         auto *address = b_.var(lt_.ptr(), v.name + ".addr");
-        if (opts_.debug) address->dbgArtificial = true;
+        if (opts_.debug)
+            address->dbgArtificial = true;
         b_.copyTo(address, slot);
         slots_[&v] = address;
-        if (opts_.debug && !v.dbgArtificial) b_.dbgDeclare(slot, v.dbgName.empty() ? v.name : v.dbgName, ty(v.type));
+        if (opts_.debug && !v.dbgArtificial)
+            b_.dbgDeclare(slot, v.dbgName.empty() ? v.name : v.dbgName, ty(v.type));
         if (v.initInst) {
             initOf_[v.initInst] = &v;
             inst(*v.initInst);
-        } else b_.store(val(v.init), slot);
+        } else
+            b_.store(val(v.init), slot);
     }
 
     L::Pred cmpPred(Op op, const Type *t) {
         if (t->isFloat()) {
             switch (op) {
-            case Op::Eq: return L::Pred::OEQ;
-            case Op::Lt: return L::Pred::OLT;
-            case Op::Le: return L::Pred::OLE;
-            case Op::Gt: return L::Pred::OGT;
-            default: return L::Pred::OGE;
+            case Op::Eq:
+                return L::Pred::OEQ;
+            case Op::Lt:
+                return L::Pred::OLT;
+            case Op::Le:
+                return L::Pred::OLE;
+            case Op::Gt:
+                return L::Pred::OGT;
+            default:
+                return L::Pred::OGE;
             }
         }
         bool s = t->isInt() && t->isSigned;
         switch (op) {
-        case Op::Eq: return L::Pred::EQ;
-        case Op::Ne: return L::Pred::NE;
-        case Op::Lt: return s ? L::Pred::SLT : L::Pred::ULT;
-        case Op::Le: return s ? L::Pred::SLE : L::Pred::ULE;
-        case Op::Gt: return s ? L::Pred::SGT : L::Pred::UGT;
-        default: return s ? L::Pred::SGE : L::Pred::UGE;
+        case Op::Eq:
+            return L::Pred::EQ;
+        case Op::Ne:
+            return L::Pred::NE;
+        case Op::Lt:
+            return s ? L::Pred::SLT : L::Pred::ULT;
+        case Op::Le:
+            return s ? L::Pred::SLE : L::Pred::ULE;
+        case Op::Gt:
+            return s ? L::Pred::SGT : L::Pred::UGT;
+        default:
+            return s ? L::Pred::SGE : L::Pred::UGE;
         }
     }
 
     // integer bounds of type T (as a LightIR constant, of type `in`)
     L::Value *intConstOf(L::Type *in, __int128 v) { return out_->constInt(in, (L::u128)v); }
-    static __int128 tMin(const Type *t) { return t->isSigned ? -((__int128)1 << (t->bits - 1)) : 0; }
-    static __int128 tMax(const Type *t) { return t->isSigned ? ((__int128)1 << (t->bits - 1)) - 1 : ((__int128)1 << t->bits) - 1; }
+    static __int128 tMin(const Type *t) {
+        return t->isSigned ? -((__int128)1 << (t->bits - 1)) : 0;
+    }
+    static __int128 tMax(const Type *t) {
+        return t->isSigned ? ((__int128)1 << (t->bits - 1)) - 1 : ((__int128)1 << t->bits) - 1;
+    }
 
     // Unchecked integer conversion: trunc when narrowing, sext/zext by the source's signedness when
     // widening, the same bits at equal width. Never panics.
     L::Value *convWrap(const Type *S, const Type *D, L::Value *x) {
-        if (D->bits == S->bits) return x;
-        if (D->bits < S->bits) return b_.trunc(x, ty(D));
+        if (D->bits == S->bits)
+            return x;
+        if (D->bits < S->bits)
+            return b_.trunc(x, ty(D));
         return S->isSigned ? b_.sext(x, ty(D)) : b_.zext(x, ty(D));
     }
 
     L::Value *conv(const Type *S, const Type *D, L::Value *x) {
-        if (S == D) return x;
-        if (S->isBool()) return D->isFloat() ? b_.cast(L::Opcode::UIToFP, x, ty(D)) : b_.zext(x, ty(D));
+        if (S == D)
+            return x;
+        if (S->isBool())
+            return D->isFloat() ? b_.cast(L::Opcode::UIToFP, x, ty(D)) : b_.zext(x, ty(D));
         if (S->isInt() && D->isInt()) {
             x = carry(x);
             L::Type *st = ty(S);
             if (D->bits >= S->bits) {
                 // widening (or equal width): only signed -> unsigned can be negative,
                 // at equal width unsigned -> signed cannot have its top bit set
-                if (S->isSigned && !D->isSigned) check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
-                if (!S->isSigned && D->isSigned && D->bits == S->bits) check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
-                if (D->bits == S->bits) return x;
+                if (S->isSigned && !D->isSigned)
+                    check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
+                if (!S->isSigned && D->isSigned && D->bits == S->bits)
+                    check(b_.icmp(L::Pred::SLT, x, intConstOf(st, 0)), rt::PANIC_CONV);
+                if (D->bits == S->bits)
+                    return x;
                 return S->isSigned ? b_.sext(x, ty(D)) : b_.zext(x, ty(D));
             }
             // narrowing: the value must be in range D
             __int128 lo = tMin(D), hi = tMax(D);
             if (S->isSigned) {
-                check(b_.or_(b_.icmp(L::Pred::SLT, x, intConstOf(st, lo)), b_.icmp(L::Pred::SGT, x, intConstOf(st, hi))),
+                check(b_.or_(b_.icmp(L::Pred::SLT, x, intConstOf(st, lo)),
+                             b_.icmp(L::Pred::SGT, x, intConstOf(st, hi))),
                       rt::PANIC_CONV);
             } else {
                 check(b_.icmp(L::Pred::UGT, x, intConstOf(st, hi)), rt::PANIC_CONV);
             }
             return b_.trunc(x, ty(D));
         }
-        if (S->isInt() && D->isFloat()) return b_.cast(S->isSigned ? L::Opcode::SIToFP : L::Opcode::UIToFP, x, ty(D));
+        if (S->isInt() && D->isFloat())
+            return b_.cast(S->isSigned ? L::Opcode::SIToFP : L::Opcode::UIToFP, x, ty(D));
         if (S->isFloat() && D->isInt()) {
             // NaN comparisons return false -> panic
             x = carry(x);
-            double lo = (double)tMin(D), hiEx = D->isSigned ? std::ldexp(1.0, (int)D->bits - 1) : std::ldexp(1.0, (int)D->bits);
+            double lo = (double)tMin(D), hiEx = D->isSigned ? std::ldexp(1.0, (int)D->bits - 1)
+                                                            : std::ldexp(1.0, (int)D->bits);
             auto *fl = out_->constFloat(ty(S), lo), *fh = out_->constFloat(ty(S), hiEx);
             auto *ok = b_.and_(b_.fcmp(L::Pred::OGE, x, fl), b_.fcmp(L::Pred::OLT, x, fh));
             check(b_.xor_(ok, b_.i1(true)), rt::PANIC_CONV);
             return b_.cast(D->isSigned ? L::Opcode::FPToSI : L::Opcode::FPToUI, x, ty(D));
         }
         if (S->isFloat() && D->isFloat()) {
-            if (D->bits > S->bits) return b_.cast(L::Opcode::FPExt, x, ty(D));
+            if (D->bits > S->bits)
+                return b_.cast(L::Opcode::FPExt, x, ty(D));
             // f64 -> f32: a finite value must fit in f32 (inf/nan pass through as they are)
             x = carry(x);
             auto *ax = b_.intrinsic(L::Intrin::FAbs, {x});
@@ -862,16 +1082,21 @@ private:
 
     L::Value *i32c(int v) { return b_.intConst(lt_.i32(), v); }
     L::Value *i64c(int64_t v) { return b_.intConst(lt_.i64(), v); }
-    L::Value *fieldPtr(const TypeDef *d, L::Value *p, int field) { return b_.gep(objLayout(d), p, {i32c(0), i32c(field + 2)}); }
+    L::Value *fieldPtr(const TypeDef *d, L::Value *p, int field) {
+        return b_.gep(objLayout(d), p, {i32c(0), i32c(field + 2)});
+    }
     enum ArrSlot { ARR_LEN = 2, ARR_CAP = 3, ARR_DATA = 4 };
     L::Value *arrField(L::Value *a, int k) { return b_.gep(arrHdr(), a, {i32c(0), i32c(k)}); }
 
-    // Address of the type's drop function; null if there is nothing to release (the runtime only frees the memory)
+    // Address of the type's drop function; null if there is nothing to release (the runtime only
+    // frees the memory)
     L::Value *dropFnOrNull(const Type *t) {
         bool any = false;
         if (t->isObj())
-            for (auto &f : t->def->fields) any |= f.type->hasRefs();
-        if (t->isArray()) any = t->elem->hasRefs();
+            for (auto &f : t->def->fields)
+                any |= f.type->hasRefs();
+        if (t->isArray())
+            any = t->elem->hasRefs();
         return any ? (L::Value *)out_->funcAddr(drop(t)) : b_.null();
     }
 
@@ -890,10 +1115,16 @@ private:
         const Type *T = I.aux;
         switch (I.op) {
         // ---- arithmetic
-        case Op::Add: case Op::Sub: case Op::Mul: {
+        case Op::Add:
+        case Op::Sub:
+        case Op::Mul: {
             if (T->isFloat()) {
-                L::Opcode fo = I.op == Op::Add ? L::Opcode::FAdd : I.op == Op::Sub ? L::Opcode::FSub : L::Opcode::FMul;
-                define(I, fo == L::Opcode::FAdd ? b_.fadd(op(0), op(1)) : fo == L::Opcode::FSub ? b_.fsub(op(0), op(1)) : b_.fmul(op(0), op(1)));
+                L::Opcode fo = I.op == Op::Add   ? L::Opcode::FAdd
+                               : I.op == Op::Sub ? L::Opcode::FSub
+                                                 : L::Opcode::FMul;
+                define(I, fo == L::Opcode::FAdd   ? b_.fadd(op(0), op(1))
+                          : fo == L::Opcode::FSub ? b_.fsub(op(0), op(1))
+                                                  : b_.fmul(op(0), op(1)));
                 break;
             }
             static const L::Intrin S[] = {L::Intrin::SAddOv, L::Intrin::SSubOv, L::Intrin::SMulOv};
@@ -905,79 +1136,128 @@ private:
             define(I, v);
             break;
         }
-        case Op::Div: case Op::Rem: {
+        case Op::Div:
+        case Op::Rem: {
             bool div = I.op == Op::Div;
-            if (T->isFloat()) { define(I, div ? b_.fdiv(op(0), op(1)) : b_.frem(op(0), op(1))); break; }
+            if (T->isFloat()) {
+                define(I, div ? b_.fdiv(op(0), op(1)) : b_.frem(op(0), op(1)));
+                break;
+            }
             auto *a = carry(op(0)), *d = carry(op(1));
             L::Type *lt = ty(T);
             check(b_.icmp(L::Pred::EQ, d, intConstOf(lt, 0)), rt::PANIC_DIV_ZERO);
             if (T->isSigned)
-                check(b_.and_(b_.icmp(L::Pred::EQ, a, intConstOf(lt, tMin(T))), b_.icmp(L::Pred::EQ, d, intConstOf(lt, -1))),
+                check(b_.and_(b_.icmp(L::Pred::EQ, a, intConstOf(lt, tMin(T))),
+                              b_.icmp(L::Pred::EQ, d, intConstOf(lt, -1))),
                       rt::PANIC_DIV_ZERO);
-            define(I, T->isSigned ? (div ? b_.sdiv(a, d) : b_.srem(a, d)) : (div ? b_.udiv(a, d) : b_.urem(a, d)));
+            define(I, T->isSigned ? (div ? b_.sdiv(a, d) : b_.srem(a, d))
+                                  : (div ? b_.udiv(a, d) : b_.urem(a, d)));
             break;
         }
         case Op::Neg: {
-            if (T->isFloat()) { define(I, b_.fneg(op(0))); break; }
+            if (T->isFloat()) {
+                define(I, b_.fneg(op(0)));
+                break;
+            }
             auto *r = b_.intrinsic(L::Intrin::SSubOv, {intConstOf(ty(T), 0), op(0)});
             auto *v = carry(b_.extractValue(r, {0}));
             check(b_.extractValue(r, {1}), rt::PANIC_OVERFLOW);
             define(I, v);
             break;
         }
-        case Op::AddWrap: define(I, b_.add(op(0), op(1))); break;
-        case Op::SubWrap: define(I, b_.sub(op(0), op(1))); break;
-        case Op::MulWrap: define(I, b_.mul(op(0), op(1))); break;
-        case Op::And: define(I, b_.and_(op(0), op(1))); break;
-        case Op::Or: define(I, b_.or_(op(0), op(1))); break;
-        case Op::Xor: define(I, b_.xor_(op(0), op(1))); break;
-        case Op::Not: define(I, b_.xor_(op(0), T->isBool() ? b_.i1(true) : intConstOf(ty(T), -1))); break;
-        case Op::Shl: case Op::Shr: {
+        case Op::AddWrap:
+            define(I, b_.add(op(0), op(1)));
+            break;
+        case Op::SubWrap:
+            define(I, b_.sub(op(0), op(1)));
+            break;
+        case Op::MulWrap:
+            define(I, b_.mul(op(0), op(1)));
+            break;
+        case Op::And:
+            define(I, b_.and_(op(0), op(1)));
+            break;
+        case Op::Or:
+            define(I, b_.or_(op(0), op(1)));
+            break;
+        case Op::Xor:
+            define(I, b_.xor_(op(0), op(1)));
+            break;
+        case Op::Not:
+            define(I, b_.xor_(op(0), T->isBool() ? b_.i1(true) : intConstOf(ty(T), -1)));
+            break;
+        case Op::Shl:
+        case Op::Shr: {
             auto *a = carry(op(0)), *s = carry(op(1));
             check(b_.icmp(L::Pred::UGE, s, intConstOf(ty(T), T->bits)), rt::PANIC_SHIFT);
-            define(I, I.op == Op::Shl ? b_.shl(a, s) : (T->isSigned ? b_.ashr(a, s) : b_.lshr(a, s)));
+            define(I,
+                   I.op == Op::Shl ? b_.shl(a, s) : (T->isSigned ? b_.ashr(a, s) : b_.lshr(a, s)));
             break;
         }
         // ---- comparison
-        case Op::Eq: case Op::Ne: case Op::Lt: case Op::Le: case Op::Gt: case Op::Ge:
+        case Op::Eq:
+        case Op::Ne:
+        case Op::Lt:
+        case Op::Le:
+        case Op::Gt:
+        case Op::Ge:
             if (T->isFloat() && I.op == Op::Ne) // IEEE: NaN != x her zaman true
                 define(I, b_.xor_(b_.fcmp(L::Pred::OEQ, op(0), op(1)), b_.i1(true)));
-            else if (T->isFloat()) define(I, b_.fcmp(cmpPred(I.op, T), op(0), op(1)));
-            else define(I, b_.icmp(cmpPred(I.op, T), op(0), op(1)));
+            else if (T->isFloat())
+                define(I, b_.fcmp(cmpPred(I.op, T), op(0), op(1)));
+            else
+                define(I, b_.icmp(cmpPred(I.op, T), op(0), op(1)));
             break;
-        case Op::Conv: define(I, conv(T, I.type, op(0))); break;
-        case Op::ConvWrap: define(I, convWrap(T, I.type, op(0))); break;
-        case Op::Copy: define(I, op(0)); break;
-        case Op::Select: define(I, b_.select(op(0), op(1), op(2))); break;
+        case Op::Conv:
+            define(I, conv(T, I.type, op(0)));
+            break;
+        case Op::ConvWrap:
+            define(I, convWrap(T, I.type, op(0)));
+            break;
+        case Op::Copy:
+            define(I, op(0));
+            break;
+        case Op::Select:
+            define(I, b_.select(op(0), op(1), op(2)));
+            break;
 
         // ---- struct / obj (NEVER a call: compile-time layout)
         case Op::StructNew: {
             L::Value *s = out_->constZero(ty(T));
-            for (size_t k = 0; k < I.ops.size(); ++k) s = b_.insertValue(s, op(k), {(unsigned)I.fieldOrder[k]});
+            for (size_t k = 0; k < I.ops.size(); ++k)
+                s = b_.insertValue(s, op(k), {(unsigned)I.fieldOrder[k]});
             define(I, s);
             break;
         }
         case Op::ObjNew: {
             auto *lay = objLayout(T->def);
             auto *p = b_.call(rtNew_, {desc(T), sizeOf(lay)}); // rc = 1 (owned), desc written
-            for (size_t k = 0; k < I.ops.size(); ++k) b_.store(op(k), fieldPtr(T->def, p, I.fieldOrder[k]));
+            for (size_t k = 0; k < I.ops.size(); ++k)
+                b_.store(op(k), fieldPtr(T->def, p, I.fieldOrder[k]));
             define(I, p);
             break;
         }
         case Op::FieldGet:
-            if (T->isStruct()) define(I, b_.extractValue(op(0), {(unsigned)I.field}));
-            else define(I, b_.load(ty(I.type), fieldPtr(T->def, op(0), I.field)));
+            if (T->isStruct())
+                define(I, b_.extractValue(op(0), {(unsigned)I.field}));
+            else
+                define(I, b_.load(ty(I.type), fieldPtr(T->def, op(0), I.field)));
             break;
         case Op::FieldSet:
             if (T->isStruct()) {
                 auto *var = static_cast<const Var *>(I.ops[0]);
                 writeVar(var, b_.insertValue(val(var), op(1), {(unsigned)I.field}));
-            } else b_.store(op(1), fieldPtr(T->def, op(0), I.field));
+            } else
+                b_.store(op(1), fieldPtr(T->def, op(0), I.field));
             break;
 
         // ---- string
-        case Op::StringConst: define(I, stringConst(I.str)); break;
-        case Op::StringLen: define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(2)}))); break;
+        case Op::StringConst:
+            define(I, stringConst(I.str));
+            break;
+        case Op::StringLen:
+            define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(2)})));
+            break;
         case Op::StringGet: { // byte read, bounds checked (a negative index is caught too)
             auto *s = carry(op(0)), *i = carry(op(1));
             auto *len = b_.load(lt_.i64(), b_.gep(strHdr(), s, {i32c(0), i32c(2)}), "len");
@@ -985,23 +1265,34 @@ private:
             define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
             break;
         }
-        case Op::StringConcat: define(I, b_.call(rtConcat_, {op(0), op(1)})); break;
-        case Op::StringEq: define(I, b_.icmp(L::Pred::NE, b_.call(rtStrEq_, {op(0), op(1)}), b_.i64(0))); break;
+        case Op::StringConcat:
+            define(I, b_.call(rtConcat_, {op(0), op(1)}));
+            break;
+        case Op::StringEq:
+            define(I, b_.icmp(L::Pred::NE, b_.call(rtStrEq_, {op(0), op(1)}), b_.i64(0)));
+            break;
 
         // ---- array (every access is bounds checked)
         case Op::ArrayNew:
-            define(I, b_.call(rtArrNew_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(const_cast<Type *>(T))), op(0)}));
+            define(I, b_.call(rtArrNew_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(
+                                              const_cast<Type *>(T))),
+                                          op(0)}));
             break;
         case Op::ArrayNewZero: {
-            // n < 0 and n * sizeof(T) overflow give a located panic; zeroing happens in the runtime (calloc), not in a loop
+            // n < 0 and n * sizeof(T) overflow give a located panic; zeroing happens in the runtime
+            // (calloc), not in a loop
             auto *n = carry(op(0));
             check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
             auto *r = b_.intrinsic(L::Intrin::UMulOv, {n, sizeOf(ty(T))});
             check(b_.extractValue(r, {1}), rt::PANIC_CAPACITY);
-            define(I, b_.call(rtArrNewZero_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(const_cast<Type *>(T))), n}));
+            define(I, b_.call(rtArrNewZero_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(
+                                                  const_cast<Type *>(T))),
+                                              n}));
             break;
         }
-        case Op::ArrayLen: define(I, b_.load(lt_.i64(), arrField(op(0), ARR_LEN))); break;
+        case Op::ArrayLen:
+            define(I, b_.load(lt_.i64(), arrField(op(0), ARR_LEN)));
+            break;
         case Op::ArrayGet: {
             auto *a = carry(op(0)), *i = carry(op(1));
             boundsCheck(a, i);
@@ -1018,7 +1309,9 @@ private:
             auto *a = carry(op(0)), *v = carry(op(1));
             auto *len = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
             auto *cap = b_.load(lt_.i64(), arrField(a, ARR_CAP), "cap");
-            when(b_.icmp(L::Pred::EQ, len, cap), "grow", [&] { b_.call(rtArrGrow_, {a}); }, L::BranchHint::Unlikely);
+            when(
+                b_.icmp(L::Pred::EQ, len, cap), "grow", [&] { b_.call(rtArrGrow_, {a}); },
+                L::BranchHint::Unlikely);
             auto *n = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
             b_.store(v, elemPtr(T, a, n));
             b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN));
@@ -1026,9 +1319,15 @@ private:
         }
 
         // ---- opt (null only here)
-        case Op::OptNone: define(I, b_.null()); break;
-        case Op::OptSome: define(I, op(0)); break;
-        case Op::OptIs: define(I, b_.icmp(L::Pred::NE, op(0), b_.null())); break;
+        case Op::OptNone:
+            define(I, b_.null());
+            break;
+        case Op::OptSome:
+            define(I, op(0));
+            break;
+        case Op::OptIs:
+            define(I, b_.icmp(L::Pred::NE, op(0), b_.null()));
+            break;
         case Op::OptUnwrap: {
             auto *x = carry(op(0));
             check(b_.icmp(L::Pred::EQ, x, b_.null()), rt::PANIC_UNWRAP);
@@ -1037,30 +1336,49 @@ private:
         }
 
         // ---- RC
-        case Op::Retain: retain(T, op(0)); break;
-        case Op::Release: release(T, op(0)); break;
-        case Op::Init: writeVar(static_cast<Var *>(I.ops[0]), op(1)); break;
+        case Op::Retain:
+            retain(T, op(0));
+            break;
+        case Op::Release:
+            release(T, op(0));
+            break;
+        case Op::Init:
+            writeVar(static_cast<Var *>(I.ops[0]), op(1));
+            break;
 
         // ---- functions
-        case Op::FnRef: define(I, out_->funcAddr(funcs_.at(I.callee))); break;
-        case Op::Call: case Op::CallIndirect: {
+        case Op::FnRef:
+            define(I, out_->funcAddr(funcs_.at(I.callee)));
+            break;
+        case Op::Call:
+        case Op::CallIndirect: {
             std::vector<L::Value *> args;
             size_t from = I.op == Op::Call ? 0 : 1;
-            for (size_t k = from; k < I.ops.size(); ++k) args.push_back(op(k));
+            for (size_t k = from; k < I.ops.size(); ++k)
+                args.push_back(op(k));
             L::Value *r;
-            if (I.op == Op::Call) r = b_.call(funcs_.at(I.callee), args);
+            if (I.op == Op::Call)
+                r = b_.call(funcs_.at(I.callee), args);
             else {
                 std::vector<L::Type *> ps;
-                for (auto *p : I.ops[0]->type->params) ps.push_back(ty(p));
+                for (auto *p : I.ops[0]->type->params)
+                    ps.push_back(ty(p));
                 r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), op(0), args);
             }
-            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I)))
+                define(I, r);
             break;
         }
         // ---- stack references (the verifier keeps them inside their frame)
-        case Op::VarRef: define(I, slots_.at(static_cast<const Var *>(I.ops[0]))); break;
-        case Op::RefLoad: define(I, b_.load(ty(T), op(0))); break;
-        case Op::RefStore: b_.store(op(1), op(0)); break;
+        case Op::VarRef:
+            define(I, slots_.at(static_cast<const Var *>(I.ops[0])));
+            break;
+        case Op::RefLoad:
+            define(I, b_.load(ty(T), op(0)));
+            break;
+        case Op::RefStore:
+            b_.store(op(1), op(0));
+            break;
         case Op::Bind: {
             // the environment goes into a frame slot of its own; the result is { fn, &slot }
             auto *slot = b_.alloca_(ty(T->params[0]->elem), "env");
@@ -1073,50 +1391,73 @@ private:
             auto *bound = op(0);
             const Type *B = I.ops[0]->type;
             std::vector<L::Type *> ps{lt_.ptr()};
-            for (auto *p : B->params) ps.push_back(ty(p));
+            for (auto *p : B->params)
+                ps.push_back(ty(p));
             std::vector<L::Value *> args{b_.extractValue(bound, {1})};
-            for (size_t k = 1; k < I.ops.size(); ++k) args.push_back(op(k));
-            L::Value *r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), b_.extractValue(bound, {0}), args);
-            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
+            for (size_t k = 1; k < I.ops.size(); ++k)
+                args.push_back(op(k));
+            L::Value *r =
+                b_.callIndirect(lt_.funcTy(ty(I.type), ps), b_.extractValue(bound, {0}), args);
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I)))
+                define(I, r);
             break;
         }
         // ---- layout prefixes and function tables (the same pointer; the table is in the desc)
-        case Op::ObjView: case Op::AnyObjFrom: define(I, op(0)); break;
+        case Op::ObjView:
+        case Op::AnyObjFrom:
+            define(I, op(0));
+            break;
         case Op::CallTable: {
             auto *self = op(0);
             L::Value *functions;
             const Type *S = I.ops[0]->type;
             if (S->isObj()) { // a fixed position: a prefix's tables come first in every extension
-                auto *desc = b_.load(lt_.ptr(), b_.gep(objLayout(S->def), self, {i32c(0), i32c(1)}), "desc");
-                auto *tables = b_.load(lt_.ptr(), b_.gep(descTy(), desc, {i32c(0), i32c(12)}), "tables");
+                auto *desc =
+                    b_.load(lt_.ptr(), b_.gep(objLayout(S->def), self, {i32c(0), i32c(1)}), "desc");
+                auto *tables =
+                    b_.load(lt_.ptr(), b_.gep(descTy(), desc, {i32c(0), i32c(12)}), "tables");
                 auto *entry = b_.gep(lt_.structTy({lt_.ptr(), lt_.ptr()}), tables,
                                      {i64c(S->def->tableIndex(I.table)), i32c(1)});
                 functions = b_.load(lt_.ptr(), entry, "functions");
-            } else functions = b_.call(rtTableFunctions_, {self, tableShape(I.table)});
+            } else
+                functions = b_.call(rtTableFunctions_, {self, tableShape(I.table)});
             auto *fn = b_.load(lt_.ptr(), b_.gep(lt_.ptr(), functions, {i64c(I.field)}), "fn");
             const Type *slot = I.table->slots[I.field].type;
             std::vector<L::Type *> ps{lt_.ptr()};
-            for (auto *p : slot->params) ps.push_back(ty(p));
+            for (auto *p : slot->params)
+                ps.push_back(ty(p));
             std::vector<L::Value *> args{self};
-            for (size_t k = 1; k < I.ops.size(); ++k) args.push_back(op(k));
+            for (size_t k = 1; k < I.ops.size(); ++k)
+                args.push_back(op(k));
             L::Value *r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), fn, args);
-            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I)))
+                define(I, r);
             break;
         }
         // ---- terminator
         case Op::Ret:
-            if (I.ops.empty()) b_.ret();
-            else b_.ret(op(0));
+            if (I.ops.empty())
+                b_.ret();
+            else
+                b_.ret(op(0));
             break;
-        case Op::Br: b_.br(blocks_.at(I.blocks[0])); break;
-        case Op::CondBr: b_.condBr(op(0), blocks_.at(I.blocks[0]), blocks_.at(I.blocks[1])); break;
-        case Op::Unreachable: b_.unreachable(); break;
+        case Op::Br:
+            b_.br(blocks_.at(I.blocks[0]));
+            break;
+        case Op::CondBr:
+            b_.condBr(op(0), blocks_.at(I.blocks[0]), blocks_.at(I.blocks[1]));
+            break;
+        case Op::Unreachable:
+            b_.unreachable();
+            break;
         }
     }
 };
 
 } // namespace
 
-std::unique_ptr<lir::Module> lower(const Module &m, const LowerOptions &o) { return Lowerer(m, o).run(); }
+std::unique_ptr<lir::Module> lower(const Module &m, const LowerOptions &o) {
+    return Lowerer(m, o).run();
+}
 
 } // namespace saqut::hir

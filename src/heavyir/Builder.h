@@ -1,7 +1,7 @@
 // HeavyIR Builder: the single interface that builds HeavyIR through explicit function calls
-// (issue #310, DECISIONS.md K-44). Both the .hir parser (Parser.cpp) and the permanent frontend use it;
-// it neither produces nor reads text. The ownership rules are in docs/heavyir-ownership.md;
-// the Builder does NOT check them, the final verification is in verify(). Only API misuse (no open
+// (issue #310, DECISIONS.md K-44). Both the .hir parser (Parser.cpp) and the permanent frontend use
+// it; it neither produces nor reads text. The ownership rules are in docs/heavyir-ownership.md; the
+// Builder does NOT check them, the final verification is in verify(). Only API misuse (no open
 // function, a field type that cannot be computed) throws std::logic_error; if the same name is
 // defined a second time, the defining call returns nullptr. An operand may be nullptr (a forward
 // reference): the Builder never reads operands; fill them with replaceOperand before verify().
@@ -25,7 +25,8 @@ struct FieldValue {
 class Builder {
   public:
     explicit Builder(Module &module);
-    // Closes the open function if there is one (so unplaced blocks are not left ownerless in the module)
+    // Closes the open function if there is one (so unplaced blocks are not left ownerless in the
+    // module)
     ~Builder();
     Builder(const Builder &) = delete;
     Builder &operator=(const Builder &) = delete;
@@ -34,9 +35,11 @@ class Builder {
     TypeContext &types() { return module_.types; }
 
     // ---- file and source location
-    // Registers a source file; SrcLoc::file is this value (1-based). The same path returns the same value.
+    // Registers a source file; SrcLoc::file is this value (1-based). The same path returns the same
+    // value.
     unsigned addFile(const std::string &path);
-    // Attached to the instructions and $variables produced from now on; an invalid location = attach nothing
+    // Attached to the instructions and $variables produced from now on; an invalid location =
+    // attach nothing
     void setCurrentLocation(SrcLoc location) { currentLocation_ = location; }
     void clearCurrentLocation() { currentLocation_ = {}; }
     // Set the location of an already produced object afterwards
@@ -68,8 +71,9 @@ class Builder {
     TypeDef *declareStruct(const std::string &name) { return declareType(name, false); }
     TypeDef *declareObject(const std::string &name) { return declareType(name, true); }
     TypeDef *findType(const std::string &name) const { return module_.types.getDef(name); }
-    // Returns the field index. If the same name comes a second time the field is NOT added and -1 is returned
-    // (the Builder's only structural rejection, so that the field name -> index mapping stays unambiguous).
+    // Returns the field index. If the same name comes a second time the field is NOT added and -1
+    // is returned (the Builder's only structural rejection, so that the field name -> index mapping
+    // stays unambiguous).
     int addField(TypeDef *definition, const std::string &name, Type *type);
 
     // ---- layout prefixes and function tables (docs/heavyir-lowering.md "Function tables")
@@ -88,7 +92,8 @@ class Builder {
         definition->tables.push_back({table, std::move(functions)});
     }
 
-    // ---- debug tags (separate from semantics; the backend carries them into DWARF without understanding them)
+    // ---- debug tags (separate from semantics; the backend carries them into DWARF without
+    // understanding them)
     void setTypeDebugName(TypeDef *definition, const std::string &name) {
         definition->dbgName = name;
     }
@@ -110,8 +115,8 @@ class Builder {
     void markVariableArtificial(Var *variable) { variable->dbgArtificial = true; }
 
     // ---- functions
-    // nullptr if the name already exists. parameterNames may be empty; if given, it must have as many
-    // entries as there are parameters.
+    // nullptr if the name already exists. parameterNames may be empty; if given, it must have as
+    // many entries as there are parameters.
     Function *declareFunction(const std::string &name, Type *returnType,
                               std::vector<Type *> parameters,
                               const std::vector<std::string> &parameterNames = {});
@@ -121,17 +126,19 @@ class Builder {
                                     const std::vector<std::string> &parameterNames = {});
     Function *findFunction(const std::string &name) const { return module_.getFunction(name); }
 
-    // Starts building a body: opens the `entry` block and makes it the insertion point. std::logic_error for an
-    // extern function, for a function whose body is already built, or when another function is open.
+    // Starts building a body: opens the `entry` block and makes it the insertion point.
+    // std::logic_error for an extern function, for a function whose body is already built, or when
+    // another function is open.
     void beginFunction(Function *function);
-    // Finishes. Blocks that were referenced but never placed are appended at the end (they stay empty; verify() catches them).
+    // Finishes. Blocks that were referenced but never placed are appended at the end (they stay
+    // empty; verify() catches them).
     void endFunction();
     Function *currentFunction() const { return function_; }
 
     // ---- blocks
     Block *entryBlock() const;
-    // Find-or-create by name. A new block is not placed (for forward references); placeBlock puts it
-    // in order.
+    // Find-or-create by name. A new block is not placed (for forward references); placeBlock puts
+    // it in order.
     Block *declareBlock(const std::string &name);
     // Appends the block to the end of the function's block order. false if it is already placed.
     bool placeBlock(Block *block);
@@ -142,16 +149,18 @@ class Builder {
     std::vector<Block *> unplacedBlocks() const;
     void setInsertionBlock(Block *block);
     Block *insertionBlock() const { return block_; }
-    // The following instructions become $variable initial instructions (Function::initInsts); they are bound
-    // with declareVariableFrom
+    // The following instructions become $variable initial instructions (Function::initInsts); they
+    // are bound with declareVariableFrom
     void setInsertionInitializers();
 
     // ---- $variables (declared at the start of the function; nullptr if the name already exists)
     // init: a constant, a %parameter or constString
     Var *declareVariable(Type *type, const std::string &name, Value *init);
-    // init: an instruction produced under setInsertionInitializers that returns an owned (+1) result
+    // init: an instruction produced under setInsertionInitializers that returns an owned (+1)
+    // result
     Var *declareVariableFrom(Type *type, const std::string &name, Instruction *init);
-    // `= uninit`: late initialization; the first assignment is init(), definite-assignment analysis is in verify()
+    // `= uninit`: late initialization; the first assignment is init(), definite-assignment analysis
+    // is in verify()
     Var *declareUninitializedVariable(Type *type, const std::string &name);
     Var *findVariable(const std::string &name) const;
 
@@ -169,12 +178,14 @@ class Builder {
     Value *constString(const std::string &text) { return module_.constStr(text); }
 
     // ---- redirecting the result
-    // Writes the instruction's result to a $variable instead of a %temporary (`$x = add ...`); returns the instruction
+    // Writes the instruction's result to a $variable instead of a %temporary (`$x = add ...`);
+    // returns the instruction
     Instruction *assignTo(Instruction *instruction, Var *variable);
     // For forward references: operands[index] = value
     void replaceOperand(Instruction *instruction, size_t index, Value *value);
 
-    // ---- arithmetic and logic (Add..Shr; result type = type). If name is empty no %temporary name is given.
+    // ---- arithmetic and logic (Add..Shr; result type = type). If name is empty no %temporary name
+    // is given.
     Instruction *binary(Op op, Type *type, Value *left, Value *right, const std::string &name = "");
     Instruction *add(Type *t, Value *a, Value *b, const std::string &n = "") {
         return binary(Op::Add, t, a, b, n);
@@ -237,8 +248,8 @@ class Builder {
                            const std::string &name = "");
     Instruction *objNew(Type *type, const std::vector<FieldValue> &fields,
                         const std::string &name = "");
-    // Result type is container->def->fields[field].type; std::logic_error if there is no definition or the index overflows
-    // otherwise.
+    // Result type is container->def->fields[field].type; std::logic_error if there is no definition
+    // or the index overflows otherwise.
     Instruction *fieldGet(Type *container, Value *object, int field, const std::string &name = "");
     Instruction *fieldSet(Type *container, Value *object, int field, Value *value);
 
@@ -266,8 +277,9 @@ class Builder {
     // ---- RC (always an explicit instruction)
     Instruction *retain(Type *type, Value *value);
     Instruction *release(Type *type, Value *value);
-    // init T $x, v: the first assignment of an uninit $variable (v is moved). `variable` must be a $variable;
-    // if not (a faulty program coming from text) the Builder does not reject it, verify() catches it.
+    // init T $x, v: the first assignment of an uninit $variable (v is moved). `variable` must be a
+    // $variable; if not (a faulty program coming from text) the Builder does not reject it,
+    // verify() catches it.
     Instruction *init(Type *type, Value *variable, Value *value);
 
     // ---- function calls
@@ -328,7 +340,8 @@ class Builder {
                                   std::vector<Type *> parameters,
                                   const std::vector<std::string> &parameterNames, bool isExtern);
     void requireOpenFunction(const char *what) const;
-    // Produces the instruction and places it at the insertion point (end of a block or the initial instructions)
+    // Produces the instruction and places it at the insertion point (end of a block or the initial
+    // instructions)
     Instruction *emit(Op op, Type *type, Type *aux, std::vector<Value *> operands,
                       const std::string &name = "");
     Instruction *emitNew(Op op, Type *type, const std::vector<FieldValue> &fields,

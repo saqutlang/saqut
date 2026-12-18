@@ -10,7 +10,8 @@
 //  - $variable: declared at the start of the function with its type and a MANDATORY initial value;
 //    or `= uninit` (only reference types / structs with reference fields) + a late `init T $x, v`.
 //  - %temporary: only in its own block; %param: immutable, in every block.
-//  - Types are written explicitly on every instruction; the parser does no inference, the verifier finds the errors.
+//  - Types are written explicitly on every instruction; the parser does no inference, the verifier
+//  finds the errors.
 //
 // Ownership (RC) contract: retain/release are always explicit instructions:
 //  - obj_new, array_new, string_concat and call return values come back OWNED (+1).
@@ -40,28 +41,43 @@ struct SrcLoc {
 
 // ---------------------------------------------------------------- Types
 
-// StackRef and Bound are stack-bound (docs/heavyir-lowering.md "Stack references"): a stackref<T> is
-// the address of a $variable, a bound(...) -> R is a function address plus the address of its
+// StackRef and Bound are stack-bound (docs/heavyir-lowering.md "Stack references"): a stackref<T>
+// is the address of a $variable, a bound(...) -> R is a function address plus the address of its
 // environment. The verifier keeps them from outliving their frame (no return, heap, $variable).
-// AnyObj (anyobj<T>): a reference to any obj that carries the function table T (docs/heavyir-lowering.md
-// "Function tables"); its concrete type is read from the object's own descriptor.
-enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn, StackRef, Bound, AnyObj };
+// AnyObj (anyobj<T>): a reference to any obj that carries the function table T
+// (docs/heavyir-lowering.md "Function tables"); its concrete type is read from the object's own
+// descriptor.
+enum class TypeKind : uint8_t {
+    Void,
+    Bool,
+    Int,
+    Float,
+    Struct,
+    Obj,
+    String,
+    Array,
+    Opt,
+    Fn,
+    StackRef,
+    Bound,
+    AnyObj
+};
 inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::AnyObj + 1;
-// Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int, float, struct, obj, string, array, opt, fn,
-// stackref, bound, anyobj
+// Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int,
+// float, struct, obj, string, array, opt, fn, stackref, bound, anyobj
 const char *typeKindName(TypeKind k);
 
 struct TypeDef; // struct / obj definition
 struct FnTable; // a function table shape
 
 class Type {
-public:
+  public:
     TypeKind kind;
-    unsigned bits = 0;       // Int/Float
-    bool isSigned = false;   // Int
-    TypeDef *def = nullptr;  // Struct/Obj
+    unsigned bits = 0;        // Int/Float
+    bool isSigned = false;    // Int
+    TypeDef *def = nullptr;   // Struct/Obj
     FnTable *table = nullptr; // AnyObj
-    Type *elem = nullptr;    // Array/Opt element type, Fn/Bound return type, StackRef target type
+    Type *elem = nullptr;     // Array/Opt element type, Fn/Bound return type, StackRef target type
     std::vector<Type *> params; // Fn/Bound
 
     explicit Type(TypeKind k) : kind(k) {}
@@ -92,9 +108,9 @@ public:
 };
 
 // ---------------------------------------------------------------- Debug tags
-// Entirely separate from semantics: the backend carries these into DWARF WITHOUT understanding them. When all tags are
-// removed, the program's output and behavior stay exactly the same (verified in tests).
-// In the text they are separate lines:  debug type|field|func|var ...
+// Entirely separate from semantics: the backend carries these into DWARF WITHOUT understanding
+// them. When all tags are removed, the program's output and behavior stay exactly the same
+// (verified in tests). In the text they are separate lines:  debug type|field|func|var ...
 
 struct Field {
     std::string name;
@@ -117,14 +133,15 @@ struct FnTable {
     unsigned textLine = 0, textCol = 0;
     int slotIndex(const std::string &n) const {
         for (size_t i = 0; i < slots.size(); ++i)
-            if (slots[i].name == n) return (int)i;
+            if (slots[i].name == n)
+                return (int)i;
         return -1;
     }
 };
 
 struct TypeDef {
     std::string name;
-    bool isObj;              // true: obj (reference), false: struct (value)
+    bool isObj; // true: obj (reference), false: struct (value)
     std::vector<Field> fields;
     // obj only: the layout prefix. Its fields are exactly the first fields of this type, so a
     // reference to this type may be viewed as the prefix type (obj_view).
@@ -138,38 +155,45 @@ struct TypeDef {
     std::vector<TableImpl> tables;
     int tableIndex(const FnTable *t) const {
         for (size_t i = 0; i < tables.size(); ++i)
-            if (tables[i].table == t) return (int)i;
+            if (tables[i].table == t)
+                return (int)i;
         return -1;
     }
     // this type or one of its prefixes; stops on a looping chain (the verifier reports it)
     bool hasPrefix(const TypeDef *d) const {
         const TypeDef *fast = this;
         for (const TypeDef *x = this; x; x = x->prefix) {
-            if (x == d) return true;
+            if (x == d)
+                return true;
             fast = fast && fast->prefix ? fast->prefix->prefix : nullptr;
-            if (fast && fast == x->prefix) return false;
+            if (fast && fast == x->prefix)
+                return false;
         }
         return false;
     }
-    Type *type = nullptr;    // the type of this definition
+    Type *type = nullptr; // the type of this definition
     unsigned textLine = 0, textCol = 0;
-    // debug: visible name and visible kind (free text: "class", "interface", ... the backend does not understand it)
+    // debug: visible name and visible kind (free text: "class", "interface", ... the backend does
+    // not understand it)
     std::string dbgName, dbgKind;
     bool hasDebug() const {
-        if (!dbgName.empty() || !dbgKind.empty()) return true;
+        if (!dbgName.empty() || !dbgKind.empty())
+            return true;
         for (auto &f : fields)
-            if (!f.dbgName.empty()) return true;
+            if (!f.dbgName.empty())
+                return true;
         return false;
     }
     int fieldIndex(const std::string &n) const {
         for (size_t i = 0; i < fields.size(); ++i)
-            if (fields[i].name == n) return (int)i;
+            if (fields[i].name == n)
+                return (int)i;
         return -1;
     }
 };
 
 class TypeContext {
-public:
+  public:
     TypeContext();
     Type *voidTy() { return void_; }
     Type *boolTy() { return bool_; }
@@ -191,7 +215,7 @@ public:
     TypeDef *getDef(const std::string &name) const;
     const std::vector<std::unique_ptr<TypeDef>> &defs() const { return defs_; }
 
-private:
+  private:
     std::vector<std::unique_ptr<Type>> owned_;
     std::vector<std::unique_ptr<TypeDef>> defs_;
     std::vector<std::unique_ptr<FnTable>> tables_;
@@ -202,8 +226,15 @@ private:
 // ---------------------------------------------------------------- Values
 
 enum class ValueKind : uint8_t {
-    ConstInt, ConstFloat, ConstBool, ConstNull, ConstZero, ConstStr, // constants
-    Param, Var, Inst,
+    ConstInt,
+    ConstFloat,
+    ConstBool,
+    ConstNull,
+    ConstZero,
+    ConstStr, // constants
+    Param,
+    Var,
+    Inst,
 };
 
 class Function;
@@ -211,7 +242,7 @@ class Block;
 class Instruction;
 
 class Value {
-public:
+  public:
     const ValueKind vkind;
     Type *type;
     std::string name;
@@ -221,114 +252,167 @@ public:
 };
 
 class ConstInt : public Value {
-public:
+  public:
     u128 value; // bit pattern
     ConstInt(Type *t, u128 v) : Value(ValueKind::ConstInt, t), value(v) {}
 };
 class ConstFloat : public Value {
-public:
+  public:
     double value;
     ConstFloat(Type *t, double v) : Value(ValueKind::ConstFloat, t), value(v) {}
 };
 class ConstBool : public Value {
-public:
+  public:
     bool value;
     ConstBool(Type *t, bool v) : Value(ValueKind::ConstBool, t), value(v) {}
 };
 // `null`: valid only with an opt<T> type (the verifier checks)
 class ConstNull : public Value {
-public:
+  public:
     explicit ConstNull(Type *t) : Value(ValueKind::ConstNull, t) {}
 };
 // `zeroinit`: valid only with zeroable() types
 class ConstZero : public Value {
-public:
+  public:
     explicit ConstZero(Type *t) : Value(ValueKind::ConstZero, t) {}
 };
 // "..." string literal: only as a $variable initializer; static and immortal
 class ConstStr : public Value {
-public:
+  public:
     std::string text;
     ConstStr(Type *t, std::string s) : Value(ValueKind::ConstStr, t), text(std::move(s)) {}
 };
 
 class Param : public Value {
-public:
+  public:
     Function *parent;
     unsigned index;
     Param(Type *t, Function *f, unsigned i) : Value(ValueKind::Param, t), parent(f), index(i) {}
 };
 
 class Var : public Value {
-public:
+  public:
     Function *parent;
     // The initial value is mandatory; one of the two:
     //  - init: a constant, a %param or a string literal
-    //  - initInst: an instruction returning an owned (+1) result (obj_new, array_new, struct_new, string_concat, call);
+    //  - initInst: an instruction returning an owned (+1) result (obj_new, array_new, struct_new,
+    //  string_concat, call);
     //    runs at function entry, in declaration order. Owned by Function::initInsts.
     Value *init = nullptr;
     Instruction *initInst = nullptr;
-    // debug: source name (if different from the IR name) and the artificial flag (frontend temporary: invisible in the debugger)
+    // debug: source name (if different from the IR name) and the artificial flag (frontend
+    // temporary: invisible in the debugger)
     std::string dbgName;
     bool dbgArtificial = false;
-    // `var T $x = uninit`: no initial value; the first assignment is `init`. Definite-assignment analysis (the verifier) checks it.
+    // `var T $x = uninit`: no initial value; the first assignment is `init`. Definite-assignment
+    // analysis (the verifier) checks it.
     bool uninit = false;
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;
-    Var(Type *t, Function *f, std::string n) : Value(ValueKind::Var, t), parent(f) { name = std::move(n); }
+    Var(Type *t, Function *f, std::string n) : Value(ValueKind::Var, t), parent(f) {
+        name = std::move(n);
+    }
 };
 
 // ---------------------------------------------------------------- Instructions
 
 enum class Op : uint8_t {
     // arithmetic (integer overflow -> panic; IEEE for float)
-    Add, Sub, Mul, Div, Rem, Neg,
-    AddWrap, SubWrap, MulWrap,      // explicitly wrapping
-    And, Or, Xor, Not, Shl, Shr,    // Shl/Shr: shift amount >= bit width -> panic
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Neg,
+    AddWrap,
+    SubWrap,
+    MulWrap, // explicitly wrapping
+    And,
+    Or,
+    Xor,
+    Not,
+    Shl,
+    Shr, // Shl/Shr: shift amount >= bit width -> panic
     // comparison (result bool; signedness comes from the type)
-    Eq, Ne, Lt, Le, Gt, Ge,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
     // conversion (checked in every narrowing/sign-changing case)
     Conv,
     ConvWrap, // integer -> integer, unchecked: trunc / sext / zext, never panics
     // value
-    Copy, Select,
+    Copy,
+    Select,
     // struct / obj
-    StructNew, ObjNew, FieldGet, FieldSet,
+    StructNew,
+    ObjNew,
+    FieldGet,
+    FieldSet,
     // string
-    StringConst, StringLen, StringConcat, StringEq, StringGet,
+    StringConst,
+    StringLen,
+    StringConcat,
+    StringEq,
+    StringGet,
     // array
-    ArrayNew, ArrayNewZero, ArrayLen, ArrayGet, ArraySet, ArrayPush,
+    ArrayNew,
+    ArrayNewZero,
+    ArrayLen,
+    ArrayGet,
+    ArraySet,
+    ArrayPush,
     // opt
-    OptNone, OptSome, OptIs, OptUnwrap,
+    OptNone,
+    OptSome,
+    OptIs,
+    OptUnwrap,
     // RC
-    Retain, Release,
-    Init, // init T $x, v: the first assignment of an uninit $variable (v is moved, there is no old value)
+    Retain,
+    Release,
+    Init, // init T $x, v: the first assignment of an uninit $variable (v is moved, there is no old
+          // value)
     // function
-    FnRef, Call, CallIndirect,
+    FnRef,
+    Call,
+    CallIndirect,
     // stack references (non-escaping; docs/heavyir-lowering.md "Stack references")
-    VarRef, RefLoad, RefStore, Bind, CallBound,
+    VarRef,
+    RefLoad,
+    RefStore,
+    Bind,
+    CallBound,
     // obj layout prefixes and function tables (docs/heavyir-lowering.md "Function tables")
-    ObjView, AnyObjFrom, CallTable,
+    ObjView,
+    AnyObjFrom,
+    CallTable,
     // terminators (must stay last)
-    Ret, Br, CondBr, Unreachable,
+    Ret,
+    Br,
+    CondBr,
+    Unreachable,
 };
 
-// Instruction count: terminators come last and Unreachable stays the last (new instructions are added before the terminators)
+// Instruction count: terminators come last and Unreachable stays the last (new instructions are
+// added before the terminators)
 inline constexpr unsigned OP_COUNT = (unsigned)Op::Unreachable + 1;
 const char *opName(Op op);
 
 class Instruction : public Value {
-public:
+  public:
     Op op;
     std::vector<Value *> ops;
-    std::vector<Block *> blocks;     // Br/CondBr
-    Type *aux = nullptr;             // the written type of the instruction (container/element/source)
-    int field = -1;                  // FieldGet/FieldSet field index
-    std::vector<int> fieldOrder;     // StructNew/ObjNew: which field ops[i] is for (the order in the text)
-    std::string str;                 // StringConst text
-    Function *callee = nullptr;      // Call / FnRef
-    FnTable *table = nullptr;        // AnyObjFrom / CallTable (CallTable: `field` is the slot)
-    Var *dest = nullptr;             // if the result is written to a $variable
+    std::vector<Block *> blocks; // Br/CondBr
+    Type *aux = nullptr;         // the written type of the instruction (container/element/source)
+    int field = -1;              // FieldGet/FieldSet field index
+    std::vector<int>
+        fieldOrder;  // StructNew/ObjNew: which field ops[i] is for (the order in the text)
+    std::string str; // StringConst text
+    Function *callee = nullptr; // Call / FnRef
+    FnTable *table = nullptr;   // AnyObjFrom / CallTable (CallTable: `field` is the slot)
+    Var *dest = nullptr;        // if the result is written to a $variable
     SrcLoc loc;
     unsigned textLine = 0, textCol = 0;
     Block *parent = nullptr;
@@ -338,7 +422,7 @@ public:
 };
 
 class Block {
-public:
+  public:
     std::string name;
     Function *parent;
     std::vector<std::unique_ptr<Instruction>> insts;
@@ -352,26 +436,29 @@ public:
 class Module;
 
 class Function {
-public:
+  public:
     std::string name;
     Type *retType;
     std::vector<std::unique_ptr<Param>> params;
     std::vector<std::unique_ptr<Var>> vars;
     std::vector<std::unique_ptr<Instruction>> initInsts; // $variable initial instructions
-    std::vector<std::unique_ptr<Block>> blocks; // blocks[0] = entry
+    std::vector<std::unique_ptr<Block>> blocks;          // blocks[0] = entry
     bool isExtern = false;
     SrcLoc loc;
     unsigned textLine = 0;
     Module *parent;
-    // debug: visible name ("Panel.rect"), owner type, kind (free text: "method", "static", "free"...),
-    // index of the self parameter (-1 = none). The IR name (linkage name) stays separate.
+    // debug: visible name ("Panel.rect"), owner type, kind (free text: "method", "static",
+    // "free"...), index of the self parameter (-1 = none). The IR name (linkage name) stays
+    // separate.
     std::string dbgName, dbgKind;
     TypeDef *dbgOwner = nullptr;
     int dbgSelf = -1;
     bool hasDebug() const {
-        if (!dbgName.empty() || !dbgKind.empty() || dbgOwner || dbgSelf >= 0) return true;
+        if (!dbgName.empty() || !dbgKind.empty() || dbgOwner || dbgSelf >= 0)
+            return true;
         for (auto &v : vars)
-            if (!v->dbgName.empty() || v->dbgArtificial) return true;
+            if (!v->dbgName.empty() || v->dbgArtificial)
+                return true;
         return false;
     }
 
@@ -383,7 +470,7 @@ public:
 };
 
 class Module {
-public:
+  public:
     std::string name;
     TypeContext types;
     std::vector<std::string> files; // 1-based: files[0] = #1
@@ -401,7 +488,7 @@ public:
     ConstZero *constZero(Type *t);
     ConstStr *constStr(const std::string &s);
 
-private:
+  private:
     std::vector<std::unique_ptr<Function>> funcs_;
     std::vector<std::unique_ptr<Value>> consts_;
 };

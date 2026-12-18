@@ -112,7 +112,8 @@ void Builder::requireOpenFunction(const char *what) const {
 
 void Builder::beginFunction(Function *function) {
     if (function_)
-        throw std::logic_error("Builder: @" + function_->name + " is still open (call endFunction first)");
+        throw std::logic_error("Builder: @" + function_->name +
+                               " is still open (call endFunction first)");
     if (function->isExtern)
         throw std::logic_error("Builder: extern @" + function->name + " cannot have a body");
     if (builderMutation() != 16 && !function->blocks.empty())
@@ -189,8 +190,8 @@ std::vector<Block *> Builder::unplacedBlocks() const {
 void Builder::setInsertionBlock(Block *block) {
     requireOpenFunction("setInsertionBlock");
     if (block->parent != function_)
-        throw std::logic_error("Builder: block '" + block->name + "' does not belong to the open function (@" +
-                               function_->name + ")");
+        throw std::logic_error("Builder: block '" + block->name +
+                               "' does not belong to the open function (@" + function_->name + ")");
     block_ = block;
     insertInitializers_ = false;
 }
@@ -217,8 +218,9 @@ Var *Builder::declareVariableFrom(Type *type, const std::string &name, Instructi
         std::any_of(function_->initInsts.begin(), function_->initInsts.end(),
                     [&](const std::unique_ptr<Instruction> &owned) { return owned.get() == init; });
     if (!isInitializer)
-        throw std::logic_error("Builder: $" + name +
-                               " initial instruction must be produced under setInsertionInitializers");
+        throw std::logic_error(
+            "Builder: $" + name +
+            " initial instruction must be produced under setInsertionInitializers");
     Var *variable = declareVariable(type, name, nullptr);
     if (variable)
         variable->initInst = init;

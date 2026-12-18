@@ -1,6 +1,6 @@
-// HeavyIR Builder: instruction production (structure and definitions are in Builder.cpp). The operand order of each instruction
-// is the order in the text; result types match the docs/heavyir-ownership.md table. Operands are not read
-// (nullptr is allowed).
+// HeavyIR Builder: instruction production (structure and definitions are in Builder.cpp). The
+// operand order of each instruction is the order in the text; result types match the
+// docs/heavyir-ownership.md table. Operands are not read (nullptr is allowed).
 #include "heavyir/Builder.h"
 #include "heavyir/BuilderMutation.h"
 
@@ -42,15 +42,17 @@ Instruction *Builder::assignTo(Instruction *instruction, Var *variable) {
 
 void Builder::replaceOperand(Instruction *instruction, size_t index, Value *value) {
     if (index >= instruction->ops.size())
-        throw std::logic_error("Builder: operand index " + std::to_string(index) + ", the instruction has " +
-                               std::to_string(instruction->ops.size()) + " operand var");
+        throw std::logic_error("Builder: operand index " + std::to_string(index) +
+                               ", the instruction has " + std::to_string(instruction->ops.size()) +
+                               " operand var");
     if (builderMutation() != 14)
         instruction->ops[index] = value;
 }
 
 // ---------------------------------------------------------------- arithmetic and comparison
 
-// Neg and Not sit in the middle of the binary ranges; that is why an explicit list is used instead of a range
+// Neg and Not sit in the middle of the binary ranges; that is why an explicit list is used instead
+// of a range
 static bool isBinaryArithmetic(Op op) {
     switch (op) {
     case Op::Add:

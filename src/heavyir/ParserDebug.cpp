@@ -140,8 +140,7 @@ void HeavyIrParser::parseDebugFunction(Function *function, const Token &function
         } else if (key.text == "self")
             builder_.setFunctionDebugSelf(function, (int)expectUnsigned());
         else
-            fail(key,
-                 "debug func: unknown key '" + key.text + "' (name, kind, owner, self)");
+            fail(key, "debug func: unknown key '" + key.text + "' (name, kind, owner, self)");
         anyKey = true;
     }
     if (!anyKey)

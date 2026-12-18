@@ -15,6 +15,7 @@ struct ParseOptions {
 };
 
 // Returns nullptr on failure; error = "line:column: message"
-std::unique_ptr<Module> parse(const std::string &text, const ParseOptions &opts, std::string &error);
+std::unique_ptr<Module> parse(const std::string &text, const ParseOptions &opts,
+                              std::string &error);
 
 } // namespace saqut::hir

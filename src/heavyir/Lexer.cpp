@@ -118,7 +118,8 @@ class Lexer {
         push(kind, text, line, column);
     }
 
-    // Inside "...": \XX is a two-digit hexadecimal byte; any other character after \ is taken as it is
+    // Inside "...": \XX is a two-digit hexadecimal byte; any other character after \ is taken as it
+    // is
     void lexString(unsigned line, unsigned column) {
         advance();
         std::string text;

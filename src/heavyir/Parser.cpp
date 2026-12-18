@@ -11,7 +11,8 @@
 //     loop { ... }
 //   }
 //
-// The class declaration is in HeavyIrParser.h; the implementation is in ParserDebug/Declarations/Instructions.cpp.
+// The class declaration is in HeavyIrParser.h; the implementation is in
+// ParserDebug/Declarations/Instructions.cpp.
 #include "heavyir/Parser.h"
 
 #include "heavyir/HeavyIrParser.h"
@@ -124,8 +125,8 @@ SrcLoc HeavyIrParser::parseLocation() {
     unsigned id = (unsigned)std::strtoul(fileToken.text.c_str(), nullptr, 10);
     auto found = fileIds_.find(id);
     if (found == fileIds_.end())
-        fail(fileToken, "undefined file #" + fileToken.text + " ('file #" +
-                            fileToken.text + " \"...\"' is required at the start of the module)");
+        fail(fileToken, "undefined file #" + fileToken.text + " ('file #" + fileToken.text +
+                            " \"...\"' is required at the start of the module)");
     expectPunctuation(":");
     SrcLoc location;
     location.file = found->second;

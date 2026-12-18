@@ -1,7 +1,7 @@
 // Internal class of the .hir parser (Parser.h is the public interface). A "dumb" parser: it
 // reads what is written, does no type inference and only resolves names; it builds IR only through
-// Builder calls (issue #310, DECISIONS.md K-44). Implementation files: Parser.cpp (top level), ParserDebug.cpp,
-// ParserDeclarations.cpp, ParserInstructions.cpp.
+// Builder calls (issue #310, DECISIONS.md K-44). Implementation files: Parser.cpp (top level),
+// ParserDebug.cpp, ParserDeclarations.cpp, ParserInstructions.cpp.
 #pragma once
 
 #include "heavyir/Builder.h"
@@ -31,7 +31,8 @@ class HeavyIrParser {
         bool seenBlock = false;
         bool seenInstruction = false;
     };
-    // A %temporary used before it is defined: its operand is filled in after the instruction is produced
+    // A %temporary used before it is defined: its operand is filled in after the instruction is
+    // produced
     struct Fixup {
         Instruction *instruction;
         size_t index;

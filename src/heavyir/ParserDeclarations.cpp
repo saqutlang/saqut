@@ -1,6 +1,6 @@
 // The .hir parser: type fields, types, constants, operands, function header/body and
-// $variables. IR is built only through the Builder; forward references (block, %temporary) are resolved with the
-// Builder's forward-reference functions.
+// $variables. IR is built only through the Builder; forward references (block, %temporary) are
+// resolved with the Builder's forward-reference functions.
 #include "heavyir/HeavyIrParser.h"
 
 #include <cstdlib>
@@ -222,13 +222,14 @@ Value *HeavyIrParser::constant(const Token &token, Type *type) {
 Var *HeavyIrParser::variableReference(const Token &token) {
     Var *variable = builder_.findVariable(token.text);
     if (!variable)
-        fail(token, "undefined variable $" + token.text + " (declare it at the start of the function with 'var T $" +
-                        token.text + " = ...')");
+        fail(token, "undefined variable $" + token.text +
+                        " (declare it at the start of the function with 'var T $" + token.text +
+                        " = ...')");
     return variable;
 }
 
-// Appends the operand to operands_; if it is a %temporary that is not defined yet it puts nullptr and records it to fill in
-// later
+// Appends the operand to operands_; if it is a %temporary that is not defined yet it puts nullptr
+// and records it to fill in later
 void HeavyIrParser::operand(Type *type) {
     if (!atValue())
         fail("expected a value, found '" + describe(current()) + "'");
@@ -286,8 +287,9 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
 // ---------------------------------------------------------------- blocks
 
 Block *HeavyIrParser::blockNamed(const Token &name) {
-    blockFirstUse_.emplace(name.text,
-                           name); // only the first reference: the "undefined block" error points there
+    blockFirstUse_.emplace(
+        name.text,
+        name); // only the first reference: the "undefined block" error points there
     return builder_.declareBlock(name.text);
 }
 
@@ -352,8 +354,7 @@ Var *HeavyIrParser::parseVariableInitializer(Type *type, const Token &nameToken)
         Instruction *initializer = parseBody(opcode, first.text, first, "");
         initializer->textLine = first.line;
         initializer->textCol = first.column;
-        builder_.setInsertionBlock(
-            builder_.entryBlock()); // 'var' declarations come before entry
+        builder_.setInsertionBlock(builder_.entryBlock()); // 'var' declarations come before entry
         return builder_.declareVariableFrom(type, nameToken.text, initializer);
     }
     Value *init = nullptr;
@@ -410,7 +411,8 @@ void HeavyIrParser::parseFunction() {
     function_ = nullptr;
 }
 
-// Parses one item in the body (var, block header, instruction or the closing brace); false once the body is closed
+// Parses one item in the body (var, block header, instruction or the closing brace); false once the
+// body is closed
 bool HeavyIrParser::parseBodyItem(const Token &open, Block *entry, BodyState &state) {
     skipNewlines();
     if (at(TokenKind::EndOfFile))
