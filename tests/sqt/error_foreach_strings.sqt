@@ -1,10 +1,7 @@
-// K-76: `bytes()` and string elements are errors outside the supported forms; a wrong loop variable type.
+// K-76: `bytes()` outside a for-each source and a wrong loop variable type are errors.
 int main() {
     let s : string = "abc";
     let n : int = 5;
-    for (const c : string in s) {
-        print(c);
-    }
     for (const c : int in s) {
         print(c);
     }
@@ -24,11 +21,10 @@ int main() {
     }
     return 0;
 }
-// ERROR: 5:5: error: for-each with string elements is not supported yet [NotSupportedYet]
-// ERROR: 8:5: error: the loop variable has type int but the characters of a string are `uint` code points [TypeMismatch]
-// ERROR: 11:5: error: the loop variable has type uint but `bytes()` gives byte [TypeMismatch]
-// ERROR: 14:5: error: the loop variable has type byte but the characters of a string are `uint` code points [TypeMismatch]
-// ERROR: 17:28: error: `bytes()` needs a string, found int [TypeMismatch]
-// ERROR: 20:21: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
-// ERROR: 21:11: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
-// ERROR: 23:9: error: cannot assign to `c`: it is declared const [AssignToConst]
+// ERROR: 5:5: error: the loop variable has type int but the characters of a string are `uint` code points or `string` letters [TypeMismatch]
+// ERROR: 8:5: error: the loop variable has type uint but `bytes()` gives byte [TypeMismatch]
+// ERROR: 11:5: error: the loop variable has type byte but the characters of a string are `uint` code points or `string` letters [TypeMismatch]
+// ERROR: 14:28: error: `bytes()` needs a string, found int [TypeMismatch]
+// ERROR: 17:21: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
+// ERROR: 18:11: error: `bytes()` is only valid as a for-each source [InvalidOperandType]
+// ERROR: 20:9: error: cannot assign to `c`: it is declared const [AssignToConst]

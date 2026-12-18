@@ -256,17 +256,16 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
     Ty sequence = checkValue(*node.children[1], sequenceHint);
     if (sequence == Ty::String) {
-        // a string gives its code points (DECISIONS.md K-76)
-        if (declared == Ty::String)
-            report(DiagnosticCode::NotSupportedYet, node,
-                   "for-each with string elements is not supported yet",
-                   "use `uint` for code points or `s.bytes()` for bytes");
-        else if (declared != Ty::Error && declared != Ty::Uint)
+        // a string gives its letters as `uint` code points or one-letter `string`s (DECISIONS.md
+        // K-76)
+        if (declared != Ty::Error && declared != Ty::Uint && declared != Ty::String)
             report(DiagnosticCode::TypeMismatch, node,
                    "the loop variable has type " + tyName(declared) +
-                       " but the characters of a string are `uint` code points",
+                       " but the characters of a string are `uint` code points or `string` letters",
                    "write `" + std::string(node.isConst ? "const " : "let ") +
                        std::string(node.text) + " : uint`");
+        if (declared != Ty::Error)
+            record(node, declared); // the emitter reads the element kind from the loop node
         return checkForEachBody(node, declared);
     }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {

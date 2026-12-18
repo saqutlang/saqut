@@ -1,0 +1,99 @@
+// K-76: `for (const c : string in s)` gives one-letter strings. Each round's string is released at
+// the end of the round: break, continue, return, nested loops and `let` copies must not leak (the
+// run fails with exit code 3 when a string stays alive).
+// OUTPUT: [a][b][c]
+// OUTPUT: [a][ç][€][👍]
+// OUTPUT: [👍][🏽]
+// OUTPUT:
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: ç
+// OUTPUT: none
+// OUTPUT: a
+// OUTPUT: b
+// OUTPUT: c
+// OUTPUT: xx
+// OUTPUT: yy
+// OUTPUT: zz
+// OUTPUT: 3
+// OUTPUT: é.ü.
+// OUTPUT: hey
+// OUTPUT: 1
+// OUTPUT: 4
+string joinLetters(text : string) {
+    let result : string = "";
+    for (const c : string in text) {
+        result = result + "[" + c + "]";
+    }
+    return result;
+}
+int countLetter(text : string, wanted : string) {
+    let found : int = 0;
+    for (const c : string in text) {
+        if (c == wanted) {
+            found = found + 1;
+        }
+    }
+    return found;
+}
+string firstWide(text : string) {
+    for (const c : string in text) {
+        if (c.byteLength > 1) {
+            return c;
+        }
+    }
+    return "none";
+}
+int main() {
+    print(joinLetters("abc"));
+    print(joinLetters("aç€👍"));
+    print(joinLetters("👍🏽"));
+    print(joinLetters(""));
+    print(countLetter("banana", "a"));
+    print(countLetter("é€é", "é"));
+    print(firstWide("abç€"));
+    print(firstWide("abc"));
+    // break and continue
+    for (const c : string in "a-b-c-d") {
+        if (c == "-") {
+            continue;
+        }
+        if (c == "d") {
+            break;
+        }
+        print(c);
+    }
+    // a `let` loop variable is a local copy that can change
+    for (let c : string in "xyz") {
+        c = c + c;
+        print(c);
+    }
+    // nested loops over the same text
+    let pairs : int = 0;
+    for (const a : string in "abc") {
+        for (const b : string in "abc") {
+            if (a == b) {
+                pairs = pairs + 1;
+            }
+        }
+    }
+    print(pairs);
+    // the loop keeps the text alive even when an owned temporary is iterated
+    let line : string = "";
+    for (const c : string in ("é" + "ü")) {
+        line = line + c + ".";
+    }
+    print(line);
+    // letters stored in an array outlive the round
+    let kept : string[] = [];
+    for (const c : string in "hey") {
+        kept.push(c);
+    }
+    print(kept[0] + kept[1] + kept[2]);
+    // the loop variable length counts code points
+    for (const c : string in "👍") {
+        print(c.length);
+        print(c.byteLength);
+    }
+    return 0;
+}
