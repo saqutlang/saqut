@@ -1,4 +1,4 @@
-; ERROR: 4:16: $x: the initial instruction must return an owned (+1) result (obj_new, array_new, array_new_zero, struct_new, string_concat, call); 'add' is not allowed
+; ERROR: 4:16: $x: the initial instruction must return an owned (+1) result (obj_new, array_new, array_new_zero, struct_new, string_new, string_concat, call); 'add' is not allowed
 ; the initial instruction can only be one that returns an owned (+1) result
 func i64 @main() {
   var i64 $x = add i64 1, 2

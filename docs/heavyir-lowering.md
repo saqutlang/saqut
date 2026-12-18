@@ -96,10 +96,13 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 3, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
+| `string_new %n` → string (+1) | `n < 0` ya da `n > 2^62` → panic (7); `rt_new(@rt_desc_string, 24 + n + 4)`; `len = n`; `memset(bytes, 0, n + 4)` | geçersiz kapasite (7) |
+| `string_set_unchecked %s, %i, %b` | `gep rt.string, 0, 3, i` + `store i8`; sınır kontrolü YOK; yalnız `string_new` sonucuna, paylaşılmadan önce | — |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes, 4 sıfır bayt }` (salt okunur) | — |
 | `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
 | `array_len` | `gep rt.array, 0, 1` + `load` | — |
 | `array_get T %a, %i` | `uge i, len` → panic (negatif indeks de yakalanır); `load data` + `gep T` + `load` | sınır (1) |
+| `array_set_unchecked T %a, %i, %v` | `load data` + `gep T` + `store`; sınır kontrolü ve blok bölünmesi YOK; eski değer bırakılmaz (yalnız RC'siz eleman) | — |
 | `array_get_unchecked T %a, %i` | `load data` + `gep T` + `load`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
 | `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |

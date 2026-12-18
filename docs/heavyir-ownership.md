@@ -67,6 +67,9 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `array_new_zero` | uzunluk: — | **+1** | len = cap = n, tüm baytlar sıfır; sadece sıfırın geçerli olduğu eleman tiplerinde (sayı/bool, ilkel alanlı struct, `opt<T>`). Eleman değeri `opt<T>` ise null'dır, sahip yoktur |
 | `array_len` | borrow | değer | |
 | `array_get` | dizi: borrow | **ödünç** (elemanın sahibi dizi) | ref elemanda sahiplik alınmaz |
+| `string_new` | — | **+1** | `n` sıfır baytlık yeni string (+ 4 baytlık sıfır kuyruk); `rt_new` rc = 1 verir. `$değişken` başlangıcında kullanılabilir |
+| `string_set_unchecked` | string: borrow | — | yalnız `string_new`in az önce ürettiği, henüz paylaşılmamış string'e bayt yazar; sınır kontrolü YOK. String'ler paylaşıldıktan sonra değişmez kalır; bu kuralı frontend korur |
+| `array_set_unchecked` | dizi: borrow, değer: — | — | `array_set` gibi, sınır kontrolü YOK ve eski değer bırakılmaz: yalnız sayı/bool eleman (RC'siz) için; indeksi frontend garanti eder |
 | `array_get_unchecked` | dizi: borrow | **ödünç** | `array_get` ile aynı, sınır kontrolü YOK; indeksi frontend garanti eder (for-each) |
 | `array_set` | dizi: borrow, değer: **move** | — | **eski eleman bırakılmaz** (`field_set` gibi) |
 | `array_push` | dizi: borrow, değer: **move** | — | dizi büyüyebilir; dizi referansı sabit kalır, ama daha önce alınmış eleman ödünçleri geçersiz olabilir |

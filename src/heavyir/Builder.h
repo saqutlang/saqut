@@ -269,6 +269,11 @@ class Builder {
     Instruction *stringGet(Value *string, Value *index, const std::string &name = "");
     // Same as stringGet without the bounds check: the caller guarantees 0 <= index < length.
     Instruction *stringGetUnchecked(Value *string, Value *index, const std::string &name = "");
+    // A new owned (+1) string of `length` zero bytes (plus the zero tail). Only the code that made
+    // it may fill it with stringSetUnchecked, before the string is shared: strings stay immutable.
+    Instruction *stringNew(Value *length, const std::string &name = "");
+    // Writes one byte; the caller guarantees 0 <= index < length of a string it just made.
+    Instruction *stringSetUnchecked(Value *string, Value *index, Value *byte);
 
     // ---- array<element>
     Instruction *arrayNew(Type *element, Value *count, const std::string &name = "");
@@ -279,6 +284,9 @@ class Builder {
     Instruction *arrayGetUnchecked(Type *element, Value *array, Value *index,
                                    const std::string &name = "");
     Instruction *arraySet(Type *element, Value *array, Value *index, Value *value);
+    // Same as arraySet without the bounds check (the caller guarantees 0 <= index < length) and
+    // only for elements that own nothing (numbers, bool): the old value is not released.
+    Instruction *arraySetUnchecked(Type *element, Value *array, Value *index, Value *value);
     Instruction *arrayPush(Type *element, Value *array, Value *value);
 
     // ---- opt<inner>

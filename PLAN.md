@@ -50,6 +50,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] for-each kontrolsüz erişim (K-77): bugün indirgenen döngü sınır kontrollü `a[i]` mi kullanıyor, doğrula; öyleyse kontrolsüz erişim yolu ekle. String for-each (`uint`/`string`) ve `s.bytes()` (K-76). saQut ve C karşılığıyla bench (K-74).
 
 ### Sonra (takvimsiz)
+- [ ] **Ayarları tek yere toplama (`config.h`):** kaynak koddaki dağınık sabitleri (LLVM optimizasyon seviyesi -O0..-O3 ve hangi geçişlerin koştuğu, rc-opt açık/kapalı, goroutine stack boyutu, toString'in 100 eleman sınırı, zaman aşımları, mutasyon anahtarları vb.) tek bir başlıkta, adlı ve açıklamalı topla. Amaç: ileride CLI bayraklarına bağlamak ve "bu sabit nerede?" aramasını bitirmek. Önce envanter (dosya:satır listesi), sonra taşıma; davranış değişmez.
+- [ ] **Taşma kontrolünü blok blok yapma (backend optimizasyonu):** for-each toplamında C'ye göre ~1,7 kat fark yalnız her elemandaki taşma kontrolünden geliyor (sınır kontrolü yok, boy kontrolü döngü dışına çıkıyor; ölçüm 2026-12-19, i5-10200H, `bench/foreach_sum.*`: saQut 0,43 s, C 0,22 s). Güvenlik aynı kalarak kontrolü blok sonunda bir kez yapıp döngüyü vektörleştirmek.
 - [ ] Globaller için DWARF (`DIGlobalVariable`): debugger'da modül düzeyi değişkenler görünsün (#313'te yapılmadı).
 
 ### Aşama 2: backend performansı (thread'siz), ölçüm `bench/sort5000.*`
@@ -84,7 +86,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ## 4. Açık sorular
 
-### Şimdi karar gerekenler (frontend bitmeden)
+### Şimdi karar gerekenler
+- **SORU — güvenlik kontrolleri kapatılabilir mi?** Kararlarda taşma/sıfıra bölme/sınır kontrolü "kapatılamaz" (K-13). Ayar dosyasıyla açılıp kapanabilir hâle gelirse bu karar değişir: hangi kontroller ayarlanabilir, varsayılan ne, kim kapatabilir (yalnız derleyici geliştiricisi mi, kullanıcı mı)?
+
+### (eski) Şimdi karar gerekenler (frontend bitmeden)
 
 ### Sonra karar verilecek
 - **S2 SORU — RC döngüleri.** Alanlar `opt` üzerinden kendine/birbirine referans verebiliyor; döngü bugün sızıyor. `weak` kararı ve #319 silindi (2026-12-18), konu kararsız. Seçenekler: `weak T`, döngü toplayıcı (`collect_cycles()`), sahiplik kısıtı, belgelenmiş sızıntı. **Frontend ve callhost bittikten sonra** konuşulacak.

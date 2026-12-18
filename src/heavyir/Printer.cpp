@@ -207,6 +207,8 @@ class FnPrinter {
             o += "string_const " + escape(I.str);
             break;
         case Op::StringLen:
+        case Op::StringNew:
+        case Op::StringSetUnchecked:
         case Op::StringConcat:
         case Op::StringEq:
         case Op::StringGet:

@@ -71,7 +71,7 @@ BinaryOperator binaryOperatorOf(const Token &token, const Token &following) {
 
 bool isCastMode(std::string_view name) {
     return name == "wrap" || name == "clamp" || name == "truncate" || name == "round" ||
-           name == "floor" || name == "ceil";
+           name == "floor" || name == "ceil" || name == "hexadecimal" || name == "binary";
 }
 
 } // namespace
@@ -128,20 +128,28 @@ const SyntaxNode *Parser::parseCastSuffix(const SyntaxNode *operand) {
             if (!isCastMode(mode) && frontendMutation() != 36)
                 error(DiagnosticCode::InvalidCastMode, name.span,
                       "unknown cast mode `" + std::string(mode) + "`",
-                      "modes: wrap clamp truncate round floor ceil");
+                      "modes: wrap clamp truncate round floor ceil hexadecimal binary");
         } else {
             error(DiagnosticCode::InvalidCastMode, spanOf(current()),
                   "a cast mode was expected after `as<`, found: " + describe(current()),
-                  "modes: wrap clamp truncate round floor ceil");
+                  "modes: wrap clamp truncate round floor ceil hexadecimal binary");
         }
         expect(TokenKind::Greater, "`as<mode>` closing");
     }
-    // Target: only a type keyword or (for enums) an identifier; it takes no
+    // Target: a type keyword or (for enums) an identifier, then any number of `[]`; it takes no
     // type arguments.
     SyntaxNode *target = nullptr;
     if (isTypeKeyword(current().kind) || at(TokenKind::Identifier)) {
         Token name = advance();
         target = makeNodeSpan(NodeKind::NamedType, name.span, name.text);
+        // `s as byte[]`: an array target (DECISIONS.md L-3.10); `[` counts only when `]` follows
+        while (at(TokenKind::LeftBracket) && lookahead(1).kind == TokenKind::RightBracket) {
+            advance();
+            advance();
+            SyntaxNode *array = makeNode(NodeKind::ArrayType, target->span.begin);
+            array->children = {target};
+            target = array;
+        }
     } else {
         error(DiagnosticCode::ExpectedType, spanOf(current()),
               "a type was expected after `as`, found: " + describe(current()));

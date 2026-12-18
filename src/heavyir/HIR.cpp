@@ -318,11 +318,11 @@ const char *opName(Op op) {
         "global_store", "string_const",
         "string_len",   "string_concat",
         "string_eq",    "string_get",
-        "string_get_unchecked",
+        "string_get_unchecked", "string_new", "string_set_unchecked",
         "array_new",    "array_new_zero",
         "array_len",    "array_get",
         "array_set",    "array_push",
-        "array_get_unchecked",
+        "array_get_unchecked", "array_set_unchecked",
         "opt_none",     "opt_some",
         "opt_is",       "opt_unwrap",
         "retain",       "release",
@@ -677,12 +677,13 @@ class Verifier {
                 // struct_new: it moves the fields, so the result is owned
                 bool owned = I->op == Op::ObjNew || I->op == Op::ArrayNew ||
                              I->op == Op::ArrayNewZero || I->op == Op::StringConcat ||
+                             I->op == Op::StringNew ||
                              I->op == Op::Call || I->op == Op::StructNew;
                 if (!owned)
                     at(I, nullptr,
                        std::string("$") + v->name +
                            ": the initial instruction must return an owned (+1) result (obj_new, "
-                           "array_new, array_new_zero, struct_new, string_concat, call); '" +
+                           "array_new, array_new_zero, struct_new, string_new, string_concat, call); '" +
                            opName(I->op) + "' is not allowed");
                 else if (I->type != v->type)
                     at(I, nullptr,
@@ -1113,6 +1114,14 @@ class Verifier {
             opT(0, tc_.stringTy(), "string");
             opT(1, tc_.i64(), "index");
             break;
+        case Op::StringNew:
+            opT(0, tc_.i64(), "length");
+            break;
+        case Op::StringSetUnchecked:
+            opT(0, tc_.stringTy(), "string");
+            opT(1, tc_.i64(), "index");
+            opT(2, tc_.intTy(8, false), "byte");
+            break;
         case Op::ArrayNew: {
             std::string why;
             need(typeOk(tc_.arrayTy(T), why), why);
@@ -1138,6 +1147,10 @@ class Verifier {
             opT(1, tc_.i64(), "index");
             break;
         case Op::ArraySet:
+        case Op::ArraySetUnchecked:
+            if (I.op == Op::ArraySetUnchecked)
+                need(!T->hasRefs(), "array_set_unchecked does not release the old value: only "
+                                    "elements without references are allowed");
             opT(0, tc_.arrayTy(T), "array");
             opT(1, tc_.i64(), "index");
             opT(2, T, "value");

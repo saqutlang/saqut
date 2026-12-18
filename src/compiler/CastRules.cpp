@@ -38,6 +38,39 @@ CastRule doubleToByte() {
             "convert through int: `x as int as byte`"};
 }
 
+// The string conversions (DECISIONS.md L-3.10-3.13). `mode` is "", "hexadecimal" or "binary".
+// Returns Invalid with an empty message when the pair is not a string conversion at all.
+CastRule stringRule(Ty source, Ty target, std::string_view mode) {
+    bool radixMode = mode == "hexadecimal" || mode == "binary";
+    bool parsing = source == Ty::String && isIntegerTy(target);
+    bool formatting = isIntegerTy(source) && target == Ty::String;
+    if (radixMode && !parsing && !formatting)
+        return badMode(mode, "converts only between a string and an integer",
+                       "`" + std::string(mode) + "` does not apply to " + tyName(source) +
+                           " to " + tyName(target));
+    if (parsing)
+        return {CastAction::ParseInteger, false, "", ""};
+    if (formatting)
+        return {CastAction::FormatInteger, false, "", ""};
+    if (!mode.empty())
+        return {CastAction::Invalid, false, "", ""};
+    if (source == Ty::String && target == Ty::arrayOf(Ty::Byte))
+        return {CastAction::StringToBytes, false, "", ""};
+    if (source == Ty::String && target == Ty::arrayOf(Ty::Uint))
+        return {CastAction::StringToCodePoints, false, "", ""};
+    if (source == Ty::arrayOf(Ty::Byte) && target == Ty::String)
+        return {CastAction::BytesToString, false, "", ""};
+    if (source == Ty::String && target == Ty::Double)
+        return {CastAction::StringToDouble, false, "", ""};
+    if (source == Ty::Double && target == Ty::String)
+        return {CastAction::DoubleToString, false, "", ""};
+    return {CastAction::Invalid, false, "", ""};
+}
+
+bool involvesString(Ty source, Ty target) {
+    return source == Ty::String || target == Ty::String;
+}
+
 // A plain `as`: no mode. It does what the processor does cheapest (DECISIONS.md L-3).
 CastRule plainRule(Ty source, Ty target) {
     if (source == target)
@@ -72,6 +105,14 @@ CastRule plainRule(Ty source, Ty target) {
 } // namespace
 
 CastRule castRule(Ty source, Ty target, std::string_view mode) {
+    if (mode.empty() && involvesString(source, target)) {
+        CastRule rule = stringRule(source, target, mode);
+        return rule.action == CastAction::Invalid ? invalid(source, target) : rule;
+    }
+    if (mode == "hexadecimal" || mode == "binary") {
+        CastRule rule = stringRule(source, target, mode);
+        return rule.action == CastAction::Invalid && !rule.badMode ? invalid(source, target) : rule;
+    }
     if (mode.empty())
         return plainRule(source, target);
     bool numeric = isNumericTy(source) && isNumericTy(target);
@@ -100,7 +141,8 @@ CastRule castRule(Ty source, Ty target, std::string_view mode) {
                            "integer conversions use a plain `as`, `as<wrap>` or `as<clamp>`");
         return {roundingAction(mode), false, "", ""};
     }
-    return badMode(mode, "is not a known mode", "modes: wrap clamp truncate round floor ceil");
+    return badMode(mode, "is not a known mode",
+                   "modes: wrap clamp truncate round floor ceil hexadecimal binary");
 }
 
 __int128 integerMinimum(Ty type) {

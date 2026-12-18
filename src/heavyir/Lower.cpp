@@ -1283,6 +1283,25 @@ class Lowerer {
             define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
             break;
         }
+        case Op::StringNew: { // header + n + the zero tail; the n bytes and the tail start zeroed
+            auto *n = carry(op(0));
+            check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
+            check(b_.icmp(L::Pred::UGT, n, b_.i64(INT64_C(0x3fffffffffffffff))), rt::PANIC_CAPACITY);
+            auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 3 + rt::kStringTailBytes));
+            auto *s = carry(b_.call(rtNew_, {rtDescString_, total}));
+            b_.store(n, b_.gep(strHdr(), s, {i32c(0), i32c(2)}));
+            auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(3), b_.i64(0)});
+            b_.intrinsic(L::Intrin::Memset,
+                         {bytes, b_.intConst(lt_.i8(), 0),
+                          b_.add(n, b_.i64(rt::kStringTailBytes))});
+            define(I, s);
+            break;
+        }
+        case Op::StringSetUnchecked: { // only on a string that string_new just made
+            auto *s = carry(op(0)), *i = carry(op(1));
+            b_.store(op(2), b_.gep(strHdr(), s, {i32c(0), i32c(3), i}));
+            break;
+        }
         case Op::StringConcat:
             define(I, b_.call(rtConcat_, {op(0), op(1)}));
             break;
@@ -1325,6 +1344,11 @@ class Lowerer {
         case Op::ArraySet: {
             auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
             boundsCheck(a, i);
+            b_.store(v, elemPtr(T, a, i));
+            break;
+        }
+        case Op::ArraySetUnchecked: {
+            auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
             b_.store(v, elemPtr(T, a, i));
             break;
         }

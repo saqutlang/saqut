@@ -2,6 +2,7 @@
 
 #include "compiler/CompilerMutation.h"
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -265,14 +266,40 @@ void *rt_i64_to_string(int64_t v) {
     int n = std::snprintf(b, sizeof b, "%lld", (long long)v);
     return newString(b, n);
 }
+// double -> string: std::to_chars without a precision gives the shortest text that reads back as
+// the very same double (DECISIONS.md L-3.13); it is locale independent.
 void *rt_f64_to_string(double v) {
-    char b[40];
-    int n = 0;
-    for (int prec = 1; prec <= 17; ++prec) { // shortest representation that round-trips
-        n = std::snprintf(b, sizeof b, "%.*g", prec, v);
-        if (std::strtod(b, nullptr) == v) break;
+    char b[64];
+    auto result = std::to_chars(b, b + sizeof b, v);
+    return newString(b, result.ptr - b);
+}
+// string -> double: the longest valid decimal prefix `-? digits [. digits] [e [+-] digits]`, 0
+// when there is none (the same "valid leading part" rule as integers, L-3.5). Hexadecimal floats,
+// `inf`, `nan` and leading spaces are not part of the prefix. A too large value becomes infinity.
+double rt_string_to_f64(void *text) {
+    const char *p = reinterpret_cast<const char *>(static_cast<StrHdr *>(text)->bytes);
+    int64_t n = static_cast<StrHdr *>(text)->len;
+    int64_t i = 0;
+    auto digits = [&]() {
+        int64_t begin = i;
+        while (i < n && p[i] >= '0' && p[i] <= '9') ++i;
+        return i - begin;
+    };
+    if (i < n && p[i] == '-') ++i;
+    int64_t whole = digits(), fraction = 0;
+    if (i < n && p[i] == '.') {
+        int64_t save = i++;
+        fraction = digits();
+        if (fraction == 0 && whole == 0) i = save;
     }
-    return newString(b, n);
+    if (whole == 0 && fraction == 0) return 0.0;
+    if (i < n && (p[i] == 'e' || p[i] == 'E')) {
+        int64_t save = i++;
+        if (i < n && (p[i] == '+' || p[i] == '-')) ++i;
+        if (digits() == 0) i = save;
+    }
+    std::string prefix(p, (size_t)i);
+    return std::strtod(prefix.c_str(), nullptr);
 }
 void *rt_bool_to_string(uint64_t v) { return (v & 1) ? newString("true", 4) : newString("false", 5); }
 int64_t rt_argc() { return (int64_t)gArgs.size(); }
@@ -311,6 +338,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_println", (void *)&rt_println},
         {"rt_i64_to_string", (void *)&rt_i64_to_string},
         {"rt_f64_to_string", (void *)&rt_f64_to_string},
+        {"rt_string_to_f64", (void *)&rt_string_to_f64},
         {"rt_bool_to_string", (void *)&rt_bool_to_string},
         {"rt_argc", (void *)&rt_argc},
         {"rt_arg", (void *)&rt_arg},
