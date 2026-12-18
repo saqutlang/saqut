@@ -38,6 +38,8 @@ hir::Var *HirEmitter::declareLocal(Ty type, const std::string &name) {
 // Reading a name: a %parameter or an unboxed $variable is used directly, a boxed one is unwrapped
 // (the slot is never null once the name is in scope).
 HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
+    if (binding.capture >= 0)
+        return readCapture(binding);
     Own own = isReferenceTy(binding.type) ? Own::Borrowed : Own::Plain;
     auto *variable = binding.value->vkind == hir::ValueKind::Var
                          ? static_cast<hir::Var *>(binding.value)
@@ -158,7 +160,7 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
 void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
     Ty type = info.parameters[index];
     const std::string &name = info.parameterNames[index];
-    if (!info.assignedParameters[index]) {
+    if (!info.assignedParameters[index] && !info.capturedParameters[index]) {
         scopes_.back().names[name] = {parameter, type};
         return;
     }

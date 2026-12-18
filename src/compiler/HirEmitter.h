@@ -44,6 +44,7 @@ class HirEmitter {
     struct Binding {
         hir::Value *value = nullptr; // a %parameter or a $variable
         Ty type = Ty::Error;
+        int capture = -1; // in a lambda body: the index of the captured outer name (value is null)
     };
     struct Local {
         hir::Var *variable = nullptr;
@@ -183,6 +184,18 @@ class HirEmitter {
     void emitSwitchStatement(const frontend::SyntaxNode &node);
     Val emitSwitchExpression(const frontend::SyntaxNode &node);
 
+    // ---- HirEmitterLambda.cpp: lambdas (docs/LANGUAGE.md §5, heavyir-lowering "Stack references")
+    struct LambdaShape {
+        hir::TypeDef *environment = nullptr; // one field per capture
+        hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
+    };
+    LambdaShape &lambdaShape(const FunctionInfo &info);
+    Val emitLambda(const frontend::SyntaxNode &node);
+    Val emitLocalCall(const frontend::SyntaxNode &node);
+    hir::Value *captureField(int index);
+    Val readCapture(const Binding &binding);
+    void storeIntoCapture(const Binding &binding, Val value);
+
     // ---- HirEmitterStmt.cpp
     void emitStatement(const frontend::SyntaxNode &node);
     void emitBlock(const frontend::SyntaxNode &node, bool newScope);
@@ -215,6 +228,10 @@ class HirEmitter {
     const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
     FunctionInfo *info_ = nullptr;
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
+    std::unordered_map<const FunctionInfo *, LambdaShape> lambdaShapes_;
+    std::vector<FunctionInfo *> pendingLambdas_; // bodies emitted after the current function
+    hir::Value *environment_ = nullptr;          // a lambda body: its stackref<environment>
+    const LambdaShape *shape_ = nullptr;         // a lambda body: its shape
     std::unordered_map<const StructInfo *, hir::TypeDef *> structDefinitions_;
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T

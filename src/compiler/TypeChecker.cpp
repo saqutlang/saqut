@@ -72,6 +72,13 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return inner == Ty::Error ? Ty::Error : Ty::optionalOf(inner);
     }
+    if (typeNode.kind == NodeKind::FunctionType) { // docs/LANGUAGE.md 5.2, 5.4
+        report(DiagnosticCode::InvalidFunctionValue, typeNode,
+               "a function type can only be the type of a parameter",
+               "a function cannot be stored, returned or kept in a field; pass a lambda as an "
+               "argument instead");
+        return Ty::Error;
+    }
     if (typeNode.kind != NodeKind::NamedType || !typeNode.children.empty()) {
         report(DiagnosticCode::NotSupportedYet, typeNode, "this type form is not supported yet");
         return Ty::Error;
@@ -122,6 +129,7 @@ bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbo
                    "`" + name + "` is already declared in this scope");
         return false;
     }
+    symbol.id = ++symbolCounter_;
     scopes_.back()[name] = symbol;
     return true;
 }
@@ -135,9 +143,10 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         info->parameterNames.push_back(std::string(parameter->text));
-        info->parameters.push_back(resolveType(*parameter->children[0]));
+        info->parameters.push_back(resolveParameterType(*parameter->children[0]));
     }
     info->assignedParameters.assign(info->parameters.size(), false);
+    info->capturedParameters.assign(info->parameters.size(), false);
     if (!parameters.children.empty() && parameters.children.back()->variadic) {
         Ty type = info->parameters.back();
         info->variadic = type.is(TyKind::Array);
@@ -205,7 +214,9 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
         const SyntaxNode &parameter = *parameters.children[i];
         if (info.parameters[i] == Ty::Void)
             report(DiagnosticCode::TypeMismatch, parameter, "a parameter cannot have type void");
-        declare(parameter, info.parameterNames[i], {info.parameters[i], false, true, i});
+        Symbol symbol{info.parameters[i], false, true, i};
+        symbol.owner = &info;
+        declare(parameter, info.parameterNames[i], symbol);
     }
     // same scope as the parameters (mutation 19: the body gets a scope of its own)
     bool terminates = checkBlock(*info.node->children[2], compilerMutation() == 19);
@@ -249,6 +260,7 @@ void TypeChecker::check() {
         module_ = info->module;
         checkFunctionBody(*info);
     }
+    finishSharedReads();
 }
 
 } // namespace saqut::compiler

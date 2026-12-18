@@ -4,7 +4,7 @@
 // Decided: lambda spelling, lambdas only in place as an argument (LANGUAGE.md §5); the result type
 // of a built-in member comes from the compiler's member table, so `map` and `reduce` need no
 // generic call syntax (10.1). Member names: LANGUAGE.md 10.3.
-// Stage: needs lambdas (no issue yet) and the host call boundary (#320).
+// Stage: lambdas work (#309); needs the host call boundary (#320).
 // OUTPUT: 1
 // OUTPUT: 4
 // OUTPUT: 6

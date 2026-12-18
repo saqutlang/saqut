@@ -1,0 +1,101 @@
+struct Holder {
+    callback : bool(int);
+}
+
+int multiply(a : int, b : int) {
+    return a * b;
+}
+
+int combine(a : int, b : int, operation : int(int, int)) {
+    return operation(a, b);
+}
+
+bool(int) make() {
+    return bool(a : int) { return a > 1; };
+}
+
+void keep(c : bool(int)) {
+    let saved : bool(int) = c;
+    c = c;
+    if (c == c) {
+    }
+    print(c);
+    c(1, 2);
+    c("a");
+    let r : string = c(1);
+}
+
+int run(n : int, f : void()) {
+    f();
+    return n;
+}
+
+void notFunction(x : int) {
+    x(1);
+}
+
+int main() {
+    let f : bool(int) = bool(a : int) { return a > 5; };
+    combine(3, 4, multiply);
+    combine(3, 4, int(a : int) { return a; });
+    combine(3, 4, string(a : int, b : int) { return "x"; });
+    combine(3, 4, 5);
+    const fixed : int = 1;
+    run(1, void() {
+        fixed = 2;
+    });
+    let late : int;
+    run(1, void() {
+        print(late);
+    });
+    while (true) {
+        run(1, void() {
+            break;
+        });
+        break;
+    }
+    combine(1, 2, int(a : int, b : int) {
+        if (a > b) {
+            return a;
+        }
+    });
+    print(bool(a : int) { return true; });
+    let list : bool(int)[] = [];
+    run(1, void() {
+        return 5;
+    });
+    return 0;
+}
+// Lambda and function-value errors (docs/LANGUAGE.md §5): a function type only as a parameter type
+// (5.2), a lambda only as a call argument (5.3), a function value is never kept, returned,
+// compared or printed (5.4), a named function is not a value (5.5), a const is not written from a
+// lambda (5.6). The lambda body is a function of its own: no outer loop, its own return type.
+// ERROR: 2:16: error: a function type can only be the type of a parameter [InvalidFunctionValue]
+// ERROR: 13:1: error: a function type can only be the type of a parameter [InvalidFunctionValue]
+// ERROR: 14:12: error: a lambda can only be written as an argument of a call [InvalidFunctionValue]
+// ERROR: 18:17: error: a function type can only be the type of a parameter [InvalidFunctionValue]
+// ERROR: 18:29: error: the function `c` can only be called or passed on as an argument [InvalidFunctionValue]
+// ERROR: 19:5: error: cannot assign to `c`: it is a function [InvalidFunctionValue]
+// ERROR: 19:9: error: the function `c` can only be called or passed on as an argument [InvalidFunctionValue]
+// ERROR: 20:9: error: the function `c` can only be called or passed on as an argument [InvalidFunctionValue]
+// ERROR: 20:14: error: the function `c` can only be called or passed on as an argument [InvalidFunctionValue]
+// ERROR: 22:11: error: the function `c` can only be called or passed on as an argument [InvalidFunctionValue]
+// ERROR: 23:5: error: function `c` takes 1 argument(s), found 2 [WrongArgumentCount]
+// ERROR: 24:7: error: argument 1 of `c`: expected int, found string [TypeMismatch]
+// ERROR: 25:22: error: cannot initialize string variable `r` with bool [TypeMismatch]
+// ERROR: 34:5: error: `x` is not a function, it has type int [UndefinedFunction]
+// ERROR: 38:13: error: a function type can only be the type of a parameter [InvalidFunctionValue]
+// ERROR: 38:25: error: a lambda can only be written as an argument of a call [InvalidFunctionValue]
+// ERROR: 39:19: error: a named function is not a value: `multiply` [InvalidFunctionValue]
+// ERROR: 40:19: error: argument 3 of `combine`: expected int(int, int), found int(int) [TypeMismatch]
+// ERROR: 41:19: error: argument 3 of `combine`: expected int(int, int), found string(int, int) [TypeMismatch]
+// ERROR: 42:19: error: argument 3 of `combine`: expected int(int, int), found int [TypeMismatch]
+// ERROR: 45:9: error: cannot assign to `fixed`: it is declared const [AssignToConst]
+// ERROR: 49:15: error: `late` is used by a lambda before it is assigned on every path [UninitializedVariable]
+// ERROR: 49:15: error: `late` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 53:13: error: `break` is only allowed inside a loop [JumpOutsideLoop]
+// ERROR: 57:19: error: the lambda must return a value of type int on every path [MissingReturn]
+// ERROR: 62:11: error: a lambda can only be written as an argument of a call [InvalidFunctionValue]
+// ERROR: 63:16: error: a function type can only be the type of a parameter [InvalidFunctionValue]
+// ERROR: 63:30: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 65:9: error: the lambda returns void and cannot return a value [ReturnTypeMismatch]

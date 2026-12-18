@@ -5,6 +5,7 @@
 #include "compiler/TypeChecker.h"
 
 #include <cstdint>
+#include <utility>
 
 namespace saqut::compiler {
 
@@ -71,6 +72,8 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
     hint = hint.is(TyKind::Optional) ? hint.element() : hint;
+    // a lambda or a function-typed name is a value only as a direct call argument (LANGUAGE 5.3)
+    bool functionAllowed = std::exchange(functionValueAllowed_, false);
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -88,7 +91,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Paren:
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::Name: {
-        const Symbol *symbol = lookup(std::string(node.text));
+        const Symbol *symbol = resolveName(node, std::string(node.text), false);
         const ConstantInfo *constant =
             symbol == nullptr ? findConstant(std::string(node.text)) : nullptr;
         if (constant != nullptr) { // a module-level const: the emitter inlines its literal
@@ -101,9 +104,24 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
                    "a type is used with a member: `" + std::string(node.text) + ".max`");
             return record(node, Ty::Error);
         }
+        if (symbol == nullptr && module_->functions.count(std::string(node.text)) != 0) {
+            report(DiagnosticCode::InvalidFunctionValue, node,
+                   "a named function is not a value: `" + std::string(node.text) + "`",
+                   "wrap it in a lambda, for example `int(a : int) { return " +
+                       std::string(node.text) + "(a); }`");
+            return record(node, Ty::Error);
+        }
         if (symbol == nullptr) {
             report(DiagnosticCode::UndefinedName, node,
                    "unknown name `" + std::string(node.text) + "`");
+            return record(node, Ty::Error);
+        }
+        if (symbol->type.is(TyKind::Function) && !functionAllowed &&
+            compilerMutation() != 78) { // mutation 78: a function value escapes
+            report(DiagnosticCode::InvalidFunctionValue, node,
+                   "the function `" + std::string(node.text) +
+                       "` can only be called or passed on as an argument",
+                   "it cannot be stored, returned or compared");
             return record(node, Ty::Error);
         }
         if (symbol->late && !symbol->assigned && compilerMutation() != 51) { // mutation 51
@@ -151,6 +169,13 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkIndex(node));
     case NodeKind::Member:
         return record(node, checkMember(node));
+    case NodeKind::Lambda:
+        if (functionAllowed)
+            return checkLambda(node);
+        report(DiagnosticCode::InvalidFunctionValue, node,
+               "a lambda can only be written as an argument of a call",
+               "it cannot be stored, returned or kept in a field");
+        return record(node, Ty::Error);
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
     case NodeKind::SpreadArgument:      // a call of a variadic function handles its own `...array`

@@ -39,7 +39,7 @@ Ty TypeChecker::checkPrint(const SyntaxNode &node) {
 // array's type. Used where the target is not known yet.
 Ty TypeChecker::argumentType(const SyntaxNode &argument) {
     if (argument.kind != NodeKind::SpreadArgument)
-        return checkValue(argument, Ty::Error);
+        return checkArgumentValue(argument, Ty::Error);
     return record(argument, checkValue(*argument.children[0], Ty::Error));
 }
 
@@ -169,7 +169,7 @@ bool TypeChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &tar
         Ty expected = i < fixed ? target.parameters[i] : target.parameters.back().element();
         if (compilerMutation() == 75 && i >= fixed) // mutation 75: extra arguments are not checked
             expected = Ty::Error;
-        Ty actual = checkValue(argument, expected);
+        Ty actual = checkArgumentValue(argument, expected);
         if (actual == Ty::Error || expected == Ty::Error || accepts(expected, actual))
             continue;
         bool wholeArray = i >= fixed && actual == target.parameters.back();
@@ -197,11 +197,22 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         }
     }
     std::string name(callee.text);
+    // a function-typed parameter shadows a function of the same name (LANGUAGE 5.3)
+    const Symbol *local = resolveName(callee, name, false);
+    if (local != nullptr && local->type.is(TyKind::Function))
+        return checkLocalCall(node, *local);
     if (name == "print")
         return checkPrint(node);
     if (name == "Error" && module_->functions.count(name) == 0) // the built-in Error
         return checkErrorCall(node);
     auto it = module_->functions.find(name);
+    if (it == module_->functions.end() && local != nullptr) {
+        report(DiagnosticCode::UndefinedFunction, callee,
+               "`" + name + "` is not a function, it has type " + tyName(local->type));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            argumentType(*node.children[i]);
+        return Ty::Error;
+    }
     if (it == module_->functions.end()) {
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)

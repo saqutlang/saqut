@@ -32,6 +32,16 @@ struct FunctionInfo {
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
     bool variadic = false; // the last parameter is `...name : T[]` (docs/LANGUAGE.md 4.7)
+    // Lambdas (docs/LANGUAGE.md §5): `node` is the Lambda node (same children as a Function).
+    // A parameter that some lambda captures gets a local copy like an assigned one, so the lambda
+    // can reach it through a stack reference (LANGUAGE 5.8).
+    bool isLambda = false;
+    std::vector<bool> capturedParameters;
+    struct Capture {
+        std::string name;
+        Ty type; // a function type: the bound value is copied; otherwise the variable is referenced
+    };
+    std::vector<Capture> captures; // outer names the body uses, in first-use order
 };
 
 // A module-level `const` (docs/LANGUAGE.md 11.1): a compile-time constant with a literal value.
@@ -79,6 +89,11 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, BuiltinMember> builtinMembers;
     // Member nodes that read or write a struct field: the field's index
     std::unordered_map<const frontend::SyntaxNode *, int> fieldIndices;
+    std::vector<std::unique_ptr<FunctionInfo>> lambdas;
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> lambdaInfos; // Lambda nodes
+    // Name reads of a variable that some lambda assigns: a call may change it under a borrowed
+    // read, so the emitter treats such a read like a container read (RC rules 1, 2)
+    std::unordered_set<const frontend::SyntaxNode *> sharedReads;
     StructInfo *errorStruct = nullptr; // the built-in `Error { message : string }`
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     FunctionInfo *main = nullptr;

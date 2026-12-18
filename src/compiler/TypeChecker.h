@@ -8,6 +8,7 @@
 
 #include "frontend/Diagnostic.h"
 #include "frontend/SourceFile.h"
+#include <cstdint>
 #include <optional>
 
 #include <string>
@@ -39,6 +40,12 @@ class TypeChecker {
         size_t parameterIndex = 0; // only meaningful when isParameter
         bool late = false;         // `let x : T;` without a value
         bool assigned = true;      // definite assignment state of a late local
+        FunctionInfo *owner = nullptr; // parameters: the function (or lambda) they belong to
+        uint32_t id = 0;               // unique per declaration (lambda captures)
+    };
+    struct LambdaContext {
+        FunctionInfo *info = nullptr;
+        size_t scopeBase = 0; // scopes below this index belong to the enclosing functions
     };
 
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (docs/LANGUAGE.md 11)
@@ -58,6 +65,7 @@ class TypeChecker {
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
     Ty resolveType(const frontend::SyntaxNode &typeNode);
+    Ty resolveParameterType(const frontend::SyntaxNode &typeNode); // a function type is allowed
     void checkFunctionBody(FunctionInfo &info);
     void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
                 std::string message, std::string hint = {});
@@ -111,6 +119,16 @@ class TypeChecker {
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                  bool spread);
     static std::string signatureOf(const FunctionInfo &function);
+
+    // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (docs/LANGUAGE.md §5)
+    Ty checkLambda(const frontend::SyntaxNode &node);
+    Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
+    Ty checkLocalCall(const frontend::SyntaxNode &node, const Symbol &symbol);
+    // lookup + lambda capture bookkeeping; `writes`: the name is an assignment target
+    const Symbol *resolveName(const frontend::SyntaxNode &at, const std::string &name, bool writes);
+    void captureName(const frontend::SyntaxNode &at, const std::string &name, const Symbol &symbol,
+                     size_t depth, bool writes);
+    void finishSharedReads();
 
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
     bool accepts(Ty target, Ty actual) const;
@@ -172,6 +190,11 @@ class TypeChecker {
     size_t loopDepth_ = 0;
     std::vector<YieldContext> yields_;
     std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order
+    std::vector<LambdaContext> lambdas_; // lambdas being checked, innermost last
+    bool functionValueAllowed_ = false;  // the next expression is a direct call argument
+    uint32_t symbolCounter_ = 0;
+    std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id
+    std::unordered_set<uint32_t> lambdaWrites_; // symbols a lambda assigns
 };
 
 } // namespace saqut::compiler

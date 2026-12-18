@@ -158,7 +158,7 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
         return;
     }
     const Binding *binding = findBinding(std::string(node.children[0]->text));
-    auto *variable = static_cast<hir::Var *>(binding->value);
+    auto *variable = static_cast<hir::Var *>(binding->value); // null for a captured name
     Val value = convertTo(emitExpression(*node.children[1]), binding->type);
     locate(node);
     if (node.text != "=") {
@@ -172,7 +172,10 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
             value = combined;
         }
     }
-    storeIntoVariable(variable, value, false);
+    if (binding->capture >= 0)
+        storeIntoCapture(*binding, value);
+    else
+        storeIntoVariable(variable, value, false);
 }
 
 void HirEmitter::emitIf(const SyntaxNode &node) {

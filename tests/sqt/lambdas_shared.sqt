@@ -1,0 +1,101 @@
+// A lambda assigns a variable that the caller also passed as a borrowed argument (or read as an
+// operand): the call must keep the old value alive (RC rules 1 and 2 apply to such reads, as to a
+// container element). The freed block would be reused by the next allocation of the same size,
+// so a missing retain shows up as wrong output (and under ASan as use-after-free).
+struct Box {
+    label : string;
+}
+
+void replaceThenRead(s : string, action : void()) {
+    action();
+    let other : string = "x" + "y";
+    print(s);
+    print(other);
+}
+
+void replaceBox(b : Box, action : void()) {
+    action();
+    let other : Box = {label = "q" + "r"};
+    print(b.label);
+    print(other.label);
+}
+
+string first(a : string, action : void()) {
+    action();
+    let other : string = "m" + "n";
+    return a + other;
+}
+
+string pick(a : string, b : string) {
+    return a + b;
+}
+
+int addPair(a : int, b : int) {
+    return a * 10 + b;
+}
+
+int bump(action : void()) {
+    action();
+    return 0;
+}
+
+string runAndGive(action : void()) {
+    action();
+    return "-";
+}
+
+int main() {
+    let text : string = "a" + "b";
+    replaceThenRead(text, void() {
+        text = "c" + "d";
+    });
+    print(text);
+
+    let box : Box = {label = "o" + "k"};
+    replaceBox(box, void() {
+        box = {label = "n" + "o"};
+    });
+    print(box.label);
+
+    // inside a lambda: the captured variable is passed on and replaced by a nested lambda
+    let word : string = "w" + "1";
+    replaceThenRead("z", void() {
+        print(first(word, void() {
+            word = "w" + "2";
+        }));
+    });
+    print(word);
+
+    // rule 2: an earlier operand read before a later operand's call replaces it
+    let left : string = "l" + "1";
+    print(pick(left, runAndGive(void() {
+        left = "l" + "2";
+    })));
+    print(left);
+
+    // a number: still left to right, the read is taken before the later call changes it
+    let n : int = 1;
+    print(addPair(n, bump(void() {
+        n = 5;
+    })));
+    print(n + bump(void() {
+        n = 7;
+    }));
+    print(n);
+    return 0;
+}
+// OUTPUT: ab
+// OUTPUT: xy
+// OUTPUT: cd
+// OUTPUT: ok
+// OUTPUT: qr
+// OUTPUT: no
+// OUTPUT: w1mn
+// OUTPUT: z
+// OUTPUT: xy
+// OUTPUT: w2
+// OUTPUT: l1-
+// OUTPUT: l2
+// OUTPUT: 10
+// OUTPUT: 5
+// OUTPUT: 7

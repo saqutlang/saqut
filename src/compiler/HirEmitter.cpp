@@ -50,11 +50,11 @@ hir::Type *HirEmitter::hirType(Ty type) {
         return structDefinition(type.structInfo())->type;
     case TyKind::Result:
         return resultStruct(type)->type;
-    case TyKind::Function: {
+    case TyKind::Function: { // a lambda value: function + environment (LANGUAGE 5.8)
         std::vector<hir::Type *> parameters;
         for (Ty parameter : type.parameters())
             parameters.push_back(hirType(parameter));
-        return builder_.functionType(hirType(type.element()), parameters);
+        return builder_.boundType(hirType(type.element()), parameters);
     }
     default:
         return builder_.voidType();
@@ -140,14 +140,28 @@ void HirEmitter::emitFunction(FunctionInfo &info) {
     fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
-    pushScope();
     parameterCopies_.clear();
+    environment_ = nullptr;
+    shape_ = nullptr;
+    size_t first = 0; // a lambda's first HIR parameter is its environment
+    if (info.isLambda) {
+        shape_ = &lambdaShapes_.at(&info);
+        environment_ = function->params[0].get();
+        first = 1;
+        pushScope(); // the captured names, outside the parameters' scope
+        for (size_t i = 0; i < info.captures.size(); ++i)
+            scopes_.back().names[info.captures[i].name] = {nullptr, info.captures[i].type,
+                                                           static_cast<int>(i)};
+    }
+    pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)
-        bindParameter(info, i, function->params[i].get());
+        bindParameter(info, i, function->params[i + first].get());
     emitBlock(*info.node->children[2], false); // the body's top level shares the parameters' scope
     // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
     // function returns, a non-void one cannot reach here on a live path (the checker proved it).
     popScope();
+    if (info.isLambda)
+        scopes_.pop_back(); // the captures own nothing
     if (!terminated_) {
         if (info.returnType == Ty::Void)
             builder_.retVoid();
@@ -190,8 +204,15 @@ static void nameTemporaries(hir::Module &module) {
 
 void HirEmitter::emit() {
     declareFunctions();
-    for (auto &info : program_.functions)
+    for (auto &info : program_.functions) {
         emitFunction(*info);
+        // lambda bodies found on the way (they may contain lambdas themselves)
+        while (!pendingLambdas_.empty()) {
+            FunctionInfo *lambda = pendingLambdas_.back();
+            pendingLambdas_.pop_back();
+            emitFunction(*lambda);
+        }
+    }
     if (codePointCounter_ != nullptr)
         emitCodePointCounter();
     emitMainWrapper();

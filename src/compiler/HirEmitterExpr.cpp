@@ -15,7 +15,10 @@ using hir::Op;
 Ty HirEmitter::typeOf(const SyntaxNode &node) const { return program_.types.at(&node); }
 
 // A call anywhere inside: it may change what an earlier operand borrowed (rule 2).
+// A lambda's body runs later, not where the lambda is written: it is not searched.
 static bool containsCall(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Lambda)
+        return false;
     if (node.kind == NodeKind::Call)
         return true;
     for (const SyntaxNode *child : node.children)
@@ -25,6 +28,8 @@ static bool containsCall(const SyntaxNode &node) {
 }
 
 bool HirEmitter::mayBranch(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Lambda)
+        return false;
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;
     for (const SyntaxNode *child : node.children)
@@ -40,6 +45,12 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     std::vector<Val> values;
     bool spilled = false;
     for (const SyntaxNode *node : nodes) {
+        // A function value (a lambda or a function-typed name) has no side effect and is
+        // stack-bound, so it can never be spilled into a $variable: it is made after the others.
+        if (typeOf(*node).is(TyKind::Function)) {
+            values.push_back({});
+            continue;
+        }
         if (containsCall(*node))
             for (Val &earlier : values)
                 earlier = retainIfFromContainer(earlier, 41, 59); // mutations 41/59: rule 2
@@ -55,6 +66,9 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
             if (value.value != nullptr && value.value->vkind == hir::ValueKind::Var &&
                 boxed_.count(static_cast<hir::Var *>(value.value)) != 0)
                 value.value = builder_.optUnwrap(hirType(value.type), value.value);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        if (typeOf(*nodes[i]).is(TyKind::Function))
+            values[i] = emitExpression(*nodes[i]);
     return values;
 }
 
@@ -82,8 +96,19 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
         auto constant = program_.constantReads.find(&node);
         if (constant != program_.constantReads.end()) // a module-level const is its literal
             return emitExpression(*constant->second->value);
-        return readBinding(*findBinding(std::string(node.text)));
+        Val value = readBinding(*findBinding(std::string(node.text)));
+        // A lambda may assign this variable during a later call of the same expression: the read
+        // is taken now (a $variable operand would be read only at its use), and a borrowed one
+        // follows rules 1 and 2 like a container element.
+        if (program_.sharedReads.count(&node) != 0) {
+            if (value.value->vkind == hir::ValueKind::Var && compilerMutation() != 83)
+                value.value = aliasOf(value.type, value.value, "read"); // mutation 83
+            value.fromContainer = value.own == Own::Borrowed;
+        }
+        return value;
     }
+    case NodeKind::Lambda:
+        return emitLambda(node);
     case NodeKind::Paren:
     case NodeKind::SpreadArgument: // `f(...array)`: the array itself (packVariadic)
         return emitExpression(*node.children[0]);
@@ -242,7 +267,10 @@ void HirEmitter::packVariadic(const FunctionInfo &target,
 HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     if (program_.errorCalls.count(&node) != 0)
         return emitErrorCall(node);
-    FunctionInfo *target = program_.callTargets.at(&node);
+    auto found = program_.callTargets.find(&node);
+    if (found == program_.callTargets.end()) // a function-typed parameter (LANGUAGE 5.3)
+        return emitLocalCall(node);
+    FunctionInfo *target = found->second;
     std::vector<const SyntaxNode *> argumentNodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(argumentNodes);
     if (target->variadic)

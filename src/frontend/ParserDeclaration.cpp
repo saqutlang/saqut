@@ -135,7 +135,7 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
             error(DiagnosticCode::NestedFunction, spanOf(lookahead(1)),
                   "function definitions are not allowed inside a block (nested functions are not "
                   "supported)",
-                  "use a lambda: `let f : bool(int) = bool(a : int) { ... };`");
+                  "pass a lambda as a call argument instead: `apply(xs, bool(a : int) { ... })`");
         else
             error(DiagnosticCode::MisplacedDeclaration, spanOf(current()),
                   "`" + std::string(current().text) +

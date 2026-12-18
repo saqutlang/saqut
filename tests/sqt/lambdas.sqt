@@ -1,0 +1,206 @@
+// Lambdas (docs/LANGUAGE.md §5): created only as a call argument, called or passed on by the
+// receiver, outer locals read and written in place (5.6). Implementation: a stack environment of
+// references (5.8, docs/heavyir-lowering.md "Stack references"). Every program here also runs the
+// leak counter: captured strings, arrays and structs must be released exactly once.
+struct Point {
+    x : int;
+    y : int;
+}
+
+int countMatching(values : int[], check : bool(int)) {
+    let count : int = 0;
+    for (const v : int in values) {
+        if (check(v)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+void each(values : int[], action : void(int)) {
+    for (const v : int in values) {
+        action(v);
+    }
+}
+
+void times(n : int, action : void()) {
+    let i : int = 0;
+    while (i < n) {
+        action();
+        i += 1;
+    }
+}
+
+int applyTimes(n : int, value : int, step : int(int)) {
+    if (n == 0) {
+        return value;
+    }
+    return applyTimes(n - 1, step(value), step);
+}
+
+string build(make : string(string)) {
+    return make("x");
+}
+
+Point point(maker : Point(int, int)) {
+    return maker(3, 4);
+}
+
+// a received function passed on inside another lambda (the environment holds the bound value)
+int countNot(values : int[], check : bool(int)) {
+    return countMatching(values, bool(v : int) { return !check(v); });
+}
+
+// a captured parameter: the lambda assigns it, the caller's argument does not change (4.3)
+int sumFrom(start : int, values : int[]) {
+    each(values, void(v : int) {
+        start += v;
+    });
+    return start;
+}
+
+// a captured string parameter, replaced inside the lambda
+string decorate(text : string, n : int) {
+    times(n, void() {
+        text = "[" + text + "]";
+    });
+    return text;
+}
+
+int main() {
+    let numbers : int[] = [1, 4, 6, 7, 10];
+    print(countMatching(numbers, bool(a : int) { return a > 5; }));
+
+    // writes to outer locals
+    let total : int = 0;
+    each(numbers, void(v : int) {
+        total += v;
+    });
+    print(total);
+
+    // the lambda sees the local as it is when it runs, not when it was written
+    let limit : int = 100;
+    limit = 6;
+    print(countMatching(numbers, bool(a : int) { return a >= limit; }));
+
+    // strings: replaced inside the lambda (old value released), read after
+    let log : string = "";
+    each(numbers, void(v : int) {
+        if (v % 2 == 0) {
+            log = log + "e";
+        } else {
+            log = log + "o";
+        }
+    });
+    print(log);
+
+    // arrays: pushed to and replaced inside the lambda
+    let evens : int[] = [];
+    each(numbers, void(v : int) {
+        if (v % 2 == 0) {
+            evens.push(v);
+        }
+    });
+    print(evens.length);
+    times(1, void() {
+        evens = [7, 8, 9, 10];
+    });
+    print(evens[3]);
+
+    // structs: a field changed and the whole value replaced
+    let p : Point = {x = 1, y = 2};
+    times(3, void() {
+        p.x = p.x * 2;
+    });
+    print(p.x);
+    times(1, void() {
+        p = {x = 40, y = 2};
+    });
+    print(p.x + p.y);
+
+    // nested lambdas: the inner one captures the outermost local through the middle one
+    let pairs : int = 0;
+    each([1, 2, 3], void(a : int) {
+        each([10, 20], void(b : int) {
+            pairs += a * b;
+        });
+    });
+    print(pairs);
+
+    // recursion passes the lambda down; captured parameters; passing on inside a lambda
+    print(applyTimes(5, 0, int(v : int) { return v + 1; }));
+    let base : int = 10;
+    print(sumFrom(base, [1, 2, 3]));
+    print(base);
+    print(countNot(numbers, bool(a : int) { return a > 5; }));
+    print(decorate("a", 2));
+
+    // return values that are references: string and struct
+    print(build(string(s : string) { return s + s + log; }));
+    print(point(Point(x : int, y : int) { return {x = x * 10, y = y}; }).x);
+
+    // a borrowed value stored into a captured variable is retained (rule 6): the old owner lets
+    // go of it, the next allocation of the same size would reuse the block
+    let keep : string = "k" + "1";
+    let alias : string = "";
+    times(1, void() {
+        alias = keep;
+    });
+    keep = "k" + "2";
+    let filler : string = "z" + "9";
+    print(alias + filler + keep);
+    each([5], void(v : int) {
+        let local : string = "v" + "5";
+        alias = local;
+    });
+    print(alias);
+
+    // a loop variable captured: every round has its own value
+    let seen : string = "";
+    for (const k : int in [1, 2, 3]) {
+        times(k, void() {
+            seen = seen + "*";
+        });
+        seen = seen + "|";
+    }
+    print(seen);
+
+    // the lambda's own loop with break and continue, and an early return
+    print(countMatching(numbers, bool(a : int) {
+        let i : int = 0;
+        while (true) {
+            i += 1;
+            if (i == 2) {
+                continue;
+            }
+            if (i > 3) {
+                break;
+            }
+        }
+        if (a == 1) {
+            return true;
+        }
+        return a == i + 6;
+    }));
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 28
+// OUTPUT: 3
+// OUTPUT: oeeoe
+// OUTPUT: 3
+// OUTPUT: 10
+// OUTPUT: 8
+// OUTPUT: 42
+// OUTPUT: 180
+// OUTPUT: 5
+// OUTPUT: 16
+// OUTPUT: 10
+// OUTPUT: 2
+// OUTPUT: [[a]]
+// OUTPUT: xxoeeoe
+// OUTPUT: 30
+// OUTPUT: k1z9k2
+// OUTPUT: v5
+// OUTPUT: *|**|***|
+// OUTPUT: 2

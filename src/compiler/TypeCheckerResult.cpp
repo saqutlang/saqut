@@ -54,7 +54,9 @@ Ty TypeChecker::checkPropagate(const SyntaxNode &node) {
     }
     if (!current_->returnType.is(TyKind::Result) && compilerMutation() != 60) { // mutation 60
         report(DiagnosticCode::ReturnTypeMismatch, node,
-               "`?` passes the failure up, so `" + current_->name + "` must return a Result",
+               "`?` passes the failure up, so " +
+                   (current_->isLambda ? "the lambda" : "`" + current_->name + "`") +
+                   " must return a Result",
                "handle it here with `catch e { ... }` or `??`");
         return Ty::Error;
     }

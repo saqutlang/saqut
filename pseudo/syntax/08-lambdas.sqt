@@ -5,7 +5,7 @@
 // type. A lambda reads and writes the outer locals directly (no hidden struct, no hidden RC).
 // Decisions: #309 round 3 (spelling), round 4 (no escape, direct captures), round 8 (only in
 // place as an argument; storing functions is a 2.7 topic).
-// Stage: not yet.
+// Stage: #309 (stack environment, LANGUAGE 5.8; tests/sqt/lambdas*.sqt).
 // OUTPUT: 3
 // OUTPUT: 2
 // OUTPUT: 12

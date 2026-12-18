@@ -85,7 +85,7 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         report(DiagnosticCode::InvalidOperandType, target, "this expression cannot be assigned");
         return Ty::Error;
     }
-    const Symbol *symbol = lookup(std::string(target.text));
+    const Symbol *symbol = resolveName(target, std::string(target.text), true);
     if (symbol == nullptr && findConstant(std::string(target.text)) != nullptr) {
         report(DiagnosticCode::AssignToConst, target,
                "cannot assign to `" + std::string(target.text) + "`: it is a module-level const");
@@ -97,12 +97,17 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         return Ty::Error;
     }
     record(target, symbol->type);
+    if (symbol->type.is(TyKind::Function)) { // LANGUAGE 5.4: a function is never kept
+        report(DiagnosticCode::InvalidFunctionValue, target,
+               "cannot assign to `" + std::string(target.text) + "`: it is a function");
+        return Ty::Error;
+    }
     if (symbol->isConst && compilerMutation() != 21)
         report(DiagnosticCode::AssignToConst, target,
                "cannot assign to `" + std::string(target.text) + "`: it is declared const",
                "declare it with `let` if it has to change");
     else if (symbol->isParameter) // #332: allowed; the emitter gives the parameter a local copy
-        current_->assignedParameters[symbol->parameterIndex] = true;
+        symbol->owner->assignedParameters[symbol->parameterIndex] = true;
     return symbol->type;
 }
 
@@ -195,20 +200,20 @@ void TypeChecker::checkFor(const SyntaxNode &node) {
 
 void TypeChecker::checkReturn(const SyntaxNode &node) {
     Ty expected = current_->returnType;
+    std::string owner = current_->isLambda ? "the lambda" : "function `" + current_->name + "`";
     if (node.children.empty()) {
         if (expected != Ty::Void && expected != Ty::Error)
             report(DiagnosticCode::ReturnTypeMismatch, node,
-                   "function `" + current_->name + "` must return " + tyName(expected));
+                   owner + " must return " + tyName(expected));
         return;
     }
     Ty actual = checkValue(*node.children[0], expected);
     if (expected == Ty::Void) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
-               "function `" + current_->name + "` returns void and cannot return a value");
+               owner + " returns void and cannot return a value");
     } else if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual)) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
-               "function `" + current_->name + "` returns " + tyName(expected) + ", found " +
-                   tyName(actual),
+               owner + " returns " + tyName(expected) + ", found " + tyName(actual),
                "convert explicitly with `as`");
     }
 }
