@@ -39,9 +39,7 @@ int main() {
 // ERROR: 6:10: error: `isOdd` is not declared in
 // ERROR: 7:10: error: `kHidden` is not exported by
 // ERROR: 8:10: error: `Secret` is not exported by
-// ERROR: 19:20: error: a module-level const must be a literal value for now [NotSupportedYet]
 // ERROR: 20:22: error: cannot initialize int const `kWrong` with string [TypeMismatch]
-// ERROR: 21:1: error: global variables are not supported yet [NotSupportedYet]
 // ERROR: 23:18: error: unknown or unsupported type `Box` [NotSupportedYet]
 // ERROR: 28:5: error: cannot assign to `kAnswer`: it is a module-level const [AssignToConst]
 // ERROR: 29:11: error: unknown function `square` [UndefinedFunction]

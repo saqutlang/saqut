@@ -9,7 +9,6 @@ int main() {
     for (const e : int in numbers) { }
     return 0;
 }
-// ERROR: 1:1: error: global variables are not supported yet [NotSupportedYet]
 // ERROR: 4:24: error: cannot initialize int[] variable `list` with int [TypeMismatch]
 // ERROR: 6:13: error: a function type can only be the type of a parameter [InvalidFunctionValue]
 // ERROR: 9:27: error: unknown name `numbers` [UndefinedName]
