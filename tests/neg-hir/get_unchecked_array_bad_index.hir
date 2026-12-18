@@ -1,0 +1,5 @@
+; ERROR: 3:3: array_get_unchecked: index has type bool, expected i64
+func i64 @f(array<i64> %a, bool %i) {
+  %b = array_get_unchecked i64 %a, %i
+  ret i64 %b
+}

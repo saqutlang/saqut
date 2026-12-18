@@ -1,0 +1,5 @@
+; ERROR: 3:3: string_get_unchecked: string has type i64, expected string
+func u8 @f(i64 %a) {
+  %b = string_get_unchecked %a, 0
+  ret u8 %b
+}

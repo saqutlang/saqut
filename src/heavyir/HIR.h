@@ -16,7 +16,7 @@
 // Ownership (RC) contract: retain/release are always explicit instructions:
 //  - obj_new, array_new, string_concat and call return values come back OWNED (+1).
 //  - Function parameters are BORROWED (the caller keeps ownership).
-//  - field_get, array_get, opt_unwrap give a BORROWED reference (no retain).
+//  - field_get, array_get, array_get_unchecked, opt_unwrap give a BORROWED reference (no retain).
 //  - The fields of obj_new/struct_new and the values of field_set, array_set, array_push, opt_some
 //    are MOVED: the count does not change, ownership passes to the target. Releasing the old value
 //    (before field_set/array_set) is the frontend's job.
@@ -361,6 +361,7 @@ enum class Op : uint8_t {
     StringConcat,
     StringEq,
     StringGet,
+    StringGetUnchecked,
     // array
     ArrayNew,
     ArrayNewZero,
@@ -368,6 +369,7 @@ enum class Op : uint8_t {
     ArrayGet,
     ArraySet,
     ArrayPush,
+    ArrayGetUnchecked,
     // opt
     OptNone,
     OptSome,

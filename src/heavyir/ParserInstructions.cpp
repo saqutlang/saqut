@@ -143,11 +143,13 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::StringConcat:
     case Op::StringEq:
     case Op::StringGet:
+    case Op::StringGetUnchecked:
         return buildString(op, name);
     case Op::ArrayNew:
     case Op::ArrayNewZero:
     case Op::ArrayLen:
     case Op::ArrayGet:
+    case Op::ArrayGetUnchecked:
     case Op::ArraySet:
     case Op::ArrayPush:
         return buildArray(op, name);
@@ -294,9 +296,11 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
     if (op == Op::StringLen)
         return builder_.stringLen(operands_[0], name);
     expectPunctuation(",");
-    if (op == Op::StringGet) {
+    if (op == Op::StringGet || op == Op::StringGetUnchecked) {
         operand(builder_.intType(64, true));
-        return builder_.stringGet(operands_[0], operands_[1], name);
+        return op == Op::StringGet
+                   ? builder_.stringGet(operands_[0], operands_[1], name)
+                   : builder_.stringGetUnchecked(operands_[0], operands_[1], name);
     }
     operand(text);
     return op == Op::StringConcat ? builder_.stringConcat(operands_[0], operands_[1], name)
@@ -322,6 +326,8 @@ Instruction *HeavyIrParser::buildArray(Op op, const std::string &name) {
     operand(i64);
     if (op == Op::ArrayGet)
         return builder_.arrayGet(element, operands_[0], operands_[1], name);
+    if (op == Op::ArrayGetUnchecked)
+        return builder_.arrayGetUnchecked(element, operands_[0], operands_[1], name);
     expectPunctuation(",");
     operand(element);
     return builder_.arraySet(element, operands_[0], operands_[1], operands_[2]);

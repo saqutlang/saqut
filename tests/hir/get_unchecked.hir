@@ -1,0 +1,51 @@
+; array_get_unchecked / string_get_unchecked: same as array_get / string_get, no bounds check, no block split.
+; NO_CALLS: @byteAt
+; NO_CALLS: @itemAt
+; OUTPUT: 77
+; OUTPUT: 108
+; OUTPUT: 20
+; OUTPUT: 3
+; OUTPUT: 3
+
+file #1 "tests/hir/get_unchecked.sqt"
+
+extern void @print_i64(i64)
+
+func u8 @byteAt(string %s, i64 %i) {
+  %b = string_get_unchecked %s, %i
+  ret u8 %b
+}
+
+func i64 @itemAt(array<i64> %a, i64 %i) {
+  %v = array_get_unchecked i64 %a, %i
+  ret i64 %v
+}
+
+func i64 @main() {
+  %s = string_const "Malı"
+  %b0 = call u8 @byteAt(string %s, i64 0)
+  %x0 = conv u8 %b0 to i64
+  call void @print_i64(i64 %x0)
+  %b2 = string_get_unchecked %s, 2
+  %x2 = conv u8 %b2 to i64
+  call void @print_i64(i64 %x2)
+  %a = array_new i64 4
+  array_push i64 %a, 10
+  array_push i64 %a, 20
+  %v = call i64 @itemAt(array<i64> %a, i64 1)
+  call void @print_i64(i64 %v)
+  release array<i64> %a
+  ; a borrowed reference element: strings stay owned by the array
+  %t = array_new string 2
+  %c = string_const "abc"
+  retain string %c
+  array_push string %t, %c
+  %e = array_get_unchecked string %t, 0
+  %n = string_len %e
+  call void @print_i64(i64 %n)
+  %f = array_get_unchecked string %t, 0
+  %m = string_len %f
+  call void @print_i64(i64 %m)
+  release array<string> %t
+  ret i64 0
+}

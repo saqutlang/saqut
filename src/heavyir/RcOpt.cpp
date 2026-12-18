@@ -46,9 +46,11 @@ bool safeBetween(const Instruction &I, const Value *x) {
     case Op::Ge:
     case Op::FieldGet:
     case Op::ArrayGet:
+    case Op::ArrayGetUnchecked:
     case Op::ArrayLen:
     case Op::StringLen:
     case Op::StringGet:
+    case Op::StringGetUnchecked:
     case Op::Copy:
     case Op::OptIs:
         break;

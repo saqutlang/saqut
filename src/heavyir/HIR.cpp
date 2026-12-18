@@ -318,9 +318,11 @@ const char *opName(Op op) {
         "global_store", "string_const",
         "string_len",   "string_concat",
         "string_eq",    "string_get",
+        "string_get_unchecked",
         "array_new",    "array_new_zero",
         "array_len",    "array_get",
         "array_set",    "array_push",
+        "array_get_unchecked",
         "opt_none",     "opt_some",
         "opt_is",       "opt_unwrap",
         "retain",       "release",
@@ -1107,6 +1109,7 @@ class Verifier {
             opT(1, tc_.stringTy(), "operand");
             break;
         case Op::StringGet:
+        case Op::StringGetUnchecked:
             opT(0, tc_.stringTy(), "string");
             opT(1, tc_.i64(), "index");
             break;
@@ -1130,6 +1133,7 @@ class Verifier {
             opT(0, tc_.arrayTy(T), "array");
             break;
         case Op::ArrayGet:
+        case Op::ArrayGetUnchecked:
             opT(0, tc_.arrayTy(T), "array");
             opT(1, tc_.i64(), "index");
             break;

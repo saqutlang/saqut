@@ -62,10 +62,12 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `string_concat` | borrow, borrow | **+1** | yeni string |
 | `string_eq` | borrow, borrow | değer (bool) | içerik karşılaştırması |
 | `string_get` | borrow | değer (u8) | sınır kontrollü |
+| `string_get_unchecked` | borrow | değer (u8) | `string_get` ile aynı, sınır kontrolü YOK; indeksin sınır içinde olduğunu frontend garanti eder (for-each) |
 | `array_new` | — | **+1** | boş dizi, kapasite verilir |
 | `array_new_zero` | uzunluk: — | **+1** | len = cap = n, tüm baytlar sıfır; sadece sıfırın geçerli olduğu eleman tiplerinde (sayı/bool, ilkel alanlı struct, `opt<T>`). Eleman değeri `opt<T>` ise null'dır, sahip yoktur |
 | `array_len` | borrow | değer | |
 | `array_get` | dizi: borrow | **ödünç** (elemanın sahibi dizi) | ref elemanda sahiplik alınmaz |
+| `array_get_unchecked` | dizi: borrow | **ödünç** | `array_get` ile aynı, sınır kontrolü YOK; indeksi frontend garanti eder (for-each) |
 | `array_set` | dizi: borrow, değer: **move** | — | **eski eleman bırakılmaz** (`field_set` gibi) |
 | `array_push` | dizi: borrow, değer: **move** | — | dizi büyüyebilir; dizi referansı sabit kalır, ama daha önce alınmış eleman ödünçleri geçersiz olabilir |
 | `opt_none` | — | değer (null; sahip yok) | |

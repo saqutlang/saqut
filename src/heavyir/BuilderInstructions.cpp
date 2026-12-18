@@ -201,6 +201,10 @@ Instruction *Builder::stringGet(Value *string, Value *index, const std::string &
     return emit(Op::StringGet, intType(8, false), nullptr, {string, index}, name);
 }
 
+Instruction *Builder::stringGetUnchecked(Value *string, Value *index, const std::string &name) {
+    return emit(Op::StringGetUnchecked, intType(8, false), nullptr, {string, index}, name);
+}
+
 // ---------------------------------------------------------------- array
 
 Instruction *Builder::arrayNew(Type *element, Value *count, const std::string &name) {
@@ -217,6 +221,11 @@ Instruction *Builder::arrayLen(Type *element, Value *array, const std::string &n
 
 Instruction *Builder::arrayGet(Type *element, Value *array, Value *index, const std::string &name) {
     return emit(Op::ArrayGet, element, element, {array, index}, name);
+}
+
+Instruction *Builder::arrayGetUnchecked(Type *element, Value *array, Value *index,
+                                        const std::string &name) {
+    return emit(Op::ArrayGetUnchecked, element, element, {array, index}, name);
 }
 
 Instruction *Builder::arraySet(Type *element, Value *array, Value *index, Value *value) {

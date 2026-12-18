@@ -48,7 +48,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 |---|---|
 | `obj_new`, `array_new`, `string_concat`, çağrı dönüşü | **sahipli** (+1) döner |
 | fonksiyon parametresi | **ödünç** (çağıran sahipliği korur) |
-| `field_get`, `array_get`, `opt_unwrap`, `global_load` | **ödünç** referans verir |
+| `field_get`, `array_get`, `array_get_unchecked`, `opt_unwrap`, `global_load` | **ödünç** referans verir |
 | `obj_new`/`struct_new` alanları, `field_set`, `global_store`, `array_set`, `array_push`, `opt_some` | değeri **taşır** (move): sayaç değişmez |
 | `copy` | asla retain etmez; struct kopyası için `retain Struct %s` |
 | `field_set` / `array_set` eski değeri | bırakılmaz — önce okuyup `release` etmek frontend'in işi |
@@ -87,10 +87,12 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `global_store T @ad, v` | `store` (kontrol yok, RC yok) | — |
 | `string_len` | `gep rt.string, 0, 1` + `load` | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 3, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
+| `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 3, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes }` (salt okunur) | — |
 | `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |
 | `array_len` | `gep rt.array, 0, 1` + `load` | — |
 | `array_get T %a, %i` | `uge i, len` → panic (negatif indeks de yakalanır); `load data` + `gep T` + `load` | sınır (1) |
+| `array_get_unchecked T %a, %i` | `load data` + `gep T` + `load`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
 | `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |
 | `retain O/array` | `load rc` + `add 1` + `store` | — |
@@ -181,7 +183,7 @@ görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. *
 | Kural | Desen | Sonuç |
 |---|---|---|
 | A (bitişik çift) | `retain T x` hemen ardından `release T x` | ikisi silinir |
-| B (güvenli aralık) | `retain T x` … `release T x`, arada yalnızca aritmetik (add/sub/mul/div/rem/neg, `*_wrap`), karşılaştırma, `field_get`, `array_get`, `array_len`, `string_len`, `string_get`, `copy`, `opt_is` | ikisi silinir |
+| B (güvenli aralık) | `retain T x` … `release T x`, arada yalnızca aritmetik (add/sub/mul/div/rem/neg, `*_wrap`), karşılaştırma, `field_get`, `array_get`, `array_get_unchecked`, `array_len`, `string_len`, `string_get`, `string_get_unchecked`, `copy`, `opt_is` | ikisi silinir |
 
 Arada `call`, `call_indirect`, herhangi bir `release`, `retain`, `field_set`, `array_set`, `array_push`, `init`, terminator
 ya da başka herhangi bir komut varsa çift silinmez. `x` bir `$değişkense` ve aralıktaki bir komut ona yazıyorsa

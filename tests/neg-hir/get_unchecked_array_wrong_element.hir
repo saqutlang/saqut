@@ -1,0 +1,5 @@
+; ERROR: 3:3: array_get_unchecked: array has type array<i64>, expected array<i32>
+func i32 @f(array<i64> %a) {
+  %b = array_get_unchecked i32 %a, 0
+  ret i32 %b
+}

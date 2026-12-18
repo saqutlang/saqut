@@ -1,0 +1,5 @@
+; ERROR: 3:3: string_get_unchecked: index has type i32, expected i64
+func u8 @f(string %s, i32 %i) {
+  %b = string_get_unchecked %s, %i
+  ret u8 %b
+}

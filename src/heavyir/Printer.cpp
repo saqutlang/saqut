@@ -210,6 +210,7 @@ class FnPrinter {
         case Op::StringConcat:
         case Op::StringEq:
         case Op::StringGet:
+        case Op::StringGetUnchecked:
             o += on + " " + ops(I, 0);
             break;
         case Op::OptNone:

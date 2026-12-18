@@ -6,7 +6,8 @@
 //  A) adjacent pair:  retain T x ; release T x                       -> both are deleted
 //  B) safe interval:  retain T x ; <safe instructions> ; release T x  -> both are deleted
 //     safe instructions: arithmetic (add/sub/mul/div/rem/neg + *_wrap), comparison (eq..ge),
-//     field_get, array_get, array_len, string_len, string_get, copy, opt_is. If x is a $variable,
+//     field_get, array_get, array_len, string_len, string_get, array_get_unchecked, string_get_unchecked,
+//     copy, opt_is. If x is a $variable,
 //     an instruction writing to it (dest) in the interval is not safe. If the interval contains a
 //     call, call_indirect, a release (of any value), a retain, field_set, array_set, array_push,
 //     init, a terminator or any other instruction, the pair is NOT deleted.

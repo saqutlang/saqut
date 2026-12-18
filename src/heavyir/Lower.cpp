@@ -1278,6 +1278,11 @@ class Lowerer {
             define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
             break;
         }
+        case Op::StringGetUnchecked: { // byte read, no bounds check (the frontend proves the index)
+            auto *s = carry(op(0)), *i = carry(op(1));
+            define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
+            break;
+        }
         case Op::StringConcat:
             define(I, b_.call(rtConcat_, {op(0), op(1)}));
             break;
@@ -1309,6 +1314,11 @@ class Lowerer {
         case Op::ArrayGet: {
             auto *a = carry(op(0)), *i = carry(op(1));
             boundsCheck(a, i);
+            define(I, b_.load(ty(T), elemPtr(T, a, i)));
+            break;
+        }
+        case Op::ArrayGetUnchecked: {
+            auto *a = carry(op(0)), *i = carry(op(1));
             define(I, b_.load(ty(T), elemPtr(T, a, i)));
             break;
         }
