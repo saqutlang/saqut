@@ -40,9 +40,13 @@ struct SrcLoc {
 
 // ---------------------------------------------------------------- Types
 
-enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn };
-inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::Fn + 1;
-// Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int, float, struct, obj, string, array, opt, fn
+// StackRef and Bound are stack-bound (docs/heavyir-lowering.md "Stack references"): a stackref<T> is
+// the address of a $variable, a bound(...) -> R is a function address plus the address of its
+// environment. The verifier keeps them from outliving their frame (no return, heap, $variable).
+enum class TypeKind : uint8_t { Void, Bool, Int, Float, Struct, Obj, String, Array, Opt, Fn, StackRef, Bound };
+inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::Bound + 1;
+// Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int, float, struct, obj, string, array, opt, fn,
+// stackref, bound
 const char *typeKindName(TypeKind k);
 
 struct TypeDef; // struct / obj definition
@@ -53,8 +57,8 @@ public:
     unsigned bits = 0;       // Int/Float
     bool isSigned = false;   // Int
     TypeDef *def = nullptr;  // Struct/Obj
-    Type *elem = nullptr;    // Array/Opt element type, Fn return type
-    std::vector<Type *> params; // Fn
+    Type *elem = nullptr;    // Array/Opt element type, Fn/Bound return type, StackRef target type
+    std::vector<Type *> params; // Fn/Bound
 
     explicit Type(TypeKind k) : kind(k) {}
     bool isVoid() const { return kind == TypeKind::Void; }
@@ -67,6 +71,11 @@ public:
     bool isArray() const { return kind == TypeKind::Array; }
     bool isOpt() const { return kind == TypeKind::Opt; }
     bool isFn() const { return kind == TypeKind::Fn; }
+    bool isStackRef() const { return kind == TypeKind::StackRef; }
+    bool isBound() const { return kind == TypeKind::Bound; }
+    // A value that points into a stack frame: stackref, bound, or a struct holding one. It may live
+    // only in %temporaries, parameters, arguments and struct values (verifier).
+    bool isStackBound() const;
     // Lives on the heap, RC-counted, a reference that is never null
     bool isRef() const { return isObj() || isString() || isArray(); }
     bool isNumeric() const { return isInt() || isFloat(); }
@@ -122,6 +131,8 @@ public:
     Type *arrayTy(Type *elem);
     Type *optTy(Type *inner);
     Type *fnTy(Type *ret, std::vector<Type *> params);
+    Type *stackRefTy(Type *target);
+    Type *boundTy(Type *ret, std::vector<Type *> params);
     TypeDef *addDef(std::string name, bool isObj);
     TypeDef *getDef(const std::string &name) const;
     const std::vector<std::unique_ptr<TypeDef>> &defs() const { return defs_; }
@@ -238,6 +249,8 @@ enum class Op : uint8_t {
     Init, // init T $x, v: the first assignment of an uninit $variable (v is moved, there is no old value)
     // function
     FnRef, Call, CallIndirect,
+    // stack references (non-escaping; docs/heavyir-lowering.md "Stack references")
+    VarRef, RefLoad, RefStore, Bind, CallBound,
     // terminators (must stay last)
     Ret, Br, CondBr, Unreachable,
 };

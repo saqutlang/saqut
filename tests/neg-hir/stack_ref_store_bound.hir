@@ -1,0 +1,6 @@
+; ERROR: 4:3: ref_store: a stack-bound value cannot be stored through a reference (it could outlive its frame)
+struct Env { x: stackref<i64> }
+func void @f(stackref<Env> %out, Env %e) {
+  ref_store Env %out, %e
+  ret void
+}

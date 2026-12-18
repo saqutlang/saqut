@@ -1,0 +1,148 @@
+; Stack references (docs/heavyir-lowering.md "Stack references"): a function receives a bound
+; function (function address + environment address) and calls it; the environment holds
+; stackrefs to the caller's $variables, so the callee reads and writes them in place. A string is
+; replaced through its reference (old value released, no leak). A bound received as a parameter is
+; passed on inside another environment (@countNot), and recursion passes it down (@sumTo).
+; OUTPUT: 2
+; OUTPUT: 9
+; OUTPUT: ++
+; OUTPUT: 2
+; OUTPUT: 18
+; OUTPUT: 7
+; OUTPUT: 9
+
+struct Env { limit: stackref<i64>, total: stackref<i64>, name: stackref<string> }
+struct Pass { check: bound(i64) -> bool }
+struct Nothing { }
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @count(array<i64> %xs, bound(i64) -> bool %check) {
+  var i64 $i = 0
+  var i64 $n = 0
+  br head
+  head {
+    %len = array_len i64 %xs
+    %more = lt i64 $i, %len
+    br %more ? body : done
+  }
+  body {
+    %v = array_get i64 %xs, $i
+    %ok = call_bound bool %check(i64 %v)
+    $i = add i64 $i, 1
+    br %ok ? hit : head
+  }
+  hit {
+    $n = add i64 $n, 1
+    br head
+  }
+  done {
+    ret i64 $n
+  }
+}
+
+; reads limit; on a hit adds to total and appends "+" to name (the old string is released)
+func bool @above(stackref<Env> %env, i64 %a) {
+  %e = ref_load Env %env
+  %lr = field_get Env %e, limit
+  %limit = ref_load i64 %lr
+  %big = gt i64 %a, %limit
+  br %big ? yes : no
+  yes {
+    %e2 = ref_load Env %env
+    %tr = field_get Env %e2, total
+    %t = ref_load i64 %tr
+    %t2 = add i64 %t, %a
+    ref_store i64 %tr, %t2
+    %nr = field_get Env %e2, name
+    %old = ref_load string %nr
+    %plus = string_const "+"
+    %new = string_concat %old, %plus
+    ref_store string %nr, %new
+    release string %old
+    ret bool true
+  }
+  no {
+    ret bool false
+  }
+}
+
+; only passes the received bound on: the environment holds a bound value
+func bool @negate(stackref<Pass> %env, i64 %a) {
+  %p = ref_load Pass %env
+  %c = field_get Pass %p, check
+  %r = call_bound bool %c(i64 %a)
+  %n = xor bool %r, true
+  ret bool %n
+}
+
+func i64 @countNot(array<i64> %xs, bound(i64) -> bool %check) {
+  %pass = struct_new Pass { check: bound(i64) -> bool %check }
+  %f = fn_ref fn(stackref<Pass>, i64) -> bool @negate
+  %b = bind fn(stackref<Pass>, i64) -> bool %f, %pass
+  %r = call i64 @count(array<i64> %xs, bound(i64) -> bool %b)
+  ret i64 %r
+}
+
+; no captures: an empty environment
+func i64 @plusOne(stackref<Nothing> %env, i64 %v) {
+  %r = add i64 %v, 1
+  ret i64 %r
+}
+
+; recursion passes the bound down: step applied n times
+func i64 @applyTimes(i64 %n, i64 %v, bound(i64) -> i64 %step) {
+  %z = eq i64 %n, 0
+  br %z ? stop : again
+  stop {
+    ret i64 %v
+  }
+  again {
+    %next = call_bound i64 %step(i64 %v)
+    %m = sub i64 %n, 1
+    %r = call i64 @applyTimes(i64 %m, i64 %next, bound(i64) -> i64 %step)
+    ret i64 %r
+  }
+}
+
+func i64 @main() {
+  var i64 $limit = 3
+  var i64 $total = 0
+  var string $name = ""
+  %xs = array_new i64 4
+  array_push i64 %xs, 1
+  array_push i64 %xs, 4
+  array_push i64 %xs, 2
+  array_push i64 %xs, 5
+  %lr = var_ref i64 $limit
+  %tr = var_ref i64 $total
+  %nr = var_ref string $name
+  %env = struct_new Env { limit: stackref<i64> %lr, total: stackref<i64> %tr, name: stackref<string> %nr }
+  %f = fn_ref fn(stackref<Env>, i64) -> bool @above
+  %b = bind fn(stackref<Env>, i64) -> bool %f, %env
+  %hits = call i64 @count(array<i64> %xs, bound(i64) -> bool %b)
+  call void @print_i64(i64 %hits)
+  call void @print_i64(i64 $total)
+  call void @print_str(string $name)
+  ; the caller changes limit directly; the next call sees the new value
+  $limit = copy i64 2
+  %f2 = fn_ref fn(stackref<Env>, i64) -> bool @above
+  %b2 = bind fn(stackref<Env>, i64) -> bool %f2, %env
+  %misses = call i64 @countNot(array<i64> %xs, bound(i64) -> bool %b2)
+  call void @print_i64(i64 %misses)
+  call void @print_i64(i64 $total)
+  %nothing = struct_new Nothing { }
+  %p = fn_ref fn(stackref<Nothing>, i64) -> i64 @plusOne
+  %pb = bind fn(stackref<Nothing>, i64) -> i64 %p, %nothing
+  %seven = call i64 @applyTimes(i64 7, i64 0, bound(i64) -> i64 %pb)
+  call void @print_i64(i64 %seven)
+  %len = string_len $name
+  %sum = add i64 %len, 4
+  %sum2 = add i64 %sum, %seven
+  %sum3 = sub i64 %sum2, 6
+  call void @print_i64(i64 %sum3)
+  release array<i64> %xs
+  release string $name
+  ret i64 0
+}

@@ -115,6 +115,14 @@ private:
         case TypeKind::String: r = diPtr(diStringStruct()); break;
         case TypeKind::Opt: di_[t] = r = diOf(t->elem); return r; // a nullable pointer: same as its target
         case TypeKind::Fn: r = diPtr(nullptr, t->str()); break;
+        case TypeKind::StackRef: r = diPtr(diOf(t->elem)); break;
+        case TypeKind::Bound: { // { fn, env }: two addresses
+            r = out_->addDIType(L::DIType::Kind::Struct);
+            r->name = t->str();
+            r->layout = ty(t);
+            r->members = {{"fn", 0, diPtr(nullptr), false}, {"env", 1, diPtr(nullptr), false}};
+            break;
+        }
         case TypeKind::Array: {
             // array<T>: { __rc, __desc, len, cap, data: T* }
             di_[t] = r = diPtr(nullptr);
@@ -198,6 +206,9 @@ private:
     std::unordered_map<const Value *, L::Value *> vmap_;   // %param, %temporary (not split)
     std::unordered_set<const L::Value *> mapped_;           // LightIR values bound to a HeavyIR value
     std::unordered_map<const Var *, L::Variable *> vars_;
+    // $variables whose address is taken (var_ref): they live in a frame slot; the LightIR $variable
+    // holds the slot's address and every read/write goes through load/store
+    std::unordered_map<const Var *, L::Variable *> slots_;
     std::unordered_set<const Instruction *> spilled_;
     std::unordered_map<const Instruction *, const Var *> initOf_; // $variable initial instruction -> variable
     std::unordered_map<const Block *, L::BasicBlock *> blocks_;
@@ -219,7 +230,8 @@ private:
             r = lt_.structTy(fs, t->def->name);
             break;
         }
-        default: r = lt_.ptr(); break; // obj, string, array, opt, fn
+        case TypeKind::Bound: r = lt_.structTy({lt_.ptr(), lt_.ptr()}); break; // { fn, env }: one literal struct for every bound type
+        default: r = lt_.ptr(); break; // obj, string, array, opt, fn, stackref
         }
         types_[t] = r;
         return r;
@@ -474,8 +486,17 @@ private:
 
     L::Value *val(const Value *v) {
         if (v->isConstant()) return constant(v);
-        if (v->vkind == ValueKind::Var) return vars_.at(static_cast<const Var *>(v));
+        if (v->vkind == ValueKind::Var) {
+            auto *var = static_cast<const Var *>(v);
+            if (auto it = slots_.find(var); it != slots_.end()) return b_.load(ty(var->type), it->second);
+            return vars_.at(var);
+        }
         return vmap_.at(v);
+    }
+    // Writing a $variable: straight into it, or through its slot when its address is taken
+    void writeVar(const Var *var, L::Value *v) {
+        if (auto it = slots_.find(var); it != slots_.end()) { b_.store(v, it->second); return; }
+        store(vars_.at(var), v);
     }
 
     // Bind the result of a HeavyIR instruction
@@ -485,8 +506,8 @@ private:
         else b_.copyTo(var, v);
     }
     void define(const Instruction &I, L::Value *v) {
-        if (I.dest) { store(vars_.at(I.dest), v); return; }
-        if (auto it = initOf_.find(&I); it != initOf_.end()) { store(vars_.at(it->second), v); return; }
+        if (I.dest) { writeVar(I.dest, v); return; }
+        if (auto it = initOf_.find(&I); it != initOf_.end()) { writeVar(it->second, v); return; }
         if (spilled_.count(&I)) {
             auto *var = b_.var(v->type, I.name.empty() ? "s" + std::to_string(++c_.carryN) : I.name);
             if (opts_.debug) var->dbgArtificial = true; // a %temporary carrier: not a source variable
@@ -652,6 +673,7 @@ private:
         vmap_.clear();
         mapped_.clear();
         vars_.clear();
+        slots_.clear();
         spilled_.clear();
         blocks_.clear();
         for (size_t i = 0; i < f.params.size(); ++i) vmap_[f.params[i].get()] = lf->args[i].get();
@@ -663,9 +685,17 @@ private:
         enter(blocks_[f.blocks[0].get()]);
         // $variables in declaration order; the initial instructions run at the start of entry
         initOf_.clear();
+        std::unordered_set<const Value *> addressed;
+        for (auto &bb : f.blocks)
+            for (auto &I : bb->insts)
+                if (I->op == Op::VarRef) addressed.insert(I->ops[0]);
         for (auto &v : f.vars) {
             loc_ = v->loc;
             applyLoc();
+            if (addressed.count(v.get())) { // the verifier rejects var_ref on an uninit $variable
+                declareSlot(*v);
+                continue;
+            }
             if (v->initInst) {
                 vars_[v.get()] = b_.var(ty(v->type), v->name);
                 initOf_[v->initInst] = v.get();
@@ -694,6 +724,21 @@ private:
         }
         b_.clearLoc();
         endFunction();
+    }
+
+    // An address-taken $variable: a frame slot (an alloca, hoisted to the entry block), its address
+    // kept in a LightIR $variable, the initial value stored into the slot
+    void declareSlot(const Var &v) {
+        auto *slot = b_.alloca_(ty(v.type), v.name + ".slot");
+        auto *address = b_.var(lt_.ptr(), v.name + ".addr");
+        if (opts_.debug) address->dbgArtificial = true;
+        b_.copyTo(address, slot);
+        slots_[&v] = address;
+        if (opts_.debug && !v.dbgArtificial) b_.dbgDeclare(slot, v.dbgName.empty() ? v.name : v.dbgName, ty(v.type));
+        if (v.initInst) {
+            initOf_[v.initInst] = &v;
+            inst(*v.initInst);
+        } else b_.store(val(v.init), slot);
     }
 
     L::Pred cmpPred(Op op, const Type *t) {
@@ -877,8 +922,8 @@ private:
             break;
         case Op::FieldSet:
             if (T->isStruct()) {
-                auto *v = vars_.at(static_cast<const Var *>(I.ops[0]));
-                store(v, b_.insertValue(v, op(1), {(unsigned)I.field}));
+                auto *var = static_cast<const Var *>(I.ops[0]);
+                writeVar(var, b_.insertValue(val(var), op(1), {(unsigned)I.field}));
             } else b_.store(op(1), fieldPtr(T->def, op(0), I.field));
             break;
 
@@ -946,7 +991,7 @@ private:
         // ---- RC
         case Op::Retain: retain(T, op(0)); break;
         case Op::Release: release(T, op(0)); break;
-        case Op::Init: store(vars_.at(static_cast<Var *>(I.ops[0])), op(1)); break;
+        case Op::Init: writeVar(static_cast<Var *>(I.ops[0]), op(1)); break;
 
         // ---- functions
         case Op::FnRef: define(I, out_->funcAddr(funcs_.at(I.callee))); break;
@@ -961,6 +1006,29 @@ private:
                 for (auto *p : I.ops[0]->type->params) ps.push_back(ty(p));
                 r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), op(0), args);
             }
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
+            break;
+        }
+        // ---- stack references (the verifier keeps them inside their frame)
+        case Op::VarRef: define(I, slots_.at(static_cast<const Var *>(I.ops[0]))); break;
+        case Op::RefLoad: define(I, b_.load(ty(T), op(0))); break;
+        case Op::RefStore: b_.store(op(1), op(0)); break;
+        case Op::Bind: {
+            // the environment goes into a frame slot of its own; the result is { fn, &slot }
+            auto *slot = b_.alloca_(ty(T->params[0]->elem), "env");
+            b_.store(op(1), slot);
+            L::Value *bound = b_.insertValue(out_->constZero(ty(I.type)), op(0), {0});
+            define(I, b_.insertValue(bound, slot, {1}));
+            break;
+        }
+        case Op::CallBound: {
+            auto *bound = op(0);
+            const Type *B = I.ops[0]->type;
+            std::vector<L::Type *> ps{lt_.ptr()};
+            for (auto *p : B->params) ps.push_back(ty(p));
+            std::vector<L::Value *> args{b_.extractValue(bound, {1})};
+            for (size_t k = 1; k < I.ops.size(); ++k) args.push_back(op(k));
+            L::Value *r = b_.callIndirect(lt_.funcTy(ty(I.type), ps), b_.extractValue(bound, {0}), args);
             if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I))) define(I, r);
             break;
         }

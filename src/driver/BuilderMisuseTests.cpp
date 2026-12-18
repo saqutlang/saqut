@@ -126,6 +126,10 @@ void testCommandPreconditions(BuilderTestReport &report) {
     report.expectLogicError("instruction: fieldGet on a type with no fields (i64)",
                             [&] { b.fieldGet(i64, x, 0); });
     report.expectLogicError("instruction: fieldGet with a null type", [&] { b.fieldGet(nullptr, x, 0); });
+    report.expectLogicError("instruction: bind with a function type that has no parameters",
+                            [&] { b.bind(b.functionType(i64, {}), x, x); });
+    report.expectLogicError("instruction: bind with a non-function type",
+                            [&] { b.bind(i64, x, x); });
     report.expectLogicError("instruction: a debug field index that overflows",
                             [&] { b.setFieldDebugName(pair, 1, "x"); });
     Instruction *blockInstruction = b.add(i64, x, x);

@@ -58,7 +58,8 @@ void HeavyIrParser::parseInstruction() {
     if (atLocation())
         builder_.setLocation(instruction, parseLocation());
 
-    bool callLike = instruction->op == Op::Call || instruction->op == Op::CallIndirect;
+    bool callLike = instruction->op == Op::Call || instruction->op == Op::CallIndirect ||
+                    instruction->op == Op::CallBound;
     if (result.text.empty() && !instruction->type->isVoid() && !callLike)
         fail(statement,
              keyword + " produces a value; take its result with '%name = ...' or '$name = ...'");
@@ -154,6 +155,12 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::FnRef:
     case Op::Call:
         return buildCallLike(op, name);
+    case Op::VarRef:
+    case Op::RefLoad:
+    case Op::RefStore:
+    case Op::Bind:
+    case Op::CallBound:
+        return buildStackReference(op, name);
     case Op::Br:
         return buildBranch();
     case Op::Ret:
@@ -345,6 +352,45 @@ Instruction *HeavyIrParser::buildCallLike(Op op, const std::string &name) {
         return builder_.call(type, callee, operands_, name);
     std::vector<Value *> arguments(operands_.begin() + 1, operands_.end());
     return builder_.callIndirect(type, operands_[0], arguments, name);
+}
+
+// var_ref T $x | ref_load T %r | ref_store T %r, v | bind fn(stackref<E>, ...) -> R %f, %env |
+// call_bound R %b(T a, ...)
+Instruction *HeavyIrParser::buildStackReference(Op op, const std::string &name) {
+    Token typeToken = current();
+    Type *type = parseType();
+    if (op == Op::VarRef) {
+        operand(type);
+        return builder_.varRef(type, operands_[0], name);
+    }
+    if (op == Op::RefLoad || op == Op::RefStore) {
+        operand(builder_.stackRefType(type));
+        if (op == Op::RefLoad)
+            return builder_.refLoad(type, operands_[0], name);
+        expectPunctuation(",");
+        operand(type);
+        return builder_.refStore(type, operands_[0], operands_[1]);
+    }
+    if (op == Op::Bind) {
+        if (!type->isFn() || type->params.empty() || !type->params[0]->isStackRef())
+            fail(typeToken, "bind needs a function type whose first parameter is the environment: "
+                            "fn(stackref<E>, ...) -> R");
+        operand(type);
+        expectPunctuation(",");
+        operand(type->params[0]->elem);
+        return builder_.bind(type, operands_[0], operands_[1], name);
+    }
+    if (!at(TokenKind::Local) && !at(TokenKind::Variable))
+        fail("expected the bound function to call (%name)");
+    operand(nullptr);
+    expectPunctuation("(");
+    if (!atPunctuation(")"))
+        do
+            typedOperand();
+        while (acceptPunctuation(","));
+    expectPunctuation(")");
+    std::vector<Value *> arguments(operands_.begin() + 1, operands_.end());
+    return builder_.callBound(type, operands_[0], arguments, name);
 }
 
 Instruction *HeavyIrParser::buildBranch() {

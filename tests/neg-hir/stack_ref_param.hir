@@ -1,0 +1,5 @@
+; ERROR: 3:3: var_ref: the operand must be a $variable
+func void @f(i64 %p) {
+  %r = var_ref i64 %p
+  ret void
+}

@@ -9,7 +9,7 @@ namespace saqut::hir {
 // ---------------------------------------------------------------- Type
 
 const char *typeKindName(TypeKind k) {
-    static const char *n[] = {"void", "bool", "int", "float", "struct", "obj", "string", "array", "opt", "fn"};
+    static const char *n[] = {"void", "bool", "int", "float", "struct", "obj", "string", "array", "opt", "fn", "stackref", "bound"};
     static_assert(sizeof(n) / sizeof(n[0]) == TYPE_KIND_COUNT);
     return n[(unsigned)k];
 }
@@ -25,9 +25,18 @@ bool Type::hasRefs() const {
     }
 }
 
+bool Type::isStackBound() const {
+    if (kind == TypeKind::StackRef || kind == TypeKind::Bound) return true;
+    if (kind != TypeKind::Struct) return false;
+    for (auto &f : def->fields)
+        if (f.type->isStackBound()) return true;
+    return false;
+}
+
 bool Type::zeroable() const {
     switch (kind) {
     case TypeKind::Obj: case TypeKind::String: case TypeKind::Array: case TypeKind::Fn: case TypeKind::Void:
+    case TypeKind::StackRef: case TypeKind::Bound:
         return false;
     case TypeKind::Struct:
         for (auto &f : def->fields)
@@ -47,8 +56,9 @@ std::string Type::str() const {
     case TypeKind::String: return "string";
     case TypeKind::Array: return "array<" + elem->str() + ">";
     case TypeKind::Opt: return "opt<" + elem->str() + ">";
-    case TypeKind::Fn: {
-        std::string s = "fn(";
+    case TypeKind::StackRef: return "stackref<" + elem->str() + ">";
+    case TypeKind::Fn: case TypeKind::Bound: {
+        std::string s = kind == TypeKind::Fn ? "fn(" : "bound(";
         for (size_t i = 0; i < params.size(); ++i) s += (i ? ", " : "") + params[i]->str();
         return s + ") -> " + elem->str();
     }
@@ -100,6 +110,23 @@ Type *TypeContext::fnTy(Type *ret, std::vector<Type *> params) {
     for (auto &t : owned_)
         if (t->kind == TypeKind::Fn && t->elem == ret && t->params == params) return t.get();
     auto *t = make(TypeKind::Fn);
+    t->elem = ret;
+    t->params = std::move(params);
+    return t;
+}
+
+Type *TypeContext::stackRefTy(Type *target) {
+    for (auto &t : owned_)
+        if (t->kind == TypeKind::StackRef && t->elem == target) return t.get();
+    auto *t = make(TypeKind::StackRef);
+    t->elem = target;
+    return t;
+}
+
+Type *TypeContext::boundTy(Type *ret, std::vector<Type *> params) {
+    for (auto &t : owned_)
+        if (t->kind == TypeKind::Bound && t->elem == ret && t->params == params) return t.get();
+    auto *t = make(TypeKind::Bound);
     t->elem = ret;
     t->params = std::move(params);
     return t;
@@ -197,6 +224,7 @@ const char *opName(Op op) {
         "opt_none", "opt_some", "opt_is", "opt_unwrap",
         "retain", "release", "init",
         "fn_ref", "call", "call_indirect",
+        "var_ref", "ref_load", "ref_store", "bind", "call_bound",
         "ret", "br", "condbr", "unreachable",
     };
     static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Op::Unreachable + 1);
@@ -231,8 +259,13 @@ public:
 
     std::vector<std::string> run() {
         typeDefs();
-        for (auto &f : m_.functions())
-            if (!f->isExtern) fn(*f);
+        for (auto &f : m_.functions()) {
+            if (!f->isExtern) { fn(*f); continue; }
+            // C code could keep the address past the call
+            for (auto &p : f->params)
+                if (p->type->isStackBound())
+                    errs_.push_back("@" + f->name + ": an extern function cannot take " + p->type->str() + "; " + stackBoundRule);
+        }
         return std::move(errs_);
     }
 
@@ -249,6 +282,10 @@ private:
         else errs_.push_back("@" + (f_ ? f_->name : std::string("?")) + (bb ? "/" + bb->name : "") + ": " + msg);
     }
 
+    // stackref/bound values point into a frame: they may never outlive it (docs/heavyir-lowering.md "Stack references")
+    static constexpr const char *stackBoundRule =
+        "a stack-bound value (stackref, bound, or a struct holding one) lives only in %temporaries, parameters, arguments and struct values";
+
     // is the type well formed (opt only around a reference, void only as a return type...)
     bool typeOk(const Type *t, std::string &why) {
         switch (t->kind) {
@@ -256,11 +293,15 @@ private:
         case TypeKind::Opt:
             if (!t->elem->isRef()) { why = "opt<" + t->elem->str() + ">: opt wraps only obj, string or array"; return false; }
             return true;
-        case TypeKind::Array: return typeOk(t->elem, why);
-        case TypeKind::Fn:
+        case TypeKind::Array:
+            if (t->elem->isStackBound()) { why = t->str() + ": " + stackBoundRule; return false; }
+            return typeOk(t->elem, why);
+        case TypeKind::Fn: case TypeKind::Bound:
             for (auto *p : t->params)
                 if (!typeOk(p, why)) return false;
+            if (t->elem->isStackBound()) { why = t->str() + ": the return type cannot be stack-bound; " + stackBoundRule; return false; }
             return t->elem->isVoid() || typeOk(t->elem, why);
+        case TypeKind::StackRef: return typeOk(t->elem, why);
         default: return true;
         }
     }
@@ -275,6 +316,7 @@ private:
                 if (!seen.insert(f.name).second) where(d->name + "." + f.name + " defined twice");
                 std::string why;
                 if (!typeOk(f.type, why)) where(d->name + "." + f.name + ": " + why);
+                else if (d->isObj && f.type->isStackBound()) where(d->name + "." + f.name + ": an obj field cannot be stack-bound; " + stackBoundRule);
             }
             // a value-type struct cannot contain itself (directly or through inner structs)
             if (!d->isObj) {
@@ -335,12 +377,15 @@ private:
             std::string why;
             if (!typeOk(p->type, why)) at(nullptr, nullptr, "%" + p->name + ": " + why);
         }
+        if (f.retType->isStackBound())
+            at(nullptr, nullptr, "@" + f.name + " returns " + f.retType->str() + "; " + stackBoundRule);
         for (auto &v : f.vars) {
             auto E = [&](const std::string &m) {
                 errs_.push_back(v->textLine ? pos(v->textLine, v->textCol) + m : "@" + f.name + ": $" + v->name + ": " + m);
             };
             std::string why;
             if (!typeOk(v->type, why)) E("$" + v->name + ": " + why);
+            else if (v->type->isStackBound()) E("$" + v->name + ": a $variable cannot be " + v->type->str() + "; " + stackBoundRule);
             if (v->initInst) {
                 auto *I = v->initInst;
                 // struct_new: it moves the fields, so the result is owned
@@ -618,13 +663,13 @@ private:
         case Op::StringGet: opT(0, tc_.stringTy(), "string"); opT(1, tc_.i64(), "index"); break;
         case Op::ArrayNew: {
             std::string why;
-            need(typeOk(T, why), why);
+            need(typeOk(tc_.arrayTy(T), why), why);
             opT(0, tc_.i64(), "capacity");
             break;
         }
         case Op::ArrayNewZero: {
             std::string why;
-            need(typeOk(T, why), why);
+            need(typeOk(tc_.arrayTy(T), why), why);
             need(T->zeroable(), T->str() + " elements are not valid as zero (it contains a non-null reference): use array_new + array_push; "
                                 "a zeroed array is only possible for numbers/bool, structs with primitive fields and opt<T> elements");
             opT(0, tc_.i64(), "length");
@@ -672,6 +717,43 @@ private:
             else
                 for (size_t k = 1; k < I.ops.size(); ++k) opT(k, ft->params[k - 1], "argument");
             if (I.type != ft->elem) E("call: the return type is " + ft->elem->str());
+            break;
+        }
+        case Op::VarRef: {
+            auto *x = I.ops.empty() ? nullptr : I.ops[0];
+            if (!x || x->vkind != ValueKind::Var) { E("var_ref: the operand must be a $variable"); break; }
+            opT(0, T, "$variable");
+            if (static_cast<const Var *>(x)->uninit) E("var_ref: $" + x->name + " is declared uninit; only a $variable with an initial value can be referenced");
+            if (I.type != tc_.stackRefTy(T)) E("var_ref: the result must be " + tc_.stackRefTy(T)->str());
+            break;
+        }
+        case Op::RefLoad:
+            opT(0, tc_.stackRefTy(T), "reference");
+            if (I.type != T) E("ref_load: the result must be " + T->str());
+            break;
+        case Op::RefStore:
+            opT(0, tc_.stackRefTy(T), "reference");
+            opT(1, T, "value");
+            need(!T->isStackBound(), "a stack-bound value cannot be stored through a reference (it could outlive its frame)");
+            break;
+        case Op::Bind: {
+            if (!T->isFn() || T->params.empty() || !T->params[0]->isStackRef()) {
+                E("bind: the function type must take the environment as its first parameter: fn(stackref<E>, ...) -> R");
+                break;
+            }
+            opT(0, T, "function");
+            opT(1, T->params[0]->elem, "environment");
+            std::vector<Type *> rest(T->params.begin() + 1, T->params.end());
+            if (I.type != tc_.boundTy(T->elem, rest)) E("bind: the result must be " + tc_.boundTy(T->elem, rest)->str());
+            break;
+        }
+        case Op::CallBound: {
+            auto *bt = I.ops.empty() ? nullptr : I.ops[0]->type;
+            if (!bt || !bt->isBound()) { E("call_bound: the called value is not a bound function"); break; }
+            if (I.ops.size() - 1 != bt->params.size()) E("call_bound: the argument count does not match the bound type");
+            else
+                for (size_t k = 1; k < I.ops.size(); ++k) opT(k, bt->params[k - 1], "argument");
+            if (I.type != bt->elem) E("call_bound: the return type is " + bt->elem->str());
             break;
         }
         case Op::Ret:

@@ -1,0 +1,5 @@
+; ERROR: 3:3: $saved: a $variable cannot be stackref<i64>
+func void @keep(stackref<i64> %r) {
+  var stackref<i64> $saved = %r
+  ret void
+}

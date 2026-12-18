@@ -1,0 +1,5 @@
+; ERROR: 3:3: call_bound: the called value is not a bound function
+func bool @f(fn(i64) -> bool %c) {
+  %r = call_bound bool %c(i64 1)
+  ret bool %r
+}

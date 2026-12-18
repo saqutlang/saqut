@@ -1,0 +1,5 @@
+; ERROR: 3:3: call_bound: argument has type bool, expected i64
+func bool @f(bound(i64) -> bool %c) {
+  %r = call_bound bool %c(bool true)
+  ret bool %r
+}

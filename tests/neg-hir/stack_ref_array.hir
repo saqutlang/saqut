@@ -1,0 +1,5 @@
+; ERROR: 3:3: array_new: array<stackref<i64>>
+func i64 @main() {
+  %a = array_new stackref<i64> 1
+  ret i64 0
+}

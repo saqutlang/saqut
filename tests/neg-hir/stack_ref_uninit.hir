@@ -1,0 +1,8 @@
+; ERROR: 4:3: var_ref: $s is declared uninit; only a $variable with an initial value can be referenced
+func void @f() {
+  var string $s = uninit
+  %r = var_ref string $s
+  %c = string_const "a"
+  init string $s, %c
+  ret void
+}

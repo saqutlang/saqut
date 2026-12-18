@@ -48,6 +48,8 @@ Her HeavyIR tip türünün burada bir satırı vardır; satırı olmayan tür va
 | `array` | `array<Panel>` | pointer → `DW_TAG_structure_type` "array<Panel>" { yapay `__rc`, `__desc`, `len`, `cap`, `data`: `T*` } | `*kids = { len = 2, cap = 2, data = … }`, `parray 2 kids->data` |
 | `opt` | `opt<Panel>` | hedef tipin pointer'ı ile aynı (null olabilen pointer) | `(Panel *) empty = NULL`, dolu: adres |
 | `fn` | `fn(i64) -> i64` | `DW_TAG_pointer_type` adı "fn(i64) -> i64" (void hedefli) | adres |
+| `stackref` | `stackref<i64>` | hedef tipin pointer'ı (`i64 *`) | adres; `*r` hedef değeri |
+| `bound` | `bound(i64) -> bool` | `DW_TAG_structure_type` adı "bound(i64) -> bool", üyeler `fn`, `env` (void hedefli pointer) | `{fn = adres, env = adres}` |
 
 ### Fonksiyonlar
 | Etiket | DWARF |

@@ -1,0 +1,9 @@
+; ERROR: 7:13: bind needs a function type whose first parameter is the environment: fn(stackref<E>, ...) -> R
+func bool @g(i64 %a) {
+  ret bool true
+}
+func void @f() {
+  %g = fn_ref fn(i64) -> bool @g
+  %b = bind fn(i64) -> bool %g, 1
+  ret void
+}

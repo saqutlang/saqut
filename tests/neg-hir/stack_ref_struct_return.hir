@@ -1,0 +1,5 @@
+; ERROR: @f: @f returns Env
+struct Env { x: stackref<i64> }
+func Env @f(Env %e) {
+  ret Env %e
+}

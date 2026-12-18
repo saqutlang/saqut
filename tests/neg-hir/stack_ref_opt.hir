@@ -1,0 +1,4 @@
+; ERROR: @f: %o: opt<stackref<i64>>: opt wraps only obj, string or array
+func void @f(opt<stackref<i64>> %o) {
+  ret void
+}

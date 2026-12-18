@@ -275,6 +275,36 @@ Instruction *Builder::callIndirect(Type *returnType, Value *function,
     return emitCall(Op::CallIndirect, returnType, nullptr, std::move(operands), name);
 }
 
+// ---------------------------------------------------------------- stack references
+
+Instruction *Builder::varRef(Type *type, Value *variable, const std::string &name) {
+    return emit(Op::VarRef, stackRefType(type), type, {variable}, name);
+}
+
+Instruction *Builder::refLoad(Type *type, Value *reference, const std::string &name) {
+    return emit(Op::RefLoad, type, type, {reference}, name);
+}
+
+Instruction *Builder::refStore(Type *type, Value *reference, Value *value) {
+    return emit(Op::RefStore, voidType(), type, {reference, value});
+}
+
+Instruction *Builder::bind(Type *functionType, Value *function, Value *environment,
+                           const std::string &name) {
+    if (!functionType->isFn() || functionType->params.empty())
+        throw std::logic_error("Builder::bind: the function type has no environment parameter");
+    std::vector<Type *> rest(functionType->params.begin() + 1, functionType->params.end());
+    return emit(Op::Bind, boundType(functionType->elem, rest), functionType,
+                {function, environment}, name);
+}
+
+Instruction *Builder::callBound(Type *returnType, Value *bound,
+                                const std::vector<Value *> &arguments, const std::string &name) {
+    std::vector<Value *> operands{bound};
+    operands.insert(operands.end(), arguments.begin(), arguments.end());
+    return emit(Op::CallBound, returnType, nullptr, std::move(operands), name);
+}
+
 // ---------------------------------------------------------------- terminator'lar
 
 Instruction *Builder::ret(Value *value) { return emit(Op::Ret, voidType(), nullptr, {value}); }

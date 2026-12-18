@@ -75,6 +75,11 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `fn_ref` | — | değer (fonksiyon adresi) | |
 | `call` | argümanlar: **borrow** (parametreler ödünç) | ref döndürüyorsa **+1** | çağrılan kendi saklayacağını `retain` eder |
 | `call_indirect` | fonksiyon: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
+| `var_ref` | `$x`: borrow (adresi alınır) | değer (`stackref<T>`, RC'siz) | `$x`'in sayacı değişmez; referans `$x`'e ait değeri sahiplenmez |
+| `ref_load` | referans: borrow | **ödünç** (değerin sahibi hedef `$değişken`) | `field_get` gibi; saklanacaksa `retain` |
+| `ref_store` | referans: borrow, değer: **move** | — | **eski değer bırakılmaz** (`field_set` gibi): önce `ref_load` ile oku, yaz, sonra `release` |
+| `bind` | fonksiyon: —, ortam: **kopya** (çerçeve yuvasına yazılır) | değer (`bound`, RC'siz) | ortam RC'li alan taşımamalı; frontend'in ortamı yalnız `stackref`/`bound` alanlı struct'tır. Taşırsa sayaç değişmez, sahibi frontend'dir |
+| `call_bound` | bound: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
 | `ret` | değer: **move** (ref ise çağırana +1 gider) | — | fonksiyon bitmeden sahipli yereller bırakılmış olmalı |
 | `br` | — | — | |
 | `condbr` | — | — | |

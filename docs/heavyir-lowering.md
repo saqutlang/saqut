@@ -24,6 +24,8 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `array<T>` | heap: `{ i64 rc, ptr desc, i64 len, i64 cap, ptr data }` + ayrı `data` bloğu | `ptr` → `rt.array` |
 | `opt<T>` (T: obj/string/array) | T ile aynı pointer, boş = `null` | `ptr` |
 | `fn(…) -> T` | fonksiyon adresi | `ptr` |
+| `stackref<T>` | bir `$değişkenin` çerçevedeki adresi | `ptr` |
+| `bound(…) -> T` | `{ fonksiyon adresi, ortam adresi }` | `{ ptr, ptr }` (adsız struct) |
 
 - `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
   retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
@@ -197,6 +199,34 @@ içinde 5 rc-opt mutasyonu (`SAQUT_RCOPT_MUTATE`).
 | başlatılmamış alan | `struct_new`/`obj_new` tüm alanları ister (verifier) | — |
 
 Panic çıktısı: `panic: <mesaj> at <dosya>:<satır>:<sütun>`, çıkış kodu 101.
+
+## Yığın referansları (`stackref`, `bound`; LANGUAGE.md 5.8)
+
+Lambda'nın mekanizması. Backend lambda bilmez: yalnız "bir `$değişkenin` adresi" ve "fonksiyon + ortam adresi"
+vardır. Heap yok, RC yok.
+
+| HeavyIR | Anlam | LightIR açılımı |
+|---|---|---|
+| `%r = var_ref T $x` | `$x`'in adresi, tip `stackref<T>` | `$x` çerçeve yuvasına iner (`alloca`, giriş bloğunda); adres bir `$x.addr` değişkeninde durur. `$x`'in her okuması `load`, her yazması `store` olur |
+| `%v = ref_load T %r` | hedefin değeri (ödünç) | `load T, %r` |
+| `ref_store T %r, %v` | hedefe yazar (eski değer bırakılmaz) | `store %v, %r` |
+| `%b = bind fn(stackref<E>, P…) -> R %f, %env` | `bound(P…) -> R`: ortam (`E` değeri) bu komuta ait bir çerçeve yuvasına yazılır | `alloca E` + `store` + `{ %f, yuva }` |
+| `call_bound R %b(P… args)` | `%b`'nin fonksiyonunu ortam adresi ilk argüman olarak çağırır | `extractvalue` ×2 + dolaylı `call` |
+
+**Kaçamama kuralı (verifier):** `stackref`, `bound` ve bunlardan birini alan olarak taşıyan struct **stack-bound**
+tiptir. Stack-bound değer yalnız `%geçici`de, parametrede, çağrı argümanında ve struct değerinin içinde bulunur.
+Yasak olanlar: dönüş tipi (fonksiyon ve `fn`/`bound` tiplerinde), `$değişken`, obj alanı, dizi elemanı, `opt`
+(zaten yalnız ref sarar), `ref_store` ile yazılan değer, `extern` fonksiyon parametresi (C kodu adresi saklayabilir).
+`var_ref` yalnız başlangıç değeri olan (`uninit` olmayan) ve tipi stack-bound olmayan `$değişkene` uygulanır.
+
+Neden yeterli: her yuva (`$değişken` ya da `bind` yuvası) fonksiyonun tüm çağrısı boyunca yaşar. Bir stack-bound
+değer çerçevesinden ancak dönüşle, heap'e yazılarak ya da daha yaşlı bir çerçevedeki yuvaya yazılarak kaçabilir;
+üçü de yasak. Çağrı argümanı yalnız daha genç (daha kısa yaşayan) çerçevelere gider.
+
+`bind`'in ortamı struct'tır ve TypeDesc'i de üretilir; `stackref`/`bound` alanlarının tip kodu `CODE_VOID`'dir
+(runtime bu struct'ları hiç görmez: heap'e çıkamazlar). Debug modunda adresi alınan `$değişken` DWARF'ta
+`dbg.declare` ile yuvasına bağlanır. Test: `tests/hir/stack_ref.hir`, ret/değişken/obj alanı/dizi/opt/extern/
+`ref_store`/`bind`/`call_bound` ihlalleri `tests/neg-hir/`.
 
 ## Bilinen sınırlar
 

@@ -1,0 +1,4 @@
+; ERROR: @leak: @leak returns stackref<i64>
+func stackref<i64> @leak(stackref<i64> %r) {
+  ret stackref<i64> %r
+}

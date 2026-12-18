@@ -143,6 +143,7 @@ class HeavyIrParser {
     Instruction *buildOptional(Op op, const std::string &name);
     Instruction *buildReferenceCounting(Op op);
     Instruction *buildCallLike(Op op, const std::string &name);
+    Instruction *buildStackReference(Op op, const std::string &name);
     Instruction *buildBranch();
     Instruction *buildReturn();
 };

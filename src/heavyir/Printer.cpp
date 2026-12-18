@@ -163,6 +163,12 @@ private:
             o += ")";
             break;
         }
+        case Op::Bind: o += "bind " + I.aux->str() + " " + ops(I, 0); break;
+        case Op::CallBound:
+            o += "call_bound " + I.type->str() + " " + name(I.ops[0]) + "(";
+            for (size_t k = 1; k < I.ops.size(); ++k) o += (k > 1 ? ", " : "") + typed(I.ops[k]);
+            o += ")";
+            break;
         case Op::Ret: o += I.ops.empty() ? "ret void" : "ret " + typed(I.ops[0]); break;
         case Op::Br: o += "br " + block(I.blocks[0]); break;
         case Op::CondBr: o += "br " + name(I.ops[0]) + " ? " + block(I.blocks[0]) + " : " + block(I.blocks[1]); break;

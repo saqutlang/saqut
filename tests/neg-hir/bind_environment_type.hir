@@ -1,0 +1,12 @@
+; ERROR: 10:3: bind: environment has type B, expected A
+struct A { x: i64 }
+struct B { y: i64 }
+func bool @g(stackref<A> %e, i64 %a) {
+  ret bool true
+}
+func void @f() {
+  %g = fn_ref fn(stackref<A>, i64) -> bool @g
+  %env = struct_new B { y: i64 1 }
+  %b = bind fn(stackref<A>, i64) -> bool %g, %env
+  ret void
+}

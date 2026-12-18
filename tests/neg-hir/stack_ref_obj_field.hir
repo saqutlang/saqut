@@ -1,0 +1,5 @@
+; ERROR: 2:5: Holder.r: an obj field cannot be stack-bound
+obj Holder { r: stackref<i64> }
+func void @f() {
+  ret void
+}

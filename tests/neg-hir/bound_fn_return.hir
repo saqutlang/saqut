@@ -1,0 +1,4 @@
+; ERROR: @f: %g: fn(i64) -> stackref<i64>: the return type cannot be stack-bound
+func void @f(fn(i64) -> stackref<i64> %g) {
+  ret void
+}

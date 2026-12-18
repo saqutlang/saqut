@@ -1,0 +1,6 @@
+; ERROR: 4:3: ref_store: value has type bool, expected i64
+func void @f(stackref<i64> %r) {
+  %b = eq i64 1, 1
+  ref_store i64 %r, %b
+  ret void
+}

@@ -55,6 +55,10 @@ class Builder {
     Type *functionType(Type *returnType, std::vector<Type *> parameters) {
         return module_.types.fnTy(returnType, std::move(parameters));
     }
+    Type *stackRefType(Type *target) { return module_.types.stackRefTy(target); }
+    Type *boundType(Type *returnType, std::vector<Type *> parameters) {
+        return module_.types.boundTy(returnType, std::move(parameters));
+    }
 
     // Names the language reserves, such as `void`, `i64`, `opt`, `true`, cannot be type names
     static bool isReservedTypeName(const std::string &name);
@@ -259,6 +263,22 @@ class Builder {
                       const std::string &name = "");
     Instruction *callIndirect(Type *returnType, Value *function,
                               const std::vector<Value *> &arguments, const std::string &name = "");
+
+    // ---- stack references (docs/heavyir-lowering.md "Stack references")
+    // var_ref T $x -> stackref<T>: the address of a $variable (the operand must be a $variable)
+    Instruction *varRef(Type *type, Value *variable, const std::string &name = "");
+    // ref_load T %r -> T (borrowed, like field_get); ref_store T %r, v (v is moved, the old value
+    // is not released)
+    Instruction *refLoad(Type *type, Value *reference, const std::string &name = "");
+    Instruction *refStore(Type *type, Value *reference, Value *value);
+    // bind fn(stackref<E>, P...) -> R %f, %env -> bound(P...) -> R: env is kept in a frame slot,
+    // the result carries the function and the slot's address. std::logic_error if functionType has
+    // no environment parameter.
+    Instruction *bind(Type *functionType, Value *function, Value *environment,
+                      const std::string &name = "");
+    // call_bound R %b(args): calls the bound function with its environment first
+    Instruction *callBound(Type *returnType, Value *bound, const std::vector<Value *> &arguments,
+                           const std::string &name = "");
 
     // ---- terminator'lar
     Instruction *ret(Value *value);

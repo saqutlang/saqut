@@ -45,13 +45,15 @@ Type *HeavyIrParser::parseType() {
         return builder_.floatType(32);
     if (name == "f64")
         return builder_.floatType(64);
-    if (name == "array" || name == "opt") {
+    if (name == "array" || name == "opt" || name == "stackref") {
         expectPunctuation("<");
         Type *element = parseType();
         expectPunctuation(">");
+        if (name == "stackref")
+            return builder_.stackRefType(element);
         return name == "array" ? builder_.arrayType(element) : builder_.optType(element);
     }
-    if (name == "fn") {
+    if (name == "fn" || name == "bound") {
         expectPunctuation("(");
         std::vector<Type *> parameters;
         if (!atPunctuation(")"))
@@ -61,6 +63,8 @@ Type *HeavyIrParser::parseType() {
         expectPunctuation(")");
         expectPunctuation("->");
         Type *returnType = parseType();
+        if (name == "bound")
+            return builder_.boundType(returnType, parameters);
         return builder_.functionType(returnType, parameters);
     }
     bool sizedInteger = name.size() > 1 && (name[0] == 'i' || name[0] == 'u') &&
