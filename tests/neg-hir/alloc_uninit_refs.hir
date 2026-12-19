@@ -1,0 +1,7 @@
+; ERROR: 4:3: array_new_uninit: an uninitialized array may only hold elements without references (its elements are garbage until filled and are never released)
+; string elements hold references
+func i64 @f(i64 %n) {
+  %a = array_new_uninit string %n
+  release array<string> %a
+  ret i64 0
+}

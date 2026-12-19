@@ -1,0 +1,72 @@
+; array_new_uninit / string_new_uninit: the allocation is not zeroed, the full bytes_copy that
+; follows is the first use. Copies of 5 bytes, of 0 bytes (empty array / string), and of a middle
+; slice; every byte of the result is the source's.
+; OUTPUT: hello
+; OUTPUT: 5
+; OUTPUT: 104
+; OUTPUT: 111
+; OUTPUT: 0
+; OUTPUT: 0
+; OUTPUT: llo
+; OUTPUT: 3
+; OUTPUT: 108
+
+file #1 "tests/hir/uninit_alloc.sqt"
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func array<u8> @toBytes(string %s) {
+  %n = string_len %s
+  %a = array_new_uninit u8 %n
+  bytes_copy %a, %s, 0, %n
+  ret array<u8> %a
+}
+
+func string @toString(array<u8> %a) {
+  %n = array_len u8 %a
+  %s = string_new_uninit %n
+  bytes_copy %s, %a, 0, %n
+  ret string %s
+}
+
+func string @slice(string %s, i64 %from, i64 %n) {
+  %r = string_new_uninit %n
+  bytes_copy %r, %s, %from, %n
+  ret string %r
+}
+
+func i64 @main() {
+  %h = string_const "hello"
+  %empty = string_const ""
+  %b = call array<u8> @toBytes(string %h)
+  %n = array_len u8 %b
+  %hello = call string @toString(array<u8> %b)
+  call void @print_str(string %hello)
+  call void @print_i64(i64 %n)
+  %first = array_get u8 %b, 0
+  %f = conv u8 %first to i64
+  call void @print_i64(i64 %f)
+  %last = array_get u8 %b, 4
+  %l = conv u8 %last to i64
+  call void @print_i64(i64 %l)
+  %e = call array<u8> @toBytes(string %empty)
+  %en = array_len u8 %e
+  call void @print_i64(i64 %en)
+  %t = call string @toString(array<u8> %e)
+  %tl = string_len %t
+  call void @print_i64(i64 %tl)
+  %m = call string @slice(string %h, i64 2, i64 3)
+  call void @print_str(string %m)
+  %ml = string_len %m
+  call void @print_i64(i64 %ml)
+  %c = string_get_unchecked %m, 1
+  %ci = conv u8 %c to i64
+  call void @print_i64(i64 %ci)
+  release string %m
+  release string %t
+  release array<u8> %e
+  release string %hello
+  release array<u8> %b
+  ret i64 0
+}

@@ -135,17 +135,15 @@ void HirEmitter::emitStringToBytes(hir::Function *function) {
         builder_.ret(shared);
         startBlock(fresh);
     }
-    hir::Var *length = builder_.declareVariable(longT, "length", builder_.constSigned(longT, 0));
-    builder_.assignTo(builder_.stringLen(text), length);
-    hir::Var *out = declareLocal(arrayType, "out");
-    storeIntoVariable(out, {builder_.arrayNewZero(byteT, length), Own::Owned, arrayType}, true);
-    builder_.bytesCopy(builder_.optUnwrap(hirType(arrayType), out), text,
-                       builder_.constSigned(longT, 0), length);
+    // one block: allocate without zeroing, then the full copy is the first use (array_new_uninit)
+    hir::Value *length = builder_.stringLen(text);
+    hir::Value *out = builder_.arrayNewUninit(byteT, length);
+    builder_.bytesCopy(out, text, builder_.constSigned(longT, 0), length);
     if (cache != nullptr) {
-        builder_.retain(arrayT, builder_.optUnwrap(arrayT, out));
-        builder_.globalStore(cache, builder_.optSome(arrayT, builder_.optUnwrap(arrayT, out)));
+        builder_.retain(arrayT, out);
+        builder_.globalStore(cache, builder_.optSome(arrayT, out));
     }
-    builder_.ret(builder_.optUnwrap(hirType(arrayType), out));
+    builder_.ret(out);
 }
 
 // uint[] of a string: a first pass counts the sequences (the same decoder as the for-each, so the
@@ -184,12 +182,9 @@ void HirEmitter::emitStringToCodePoints(hir::Function *function) {
 void HirEmitter::emitBytesToString(hir::Function *function) {
     hir::Type *longT = hirType(Ty::Long);
     hir::Type *byteT = hirType(Ty::Byte);
-    hir::Type *stringT = hirType(Ty::String);
     hir::Value *bytes = function->params[0].get();
-    hir::Var *length = builder_.declareVariable(longT, "length", builder_.constSigned(longT, 0));
-    builder_.assignTo(builder_.arrayLen(byteT, bytes), length);
-    hir::Var *out = builder_.declareVariable(stringT, "out", builder_.constString(""));
-    builder_.assignTo(builder_.copy(stringT, builder_.stringNew(length)), out);
+    hir::Value *length = builder_.arrayLen(byteT, bytes);
+    hir::Value *out = builder_.stringNewUninit(length);
     builder_.bytesCopy(out, bytes, builder_.constSigned(longT, 0), length);
     builder_.ret(out);
 }
@@ -197,12 +192,10 @@ void HirEmitter::emitBytesToString(hir::Function *function) {
 // `count` bytes of `text` from `from` as a new string: one letter of a string for-each. The reads
 // may run into the zero tail of an invalid UTF-8 string, never past it.
 void HirEmitter::emitStringSlice(hir::Function *function) {
-    hir::Type *stringT = hirType(Ty::String);
     hir::Value *text = function->params[0].get();
     hir::Value *from = function->params[1].get();
     hir::Value *count = function->params[2].get();
-    hir::Var *out = builder_.declareVariable(stringT, "out", builder_.constString(""));
-    builder_.assignTo(builder_.copy(stringT, builder_.stringNew(count)), out);
+    hir::Value *out = builder_.stringNewUninit(count);
     builder_.bytesCopy(out, text, from, count);
     builder_.ret(out);
 }

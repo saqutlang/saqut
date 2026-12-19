@@ -1,0 +1,6 @@
+; ERROR: 4:22: $a: the initial instruction must return an owned (+1) result
+; a $variable cannot start from an uninitialized allocation: its reads would not be the checked first use
+func i64 @f(i64 %n) {
+  var array<u8> $a = array_new_uninit u8 %n
+  ret i64 0
+}

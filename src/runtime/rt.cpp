@@ -197,6 +197,19 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     return a;
 }
 
+// n elements, len = cap = n, the element bytes are NOT initialized. Only array_new_uninit makes
+// these, and the HeavyIR verifier makes the very next use of the result a full bytes_copy.
+void *rt_array_new_uninit(const TypeDesc *desc, int64_t n) {
+    if (n < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    int64_t es = desc->elemSize;
+    if (n && es > INT64_MAX / n) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
+    a->len = n;
+    a->cap = n;
+    a->data = n ? rt_alloc(n * es) : nullptr;
+    return a;
+}
+
 // call_table on an anyobj<T>: the functions of table `shape` in the object's descriptor. The
 // verifier guarantees the table is there (anyobj_from checks it); a miss is an internal error.
 void *const *rt_table_functions(const void *obj, const void *shape) {
@@ -329,6 +342,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_string_eq", (void *)&rt_string_eq},
         {"rt_array_new", (void *)&rt_array_new},
         {"rt_array_new_zero", (void *)&rt_array_new_zero},
+        {"rt_array_new_uninit", (void *)&rt_array_new_uninit},
         {"rt_array_grow", (void *)&rt_array_grow},
         {"rt_table_functions", (void *)&rt_table_functions},
         {"rt_desc_string", (void *)&rt_desc_string},

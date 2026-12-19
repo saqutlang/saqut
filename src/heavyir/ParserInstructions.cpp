@@ -145,11 +145,13 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::StringGet:
     case Op::StringGetUnchecked:
     case Op::StringNew:
+    case Op::StringNewUninit:
     case Op::StringSetUnchecked:
     case Op::BytesCopy:
         return buildString(op, name);
     case Op::ArrayNew:
     case Op::ArrayNewZero:
+    case Op::ArrayNewUninit:
     case Op::ArrayLen:
     case Op::ArrayGet:
     case Op::ArrayGetUnchecked:
@@ -296,9 +298,10 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
             fail("expected a string literal (\"...\")");
         return builder_.stringConst(next().text, name);
     }
-    if (op == Op::StringNew) {
+    if (op == Op::StringNew || op == Op::StringNewUninit) {
         operand(builder_.intType(64, true));
-        return builder_.stringNew(operands_[0], name);
+        return op == Op::StringNew ? builder_.stringNew(operands_[0], name)
+                                   : builder_.stringNewUninit(operands_[0], name);
     }
     operand(text);
     if (op == Op::StringLen)
@@ -332,8 +335,10 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
 Instruction *HeavyIrParser::buildArray(Op op, const std::string &name) {
     Type *element = parseType();
     Type *i64 = builder_.intType(64, true);
-    if (op == Op::ArrayNew || op == Op::ArrayNewZero) {
+    if (op == Op::ArrayNew || op == Op::ArrayNewZero || op == Op::ArrayNewUninit) {
         operand(i64);
+        if (op == Op::ArrayNewUninit)
+            return builder_.arrayNewUninit(element, operands_[0], name);
         return op == Op::ArrayNew ? builder_.arrayNew(element, operands_[0], name)
                                   : builder_.arrayNewZero(element, operands_[0], name);
     }

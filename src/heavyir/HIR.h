@@ -365,9 +365,11 @@ enum class Op : uint8_t {
     StringNew,          // string_new %n: an owned string of n zero bytes (L-3.10)
     StringSetUnchecked, // string_set_unchecked %s, %i, %b: fills a string made by string_new
     BytesCopy,          // bytes_copy %dst, %src, %from, %n: memcpy between strings / byte arrays
+    StringNewUninit,    // string_new_uninit %n: like string_new, the n bytes are NOT zeroed (the tail is)
     // array
     ArrayNew,
     ArrayNewZero,
+    ArrayNewUninit, // array_new_uninit T %n: len = cap = n, the elements are NOT zeroed
     ArrayLen,
     ArrayGet,
     ArraySet,

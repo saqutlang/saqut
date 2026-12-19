@@ -236,7 +236,7 @@ class Lowerer {
     std::unordered_map<const TypeDef *, L::Type *> objLayout_;
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
-    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrGrow_,
+    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrGrow_,
         *rtDead_;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
@@ -358,6 +358,7 @@ class Lowerer {
         rtStrEq_ = ext("rt_string_eq", i64, {p, p});
         rtArrNew_ = ext("rt_array_new", p, {p, i64});
         rtArrNewZero_ = ext("rt_array_new_zero", p, {p, i64});
+        rtArrNewUninit_ = ext("rt_array_new_uninit", p, {p, i64});
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
@@ -732,6 +733,9 @@ class Lowerer {
         case Op::Conv:
         case Op::StringGet:
         case Op::ArrayNewZero:
+        case Op::ArrayNewUninit:
+        case Op::StringNew: // the length checks split the block
+        case Op::StringNewUninit:
         case Op::ArrayGet:
         case Op::ArraySet:
         case Op::ArrayPush:
@@ -1286,6 +1290,7 @@ class Lowerer {
             define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
             break;
         }
+        case Op::StringNewUninit: // like string_new, but only the tail is zeroed, not the n bytes
         case Op::StringNew: { // header + n + the zero tail; the n bytes and the tail start zeroed
             auto *n = carry(op(0));
             check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
@@ -1294,9 +1299,12 @@ class Lowerer {
             auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 3 + rt::kStringTailBytes));
             auto *s = carry(b_.call(rtNew_, {rtDescString_, total}));
             b_.store(n, b_.gep(strHdr(), s, {i32c(0), i32c(2)}));
-            auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(3), b_.i64(0)});
-            b_.intrinsic(L::Intrin::Memset, {bytes, b_.intConst(lt_.i8(), 0),
-                                             b_.add(n, b_.i64(rt::kStringTailBytes))});
+            bool zeroBody = I.op == Op::StringNew;
+            auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(3), zeroBody ? b_.i64(0) : n});
+            b_.intrinsic(L::Intrin::Memset,
+                         {bytes, b_.intConst(lt_.i8(), 0),
+                          zeroBody ? b_.add(n, b_.i64(rt::kStringTailBytes))
+                                   : b_.i64(rt::kStringTailBytes)});
             define(I, s);
             break;
         }
@@ -1340,6 +1348,16 @@ class Lowerer {
             define(I, b_.call(rtArrNewZero_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(
                                                   const_cast<Type *>(T))),
                                               n}));
+            break;
+        }
+        case Op::ArrayNewUninit: { // the same checks; the runtime uses malloc, nothing is zeroed
+            auto *n = carry(op(0));
+            check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
+            auto *r = b_.intrinsic(L::Intrin::UMulOv, {n, sizeOf(ty(T))});
+            check(b_.extractValue(r, {1}), rt::PANIC_CAPACITY);
+            define(I, b_.call(rtArrNewUninit_, {desc(const_cast<TypeContext &>(hm_.types).arrayTy(
+                                                    const_cast<Type *>(T))),
+                                                n}));
             break;
         }
         case Op::ArrayLen:

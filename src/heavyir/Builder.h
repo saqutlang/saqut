@@ -273,6 +273,8 @@ class Builder {
     // A new owned (+1) string of `length` zero bytes (plus the zero tail). Only the code that made
     // it may fill it with stringSetUnchecked, before the string is shared: strings stay immutable.
     Instruction *stringNew(Value *length, const std::string &name = "");
+    // Like stringNew without zeroing the bytes; same first-use rule as arrayNewUninit.
+    Instruction *stringNewUninit(Value *length, const std::string &name = "");
     // Writes one byte; the caller guarantees 0 <= index < length of a string it just made.
     Instruction *stringSetUnchecked(Value *string, Value *index, Value *byte);
     // Copies `count` bytes from `source` (from its offset `from`) to the start of `destination`.
@@ -283,6 +285,9 @@ class Builder {
     // ---- array<element>
     Instruction *arrayNew(Type *element, Value *count, const std::string &name = "");
     Instruction *arrayNewZero(Type *element, Value *count, const std::string &name = "");
+    // Elements are not zeroed; the verifier lets the result be used first by a full bytes_copy in
+    // the same block (docs/heavyir-ownership.md), so no garbage is ever read.
+    Instruction *arrayNewUninit(Type *element, Value *count, const std::string &name = "");
     Instruction *arrayLen(Type *element, Value *array, const std::string &name = "");
     Instruction *arrayGet(Type *element, Value *array, Value *index, const std::string &name = "");
     // Same as arrayGet without the bounds check: the caller guarantees 0 <= index < length.

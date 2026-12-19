@@ -1,0 +1,6 @@
+; ERROR: 5:3: string_new_uninit result is used before it is filled: its first use must be bytes_copy into it with the very same length value as the allocation
+; a string_new_uninit result may not be returned (read) unfilled
+func string @f(i64 %n) {
+  %s = string_new_uninit %n
+  ret string %s
+}

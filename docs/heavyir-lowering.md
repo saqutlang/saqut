@@ -101,6 +101,8 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 3, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `string_new %n` → string (+1) | `n < 0` ya da `n > 2^62` → panic (7); `rt_new(@rt_desc_string, 24 + n + 4)`; `len = n`; `memset(bytes, 0, n + 4)` | geçersiz kapasite (7) |
 | `bytes_copy %dst, %src, %from, %n` | tek `llvm.memcpy`; string tarafı `gep rt.string, 0, 3, ofs`, `array<u8>` tarafı `load data` + `gep i8`; sınır kontrolü YOK. Gerekçe: bayt bayt döngüde her turda `data` işaretçisi yeniden yüklenir (bayt yazması başlıkla örtüşebilir), LLVM döngüyü memcpy'ye çeviremez | — |
+| `string_new_uninit %n` → string (+1) | `string_new` gibi; yalnız 4 baytlık kuyruk `memset` edilir (`n` bayt sıfırlanmaz). İlk kullanım kuralı `array_new_uninit` ile aynı | geçersiz kapasite (7) |
+| `array_new_uninit T %n` → array (+1) | `array_new_zero` ile aynı iki denetim (n<0, taşma, kod 7); sonra `rt_array_new_uninit` (`malloc`, len = cap = n, sıfırlama YOK) | geçersiz kapasite (7) |
 | `string_set_unchecked %s, %i, %b` | `gep rt.string, 0, 3, i` + `store i8`; sınır kontrolü YOK; yalnız `string_new` sonucuna, paylaşılmadan önce | — |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes, 4 sıfır bayt }` (salt okunur) | — |
 | `array_new_zero T %n` | `n < 0` → panic; `umul.ov(n, sizeof T)` taşarsa panic (ikisi de konumlu, kod 7); sonra `rt_array_new_zero` (aşağıda) | geçersiz kapasite (7) |

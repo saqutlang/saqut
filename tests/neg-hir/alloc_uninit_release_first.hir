@@ -1,0 +1,7 @@
+; ERROR: 5:3: array_new_uninit result is used before it is filled: its first use must be bytes_copy into it with the very same length value as the allocation
+; releasing an array that was never filled is also a use
+func i64 @f(i64 %n) {
+  %a = array_new_uninit u8 %n
+  release array<u8> %a
+  ret i64 0
+}

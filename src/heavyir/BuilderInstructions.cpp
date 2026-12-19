@@ -209,6 +209,10 @@ Instruction *Builder::stringNew(Value *length, const std::string &name) {
     return emit(Op::StringNew, stringType(), nullptr, {length}, name);
 }
 
+Instruction *Builder::stringNewUninit(Value *length, const std::string &name) {
+    return emit(Op::StringNewUninit, stringType(), nullptr, {length}, name);
+}
+
 Instruction *Builder::stringSetUnchecked(Value *string, Value *index, Value *byte) {
     return emit(Op::StringSetUnchecked, voidType(), nullptr, {string, index, byte});
 }
@@ -225,6 +229,10 @@ Instruction *Builder::arrayNew(Type *element, Value *count, const std::string &n
 
 Instruction *Builder::arrayNewZero(Type *element, Value *count, const std::string &name) {
     return emit(Op::ArrayNewZero, arrayType(element), element, {count}, name);
+}
+
+Instruction *Builder::arrayNewUninit(Type *element, Value *count, const std::string &name) {
+    return emit(Op::ArrayNewUninit, arrayType(element), element, {count}, name);
 }
 
 Instruction *Builder::arrayLen(Type *element, Value *array, const std::string &name) {

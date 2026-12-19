@@ -65,6 +65,8 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `string_get_unchecked` | borrow | değer (u8) | `string_get` ile aynı, sınır kontrolü YOK; indeksin sınır içinde olduğunu frontend garanti eder (for-each) |
 | `array_new` | — | **+1** | boş dizi, kapasite verilir |
 | `array_new_zero` | uzunluk: — | **+1** | len = cap = n, tüm baytlar sıfır; sadece sıfırın geçerli olduğu eleman tiplerinde (sayı/bool, ilkel alanlı struct, `opt<T>`). Eleman değeri `opt<T>` ise null'dır, sahip yoktur |
+| `array_new_uninit` | uzunluk: — | **+1** | len = cap = n, elemanlar SIFIRLANMAZ (`malloc`); yalnız referans içermeyen eleman tipi. **Doğrulayıcı kuralı:** sonuç yalnız oluşturulduğu blokta kullanılır ve ilk kullanımı `bytes_copy %sonuç, kaynak, ofset, n` olmalıdır; `n`, ayırmadaki uzunluk değeriyle AYNI değerdir (tam kopya). Böylece çöp bayt hiçbir komut tarafından okunamaz, bırakılamaz, saklanamaz. Döngüyle doldurma bu komutla yapılamaz (`array_new_zero` kalır). Yalnız dilin içinden üretilen `as byte[]` kullanır; dil düzeyindeki diziler sıfırlı kalır |
+| `string_new_uninit` | — | **+1** | `string_new` gibi, ama `n` gövde baytı sıfırlanmaz (kuyruk yine sıfır); `array_new_uninit` ile AYNI ilk-kullanım kuralı |
 | `array_len` | borrow | değer | |
 | `array_get` | dizi: borrow | **ödünç** (elemanın sahibi dizi) | ref elemanda sahiplik alınmaz |
 | `string_new` | — | **+1** | `n` sıfır baytlık yeni string (+ 4 baytlık sıfır kuyruk); `rt_new` rc = 1 verir. `$değişken` başlangıcında kullanılabilir |

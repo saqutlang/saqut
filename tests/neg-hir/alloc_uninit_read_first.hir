@@ -1,0 +1,9 @@
+; ERROR: 6:3: array_new_uninit result is used before it is filled: its first use must be bytes_copy into it with the very same length value as the allocation
+; reading the garbage elements before the copy is rejected
+func i64 @f(string %s) {
+  %n = string_len %s
+  %a = array_new_uninit u8 %n
+  %x = array_get_unchecked u8 %a, 0
+  bytes_copy %a, %s, 0, %n
+  ret i64 0
+}

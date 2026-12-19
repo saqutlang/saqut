@@ -1,5 +1,8 @@
 #include "heavyir/HIR.h"
 
+#include "compiler/CompilerMutation.h"
+
+#include <algorithm>
 #include <functional>
 #include <unordered_map>
 #include <unordered_set>
@@ -319,7 +322,7 @@ const char *opName(Op op) {
         "string_len",   "string_concat",
         "string_eq",    "string_get",
         "string_get_unchecked", "string_new", "string_set_unchecked", "bytes_copy",
-        "array_new",    "array_new_zero",
+        "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
         "array_len",    "array_get",
         "array_set",    "array_push",
         "array_get_unchecked", "array_set_unchecked",
@@ -755,6 +758,40 @@ class Verifier {
             }
         }
         definiteAssign(f);
+        uninitializedFill(f);
+    }
+
+    // ---- UNINITIALIZED ALLOCATION (docs/heavyir-ownership.md "array_new_uninit"): the result of
+    // array_new_uninit / string_new_uninit lives in its block only (the general %temporary rule), and its FIRST use is the full
+    // copy `bytes_copy %result, <source>, <offset>, <the allocation's own length value>`. So no
+    // instruction can read, release, store or return the garbage bytes before they are written.
+    void uninitializedFill(const Function &f) {
+        for (auto &bb : f.blocks)
+            for (size_t i = 0; i < bb->insts.size(); ++i) {
+                const Instruction &made = *bb->insts[i];
+                if (made.op != Op::ArrayNewUninit && made.op != Op::StringNewUninit)
+                    continue;
+                bool filled = false;
+                for (auto &other : f.blocks)
+                    for (size_t j = 0; j < other->insts.size(); ++j) {
+                        const Instruction &use = *other->insts[j];
+                        if (std::find(use.ops.begin(), use.ops.end(), &made) == use.ops.end())
+                            continue;
+                        if (other.get() != bb.get())
+                            continue; // a %temporary never leaves its block (checked elsewhere)
+                        if (j > i && !filled && compiler::compilerMutation() != 127) { // mutation 127
+                            filled = true;
+                            bool fullCopy = use.op == Op::BytesCopy && use.ops.size() == 4 && use.ops[0] == &made &&
+                                            use.ops[1] != &made && use.ops[3] == made.ops[0];
+                            if (!fullCopy)
+                                at(&use, bb.get(),
+                                   std::string(opName(made.op)) +
+                                       " result is used before it is filled: its first use must "
+                                       "be bytes_copy into it with the very same length value "
+                                       "as the allocation");
+                        }
+                    }
+            }
     }
 
     // ---- DEFINITE ASSIGNMENT: forward dataflow over the CFG for uninit $variables.
@@ -1115,6 +1152,7 @@ class Verifier {
             opT(1, tc_.i64(), "index");
             break;
         case Op::StringNew:
+        case Op::StringNewUninit:
             opT(0, tc_.i64(), "length");
             break;
         case Op::StringSetUnchecked:
@@ -1136,6 +1174,14 @@ class Verifier {
             std::string why;
             need(typeOk(tc_.arrayTy(T), why), why);
             opT(0, tc_.i64(), "capacity");
+            break;
+        }
+        case Op::ArrayNewUninit: {
+            std::string why;
+            need(typeOk(tc_.arrayTy(T), why), why);
+            need(!T->hasRefs(), "an uninitialized array may only hold elements without references "
+                                "(its elements are garbage until filled and are never released)");
+            opT(0, tc_.i64(), "length");
             break;
         }
         case Op::ArrayNewZero: {

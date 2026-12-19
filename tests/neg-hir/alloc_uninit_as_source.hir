@@ -1,0 +1,8 @@
+; ERROR: 6:3: array_new_uninit result is used before it is filled: its first use must be bytes_copy into it with the very same length value as the allocation
+; the uninitialized array as the SOURCE of the copy reads garbage
+func i64 @f(string %s, i64 %n) {
+  %a = array_new_uninit u8 %n
+  %t = string_new %n
+  bytes_copy %t, %a, 0, %n
+  ret i64 0
+}

@@ -1,0 +1,12 @@
+; ERROR: 9:5: %a is defined in block 'entry'; it cannot be used in block 'next'
+; a use in another block (a loop, a branch) cannot be proven to follow the fill: the %temporary rule already forbids it
+func i64 @f(string %s) {
+  %n = string_len %s
+  %a = array_new_uninit u8 %n
+  bytes_copy %a, %s, 0, %n
+  br next
+  next {
+    release array<u8> %a
+    ret i64 0
+  }
+}
