@@ -87,7 +87,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
-- **SORU — güvenlik kontrolleri kapatılabilir mi?** Kararlarda taşma/sıfıra bölme/sınır kontrolü "kapatılamaz" (K-13). Ayar dosyasıyla açılıp kapanabilir hâle gelirse bu karar değişir: hangi kontroller ayarlanabilir, varsayılan ne, kim kapatabilir (yalnız derleyici geliştiricisi mi, kullanıcı mı)?
+- (cevaplandı: K-80)
 
 ### (eski) Şimdi karar gerekenler (frontend bitmeden)
 
