@@ -118,6 +118,14 @@ hir::Function *HirEmitter::functionInstance(FunctionInfo &info, const std::vecto
     hir::Function *function = builder_.declareFunction(
         symbol, hirType(substitute(info.returnType, bindings)), parameters, info.parameterNames);
     builder_.setFunctionDebugName(function, debugName + ">");
+    // A std member that takes a function (`map`, `filter`, `reduce`...) is inlined into its caller:
+    // only then the backend sees which lambda it calls, turns the call into a direct one and inlines
+    // the lambda as well (K-74: the standard library must not be slower than a hand written loop).
+    bool takesFunction = false;
+    for (Ty parameter : info.parameters)
+        takesFunction = takesFunction || parameter.is(TyKind::Function);
+    if (info.module->isStandard && takesFunction && compilerMutation() != 136)
+        builder_.setAlwaysInline(function);
     instances_[key] = function;
     pending_.push_back({&info, function, bindings});
     return function;

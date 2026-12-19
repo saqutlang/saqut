@@ -1,0 +1,16 @@
+// P7 bench: `s.replace("bc", "xyz")` of a 6291456 byte text ("abcabcabc..." 3 bytes per unit), 5 passes;
+// every pass adds the length of the result. The C twin is bench/string_replace.c (a counting pass, one
+// allocation, memcpy).
+int main() {
+    let text : string = "abcabcabcabcabcabcabcabc";
+    for (let i : int = 0; i < 18; i = i + 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 5; pass = pass + 1) {
+        let result : string = text.replace("bc", "xyz");
+        total = total + (result.byteLength as long);
+    }
+    print(total as string);
+    return 0;
+}

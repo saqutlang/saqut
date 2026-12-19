@@ -62,6 +62,10 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
                                    convertTo(arguments[2], element).value);
         break;
     }
+    case Intrinsic::ArrayReserve:
+        builder_.arrayReserve(hirType(arguments[0].type.element()), arguments[0].value,
+                              builder_.conv(intT, arguments[1].value, longT));
+        break;
     case Intrinsic::None:
         break;
     }

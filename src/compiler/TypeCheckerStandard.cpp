@@ -29,7 +29,8 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
                        {"__panic", Intrinsic::Panic},
                        {"__string_to_bytes", Intrinsic::StringToBytes},
                        {"__bytes_to_string", Intrinsic::BytesToString},
-                       {"__array_set_unchecked", Intrinsic::ArraySetUnchecked}};
+                       {"__array_set_unchecked", Intrinsic::ArraySetUnchecked},
+                       {"__array_reserve", Intrinsic::ArrayReserve}};
     for (const auto &entry : kIntrinsics) {
         if (name != entry.name)
             continue;

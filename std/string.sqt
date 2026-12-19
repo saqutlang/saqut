@@ -48,9 +48,13 @@ bool matchesAt(text : string, offset : int, part : string) {
 int findBytes(text : string, part : string, start : int) {
     let size : int = text.byteLength;
     let width : int = part.byteLength;
+    if (width == 0) {
+        return start;
+    }
+    let first : byte = __string_byte(part, 0);
     let at : int = start;
     while (at + width <= size) {
-        if (matchesAt(text, at, part)) {
+        if (__string_byte(text, at) == first && matchesAt(text, at, part)) {
             return at;
         }
         at = at + 1;
@@ -155,7 +159,36 @@ export string replace(self : string, target : string, replacement : string) {
     if (target.byteLength == 0) {
         return self;
     }
-    return self.split(target).join(replacement);
+    // pass 1: the size of the result; pass 2: the pieces copied into one allocation
+    let matches : int = 0;
+    let found : int = findBytes(self, target, 0);
+    while (found >= 0) {
+        matches = matches + 1;
+        found = findBytes(self, target, found + target.byteLength);
+    }
+    let result : string = __string_new(self.byteLength + matches * (replacement.byteLength - target.byteLength));
+    let out : int = 0;
+    let copied : int = 0;
+    found = findBytes(self, target, 0);
+    while (found >= 0) {
+        while (copied < found) {
+            __string_set(result, out, __string_byte(self, copied));
+            out = out + 1;
+            copied = copied + 1;
+        }
+        for (const value : byte in replacement.bytes()) {
+            __string_set(result, out, value);
+            out = out + 1;
+        }
+        copied = found + target.byteLength;
+        found = findBytes(self, target, copied);
+    }
+    while (copied < self.byteLength) {
+        __string_set(result, out, __string_byte(self, copied));
+        out = out + 1;
+        copied = copied + 1;
+    }
+    return result;
 }
 
 // The text without leading and trailing ASCII white space (space, tab, line feeds).

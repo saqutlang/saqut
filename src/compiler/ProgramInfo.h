@@ -43,6 +43,7 @@ enum class Intrinsic {
     Panic,       // __panic(code)                  the runtime panic `code` (an integer literal)
     StringToBytes, // __string_to_bytes(s)         the UTF-8 bytes as a new byte[]
     BytesToString, // __bytes_to_string(b)         the bytes as a new string (not validated, L-3.11)
+    ArrayReserve, // __array_reserve(a, n)           room for n elements (a runtime call, no new HIR instruction)
     ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the elements hold no reference
 };
 

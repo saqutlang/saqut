@@ -1,0 +1,44 @@
+; array_reserve: room for n elements without changing the length; the elements survive the move of
+; the data block; a smaller capacity changes nothing; strings in the array are not touched.
+; OUTPUT: 2
+; OUTPUT: 3
+; OUTPUT: 10
+; OUTPUT: 30
+; OUTPUT: 2
+; OUTPUT: ab
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %ints = array_new i64 1
+  array_push i64 %ints, 10
+  array_push i64 %ints, 20
+  array_reserve i64 %ints, 1000
+  %n = array_len i64 %ints
+  call void @print_i64(i64 %n)
+  array_push i64 %ints, 30
+  array_reserve i64 %ints, 1
+  %n3 = array_len i64 %ints
+  call void @print_i64(i64 %n3)
+  %first = array_get i64 %ints, 0
+  call void @print_i64(i64 %first)
+  %last = array_get i64 %ints, 2
+  call void @print_i64(i64 %last)
+  %words = array_new string 0
+  array_reserve string %words, 50
+  %a = string_const "a"
+  %b = string_const "b"
+  %ab = string_concat %a, %b
+  array_push string %words, %ab
+  %c = string_const "c"
+  retain string %c
+  array_push string %words, %c
+  %w = array_len string %words
+  call void @print_i64(i64 %w)
+  %got = array_get string %words, 0
+  call void @print_str(string %got)
+  release array<string> %words
+  release array<i64> %ints
+  ret i64 0
+}

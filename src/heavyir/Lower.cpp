@@ -238,7 +238,7 @@ class Lowerer {
     std::unordered_map<const TypeDef *, L::Type *> objLayout_;
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
-    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrGrow_,
+    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *rtArrGrow_,
         *rtDead_;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
@@ -361,6 +361,7 @@ class Lowerer {
         rtArrNew_ = ext("rt_array_new", p, {p, i64});
         rtArrNewZero_ = ext("rt_array_new_zero", p, {p, i64});
         rtArrNewUninit_ = ext("rt_array_new_uninit", p, {p, i64});
+        rtArrReserve_ = ext("rt_array_reserve", v, {p, i64});
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
@@ -1396,6 +1397,9 @@ class Lowerer {
             b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
+        case Op::ArrayReserve:
+            b_.call(rtArrReserve_, {carry(op(0)), op(1)});
+            break;
         case Op::ArrayPop: { // release the last element, then len--; empty: bounds panic
             auto *a = carry(op(0));
             auto *len = carry(arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len"));

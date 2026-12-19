@@ -167,6 +167,7 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
         __panic(1);
     }
     let result : T[] = [];
+    __array_reserve(result, stop - start);
     let at : int = start;
     while (at < stop) {
         result.push(self[at]);
@@ -178,6 +179,7 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
 // This array followed by `other`, as a new array.
 export T[] concat<T>(self : T[], other : T[]) {
     let result : T[] = [];
+    __array_reserve(result, self.length + other.length);
     for (const item : T in self) {
         result.push(item);
     }
@@ -190,6 +192,7 @@ export T[] concat<T>(self : T[], other : T[]) {
 // A new array with `transform` applied to every element, in order.
 export U[] map<T, U>(self : T[], transform : U(T)) {
     let result : U[] = [];
+    __array_reserve(result, self.length);
     for (const item : T in self) {
         result.push(transform(item));
     }

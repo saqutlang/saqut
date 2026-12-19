@@ -300,6 +300,8 @@ class Builder {
     Instruction *arrayPush(Type *element, Value *array, Value *value);
     // Releases the last element and shortens the array; panics (bounds) when it is empty.
     Instruction *arrayPop(Type *element, Value *array);
+    // Makes room for `capacity` elements; the length does not change (the data block may move).
+    Instruction *arrayReserve(Type *element, Value *array, Value *capacity);
 
     // ---- opt<inner>
     Instruction *optNone(Type *inner, const std::string &name = "");

@@ -1,0 +1,15 @@
+// P7 bench: `words.join(",")` of 200000 five letter strings, 20 passes; every pass adds the byte
+// length of the result. The C twin is bench/array_join.c (a length pass, one allocation, memcpy).
+int main() {
+    let words : string[] = [];
+    for (let i : int = 0; i < 200000; i = i + 1) {
+        words.push("abcde");
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 20; pass = pass + 1) {
+        let joined : string = words.join(",");
+        total = total + (joined.byteLength as long);
+    }
+    print(total as string);
+    return 0;
+}

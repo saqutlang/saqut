@@ -1,0 +1,19 @@
+// P7: a std member that takes a lambda (`map`, `filter`, `reduce`, `any`, `forEach`) is inlined into
+// the caller, so the lambda is a direct call that LLVM inlines too (K-74): the optimized IR of main
+// calls no `sqt.*` function.
+// NO_CALLS: @sqt.main
+// OUTPUT: 3 9 5
+// OUTPUT: 12
+// OUTPUT: true
+int main() {
+    let values : int[] = [1, 2, 3];
+    let squares : int[] = values.map(int(v : int) { return v * v; });
+    let odd : int[] = squares.filter(bool(v : int) { return v % 2 == 1; });
+    let sum : int = squares.reduce(0, int(acc : int, v : int) { return acc + v; });
+    print((squares.length as string) + " " + (squares[2] as string) + " " + ((sum - 9) as string));
+    let seen : int = 0;
+    odd.forEach(void(v : int) { seen = seen + v; });
+    print((seen + 2) as string);
+    if (squares.any(bool(v : int) { return v == 4; })) { print("true"); }
+    return 0;
+}

@@ -1,0 +1,16 @@
+// P7 bench: `s.split(",")` of a 6291456 byte text ("alpha,beta,gamma,delta" doubled 18 times, 1572864 pieces
+// of 4-5 letters), 5 passes; every pass counts the pieces and adds the length of the last one.
+// The C twin is bench/string_split.c (memchr + malloc/memcpy per piece, free).
+int main() {
+    let text : string = "alpha,beta,gamma,delta,";
+    for (let i : int = 0; i < 18; i = i + 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 5; pass = pass + 1) {
+        let pieces : string[] = text.split(",");
+        total = total + (pieces.length as long) + (pieces[pieces.length - 2].length as long);
+    }
+    print(total as string);
+    return 0;
+}

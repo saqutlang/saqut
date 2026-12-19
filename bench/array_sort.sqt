@@ -1,0 +1,21 @@
+// P7 bench: `values.sort()` of 1000000 pseudo random ints (a linear congruential generator), 3 passes
+// over a fresh copy; the sum of every 100000th element is printed. The C twin is bench/array_sort.c
+// (the C library's qsort on the same numbers).
+int main() {
+    let seed : long = 12345;
+    let source : int[] = [];
+    for (let i : int = 0; i < 1000000; i = i + 1) {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        source.push(seed as int);
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 3; pass = pass + 1) {
+        let values : int[] = source.slice(0, source.length);
+        values.sort();
+        for (let i : int = 0; i < values.length; i = i + 100000) {
+            total = total + (values[i] as long);
+        }
+    }
+    print(total as string);
+    return 0;
+}

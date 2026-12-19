@@ -236,6 +236,19 @@ void rt_array_grow(void *arr) {
     a->cap = ncap;
 }
 
+// Room for at least `n` elements (std `reserve`: the members that know their result size).
+void rt_array_reserve(void *arr, int64_t n) {
+    auto *a = static_cast<ArrHdr *>(arr);
+    if (n <= a->cap) return;
+    int64_t es = a->desc->elemSize;
+    if (es > INT64_MAX / n) rt_panic(PANIC_OOM, nullptr, 0, 0);
+    void *nd = rt_alloc(n * es);
+    if (a->len) std::memcpy(nd, a->data, (size_t)(a->len * es));
+    rt_free(a->data);
+    a->data = nd;
+    a->cap = n;
+}
+
 // ---- AOT entry: the C `main` emitted by the compiler wraps saqut_main with these
 // SAQUT_RT_CHECKS=1 turns on desc checking (same as --debug in the JIT).
 void rt_aot_init(int32_t argc, char **argv) {
@@ -353,6 +366,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_array_new_zero", (void *)&rt_array_new_zero},
         {"rt_array_new_uninit", (void *)&rt_array_new_uninit},
         {"rt_array_grow", (void *)&rt_array_grow},
+        {"rt_array_reserve", (void *)&rt_array_reserve},
         {"rt_table_functions", (void *)&rt_table_functions},
         {"rt_desc_string", (void *)&rt_desc_string},
         {"print_i64", (void *)&print_i64},

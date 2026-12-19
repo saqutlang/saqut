@@ -1,0 +1,17 @@
+// P7 bench: `s.indexOf("needle!")` in a 10485760 byte text that has the needle only at its very end
+// (the search walks all of it, then counts the letters before it), 20 passes. The C twin is
+// bench/string_indexof.c (the same byte by byte search and letter count).
+int main() {
+    let text : string = "aaaaaaaaaa";
+    for (let i : int = 0; i < 20; i = i + 1) {
+        text = text + text;
+    }
+    text = text + "needle!";
+    let total : long = 0;
+    for (let pass : int = 0; pass < 20; pass = pass + 1) {
+        let found : int = text.indexOf("needle!") ?? -1;
+        total = total + (found as long);
+    }
+    print(total as string);
+    return 0;
+}
