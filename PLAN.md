@@ -55,7 +55,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] Globaller için DWARF (`DIGlobalVariable`): debugger'da modül düzeyi değişkenler görünsün (#313'te yapılmadı).
 
 ### Aşama 2: backend performansı (thread'siz), ölçüm `bench/sort5000.*`
-- Sınır kontrollü yazma döngülerinde (`v[i] = ...`, for-each ile başka diziye kopya) dizi data yüklemesi döngüde kalıyor: InstCombine yüklemeyi panic dalının arkasına indiriyor, dizi dereferenceable bilinmediği için LICM kaldıramıyor (P6, 2026-12-19). Aday: yüklenen başlık işaretçisine `!dereferenceable`/`!nonnull` metadata, ya da `as uint[]` için döngüyle doldurulan uninit ayırma.
+- Sınır kontrollü yazma döngüleri (doğrulandı 2026-12-19, `tests/sqt/array_write_loops.sqt --dump-llvm`): `v[i] = ...` doldurma döngüsünde LLVM döngüyü sürümlüyor, ana yol 16'lı vektör ve data yüklemesi döngü dışında; yeniden yükleme yalnız ≤16 turluk skaler kuyrukta. for-each ile başka diziye `target[k] = e` kopyasında vektörleşme yok (4'lü açılım), data her 4 elemanda yeniden yükleniyor; sebep her elemandaki sınır kontrolü (K-75 gereği kalır). İyileştirme adayı: başlık işaretçisine `!dereferenceable`/`!nonnull`; ölçmeden iş açılmaz.
 - Bench'ler Debug derleyici ikilisiyle ölçülüyor (JIT O3); resmi ölçümler Release ikiliyle tekrar edilecek.
 - [ ] #317 Borrow parametre varsayılanı. (SORU S10)
 - [ ] #318 Perceus tarzı yeniden kullanım (#317'ye bağlı).
