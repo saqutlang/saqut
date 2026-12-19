@@ -58,10 +58,22 @@ int findBytes(text : string, part : string, start : int) {
         return start;
     }
     let first : byte = __string_byte(part, 0);
+    let last : int = size - width; // the last offset a match can start at
     let at : int = start;
-    while (at + width <= size) {
-        let hit : int = __bytes_find(text, first, at); // memchr to the next candidate
-        if (hit < 0 || hit + width > size) {
+    // the next few bytes are looked at directly (a hit is often close); then memchr jumps ahead
+    let near : int = at + 16;
+    if (near > last + 1) {
+        near = last + 1;
+    }
+    while (at < near) {
+        if (__string_byte(text, at) == first && matchesAt(text, at, part)) {
+            return at;
+        }
+        at = at + 1;
+    }
+    while (at <= last) {
+        let hit : int = __bytes_find(text, first, at);
+        if (hit < 0 || hit > last) {
             return -1;
         }
         if (matchesAt(text, hit, part)) {
