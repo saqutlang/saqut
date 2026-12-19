@@ -115,7 +115,8 @@ class Lowerer {
         diString_->members = {{"__rc", 0, diBasic("i64", 64, L::DIType::Enc::Signed), true},
                               {"__desc", 1, diPtr(nullptr), true},
                               {"len", 2, diBasic("i64", 64, L::DIType::Enc::Signed), false},
-                              {"bytes", 3, bytes, false}};
+                              {"letters", 3, diBasic("i64", 64, L::DIType::Enc::Signed), false},
+                              {"bytes", 4, bytes, false}};
         return diString_;
     }
     // HeavyIR type -> debug type of the variable/field
