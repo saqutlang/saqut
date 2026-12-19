@@ -1,6 +1,7 @@
 // K-79: `"1ffffffff" as<hexadecimal> int` panics, it never returns 0 or the low bits.
 // OUTPUT: before
 // PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_as_hex_int_wide.sqt:7:23
 int main() {
     print("before");
     let value : int = "1ffffffff" as<hexadecimal> int;

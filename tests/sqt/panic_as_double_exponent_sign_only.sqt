@@ -1,6 +1,7 @@
 // K-79: "2e+" as double panics.
 // OUTPUT: before
 // PANIC: panic: the text is not a valid number
+// PANIC_AT: panic_as_double_exponent_sign_only.sqt:7:26
 int main() {
     print("before");
     let value : double = "2e+" as double;

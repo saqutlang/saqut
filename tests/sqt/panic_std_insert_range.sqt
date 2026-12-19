@@ -1,6 +1,7 @@
 // P7: insert with an index past the length panics (K-75: an index panics)
 // OUTPUT: before
 // PANIC: panic: array index out of bounds
+// PANIC_AT: panic_std_insert_range.sqt:8:5
 int main() {
     let values : int[] = [1, 2];
     print("before");

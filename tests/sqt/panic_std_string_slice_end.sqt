@@ -1,6 +1,7 @@
 // P7: slice past the length panics
 // OUTPUT: before
 // PANIC: panic: array index out of bounds
+// PANIC_AT: panic_std_string_slice_end.sqt:8:25
 int main() {
     let text : string = "a€b";
     print("before");

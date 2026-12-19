@@ -1,6 +1,7 @@
 // K-79: `"1ff" as<hexadecimal> byte` panics, it never returns 0 or the low bits.
 // OUTPUT: before
 // PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_as_hex_byte_wide.sqt:7:24
 int main() {
     print("before");
     let value : byte = "1ff" as<hexadecimal> byte;

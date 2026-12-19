@@ -254,7 +254,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
         same = builder_.constBool(true);
     builder_.condBr(same, check, changed);
     startBlock(changed);
-    emitPanic(node, 9); // PANIC_LENGTH_CHANGED (src/runtime/rt.h)
+    emitPanic(node, 9, siteFile_ != nullptr); // PANIC_LENGTH_CHANGED (src/runtime/rt.h)
     startBlock(check);
     builder_.condBr(builder_.compare(Op::Lt, longT, index, length), body, end);
     startBlock(body);
@@ -281,12 +281,19 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
 }
 
 // A panic raised by the frontend's own checks: rt_panic_at(file, code, line, column).
-void HirEmitter::emitPanic(const SyntaxNode &at, int code) {
+// `atCaller`: inside a std function that got the call site of its caller: the panic points there.
+void HirEmitter::emitPanic(const SyntaxNode &at, int code, bool atCaller) {
     hir::Type *intT = hirType(Ty::Int);
     hir::Function *panic = externFunction("rt_panic_at", builder_.voidType(),
                                           {builder_.stringType(), intT, intT, intT});
     const frontend::SourceFile &file = fileOf(at);
     frontend::LineColumn position = file.lineColumn(at.span.begin);
+    if (atCaller) {
+        builder_.call(panic, {siteFile_, builder_.constSigned(intT, code), siteLine_, siteColumn_});
+        builder_.unreachable();
+        terminated_ = true;
+        return;
+    }
     builder_.call(panic, {builder_.stringConst(file.name()), builder_.constSigned(intT, code),
                           builder_.constSigned(intT, static_cast<int64_t>(position.line)),
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});

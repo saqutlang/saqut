@@ -71,6 +71,7 @@ struct Expectations {
     std::vector<std::string> output;
     std::vector<std::string> errors;
     std::string panic;
+    std::string panicAt; // `// PANIC_AT: file.sqt:line:col`: where the panic is reported
     int exitCode = 0;
     bool exitGiven = false;
     // `// NO_CALLS: @sqt.main`: the optimized LLVM IR of that function calls no `sqt.*` function
@@ -106,6 +107,8 @@ Expectations readExpectations(const std::string &text) {
             expected.errors.push_back(value);
         else if (tag("// PANIC: ", value))
             expected.panic = value;
+        else if (tag("// PANIC_AT: ", value))
+            expected.panicAt = value;
         else if (tag("// NO_CALLS: @", value))
             expected.noCalls.push_back(value);
         else if (tag("// NO_FUNCTION: ", value))
@@ -301,6 +304,9 @@ int sqtTests(const backend::JitOptions &options) {
                   name + ": diagnostic `" + error + "`", "stderr: " + result.err.substr(0, 400));
         if (!expected.panic.empty())
             check(result.err.find(expected.panic) != std::string::npos, name + ": panic message",
+                  "stderr: " + result.err.substr(0, 300));
+        if (!expected.panicAt.empty())
+            check(result.err.find(expected.panicAt) != std::string::npos, name + ": panic position",
                   "stderr: " + result.err.substr(0, 300));
         if (!expected.errors.empty()) {
             size_t reported = 0;

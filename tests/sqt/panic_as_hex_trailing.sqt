@@ -1,6 +1,7 @@
 // K-79: `"1fg" as<hexadecimal> int` panics, it never returns 0 or the low bits.
 // OUTPUT: before
 // PANIC: panic: the text is not a valid number
+// PANIC_AT: panic_as_hex_trailing.sqt:7:23
 int main() {
     print("before");
     let value : int = "1fg" as<hexadecimal> int;

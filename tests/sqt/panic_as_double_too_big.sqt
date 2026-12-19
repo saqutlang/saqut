@@ -1,6 +1,7 @@
 // K-79: "1e999" as double panics.
 // OUTPUT: before
 // PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_as_double_too_big.sqt:7:26
 int main() {
     print("before");
     let value : double = "1e999" as double;

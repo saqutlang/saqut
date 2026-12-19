@@ -361,6 +361,9 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
             callee = functionInstance(*target, types);
         }
         Ty returnType = substitute(target->returnType, callBindings);
+        if (target->needsSite) // the std function reports its panics at this call
+            for (hir::Value *site : siteArguments(node))
+                values.push_back(site);
         hir::Instruction *call = builder_.call(callee, values);
         result = {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
     }

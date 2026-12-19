@@ -1,6 +1,7 @@
 // K-79: `"-2147483649" as int` panics, it never returns 0 or the low bits.
 // OUTPUT: before
 // PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_as_int_too_small.sqt:7:23
 int main() {
     print("before");
     let value : int = "-2147483649" as int;

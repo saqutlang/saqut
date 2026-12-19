@@ -172,11 +172,11 @@ class HirEmitter {
     Val emitStringConversion(const frontend::SyntaxNode &node, CastAction action, const Val &value,
                              Ty from, Ty to);
     Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
-    Val emitParseInteger(const Val &value, Ty to, std::string_view mode);
+    Val emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to, std::string_view mode);
     hir::Value *emitStringToBytes(hir::Value *text);
     hir::Value *emitBytesToString(hir::Value *bytes);
     hir::Value *emitStringSlice(hir::Value *text, hir::Value *from, hir::Value *count);
-    void emitPanic(const frontend::SyntaxNode &at, int code);
+    void emitPanic(const frontend::SyntaxNode &at, int code, bool atCaller = false);
     hir::Value *toIndex(hir::Value *intValue);
     hir::Value *toInt(hir::Value *longValue);
 
@@ -295,6 +295,12 @@ class HirEmitter {
     std::unordered_map<uint32_t, FileEntry> files_;
     const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
     FunctionInfo *info_ = nullptr;
+    // The hidden call-site parameters of the std function being emitted (null elsewhere).
+    hir::Value *siteFile_ = nullptr, *siteLine_ = nullptr, *siteColumn_ = nullptr;
+    void markSiteFunctions();
+    void addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
+                           std::vector<std::string> &names);
+    std::vector<hir::Value *> siteArguments(const frontend::SyntaxNode &at);
     std::unordered_map<const FunctionInfo *, hir::Function *> hirFunctions_;
     std::unordered_map<const ModuleValueInfo *, hir::GlobalVariable *> globals_; // K-72
     hir::Function *initializer_ = nullptr; // sqt.init_globals; null when there is no global

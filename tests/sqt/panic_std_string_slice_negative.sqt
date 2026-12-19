@@ -1,6 +1,7 @@
 // P7: slice with a negative start panics
 // OUTPUT: before
 // PANIC: panic: array index out of bounds
+// PANIC_AT: panic_std_string_slice_negative.sqt:8:25
 int main() {
     let text : string = "a€b";
     print("before");

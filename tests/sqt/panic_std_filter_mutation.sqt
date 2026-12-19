@@ -1,6 +1,7 @@
 // P7: a lambda that changes the array `filter` is walking hits the for-each rule (L-6.7, K-77).
 // OUTPUT: before
 // PANIC: panic: array length changed during for-each
+// PANIC_AT: panic_std_filter_mutation.sqt:8:24
 int main() {
     let values : int[] = [1, 2, 3];
     print("before");

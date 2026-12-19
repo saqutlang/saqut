@@ -1,6 +1,7 @@
 // P7: at(length) panics (an index panics, K-75)
 // OUTPUT: before
 // PANIC: panic: array index out of bounds
+// PANIC_AT: panic_std_string_at_end.sqt:8:27
 int main() {
     let text : string = "a€b";
     print("before");

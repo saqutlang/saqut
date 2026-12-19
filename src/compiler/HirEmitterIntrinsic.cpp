@@ -45,7 +45,7 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     }
     case Intrinsic::Panic:
         if (compilerMutation() != 132) // mutation 132: the std range checks never panic
-            emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue));
+            emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue), siteFile_ != nullptr);
         break;
     case Intrinsic::StringToBytes: {
         result = {emitStringToBytes(arguments[0].value), Own::Owned, Ty::arrayOf(Ty::Byte)};

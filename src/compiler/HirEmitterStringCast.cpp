@@ -58,7 +58,7 @@ HirEmitter::Val HirEmitter::emitStringConversion(const frontend::SyntaxNode &nod
         result = emitFormatInteger(value, from, mode);
         break;
     case CastAction::ParseInteger:
-        result = emitParseInteger(value, to, mode);
+        result = emitParseInteger(node, value, to, mode);
         releaseIfOwned(value);
         return result;
     case CastAction::DoubleToString:
@@ -67,9 +67,13 @@ HirEmitter::Val HirEmitter::emitStringConversion(const frontend::SyntaxNode &nod
             {value.value});
         break;
     default: // StringToDouble
+        std::vector<hir::Value *> arguments = {value.value};
+        for (hir::Value *site : siteArguments(node)) // a panic points at the `as`
+            arguments.push_back(site);
         result = {builder_.call(externFunction("rt_string_to_f64", hirType(Ty::Double),
-                                               {hirType(Ty::String)}),
-                                {value.value}),
+                                               {hirType(Ty::String), hirType(Ty::String),
+                                                hirType(Ty::Int), hirType(Ty::Int)}),
+                                arguments),
                   Own::Plain, to};
         break;
     }
@@ -112,7 +116,8 @@ HirEmitter::Val HirEmitter::emitFormatInteger(const Val &value, Ty from, std::st
 // target and panics when it is not a number or does not fit; it returns the 64 bits of the value
 // (a negative one wrapped), which the target then narrows without loss. Decimal accepts a `-`
 // down to the type's minimum; hexadecimal and binary read a bit pattern up to the type's width.
-HirEmitter::Val HirEmitter::emitParseInteger(const Val &value, Ty to, std::string_view mode) {
+HirEmitter::Val HirEmitter::emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to,
+                                             std::string_view mode) {
     hir::Type *ulongT = hirType(Ty::Ulong);
     uint64_t prefix = mode == "hexadecimal" ? 'x' : (mode == "binary" ? 'b' : 0);
     bool decimal = mode.empty();
@@ -121,11 +126,13 @@ HirEmitter::Val HirEmitter::emitParseInteger(const Val &value, Ty to, std::strin
     if (compilerMutation() == 122) // mutation 122: a pattern is limited like a signed value
         positiveLimit = maximumOf(to, signedTarget);
     uint64_t negativeLimit = decimal && signedTarget ? positiveLimit + 1 : 0;
-    hir::Value *parsed = builder_.call(
-        standardFunction("parseInteger"),
-        {value.value, builder_.constInt(ulongT, radixOf(mode)),
-         builder_.constInt(hirType(Ty::Byte), prefix), builder_.constInt(ulongT, positiveLimit),
-         builder_.constInt(ulongT, negativeLimit)});
+    std::vector<hir::Value *> arguments = {
+        value.value, builder_.constInt(ulongT, radixOf(mode)),
+        builder_.constInt(hirType(Ty::Byte), prefix), builder_.constInt(ulongT, positiveLimit),
+        builder_.constInt(ulongT, negativeLimit)};
+    for (hir::Value *site : siteArguments(node)) // a panic points at the `as`, not at std/string.sqt
+        arguments.push_back(site);
+    hir::Value *parsed = builder_.call(standardFunction("parseInteger"), arguments);
     hir::Value *narrowed =
         to == Ty::Ulong ? parsed : builder_.convWrap(ulongT, parsed, hirType(to));
     return {narrowed, Own::Plain, to};

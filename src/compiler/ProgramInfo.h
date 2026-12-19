@@ -64,6 +64,10 @@ struct FunctionInfo {
     // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
     // may call by its `__name`. `externName` is the runtime symbol.
     bool primitive = false;
+    // A std function that can reach `__panic` takes three hidden trailing parameters (file, line,
+    // column of the user code that called it): a panic of std code then points at the caller, not at
+    // std/*.sqt. Set by HirEmitter::markSiteFunctions.
+    bool needsSite = false;
     Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
     std::string externName;        // builtins and primitives: the runtime function that implements it
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"

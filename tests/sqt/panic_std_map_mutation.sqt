@@ -2,6 +2,7 @@
 // K-77: the length changed during the loop, so the program panics.
 // OUTPUT: before
 // PANIC: panic: array length changed during for-each
+// PANIC_AT: panic_std_map_mutation.sqt:9:26
 int main() {
     let values : int[] = [1, 2, 3];
     print("before");

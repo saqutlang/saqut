@@ -1,6 +1,7 @@
 // K-79: `"18446744073709551616" as ulong` panics, it never returns 0 or the low bits.
 // OUTPUT: before
 // PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_as_ulong_too_big.sqt:7:25
 int main() {
     print("before");
     let value : ulong = "18446744073709551616" as ulong;
