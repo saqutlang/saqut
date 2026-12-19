@@ -1,0 +1,30 @@
+// P7: `toString()` of the simple types (std/string.sqt, L-10.6): the same text `as string` gives,
+// true / false for bool, the string itself for string. Tables: zero, negative, the extremes.
+// OUTPUT: 0 -7 2147483647
+// OUTPUT: 4294967295 9223372036854775807 18446744073709551615
+// OUTPUT: 255 1.5 0.1
+// OUTPUT: true false
+// OUTPUT: héllo  x
+// OUTPUT: 12 hello
+int main() {
+    let zero : int = 0;
+    let negative : int = -7;
+    let big : int = 2147483647;
+    let unsigned : uint = 4294967295;
+    let longest : long = 9223372036854775807;
+    let widest : ulong = 18446744073709551615;
+    let byteValue : byte = 255;
+    let half : double = 1.5;
+    let tenth : double = 0.1;
+    let yes : bool = true;
+    let no : bool = false;
+    let word : string = "héllo";
+    let nothing : string = "";
+    print(zero.toString() + " " + negative.toString() + " " + big.toString());
+    print(unsigned.toString() + " " + longest.toString() + " " + widest.toString());
+    print(byteValue.toString() + " " + half.toString() + " " + tenth.toString());
+    print(yes.toString() + " " + no.toString());
+    print(word.toString() + " " + nothing.toString() + " " + "x".toString());
+    print((big - 2147483635).toString() + " " + word.slice(1, 1).toString() + "hello");
+    return 0;
+}

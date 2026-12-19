@@ -331,3 +331,39 @@ ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : 
     }
     return value;
 }
+
+// ---- toString of the simple types (L-10.6): the text `as string` gives; true / false for bool
+export string toString(self : int) {
+    return self as string;
+}
+
+export string toString(self : uint) {
+    return self as string;
+}
+
+export string toString(self : long) {
+    return self as string;
+}
+
+export string toString(self : ulong) {
+    return self as string;
+}
+
+export string toString(self : byte) {
+    return self as string;
+}
+
+export string toString(self : double) {
+    return self as string;
+}
+
+export string toString(self : bool) {
+    if (self) {
+        return "true";
+    }
+    return "false";
+}
+
+export string toString(self : string) {
+    return self;
+}
