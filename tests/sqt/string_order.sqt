@@ -1,0 +1,45 @@
+// K-91: strings compare with < <= > >= by bytes (the order of the code points in UTF-8), and
+// sort / sortBy work on them. No locale: "Z" < "a", "é" after every ASCII letter.
+// OUTPUT: ab,abc TTFF
+// OUTPUT: abc,ab FFTT
+// OUTPUT: empty,a TTFF
+// OUTPUT: empty,empty FTFT
+// OUTPUT: same FTFT
+// OUTPUT: Z,a TTFF
+// OUTPUT: z,é TTFF
+// OUTPUT: ş,é FFTT
+// OUTPUT: é,ê TTFF
+// OUTPUT: a,a-space TTFF
+// OUTPUT: generic FTT
+// OUTPUT: sorted |a|ab|abc|b|z|é|ş
+// OUTPUT: sortBy a|bb|bb2|ccc
+string t(v : bool) {
+    if (v) { return "T"; }
+    return "F";
+}
+string all(a : string, b : string) {
+    return t(a < b) + t(a <= b) + t(a > b) + t(a >= b);
+}
+bool smaller<T : Comparable>(a : T, b : T) {
+    return a < b;
+}
+int main() {
+    print("ab,abc " + all("ab", "abc"));
+    print("abc,ab " + all("abc", "ab"));
+    print("empty,a " + all("", "a"));
+    print("empty,empty " + all("", ""));
+    print("same " + all("same", "same"));
+    print("Z,a " + all("Z", "a"));
+    print("z,é " + all("z", "é"));
+    print("ş,é " + all("ş", "é"));
+    print("é,ê " + all("é", "ê"));
+    print("a,a-space " + all("a", "a "));
+    print("generic " + t(smaller("b", "a")) + t(smaller("a", "b")) + t(smaller(1, 2)));
+    let words : string[] = ["z", "é", "abc", "", "b", "ab", "ş", "a"];
+    words.sort();
+    print("sorted " + words.join("|"));
+    let sizes : string[] = ["bb", "a", "ccc", "bb2"];
+    sizes.sortBy(string(s : string) { return s; });
+    print("sortBy " + sizes.join("|"));
+    return 0;
+}

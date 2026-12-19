@@ -140,6 +140,27 @@ export bool endsWith(self : string, suffix : string) {
     return matchesAt(self, offset, suffix);
 }
 
+// The byte order of two strings (K-91, the order of the code points in UTF-8): negative when `left`
+// comes first, 0 when they are equal, positive when it comes last. Used by `<`, `<=`, `>`, `>=`.
+int compareStrings(left : string, right : string) {
+    let leftSize : int = left.byteLength;
+    let rightSize : int = right.byteLength;
+    let common : int = leftSize;
+    if (rightSize < common) {
+        common = rightSize;
+    }
+    let at : int = 0;
+    while (at < common) {
+        let a : int = __string_byte(left, at) as int;
+        let b : int = __string_byte(right, at) as int;
+        if (a != b) {
+            return a - b;
+        }
+        at = at + 1;
+    }
+    return leftSize - rightSize;
+}
+
 // ---- building new strings
 
 // The pieces between the separators. An empty separator gives one piece per letter; the empty

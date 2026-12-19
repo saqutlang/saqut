@@ -274,7 +274,7 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
     if (op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>")
         return isIntegerTy(left) ? left : invalid();
     if (op == "<" || op == "<=" || op == ">" || op == ">=")
-        return isNumericTy(left) ? Ty::Bool : invalid();
+        return (isNumericTy(left) || left == Ty::String) ? Ty::Bool : invalid(); // K-91: string by bytes
     if (op == "==" || op == "!=")
         return (isNumericTy(left) || left == Ty::Bool || left == Ty::String ||
                 left.is(TyKind::Enum))

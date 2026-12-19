@@ -59,7 +59,7 @@ bool TypeChecker::satisfies(Ty type, Constraint constraint) {
                (constraint == Constraint::Equatable && own == Constraint::Equatable);
     }
     if (constraint == Constraint::Comparable)
-        return isNumericTy(type);
+        return isNumericTy(type) || type == Ty::String; // K-91: string compares by bytes
     return isNumericTy(type) || type == Ty::Bool || type == Ty::String || type.is(TyKind::Enum);
 }
 

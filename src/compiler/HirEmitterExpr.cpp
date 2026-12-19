@@ -240,6 +240,17 @@ HirEmitter::Val HirEmitter::applyBinary(const std::string &op, Ty operandType, c
     if (operandType == Ty::String) {
         if (op == "+")
             return {builder_.stringConcat(left.value, right.value), Own::Owned, Ty::String};
+        if (op != "==" && op != "!=") { // K-91: byte order, std `compareStrings` gives <0, 0, >0
+            hir::Type *intT = hirType(Ty::Int);
+            hir::Value *order = builder_.call(standardFunction("compareStrings"), {left.value, right.value});
+            static const std::unordered_map<std::string, Op> ordering = {
+                {"<", Op::Lt}, {"<=", Op::Le}, {">", Op::Gt}, {">=", Op::Ge}};
+            Op chosen = ordering.at(op);
+            if (compilerMutation() == 143 && chosen == Op::Lt) // mutation 143: `<` of strings is `<=`
+                chosen = Op::Le;
+            return {builder_.compare(chosen, intT, order, builder_.constSigned(intT, 0)),
+                    Own::Plain, Ty::Bool};
+        }
         hir::Instruction *equal = builder_.stringEq(left.value, right.value);
         if (op == "==")
             return {equal, Own::Plain, Ty::Bool};
