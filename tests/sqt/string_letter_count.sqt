@@ -1,0 +1,87 @@
+// L-10.4: the letter (code point) count is kept in the string header: literals carry it, a join of
+// counted strings adds the counts, any other string is counted once on its first `length`. The count
+// always equals what walking the text gives, also for invalid UTF-8; pure ASCII text takes the byte
+// offset path of at / slice / indexOf.
+// OUTPUT: empty 0 0
+// OUTPUT: ascii 5 5
+// OUTPUT: turkish 5 10
+// OUTPUT: emoji 3 6
+// OUTPUT: join 9 11
+// OUTPUT: join-uncounted 5 5
+// OUTPUT: made 4 4
+// OUTPUT: made-twice 4
+// OUTPUT: bad-lone-continuation 2 3
+// OUTPUT: bad-cut-sequence 2 3
+// OUTPUT: bad-only-continuations 0 2
+// OUTPUT: bad-lead-run 3 3
+// OUTPUT: ascii-at c d
+// OUTPUT: ascii-slice bcd
+// OUTPUT: ascii-slice-end e
+// OUTPUT: ascii-slice-empty 0
+// OUTPUT: ascii-index 2
+// OUTPUT: turkish-at ı
+// OUTPUT: turkish-slice ığı
+// OUTPUT: turkish-index 0
+// OUTPUT: emoji-at 😀
+// OUTPUT: emoji-slice 😀b
+// OUTPUT: emoji-index 2
+// OUTPUT: loop 6
+void show(label : string, text : string) {
+    print(label + " " + (text.length as string) + " " + (text.byteLength as string));
+}
+string built(count : int) {
+    let bytes : byte[] = byte.create(count);
+    for (let i : int = 0; i < count; i = i + 1) {
+        bytes[i] = 97 + (i as byte);
+    }
+    return bytes as string;
+}
+int main() {
+    show("empty", "");
+    show("ascii", "hello");
+    show("turkish", "ışığı" + "");
+    show("emoji", "a😀b");
+    show("join", "héllo" + " wör");
+    // a join of a counted string and one that is not counted yet
+    let made : string = built(2);
+    show("join-uncounted", "abc" + made);
+    // a string whose count is not known until `length` asks
+    let four : string = built(4);
+    show("made", four);
+    print("made-twice " + (four.length as string));
+    // invalid UTF-8 (bytes as string does not validate): the count is the number of non-continuation bytes
+    let lone : byte[] = [97, 128, 98];
+    show("bad-lone-continuation", lone as string);
+    let cut : byte[] = [97, 240, 159];
+    let cutText : string = cut as string;
+    show("bad-cut-sequence", cutText);
+    let onlyContinuations : byte[] = [128, 129];
+    show("bad-only-continuations", onlyContinuations as string);
+    let leads : byte[] = [240, 240, 240];
+    show("bad-lead-run", leads as string);
+    // ASCII path
+    let ascii : string = built(5);
+    print("ascii-at " + ascii.at(2) + " " + ascii.at(3));
+    print("ascii-slice " + ascii.slice(1, 4));
+    print("ascii-slice-end " + ascii.slice(4, 5));
+    print("ascii-slice-empty " + (ascii.slice(5, 5).length as string));
+    print("ascii-index " + ((ascii.indexOf("cd") ?? -1) as string));
+    // non ASCII path
+    let turkish : string = "ışığı";
+    print("turkish-at " + turkish.at(2));
+    print("turkish-slice " + turkish.slice(2, 5).slice(0, 3));
+    print("turkish-index " + ((turkish.indexOf("ı") ?? -1) as string));
+    let emoji : string = "a😀b";
+    print("emoji-at " + emoji.at(1));
+    print("emoji-slice " + emoji.slice(1, 3));
+    print("emoji-index " + ((emoji.indexOf("b") ?? -1) as string));
+    // many counted strings in a loop
+    let total : int = 0;
+    let part : string = "";
+    for (let i : int = 0; i < 3; i = i + 1) {
+        part = part + "é";
+        total = total + part.length;
+    }
+    print("loop " + (total as string));
+    return 0;
+}

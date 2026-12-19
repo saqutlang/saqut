@@ -265,6 +265,10 @@ class Builder {
     // ---- string
     Instruction *stringConst(const std::string &text, const std::string &name = "");
     Instruction *stringLen(Value *string, const std::string &name = "");
+    // The letter (code point) count cached in the string header: -1 while unknown. String literals
+    // and concatenations of known strings carry it; the std `letterCount` fills the rest once.
+    Instruction *stringLetters(Value *string, const std::string &name = "");
+    Instruction *stringSetLetters(Value *string, Value *count);
     Instruction *stringConcat(Value *left, Value *right, const std::string &name = "");
     Instruction *stringEq(Value *left, Value *right, const std::string &name = "");
     Instruction *stringGet(Value *string, Value *index, const std::string &name = "");
@@ -277,10 +281,11 @@ class Builder {
     Instruction *stringNewUninit(Value *length, const std::string &name = "");
     // Writes one byte; the caller guarantees 0 <= index < length of a string it just made.
     Instruction *stringSetUnchecked(Value *string, Value *index, Value *byte);
-    // Copies `count` bytes from `source` (from its offset `from`) to the start of `destination`.
+    // Copies `count` bytes from `source` (from its offset `from`) to `destination` at `destinationFrom`.
     // Each is a string or an array<u8>; no bounds check (the caller guarantees both ranges), the
     // two must not overlap, and a string destination is one that stringNew just made.
-    Instruction *bytesCopy(Value *destination, Value *source, Value *from, Value *count);
+    Instruction *bytesCopy(Value *destination, Value *destinationFrom, Value *source, Value *from,
+                           Value *count);
 
     // ---- array<element>
     Instruction *arrayNew(Type *element, Value *count, const std::string &name = "");

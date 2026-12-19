@@ -32,6 +32,25 @@ bool HirEmitter::mayBranch(const SyntaxNode &node) {
         return false;
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;
+    // every value form that opens blocks of its own: `??`, `else`, `catch`, `x?`, value if/switch/loops
+    // (mutation 140: only the short-circuit operators split, the others leave an operand in a dead block)
+    if (compilerMutation() != 140) {
+        if (node.kind == NodeKind::Binary && node.text == "??")
+            return true;
+        switch (node.kind) {
+        case NodeKind::Else:
+        case NodeKind::Catch:
+        case NodeKind::Propagate:
+        case NodeKind::IfExpression:
+        case NodeKind::SwitchExpression:
+        case NodeKind::WhileExpression:
+        case NodeKind::ForExpression:
+        case NodeKind::ForEachExpression:
+            return true;
+        default:
+            break;
+        }
+    }
     for (const SyntaxNode *child : node.children)
         if (mayBranch(*child))
             return true;

@@ -76,6 +76,16 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         break;
     case Intrinsic::ArraySetUnchecked:
         return checkUncheckedStore(node, intrinsic);
+    case Intrinsic::StringLetters:
+        expected = {Ty::String};
+        result = Ty::Int;
+        break;
+    case Intrinsic::StringSetLetters:
+        expected = {Ty::String, Ty::Int};
+        break;
+    case Intrinsic::StringCopy:
+        expected = {Ty::String, Ty::Int, Ty::String, Ty::Int, Ty::Int};
+        break;
     case Intrinsic::ArrayReserve:
         expected = {Ty::Error, Ty::Int}; // any array, the element count
         break;

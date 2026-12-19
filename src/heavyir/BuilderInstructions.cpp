@@ -185,6 +185,14 @@ Instruction *Builder::stringConst(const std::string &text, const std::string &na
     return instruction;
 }
 
+Instruction *Builder::stringLetters(Value *string, const std::string &name) {
+    return emit(Op::StringLetters, types().i64(), nullptr, {string}, name);
+}
+
+Instruction *Builder::stringSetLetters(Value *string, Value *count) {
+    return emit(Op::StringSetLetters, voidType(), nullptr, {string, count});
+}
+
 Instruction *Builder::stringLen(Value *string, const std::string &name) {
     return emit(Op::StringLen, types().i64(), nullptr, {string}, name);
 }
@@ -217,8 +225,9 @@ Instruction *Builder::stringSetUnchecked(Value *string, Value *index, Value *byt
     return emit(Op::StringSetUnchecked, voidType(), nullptr, {string, index, byte});
 }
 
-Instruction *Builder::bytesCopy(Value *destination, Value *source, Value *from, Value *count) {
-    return emit(Op::BytesCopy, voidType(), nullptr, {destination, source, from, count});
+Instruction *Builder::bytesCopy(Value *destination, Value *destinationFrom, Value *source,
+                                Value *from, Value *count) {
+    return emit(Op::BytesCopy, voidType(), nullptr, {destination, destinationFrom, source, from, count});
 }
 
 // ---------------------------------------------------------------- array

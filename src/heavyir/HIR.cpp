@@ -322,7 +322,7 @@ const char *opName(Op op) {
         "string_len",   "string_concat",
         "string_eq",    "string_get",
         "string_get_unchecked", "string_new", "string_set_unchecked", "bytes_copy",
-        "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
+        "string_letters", "string_set_letters", "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
         "array_len",    "array_get",
         "array_set",    "array_push",   "array_reserve", "array_pop",
         "array_get_unchecked", "array_set_unchecked",
@@ -765,6 +765,10 @@ class Verifier {
     // array_new_uninit / string_new_uninit lives in its block only (the general %temporary rule), and its FIRST use is the full
     // copy `bytes_copy %result, <source>, <offset>, <the allocation's own length value>`. So no
     // instruction can read, release, store or return the garbage bytes before they are written.
+    static bool isZeroConstant(const Value *value) {
+        return value->vkind == ValueKind::ConstInt && static_cast<const ConstInt *>(value)->value == 0;
+    }
+
     void uninitializedFill(const Function &f) {
         for (auto &bb : f.blocks)
             for (size_t i = 0; i < bb->insts.size(); ++i) {
@@ -781,14 +785,15 @@ class Verifier {
                             continue; // a %temporary never leaves its block (checked elsewhere)
                         if (j > i && !filled && compiler::compilerMutation() != 127) { // mutation 127
                             filled = true;
-                            bool fullCopy = use.op == Op::BytesCopy && use.ops.size() == 4 && use.ops[0] == &made &&
-                                            use.ops[1] != &made && use.ops[3] == made.ops[0];
+                            bool fullCopy = use.op == Op::BytesCopy && use.ops.size() == 5 && use.ops[0] == &made &&
+                                            (isZeroConstant(use.ops[1]) || compiler::compilerMutation() == 138) && use.ops[2] != &made &&
+                                            use.ops[4] == made.ops[0];
                             if (!fullCopy)
                                 at(&use, bb.get(),
                                    std::string(opName(made.op)) +
                                        " result is used before it is filled: its first use must "
-                                       "be bytes_copy into it with the very same length value "
-                                       "as the allocation");
+                                       "be bytes_copy into it at destination offset 0 with the "
+                                       "very same length value as the allocation");
                         }
                     }
             }
@@ -1139,7 +1144,12 @@ class Verifier {
                 opT(0, I.global->type, "value");
             break;
         case Op::StringLen:
+        case Op::StringLetters:
             opT(0, tc_.stringTy(), "operand");
+            break;
+        case Op::StringSetLetters:
+            opT(0, tc_.stringTy(), "string");
+            opT(1, tc_.i64(), "letter count");
             break;
         case Op::StringConcat:
         case Op::StringEq:
@@ -1162,12 +1172,13 @@ class Verifier {
             break;
         case Op::BytesCopy: {
             Type *bytes = tc_.arrayTy(tc_.intTy(8, false));
-            for (size_t k = 0; k < 2 && k < I.ops.size(); ++k)
+            for (size_t k = 0; k < 3 && k < I.ops.size(); k += 2)
                 need(I.ops[k]->type == tc_.stringTy() || I.ops[k]->type == bytes,
                      std::string(k == 0 ? "destination" : "source") +
                          " must be a string or an array<u8>, found " + I.ops[k]->type->str());
-            opT(2, tc_.i64(), "source offset");
-            opT(3, tc_.i64(), "count");
+            opT(1, tc_.i64(), "destination offset");
+            opT(3, tc_.i64(), "source offset");
+            opT(4, tc_.i64(), "count");
             break;
         }
         case Op::ArrayNew: {

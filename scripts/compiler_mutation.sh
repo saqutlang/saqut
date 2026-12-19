@@ -117,6 +117,10 @@
 # 134 `__string_byte` reads the byte after the asked one (matching, trimming and letter walks shift)
 # 135 every std function is compiled, also the ones no code can reach (compile time of every program)
 # 136 a std member that takes a lambda is not inlined (the lambda stays an indirect call)
+# 137 `bytes_copy` ignores its destination offset (every piece lands at 0: replace/join results are wrong)
+# 138 the uninit rule accepts a destination offset that is not the constant 0 (a half fill)
+# 139 the letter count is stored one too low (length, ASCII fast paths and indexOf are wrong)
+# 140 a `??`/`else`/`catch`/value-if is not a block split (an operand before it is left in a dead block)
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
@@ -126,7 +130,7 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 136)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 140)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

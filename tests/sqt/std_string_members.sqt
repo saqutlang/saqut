@@ -15,7 +15,7 @@
 // OUTPUT: contains on empty
 // OUTPUT: kvk=v!
 string show(v : string[]) { return "<" + v.join("|") + ">"; }
-string number(v : opt<int>) { let n : int = v ?? -1; return n as string; }
+string number(v : opt<int>) { return (v ?? -1) as string; }
 int main() {
     // trim: nothing to trim, all white space, empty, tabs and line feeds, inner spaces stay
     print("[" + "abc".trim() + "][" + "   ".trim() + "][" + "".trim() + "][" + "\t x y\n".trim() + "]");

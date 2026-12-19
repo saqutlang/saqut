@@ -50,8 +50,7 @@ string showWords(v : string[]) {
     return "<" + v.join("|") + ">";
 }
 string orNone(v : opt<int>) {
-    let inner : int = v ?? -1;
-    return inner as string;
+    return (v ?? -1) as string;
 }
 string orNoWord(v : opt<string>) {
     return v ?? "none";

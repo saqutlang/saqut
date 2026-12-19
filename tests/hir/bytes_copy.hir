@@ -8,6 +8,7 @@
 ; OUTPUT: 0
 ; OUTPUT: hello
 ; OUTPUT: 3
+; OUTPUT: hellloh
 ; NO_CALLS: @copyInto
 
 file #1 "tests/hir/bytes_copy.sqt"
@@ -17,13 +18,24 @@ extern void @print_i64(i64)
 
 ; the copy itself is one memcpy: no call (the allocation is string_new's)
 func void @copyInto(string %d, array<u8> %a, i64 %n) {
-  bytes_copy %d, %a, 0, %n
+  bytes_copy %d, 0, %a, 0, %n
   ret void
 }
 
 func string @slice(string %s, i64 %from, i64 %n) {
   %r = string_new %n
-  bytes_copy %r, %s, %from, %n
+  bytes_copy %r, 0, %s, %from, %n
+  ret string %r
+}
+
+; several copies into one zeroed string at destination offsets: pieces of two sources, an empty copy
+func string @pieces(string %s) {
+  %r = string_new 7
+  bytes_copy %r, 0, %s, 0, 2
+  bytes_copy %r, 2, %s, 5, 0
+  bytes_copy %r, 2, %s, 2, 1
+  bytes_copy %r, 3, %s, 2, 3
+  bytes_copy %r, 6, %s, 0, 1
   ret string %r
 }
 
@@ -31,7 +43,7 @@ func i64 @main() {
   %s = string_const "hello"
   ; string -> array<u8>
   %a = array_new_zero u8 5
-  bytes_copy %a, %s, 0, 5
+  bytes_copy %a, 0, %s, 0, 5
   %n = array_len u8 %a
   %first = array_get u8 %a, 0
   %last = array_get u8 %a, 4
@@ -53,6 +65,9 @@ func i64 @main() {
   call void @print_str(string %s)
   %tn = string_len %t
   call void @print_i64(i64 %tn)
+  %p = call string @pieces(string %s)
+  call void @print_str(string %p)
+  release string %p
   release string %t
   release string %e
   release string %b

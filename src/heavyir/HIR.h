@@ -365,6 +365,8 @@ enum class Op : uint8_t {
     StringNew,          // string_new %n: an owned string of n zero bytes (L-3.10)
     StringSetUnchecked, // string_set_unchecked %s, %i, %b: fills a string made by string_new
     BytesCopy,          // bytes_copy %dst, %src, %from, %n: memcpy between strings / byte arrays
+    StringLetters,      // string_letters %s: the cached letter count, -1 while it is not known yet
+    StringSetLetters,   // string_set_letters %s, %n: stores the letter count (std letterCount, once per string)
     StringNewUninit,    // string_new_uninit %n: like string_new, the n bytes are NOT zeroed (the tail is)
     // array
     ArrayNew,

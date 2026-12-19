@@ -1,0 +1,43 @@
+; string_letters / string_set_letters: the letter count in the string header. A literal carries it
+; (counted when the program is compiled), string_new starts at -1, a concatenation of two counted
+; strings adds the counts, one uncounted part leaves the result uncounted, string_set_letters stores.
+; OUTPUT: 0
+; OUTPUT: 3
+; OUTPUT: 4
+; OUTPUT: -1
+; OUTPUT: 7
+; OUTPUT: -1
+; OUTPUT: 2
+; OUTPUT: 13
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %empty = string_const ""
+  %e = string_letters %empty
+  call void @print_i64(i64 %e)
+  %t = string_const "aé€"
+  %tl = string_letters %t
+  call void @print_i64(i64 %tl)
+  %e4 = string_const "😀 b "
+  %l4 = string_letters %e4
+  call void @print_i64(i64 %l4)
+  %fresh = string_new 3
+  %fl = string_letters %fresh
+  call void @print_i64(i64 %fl)
+  %joined = string_concat %t, %e4
+  %jl = string_letters %joined
+  call void @print_i64(i64 %jl)
+  %mixed = string_concat %joined, %fresh
+  %ml = string_letters %mixed
+  call void @print_i64(i64 %ml)
+  string_set_letters %fresh, 2
+  %again = string_letters %fresh
+  call void @print_i64(i64 %again)
+  %jb2 = string_len %joined
+  call void @print_i64(i64 %jb2)
+  release string %mixed
+  release string %joined
+  release string %fresh
+  ret i64 0
+}

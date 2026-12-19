@@ -16,6 +16,12 @@ bool isContinuation(text : string, offset : int) {
 // The byte offset of the code point `index` (0 ..= length); -1 when the text has fewer letters.
 int offsetOf(text : string, index : int) {
     let size : int = text.byteLength;
+    if (letterCount(text) == size) { // pure ASCII: a letter is a byte
+        if (index > size) {
+            return -1;
+        }
+        return index;
+    }
     let offset : int = 0;
     let seen : int = 0;
     while (seen < index) {
@@ -101,6 +107,9 @@ export opt<int> indexOf(self : string, part : string) {
     if (offset < 0) {
         return null;
     }
+    if (letterCount(self) == self.byteLength) { // pure ASCII: a letter is a byte
+        return offset;
+    }
     let letters : int = 0;
     let at : int = 0;
     while (at < offset) {
@@ -171,23 +180,14 @@ export string replace(self : string, target : string, replacement : string) {
     let copied : int = 0;
     found = findBytes(self, target, 0);
     while (found >= 0) {
-        while (copied < found) {
-            __string_set(result, out, __string_byte(self, copied));
-            out = out + 1;
-            copied = copied + 1;
-        }
-        for (const value : byte in replacement.bytes()) {
-            __string_set(result, out, value);
-            out = out + 1;
-        }
+        __string_copy(result, out, self, copied, found - copied);
+        out = out + found - copied;
+        __string_copy(result, out, replacement, 0, replacement.byteLength);
+        out = out + replacement.byteLength;
         copied = found + target.byteLength;
         found = findBytes(self, target, copied);
     }
-    while (copied < self.byteLength) {
-        __string_set(result, out, __string_byte(self, copied));
-        out = out + 1;
-        copied = copied + 1;
-    }
+    __string_copy(result, out, self, copied, self.byteLength - copied);
     return result;
 }
 
@@ -213,8 +213,18 @@ bool isSpace(value : byte) {
 // The compiler binds these by name: `s as uint[]`, `n as string`, `s as int` and `s.length` call
 // them. They are not exported (nobody imports them) and are always inlined at the call.
 
-// The number of letters (code points): every byte that is not a continuation byte starts one.
+// The number of letters (code points): every byte that is not a continuation byte starts one. The
+// count is kept in the string header: literals and joined counted strings carry it, any other
+// string is counted once here (the count belongs to the content, which never changes).
 int letterCount(text : string) {
+    let known : int = __string_letters(text);
+    if (known >= 0) {
+        return known;
+    }
+    return countLetters(text);
+}
+
+int countLetters(text : string) {
     let total : int = 0;
     for (const value : byte in text.bytes()) {
         let code : int = value as int;
@@ -222,6 +232,7 @@ int letterCount(text : string) {
             total = total + 1;
         }
     }
+    __string_set_letters(text, total);
     return total;
 }
 

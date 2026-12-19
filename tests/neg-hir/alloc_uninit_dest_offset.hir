@@ -1,0 +1,7 @@
+; ERROR: 5:3: array_new_uninit result is used before it is filled: its first use must be bytes_copy into it at destination offset 0
+; a copy that starts after offset 0 leaves the first bytes as garbage: it is no full fill
+func i64 @f(string %s, i64 %n) {
+  %a = array_new_uninit u8 %n
+  bytes_copy %a, 1, %s, 0, %n
+  ret i64 0
+}

@@ -1,0 +1,53 @@
+// Several `??` / `else` in one expression, a `??` after a computed operand and as an argument: the
+// operands computed before a value form that opens blocks are kept across it (they were left in a
+// dead block: "values between blocks are carried through $variables").
+// OUTPUT: 12
+// OUTPUT: 1-2
+// OUTPUT: 7
+// OUTPUT: ab5
+// OUTPUT: 3
+// OUTPUT: 9
+// OUTPUT: 24
+// OUTPUT: x-4-1
+// OUTPUT: 6
+// OUTPUT: 7
+// OUTPUT: bpb
+struct Tag {
+    label : string;
+}
+int pick(value : opt<int>, other : int) {
+    return (value ?? 0) + other;
+}
+string label(value : opt<int>) {
+    return "[" + ((value ?? -1) as string) + "]";
+}
+int main() {
+    let some : opt<int> = 1;
+    let none : opt<int> = null;
+    // two `??` in one expression (the former failure)
+    print(((some ?? 1) as string) + ((none ?? 2) as string));
+    print(((some ?? 1) as string) + "-" + ((none ?? 2) as string));
+    // as call arguments, the first computed before the second
+    print((pick(none, 3) + pick(4, 0)) as string);
+    print("a" + "b" + ((none ?? 5) as string));
+    // nested
+    let inner : opt<int> = null;
+    print((((inner ?? none) ?? 3)) as string);
+    print((none ?? (inner ?? 9)) as string);
+    // `else` block after an operand
+    let doubled : int = (some ?? 0) * 2 + (none else { yield 22; });
+    print(doubled as string);
+    print("x-" + ((none ?? 4) as string) + "-" + ((some else { yield 0; }) as string));
+    // an array element computed before the `??`
+    let list : int[] = [1, 2, 3];
+    print((list[1] + (none ?? 4)) as string);
+    // a method call argument and a comparison
+    let total : int = list.reduce(0, int(acc : int, v : int) { return acc + v + (none ?? 0); }) + (some ?? 5);
+    print(total as string);
+    // a struct from `??`, a field read right away, twice in one expression
+    let missing : opt<Tag> = null;
+    let present : opt<Tag> = {label = "p"};
+    let blank : Tag = {label = "b"};
+    print((missing ?? blank).label + (present ?? blank).label + (missing ?? blank).label);
+    return 0;
+}

@@ -1,0 +1,7 @@
+; ERROR: 5:3: string_new_uninit result is used before it is filled: its first use must be bytes_copy into it at destination offset 0
+; the destination offset must be the constant 0, not a value that happens to be 0
+func i64 @f(string %s, i64 %n, i64 %zero) {
+  %r = string_new_uninit %n
+  bytes_copy %r, %zero, %s, 0, %n
+  ret i64 0
+}

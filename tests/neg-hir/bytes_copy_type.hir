@@ -3,6 +3,6 @@
 func i64 @f() {
   %a = array_new_zero i64 4
   %s = string_new 4
-  bytes_copy %s, %a, 0, 4
+  bytes_copy %s, 0, %a, 0, 4
   ret i64 0
 }

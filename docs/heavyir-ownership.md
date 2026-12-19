@@ -59,20 +59,22 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `global_store` | değer: **move** | — | **eski değer bırakılmaz** (`field_set` gibi): önce `global_load` ile oku, yaz, sonra `release`. Program sonunda ref tipli globalleri bırakmak frontend'in işi |
 | `string_const` | — | ödünç (ölümsüz) | `$değişken` başlangıcında literal olarak da yazılabilir |
 | `string_len` | borrow | değer | sayaç değişmez |
+| `string_letters` | borrow | değer | başlıkta saklı harf (kod noktası) sayısı; henüz bilinmiyorsa -1. Literal ve bilinen iki string'in birleşimi sayıyı taşır; kalanını std `letterCount` bir kez yazar |
+| `string_set_letters` | borrow | — | harf sayısını başlığa yazar (yalnız std `letterCount`; string içeriği değişmez, sayı içerikten türetilen önbellektir) |
 | `string_concat` | borrow, borrow | **+1** | yeni string |
 | `string_eq` | borrow, borrow | değer (bool) | içerik karşılaştırması |
 | `string_get` | borrow | değer (u8) | sınır kontrollü |
 | `string_get_unchecked` | borrow | değer (u8) | `string_get` ile aynı, sınır kontrolü YOK; indeksin sınır içinde olduğunu frontend garanti eder (for-each) |
 | `array_new` | — | **+1** | boş dizi, kapasite verilir |
 | `array_new_zero` | uzunluk: — | **+1** | len = cap = n, tüm baytlar sıfır; sadece sıfırın geçerli olduğu eleman tiplerinde (sayı/bool, ilkel alanlı struct, `opt<T>`). Eleman değeri `opt<T>` ise null'dır, sahip yoktur |
-| `array_new_uninit` | uzunluk: — | **+1** | len = cap = n, elemanlar SIFIRLANMAZ (`malloc`); yalnız referans içermeyen eleman tipi. **Doğrulayıcı kuralı:** sonuç yalnız oluşturulduğu blokta kullanılır ve ilk kullanımı `bytes_copy %sonuç, kaynak, ofset, n` olmalıdır; `n`, ayırmadaki uzunluk değeriyle AYNI değerdir (tam kopya). Böylece çöp bayt hiçbir komut tarafından okunamaz, bırakılamaz, saklanamaz. Döngüyle doldurma bu komutla yapılamaz (`array_new_zero` kalır). Yalnız dilin içinden üretilen `as byte[]` kullanır; dil düzeyindeki diziler sıfırlı kalır |
+| `array_new_uninit` | uzunluk: — | **+1** | len = cap = n, elemanlar SIFIRLANMAZ (`malloc`); yalnız referans içermeyen eleman tipi. **Doğrulayıcı kuralı:** sonuç yalnız oluşturulduğu blokta kullanılır ve ilk kullanımı `bytes_copy %sonuç, 0, kaynak, ofset, n` olmalıdır (hedef ofseti sabit 0); `n`, ayırmadaki uzunluk değeriyle AYNI değerdir (tam kopya). Böylece çöp bayt hiçbir komut tarafından okunamaz, bırakılamaz, saklanamaz. Döngüyle doldurma bu komutla yapılamaz (`array_new_zero` kalır). Yalnız dilin içinden üretilen `as byte[]` kullanır; dil düzeyindeki diziler sıfırlı kalır |
 | `string_new_uninit` | — | **+1** | `string_new` gibi, ama `n` gövde baytı sıfırlanmaz (kuyruk yine sıfır); `array_new_uninit` ile AYNI ilk-kullanım kuralı |
 | `array_pop` | dizi: borrow | — | son elemanı bırakır (release; ref içermeyen tipte yalnız `len--`) ve boyu 1 kısaltır; boş dizide sınır paniği. Elemanı geri vermez: çağıran önce `array_get` ile kopyasını (retain) alır. Yalnız std'nin `pop`/`removeAt`/`clear` üyeleri için |
 | `array_reserve` | dizi: borrow | — | kapasiteyi en az `n` yapar (veri bloğu taşınabilir; uzunluk değişmez); sonucun boyunu bilen std üyeleri (`map`, `slice`, `concat`) için |
 | `array_len` | borrow | değer | |
 | `array_get` | dizi: borrow | **ödünç** (elemanın sahibi dizi) | ref elemanda sahiplik alınmaz |
 | `string_new` | — | **+1** | `n` sıfır baytlık yeni string (+ 4 baytlık sıfır kuyruk); `rt_new` rc = 1 verir. `$değişken` başlangıcında kullanılabilir |
-| `bytes_copy` | hedef, kaynak: borrow | — | `n` baytı kaynaktan (`from` ofsetinden) hedefin başına kopyalar; her iki taraf string ya da `array<u8>`; sınır kontrolü YOK, aralıklar çakışmaz. Hedef string yalnız `string_new`in az önce ürettiği olabilir |
+| `bytes_copy` | hedef, kaynak: borrow | — | `bytes_copy %dst, %dstFrom, %src, %srcFrom, %n`: `n` baytı kaynaktan (`srcFrom` ofsetinden) hedefin `dstFrom` ofsetine kopyalar; her iki taraf string ya da `array<u8>`; sınır kontrolü YOK, aralıklar çakışmaz. Hedef string yalnız `string_new`in az önce ürettiği olabilir |
 | `string_set_unchecked` | string: borrow | — | yalnız `string_new`in az önce ürettiği, henüz paylaşılmamış string'e bayt yazar; sınır kontrolü YOK. String'ler paylaşıldıktan sonra değişmez kalır; bu kuralı frontend korur |
 | `array_set_unchecked` | dizi: borrow, değer: — | — | `array_set` gibi, sınır kontrolü YOK ve eski değer bırakılmaz: yalnız sayı/bool eleman (RC'siz) için; indeksi frontend garanti eder |
 | `array_get_unchecked` | dizi: borrow | **ödünç** | `array_get` ile aynı, sınır kontrolü YOK; indeksi frontend garanti eder (for-each) |

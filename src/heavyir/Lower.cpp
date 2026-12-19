@@ -319,14 +319,13 @@ class Lowerer {
             fs.push_back(ty(f.type));
         return objLayout_[d] = lt_.structTy(fs, d->name + ".obj");
     }
-    // string: { i64 rc, ptr desc, i64 len } + bytes (rt.h)
-    // string: { i64 rc, ptr desc, i64 len, [0 x i8] bytes }: NUL after the bytes (not counted in
-    // len)
+    // string: { i64 rc, ptr desc, i64 len, i64 letters, [0 x i8] bytes }: NUL after the bytes (not
+    // counted in len); `letters` is the code point count, -1 while not known (rt.h)
     L::Type *strHdr() {
         return strHdr_
                    ? strHdr_
                    : strHdr_ = lt_.structTy(
-                         {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
+                         {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
     }
     L::Type *arrHdr() {
         return arrHdr_ ? arrHdr_
@@ -494,14 +493,25 @@ class Lowerer {
         }
     }
 
-    // Immortal string literal: { rc = -1, desc = rt_desc_string, len, bytes } a read-only global
+    // The letters of a text: every byte that is not a continuation byte (10xxxxxx) starts one; the
+    // same definition as the std `letterCount`, also for invalid UTF-8.
+    static int64_t letterCountOf(const std::string &s) {
+        int64_t count = 0;
+        for (unsigned char c : s)
+            if ((c & 0xC0) != 0x80)
+                ++count;
+        return count;
+    }
+
+    // Immortal string literal: { rc = -1, desc = rt_desc_string, len, letters, bytes } a read-only global
     L::Value *stringConst(const std::string &s) {
         auto *t = lt_.structTy(
-            {lt_.i64(), lt_.ptr(), lt_.i64(),
+            {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(),
              lt_.arrayTy(lt_.i8(), s.size() + rt::kStringTailBytes)}); // + NUL and 3 more zeros
         auto *g = out_->addGlobal("str." + std::to_string(++strN_), t, true);
         g->elems = {out_->constInt(lt_.i64(), (L::u128)(__int128)rt::RT_IMMORTAL), rtDescString_,
                     out_->constInt(lt_.i64(), s.size()),
+                    out_->constInt(lt_.i64(), letterCountOf(s)),
                     out_->constBytes(s + std::string(rt::kStringTailBytes, '\0'))};
         return g;
     }
@@ -1288,16 +1298,23 @@ class Lowerer {
         case Op::StringLen:
             define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(2)})));
             break;
+        case Op::StringLetters:
+            define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(3)})));
+            break;
+        case Op::StringSetLetters:
+            b_.store(compiler::compilerMutation() == 139 ? b_.sub(op(1), b_.i64(1)) : op(1), // mutation 139
+                     b_.gep(strHdr(), op(0), {i32c(0), i32c(3)}));
+            break;
         case Op::StringGet: { // byte read, bounds checked (a negative index is caught too)
             auto *s = carry(op(0)), *i = carry(op(1));
             auto *len = b_.load(lt_.i64(), b_.gep(strHdr(), s, {i32c(0), i32c(2)}), "len");
             check(b_.icmp(L::Pred::UGE, i, len), rt::PANIC_BOUNDS);
-            define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
+            define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(4), i})));
             break;
         }
         case Op::StringGetUnchecked: { // byte read, no bounds check (the frontend proves the index)
             auto *s = carry(op(0)), *i = carry(op(1));
-            define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(3), i})));
+            define(I, b_.load(lt_.i8(), b_.gep(strHdr(), s, {i32c(0), i32c(4), i})));
             break;
         }
         case Op::StringNewUninit: // like string_new, but only the tail is zeroed, not the n bytes
@@ -1306,11 +1323,12 @@ class Lowerer {
             check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
             check(b_.icmp(L::Pred::UGT, n, b_.i64(INT64_C(0x3fffffffffffffff))),
                   rt::PANIC_CAPACITY);
-            auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 3 + rt::kStringTailBytes));
+            auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 4 + rt::kStringTailBytes));
             auto *s = carry(b_.call(rtNew_, {rtDescString_, total}));
             b_.store(n, b_.gep(strHdr(), s, {i32c(0), i32c(2)}));
+            b_.store(b_.i64(-1), b_.gep(strHdr(), s, {i32c(0), i32c(3)})); // letter count: not known yet
             bool zeroBody = I.op == Op::StringNew;
-            auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(3), zeroBody ? b_.i64(0) : n});
+            auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(4), zeroBody ? b_.i64(0) : n});
             b_.intrinsic(L::Intrin::Memset,
                          {bytes, b_.intConst(lt_.i8(), 0),
                           zeroBody ? b_.add(n, b_.i64(rt::kStringTailBytes))
@@ -1320,19 +1338,19 @@ class Lowerer {
         }
         case Op::StringSetUnchecked: { // only on a string that string_new just made
             auto *s = carry(op(0)), *i = carry(op(1));
-            b_.store(op(2), b_.gep(strHdr(), s, {i32c(0), i32c(3), i}));
+            b_.store(op(2), b_.gep(strHdr(), s, {i32c(0), i32c(4), i}));
             break;
         }
         case Op::BytesCopy: { // one memcpy: LLVM sees a real copy, not a loop it must prove
-            auto *to = carry(op(0)), *from = carry(op(1)), *start = carry(op(2));
-            auto *n = carry(op(3));
+            auto *to = carry(op(0)), *toStart = carry(op(1)), *from = carry(op(2));
+            auto *start = carry(op(3)), *n = carry(op(4));
             auto pointer = [&](const Value *holder, L::Value *object, L::Value *offset) {
                 if (holder->type->isString())
-                    return b_.gep(strHdr(), object, {i32c(0), i32c(3), offset});
+                    return b_.gep(strHdr(), object, {i32c(0), i32c(4), offset});
                 return b_.gep(lt_.i8(), arrayHeaderLoad(lt_.ptr(), object, ARR_DATA), {offset});
             };
             b_.intrinsic(L::Intrin::Memcpy,
-                         {pointer(I.ops[0], to, b_.i64(0)), pointer(I.ops[1], from, start), n});
+                         {pointer(I.ops[0], to, compiler::compilerMutation() == 137 ? b_.i64(0) : toStart), pointer(I.ops[2], from, start), n});
             break;
         }
         case Op::StringConcat:

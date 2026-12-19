@@ -3,7 +3,7 @@
 func i64 @f(string %s) {
   %n = string_len %s
   %a = array_new_uninit u8 %n
-  bytes_copy %a, %s, 0, %n
+  bytes_copy %a, 0, %s, 0, %n
   br next
   next {
     release array<u8> %a

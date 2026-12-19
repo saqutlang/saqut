@@ -63,13 +63,10 @@ int main() {
     let firstTag : opt<Tag> = tags.first();
     let popped : opt<Tag> = tags.pop();
     let blank : Tag = {label = "?", weight = 0};
-    let firstOr : Tag = firstTag ?? blank;
-    let poppedOr : Tag = popped ?? blank;
-    print(firstOr.label + poppedOr.label);
+    print((firstTag ?? blank).label + (popped ?? blank).label);
     // unicode strings and nested arrays
     let uni : string[] = ["é", "€", "👍"];
-    let euro : int = uni.indexOf("€") ?? -1;
-    print(uni.join("") + (euro as string));
+    print(uni.join("") + ((uni.indexOf("€") ?? -1) as string));
     let grid : int[][] = [[3, 1], [2]];
     let flat : int[] = [];
     for (const row : int[] in grid) { flat = flat.concat(row); }

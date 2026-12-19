@@ -347,15 +347,11 @@ export string join(self : string[], separator : string) {
     first = true;
     for (const part : string in self) {
         if (!first) {
-            for (const b : byte in separator.bytes()) {
-                __string_set(result, at, b);
-                at = at + 1;
-            }
+            __string_copy(result, at, separator, 0, separator.byteLength);
+            at = at + separator.byteLength;
         }
-        for (const b : byte in part.bytes()) {
-            __string_set(result, at, b);
-            at = at + 1;
-        }
+        __string_copy(result, at, part, 0, part.byteLength);
+        at = at + part.byteLength;
         first = false;
     }
     return result;

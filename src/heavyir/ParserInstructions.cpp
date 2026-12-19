@@ -140,6 +140,8 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
         return buildGlobalAccess(op, name);
     case Op::StringConst:
     case Op::StringLen:
+    case Op::StringLetters:
+    case Op::StringSetLetters:
     case Op::StringConcat:
     case Op::StringEq:
     case Op::StringGet:
@@ -308,6 +310,13 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
     operand(text);
     if (op == Op::StringLen)
         return builder_.stringLen(operands_[0], name);
+    if (op == Op::StringLetters)
+        return builder_.stringLetters(operands_[0], name);
+    if (op == Op::StringSetLetters) {
+        expectPunctuation(",");
+        operand(builder_.intType(64, true));
+        return builder_.stringSetLetters(operands_[0], operands_[1]);
+    }
     expectPunctuation(",");
     if (op == Op::StringGet || op == Op::StringGetUnchecked) {
         operand(builder_.intType(64, true));
@@ -316,12 +325,14 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
                    : builder_.stringGetUnchecked(operands_[0], operands_[1], name);
     }
     if (op == Op::BytesCopy) {
+        operand(builder_.intType(64, true));
+        expectPunctuation(",");
         operand(text);
         expectPunctuation(",");
         operand(builder_.intType(64, true));
         expectPunctuation(",");
         operand(builder_.intType(64, true));
-        return builder_.bytesCopy(operands_[0], operands_[1], operands_[2], operands_[3]);
+        return builder_.bytesCopy(operands_[0], operands_[1], operands_[2], operands_[3], operands_[4]);
     }
     if (op == Op::StringSetUnchecked) {
         operand(builder_.intType(64, true));

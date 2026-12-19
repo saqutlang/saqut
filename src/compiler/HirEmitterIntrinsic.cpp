@@ -62,6 +62,17 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
                                    convertTo(arguments[2], element).value);
         break;
     }
+    case Intrinsic::StringLetters:
+        result = {builder_.conv(longT, builder_.stringLetters(arguments[0].value), intT), Own::Plain, Ty::Int};
+        break;
+    case Intrinsic::StringSetLetters:
+        builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
+        break;
+    case Intrinsic::StringCopy:
+        builder_.bytesCopy(arguments[0].value, builder_.conv(intT, arguments[1].value, longT),
+                           arguments[2].value, builder_.conv(intT, arguments[3].value, longT),
+                           builder_.conv(intT, arguments[4].value, longT));
+        break;
     case Intrinsic::ArrayReserve:
         builder_.arrayReserve(hirType(arguments[0].type.element()), arguments[0].value,
                               builder_.conv(intT, arguments[1].value, longT));
@@ -80,7 +91,7 @@ hir::Value *HirEmitter::emitStringSlice(hir::Value *text, hir::Value *from, hir:
     if (compilerMutation() == 133) // mutation 133: the slice is one byte short
         count = builder_.sub(hirType(Ty::Long), count, builder_.constSigned(hirType(Ty::Long), 1));
     hir::Value *slice = builder_.stringNewUninit(count);
-    builder_.bytesCopy(slice, text, from, count);
+    builder_.bytesCopy(slice, builder_.constSigned(hirType(Ty::Long), 0), text, from, count);
     return slice;
 }
 
@@ -90,7 +101,8 @@ hir::Value *HirEmitter::emitStringToBytes(hir::Value *text) {
     if (compilerMutation() == 121) // mutation 121: the array is one byte short
         count = builder_.sub(hirType(Ty::Long), count, builder_.constSigned(hirType(Ty::Long), 1));
     hir::Value *bytes = builder_.arrayNewUninit(hirType(Ty::Byte), count);
-    builder_.bytesCopy(bytes, text, builder_.constSigned(hirType(Ty::Long), 0), count);
+    builder_.bytesCopy(bytes, builder_.constSigned(hirType(Ty::Long), 0), text,
+                       builder_.constSigned(hirType(Ty::Long), 0), count);
     return bytes;
 }
 
@@ -98,7 +110,8 @@ hir::Value *HirEmitter::emitStringToBytes(hir::Value *text) {
 hir::Value *HirEmitter::emitBytesToString(hir::Value *bytes) {
     hir::Value *count = builder_.arrayLen(hirType(Ty::Byte), bytes);
     hir::Value *text = builder_.stringNewUninit(count);
-    builder_.bytesCopy(text, bytes, builder_.constSigned(hirType(Ty::Long), 0), count);
+    builder_.bytesCopy(text, builder_.constSigned(hirType(Ty::Long), 0), bytes,
+                       builder_.constSigned(hirType(Ty::Long), 0), count);
     return text;
 }
 

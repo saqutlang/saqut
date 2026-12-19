@@ -19,20 +19,20 @@ extern void @print_i64(i64)
 func array<u8> @toBytes(string %s) {
   %n = string_len %s
   %a = array_new_uninit u8 %n
-  bytes_copy %a, %s, 0, %n
+  bytes_copy %a, 0, %s, 0, %n
   ret array<u8> %a
 }
 
 func string @toString(array<u8> %a) {
   %n = array_len u8 %a
   %s = string_new_uninit %n
-  bytes_copy %s, %a, 0, %n
+  bytes_copy %s, 0, %a, 0, %n
   ret string %s
 }
 
 func string @slice(string %s, i64 %from, i64 %n) {
   %r = string_new_uninit %n
-  bytes_copy %r, %s, %from, %n
+  bytes_copy %r, 0, %s, %from, %n
   ret string %r
 }
 

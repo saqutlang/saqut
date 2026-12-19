@@ -22,6 +22,7 @@ struct StrHdr {
     int64_t rc;
     const TypeDesc *desc;
     int64_t len;
+    int64_t letters; // code point count, -1 while not known (std letterCount fills it)
     unsigned char bytes[];
 };
 struct ArrHdr {
@@ -30,7 +31,7 @@ struct ArrHdr {
     int64_t len, cap;
     void *data;
 };
-static_assert(offsetof(StrHdr, bytes) == 24 && sizeof(ArrHdr) == 40);
+static_assert(offsetof(StrHdr, bytes) == 32 && sizeof(ArrHdr) == 40);
 
 // Dead-object list and the draining flag.
 // NOTE: thread-local for now. When goroutines arrive, this pair will move into the
@@ -153,6 +154,7 @@ static StrHdr *allocString(int64_t n) {
     if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail) rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
     auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail));
     s->len = n;
+    s->letters = -1;
     std::memset(s->bytes + n, 0, (size_t)tail);
     return s;
 }
@@ -164,6 +166,8 @@ void *rt_string_concat(void *a, void *b) {
     StrHdr *s = allocString(n);
     std::memcpy(s->bytes, x->bytes, (size_t)x->len);
     std::memcpy(s->bytes + x->len, y->bytes, (size_t)y->len);
+    // the letters are the non-continuation bytes, so counts add up exactly
+    if (x->letters >= 0 && y->letters >= 0) s->letters = x->letters + y->letters;
     return s;
 }
 
