@@ -1,0 +1,20 @@
+// P8 bench: a loop over the letters of an ASCII text with `text.length` in the loop condition and
+// `text.at(i)` in the body (10000 letters, 5 passes); it counts the letters equal to "a". With the
+// letter count in the string header and the ASCII fast path both are O(1). The C twin is
+// bench/string_at_ascii.c (byte index, the text is known to be ASCII).
+int main() {
+    let text : string = "abcdefghij";
+    for (let i : int = 0; i < 10; i = i + 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 5; pass = pass + 1) {
+        for (let i : int = 0; i < text.length; i = i + 1) {
+            if (text.at(i) == "a") {
+                total = total + 1;
+            }
+        }
+    }
+    print(total as string);
+    return 0;
+}

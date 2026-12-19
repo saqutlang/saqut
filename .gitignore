@@ -2,6 +2,7 @@
 /build/
 /build-asan/
 /build-mutation/
+/build-release/
 /dist/
 *.o
 *.a
