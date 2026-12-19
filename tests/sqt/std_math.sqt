@@ -1,0 +1,22 @@
+// P7: std/math.sqt: abs (int, long, double), min, max (the three number types) and sqrt (the one
+// hidden primitive, the C library's sqrt). Tables: negative, zero, equal arguments, extremes.
+// OUTPUT: 3 3 0 2147483647
+// OUTPUT: 3 5 -7 -7 -7 0
+// OUTPUT: 7 9 9 9223372036854775807 -9223372036854775807
+// OUTPUT: 2.5 2.5 1.5 3.5
+// OUTPUT: 0 1 3 1.4142135623730951 12.5
+// OUTPUT: nan
+import { abs, min, max, sqrt } from "math";
+int main() {
+    let big : long = 9223372036854775807;
+    let negative : long = -9223372036854775807;
+    print((abs(-3) as string) + " " + (abs(3) as string) + " " + (abs(0) as string) + " " + (abs(-2147483647) as string));
+    print((min(3, 5) as string) + " " + (max(3, 5) as string) + " " + (min(-7, 4) as string) + " " + (min(-7, -7) as string) + " " + (max(-7, -7) as string) + " " + (max(0, 0) as string));
+    print((max(7, 7) as string) + " " + (max(9, -9) as string) + " " + (max(-9, 9) as string) + " " + (max(big, negative) as string) + " " + (min(big, negative) as string));
+    print((abs(-2.5) as string) + " " + (abs(2.5) as string) + " " + (min(1.5, 2.5) as string) + " " + (max(3.5, 2.5) as string));
+    print((sqrt(0.0) as string) + " " + (sqrt(1.0) as string) + " " + (sqrt(9.0) as string) + " " + (sqrt(2.0) as string) + " " + (sqrt(156.25) as string));
+    let none : double = -1.0;
+    let root : double = sqrt(none);
+    if (root != root) { print("nan"); }
+    return 0;
+}

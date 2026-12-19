@@ -1,0 +1,113 @@
+// P7: the array members of std/array.sqt (L-10.3): first/last/pop (null when empty), insert, removeAt,
+// indexOf/contains/find/findIndex (null when not found), any/all/count, slice/concat/map/filter (new
+// arrays), forEach/reduce, reverse/sort/sortBy (in place, stable), fill/clear, string[].join. Tables:
+// empty array, one element, reference elements (string, struct), 100 elements. Every program also
+// runs the leak counter.
+// OUTPUT: 5 1 -1 -1
+// OUTPUT: 1 [5,3,9] -1
+// OUTPUT: [7,5,8,3,9,4]
+// OUTPUT: 8 [7,5,3,9,4]
+// OUTPUT: 4 [7,5,3,9]
+// OUTPUT: 3 -1
+// OUTPUT: has 3
+// OUTPUT: no 4
+// OUTPUT: [9,3,5,7]
+// OUTPUT: [3,5,7,9]
+// OUTPUT: [5,7] [] [3,5,7,9]
+// OUTPUT: [3,5,7,9,5,7]
+// OUTPUT: [5,7,9]
+// OUTPUT: 5 1 -1
+// OUTPUT: any
+// OUTPUT: all
+// OUTPUT: 3
+// OUTPUT: 24
+// OUTPUT: 124
+// OUTPUT: [2,2,2,2]
+// OUTPUT: [] 0
+// OUTPUT: <pear|apple|fig>
+// OUTPUT: <fig|apple|pear>
+// OUTPUT: fig pear <fig|apple>
+// OUTPUT: <fig|kiwi|apple>
+// OUTPUT: fig <kiwi|apple>
+// OUTPUT: <> none
+// OUTPUT: cba
+// OUTPUT: 100 sorted
+struct Item {
+    name : string;
+    rank : int;
+}
+string show(v : int[]) {
+    let line : string = "[";
+    let first : bool = true;
+    for (const e : int in v) {
+        if (!first) { line = line + ","; }
+        line = line + (e as string);
+        first = false;
+    }
+    return line + "]";
+}
+string showWords(v : string[]) {
+    return "<" + v.join("|") + ">";
+}
+string orNone(v : opt<int>) {
+    let inner : int = v ?? -1;
+    return inner as string;
+}
+string orNoWord(v : opt<string>) {
+    return v ?? "none";
+}
+int main() {
+    let a : int[] = [5, 3, 9, 1];
+    let none : int[] = [];
+    print(orNone(a.first()) + " " + orNone(a.last()) + " " + orNone(none.first()) + " " + orNone(none.last()));
+    print(orNone(a.pop()) + " " + show(a) + " " + orNone(none.pop()));
+    a.insert(0, 7);
+    a.insert(2, 8);
+    a.insert(a.length, 4);
+    print(show(a));
+    print(a.removeAt(2) as string + " " + show(a));
+    print(a.removeAt(a.length - 1) as string + " " + show(a));
+    print(orNone(a.indexOf(9)) + " " + orNone(a.indexOf(100)));
+    if (a.contains(3)) { print("has 3"); }
+    if (!a.contains(4)) { print("no 4"); }
+    a.reverse();
+    print(show(a));
+    a.sort();
+    print(show(a));
+    let s : int[] = a.slice(1, 3);
+    print(show(s) + " " + show(a.slice(0, 0)) + " " + show(a.slice(0, a.length)));
+    print(show(a.concat(s)));
+    print(show(a.filter(bool(v : int) { return v > 4; })));
+    print(orNone(a.find(bool(v : int) { return v > 4; })) + " " + orNone(a.findIndex(bool(v : int) { return v > 4; })) + " " + orNone(a.find(bool(v : int) { return v > 99; })));
+    if (a.any(bool(v : int) { return v == 3; })) { print("any"); }
+    if (a.all(bool(v : int) { return v > 0; })) { print("all"); }
+    print(a.count(bool(v : int) { return v > 4; }) as string);
+    let total : int = 0;
+    a.forEach(void(v : int) { total = total + v; });
+    print(total as string);
+    print(a.reduce(100, int(acc : int, v : int) { return acc + v; }) as string);
+    a.fill(2);
+    print(show(a));
+    a.clear();
+    print(show(a) + " " + (a.length as string));
+    let words : string[] = ["pear", "apple", "fig"];
+    print(showWords(words));
+    words.reverse();
+    print(showWords(words));
+    print(orNoWord(words.first()) + " " + orNoWord(words.pop()) + " " + showWords(words));
+    words.insert(1, "kiwi");
+    print(showWords(words));
+    print(words.removeAt(0) + " " + showWords(words));
+    let none2 : string[] = [];
+    print(showWords(none2) + " " + orNoWord(none2.last()));
+    let items : Item[] = [{name = "b", rank = 2}, {name = "a", rank = 3}, {name = "c", rank = 1}];
+    items.sortBy(int(i : Item) { return i.rank; });
+    print(items[0].name + items[1].name + items[2].name);
+    let big : int[] = [];
+    for (let i : int = 0; i < 100; i = i + 1) { big.push((i * 37) % 101); }
+    big.sort();
+    let sorted : bool = true;
+    for (let i : int = 1; i < big.length; i = i + 1) { if (big[i - 1] > big[i]) { sorted = false; } }
+    if (sorted) { print("100 sorted"); }
+    return 0;
+}

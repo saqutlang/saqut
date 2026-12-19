@@ -158,6 +158,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::ArraySet:
     case Op::ArraySetUnchecked:
     case Op::ArrayPush:
+    case Op::ArrayPop:
         return buildArray(op, name);
     case Op::OptNone:
     case Op::OptSome:
@@ -345,6 +346,8 @@ Instruction *HeavyIrParser::buildArray(Op op, const std::string &name) {
     operand(builder_.arrayType(element));
     if (op == Op::ArrayLen)
         return builder_.arrayLen(element, operands_[0], name);
+    if (op == Op::ArrayPop)
+        return builder_.arrayPop(element, operands_[0]);
     expectPunctuation(",");
     if (op == Op::ArrayPush) {
         operand(element);

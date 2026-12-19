@@ -182,7 +182,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Açık import.** `import { abs } from "math";` gibi yalın adlar (`.sqt` yok, `/` yok) gömülü
   `std/<ad>.sqt` dosyasına gider; adı gömülü dosyalarda olmayan yol eskisi gibi dosya yolu sayılır.
 - **Üye yazımı.** std dosyasında ilk parametresi `self` olan, `export`lu, jenerik olmayan bir fonksiyon
-  o tipin üyesidir: `s.byteCount()` → `byteCount(s)`. `TypeChecker::standardMembers_` ad → fonksiyonlar
+  o tipin üyesidir: `s.trim()` → `trim(s)`. `TypeChecker::standardMembers_` ad → fonksiyonlar
   tablosudur; `resolveMember` yerleşik tablodan ÖNCE ona bakar. Üye fonksiyon tablosuna girmez
   (ad ile çağrılmaz, import edilmez). Aynı yazım std dışında derleme hatasıdır (sınıf dışı metot
   PARKING'de).

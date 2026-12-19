@@ -1,5 +1,7 @@
 #include "heavyir/Lower.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include "lightir/Builder.h"
 #include "runtime/rt.h"
 
@@ -734,6 +736,7 @@ class Lowerer {
         case Op::StringGet:
         case Op::ArrayNewZero:
         case Op::ArrayNewUninit:
+        case Op::ArrayPop:
         case Op::StringNew: // the length checks split the block
         case Op::StringNewUninit:
         case Op::ArrayGet:
@@ -1391,6 +1394,17 @@ class Lowerer {
         case Op::ArraySetUnchecked: {
             auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
             b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
+            break;
+        }
+        case Op::ArrayPop: { // release the last element, then len--; empty: bounds panic
+            auto *a = carry(op(0));
+            auto *len = carry(arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len"));
+            check(b_.icmp(L::Pred::EQ, len, b_.i64(0)), rt::PANIC_BOUNDS);
+            auto *last = carry(b_.sub(len, b_.i64(1)));
+            if (T->hasRefs() && compiler::compilerMutation() != 131) // mutation 131: no release
+                release(T, b_.load(ty(T), elemPtr(T, a, last)));
+            b_.store(last, arrField(a, ARR_LEN), L::Ordering::NotAtomic,
+                     L::MemoryClass::ArrayHeader);
             break;
         }
         case Op::ArrayPush: {

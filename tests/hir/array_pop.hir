@@ -1,0 +1,50 @@
+; array_pop: drops the last element and shortens the array. A string element is released (the leak
+; counter checks it), an int element only changes the length, and a pop down to 0 leaves an empty,
+; still usable array.
+; OUTPUT: 3
+; OUTPUT: 2
+; OUTPUT: 20
+; OUTPUT: 1
+; OUTPUT: a
+; OUTPUT: 0
+; OUTPUT: 7
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %ints = array_new i64 4
+  array_push i64 %ints, 10
+  array_push i64 %ints, 20
+  array_push i64 %ints, 30
+  %n = array_len i64 %ints
+  call void @print_i64(i64 %n)
+  array_pop i64 %ints
+  %n2 = array_len i64 %ints
+  call void @print_i64(i64 %n2)
+  %last = array_get i64 %ints, 1
+  call void @print_i64(i64 %last)
+  %words = array_new string 2
+  %a = string_const "a"
+  %b = string_const "b"
+  %c = string_concat %b, %b
+  retain string %a
+  array_push string %words, %a
+  array_push string %words, %c
+  array_pop string %words
+  %w = array_len string %words
+  call void @print_i64(i64 %w)
+  %first = array_get string %words, 0
+  call void @print_str(string %first)
+  array_pop string %words
+  %w0 = array_len string %words
+  call void @print_i64(i64 %w0)
+  array_push i64 %ints, 7
+  array_pop i64 %ints
+  array_push i64 %ints, 7
+  %seven = array_get i64 %ints, 2
+  call void @print_i64(i64 %seven)
+  release array<string> %words
+  release array<i64> %ints
+  ret i64 0
+}

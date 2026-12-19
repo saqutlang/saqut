@@ -1,6 +1,6 @@
 // K-78: the `self` member form is for std/ files only; a member is not importable; members that do
 // not exist list what is available.
-import { byteCount } from "string";
+import { trim } from "string";
 import { nothing } from "math";
 int doubled(self : string) {
     return 2;
@@ -11,18 +11,18 @@ export string firstLetter(self : string) {
 int main() {
     let s : string = "abc";
     print(s.doubled());
-    print(s.byteCount(1));
+    print(s.trim(1));
     print(s.shout());
-    print(byteCount(s));
-    print(s.byteCount);
+    print(trim(s));
+    print(s.trim);
     return 0;
 }
 // ERROR: 5:13: error: a first parameter named `self` defines a member of its type, which only the standard library (std/) may do [NotSupportedYet]
 // ERROR: 8:27: error: a first parameter named `self` defines a member of its type, which only the standard library (std/) may do [NotSupportedYet]
-// ERROR: 3:10: error: `byteCount` is a member of a type, not a function you can import [InvalidImport]
+// ERROR: 3:10: error: `trim` is a member of a type, not a function you can import [InvalidImport]
 // ERROR: 4:10: error: `nothing` is not declared in std/math.sqt [InvalidImport]
 // ERROR: 13:11: error: `string` has no member `doubled` [UndefinedName]
-// ERROR: 14:11: error: `byteCount` takes 0 argument(s), found 1 [WrongArgumentCount]
+// ERROR: 14:11: error: `trim` takes 0 argument(s), found 1 [WrongArgumentCount]
 // ERROR: 15:11: error: `string` has no member `shout` [UndefinedName]
-// ERROR: 16:11: error: unknown function `byteCount` [UndefinedFunction]
-// ERROR: 17:11: error: `byteCount` is a method: call it with `(...)` [InvalidOperandType]
+// ERROR: 16:11: error: unknown function `trim` [UndefinedFunction]
+// ERROR: 17:11: error: `trim` is a method: call it with `(...)` [InvalidOperandType]

@@ -1,0 +1,10 @@
+// P7: at(length) panics (an index panics, K-75)
+// OUTPUT: before
+// PANIC: panic: array index out of bounds
+int main() {
+    let text : string = "a€b";
+    print("before");
+    let letter : string = text.at(3);
+    print("after");
+    return 0;
+}

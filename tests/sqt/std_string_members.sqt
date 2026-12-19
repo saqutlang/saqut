@@ -1,0 +1,47 @@
+// P7: the string members of std/string.sqt (L-10.4): at/slice/indexOf count code points, split, replace,
+// contains/startsWith/endsWith, trim. Break tables: empty and one letter strings, multi byte letters at every
+// boundary, a separator at the ends, overlapping matches, an empty part, independence of the pieces.
+// OUTPUT: [abc][][][x y]
+// OUTPUT: a|é|€|👍|z
+// OUTPUT: [][aé€👍z][][é€👍]
+// OUTPUT: 13
+// OUTPUT: xx
+// OUTPUT: 3 4 -1 0 -1
+// OUTPUT: <|a|><||><abc><a|b|c>
+// OUTPUT: <|><|a><>
+// OUTPUT: bb ac abc aEURc 
+// OUTPUT: equal and empty
+// OUTPUT: longer suffix
+// OUTPUT: contains on empty
+// OUTPUT: kvk=v!
+string show(v : string[]) { return "<" + v.join("|") + ">"; }
+string number(v : opt<int>) { let n : int = v ?? -1; return n as string; }
+int main() {
+    // trim: nothing to trim, all white space, empty, tabs and line feeds, inner spaces stay
+    print("[" + "abc".trim() + "][" + "   ".trim() + "][" + "".trim() + "][" + "\t x y\n".trim() + "]");
+    // at / slice on the boundaries and on multi byte letters
+    let text : string = "aé€👍z";
+    print(text.at(0) + "|" + text.at(1) + "|" + text.at(2) + "|" + text.at(3) + "|" + text.at(4));
+    print("[" + text.slice(0, 0) + "][" + text.slice(0, 5) + "][" + text.slice(5, 5) + "][" + text.slice(1, 4) + "]");
+    print((text.slice(2, 3).length as string) + (text.slice(2, 3).byteLength as string));
+    let one : string = "x";
+    print(one.at(0) + one.slice(0, 1) + one.slice(1, 1));
+    // indexOf counts letters, null when absent; the empty text is found at 0; a longer part is absent
+    print(number(text.indexOf("👍")) + " " + number(text.indexOf("z")) + " " + number(text.indexOf("zz")) + " " + number("".indexOf("")) + " " + number("ab".indexOf("abc")));
+    // split: separators at the ends, only separators, no separator inside, a multi byte separator
+    print(show(",a,".split(",")) + show(",,".split(",")) + show("abc".split(",")) + show("a€b€c".split("€")));
+    print(show("ab".split("ab")) + show("aaa".split("aa")) + show("".split("")));
+    // replace: overlapping text, a longer / shorter / empty replacement, nothing to replace
+    print("aaaa".replace("aa", "b") + " " + "abc".replace("b", "") + " " + "abc".replace("x", "y") + " " + "a€c".replace("€", "EUR") + " " + "".replace("a", "b"));
+    // starts/ends: longer than the text, equal, empty
+    if ("ab".startsWith("abc")) { print("bad"); }
+    if ("ab".startsWith("ab") && "ab".endsWith("ab") && "ab".startsWith("") && "ab".endsWith("")) { print("equal and empty"); }
+    if (!"ab".endsWith("xab")) { print("longer suffix"); }
+    if ("".contains("") && !"".contains("a")) { print("contains on empty"); }
+    // the pieces are independent strings: changing the source does not change them
+    let source : string = "k=v";
+    let pieces : string[] = source.split("=");
+    source = source + "!";
+    print(pieces[0] + pieces[1] + source);
+    return 0;
+}

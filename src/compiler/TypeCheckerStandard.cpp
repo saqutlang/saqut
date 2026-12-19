@@ -1,6 +1,6 @@
 // Type checker: what only the standard library (std/*.sqt) may do (DECISIONS.md K-73, K-78).
 //  - A function whose first parameter is named `self` is a member of that parameter's type:
-//    `s.byteCount()` calls `byteCount(s)`. Such a member is looked up before the built-in table.
+//    `s.trim()` calls `trim(s)`. Such a member is looked up before the built-in table.
 //    In any other file the form is an error (methods outside a class are parked).
 //  - A hidden primitive `__name` is a C++ runtime function; calling it outside std/ is an error.
 #include "compiler/CompilerMutation.h"
@@ -18,6 +18,38 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
     for (auto &primitive : program_.primitives)
         if (primitive->name == name)
             return primitive.get();
+    static const struct {
+        const char *name;
+        Intrinsic kind;
+    } kIntrinsics[] = {{"__array_pop", Intrinsic::ArrayPop},
+                       {"__string_slice", Intrinsic::StringSlice},
+                       {"__string_byte", Intrinsic::StringByte},
+                       {"__string_new", Intrinsic::StringNew},
+                       {"__string_set", Intrinsic::StringSet},
+                       {"__panic", Intrinsic::Panic}};
+    for (const auto &entry : kIntrinsics) {
+        if (name != entry.name)
+            continue;
+        auto info = std::make_unique<FunctionInfo>();
+        info->name = name;
+        info->primitive = true;
+        info->intrinsic = entry.kind;
+        program_.primitives.push_back(std::move(info));
+        return program_.primitives.back().get();
+    }
+    if (name == "__sqrt") { // the production primitive: the C library's sqrt (a machine instruction)
+        auto info = std::make_unique<FunctionInfo>();
+        info->name = name;
+        info->externName = "sqrt";
+        info->primitive = true;
+        info->returnType = Ty::Double;
+        info->parameters = {Ty::Double};
+        info->parameterNames = {"value"};
+        info->assignedParameters = {false};
+        info->capturedParameters = {false};
+        program_.primitives.push_back(std::move(info));
+        return program_.primitives.back().get();
+    }
     for (const TestPrimitive &registered : testPrimitives()) {
         if (registered.name != name)
             continue;
@@ -45,6 +77,8 @@ Ty TypeChecker::checkPrimitiveCall(const SyntaxNode &node, FunctionInfo &primiti
             argumentType(*node.children[i]);
         return Ty::Error;
     }
+    if (primitive.intrinsic != Intrinsic::None)
+        return checkIntrinsicCall(node, primitive);
     if (!checkArguments(node, primitive))
         return Ty::Error;
     recordCallTarget(node, primitive);

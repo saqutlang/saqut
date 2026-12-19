@@ -1,0 +1,10 @@
+// P7: removeAt(-1) panics
+// OUTPUT: before
+// PANIC: panic: array index out of bounds
+int main() {
+    let values : int[] = [1, 2];
+    print("before");
+    values.removeAt(-1);
+    print("after");
+    return 0;
+}

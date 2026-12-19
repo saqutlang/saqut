@@ -1,13 +1,177 @@
-// Members of `string`, written in saQut (DECISIONS.md K-73, K-78). The compiler loads this file for
-// every program. A function whose first parameter is named `self` is a member: `s.byteCount()`
-// calls `byteCount(s)`. This form is valid only in std/ files.
+// Members of `string`, written in saQut (DECISIONS.md K-73, K-75, K-77, K-78, L-10.4). The compiler
+// loads this file for every program. A function whose first parameter is named `self` is a member:
+// `s.trim()` calls `trim(s)`. This form is valid only in std/. A letter is a Unicode code point
+// (L-10.4): `at`, `slice` and `indexOf` count code points, `byteLength` counts bytes. A member that
+// takes an index panics out of range, a member that searches returns null when it finds nothing.
+// `length` and `byteLength` are properties of the language and stay built in. The text is walked
+// with the unchecked byte read `__string_byte` and copied with `__string_slice` (K-77).
+// Panic codes of `__panic`: 1 = index out of bounds.
 
-// The number of bytes of the UTF-8 text (the same as the built-in `byteLength`), counted with the
-// byte for-each of K-76.
-export int byteCount(self : string) {
-    let count : int = 0;
-    for (const b : byte in self.bytes()) {
-        count = count + 1;
+// The byte at `offset` starts no new letter when it is a UTF-8 continuation byte (10xxxxxx).
+bool isContinuation(text : string, offset : int) {
+    let value : int = __string_byte(text, offset) as int;
+    return value >= 128 && value < 192;
+}
+
+// The byte offset of the code point `index` (0 ..= length); -1 when the text has fewer letters.
+int offsetOf(text : string, index : int) {
+    let size : int = text.byteLength;
+    let offset : int = 0;
+    let seen : int = 0;
+    while (seen < index) {
+        if (offset >= size) {
+            return -1;
+        }
+        offset = offset + 1;
+        while (offset < size && isContinuation(text, offset)) {
+            offset = offset + 1;
+        }
+        seen = seen + 1;
     }
-    return count;
+    return offset;
+}
+
+// True when `part` is at byte `offset` of `text` (the caller keeps offset + part.byteLength inside).
+bool matchesAt(text : string, offset : int, part : string) {
+    let at : int = 0;
+    let size : int = part.byteLength;
+    while (at < size) {
+        if (__string_byte(text, offset + at) != __string_byte(part, at)) {
+            return false;
+        }
+        at = at + 1;
+    }
+    return true;
+}
+
+// The byte offset of the first `part` in `text` at or after `from`, -1 when there is none.
+int findBytes(text : string, part : string, start : int) {
+    let size : int = text.byteLength;
+    let width : int = part.byteLength;
+    let at : int = start;
+    while (at + width <= size) {
+        if (matchesAt(text, at, part)) {
+            return at;
+        }
+        at = at + 1;
+    }
+    return -1;
+}
+
+// ---- reading letters
+
+// The letter at code point `index` as a one letter string; an index out of range panics.
+export string at(self : string, index : int) {
+    let start : int = -1;
+    if (index >= 0) {
+        start = offsetOf(self, index);
+    }
+    if (start < 0 || start >= self.byteLength) {
+        __panic(1);
+    }
+    let stop : int = start + 1;
+    while (stop < self.byteLength && isContinuation(self, stop)) {
+        stop = stop + 1;
+    }
+    return __string_slice(self, start, stop - start);
+}
+
+// The letters [start, stop) as a new string; 0 <= start <= stop <= length, else the call panics.
+export string slice(self : string, start : int, stop : int) {
+    if (start < 0 || stop < start) {
+        __panic(1);
+    }
+    let low : int = offsetOf(self, start);
+    let high : int = offsetOf(self, stop);
+    if (low < 0 || high < 0) {
+        __panic(1);
+    }
+    return __string_slice(self, low, high - low);
+}
+
+// ---- searching
+
+// The code point index of the first `part`, null when it is not in the text. The empty text is at 0.
+export opt<int> indexOf(self : string, part : string) {
+    let offset : int = findBytes(self, part, 0);
+    if (offset < 0) {
+        return null;
+    }
+    let letters : int = 0;
+    let at : int = 0;
+    while (at < offset) {
+        if (!isContinuation(self, at)) {
+            letters = letters + 1;
+        }
+        at = at + 1;
+    }
+    return letters;
+}
+
+export bool contains(self : string, part : string) {
+    return findBytes(self, part, 0) >= 0;
+}
+
+export bool startsWith(self : string, prefix : string) {
+    if (prefix.byteLength > self.byteLength) {
+        return false;
+    }
+    return matchesAt(self, 0, prefix);
+}
+
+export bool endsWith(self : string, suffix : string) {
+    let offset : int = self.byteLength - suffix.byteLength;
+    if (offset < 0) {
+        return false;
+    }
+    return matchesAt(self, offset, suffix);
+}
+
+// ---- building new strings
+
+// The pieces between the separators. An empty separator gives one piece per letter; the empty
+// text with a separator gives one empty piece.
+export string[] split(self : string, separator : string) {
+    let pieces : string[] = [];
+    if (separator.byteLength == 0) {
+        for (const letter : string in self) {
+            pieces.push(letter);
+        }
+        return pieces;
+    }
+    let start : int = 0;
+    let found : int = findBytes(self, separator, 0);
+    while (found >= 0) {
+        pieces.push(__string_slice(self, start, found - start));
+        start = found + separator.byteLength;
+        found = findBytes(self, separator, start);
+    }
+    pieces.push(__string_slice(self, start, self.byteLength - start));
+    return pieces;
+}
+
+// Every `target` replaced by `replacement`; an empty `target` changes nothing.
+export string replace(self : string, target : string, replacement : string) {
+    if (target.byteLength == 0) {
+        return self;
+    }
+    return self.split(target).join(replacement);
+}
+
+// The text without leading and trailing ASCII white space (space, tab, line feeds).
+export string trim(self : string) {
+    let start : int = 0;
+    let stop : int = self.byteLength;
+    while (start < stop && isSpace(__string_byte(self, start))) {
+        start = start + 1;
+    }
+    while (stop > start && isSpace(__string_byte(self, stop - 1))) {
+        stop = stop - 1;
+    }
+    return __string_slice(self, start, stop - start);
+}
+
+bool isSpace(value : byte) {
+    let code : int = value as int;
+    return code == 32 || (code >= 9 && code <= 13);
 }

@@ -1,0 +1,62 @@
+// HIR generation: the std-only memory intrinsics (TypeCheckerIntrinsic.cpp). Each is a short run of
+// HeavyIR instructions, never a call: the std source stays ordinary saQut and the memory work is
+// what the backend does anyway (DECISIONS.md K-73, K-74, K-78).
+#include "compiler/CompilerMutation.h"
+#include "compiler/HirEmitter.h"
+
+namespace saqut::compiler {
+
+using frontend::SyntaxNode;
+
+HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &target,
+                                          const std::vector<const SyntaxNode *> &argumentNodes) {
+    std::vector<Val> arguments = emitOperands(argumentNodes);
+    locate(node);
+    hir::Type *longT = hirType(Ty::Long);
+    hir::Type *intT = hirType(Ty::Int);
+    Val result{nullptr, Own::Plain, Ty::Void};
+    switch (target.intrinsic) {
+    case Intrinsic::ArrayPop:
+        builder_.arrayPop(hirType(arguments[0].type.element()), arguments[0].value);
+        break;
+    case Intrinsic::StringSlice: {
+        // one block: the allocation, then the full copy as its first use (string_new_uninit)
+        hir::Value *from = builder_.conv(intT, arguments[1].value, longT);
+        hir::Value *count = builder_.conv(intT, arguments[2].value, longT);
+        if (compilerMutation() == 133) // mutation 133: the slice is one byte short
+            count = builder_.sub(longT, count, builder_.constSigned(longT, 1));
+        hir::Value *slice = builder_.stringNewUninit(count);
+        builder_.bytesCopy(slice, arguments[0].value, from, count);
+        result = {slice, Own::Owned, Ty::String};
+        break;
+    }
+    case Intrinsic::StringByte: {
+        hir::Value *index = builder_.conv(intT, arguments[1].value, longT);
+        if (compilerMutation() == 134) // mutation 134: reads the next byte
+            index = builder_.add(longT, index, builder_.constSigned(longT, 1));
+        result = {builder_.stringGetUnchecked(arguments[0].value, index), Own::Plain, Ty::Byte};
+        break;
+    }
+    case Intrinsic::StringNew: {
+        hir::Value *count = builder_.conv(intT, arguments[0].value, longT);
+        result = {builder_.stringNew(count), Own::Owned, Ty::String};
+        break;
+    }
+    case Intrinsic::StringSet: {
+        hir::Value *index = builder_.conv(intT, arguments[1].value, longT);
+        builder_.stringSetUnchecked(arguments[0].value, index, arguments[2].value);
+        break;
+    }
+    case Intrinsic::Panic:
+        if (compilerMutation() != 132) // mutation 132: the std range checks never panic
+            emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue));
+        break;
+    case Intrinsic::None:
+        break;
+    }
+    for (const Val &argument : arguments)
+        releaseIfOwned(argument);
+    return result;
+}
+
+} // namespace saqut::compiler

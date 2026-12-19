@@ -256,6 +256,10 @@ Instruction *Builder::arraySetUnchecked(Type *element, Value *array, Value *inde
     return emit(Op::ArraySetUnchecked, voidType(), element, {array, index, value});
 }
 
+Instruction *Builder::arrayPop(Type *element, Value *array) {
+    return emit(Op::ArrayPop, voidType(), element, {array});
+}
+
 Instruction *Builder::arrayPush(Type *element, Value *array, Value *value) {
     return emit(Op::ArrayPush, voidType(), element, {array, value});
 }

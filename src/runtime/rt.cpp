@@ -3,6 +3,7 @@
 #include "compiler/CompilerMutation.h"
 
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -61,6 +62,8 @@ const char *panicMessage(int32_t code) {
     case PANIC_CAPACITY: return "invalid array capacity";
     case PANIC_OOM: return "out of memory";
     case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
+    case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
+    case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
     default: return "unknown panic";
     }
 }
@@ -359,6 +362,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_f64_to_string", (void *)&rt_f64_to_string},
         {"rt_string_to_f64", (void *)&rt_string_to_f64},
         {"rt_bool_to_string", (void *)&rt_bool_to_string},
+        {"sqrt", (void *)static_cast<double (*)(double)>(&std::sqrt)},
         {"rt_argc", (void *)&rt_argc},
         {"rt_arg", (void *)&rt_arg},
     };

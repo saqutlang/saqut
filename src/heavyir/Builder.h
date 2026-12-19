@@ -298,6 +298,8 @@ class Builder {
     // only for elements that own nothing (numbers, bool): the old value is not released.
     Instruction *arraySetUnchecked(Type *element, Value *array, Value *index, Value *value);
     Instruction *arrayPush(Type *element, Value *array, Value *value);
+    // Releases the last element and shortens the array; panics (bounds) when it is empty.
+    Instruction *arrayPop(Type *element, Value *array);
 
     // ---- opt<inner>
     Instruction *optNone(Type *inner, const std::string &name = "");

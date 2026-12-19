@@ -1,0 +1,87 @@
+// P7 break tests of the array members: empty and one-element arrays, reference elements (strings, structs)
+// retained and released exactly once (leak counter), unicode elements, nested arrays, nested member
+// calls, stable sort with equal keys.
+// OUTPUT: [][4 ][]
+// OUTPUT: [4 ][]
+// OUTPUT: 4[]
+// OUTPUT: [8 ]
+// OUTPUT: 8 -1
+// OUTPUT: empty has nothing
+// OUTPUT: all of empty
+// OUTPUT: no any in empty
+// OUTPUT: qqqxyzxyz
+// OUTPUT: qq,q,q
+// OUTPUT: 0y-z-x
+// OUTPUT: ba1
+// OUTPUT: bb+aa
+// OUTPUT: ba
+// OUTPUT: é€👍1
+// OUTPUT: [1 2 3 ]
+// OUTPUT: [8 10 2 ]
+// OUTPUT: 2413
+struct Tag {
+    label : string;
+    weight : int;
+}
+string show(v : int[]) {
+    let line : string = "";
+    for (const e : int in v) { line = line + (e as string) + " "; }
+    return "[" + line + "]";
+}
+int main() {
+    // one element and empty arrays
+    let one : int[] = [4];
+    let empty : int[] = [];
+    print(show(one.slice(1, 1)) + show(one.slice(0, 1)) + show(empty.slice(0, 0)));
+    one.reverse(); empty.reverse(); one.sort(); empty.sort();
+    print(show(one) + show(empty));
+    print(one.removeAt(0) as string + show(one));
+    empty.insert(0, 8);
+    print(show(empty));
+    let popOne : int = empty.pop() ?? -1;
+    let popTwo : int = empty.pop() ?? -1;
+    print((popOne as string) + " " + (popTwo as string));
+    if (!empty.contains(1)) { print("empty has nothing"); }
+    if (empty.all(bool(v : int) { return false; })) { print("all of empty"); }
+    if (!empty.any(bool(v : int) { return true; })) { print("no any in empty"); }
+    // reference elements: strings and structs are retained and released exactly once
+    let names : string[] = ["x", "y", "z"];
+    let twice : string[] = names.concat(names);
+    names.fill("q");
+    print(names.join("") + twice.join(""));
+    let taken : string = names.removeAt(1);
+    names.insert(0, taken + taken);
+    print(names.join(","));
+    names.clear();
+    print((names.length as string) + twice.slice(1, 4).join("-"));
+    let tags : Tag[] = [{label = "a", weight = 3}, {label = "b", weight = 1}];
+    tags.sortBy(int(t : Tag) { return t.weight; });
+    let heavy : Tag[] = tags.filter(bool(t : Tag) { return t.weight > 1; });
+    print(tags[0].label + heavy[0].label + (heavy.length as string));
+    let labels : string[] = tags.map(string(t : Tag) { return t.label + t.label; });
+    print(labels.join("+"));
+    let firstTag : opt<Tag> = tags.first();
+    let popped : opt<Tag> = tags.pop();
+    let blank : Tag = {label = "?", weight = 0};
+    let firstOr : Tag = firstTag ?? blank;
+    let poppedOr : Tag = popped ?? blank;
+    print(firstOr.label + poppedOr.label);
+    // unicode strings and nested arrays
+    let uni : string[] = ["é", "€", "👍"];
+    let euro : int = uni.indexOf("€") ?? -1;
+    print(uni.join("") + (euro as string));
+    let grid : int[][] = [[3, 1], [2]];
+    let flat : int[] = [];
+    for (const row : int[] in grid) { flat = flat.concat(row); }
+    flat.sort();
+    print(show(flat));
+    // nested calls
+    let source : int[] = [5, 1, 4];
+    let chain : int[] = source.map(int(v : int) { return v * 2; });
+    print(show(chain.filter(bool(v : int) { return v > 2; }).concat(chain).slice(1, 4)));
+    // stable sort: equal keys keep their order
+    let order : Tag[] = [{label = "1", weight = 2}, {label = "2", weight = 1}, {label = "3", weight = 2}, {label = "4", weight = 1}];
+    order.sortBy(int(t : Tag) { return t.weight; });
+    print(order.map(string(t : Tag) { return t.label; }).join(""));
+    return 0;
+}

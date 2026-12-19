@@ -1,4 +1,5 @@
-// `import { abs } from "math";` (DECISIONS.md L-10.5, K-78).
+// `import { abs, min, max, sqrt } from "math";` (DECISIONS.md L-10.5, K-78). Written in saQut; the
+// only hidden primitive is `__sqrt` (the C++ runtime's decimal / floating point part, K-73).
 
 // The absolute value; `abs` of the smallest value overflows and panics like `-n` does.
 export int abs(n : int) {
@@ -13,4 +14,59 @@ export long abs(n : long) {
         return -n;
     }
     return n;
+}
+
+export double abs(n : double) {
+    if (n < 0.0) {
+        return -n;
+    }
+    return n;
+}
+
+// The smaller / larger of two numbers.
+export int min(a : int, b : int) {
+    if (b < a) {
+        return b;
+    }
+    return a;
+}
+
+export long min(a : long, b : long) {
+    if (b < a) {
+        return b;
+    }
+    return a;
+}
+
+export double min(a : double, b : double) {
+    if (b < a) {
+        return b;
+    }
+    return a;
+}
+
+export int max(a : int, b : int) {
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
+export long max(a : long, b : long) {
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
+export double max(a : double, b : double) {
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
+// The square root; a negative number gives NaN (the floating point rule).
+export double sqrt(n : double) {
+    return __sqrt(n);
 }

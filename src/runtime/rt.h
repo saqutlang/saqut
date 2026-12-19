@@ -124,6 +124,8 @@ enum PanicCode : int32_t {
     PANIC_CAPACITY = 7,   // negative array capacity
     PANIC_OOM = 8,        // out of memory
     PANIC_LENGTH_CHANGED = 9, // an array's length changed during a for-each over it (frontend)
+    PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
+    PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
 };
 
 const char *panicMessage(int32_t code);

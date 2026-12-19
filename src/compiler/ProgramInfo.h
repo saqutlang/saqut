@@ -30,6 +30,19 @@ namespace saqut::compiler {
 
 struct ModuleScope;
 
+// A std-only memory mechanism: a hidden `__name` that lowers to one HeavyIR instruction (or a pair
+// the verifier ties together) instead of a runtime call. It is typed by its kind, not by a
+// signature (DECISIONS.md K-73, K-78; TypeCheckerIntrinsic.cpp).
+enum class Intrinsic {
+    None,
+    ArrayPop,    // __array_pop(a : T[])           array_pop: drop the last element
+    StringSlice, // __string_slice(s, from, count) the bytes [from, from + count) as a new string
+    StringByte,  // __string_byte(s, i)            the byte at index i, unchecked
+    StringNew,   // __string_new(n)                a new string of n zero bytes (owned, unshared)
+    StringSet,   // __string_set(s, i, b)          writes byte i of a string StringNew just made
+    Panic,       // __panic(code)                  the runtime panic `code` (an integer literal)
+};
+
 struct FunctionInfo {
     std::string name;
     Ty returnType = Ty::Void;
@@ -43,6 +56,7 @@ struct FunctionInfo {
     // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
     // may call by its `__name`. `externName` is the runtime symbol.
     bool primitive = false;
+    Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
     std::string externName;        // builtins and primitives: the runtime function that implements it
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in

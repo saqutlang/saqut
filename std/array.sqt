@@ -1,10 +1,190 @@
-// Members of arrays, written in saQut (DECISIONS.md K-73, K-78). The compiler loads this file for
-// every program. A generic member is monomorphized per element type like any generic function:
-// `a.isEmpty()` calls `isEmpty<int>(a)`. `self` marks the receiver; the form is valid only in std/.
+// Members of arrays, written in saQut (DECISIONS.md K-73, K-75, K-77, K-78, L-10.3). The compiler
+// loads this file for every program. A generic member is monomorphized per element type like any
+// generic function: `a.first()` calls `first<int>(a)`. `self` marks the receiver; the form is
+// valid only in std/. Rules: a member that takes an index panics out of range, a member that
+// searches returns null when nothing is found, and the loops use for-each (no bounds check) where
+// they can. `length` and `push` are the core of the language and stay built in.
+// Panic codes of `__panic`: 1 = index out of bounds.
+
+// ---- reading
 
 // True when the array has no element.
 export bool isEmpty<T>(self : T[]) {
     return self.length == 0;
+}
+
+// The first / last element, null for an empty array.
+export opt<T> first<T>(self : T[]) {
+    if (self.length == 0) {
+        return null;
+    }
+    return self[0];
+}
+
+export opt<T> last<T>(self : T[]) {
+    let count : int = self.length;
+    if (count == 0) {
+        return null;
+    }
+    return self[count - 1];
+}
+
+// ---- adding and removing
+
+// Removes and returns the last element, null for an empty array.
+export opt<T> pop<T>(self : T[]) {
+    let count : int = self.length;
+    if (count == 0) {
+        return null;
+    }
+    let value : T = self[count - 1];
+    __array_pop(self);
+    return value;
+}
+
+// Inserts `value` before `index` (0 ..= length); a larger or negative index panics.
+export void insert<T>(self : T[], index : int, value : T) {
+    let count : int = self.length;
+    if (index < 0 || index > count) {
+        __panic(1);
+    }
+    self.push(value);
+    let at : int = count;
+    while (at > index) {
+        self[at] = self[at - 1];
+        at = at - 1;
+    }
+    self[index] = value;
+}
+
+// Removes the element at `index` and returns it; an index out of range panics.
+export T removeAt<T>(self : T[], index : int) {
+    let count : int = self.length;
+    if (index < 0 || index >= count) {
+        __panic(1);
+    }
+    let removed : T = self[index];
+    let at : int = index;
+    while (at < count - 1) {
+        self[at] = self[at + 1];
+        at = at + 1;
+    }
+    __array_pop(self);
+    return removed;
+}
+
+// Removes every element.
+export void clear<T>(self : T[]) {
+    while (self.length > 0) {
+        __array_pop(self);
+    }
+}
+
+// Sets every element to `value`.
+export void fill<T>(self : T[], value : T) {
+    let at : int = 0;
+    while (at < self.length) {
+        self[at] = value;
+        at = at + 1;
+    }
+}
+
+// ---- searching (null when nothing is found)
+
+export opt<int> indexOf<T : Equatable>(self : T[], wanted : T) {
+    let at : int = 0;
+    for (const item : T in self) {
+        if (item == wanted) {
+            return at;
+        }
+        at = at + 1;
+    }
+    return null;
+}
+
+export bool contains<T : Equatable>(self : T[], wanted : T) {
+    for (const item : T in self) {
+        if (item == wanted) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export opt<T> find<T>(self : T[], matches : bool(T)) {
+    for (const item : T in self) {
+        if (matches(item)) {
+            return item;
+        }
+    }
+    return null;
+}
+
+export opt<int> findIndex<T>(self : T[], matches : bool(T)) {
+    let at : int = 0;
+    for (const item : T in self) {
+        if (matches(item)) {
+            return at;
+        }
+        at = at + 1;
+    }
+    return null;
+}
+
+export bool any<T>(self : T[], matches : bool(T)) {
+    for (const item : T in self) {
+        if (matches(item)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export bool all<T>(self : T[], matches : bool(T)) {
+    for (const item : T in self) {
+        if (!matches(item)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+export int count<T>(self : T[], matches : bool(T)) {
+    let total : int = 0;
+    for (const item : T in self) {
+        if (matches(item)) {
+            total = total + 1;
+        }
+    }
+    return total;
+}
+
+// ---- new arrays
+
+// The elements [start, stop) as a new array; 0 <= start <= stop <= length, else the call panics.
+export T[] slice<T>(self : T[], start : int, stop : int) {
+    if (start < 0 || stop < start || stop > self.length) {
+        __panic(1);
+    }
+    let result : T[] = [];
+    let at : int = start;
+    while (at < stop) {
+        result.push(self[at]);
+        at = at + 1;
+    }
+    return result;
+}
+
+// This array followed by `other`, as a new array.
+export T[] concat<T>(self : T[], other : T[]) {
+    let result : T[] = [];
+    for (const item : T in self) {
+        result.push(item);
+    }
+    for (const item : T in other) {
+        result.push(item);
+    }
+    return result;
 }
 
 // A new array with `transform` applied to every element, in order.
@@ -12,6 +192,168 @@ export U[] map<T, U>(self : T[], transform : U(T)) {
     let result : U[] = [];
     for (const item : T in self) {
         result.push(transform(item));
+    }
+    return result;
+}
+
+// A new array with the elements `keep` accepts, in order.
+export T[] filter<T>(self : T[], keep : bool(T)) {
+    let result : T[] = [];
+    for (const item : T in self) {
+        if (keep(item)) {
+            result.push(item);
+        }
+    }
+    return result;
+}
+
+// ---- walking
+
+export void forEach<T>(self : T[], action : void(T)) {
+    for (const item : T in self) {
+        action(item);
+    }
+}
+
+// Folds the elements left to right: `step(step(initial, a0), a1) ...`.
+export A reduce<T, A>(self : T[], initial : A, step : A(A, T)) {
+    let total : A = initial;
+    for (const item : T in self) {
+        total = step(total, item);
+    }
+    return total;
+}
+
+// ---- ordering
+
+// Reverses the array in place.
+export void reverse<T>(self : T[]) {
+    let low : int = 0;
+    let high : int = self.length - 1;
+    while (low < high) {
+        let held : T = self[low];
+        self[low] = self[high];
+        self[high] = held;
+        low = low + 1;
+        high = high - 1;
+    }
+}
+
+// Sorts the array in place, ascending and stable (merge sort).
+export void sort<T : Comparable>(self : T[]) {
+    let scratch : T[] = self.slice(0, self.length);
+    mergeSort(self, scratch, 0, self.length);
+}
+
+// Sorts the array in place by the key `key` computes for each element, ascending and stable.
+export void sortBy<T, K : Comparable>(self : T[], key : K(T)) {
+    let keys : K[] = self.map(key);
+    let scratchItems : T[] = self.slice(0, self.length);
+    let scratchKeys : K[] = keys.slice(0, keys.length);
+    mergeSortBy(self, keys, scratchItems, scratchKeys, 0, self.length);
+}
+
+void mergeSort<T : Comparable>(items : T[], scratch : T[], low : int, high : int) {
+    if (high - low < 2) {
+        return;
+    }
+    let middle : int = low + (high - low) / 2;
+    mergeSort(items, scratch, low, middle);
+    mergeSort(items, scratch, middle, high);
+    let left : int = low;
+    let right : int = middle;
+    let out : int = low;
+    while (left < middle && right < high) {
+        if (items[right] < items[left]) {
+            scratch[out] = items[right];
+            right = right + 1;
+        } else {
+            scratch[out] = items[left];
+            left = left + 1;
+        }
+        out = out + 1;
+    }
+    while (left < middle) {
+        scratch[out] = items[left];
+        left = left + 1;
+        out = out + 1;
+    }
+    while (right < high) {
+        scratch[out] = items[right];
+        right = right + 1;
+        out = out + 1;
+    }
+    let at : int = low;
+    while (at < high) {
+        items[at] = scratch[at];
+        at = at + 1;
+    }
+}
+
+void mergeSortBy<T, K : Comparable>(items : T[], keys : K[], scratchItems : T[], scratchKeys : K[], low : int, high : int) {
+    if (high - low < 2) {
+        return;
+    }
+    let middle : int = low + (high - low) / 2;
+    mergeSortBy(items, keys, scratchItems, scratchKeys, low, middle);
+    mergeSortBy(items, keys, scratchItems, scratchKeys, middle, high);
+    let left : int = low;
+    let right : int = middle;
+    let out : int = low;
+    while (left < middle || right < high) {
+        let takeRight : bool = false;
+        if (left >= middle) {
+            takeRight = true;
+        } else if (right < high && keys[right] < keys[left]) {
+            takeRight = true;
+        }
+        if (takeRight) {
+            scratchItems[out] = items[right];
+            scratchKeys[out] = keys[right];
+            right = right + 1;
+        } else {
+            scratchItems[out] = items[left];
+            scratchKeys[out] = keys[left];
+            left = left + 1;
+        }
+        out = out + 1;
+    }
+    let at : int = low;
+    while (at < high) {
+        items[at] = scratchItems[at];
+        keys[at] = scratchKeys[at];
+        at = at + 1;
+    }
+}
+
+// ---- text
+
+// The strings joined with `separator` between them; one allocation.
+export string join(self : string[], separator : string) {
+    let total : int = 0;
+    let first : bool = true;
+    for (const part : string in self) {
+        if (!first) {
+            total = total + separator.byteLength;
+        }
+        total = total + part.byteLength;
+        first = false;
+    }
+    let result : string = __string_new(total);
+    let at : int = 0;
+    first = true;
+    for (const part : string in self) {
+        if (!first) {
+            for (const b : byte in separator.bytes()) {
+                __string_set(result, at, b);
+                at = at + 1;
+            }
+        }
+        for (const b : byte in part.bytes()) {
+            __string_set(result, at, b);
+            at = at + 1;
+        }
+        first = false;
     }
     return result;
 }

@@ -1,0 +1,8 @@
+; array_pop on an empty array: bounds panic.
+; PANIC: panic: array index out of bounds
+func i64 @main() {
+  %a = array_new i64 1
+  array_pop i64 %a
+  release array<i64> %a
+  ret i64 0
+}

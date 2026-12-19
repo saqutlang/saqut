@@ -119,6 +119,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `array_set_unchecked T %a, %i, %v` | `load data` + `gep T` + `store`; sınır kontrolü ve blok bölünmesi YOK; eski değer bırakılmaz (yalnız RC'siz eleman) | — |
 | `array_get_unchecked T %a, %i` | `load data` + `gep T` + `load`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
+| `array_pop T %a` | `len == 0` → bounds paniği (konumlu); elemanda referans varsa son eleman yüklenip `release`; `len - 1` başlığa yazılır (`arrayheader`) | sınır (1) |
 | `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |
 | `retain O/array` | `load rc` + `add 1` + `store` | — |
 | `retain string` | `rc >= 0` ise `rc + 1` (ölümsüze dokunulmaz) | — |

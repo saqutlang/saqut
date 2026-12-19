@@ -374,6 +374,7 @@ enum class Op : uint8_t {
     ArrayGet,
     ArraySet,
     ArrayPush,
+    ArrayPop, // array_pop T %a: releases the last element and shortens the array by one (panics when empty)
     ArrayGetUnchecked,
     ArraySetUnchecked,
     // opt

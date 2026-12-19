@@ -284,10 +284,12 @@ HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
 }
 
 // The call of `target` with the arguments written as `argumentNodes`: a call by name passes the
-// call's own arguments; a std member call (`s.byteCount()`) passes the receiver first.
+// call's own arguments; a std member call (`s.trim()`) passes the receiver first.
 HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &targetInfo,
                                        const std::vector<const SyntaxNode *> &argumentNodes) {
     FunctionInfo *target = &targetInfo;
+    if (target->intrinsic != Intrinsic::None)
+        return emitIntrinsic(node, *target, argumentNodes);
     TypeBindings callBindings; // a generic callee: its type arguments, concrete here
     if (!target->typeParameters.empty()) {
         const std::vector<Ty> &written = program_.typeArguments.at(&node);
