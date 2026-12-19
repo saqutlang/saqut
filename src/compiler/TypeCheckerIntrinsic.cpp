@@ -36,6 +36,32 @@ Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrin
     return Ty::Void;
 }
 
+// `__array_push_reserved(a, v)`: `v` has the element type of `a` (any element, a reference is moved in).
+Ty TypeChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 3) {
+        report(DiagnosticCode::WrongArgumentCount, node, "`__array_push_reserved` takes 2 arguments");
+        return Ty::Error;
+    }
+    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
+    if (array == Ty::Error)
+        return Ty::Error;
+    if (!array.is(TyKind::Array)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`__array_push_reserved` needs an array, found " + tyName(array));
+        return Ty::Error;
+    }
+    Ty value = checkArgumentValue(*node.children[2], array.element());
+    if (value == Ty::Error)
+        return Ty::Error;
+    if (!accepts(array.element(), value)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[2],
+               "`__array_push_reserved` value does not fit the element type");
+        return Ty::Error;
+    }
+    recordCallTarget(node, intrinsic);
+    return Ty::Void;
+}
+
 Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     std::vector<Ty> expected;
     Ty result = Ty::Void;
@@ -86,6 +112,8 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::StringCopy:
         expected = {Ty::String, Ty::Int, Ty::String, Ty::Int, Ty::Int};
         break;
+    case Intrinsic::ArrayPushReserved:
+        return checkPushReserved(node, intrinsic);
     case Intrinsic::ArrayReserve:
         expected = {Ty::Error, Ty::Int}; // any array, the element count
         break;

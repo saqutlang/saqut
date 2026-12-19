@@ -160,6 +160,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::ArraySet:
     case Op::ArraySetUnchecked:
     case Op::ArrayPush:
+    case Op::ArrayPushReserved:
     case Op::ArrayPop:
     case Op::ArrayReserve:
         return buildArray(op, name);
@@ -365,9 +366,10 @@ Instruction *HeavyIrParser::buildArray(Op op, const std::string &name) {
         operand(i64);
         return builder_.arrayReserve(element, operands_[0], operands_[1]);
     }
-    if (op == Op::ArrayPush) {
+    if (op == Op::ArrayPush || op == Op::ArrayPushReserved) {
         operand(element);
-        return builder_.arrayPush(element, operands_[0], operands_[1]);
+        return op == Op::ArrayPush ? builder_.arrayPush(element, operands_[0], operands_[1])
+                                   : builder_.arrayPushReserved(element, operands_[0], operands_[1]);
     }
     operand(i64);
     if (op == Op::ArrayGet)

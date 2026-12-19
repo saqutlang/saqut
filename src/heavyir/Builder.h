@@ -303,6 +303,9 @@ class Builder {
     // only for elements that own nothing (numbers, bool): the old value is not released.
     Instruction *arraySetUnchecked(Type *element, Value *array, Value *index, Value *value);
     Instruction *arrayPush(Type *element, Value *array, Value *value);
+    // arrayPush without the capacity check: the caller made room first with arrayReserve (writing past
+    // the capacity corrupts memory). The value is moved in like arrayPush.
+    Instruction *arrayPushReserved(Type *element, Value *array, Value *value);
     // Releases the last element and shortens the array; panics (bounds) when it is empty.
     Instruction *arrayPop(Type *element, Value *array);
     // Makes room for `capacity` elements; the length does not change (the data block may move).

@@ -73,6 +73,15 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
                            arguments[2].value, builder_.conv(intT, arguments[3].value, longT),
                            builder_.conv(intT, arguments[4].value, longT));
         break;
+    case Intrinsic::ArrayPushReserved: {
+        Ty element = arguments[0].type.element();
+        Val value = convertTo(arguments[1], element);
+        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
+            retainValue(value);
+        builder_.arrayPushReserved(hirType(element), arguments[0].value, value.value);
+        arguments[1].own = Own::Plain; // the array owns it now: nothing left to release here
+        break;
+    }
     case Intrinsic::ArrayReserve:
         builder_.arrayReserve(hirType(arguments[0].type.element()), arguments[0].value,
                               builder_.conv(intT, arguments[1].value, longT));

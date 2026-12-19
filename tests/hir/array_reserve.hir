@@ -6,6 +6,8 @@
 ; OUTPUT: 30
 ; OUTPUT: 2
 ; OUTPUT: ab
+; OUTPUT: 1000
+; OUTPUT: 999
 
 extern void @print_str(string)
 extern void @print_i64(i64)
@@ -38,7 +40,35 @@ func i64 @main() {
   call void @print_i64(i64 %w)
   %got = array_get string %words, 0
   call void @print_str(string %got)
+  %lastOfMany = call i64 @reserved(i64 1000)
+  call void @print_i64(i64 1000)
+  call void @print_i64(i64 %lastOfMany)
   release array<string> %words
   release array<i64> %ints
   ret i64 0
+}
+
+; array_push_reserved: room first, then pushes without a capacity check; returns the last element
+func i64 @reserved(i64 %n) {
+  var array<i64> $many = array_new i64 0
+  var i64 $i = 0
+  array_reserve i64 $many, %n
+  br loop
+  loop {
+    %more = lt i64 $i, %n
+    br %more ? body : done
+  }
+  body {
+    array_push_reserved i64 $many, $i
+    %next = add i64 $i, 1
+    $i = copy i64 %next
+    br loop
+  }
+  done {
+    %count = array_len i64 $many
+    %lastIndex = sub i64 %count, 1
+    %lastOne = array_get i64 $many, %lastIndex
+    release array<i64> $many
+    ret i64 %lastOne
+  }
 }

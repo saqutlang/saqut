@@ -170,7 +170,7 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
     __array_reserve(result, stop - start);
     let at : int = start;
     while (at < stop) {
-        result.push(self[at]);
+        __array_push_reserved(result, self[at]);
         at = at + 1;
     }
     return result;
@@ -181,10 +181,10 @@ export T[] concat<T>(self : T[], other : T[]) {
     let result : T[] = [];
     __array_reserve(result, self.length + other.length);
     for (const item : T in self) {
-        result.push(item);
+        __array_push_reserved(result, item);
     }
     for (const item : T in other) {
-        result.push(item);
+        __array_push_reserved(result, item);
     }
     return result;
 }
@@ -194,7 +194,7 @@ export U[] map<T, U>(self : T[], transform : U(T)) {
     let result : U[] = [];
     __array_reserve(result, self.length);
     for (const item : T in self) {
-        result.push(transform(item));
+        __array_push_reserved(result, transform(item));
     }
     return result;
 }

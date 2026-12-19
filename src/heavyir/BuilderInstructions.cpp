@@ -273,6 +273,10 @@ Instruction *Builder::arrayReserve(Type *element, Value *array, Value *capacity)
     return emit(Op::ArrayReserve, voidType(), element, {array, capacity});
 }
 
+Instruction *Builder::arrayPushReserved(Type *element, Value *array, Value *value) {
+    return emit(Op::ArrayPushReserved, voidType(), element, {array, value});
+}
+
 Instruction *Builder::arrayPush(Type *element, Value *array, Value *value) {
     return emit(Op::ArrayPush, voidType(), element, {array, value});
 }

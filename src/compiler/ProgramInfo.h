@@ -46,6 +46,7 @@ enum class Intrinsic {
     StringLetters,    // __string_letters(s)             the letter count kept in the header, -1 when not known
     StringSetLetters, // __string_set_letters(s, n)      keeps the letter count in the header
     StringCopy,   // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh __string_new result
+    ArrayPushReserved, // __array_push_reserved(a, v)  push without the capacity check (after __array_reserve)
     ArrayReserve, // __array_reserve(a, n)           room for n elements (a runtime call, no new HIR instruction)
     ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the elements hold no reference
 };

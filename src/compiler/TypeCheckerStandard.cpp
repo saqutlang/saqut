@@ -31,6 +31,7 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
                        {"__bytes_to_string", Intrinsic::BytesToString},
                        {"__array_set_unchecked", Intrinsic::ArraySetUnchecked},
                        {"__array_reserve", Intrinsic::ArrayReserve},
+                       {"__array_push_reserved", Intrinsic::ArrayPushReserved},
                        {"__string_copy", Intrinsic::StringCopy},
                        {"__string_letters", Intrinsic::StringLetters},
                        {"__string_set_letters", Intrinsic::StringSetLetters}};

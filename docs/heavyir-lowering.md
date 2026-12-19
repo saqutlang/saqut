@@ -122,6 +122,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `array_get_unchecked T %a, %i` | `load data` + `gep T` + `load`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
 | `array_pop T %a` | `len == 0` → bounds paniği (konumlu); elemanda referans varsa son eleman yüklenip `release`; `len - 1` başlığa yazılır (`arrayheader`) | sınır (1) |
+| `array_push_reserved T %a, %v` | `array_push` ile aynı, `len == cap` karşılaştırması ve büyütme dalı YOK (blok bölmez) | — |
 | `array_reserve T %a, %n` | `rt_array_reserve(a, n)` (kapasite yetiyorsa hiçbir şey yapmaz) | — |
 | `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |
 | `retain O/array` | `load rc` + `add 1` + `store` | — |

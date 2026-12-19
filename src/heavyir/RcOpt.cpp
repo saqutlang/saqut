@@ -61,6 +61,7 @@ bool safeBetween(const Instruction &I, const Value *x) {
     case Op::FieldSet:
     case Op::ArraySet:
     case Op::ArrayPush:
+    case Op::ArrayPushReserved:
     case Op::ArrayPop:
     case Op::ArrayReserve:
         return mutation() == 2;

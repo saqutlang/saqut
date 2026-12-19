@@ -376,6 +376,7 @@ enum class Op : uint8_t {
     ArrayGet,
     ArraySet,
     ArrayPush,
+    ArrayPushReserved, // array_push_reserved T %a, %v: array_push without the capacity check (array_reserve made room)
     ArrayReserve, // array_reserve T %a, %n: room for n elements (no length change)
     ArrayPop, // array_pop T %a: releases the last element and shortens the array by one (panics when empty)
     ArrayGetUnchecked,

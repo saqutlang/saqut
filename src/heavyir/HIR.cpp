@@ -324,7 +324,7 @@ const char *opName(Op op) {
         "string_get_unchecked", "string_new", "string_set_unchecked", "bytes_copy",
         "string_letters", "string_set_letters", "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
         "array_len",    "array_get",
-        "array_set",    "array_push",   "array_reserve", "array_pop",
+        "array_set",    "array_push",   "array_push_reserved", "array_reserve", "array_pop",
         "array_get_unchecked", "array_set_unchecked",
         "opt_none",     "opt_some",
         "opt_is",       "opt_unwrap",
@@ -1223,6 +1223,7 @@ class Verifier {
             opT(2, T, "value");
             break;
         case Op::ArrayPush:
+        case Op::ArrayPushReserved:
             opT(0, tc_.arrayTy(T), "array");
             opT(1, T, "value");
             break;

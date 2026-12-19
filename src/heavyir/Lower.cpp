@@ -752,7 +752,7 @@ class Lowerer {
         case Op::StringNewUninit:
         case Op::ArrayGet:
         case Op::ArraySet:
-        case Op::ArrayPush:
+        case Op::ArrayPush: // the grow branch splits the block; array_push_reserved does not
         case Op::OptUnwrap:
         case Op::Retain:
         case Op::Release:
@@ -1429,17 +1429,21 @@ class Lowerer {
                      L::MemoryClass::ArrayHeader);
             break;
         }
-        case Op::ArrayPush: {
+        case Op::ArrayPush:
+        case Op::ArrayPushReserved: {
             auto *a = carry(op(0)), *v = carry(op(1));
-            auto *len = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
-            auto *cap = arrayHeaderLoad(lt_.i64(), a, ARR_CAP, "cap");
-            when(
-                b_.icmp(L::Pred::EQ, len, cap), "grow", [&] { b_.call(rtArrGrow_, {a}); },
-                L::BranchHint::Unlikely);
+            if (I.op == Op::ArrayPush) {
+                auto *len = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
+                auto *cap = arrayHeaderLoad(lt_.i64(), a, ARR_CAP, "cap");
+                when(
+                    b_.icmp(L::Pred::EQ, len, cap), "grow", [&] { b_.call(rtArrGrow_, {a}); },
+                    L::BranchHint::Unlikely);
+            }
             auto *n = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
             b_.store(v, elemPtr(T, a, n), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
-            b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN), L::Ordering::NotAtomic,
-                     L::MemoryClass::ArrayHeader);
+            if (!(I.op == Op::ArrayPushReserved && compiler::compilerMutation() == 141)) // mutation 141
+                b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN), L::Ordering::NotAtomic,
+                         L::MemoryClass::ArrayHeader);
             break;
         }
 
