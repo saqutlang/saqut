@@ -122,6 +122,7 @@
 # 139 the letter count is stored one too low (length, ASCII fast paths and indexOf are wrong)
 # 140 a `??`/`else`/`catch`/value-if is not a block split (an operand before it is left in a dead block)
 # 141 `array_push_reserved` does not count the element (map/slice/concat results stay empty)
+# 142 a std panic keeps pointing into std/*.sqt (no hidden call-site parameters)
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
@@ -131,7 +132,7 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 141)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 142)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
