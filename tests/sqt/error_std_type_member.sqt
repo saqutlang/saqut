@@ -1,0 +1,15 @@
+// ERROR: 6:11: error: a first parameter named `type` defines a member of a type name, which only the standard library (std/) may do [NotSupportedYet]
+// ERROR: 11:27: error: `int` has no member `parse` [UndefinedName]
+// ERROR: 13:33: error: type `int` has no member `nothing` [UndefinedName]
+// K-89: the type member form (a first parameter named `type`) is for std/ files only; a value does not
+// have a type member; `int.parse` is not listed as a member of a value.
+int parse(type : int, text : string) {
+    return 1;
+}
+int main() {
+    let number : int = 5;
+    let r : Result<int> = number.parse("7");
+    let ok : Result<int> = int.parse("7");
+    let missing : Result<int> = int.nothing("7");
+    return 0;
+}

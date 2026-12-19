@@ -1,0 +1,49 @@
+// K-89 / K-81: `int.parse(text)` (and byte, uint, long, ulong) is the safe reading of a number: the same
+// strict text as `as`, but a problem is an Error value, never a panic. Used with ??, catch and ?.
+// OUTPUT: ok 42 -7 0 0 7
+// OUTPUT: int-edge 2147483647 -2147483648
+// OUTPUT: bad -1 -1 -1 -1 -1 -1 -1 -1
+// OUTPUT: range-int -1 -1 -1
+// OUTPUT: byte 255 7 7
+// OUTPUT: uint 4294967295 7 7
+// OUTPUT: long 9223372036854775807 -9223372036854775808 7
+// OUTPUT: ulong 18446744073709551615 7
+// OUTPUT: the text is not a valid number
+// OUTPUT: 0
+// OUTPUT: 12
+// OUTPUT: the number does not fit the target type
+// OUTPUT: 0
+// OUTPUT: 15
+// OUTPUT: -1
+// OUTPUT: -2
+Result<int> addTen(text : string) {
+    let value : int = int.parse(text)?;
+    return value + 10;
+}
+string intOr(text : string) {
+    return (int.parse(text) ?? -1) as string;
+}
+string why(text : string) {
+    let result : Result<int> = int.parse(text);
+    return result catch e {
+        print(e.message);
+        yield 0;
+    } as string;
+}
+int main() {
+    print("ok " + intOr("42") + " " + intOr("-7") + " " + intOr("0") + " " + intOr("-0") + " " + intOr("007"));
+    print("int-edge " + intOr("2147483647") + " " + intOr("-2147483648"));
+    print("bad " + intOr("") + " " + intOr("-") + " " + intOr("+5") + " " + intOr(" 5") + " " + intOr("5 ") + " " + intOr("0x10") + " " + intOr("1.5") + " " + intOr("--1"));
+    print("range-int " + intOr("2147483648") + " " + intOr("-2147483649") + " " + intOr("99999999999999999999"));
+    print("byte " + ((byte.parse("255") ?? 0) as string) + " " + ((byte.parse("256") ?? 7) as string) + " " + ((byte.parse("-1") ?? 7) as string));
+    print("uint " + ((uint.parse("4294967295") ?? 0) as string) + " " + ((uint.parse("4294967296") ?? 7) as string) + " " + ((uint.parse("-1") ?? 7) as string));
+    print("long " + ((long.parse("9223372036854775807") ?? 0) as string) + " " + ((long.parse("-9223372036854775808") ?? 0) as string) + " " + ((long.parse("9223372036854775808") ?? 7) as string));
+    print("ulong " + ((ulong.parse("18446744073709551615") ?? 0) as string) + " " + ((ulong.parse("18446744073709551616") ?? 7) as string));
+    print(why("x"));
+    print(why("12"));
+    print(why("2147483648"));
+    print((addTen("5") ?? -1) as string);
+    print((addTen("z") ?? -1) as string);
+    print((addTen("") catch e { yield -2; }) as string);
+    return 0;
+}

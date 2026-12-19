@@ -104,7 +104,9 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     if (member == BuiltinMember::EnumFrom)
         return emitEnumFrom(node);
     if (member == BuiltinMember::StandardFunction) { // `s.trim()`: the receiver goes first
-        std::vector<const SyntaxNode *> argumentNodes = {callee.children[0]};
+        std::vector<const SyntaxNode *> argumentNodes;
+        if (!program_.callTargets.at(&node)->typeMember) // `int.parse(s)`: the type is no value
+            argumentNodes.push_back(callee.children[0]);
         argumentNodes.insert(argumentNodes.end(), node.children.begin() + 1, node.children.end());
         return emitCallTo(node, *program_.callTargets.at(&node), argumentNodes);
     }

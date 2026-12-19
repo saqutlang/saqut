@@ -101,8 +101,10 @@ bool TypeChecker::declareStandardMember(FunctionInfo &info, const SyntaxNode &no
     const SyntaxNode &parameter = *node.children[1]->children[0];
     if (!module_->isStandard && compilerMutation() != 125) { // mutation 125: any file may do it
         report(DiagnosticCode::NotSupportedYet, parameter,
-               "a first parameter named `self` defines a member of its type, which only the "
-               "standard library (std/) may do",
+               info.typeMember ? "a first parameter named `type` defines a member of a type name, which "
+                                 "only the standard library (std/) may do"
+                               : "a first parameter named `self` defines a member of its type, which only the "
+                                 "standard library (std/) may do",
                "methods outside a class are not supported yet");
         return false;
     }
@@ -139,11 +141,13 @@ static bool sameNameDifferentArity(const std::vector<FunctionInfo *> &members) {
 }
 
 // The std member `name` of a value of type `receiver`, null if there is none.
-FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &name) {
+FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &name, bool typeName) {
     auto found = standardMembers_.find(name);
     if (found == standardMembers_.end())
         return nullptr;
     for (FunctionInfo *member : found->second) {
+        if (member->typeMember != typeName && compilerMutation() != 145) // mutation 145: a value calls a type member
+            continue;
         // members of one name may differ in their parameter count (`toString()`, `toString(n)`)
         if (callArguments_ >= 0 && static_cast<int>(member->parameters.size()) - 1 != callArguments_ &&
             found->second.size() > 1 && sameNameDifferentArity(found->second))

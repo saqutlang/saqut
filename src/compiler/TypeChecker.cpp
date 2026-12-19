@@ -178,7 +178,9 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     }
     info->module = module_;
     info->exported = node.exported;
-    bool memberForm = !info->parameterNames.empty() && info->parameterNames[0] == "self";
+    bool typeForm = !info->parameterNames.empty() && info->parameterNames[0] == "type";
+    info->typeMember = typeForm;
+    bool memberForm = !info->parameterNames.empty() && (info->parameterNames[0] == "self" || typeForm);
     if (memberForm && !declareStandardMember(*info, node))
         return;
     if (memberForm) { // K-78: a member is kept out of the function table

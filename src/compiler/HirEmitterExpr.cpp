@@ -327,6 +327,9 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
             callBindings.push_back({target->typeParameters[i], concrete(written[i])});
     }
     std::vector<Val> arguments = emitOperands(argumentNodes);
+    if (target->typeMember) // K-89: the first parameter names the type, its value is never read
+        arguments.insert(arguments.begin(), Val{zeroValue(target->parameters[0]), Own::Plain,
+                                                target->parameters[0]});
     if (target->variadic)
         packVariadic(*target, argumentNodes, arguments);
     for (size_t i = 0; i < arguments.size(); ++i) {

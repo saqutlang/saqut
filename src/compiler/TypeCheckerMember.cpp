@@ -84,8 +84,21 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     }
     if (typeName != Ty::Error) {
         record(object, typeName);
+        if (asCall) // K-89: a type member written in std/ (`int.parse(s)`)
+            if (FunctionInfo *function = standardMemberFor(typeName, name, true)) {
+                program_.memberFunctions[&node] = function;
+                program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
+                std::vector<Ty> parameters(function->parameters.begin() + 1, function->parameters.end());
+                size_t required = parameters.size();
+                return MemberSignature{BuiltinMember::StandardFunction, true, function->returnType,
+                                       std::move(parameters), required};
+            }
         member = typeMember(typeName, name);
         available = availableTypeMembers(typeName);
+        for (const auto &[memberName, functions] : standardMembers_) // K-89: listed too
+            for (const FunctionInfo *function : functions)
+                if (function->typeMember && function->parameters[0] == typeName)
+                    available += (available.empty() ? "" : ", ") + memberName;
         owner = "type `" + tyName(typeName) + "`";
     } else {
         Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
@@ -135,7 +148,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         available = availableValueMembers(base);
         for (const auto &[memberName, functions] : standardMembers_) // K-78: listed too
             for (const FunctionInfo *function : functions)
-                if (function->parameters[0] == base)
+                if (!function->typeMember && function->parameters[0] == base)
                     available += (available.empty() ? "" : ", ") + memberName;
         owner = "`" + tyName(base) + "`";
     }

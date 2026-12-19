@@ -69,6 +69,9 @@ struct FunctionInfo {
     // column of the user code that called it): a panic of std code then points at the caller, not at
     // std/*.sqt. Set by HirEmitter::markSiteFunctions.
     bool needsSite = false;
+    // A std type member (K-89): the first parameter is named `type`; `int.parse(s)` calls it with a
+    // dummy first argument.
+    bool typeMember = false;
     Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
     std::string externName;        // builtins and primitives: the runtime function that implements it
     size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"

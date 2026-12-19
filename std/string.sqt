@@ -364,6 +364,110 @@ ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : 
     return value;
 }
 
+// The scan of `parseInteger` without a panic and without the value: 0 when the text is a number that
+// fits, 10 when it is not a number, 11 when it does not fit. The same rules (K-79).
+int integerProblem(text : string, radix : ulong, prefix : byte, positiveLimit : ulong, negativeLimit : ulong) {
+    let size : int = text.byteLength;
+    let at : int = 0;
+    let negative : bool = false;
+    if (radix == 10 && size > 0 && (__string_byte(text, 0) as int) == 45) {
+        negative = true;
+        at = 1;
+    }
+    if (prefix != 0 && size - at >= 2 && (__string_byte(text, at) as int) == 48 &&
+        ((__string_byte(text, at + 1) as int) == (prefix as int) ||
+         (__string_byte(text, at + 1) as int) == (prefix as int) - 32)) {
+        at = at + 2;
+    }
+    if (at >= size) {
+        return 10;
+    }
+    let limit : ulong = positiveLimit;
+    if (negative) {
+        limit = negativeLimit;
+    }
+    let value : ulong = 0;
+    while (at < size) {
+        let code : int = __string_byte(text, at) as int;
+        let digit : ulong = 255;
+        if (code >= 48 && code <= 57) {
+            digit = (code - 48) as ulong;
+        } else if (code >= 97 && code <= 102) {
+            digit = (code - 87) as ulong;
+        } else if (code >= 65 && code <= 70) {
+            digit = (code - 55) as ulong;
+        }
+        if (digit >= radix) {
+            return 10;
+        }
+        if (limit < digit || value > (limit - digit) / radix) {
+            return 11;
+        }
+        value = value * radix + digit;
+        at = at + 1;
+    }
+    return 0;
+}
+
+// ---- `int.parse(text)` and its kin (K-81, K-89): the safe way to read a number. Decimal, the same
+// strict syntax as `as` (an optional `-`, digits, nothing else), but a problem is an Error value,
+// not a panic.
+
+export Result<byte> parse(type : byte, text : string) {
+    let problem : int = integerProblem(text, 10, 0, 255, 0);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return parseInteger(text, 10, 0, 255, 0) as<wrap> byte;
+}
+
+export Result<int> parse(type : int, text : string) {
+    let problem : int = integerProblem(text, 10, 0, 2147483647, 2147483648);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return parseInteger(text, 10, 0, 2147483647, 2147483648) as<wrap> int;
+}
+
+export Result<uint> parse(type : uint, text : string) {
+    let problem : int = integerProblem(text, 10, 0, 4294967295, 0);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return parseInteger(text, 10, 0, 4294967295, 0) as<wrap> uint;
+}
+
+export Result<long> parse(type : long, text : string) {
+    let problem : int = integerProblem(text, 10, 0, 9223372036854775807, 9223372036854775808);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return parseInteger(text, 10, 0, 9223372036854775807, 9223372036854775808) as<wrap> long;
+}
+
+export Result<ulong> parse(type : ulong, text : string) {
+    let problem : int = integerProblem(text, 10, 0, 18446744073709551615, 0);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return parseInteger(text, 10, 0, 18446744073709551615, 0);
+}
+
 // ---- toString of the simple types (L-10.6): the text `as string` gives; true / false for bool
 export string toString(self : int) {
     return self as string;
