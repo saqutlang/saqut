@@ -69,6 +69,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] #327 MCP sunucusu (düşük öncelik).
 - [ ] #324 Tek ikili + AOT (aşama sonu).
 
+### Derleyici bittikten sonra: tanı fazı
+- [ ] **Zengin tanılar (info / warning / fatal açıklaması):** frontend kod çalışsa bile bilgi verir. Örnekler: "bu döngü optimize edilemez (neden)" info'su; `byte` + `byte` sonucu tekrar `byte`'a yazılırken "255+1 taşabilir, bilinçliyse `as<truncate>` kullan" warning'i; panic/fatal olduğunda nedenini ve düzeltme yolunu gösteren açıklama (kod parçası + işaret). Warning'ler yalnız `--debug`/LSP'de görünür, `saqut app.sqt` (release) sessizdir (K-80). Ayrıntılar faz başında konuşulur.
+
 ### Sürüm sonrası
 - 2.0.2: #330 dönüş tipiyle aşırı yükleme (bugün hata, L-4.6).
 - 2.7: fonksiyonların veri olarak saklanması (L-5.7).
