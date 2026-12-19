@@ -55,6 +55,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] Globaller için DWARF (`DIGlobalVariable`): debugger'da modül düzeyi değişkenler görünsün (#313'te yapılmadı).
 
 ### Aşama 2: backend performansı (thread'siz), ölçüm `bench/sort5000.*`
+- Sınır kontrollü yazma döngülerinde (`v[i] = ...`, for-each ile başka diziye kopya) dizi data yüklemesi döngüde kalıyor: InstCombine yüklemeyi panic dalının arkasına indiriyor, dizi dereferenceable bilinmediği için LICM kaldıramıyor (P6, 2026-12-19). Aday: yüklenen başlık işaretçisine `!dereferenceable`/`!nonnull` metadata, ya da `as uint[]` için döngüyle doldurulan uninit ayırma.
+- Bench'ler Debug derleyici ikilisiyle ölçülüyor (JIT O3); resmi ölçümler Release ikiliyle tekrar edilecek.
 - [ ] #317 Borrow parametre varsayılanı. (SORU S10)
 - [ ] #318 Perceus tarzı yeniden kullanım (#317'ye bağlı).
 - [ ] rc-opt bloklar/fonksiyonlar arası (PARKING P3, #317/#318 sonrası değerlendirilir).
