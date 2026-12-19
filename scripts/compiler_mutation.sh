@@ -144,7 +144,7 @@ for n in $MUTATIONS; do
   case $n in 12|40|41|42|49|54|58|59|109|112|120) binary="$SQ_ASAN" ;; esac
   suite=sqttest
   label='sqt tests'
-  case $n in 127) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
+  case $n in 127|138) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" $suite 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep "$label" | cut -c1-60)
