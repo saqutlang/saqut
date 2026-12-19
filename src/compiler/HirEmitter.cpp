@@ -149,10 +149,38 @@ void HirEmitter::locate(const SyntaxNode &node) {
         {fileId_, static_cast<unsigned>(at.line), static_cast<unsigned>(at.column)});
 }
 
+// The functions the program can run: every function of the user's files and what they call,
+// transitively. The standard library is large and every program loads it; only what is reachable
+// is compiled (a std function nobody calls would only cost compile time).
+std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
+    std::unordered_set<const void *> reached;
+    std::vector<const void *> work;
+    for (auto &info : program_.functions)
+        if (!info->module->isStandard) {
+            reached.insert(info.get());
+            work.push_back(info.get());
+        }
+    while (!work.empty()) {
+        const void *owner = work.back();
+        work.pop_back();
+        auto node = program_.useGraph.find(owner);
+        if (node == program_.useGraph.end())
+            continue;
+        for (const auto &call : node->second.calls)
+            if (reached.insert(call.target).second)
+                work.push_back(call.target);
+    }
+    return reached;
+}
+
 void HirEmitter::declareFunctions() {
+    std::unordered_set<const void *> reachable = reachableFunctions();
     for (auto &info : program_.functions) {
         if (!info->typeParameters.empty())
             continue; // a generic function is copied per call (functionInstance)
+        if (info->module->isStandard && reachable.count(info.get()) == 0 &&
+            compilerMutation() != 135) // mutation 135: unreachable std functions are compiled too
+            continue;
         std::vector<hir::Type *> parameters;
         for (Ty parameter : info->parameters)
             parameters.push_back(hirType(parameter));

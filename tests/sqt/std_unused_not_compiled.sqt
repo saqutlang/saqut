@@ -1,0 +1,13 @@
+// P7: only the std functions a program can reach are compiled; the rest of the standard library
+// (all of string.sqt, array.sqt) is loaded into every program but costs no compile time. This program
+// calls one string member, so `trim` is compiled and `split`, `replace`, `sortBy` are not.
+// NO_FUNCTION: .split(
+// NO_FUNCTION: .replace(
+// NO_FUNCTION: .sortBy
+// NO_FUNCTION: .mergeSort
+// OUTPUT: [x]
+int main() {
+    let text : string = "  x ";
+    print("[" + text.trim() + "]");
+    return 0;
+}

@@ -80,6 +80,9 @@ struct Expectations {
     // `load ptr` or `load i64` (the array header fields: data pointer, length), so the data pointer
     // of an array is loaded once, outside the write loop. Use int/uint element types in such tests.
     std::vector<std::string> noLoopLoads;
+    // `// NO_FUNCTION: .trim(`: the optimized LLVM IR defines no function whose header contains
+    // this text (a std function nothing calls is not compiled).
+    std::vector<std::string> noFunctions;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -105,6 +108,8 @@ Expectations readExpectations(const std::string &text) {
             expected.panic = value;
         else if (tag("// NO_CALLS: @", value))
             expected.noCalls.push_back(value);
+        else if (tag("// NO_FUNCTION: ", value))
+            expected.noFunctions.push_back(value);
         else if (tag("// NO_LOOP_LOADS: @", value))
             expected.noLoopLoads.push_back(value);
         else if (tag("// EXIT: ", value)) {
@@ -310,10 +315,18 @@ int sqtTests(const backend::JitOptions &options) {
         if (!expected.errors.empty())
             check(result.out.empty(), name + ": a program with compile errors prints nothing",
                   "stdout: " + result.out.substr(0, 200));
-        if (!expected.noCalls.empty() || !expected.noLoopLoads.empty()) {
+        if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() ||
+            !expected.noFunctions.empty()) {
             backend::JitOptions dumping = options;
             dumping.dumpLLVM = true;
             RunResult dumped = runIsolated(path.string(), dumping);
+            for (const std::string &text : expected.noFunctions) {
+                std::string defined;
+                for (const std::string &line : splitLines(dumped.err))
+                    if (line.compare(0, 7, "define ") == 0 && line.find(text) != std::string::npos)
+                        defined += line.substr(0, 120) + " | ";
+                check(defined.empty(), name + ": no function `" + text + "` is compiled", defined);
+            }
             for (const std::string &function : expected.noLoopLoads) {
                 bool found = false;
                 std::vector<std::string> loads = sqtLoopLoadLines(dumped.err, function, found);

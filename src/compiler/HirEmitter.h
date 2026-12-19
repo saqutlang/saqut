@@ -78,6 +78,7 @@ class HirEmitter {
     hir::TypeDef *structDefinition(Ty type); // a struct or class type (with its type arguments)
     hir::Value *zeroValue(Ty type);
     void declareFunctions();
+    std::unordered_set<const void *> reachableFunctions() const;
     // A body to emit: a function, method, lambda or init function with its type bindings
     // (generics: one copy per set of type arguments, DECISIONS.md K-41).
     struct LambdaShape;
