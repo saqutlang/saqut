@@ -181,7 +181,8 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
             if (reached.insert(call.target).second)
                 work.push_back(call.target);
             // `__element_text` picks a text function by the concrete type: all of them are reachable
-            if (static_cast<const FunctionInfo *>(call.target)->intrinsic == Intrinsic::ElementText)
+            if (isFunction(call.target) &&
+                static_cast<const FunctionInfo *>(call.target)->intrinsic == Intrinsic::ElementText)
                 for (auto &info : program_.functions)
                     if (info->module->isStandard && (info->name == "toString" || info->name == "quoteText" ||
                                                      info->name == "arrayToString") &&
@@ -190,6 +191,17 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
         }
     }
     return reached;
+}
+
+// True when a use-graph target is a FunctionInfo (it can also be a method of a class).
+bool HirEmitter::isFunction(const void *target) const {
+    if (functionSet_.empty()) {
+        for (auto &info : program_.functions)
+            functionSet_.insert(info.get());
+        for (auto &primitive : program_.primitives) // the hidden primitives and intrinsics
+            functionSet_.insert(primitive.get());
+    }
+    return functionSet_.count(target) != 0;
 }
 
 // The std functions that can reach `__panic` (directly or through what they call) take the call
@@ -228,6 +240,8 @@ void HirEmitter::markSiteFunctions() {
             if (node == program_.useGraph.end())
                 continue;
             for (const auto &call : node->second.calls) {
+                if (!isFunction(call.target))
+                    continue; // a call graph target can also be a method or a class member
                 auto *target = static_cast<const FunctionInfo *>(call.target);
                 if (target->intrinsic == Intrinsic::Panic || target->needsSite) {
                     info->needsSite = true;

@@ -298,6 +298,8 @@ class HirEmitter {
     FunctionInfo *info_ = nullptr;
     // The hidden call-site parameters of the std function being emitted (null elsewhere).
     hir::Value *siteFile_ = nullptr, *siteLine_ = nullptr, *siteColumn_ = nullptr;
+    bool isFunction(const void *target) const;
+    mutable std::unordered_set<const void *> functionSet_;
     void markSiteFunctions();
     void addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
                            std::vector<std::string> &names);
