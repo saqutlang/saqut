@@ -455,6 +455,9 @@ class Function {
     std::vector<std::unique_ptr<Instruction>> initInsts; // $variable initial instructions
     std::vector<std::unique_ptr<Block>> blocks;          // blocks[0] = entry
     bool isExtern = false;
+    // `func alwaysinline`: the backend inlines every call (the frontend marks generated helpers
+    // that must not stay calls, e.g. the `as` conversions). Meaningless on an extern function.
+    bool alwaysInline = false;
     SrcLoc loc;
     unsigned textLine = 0;
     Module *parent;

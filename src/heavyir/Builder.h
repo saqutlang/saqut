@@ -46,6 +46,7 @@ class Builder {
     void setLocation(Instruction *instruction, SrcLoc location);
     void setLocation(Var *variable, SrcLoc location);
     void setLocation(Function *function, SrcLoc location);
+    void setAlwaysInline(Function *function, bool alwaysInline = true);
 
     // ---- types
     Type *voidType() { return module_.types.voidTy(); }

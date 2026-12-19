@@ -68,6 +68,9 @@ struct Expectations {
     std::string panic;
     int exitCode = 0;
     bool exitGiven = false;
+    // `// NO_CALLS: @sqt.main`: the optimized LLVM IR of that function calls no `sqt.*` function
+    // (generated helpers such as the `as` conversions are inlined; runtime calls are allowed).
+    std::vector<std::string> noCalls;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -91,6 +94,8 @@ Expectations readExpectations(const std::string &text) {
             expected.errors.push_back(value);
         else if (tag("// PANIC: ", value))
             expected.panic = value;
+        else if (tag("// NO_CALLS: @", value))
+            expected.noCalls.push_back(value);
         else if (tag("// EXIT: ", value)) {
             expected.exitCode = std::stoi(value);
             expected.exitGiven = true;
@@ -145,6 +150,31 @@ std::vector<std::string> splitLines(const std::string &text) {
     while (std::getline(stream, line))
         lines.push_back(line);
     return lines;
+}
+
+// The `call` lines of one function in the textual LLVM IR; empty and `found = false` when there is
+// no such function.
+std::vector<std::string> sqtCallLines(const std::string &ir, const std::string &function,
+                                      bool &found) {
+    std::vector<std::string> calls;
+    std::string header = "@" + function + "(";
+    size_t at = 0;
+    found = false;
+    while ((at = ir.find("define ", at)) != std::string::npos) {
+        size_t lineEnd = ir.find('\n', at);
+        size_t bodyEnd = ir.find("\n}", lineEnd);
+        if (bodyEnd == std::string::npos)
+            bodyEnd = ir.size();
+        if (ir.substr(at, lineEnd - at).find(header) != std::string::npos) {
+            found = true;
+            for (const std::string &line : splitLines(ir.substr(lineEnd, bodyEnd - lineEnd)))
+                if (line.find(" call ") != std::string::npos && line.find(" @sqt.") != std::string::npos)
+                    calls.push_back(line);
+            return calls;
+        }
+        at = bodyEnd;
+    }
+    return calls;
 }
 
 } // namespace
@@ -206,6 +236,20 @@ int sqtTests(const backend::JitOptions &options) {
         if (!expected.errors.empty())
             check(result.out.empty(), name + ": a program with compile errors prints nothing",
                   "stdout: " + result.out.substr(0, 200));
+        if (!expected.noCalls.empty()) {
+            backend::JitOptions dumping = options;
+            dumping.dumpLLVM = true;
+            RunResult dumped = runIsolated(path.string(), dumping);
+            for (const std::string &function : expected.noCalls) {
+                bool found = false;
+                std::vector<std::string> calls = sqtCallLines(dumped.err, function, found);
+                std::string detail = found ? "" : "no such function in the optimized LLVM IR";
+                for (const std::string &line : calls)
+                    detail += line.substr(0, 160) + " | ";
+                check(found && calls.empty(), name + ": @" + function + " calls no sqt.* function",
+                      detail);
+            }
+        }
     }
     std::printf("sqt tests: %d checks, %d programs, %d failed\n", checks, programs, failures);
     return failures;

@@ -372,6 +372,8 @@ class Lowerer {
                                      f.isExtern ? L::Linkage::Extern : L::Linkage::Export);
         for (size_t i = 0; i < f.params.size(); ++i)
             lf->args[i]->name = f.params[i]->name;
+        if (f.alwaysInline)
+            lf->attrs |= L::FnAttr::AlwaysInline;
         if (opts_.debug) {
             lf->loc = {f.loc.file, f.loc.line, f.loc.col};
             lf->dbgName = f.dbgName;

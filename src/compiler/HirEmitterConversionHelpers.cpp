@@ -45,6 +45,9 @@ hir::Function *HirEmitter::conversionHelper(ConversionHelper which) {
                                             {stringT, longT, longT}, {"text", "from", "count"});
         break;
     }
+    // always inlined (docs/heavyir-lowering.md "func alwaysinline"): an `as` never stays a call
+    if (compilerMutation() != 126) // mutation 126: the helper stays an ordinary function
+        builder_.setAlwaysInline(function);
     conversionHelpers_[which] = function;
     // mutation 121: a global remembers the first result of `as byte[]` (shared instead of copied)
     if (which == ConversionHelper::StringToBytes && compilerMutation() == 121)

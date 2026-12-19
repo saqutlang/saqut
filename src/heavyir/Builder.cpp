@@ -26,6 +26,10 @@ void Builder::setLocation(Instruction *instruction, SrcLoc location) {
 void Builder::setLocation(Var *variable, SrcLoc location) { variable->loc = location; }
 void Builder::setLocation(Function *function, SrcLoc location) { function->loc = location; }
 
+void Builder::setAlwaysInline(Function *function, bool alwaysInline) {
+    function->alwaysInline = alwaysInline;
+}
+
 // ---------------------------------------------------------------- types
 
 bool Builder::isReservedTypeName(const std::string &name) {

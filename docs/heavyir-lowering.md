@@ -30,6 +30,9 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 
 - `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
   retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
+- **`func alwaysinline`.** HIR işlevinin başlığında isteğe bağlı öznitelik (`func alwaysinline i64 @f(...)`):
+  LightIR'da `alwaysinline`, LLVM'de `alwaysinline`. Mekanizmadır; ne için kullanılacağını frontend seçer
+  (üretilen `as` yardımcıları işaretlenir). Özyinelemeli işleve konmaz. `extern` işlevde anlamsızdır.
 - **String dolgusu (L-3.11).** Her string (literal ve runtime ayırması) son baytından sonra 4 sıfır
   bayt taşır: NUL + 3 bayt daha (`rt::kStringTailBytes`); bunlar `len`'e sayılmaz. Gerekçe: `bytes as
   string` UTF-8'i doğrulamaz, string sonu yarım bir dizilimle (ör. yalnız `F0 9F`) bitebilir.

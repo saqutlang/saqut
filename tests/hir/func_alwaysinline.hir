@@ -1,0 +1,16 @@
+; `func alwaysinline`: the attribute survives print -> parse -> print and reaches LightIR; the
+; function still computes the same result when it is inlined.
+; OUTPUT: 42
+
+extern void @print_i64(i64)
+
+func alwaysinline i64 @twice(i64 %x) {
+  %r = add i64 %x, %x
+  ret i64 %r
+}
+
+func i64 @main() {
+  %v = call i64 @twice(i64 21)
+  call void @print_i64(i64 %v)
+  ret i64 0
+}

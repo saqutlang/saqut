@@ -107,13 +107,14 @@
 # 123 the one-letter string of a string for-each round is never released (leak)
 # Standard library (DECISIONS.md K-78; src/compiler/TypeCheckerStandard.cpp):
 # 124 a hidden primitive can be called from any file   125 the `self` member form is accepted in any file
+# 126 the conversion helpers are not marked always-inline (they stay calls once used often)
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 125)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 126)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

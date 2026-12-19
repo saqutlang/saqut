@@ -192,6 +192,10 @@ okunmaz, kurulum dizininden bağımsızdır.
   (`std/probe.sqt`).
 - **`as` dönüşümleri** (L-3.10–3.13) std değil dilin parçasıdır: her biri bir `sqt.builtin.*` HIR
   fonksiyonudur (`HirEmitterConversionHelpers.cpp`); yalnız `double ↔ string` C++ runtime çağırır.
+  Her yardımcı `func alwaysinline` ile işaretlidir: LLVM tek çağıranlı yardımcıyı kendiliğinden açar ama
+  aynı dönüşüm bir işlevde birkaç kez geçince çağrı bırakıyordu (`format_integer` ×7). Test: sqt
+  `// NO_CALLS: @sqt.main` yönergesi, JIT sonrası LLVM IR'de o işlevde `sqt.*` çağrısı olmadığını sınar
+  (`tests/sqt/inline_conversions.sqt`).
 
 ## 4f. Frontend: sözdizimi katmanı (#311)
 

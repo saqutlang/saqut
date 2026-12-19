@@ -274,6 +274,9 @@ void HeavyIrParser::operand(Type *type) {
 Function *HeavyIrParser::parseFunctionHeader(bool create) {
     Token keyword = next();
     bool isExtern = keyword.text == "extern";
+    bool alwaysInline = !isExtern && atIdentifier("alwaysinline");
+    if (alwaysInline)
+        next();
     Type *returnType = parseType();
     if (!at(TokenKind::Global))
         fail("expected a function name (@name)");
@@ -298,6 +301,7 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
         isExtern ? builder_.declareExternFunction(nameToken.text, returnType, parameters, names)
                  : builder_.declareFunction(nameToken.text, returnType, parameters, names);
     builder_.setLocation(function, location);
+    builder_.setAlwaysInline(function, alwaysInline);
     function->textLine = keyword.line;
     return function;
 }

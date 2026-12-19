@@ -326,6 +326,8 @@ std::string print(const Module &m) {
     for (auto &f : m.functions()) {
         o += "\n";
         o += f->isExtern ? "extern " : "func ";
+        if (f->alwaysInline)
+            o += "alwaysinline ";
         o += f->retType->str() + " @" + f->name + "(";
         FnPrinter fp(o, f.get());
         for (size_t i = 0; i < f->params.size(); ++i) {

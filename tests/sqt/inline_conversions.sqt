@@ -1,0 +1,31 @@
+// P6 step 1: every generated conversion helper (`sqt.builtin.*`) is inlined, even with many uses
+// of the same conversion in one function (LLVM keeps a helper with several callers as a call
+// unless it is marked always-inline). Only the double <-> string runtime calls may remain.
+// NO_CALLS: @sqt.main
+// OUTPUT: 6 3 3 6
+// OUTPUT: 1 2 3 4 5 6 7 8
+// OUTPUT: ff 1010 -42 42 255 10
+// OUTPUT: 2 3
+// OUTPUT: xyz
+int main() {
+    let text : string = "aç€";
+    let bytes : byte[] = text as byte[];
+    let points : uint[] = text as uint[];
+    let back : string = bytes as string;
+    print((bytes.length as string) + " " + (points.length as string) + " " + (back.length as string) + " " + (text.byteLength as string));
+    let line : string = (1 as string) + " " + (2 as string) + " " + (3 as string) + " " + (4 as string) + " " + (5 as string) + " " + (6 as string) + " " + (7 as string) + " " + (8 as string);
+    print(line);
+    let hex : string = 255 as<hexadecimal> string;
+    let bin : string = 10 as<binary> string;
+    let negative : string = -42 as string;
+    print(hex + " " + bin + " " + negative + " " + ("42" as int as string) + " " + ("ff" as<hexadecimal> int as string) + " " + ("1010" as<binary> int as string));
+    let letters : int = 0;
+    let codes : int = 0;
+    for (const c : string in "ab") { letters = letters + 1; }
+    for (const p : uint in "abc") { codes = codes + 1; }
+    print((letters as string) + " " + (codes as string));
+    let joined : string = "";
+    for (const c : string in "xyz") { joined = joined + c; }
+    print(joined);
+    return 0;
+}
