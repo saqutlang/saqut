@@ -396,6 +396,11 @@ export string toString(self : bool) {
     return "false";
 }
 
+// The text of a string inside an array's text: in double quotes, nothing escaped.
+string quoteText(text : string) {
+    return "\"" + text + "\"";
+}
+
 export string toString(self : string) {
     return self;
 }

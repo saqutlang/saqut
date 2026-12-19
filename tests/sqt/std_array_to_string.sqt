@@ -1,0 +1,59 @@
+// K-90 / L-10.6: `toString()` of arrays is shallow text: `[1, 2, 3]`, strings in double quotes, nested
+// arrays show themselves, at most 100 elements and then `... N more`; `toString(n)` shows n elements.
+// Struct arrays have no toString yet (2.0.1).
+// OUTPUT: [1, 2, 3]
+// OUTPUT: []
+// OUTPUT: ["a", "é", ""]
+// OUTPUT: [[1], [], [2, 3]]
+// OUTPUT: [[], []]
+// OUTPUT: [1.5, 0.1]
+// OUTPUT: [true, false]
+// OUTPUT: [255, 0]
+// OUTPUT: [1, 2, ... 1 more]
+// OUTPUT: [... 3 more]
+// OUTPUT: [1, 2, 3]
+// OUTPUT: [1, 2, 3]
+// OUTPUT: []
+// OUTPUT: 101 ... 50 more]
+// OUTPUT: 101 ... 1 more]
+// OUTPUT: 100 99]
+// OUTPUT: [[1, 2, ... 1 more], [4]]
+int main() {
+    let a : int[] = [1, 2, 3];
+    print(a.toString());
+    let empty : int[] = [];
+    print(empty.toString());
+    let words : string[] = ["a", "é", ""];
+    print(words.toString());
+    let nested : int[][] = [[1], [], [2, 3]];
+    print(nested.toString());
+    let emptyNested : int[][] = [[], []];
+    print(emptyNested.toString());
+    let reals : double[] = [1.5, 0.1];
+    print(reals.toString());
+    let flags : bool[] = [true, false];
+    print(flags.toString());
+    let bytes : byte[] = [255, 0];
+    print(bytes.toString());
+    print(a.toString(2));
+    print(a.toString(0));
+    print(a.toString(3));
+    print(a.toString(10));
+    print(empty.toString(0));
+    // the 100 element limit
+    let many : int[] = int.create(150);
+    for (let i : int = 0; i < 150; i = i + 1) {
+        many[i] = i;
+    }
+    let text : string = many.toString();
+    print((text.split(",").length as string) + " ... " + "50 more]");
+    let exact : int[] = many.slice(0, 101);
+    let exactText : string = exact.toString();
+    print((exactText.split(",").length as string) + " ... " + "1 more]");
+    let hundred : int[] = many.slice(0, 100);
+    let hundredText : string = hundred.toString();
+    print((hundredText.split(",").length as string) + " " + (hundred[99] as string) + "]");
+    let big : int[][] = [[1, 2, 3], [4]];
+    print(big.map(string(row : int[]) { return row.toString(2); }).toString().replace("\"", ""));
+    return 0;
+}

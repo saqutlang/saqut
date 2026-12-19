@@ -177,9 +177,17 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
         auto node = program_.useGraph.find(owner);
         if (node == program_.useGraph.end())
             continue;
-        for (const auto &call : node->second.calls)
+        for (const auto &call : node->second.calls) {
             if (reached.insert(call.target).second)
                 work.push_back(call.target);
+            // `__element_text` picks a text function by the concrete type: all of them are reachable
+            if (static_cast<const FunctionInfo *>(call.target)->intrinsic == Intrinsic::ElementText)
+                for (auto &info : program_.functions)
+                    if (info->module->isStandard && (info->name == "toString" || info->name == "quoteText" ||
+                                                     info->name == "arrayToString") &&
+                        reached.insert(info.get()).second)
+                        work.push_back(info.get());
+        }
     }
     return reached;
 }

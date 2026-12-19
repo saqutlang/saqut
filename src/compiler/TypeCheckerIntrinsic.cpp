@@ -109,6 +109,16 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::StringSetLetters:
         expected = {Ty::String, Ty::Int};
         break;
+    case Intrinsic::ElementText: { // any value: the emitter picks the text function of its type
+        if (node.children.size() != 2) {
+            report(DiagnosticCode::WrongArgumentCount, node, "`__element_text` takes 1 argument");
+            return Ty::Error;
+        }
+        if (checkArgumentValue(*node.children[1], Ty::Error) == Ty::Error)
+            return Ty::Error;
+        recordCallTarget(node, intrinsic);
+        return Ty::String;
+    }
     case Intrinsic::StringCopy:
         expected = {Ty::String, Ty::Int, Ty::String, Ty::Int, Ty::Int};
         break;

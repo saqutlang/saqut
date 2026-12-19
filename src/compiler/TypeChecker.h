@@ -79,6 +79,7 @@ class TypeChecker {
     Ty checkIntrinsicCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name);
+    int callArguments_ = -1; // the argument count of the member call being resolved (-1: not a call)
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
     Ty resolveType(const frontend::SyntaxNode &typeNode);

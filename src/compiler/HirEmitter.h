@@ -172,6 +172,7 @@ class HirEmitter {
     Val emitStringConversion(const frontend::SyntaxNode &node, CastAction action, const Val &value,
                              Ty from, Ty to);
     Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
+    Val emitElementText(const frontend::SyntaxNode &node, const Val &value);
     Val emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to, std::string_view mode);
     hir::Value *emitStringToBytes(hir::Value *text);
     hir::Value *emitBytesToString(hir::Value *bytes);

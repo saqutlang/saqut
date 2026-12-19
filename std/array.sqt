@@ -356,3 +356,30 @@ export string join(self : string[], separator : string) {
     }
     return result;
 }
+
+// ---- toString (L-10.6, K-90): `[1, 2, 3]`, at most 100 elements (`toString(n)`: n elements), then
+// `... N more`. Shallow: an element shows with its own toString, a string in double quotes.
+export string toString<T>(self : T[]) {
+    return arrayToString(self, 100);
+}
+
+export string toString<T>(self : T[], count : int) {
+    return arrayToString(self, count);
+}
+
+string arrayToString<T>(items : T[], limit : int) {
+    let text : string = "[";
+    let shown : int = 0;
+    let total : int = items.length;
+    for (const item : T in items) {
+        if (shown > 0) {
+            text = text + ", ";
+        }
+        if (shown >= limit) {
+            return text + "... " + __element_text(total - shown) + " more]";
+        }
+        text = text + __element_text(item);
+        shown = shown + 1;
+    }
+    return text + "]";
+}

@@ -172,7 +172,9 @@ Ty TypeChecker::checkMember(const SyntaxNode &node) {
 // `a.push(v)`, `int.create(n, v)`: the arguments are checked against the member's parameters.
 Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
+    callArguments_ = static_cast<int>(node.children.size()) - 1;
     std::optional<MemberSignature> member = resolveMember(callee, true);
+    callArguments_ = -1;
     size_t count = node.children.size() - 1;
     if (!member) {
         for (size_t i = 1; i < node.children.size(); ++i)

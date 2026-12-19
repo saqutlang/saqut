@@ -33,6 +33,7 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
                        {"__array_reserve", Intrinsic::ArrayReserve},
                        {"__array_push_reserved", Intrinsic::ArrayPushReserved},
                        {"__string_copy", Intrinsic::StringCopy},
+                       {"__element_text", Intrinsic::ElementText},
                        {"__string_letters", Intrinsic::StringLetters},
                        {"__string_set_letters", Intrinsic::StringSetLetters}};
     for (const auto &entry : kIntrinsics) {
@@ -118,6 +119,7 @@ bool TypeChecker::declareStandardMember(FunctionInfo &info, const SyntaxNode &no
     for (const FunctionInfo *existing : members)
         if (existing->parameters == info.parameters ||
             (!existing->typeParameters.empty() && !info.typeParameters.empty() &&
+             existing->parameters.size() == info.parameters.size() &&
              existing->parameters[0].kind() == info.parameters[0].kind())) {
             report(DiagnosticCode::DuplicateDeclaration, node,
                    "member `" + info.name + "` is already defined for " +
@@ -129,12 +131,23 @@ bool TypeChecker::declareStandardMember(FunctionInfo &info, const SyntaxNode &no
     return true;
 }
 
+static bool sameNameDifferentArity(const std::vector<FunctionInfo *> &members) {
+    for (const FunctionInfo *member : members)
+        if (member->parameters.size() != members[0]->parameters.size())
+            return true;
+    return false;
+}
+
 // The std member `name` of a value of type `receiver`, null if there is none.
 FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &name) {
     auto found = standardMembers_.find(name);
     if (found == standardMembers_.end())
         return nullptr;
     for (FunctionInfo *member : found->second) {
+        // members of one name may differ in their parameter count (`toString()`, `toString(n)`)
+        if (callArguments_ >= 0 && static_cast<int>(member->parameters.size()) - 1 != callArguments_ &&
+            found->second.size() > 1 && sameNameDifferentArity(found->second))
+            continue;
         if (member->typeParameters.empty()) {
             if (member->parameters[0] == receiver)
                 return member;

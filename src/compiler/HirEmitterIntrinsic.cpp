@@ -68,6 +68,9 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     case Intrinsic::StringSetLetters:
         builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
         break;
+    case Intrinsic::ElementText:
+        result = emitElementText(node, arguments[0]);
+        break;
     case Intrinsic::StringCopy:
         builder_.bytesCopy(arguments[0].value, builder_.conv(intT, arguments[1].value, longT),
                            arguments[2].value, builder_.conv(intT, arguments[3].value, longT),
@@ -92,6 +95,42 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     for (const Val &argument : arguments)
         releaseIfOwned(argument);
     return result;
+}
+
+// `__element_text(x)` of the concrete type of `x`: a string is quoted, an array shows itself
+// (std `arrayToString`), every other type uses its std `toString` member.
+HirEmitter::Val HirEmitter::emitElementText(const SyntaxNode &node, const Val &value) {
+    Ty type = value.type;
+    std::vector<hir::Value *> values = {value.value};
+    hir::Function *callee = nullptr;
+    FunctionInfo *found = nullptr;
+    if (type == Ty::String && compilerMutation() == 144) // mutation 144: strings are not quoted
+        return {value.value, Own::Borrowed, Ty::String};
+    if (type == Ty::String) {
+        callee = standardFunction("quoteText");
+    } else if (type.is(TyKind::Array)) {
+        found = program_.standardFunctions.at("arrayToString");
+        callee = functionInstance(*found, {type.element()});
+        values.push_back(builder_.constSigned(hirType(Ty::Int), 100));
+    } else {
+        for (auto &info : program_.functions)
+            if (info->module->isStandard && info->name == "toString" && info->typeParameters.empty() &&
+                info->parameters.size() == 1 && info->parameters[0] == type)
+                found = info.get();
+        if (found == nullptr) {
+            callee = nullptr;
+        } else {
+            declareOne(*found);
+            callee = hirFunctions_.at(found);
+        }
+    }
+    if (callee == nullptr) { // no text function for this type (a struct): its type name
+        return {builder_.stringConst(tyName(type)), Own::Borrowed, Ty::String};
+    }
+    if (found != nullptr && found->needsSite)
+        for (hir::Value *site : siteArguments(node))
+            values.push_back(site);
+    return {builder_.call(callee, values), Own::Owned, Ty::String};
 }
 
 // The bytes [from, from + count) of `text` as a new string: the allocation and the full copy, in
