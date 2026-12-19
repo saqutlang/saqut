@@ -202,6 +202,17 @@ okunmaz, kurulum dizininden bağımsızdır.
   bir HIR komutu ya da doğrulayıcıyla bağlı bir çift: `__array_pop` (`array_pop`), `__array_set_unchecked`,
   `__string_new`/`__string_set`, `__string_byte`, `__string_slice`, `__string_to_bytes`,
   `__bytes_to_string`, `__panic(kod)`. Çalışma zamanı ilkeli yalnız `__sqrt` (C kütüphanesi `sqrt`).
+- **String başlığı** `{rc, desc, len, letters, bytes}` (L-10.4): `letters` kod noktası sayısıdır (devam
+  baytı olmayan bayt sayısı; geçersiz UTF-8'de de aynı tanım). Literal derleme anında sayılır, iki sayılı
+  string'in birleşimi toplanır, diğerleri -1 başlar ve `.length` ilk sorulduğunda std `letterCount` bir kez
+  yazar (`string_letters`/`string_set_letters`). `letters == byteLength` ise `at/slice/indexOf` bayt
+  ofsetiyle doğrudan çalışır.
+- **Boyu belli dizi üyeleri** (`map`, `slice`, `concat`): `__array_reserve` bir kez yer açar, sonra
+  `__array_push_reserved` (HIR `array_push_reserved`: kapasite kontrolsüz `array_push`) yazar.
+  `bytes_copy %dst, %dstFrom, %src, %srcFrom, %n` hedef ofsetiyle toplu kopyadır (`replace`, `join`).
+- **Std panic konumu:** `__panic` ya da bir dizi for-each'ine ulaşabilen std işlevi üç gizli parametre alır
+  (dosya, satır, sütun: çağıran kullanıcı kodunun konumu); panic orayı gösterir, `std/*.sqt` yerine.
+  Std'in kendi HIR kontrolleri (örn. `abs` taşması) hâlâ std konumunu gösterir.
 - **Yalnız erişilebilir std işlevleri derlenir:** her program tüm std'yi yükler ama derleme, kullanıcı
   işlevlerinden `useGraph` ile erişilenleri (ve bağlama işlevlerini) alır (boş program 113–119 ms → 7 ms).
 
