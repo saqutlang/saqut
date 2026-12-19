@@ -267,6 +267,9 @@ class Builder {
     Instruction *stringLen(Value *string, const std::string &name = "");
     // The letter (code point) count cached in the string header: -1 while unknown. String literals
     // and concatenations of known strings carry it; the std `letterCount` fills the rest once.
+    // The first offset >= `from` of `source` (a string or an array<u8>) that holds `byte`, -1 when there is
+    // none (also for `from` outside the data). Lowers to memchr.
+    Instruction *bytesFind(Value *source, Value *byte, Value *from, const std::string &name = "");
     Instruction *stringLetters(Value *string, const std::string &name = "");
     Instruction *stringSetLetters(Value *string, Value *count);
     Instruction *stringConcat(Value *left, Value *right, const std::string &name = "");

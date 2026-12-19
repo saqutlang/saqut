@@ -59,6 +59,7 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `global_store` | değer: **move** | — | **eski değer bırakılmaz** (`field_set` gibi): önce `global_load` ile oku, yaz, sonra `release`. Program sonunda ref tipli globalleri bırakmak frontend'in işi |
 | `string_const` | — | ödünç (ölümsüz) | `$değişken` başlangıcında literal olarak da yazılabilir |
 | `string_len` | borrow | değer | sayaç değişmez |
+| `bytes_find` | kaynak: borrow | değer (i64) | `bytes_find %src, %byte, %from`: `from`dan itibaren ilk `byte`ın ofseti, yoksa -1 (`from` veri dışındaysa da -1); string ya da `array<u8>` üzerinde, tek `memchr` |
 | `string_letters` | borrow | değer | başlıkta saklı harf (kod noktası) sayısı; henüz bilinmiyorsa -1. Literal ve bilinen iki string'in birleşimi sayıyı taşır; kalanını std `letterCount` bir kez yazar |
 | `string_set_letters` | borrow | — | harf sayısını başlığa yazar (yalnız std `letterCount`; string içeriği değişmez, sayı içerikten türetilen önbellektir) |
 | `string_concat` | borrow, borrow | **+1** | yeni string |

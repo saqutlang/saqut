@@ -105,6 +105,7 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `global_load T @ad` | `load` (kontrol yok) | — |
 | `global_store T @ad, v` | `store` (kontrol yok, RC yok) | — |
 | `string_len` | `gep rt.string, 0, 2` + `load` | — |
+| `bytes_find %src, %byte, %from` → i64 | `from` aralık dışıysa (işaretsiz `from >= len`) sayı 0; `memchr(data + from, byte, len - from)`; sonuç `p - data` ya da -1 (LLVM `memchr` kütüphane çağrısını tanır) | — |
 | `string_letters %s` → i64 | `gep rt.string, 0, 3` + `load` | — |
 | `string_set_letters %s, %n` | `gep rt.string, 0, 3` + `store` (başlık: `{rc, desc, len, letters, bytes}`; `string_new` ve çalışma zamanı string'leri -1 başlar, literal sayıyı derleme anında taşır) | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 4, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |

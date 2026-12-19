@@ -60,10 +60,14 @@ int findBytes(text : string, part : string, start : int) {
     let first : byte = __string_byte(part, 0);
     let at : int = start;
     while (at + width <= size) {
-        if (__string_byte(text, at) == first && matchesAt(text, at, part)) {
-            return at;
+        let hit : int = __bytes_find(text, first, at); // memchr to the next candidate
+        if (hit < 0 || hit + width > size) {
+            return -1;
         }
-        at = at + 1;
+        if (matchesAt(text, hit, part)) {
+            return hit;
+        }
+        at = hit + 1;
     }
     return -1;
 }

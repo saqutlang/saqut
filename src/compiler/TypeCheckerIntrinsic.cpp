@@ -109,6 +109,10 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::StringSetLetters:
         expected = {Ty::String, Ty::Int};
         break;
+    case Intrinsic::BytesFind:
+        expected = {Ty::String, Ty::Byte, Ty::Int};
+        result = Ty::Int;
+        break;
     case Intrinsic::ElementText: { // any value: the emitter picks the text function of its type
         if (node.children.size() != 2) {
             report(DiagnosticCode::WrongArgumentCount, node, "`__element_text` takes 1 argument");

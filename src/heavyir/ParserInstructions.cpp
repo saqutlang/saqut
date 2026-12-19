@@ -142,6 +142,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::StringLen:
     case Op::StringLetters:
     case Op::StringSetLetters:
+    case Op::BytesFind:
     case Op::StringConcat:
     case Op::StringEq:
     case Op::StringGet:
@@ -311,6 +312,13 @@ Instruction *HeavyIrParser::buildString(Op op, const std::string &name) {
     operand(text);
     if (op == Op::StringLen)
         return builder_.stringLen(operands_[0], name);
+    if (op == Op::BytesFind) {
+        expectPunctuation(",");
+        operand(builder_.intType(8, false));
+        expectPunctuation(",");
+        operand(builder_.intType(64, true));
+        return builder_.bytesFind(operands_[0], operands_[1], operands_[2], name);
+    }
     if (op == Op::StringLetters)
         return builder_.stringLetters(operands_[0], name);
     if (op == Op::StringSetLetters) {

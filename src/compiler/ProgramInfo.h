@@ -45,6 +45,7 @@ enum class Intrinsic {
     BytesToString, // __bytes_to_string(b)         the bytes as a new string (not validated, L-3.11)
     StringLetters,    // __string_letters(s)             the letter count kept in the header, -1 when not known
     StringSetLetters, // __string_set_letters(s, n)      keeps the letter count in the header
+    BytesFind,        // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after from, -1
     ElementText,      // __element_text(x)  the text of any value as an array shows it (strings quoted)
     StringCopy,   // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh __string_new result
     ArrayPushReserved, // __array_push_reserved(a, v)  push without the capacity check (after __array_reserve)

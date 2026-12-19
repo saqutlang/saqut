@@ -371,6 +371,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_array_new_uninit", (void *)&rt_array_new_uninit},
         {"rt_array_grow", (void *)&rt_array_grow},
         {"rt_array_reserve", (void *)&rt_array_reserve},
+        {"memchr", (void *)((void *(*)(void *, int, size_t))::memchr)},
         {"rt_table_functions", (void *)&rt_table_functions},
         {"rt_desc_string", (void *)&rt_desc_string},
         {"print_i64", (void *)&print_i64},

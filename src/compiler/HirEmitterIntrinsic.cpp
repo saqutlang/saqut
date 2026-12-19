@@ -68,6 +68,12 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     case Intrinsic::StringSetLetters:
         builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
         break;
+    case Intrinsic::BytesFind:
+        result = {builder_.conv(longT, builder_.bytesFind(arguments[0].value, arguments[1].value,
+                                                          builder_.conv(intT, arguments[2].value, longT)),
+                                intT),
+                  Own::Plain, Ty::Int};
+        break;
     case Intrinsic::ElementText:
         result = emitElementText(node, arguments[0]);
         break;

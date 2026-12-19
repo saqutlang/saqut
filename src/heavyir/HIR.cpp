@@ -322,7 +322,7 @@ const char *opName(Op op) {
         "string_len",   "string_concat",
         "string_eq",    "string_get",
         "string_get_unchecked", "string_new", "string_set_unchecked", "bytes_copy",
-        "string_letters", "string_set_letters", "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
+        "bytes_find", "string_letters", "string_set_letters", "string_new_uninit", "array_new",    "array_new_zero", "array_new_uninit",
         "array_len",    "array_get",
         "array_set",    "array_push",   "array_push_reserved", "array_reserve", "array_pop",
         "array_get_unchecked", "array_set_unchecked",
@@ -1147,6 +1147,14 @@ class Verifier {
         case Op::StringLetters:
             opT(0, tc_.stringTy(), "operand");
             break;
+        case Op::BytesFind: {
+            Type *bytes = tc_.arrayTy(tc_.intTy(8, false));
+            need(I.ops.size() > 0 && (I.ops[0]->type == tc_.stringTy() || I.ops[0]->type == bytes),
+                 "source must be a string or an array<u8>");
+            opT(1, tc_.intTy(8, false), "byte");
+            opT(2, tc_.i64(), "start offset");
+            break;
+        }
         case Op::StringSetLetters:
             opT(0, tc_.stringTy(), "string");
             opT(1, tc_.i64(), "letter count");

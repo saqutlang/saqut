@@ -50,6 +50,7 @@ bool safeBetween(const Instruction &I, const Value *x) {
     case Op::ArrayLen:
     case Op::StringLen:
     case Op::StringLetters:
+    case Op::BytesFind:
     case Op::StringGet:
     case Op::StringGetUnchecked:
     case Op::Copy:

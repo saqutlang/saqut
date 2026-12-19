@@ -185,6 +185,10 @@ Instruction *Builder::stringConst(const std::string &text, const std::string &na
     return instruction;
 }
 
+Instruction *Builder::bytesFind(Value *source, Value *byte, Value *from, const std::string &name) {
+    return emit(Op::BytesFind, types().i64(), nullptr, {source, byte, from}, name);
+}
+
 Instruction *Builder::stringLetters(Value *string, const std::string &name) {
     return emit(Op::StringLetters, types().i64(), nullptr, {string}, name);
 }

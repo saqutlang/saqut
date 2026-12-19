@@ -208,6 +208,7 @@ class FnPrinter {
             break;
         case Op::StringLen:
         case Op::StringLetters:
+        case Op::BytesFind:
         case Op::StringSetLetters:
         case Op::StringNew:
         case Op::StringNewUninit:

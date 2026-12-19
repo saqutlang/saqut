@@ -238,7 +238,7 @@ class Lowerer {
     std::unordered_map<const TypeDef *, L::Type *> objLayout_;
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
-    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *rtArrGrow_,
+    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
         *rtDead_;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
@@ -361,6 +361,7 @@ class Lowerer {
         rtArrNewZero_ = ext("rt_array_new_zero", p, {p, i64});
         rtArrNewUninit_ = ext("rt_array_new_uninit", p, {p, i64});
         rtArrReserve_ = ext("rt_array_reserve", v, {p, i64});
+        memchr_ = ext("memchr", p, {p, i32, i64});
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
@@ -1298,6 +1299,23 @@ class Lowerer {
         case Op::StringLen:
             define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(2)})));
             break;
+        case Op::BytesFind: { // one memchr over [from, length); the offset of the hit, or -1
+            auto *object = carry(op(0)), *byteValue = op(1), *from = carry(op(2));
+            bool isString = I.ops[0]->type->isString();
+            auto *length = isString ? b_.load(lt_.i64(), b_.gep(strHdr(), object, {i32c(0), i32c(2)}))
+                                    : arrayHeaderLoad(lt_.i64(), object, ARR_LEN);
+            auto *base = isString ? b_.gep(strHdr(), object, {i32c(0), i32c(4), b_.i64(0)})
+                                  : arrayHeaderLoad(lt_.ptr(), object, ARR_DATA);
+            auto *inside = b_.icmp(L::Pred::ULT, from, length); // a negative `from` is huge: outside
+            auto *count = b_.select(inside, b_.sub(length, from), b_.i64(0));
+            auto *start = b_.gep(lt_.i8(), base, {b_.select(inside, from, b_.i64(0))});
+            auto *hit = b_.call(memchr_, {start, b_.zext(byteValue, lt_.i32()), count});
+            auto *found = b_.icmp(L::Pred::NE, hit, b_.null());
+            auto *offset = b_.sub(b_.ptrToInt(hit), b_.ptrToInt(base));
+            define(I, b_.select(found, compiler::compilerMutation() == 146 ? b_.add(offset, b_.i64(1)) : offset,
+                                b_.i64(-1))); // mutation 146: the offset is one too large
+            break;
+        }
         case Op::StringLetters:
             define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(3)})));
             break;

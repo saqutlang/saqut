@@ -1,0 +1,38 @@
+// The byte search (memchr) behind indexOf / contains / split / replace: first byte hits that do not
+// continue, a match at the very start and end, overlapping candidates, multibyte letters, a part texter
+// than the text, the first byte absent, and a text text with the match only at the end.
+// OUTPUT: 4 3 -1 -1 0
+// OUTPUT: true false true
+// OUTPUT: aaaa|b
+// OUTPUT: x-x-x
+// OUTPUT: ab|cd|
+// OUTPUT: ||
+// OUTPUT: é3 2
+// OUTPUT: 0 4
+// OUTPUT: --b--
+// OUTPUT: 100000 2
+string flag(v : bool) {
+    if (v) { return "true"; }
+    return "false";
+}
+string idx(v : opt<int>) {
+    return (v ?? -1) as string;
+}
+int main() {
+    print(idx("aaaaab".indexOf("ab")) + " " + idx("abcabd".indexOf("abd")) + " " + idx("abc".indexOf("abcd")) + " " + idx("abc".indexOf("z")) + " " + idx("abc".indexOf("a")));
+    print(flag("aab".contains("ab")) + " " + flag("aab".contains("ba")) + " " + flag("xyz".contains("")));
+    print("aaaa,b".split(",").join("|"));
+    print("a-a-a".replace("a", "x"));
+    print("ab,cd,".split(",").join("|"));
+    print(",,".split(",").join("|"));
+    print("ééé".replace("é", "e").replace("eee", "é3") + " " + idx("xéy".indexOf("y")));
+    print(idx("hello".indexOf("h")) + " " + idx("hello".indexOf("o")));
+    print("aabaa".replace("a", "-"));
+    let text : string = "x";
+    for (let i : int = 0; i < 17; i = i + 1) {
+        text = text + text;
+    }
+    text = text.slice(0, 100000) + "needle";
+    print(idx(text.indexOf("needle")) + " " + (text.split("needle").length as string));
+    return 0;
+}

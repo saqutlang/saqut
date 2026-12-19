@@ -1,0 +1,55 @@
+; bytes_find: the first offset >= from that holds the byte, in a string and in an array<u8>; -1 when
+; there is none, when from is at or past the end, and when from is negative; a byte of value 0 and 255.
+; OUTPUT: 2
+; OUTPUT: 5
+; OUTPUT: -1
+; OUTPUT: -1
+; OUTPUT: -1
+; OUTPUT: -1
+; OUTPUT: 1
+; OUTPUT: 3
+; OUTPUT: -1
+; OUTPUT: 0
+; OUTPUT: -1
+; NO_CALLS: @find
+
+file #1 "tests/hir/bytes_find.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @find(string %s, u8 %b, i64 %from) {
+  %r = bytes_find %s, %b, %from
+  ret i64 %r
+}
+
+func i64 @main() {
+  %s = string_const "abcabc"
+  %a = call i64 @find(string %s, u8 99, i64 0)
+  call void @print_i64(i64 %a)
+  %b = call i64 @find(string %s, u8 99, i64 3)
+  call void @print_i64(i64 %b)
+  %c = call i64 @find(string %s, u8 120, i64 0)
+  call void @print_i64(i64 %c)
+  %d = call i64 @find(string %s, u8 97, i64 6)
+  call void @print_i64(i64 %d)
+  %e = call i64 @find(string %s, u8 97, i64 99)
+  call void @print_i64(i64 %e)
+  %f = call i64 @find(string %s, u8 97, i64 -1)
+  call void @print_i64(i64 %f)
+  %bytes = array_new_zero u8 4
+  array_set u8 %bytes, 1, 255
+  array_set u8 %bytes, 3, 7
+  %g = bytes_find %bytes, 255, 0
+  call void @print_i64(i64 %g)
+  %h = bytes_find %bytes, 7, 2
+  call void @print_i64(i64 %h)
+  %i = bytes_find %bytes, 255, 2
+  call void @print_i64(i64 %i)
+  %j = bytes_find %bytes, 0, 0
+  call void @print_i64(i64 %j)
+  %empty = string_const ""
+  %k = bytes_find %empty, 0, 0
+  call void @print_i64(i64 %k)
+  release array<u8> %bytes
+  ret i64 0
+}
