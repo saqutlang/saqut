@@ -65,8 +65,9 @@ void HirEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *wid
     builder_.condBr(builder_.compare(Op::Lt, wideT, lead, constant(0xF0)), three,
                     compilerMutation() == 118 ? three : four); // mutation 118: no 4-byte branch
     startBlock(three);                                         // 1110xxxx 10xxxxxx 10xxxxxx
-    // mutation 116: a 3-byte sequence takes its lead bits with the 2-byte mask
-    uint64_t threeMask = compilerMutation() == 116 ? 0x1F : 0x0F;
+    // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask 0x1F would
+    // be the same here: bit 4 of a 3-byte lead is always 0)
+    uint64_t threeMask = compilerMutation() == 116 ? 0x3F : 0x0F;
     builder_.assignTo(
         builder_.bitOr(wideT,
                        builder_.bitOr(wideT,

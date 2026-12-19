@@ -99,7 +99,7 @@
 # 112 a global read is not retained before a call that may reassign it   113 top-level code is ignored silently
 # 114 a module-level `let` without a value is accepted   115 a write to a global is not a use
 # String for-each (DECISIONS.md K-76, src/compiler/HirEmitterArray.cpp emitStringForEach):
-# 116 a 3-byte sequence is decoded with the 2-byte lead mask   117 a nested string for-each does not restart at 0
+# 116 a 3-byte sequence is decoded with a 6-bit lead mask   117 a nested string for-each does not restart at 0
 # 118 the 4-byte branch is skipped (a 4-byte lead is decoded as 3 bytes)   119 `s.bytes()` is accepted outside a for-each
 # String conversions (DECISIONS.md L-3.10-3.13, K-76; src/runtime/rt.cpp, src/compiler/HirEmitterStringCast.cpp, std/string.sqt):
 # 120 string allocation keeps the old 1 byte zero tail (an unchecked decoder reads past the block; ASan)
@@ -121,7 +121,7 @@
 # 138 the uninit rule accepts a destination offset that is not the constant 0 (a half fill)
 # 139 the letter count is stored one too low (length, ASCII fast paths and indexOf are wrong)
 # 140 a `??`/`else`/`catch`/value-if is not a block split (an operand before it is left in a dead block)
-# 141 `array_push_reserved` does not count the element (map/slice/concat results stay empty)
+# 141 `array_push_reserved` does not count the element (std no longer uses it; only tests/hir/array_reserve.hir sees it)
 # 142 a std panic keeps pointing into std/*.sqt (no hidden call-site parameters)
 # 143 `<` of two strings is `<=` (equal strings are "smaller")
 # 144 a string element of an array text is not quoted
@@ -137,14 +137,14 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 147)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 147)" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
   case $n in 12|40|41|42|49|54|58|59|109|112|120) binary="$SQ_ASAN" ;; esac
   suite=sqttest
   label='sqt tests'
-  case $n in 127|138) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
+  case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" $suite 2>&1)
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep "$label" | cut -c1-60)
