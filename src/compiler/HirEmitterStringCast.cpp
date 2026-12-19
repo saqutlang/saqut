@@ -1,13 +1,23 @@
-// HIR generation: the string conversions of `as` (DECISIONS.md L-3.10-3.13). Every conversion is
-// one call of a generated `sqt.builtin.*` HIR function (HirEmitterConversionHelpers.cpp), never a
-// user-visible call and never a C++ runtime call; the two double conversions are the one exception
-// (L-3.13). The operand is only borrowed by the helper, so an owned operand is released after it.
+// HIR generation: the string conversions of `as` (DECISIONS.md L-3.10-3.13, K-73, K-79). The
+// bodies are saQut code in std/string.sqt; this file only picks their arguments and binds the
+// call (always inlined, HirEmitter::standardFunction). The byte copies are memory instructions
+// (HirEmitterIntrinsic.cpp); the two double conversions are the one C++ runtime call (L-3.13).
+// The operand is only borrowed, so an owned operand is released after the call.
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {
 
 namespace {
+
+// The largest value of an integer type as 64 bits; `signedMaximum` for the positive side of a
+// signed type, otherwise the full unsigned range of its width.
+uint64_t maximumOf(Ty type, bool signedMaximum) {
+    unsigned bits = bitsOf(type);
+    if (signedMaximum)
+        bits -= 1;
+    return bits >= 64 ? ~uint64_t{0} : (uint64_t{1} << bits) - 1;
+}
 
 uint64_t radixOf(std::string_view mode) {
     if (mode == "hexadecimal")
@@ -36,16 +46,13 @@ HirEmitter::Val HirEmitter::emitStringConversion(const frontend::SyntaxNode &nod
     Val result{nullptr, Own::Owned, to};
     switch (action) {
     case CastAction::StringToBytes:
-        result.value =
-            builder_.call(conversionHelper(ConversionHelper::StringToBytes), {value.value});
+        result.value = emitStringToBytes(value.value);
         break;
     case CastAction::StringToCodePoints:
-        result.value =
-            builder_.call(conversionHelper(ConversionHelper::StringToCodePoints), {value.value});
+        result.value = builder_.call(standardFunction("stringToCodePoints"), {value.value});
         break;
     case CastAction::BytesToString:
-        result.value =
-            builder_.call(conversionHelper(ConversionHelper::BytesToString), {value.value});
+        result.value = emitBytesToString(value.value);
         break;
     case CastAction::FormatInteger:
         result = emitFormatInteger(value, from, mode);
@@ -70,9 +77,9 @@ HirEmitter::Val HirEmitter::emitStringConversion(const frontend::SyntaxNode &nod
     return result;
 }
 
-// An integer as text: the helper takes (magnitude, negative, radix). Decimal writes a minus sign
-// for a negative signed value; hexadecimal and binary write the bit pattern of the value at the
-// width of its type (`-1 as int` is `ffffffff`, L-3.10), always in lower case.
+// An integer as text: std `formatInteger` takes (magnitude, negative, radix). Decimal writes a
+// minus sign for a negative signed value; hexadecimal and binary write the bit pattern of the
+// value at the width of its type (`-1 as int` is `ffffffff`, L-3.10), always in lower case.
 HirEmitter::Val HirEmitter::emitFormatInteger(const Val &value, Ty from, std::string_view mode) {
     hir::Type *longT = hirType(Ty::Long);
     hir::Type *ulongT = hirType(Ty::Ulong);
@@ -97,19 +104,28 @@ HirEmitter::Val HirEmitter::emitFormatInteger(const Val &value, Ty from, std::st
         magnitude = pattern == Ty::Ulong ? bits : builder_.convWrap(hirType(pattern), bits, ulongT);
     }
     hir::Value *radix = builder_.constInt(ulongT, radixOf(mode));
-    return {builder_.call(conversionHelper(ConversionHelper::FormatInteger),
-                          {magnitude, negative, radix}),
+    return {builder_.call(standardFunction("formatInteger"), {magnitude, negative, radix}),
             Own::Owned, Ty::String};
 }
 
-// Text as an integer: the helper returns the low 64 bits of the value it read (a wrapped negation
-// for a leading `-`); the target keeps its low bits like a plain `as` (L-3.2, L-3.5).
+// Text as an integer (K-79): std `parseInteger` reads the text strictly against the limits of the
+// target and panics when it is not a number or does not fit; it returns the 64 bits of the value
+// (a negative one wrapped), which the target then narrows without loss. Decimal accepts a `-`
+// down to the type's minimum; hexadecimal and binary read a bit pattern up to the type's width.
 HirEmitter::Val HirEmitter::emitParseInteger(const Val &value, Ty to, std::string_view mode) {
     hir::Type *ulongT = hirType(Ty::Ulong);
     uint64_t prefix = mode == "hexadecimal" ? 'x' : (mode == "binary" ? 'b' : 0);
-    hir::Value *parsed = builder_.call(conversionHelper(ConversionHelper::ParseInteger),
-                                       {value.value, builder_.constInt(ulongT, radixOf(mode)),
-                                        builder_.constInt(hirType(Ty::Byte), prefix)});
+    bool decimal = mode.empty();
+    bool signedTarget = isSignedIntegerTy(to);
+    uint64_t positiveLimit = maximumOf(to, decimal && signedTarget);
+    if (compilerMutation() == 122) // mutation 122: a pattern is limited like a signed value
+        positiveLimit = maximumOf(to, signedTarget);
+    uint64_t negativeLimit = decimal && signedTarget ? positiveLimit + 1 : 0;
+    hir::Value *parsed = builder_.call(
+        standardFunction("parseInteger"),
+        {value.value, builder_.constInt(ulongT, radixOf(mode)),
+         builder_.constInt(hirType(Ty::Byte), prefix), builder_.constInt(ulongT, positiveLimit),
+         builder_.constInt(ulongT, negativeLimit)});
     hir::Value *narrowed =
         to == Ty::Ulong ? parsed : builder_.convWrap(ulongT, parsed, hirType(to));
     return {narrowed, Own::Plain, to};

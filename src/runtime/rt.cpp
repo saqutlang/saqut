@@ -289,9 +289,10 @@ void *rt_f64_to_string(double v) {
     auto result = std::to_chars(b, b + sizeof b, v);
     return newString(b, result.ptr - b);
 }
-// string -> double: the longest valid decimal prefix `-? digits [. digits] [e [+-] digits]`, 0
-// when there is none (the same "valid leading part" rule as integers, L-3.5). Hexadecimal floats,
-// `inf`, `nan` and leading spaces are not part of the prefix. A too large value becomes infinity.
+// string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-] digits]`
+// (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so does a
+// value that is too large for a double (PANIC_NUMBER_RANGE). Hexadecimal floats, `inf`, `nan`,
+// `+` and spaces are not part of the syntax.
 double rt_string_to_f64(void *text) {
     const char *p = reinterpret_cast<const char *>(static_cast<StrHdr *>(text)->bytes);
     int64_t n = static_cast<StrHdr *>(text)->len;
@@ -308,14 +309,17 @@ double rt_string_to_f64(void *text) {
         fraction = digits();
         if (fraction == 0 && whole == 0) i = save;
     }
-    if (whole == 0 && fraction == 0) return 0.0;
+    if (whole == 0 && fraction == 0) rt_panic(PANIC_NUMBER_FORMAT, nullptr, 0, 0);
     if (i < n && (p[i] == 'e' || p[i] == 'E')) {
-        int64_t save = i++;
+        ++i;
         if (i < n && (p[i] == '+' || p[i] == '-')) ++i;
-        if (digits() == 0) i = save;
+        if (digits() == 0) rt_panic(PANIC_NUMBER_FORMAT, nullptr, 0, 0);
     }
-    std::string prefix(p, (size_t)i);
-    return std::strtod(prefix.c_str(), nullptr);
+    if (i != n) rt_panic(PANIC_NUMBER_FORMAT, nullptr, 0, 0);
+    std::string whole_text(p, (size_t)n);
+    double value = std::strtod(whole_text.c_str(), nullptr);
+    if (std::isinf(value)) rt_panic(PANIC_NUMBER_RANGE, nullptr, 0, 0);
+    return value;
 }
 void *rt_bool_to_string(uint64_t v) { return (v & 1) ? newString("true", 4) : newString("false", 5); }
 int64_t rt_argc() { return (int64_t)gArgs.size(); }

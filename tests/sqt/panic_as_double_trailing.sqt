@@ -1,0 +1,9 @@
+// K-79: "3.25abc" as double panics.
+// OUTPUT: before
+// PANIC: panic: the text is not a valid number
+int main() {
+    print("before");
+    let value : double = "3.25abc" as double;
+    print("not reached");
+    return 0;
+}

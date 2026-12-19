@@ -217,6 +217,8 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     }
     info->overloadIndex = overloads.size();
     overloads.push_back(info.get());
+    if (module_->isStandard && info->typeParameters.empty() && info->overloadIndex == 0)
+        program_.standardFunctions[name] = info.get();
     program_.functions.push_back(std::move(info));
 }
 

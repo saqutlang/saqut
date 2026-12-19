@@ -74,6 +74,7 @@ class TypeChecker {
     // Hidden primitives and std members (DECISIONS.md K-73, K-78; TypeCheckerStandard.cpp)
     FunctionInfo *findPrimitive(const std::string &name);
     Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
+    Ty checkUncheckedStore(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkIntrinsicCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name);

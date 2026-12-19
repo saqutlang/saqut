@@ -190,12 +190,20 @@ okunmaz, kurulum dizininden bağımsızdır.
   (üretim tablosu boş; `compiler/TestPrimitives.h` kayıt defteri). Yalnız std dosyaları çağırabilir;
   diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut sqttest` sürerken kaydedilir
   (`tests/std/probe.sqt`, `SqtDriver.cpp`); üretim ikilisinde ikisi de yoktur.
-- **`as` dönüşümleri** (L-3.10–3.13) std değil dilin parçasıdır: her biri bir `sqt.builtin.*` HIR
-  fonksiyonudur (`HirEmitterConversionHelpers.cpp`); yalnız `double ↔ string` C++ runtime çağırır.
-  Her yardımcı `func alwaysinline` ile işaretlidir: LLVM tek çağıranlı yardımcıyı kendiliğinden açar ama
-  aynı dönüşüm bir işlevde birkaç kez geçince çağrı bırakıyordu (`format_integer` ×7). Test: sqt
-  `// NO_CALLS: @sqt.main` yönergesi, JIT sonrası LLVM IR'de o işlevde `sqt.*` çağrısı olmadığını sınar
-  (`tests/sqt/inline_conversions.sqt`).
+- **`as` dönüşümleri ve harf sayısı** (L-3.10–3.13, K-73, K-79): gövdeler saQut'tır, `std/string.sqt`'de
+  (`stringToCodePoints`, `formatInteger`, `parseInteger`, `letterCount`; dışa aktarılmaz). Derleyicide yalnız
+  ince bağlama kalır (`HirEmitterStringCast.cpp`, `HirEmitter::standardFunction`): `as` çağrısı doğru
+  argümanlarla bu işlevi çağırır; işlev ilk kullanımda (ve çağırdıklarıyla) bildirilir ve `alwaysinline`
+  işaretlenir. Bayt kopyaları gizli bellek ilkelleridir (`__string_to_bytes`, `__bytes_to_string`,
+  `__string_slice`: `string_new_uninit`/`array_new_uninit` + tam `bytes_copy`); yalnız `double ↔ string`
+  C++ runtime çağırır. `s as int` geçersiz metinde ve sığmayan değerde panic verir (K-79, kod 10/11).
+  Test: sqt `// NO_CALLS: @sqt.main` (JIT sonrası LLVM IR'de `sqt.*` çağrısı yok), `inline_conversions.sqt`.
+- **Gizli bellek ilkelleri** (yalnız std; `TypeCheckerIntrinsic.cpp`, `HirEmitterIntrinsic.cpp`): her biri
+  bir HIR komutu ya da doğrulayıcıyla bağlı bir çift: `__array_pop` (`array_pop`), `__array_set_unchecked`,
+  `__string_new`/`__string_set`, `__string_byte`, `__string_slice`, `__string_to_bytes`,
+  `__bytes_to_string`, `__panic(kod)`. Çalışma zamanı ilkeli yalnız `__sqrt` (C kütüphanesi `sqrt`).
+- **Yalnız erişilebilir std işlevleri derlenir:** her program tüm std'yi yükler ama derleme, kullanıcı
+  işlevlerinden `useGraph` ile erişilenleri (ve bağlama işlevlerini) alır (boş program 113–119 ms → 7 ms).
 
 ## 4f. Frontend: sözdizimi katmanı (#311)
 

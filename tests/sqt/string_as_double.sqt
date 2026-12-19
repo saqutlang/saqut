@@ -1,5 +1,7 @@
-// L-3.13: double <-> string is the one runtime call. Writing gives the shortest text that reads
-// back as the very same double; reading takes the valid leading decimal part (none: 0).
+// L-3.13, K-79: double <-> string is the one runtime call. Writing gives the shortest text that reads
+// back as the very same double. Reading is strict: the whole text `-? digits [. digits] [e [+-] digits]`
+// (digits before or after the point); other text and values too large for a double panic (the
+// tests/sqt/panic_as_double_*.sqt files). A value too small for a double reads as 0 (the nearest double).
 // OUTPUT: w-half 1.5
 // OUTPUT: w-tenth 0.1
 // OUTPUT: w-whole 100
@@ -13,24 +15,13 @@
 // OUTPUT: w-inf inf
 // OUTPUT: w-neg-inf -inf
 // OUTPUT: r-plain 3.25
-// OUTPUT: r-tail 3.25
-// OUTPUT: r-none 0
-// OUTPUT: r-empty 0
 // OUTPUT: r-leading-dot 0.5
 // OUTPUT: r-trailing-dot 5
-// OUTPUT: r-dot-only 0
 // OUTPUT: r-exponent 1000
-// OUTPUT: r-exponent-sign -0.25
-// OUTPUT: r-exponent-incomplete 1
-// OUTPUT: r-exponent-sign-only 2
-// OUTPUT: r-too-big inf
 // OUTPUT: r-too-small 0
-// OUTPUT: r-minus-only 0
-// OUTPUT: r-space 0
-// OUTPUT: r-nan-word 0
-// OUTPUT: r-inf-word 0
-// OUTPUT: r-hex-float 0
 // OUTPUT: r-integer-text 42
+// OUTPUT: r-negative-exponent -0.25
+// OUTPUT: r-upper-e 100
 // OUTPUT: round trip exact
 // OUTPUT: round trip exact
 void row(label : string, value : string) {
@@ -56,24 +47,13 @@ int main() {
     row("w-neg-inf", (-1.0 / zero) as string);
     // reading
     row("r-plain", read("3.25") as string);
-    row("r-tail", read("3.25abc") as string);
-    row("r-none", read("abc") as string);
-    row("r-empty", read("") as string);
     row("r-leading-dot", read(".5") as string);
     row("r-trailing-dot", read("5.") as string);
-    row("r-dot-only", read(".") as string);
     row("r-exponent", read("1e3") as string);
-    row("r-exponent-sign", read("-2.5e-1x") as string);
-    row("r-exponent-incomplete", read("1e") as string);
-    row("r-exponent-sign-only", read("2e+") as string);
-    row("r-too-big", read("1e999") as string);
     row("r-too-small", read("1e-999") as string);
-    row("r-minus-only", read("-") as string);
-    row("r-space", read(" 1") as string);
-    row("r-nan-word", read("nan") as string);
-    row("r-inf-word", read("inf") as string);
-    row("r-hex-float", read("0x1p3") as string);
     row("r-integer-text", read("42") as string);
+    row("r-negative-exponent", read("-2.5e-1") as string);
+    row("r-upper-e", read("1E2") as string);
     // round trip of the shortest text
     let x : double = 0.1 + 0.2;
     if (read(x as string) == x) {

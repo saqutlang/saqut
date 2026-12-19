@@ -1,0 +1,9 @@
+// K-79: `"99999999999999999999999" as long` panics, it never returns 0 or the low bits.
+// OUTPUT: before
+// PANIC: panic: the number does not fit the target type
+int main() {
+    print("before");
+    let value : long = "99999999999999999999999" as long;
+    print("not reached");
+    return 0;
+}

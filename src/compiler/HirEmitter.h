@@ -78,6 +78,8 @@ class HirEmitter {
     hir::TypeDef *structDefinition(Ty type); // a struct or class type (with its type arguments)
     hir::Value *zeroValue(Ty type);
     void declareFunctions();
+    void declareOne(FunctionInfo &info);
+    hir::Function *standardFunction(const std::string &name);
     std::unordered_set<const void *> reachableFunctions() const;
     // A body to emit: a function, method, lambda or init function with its type bindings
     // (generics: one copy per set of type arguments, DECISIONS.md K-41).
@@ -162,36 +164,21 @@ class HirEmitter {
     // ---- HirEmitterStringLoop.cpp: for-each over a string, UTF-8 decoding
     void emitStringForEach(const frontend::SyntaxNode &node);
     void emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *width, hir::Var *current);
-    // ---- HirEmitterStringCast.cpp / HirEmitterConversionHelpers.cpp: string conversions with `as`
-    // (DECISIONS.md L-3.10-3.13). Each one is a generated HIR function `sqt.builtin.*`, emitted once
-    // per module after the user functions (like the code point counter); no C++ runtime call
-    // except the two double conversions.
-    enum class ConversionHelper {
-        StringToBytes,
-        StringToCodePoints,
-        BytesToString,
-        FormatInteger, // (magnitude : ulong, negative : bool, radix : ulong) -> string
-        ParseInteger,  // (text : string, radix : ulong, prefix : byte) -> ulong
-        StringSlice,   // (text : string, from : long, count : long) -> string
-    };
+    // ---- HirEmitterStringCast.cpp: string conversions with `as` (DECISIONS.md L-3.10-3.13, K-73).
+    // The bodies are saQut code in std/string.sqt (`stringToCodePoints`, `formatInteger`,
+    // `parseInteger`); this layer only chooses the arguments and calls them (always inlined). The
+    // byte copies are the memory instructions of HirEmitterIntrinsic.cpp; only the two double
+    // conversions call the C++ runtime.
     Val emitStringConversion(const frontend::SyntaxNode &node, CastAction action, const Val &value,
                              Ty from, Ty to);
     Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
     Val emitParseInteger(const Val &value, Ty to, std::string_view mode);
-    hir::Function *conversionHelper(ConversionHelper which);
-    hir::Function *stringSlice() { return conversionHelper(ConversionHelper::StringSlice); }
-    void emitConversionHelpers();
-    void emitStringToBytes(hir::Function *function);
-    void emitStringToCodePoints(hir::Function *function);
-    void emitBytesToString(hir::Function *function);
-    void emitFormatIntegerHelper(hir::Function *function);
-    void emitParseIntegerHelper(hir::Function *function);
-    void emitStringSlice(hir::Function *function);
+    hir::Value *emitStringToBytes(hir::Value *text);
+    hir::Value *emitBytesToString(hir::Value *bytes);
+    hir::Value *emitStringSlice(hir::Value *text, hir::Value *from, hir::Value *count);
     void emitPanic(const frontend::SyntaxNode &at, int code);
     hir::Value *toIndex(hir::Value *intValue);
     hir::Value *toInt(hir::Value *longValue);
-    hir::Function *codePointCounter();
-    void emitCodePointCounter();
 
     // ---- HirEmitterOptional.cpp: the representation of a language opt<T>
     static bool isNativeOptional(Ty optionalType);
@@ -329,8 +316,6 @@ class HirEmitter {
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
     std::unordered_map<Ty, hir::TypeDef *> resultStructs_;   // Result<T>
-    hir::Function *codePointCounter_ = nullptr;              // emitted after the user functions
-    std::map<ConversionHelper, hir::Function *> conversionHelpers_; // emitted after the user functions
     hir::Value *fileName_ = nullptr; // per function: the panic location's file
     std::vector<Scope> scopes_;
     std::vector<Loop> loops_;

@@ -87,9 +87,9 @@ HirEmitter::Val HirEmitter::emitMember(const SyntaxNode &node) {
         length = builder_.arrayLen(hirType(baseType.element()), base.value);
     else if (member == BuiltinMember::StringByteLength)
         length = builder_.stringLen(base.value);
-    else // StringLength: Unicode code points (DECISIONS.md L-10.4)
-        length = builder_.call(codePointCounter(), {base.value});
-    Val result{toInt(length), Own::Plain, Ty::Int};
+    else // StringLength: Unicode code points (DECISIONS.md L-10.4), counted by std `letterCount`
+        length = builder_.call(standardFunction("letterCount"), {base.value});
+    Val result{member == BuiltinMember::StringLength ? length : toInt(length), Own::Plain, Ty::Int};
     releaseIfOwned(base);
     return result;
 }
@@ -292,48 +292,6 @@ void HirEmitter::emitPanic(const SyntaxNode &at, int code) {
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});
     builder_.unreachable();
     terminated_ = true;
-}
-
-// `s.length` counts Unicode code points: every byte that is not a UTF-8 continuation byte
-// (10xxxxxx) starts one. One helper function per module, emitted after the user functions.
-hir::Function *HirEmitter::codePointCounter() {
-    if (codePointCounter_ == nullptr)
-        codePointCounter_ = builder_.declareFunction("sqt.builtin.codepoints", hirType(Ty::Long),
-                                                     {builder_.stringType()}, {"text"});
-    return codePointCounter_;
-}
-
-void HirEmitter::emitCodePointCounter() {
-    hir::Type *longT = hirType(Ty::Long);
-    hir::Type *byteT = hirType(Ty::Byte);
-    builder_.beginFunction(codePointCounter_);
-    builder_.clearCurrentLocation();
-    hir::Value *text = codePointCounter_->params[0].get();
-    hir::Var *index = builder_.declareVariable(longT, "i", builder_.constSigned(longT, 0));
-    hir::Var *count = builder_.declareVariable(longT, "count", builder_.constSigned(longT, 0));
-    hir::Var *length = builder_.declareVariable(longT, "length", builder_.constSigned(longT, 0));
-    builder_.assignTo(builder_.stringLen(text), length);
-    hir::Block *condition = builder_.declareBlock("cond");
-    hir::Block *body = builder_.declareBlock("body");
-    hir::Block *end = builder_.declareBlock("end");
-    builder_.br(condition);
-    builder_.placeBlock(condition);
-    builder_.setInsertionBlock(condition);
-    builder_.condBr(builder_.compare(Op::Lt, longT, index, length), body, end);
-    builder_.placeBlock(body);
-    builder_.setInsertionBlock(body);
-    hir::Value *byte = builder_.stringGet(text, index);
-    hir::Value *top = builder_.bitAnd(byteT, byte, builder_.constInt(byteT, 0xC0));
-    hir::Value *continuation = builder_.compare(Op::Eq, byteT, top, builder_.constInt(byteT, 0x80));
-    hir::Value *step = builder_.select(longT, continuation, builder_.constSigned(longT, 0),
-                                       builder_.constSigned(longT, 1));
-    builder_.assignTo(builder_.add(longT, count, step), count);
-    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    builder_.br(condition);
-    builder_.placeBlock(end);
-    builder_.setInsertionBlock(end);
-    builder_.ret(count);
-    builder_.endFunction();
 }
 
 } // namespace saqut::compiler

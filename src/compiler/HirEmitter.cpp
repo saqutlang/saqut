@@ -173,27 +173,56 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
     return reached;
 }
 
+void HirEmitter::declareOne(FunctionInfo &info) {
+    if (!info.typeParameters.empty() || hirFunctions_.count(&info) != 0)
+        return; // a generic function is copied per call (functionInstance)
+    std::vector<hir::Type *> parameters;
+    for (Ty parameter : info.parameters)
+        parameters.push_back(hirType(parameter));
+    // user functions live under a prefix so they can never clash with runtime symbols or `main`
+    std::string symbol = "sqt." + info.module->symbolPrefix() + info.name;
+    if (info.overloadIndex != 0) // overloads share a name (#309 round 7)
+        symbol += "." + std::to_string(info.overloadIndex);
+    hir::Function *function = builder_.declareFunction(symbol, hirType(info.returnType),
+                                                       parameters, info.parameterNames);
+    builder_.setFunctionDebugName(function, info.name);
+    hirFunctions_[&info] = function;
+    pending_.push_back({&info, function});
+}
+
 void HirEmitter::declareFunctions() {
     std::unordered_set<const void *> reachable = reachableFunctions();
     for (auto &info : program_.functions) {
-        if (!info->typeParameters.empty())
-            continue; // a generic function is copied per call (functionInstance)
         if (info->module->isStandard && reachable.count(info.get()) == 0 &&
             compilerMutation() != 135) // mutation 135: unreachable std functions are compiled too
             continue;
-        std::vector<hir::Type *> parameters;
-        for (Ty parameter : info->parameters)
-            parameters.push_back(hirType(parameter));
-        // user functions live under a prefix so they can never clash with runtime symbols or `main`
-        std::string symbol = "sqt." + info->module->symbolPrefix() + info->name;
-        if (info->overloadIndex != 0) // overloads share a name (#309 round 7)
-            symbol += "." + std::to_string(info->overloadIndex);
-        hir::Function *function = builder_.declareFunction(symbol, hirType(info->returnType),
-                                                           parameters, info->parameterNames);
-        builder_.setFunctionDebugName(function, info->name);
-        hirFunctions_[info.get()] = function;
-        pending_.push_back({info.get(), function});
+        declareOne(*info);
     }
+}
+
+// The std function `name` that the compiler binds (a conversion of `as`, the letter count): it is
+// declared on first use together with what it calls, and every call of it is inlined.
+hir::Function *HirEmitter::standardFunction(const std::string &name) {
+    FunctionInfo *info = program_.standardFunctions.at(name);
+    std::vector<const void *> work = {info};
+    std::unordered_set<const void *> seen = {info};
+    while (!work.empty()) {
+        const void *owner = work.back();
+        work.pop_back();
+        FunctionInfo &callee = *static_cast<FunctionInfo *>(const_cast<void *>(owner));
+        if (callee.module != nullptr && !callee.primitive && !callee.builtin)
+            declareOne(callee);
+        auto node = program_.useGraph.find(owner);
+        if (node == program_.useGraph.end())
+            continue;
+        for (const auto &call : node->second.calls)
+            if (seen.insert(call.target).second)
+                work.push_back(call.target);
+    }
+    hir::Function *function = hirFunctions_.at(info);
+    if (compilerMutation() != 126) // mutation 126: the binding is an ordinary call again
+        builder_.setAlwaysInline(function);
+    return function;
 }
 
 hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *parameter) {
@@ -309,9 +338,6 @@ void HirEmitter::emit() {
         emitFunction(body);
     }
     bindings_.clear();
-    if (codePointCounter_ != nullptr)
-        emitCodePointCounter();
-    emitConversionHelpers();
     emitMainWrapper();
     nameTemporaries(module_);
 }

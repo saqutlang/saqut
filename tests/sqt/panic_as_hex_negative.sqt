@@ -1,0 +1,9 @@
+// K-79: `"-0x10" as<hexadecimal> int` panics, it never returns 0 or the low bits.
+// OUTPUT: before
+// PANIC: panic: the text is not a valid number
+int main() {
+    print("before");
+    let value : int = "-0x10" as<hexadecimal> int;
+    print("not reached");
+    return 0;
+}

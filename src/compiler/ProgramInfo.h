@@ -41,6 +41,9 @@ enum class Intrinsic {
     StringNew,   // __string_new(n)                a new string of n zero bytes (owned, unshared)
     StringSet,   // __string_set(s, i, b)          writes byte i of a string StringNew just made
     Panic,       // __panic(code)                  the runtime panic `code` (an integer literal)
+    StringToBytes, // __string_to_bytes(s)         the UTF-8 bytes as a new byte[]
+    BytesToString, // __bytes_to_string(b)         the bytes as a new string (not validated, L-3.11)
+    ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the elements hold no reference
 };
 
 struct FunctionInfo {
@@ -164,6 +167,9 @@ struct ModuleScope {
 struct TypedProgram {
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
+    // The non-generic functions of the std files by name: the conversions of `as` and the letter
+    // count of `length` are written there and bound by the emitter (DECISIONS.md K-73).
+    std::unordered_map<std::string, FunctionInfo *> standardFunctions;
     std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
     std::vector<std::unique_ptr<ModuleScope>> modules;    // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;

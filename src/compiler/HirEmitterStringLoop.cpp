@@ -140,7 +140,7 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
         item = current;
         if (element ==
             Ty::String) { // a new one-letter string every round: the loop variable owns it
-            item = builder_.call(stringSlice(), {text, index, width});
+            item = emitStringSlice(text, index, width);
             itemOwnership = Own::Owned;
         }
     }

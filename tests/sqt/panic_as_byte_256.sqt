@@ -1,0 +1,9 @@
+// K-79: `"256" as byte` panics, it never returns 0 or the low bits.
+// OUTPUT: before
+// PANIC: panic: the number does not fit the target type
+int main() {
+    print("before");
+    let value : byte = "256" as byte;
+    print("not reached");
+    return 0;
+}

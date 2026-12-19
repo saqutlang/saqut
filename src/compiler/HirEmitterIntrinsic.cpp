@@ -23,11 +23,7 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
         // one block: the allocation, then the full copy as its first use (string_new_uninit)
         hir::Value *from = builder_.conv(intT, arguments[1].value, longT);
         hir::Value *count = builder_.conv(intT, arguments[2].value, longT);
-        if (compilerMutation() == 133) // mutation 133: the slice is one byte short
-            count = builder_.sub(longT, count, builder_.constSigned(longT, 1));
-        hir::Value *slice = builder_.stringNewUninit(count);
-        builder_.bytesCopy(slice, arguments[0].value, from, count);
-        result = {slice, Own::Owned, Ty::String};
+        result = {emitStringSlice(arguments[0].value, from, count), Own::Owned, Ty::String};
         break;
     }
     case Intrinsic::StringByte: {
@@ -51,12 +47,55 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
         if (compilerMutation() != 132) // mutation 132: the std range checks never panic
             emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue));
         break;
+    case Intrinsic::StringToBytes: {
+        result = {emitStringToBytes(arguments[0].value), Own::Owned, Ty::arrayOf(Ty::Byte)};
+        break;
+    }
+    case Intrinsic::BytesToString: {
+        result = {emitBytesToString(arguments[0].value), Own::Owned, Ty::String};
+        break;
+    }
+    case Intrinsic::ArraySetUnchecked: {
+        Ty element = arguments[0].type.element();
+        hir::Value *index = builder_.conv(intT, arguments[1].value, longT);
+        builder_.arraySetUnchecked(hirType(element), arguments[0].value, index,
+                                   convertTo(arguments[2], element).value);
+        break;
+    }
     case Intrinsic::None:
         break;
     }
     for (const Val &argument : arguments)
         releaseIfOwned(argument);
     return result;
+}
+
+// The bytes [from, from + count) of `text` as a new string: the allocation and the full copy, in
+// this order and block, as the verifier rule of string_new_uninit asks.
+hir::Value *HirEmitter::emitStringSlice(hir::Value *text, hir::Value *from, hir::Value *count) {
+    if (compilerMutation() == 133) // mutation 133: the slice is one byte short
+        count = builder_.sub(hirType(Ty::Long), count, builder_.constSigned(hirType(Ty::Long), 1));
+    hir::Value *slice = builder_.stringNewUninit(count);
+    builder_.bytesCopy(slice, text, from, count);
+    return slice;
+}
+
+// `s as byte[]`: a new array of the UTF-8 bytes (a copy: L-3.10).
+hir::Value *HirEmitter::emitStringToBytes(hir::Value *text) {
+    hir::Value *count = builder_.stringLen(text);
+    if (compilerMutation() == 121) // mutation 121: the array is one byte short
+        count = builder_.sub(hirType(Ty::Long), count, builder_.constSigned(hirType(Ty::Long), 1));
+    hir::Value *bytes = builder_.arrayNewUninit(hirType(Ty::Byte), count);
+    builder_.bytesCopy(bytes, text, builder_.constSigned(hirType(Ty::Long), 0), count);
+    return bytes;
+}
+
+// `bytes as string`: the bytes as they are, no UTF-8 validation (L-3.11).
+hir::Value *HirEmitter::emitBytesToString(hir::Value *bytes) {
+    hir::Value *count = builder_.arrayLen(hirType(Ty::Byte), bytes);
+    hir::Value *text = builder_.stringNewUninit(count);
+    builder_.bytesCopy(text, bytes, builder_.constSigned(hirType(Ty::Long), 0), count);
+    return text;
 }
 
 } // namespace saqut::compiler

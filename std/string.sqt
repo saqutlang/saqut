@@ -175,3 +175,126 @@ bool isSpace(value : byte) {
     let code : int = value as int;
     return code == 32 || (code >= 9 && code <= 13);
 }
+
+// ---- the conversions of `as` and the letter count (DECISIONS.md L-3.10-3.13, K-76, K-79)
+// The compiler binds these by name: `s as uint[]`, `n as string`, `s as int` and `s.length` call
+// them. They are not exported (nobody imports them) and are always inlined at the call.
+
+// The number of letters (code points): every byte that is not a continuation byte starts one.
+int letterCount(text : string) {
+    let total : int = 0;
+    for (const value : byte in text.bytes()) {
+        let code : int = value as int;
+        if (code < 128 || code >= 192) {
+            total = total + 1;
+        }
+    }
+    return total;
+}
+
+// `s as uint[]`: one pass counts the letters, the next fills the array. Both use the decoder of
+// the for-each, so the count is exactly the number of rounds even for invalid UTF-8.
+uint[] stringToCodePoints(text : string) {
+    let count : int = 0;
+    for (const point : uint in text) {
+        count = count + 1;
+    }
+    let points : uint[] = uint.create(count);
+    let at : int = 0;
+    for (const point : uint in text) {
+        __array_set_unchecked(points, at, point);
+        at = at + 1;
+    }
+    return points;
+}
+
+// An integer as text: `-` and the digits of `magnitude` in `radix` (2, 10 or 16), lower case.
+string formatInteger(magnitude : ulong, negative : bool, radix : ulong) {
+    let digits : int = 1;
+    let rest : ulong = magnitude / radix;
+    while (rest != 0) {
+        digits = digits + 1;
+        rest = rest / radix;
+    }
+    let sign : int = 0;
+    if (negative) {
+        sign = 1;
+    }
+    let result : string = __string_new(digits + sign);
+    if (negative) {
+        __string_set(result, 0, 45);
+    }
+    let remaining : ulong = magnitude;
+    let at : int = digits + sign - 1;
+    while (at >= sign) {
+        let digit : ulong = remaining % radix;
+        remaining = remaining / radix;
+        let letter : ulong = digit + 48;
+        if (digit > 9) {
+            letter = digit + 87;
+        }
+        __string_set(result, at, letter as byte);
+        at = at - 1;
+    }
+    return result;
+}
+
+// Text as an integer, strictly (K-79): an optional `-` (decimal only), the prefix `0x` / `0b` that
+// belongs to the radix (`prefix` is `x` or `b`, 0 for decimal), then at least one digit and nothing
+// else. Invalid text panics (code 10); a value above `positiveLimit` (or above `negativeLimit`
+// after a `-`) panics (code 11). The result is the value as 64 bits (a negative one wrapped).
+ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : ulong, negativeLimit : ulong) {
+    let size : int = text.byteLength;
+    let at : int = 0;
+    let negative : bool = false;
+    if (radix == 10 && size > 0 && (__string_byte(text, 0) as int) == 45) {
+        negative = true;
+        at = 1;
+    }
+    if (prefix != 0 && size - at >= 2 && (__string_byte(text, at) as int) == 48 &&
+        ((__string_byte(text, at + 1) as int) == (prefix as int) ||
+         (__string_byte(text, at + 1) as int) == (prefix as int) - 32)) {
+        at = at + 2;
+    }
+    if (at >= size) {
+        __panic(10);
+    }
+    let limit : ulong = positiveLimit;
+    if (negative) {
+        limit = negativeLimit;
+    }
+    let value : ulong = 0;
+    while (at < size) {
+        let code : int = __string_byte(text, at) as int;
+        let digit : ulong = 255;
+        if (code >= 48 && code <= 57) {
+            digit = (code - 48) as ulong;
+        } else if (code >= 97 && code <= 102) {
+            digit = (code - 87) as ulong;
+        } else if (code >= 65 && code <= 70) {
+            digit = (code - 55) as ulong;
+        }
+        if (digit >= radix) {
+            __panic(10);
+        }
+        if (limit < digit) {
+            __panic(11);
+        }
+        if (value > (limit - digit) / radix) {
+            __panic(11);
+        }
+        value = value * radix + digit;
+        at = at + 1;
+    }
+    if (negative) {
+        let top : ulong = 4611686018427387904;
+        top = top + top;
+        if (value == top) {
+            return value; // -2^63: the same 64 bits
+        }
+        let positive : long = value as<wrap> long;
+        let flipped : long = 0 - positive;
+        return flipped as<wrap> ulong;
+    }
+    return value;
+}

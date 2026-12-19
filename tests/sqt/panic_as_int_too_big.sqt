@@ -1,0 +1,9 @@
+// K-79: `"2147483648" as int` panics, it never returns 0 or the low bits.
+// OUTPUT: before
+// PANIC: panic: the number does not fit the target type
+int main() {
+    print("before");
+    let value : int = "2147483648" as int;
+    print("not reached");
+    return 0;
+}
