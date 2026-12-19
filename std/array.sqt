@@ -170,9 +170,10 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
     __array_reserve(result, stop - start);
     let at : int = start;
     while (at < stop) {
-        __array_push_reserved(result, self[at]);
+        __array_fill(result, at - start, self[at]);
         at = at + 1;
     }
+    __array_set_len(result, stop - start);
     return result;
 }
 
@@ -180,12 +181,16 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
 export T[] concat<T>(self : T[], other : T[]) {
     let result : T[] = [];
     __array_reserve(result, self.length + other.length);
+    let at : int = 0;
     for (const item : T in self) {
-        __array_push_reserved(result, item);
+        __array_fill(result, at, item);
+        at = at + 1;
     }
     for (const item : T in other) {
-        __array_push_reserved(result, item);
+        __array_fill(result, at, item);
+        at = at + 1;
     }
+    __array_set_len(result, at);
     return result;
 }
 
@@ -193,9 +198,12 @@ export T[] concat<T>(self : T[], other : T[]) {
 export U[] map<T, U>(self : T[], transform : U(T)) {
     let result : U[] = [];
     __array_reserve(result, self.length);
+    let at : int = 0;
     for (const item : T in self) {
-        __array_push_reserved(result, transform(item));
+        __array_fill(result, at, transform(item));
+        at = at + 1;
     }
+    __array_set_len(result, at); // the only write to the result's header
     return result;
 }
 

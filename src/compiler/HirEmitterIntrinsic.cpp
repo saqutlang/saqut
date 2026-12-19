@@ -68,6 +68,20 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     case Intrinsic::StringSetLetters:
         builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
         break;
+    case Intrinsic::ArrayFill: {
+        Ty element = arguments[0].type.element();
+        Val value = convertTo(arguments[2], element);
+        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
+            retainValue(value);
+        builder_.arrayFill(hirType(element), arguments[0].value,
+                           builder_.conv(intT, arguments[1].value, longT), value.value);
+        arguments[2].own = Own::Plain;
+        break;
+    }
+    case Intrinsic::ArraySetLen:
+        builder_.arraySetLen(hirType(arguments[0].type.element()), arguments[0].value,
+                             builder_.conv(intT, arguments[1].value, longT));
+        break;
     case Intrinsic::BytesFind:
         result = {builder_.conv(longT, builder_.bytesFind(arguments[0].value, arguments[1].value,
                                                           builder_.conv(intT, arguments[2].value, longT)),

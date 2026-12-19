@@ -62,6 +62,32 @@ Ty TypeChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsi
     return Ty::Void;
 }
 
+// `__array_fill(a, i, v)`: `v` has the element type of `a` (any element: a reference is moved in).
+Ty TypeChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 4) {
+        report(DiagnosticCode::WrongArgumentCount, node, "`__array_fill` takes 3 arguments");
+        return Ty::Error;
+    }
+    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
+    if (array == Ty::Error)
+        return Ty::Error;
+    if (!array.is(TyKind::Array)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`__array_fill` needs an array, found " + tyName(array));
+        return Ty::Error;
+    }
+    Ty index = checkArgumentValue(*node.children[2], Ty::Int);
+    Ty value = checkArgumentValue(*node.children[3], array.element());
+    if (index == Ty::Error || value == Ty::Error)
+        return Ty::Error;
+    if (index != Ty::Int || !accepts(array.element(), value)) {
+        report(DiagnosticCode::TypeMismatch, node, "`__array_fill` argument types do not fit");
+        return Ty::Error;
+    }
+    recordCallTarget(node, intrinsic);
+    return Ty::Void;
+}
+
 Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     std::vector<Ty> expected;
     Ty result = Ty::Void;
@@ -108,6 +134,11 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         break;
     case Intrinsic::StringSetLetters:
         expected = {Ty::String, Ty::Int};
+        break;
+    case Intrinsic::ArrayFill:
+        return checkFill(node, intrinsic);
+    case Intrinsic::ArraySetLen:
+        expected = {Ty::Error, Ty::Int}; // any array, the length
         break;
     case Intrinsic::BytesFind:
         expected = {Ty::String, Ty::Byte, Ty::Int};

@@ -1,0 +1,35 @@
+// P9 step 1: `map`, `slice` and `concat` fill a result that was reserved at full size: the loop writes
+// only elements (`array_fill`), the length is written once after it (`array_set_len`), and the L-6.7
+// length check of the for-each does not load the source length in the loop (it is the same value every
+// round: nothing in the loop can write a header). Checked on the optimized LLVM IR: no `load ptr` /
+// `load i64` in a loop of @sqt.doubled (the data pointers and the length are loaded before the loop). A
+// lambda that can itself panic (an overflow check) keeps one data load of the result in the loop: its
+// panic exit comes before the store, so the load cannot move above it (see bench/array_map.sqt).
+// NO_LOOP_LOADS: @sqt.doubled
+// OUTPUT: 3 1 2 4
+// OUTPUT: 3
+// OUTPUT: 1 2 3 4
+// OUTPUT: 0 0
+// OUTPUT: xx,yy
+// OUTPUT: y,x,y
+int[] doubled(values : int[]) {
+    return values.map(int(v : int) { return v & 7; });
+}
+int main() {
+    let values : int[] = [1, 2, 4];
+    let result : int[] = doubled(values);
+    print((result.length as string) + " " + (result[0] as string) + " " + (result[1] as string) + " " + (result[2] as string));
+    // a lambda that changes the array it walks still panics (L-6.7): tests/sqt/panic_std_map_mutation.sqt
+    print(values.length as string);
+    let a : int[] = [1, 2];
+    let b : int[] = [3, 4];
+    print(a.concat(b).toString().replace("[", "").replace("]", "").replace(",", ""));
+    let nothing : int[] = [];
+    print((nothing.map(int(v : int) { return v; }).length as string) + " " + (nothing.concat(nothing).slice(0, 0).length as string));
+    // strings are moved in, not copied twice: counts stay right (leak check at exit)
+    let words : string[] = ["x", "y"];
+    let tagged : string[] = words.map(string(w : string) { return w + w; });
+    print(tagged.join(","));
+    print(words.slice(1, 2).concat(words).join(","));
+    return 0;
+}

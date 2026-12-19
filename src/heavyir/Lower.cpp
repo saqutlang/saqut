@@ -1433,6 +1433,15 @@ class Lowerer {
             b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
+        case Op::ArrayFill: { // a plain store into a slot beyond the length: no header access at all
+            auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
+            b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
+            break;
+        }
+        case Op::ArraySetLen: // the one header write of a filled array
+            b_.store(compiler::compilerMutation() == 147 ? b_.i64(0) : op(1), arrField(carry(op(0)), ARR_LEN),
+                     L::Ordering::NotAtomic, L::MemoryClass::ArrayHeader); // mutation 147: length stays 0
+            break;
         case Op::ArrayReserve:
             b_.call(rtArrReserve_, {carry(op(0)), op(1)});
             break;

@@ -124,6 +124,8 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `array_set T %a, %i, %v` | sınır kontrolü + `gep` + `store` | sınır (1) |
 | `array_pop T %a` | `len == 0` → bounds paniği (konumlu); elemanda referans varsa son eleman yüklenip `release`; `len - 1` başlığa yazılır (`arrayheader`) | sınır (1) |
 | `array_push_reserved T %a, %v` | `array_push` ile aynı, `len == cap` karşılaştırması ve büyütme dalı YOK (blok bölmez) | — |
+| `array_fill T %a, %i, %v` | `gep data, i` + `store` (sınıf `arrayelement`); başlık okunmaz/yazılmaz | — |
+| `array_set_len T %a, %n` | `store n` → `arr.len` (sınıf `arrayheader`) | — |
 | `array_reserve T %a, %n` | `rt_array_reserve(a, n)` (kapasite yetiyorsa hiçbir şey yapmaz) | — |
 | `array_push T %a, %v` | hızlı yol inline: `len == cap` ise **soğuk** blokta `rt_array_grow`; `store` + `len++` | — |
 | `retain O/array` | `load rc` + `add 1` + `store` | — |

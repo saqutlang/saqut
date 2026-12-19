@@ -308,6 +308,11 @@ class Builder {
     Instruction *arrayPush(Type *element, Value *array, Value *value);
     // arrayPush without the capacity check: the caller made room first with arrayReserve (writing past
     // the capacity corrupts memory). The value is moved in like arrayPush.
+    // Fill protocol (docs/heavyir-ownership.md "array_fill"): after arrayReserve, arrayFill writes the
+    // slots beyond the length (the value is moved in, no old value is released, no bound is checked) and
+    // one arraySetLen then counts them. Until then the array still looks as long as it was.
+    Instruction *arrayFill(Type *element, Value *array, Value *index, Value *value);
+    Instruction *arraySetLen(Type *element, Value *array, Value *length);
     Instruction *arrayPushReserved(Type *element, Value *array, Value *value);
     // Releases the last element and shortens the array; panics (bounds) when it is empty.
     Instruction *arrayPop(Type *element, Value *array);

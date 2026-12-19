@@ -1,0 +1,47 @@
+; array_fill + array_set_len: the slots beyond the length are filled without touching the header, then
+; counted once. Until array_set_len the array still has length 0. Strings are moved in (rc stays 1).
+; OUTPUT: 0
+; OUTPUT: 4
+; OUTPUT: 30
+; OUTPUT: 3
+; OUTPUT: bb
+; OUTPUT: ab
+
+extern void @print_str(string)
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %ints = array_new i64 0
+  array_reserve i64 %ints, 4
+  array_fill i64 %ints, 0, 10
+  array_fill i64 %ints, 3, 40
+  array_fill i64 %ints, 1, 20
+  array_fill i64 %ints, 2, 30
+  %before = array_len i64 %ints
+  call void @print_i64(i64 %before)
+  array_set_len i64 %ints, 4
+  %after = array_len i64 %ints
+  call void @print_i64(i64 %after)
+  %third = array_get i64 %ints, 2
+  call void @print_i64(i64 %third)
+  %words = array_new string 0
+  array_reserve string %words, 3
+  %a = string_const "a"
+  %b = string_const "b"
+  %ab = string_concat %a, %b
+  %bb = string_concat %b, %b
+  array_fill string %words, 0, %ab
+  array_fill string %words, 1, %bb
+  array_fill string %words, 2, %bb
+  retain string %bb
+  array_set_len string %words, 3
+  %n = array_len string %words
+  call void @print_i64(i64 %n)
+  %second = array_get string %words, 1
+  call void @print_str(string %second)
+  %first = array_get string %words, 0
+  call void @print_str(string %first)
+  release array<string> %words
+  release array<i64> %ints
+  ret i64 0
+}
