@@ -1,0 +1,75 @@
+// P6 step 5: generic std members (`T[]` receiver, monomorphized): `isEmpty` and `map` of
+// std/array.sqt. Tables: empty array, one element, reference element types (string, struct,
+// nested array), a lambda that captures an outer local, calls nested in calls. Every program also
+// runs the leak counter: the arrays and strings made by map are released exactly once.
+// OUTPUT: empty int:true
+// OUTPUT: full int:false
+// OUTPUT: empty string:true
+// OUTPUT: full string:false
+// OUTPUT: struct:false
+// OUTPUT: nested:false
+// OUTPUT: 0
+// OUTPUT: 1 20
+// OUTPUT: 3 2 4 6
+// OUTPUT: n1,n2,n3
+// OUTPUT: 3 1 2
+// OUTPUT: 3 3 4 5
+// OUTPUT: 4 6 8 4
+// OUTPUT: map of empty is empty
+// OUTPUT: 12
+// OUTPUT: 6
+// OUTPUT: 12 13
+struct Point {
+    x : int;
+    y : int;
+}
+string flag(label : string, empty : bool) {
+    if (empty) { return label + ":true"; }
+    return label + ":false";
+}
+int main() {
+    let none : int[] = [];
+    let ints : int[] = [1, 2, 3];
+    let noWords : string[] = [];
+    let words : string[] = ["a", "bb"];
+    let points : Point[] = [{x = 1, y = 2}];
+    let rows : int[][] = [[1], []];
+    print(flag("empty int", none.isEmpty()));
+    print(flag("full int", ints.isEmpty()));
+    print(flag("empty string", noWords.isEmpty()));
+    print(flag("full string", words.isEmpty()));
+    print(flag("struct", points.isEmpty()));
+    print(flag("nested", rows.isEmpty()));
+
+    // map: element types change, order stays
+    let mappedNone : int[] = none.map(int(v : int) { return v + 1; });
+    print(mappedNone.length as string);
+    let one : int[] = [10];
+    let single : int[] = one.map(int(v : int) { return v * 2; });
+    print((single.length as string) + " " + (single[0] as string));
+    let doubled : int[] = ints.map(int(v : int) { return v * 2; });
+    print((doubled.length as string) + " " + (doubled[0] as string) + " " + (doubled[1] as string) + " " + (doubled[2] as string));
+    let names : string[] = ints.map(string(v : int) { return "n" + (v as string); });
+    print(names[0] + "," + names[1] + "," + names[2]);
+    // a reference element type in, a number out
+    let letters : string[] = ["a", "bb", "ccc"];
+    let lengths : int[] = letters.map(int(w : string) { return w.length; });
+    print((lengths.length as string) + " " + (lengths[0] as string) + " " + (lengths[1] as string));
+    // a captured outer local
+    let offset : int = 2;
+    let shifted : int[] = ints.map(int(v : int) { return v + offset; });
+    print((shifted.length as string) + " " + (shifted[0] as string) + " " + (shifted[1] as string) + " " + (shifted[2] as string));
+    // nested calls: map of a map, and isEmpty of a map
+    let twice : int[] = ints.map(int(v : int) { return v + 1; }).map(int(v : int) { return v * 2; });
+    print((twice[0] as string) + " " + (twice[1] as string) + " " + (twice[2] as string) + " " + ((twice.length + 1) as string));
+    if (none.map(int(v : int) { return v; }).isEmpty()) { print("map of empty is empty"); }
+    // a struct and a nested array through map
+    let xs : int[] = points.map(int(p : Point) { return p.x + p.y * 5; });
+    print((xs[0] + 1) as string);
+    let sizes : int[] = rows.map(int(r : int[]) { return r.length + 5; });
+    print((sizes[0]) as string);
+    // the element type of the result is its own type argument: a second instance of the same member
+    let more : string[] = words.map(string(w : string) { return w + w; });
+    print((more[0].length + more[1].length * 2 + 2) as string + " " + (more[1].length * 2 + 5) as string);
+    return 0;
+}

@@ -110,6 +110,7 @@
 # 126 the conversion helpers are not marked always-inline (they stay calls once used often)
 # 128 array header fields and array elements share one alias class (an element store may change the header again, so
 #     the data pointer of an `as uint[]` fill loop is reloaded every round)
+# 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
 # Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
@@ -118,7 +119,7 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128)"
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 130)"
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

@@ -117,6 +117,8 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
             if (FunctionInfo *function = standardMemberFor(base, name)) {
                 program_.memberFunctions[&node] = function;
                 program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
+                if (!function->typeParameters.empty()) // checked by checkMethodCall
+                    return MemberSignature{BuiltinMember::StandardFunction, true, Ty::Error, {}, 0};
                 std::vector<Ty> parameters(function->parameters.begin() + 1,
                                            function->parameters.end());
                 size_t required = parameters.size();
@@ -176,6 +178,16 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         for (size_t i = 1; i < node.children.size(); ++i)
             checkValue(*node.children[i], Ty::Error);
         return Ty::Error;
+    }
+    if (member->member == BuiltinMember::StandardFunction) {
+        FunctionInfo &function = *program_.memberFunctions.at(&callee);
+        if (!function.typeParameters.empty()) { // a generic std member (monomorphized)
+            Ty receiver = program_.types.at(callee.children[0]);
+            Ty result = checkGenericCall(node, function, &receiver);
+            if (result != Ty::Error)
+                recordCallTarget(node, function);
+            return result;
+        }
     }
     if (count < member->requiredParameters || count > member->parameters.size()) {
         report(DiagnosticCode::WrongArgumentCount, node,

@@ -1,2 +1,17 @@
 // Members of arrays, written in saQut (DECISIONS.md K-73, K-78). The compiler loads this file for
-// every program. Empty for now: the members (`map`, `filter`, `join`...) come with the next work.
+// every program. A generic member is monomorphized per element type like any generic function:
+// `a.isEmpty()` calls `isEmpty<int>(a)`. `self` marks the receiver; the form is valid only in std/.
+
+// True when the array has no element.
+export bool isEmpty<T>(self : T[]) {
+    return self.length == 0;
+}
+
+// A new array with `transform` applied to every element, in order.
+export U[] map<T, U>(self : T[], transform : U(T)) {
+    let result : U[] = [];
+    for (const item : T in self) {
+        result.push(transform(item));
+    }
+    return result;
+}

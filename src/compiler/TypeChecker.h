@@ -180,7 +180,9 @@ class TypeChecker {
     static Ty selfType(StructInfo *info);
     Ty resolveGenericType(const frontend::SyntaxNode &typeNode);
     void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
-    Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target);
+    // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std member)
+    Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
+                        const Ty *receiver = nullptr);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
 
     // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (DECISIONS.md L-5)

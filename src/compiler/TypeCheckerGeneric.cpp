@@ -153,21 +153,30 @@ void TypeChecker::unify(Ty parameter, Ty actual, const FunctionInfo &target,
 
 // A call of a generic function: arguments that show their type first, bare literals after with
 // the worked-out type as their context; every type parameter must be worked out.
-Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target) {
-    size_t count = node.children.size() - 1;
+Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target,
+                                 const Ty *receiver) {
+    // a member call `a.map(f)` passes the receiver as the first parameter: it is already checked
+    size_t first = receiver != nullptr ? 1 : 0;
+    size_t given = node.children.size() - 1;
+    size_t count = given + first;
     if (count != target.parameters.size()) {
         report(DiagnosticCode::WrongArgumentCount, node,
-               "function `" + target.name + "` takes " + std::to_string(target.parameters.size()) +
-                   " argument(s), found " + std::to_string(count));
+               "function `" + target.name + "` takes " +
+                   std::to_string(target.parameters.size() - first) + " argument(s), found " +
+                   std::to_string(given));
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);
         return Ty::Error;
     }
     TypeBindings bindings;
     std::vector<Ty> actual(count, Ty::Error);
+    if (receiver != nullptr) {
+        actual[0] = *receiver;
+        unify(target.parameters[0], *receiver, target, bindings);
+    }
     for (int round = 0; round < 2; ++round)
-        for (size_t i = 0; i < count; ++i) {
-            const SyntaxNode &argument = *node.children[i + 1];
+        for (size_t i = first; i < count; ++i) {
+            const SyntaxNode &argument = *node.children[i - first + 1];
             bool late = isLiteralLike(argument) || argument.kind == NodeKind::Null;
             if (late != (round == 1))
                 continue;
@@ -200,11 +209,11 @@ Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         arguments.push_back(bound);
     }
     bool ok = true;
-    for (size_t i = 0; i < count; ++i) {
+    for (size_t i = first; i < count; ++i) {
         Ty expected = substitute(target.parameters[i], bindings);
         if (!accepts(expected, actual[i])) {
-            report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
-                   "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
+            report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
+                   "argument " + std::to_string(i - first + 1) + " of `" + target.name + "`: expected " +
                        tyName(expected) + ", found " + tyName(actual[i]));
             ok = false;
         }

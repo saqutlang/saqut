@@ -68,13 +68,15 @@ bool TypeChecker::declareStandardMember(FunctionInfo &info, const SyntaxNode &no
                "write `export` before the function");
         return false;
     }
-    if (info.variadic || !info.typeParameters.empty()) {
-        report(DiagnosticCode::NotSupportedYet, node, "a member cannot be generic or variadic yet");
+    if (info.variadic) {
+        report(DiagnosticCode::NotSupportedYet, node, "a member cannot be variadic yet");
         return false;
     }
     std::vector<FunctionInfo *> &members = standardMembers_[info.name];
     for (const FunctionInfo *existing : members)
-        if (existing->parameters == info.parameters) {
+        if (existing->parameters == info.parameters ||
+            (!existing->typeParameters.empty() && !info.typeParameters.empty() &&
+             existing->parameters[0].kind() == info.parameters[0].kind())) {
             report(DiagnosticCode::DuplicateDeclaration, node,
                    "member `" + info.name + "` is already defined for " +
                        tyName(info.parameters[0]));
@@ -90,9 +92,20 @@ FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &nam
     auto found = standardMembers_.find(name);
     if (found == standardMembers_.end())
         return nullptr;
-    for (FunctionInfo *member : found->second)
-        if (member->parameters[0] == receiver)
+    for (FunctionInfo *member : found->second) {
+        if (member->typeParameters.empty()) {
+            if (member->parameters[0] == receiver)
+                return member;
+            continue;
+        }
+        // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the type
+        TypeBindings bindings;
+        unify(member->parameters[0], receiver, *member, bindings);
+        if (compilerMutation() == 130) // mutation 130: a generic member fits every receiver
             return member;
+        if (substitute(member->parameters[0], bindings) == receiver)
+            return member;
+    }
     return nullptr;
 }
 

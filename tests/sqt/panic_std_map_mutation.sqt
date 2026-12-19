@@ -1,0 +1,14 @@
+// P6 step 5: a lambda that changes the array `map` is walking (a push) hits the for-each rule of
+// K-77: the length changed during the loop, so the program panics.
+// OUTPUT: before
+// PANIC: panic: array length changed during for-each
+int main() {
+    let values : int[] = [1, 2, 3];
+    print("before");
+    let result : int[] = values.map(int(v : int) {
+        values.push(v);
+        return v;
+    });
+    print(result.length as string);
+    return 0;
+}

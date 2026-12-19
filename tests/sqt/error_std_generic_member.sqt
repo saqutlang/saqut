@@ -1,0 +1,23 @@
+// P6 step 5: a generic `self` member is valid in std/ only; in a user file it is the same error as
+// a plain member. A call with the wrong argument count or lambda type is a normal diagnostic, and
+// a generic member never fits a receiver of another shape (a string has no `map`).
+import { map } from "array";
+int pick<T>(self : T[]) {
+    return 1;
+}
+int main() {
+    let numbers : int[] = [1, 2];
+    let text : string = "abc";
+    print(numbers.map() as string);
+    print(numbers.map(int(a : string) { return 1; }).length as string);
+    print(text.map(int(c : int) { return c; }).length as string);
+    print(text.isEmpty() as string);
+    return 0;
+}
+// ERROR: 5:13: error: a first parameter named `self` defines a member of its type, which only the standard library (std/) may do [NotSupportedYet]
+// ERROR: 4:10: error: `map` is a member of a type, not a function you can import [InvalidImport]
+// ERROR: 11:11: error: function `map` takes 1 argument(s), found 0 [WrongArgumentCount]
+// ERROR: 12:23: error: argument 1 of `map`: expected int(int), found int(string) [TypeMismatch]
+// ERROR: 13:11: error: `string` has no member `map` [UndefinedName]
+// ERROR: 13:20: error: a lambda can only be written as an argument of a call [InvalidFunctionValue]
+// ERROR: 14:11: error: `string` has no member `isEmpty` [UndefinedName]
