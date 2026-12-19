@@ -30,6 +30,14 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 
 - `rc < 0` (−1): ölümsüz nesne. `string_const` literalleri **salt okunur** bellekte durur;
   retain/release onlara hiç yazmaz (yazsa segfault verir, kazara yazmayı yakalar).
+- **Alias sınıfları (TBAA).** LightIR `load`/`store` isteğe bağlı sınıf taşır: `load arrayheader i64 %p`,
+  `store arrayelement i32 %v, %p`. `arrayheader` dizi başlığının `len`/`cap`/`data` alanları,
+  `arrayelement` veri bloğunun elemanlarıdır; ikisi asla örtüşmez (ayrı bellek bloğu). Backend sınıf başına
+  bir TBAA tür düğümü (kök `saqut tbaa`) üretir; sınıfsız erişim her şeyle örtüşebilir. Yanlış sınıf tanımsız
+  davranıştır. Gerekçe: TBAA, `noalias`/kapsam üstünde seçildi çünkü örtüşmeyen şey işaretçi değil bellek
+  türüdür (aynı dizinin başlığı ve elemanı); `noalias` yalnız parametre çiftini ayırır, dizi başlığı/veri
+  ayrımı için işe yaramaz. Dizi başlığı yükleri (`len`, `data`) `arrayheader`, eleman yükleri/yazmaları
+  (`array_get/set`, `*_unchecked`, `array_push`) `arrayelement` taşır; `bytes_copy` ve drop döngüsü sınıfsızdır.
 - **`func alwaysinline`.** HIR işlevinin başlığında isteğe bağlı öznitelik (`func alwaysinline i64 @f(...)`):
   LightIR'da `alwaysinline`, LLVM'de `alwaysinline`. Mekanizmadır; ne için kullanılacağını frontend seçer
   (üretilen `as` yardımcıları işaretlenir). Özyinelemeli işleve konmaz. `extern` işlevde anlamsızdır.

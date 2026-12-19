@@ -816,6 +816,12 @@ private:
         return Ordering::NotAtomic;
     }
 
+    // `arrayheader` / `arrayelement` after a load/store keyword: its alias class
+    void parseMemoryClass(Instruction *I) {
+        if (acceptId("arrayheader")) I->memoryClass = MemoryClass::ArrayHeader;
+        else if (acceptId("arrayelement")) I->memoryClass = MemoryClass::ArrayElement;
+    }
+
     static bool lookupOpcode(const std::string &s, Opcode &op) {
         for (unsigned i = 0; i <= (unsigned)Opcode::Unreachable; ++i) {
             auto o = (Opcode)i;
@@ -968,12 +974,14 @@ private:
         case Opcode::Load:
             I->isVolatile = acceptId("volatile");
             I->ordering = parseOrdering(false);
+            parseMemoryClass(I);
             I->type = parseType();
             operand(I, ptr);
             return;
         case Opcode::Store:
             I->isVolatile = acceptId("volatile");
             I->ordering = parseOrdering(false);
+            parseMemoryClass(I);
             typedOperand(I);
             expectP(",");
             operand(I, ptr);

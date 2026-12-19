@@ -1,0 +1,52 @@
+// P6 step 3: element stores do not alias the array header (alias classes, TBAA), and the fill loop
+// of `as uint[]` has no side exit before its first store, so the data pointer of the new array is
+// loaded once, before the loop. Checked on the optimized LLVM IR with NO_LOOP_LOADS (no `load ptr`
+// / `load i64` inside a loop of @sqt.toPoints). The indexed fill and the for-each copy only check
+// their results here: their bounds check keeps one data load in the loop (see the report).
+// NO_LOOP_LOADS: @sqt.toPoints
+// OUTPUT: 0 2 4 6 8
+// OUTPUT: 0 2 4 6 8
+// OUTPUT: 4 72 233 8364 128077
+// OUTPUT: empty 0
+// OUTPUT: 0
+void fill(v : int[], n : int) {
+    for (let i : int = 0; i < n; i = i + 1) {
+        v[i] = i * 2;
+    }
+}
+void copyInto(source : int[], target : int[]) {
+    let k : int = 0;
+    for (const e : int in source) {
+        target[k] = e;
+        k = k + 1;
+    }
+}
+uint[] toPoints(text : string) {
+    return text as uint[];
+}
+string show(v : int[]) {
+    let line : string = "";
+    for (const e : int in v) {
+        if (line != "") { line = line + " "; }
+        line = line + (e as string);
+    }
+    return line;
+}
+int main() {
+    let a : int[] = [9, 9, 9, 9, 9];
+    fill(a, 5);
+    print(show(a));
+    let b : int[] = [7, 7, 7, 7, 7];
+    copyInto(a, b);
+    print(show(b));
+    let points : uint[] = toPoints("Hé€👍");
+    let line : string = (points.length as string);
+    for (const p : uint in points) { line = line + " " + (p as string); }
+    print(line);
+    let none : uint[] = toPoints("");
+    print("empty " + (none.length as string));
+    let zero : int[] = [];
+    fill(zero, 0);
+    print(zero.length as string);
+    return 0;
+}

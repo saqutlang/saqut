@@ -1,5 +1,7 @@
 #include "backend/Lowering.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include <llvm/BinaryFormat/Dwarf.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DIBuilder.h>
@@ -640,6 +642,22 @@ private:
     }
 
     // ------------------------------------------------------------ instructions
+    // TBAA: one root, one scalar type node per memory class (siblings never alias each other).
+    // Accesses of the same class may alias; `Any` carries no tag and may alias everything.
+    // docs/heavyir-lowering.md "Alias classes".
+    void tagMemoryClass(llvm::Instruction *access, MemoryClass memoryClass) {
+        if (memoryClass == MemoryClass::Any)
+            return;
+        llvm::MDBuilder md(ctx_);
+        llvm::MDNode *root = md.createTBAARoot("saqut tbaa");
+        // mutation 128: both classes share one type node, so they may alias again
+        const char *name = memoryClass == MemoryClass::ArrayHeader || compiler::compilerMutation() == 128
+                               ? "array.header"
+                               : "array.element";
+        llvm::MDNode *type = md.createTBAAScalarTypeNode(name, root);
+        access->setMetadata(llvm::LLVMContext::MD_tbaa, md.createTBAAStructTagNode(type, type, 0));
+    }
+
     llvm::Value *inst(const Instruction &I) {
         auto op = [&](size_t i) { return val(I.ops[i]); };
         const std::string &n = I.name;
@@ -719,11 +737,13 @@ private:
         case Opcode::Load: {
             auto *L = b_.CreateLoad(ty(I.type), op(0), I.isVolatile, n);
             if (I.ordering != Ordering::NotAtomic) L->setAtomic(ordering(I.ordering));
+            tagMemoryClass(L, I.memoryClass);
             return L;
         }
         case Opcode::Store: {
             auto *S = b_.CreateStore(op(0), op(1), I.isVolatile);
             if (I.ordering != Ordering::NotAtomic) S->setAtomic(ordering(I.ordering));
+            tagMemoryClass(S, I.memoryClass);
             return nullptr;
         }
         case Opcode::GEP: {

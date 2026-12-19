@@ -125,16 +125,20 @@ public:
         I->auxType = t;
         return I;
     }
-    Instruction *load(Type *t, Value *ptr, std::string n = "", Ordering o = Ordering::NotAtomic) {
+    Instruction *load(Type *t, Value *ptr, std::string n = "", Ordering o = Ordering::NotAtomic,
+                      MemoryClass memoryClass = MemoryClass::Any) {
         auto *I = make(Opcode::Load, t, n);
         I->ops = {ptr};
         I->ordering = o;
+        I->memoryClass = memoryClass;
         return I;
     }
-    Instruction *store(Value *v, Value *ptr, Ordering o = Ordering::NotAtomic) {
+    Instruction *store(Value *v, Value *ptr, Ordering o = Ordering::NotAtomic,
+                       MemoryClass memoryClass = MemoryClass::Any) {
         auto *I = make(Opcode::Store, t_.voidTy(), "");
         I->ops = {v, ptr};
         I->ordering = o;
+        I->memoryClass = memoryClass;
         return I;
     }
     // LLVM getelementptr: srcElem is the source element type, idx is the index list

@@ -13,6 +13,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <set>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -71,6 +73,10 @@ struct Expectations {
     // `// NO_CALLS: @sqt.main`: the optimized LLVM IR of that function calls no `sqt.*` function
     // (generated helpers such as the `as` conversions are inlined; runtime calls are allowed).
     std::vector<std::string> noCalls;
+    // `// NO_LOOP_LOADS: @sqt.fill`: in the optimized LLVM IR of that function no loop contains a
+    // `load ptr` or `load i64` (the array header fields: data pointer, length), so the data pointer
+    // of an array is loaded once, outside the write loop. Use int/uint element types in such tests.
+    std::vector<std::string> noLoopLoads;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -96,6 +102,8 @@ Expectations readExpectations(const std::string &text) {
             expected.panic = value;
         else if (tag("// NO_CALLS: @", value))
             expected.noCalls.push_back(value);
+        else if (tag("// NO_LOOP_LOADS: @", value))
+            expected.noLoopLoads.push_back(value);
         else if (tag("// EXIT: ", value)) {
             expected.exitCode = std::stoi(value);
             expected.exitGiven = true;
@@ -177,6 +185,52 @@ std::vector<std::string> sqtCallLines(const std::string &ir, const std::string &
     return calls;
 }
 
+// The `load ptr` / `load i64` lines that lie inside a loop of one function of the textual LLVM IR.
+// A loop is the text between a block label and a later branch back to it (LLVM keeps the layout
+// of a loop contiguous), which is enough for the loops of the generated code.
+std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::string &function,
+                                          bool &found) {
+    std::vector<std::string> loads;
+    found = false;
+    size_t at = ir.find("define ");
+    std::string header = "@" + function + "(";
+    while (at != std::string::npos) {
+        size_t lineEnd = ir.find('\n', at);
+        if (ir.substr(at, lineEnd - at).find(header) != std::string::npos)
+            break;
+        at = ir.find("define ", lineEnd);
+    }
+    if (at == std::string::npos)
+        return loads;
+    found = true;
+    size_t bodyEnd = ir.find("\n}", at);
+    std::vector<std::string> lines = splitLines(ir.substr(at, bodyEnd - at));
+    std::map<std::string, size_t> labels;
+    for (size_t i = 0; i < lines.size(); ++i)
+        if (!lines[i].empty() && lines[i][0] != ' ' && lines[i].find(':') != std::string::npos)
+            labels[lines[i].substr(0, lines[i].find(':'))] = i;
+    std::set<size_t> inLoop;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (lines[i].find(" br ") == std::string::npos)
+            continue;
+        for (size_t at2 = lines[i].find("label %"); at2 != std::string::npos;
+             at2 = lines[i].find("label %", at2 + 1)) {
+            size_t end = lines[i].find_first_of(",", at2);
+            auto target = labels.find(lines[i].substr(at2 + 7, end == std::string::npos
+                                                                   ? std::string::npos
+                                                                   : end - at2 - 7));
+            if (target != labels.end() && target->second <= i)
+                for (size_t k = target->second; k <= i; ++k)
+                    inLoop.insert(k);
+        }
+    }
+    for (size_t i : inLoop)
+        if (lines[i].find(" = load ptr,") != std::string::npos ||
+            lines[i].find(" = load i64,") != std::string::npos)
+            loads.push_back(lines[i]);
+    return loads;
+}
+
 } // namespace
 
 int sqtTests(const backend::JitOptions &options) {
@@ -236,10 +290,19 @@ int sqtTests(const backend::JitOptions &options) {
         if (!expected.errors.empty())
             check(result.out.empty(), name + ": a program with compile errors prints nothing",
                   "stdout: " + result.out.substr(0, 200));
-        if (!expected.noCalls.empty()) {
+        if (!expected.noCalls.empty() || !expected.noLoopLoads.empty()) {
             backend::JitOptions dumping = options;
             dumping.dumpLLVM = true;
             RunResult dumped = runIsolated(path.string(), dumping);
+            for (const std::string &function : expected.noLoopLoads) {
+                bool found = false;
+                std::vector<std::string> loads = sqtLoopLoadLines(dumped.err, function, found);
+                std::string detail = found ? "" : "no such function in the optimized LLVM IR";
+                for (const std::string &line : loads)
+                    detail += line.substr(0, 160) + " | ";
+                check(found && loads.empty(), name + ": @" + function + " loads no array header in a loop",
+                      detail);
+            }
             for (const std::string &function : expected.noCalls) {
                 bool found = false;
                 std::vector<std::string> calls = sqtCallLines(dumped.err, function, found);

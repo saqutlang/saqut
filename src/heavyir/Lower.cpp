@@ -879,9 +879,9 @@ class Lowerer {
             }
         } else if (t->isArray() &&
                    t->elem->hasRefs()) { // release every element (the runtime frees the data block)
-            auto *data = carry(b_.load(lt_.ptr(), arrField(p, ARR_DATA)));
+            auto *data = carry(arrayHeaderLoad(lt_.ptr(), p, ARR_DATA));
             {
-                auto *len = carry(b_.load(lt_.i64(), arrField(p, ARR_LEN)));
+                auto *len = carry(arrayHeaderLoad(lt_.i64(), p, ARR_LEN));
                 auto *i = b_.var(lt_.i64(), "i", b_.i64(0));
                 auto *head = f->addBlock("loop"), *body = f->addBlock("body"),
                      *done = f->addBlock("done");
@@ -1099,6 +1099,12 @@ class Lowerer {
     }
     enum ArrSlot { ARR_LEN = 2, ARR_CAP = 3, ARR_DATA = 4 };
     L::Value *arrField(L::Value *a, int k) { return b_.gep(arrHdr(), a, {i32c(0), i32c(k)}); }
+    // A load of an array header field (len, cap, data): its own alias class, so the backend knows
+    // a store to an element cannot change the header and keeps `data` out of loops.
+    L::Value *arrayHeaderLoad(L::Type *type, L::Value *a, int field, const char *name = "") {
+        return b_.load(type, arrField(a, field), name, L::Ordering::NotAtomic,
+                       L::MemoryClass::ArrayHeader);
+    }
 
     // Address of the type's drop function; null if there is nothing to release (the runtime only
     // frees the memory)
@@ -1114,11 +1120,11 @@ class Lowerer {
 
     // bounds check on array access: an unsigned comparison also catches a negative index
     void boundsCheck(L::Value *a, L::Value *i) {
-        auto *len = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
+        auto *len = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
         check(b_.icmp(L::Pred::UGE, i, len), rt::PANIC_BOUNDS);
     }
     L::Value *elemPtr(const Type *elem, L::Value *a, L::Value *i) {
-        auto *data = b_.load(lt_.ptr(), arrField(a, ARR_DATA), "data");
+        auto *data = arrayHeaderLoad(lt_.ptr(), a, ARR_DATA, "data");
         return b_.gep(ty(elem), data, {i});
     }
 
@@ -1319,7 +1325,7 @@ class Lowerer {
             auto pointer = [&](const Value *holder, L::Value *object, L::Value *offset) {
                 if (holder->type->isString())
                     return b_.gep(strHdr(), object, {i32c(0), i32c(3), offset});
-                return b_.gep(lt_.i8(), b_.load(lt_.ptr(), arrField(object, ARR_DATA)), {offset});
+                return b_.gep(lt_.i8(), arrayHeaderLoad(lt_.ptr(), object, ARR_DATA), {offset});
             };
             b_.intrinsic(L::Intrin::Memcpy,
                          {pointer(I.ops[0], to, b_.i64(0)), pointer(I.ops[1], from, start), n});
@@ -1361,40 +1367,43 @@ class Lowerer {
             break;
         }
         case Op::ArrayLen:
-            define(I, b_.load(lt_.i64(), arrField(op(0), ARR_LEN)));
+            define(I, arrayHeaderLoad(lt_.i64(), op(0), ARR_LEN));
             break;
         case Op::ArrayGet: {
             auto *a = carry(op(0)), *i = carry(op(1));
             boundsCheck(a, i);
-            define(I, b_.load(ty(T), elemPtr(T, a, i)));
+            define(I, b_.load(ty(T), elemPtr(T, a, i), "", L::Ordering::NotAtomic,
+                              L::MemoryClass::ArrayElement));
             break;
         }
         case Op::ArrayGetUnchecked: {
             auto *a = carry(op(0)), *i = carry(op(1));
-            define(I, b_.load(ty(T), elemPtr(T, a, i)));
+            define(I, b_.load(ty(T), elemPtr(T, a, i), "", L::Ordering::NotAtomic,
+                              L::MemoryClass::ArrayElement));
             break;
         }
         case Op::ArraySet: {
             auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
             boundsCheck(a, i);
-            b_.store(v, elemPtr(T, a, i));
+            b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
         case Op::ArraySetUnchecked: {
             auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
-            b_.store(v, elemPtr(T, a, i));
+            b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
         case Op::ArrayPush: {
             auto *a = carry(op(0)), *v = carry(op(1));
-            auto *len = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
-            auto *cap = b_.load(lt_.i64(), arrField(a, ARR_CAP), "cap");
+            auto *len = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
+            auto *cap = arrayHeaderLoad(lt_.i64(), a, ARR_CAP, "cap");
             when(
                 b_.icmp(L::Pred::EQ, len, cap), "grow", [&] { b_.call(rtArrGrow_, {a}); },
                 L::BranchHint::Unlikely);
-            auto *n = b_.load(lt_.i64(), arrField(a, ARR_LEN), "len");
-            b_.store(v, elemPtr(T, a, n));
-            b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN));
+            auto *n = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
+            b_.store(v, elemPtr(T, a, n), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
+            b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN), L::Ordering::NotAtomic,
+                     L::MemoryClass::ArrayHeader);
             break;
         }
 

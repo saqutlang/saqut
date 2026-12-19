@@ -277,6 +277,11 @@ enum class Pred : uint8_t {
 // C++11 memory model
 enum class Ordering : uint8_t { NotAtomic, Relaxed, Acquire, Release, AcqRel, SeqCst };
 
+// Which memory a Load/Store touches, for alias analysis (the backend emits TBAA tags). Two classes
+// never overlap: the header fields of an array (len, cap, data) and the elements of its data block.
+// `Any` (the default) may alias everything. A wrong class is undefined behavior.
+enum class MemoryClass : uint8_t { Any, ArrayHeader, ArrayElement };
+
 enum class RMWOp : uint8_t { Xchg, Add, Sub, And, Or, Xor, Max, Min, UMax, UMin };
 
 enum class Intrin : uint8_t {
@@ -312,6 +317,7 @@ public:
     bool tail = false;                 // Call/CallIndirect: tail call ipucu
     bool isVolatile = false;           // Load/Store
     Ordering ordering = Ordering::NotAtomic; // Load/Store/AtomicRMW/CmpXchg/Fence
+    MemoryClass memoryClass = MemoryClass::Any; // Load/Store: alias class (TBAA)
     RMWOp rmw = RMWOp::Add;            // AtomicRMW
     Intrin intrin = Intrin::Trap;      // Intrinsic
     BranchHint hint = BranchHint::None;// CondBr

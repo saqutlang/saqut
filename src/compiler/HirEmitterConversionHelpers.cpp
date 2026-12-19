@@ -162,20 +162,23 @@ void HirEmitter::emitStringToCodePoints(hir::Function *function) {
     hir::Var *current = builder_.declareVariable(wideT, "cp", builder_.constInt(wideT, 0));
     CountedLoop first = beginLoop(*this, builder_, longT, index, length, "count");
     emitUtf8Decode(text, index, width, current);
-    builder_.assignTo(builder_.add(longT, count, builder_.constSigned(longT, 1)), count);
-    builder_.assignTo(builder_.add(longT, index, width), index);
+    builder_.assignTo(builder_.addWrap(longT, count, builder_.constSigned(longT, 1)), count);
+    builder_.assignTo(builder_.addWrap(longT, index, width), index);
     endLoop(builder_, first);
-    hir::Var *out = declareLocal(arrayType, "out");
-    storeIntoVariable(out, {builder_.arrayNewZero(wideT, count), Own::Owned, arrayType}, true);
+    // a late-initialized variable, not an opt slot: its reads carry no null check, so the loop
+    // below stays free of side exits and the array's data pointer can leave the loop
+    hir::Var *out =
+        builder_.declareUninitializedVariable(hirType(arrayType), "out");
+    builder_.init(hirType(arrayType), out, builder_.arrayNewZero(wideT, count));
     builder_.assignTo(builder_.copy(longT, builder_.constSigned(longT, 0)), index);
     hir::Var *slot = builder_.declareVariable(longT, "k", builder_.constSigned(longT, 0));
     CountedLoop second = beginLoop(*this, builder_, longT, index, length, "fill");
     emitUtf8Decode(text, index, width, current);
-    builder_.arraySetUnchecked(wideT, builder_.optUnwrap(hirType(arrayType), out), slot, current);
-    builder_.assignTo(builder_.add(longT, slot, builder_.constSigned(longT, 1)), slot);
-    builder_.assignTo(builder_.add(longT, index, width), index);
+    builder_.arraySetUnchecked(wideT, out, slot, current);
+    builder_.assignTo(builder_.addWrap(longT, slot, builder_.constSigned(longT, 1)), slot);
+    builder_.assignTo(builder_.addWrap(longT, index, width), index);
     endLoop(builder_, second);
-    builder_.ret(builder_.optUnwrap(hirType(arrayType), out));
+    builder_.ret(out);
 }
 
 // string of a byte[]: copies the bytes as they are (DECISIONS.md L-3.11: no validation).

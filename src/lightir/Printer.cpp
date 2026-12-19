@@ -189,6 +189,10 @@ private:
         else if (!I.type->isVoid()) o += name(&I) + " = ";
         auto ord = [&] { if (I.ordering != Ordering::NotAtomic) o += std::string(" ") + orderingName(I.ordering); };
         auto vol = [&] { if (I.isVolatile) o += " volatile"; };
+        auto cls = [&] {
+            if (I.memoryClass == MemoryClass::ArrayHeader) o += " arrayheader";
+            if (I.memoryClass == MemoryClass::ArrayElement) o += " arrayelement";
+        };
         switch (I.op) {
         case Opcode::FNeg:
         case Opcode::DNeg: o += std::string(opcodeName(I.op)) + " " + typed(I.ops[0]); break;
@@ -207,12 +211,14 @@ private:
             o += "load";
             vol();
             ord();
+            cls();
             o += " " + I.type->str() + " " + name(I.ops[0]);
             break;
         case Opcode::Store:
             o += "store";
             vol();
             ord();
+            cls();
             o += " " + typed(I.ops[0]) + ", " + name(I.ops[1]);
             break;
         case Opcode::GEP:

@@ -23,7 +23,7 @@ void HirEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *wid
     hir::Type *byteT = hirType(Ty::Byte);
     hir::Type *wideT = hirType(Ty::Uint);
     auto byteAt = [&](hir::Value *offset) {
-        return builder_.stringGetUnchecked(text, builder_.add(longT, index, offset));
+        return builder_.stringGetUnchecked(text, builder_.addWrap(longT, index, offset));
     };
     auto widen = [&](hir::Value *byte) { return builder_.conv(byteT, byte, wideT); };
     auto constant = [&](uint64_t value) { return builder_.constInt(wideT, value); };
@@ -159,7 +159,7 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
         builder_.br(step);
     loops_.pop_back();
     startBlock(step);
-    builder_.assignTo(builder_.add(longT, index, bytes ? builder_.constSigned(longT, 1) : width),
+    builder_.assignTo(builder_.addWrap(longT, index, bytes ? builder_.constSigned(longT, 1) : width),
                       index);
     builder_.br(condition);
     startBlock(end);

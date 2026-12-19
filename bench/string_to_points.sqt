@@ -1,0 +1,16 @@
+// P6 bench: `s as uint[]` (two passes: count, then decode and fill) of a 10 MB string, 20 passes.
+// The string is "aç€👍" doubled 20 times: 10485760 bytes, 4194304 code points. Every pass reads two
+// elements of the result so the work stays. The C twin is bench/string_to_points.c.
+int main() {
+    let text : string = "aç€👍";
+    for (let i : int = 0; i < 20; i = i + 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 20; pass = pass + 1) {
+        let points : uint[] = text as uint[];
+        total = total + (points[pass] as long) + (points[points.length - 1 - pass] as long);
+    }
+    print(total as int);
+    return 0;
+}
