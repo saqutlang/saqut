@@ -90,9 +90,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Şimdi karar gerekenler
 - (cevaplandı: K-80)
-- **SORU — C hızı sözü ile kapatılamaz taşma kontrolü (2026-12-19):** toplama döngüsünde taşma kontrolü vektörleşmeyi engelliyor (2×). Seçenekler: sözü "kontrol maliyeti dışında" diye düzeltmek; döngüde taşmayı blok sonunda tek kez denetleyen backend işi; ifade başına açık sarmalı yazım (ör. `as<wrap>` benzeri) ile kullanıcıya bilinçli seçim. Debug/release modu K-80 ile çelişir.
+- (taşma/hız cevaplandı: K-80 release kipi)
 - (panic modeli cevaplandı: K-86)
-- **SORU — share ve atomik RC:** paylaşılan (donmuş) nesnenin sayacına birden çok OS thread dokunur; atomik olmalı. Her retain/release'te çalışma anı "donmuş mu" dalı yerine `share` sonucu statik olarak ayrı tip olsun (ör. `shared<T>`): normal tipte dal yok, paylaşılan tipte atomik.
+- (share cevaplandı: K-88)
 - **SORU — derleme önbelleği:** proje düzeyinde modül başına önbellek (içerik + bağımlılık + derleyici sürümü özeti). Pahalı kısım O3 olduğu için HIR'dan çok nesne kodu önbelleği (ORC ObjectCache) kazandırır.
 
 ### (eski) Şimdi karar gerekenler (frontend bitmeden)
