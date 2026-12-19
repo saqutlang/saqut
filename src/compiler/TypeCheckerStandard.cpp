@@ -4,6 +4,7 @@
 //    In any other file the form is an error (methods outside a class are parked).
 //  - A hidden primitive `__name` is a C++ runtime function; calling it outside std/ is an error.
 #include "compiler/CompilerMutation.h"
+#include "compiler/TestPrimitives.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {
@@ -11,33 +12,27 @@ namespace saqut::compiler {
 using frontend::DiagnosticCode;
 using frontend::SyntaxNode;
 
-// The table of hidden primitives (K-73: only decimal text conversion and the probe below).
-// `__probe` is for the tests of the mechanism: it returns n + 1 (rt_primitive_probe).
-static const FunctionInfo *primitiveTable(std::vector<std::unique_ptr<FunctionInfo>> &storage) {
-    if (storage.empty()) {
-        auto add = [&](const char *name, const char *symbol, Ty result,
-                       std::vector<Ty> parameters) {
-            auto info = std::make_unique<FunctionInfo>();
-            info->name = name;
-            info->externName = symbol;
-            info->primitive = true;
-            info->returnType = result;
-            info->parameters = parameters;
-            info->parameterNames.assign(parameters.size(), "value");
-            info->assignedParameters.assign(parameters.size(), false);
-            info->capturedParameters.assign(parameters.size(), false);
-            storage.push_back(std::move(info));
-        };
-        add("__probe", "rt_primitive_probe", Ty::Long, {Ty::Long});
-    }
-    return storage.front().get();
-}
-
+// The hidden primitives: none of its own yet (K-73: the decimal text conversions are generated
+// HIR). The tests of the mechanism register `__probe` (compiler/TestPrimitives.h).
 FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
-    primitiveTable(program_.primitives);
     for (auto &primitive : program_.primitives)
         if (primitive->name == name)
             return primitive.get();
+    for (const TestPrimitive &registered : testPrimitives()) {
+        if (registered.name != name)
+            continue;
+        auto info = std::make_unique<FunctionInfo>();
+        info->name = registered.name;
+        info->externName = registered.symbol;
+        info->primitive = true;
+        info->returnType = Ty::Long;
+        info->parameters = {Ty::Long};
+        info->parameterNames = {"value"};
+        info->assignedParameters = {false};
+        info->capturedParameters = {false};
+        program_.primitives.push_back(std::move(info));
+        return program_.primitives.back().get();
+    }
     return nullptr;
 }
 

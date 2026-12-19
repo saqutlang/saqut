@@ -146,5 +146,7 @@ DebugStats debugStats();
 
 // Symbols exposed to the JIT: { name, address } (functions and rt_desc_string data)
 const std::vector<std::pair<const char *, void *>> &symbols();
+// Tests only: adds a symbol the JIT resolves (the sqt test driver registers its probe primitive).
+void registerSymbol(const char *name, void *address);
 
 } // namespace saqut::rt

@@ -4,8 +4,20 @@
 
 namespace saqut::driver {
 
+static std::vector<StandardSource> &testSources() {
+    static std::vector<StandardSource> sources;
+    return sources;
+}
+
+void registerTestStandardSource(const char *name, const char *text) {
+    testSources().push_back({name, text});
+}
+
 const StandardSource *findStandardSource(std::string_view name) {
     for (const StandardSource &source : standardSources())
+        if (name == source.name)
+            return &source;
+    for (const StandardSource &source : testSources())
         if (name == source.name)
             return &source;
     return nullptr;

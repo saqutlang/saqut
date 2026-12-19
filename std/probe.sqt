@@ -1,5 +1,0 @@
-// TEST ONLY: proves that a std file can call a hidden primitive (DECISIONS.md K-78) while any other
-// file cannot. `import { probeNext } from "probe";`. Remove when a real primitive can take its place.
-export long probeNext(n : long) {
-    return __probe(n);
-}

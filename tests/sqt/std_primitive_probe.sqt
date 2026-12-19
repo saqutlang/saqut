@@ -1,4 +1,4 @@
-// K-78: a hidden primitive (`__probe`, C++ runtime) is callable from a std file only. std/probe.sqt
+// K-78: a hidden primitive (`__probe`, C++ runtime) is callable from a std file only. tests/std/probe.sqt
 // wraps it in an ordinary exported function; the result is n + 1.
 // OUTPUT: 1
 // OUTPUT: 42

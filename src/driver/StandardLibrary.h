@@ -16,6 +16,10 @@ struct StandardSource {
 // Generated (cmake/EmbedStandardLibrary.cmake), sorted by name.
 const std::vector<StandardSource> &standardSources();
 
+// Tests only: a standard module that is not embedded (the probe module of the primitive tests).
+// `text` must outlive the program.
+void registerTestStandardSource(const char *name, const char *text);
+
 // Null when there is no such standard module.
 const StandardSource *findStandardSource(std::string_view name);
 

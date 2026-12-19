@@ -187,9 +187,9 @@ okunmaz, kurulum dizininden bağımsızdır.
   (ad ile çağrılmaz, import edilmez). Aynı yazım std dışında derleme hatasıdır (sınıf dışı metot
   PARKING'de).
 - **Gizli ilkeller.** `__ad` biçiminde, C++ runtime fonksiyonuna bağlanan çağrılar
-  (`TypeCheckerStandard.cpp` tablosu: `__probe` → `rt_primitive_probe`). Yalnız std dosyaları çağırabilir;
-  diğer dosyada "hidden primitive" hatası. Bugün tablodaki tek giriş mekanizmanın testi içindir
-  (`std/probe.sqt`).
+  (üretim tablosu boş; `compiler/TestPrimitives.h` kayıt defteri). Yalnız std dosyaları çağırabilir;
+  diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut sqttest` sürerken kaydedilir
+  (`tests/std/probe.sqt`, `SqtDriver.cpp`); üretim ikilisinde ikisi de yoktur.
 - **`as` dönüşümleri** (L-3.10–3.13) std değil dilin parçasıdır: her biri bir `sqt.builtin.*` HIR
   fonksiyonudur (`HirEmitterConversionHelpers.cpp`); yalnız `double ↔ string` C++ runtime çağırır.
   Her yardımcı `func alwaysinline` ile işaretlidir: LLVM tek çağıranlı yardımcıyı kendiliğinden açar ama

@@ -3,8 +3,11 @@
 #include "driver/SqtDriver.h"
 
 #include "compiler/Compiler.h"
+#include "compiler/TestPrimitives.h"
 #include "driver/HirDriver.h"
 #include "driver/ModuleLoader.h"
+#include "driver/StandardLibrary.h"
+#include "runtime/rt.h"
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
 
@@ -231,10 +234,27 @@ std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::stri
     return loads;
 }
 
+extern "C" int64_t sqtTestProbe(int64_t n) { return n + 1; }
+
+// The primitive `__probe` and the std module `probe` exist only while the tests run
+// (tests/std/probe.sqt, compiler/TestPrimitives.h): the production binary has neither.
+void registerProbePrimitive() {
+    static std::string probeSource;
+    std::ifstream input(fs::path(SAQUT_SOURCE_DIR) / "tests" / "std" / "probe.sqt",
+                        std::ios::binary);
+    std::stringstream buffer;
+    buffer << input.rdbuf();
+    probeSource = buffer.str();
+    driver::registerTestStandardSource("probe", probeSource.c_str());
+    compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
+    rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
+}
+
 } // namespace
 
 int sqtTests(const backend::JitOptions &options) {
     int failures = 0, checks = 0, programs = 0;
+    registerProbePrimitive();
     auto check = [&](bool ok, const std::string &what, const std::string &detail) {
         ++checks;
         if (!ok) {

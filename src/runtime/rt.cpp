@@ -315,9 +315,6 @@ double rt_string_to_f64(void *text) {
     return std::strtod(prefix.c_str(), nullptr);
 }
 void *rt_bool_to_string(uint64_t v) { return (v & 1) ? newString("true", 4) : newString("false", 5); }
-// The hidden primitive `__probe` (DECISIONS.md K-78): only std/probe.sqt calls it; it exists to test
-// the mechanism that keeps the primitives away from user code.
-int64_t rt_primitive_probe(int64_t n) { return n + 1; }
 int64_t rt_argc() { return (int64_t)gArgs.size(); }
 void *rt_arg(int64_t i) {
     if (i < 0 || i >= (int64_t)gArgs.size()) rt_panic(PANIC_BOUNDS, nullptr, 0, 0);
@@ -332,8 +329,13 @@ void print_str(void *s) {
 
 } // extern "C"
 
+// Tests only: an extra runtime symbol (the sqt test driver registers its probe primitive).
+void registerSymbol(const char *name, void *address) {
+    const_cast<std::vector<std::pair<const char *, void *>> &>(symbols()).push_back({name, address});
+}
+
 const std::vector<std::pair<const char *, void *>> &symbols() {
-    static const std::vector<std::pair<const char *, void *>> s = {
+    static std::vector<std::pair<const char *, void *>> s = {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
         {"rt_new", (void *)&rt_new},
@@ -357,7 +359,6 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_f64_to_string", (void *)&rt_f64_to_string},
         {"rt_string_to_f64", (void *)&rt_string_to_f64},
         {"rt_bool_to_string", (void *)&rt_bool_to_string},
-        {"rt_primitive_probe", (void *)&rt_primitive_probe},
         {"rt_argc", (void *)&rt_argc},
         {"rt_arg", (void *)&rt_arg},
     };

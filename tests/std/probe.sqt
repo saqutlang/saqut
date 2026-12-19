@@ -1,0 +1,6 @@
+// TEST ONLY (not embedded in the binary): the sqt test driver registers this module and the `__probe`
+// primitive before it runs the tests. It proves that a std file can call a hidden primitive
+// (DECISIONS.md K-78) while any other file cannot. `import { probeNext } from "probe";`
+export long probeNext(n : long) {
+    return __probe(n);
+}
