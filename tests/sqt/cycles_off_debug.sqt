@@ -1,0 +1,21 @@
+// `off` mode registers candidates but never collects: the cycle stays and the leak is expected. The
+// debug run names the objects that stay behind.
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    let a : Node = new Node();
+    let b : Node = new Node();
+    a.next = b;
+    b.next = a;
+    print("built");
+    return 0;
+}
+// CYCLES: off
+// DEBUG: on
+// EXIT: 3
+// OUTPUT: built
+// STDERR: warning: 2 objects leaked in reference cycles

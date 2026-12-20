@@ -1,0 +1,45 @@
+// The garbage ring also holds acyclic data (strings, number arrays, plain objects): all of it is
+// released exactly once when the ring is collected (the leak counter ends at 0). The collector frees
+// 8 graph objects: 3 nodes, 3 number arrays and 2 leaves (strings are released, not counted).
+import { collectCycles, setCycleMode } from "memory";
+
+class Leaf {
+    public name : string;
+    Leaf(name : string) {
+        this.name = name;
+    }
+}
+
+class Node {
+    public next : opt<Node> = null;
+    public label : string;
+    public numbers : int[] = [];
+    public leaf : Leaf;
+    Node(label : string) {
+        this.label = label + "-label";
+        this.leaf = new Leaf(label + "-leaf");
+        this.numbers.push(label.length);
+    }
+}
+
+void build() {
+    let a : Node = new Node("alpha");
+    let b : Node = new Node("beta");
+    let c : Node = new Node("gamma");
+    a.next = b;
+    b.next = c;
+    c.next = a;
+    print(a.leaf.name + b.label + (c.numbers[0] as string));
+    let shared : Leaf = a.leaf;
+    b.leaf = shared; // one leaf shared by two nodes
+}
+
+int main() {
+    setCycleMode(1);
+    build();
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: alpha-leafbeta-label5
+// OUTPUT: 8

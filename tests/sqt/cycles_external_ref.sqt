@@ -1,0 +1,49 @@
+// A ring that one local still holds is not collected, and every field stays readable; once the local
+// is dropped the ring is collected.
+import { collectCycles, setCycleMode } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    public value : int;
+    Node(value : int) {
+        this.value = value;
+    }
+}
+
+Node ring(count : int) {
+    let first : Node = new Node(0);
+    let last : Node = first;
+    let i : int = 1;
+    while (i < count) {
+        let node : Node = new Node(i * 10);
+        last.next = node;
+        last = node;
+        i += 1;
+    }
+    last.next = first;
+    return first;
+}
+
+int main() {
+    setCycleMode(1);
+    let head : opt<Node> = ring(3);
+    print(collectCycles() as int);
+    let walk : opt<Node> = head;
+    let sum : int = 0;
+    let steps : int = 0;
+    while (steps < 6) {
+        let current : Node = walk ?? new Node(-1);
+        sum += current.value;
+        walk = current.next;
+        steps += 1;
+    }
+    print(sum);
+    walk = null;
+    head = null;
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 0
+// OUTPUT: 60
+// OUTPUT: 3

@@ -1,0 +1,34 @@
+// An object that is already a candidate is retained again and released again before the collection;
+// then the whole ring becomes garbage and is collected once.
+import { collectCycles, setCycleMode } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    public value : int;
+    Node(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    setCycleMode(1);
+    let a : opt<Node> = new Node(1);
+    let b : opt<Node> = new Node(2);
+    let c : opt<Node> = new Node(3);
+    (a ?? new Node(0)).next = b;
+    (b ?? new Node(0)).next = c;
+    (c ?? new Node(0)).next = a;
+    b = null; // b is a candidate now (its count fell to 1)
+    c = null;
+    let again : opt<Node> = (a ?? new Node(0)).next; // b is retained again
+    print((again ?? new Node(-1)).value);
+    again = null; // released again; b is already buffered and must not be buffered twice
+    a = null;
+    print(collectCycles() as int);
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 0

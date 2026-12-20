@@ -1,0 +1,31 @@
+// A hundred thousand cyclic graphs built and dropped: the collector runs many times on its own and
+// memory stays bounded (the leak counter ends at 0).
+import { cycleStats } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    public text : string;
+    Node(text : string) {
+        this.text = text;
+    }
+}
+
+int main() {
+    let i : int = 0;
+    let characters : int = 0;
+    while (i < 100000) {
+        let a : Node = new Node("x" + (i as string));
+        let b : Node = new Node("y");
+        a.next = b;
+        b.next = a;
+        characters += a.text.length;
+        i += 1;
+    }
+    print(characters);
+    if (cycleStats().runs > 0) {
+        print("runs");
+    }
+    return 0;
+}
+// OUTPUT: 588890
+// OUTPUT: runs

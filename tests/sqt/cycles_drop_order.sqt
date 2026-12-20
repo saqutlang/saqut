@@ -1,0 +1,28 @@
+// Strings built at run time live inside cyclic nodes; each is released exactly once (a second release
+// is a double free for ASan, a missed one a leak).
+class Node {
+    public next : opt<Node> = null;
+    public prefix : string;
+    public suffix : string;
+    Node(n : int) {
+        this.prefix = "p" + (n as string);
+        this.suffix = this.prefix + "s";
+    }
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 50) {
+        let a : Node = new Node(i);
+        let b : Node = new Node(i + 1);
+        let c : Node = new Node(i + 2);
+        a.next = b;
+        b.next = c;
+        c.next = a;
+        a.next = c;
+        i += 1;
+    }
+    print("ok");
+    return 0;
+}
+// OUTPUT: ok

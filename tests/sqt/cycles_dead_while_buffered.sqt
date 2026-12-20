@@ -1,0 +1,26 @@
+// A candidate whose count later falls to zero by ordinary releases: the buffer must not keep a
+// pointer to freed memory (ASan checks the collection that follows).
+import { collectCycles, setCycleMode } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    public value : int;
+    Node(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    setCycleMode(1);
+    let a : opt<Node> = new Node(1);
+    let b : opt<Node> = new Node(2);
+    (a ?? new Node(0)).next = b;
+    (b ?? new Node(0)).next = a;
+    a = null; // a is a candidate (count 1: held by b.next)
+    (b ?? new Node(0)).next = null; // a dies while buffered; its field releases b
+    b = null; // b dies
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 0
