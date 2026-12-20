@@ -36,7 +36,6 @@ static_assert(offsetof(StrHdr, bytes) == 32);
 // NOTE: thread-local for now. When goroutines arrive, this pair will move into the
 // goroutine context (each goroutine drains its own list on its own stack).
 thread_local void *tDeadHead = nullptr;
-thread_local void *tZombieHead = nullptr; // dead objects still in the cycle collector's buffer
 thread_local bool tDraining = false;
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
@@ -65,6 +64,7 @@ const char *panicMessage(int32_t code) {
     case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
     case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
     case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
+    case PANIC_RC_OVERFLOW: return "reference count overflow";
     default: return "unknown panic";
     }
 }
@@ -113,6 +113,9 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     std::fflush(stderr);
     _exit(101);
 }
+
+// A retain wrapped the 32-bit count (generated code, cold branch).
+[[noreturn]] void rt_rc_overflow() { rt_panic(PANIC_RC_OVERFLOW, nullptr, 0, 0); }
 
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
@@ -231,8 +234,7 @@ static inline void dropOwnedBlocks(ObjHeader *o) {
 
 // An object whose count dropped to 0. The first call drains the list; nested calls made
 // during draining (the field releases of drop functions) only append to the list.
-// Objects that carry a flag (weak target, candidate buffer entry) are rare: they take their own list so
-// the plain path stays as short as before the flags existed.
+// Objects that carry a flag (weak target, candidate buffer entry) are rare: they take a cold branch.
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
@@ -243,18 +245,10 @@ void rt_release_dead(void *obj) {
     }
     if (__builtin_expect((word & (RC_HAS_WEAK | RC_BUFFERED)) != 0, 0)) {
         if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
-        // mutation 156: a dead buffered object is freed at once and the buffer keeps a dangling pointer
-        if ((word & RC_BUFFERED) && compiler::compilerMutation() != 156) { // a zombie: the block stays until the next sweep
-            h->rc = reinterpret_cast<int64_t>(tZombieHead);
-            tZombieHead = obj;
-        } else {
-            h->rc = reinterpret_cast<int64_t>(tDeadHead);
-            tDeadHead = obj;
-        }
-    } else {
-        h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
-        tDeadHead = obj;
+        if (word & RC_BUFFERED) removeCandidate(obj); // mutation 156 keeps the entry (it dangles once the block is freed)
     }
+    h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
+    tDeadHead = obj;
     if (tDraining) return;
     tDraining = true;
 #ifdef SAQUT_EXPERIMENT
@@ -262,19 +256,12 @@ void rt_release_dead(void *obj) {
 #else
     constexpr bool special = false;
 #endif
-    for (;;) {
-        while (tDeadHead) {
-            auto *o = static_cast<ObjHeader *>(tDeadHead);
-            tDeadHead = reinterpret_cast<void *>(o->rc);
-            dropOwnedBlocks(o);
-            if (special) rt_free(o);
-            else freePlain(o);
-        }
-        if (!tZombieHead) break;
-        auto *z = static_cast<ObjHeader *>(tZombieHead);
-        tZombieHead = reinterpret_cast<void *>(z->rc);
-        dropOwnedBlocks(z);
-        z->rc = RC_BUFFERED; // count 0, black: pruneZombies / MarkRoots free it
+    while (tDeadHead) {
+        auto *o = static_cast<ObjHeader *>(tDeadHead);
+        tDeadHead = reinterpret_cast<void *>(o->rc);
+        dropOwnedBlocks(o);
+        if (special) rt_free(o);
+        else freePlain(o);
     }
     tDraining = false;
 }
@@ -510,6 +497,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     static std::vector<std::pair<const char *, void *>> s = {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
+        {"rt_rc_overflow", (void *)&rt_rc_overflow},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},

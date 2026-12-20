@@ -30,6 +30,9 @@ extern bool gCycleCollectionPending;
 void setCollectionPending(bool pending); // keeps rt_new's single slow-path flag in step (rt.cpp)
 void runPendingCollection();
 
+// An object that dies while it is a candidate leaves the buffer at once (swap-remove, O(1)).
+void removeCandidate(void *object);
+
 // Weak reference bookkeeping used by rt_release_dead and the collector.
 void weakTargetDied(void *target);
 

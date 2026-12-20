@@ -1,0 +1,38 @@
+// A candidate in the middle of the buffer dies: the last entry moves into its slot (swap-remove) and
+// must still be collected afterwards, together with the later candidates.
+import { collectCycles, setCycleMode } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    setCycleMode(1);
+    let a1 : opt<Node> = new Node();
+    let b1 : opt<Node> = new Node();
+    let a2 : opt<Node> = new Node();
+    let b2 : opt<Node> = new Node();
+    let a3 : opt<Node> = new Node();
+    let b3 : opt<Node> = new Node();
+    (a1 ?? new Node()).next = b1;
+    (b1 ?? new Node()).next = a1;
+    (a2 ?? new Node()).next = b2;
+    (b2 ?? new Node()).next = a2;
+    (a3 ?? new Node()).next = b3;
+    (b3 ?? new Node()).next = a3;
+    a1 = null; // candidates 0, 1, 2
+    a2 = null;
+    a3 = null;
+    (b1 ?? new Node()).next = null; // a1 dies in slot 0; a3 moves there
+    b1 = null;
+    b2 = null; // two more candidates
+    b3 = null;
+    print(collectCycles() as int);
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 4
+// OUTPUT: 0

@@ -354,7 +354,14 @@ std::vector<std::string> lines(const std::string &s) {
 
 } // namespace
 
+// Test hook: puts a chosen count into an object's counter word (forces a count overflow without 4 billion retains).
+extern "C" void hirTestSetCount(void *object, int64_t count) {
+    auto *header = static_cast<rt::ObjHeader *>(object);
+    header->rc = (header->rc & ~rt::RC_COUNT_MASK) | count;
+}
+
 int hirTests(const backend::JitOptions &opts) {
+    rt::registerSymbol("rt_test_set_count", reinterpret_cast<void *>(&hirTestSetCount));
     int fails = 0, count = 0, neg = 0, runs = 0;
     long long descObjs = 0;
     unsigned rcPairs = 0;

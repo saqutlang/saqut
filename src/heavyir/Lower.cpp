@@ -245,7 +245,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtDead_, *rtRcOverflow_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -372,6 +372,7 @@ class Lowerer {
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
+        rtRcOverflow_ = ext("rt_rc_overflow", v, {}, L::FnAttr::Cold | L::FnAttr::NoReturn);
         rtWeakNew_ = ext("rt_weak_new", p, {p});
         rtWeakGet_ = ext("rt_weak_get", p, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
@@ -800,6 +801,12 @@ class Lowerer {
     }
 
     // ============================================================ RC
+    // The count is the low 32 bits (K-109): a retain that wraps it would corrupt the index bits above it.
+    void countOverflowCheck(L::Value *grown) {
+        auto *wrapped = b_.icmp(L::Pred::EQ, b_.and_(grown, b_.i64(rt::RC_COUNT_MASK)), b_.i64(0));
+        when(wrapped, "rc.overflow", [&] { b_.call(rtRcOverflow_, {}); }, L::BranchHint::Unlikely);
+    }
+
     void retain(const Type *t, L::Value *x) {
         if (experiment::noRc()) return; // T-0 NORC mode: no counter operations at all
         switch (t->kind) {
@@ -807,7 +814,9 @@ class Lowerer {
         case TypeKind::Array:
         case TypeKind::AnyObj: {
             auto *rc = b_.load(lt_.i64(), x, "rc");
-            b_.store(b_.add(rc, b_.i64(1)), x);
+            auto *grown = b_.add(rc, b_.i64(1));
+            b_.store(grown, x);
+            countOverflowCheck(grown);
             if (rtExpRetain_) b_.call(rtExpRetain_, {});
             break;
         }
@@ -816,7 +825,9 @@ class Lowerer {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain",
                  [&] {
-                     b_.store(b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1)), x);
+                     auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
+                     b_.store(grown, x);
+                     countOverflowCheck(grown);
                      if (rtExpRetain_) b_.call(rtExpRetain_, {});
                  });
             break;

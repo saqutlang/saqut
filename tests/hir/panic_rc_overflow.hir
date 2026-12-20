@@ -1,0 +1,12 @@
+; PANIC: panic: reference count overflow
+
+obj Node { val: i64 }
+
+extern void @rt_test_set_count(Node, i64)
+
+func i64 @main() {
+  %n = obj_new Node { val: i64 1 }
+  call void @rt_test_set_count(Node %n, i64 4294967295)
+  retain Node %n
+  ret i64 0
+}

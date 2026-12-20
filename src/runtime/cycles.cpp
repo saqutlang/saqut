@@ -36,6 +36,7 @@ struct CollectorState {
 };
 CollectorState gState;
 
+void clearBuffered(ObjHeader *o) { o->rc &= ~(RC_BUFFERED | RC_INDEX_MASK); }
 int64_t countOf(const ObjHeader *o) { return o->rc & RC_COUNT_MASK; }
 RcColor colorOf(const ObjHeader *o) { return (RcColor)((o->rc & RC_COLOR_MASK) >> RC_COLOR_SHIFT); }
 void setColor(ObjHeader *o, RcColor color) {
@@ -164,21 +165,6 @@ void freeGarbageNode(ObjHeader *node) {
     rt_free(node);
 }
 
-// Frees the zombies (objects that died while buffered) and compacts the buffer. Modes that do not collect
-// run this when the buffer grows and at the end, so a dead object is never kept for good.
-void pruneZombies() {
-    size_t kept = 0;
-    for (ObjHeader *root : gState.roots) {
-        if (colorOf(root) == COLOR_BLACK && countOf(root) == 0) {
-            root->rc &= ~RC_BUFFERED;
-            rt_free(root);
-        } else {
-            gState.roots[kept++] = root;
-        }
-    }
-    gState.roots.resize(kept);
-}
-
 int64_t collectOnce() {
     std::vector<ObjHeader *> work;
     work.swap(gState.roots);
@@ -190,15 +176,12 @@ int64_t collectOnce() {
             kept.push_back(root);
             continue;
         }
-        root->rc &= ~RC_BUFFERED;
-        // a zombie died while buffered (its fields were already released): black with count 0. A gray root with
-        // count 0 is only trial-deleted by an earlier root and must stay.
-        if (colorOf(root) == COLOR_BLACK && countOf(root) == 0) rt_free(root);
+        clearBuffered(root);
     }
     // ScanRoots
     for (ObjHeader *root : kept) scan(root);
     // CollectRoots: roots stop being candidates first, so white roots are not skipped as "still buffered"
-    for (ObjHeader *root : kept) root->rc &= ~RC_BUFFERED;
+    for (ObjHeader *root : kept) clearBuffered(root);
     std::vector<ObjHeader *> garbage;
     for (ObjHeader *root : kept) gatherWhite(root, garbage);
     for (ObjHeader *node : garbage) // every collected node is gray now; survivors are not
@@ -218,18 +201,32 @@ int64_t collectOnce() {
 
 extern "C" void rt_cc_candidate(void *object) {
     auto *o = static_cast<ObjHeader *>(object);
-    o->rc |= RC_BUFFERED;
+    if ((int64_t)gState.roots.size() > kMaxCandidateIndex) { // the index field is full: collect first, skip this one
+        if (gState.mode == CycleMode::Auto) setCollectionPending(true);
+        return;
+    }
+    o->rc = (o->rc & ~RC_INDEX_MASK) | RC_BUFFERED | ((int64_t)gState.roots.size() << RC_INDEX_SHIFT);
     setColor(o, COLOR_PURPLE);
     gState.roots.push_back(o);
     ++gState.stats.candidates;
     if (gState.roots.size() < gState.threshold) return;
-    pruneZombies(); // dead buffered objects give their memory back first (cheap: no graph walk)
     gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
     if (gState.mode != CycleMode::Auto || gState.roots.size() < gState.collectAt) return;
     // A collection walks everything the candidates reach, live data included: it must cost O(1) per
     // allocation, so it also waits until the buffer is a share of the heap (config::kHeapShareDivisor).
     if (gState.roots.size() < (size_t)liveAllocations() / config::kHeapShareDivisor) return;
     setCollectionPending(true);
+}
+
+void removeCandidate(void *object) {
+    if (compiler::compilerMutation() == 156) return; // mutation 156: the buffer keeps a pointer to the freed block
+    auto *o = static_cast<ObjHeader *>(object);
+    const size_t index = (size_t)((o->rc & RC_INDEX_MASK) >> RC_INDEX_SHIFT);
+    ObjHeader *last = gState.roots.back();
+    gState.roots[index] = last; // swap-remove: the moved entry learns its new slot
+    last->rc = (last->rc & ~RC_INDEX_MASK) | ((int64_t)index << RC_INDEX_SHIFT);
+    gState.roots.pop_back();
+    clearBuffered(o);
 }
 
 int64_t collectCycles() {
@@ -270,7 +267,6 @@ void finishCycles(bool debugReport) {
         collectCycles();
         return;
     }
-    pruneZombies();
     if (gState.mode == CycleMode::Off && debugReport) {
         // Count what a collection would free without freeing it: trial deletion up to the white nodes.
         int64_t count = 0;
