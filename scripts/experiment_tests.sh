@@ -16,9 +16,14 @@ for f in "$root"/tests/sqt/*.sqt; do
     grep -qE '^// (ERROR|PANIC|PANIC_AT|STACK_KB)' "$f" && continue
     grep -q '^// OUTPUT:' "$f" || continue
     want=$(sed -n 's|^// OUTPUT: \?\(.*\)$|\1|p' "$f")
-    got=$("$saqut" "$f" --norc=268435456 2>/dev/null)
+    got=$("$saqut" "$f" ${EXPERIMENT_FLAGS:---norc=268435456} 2>/dev/null)
+    code=$?
     total=$((total+1))
-    if [ "$want" != "$got" ]; then echo "FAIL norc $(basename "$f")"; fail=$((fail+1)); fi
+    # --alloc=fast keeps the leak counter: exit 3 (LEAK) is a failure unless the program expects one
+    if [ "${EXPERIMENT_FLAGS:-}" = "--alloc=fast" ] && [ "$code" = 3 ] && ! grep -q '^// LEAK_EXPECTED' "$f"; then
+        echo "FAIL leak $(basename "$f")"; fail=$((fail+1))
+    fi
+    if [ "$want" != "$got" ]; then echo "FAIL mode $(basename "$f")"; fail=$((fail+1)); fi
 done
 echo "experiment tests: $total checks, $fail failed"
 [ "$fail" = 0 ]

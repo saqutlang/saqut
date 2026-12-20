@@ -393,9 +393,18 @@ int main(int argc, char **argv) {
 #ifdef SAQUT_EXPERIMENT
         else if (!std::strcmp(argv[i], "--rc-count")) { // T-0 experiment (hidden)
             experiment::state().countRc = true;
+            experiment::state().special = true;
             std::atexit(experiment::printCounters);
+        } else if (!std::strcmp(argv[i], "--alloc=fast")) {
+            if (!experiment::openFastAllocator((size_t)64 << 30)) {
+                std::fprintf(stderr, "saqut: could not reserve the fast allocator region\n");
+                return 2;
+            }
+        } else if (!std::strcmp(argv[i], "--perf-map")) {
+            experiment::state().perfMap = true;
         } else if (!std::strncmp(argv[i], "--norc=", 7)) {
             experiment::state().noRc = true;
+            experiment::state().special = true;
             if (!experiment::openRegion((size_t)std::strtoull(argv[i] + 7, nullptr, 10))) {
                 std::fprintf(stderr, "saqut: could not map the norc region\n");
                 return 2;
@@ -427,6 +436,9 @@ int main(int argc, char **argv) {
         file = fileShorthand.c_str();
         cmd = "run";
     }
+#ifdef SAQUT_EXPERIMENT
+    if (cmd == "fastalloctest") return experiment::fastAllocatorSelfTest() ? 1 : 0;
+#endif
     if (cmd == "sqttest") return driver::sqtTests(opts) ? 1 : 0;
     if (cmd == "test") return runTests(opts, dumpLIR);
     if (cmd == "hirtest") return driver::hirTests(opts) ? 1 : 0; // only tests/hir, tests/neg-hir, tests/rcopt

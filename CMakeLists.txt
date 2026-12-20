@@ -108,6 +108,7 @@ llvm_config(${target}
     orcdebugging
     orctargetprocess
     instrumentation
+    object
 )
 endforeach()
 

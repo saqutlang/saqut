@@ -1,13 +1,20 @@
 #include "backend/Jit.h"
 #include "backend/Lowering.h"
 
+#include "runtime/Experiment.h"
+
+#include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
 #include <set>
 
 #include <llvm/ExecutionEngine/Orc/AbsoluteSymbols.h>
 #include <llvm/ExecutionEngine/Orc/Debugging/DebuggerSupport.h>
 #include <llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
+#include <llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h>
+#include <llvm/ExecutionEngine/SectionMemoryManager.h>
+#include <llvm/Object/ELFObjectFile.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
 #include <llvm/Bitcode/BitcodeReader.h>
 #include <llvm/IR/LLVMContext.h>
@@ -26,6 +33,43 @@
 #include <llvm/Target/TargetMachine.h>
 
 namespace saqut::backend {
+
+#ifdef SAQUT_EXPERIMENT
+// T-0b experiment (--perf-map): the object layer is an RTDyld layer (what LLJIT picks for ELF
+// anyway) whose loaded-object notification appends `address size name` lines of every defined
+// function (internal ones too) to /tmp/perf-<pid>.map, the file perf reads for JIT symbols.
+static void setupPerfMap(llvm::orc::LLJITBuilder &builder) {
+    builder.setObjectLinkingLayerCreator(
+        [](llvm::orc::ExecutionSession &session, llvm::jitlink::JITLinkMemoryManager &) -> llvm::Expected<std::unique_ptr<llvm::orc::ObjectLayer>> {
+            auto layer = std::make_unique<llvm::orc::RTDyldObjectLinkingLayer>(
+                session, [](const llvm::MemoryBuffer &) { return std::make_unique<llvm::SectionMemoryManager>(); });
+            layer->setNotifyLoaded([](llvm::orc::MaterializationResponsibility &, const llvm::object::ObjectFile &object,
+                                      const llvm::RuntimeDyld::LoadedObjectInfo &info) {
+                std::string path = "/tmp/perf-" + std::to_string(getpid()) + ".map";
+                std::FILE *file = std::fopen(path.c_str(), "a");
+                if (!file) return;
+                auto loaded = info.getObjectForDebug(object); // sections carry their load addresses
+                for (auto &symbol : object.symbols()) {
+                    auto type = symbol.getType();
+                    auto name = symbol.getName();
+                    auto section = symbol.getSection();
+                    if (!type || !name || !section || *type != llvm::object::SymbolRef::ST_Function) continue;
+                    if (*section == object.section_end()) continue;
+                    uint64_t base = info.getSectionLoadAddress(**section);
+                    auto offset = symbol.getValue();
+                    if (!offset) continue;
+                    uint64_t size = llvm::object::ELFSymbolRef(symbol).getSize();
+                    if (!base || !size) continue;
+                    std::fprintf(file, "%llx %llx %s\n", (unsigned long long)(base + *offset),
+                                 (unsigned long long)size, name->str().c_str());
+                }
+                std::fclose(file);
+                (void)loaded;
+            });
+            return std::unique_ptr<llvm::orc::ObjectLayer>(std::move(layer));
+        });
+}
+#endif
 
 struct Jit::Impl {
     JitOptions opts;
@@ -96,7 +140,12 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
 
     // Process symbols (libc: malloc, memcpy, ...) are open: dependencies are free,
     // but the runtime will reach them through its own OS abstraction layer.
-    auto jit = llvm::orc::LLJITBuilder().setJITTargetMachineBuilder(std::move(*jtmb)).create();
+    llvm::orc::LLJITBuilder builder;
+    builder.setJITTargetMachineBuilder(std::move(*jtmb));
+#ifdef SAQUT_EXPERIMENT
+    if (experiment::state().perfMap) setupPerfMap(builder);
+#endif
+    auto jit = builder.create();
     if (!jit) { error = errStr(jit.takeError()); return nullptr; }
     I.jit = std::move(*jit);
 

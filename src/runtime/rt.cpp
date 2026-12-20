@@ -104,20 +104,28 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 void *rt_alloc(int64_t size) {
     if (size <= 0) size = 1;
 #ifdef SAQUT_EXPERIMENT
-    if (experiment::state().countRc || experiment::state().noRc) {
+    if (experiment::state().special) {
         auto &x = experiment::state();
-        size_t rounded = ((size_t)size + 15) & ~(size_t)15;
-        x.bytesAllocated += (int64_t)rounded;
-        if (x.noRc) { // bump from the pre-populated region; rt_free is a no-op
-            if (x.used + rounded > x.regionBytes) {
-                std::fflush(stdout);
-                std::fputs("fatal: norc region exhausted\n", stderr);
-                _exit(103);
+        if (x.fastAlloc) {
+            if (void *q = experiment::fastAllocate((size_t)size)) {
+                ++gLive;
+                return q;
             }
-            void *q = x.region + x.used;
-            x.used += rounded;
-            ++gLive;
-            return q;
+        }
+        if (x.countRc || x.noRc) {
+            size_t rounded = ((size_t)size + 15) & ~(size_t)15;
+            x.bytesAllocated += (int64_t)rounded;
+            if (x.noRc) { // bump from the pre-populated region; rt_free is a no-op
+                if (x.used + rounded > x.regionBytes) {
+                    std::fflush(stdout);
+                    std::fputs("fatal: norc region exhausted\n", stderr);
+                    _exit(103);
+                }
+                void *q = x.region + x.used;
+                x.used += rounded;
+                ++gLive;
+                return q;
+            }
         }
     }
 #endif
@@ -131,6 +139,11 @@ void rt_free(void *p) {
     if (!p) return;
 #ifdef SAQUT_EXPERIMENT
     if (experiment::noRc()) return;
+    if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
+        --gLive;
+        experiment::fastRelease(p);
+        return;
+    }
 #endif
     --gLive;
     std::free(p);
