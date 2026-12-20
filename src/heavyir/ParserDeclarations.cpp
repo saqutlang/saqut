@@ -186,6 +186,11 @@ Type *HeavyIrParser::parseType() {
     }
     if (TypeDef *definition = builder_.findType(name))
         return definition->type;
+    // `weak.Node`: the box type of a weak reference to Node (made on first use)
+    if (name.compare(0, 5, "weak.") == 0)
+        if (TypeDef *target = builder_.findType(name.substr(5)))
+            if (target->isObj)
+                return builder_.weakBoxType(target->type);
     fail(token, "undefined type '" + name + "'");
 }
 

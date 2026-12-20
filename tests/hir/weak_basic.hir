@@ -1,0 +1,32 @@
+; weak_new / weak_get: the weak box sees the target while it lives and null after its death.
+; OUTPUT: 41
+; OUTPUT: 1
+; OUTPUT: 0
+
+obj Node { val: i64 }
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  entry {
+    %n = obj_new Node { val: i64 41 }
+    %box = weak_new Node %n
+    %live = weak_get Node %box
+    %got = opt_unwrap Node %live
+    %v = field_get Node %got, val
+    call void @print_i64(i64 %v)
+    release Node %got
+    %n2 = weak_get Node %box
+    %has = opt_is Node %n2
+    %one = select i64 %has, 1, 0
+    call void @print_i64(i64 %one)
+    release opt<Node> %n2
+    release Node %n
+    %dead = weak_get Node %box
+    %hasDead = opt_is Node %dead
+    %zero = select i64 %hasDead, 1, 0
+    call void @print_i64(i64 %zero)
+    release weak.Node %box
+    ret i64 0
+  }
+}

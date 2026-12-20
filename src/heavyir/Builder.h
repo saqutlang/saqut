@@ -56,6 +56,8 @@ class Builder {
     Type *stringType() { return module_.types.stringTy(); }
     Type *arrayType(Type *element) { return module_.types.arrayTy(element); }
     Type *optType(Type *inner) { return module_.types.optTy(inner); }
+    // The type of the weak box of obj type `target` (the field-less obj `weak.<Name>`)
+    Type *weakBoxType(Type *target) { return module_.types.weakBoxDef(target->def)->type; }
     Type *functionType(Type *returnType, std::vector<Type *> parameters) {
         return module_.types.fnTy(returnType, std::move(parameters));
     }
@@ -364,6 +366,9 @@ class Builder {
     // ---- layout prefixes and function tables
     // obj_view T %x: the same reference seen as T (x's type or one of its prefixes), borrowed
     Instruction *objView(Type *target, Value *object, const std::string &name = "");
+    // weak_new T %x -> the weak box of x (owned, +1); weak_get T %w -> opt<T> (owned, +1; null when T died)
+    Instruction *weakNew(Type *target, Value *object, const std::string &name = "");
+    Instruction *weakGet(Type *target, Value *box, const std::string &name = "");
     // anyobj_from Table %x -> anyobj<Table>: the same reference, borrowed
     Instruction *anyObjectFrom(FnTable *table, Value *object, const std::string &name = "");
     // call_table R Table.slot %x(args): the function in slot `slot` of x's own table, x first.

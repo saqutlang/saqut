@@ -10,7 +10,8 @@ namespace saqut::compiler {
 
 bool HirEmitter::isNativeOptional(Ty optionalType) {
     Ty element = optionalType.element();
-    return element == Ty::String || element.is(TyKind::Array) || element.is(TyKind::Struct);
+    return element == Ty::String || element.is(TyKind::Array) || element.is(TyKind::Struct) ||
+           element.is(TyKind::Weak);
 }
 
 hir::TypeDef *HirEmitter::optionalStruct(Ty optionalType) {

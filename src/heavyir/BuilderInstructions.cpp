@@ -398,6 +398,14 @@ Instruction *Builder::callBound(Type *returnType, Value *bound,
 // ---------------------------------------------------------------- layout prefixes and function
 // tables
 
+Instruction *Builder::weakNew(Type *target, Value *object, const std::string &name) {
+    return emit(Op::WeakNew, module_.types.weakBoxDef(target->def)->type, target, {object}, name);
+}
+
+Instruction *Builder::weakGet(Type *target, Value *box, const std::string &name) {
+    return emit(Op::WeakGet, optType(target), target, {box}, name);
+}
+
 Instruction *Builder::objView(Type *target, Value *object, const std::string &name) {
     return emit(Op::ObjView, target, target, {object}, name);
 }

@@ -9,6 +9,12 @@
 
 namespace saqut::compiler {
 
+bool isWeakTarget(Ty type) {
+    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr &&
+           !type.structInfo()->classInfo->isInterface;
+}
+
+
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;

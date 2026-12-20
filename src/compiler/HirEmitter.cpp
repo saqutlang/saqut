@@ -54,6 +54,8 @@ hir::Type *HirEmitter::hirType(Ty type) {
         return structDefinition(type)->type;
     case TyKind::Result:
         return resultStruct(type)->type;
+    case TyKind::Weak: // the field-less obj that stands for the runtime's weak box
+        return builder_.weakBoxType(hirType(type.element()));
     case TyKind::Function: { // a lambda value: function + environment (DECISIONS.md L-5.8)
         std::vector<hir::Type *> parameters;
         for (Ty parameter : type.parameters())

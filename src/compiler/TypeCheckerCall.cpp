@@ -207,6 +207,8 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         return checkPrint(node);
     if (name == "Error" && module_->functions.count(name) == 0) // the built-in Error
         return checkErrorCall(node);
+    if (name == "weak" && module_->functions.count(name) == 0) // the built-in weak(x)
+        return checkWeakCall(node);
     auto it = module_->functions.find(name);
     if (it == module_->functions.end() && local != nullptr) {
         report(DiagnosticCode::UndefinedFunction, callee,

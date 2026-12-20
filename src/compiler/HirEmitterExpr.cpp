@@ -304,6 +304,8 @@ void HirEmitter::packVariadic(const FunctionInfo &target,
 HirEmitter::Val HirEmitter::emitCall(const SyntaxNode &node) {
     if (program_.errorCalls.count(&node) != 0)
         return emitErrorCall(node);
+    if (program_.weakCalls.count(&node) != 0)
+        return emitWeakCall(node);
     if (node.children[0]->kind == NodeKind::Super)
         return emitSuperCall(node);
     auto found = program_.callTargets.find(&node);

@@ -1,0 +1,23 @@
+// weak<T>: get() gives the target while a strong reference keeps it alive, null afterwards.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let item : opt<Item> = new Item(41);
+    let w : weak<Item> = weak(item ?? new Item(0));
+    let live : opt<Item> = w.get();
+    print((live ?? new Item(-1)).value);
+    live = null;
+    item = null;
+    let gone : opt<Item> = w.get();
+    if (gone == null) {
+        print("gone");
+    }
+    return 0;
+}
+// OUTPUT: 41
+// OUTPUT: gone

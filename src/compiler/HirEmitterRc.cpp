@@ -22,7 +22,9 @@ void HirEmitter::releaseIfOwned(const Val &value) {
         releaseValue(value);
 }
 
-bool HirEmitter::isBoxed(Ty type) { return type.is(TyKind::Array) || type.is(TyKind::Struct); }
+bool HirEmitter::isBoxed(Ty type) {
+    return type.is(TyKind::Array) || type.is(TyKind::Struct) || type.is(TyKind::Weak);
+}
 
 Ty HirEmitter::slotTypeOf(Ty type) { return isBoxed(type) ? Ty::optionalOf(type) : type; }
 

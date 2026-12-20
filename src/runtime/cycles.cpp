@@ -143,15 +143,12 @@ void gatherWhite(ObjHeader *start, std::vector<ObjHeader *> &garbage) {
     }
 }
 
-// An ordinary release of a child that stays alive for the moment: it may reach zero, or become a new candidate.
-void releaseSurvivor(ObjHeader *child) {
+// A string owned by a collected node is released normally. Graph children need nothing: trial deletion
+// already removed the collected node's edge from their counts (MarkGray), and a live child keeps the rest.
+void releaseString(ObjHeader *child) {
     if (child->rc < 0) return; // immortal literal
     child->rc -= 1;
-    if (countOf(child) == 0) {
-        rt_release_dead(child);
-    } else if ((child->desc->flags & TYPEDESC_MAY_CYCLE) && !(child->rc & RC_BUFFERED)) {
-        rt_cc_candidate(child);
-    }
+    if (countOf(child) == 0) rt_release_dead(child);
 }
 
 void freeGarbageNode(ObjHeader *node) {
@@ -185,8 +182,7 @@ int64_t collectOnce() {
         if (node->rc & RC_HAS_WEAK) weakTargetDied(node);
     for (ObjHeader *node : garbage)
         forEachChild(node, [&](ObjHeader *child) {
-            if (colorOf(child) == COLOR_GRAY && isGraphNode(child)) return; // collected with its owner
-            releaseSurvivor(child);
+            if (!isGraphNode(child)) releaseString(child);
         });
     for (ObjHeader *node : garbage) freeGarbageNode(node);
     return (int64_t)garbage.size();

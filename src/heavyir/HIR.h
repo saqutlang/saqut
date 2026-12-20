@@ -213,6 +213,8 @@ class TypeContext {
     FnTable *getTable(const std::string &name) const;
     const std::vector<std::unique_ptr<FnTable>> &tables() const { return tables_; }
     TypeDef *addDef(std::string name, bool isObj);
+    // The field-less obj type `weak.<Name>` that stands for a weak box of obj `target` (weak_new / weak_get).
+    TypeDef *weakBoxDef(const TypeDef *target);
     TypeDef *getDef(const std::string &name) const;
     const std::vector<std::unique_ptr<TypeDef>> &defs() const { return defs_; }
 
@@ -408,6 +410,9 @@ enum class Op : uint8_t {
     ObjView,
     AnyObjFrom,
     CallTable,
+    // weak references (docs/heavyir-ownership.md "weak_new / weak_get")
+    WeakNew,
+    WeakGet,
     // terminators (must stay last)
     Ret,
     Br,

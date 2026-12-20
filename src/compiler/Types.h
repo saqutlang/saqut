@@ -33,6 +33,7 @@ enum class TyKind {
     Struct,        // structInfo()
     Function,      // element() is the return type, parameters()
     Result,        // element() is the success type; the failure is the built-in struct Error
+    Weak,          // element() is a class type; a counted box that does not keep the target alive (ADR-5)
     Enum,          // enumInfo(); an int32 at run time
     TypeParameter, // typeParameter(): `T` inside a generic declaration (DECISIONS.md L-7.7)
 };
@@ -61,6 +62,7 @@ class Ty {
     static Ty arrayOf(Ty element);
     static Ty optionalOf(Ty inner);
     static Ty resultOf(Ty success);
+    static Ty weakOf(Ty target);
     static Ty structOf(StructInfo *info);
     // a generic struct or class with its type arguments (`Pair<int, string>`); parameters()
     static Ty structOf(StructInfo *info, const std::vector<Ty> &arguments);
@@ -134,6 +136,8 @@ bool isIntegerTy(Ty type);
 bool isSignedIntegerTy(Ty type);
 bool isNumericTy(Ty type);
 unsigned bitsOf(Ty type); // integer/double width
+// A class (not an interface, not a plain struct) can be the target of a weak reference.
+bool isWeakTarget(Ty type);
 // Values that are references counted by RC: string, array, struct, opt of those.
 bool isReferenceTy(Ty type);
 // `type` with every bound type parameter replaced

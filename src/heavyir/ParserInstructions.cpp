@@ -189,6 +189,15 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
     case Op::AnyObjFrom:
     case Op::CallTable:
         return buildTableOperation(op, name);
+    case Op::WeakNew:
+    case Op::WeakGet: {
+        Type *target = parseType();
+        if (!target->isObj())
+            fail(opToken, "'" + keyword + "' needs an obj type");
+        operand(op == Op::WeakNew ? target : builder_.weakBoxType(target));
+        return op == Op::WeakNew ? builder_.weakNew(target, operands_[0], name)
+                                 : builder_.weakGet(target, operands_[0], name);
+    }
     case Op::Br:
         return buildBranch();
     case Op::Ret:

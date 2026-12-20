@@ -245,7 +245,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_, *rtCandidate_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtDead_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -372,6 +372,8 @@ class Lowerer {
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
+        rtWeakNew_ = ext("rt_weak_new", p, {p});
+        rtWeakGet_ = ext("rt_weak_get", p, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
             rtExpRetain_ = ext("rt_exp_retain", v, {});
             rtExpRelease_ = ext("rt_exp_release", v, {});
@@ -1599,6 +1601,12 @@ class Lowerer {
         case Op::ObjView:
         case Op::AnyObjFrom:
             define(I, op(0));
+            break;
+        case Op::WeakNew:
+            define(I, b_.call(rtWeakNew_, {op(0)}));
+            break;
+        case Op::WeakGet:
+            define(I, b_.call(rtWeakGet_, {op(0)}));
             break;
         case Op::CallTable: {
             auto *self = op(0);

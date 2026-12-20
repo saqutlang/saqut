@@ -227,6 +227,7 @@ struct TypedProgram {
     std::unordered_set<const frontend::SyntaxNode *> sharedReads;
     StructInfo *errorStruct = nullptr; // the built-in `Error { message : string }`
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
+    std::unordered_set<const frontend::SyntaxNode *> weakCalls;  // `weak(x)` call nodes
     FunctionInfo *main = nullptr;
 };
 

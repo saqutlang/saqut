@@ -54,6 +54,7 @@ Ty Ty::arrayOf(Ty element) { return Ty(intern(TyKind::Array, element.data(), nul
 
 Ty Ty::optionalOf(Ty inner) { return Ty(intern(TyKind::Optional, inner.data(), nullptr)); }
 
+Ty Ty::weakOf(Ty target) { return Ty(intern(TyKind::Weak, target.data(), nullptr)); }
 Ty Ty::resultOf(Ty success) { return Ty(intern(TyKind::Result, success.data(), nullptr)); }
 
 Ty Ty::structOf(StructInfo *info) { return Ty(intern(TyKind::Struct, nullptr, info)); }
@@ -90,6 +91,8 @@ Ty substitute(Ty type, const TypeBindings &bindings) {
         return Ty::optionalOf(substitute(type.element(), bindings));
     case TyKind::Result:
         return Ty::resultOf(substitute(type.element(), bindings));
+    case TyKind::Weak:
+        return Ty::weakOf(substitute(type.element(), bindings));
     case TyKind::Function: {
         std::vector<Ty> parameters;
         for (Ty parameter : type.parameters())
@@ -197,6 +200,8 @@ std::string tyName(Ty type) {
         return "opt<" + tyName(type.element()) + ">";
     case TyKind::Result:
         return "Result<" + tyName(type.element()) + ">";
+    case TyKind::Weak:
+        return "weak<" + tyName(type.element()) + ">";
     case TyKind::Struct: {
         std::string text = type.structInfo()->name;
         std::vector<Ty> arguments = type.parameters();
@@ -251,6 +256,7 @@ bool isReferenceTy(Ty type) {
     case TyKind::Array:
     case TyKind::Struct:
     case TyKind::Result: // its Error is a reference
+    case TyKind::Weak:   // the weak box is a counted object
         return true;
     case TyKind::Optional:
         return isReferenceTy(type.element());

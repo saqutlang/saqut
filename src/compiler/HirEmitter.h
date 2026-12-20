@@ -198,6 +198,8 @@ class HirEmitter {
     hir::Value *resultValue(Ty resultType, hir::Value *result);
     hir::Value *resultError(Ty resultType, hir::Value *result);
     Val emitErrorCall(const frontend::SyntaxNode &node);
+    Val emitWeakCall(const frontend::SyntaxNode &node);
+    Val emitWeakGet(const frontend::SyntaxNode &node);
     Val takeResultValue(const Val &left);
     Val emitPropagate(const frontend::SyntaxNode &node);
     Val emitResultChoice(const frontend::SyntaxNode &node, bool isCatch);

@@ -206,6 +206,13 @@ TypeDef *TypeContext::addDef(std::string name, bool isObj) {
     return d;
 }
 
+TypeDef *TypeContext::weakBoxDef(const TypeDef *target) {
+    std::string name = "weak." + target->name;
+    if (TypeDef *existing = getDef(name))
+        return existing;
+    return addDef(name, true);
+}
+
 TypeDef *TypeContext::getDef(const std::string &name) const {
     for (auto &d : defs_)
         if (d->name == name)
@@ -335,6 +342,7 @@ const char *opName(Op op) {
         "ref_store",    "bind",
         "call_bound",   "obj_view",
         "anyobj_from",  "call_table",
+        "weak_new",     "weak_get",
         "ret",          "br",
         "condbr",       "unreachable",
     };
@@ -1375,6 +1383,22 @@ class Verifier {
             if (!from || !from->isObj() || from->def->tableIndex(I.table) < 0)
                 E("anyobj_from: " + (from ? from->str() : std::string("?")) +
                   " does not carry function table " + I.table->name);
+            break;
+        }
+        case Op::WeakNew:
+        case Op::WeakGet: {
+            const bool isNew = I.op == Op::WeakNew;
+            if (!T->isObj()) {
+                E(on + ": the target type must be an obj, found " + T->str());
+                break;
+            }
+            TypeDef *box = tc_.weakBoxDef(T->def);
+            // the box type of every target is made on demand; a box def is never a target itself
+            if (T->def->name.compare(0, 5, "weak.") == 0)
+                E(on + ": a weak box cannot be the target of a weak reference");
+            opT(0, isNew ? T : box->type, isNew ? "target" : "weak box");
+            if (I.type != (isNew ? box->type : tc_.optTy(T)))
+                E(on + ": the result type is " + (isNew ? box->type->str() : tc_.optTy(T)->str()));
             break;
         }
         case Op::CallTable: {

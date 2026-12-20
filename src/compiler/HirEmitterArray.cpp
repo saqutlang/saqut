@@ -99,6 +99,8 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     if (program_.methodCalls.count(&callee) != 0)
         return emitClassMethodCall(node);
     BuiltinMember member = program_.builtinMembers.at(&callee);
+    if (member == BuiltinMember::WeakGet)
+        return emitWeakGet(node);
     if (member == BuiltinMember::TypeCreate)
         return emitTypeCreate(node);
     if (member == BuiltinMember::EnumFrom)

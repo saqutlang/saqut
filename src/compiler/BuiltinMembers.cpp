@@ -39,6 +39,8 @@ std::optional<MemberSignature> valueMember(Ty base, const std::string &name) {
         if (name == "push")
             return MemberSignature{BuiltinMember::ArrayPush, true, Ty::Void, {base.element()}, 1};
     }
+    if (base.is(TyKind::Weak) && name == "get")
+        return MemberSignature{BuiltinMember::WeakGet, true, Ty::optionalOf(base.element()), {}, 0};
     if (base == Ty::String) {
         if (name == "length")
             return MemberSignature{BuiltinMember::StringLength, false, Ty::Int, {}, 0};

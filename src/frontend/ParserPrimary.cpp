@@ -88,6 +88,12 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseMoveCopyMisplaced();
     case TokenKind::Ellipsis:
         return parseSpreadMisplaced();
+    case TokenKind::Weak: // `weak(x)` builds a weak reference (docs/ADR.md ADR-5); any other use stays reserved
+        if (lookahead(1).kind == TokenKind::LeftParen) {
+            Token name = advance();
+            return makeNodeSpan(NodeKind::Name, name.span, name.text);
+        }
+        return parsePrimaryError();
     case TokenKind::Identifier:
     case TokenKind::Void:
     case TokenKind::Bool:

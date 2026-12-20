@@ -16,6 +16,7 @@ enum class BuiltinMember {
     ArrayLength,      // a.length : int (read only)
     ArrayPush,        // a.push(v : T) : void
     StringLength,     // s.length : int, Unicode code points
+    WeakGet,          // w.get() : opt<T>, the target while it lives
     StringByteLength, // s.byteLength : int, UTF-8 bytes
     TypeMaximum,      // int.max : int (integer types)
     TypeMinimum,      // int.min : int

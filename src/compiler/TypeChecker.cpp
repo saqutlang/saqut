@@ -64,6 +64,19 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return success == Ty::Error ? Ty::Error : Ty::resultOf(success);
     }
+    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "weak" &&
+        typeNode.children.size() == 1) {
+        Ty target = resolveType(*typeNode.children[0]);
+        if (target == Ty::Error)
+            return Ty::Error;
+        if (!isWeakTarget(target)) {
+            report(DiagnosticCode::TypeMismatch, typeNode,
+                   "`weak<T>` needs a class type, found " + tyName(target),
+                   "numbers, strings, arrays, structs and interfaces cannot be weak targets");
+            return Ty::Error;
+        }
+        return Ty::weakOf(target);
+    }
     if (typeNode.kind == NodeKind::NamedType && typeNode.text == "opt" &&
         typeNode.children.size() == 1) {
         Ty inner = resolveType(*typeNode.children[0]);

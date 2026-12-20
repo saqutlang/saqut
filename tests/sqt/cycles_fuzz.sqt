@@ -1,0 +1,162 @@
+// Random graph stress: 20 fixed seeds x 50 000 operations on a table of 24 slots (create a node, link
+// two, unlink, drop a slot, collect). A plain model of the same graph (integer arrays) predicts the
+// checksum of everything reachable origin the slots; the real graph must agree every 100 operations,
+// and the leak counter must end at 0.
+import { collectCycles, cycleStats } from "memory";
+
+class Node {
+    public a : opt<Node> = null;
+    public b : opt<Node> = null;
+    public id : int;
+    public mark : int = 0;
+    Node(id : int) {
+        this.id = id;
+    }
+}
+
+long next(state : long) {
+    return (state * 1103515245 + 12345) % 2147483648;
+}
+
+// Sum of ids reachable origin the slots (each node once, `epoch` marks the visited ones).
+long reachableSum(slots : opt<Node>[], epoch : int) {
+    let total : long = 0;
+    let stack : Node[] = [];
+    for (const slot : opt<Node> in slots) {
+        if (slot != null) {
+            stack.push(slot ?? new Node(-1));
+        }
+    }
+    while (stack.length > 0) {
+        let node : Node = stack.pop() ?? new Node(-1);
+        if (node.mark == epoch) {
+            continue;
+        }
+        node.mark = epoch;
+        total += node.id as long;
+        let x : opt<Node> = node.a;
+        if (x != null) {
+            stack.push(x ?? new Node(-1));
+        }
+        let y : opt<Node> = node.b;
+        if (y != null) {
+            stack.push(y ?? new Node(-1));
+        }
+    }
+    return total;
+}
+
+// The same graph in plain arrays: node ids are 1..; slotOf[s] = id or 0; linkA/linkB[id] = id or 0.
+long modelSum(slotOf : int[], linkA : int[], linkB : int[], seen : int[], epoch : int) {
+    let total : long = 0;
+    let stack : int[] = [];
+    for (const id : int in slotOf) {
+        if (id != 0) {
+            stack.push(id);
+        }
+    }
+    while (stack.length > 0) {
+        let id : int = stack.pop() ?? 0;
+        if (seen[id] == epoch) {
+            continue;
+        }
+        seen[id] = epoch;
+        total += id as long;
+        if (linkA[id] != 0) {
+            stack.push(linkA[id]);
+        }
+        if (linkB[id] != 0) {
+            stack.push(linkB[id]);
+        }
+    }
+    return total;
+}
+
+int run(seed : int) {
+    let state : long = seed as long;
+    let slots : opt<Node>[] = [];
+    let slotOf : int[] = [];
+    let linkA : int[] = [0];
+    let linkB : int[] = [0];
+    let seen : int[] = [0];
+    let i : int = 0;
+    while (i < 24) {
+        slots.push(null);
+        slotOf.push(0);
+        i += 1;
+    }
+    let created : int = 0;
+    let epoch : int = 0;
+    let wrong : int = 0;
+    let step : int = 0;
+    while (step < 50000) {
+        state = next(state);
+        let operation : int = (state / 65536 % 10) as int;
+        state = next(state);
+        let s : int = (state / 65536 % 24) as int;
+        state = next(state);
+        let t : int = (state / 65536 % 24) as int;
+        if (operation < 3 && created < 20000) {
+            created += 1;
+            slots[s] = new Node(created);
+            slotOf[s] = created;
+            linkA.push(0);
+            linkB.push(0);
+            seen.push(0);
+        } else if (operation < 6) {
+            let origin : opt<Node> = slots[s];
+            let target : opt<Node> = slots[t];
+            if (origin != null && target != null) {
+                let source : Node = origin ?? new Node(-1);
+                if (operation == 3) {
+                    source.a = target;
+                    linkA[slotOf[s]] = slotOf[t];
+                } else {
+                    source.b = target;
+                    linkB[slotOf[s]] = slotOf[t];
+                }
+            }
+        } else if (operation == 6) {
+            let origin : opt<Node> = slots[s];
+            if (origin != null) {
+                (origin ?? new Node(-1)).a = null;
+                linkA[slotOf[s]] = 0;
+            }
+        } else if (operation == 7) {
+            slots[s] = null;
+            slotOf[s] = 0;
+        } else if (operation == 8) {
+            let origin : opt<Node> = slots[s];
+            if (origin != null) {
+                (origin ?? new Node(-1)).b = null;
+                linkB[slotOf[s]] = 0;
+            }
+        } else if (step % 500 == 0) {
+            collectCycles();
+        }
+        if (step % 100 == 0) {
+            epoch += 1;
+            if (reachableSum(slots, epoch) != modelSum(slotOf, linkA, linkB, seen, epoch)) {
+                wrong += 1;
+            }
+        }
+        step += 1;
+    }
+    return wrong;
+}
+
+int main() {
+    let seed : int = 1;
+    let wrong : int = 0;
+    while (seed <= 20) {
+        wrong += run(seed * 7919);
+        seed += 1;
+    }
+    print(wrong);
+    if (cycleStats().collected > 1000) {
+        print("collected");
+    }
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: collected

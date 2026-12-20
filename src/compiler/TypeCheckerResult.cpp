@@ -42,6 +42,30 @@ Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
     return message == Ty::Error ? Ty::Error : errorType();
 }
 
+// `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value, not an
+// opt: unwrap it first, so the program decides what a missing object means.
+Ty TypeChecker::checkWeakCall(const SyntaxNode &node) {
+    size_t count = node.children.size() - 1;
+    if (count != 1) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`weak` takes 1 argument (the object), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    Ty target = checkValue(*node.children[1], Ty::Error);
+    if (target == Ty::Error)
+        return Ty::Error;
+    if (!isWeakTarget(target)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`weak(x)` needs a class object, found " + tyName(target),
+               target.is(TyKind::Optional) ? "unwrap the opt first" : "only class objects can be weak targets");
+        return Ty::Error;
+    }
+    program_.weakCalls.insert(&node);
+    return Ty::weakOf(target);
+}
+
 // `x?`: the success value; a failure returns from the function, which must return a Result.
 Ty TypeChecker::checkPropagate(const SyntaxNode &node) {
     Ty operand = checkValue(*node.children[0], Ty::Error);

@@ -10,14 +10,15 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
     size_t begin = current().span.begin;
     if (!depth.ok())
         return makeMissing();
-    if (at(TokenKind::Weak)) {
+    const bool weakType = at(TokenKind::Weak) && lookahead(1).kind == TokenKind::Less; // `weak<T>`
+    if (at(TokenKind::Weak) && !weakType) {
         if (frontendMutation() != 51) // mutation 51: `weak` ignored silently
             error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
                   "`weak` references are not supported yet; the modifier is ignored");
         advance();
     }
     SyntaxNode *named = nullptr;
-    if (isTypeKeyword(current().kind) || at(TokenKind::Void) || at(TokenKind::Identifier)) {
+    if (weakType || isTypeKeyword(current().kind) || at(TokenKind::Void) || at(TokenKind::Identifier)) {
         Token name = advance();
         named = makeNodeSpan(NodeKind::NamedType, name.span, name.text);
         if (at(TokenKind::Less))

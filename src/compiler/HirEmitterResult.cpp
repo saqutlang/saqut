@@ -71,6 +71,27 @@ HirEmitter::Val HirEmitter::emitErrorCall(const SyntaxNode &node) {
     return {builder_.objNew(hirType(type), {{0, message.value}}), Own::Owned, type};
 }
 
+// `weak(x)`: a new weak box for the class object (+1); the target's count does not change.
+HirEmitter::Val HirEmitter::emitWeakCall(const SyntaxNode &node) {
+    Val target = emitExpression(*node.children[1]);
+    locate(node);
+    Ty targetType = typeOf(*node.children[1]);
+    hir::Value *box = builder_.weakNew(hirType(targetType), target.value);
+    releaseIfOwned(target);
+    return {box, Own::Owned, Ty::weakOf(targetType)};
+}
+
+// `w.get()`: the target retained (+1) as an opt, null once the target died.
+HirEmitter::Val HirEmitter::emitWeakGet(const SyntaxNode &node) {
+    const SyntaxNode &callee = *node.children[0];
+    Val box = emitExpression(*callee.children[0]);
+    locate(node);
+    Ty target = typeOf(*callee.children[0]).element();
+    hir::Value *value = builder_.weakGet(hirType(target), box.value);
+    releaseIfOwned(box);
+    return {value, Own::Owned, Ty::optionalOf(target)};
+}
+
 // The success value out of a Result held in `left`: moved out when the Result was an owned
 // temporary (the value is retained, then the Result released), borrowed otherwise.
 HirEmitter::Val HirEmitter::takeResultValue(const Val &left) {

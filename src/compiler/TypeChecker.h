@@ -218,6 +218,7 @@ class TypeChecker {
     void declareErrorType();
     Ty errorType() const;
     Ty checkErrorCall(const frontend::SyntaxNode &node);
+    Ty checkWeakCall(const frontend::SyntaxNode &node);
     Ty checkPropagate(const frontend::SyntaxNode &node);
     Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
 
