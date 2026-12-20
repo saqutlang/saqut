@@ -845,7 +845,9 @@ class Lowerer {
                 if (rtExpRelease_) b_.call(rtExpRelease_, {});
                 // dead: obj/array go to the iterative drop queue; a string has no sub-objects,
                 // freed directly dead: all heap kinds take the same path (the iterative drop queue)
-                when(b_.icmp(L::Pred::EQ, nrc, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
+                // only the count bits decide death: the flag bits (ADR-5) may be set on a live count of 0
+                auto *count = b_.and_(nrc, b_.i64(rt::RC_COUNT_MASK));
+                when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
             };
             if (t->isString()) // an immortal literal (rc < 0, read-only memory) is never written
                 when(b_.icmp(L::Pred::SGE, b_.load(lt_.i64(), x, "rc"), b_.i64(0)), "release", dec);

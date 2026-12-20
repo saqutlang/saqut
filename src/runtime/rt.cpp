@@ -198,7 +198,7 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
     if (gChecks) { // validate while the object is still alive (rc = 0, desc intact)
-        if (h->rc != 0) badHeader(obj, "death: rc != 0");
+        if ((h->rc & RC_COUNT_MASK) != 0) badHeader(obj, "death: rc != 0");
         checkDesc(h->desc, obj, "death");
         ++gStats.validated;
     }

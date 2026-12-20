@@ -9,7 +9,7 @@
 // A debugger and a future heap explorer special-case no type: the desc in the header
 // describes everything.
 //
-// rc < 0 (RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch it.
+// rc < 0 (bit 63, RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch it.
 //
 // Iterative drop: an object whose count reaches 0 is handed to rt_release_dead. The rc field is
 // reused as the "next dead object" pointer (an intrusive list, no extra allocation). desc->drop
@@ -28,6 +28,19 @@
 namespace saqut::rt {
 
 inline constexpr int64_t RT_IMMORTAL = -1;
+
+// Layout of the counter word (docs/ADR.md ADR-5). Retain is a plain `+1`; release tests the count bits only.
+//   bit 63      immortal (the sign bit: rc < 0)
+//   bit 62      RC_BUFFERED  the object sits in the cycle collector's candidate buffer
+//   bit 60-61   RC_COLOR     collector colour (black, gray, white, purple)
+//   bit 59      RC_HAS_WEAK  a weak box points at this object
+//   bit 0-58    RC_COUNT_MASK the reference count
+inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 59) - 1;
+inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
+inline constexpr int RC_COLOR_SHIFT = 60;
+inline constexpr int64_t RC_COLOR_MASK = int64_t(3) << RC_COLOR_SHIFT;
+inline constexpr int64_t RC_BUFFERED = int64_t(1) << 62;
+enum RcColor : int64_t { COLOR_BLACK = 0, COLOR_GRAY = 1, COLOR_WHITE = 2, COLOR_PURPLE = 3 };
 
 // Zero bytes after the last byte of every string: the NUL plus three more (DECISIONS.md L-3.11).
 inline constexpr int64_t kStringTailBytes = 4;
