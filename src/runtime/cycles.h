@@ -27,6 +27,7 @@ void finishCycles(bool debugReport);
 
 // Called by rt_new before it allocates; a no-op unless a collection was requested.
 extern bool gCycleCollectionPending;
+void setCollectionPending(bool pending); // keeps rt_new's single slow-path flag in step (rt.cpp)
 void runPendingCollection();
 
 // Weak reference bookkeeping used by rt_release_dead and the collector.

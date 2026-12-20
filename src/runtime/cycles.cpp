@@ -229,13 +229,13 @@ extern "C" void rt_cc_candidate(void *object) {
     // A collection walks everything the candidates reach, live data included: it must cost O(1) per
     // allocation, so it also waits until the buffer is a share of the heap (config::kHeapShareDivisor).
     if (gState.roots.size() < (size_t)liveAllocations() / config::kHeapShareDivisor) return;
-    gCycleCollectionPending = true;
+    setCollectionPending(true);
 }
 
 int64_t collectCycles() {
     if (gState.running) return 0;
     gState.running = true;
-    gCycleCollectionPending = false;
+    setCollectionPending(false);
     gState.visited = 0;
     int64_t freed = collectOnce();
     gState.running = false;
@@ -254,7 +254,7 @@ void runPendingCollection() { collectCycles(); }
 
 void setCycleMode(CycleMode mode) {
     gState.mode = mode;
-    if (mode != CycleMode::Auto) gCycleCollectionPending = false;
+    if (mode != CycleMode::Auto) setCollectionPending(false);
 }
 CycleMode cycleMode() { return gState.mode; }
 CycleStats cycleStats() { return gState.stats; }

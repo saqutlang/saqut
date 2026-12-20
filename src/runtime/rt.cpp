@@ -17,6 +17,8 @@ namespace {
 
 int64_t gLive = 0; // isolate-local; not atomic
 bool gChecks = false;
+// gChecks || gCycleCollectionPending: rt_new tests this one flag, so the plain allocation path pays for one branch
+bool gAllocSlowPath = false;
 DebugStats gStats{0, 0};
 std::vector<std::string> gArgs;
 
@@ -34,6 +36,7 @@ static_assert(offsetof(StrHdr, bytes) == 32);
 // NOTE: thread-local for now. When goroutines arrive, this pair will move into the
 // goroutine context (each goroutine drains its own list on its own stack).
 thread_local void *tDeadHead = nullptr;
+thread_local void *tZombieHead = nullptr; // dead objects still in the cycle collector's buffer
 thread_local bool tDraining = false;
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
@@ -73,7 +76,14 @@ int64_t liveAllocations() {
 #endif
     return gLive;
 }
-void setDebugChecks(bool on) { gChecks = on; }
+void setDebugChecks(bool on) {
+    gChecks = on;
+    gAllocSlowPath = gChecks || gCycleCollectionPending;
+}
+void setCollectionPending(bool pending) {
+    gCycleCollectionPending = pending;
+    gAllocSlowPath = gChecks || pending;
+}
 void finishProgram(bool debugReport) { finishCycles(debugReport); }
 void noteCollectedObject(const void *object) {
     if (!gChecks) return;
@@ -185,10 +195,12 @@ void rt_free(void *p) {
 
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
-    if (__builtin_expect(gCycleCollectionPending, 0) && !tDraining) runPendingCollection();
-    if (gChecks) {
-        checkDesc(desc, nullptr, "creation");
-        ++gStats.created;
+    if (__builtin_expect(gAllocSlowPath, 0)) {
+        if (gCycleCollectionPending && !tDraining) runPendingCollection();
+        if (gChecks) {
+            checkDesc(desc, nullptr, "creation");
+            ++gStats.created;
+        }
     }
     // one experiment check per object: the experiment path counts and allocates, the plain path never looks again
     ObjHeader *h;
@@ -206,6 +218,21 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
 
 // An object whose count dropped to 0. The first call drains the list; nested calls made
 // during draining (the field releases of drop functions) only append to the list.
+// Frees what an object owns besides its fields (an array's data block) once drop() released the fields.
+static inline void dropOwnedBlocks(ObjHeader *o) {
+    const TypeDesc *d = o->desc;
+    if (d->drop) d->drop(o); // releases fields only
+    if (d->kind == KIND_ARRAY) { // the data block
+        auto *array = static_cast<ArrHdr *>(static_cast<void *>(o));
+        rt_free(array->data);
+        array->data = nullptr;
+    }
+}
+
+// An object whose count dropped to 0. The first call drains the list; nested calls made
+// during draining (the field releases of drop functions) only append to the list.
+// Objects that carry a flag (weak target, candidate buffer entry) are rare: they take their own list so
+// the plain path stays as short as before the flags existed.
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
@@ -214,10 +241,20 @@ void rt_release_dead(void *obj) {
         checkDesc(h->desc, obj, "death");
         ++gStats.validated;
     }
-    if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
-    // the rc field now means "next dead object"; bit 0 (pointers are 16-aligned) remembers "buffered"
-    h->rc = reinterpret_cast<int64_t>(tDeadHead) | ((word & RC_BUFFERED) ? 1 : 0);
-    tDeadHead = obj;
+    if (__builtin_expect((word & (RC_HAS_WEAK | RC_BUFFERED)) != 0, 0)) {
+        if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
+        // mutation 156: a dead buffered object is freed at once and the buffer keeps a dangling pointer
+        if ((word & RC_BUFFERED) && compiler::compilerMutation() != 156) { // a zombie: the block stays until the next sweep
+            h->rc = reinterpret_cast<int64_t>(tZombieHead);
+            tZombieHead = obj;
+        } else {
+            h->rc = reinterpret_cast<int64_t>(tDeadHead);
+            tDeadHead = obj;
+        }
+    } else {
+        h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
+        tDeadHead = obj;
+    }
     if (tDraining) return;
     tDraining = true;
 #ifdef SAQUT_EXPERIMENT
@@ -225,24 +262,19 @@ void rt_release_dead(void *obj) {
 #else
     constexpr bool special = false;
 #endif
-    while (tDeadHead) {
-        auto *o = static_cast<ObjHeader *>(tDeadHead);
-        const int64_t link = o->rc;
-        tDeadHead = reinterpret_cast<void *>(link & ~int64_t(1));
-        const TypeDesc *d = o->desc;
-        if (d->drop) d->drop(o);                                       // releases fields only
-        if (d->kind == KIND_ARRAY) {                                   // the data block
-            auto *array = static_cast<ArrHdr *>(static_cast<void *>(o));
-            rt_free(array->data);
-            array->data = nullptr;
+    for (;;) {
+        while (tDeadHead) {
+            auto *o = static_cast<ObjHeader *>(tDeadHead);
+            tDeadHead = reinterpret_cast<void *>(o->rc);
+            dropOwnedBlocks(o);
+            if (special) rt_free(o);
+            else freePlain(o);
         }
-        if ((link & 1) && compiler::compilerMutation() != 156) { // mutation 156: a dead buffered object is freed at once (the buffer keeps a dangling pointer)
-            // still in the candidate buffer: keep the block as a zombie until the next collection
-            o->rc = RC_BUFFERED;
-            continue;
-        }
-        if (special) rt_free(o);
-        else freePlain(o);
+        if (!tZombieHead) break;
+        auto *z = static_cast<ObjHeader *>(tZombieHead);
+        tZombieHead = reinterpret_cast<void *>(z->rc);
+        dropOwnedBlocks(z);
+        z->rc = RC_BUFFERED; // count 0, black: pruneZombies / MarkRoots free it
     }
     tDraining = false;
 }
