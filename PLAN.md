@@ -62,9 +62,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] rc-opt bloklar/fonksiyonlar arası (PARKING P3, #317/#318 sonrası değerlendirilir).
 
 ### Aşama T: RC döngüleri + thread'ler (2026-12-20, sıra sabit: DECISIONS.md K-101; gerekçe docs/ADR.md)
-- [ ] T-0: NORC tavan ölçümü (K-104): RC mi isolate başına tracing GC mi; T-A'dan önce.
-- [ ] T-A: döngü toplayıcı + `weak<T>` (K-94, K-95; ADR-5 onayı gerekli; T-0 RC dediyse).
-- [ ] T-B: isolate altyapısı: isolate başına yığın (ayırıcı), TLS'siz erişim, isolate başına globaller, `call_runtime` (ADR-6 onayı gerekli).
+- [x] T-0 / T-0b: ölçüm (2026-12-21): RC kesin (K-93); ayırıcı hedefleri K-108.
+- [ ] T-A0: Sonnet'in T-0b'de üretim yoluna yaptığı değişikliğin normal ikiliye etkisi (T-0 öncesi commit'e karşı eşitlik).
+- [ ] T-A: döngü toplayıcı + `weak<T>` (K-94, K-95).
+- [ ] T-B: isolate altyapısı: isolate başına yığın (ayırıcı, hedefler K-108: satır içi sık yol, bırakma sırası, tembel bırakma), TLS'siz erişim, isolate başına globaller, `call_runtime`.
 - [ ] T-C: green thread: zamanlayıcı, stack'ler, safepoint/kesme (K-103), scope/spawn/task (K-106), yerel kanal, ayrı thread'de sahte bloklayan çağrı (K-107) (#321).
 - [ ] T-D: isolate'ler: başlatma/join, isolate'ler arası kanal (kopya/devir), `shared<T>`, `mutex<T>`, `atomic<T>`, ölüm temizliği, çalışan isolate sınırı (#322).
 - [ ] T-E: host sınırı ve FFI (#320, `call_foreign`), I/O havuzu: **en son**.

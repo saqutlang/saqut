@@ -8,7 +8,7 @@
 
 ## ADR-1: Bellek yönetimi RC olarak kalır, döngüler tipe göre toplanır (2026-12-20)
 
-**Durum:** kabul, **ölçüme bağlı** (K-93, K-94, K-95; ölçüm kapısı K-104). Öncelik artık hız (K-100 değişti): "belirleyici bırakma" gerekçesi düştü; RC'nin GC karşısında kalıp kalmayacağını NORC tavan ölçümü belirler.
+**Durum:** kabul, **kesin** (K-93, K-94, K-95; ölçüm 2026-12-21, aşağıda "Ölçüm sonucu"). Öncelik artık hız (K-100 değişti): "belirleyici bırakma" gerekçesi düştü, karar ölçümle verildi.
 
 **Bağlam.** Bellek RC ile yönetiliyor (açık retain/release, atomik değil, iteratif drop, rc-opt). Alanlar `opt<T>` üzerinden
 kendine ya da birbirine referans verebildiği için döngüler bugün sızıyor. `weak` kararı silinmişti ve döngü kararı class
@@ -40,6 +40,13 @@ tasarımından önce verilmek zorundaydı. RC'den vazgeçmek hâlâ mümkündü.
 
 **Reddedilen seçenekler.** Tracing GC (yukarıda). Zorunlu `weak` (Swift modeli: konfor kaybı, hata kaynağı).
 Sahiplik kısıtı / borrow checker (Rust modeli: dilin konforunu bozar). Belgelenmiş sızıntı (sunucu hedefiyle bağdaşmaz).
+
+**Ölçüm sonucu (2026-12-21, T-0 ve T-0b, i5-10200H, `REPORT-T.md`).**
+- Sayaç işlemleri süreyi belirlemiyor: düğüm başına 7 → 1 retain+release, süre farkı < %2.
+- Normal kipin C'ye 2,06× farkının büyük kısmı glibc malloc'tan: boyut sınıflı ayırıcıyla büyük binary-trees 2,02 s → 1,11 s (C 0,98 s, oran 1,13).
+- Kalan maliyet: ölü düğümün çocuğunun sayacını azaltırken önbellek ıskalaması (tek komut, örneklerin %21'i) ve bırakma sırası (C'de aynı sıra +%34).
+- Hızlı ayırıcı / NORC: binary-trees 1,98, tree_parse 1,81. NORC hiç bırakmayan ideal tavandır; gerçek GC büyük canlı yığında işaretleme/kopyalama öder. GC üstünlüğü kanıtlanmadı; yalnız gerçek bir GC prototipi kanıtlayabilir.
+- Kalan maliyetin çareleri T-B ayırıcısında (K-108): satır içi sık yol, bırakma sırası, tembel bırakma.
 
 **Sonuçlar.**
 - Nesne başlığındaki sayaç kelimesi bayrak bitleri taşıyacak, TypeDesc'e "döngülü olabilir" bayrağı girecek (mekanizma
