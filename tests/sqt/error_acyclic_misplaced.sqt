@@ -1,0 +1,8 @@
+// `acyclic` qualifies only class and struct declarations.
+acyclic interface Shape {
+    int sides();
+}
+int main() {
+    return 0;
+}
+// ERROR: `acyclic` cannot qualify an interface

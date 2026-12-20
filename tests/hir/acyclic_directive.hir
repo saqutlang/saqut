@@ -1,0 +1,24 @@
+; The `acyclic Name` line parses and prints back (fmt round trip is tested by the driver); an acyclic obj
+; with a self-typed field runs like any other obj.
+; OUTPUT: 3
+
+obj Node { next: opt<Node>, id: i64 }
+acyclic Node
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  entry {
+    %x = obj_new Node { next: opt<Node> null, id: i64 1 }
+    %sx = opt_some Node %x
+    %y = obj_new Node { next: opt<Node> %sx, id: i64 2 }
+    %first = field_get Node %y, id
+    %n = field_get Node %y, next
+    %un = opt_unwrap Node %n
+    %second = field_get Node %un, id
+    %sum = add i64 %first, %second
+    call void @print_i64(i64 %sum)
+    release Node %y
+    ret i64 0
+  }
+}

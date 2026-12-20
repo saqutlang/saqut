@@ -14,7 +14,9 @@ namespace saqut::hir {
 
 class CycleAnalysis {
   public:
-    explicit CycleAnalysis(const Module &module);
+    // honorAcyclic: types the program declared acyclic (TypeDef::acyclic) are left out of the type graph. Debug
+    // runs pass false: every type is analysed and the runtime checks the declaration (K-109).
+    CycleAnalysis(const Module &module, bool honorAcyclic);
 
     // `concrete`: the type of a heap object (obj or array). Strings and everything else: false.
     bool mayCycle(const Type *concrete) const;
@@ -38,7 +40,10 @@ class CycleAnalysis {
     void findComponents();
     void visit(int node);
 
+    bool skipped(const TypeDef &def) const;
+
     const Module &module_;
+    bool honorAcyclic_;
     std::vector<Node> nodes_;
     std::unordered_map<const Type *, int> ids_;
     std::vector<int> stack_;

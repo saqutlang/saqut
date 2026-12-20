@@ -23,7 +23,7 @@ namespace L = saqut::lir;
 class Lowerer {
   public:
     Lowerer(const Module &m, const LowerOptions &o)
-        : hm_(m), opts_(o), cycles_(m), out_(std::make_unique<L::Module>(m.name)), b_(*out_),
+        : hm_(m), opts_(o), cycles_(m, !o.debug), out_(std::make_unique<L::Module>(m.name)), b_(*out_),
           lt_(out_->types) {
     }
 
@@ -656,7 +656,8 @@ class Lowerer {
                     fields,
                     elemSize,
                     i32k(tableCount),
-                    i32k(cycles_.mayCycle(t) ? rt::TYPEDESC_MAY_CYCLE : 0),
+                    i32k((cycles_.mayCycle(t) ? rt::TYPEDESC_MAY_CYCLE : 0) |
+                        (t->isObj() && t->def->acyclic ? rt::TYPEDESC_DECLARED_ACYCLIC : 0)),
                     tables};
         return g;
     }

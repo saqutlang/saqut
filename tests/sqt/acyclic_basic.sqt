@@ -1,0 +1,26 @@
+// `acyclic class`: the programmer says Tree objects never form a cycle. The type leaves the cycle
+// analysis, so the optimized code never registers a candidate (K-109).
+acyclic class Tree {
+    public left : opt<Tree> = null;
+    public right : opt<Tree> = null;
+    Tree() {
+    }
+}
+
+int count(tree : Tree) {
+    let total : int = 1;
+    let l : Tree = tree.left else { return total; };
+    let r : Tree = tree.right else { return total; };
+    return total + count(l) + count(r);
+}
+
+int main() {
+    let root : Tree = new Tree();
+    root.left = new Tree();
+    root.right = new Tree();
+    print(count(root));
+    return 0;
+}
+// OUTPUT: 3
+// MAY_CYCLE: sqt.Tree no
+// NO_RUNTIME_CALL: rt_cc_candidate

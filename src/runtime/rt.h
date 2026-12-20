@@ -57,6 +57,7 @@ inline constexpr uint32_t TYPEDESC_VERSION = 3; // 2: function tables (tableCoun
 
 // TypeDesc::flags bits
 inline constexpr uint32_t TYPEDESC_MAY_CYCLE = 1; // an object of this type can be on a reference cycle (CycleAnalysis)
+inline constexpr uint32_t TYPEDESC_DECLARED_ACYCLIC = 2; // the program says objects of this type never form a cycle (K-109)
 
 enum DescKind : uint32_t {
     KIND_OBJ = 1,     // heap, reference counted
@@ -175,6 +176,7 @@ int64_t liveAllocations();
 // Debug checking: every object's header (desc version and kind) is validated at birth and death.
 // An invalid header ends the process with exit code 102 and the message "desc validation failed".
 void setDebugChecks(bool on);
+bool debugChecksEnabled();
 struct DebugStats {
     int64_t created;   // heap objects created by rt_new / the runtime
     int64_t validated; // objects whose header was validated at death

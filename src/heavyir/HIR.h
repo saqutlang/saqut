@@ -147,6 +147,9 @@ struct TypeDef {
     // obj only: the layout prefix. Its fields are exactly the first fields of this type, so a
     // reference to this type may be viewed as the prefix type (obj_view).
     TypeDef *prefix = nullptr;
+    // The frontend promises that objects of this type never take part in a reference cycle (K-109). The
+    // cycle analysis leaves the type out of the type graph; nothing else in the backend looks at it.
+    bool acyclic = false;
     // obj only: the function tables this type carries, in order; a prefix's tables come first,
     // in the same order. functions[k] implements slot k; its first parameter is the receiver.
     struct TableImpl {

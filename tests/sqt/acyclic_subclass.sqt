@@ -1,0 +1,21 @@
+// A subclass inherits the qualifier of its base class.
+acyclic class Base {
+    Base() {
+    }
+}
+class Derived extends Base {
+    public next : opt<Derived> = null;
+    Derived() {
+        super();
+    }
+}
+
+int main() {
+    let a : Derived = new Derived();
+    a.next = new Derived();
+    print("ok");
+    return 0;
+}
+// OUTPUT: ok
+// MAY_CYCLE: sqt.Derived no
+// NO_RUNTIME_CALL: rt_cc_candidate

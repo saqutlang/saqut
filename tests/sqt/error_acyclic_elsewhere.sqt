@@ -1,0 +1,8 @@
+// `acyclic` in front of anything but class / struct is no qualifier: it is a name, and the program is wrong.
+acyclic int answer() {
+    return 1;
+}
+int main() {
+    return 0;
+}
+// ERROR: `;` expected (end of statement), found: `int`

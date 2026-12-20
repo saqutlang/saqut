@@ -1,0 +1,19 @@
+// A generic acyclic class: every instantiation carries the qualifier.
+acyclic class Box<T> {
+    public value : T;
+    public next : opt<Box<T>> = null;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let a : Box<int> = new Box<int>(1);
+    a.next = new Box<int>(2);
+    let s : Box<string> = new Box<string>("x");
+    s.next = new Box<string>("y");
+    print((a.next ?? a).value);
+    return 0;
+}
+// OUTPUT: 2
+// NO_RUNTIME_CALL: rt_cc_candidate

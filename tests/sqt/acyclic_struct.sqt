@@ -1,0 +1,15 @@
+// `export` may precede the qualifier; `acyclic struct` works like `acyclic class`.
+acyclic struct Link {
+    next : opt<Link>;
+    value : int;
+}
+
+int main() {
+    let a : Link = {next = null, value = 1};
+    let b : Link = {next = a, value = 2};
+    print(b.value + (b.next ?? a).value);
+    return 0;
+}
+// OUTPUT: 3
+// MAY_CYCLE: sqt.Link no
+// NO_RUNTIME_CALL: rt_cc_candidate

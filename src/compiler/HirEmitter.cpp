@@ -82,6 +82,8 @@ hir::TypeDef *HirEmitter::structDefinition(Ty type) {
     hir::TypeDef *definition = builder_.declareObject(symbol);
     builder_.setTypeDebugName(definition, tyName(type));
     builder_.setTypeDebugKind(definition, info->classInfo != nullptr ? "class" : "struct");
+    if (info->acyclic)
+        builder_.setAcyclic(definition);
     structDefinitions_[type] = definition;
     if (info->classInfo != nullptr && info->classInfo->base != nullptr) // its fields come first
         builder_.setPrefix(definition, structDefinition(Ty::structOf(info->classInfo->base)));

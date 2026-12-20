@@ -1,0 +1,18 @@
+// A wrong declaration is only a leak: the type formed a cycle, nothing collects it, and nothing is
+// freed twice or read after free (ASan stays clean).
+acyclic class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    let a : Node = new Node();
+    let b : Node = new Node();
+    a.next = b;
+    b.next = a;
+    print("built");
+    return 0;
+}
+// EXIT: 3
+// OUTPUT: built

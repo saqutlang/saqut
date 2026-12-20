@@ -100,6 +100,7 @@ class Builder {
     void setTypeDebugName(TypeDef *definition, const std::string &name) {
         definition->dbgName = name;
     }
+    void setAcyclic(TypeDef *definition) { definition->acyclic = true; }
     void setTypeDebugKind(TypeDef *definition, const std::string &kind) {
         definition->dbgKind = kind;
     }

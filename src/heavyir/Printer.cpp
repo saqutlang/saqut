@@ -304,6 +304,9 @@ std::string print(const Module &m) {
             o += std::string(i ? ", " : " ") + d->fields[i].name + ": " + d->fields[i].type->str();
         o += " }\n";
     }
+    for (auto &d : m.types.defs())
+        if (d->acyclic)
+            o += "acyclic " + d->name + "\n";
     if (!m.globals().empty())
         o += "\n";
     for (auto &g : m.globals())
