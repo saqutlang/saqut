@@ -8,10 +8,7 @@
 
 namespace saqut::experiment {
 
-State &state() {
-    static State s;
-    return s;
-}
+State gState;
 
 bool openRegion(size_t bytes) {
     auto t0 = std::chrono::steady_clock::now();

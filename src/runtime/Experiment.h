@@ -22,7 +22,8 @@ struct State {
     int64_t bytesAllocated = 0; // every rt_alloc, 16-byte rounded (array data blocks included)
     double fillMilliseconds = 0;
 };
-State &state();
+extern State gState; // a plain global: no function-local static guard on the allocation path
+inline State &state() { return gState; }
 inline bool countRc() { return state().countRc; }
 inline bool noRc() { return state().noRc; }
 // Maps the NORC region (MAP_POPULATE) and records the fill time; false on failure.
