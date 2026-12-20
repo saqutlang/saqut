@@ -1,0 +1,183 @@
+// T-0b bench (decision bench 2): parse a JSON-like text of about 2 MB into a Node tree 30 times,
+// checksum the tree and drop it. The text comes from a fixed-seed LCG, built once before the timed
+// passes by the same program (its share of the run is measured and reported, it is not hidden).
+// Depth <= 8; arrays and objects have 3..9 children (6 on average); string values are copied out of
+// the text with `slice`. The C twin is bench/tree_parse.c (the same generator and parser; node
+// malloc, string copies, children in a realloc'd array).
+class Rng {
+    public state : long;
+    Rng(seed : long) {
+        this.state = seed;
+    }
+    public int next(limit : int) {
+        this.state = (this.state * 1103515245 + 12345) % 2147483648;
+        return ((this.state / 65536) % (limit as long)) as int;
+    }
+}
+
+class Writer {
+    public out : byte[] = [];
+}
+
+void putByte(writer : Writer, value : int) {
+    writer.out.push(value as byte);
+}
+
+void putNumber(writer : Writer, rng : Rng) {
+    let digits : int = 1 + rng.next(6);
+    putByte(writer, 49 + rng.next(9));
+    for (let i : int = 1; i < digits; i = i + 1) {
+        putByte(writer, 48 + rng.next(10));
+    }
+}
+
+void putString(writer : Writer, rng : Rng) {
+    let length : int = 4 + rng.next(7);
+    putByte(writer, 34);
+    for (let i : int = 0; i < length; i = i + 1) {
+        putByte(writer, 97 + rng.next(26));
+    }
+    putByte(writer, 34);
+}
+
+void generate(writer : Writer, rng : Rng, depth : int) {
+    let pick : int = rng.next(100);
+    if (depth < 8 && pick < 40) {
+        putByte(writer, 91);
+        let count : int = 3 + rng.next(7);
+        for (let i : int = 0; i < count; i = i + 1) {
+            if (i > 0) {
+                putByte(writer, 44);
+            }
+            generate(writer, rng, depth + 1);
+        }
+        putByte(writer, 93);
+    } else if (depth < 8 && pick < 60) {
+        putByte(writer, 123);
+        let count : int = 3 + rng.next(7);
+        for (let i : int = 0; i < count; i = i + 1) {
+            if (i > 0) {
+                putByte(writer, 44);
+            }
+            putString(writer, rng);
+            putByte(writer, 58);
+            generate(writer, rng, depth + 1);
+        }
+        putByte(writer, 125);
+    } else if (pick < 80) {
+        putNumber(writer, rng);
+    } else {
+        putString(writer, rng);
+    }
+}
+
+class Node {
+    public kind : int;
+    public num : long = 0;
+    public text : string = "";
+    public kids : Node[] = [];
+    Node(kind : int) {
+        this.kind = kind;
+    }
+}
+
+class Parser {
+    public source : string;
+    public data : byte[];
+    public pos : int = 0;
+    Parser(source : string) {
+        this.source = source;
+        this.data = source as byte[];
+    }
+}
+
+string parseText(parser : Parser) {
+    parser.pos += 1;
+    let start : int = parser.pos;
+    while ((parser.data[parser.pos] as int) != 34) {
+        parser.pos += 1;
+    }
+    let text : string = parser.source.slice(start, parser.pos);
+    parser.pos += 1;
+    return text;
+}
+
+Node parseValue(parser : Parser) {
+    let c : int = parser.data[parser.pos] as int;
+    if (c == 91) {
+        let node : Node = new Node(2);
+        parser.pos += 1;
+        while (true) {
+            node.kids.push(parseValue(parser));
+            let next : int = parser.data[parser.pos] as int;
+            parser.pos += 1;
+            if (next == 93) {
+                break;
+            }
+        }
+        return node;
+    }
+    if (c == 123) {
+        let node : Node = new Node(3);
+        parser.pos += 1;
+        while (true) {
+            let member : Node = new Node(4);
+            member.text = parseText(parser);
+            parser.pos += 1;
+            member.kids.push(parseValue(parser));
+            node.kids.push(member);
+            let next : int = parser.data[parser.pos] as int;
+            parser.pos += 1;
+            if (next == 125) {
+                break;
+            }
+        }
+        return node;
+    }
+    if (c == 34) {
+        let node : Node = new Node(1);
+        node.text = parseText(parser);
+        return node;
+    }
+    let node : Node = new Node(0);
+    let value : long = 0;
+    while ((parser.data[parser.pos] as int) >= 48 && (parser.data[parser.pos] as int) <= 57) {
+        value = value * 10 + ((parser.data[parser.pos] as int) - 48) as long;
+        parser.pos += 1;
+    }
+    node.num = value;
+    return node;
+}
+
+long checksum(node : Node) {
+    let sum : long = ((node.kind as long) * 7 + node.num + (node.text.length as long) + (node.kids.length as long)) % 1000000007;
+    for (let i : int = 0; i < node.kids.length; i = i + 1) {
+        sum = (sum * 31 + checksum(node.kids[i])) % 1000000007;
+    }
+    return sum;
+}
+
+int main() {
+    let writer : Writer = new Writer();
+    let rng : Rng = new Rng(12345);
+    putByte(writer, 91);
+    let first : bool = true;
+    while (writer.out.length < 2000000) {
+        if (!first) {
+            putByte(writer, 44);
+        }
+        first = false;
+        generate(writer, rng, 1);
+    }
+    putByte(writer, 93);
+    let text : string = writer.out as string;
+    print(text.length);
+    let total : long = 0;
+    for (let pass : int = 0; pass < 30; pass = pass + 1) {
+        let parser : Parser = new Parser(text);
+        let root : Node = parseValue(parser);
+        total = (total + checksum(root)) % 1000000007;
+    }
+    print(total as string);
+    return 0;
+}

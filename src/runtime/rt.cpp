@@ -101,52 +101,76 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     rt_panic(code, name ? reinterpret_cast<const char *>(name->bytes) : nullptr, line, col);
 }
 
-void *rt_alloc(int64_t size) {
-    if (size <= 0) size = 1;
 #ifdef SAQUT_EXPERIMENT
-    if (experiment::state().special) {
-        auto &x = experiment::state();
-        if (x.fastAlloc) {
-            if (void *q = experiment::fastAllocate((size_t)size)) {
-                ++gLive;
-                return q;
-            }
-        }
-        if (x.countRc || x.noRc) {
-            size_t rounded = ((size_t)size + 15) & ~(size_t)15;
-            x.bytesAllocated += (int64_t)rounded;
-            if (x.noRc) { // bump from the pre-populated region; rt_free is a no-op
-                if (x.used + rounded > x.regionBytes) {
-                    std::fflush(stdout);
-                    std::fputs("fatal: norc region exhausted\n", stderr);
-                    _exit(103);
-                }
-                void *q = x.region + x.used;
-                x.used += rounded;
-                ++gLive;
-                return q;
-            }
+// Experiment-mode allocation (kept out of line and cold so the normal rt_alloc/rt_free stay as small
+// as in the production build): returns null when the normal malloc path should serve the request.
+[[gnu::noinline, gnu::cold]] static void *experimentAlloc(int64_t size) {
+    auto &x = experiment::state();
+    if (x.fastAlloc) {
+        if (void *q = experiment::fastAllocate((size_t)size)) {
+            ++gLive;
+            return q;
         }
     }
+    if (x.countRc || x.noRc) {
+        size_t rounded = ((size_t)size + 15) & ~(size_t)15;
+        x.bytesAllocated += (int64_t)rounded;
+        if (x.noRc) { // bump from the pre-populated region; rt_free is a no-op
+            if (x.used + rounded > x.regionBytes) {
+                std::fflush(stdout);
+                std::fputs("fatal: norc region exhausted\n", stderr);
+                _exit(103);
+            }
+            void *q = x.region + x.used;
+            x.used += rounded;
+            ++gLive;
+            return q;
+        }
+    }
+    return nullptr;
+}
+
+[[gnu::noinline, gnu::cold]] static void experimentCountNew() { ++experiment::state().allocations; }
+
+// true when the experiment mode consumed the free
+[[gnu::noinline, gnu::cold]] static bool experimentFree(void *p) {
+    if (experiment::noRc()) return true;
+    if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
+        --gLive;
+        experiment::fastRelease(p);
+        return true;
+    }
+    return false;
+}
 #endif
+
+static inline void *allocatePlain(int64_t size) {
     void *p = std::malloc((size_t)size);
     if (!p) rt_panic(PANIC_OOM, nullptr, 0, 0);
     ++gLive;
     return p;
 }
 
+static inline void freePlain(void *p) {
+    --gLive;
+    std::free(p);
+}
+
+void *rt_alloc(int64_t size) {
+    if (size <= 0) size = 1;
+#ifdef SAQUT_EXPERIMENT
+    if (__builtin_expect(experiment::state().special, 0))
+        if (void *q = experimentAlloc(size)) return q;
+#endif
+    return allocatePlain(size);
+}
+
 void rt_free(void *p) {
     if (!p) return;
 #ifdef SAQUT_EXPERIMENT
-    if (experiment::noRc()) return;
-    if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
-        --gLive;
-        experiment::fastRelease(p);
-        return;
-    }
+    if (__builtin_expect(experiment::state().special, 0) && experimentFree(p)) return;
 #endif
-    --gLive;
-    std::free(p);
+    freePlain(p);
 }
 
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
@@ -155,10 +179,15 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
         checkDesc(desc, nullptr, "creation");
         ++gStats.created;
     }
+    // one experiment check per object: the experiment path counts and allocates, the plain path never looks again
+    ObjHeader *h;
 #ifdef SAQUT_EXPERIMENT
-    ++experiment::state().allocations;
+    if (__builtin_expect(experiment::state().special, 0)) {
+        experimentCountNew();
+        h = static_cast<ObjHeader *>(rt_alloc(size));
+    } else
 #endif
-    auto *h = static_cast<ObjHeader *>(rt_alloc(size));
+        h = static_cast<ObjHeader *>(allocatePlain(size <= 0 ? 1 : size));
     h->rc = 1;
     h->desc = desc;
     return h;
@@ -177,13 +206,19 @@ void rt_release_dead(void *obj) {
     tDeadHead = obj;
     if (tDraining) return;
     tDraining = true;
+#ifdef SAQUT_EXPERIMENT
+    const bool special = experiment::state().special; // read once per drain, not once per object
+#else
+    constexpr bool special = false;
+#endif
     while (tDeadHead) {
         auto *o = static_cast<ObjHeader *>(tDeadHead);
         tDeadHead = reinterpret_cast<void *>(o->rc);
         const TypeDesc *d = o->desc;
         if (d->drop) d->drop(o);                                       // releases fields only
         if (d->kind == KIND_ARRAY) rt_free(static_cast<ArrHdr *>(static_cast<void *>(o))->data); // data block
-        rt_free(o);
+        if (special) rt_free(o);
+        else freePlain(o);
     }
     tDraining = false;
 }
@@ -241,7 +276,7 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     a->cap = n;
     if (n) {
 #ifdef SAQUT_EXPERIMENT
-        if (experiment::countRc() || experiment::noRc()) {
+        if (__builtin_expect(experiment::state().special, 0) && (experiment::countRc() || experiment::noRc())) {
             a->data = rt_alloc(n * es); // counted; the NORC region is fresh (zero) memory
             if (!experiment::noRc()) std::memset(a->data, 0, (size_t)(n * es));
             return a;
