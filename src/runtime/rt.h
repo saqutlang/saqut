@@ -161,6 +161,8 @@ void setProgramArgs(std::vector<std::string> args);
 
 // Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before liveAllocations().
 void finishProgram(bool debugReport);
+// The cycle collector frees `object` without rt_release_dead: debug checking validates it here, at its death.
+void noteCollectedObject(const void *object);
 
 // Number of live (not yet freed) allocations: leak test
 int64_t liveAllocations();

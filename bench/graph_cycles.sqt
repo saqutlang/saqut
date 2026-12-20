@@ -1,0 +1,38 @@
+// T-A bench: CYCLIC graphs. Every pass builds a ring of 64 nodes (next and prev pointers, so two cycles per
+// node pair), walks it and drops the last local; the cycle collector frees it. 150 000 passes. C twin:
+// bench/graph_cycles.c (usage: graph_cycles <passes>), which frees the ring by hand.
+class Node {
+    public next : opt<Node> = null;
+    public prev : opt<Node> = null;
+    public value : int;
+    Node(value : int) {
+        this.value = value;
+    }
+}
+int pass(seed : int) {
+    let first : Node = new Node(seed);
+    let last : Node = first;
+    for (let i : int = 1; i < 64; i = i + 1) {
+        let node : Node = new Node(seed + i);
+        last.next = node;
+        node.prev = last;
+        last = node;
+    }
+    last.next = first;
+    first.prev = last;
+    let total : int = 0;
+    let current : Node = first;
+    for (let step : int = 0; step < 64; step = step + 1) {
+        total = total + current.value;
+        current = current.next ?? first;
+    }
+    return total;
+}
+int main() {
+    let total : long = 0;
+    for (let i : int = 0; i < 150000; i = i + 1) {
+        total = total + (pass(i % 5) as long);
+    }
+    print(total as string);
+    return 0;
+}

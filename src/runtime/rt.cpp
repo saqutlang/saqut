@@ -75,6 +75,11 @@ int64_t liveAllocations() {
 }
 void setDebugChecks(bool on) { gChecks = on; }
 void finishProgram(bool debugReport) { finishCycles(debugReport); }
+void noteCollectedObject(const void *object) {
+    if (!gChecks) return;
+    checkDesc(static_cast<const ObjHeader *>(object)->desc, object, "death");
+    ++gStats.validated;
+}
 DebugStats debugStats() { return gStats; }
 
 extern "C" {

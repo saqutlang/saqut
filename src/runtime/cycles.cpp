@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 extern "C" {
@@ -26,7 +27,9 @@ namespace {
 
 struct CollectorState {
     std::vector<ObjHeader *> roots;
-    size_t threshold = config::kCycleCandidateThreshold;
+    size_t threshold = config::kCycleCandidateThreshold;  // buffer size that triggers the next check
+    size_t collectAt = config::kCycleCandidateThreshold;  // buffer size a collection waits for (backs off)
+    size_t visited = 0;                                   // gray nodes of the running collection
     CycleMode mode = CycleMode::Auto;
     CycleStats stats{0, 0, 0};
     bool running = false;
@@ -83,6 +86,7 @@ void markGray(ObjHeader *start) {
         stack.pop_back();
         if (colorOf(node) == COLOR_GRAY) continue;
         setColor(node, COLOR_GRAY);
+        ++gState.visited;
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child)) return;
             if (compiler::compilerMutation() != 152) // mutation 152: trial deletion removes no count
@@ -155,6 +159,7 @@ void releaseString(ObjHeader *child) {
 }
 
 void freeGarbageNode(ObjHeader *node) {
+    noteCollectedObject(node);
     if (node->desc->kind == KIND_ARRAY) rt_free(reinterpret_cast<ArrayHeader *>(node)->data);
     rt_free(node);
 }
@@ -218,20 +223,27 @@ extern "C" void rt_cc_candidate(void *object) {
     gState.roots.push_back(o);
     ++gState.stats.candidates;
     if (gState.roots.size() < gState.threshold) return;
-    if (gState.mode == CycleMode::Auto) {
-        gCycleCollectionPending = true;
-    } else {
-        pruneZombies();
-        gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
-    }
+    pruneZombies(); // dead buffered objects give their memory back first (cheap: no graph walk)
+    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
+    if (gState.mode != CycleMode::Auto || gState.roots.size() < gState.collectAt) return;
+    // A collection walks everything the candidates reach, live data included: it must cost O(1) per
+    // allocation, so it also waits until the buffer is a share of the heap (config::kHeapShareDivisor).
+    if (gState.roots.size() < (size_t)liveAllocations() / config::kHeapShareDivisor) return;
+    gCycleCollectionPending = true;
 }
 
 int64_t collectCycles() {
     if (gState.running) return 0;
     gState.running = true;
     gCycleCollectionPending = false;
+    gState.visited = 0;
     int64_t freed = collectOnce();
     gState.running = false;
+    // A collection that freed almost nothing of what it walked (live data full of candidates, e.g. a big tree)
+    // makes the next one wait four times longer; a productive one resets the wait.
+    gState.collectAt = (size_t)freed * config::kCycleProductivityDivisor < gState.visited
+                           ? std::min(gState.collectAt * 4, config::kCycleBackoffLimit)
+                           : config::kCycleCandidateThreshold;
     ++gState.stats.runs;
     gState.stats.collected += freed;
     gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
@@ -248,6 +260,10 @@ CycleMode cycleMode() { return gState.mode; }
 CycleStats cycleStats() { return gState.stats; }
 
 void finishCycles(bool debugReport) {
+    if (std::getenv("SAQUT_CC_STATS")) // diagnostics for tuning: candidates, collections, objects freed
+        std::fprintf(stderr, "cycle stats: candidates=%lld runs=%lld collected=%lld buffer=%zu collectAt=%zu\n",
+                     (long long)gState.stats.candidates, (long long)gState.stats.runs,
+                     (long long)gState.stats.collected, gState.roots.size(), gState.collectAt);
     if (gState.mode == CycleMode::Auto) {
         if (compiler::compilerMutation() == 159) // mutation 159: no collection when the program ends
             return;

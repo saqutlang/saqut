@@ -1,0 +1,71 @@
+// T-A bench: an ACYCLIC binary tree. Five node types N0..N4 (N(k) holds two N(k-1)), so no type can
+// cycle and the optimized code never registers a cycle candidate. A pass builds a complete 31-node
+// tree, sums it and drops it; 2 000 000 passes. C twin: bench/tree_build.c (usage: tree_build <passes>).
+class N0 {
+    public value : int;
+    N0(value : int) {
+        this.value = value;
+    }
+}
+class N1 {
+    public a : N0;
+    public b : N0;
+    N1(a : N0, b : N0) {
+        this.a = a;
+        this.b = b;
+    }
+}
+class N2 {
+    public a : N1;
+    public b : N1;
+    N2(a : N1, b : N1) {
+        this.a = a;
+        this.b = b;
+    }
+}
+class N3 {
+    public a : N2;
+    public b : N2;
+    N3(a : N2, b : N2) {
+        this.a = a;
+        this.b = b;
+    }
+}
+class N4 {
+    public a : N3;
+    public b : N3;
+    N4(a : N3, b : N3) {
+        this.a = a;
+        this.b = b;
+    }
+}
+N1 n1(v : int) {
+    return new N1(new N0(v), new N0(v + 1));
+}
+N2 n2(v : int) {
+    return new N2(n1(v), n1(v + 2));
+}
+N3 n3(v : int) {
+    return new N3(n2(v), n2(v + 4));
+}
+N4 n4(v : int) {
+    return new N4(n3(v), n3(v + 8));
+}
+int sum1(n : N1) {
+    return n.a.value + n.b.value;
+}
+int sum2(n : N2) {
+    return sum1(n.a) + sum1(n.b);
+}
+int sum3(n : N3) {
+    return sum2(n.a) + sum2(n.b);
+}
+int main() {
+    let total : long = 0;
+    for (let pass : int = 0; pass < 2000000; pass = pass + 1) {
+        let tree : N4 = n4(pass % 7);
+        total = total + (sum3(tree.a) + sum3(tree.b)) as long;
+    }
+    print(total as string);
+    return 0;
+}
