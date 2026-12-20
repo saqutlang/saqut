@@ -5,6 +5,7 @@
 // the buffered bit set) and is freed by the next MarkRoots, so the buffer never holds freed memory.
 #include "runtime/cycles.h"
 
+#include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 
 #include <algorithm>
@@ -84,7 +85,8 @@ void markGray(ObjHeader *start) {
         setColor(node, COLOR_GRAY);
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child)) return;
-            child->rc -= 1;
+            if (compiler::compilerMutation() != 152) // mutation 152: trial deletion removes no count
+                child->rc -= 1;
             stack.push_back(child);
         });
     }
@@ -99,7 +101,8 @@ void scanBlack(ObjHeader *start) {
         stack.pop_back();
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child)) return;
-            child->rc += 1;
+            if (compiler::compilerMutation() != 153) // mutation 153: ScanBlack gives the counts back to nobody
+                child->rc += 1;
             if (colorOf(child) != COLOR_BLACK) {
                 setColor(child, COLOR_BLACK);
                 stack.push_back(child);
@@ -197,7 +200,10 @@ int64_t collectOnce() {
         if (node->rc & RC_HAS_WEAK) weakTargetDied(node);
     for (ObjHeader *node : garbage)
         forEachChild(node, [&](ObjHeader *child) {
-            if (!isGraphNode(child)) releaseString(child);
+            if (!isGraphNode(child) && compiler::compilerMutation() != 154) // mutation 154: strings of garbage leak
+                releaseString(child);
+            else if (isGraphNode(child) && compiler::compilerMutation() == 155) // mutation 155: collected children released again
+                child->rc -= 1;
         });
     for (ObjHeader *node : garbage) freeGarbageNode(node);
     return (int64_t)garbage.size();
@@ -243,6 +249,8 @@ CycleStats cycleStats() { return gState.stats; }
 
 void finishCycles(bool debugReport) {
     if (gState.mode == CycleMode::Auto) {
+        if (compiler::compilerMutation() == 159) // mutation 159: no collection when the program ends
+            return;
         collectCycles();
         return;
     }

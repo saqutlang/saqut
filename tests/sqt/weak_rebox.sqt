@@ -1,0 +1,18 @@
+// A weak box is dropped while its target lives on; a new weak reference to the same target must make
+// a fresh box (the target no longer says "has a weak box").
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let target : Item = new Item(6);
+    let first : opt<weak<Item>> = weak(target);
+    first = null;
+    let second : weak<Item> = weak(target);
+    print((second.get() ?? new Item(-1)).value);
+    return 0;
+}
+// OUTPUT: 6

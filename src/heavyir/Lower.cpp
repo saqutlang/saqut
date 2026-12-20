@@ -840,6 +840,8 @@ class Lowerer {
 
     bool needsCandidate(const Type *t) {
         auto it = candidateCache_.find(t);
+        if (compiler::compilerMutation() == 149) // mutation 149: releases never register a candidate
+            return false;
         if (it == candidateCache_.end())
             it = candidateCache_.emplace(t, cycles_.needsCandidate(t)).first;
         return it->second;
@@ -861,6 +863,8 @@ class Lowerer {
                 // freed directly dead: all heap kinds take the same path (the iterative drop queue)
                 // only the count bits decide death: the flag bits (ADR-5) may be set on a live count of 0
                 auto *count = b_.and_(nrc, b_.i64(rt::RC_COUNT_MASK));
+                if (compiler::compilerMutation() == 148) // mutation 148: death is tested on the whole word (flag bits count)
+                    count = nrc;
                 L::Value *candidate = nullptr;
                 if (needsCandidate(t)) {
                     // a live object of a type that may cycle: remember it as a possible cycle root (ADR-5)

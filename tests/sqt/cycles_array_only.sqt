@@ -1,0 +1,27 @@
+// The only way back goes through an array element (no parent field): the cycle analysis has to follow
+// array elements, or the type is never a candidate and the cycle leaks.
+class Group {
+    public members : Group[] = [];
+    Group() {
+    }
+}
+
+void make() {
+    let a : Group = new Group();
+    let b : Group = new Group();
+    a.members.push(b);
+    b.members.push(a);
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 4) {
+        make();
+        i += 1;
+    }
+    print("done");
+    return 0;
+}
+// OUTPUT: done
+// MAY_CYCLE: sqt.Group yes
+// MAY_CYCLE: array<sqt.Group> yes

@@ -1,6 +1,7 @@
 // Weak references (docs/ADR.md ADR-5): one weak box per target, found through a table. The box is an
 // ordinary counted runtime object whose target pointer is NOT counted; the target's RC_HAS_WEAK bit
 // tells its death to clear the box. Process-global for now; it moves into the isolate in T-B.
+#include "compiler/CompilerMutation.h"
 #include "runtime/cycles.h"
 
 #include <unordered_map>
@@ -25,7 +26,8 @@ void dropWeakBox(void *box) {
     ObjHeader *target = static_cast<WeakBox *>(box)->target;
     if (!target) return;
     gBoxes.erase(target);
-    target->rc &= ~RC_HAS_WEAK;
+    if (compiler::compilerMutation() != 158) // mutation 158: the target keeps a stale weak bit
+        target->rc &= ~RC_HAS_WEAK;
 }
 
 } // namespace
@@ -64,7 +66,8 @@ void weakTargetDied(void *object) {
     auto *target = static_cast<ObjHeader *>(object);
     auto it = gBoxes.find(target);
     if (it == gBoxes.end()) return;
-    it->second->target = nullptr;
+    if (compiler::compilerMutation() != 157) // mutation 157: the box keeps pointing at the dead target
+        it->second->target = nullptr;
     gBoxes.erase(it);
     target->rc &= ~RC_HAS_WEAK;
 }

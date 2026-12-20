@@ -1,5 +1,7 @@
 #include "heavyir/CycleAnalysis.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include <algorithm>
 
 namespace saqut::hir {
@@ -7,7 +9,11 @@ namespace saqut::hir {
 namespace {
 
 // Concrete obj types a value of static type `def` may hold: the type and every type that has it as a prefix.
-bool assignableObj(const TypeDef &actual, const TypeDef *declared) { return actual.hasPrefix(declared); }
+bool assignableObj(const TypeDef &actual, const TypeDef *declared) {
+    if (compiler::compilerMutation() == 150) // mutation 150: only the declared type, never its subtypes
+        return &actual == declared;
+    return actual.hasPrefix(declared);
+}
 
 } // namespace
 
@@ -60,7 +66,7 @@ CycleAnalysis::CycleAnalysis(const Module &module) : module_(module) {
         if (type->isObj())
             for (auto &field : type->def->fields)
                 addTargets(field.type, targets);
-        else
+        else if (compiler::compilerMutation() != 151) // mutation 151: array elements give no edge
             addTargets(type->elem, targets);
         std::sort(targets.begin(), targets.end());
         targets.erase(std::unique(targets.begin(), targets.end()), targets.end());

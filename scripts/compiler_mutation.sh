@@ -128,6 +128,14 @@
 # 145 a type member (`int.parse`) can also be called on a value
 # 146 `bytes_find` gives an offset one too large (indexOf/split/replace cut at the wrong place)
 # 147 `array_set_len` writes 0 (a filled map/slice/concat result stays empty)
+# Cycle collector and weak references (docs/ADR.md ADR-1, ADR-5; T-A; src/runtime/cycles.cpp, weak.cpp, src/heavyir/CycleAnalysis.cpp):
+# 148 release tests death on the whole counter word (a flag bit keeps an object alive or kills it)
+# 149 a release of a type that may cycle never registers a candidate   150 the cycle analysis ignores subtypes
+# 151 the cycle analysis ignores array elements   152 MarkGray removes no count from the edges it walks
+# 153 ScanBlack does not give the counts back (live objects are collected)   154 the strings of collected objects are not released
+# 155 the children of collected objects are released a second time   156 a dead buffered object is freed at once (dangling buffer entry)
+# 157 a dying target does not null its weak boxes   158 a dying weak box leaves the HAS_WEAK bit on its target
+# 159 no collection when the program ends
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
@@ -137,11 +145,11 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 147)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159)" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49|54|58|59|109|112|120) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|54|58|59|109|112|120|152|153|154|155|156|157|158) binary="$SQ_ASAN" ;; esac
   suite=sqttest
   label='sqt tests'
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it

@@ -231,7 +231,8 @@ void rt_release_dead(void *obj) {
             rt_free(array->data);
             array->data = nullptr;
         }
-        if (link & 1) { // still in the candidate buffer: keep the block as a zombie until the next collection
+        if ((link & 1) && compiler::compilerMutation() != 156) { // mutation 156: a dead buffered object is freed at once (the buffer keeps a dangling pointer)
+            // still in the candidate buffer: keep the block as a zombie until the next collection
             o->rc = RC_BUFFERED;
             continue;
         }

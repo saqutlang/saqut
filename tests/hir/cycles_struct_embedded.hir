@@ -1,0 +1,40 @@
+; A cycle that runs through a value struct embedded in an obj: Holder { link: Link } with
+; struct Link { back: opt<Holder>, tag: string }. The cycle analysis flattens struct fields, and the
+; collector walks the embedded struct through the field table. The leak counter must end at 0.
+; OUTPUT: 7
+
+struct Link { back: opt<Holder>, tag: string }
+obj Holder { link: Link, id: i64 }
+
+extern void @print_i64(i64)
+
+func void @make() {
+  var opt<Holder> $a = null
+  var opt<Holder> $b = null
+  entry {
+    %tagA = string_const "a"
+    %linkA = struct_new Link { back: opt<Holder> null, tag: string %tagA }
+    %ha = obj_new Holder { link: Link %linkA, id: i64 7 }
+    $a = opt_some Holder %ha
+    %tagB = string_const "b"
+    retain opt<Holder> $a
+    %linkB = struct_new Link { back: opt<Holder> $a, tag: string %tagB }
+    %hb = obj_new Holder { link: Link %linkB, id: i64 8 }
+    $b = opt_some Holder %hb
+    retain opt<Holder> $b
+    %ua = opt_unwrap Holder $a
+    %newLink = struct_new Link { back: opt<Holder> $b, tag: string %tagA }
+    field_set Holder %ua, link, Link %newLink
+    release opt<Holder> $b
+    release opt<Holder> $a
+    ret void
+  }
+}
+
+func i64 @main() {
+  entry {
+    call void @make()
+    call void @print_i64(i64 7)
+    ret i64 0
+  }
+}
