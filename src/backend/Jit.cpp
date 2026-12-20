@@ -60,6 +60,12 @@ static void setupPerfMap(llvm::orc::LLJITBuilder &builder) {
                     if (!offset) continue;
                     uint64_t size = llvm::object::ELFSymbolRef(symbol).getSize();
                     if (!base || !size) continue;
+                    // the machine code too (/tmp/perf-<pid>-<name>.bin) so a hot address can be disassembled
+                    std::string codePath = "/tmp/perf-" + std::to_string(getpid()) + "-" + name->str() + ".bin";
+                    if (std::FILE *code = std::fopen(codePath.c_str(), "wb")) {
+                        std::fwrite(reinterpret_cast<const void *>(base + *offset), 1, (size_t)size, code);
+                        std::fclose(code);
+                    }
                     std::fprintf(file, "%llx %llx %s\n", (unsigned long long)(base + *offset),
                                  (unsigned long long)size, name->str().c_str());
                 }
