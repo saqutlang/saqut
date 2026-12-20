@@ -1,0 +1,31 @@
+// Two objects that point at each other (A <-> B), a cycle through two different types.
+class A {
+    public other : opt<B> = null;
+    public tag : string = "a";
+}
+class B {
+    public other : opt<A> = null;
+    public tag : string = "b";
+}
+
+void make() {
+    let a : A = new A();
+    let b : B = new B();
+    a.other = b;
+    b.other = a;
+    print(a.tag + b.tag);
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 3) {
+        make();
+        i += 1;
+    }
+    return 0;
+}
+// OUTPUT: ab
+// OUTPUT: ab
+// OUTPUT: ab
+// MAY_CYCLE: sqt.A yes
+// MAY_CYCLE: sqt.B yes

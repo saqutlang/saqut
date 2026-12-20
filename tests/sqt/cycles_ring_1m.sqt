@@ -1,0 +1,24 @@
+// A ring of one million nodes: marking, scanning and collecting must not recurse (no stack overflow).
+class Node {
+    public next : opt<Node> = null;
+    public value : int = 0;
+    Node() {
+    }
+}
+
+int main() {
+    let first : Node = new Node();
+    let last : Node = first;
+    let i : int = 1;
+    while (i < 1000000) {
+        let node : Node = new Node();
+        node.value = i;
+        last.next = node;
+        last = node;
+        i += 1;
+    }
+    last.next = first;
+    print(last.value);
+    return 0;
+}
+// OUTPUT: 999999

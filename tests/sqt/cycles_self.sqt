@@ -1,0 +1,25 @@
+// A node that points at itself: dropping the last local leaves a cycle only the collector can free.
+// The leak counter (program end must be 0) is the check; the program end collection frees it.
+class Node {
+    public next : opt<Node> = null;
+    public value : int;
+
+    Node(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let node : Node = new Node(7);
+    node.next = node;
+    print(node.value);
+    let other : Node = new Node(9);
+    other.next = other;
+    other.next = null; // the cycle is broken by hand: plain RC frees this one
+    print(other.value);
+    return 0;
+}
+// OUTPUT: 7
+// OUTPUT: 9
+// MAY_CYCLE: sqt.Node yes
+// RUNTIME_CALL: rt_cc_candidate

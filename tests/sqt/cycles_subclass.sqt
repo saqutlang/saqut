@@ -1,0 +1,38 @@
+// The field is typed as the base class; only a subclass holds the way back, so the analysis has to
+// follow the subtypes of the declared field type (Holder -> Derived -> Holder).
+class Base {
+    Base() {
+    }
+}
+class Derived extends Base {
+    public back : opt<Holder> = null;
+    Derived() {
+        super();
+    }
+}
+class Holder {
+    public item : opt<Base> = null;
+    Holder() {
+    }
+}
+
+void make() {
+    let holder : Holder = new Holder();
+    let derived : Derived = new Derived();
+    holder.item = derived;
+    derived.back = holder;
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 5) {
+        make();
+        i += 1;
+    }
+    print("done");
+    return 0;
+}
+// OUTPUT: done
+// MAY_CYCLE: sqt.Holder yes
+// MAY_CYCLE: sqt.Derived yes
+// MAY_CYCLE: sqt.Base no

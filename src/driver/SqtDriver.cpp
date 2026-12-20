@@ -7,6 +7,7 @@
 #include "driver/HirDriver.h"
 #include "driver/ModuleLoader.h"
 #include "driver/StandardLibrary.h"
+#include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
@@ -84,6 +85,16 @@ struct Expectations {
     // `// NO_FUNCTION: .trim(`: the optimized LLVM IR defines no function whose header contains
     // this text (a std function nothing calls is not compiled).
     std::vector<std::string> noFunctions;
+    // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
+    std::string cycles;
+    // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type (`--dump-cycles`).
+    std::vector<std::string> mayCycle;
+    // `// NO_RUNTIME_CALL: rt_name` / `// RUNTIME_CALL: rt_name`: the optimized LLVM IR of the whole
+    // program has (or has no) `call` of that runtime function.
+    std::vector<std::string> noRuntimeCall, runtimeCall;
+    // `// STDERR: text`: stderr contains the text. `// DEBUG: on`: run with runtime debug checking.
+    std::vector<std::string> stderrHas;
+    bool debug = false;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -115,6 +126,18 @@ Expectations readExpectations(const std::string &text) {
             expected.noFunctions.push_back(value);
         else if (tag("// NO_LOOP_LOADS: @", value))
             expected.noLoopLoads.push_back(value);
+        else if (tag("// NO_RUNTIME_CALL: ", value))
+            expected.noRuntimeCall.push_back(value);
+        else if (tag("// RUNTIME_CALL: ", value))
+            expected.runtimeCall.push_back(value);
+        else if (tag("// MAY_CYCLE: ", value))
+            expected.mayCycle.push_back(value);
+        else if (tag("// CYCLES: ", value))
+            expected.cycles = value;
+        else if (tag("// STDERR: ", value))
+            expected.stderrHas.push_back(value);
+        else if (tag("// DEBUG: ", value))
+            expected.debug = value == "on";
         else if (tag("// EXIT: ", value)) {
             expected.exitCode = std::stoi(value);
             expected.exitGiven = true;
@@ -129,7 +152,8 @@ struct RunResult {
 };
 
 // Each program runs in its own process: a panic ends the process and the leak counter starts clean.
-RunResult runIsolated(const std::string &path, const backend::JitOptions &options) {
+RunResult runIsolated(const std::string &path, const backend::JitOptions &options,
+                      const std::string &cycles = "") {
     std::FILE *outFile = std::tmpfile(), *errFile = std::tmpfile();
     std::fflush(stdout);
     std::fflush(stderr);
@@ -137,6 +161,8 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
     if (child == 0) {
         dup2(fileno(outFile), 1);
         dup2(fileno(errFile), 2);
+        if (cycles == "off") rt::setCycleMode(rt::CycleMode::Off);
+        else if (cycles == "manual") rt::setCycleMode(rt::CycleMode::Manual);
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
         int code = sqtRun(path.c_str(), options, false, false);
         std::fflush(stdout);
@@ -287,7 +313,12 @@ int sqtTests(const backend::JitOptions &options) {
         }
         Expectations expected = readExpectations(text);
         ++programs;
-        RunResult result = runIsolated(path.string(), options);
+        backend::JitOptions programOptions = options;
+        if (expected.debug) programOptions.debugger = true;
+        RunResult result = runIsolated(path.string(), programOptions, expected.cycles);
+        for (const std::string &needle : expected.stderrHas)
+            check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
+                  "stderr: " + result.err.substr(0, 300));
         int expectedCode = expected.exitGiven         ? expected.exitCode
                            : !expected.errors.empty() ? 1
                            : !expected.panic.empty()  ? 101
@@ -321,6 +352,34 @@ int sqtTests(const backend::JitOptions &options) {
         if (!expected.errors.empty())
             check(result.out.empty(), name + ": a program with compile errors prints nothing",
                   "stdout: " + result.out.substr(0, 200));
+        if (!expected.noRuntimeCall.empty() || !expected.runtimeCall.empty()) {
+            backend::JitOptions dumping = options;
+            dumping.dumpLLVM = true;
+            RunResult dumped = runIsolated(path.string(), dumping);
+            auto called = [&](const std::string &symbol) {
+                for (const std::string &line : splitLines(dumped.err))
+                    if (line.find("call ") != std::string::npos && line.find("@" + symbol + "(") != std::string::npos)
+                        return true;
+                return false;
+            };
+            for (const std::string &symbol : expected.noRuntimeCall)
+                check(!called(symbol), name + ": the optimized code never calls " + symbol, "");
+            for (const std::string &symbol : expected.runtimeCall)
+                check(called(symbol), name + ": the optimized code calls " + symbol, "");
+        }
+        if (!expected.mayCycle.empty()) {
+            backend::JitOptions dumping = options;
+            dumping.dumpCycles = true;
+            RunResult dumped = runIsolated(path.string(), dumping);
+            for (const std::string &entry : expected.mayCycle) { // "Name yes"
+                size_t space = entry.rfind(' ');
+                std::string line = "may_cycle " + entry.substr(0, space) + ": " + entry.substr(space + 1);
+                bool found = false;
+                for (const std::string &actual : splitLines(dumped.err))
+                    found = found || actual == line;
+                check(found, name + ": " + line, "stderr: " + dumped.err.substr(0, 400));
+            }
+        }
         if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() ||
             !expected.noFunctions.empty()) {
             backend::JitOptions dumping = options;

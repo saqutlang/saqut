@@ -1,0 +1,31 @@
+// A cycle through a field whose type is an interface.
+interface Holder {
+    int size();
+}
+class Cell implements Holder {
+    public held : opt<Holder> = null;
+    Cell() {
+    }
+    public int size() {
+        return 1;
+    }
+}
+
+void make() {
+    let a : Cell = new Cell();
+    let b : Cell = new Cell();
+    a.held = b;
+    b.held = a;
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 5) {
+        make();
+        i += 1;
+    }
+    print("done");
+    return 0;
+}
+// OUTPUT: done
+// MAY_CYCLE: sqt.Cell yes

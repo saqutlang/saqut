@@ -1,0 +1,37 @@
+// Types with no way back: a string field, a number array, a chain A -> B -> C. No type may cycle, so
+// the optimized code never registers a cycle candidate (rt_cc_candidate is not called).
+class C {
+    public name : string = "c";
+    public numbers : int[] = [];
+    C() {
+    }
+}
+class B {
+    public next : C = new C();
+    B() {
+    }
+}
+class A {
+    public next : B = new B();
+    public label : string = "a";
+    A() {
+    }
+}
+
+int work() {
+    let a : A = new A();
+    a.next.next.numbers.push(5);
+    let alias : A = a;
+    a = new A();
+    return alias.next.next.numbers[0] + a.next.next.numbers.length;
+}
+
+int main() {
+    print(work());
+    return 0;
+}
+// OUTPUT: 5
+// MAY_CYCLE: sqt.A no
+// MAY_CYCLE: sqt.B no
+// MAY_CYCLE: sqt.C no
+// NO_RUNTIME_CALL: rt_cc_candidate
