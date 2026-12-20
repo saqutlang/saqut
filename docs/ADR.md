@@ -8,7 +8,7 @@
 
 ## ADR-1: Bellek yönetimi RC olarak kalır, döngüler tipe göre toplanır (2026-12-20)
 
-**Durum:** kabul (K-93, K-94, K-95)
+**Durum:** kabul, **ölçüme bağlı** (K-93, K-94, K-95; ölçüm kapısı K-104). Öncelik artık hız (K-100 değişti): "belirleyici bırakma" gerekçesi düştü; RC'nin GC karşısında kalıp kalmayacağını NORC tavan ölçümü belirler.
 
 **Bağlam.** Bellek RC ile yönetiliyor (açık retain/release, atomik değil, iteratif drop, rc-opt). Alanlar `opt<T>` üzerinden
 kendine ya da birbirine referans verebildiği için döngüler bugün sızıyor. `weak` kararı silinmişti ve döngü kararı class
@@ -95,6 +95,8 @@ isolate'in OS thread değiştirmesine (ADR-6) izin vermiyorlar; bağımlılık d
 Doğrusu: başlatma anında yakalanan değerlerin anlık görüntüsü alınır (sayılar kopyalanır, referanslar retain edilir).
 Maliyet, başlatma başına yakalanan referans sayısı kadar retain'dir.
 
+**İkinci düzeltme (2026-12-21, K-106).** Hız için: scope içindeki `spawn`'a yakalanan yerel scope bitene kadar ebeveynde de salt-okunurdur; böylece yakalama retain'siz ödünç olur ve güvenlidir (değişken yaşıyor ve yeniden atanamıyor). Anlık görüntü (retain) yalnız `spawn detached` için.
+
 **Panic.** Green thread panic'i kendi isolate'ini öldürür (aynı isolate'teki kardeşleri de). Çocuk isolate'in panic'i ebeveyne
 `join()` sonucunda `Result` hatası olarak gelir. Scope içindeki, join edilmemiş ve panic ile ölmüş bir isolate, scope sonunda
 ebeveyni de panic ile durdurur (hata sessizce kaybolmaz).
@@ -128,9 +130,9 @@ seçimi geliştirici yapar (CLI bayrağı, `config.h` varsayılanı ya da std AP
 
 ## ADR-6: Isolate OS thread değiştirebilir; TLS yerine stack tabanı (2026-12-20)
 
-**Durum:** önerildi (PLAN.md soru)
+**Durum:** önerildi (PLAN.md soru). **Değişti (2026-12-21, K-107):** bloklayan FFI/I/O ayrı thread'lerde; isolate OS thread değiştirmez, devir yok. Stack tabanından green thread bulma TLS'siz ve JIT'te TLS sorunsuz olduğu için yine önerilir.
 
-**Bağlam.** Bloklayan FFI çağrısı (Go'daki syscall devri) isolate'in diğer green thread'lerini başka bir OS thread'de
+**Bağlam (eski).** Bloklayan FFI çağrısı (Go'daki syscall devri) isolate'in diğer green thread'lerini başka bir OS thread'de
 sürdürmeyi gerektirir. Üretilen kod C `thread_local` kullanırsa, OS thread değiştiren bir green thread'in çerçevesinde
 önbelleklenmiş TLS adresi bayatlar.
 
@@ -159,9 +161,9 @@ scope {
 spawn detached { log(msg); }                         // kapsamsız, açık yazım
 
 let ch : channel<Job> = channel<Job>(16);            // tek kanal tipi (yerel ya da isolate'ler arası)
-let h : isolate<int> = isolate (move data, copy cfg, ch) { yield work(data, cfg, ch); };
+let h : isolate<int> = isolate (data, copy cfg, ch) { yield work(data, cfg, ch); }; // data tüketilir
 let r : Result<int> = h.join();                      // çocuk panic'i Error olur
-ch.send(move job);  ch.send(copy job);  ch.send(5);  // ref değerde move/copy zorunlu
+ch.send(job);  ch.send(copy other.job);  ch.send(5); // gönderim tüketir (K-105)
 let j : opt<Job> = ch.receive();                     // kapalı ve boşsa null
 for (const j : Job in ch) { ... }
 
@@ -185,3 +187,29 @@ let w : weak<Node> = weak(n);  let back : opt<Node> = w.get();
 - **atomic<T>:** tam sayı ve bool için; `load/store/add/sub/compareExchange`.
 - **std modülleri:** `thread` (`sleep`, `yieldNow`, `cpuCount`, `setMaxRunning`, `maxRunning`, `setStackKb`,
   `setPreemption`, `isolateId`, `taskCount`), `memory` (`collectCycles`, `setCycleMode`, `cycleStats`).
+
+---
+
+## ADR-8: Safepoint yoklaması ve ödünç güvenliği (2026-12-21)
+
+**Durum:** kabul (K-103)
+
+**Bağlam.** Aynı isolate'teki green thread'ler nesneleri paylaşır, sayaçlar atomik değildir; kardeş thread yalnız safepoint'te araya
+girebilir. Soru: alan üzerinden okunmuş ödünç bir değer, safepoint'te kardeşin yaptığı yeniden atama + bırakma ile sarkabilir mi?
+
+**Karar.** Sarkamaz, çünkü:
+- Safepoint yalnız fonksiyon girişi ve döngü geri dönüşündedir; asenkron (sinyalle) kesme yoktur.
+- Girişe ancak çağrıyla varılır; alan/eleman/parametreden gelen ödünç değer çağrı boyunca zaten retain edilir (sahiplik kuralı 1–2).
+- Geri dönüşü hiçbir geçici aşmaz; bloklar arası değer `$değişken`'e yazılırken retain edilir (kural 6).
+
+**LLVM modeli.** `load volatile` bayrak (LICM döngü dışına çıkaramaz) + soğuk dalda opak `rt_yield_preempted` çağrısı.
+Bu çağrı MemorySSA'da her kaçmış belleğe yazma sayılır: GVN alan değerini yoklamanın üstünden aktaramaz, LICM alan yüklemesini
+yoklamalı döngüden çıkaramaz. Engeli sessizce kaldıracak şeyler yasaktır: paylaşılan belleğe `noalias` parametre, yoklamalı
+fonksiyona `readonly/readnone/nosync/nofree`, yield'e `memory(none)/inaccessiblememonly`, değişebilen alana `!invariant.load`,
+satır içine alınmış (opak olmayan) bağlam değiştirme. rc-opt safepoint'i çağrı gibi engel sayar.
+
+**Bedel.** Aynı engel döngü vektörleştirmesini ve alan yüklemesinin döngü dışına çıkarılmasını önler. Çaresi (ölçümden sonra):
+sayılı döngüyü N'lik parçalara bölüp yoklamayı dış döngüye koymak (N `config.h`'de); kesme gecikmesi N tur artar.
+
+**Reddedilen seçenekler.** Her alan okumasında retain (gereksiz maliyet); alanları da salt-okunur saymak (konforu boşuna bozar);
+sinyalle asenkron kesme (Go 1.14 modeli; ödünç güvenliğini ve RC kurallarını bozar).

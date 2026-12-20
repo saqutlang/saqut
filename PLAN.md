@@ -62,9 +62,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] rc-opt bloklar/fonksiyonlar arası (PARKING P3, #317/#318 sonrası değerlendirilir).
 
 ### Aşama T: RC döngüleri + thread'ler (2026-12-20, sıra sabit: DECISIONS.md K-101; gerekçe docs/ADR.md)
-- [ ] T-A: döngü toplayıcı + `weak<T>` (K-94, K-95; ADR-5 onayı gerekli).
+- [ ] T-0: NORC tavan ölçümü (K-104): RC mi isolate başına tracing GC mi; T-A'dan önce.
+- [ ] T-A: döngü toplayıcı + `weak<T>` (K-94, K-95; ADR-5 onayı gerekli; T-0 RC dediyse).
 - [ ] T-B: isolate altyapısı: isolate başına yığın (ayırıcı), TLS'siz erişim, isolate başına globaller, `call_runtime` (ADR-6 onayı gerekli).
-- [ ] T-C: green thread: zamanlayıcı, stack'ler, safepoint/kesme, scope/spawn/task, yerel kanal, sahte bloklayan çağrı + yürütme devri (#321).
+- [ ] T-C: green thread: zamanlayıcı, stack'ler, safepoint/kesme (K-103), scope/spawn/task (K-106), yerel kanal, ayrı thread'de sahte bloklayan çağrı (K-107) (#321).
 - [ ] T-D: isolate'ler: başlatma/join, isolate'ler arası kanal (kopya/devir), `shared<T>`, `mutex<T>`, `atomic<T>`, ölüm temizliği, çalışan isolate sınırı (#322).
 - [ ] T-E: host sınırı ve FFI (#320, `call_foreign`), I/O havuzu: **en son**.
 - Her aşamanın sonunda: tam test (normal + ASan), aşamanın tüm mutasyonları, stres/fuzz, bench; sonra push.
@@ -92,6 +93,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - P7 (kapandı: K-94, `collectCycles()` Aşama T-A'da).
 - Referanslı yapıların kilitli paylaşımı (`mutex<T>` T referans içerirken; kopyayla giriş/çıkış kuralı). 2.0'da mutex yalnız referanssız T (ADR-7).
 - Kanallarda `select`, zaman aşımlı `receive`.
+- Safepoint maliyeti: sayılı döngüyü N'lik parçalara bölüp yoklamayı dış döngüye koymak (ADR-8), T-C ölçümünden sonra.
 - `share move x` ile kopyasız paylaşım (grafik yalıtılmışsa).
 - Green thread bağlam değiştirme: aarch64 ve arm (x86_64 önce; ADR soru).
 - P8 Paket/manifest ayrıntısı (K-21).
@@ -114,8 +116,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ### Sonra karar verilecek
 - (S2 cevaplandı: K-94, K-95)
 - **SORU T1 (ADR-5)** RC başlık bitleri (BUFFERED/renk/HAS_WEAK, release'te maske) ve TypeDesc sürüm 3 (`flags`). Runtime sözleşmesi değişikliği.
-- **SORU T2 (ADR-6)** Isolate OS thread değiştirebilir (bloklayan çağrı devri); TLS yerine hizalı stack tabanından green thread/isolate bulma; isolate başına globaller; `call_runtime` T-B'de gelir (FFI değil).
-- **SORU T3 (ADR-7)** Thread yazımı: `scope`, `spawn`, `spawn detached`, `task<T>`, `isolate (yakalama listesi) { }`, `isolate<T>`, tek `channel<T>`, `share`, `shared<T>`, `mutex(…)`/`lock (m as x)`, `atomic<T>`, `weak(…)`/`weak<T>`; spawn yakalamaları salt-okunur anlık görüntü.
+- **SORU T2 (ADR-6)** TLS yerine hizalı stack tabanından green thread/isolate bulma; isolate başına globaller; `call_runtime` T-B'de gelir (FFI değil). (Devir kısmı düştü: K-107.)
+- **SORU T3 (ADR-7)** Thread yazımı: `scope`, `spawn`, `spawn detached`, `task<T>`, `isolate (yakalama listesi) { }`, `isolate<T>`, tek `channel<T>`, `share`, `shared<T>`, `mutex(…)`/`lock (m as x)`, `atomic<T>`, `weak(…)`/`weak<T>`. (Gönderim K-105, yakalama K-106 ile karara bağlandı.)
 - **SORU T4 (ADR-7)** `shared<T>`: kopyalanıp tek bloğa dondurulur, alan string'i normal string olarak kullanılır, diğer referans alanlar `shared<U>`; `mutex<T>` 2.0'da yalnız referanssız T.
 - **SORU T5** Bağlam değiştirme önce yalnız x86_64 mi (aarch64/arm sonra)?
 
