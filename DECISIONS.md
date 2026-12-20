@@ -40,7 +40,10 @@
 - **K-11** `array_new_zero`: yalnız sıfırın geçerli olduğu tiplerde.
 - **K-12** RC optimizasyonu HeavyIR'da `rc-opt` geçişi (bugün: blok içi, Kural A/B).
 - **K-39** RC iyileştirme sırası: önce borrow parametre varsayılanı, sonra Perceus tarzı reuse.
-- **K-40** (kaldırıldı, 2026-12-18) RC döngülerinde ne yapılacağı yeniden karar verilecek (`PLAN.md`); `weak` kararı ve #319 silindi.
+- **K-40** (kaldırıldı, 2026-12-18) RC döngülerinde ne yapılacağı yeniden karar verilecek (`PLAN.md`); `weak` kararı ve #319 silindi. — **değişti (2026-12-20):** K-94, K-95.
+- **K-93** RC kalır, tracing GC yok (2026-12-20). Gerekçe: belirleyici bırakma (dosya/soket/kilit kapsamda kapanır), stack haritası gerektirmez, C hızı ilkesi, mevcut altyapı. Ayrıntı `docs/ADR.md` ADR-1.
+- **K-94** RC döngüleri (PLAN S2 kapandı, 2026-12-20): yalnız döngü kurabilen tiplere uygulanan, isolate başına çalışan döngü toplayıcı (Bacon-Rajan deneme silmesi, Nim ORC yaklaşımı). Backend HIR tip grafiğinden "döngülü olabilir" bilgisini çıkarır (statik tipe atanabilen tüm somut alt tipler, önek tipi ve `anyobj<T>` dahil); döngüsüz tipler sıfır maliyet öder. Döngülü tipte sayaç sıfır olmayan bir değere düşünce nesne aday olur; toplayıcı safepoint ya da ayırma noktasında koşar. Kipler: `auto` (varsayılan), `manual` (`collectCycles()`), `off` (debug'da isolate sonunda sızan döngü raporu); program düzeyinde seçilir, isolate başlatılırken ezilebilir. ADR-1.
+- **K-95** `weak<T>` vardır, zorunlu değildir (2026-12-20): doğruluk ona dayanmaz. `w.get()` `opt<T>` döner; isolate'e yereldir, isolate'ler arası gönderilemez. ADR-1.
 - **K-59** Frontend RC güvencesi: `heavyir-ownership.md` §b'deki 12 RC kuralının her biri mutasyonla bozulduğunda bir test düşmek zorunda (kalıcı frontend kabul şartı). (eski Q11, #307, #312)
 
 ## 4. Güvenlik ve hata
@@ -57,16 +60,23 @@
 
 ## 6. Eşzamanlılık (karar verildi, uygulanmadı)
 
-- **K-18** Gelecekte M:N zamanlayıcı (G/M/P, kooperatif, sabit mmap stack, chan ile move, `shared<T>` atomik RC); ayrıntı K-29–K-34.
+- **K-18** Gelecekte M:N zamanlayıcı (G/M/P, kooperatif, sabit mmap stack, chan ile move, `shared<T>` atomik RC); ayrıntı K-29–K-34. — **değişti (2026-12-20):** green thread'ler kendi isolate'inde kalır (taşınmaz); paralellik isolate'lerle (K-84, K-99). Kesme var (K-98).
 - **K-19** I/O: io_uring + epoll yedeği; API senkron görünür, async/await renklenmesi yok.
-- **K-29** Isolate modeli; normal RC atomik değil. Go tarzı green thread, renklenme yok. v2.0: tek OS thread + green thread'ler; I/O ve FFI ayrı OS-thread havuzunda.
+- **K-29** Isolate modeli; normal RC atomik değil. Go tarzı green thread, renklenme yok. v2.0: tek OS thread + green thread'ler; I/O ve FFI ayrı OS-thread havuzunda. — **değişti:** K-84 (isolate = OS thread, birden çok isolate).
 - **K-30** Thread'ler arası gönderim, gönderim anında 4 açık seçenekle: **move** (backend'de `rc == 1` kontrol opcode'u), **copy** (derin kopya), **share** (grafik derin dondurulur, başlık bayrağı, atomik RC, donmuşa yazma panic), **`mutex<T>`**. Engelsiz paylaşım yok.
 - **K-31** Frontend move-sonrası kullanımı statik yakalar.
 - **K-32** Zamanlayıcı: tek OS thread'de FIFO kuyruk + boşta io_uring yoklama, asm context switch; döngü geri dönüşlerinde `safepoint` (sayaç + yield).
 - **K-33** Blocking FFI: keyword yok; Go tarzı syscall bayrağı + sysmon devri.
 - **K-34** Green thread başına büyük sanal mmap stack + guard page; taşmada panic.
-- **K-66** Thread'ler arası move/copy/share/mutex (#322) backend'in veri paylaşım planıdır: değerin öbür thread'e nasıl geçeceğini belirleyen tek bir işaret gibi çalışır, RC buna göre davranır. 2.0 frontend'i thread sözdizimini uygulamaz. (2026-12-18)
+- **K-66** Thread'ler arası move/copy/share/mutex (#322) backend'in veri paylaşım planıdır: değerin öbür thread'e nasıl geçeceğini belirleyen tek bir işaret gibi çalışır, RC buna göre davranır. 2.0 frontend'i thread sözdizimini uygulamaz. (2026-12-18) — **değişti (2026-12-20):** frontend thread yazımını uygular (K-102).
 - **K-60** Thread gönderimi çağrı yerinde yazılır: `channel.send(move a)` / `channel.send(copy a)`; işaretsiz `send(a)` hata. Lambda kaçamadığı için görev lambda ile başlatılamaz (üst düzey fonksiyon + move/copy argüman). (#309 t1/9, t4)
+- **K-96** Isolate yığınları ve gönderim (2026-12-20, K-30 ve K-86'ya ek): her isolate'in kilitsiz kendi yığını vardır, ölünce toptan bırakılır. Isolate'ler arası gönderimde küçük grafik kopyalanır (paylaşım ve döngü yapısı korunur); büyük tampon (eşik `config.h`) `move` ile ve tekilse sahiplik devriyle, kopyasız gider. Ölen isolate'in tuttuğu paylaşılan tutamaçlar (shared, kanal, mutex, atomic) isolate başına sayaç tablosuyla düşürülür; ölüm anında tutulan mutex zehirli işaretlenir, sonraki kilit `Result` hatası görür. Gerekçe: yerinde taşınan grafik gönderenin toptan bırakılan bölgesinde kalırdı ve iç düğümler atomik olmayan sayaçla iki thread'den yazılabilirdi. ADR-2.
+- **K-97** Yapılandırılmış eşzamanlılık varsayılan (2026-12-20): green thread ve isolate bir `scope` bloğu içinde başlatılır, scope hepsi bitmeden bitmez; kapsamsız başlatma açıkça yazılır (`detached`). Başlatma anında yakalanan değerlerin anlık görüntüsü alınır (sayı kopyalanır, referans retain edilir); ebeveynin yerellerini sayaçsız ödünç almak güvenli değildir (ebeveyn çalışmayı sürdürür). Join edilmemiş ve panic ile ölmüş isolate scope sonunda ebeveyni panic ile durdurur. ADR-3.
+- **K-98** Green thread kesmesi varsayılan açık (2026-12-20): döngü geri dönüşü ve fonksiyon girişinde safepoint bayrak kontrolü; `--preempt=off` ile kapanır. Green thread stackful'dur, async/await yoktur; panic'i kendi isolate'ini öldürür. Tüm thread'ler uyuyor ve bekleyen zamanlayıcı yoksa program deadlock tanısıyla durur. ADR-3.
+- **K-99** Thread API'si (GOMAXPROCS karşılığı, 2026-12-20): aynı anda çalışan isolate sınırı (varsayılan CPU sayısı), stack boyutu, kesme açık/kapalı, CPU sayısı, sayaçlar std'de (`thread` modülü) ve CLI'da. Bloklanan isolate çalışma yuvasını bırakır (sınır deadlock üretmez). ADR-3.
+- **K-100** Ödünleşim ilkesi (2026-12-20): performans/güvenlik/konfor arasında kararsız kalınan yerde, ayarlanabiliyorsa seçimi geliştirici yapar (CLI, `config.h`, std API); varsayılan güvenli ve konforlu taraftır. Bellek güvenliği hiçbir ayarla kapanmaz. ADR-4.
+- **K-101** Sıra (2026-12-20): RC döngüleri → isolate altyapısı (yığın, TLS'siz erişim) → green thread → isolate'ler arası → FFI en son. Öne/geri alma yok. Green thread testleri sahte bir bloklayan çağrıyla yapılır. RC ve thread'ler "mükemmel" olmadan sonraki aşamaya geçilmez.
+- **K-102** Thread'lerde frontend konforu (2026-12-20): frontend tip ve veri sızıntısında katıdır, ama thread açmak ve thread'ler arası veri göndermek kolay olmalıdır; bunun için dile yeni tip/anahtar sözcük eklemek serbesttir. Altyapıyı etkileyen yazımlar sorulur (ADR-7).
 
 ## 7. Host sınırı ve stdlib
 
@@ -86,7 +96,7 @@
 - **K-82** Backend mekanizma kuralları (2026-12-19, P6): `array_new_uninit`/`string_new_uninit` sonucu aynı blokta kalır, ilk kullanımı aynı uzunlukla tam `bytes_copy`'dir (döngüyle doldurma için ayrı karar). LightIR load/store alias sınıfı taşır (`arrayheader`, `arrayelement`), yanlış sınıf tanımsız davranıştır. `func alwaysinline` özniteliği var. Test ilkelleri (`__probe`) yalnız `saqut sqttest` sürerken kayıtlıdır, üretim ikilisinde yoktur. Jenerik std üyesi alıcının şekline göre eşleşir (`T[]` her diziye).
 - **K-83** Std bağlama ve derleme (2026-12-19, P7): `as` dönüşümleri derleyicide yalnız bağlamadır; derleyici std işlevini adıyla çağırır ve `alwaysinline` işaretler (sözleşme: `letterCount`, `stringToCodePoints`, `formatInteger`, `parseInteger`). `s as double` K-79'a tam uyar: tam metin `-?rakam[.rakam][e[+-]rakam]`, aksi panic; taşma panic; alttan taşma 0. Lambda alan std üyesinin örneği satır içine alınır. Yalnız kullanıcı kodundan erişilebilen std işlevleri derlenir. Std ilkelleri (`__ad`) her biri bir HIR komutuna/doğrulayıcı kuralına bağlı bellek mekanizmalarıdır; yenisi gerekçeyle eklenir.
 - **K-84** Isolate = OS thread (2026-12-19). Globaller isolate'e yereldir; aynı isolate'teki green thread'ler globalleri ve nesneleri paylaşır (tek OS thread, atomik olmayan RC güvenli). move/copy/share yalnız isolate'ler arası gönderimde gerekir.
-- **K-85** RC döngüleri kararı (PLAN S2) class tasarımından (2.0.1) önce verilir; thread sistemiyle birlikte ele alınır. (2026-12-19)
+- **K-85** RC döngüleri kararı (PLAN S2) class tasarımından (2.0.1) önce verilir; thread sistemiyle birlikte ele alınır. (2026-12-19) — **karara bağlandı:** K-94.
 - **K-86** Panic modeli (2026-12-19): panic yalnız kendi isolate'ini (OS thread) öldürür; unwind ve yakalama yok. Isolate'in belleği toptan bırakılır (isolate başına bellek bölgesi; ayırıcı tasarımı buna göre). Başlatan taraf işçinin ölümünü join/kanaldan öğrenir. Beklenen hatalar panic değil `Result<T>` + `catch`/`?`/`??` (L-8) ile yönetilir.
 - **K-87** String harf sayısı başlıkta (L-10.4'ün uygulaması, 2026-12-19): `length` O(1). Harf sayısı == bayt sayısı ise saf ASCII: `at`/`slice`/`indexOf` bayt ofsetiyle doğrudan. ASCII olmayan metinde `at(i)` baştan sayar (O(n)); emoji gibi çok kod noktalı karakterler birden çok harf sayılır.
 - **K-88** `share` sonucu ayrı tiptir (ör. `shared<T>`, 2026-12-19): paylaşılan (donmuş, salt-okunur) nesnenin sayacı atomiktir; tip derleme anında bilindiği için normal nesnelerin retain/release'i dal ve atomik işlem içermez. Yazılabilir paylaşım `mutex<T>` ile (K-30). Kesin yazım thread planlamasında.
