@@ -115,6 +115,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Sonra karar verilecek
 - (S2 cevaplandı: K-94, K-95)
+- (2026-12-21) T1–T5 için ADR-5/6/7'deki öneriler Sonnet koşusunda uygulanır: T-0 RC'yi doğrularsa koşu T-A..T-D boyunca durmadan sürer, beklenmeyen bir sonuçta durur. Kullanıcı itiraz ederse ilgili faz geri alınır.
 - **SORU T1 (ADR-5)** RC başlık bitleri (BUFFERED/renk/HAS_WEAK, release'te maske) ve TypeDesc sürüm 3 (`flags`). Runtime sözleşmesi değişikliği.
 - **SORU T2 (ADR-6)** TLS yerine hizalı stack tabanından green thread/isolate bulma; isolate başına globaller; `call_runtime` T-B'de gelir (FFI değil). (Devir kısmı düştü: K-107.)
 - **SORU T3 (ADR-7)** Thread yazımı: `scope`, `spawn`, `spawn detached`, `task<T>`, `isolate (yakalama listesi) { }`, `isolate<T>`, tek `channel<T>`, `share`, `shared<T>`, `mutex(…)`/`lock (m as x)`, `atomic<T>`, `weak(…)`/`weak<T>`. (Gönderim K-105, yakalama K-106 ile karara bağlandı.)
