@@ -1,5 +1,6 @@
 #include "heavyir/Lower.h"
 
+#include "heavyir/CycleAnalysis.h"
 #include "compiler/CompilerMutation.h"
 #include "runtime/Experiment.h"
 
@@ -22,7 +23,8 @@ namespace L = saqut::lir;
 class Lowerer {
   public:
     Lowerer(const Module &m, const LowerOptions &o)
-        : hm_(m), opts_(o), out_(std::make_unique<L::Module>(m.name)), b_(*out_), lt_(out_->types) {
+        : hm_(m), opts_(o), cycles_(m), out_(std::make_unique<L::Module>(m.name)), b_(*out_),
+          lt_(out_->types) {
     }
 
     std::unique_ptr<L::Module> run() {
@@ -57,6 +59,8 @@ class Lowerer {
   private:
     const Module &hm_;
     LowerOptions opts_;
+    CycleAnalysis cycles_;
+    std::unordered_map<const Type *, bool> candidateCache_;
     std::unordered_map<const Type *, L::DIType *> di_;
     std::unordered_map<std::string, L::DIType *> diBasic_;
     std::unordered_map<const TypeDef *, L::DIType *> diDef_;
@@ -241,7 +245,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtDead_, *rtCandidate_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -367,6 +371,7 @@ class Lowerer {
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
+        rtCandidate_ = ext("rt_cc_candidate", v, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
             rtExpRetain_ = ext("rt_exp_retain", v, {});
             rtExpRelease_ = ext("rt_exp_release", v, {});
@@ -648,7 +653,7 @@ class Lowerer {
                     fields,
                     elemSize,
                     i32k(tableCount),
-                    i32k(0),
+                    i32k(cycles_.mayCycle(t) ? rt::TYPEDESC_MAY_CYCLE : 0),
                     tables};
         return g;
     }
@@ -831,6 +836,13 @@ class Lowerer {
         }
     }
 
+    bool needsCandidate(const Type *t) {
+        auto it = candidateCache_.find(t);
+        if (it == candidateCache_.end())
+            it = candidateCache_.emplace(t, cycles_.needsCandidate(t)).first;
+        return it->second;
+    }
+
     void release(const Type *t, L::Value *x) {
         if (experiment::noRc()) return; // T-0 NORC mode: nothing is released
         switch (t->kind) {
@@ -847,7 +859,17 @@ class Lowerer {
                 // freed directly dead: all heap kinds take the same path (the iterative drop queue)
                 // only the count bits decide death: the flag bits (ADR-5) may be set on a live count of 0
                 auto *count = b_.and_(nrc, b_.i64(rt::RC_COUNT_MASK));
+                L::Value *candidate = nullptr;
+                if (needsCandidate(t)) {
+                    // a live object of a type that may cycle: remember it as a possible cycle root (ADR-5)
+                    auto *buffered = b_.and_(nrc, b_.i64(rt::RC_BUFFERED));
+                    candidate = b_.and_(b_.icmp(L::Pred::NE, count, b_.i64(0)),
+                                        b_.icmp(L::Pred::EQ, buffered, b_.i64(0)));
+                    candidate = carry(candidate); // used after the dead branch splits the block
+                }
                 when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
+                if (candidate)
+                    when(candidate, "candidate", [&] { b_.call(rtCandidate_, {x}); });
             };
             if (t->isString()) // an immortal literal (rc < 0, read-only memory) is never written
                 when(b_.icmp(L::Pred::SGE, b_.load(lt_.i64(), x, "rc"), b_.i64(0)), "release", dec);

@@ -1,0 +1,263 @@
+// Cycle collector (docs/ADR.md ADR-1, ADR-5): Bacon-Rajan synchronous trial deletion.
+// Walks objects through the TypeDesc field tables with explicit stacks, so a ring of a million
+// nodes does not touch the machine stack. Candidate bookkeeping: an object is "buffered" while it
+// sits in `roots`; an object that dies while buffered stays allocated as a zombie (count 0, only
+// the buffered bit set) and is freed by the next MarkRoots, so the buffer never holds freed memory.
+#include "runtime/cycles.h"
+
+#include "runtime/config.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <vector>
+
+extern "C" {
+void rt_free(void *p);
+void rt_release_dead(void *obj);
+void rt_cc_candidate(void *object);
+}
+
+namespace saqut::rt {
+
+bool gCycleCollectionPending = false;
+
+namespace {
+
+struct CollectorState {
+    std::vector<ObjHeader *> roots;
+    size_t threshold = config::kCycleCandidateThreshold;
+    CycleMode mode = CycleMode::Auto;
+    CycleStats stats{0, 0, 0};
+    bool running = false;
+};
+CollectorState gState;
+
+int64_t countOf(const ObjHeader *o) { return o->rc & RC_COUNT_MASK; }
+RcColor colorOf(const ObjHeader *o) { return (RcColor)((o->rc & RC_COLOR_MASK) >> RC_COLOR_SHIFT); }
+void setColor(ObjHeader *o, RcColor color) {
+    o->rc = (o->rc & ~RC_COLOR_MASK) | ((int64_t)color << RC_COLOR_SHIFT);
+}
+
+// A heap child that takes part in the trial deletion: not an immortal literal, not a string
+// (strings have no edges; they are released normally when their owner is collected).
+bool isGraphNode(const ObjHeader *o) { return o->rc >= 0 && o->desc->kind != KIND_STRING; }
+
+template <typename Visit> void walkFields(const FieldDesc *fields, uint32_t count, const char *base, Visit &visit) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const FieldDesc &field = fields[i];
+        if (field.code == CODE_REF || field.code == CODE_OPT) {
+            auto *child = *reinterpret_cast<ObjHeader *const *>(base + field.offset);
+            if (child) visit(child);
+        } else if (field.code == CODE_STRUCT && (field.flags & FIELD_HAS_REFS)) {
+            walkFields(field.type->fields, field.type->fieldCount, base + field.offset, visit);
+        }
+    }
+}
+
+// Calls visit(child) for every non-null owned reference of `o`, read from its own descriptor.
+template <typename Visit> void forEachChild(ObjHeader *o, Visit visit) {
+    const TypeDesc *desc = o->desc;
+    if (desc->kind == KIND_OBJ) {
+        walkFields(desc->fields, desc->fieldCount, reinterpret_cast<const char *>(o), visit);
+    } else if (desc->kind == KIND_ARRAY) {
+        auto *array = reinterpret_cast<ArrayHeader *>(o);
+        const char *data = static_cast<const char *>(array->data);
+        for (int64_t i = 0; i < array->len; ++i) {
+            const char *slot = data + i * desc->elemSize;
+            if (desc->elemCode == CODE_REF || desc->elemCode == CODE_OPT) {
+                auto *child = *reinterpret_cast<ObjHeader *const *>(slot);
+                if (child) visit(child);
+            } else if (desc->elemCode == CODE_STRUCT && desc->elem && desc->elem->fieldCount) {
+                walkFields(desc->elem->fields, desc->elem->fieldCount, slot, visit);
+            }
+        }
+    }
+}
+
+// MarkGray: trial deletion. Every edge from a node that turns gray removes one count from its target.
+void markGray(ObjHeader *start) {
+    std::vector<ObjHeader *> stack{start};
+    while (!stack.empty()) {
+        ObjHeader *node = stack.back();
+        stack.pop_back();
+        if (colorOf(node) == COLOR_GRAY) continue;
+        setColor(node, COLOR_GRAY);
+        forEachChild(node, [&](ObjHeader *child) {
+            if (!isGraphNode(child)) return;
+            child->rc -= 1;
+            stack.push_back(child);
+        });
+    }
+}
+
+// ScanBlack: the node is alive, so give back what trial deletion took from everything it reaches.
+void scanBlack(ObjHeader *start) {
+    std::vector<ObjHeader *> stack{start};
+    setColor(start, COLOR_BLACK);
+    while (!stack.empty()) {
+        ObjHeader *node = stack.back();
+        stack.pop_back();
+        forEachChild(node, [&](ObjHeader *child) {
+            if (!isGraphNode(child)) return;
+            child->rc += 1;
+            if (colorOf(child) != COLOR_BLACK) {
+                setColor(child, COLOR_BLACK);
+                stack.push_back(child);
+            }
+        });
+    }
+}
+
+void scan(ObjHeader *start) {
+    std::vector<ObjHeader *> stack{start};
+    while (!stack.empty()) {
+        ObjHeader *node = stack.back();
+        stack.pop_back();
+        if (colorOf(node) != COLOR_GRAY) continue;
+        if (countOf(node) > 0) {
+            scanBlack(node);
+            continue;
+        }
+        setColor(node, COLOR_WHITE);
+        forEachChild(node, [&](ObjHeader *child) {
+            if (isGraphNode(child)) stack.push_back(child);
+        });
+    }
+}
+
+// Gathers the white nodes reachable from `start`; gathered nodes are re-coloured gray so a node is taken once.
+void gatherWhite(ObjHeader *start, std::vector<ObjHeader *> &garbage) {
+    if (colorOf(start) != COLOR_WHITE) return;
+    std::vector<ObjHeader *> stack{start};
+    setColor(start, COLOR_GRAY);
+    while (!stack.empty()) {
+        ObjHeader *node = stack.back();
+        stack.pop_back();
+        garbage.push_back(node);
+        forEachChild(node, [&](ObjHeader *child) {
+            if (isGraphNode(child) && colorOf(child) == COLOR_WHITE) {
+                setColor(child, COLOR_GRAY);
+                stack.push_back(child);
+            }
+        });
+    }
+}
+
+// An ordinary release of a child that stays alive for the moment: it may reach zero, or become a new candidate.
+void releaseSurvivor(ObjHeader *child) {
+    if (child->rc < 0) return; // immortal literal
+    child->rc -= 1;
+    if (countOf(child) == 0) {
+        rt_release_dead(child);
+    } else if ((child->desc->flags & TYPEDESC_MAY_CYCLE) && !(child->rc & RC_BUFFERED)) {
+        rt_cc_candidate(child);
+    }
+}
+
+void freeGarbageNode(ObjHeader *node) {
+    if (node->desc->kind == KIND_ARRAY) rt_free(reinterpret_cast<ArrayHeader *>(node)->data);
+    rt_free(node);
+}
+
+int64_t collectOnce() {
+    std::vector<ObjHeader *> work;
+    work.swap(gState.roots);
+    // MarkRoots
+    std::vector<ObjHeader *> kept;
+    for (ObjHeader *root : work) {
+        if (colorOf(root) == COLOR_PURPLE && countOf(root) > 0) {
+            markGray(root);
+            kept.push_back(root);
+            continue;
+        }
+        root->rc &= ~RC_BUFFERED;
+        // a zombie died while buffered (its fields were already released): black with count 0. A gray root with
+        // count 0 is only trial-deleted by an earlier root and must stay.
+        if (colorOf(root) == COLOR_BLACK && countOf(root) == 0) rt_free(root);
+    }
+    // ScanRoots
+    for (ObjHeader *root : kept) scan(root);
+    // CollectRoots: roots stop being candidates first, so white roots are not skipped as "still buffered"
+    for (ObjHeader *root : kept) root->rc &= ~RC_BUFFERED;
+    std::vector<ObjHeader *> garbage;
+    for (ObjHeader *root : kept) gatherWhite(root, garbage);
+    for (ObjHeader *node : garbage) // every collected node is gray now; survivors are not
+        if (node->rc & RC_HAS_WEAK) weakTargetDied(node);
+    for (ObjHeader *node : garbage)
+        forEachChild(node, [&](ObjHeader *child) {
+            if (colorOf(child) == COLOR_GRAY && isGraphNode(child)) return; // collected with its owner
+            releaseSurvivor(child);
+        });
+    for (ObjHeader *node : garbage) freeGarbageNode(node);
+    return (int64_t)garbage.size();
+}
+
+} // namespace
+
+extern "C" void rt_cc_candidate(void *object) {
+    auto *o = static_cast<ObjHeader *>(object);
+    o->rc |= RC_BUFFERED;
+    setColor(o, COLOR_PURPLE);
+    gState.roots.push_back(o);
+    ++gState.stats.candidates;
+    if (gState.mode == CycleMode::Auto && gState.roots.size() >= gState.threshold) gCycleCollectionPending = true;
+}
+
+int64_t collectCycles() {
+    if (gState.running) return 0;
+    gState.running = true;
+    gCycleCollectionPending = false;
+    int64_t freed = collectOnce();
+    gState.running = false;
+    ++gState.stats.runs;
+    gState.stats.collected += freed;
+    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
+    return freed;
+}
+
+void runPendingCollection() { collectCycles(); }
+
+void setCycleMode(CycleMode mode) {
+    gState.mode = mode;
+    if (mode != CycleMode::Auto) gCycleCollectionPending = false;
+}
+CycleMode cycleMode() { return gState.mode; }
+CycleStats cycleStats() { return gState.stats; }
+
+void finishCycles(bool debugReport) {
+    if (gState.mode == CycleMode::Auto) {
+        collectCycles();
+        return;
+    }
+    if (gState.mode == CycleMode::Off && debugReport) {
+        // Count what a collection would free without freeing it: trial deletion up to the white nodes.
+        int64_t count = 0;
+        std::vector<ObjHeader *> kept;
+        for (ObjHeader *root : gState.roots)
+            if (colorOf(root) == COLOR_PURPLE && countOf(root) > 0) {
+                markGray(root);
+                kept.push_back(root);
+            }
+        for (ObjHeader *root : kept) scan(root);
+        std::vector<ObjHeader *> garbage;
+        for (ObjHeader *root : kept) gatherWhite(root, garbage);
+        count = (int64_t)garbage.size();
+        if (count) std::fprintf(stderr, "warning: %lld objects leaked in reference cycles\n", (long long)count);
+    }
+}
+
+} // namespace saqut::rt
+
+// Primitives of std/memory.sqt (docs/ADR.md ADR-1).
+extern "C" {
+int64_t rt_cc_collect() { return saqut::rt::collectCycles(); }
+void rt_cc_set_mode(int64_t mode) {
+    saqut::rt::setCycleMode(mode == 1 ? saqut::rt::CycleMode::Manual
+                                      : mode == 2 ? saqut::rt::CycleMode::Off : saqut::rt::CycleMode::Auto);
+}
+// 0: candidates registered, 1: objects collected, 2: collections run
+int64_t rt_cc_stat(int64_t which) {
+    saqut::rt::CycleStats stats = saqut::rt::cycleStats();
+    return which == 0 ? stats.candidates : which == 1 ? stats.collected : stats.runs;
+}
+}

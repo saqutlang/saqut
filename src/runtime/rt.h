@@ -49,7 +49,10 @@ inline constexpr int64_t kStringTailBytes = 4;
 // Produced at compile time, lives in read-only memory; one per heap type.
 // The format is VERSIONED: `version` is always the first field (offset 0). Adding or changing
 // a field bumps the version. Independent of DWARF; the runtime needs it (drop, element size).
-inline constexpr uint32_t TYPEDESC_VERSION = 2; // 2: function tables (tableCount, tables)
+inline constexpr uint32_t TYPEDESC_VERSION = 3; // 2: function tables (tableCount, tables); 3: `flags` (was reserved)
+
+// TypeDesc::flags bits
+inline constexpr uint32_t TYPEDESC_MAY_CYCLE = 1; // an object of this type can be on a reference cycle (CycleAnalysis)
 
 enum DescKind : uint32_t {
     KIND_OBJ = 1,     // heap, reference counted
@@ -108,7 +111,7 @@ struct TypeDesc {
     const FieldDesc *fields;
     int64_t elemSize;     // array: element size
     uint32_t tableCount;  // obj: number of function tables (0 for the other kinds)
-    uint32_t reserved;    // 0
+    uint32_t flags;       // TYPEDESC_* bits
     const TableDesc *tables; // the prefix's tables first, in the same order
 };
 
@@ -126,6 +129,15 @@ struct ObjHeader {
     int64_t rc;
     const TypeDesc *desc;
 };
+
+// Array header: `data` is a separate block (see the top of this file)
+struct ArrayHeader {
+    int64_t rc;
+    const TypeDesc *desc;
+    int64_t len, cap;
+    void *data;
+};
+static_assert(sizeof(ArrayHeader) == 40);
 
 enum PanicCode : int32_t {
     PANIC_BOUNDS = 1,     // array index out of bounds
@@ -146,6 +158,9 @@ const char *panicMessage(int32_t code);
 // Program arguments (the frontend's `main(string[] args)` bridge reads them with rt_argc/rt_arg).
 // The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program name; it is the first argument.
 void setProgramArgs(std::vector<std::string> args);
+
+// Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before liveAllocations().
+void finishProgram(bool debugReport);
 
 // Number of live (not yet freed) allocations: leak test
 int64_t liveAllocations();

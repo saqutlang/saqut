@@ -1,5 +1,6 @@
 #include "driver/HirDriver.h"
 
+#include "heavyir/CycleAnalysis.h"
 #include "heavyir/Lower.h"
 #include "heavyir/Parser.h"
 #include "lightir/Builder.h"
@@ -96,6 +97,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     auto lm = lowerChecked(m, err, opts.debugger);
     if (!lm) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     if (dumpLIR) std::fputs(lir::print(*lm).c_str(), stdout);
+    if (opts.dumpCycles) std::fputs(hir::CycleAnalysis(m).dump().c_str(), stderr);
     auto *mainFn = m.getFunction("main");
     if (!mainFn || mainFn->isExtern || !mainFn->params.empty() ||
         !(mainFn->retType->isVoid() || (mainFn->retType->isInt() && mainFn->retType->bits == 64))) {
@@ -128,6 +130,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         std::fprintf(stderr, "[saqut] lower+compile: %.1f ms, run: %.1f ms\n", ms(t0, t1), ms(t1, t2));
     }
+    rt::finishProgram(rtChecks);
     int64_t live = rt::liveAllocations();
     if (live != 0) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);

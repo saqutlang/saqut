@@ -1,0 +1,24 @@
+// `import { collectCycles, setCycleMode, cycleStats } from "memory";` (docs/ADR.md ADR-1). The cycle
+// collector frees objects that only reference each other. Automatic collection is the default;
+// `manual` collects only when asked; `off` never collects (cycles leak).
+
+// Frees every unreachable cycle now; returns the number of objects freed.
+export long collectCycles() {
+    return __cc_collect();
+}
+
+// 0 = auto, 1 = manual, 2 = off
+export void setCycleMode(mode : int) {
+    __cc_set_mode(mode as long);
+}
+
+// What the collector did so far: candidates registered, objects collected, collections run.
+export struct CycleStats {
+    candidates : long;
+    collected : long;
+    runs : long;
+}
+
+export CycleStats cycleStats() {
+    return {candidates = __cc_stat(0), collected = __cc_stat(1), runs = __cc_stat(2)};
+}

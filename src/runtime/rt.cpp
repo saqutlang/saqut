@@ -2,6 +2,7 @@
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/Experiment.h"
+#include "runtime/cycles.h"
 
 #include <charconv>
 #include <cmath>
@@ -26,13 +27,8 @@ struct StrHdr {
     int64_t letters; // code point count, -1 while not known (std letterCount fills it)
     unsigned char bytes[];
 };
-struct ArrHdr {
-    int64_t rc;
-    const TypeDesc *desc;
-    int64_t len, cap;
-    void *data;
-};
-static_assert(offsetof(StrHdr, bytes) == 32 && sizeof(ArrHdr) == 40);
+using ArrHdr = ArrayHeader;
+static_assert(offsetof(StrHdr, bytes) == 32);
 
 // Dead-object list and the draining flag.
 // NOTE: thread-local for now. When goroutines arrive, this pair will move into the
@@ -78,9 +74,18 @@ int64_t liveAllocations() {
     return gLive;
 }
 void setDebugChecks(bool on) { gChecks = on; }
+void finishProgram(bool debugReport) { finishCycles(debugReport); }
 DebugStats debugStats() { return gStats; }
 
 extern "C" {
+
+void rt_cc_candidate(void *object);
+int64_t rt_cc_collect();
+void rt_cc_set_mode(int64_t mode);
+int64_t rt_cc_stat(int64_t which);
+void *rt_weak_new(void *object);
+void *rt_weak_get(void *box);
+extern const TypeDesc rt_desc_weakbox;
 
 // The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
@@ -175,6 +180,7 @@ void rt_free(void *p) {
 
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
+    if (__builtin_expect(gCycleCollectionPending, 0) && !tDraining) runPendingCollection();
     if (gChecks) {
         checkDesc(desc, nullptr, "creation");
         ++gStats.created;
@@ -197,12 +203,15 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
 // during draining (the field releases of drop functions) only append to the list.
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
-    if (gChecks) { // validate while the object is still alive (rc = 0, desc intact)
-        if ((h->rc & RC_COUNT_MASK) != 0) badHeader(obj, "death: rc != 0");
+    const int64_t word = h->rc;
+    if (gChecks) { // validate while the object is still alive (count 0, desc intact)
+        if ((word & RC_COUNT_MASK) != 0) badHeader(obj, "death: rc != 0");
         checkDesc(h->desc, obj, "death");
         ++gStats.validated;
     }
-    h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
+    if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
+    // the rc field now means "next dead object"; bit 0 (pointers are 16-aligned) remembers "buffered"
+    h->rc = reinterpret_cast<int64_t>(tDeadHead) | ((word & RC_BUFFERED) ? 1 : 0);
     tDeadHead = obj;
     if (tDraining) return;
     tDraining = true;
@@ -213,10 +222,19 @@ void rt_release_dead(void *obj) {
 #endif
     while (tDeadHead) {
         auto *o = static_cast<ObjHeader *>(tDeadHead);
-        tDeadHead = reinterpret_cast<void *>(o->rc);
+        const int64_t link = o->rc;
+        tDeadHead = reinterpret_cast<void *>(link & ~int64_t(1));
         const TypeDesc *d = o->desc;
         if (d->drop) d->drop(o);                                       // releases fields only
-        if (d->kind == KIND_ARRAY) rt_free(static_cast<ArrHdr *>(static_cast<void *>(o))->data); // data block
+        if (d->kind == KIND_ARRAY) {                                   // the data block
+            auto *array = static_cast<ArrHdr *>(static_cast<void *>(o));
+            rt_free(array->data);
+            array->data = nullptr;
+        }
+        if (link & 1) { // still in the candidate buffer: keep the block as a zombie until the next collection
+            o->rc = RC_BUFFERED;
+            continue;
+        }
         if (special) rt_free(o);
         else freePlain(o);
     }
@@ -354,6 +372,7 @@ void rt_aot_init(int32_t argc, char **argv) {
 }
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
+    finishProgram(gChecks);
     if (gLive != 0) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)gLive);
         return 3;
@@ -455,6 +474,13 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_panic_at", (void *)&rt_panic_at},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
+        {"rt_cc_candidate", (void *)&rt_cc_candidate},
+        {"rt_cc_collect", (void *)&rt_cc_collect},
+        {"rt_cc_set_mode", (void *)&rt_cc_set_mode},
+        {"rt_cc_stat", (void *)&rt_cc_stat},
+        {"rt_weak_new", (void *)&rt_weak_new},
+        {"rt_weak_get", (void *)&rt_weak_get},
+        {"rt_desc_weakbox", (void *)&rt_desc_weakbox},
         {"rt_string_concat", (void *)&rt_string_concat},
         {"rt_string_eq", (void *)&rt_string_eq},
         {"rt_array_new", (void *)&rt_array_new},

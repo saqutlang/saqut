@@ -295,6 +295,8 @@ alanlar birebir; tablolar yalnız obj'de, bir tablo iki kez yok, fonksiyon sayı
 alıcı (o obj ya da öneki; **alt tipi değil**); `obj_view` yalnız önek zincirinde yukarı; `anyobj_from` ve `call_table`
 yalnız tabloyu taşıyan alıcıda. Downcast komutu yoktur. Neden güvenli: fonksiyon her zaman alıcının kendi tablosundan
 okunur ve o tablodaki her fonksiyon alıcının gerçek tipini (ya da öneklerini) kabul eder.
+TypeDesc **sürüm 3**: `reserved` alanı `flags` oldu (yerleşim aynı, 80 bayt); `TYPEDESC_MAY_CYCLE = 1` bayrağını döngü
+analizi (`CycleAnalysis`) somut obj ve dizi tiplerine yazar. Sayaç kelimesinin bayrak bitleri için `rt.h` başı ve ADR-5.
 Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_down`, `anyobj_from_missing`, `call_table_*`.
 
 ## Bilinen sınırlar

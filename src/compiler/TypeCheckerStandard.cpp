@@ -49,16 +49,32 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
         program_.primitives.push_back(std::move(info));
         return program_.primitives.back().get();
     }
-    if (name == "__sqrt") { // the production primitive: the C library's sqrt (a machine instruction)
+    // Production primitives that call a runtime symbol (std only). T-B moves them to `call_runtime`.
+    struct RuntimePrimitive {
+        const char *name, *symbol;
+        Ty returnType;
+        std::vector<Ty> parameters;
+    };
+    const std::vector<RuntimePrimitive> runtimePrimitives = {
+        {"__sqrt", "sqrt", Ty::Double, {Ty::Double}}, // the C library's sqrt (a machine instruction)
+        {"__cc_collect", "rt_cc_collect", Ty::Long, {}},
+        {"__cc_set_mode", "rt_cc_set_mode", Ty::Void, {Ty::Long}},
+        {"__cc_stat", "rt_cc_stat", Ty::Long, {Ty::Long}},
+    };
+    for (const RuntimePrimitive &entry : runtimePrimitives) {
+        if (name != entry.name)
+            continue;
         auto info = std::make_unique<FunctionInfo>();
         info->name = name;
-        info->externName = "sqrt";
+        info->externName = entry.symbol;
         info->primitive = true;
-        info->returnType = Ty::Double;
-        info->parameters = {Ty::Double};
-        info->parameterNames = {"value"};
-        info->assignedParameters = {false};
-        info->capturedParameters = {false};
+        info->returnType = entry.returnType;
+        info->parameters = entry.parameters;
+        for (size_t i = 0; i < entry.parameters.size(); ++i) {
+            info->parameterNames.push_back("value" + std::to_string(i));
+            info->assignedParameters.push_back(false);
+            info->capturedParameters.push_back(false);
+        }
         program_.primitives.push_back(std::move(info));
         return program_.primitives.back().get();
     }

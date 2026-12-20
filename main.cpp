@@ -9,6 +9,7 @@
 // There is no frontend yet: tests use lir::Builder, and .lir files are written by hand.
 
 #include "runtime/Experiment.h"
+#include "runtime/cycles.h"
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
 #include "driver/HirDriver.h"
@@ -388,8 +389,16 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--dump-lir")) dumpLIR = true;
         else if (!std::strcmp(argv[i], "--dump-hir")) dumpHir = true;
         else if (!std::strcmp(argv[i], "--dump-llvm")) opts.dumpLLVM = true;
+        else if (!std::strcmp(argv[i], "--dump-cycles")) opts.dumpCycles = true;
         else if (!std::strcmp(argv[i], "--debug")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--time")) timing = true;
+        else if (!std::strncmp(argv[i], "--cycles=", 9)) {
+            const char *mode = argv[i] + 9;
+            if (!std::strcmp(mode, "auto")) rt::setCycleMode(rt::CycleMode::Auto);
+            else if (!std::strcmp(mode, "manual")) rt::setCycleMode(rt::CycleMode::Manual);
+            else if (!std::strcmp(mode, "off")) rt::setCycleMode(rt::CycleMode::Off);
+            else { std::fprintf(stderr, "saqut: --cycles expects auto, manual or off\n"); return 2; }
+        }
 #ifdef SAQUT_EXPERIMENT
         else if (!std::strcmp(argv[i], "--rc-count")) { // T-0 experiment (hidden)
             experiment::state().countRc = true;
@@ -422,6 +431,7 @@ int main(int argc, char **argv) {
                       "  saqut build <file.hir> [-o output] [-g]    AOT: executable (-g: DWARF)\n"
                       "  saqut test  [options]                      all tests\n\n"
                       "options: -O0..-O3  --dump-lir  --dump-llvm  --debug (gdb, .lir lines)  --time\n"
+                      "         --cycles=auto|manual|off (cycle collector; default auto)\n"
                       "         --no-rc-opt (turn off the HeavyIR rc-opt pass; it only runs at -O1+ anyway)");
             return 0;
         } else if (argv[i][0] == '-') { std::fprintf(stderr, "saqut: unknown option %s\n", argv[i]); return 2; }
