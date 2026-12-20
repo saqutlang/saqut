@@ -1,6 +1,7 @@
 #include "runtime/rt.h"
 
 #include "compiler/CompilerMutation.h"
+#include "runtime/Experiment.h"
 
 #include <charconv>
 #include <cmath>
@@ -70,7 +71,12 @@ const char *panicMessage(int32_t code) {
 }
 
 void setProgramArgs(std::vector<std::string> args) { gArgs = std::move(args); }
-int64_t liveAllocations() { return gLive; }
+int64_t liveAllocations() {
+#ifdef SAQUT_EXPERIMENT
+    if (experiment::noRc()) return 0; // NORC never frees: the leak check is off in this mode
+#endif
+    return gLive;
+}
 void setDebugChecks(bool on) { gChecks = on; }
 DebugStats debugStats() { return gStats; }
 
@@ -97,6 +103,24 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 
 void *rt_alloc(int64_t size) {
     if (size <= 0) size = 1;
+#ifdef SAQUT_EXPERIMENT
+    if (experiment::state().countRc || experiment::state().noRc) {
+        auto &x = experiment::state();
+        size_t rounded = ((size_t)size + 15) & ~(size_t)15;
+        x.bytesAllocated += (int64_t)rounded;
+        if (x.noRc) { // bump from the pre-populated region; rt_free is a no-op
+            if (x.used + rounded > x.regionBytes) {
+                std::fflush(stdout);
+                std::fputs("fatal: norc region exhausted\n", stderr);
+                _exit(103);
+            }
+            void *q = x.region + x.used;
+            x.used += rounded;
+            ++gLive;
+            return q;
+        }
+    }
+#endif
     void *p = std::malloc((size_t)size);
     if (!p) rt_panic(PANIC_OOM, nullptr, 0, 0);
     ++gLive;
@@ -105,6 +129,9 @@ void *rt_alloc(int64_t size) {
 
 void rt_free(void *p) {
     if (!p) return;
+#ifdef SAQUT_EXPERIMENT
+    if (experiment::noRc()) return;
+#endif
     --gLive;
     std::free(p);
 }
@@ -115,6 +142,9 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
         checkDesc(desc, nullptr, "creation");
         ++gStats.created;
     }
+#ifdef SAQUT_EXPERIMENT
+    ++experiment::state().allocations;
+#endif
     auto *h = static_cast<ObjHeader *>(rt_alloc(size));
     h->rc = 1;
     h->desc = desc;
@@ -197,6 +227,13 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     a->len = n;
     a->cap = n;
     if (n) {
+#ifdef SAQUT_EXPERIMENT
+        if (experiment::countRc() || experiment::noRc()) {
+            a->data = rt_alloc(n * es); // counted; the NORC region is fresh (zero) memory
+            if (!experiment::noRc()) std::memset(a->data, 0, (size_t)(n * es));
+            return a;
+        }
+#endif
         a->data = std::calloc((size_t)n, (size_t)es);
         if (!a->data) rt_panic(PANIC_OOM, nullptr, 0, 0);
         ++gLive;
@@ -252,6 +289,12 @@ void rt_array_reserve(void *arr, int64_t n) {
     a->data = nd;
     a->cap = n;
 }
+
+#ifdef SAQUT_EXPERIMENT
+// Called by generated code on every retain / release that really writes a counter (--rc-count).
+void rt_exp_retain() { ++experiment::state().retains; }
+void rt_exp_release() { ++experiment::state().releases; }
+#endif
 
 // ---- AOT entry: the C `main` emitted by the compiler wraps saqut_main with these
 // SAQUT_RT_CHECKS=1 turns on desc checking (same as --debug in the JIT).
@@ -388,6 +431,10 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"sqrt", (void *)static_cast<double (*)(double)>(&std::sqrt)},
         {"rt_argc", (void *)&rt_argc},
         {"rt_arg", (void *)&rt_arg},
+#ifdef SAQUT_EXPERIMENT
+        {"rt_exp_retain", (void *)&rt_exp_retain},
+        {"rt_exp_release", (void *)&rt_exp_release},
+#endif
     };
     return s;
 }

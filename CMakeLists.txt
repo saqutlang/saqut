@@ -162,6 +162,14 @@ if(SAQUT_MUTATION_TESTS)
     endforeach()
 endif()
 
+# T-0 experiment (RC counters, NORC bump mode): hidden flags --rc-count / --norc=<bytes>; never in the normal binary.
+option(SAQUT_EXPERIMENT "Build the T-0 RC measurement experiment switches" OFF)
+if(SAQUT_EXPERIMENT)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+        target_compile_definitions(${target} PRIVATE SAQUT_EXPERIMENT)
+    endforeach()
+endif()
+
 #####################################
 # Frontend: sözdizimi katmanı (issue #311). LLVM'e bağlanmaz; `saqut` ikilisine girmez.
 # saqutfrontend statik kütüphane, frontendtest ayrı yürütülebilir dosya + ctest (`frontend`).

@@ -1,0 +1,36 @@
+// T-0 experiment switches (NEXT-MISSION T-0, DECISIONS.md K-104): an RC operation counter
+// (--rc-count) and a no-RC bump-allocator mode (--norc=<bytes>) used to measure the ceiling of an
+// ideal tracing GC. Exists only in -DSAQUT_EXPERIMENT=ON builds; the normal binary has constant
+// `false` flags and no code. The experiment never changes language behaviour.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace saqut::experiment {
+
+#ifdef SAQUT_EXPERIMENT
+struct State {
+    bool countRc = false;     // generated code calls rt_exp_retain / rt_exp_release
+    bool noRc = false;        // no retain/release is generated; rt_alloc bumps a region
+    uint8_t *region = nullptr;
+    size_t regionBytes = 0;
+    size_t used = 0;
+    int64_t allocations = 0;  // rt_new calls
+    int64_t retains = 0;
+    int64_t releases = 0;
+    int64_t bytesAllocated = 0; // every rt_alloc, 16-byte rounded (array data blocks included)
+    double fillMilliseconds = 0;
+};
+State &state();
+inline bool countRc() { return state().countRc; }
+inline bool noRc() { return state().noRc; }
+// Maps the NORC region (MAP_POPULATE) and records the fill time; false on failure.
+bool openRegion(size_t bytes);
+void printCounters();
+#else
+constexpr bool countRc() { return false; }
+constexpr bool noRc() { return false; }
+#endif
+
+} // namespace saqut::experiment

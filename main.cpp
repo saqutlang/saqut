@@ -8,6 +8,7 @@
 //
 // There is no frontend yet: tests use lir::Builder, and .lir files are written by hand.
 
+#include "runtime/Experiment.h"
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
 #include "driver/HirDriver.h"
@@ -389,6 +390,19 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--dump-llvm")) opts.dumpLLVM = true;
         else if (!std::strcmp(argv[i], "--debug")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--time")) timing = true;
+#ifdef SAQUT_EXPERIMENT
+        else if (!std::strcmp(argv[i], "--rc-count")) { // T-0 experiment (hidden)
+            experiment::state().countRc = true;
+            std::atexit(experiment::printCounters);
+        } else if (!std::strncmp(argv[i], "--norc=", 7)) {
+            experiment::state().noRc = true;
+            if (!experiment::openRegion((size_t)std::strtoull(argv[i] + 7, nullptr, 10))) {
+                std::fprintf(stderr, "saqut: could not map the norc region\n");
+                return 2;
+            }
+            std::atexit(experiment::printCounters);
+        }
+#endif
         else if (argv[i][0] == '-' && argv[i][1] == 'O' && argv[i][2] >= '0' && argv[i][2] <= '3') opts.optLevel = argv[i][2] - '0';
         else if (!std::strcmp(argv[i], "-h") || !std::strcmp(argv[i], "--help")) {
             std::puts("saqut v2 (HeavyIR + LightIR backend)\n\n"

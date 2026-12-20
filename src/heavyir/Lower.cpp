@@ -1,6 +1,7 @@
 #include "heavyir/Lower.h"
 
 #include "compiler/CompilerMutation.h"
+#include "runtime/Experiment.h"
 
 #include "lightir/Builder.h"
 #include "runtime/rt.h"
@@ -240,7 +241,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_;
+        *rtDead_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -366,6 +367,10 @@ class Lowerer {
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
+        if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
+            rtExpRetain_ = ext("rt_exp_retain", v, {});
+            rtExpRelease_ = ext("rt_exp_release", v, {});
+        }
         rtDescString_ = out_->addGlobal("rt_desc_string", descTy(), true);
         rtDescString_->linkage = L::Linkage::Extern;
     }
@@ -789,19 +794,24 @@ class Lowerer {
 
     // ============================================================ RC
     void retain(const Type *t, L::Value *x) {
+        if (experiment::noRc()) return; // T-0 NORC mode: no counter operations at all
         switch (t->kind) {
         case TypeKind::Obj:
         case TypeKind::Array:
         case TypeKind::AnyObj: {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             b_.store(b_.add(rc, b_.i64(1)), x);
+            if (rtExpRetain_) b_.call(rtExpRetain_, {});
             break;
         }
         case TypeKind::String: { // an immortal literal (rc < 0, read-only memory) is never written
             x = carry(x);
             auto *rc = b_.load(lt_.i64(), x, "rc");
             when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain",
-                 [&] { b_.store(b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1)), x); });
+                 [&] {
+                     b_.store(b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1)), x);
+                     if (rtExpRetain_) b_.call(rtExpRetain_, {});
+                 });
             break;
         }
         case TypeKind::Opt: {
@@ -822,6 +832,7 @@ class Lowerer {
     }
 
     void release(const Type *t, L::Value *x) {
+        if (experiment::noRc()) return; // T-0 NORC mode: nothing is released
         switch (t->kind) {
         case TypeKind::Obj:
         case TypeKind::Array:
@@ -831,6 +842,7 @@ class Lowerer {
             auto dec = [&] {
                 auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
                 b_.store(nrc, x);
+                if (rtExpRelease_) b_.call(rtExpRelease_, {});
                 // dead: obj/array go to the iterative drop queue; a string has no sub-objects,
                 // freed directly dead: all heap kinds take the same path (the iterative drop queue)
                 when(b_.icmp(L::Pred::EQ, nrc, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });

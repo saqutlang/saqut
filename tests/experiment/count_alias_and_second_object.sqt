@@ -1,0 +1,8 @@
+// EXPECT_COUNT: allocations=2 retains=1 releases=3 bytes_allocated=64 — alias retains once; three scope-end releases
+class Box { public v : int; Box(v : int) { this.v = v; } }
+int main() {
+    let a : Box = new Box(1);
+    let b : Box = a;
+    let c : Box = new Box(2);
+    return b.v + c.v - 3;
+}

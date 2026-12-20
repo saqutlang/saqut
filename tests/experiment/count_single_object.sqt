@@ -1,0 +1,6 @@
+// EXPECT_COUNT: allocations=1 retains=0 releases=1 bytes_allocated=32 — one object, released once at scope end
+class Box { public v : int; Box(v : int) { this.v = v; } }
+int main() {
+    let a : Box = new Box(1);
+    return a.v - 1;
+}
