@@ -1,0 +1,32 @@
+// T-0 bench (DECISIONS.md K-104): classic binary-trees, LARGE size. Every pass builds a complete
+// tree of depth 20 (2097151 nodes, about 100 MiB live as malloc chunks, > 8 x the 8 MiB L3 of the
+// measuring machine), counts its nodes and drops it; 19 passes = 39.8 M nodes in total.
+// The small size is bench/binary_trees_small.sqt; the C twin is bench/binary_trees.c.
+class Tree {
+    public left : opt<Tree>;
+    public right : opt<Tree>;
+    Tree(left : opt<Tree>, right : opt<Tree>) {
+        this.left = left;
+        this.right = right;
+    }
+}
+Tree build(depth : int) {
+    if (depth == 0) {
+        return new Tree(null, null);
+    }
+    return new Tree(build(depth - 1), build(depth - 1));
+}
+int check(tree : Tree) {
+    let l : Tree = tree.left else { return 1; };
+    let r : Tree = tree.right else { return 1; };
+    return 1 + check(l) + check(r);
+}
+int main() {
+    let total : long = 0;
+    for (let pass : int = 0; pass < 19; pass = pass + 1) {
+        let tree : Tree = build(20);
+        total = total + (check(tree) as long);
+    }
+    print(total as string);
+    return 0;
+}

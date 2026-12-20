@@ -1,0 +1,48 @@
+// T-0 bench: a tree whose nodes point back to their parent (opt<Node> field), the case an RC
+// cycle collector exists for. Depth 16 (131071 nodes), 40 passes. Nothing is ever freed without a
+// cycle collector, so the leak check is expected to report (exit 3) in normal mode; the NORC mode
+// runs the very same program. The C twin is bench/parent_tree.c (it frees the tree).
+class Node {
+    public parent : opt<Node>;
+    public left : opt<Node>;
+    public right : opt<Node>;
+    Node(parent : opt<Node>) {
+        this.parent = parent;
+        this.left = null;
+        this.right = null;
+    }
+}
+Node build(depth : int, parent : opt<Node>) {
+    let node : Node = new Node(parent);
+    if (depth > 0) {
+        node.left = build(depth - 1, node);
+        node.right = build(depth - 1, node);
+    }
+    return node;
+}
+// the sum of the depths seen from every node up to the root: walks the parent links
+int rootDistance(node : Node) {
+    let steps : int = 0;
+    let current : opt<Node> = node.parent;
+    while (current != null) {
+        let up : Node = current ?? node;
+        steps += 1;
+        current = up.parent;
+    }
+    return steps;
+}
+int walk(node : Node) {
+    let total : int = rootDistance(node);
+    let l : Node = node.left else { return total; };
+    let r : Node = node.right else { return total; };
+    return total + walk(l) + walk(r);
+}
+int main() {
+    let total : long = 0;
+    for (let pass : int = 0; pass < 40; pass = pass + 1) {
+        let root : Node = build(16, null);
+        total = total + (walk(root) as long);
+    }
+    print(total as string);
+    return 0;
+}

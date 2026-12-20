@@ -1,0 +1,71 @@
+; T-0 side measurement (not a language bench): binary-trees LARGE (depth 20, 19 passes) written
+; directly in HeavyIR with the least possible RC traffic: obj_new moves its children in, check only
+; borrows (field_get / opt_unwrap), the root is released once per pass (one counter write per node,
+; no retains). It shows the RC cost of the allocator-and-drop path without the frontend's
+; constructor/else-unwrap overhead. Compared with bench/binary_trees.sqt in the T-0 report.
+; OUTPUT: 39845869
+
+obj Tree { left: opt<Tree>, right: opt<Tree> }
+
+extern void @print_i64(i64)
+
+func Tree @build(i32 %depth) {
+  %z = eq i32 %depth, 0
+  br %z ? leaf : inner
+  leaf {
+    %n = obj_new Tree { left: opt<Tree> null, right: opt<Tree> null }
+    ret Tree %n
+  }
+  inner {
+    %d = sub i32 %depth, 1
+    %l = call Tree @build(i32 %d)
+    %r = call Tree @build(i32 %d)
+    %lo = opt_some Tree %l
+    %ro = opt_some Tree %r
+    %m = obj_new Tree { left: opt<Tree> %lo, right: opt<Tree> %ro }
+    ret Tree %m
+  }
+}
+
+func i64 @check(Tree %t) {
+  var i64 $sum = 1
+  %lo = field_get Tree %t, left
+  %has = opt_is Tree %lo
+  br %has ? kids : done
+  kids {
+    %lq = field_get Tree %t, left
+    %ro = field_get Tree %t, right
+    %l = opt_unwrap Tree %lq
+    %r = opt_unwrap Tree %ro
+    %a = call i64 @check(Tree %l)
+    %b = call i64 @check(Tree %r)
+    %ab = add i64 %a, %b
+    $sum = add i64 $sum, %ab
+    br done
+  }
+  done {
+    ret i64 $sum
+  }
+}
+
+func i64 @main() {
+  var i64 $total = 0
+  var i64 $pass = 0
+  br loop
+  loop {
+    %go = lt i64 $pass, 19
+    br %go ? body : end
+  }
+  body {
+    %t = call Tree @build(i32 20)
+    %c = call i64 @check(Tree %t)
+    $total = add i64 $total, %c
+    release Tree %t
+    $pass = add i64 $pass, 1
+    br loop
+  }
+  end {
+    call void @print_i64(i64 $total)
+    ret i64 0
+  }
+}

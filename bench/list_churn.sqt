@@ -1,0 +1,39 @@
+// T-0 bench: a linked-list queue. 10000000 enqueues at the tail, a dequeue from the head whenever
+// more than 1000 items are queued, and a full walk of the list after every 1000th enqueue
+// (10 M walk steps in total). The C twin is bench/list_churn.c.
+class Item {
+    public value : int;
+    public next : opt<Item>;
+    Item(value : int) {
+        this.value = value;
+        this.next = null;
+    }
+}
+int main() {
+    let head : Item = new Item(0);
+    let tail : Item = head;
+    let size : int = 1;
+    let sum : long = 0;
+    for (let i : int = 1; i <= 10000000; i = i + 1) {
+        let item : Item = new Item(i);
+        tail.next = item;
+        tail = item;
+        size += 1;
+        if (size > 1000) {
+            sum = sum + (head.value as long);
+            head = head.next else { return 1; };
+            size -= 1;
+        }
+        if (i % 1000 == 0) {
+            let current : Item = head;
+            let steps : int = 1;
+            while (steps < size) {
+                current = current.next else { return 2; };
+                sum = sum + (current.value as long);
+                steps += 1;
+            }
+        }
+    }
+    print(sum as string);
+    return 0;
+}

@@ -1,0 +1,19 @@
+// T-0 bench: string building and splitting. 400000 numbered pieces ("item<i>,") are appended to a
+// chunk; every 200 pieces the chunk is split at "," and the piece lengths are added, then the chunk
+// restarts. The C twin is bench/string_build.c (malloc'd chunk and pieces, free).
+int main() {
+    let chunk : string = "";
+    let total : long = 0;
+    for (let i : int = 0; i < 400000; i = i + 1) {
+        chunk = chunk + "item" + (i as string) + ",";
+        if (i % 200 == 199) {
+            let pieces : string[] = chunk.split(",");
+            for (let k : int = 0; k < pieces.length; k = k + 1) {
+                total = total + (pieces[k].length as long);
+            }
+            chunk = "";
+        }
+    }
+    print(total as string);
+    return 0;
+}
