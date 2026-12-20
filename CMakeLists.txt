@@ -64,6 +64,8 @@ target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_D
 # LLVM (shared for now: llvm-install-shared; a release can be made static with llvm-install)
 #####################################
 
+option(SAQUT_EXPERIMENT "Build the T-0 RC measurement experiment switches" OFF)
+
 find_package(LLVM CONFIG REQUIRED
     PATHS "${CMAKE_CURRENT_SOURCE_DIR}/llvm-install-shared/lib/cmake/llvm"
     NO_DEFAULT_PATH
@@ -108,8 +110,11 @@ llvm_config(${target}
     orcdebugging
     orctargetprocess
     instrumentation
-    object
 )
+# The object-file reader is only needed by the experiment-only --perf-map symbol dump (DECISIONS.md K-108).
+if(SAQUT_EXPERIMENT)
+    llvm_config(${target} object)
+endif()
 endforeach()
 
 #####################################
@@ -164,7 +169,6 @@ if(SAQUT_MUTATION_TESTS)
 endif()
 
 # T-0 experiment (RC counters, NORC bump mode): hidden flags --rc-count / --norc=<bytes>; never in the normal binary.
-option(SAQUT_EXPERIMENT "Build the T-0 RC measurement experiment switches" OFF)
 if(SAQUT_EXPERIMENT)
     foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
         target_compile_definitions(${target} PRIVATE SAQUT_EXPERIMENT)
