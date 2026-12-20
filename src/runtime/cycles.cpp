@@ -156,6 +156,21 @@ void freeGarbageNode(ObjHeader *node) {
     rt_free(node);
 }
 
+// Frees the zombies (objects that died while buffered) and compacts the buffer. Modes that do not collect
+// run this when the buffer grows and at the end, so a dead object is never kept for good.
+void pruneZombies() {
+    size_t kept = 0;
+    for (ObjHeader *root : gState.roots) {
+        if (colorOf(root) == COLOR_BLACK && countOf(root) == 0) {
+            root->rc &= ~RC_BUFFERED;
+            rt_free(root);
+        } else {
+            gState.roots[kept++] = root;
+        }
+    }
+    gState.roots.resize(kept);
+}
+
 int64_t collectOnce() {
     std::vector<ObjHeader *> work;
     work.swap(gState.roots);
@@ -196,7 +211,13 @@ extern "C" void rt_cc_candidate(void *object) {
     setColor(o, COLOR_PURPLE);
     gState.roots.push_back(o);
     ++gState.stats.candidates;
-    if (gState.mode == CycleMode::Auto && gState.roots.size() >= gState.threshold) gCycleCollectionPending = true;
+    if (gState.roots.size() < gState.threshold) return;
+    if (gState.mode == CycleMode::Auto) {
+        gCycleCollectionPending = true;
+    } else {
+        pruneZombies();
+        gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
+    }
 }
 
 int64_t collectCycles() {
@@ -225,6 +246,7 @@ void finishCycles(bool debugReport) {
         collectCycles();
         return;
     }
+    pruneZombies();
     if (gState.mode == CycleMode::Off && debugReport) {
         // Count what a collection would free without freeing it: trial deletion up to the white nodes.
         int64_t count = 0;

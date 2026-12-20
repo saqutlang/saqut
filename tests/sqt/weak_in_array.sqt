@@ -1,0 +1,27 @@
+// Weak references as array elements: the array does not keep the targets alive.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let keep : Item = new Item(2);
+    let boxes : weak<Item>[] = [];
+    boxes.push(weak(keep));
+    {
+        let temporary : Item = new Item(3);
+        boxes.push(weak(temporary));
+    }
+    let alive : int = 0;
+    for (const box : weak<Item> in boxes) {
+        let target : opt<Item> = box.get();
+        if (target != null) {
+            alive += (target ?? new Item(0)).value;
+        }
+    }
+    print(alive);
+    return 0;
+}
+// OUTPUT: 2

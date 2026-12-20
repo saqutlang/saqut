@@ -1,0 +1,21 @@
+// The weak box is released first; the target lives on and dies later without touching the box.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let target : Item = new Item(9);
+    let box : opt<weak<Item>> = weak(target);
+    let seen : opt<Item> = (box ?? weak(target)).get();
+    if (seen != null) {
+        print(1);
+    }
+    box = null;
+    print(target.value);
+    return 0;
+}
+// OUTPUT: 1
+// OUTPUT: 9

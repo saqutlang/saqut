@@ -1,0 +1,22 @@
+// The weak box is kept after the target died: it reads null, and releasing it later is safe.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+opt<weak<Item>> makeBox() {
+    let item : Item = new Item(1);
+    return weak(item);
+}
+
+int main() {
+    let box : opt<weak<Item>> = makeBox();
+    let target : opt<Item> = (box ?? weak(new Item(0))).get();
+    if (target == null) {
+        print("dead");
+    }
+    return 0;
+}
+// OUTPUT: dead

@@ -1,0 +1,33 @@
+// A parent link kept weak does not form a cycle: even with the collector off, nothing leaks.
+class Tree {
+    public kids : Tree[] = [];
+    public parent : opt<weak<Tree>> = null;
+    public id : int;
+    Tree(id : int) {
+        this.id = id;
+    }
+}
+
+int build() {
+    let root : Tree = new Tree(1);
+    let i : int = 0;
+    while (i < 3) {
+        let child : Tree = new Tree(10 + i);
+        child.parent = weak(root);
+        root.kids.push(child);
+        i += 1;
+    }
+    let sum : int = 0;
+    for (const kid : Tree in root.kids) {
+        let up : opt<Tree> = (kid.parent ?? weak(root)).get();
+        sum += (up ?? new Tree(0)).id;
+    }
+    return sum;
+}
+
+int main() {
+    print(build());
+    return 0;
+}
+// CYCLES: off
+// OUTPUT: 3

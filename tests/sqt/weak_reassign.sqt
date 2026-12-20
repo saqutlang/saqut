@@ -1,0 +1,19 @@
+// A weak variable is reassigned to another target; the old box is released, the new one works.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let a : Item = new Item(1);
+    let b : Item = new Item(2);
+    let w : weak<Item> = weak(a);
+    print((w.get() ?? new Item(-1)).value);
+    w = weak(b);
+    print((w.get() ?? new Item(-1)).value);
+    return 0;
+}
+// OUTPUT: 1
+// OUTPUT: 2

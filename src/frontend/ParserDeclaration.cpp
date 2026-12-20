@@ -39,8 +39,8 @@ const SyntaxNode *Parser::parseTopLevelItem() {
 // Skips type tokens (`List<Dict<int, string>>`, `T[]`); returns true if they form a valid type.
 bool Parser::skipTypeTokens(size_t &index) const {
     auto kindAt = [&](size_t i) { return lookahead(i).kind; };
-    if (!isTypeStart(kindAt(index)))
-        return false;
+    if (!isTypeStart(kindAt(index)) && !(kindAt(index) == TokenKind::Weak && kindAt(index + 1) == TokenKind::Less))
+        return false; // `weak<T>` is a type (docs/ADR.md ADR-5)
     ++index;
     if (kindAt(index) == TokenKind::Less) {
         size_t angle = 0;
@@ -53,7 +53,7 @@ bool Parser::skipTypeTokens(size_t &index) const {
                     ++index;
                     break;
                 }
-            } else if (!isTypeStart(kind) && kind != TokenKind::Comma &&
+            } else if (!isTypeStart(kind) && kind != TokenKind::Weak && kind != TokenKind::Comma &&
                        kind != TokenKind::LeftBracket && kind != TokenKind::RightBracket &&
                        kind != TokenKind::LeftParen && kind != TokenKind::RightParen)
                 return false;

@@ -1,0 +1,31 @@
+// weak<T> needs a class type; opt, numbers, strings, arrays, structs and interfaces are errors, and
+// weak(x) does not accept an opt (unwrap it first). Weak references cannot be compared.
+class Item {
+    Item() {
+    }
+}
+struct Point {
+    x : int;
+}
+interface Shape {
+    int sides();
+}
+void f(a : weak<int>, b : weak<string>, c : weak<Point>, d : weak<Shape>, e : weak<Item[]>) {
+}
+int main() {
+    let maybe : opt<Item> = null;
+    let w : weak<Item> = weak(maybe);
+    let item : Item = new Item();
+    let x : weak<Item> = weak(item);
+    let y : weak<Item> = weak(item);
+    if (x == y) {
+    }
+    return 0;
+}
+// ERROR: `weak<T>` needs a class type, found int
+// ERROR: `weak<T>` needs a class type, found string
+// ERROR: `weak<T>` needs a class type, found Point
+// ERROR: `weak<T>` needs a class type, found Shape
+// ERROR: `weak<T>` needs a class type, found Item[]
+// ERROR: `weak(x)` needs a class object, found opt<Item>
+// ERROR: operator `==` cannot be applied to weak<Item>

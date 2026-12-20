@@ -1,0 +1,33 @@
+// A weak reference to an object that the cycle collector frees reads null afterwards.
+import { collectCycles, setCycleMode } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+weak<Node> makeGarbage() {
+    let a : Node = new Node();
+    let b : Node = new Node();
+    a.next = b;
+    b.next = a;
+    return weak(a);
+}
+
+int main() {
+    setCycleMode(1);
+    let w : weak<Node> = makeGarbage();
+    if (w.get() != null) {
+        print("alive");
+    }
+    print(collectCycles() as int);
+    if (w.get() == null) {
+        print("null");
+    }
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: alive
+// OUTPUT: 2
+// OUTPUT: null

@@ -1,0 +1,18 @@
+// Two weak references to one target share a box; dropping one leaves the other working.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let strong : Item = new Item(5);
+    let first : opt<weak<Item>> = weak(strong);
+    let second : opt<weak<Item>> = weak(strong);
+    first = null;
+    let seen : opt<Item> = (second ?? weak(strong)).get();
+    print((seen ?? new Item(-1)).value);
+    return 0;
+}
+// OUTPUT: 5
