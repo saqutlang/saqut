@@ -112,6 +112,15 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
+- **SORU T-K120** (2026-12-22, K-120 thread modeli; kullanıcıya soruldu, öneri parantezde):
+  1. Paralellik: spawn edilen thread başka çekirdekte mi koşar? (öneri: evet, her thread kendi yığınında, çekirdeklere dağılır; bu yüzden referans tipler thread sınırını yalnız `copy`/`share`/`move` ile geçer)
+  2. Anahtar sözcüksüz `ch.send(b)`, `b` class/struct/array iken: derleme hatası mı? (öneri: evet; ilkeller ve kanallar olduğu gibi geçer)
+  3. K-120/5 "copy/move/mutex class'larda kullanılamaz" ne demek?
+  4. Kanal yazımı: tip `channel<int>`; oluşturma? (öneri: `let ch : channel<int> = channel<int>(16);`, kapasite zorunlu, 0 = buluşma)
+  5. `spawn f(...)`: `f` değer döndürürse? Argüman kuralı send ile aynı mı? (öneri: yalnız `void` fonksiyon; argümanlar send kuralıyla)
+  6. `main` dönünce çalışan spawn'lar: beklenir mi öldürülür mü? Açık öneri (Node gibi geri çağrı varken kapanmama) ile birlikte. (öneri: bütün thread'ler bitene ve geri çağrılı kanallar kapanana kadar beklenir)
+  7. Geri çağrı ne zaman koşar? (öneri: yalnız thread boşken: fonksiyonu dönmüş ya da `receive`/`sleep`/dolu kanalda park ederken; hesaplamanın ortasında asla)
+  8. Panic: yalnız o thread ölür, diğerleri sürer (K-114/4, K-116/3) kalıyor mu? Panic'leyen thread'in kanalları kapanır mı? (öneri: kalır; kanallar kapanmaz, thread'in kendisi bitmiş sayılır)
 - (cevaplandı: K-80)
 - (taşma/hız cevaplandı: K-80 release kipi)
 - (panic modeli cevaplandı: K-86)
