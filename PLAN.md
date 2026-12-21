@@ -112,7 +112,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
-- **SORU T-K120e** (2026-12-22, kullanıcıya soruldu): K-120/24 yerel takma ad.
+- (cevaplandı: K-120/24) **SORU T-K120e** (2026-12-22): K-120/24 yerel takma ad.
   (a) `let d = b.boxData` / `cursor = current.next` her zaman `copy` isterse struct bağlı liste/ağaç gezintisi bozulur (her adımda derin kopya; tests/sqt/structs.sqt, pseudo/syntax/07). Öneri: böyle bir yerel "ödünç yerel" olur: okunur, yazılır, gezilir; ama `move`/anahtar sözcüksüz `send` derleme hatası ("copy ya da share yaz"). Sahipli yalnız literal, kurucu, `copy`, `receive` sonucu.
   (b) Fonksiyon içi analiz her takma adı göremez: getter (`return this.boxData`), `o.setInner(i)`, `let o = {inner = i}`. Güvenlik ağı olmadan iki thread aynı nesneye yazabilir (atomik olmayan RC bozulur). Öneri: taşıma anında çalışma zamanı grafiğin tekil olduğunu denetler, değilse panic ("value is still referenced elsewhere; use copy"). Sessiz kopya yok, yalnız denetim (sınır denetimi gibi); bedeli gönderimde grafik yürüyüşü, ayırma yok.
 - (cevaplandı: K-120/19, K-120/21) T-K120c kanal tipi, T-K120d `send(b.boxData)`.
