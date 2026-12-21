@@ -2,7 +2,8 @@
 // collector frees objects that only reference each other. Automatic collection is the default;
 // `manual` collects only when asked; `off` never collects (cycles leak).
 
-// Frees every unreachable cycle now; returns the number of objects freed.
+// Frees every unreachable cycle now. Returns the number of graph objects it freed: every object and array that
+// belonged to or hung off a collected cycle; strings are released but not counted (K-109).
 export long collectCycles() {
     return __cc_collect();
 }
