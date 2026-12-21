@@ -1,0 +1,59 @@
+// Hello actor: the smallest complete actor program.
+// Shows: `class X extends Actor`, the lifecycle order onStart -> onMessage... -> onStop, `send`, `stop`.
+// Based on: K-116 (1) base class `Actor`, thread stopped with `stop`; (2) typed user messages.
+// PROPOSED (not decided): signatures `protected override void onStart()`, `protected override void onStop()`
+//   (virtual in `Actor`, so `override` is required) and `void onMessage(m : T)` WITHOUT `override`:
+//   `Actor` declares no `onMessage` (the set of handlers is per class), the compiler collects the overloads.
+// PROPOSED: `new Greeter(...)` builds the object and starts the actor; the variable is the handle and from
+//   outside only `send` / `stop` exist (K-116 (9)).
+// PROPOSED: `stop()` is queued behind messages already sent (FIFO), so the greetings below are not lost.
+// PROPOSED: the program ends when `main` returns; here main waits on a channel the actor signals from onStop.
+// OUTPUT: start
+// OUTPUT: Hello, Ada
+// OUTPUT: Hello, Bob
+// OUTPUT: stop
+// OUTPUT: main done
+
+import { Actor, Channel } from "thread";
+
+struct Greet {
+    who : string;
+}
+
+class Greeter extends Actor {
+    private prefix : string;
+    private done : Channel<bool>;
+
+    Greeter(prefix : string, done : Channel<bool>) {
+        this.prefix = prefix;
+        this.done = done;
+    }
+
+    protected override void onStart() {
+        print("start");
+    }
+
+    void onMessage(m : Greet) {
+        print(this.prefix + ", " + m.who);
+    }
+
+    protected override void onStop() {
+        print("stop");
+        this.done.send(true);
+    }
+}
+
+int main() {
+    let done : Channel<bool> = Channel<bool>(1);
+    let greeter : Greeter = new Greeter("Hello", done);
+
+    let a : Greet = {who = "Ada"};
+    let b : Greet = {who = "Bob"};
+    greeter.send(a);
+    greeter.send(b);
+    greeter.stop();
+
+    let finished : opt<bool> = done.receive();
+    print("main done");
+    return 0;
+}

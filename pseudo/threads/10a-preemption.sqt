@@ -1,0 +1,48 @@
+// An actor stuck in an endless computation does not block the others.
+// Based on: K-98 / K-103 / K-115 (loop back-edges and function entries poll a flag; runtime preemption is
+//   on by default); user code never calls `yieldNow` for this.
+// PROPOSED: the program ends when `main` returns even if an actor is still running (the spinner is dropped).
+// OUTPUT: main still runs
+// OUTPUT: pong from ticker
+
+import { Actor, Channel, sleep } from "thread";
+
+struct Ping {
+    reply : Channel<string>;
+}
+
+class Spinner extends Actor {
+    private n : long = 0;
+
+    Spinner() {
+    }
+
+    protected override void onStart() {
+        while (true) {
+            this.n += 1;
+        }
+    }
+}
+
+class Ticker extends Actor {
+    Ticker() {
+    }
+
+    void onMessage(m : Ping) {
+        m.reply.send("pong from ticker");
+    }
+}
+
+int main() {
+    let spinner : Spinner = new Spinner();
+    let ticker : Ticker = new Ticker();
+
+    sleep(20); // the spinner has the CPU for a while; sleeping main is woken by the preemption tick
+    print("main still runs");
+
+    let replies : Channel<string> = Channel<string>(1);
+    let ping : Ping = {reply = replies};
+    ticker.send(ping);
+    print(replies.receive() ?? "closed");
+    return 0;
+}

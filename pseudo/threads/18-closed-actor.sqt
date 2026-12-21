@@ -1,0 +1,55 @@
+// Sending to an actor that is already closed: `send` returns `false`, nothing is thrown, nothing blocks.
+// Based on: K-116 (3) closed actor; PROPOSED (P6): `send` returns `bool` (false = the actor is closed and the
+//   message was dropped); the mailbox is UNBOUNDED, so `send` never waits.
+// OPEN P6 (not written as a second file): a BOUNDED mailbox, e.g. `new Worker() with mailbox 16`, would make `send`
+//   wait while the box is full. Then two actors that send to each other with full boxes wait for each other and
+//   deadlock (every green thread asleep => the deadlock diagnostic of 12-deadlock.sqt), and a send from `onMessage`
+//   to yourself could block forever. The user code above `send` would not change; only the possibility of
+//   deadlock and the need to choose a capacity appear. Unbounded costs memory instead (a slow actor under a fast
+//   producer grows without limit).
+// Messages already in the mailbox when `stop` arrives are handled first (stop is queued, see 01).
+// OUTPUT: delivered while running: true
+// OUTPUT: delivered after stop: false
+// OUTPUT: handled 1 message
+
+import { Actor, Channel } from "thread";
+
+struct Tick {
+    n : int;
+}
+
+class Clock extends Actor {
+    private handled : int = 0;
+    private done : Channel<int>;
+
+    Clock(done : Channel<int>) {
+        this.done = done;
+    }
+
+    void onMessage(m : Tick) {
+        this.handled += 1;
+    }
+
+    protected override void onStop() {
+        this.done.send(this.handled);
+    }
+}
+
+int main() {
+    let done : Channel<int> = Channel<int>(1);
+    let clock : Clock = new Clock(done);
+
+    let t1 : Tick = {n = 1};
+    if (clock.send(t1)) {
+        print("delivered while running: true");
+    }
+    clock.stop();
+    let handled : int = done.receive() ?? -1; // onStop ran: the clock is closed now
+
+    let t2 : Tick = {n = 2};
+    if (!clock.send(t2)) {
+        print("delivered after stop: false");
+    }
+    print("handled " + (handled as string) + " message");
+    return 0;
+}

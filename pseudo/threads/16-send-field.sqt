@@ -1,0 +1,50 @@
+// Sending data that lives inside another object: take a local, or `copy`.
+// Based on: K-105 a field, element or parameter cannot be sent directly (there is nothing to consume);
+//   `copy x` makes a deep copy, and the copy is what gets consumed. PROPOSED (P2): the rule exactly as in K-105.
+// Shows the three accepted forms: a fresh local, `copy a.b`, a local taken from an element.
+// OUTPUT: archived: first
+// OUTPUT: archived: second
+// OUTPUT: archived: third
+// OUTPUT: box still holds: first
+
+import { Actor, Channel } from "thread";
+
+struct Note {
+    text : string;
+}
+
+struct Box {
+    note : Note;
+    extras : Note[];
+}
+
+class Archive extends Actor {
+    private seen : Channel<string>;
+
+    Archive(seen : Channel<string>) {
+        this.seen = seen;
+    }
+
+    void onMessage(m : Note) {
+        this.seen.send("archived: " + m.text);
+    }
+}
+
+int main() {
+    let seen : Channel<string> = Channel<string>(4);
+    let archive : Archive = new Archive(seen);
+    let box : Box = {note = {text = "first"}, extras = [{text = "second"}, {text = "third"}]};
+
+    archive.send(copy box.note);         // 1: `copy` on a field; `box.note` stays valid
+    let second : Note = copy box.extras[0]; // 2: a local made from an element, then sent (consumed)
+    archive.send(second);
+    let third : Note = {text = box.extras[1].text}; // 3: build a new value
+    archive.send(third);
+
+    for (let i : int = 0; i < 3; i += 1) {
+        print(seen.receive() ?? "closed");
+    }
+    print("box still holds: " + box.note.text);
+    archive.stop();
+    return 0;
+}

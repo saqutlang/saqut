@@ -1,0 +1,29 @@
+// Compile error: a value that was sent is consumed; using it afterwards is an error.
+// Based on: K-105 `send` always consumes the local; K-31 use after consume is a compile error;
+//   the fix is `copy x` (K-105), shown in the commented line.
+// PROPOSED diagnostic text and code `UseAfterMove` (the code name is not decided); columns approximate.
+// ERROR: 26:5: error: `note` was consumed by `send` and cannot be used (use `copy note` to keep a copy) [UseAfterMove]
+
+import { Actor } from "thread";
+
+struct Note {
+    text : string;
+}
+
+class Archive extends Actor {
+    Archive() {
+    }
+
+    void onMessage(m : Note) {
+        print(m.text);
+    }
+}
+
+int main() {
+    let archive : Archive = new Archive();
+    let note : Note = {text = "hello"};
+    archive.send(note);
+    print(note.text);
+    // Fine instead:  archive.send(copy note);  then `note` is still usable.
+    return 0;
+}

@@ -1,0 +1,66 @@
+// Log collector: one actor, several message types, one `onMessage` per type.
+// Shows: type-directed dispatch, a reply channel carried inside a message (K-116 (6)).
+// Based on: K-116 (8) each message type has its own `onMessage(m : Type)`; (6) answer is a separate message.
+// PROPOSED: a message may be a struct or a class; here structs. Messages are sent from typed locals.
+// Messages from ONE sender arrive in send order, so the output is deterministic.
+// OUTPUT: collector got 2 info, 1 warn
+// OUTPUT: last warning: disk 91%
+
+import { Actor, Channel } from "thread";
+
+struct Info {
+    text : string;
+}
+
+struct Warn {
+    text : string;
+    level : int;
+}
+
+// Reply address carried as a field: the collector never learns who asked.
+struct Summary {
+    reply : Channel<string>;
+}
+
+class Collector extends Actor {
+    private infos : int = 0;
+    private warns : int = 0;
+    private lastWarning : string = "none";
+
+    Collector() {
+    }
+
+    void onMessage(m : Info) {
+        this.infos += 1;
+    }
+
+    void onMessage(m : Warn) {
+        this.warns += 1;
+        this.lastWarning = m.text + " " + (m.level as string) + "%";
+    }
+
+    void onMessage(m : Summary) {
+        m.reply.send("collector got " + (this.infos as string) + " info, " + (this.warns as string) + " warn");
+        m.reply.send("last warning: " + this.lastWarning);
+    }
+}
+
+int main() {
+    let collector : Collector = new Collector();
+
+    let i1 : Info = {text = "service started"};
+    let i2 : Info = {text = "request ok"};
+    let w1 : Warn = {text = "disk", level = 91};
+    collector.send(i1);
+    collector.send(w1);
+    collector.send(i2);
+
+    let replies : Channel<string> = Channel<string>(4);
+    let ask : Summary = {reply = replies};
+    collector.send(ask);
+
+    print(replies.receive() ?? "closed");
+    print(replies.receive() ?? "closed");
+    collector.stop();
+    return 0;
+}

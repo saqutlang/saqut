@@ -1,0 +1,106 @@
+// Shared state between actors: read-only configuration, a locked statistics record, a lock-free counter.
+// Based on: K-88 `shared<T>` (frozen graph, read only), `mutex<T>` (writable sharing), `atomic<T>`; K-105 handles
+//   (shared, mutex, atomic, channel) pass through `send`/constructors without being consumed.
+// PROPOSED (P3, all of it): `share x` makes a `shared<T>` (the graph is copied and frozen; `x` stays usable);
+//   `mutex(x)` for a type without references; `lock (m as st) { ... }` gives `st` inside the block;
+//   `atomic<long>(0)` with `add(n)` and `get()`; `shared<T>` reads like the plain value (`cfg.factor`).
+// Works the same under every P1 option; with option (A) these are the only way two actors see the same data.
+// 4 workers x 3 jobs, each job n = 1,2,3 -> 4 * (1+2+3) * factor 10 = 240; 12 jobs counted.
+// OUTPUT: scaled sum: 240
+// OUTPUT: jobs: 12
+// OUTPUT: biggest: 30
+// OUTPUT: label: demo
+
+import { Actor, Channel, shared, mutex, atomic } from "thread";
+
+class Config {
+    public factor : int;
+    public label : string;
+
+    Config(factor : int, label : string) {
+        this.factor = factor;
+        this.label = label;
+    }
+}
+
+struct Stats {
+    jobs : int;
+    biggest : int;
+}
+
+struct Work {
+    n : int;
+}
+
+struct Flush {
+    done : Channel<bool>;
+}
+
+class Worker extends Actor {
+    private config : shared<Config>;
+    private stats : mutex<Stats>;
+    private sum : atomic<long>;
+
+    Worker(config : shared<Config>, stats : mutex<Stats>, sum : atomic<long>) {
+        this.config = config;
+        this.stats = stats;
+        this.sum = sum;
+    }
+
+    void onMessage(m : Work) {
+        let scaled : int = m.n * this.config.factor;
+        this.sum.add(scaled as long);
+        lock (this.stats as st) {
+            st.jobs += 1;
+            if (scaled > st.biggest) {
+                st.biggest = scaled;
+            }
+        }
+    }
+
+    // Everything sent before this message has been handled when it arrives (FIFO).
+    void onMessage(m : Flush) {
+        m.done.send(true);
+    }
+}
+
+int main() {
+    let config : Config = new Config(10, "demo");
+    let sharedConfig : shared<Config> = share config;
+    let stats : mutex<Stats> = mutex({jobs = 0, biggest = 0});
+    let sum : atomic<long> = atomic<long>(0);
+
+    let workers : Worker[] = [
+        new Worker(sharedConfig, stats, sum), new Worker(sharedConfig, stats, sum),
+        new Worker(sharedConfig, stats, sum), new Worker(sharedConfig, stats, sum)
+    ];
+    for (const w : Worker in workers) {
+        for (let n : int = 1; n <= 3; n += 1) {
+            let job : Work = {n = n};
+            w.send(job);
+        }
+    }
+
+    let done : Channel<bool> = Channel<bool>(4);
+    for (const w : Worker in workers) {
+        let flush : Flush = {done = done};
+        w.send(flush);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        let ok : opt<bool> = done.receive();
+    }
+
+    print("scaled sum: " + (sum.get() as string));
+    lock (stats as st) {
+        print("jobs: " + (st.jobs as string));
+        print("biggest: " + (st.biggest as string));
+    }
+    print("label: " + sharedConfig.label);
+
+    // Compile errors (see README): `sharedConfig.factor = 1;` (shared is read only),
+    // `mutex<Config>` (a mutex holds a type without references).
+    for (const w : Worker in workers) {
+        w.stop();
+    }
+    return 0;
+}

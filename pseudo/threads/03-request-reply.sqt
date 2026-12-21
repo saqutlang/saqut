@@ -1,0 +1,77 @@
+// Request / reply with `tell`: a bank-style service answers several outstanding requests.
+// Shows: the requester puts `this` into the message as the return address; the reply arrives as a
+// separate message; a request id matches each reply to its request (no blocking call, no `ask`).
+// Based on: K-116 (6) reply is an ordinary message; K-116 (9) outside code can only `send`/`stop`.
+// PROPOSED: `this` may be written into a message field of the actor's own class type; `this` is not
+//   consumed by the send (it is not a local). See README question about handle copies.
+// Replies from one service to one client keep order, but the client does not depend on it: it looks
+// the label up by id.
+// OUTPUT: rent -> balance 100
+// OUTPUT: food -> balance 130
+// OUTPUT: fuel -> balance 155
+// OUTPUT: client done
+
+import { Actor, Channel } from "thread";
+
+struct Deposit {
+    id : int;
+    amount : int;
+    replyTo : Client;
+}
+
+struct Balance {
+    id : int;
+    value : int;
+}
+
+class Account extends Actor {
+    private total : int = 0;
+
+    Account() {
+    }
+
+    void onMessage(m : Deposit) {
+        this.total += m.amount;
+        let answer : Balance = {id = m.id, value = this.total};
+        m.replyTo.send(answer);
+    }
+}
+
+class Client extends Actor {
+    private account : Account;
+    private labels : string[] = ["rent", "food", "fuel"];
+    private waiting : int = 3;
+    private done : Channel<bool>;
+
+    Client(account : Account, done : Channel<bool>) {
+        this.account = account;
+        this.done = done;
+    }
+
+    protected override void onStart() {
+        let amounts : int[] = [100, 30, 25];
+        for (let i : int = 0; i < 3; i += 1) {
+            let request : Deposit = {id = i, amount = amounts[i], replyTo = this};
+            this.account.send(request);
+        }
+    }
+
+    void onMessage(m : Balance) {
+        print(this.labels[m.id] + " -> balance " + (m.value as string));
+        this.waiting -= 1;
+        if (this.waiting == 0) {
+            print("client done");
+            this.done.send(true);
+        }
+    }
+}
+
+int main() {
+    let done : Channel<bool> = Channel<bool>(1);
+    let account : Account = new Account();
+    let client : Client = new Client(account, done);
+    let ok : opt<bool> = done.receive();
+    client.stop();
+    account.stop();
+    return 0;
+}

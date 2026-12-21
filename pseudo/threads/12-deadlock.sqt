@@ -1,0 +1,37 @@
+// Deadlock: two actors each wait for the other; nobody can ever run again.
+// Based on: K-98 "all threads asleep and no timer pending => the program stops with a deadlock diagnostic".
+// The wait here is a blocking `receive()` inside `onStart` (a mailbox `send` never blocks, so only channels can
+// deadlock in model B1; see the bounded-mailbox note in 18-closed-actor.sqt).
+// The text below is the message the runtime prints today (tests/hir/thread_deadlock.hir); exit code 101.
+// OUTPUT: waiting for nothing...
+// PANIC: fatal: all green threads are asleep (deadlock)
+
+import { Actor, Channel } from "thread";
+
+class Waiter extends Actor {
+    private wait : Channel<int>;
+    private then : Channel<int>;
+
+    Waiter(wait : Channel<int>, then : Channel<int>) {
+        this.wait = wait;
+        this.then = then;
+    }
+
+    protected override void onStart() {
+        // Waits for the other side first, only then answers: a cycle.
+        let got : opt<int> = this.wait.receive();
+        this.then.send(1);
+    }
+}
+
+int main() {
+    let ab : Channel<int> = Channel<int>(1);
+    let ba : Channel<int> = Channel<int>(1);
+    let a : Waiter = new Waiter(ab, ba);
+    let b : Waiter = new Waiter(ba, ab);
+
+    let never : Channel<int> = Channel<int>(1);
+    print("waiting for nothing...");
+    let x : opt<int> = never.receive(); // main waits too: everybody sleeps
+    return 0;
+}

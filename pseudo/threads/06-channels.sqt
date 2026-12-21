@@ -1,0 +1,73 @@
+// Channels: many producers, many consumers, `close`, `receive` returning null, for-each over a channel.
+// Shows: channels are independent of actors (main uses them too), a channel is shared by handle.
+// Based on: K-116 (3) a closed channel makes `receive` return null; (5) `Channel<T>(16)` with capacity.
+// PROPOSED: `for (const v : int in ch)` receives until the channel is closed AND drained.
+// PROPOSED: `close()` on a channel that is closed already is a no-op; `send` to a closed channel returns false.
+// Consumers block inside `onStart` (they take no other messages); the total is order independent.
+// 3 producers x (1..100) = 3 * 5050 = 15150.
+// OUTPUT: total 15150
+// OUTPUT: closed channel gives null
+
+import { Actor, Channel } from "thread";
+
+class Producer extends Actor {
+    private jobs : Channel<int>;
+    private finished : Channel<bool>;
+
+    Producer(jobs : Channel<int>, finished : Channel<bool>) {
+        this.jobs = jobs;
+        this.finished = finished;
+    }
+
+    protected override void onStart() {
+        for (let i : int = 1; i <= 100; i += 1) {
+            this.jobs.send(i);
+        }
+        this.finished.send(true);
+    }
+}
+
+class Consumer extends Actor {
+    private jobs : Channel<int>;
+    private sums : Channel<long>;
+
+    Consumer(jobs : Channel<int>, sums : Channel<long>) {
+        this.jobs = jobs;
+        this.sums = sums;
+    }
+
+    protected override void onStart() {
+        let mine : long = 0;
+        for (const v : int in this.jobs) {
+            mine += v as long;
+        }
+        this.sums.send(mine);
+    }
+}
+
+int main() {
+    let jobs : Channel<int> = Channel<int>(16);
+    let finished : Channel<bool> = Channel<bool>(3);
+    let sums : Channel<long> = Channel<long>(2);
+
+    let consumers : Consumer[] = [new Consumer(jobs, sums), new Consumer(jobs, sums)];
+    let producers : Producer[] = [
+        new Producer(jobs, finished), new Producer(jobs, finished), new Producer(jobs, finished)
+    ];
+
+    // Wait for every producer, then close: consumers drain what is left and end their loops.
+    for (let i : int = 0; i < producers.length; i += 1) {
+        let ok : opt<bool> = finished.receive();
+    }
+    jobs.close();
+
+    let total : long = 0;
+    for (let i : int = 0; i < consumers.length; i += 1) {
+        total += sums.receive() ?? 0;
+    }
+    print("total " + (total as string));
+    if (jobs.receive() == null) {
+        print("closed channel gives null");
+    }
+    return 0;
+}

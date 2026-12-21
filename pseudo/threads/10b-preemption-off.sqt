@@ -1,0 +1,54 @@
+// `setPreemption(false)`: threads switch only at blocking calls, `sleep` and `yieldNow` (cooperative mode).
+// Based on: K-98 (preemption default on, `--preempt=off` turns it off); PROPOSED here: `setPreemption(on : bool)`
+//   from the `thread` module with the same effect at run time.
+// Assumption: actors start in creation order (FIFO scheduler). With preemption on, "B ran" could appear
+// between the two A lines; with it off, A runs to the end of its loop first, so the output is fixed.
+// OUTPUT: A begin
+// OUTPUT: A end
+// OUTPUT: B ran
+// OUTPUT: B yielded back
+
+import { Actor, Channel, setPreemption, yieldNow } from "thread";
+
+class A extends Actor {
+    private done : Channel<bool>;
+
+    A(done : Channel<bool>) {
+        this.done = done;
+    }
+
+    protected override void onStart() {
+        print("A begin");
+        let sum : long = 0;
+        for (let i : long = 0; i < 300000000; i += 1) {
+            sum += i;
+        }
+        print("A end");
+        this.done.send(sum > 0);
+    }
+}
+
+class B extends Actor {
+    private done : Channel<bool>;
+
+    B(done : Channel<bool>) {
+        this.done = done;
+    }
+
+    protected override void onStart() {
+        print("B ran");
+        yieldNow();
+        print("B yielded back");
+        this.done.send(true);
+    }
+}
+
+int main() {
+    setPreemption(false);
+    let done : Channel<bool> = Channel<bool>(2);
+    let a : A = new A(done);
+    let b : B = new B(done);
+    let first : opt<bool> = done.receive();
+    let second : opt<bool> = done.receive();
+    return 0;
+}

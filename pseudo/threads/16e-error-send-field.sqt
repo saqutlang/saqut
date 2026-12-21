@@ -1,0 +1,33 @@
+// Compile error: a field or an element cannot be sent directly.
+// Based on: K-105 "field/element/parameter cannot be sent directly (nowhere to move from)".
+// Text proposed in REPORT-T C4 item 7; code name `SendNonLocal` is mine; columns approximate.
+// ERROR: 30:5: error: cannot send `box.note` directly; send a local or `copy box.note` [SendNonLocal]
+// ERROR: 31:5: error: cannot send `box.extras[0]` directly; send a local or `copy box.extras[0]` [SendNonLocal]
+
+import { Actor } from "thread";
+
+struct Note {
+    text : string;
+}
+
+struct Box {
+    note : Note;
+    extras : Note[];
+}
+
+class Archive extends Actor {
+    Archive() {
+    }
+
+    void onMessage(m : Note) {
+        print(m.text);
+    }
+}
+
+int main() {
+    let archive : Archive = new Archive();
+    let box : Box = {note = {text = "a"}, extras = [{text = "b"}]};
+    archive.send(box.note);
+    archive.send(box.extras[0]);
+    return 0;
+}

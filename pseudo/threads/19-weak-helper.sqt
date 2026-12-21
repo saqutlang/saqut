@@ -1,0 +1,88 @@
+// `weak<T>` for a back reference inside a helper structure that is NOT an actor (a tree owned by one actor).
+// Based on: K-95 `weak<T>` exists, is optional (cycles are collected anyway), `get()` returns `opt<T>`, and it
+//   stays local to its thread/isolate: it can never be sent between actors (see 19e-error-weak-send.sqt).
+// PROPOSED: `weak(x)` creates it (as in tests/sqt/weak_*.sqt); the parent link is `opt<weak<Node>>`.
+// The tree lives and dies inside `Outline`; only plain strings go out in messages.
+// OUTPUT: root/docs/readme
+// OUTPUT: root/src
+// OUTPUT: parent of root: none
+
+import { Actor, Channel } from "thread";
+
+class Node {
+    public name : string;
+    public parent : opt<weak<Node>> = null;
+    public children : Node[] = [];
+
+    Node(name : string) {
+        this.name = name;
+    }
+
+    public void add(child : Node) {
+        child.parent = weak(this);
+        this.children.push(child);
+    }
+
+    public string path() {
+        let up : opt<weak<Node>> = this.parent;
+        if (up == null) {
+            return this.name;
+        }
+        let owner : opt<Node> = (up ?? weak(this)).get();
+        return (owner ?? this).path() + "/" + this.name;
+    }
+}
+
+struct Where {
+    name : string;
+    reply : Channel<string>;
+}
+
+class Outline extends Actor {
+    private root : Node;
+    private docs : Node;
+    private readme : Node;
+    private src : Node;
+
+    Outline() {
+        this.root = new Node("root");
+        this.docs = new Node("docs");
+        this.readme = new Node("readme");
+        this.src = new Node("src");
+        this.root.add(this.docs);
+        this.docs.add(this.readme);
+        this.root.add(this.src);
+    }
+
+    void onMessage(m : Where) {
+        if (m.name == "readme") {
+            m.reply.send(this.readme.path());
+        } else if (m.name == "src") {
+            m.reply.send(this.src.path());
+        } else {
+            if (this.root.parent == null) {
+                m.reply.send("none");
+            } else {
+                m.reply.send("has parent");
+            }
+        }
+    }
+}
+
+int main() {
+    let outline : Outline = new Outline();
+    let replies : Channel<string> = Channel<string>(3);
+    let names : string[] = ["readme", "src", "root"];
+    for (const n : string in names) {
+        let q : Where = {name = n, reply = replies};
+        outline.send(q);
+        let answer : string = replies.receive() ?? "closed";
+        if (n == "root") {
+            print("parent of root: " + answer);
+        } else {
+            print(answer);
+        }
+    }
+    outline.stop();
+    return 0;
+}

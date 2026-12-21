@@ -1,0 +1,117 @@
+// Panic and restart: a worker panics, nothing else is affected, a supervisor written in USER code restarts it.
+// Shows: the panic closes only the worker; `onStop` runs in a fresh green thread and tells the supervisor
+// "closed" (no reason is delivered); the supervisor builds a new worker. Restart policy is user code.
+// Based on: K-116 (3) panic closes the actor at once, only "closed" is reported, rebuilding is the
+//   developer's job; K-116 (10) `onStop` runs on a new green thread; K-86. The panic text goes to stderr
+//   and is not part of OUTPUT; the process exit code stays 0 (an actor panic is not a process panic).
+// PROPOSED: `onStop` is also called on a normal `stop`, so the supervisor needs its own `stopping` flag.
+// PROPOSED: `send` on a closed actor returns false instead of panicking (see 18-closed-actor.sqt).
+// The task that was being processed when the worker died is lost; main sends one task at a time and waits
+// for one event per task, so the order is deterministic.
+// OUTPUT: parsed 1
+// OUTPUT: parsed 2
+// OUTPUT: restarted worker 2
+// OUTPUT: parsed 4
+// OUTPUT: parsed 5
+// OUTPUT: supervisor stopped
+
+import { Actor, Channel } from "thread";
+
+struct Task {
+    text : string;
+}
+
+struct Stopped {
+    generation : int;
+}
+
+struct Shutdown {
+    reply : Channel<string>;
+}
+
+class ParseWorker extends Actor {
+    private generation : int;
+    private boss : Supervisor;
+    private events : Channel<string>;
+
+    ParseWorker(generation : int, boss : Supervisor, events : Channel<string>) {
+        this.generation = generation;
+        this.boss = boss;
+        this.events = events;
+    }
+
+    void onMessage(m : Task) {
+        // `as int` panics on bad text (K-79): this kills only this worker.
+        let value : int = m.text as int;
+        this.events.send("parsed " + (value as string));
+    }
+
+    protected override void onStop() {
+        let note : Stopped = {generation = this.generation};
+        this.boss.send(note);
+    }
+}
+
+class Supervisor extends Actor {
+    private events : Channel<string>;
+    private worker : opt<ParseWorker> = null;
+    private generation : int = 0;
+    private stopping : bool = false;
+
+    Supervisor(events : Channel<string>) {
+        this.events = events;
+    }
+
+    private void startWorker() {
+        this.generation += 1;
+        this.worker = new ParseWorker(this.generation, this, this.events);
+    }
+
+    protected override void onStart() {
+        this.startWorker();
+    }
+
+    void onMessage(m : Task) {
+        // PROPOSED: `x else { ... }` unwraps an `opt` like it does for `Result` (language summary, section 8).
+        let w : ParseWorker = this.worker else {
+            return;
+        };
+        w.send(m);
+    }
+
+    void onMessage(m : Stopped) {
+        if (this.stopping) {
+            return;
+        }
+        this.startWorker();
+        this.events.send("restarted worker " + (this.generation as string));
+    }
+
+    void onMessage(m : Shutdown) {
+        this.stopping = true;
+        let w : ParseWorker = this.worker else {
+            m.reply.send("supervisor stopped");
+            return;
+        };
+        w.stop();
+        m.reply.send("supervisor stopped");
+    }
+}
+
+int main() {
+    let events : Channel<string> = Channel<string>(8);
+    let boss : Supervisor = new Supervisor(events);
+
+    let inputs : string[] = ["1", "2", "oops", "4", "5"];
+    for (const text : string in inputs) {
+        let task : Task = {text = text};
+        boss.send(task);
+        print(events.receive() ?? "closed");
+    }
+
+    let bye : Shutdown = {reply = events};
+    boss.send(bye);
+    print(events.receive() ?? "closed");
+    boss.stop();
+    return 0;
+}

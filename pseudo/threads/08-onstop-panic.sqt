@@ -1,0 +1,55 @@
+// A panic inside `onStop` closes quietly: nothing else happens, nobody is told.
+// Based on: K-116 (10) the `onStop` of a panicked actor (and any `onStop`) runs on a fresh green thread;
+//   if it panics too, the actor just closes silently. The panic text goes to stderr, not to OUTPUT.
+// The healthy actor afterwards shows the program is unaffected.
+// OUTPUT: cleanup started
+// OUTPUT: echo: still alive
+
+import { Actor, Channel } from "thread";
+
+struct Text {
+    value : string;
+}
+
+class Fragile extends Actor {
+    private log : Channel<string>;
+
+    Fragile(log : Channel<string>) {
+        this.log = log;
+    }
+
+    protected override void onStop() {
+        this.log.send("cleanup started");
+        let data : int[] = [1, 2, 3];
+        let index : int = data.length;
+        print(data[index]); // index out of bounds: panics inside onStop
+        this.log.send("cleanup finished"); // never reached
+    }
+}
+
+class Echo extends Actor {
+    private log : Channel<string>;
+
+    Echo(log : Channel<string>) {
+        this.log = log;
+    }
+
+    void onMessage(m : Text) {
+        this.log.send("echo: " + m.value);
+    }
+}
+
+int main() {
+    let log : Channel<string> = Channel<string>(8);
+    let fragile : Fragile = new Fragile(log);
+    let echo : Echo = new Echo(log);
+
+    fragile.stop();
+    print(log.receive() ?? "closed");
+
+    let t : Text = {value = "still alive"};
+    echo.send(t);
+    print(log.receive() ?? "closed");
+    echo.stop();
+    return 0;
+}
