@@ -315,6 +315,16 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_cc_collect", "i64 ()"},
         {"rt_cc_set_mode", "void (i64)"},
         {"rt_cc_stat", "i64 (i64)"},
+        // green threads (K-103, K-106, K-107; src/runtime/scheduler.cpp)
+        {"rt_spawn", "i64 (fn() -> void)"},
+        {"rt_yield", "void ()"},
+        {"rt_park", "void ()"},
+        {"rt_unpark", "void (i64)"},
+        {"rt_join", "void (i64)"},
+        {"rt_sleep", "void (i64)"},
+        {"rt_thread_self", "i64 ()"},
+        {"rt_thread_count", "i64 ()"},
+        {"rt_test_block", "void (i64)"},
     };
     for (const auto &entry : kRuntimeSymbols)
         if (symbol == entry.name)

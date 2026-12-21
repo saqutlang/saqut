@@ -1,0 +1,6 @@
+; PANIC: fatal: all green threads are asleep (deadlock)
+; Main parks and nobody can ever wake it: the scheduler reports the deadlock and ends the program (exit 101).
+func i64 @main() {
+  call_runtime void @rt_park()
+  ret i64 0
+}

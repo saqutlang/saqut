@@ -1,0 +1,41 @@
+; OUTPUT: 10000
+; OUTPUT: 1
+; 10 000 green threads alive at once, each adds 1 to a global and finishes; the leak counter ends at 0.
+global i64 @total
+
+extern void @print_i64(i64)
+
+func void @worker() {
+  %old = global_load i64 @total
+  %new = add i64 %old, 1
+  global_store i64 @total, %new
+  ret void
+}
+
+func i64 @main() {
+  var i64 $i = 0
+  br loop
+  loop {
+    %done = ge i64 $i, 10000
+    br %done ? wait : spawn
+  }
+  spawn {
+    %f = fn_ref fn() -> void @worker
+    %t = call_runtime i64 @rt_spawn(fn() -> void %f)
+    $i = add i64 $i, 1
+    br loop
+  }
+  wait {
+    call_runtime void @rt_yield()
+    %alive = call_runtime i64 @rt_thread_count()
+    %gone = le i64 %alive, 1
+    br %gone ? report : wait
+  }
+  report {
+    %sum = global_load i64 @total
+    call void @print_i64(i64 %sum)
+    %left = call_runtime i64 @rt_thread_count()
+    call void @print_i64(i64 %left)
+    ret i64 0
+  }
+}

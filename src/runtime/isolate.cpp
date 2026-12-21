@@ -10,6 +10,7 @@
 #include <sys/mman.h>
 #include <ucontext.h>
 #include <unistd.h>
+#include <mutex>
 #include <vector>
 
 #if !defined(__x86_64__)
@@ -45,6 +46,7 @@ namespace saqut::rt {
 namespace {
 
 std::vector<Isolate *> gIsolates;
+std::mutex gIsolatesMutex;
 std::vector<uintptr_t> gStacks; // bases of the live reservations (the signal handler reads it)
 std::vector<GreenThread *> gIdleStacks;
 uint32_t gNextId = 1;
@@ -86,6 +88,7 @@ Isolate *isolateCreate() {
     auto *isolate = new Isolate();
     isolate->id = gNextId++;
     isolate->heap = heapCreate();
+    std::lock_guard<std::mutex> lock(gIsolatesMutex);
     gIsolates.push_back(isolate);
     return isolate;
 }
@@ -97,12 +100,21 @@ extern "C" void rt_isolate_globals(int64_t bytes) {
 }
 
 void isolateDestroy(Isolate *isolate) {
+    destroyAllThreads(isolate);
     std::free(isolate->globals);
-    gIsolates.erase(std::remove(gIsolates.begin(), gIsolates.end(), isolate), gIsolates.end());
+    {
+        std::lock_guard<std::mutex> lock(gIsolatesMutex);
+        gIsolates.erase(std::remove(gIsolates.begin(), gIsolates.end(), isolate), gIsolates.end());
+    }
     for (GreenThread *idle : gIdleStacks) threadDestroy(idle);
     gIdleStacks.clear();
     heapDestroy(isolate->heap);
     delete isolate;
+}
+
+std::vector<Isolate *> isolatesSnapshot() {
+    std::lock_guard<std::mutex> lock(gIsolatesMutex);
+    return gIsolates;
 }
 
 int64_t liveAllocationsOfAllIsolates() {
@@ -116,7 +128,7 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     usableBytes = std::min(usableBytes, config::kStackAlignBytes - 2 * config::kStackRecordBytes);
     char *base = mapAlignedStack();
     auto *thread = reinterpret_cast<GreenThread *>(base);
-    std::memset(thread, 0, sizeof(GreenThread));
+    new (thread) GreenThread();
     thread->magic = kThreadMagic;
     thread->isolate = isolate;
     thread->stackLow = base;
@@ -133,6 +145,7 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
 
 void threadDestroy(GreenThread *thread) {
     auto base = reinterpret_cast<uintptr_t>(thread);
+    thread->~GreenThread();
     gStacks.erase(std::remove(gStacks.begin(), gStacks.end(), base), gStacks.end());
     munmap(thread, config::kStackAlignBytes);
 }
@@ -151,9 +164,10 @@ void callTrampoline(void *raw) {
 void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument) {
     installStackOverflowHandler();
     GreenThread *thread = threadCreate(isolate, usableBytes);
+    registerMainThread(isolate, thread);
     Call call{function, argument};
     rt_call_on_stack(thread->stackTop, callTrampoline, &call);
-    threadDestroy(thread);
+    destroyAllThreads(isolate);
 }
 
 void installStackOverflowHandler() {

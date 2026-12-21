@@ -1,0 +1,45 @@
+; OUTPUT: 4
+; OUTPUT: 3000
+; OUTPUT: 1
+; Three green threads each add 1000 to a global, yielding every step; main joins them all.
+; The live thread count is 1 again afterwards (only @main is alive); while they run it is 4.
+global i64 @total
+
+extern void @print_i64(i64)
+
+func void @worker() {
+  var i64 $i = 0
+  br loop
+  loop {
+    %done = ge i64 $i, 1000
+    br %done ? finish : step
+  }
+  step {
+    %old = global_load i64 @total
+    %new = add i64 %old, 1
+    global_store i64 @total, %new
+    call_runtime void @rt_yield()
+    $i = add i64 $i, 1
+    br loop
+  }
+  finish {
+    ret void
+  }
+}
+
+func i64 @main() {
+  %f = fn_ref fn() -> void @worker
+  %a = call_runtime i64 @rt_spawn(fn() -> void %f)
+  %b = call_runtime i64 @rt_spawn(fn() -> void %f)
+  %c = call_runtime i64 @rt_spawn(fn() -> void %f)
+  %alive = call_runtime i64 @rt_thread_count()
+  call void @print_i64(i64 %alive)
+  call_runtime void @rt_join(i64 %a)
+  call_runtime void @rt_join(i64 %b)
+  call_runtime void @rt_join(i64 %c)
+  %sum = global_load i64 @total
+  call void @print_i64(i64 %sum)
+  %left = call_runtime i64 @rt_thread_count()
+  call void @print_i64(i64 %left)
+  ret i64 0
+}

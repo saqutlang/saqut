@@ -7,25 +7,40 @@
 #include "runtime/config.h"
 #include "runtime/heap.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <vector>
 
 namespace saqut::rt {
 
 struct Isolate;
 
-// The first two words are read by generated code (B4): the magic and the isolate pointer stay in place.
+enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
+
+// The first words are read by generated code and the context switch: the magic (0), the isolate (8) and the
+// preemption flag (16, read at safepoints) stay in place (static_asserts below).
 struct GreenThread {
     uint64_t magic;
     Isolate *isolate;
-    char *stackLow;       // the reservation (== this record)
-    char *stackTop;       // highest usable address
+    uint8_t preempt;          // set by the sysmon thread, read at safepoints (K-103)
+    ThreadState state;
+    bool unparkToken;         // an unpark that arrived before the park
+    int64_t id;
+    void *savedStackPointer;  // context switch state: where the stack pointer was saved
+    char *stackLow;           // the reservation (== this record)
+    char *stackTop;           // highest usable address
     size_t usableBytes;
-    char *guardLow;       // PROT_NONE range [guardLow, guardHigh): a fault in it is a stack overflow
+    char *guardLow;           // PROT_NONE range [guardLow, guardHigh): a fault in it is a stack overflow
     char *guardHigh;
-    uint8_t preempt;      // set by the sysmon thread, read at safepoints (T-C)
-    void *savedStackPointer; // context switch state (T-C)
+    void (*entry)();          // a spawned thread runs this, then finishes
+    int64_t wakeAtNanos;      // Sleeping: the monotonic time to wake at
+    std::vector<int64_t> joiners; // threads parked until this one is Done
 };
+static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
+                  offsetof(GreenThread, savedStackPointer) == 32,
+              "generated code and the context switch read these fields at fixed offsets");
 
 // `globals` stays the first field: generated code reads it at offset 0 of the isolate (B4).
 struct Isolate {
@@ -35,6 +50,17 @@ struct Isolate {
     int64_t live = 0;         // live allocations: the leak counter
     void *deadHead = nullptr; // dead objects waiting for the drain loop
     bool draining = false;
+    // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate
+    std::vector<GreenThread *> threads;    // by id; id 1 is the thread @main starts on
+    GreenThread *current = nullptr;
+    std::deque<GreenThread *> ready;
+    std::atomic<size_t> readyCount{0};      // mirror of ready.size() for the sysmon thread
+    std::vector<GreenThread *> sleepers;
+    int64_t sliceStartNanos = 0;           // when the current thread was switched in (sysmon reads it)
+    int64_t liveThreads = 0;
+    int pendingBlocking = 0;               // blocking calls handed to the pool and not yet completed
+    int wakeFd = -1;                       // eventfd the blocking pool writes to
+    std::vector<GreenThread *> zombies;    // finished threads whose stacks are freed from another stack
 };
 
 static_assert(sizeof(void *) == 8, "generated code reads the isolate at offset 8 of the thread record");
@@ -51,10 +77,17 @@ inline Isolate *currentIsolate() { return currentThread()->isolate; }
 Isolate *isolateCreate();
 void isolateDestroy(Isolate *isolate); // frees the heap and the stacks of the isolate
 int64_t liveAllocationsOfAllIsolates();
+std::vector<Isolate *> isolatesSnapshot(); // a copy of the registry, safe to read from the sysmon thread
 
 // A new stack with a thread record, a guard region and `usableBytes` of usable stack (0: the default).
 GreenThread *threadCreate(Isolate *isolate, size_t usableBytes);
 void threadDestroy(GreenThread *thread);
+
+// Scheduler (runtime/scheduler.cpp): the thread @main starts on becomes thread 1; at the end every thread's
+// stack is given back (a thread still alive then is abandoned).
+void registerMainThread(Isolate *isolate, GreenThread *main);
+void unparkThread(Isolate *isolate, int64_t id); // wake `id`, or leave it a token if it is not parked yet
+void destroyAllThreads(Isolate *isolate);
 
 // Runs `function(argument)` on a fresh stack of `isolate` and returns when it returns; the host stack waits.
 void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument);

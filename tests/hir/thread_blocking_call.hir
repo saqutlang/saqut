@@ -1,0 +1,29 @@
+; OUTPUT: 7
+; OUTPUT: 8
+; OUTPUT: 9
+; A "blocking call" (80 ms) runs on a pool thread: the other green thread keeps running meanwhile (7 comes before
+; 8), and the blocked one continues on its own OS thread afterwards.
+extern void @print_i64(i64)
+
+func void @blocker() {
+  call_runtime void @rt_test_block(i64 80)
+  call void @print_i64(i64 8)
+  ret void
+}
+
+func void @busy() {
+  call void @print_i64(i64 7)
+  call_runtime void @rt_sleep(i64 200)
+  call void @print_i64(i64 9)
+  ret void
+}
+
+func i64 @main() {
+  %a = fn_ref fn() -> void @blocker
+  %b = fn_ref fn() -> void @busy
+  %ta = call_runtime i64 @rt_spawn(fn() -> void %a)
+  %tb = call_runtime i64 @rt_spawn(fn() -> void %b)
+  call_runtime void @rt_join(i64 %ta)
+  call_runtime void @rt_join(i64 %tb)
+  ret i64 0
+}

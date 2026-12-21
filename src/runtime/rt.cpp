@@ -93,6 +93,16 @@ extern "C" {
 
 void rt_cc_candidate(void *object);
 void rt_isolate_globals(int64_t bytes);
+int64_t rt_spawn(void (*entry)());
+void rt_yield();
+void rt_yield_preempted();
+void rt_park();
+void rt_unpark(int64_t id);
+void rt_join(int64_t id);
+void rt_sleep(int64_t milliseconds);
+int64_t rt_thread_self();
+int64_t rt_thread_count();
+void rt_test_block(int64_t milliseconds);
 int64_t rt_cc_collect();
 void rt_cc_set_mode(int64_t mode);
 int64_t rt_cc_stat(int64_t which);
@@ -529,6 +539,16 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
         {"rt_isolate_globals", (void *)&rt_isolate_globals},
+        {"rt_spawn", (void *)&rt_spawn},
+        {"rt_yield", (void *)&rt_yield},
+        {"rt_yield_preempted", (void *)&rt_yield_preempted},
+        {"rt_park", (void *)&rt_park},
+        {"rt_unpark", (void *)&rt_unpark},
+        {"rt_join", (void *)&rt_join},
+        {"rt_sleep", (void *)&rt_sleep},
+        {"rt_thread_self", (void *)&rt_thread_self},
+        {"rt_thread_count", (void *)&rt_thread_count},
+        {"rt_test_block", (void *)&rt_test_block},
         {"rt_cc_collect", (void *)&rt_cc_collect},
         {"rt_cc_set_mode", (void *)&rt_cc_set_mode},
         {"rt_cc_stat", (void *)&rt_cc_stat},

@@ -1,0 +1,36 @@
+; OUTPUT: 1
+; OUTPUT: 10
+; OUTPUT: 2
+; OUTPUT: 20
+; OUTPUT: 3
+; OUTPUT: 30
+; The run queue is FIFO: two threads that yield after every print take turns, in spawn order.
+extern void @print_i64(i64)
+
+func void @ones() {
+  call void @print_i64(i64 10)
+  call_runtime void @rt_yield()
+  call void @print_i64(i64 20)
+  call_runtime void @rt_yield()
+  call void @print_i64(i64 30)
+  ret void
+}
+
+func void @mark() {
+  call void @print_i64(i64 1)
+  call_runtime void @rt_yield()
+  call void @print_i64(i64 2)
+  call_runtime void @rt_yield()
+  call void @print_i64(i64 3)
+  ret void
+}
+
+func i64 @main() {
+  %a = fn_ref fn() -> void @mark
+  %b = fn_ref fn() -> void @ones
+  %ta = call_runtime i64 @rt_spawn(fn() -> void %a)
+  %tb = call_runtime i64 @rt_spawn(fn() -> void %b)
+  call_runtime void @rt_join(i64 %ta)
+  call_runtime void @rt_join(i64 %tb)
+  ret i64 0
+}

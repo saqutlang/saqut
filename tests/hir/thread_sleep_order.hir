@@ -1,0 +1,26 @@
+; OUTPUT: 2
+; OUTPUT: 1
+; The thread that sleeps less wakes first: the one spawned first sleeps 60 ms, the second 10 ms.
+extern void @print_i64(i64)
+
+func void @slow() {
+  call_runtime void @rt_sleep(i64 60)
+  call void @print_i64(i64 1)
+  ret void
+}
+
+func void @fast() {
+  call_runtime void @rt_sleep(i64 10)
+  call void @print_i64(i64 2)
+  ret void
+}
+
+func i64 @main() {
+  %s = fn_ref fn() -> void @slow
+  %f = fn_ref fn() -> void @fast
+  %ts = call_runtime i64 @rt_spawn(fn() -> void %s)
+  %tf = call_runtime i64 @rt_spawn(fn() -> void %f)
+  call_runtime void @rt_join(i64 %ts)
+  call_runtime void @rt_join(i64 %tf)
+  ret i64 0
+}

@@ -81,6 +81,12 @@ llvm=$("$SAQUT" run "$ROOT/tests/hir/global_basic.hir" --dump-llvm 2>&1)
 echo "$llvm" | grep -q 'movq %rsp'; check "global access reads the isolate from the stack pointer" $? "$(echo "$llvm" | grep -m3 global)"
 ! echo "$llvm" | grep -q '@global\.'; check "no static global symbol is emitted" $? "$(echo "$llvm" | grep -m3 '@global\.')"
 
+# the scheduler test seed (SAQUT_SCHED_SEED) picks threads at random but the result of a joined program stays the same
+for seed in 1 2 3 4 5 6 7 8; do
+  got=$(SAQUT_SCHED_SEED=$seed "$SAQUT" run "$ROOT/tests/hir/thread_spawn_join.hir" 2>&1 | tr '\n' ' ')
+  [ "$got" = "4 3000 1 " ]; check "seed $seed: the joined threads add up to 3000" $? "got: $got"
+done
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 
