@@ -75,8 +75,6 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseArrayLiteral();
     case TokenKind::New:
         return parseNew();
-    case TokenKind::Channel:
-        return parseChannelCreation();
     case TokenKind::If:
         return parseIf(true);
     case TokenKind::While:
@@ -106,6 +104,9 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::Ulong:
     case TokenKind::Double:
     case TokenKind::String:
+        // `channel` is a keyword only as `channel<T>(...)`; elsewhere it stays a name
+        if (current().text == "channel" && lookahead(1).kind == TokenKind::Less)
+            return parseChannelCreation();
         if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
             return parseLambda();
         // `int.create(n)`, `int.max`: a member of a type (DECISIONS.md L-10.2). The type keyword
