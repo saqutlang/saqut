@@ -12,42 +12,15 @@ namespace saqut::rt {
 
 extern "C" [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col);
 
-constexpr size_t kPage = config::kHeapPageBytes;
-constexpr size_t kClassCount = 32;
-constexpr uint32_t kLargeClass = 0xFFFF;
-constexpr size_t kPageHeaderBytes = 96;
-
-struct Heap;
-// The header at the start of every page (small-block pages and the mapping of a large object).
-struct Page {
-    Heap *owner;
-    Page *next, *previous;              // the heap's list of pages in use
-    Page *partialNext, *partialPrevious; // pages of one class that still have room
-    void *freeList;                     // freed blocks: {kFreeBlockMarker, next}
-    uint32_t classIndex;                // kLargeClass for a large object
-    uint32_t blockBytes;
-    uint32_t capacity;                  // blocks that fit
-    uint32_t bumped;                    // blocks handed out at least once (the rest is untouched)
-    uint32_t live;
-    BlockKind kind;
-    bool inPartial;
-    size_t mapBytes;                    // large object: the size of the mapping
-    size_t requested;                   // large object: the requested size
-};
-static_assert(sizeof(Page) <= kPageHeaderBytes);
-
-struct Heap {
-    Page *pages = nullptr;
-    Page *idle = nullptr; // singly linked through `next`
-    size_t idleCount = 0;
-    size_t largeCount = 0;
-    Page *largeCache = nullptr; // freed large mappings, singly linked through `next`
-    size_t largeCacheBytes = 0;
-    Page *partial[2][kClassCount] = {};
-};
+// True in malloc mode and under mutation 175: heapAlloc/heapFree then take the out-of-line path (heap.h).
+bool gHeapSlowOnly =
+#ifdef SAQUT_ASAN_BUILD
+    true;
+#else
+    false;
+#endif
 
 namespace {
-
 
 // malloc mode: a header in front of every block.
 struct MallocBlock {
@@ -310,12 +283,18 @@ size_t heapMappedCount() { return gMappedBlocks; }
 size_t heapClassCount() { return kClassCount; }
 size_t heapClassOf(size_t bytes) { return classOf(bytes); }
 size_t heapClassBytes(size_t classIndex) { return classBytes(classIndex); }
-void heapSetMallocMode(bool on) { gMallocMode = on; }
+void heapSetMallocMode(bool on) {
+    gMallocMode = on;
+    gHeapSlowOnly = on || compiler::compilerMutation() == 175;
+}
 bool heapMallocMode() { return gMallocMode; }
 
-Heap *heapCreate() { return gMallocMode ? new MallocHeap() : new Heap(); }
+Heap *heapCreate() {
+    gHeapSlowOnly = gMallocMode || compiler::compilerMutation() == 175; // mutation 175: the live count never drops
+    return gMallocMode ? new MallocHeap() : new Heap();
+}
 
-void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
+void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
     // fast path: a small request served from the first page of its class that has a freed block
     if (__builtin_expect(!gMallocMode && bytes - 1 < config::kLargeObjectBytes, 1)) {
         size_t classIndex = bytes <= 256 ? ((bytes + 15) >> 4) - 1 : classOf(bytes);
@@ -338,7 +317,7 @@ Heap *heapOf(const void *block) {
     return gMallocMode ? mallocHeaderOf(block)->owner : pageOf(block)->owner;
 }
 
-void heapFree(void *block) {
+void heapFreeSlow(void *block) {
     if (__builtin_expect(gMallocMode, 0)) return mallocFree(block);
     Page *page = pageOf(block);
     Heap *heap = page->owner;

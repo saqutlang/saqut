@@ -7,9 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace saqut::rt {
+#include "runtime/config.h"
 
-struct Heap;
+namespace saqut::rt {
 
 enum class BlockKind : uint8_t { Object, Raw };
 
@@ -24,10 +24,79 @@ struct HeapStats {
     size_t liveBytes = 0;     // sum of the class sizes (large: the requested size) of the live blocks
 };
 
+inline constexpr size_t kPage = config::kHeapPageBytes;
+inline constexpr size_t kClassCount = 32;
+inline constexpr uint32_t kLargeClass = 0xFFFF;
+inline constexpr size_t kPageHeaderBytes = 96;
+
+// The header at the start of every page (small-block pages and the mapping of a large object).
+struct Heap;
+struct Page {
+    Heap *owner;
+    Page *next, *previous;              // the heap's list of pages in use
+    Page *partialNext, *partialPrevious; // pages of one class that still have room
+    void *freeList;                     // freed blocks: {kFreeBlockMarker, next}
+    uint32_t classIndex;                // kLargeClass for a large object
+    uint32_t blockBytes;
+    uint32_t capacity;                  // blocks that fit
+    uint32_t bumped;                    // blocks handed out at least once (the rest is untouched)
+    uint32_t live;
+    BlockKind kind;
+    bool inPartial;
+    size_t mapBytes;                    // large object: the size of the mapping
+    size_t requested;                   // large object: the requested size
+};
+static_assert(sizeof(Page) <= kPageHeaderBytes);
+
+struct Heap {
+    Page *pages = nullptr;
+    Page *idle = nullptr; // singly linked through `next`
+    size_t idleCount = 0;
+    size_t largeCount = 0;
+    Page *largeCache = nullptr; // freed large mappings, singly linked through `next`
+    size_t largeCacheBytes = 0;
+    Page *partial[2][kClassCount] = {};
+};
+
+extern bool gHeapSlowOnly; // malloc mode (and one mutation): no inline fast path
+
 Heap *heapCreate();
 void heapDestroy(Heap *heap);                 // every page and large object at once
-void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind); // not zeroed; never null (panics on OOM)
-void heapFree(void *block);                   // only the owning isolate calls this
+void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind);
+void heapFreeSlow(void *block);
+
+// K-108: the common cases stay inline in the caller: a request of up to 256 bytes served from a page of its class
+// that has a freed block, and the release of a block whose page stays partly used. Everything else is out of line.
+// Not zeroed; never null (panics on out-of-memory).
+inline void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
+    if (__builtin_expect(bytes - 1 < 256 && !gHeapSlowOnly, 1)) {
+        Page *page = heap->partial[(int)kind][((bytes + 15) >> 4) - 1];
+        if (__builtin_expect(page != nullptr && page->freeList != nullptr, 1)) {
+            void *block = page->freeList;
+            void *next = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
+            if (__builtin_expect(next != nullptr || page->bumped != page->capacity, 1)) {
+                page->freeList = next;
+                ++page->live;
+                return block;
+            }
+        }
+    }
+    return heapAllocSlow(heap, bytes, kind);
+}
+
+// Only the owning isolate calls this.
+inline void heapFree(void *block) {
+    auto *page = reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
+    if (__builtin_expect(!gHeapSlowOnly && page->classIndex != kLargeClass && page->inPartial && page->live > 1, 1)) {
+        auto *words = static_cast<int64_t *>(block);
+        words[0] = kFreeBlockMarker;
+        *reinterpret_cast<void **>(&words[1]) = page->freeList;
+        page->freeList = block;
+        --page->live;
+        return;
+    }
+    heapFreeSlow(block);
+}
 Heap *heapOf(const void *block);
 void heapAdopt(Heap *destination, Heap *source); // `source` pages and large objects become `destination`'s
 HeapStats heapStats(const Heap *heap);
