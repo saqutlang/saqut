@@ -91,6 +91,7 @@ struct Expectations {
     std::vector<std::string> noFunctions;
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
+    bool preemptOff = false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
     // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type (`--dump-cycles`).
     std::vector<std::string> mayCycle;
     // `// NO_RUNTIME_CALL: rt_name` / `// RUNTIME_CALL: rt_name`: the optimized LLVM IR of the whole
@@ -138,6 +139,8 @@ Expectations readExpectations(const std::string &text) {
             expected.mayCycle.push_back(value);
         else if (tag("// CYCLES: ", value))
             expected.cycles = value;
+        else if (tag("// PREEMPT: ", value))
+            expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
             expected.stderrHas.push_back(value);
         else if (tag("// DEBUG: ", value))
@@ -316,6 +319,7 @@ int sqtTests(const backend::JitOptions &options) {
             text = buffer.str();
         }
         Expectations expected = readExpectations(text);
+        rt::setPreemptDisabled(expected.preemptOff); // before any compilation of this program
         ++programs;
         backend::JitOptions programOptions = options;
         if (expected.debug) programOptions.debugger = true;

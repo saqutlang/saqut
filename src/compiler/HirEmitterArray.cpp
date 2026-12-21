@@ -167,6 +167,7 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
     retainValue({value, Own::Borrowed, element}); // every element keeps its own count
     builder_.arrayPush(elementT, builder_.optUnwrap(hirType(type), array), value);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
+    emitSafepoint();
     builder_.br(condition);
     startBlock(end);
     hir::Value *result = builder_.optUnwrap(hirType(type), array);
@@ -279,6 +280,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     loops_.pop_back();
     startBlock(step);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
+    emitSafepoint();
     builder_.br(condition);
     startBlock(end);
     popScope();

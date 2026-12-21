@@ -61,6 +61,7 @@ class HirEmitter {
         hir::Block *breakTarget = nullptr;
         hir::Block *continueTarget = nullptr;
         size_t scopeDepth = 0; // scopes at or above this index die when the loop is left
+        bool continueIsBackEdge = false; // `continue` jumps straight back to the condition (while)
     };
     struct LazyBlock { // a block that is only created when some branch really reaches it
         std::string name;
@@ -294,6 +295,7 @@ class HirEmitter {
     void emitFor(const frontend::SyntaxNode &node);
     void emitReturn(const frontend::SyntaxNode &node);
     void emitJump(bool isBreak);
+    void emitSafepoint(); // preemption poll (K-103); nothing under --preempt=off
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);

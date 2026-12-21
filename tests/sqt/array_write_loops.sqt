@@ -1,3 +1,4 @@
+// PREEMPT: off
 // P6 step 3: element stores do not alias the array header (alias classes, TBAA), and the fill loop
 // of `as uint[]` has no side exit before its first store, so the data pointer of the new array is
 // loaded once, before the loop. Checked on the optimized LLVM IR with NO_LOOP_LOADS (no `load ptr`

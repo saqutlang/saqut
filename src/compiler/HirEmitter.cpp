@@ -153,6 +153,22 @@ std::string HirEmitter::uniqueName(const std::string &base) {
     return base + "." + std::to_string(++counter_);
 }
 
+// A leaf body makes no call, creates nothing with `new`, and has no loop: it ends in bounded time by itself,
+// so it needs no preemption poll at its entry (K-103 asks for the poll where a thread can run for long).
+static bool isLeafBody(const SyntaxNode &node) {
+    switch (node.kind) {
+    case NodeKind::Call: case NodeKind::New: case NodeKind::Catch:
+    case NodeKind::WhileStatement: case NodeKind::ForStatement: case NodeKind::ForEachStatement:
+    case NodeKind::WhileExpression: case NodeKind::ForExpression: case NodeKind::ForEachExpression:
+        return false;
+    default:
+        break;
+    }
+    for (const SyntaxNode *child : node.children)
+        if (child != nullptr && !isLeafBody(*child)) return false;
+    return true;
+}
+
 void HirEmitter::locate(const SyntaxNode &node) {
     uint32_t id = compilerMutation() == 69 ? program_.modules[0]->file->id() : node.span.file;
     const FileEntry &entry = files_.at(id); // mutation 69: every location names the entry file
@@ -361,6 +377,8 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
+    if ((info.module == nullptr || !info.module->isStandard) && !isLeafBody(*info.node))
+        emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs none
     parameterCopies_.clear();
     movableParameters_.clear();
     constructorOwned_ = info.isConstructor ? ownedConstructorParameters(&info, body.classType)

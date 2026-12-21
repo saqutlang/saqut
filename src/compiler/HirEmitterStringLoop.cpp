@@ -162,6 +162,7 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
     startBlock(step);
     builder_.assignTo(builder_.addWrap(longT, index, bytes ? builder_.constSigned(longT, 1) : width),
                       index);
+    emitSafepoint();
     builder_.br(condition);
     startBlock(end);
     popScope();

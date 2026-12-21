@@ -92,6 +92,13 @@ on=$("$SAQUT" run "$ROOT/tests/hir/safepoint_basic.hir" --dump-llvm 2>&1 | grep 
 off=$("$SAQUT" run "$ROOT/tests/hir/safepoint_basic.hir" --dump-llvm --preempt=off 2>&1 | grep -c 'rt_yield_preempted')
 [ "$on" -gt 0 ] && [ "$off" = 0 ]; check "safepoint code: on=$on off=$off" $? ""
 
+# K-103 forbids memory attributes on a polled function and on the yield call: no nosync / nofree / readonly / memory(...)
+poll=$("$SAQUT" run "$ROOT/tests/hir/safepoint_basic.hir" --dump-llvm 2>&1)
+group=$(echo "$poll" | grep '^define.* @main(' | sed 's/.* #\([0-9]*\) {.*/\1/')
+yieldgroup=$(echo "$poll" | grep '^declare.*@rt_yield_preempted' | sed 's/.* #\([0-9]*\)$/\1/')
+! echo "$poll" | grep -E "^attributes #($group|$yieldgroup) " | grep -qE 'nosync|nofree|readonly|readnone|memory\(|argmemonly|inaccessiblememonly'
+check "a polled function and the yield call carry no memory attributes (K-103)" $? "$(echo "$poll" | grep -E "^attributes #($group|$yieldgroup) " | cut -c1-120)"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

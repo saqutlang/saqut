@@ -2,6 +2,7 @@
 // 7, 8 and 12: whoever leaves a scope releases the reference locals declared in it.
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
+#include "runtime/cycles.h"
 
 namespace saqut::compiler {
 
@@ -219,10 +220,12 @@ void HirEmitter::emitWhile(const SyntaxNode &node) {
     Val condition = emitExpression(*node.children[0]);
     builder_.condBr(condition.value, bodyBlock, endBlock);
     startBlock(bodyBlock);
-    loops_.push_back({endBlock, condBlock, scopes_.size()});
+    loops_.push_back({endBlock, condBlock, scopes_.size(), true});
     emitBlock(*node.children[1], true);
-    if (!terminated_)
+    if (!terminated_) {
+        emitSafepoint();
         builder_.br(condBlock);
+    }
     loops_.pop_back();
     startBlock(endBlock);
 }
@@ -254,6 +257,7 @@ void HirEmitter::emitFor(const SyntaxNode &node) {
     startBlock(stepBlock);
     if (node.children[2]->kind != NodeKind::Missing)
         emitStatement(*node.children[2]);
+    emitSafepoint();
     builder_.br(condBlock);
     startBlock(endBlock);
     popScope();
@@ -297,8 +301,15 @@ void HirEmitter::emitJump(bool isBreak) {
         (isBreak && compilerMutation() == 5) || (!isBreak && compilerMutation() == 11);
     if (!skipRelease)
         releaseScopes(loop.scopeDepth);
+    if (!isBreak && loop.continueIsBackEdge)
+        emitSafepoint();
     builder_.br(isBreak ? loop.breakTarget : loop.continueTarget);
     terminated_ = true;
+}
+
+void HirEmitter::emitSafepoint() {
+    if (!rt::preemptDisabled())
+        builder_.safepoint();
 }
 
 } // namespace saqut::compiler

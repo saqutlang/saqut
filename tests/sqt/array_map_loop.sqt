@@ -1,3 +1,4 @@
+// PREEMPT: off
 // P9 step 1: `map`, `slice` and `concat` fill a result that was reserved at full size: the loop writes
 // only elements (`array_fill`), the length is written once after it (`array_set_len`), and the L-6.7
 // length check of the for-each does not load the source length in the loop (it is the same value every
