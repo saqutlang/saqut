@@ -1,0 +1,37 @@
+// Send cost: a binary tree of N structs (K-120/24d). N, K and mode (0: move, 1: copy) are the three lines below; scripts/send_bench.py rewrites them.
+// One thread: K times send + receive on a channel of capacity 1. scripts/send_bench.py subtracts the K = 0 run.
+struct Tree { left : opt<Tree>; right : opt<Tree>; }
+
+opt<Tree> grow(n : int) {
+    if (n <= 0) {
+        return null;
+    }
+    let half : int = (n - 1) / 2;
+    let node : Tree = {left = grow(half), right = grow(n - 1 - half)};
+    return node;
+}
+
+Tree build(n : int) {
+    return grow(n) ?? {};
+}
+
+int main() {
+    let n : int = 1000;
+    let k : int = 1000;
+    let mode : int = 0;
+    let ch : channel<Tree> = channel<Tree>(1);
+    let value : Tree = copy build(n);
+    if (mode == 0) {
+        for (let i : int = 0; i < k; i += 1) {
+            ch.send(value);
+            value = ch.receive() ?? {};
+        }
+    } else {
+        for (let i : int = 0; i < k; i += 1) {
+            ch.send(copy value);
+            let other : Tree = ch.receive() ?? {};
+        }
+    }
+    print(n);
+    return 0;
+}

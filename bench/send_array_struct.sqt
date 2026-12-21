@@ -1,0 +1,28 @@
+// Send cost: a struct holding an int[] of N elements (K-120/24d). N, K and mode (0: move, 1: copy) are the three lines below; scripts/send_bench.py rewrites them.
+// One thread: K times send + receive on a channel of capacity 1. scripts/send_bench.py subtracts the K = 0 run.
+struct Block { data : int[]; }
+
+Block build(n : int) {
+    return {data = int.create(n)};
+}
+
+int main() {
+    let n : int = 1000;
+    let k : int = 1000;
+    let mode : int = 0;
+    let ch : channel<Block> = channel<Block>(1);
+    let value : Block = copy build(n);
+    if (mode == 0) {
+        for (let i : int = 0; i < k; i += 1) {
+            ch.send(value);
+            value = ch.receive() ?? {data = []};
+        }
+    } else {
+        for (let i : int = 0; i < k; i += 1) {
+            ch.send(copy value);
+            let other : Block = ch.receive() ?? {data = []};
+        }
+    }
+    print(n);
+    return 0;
+}
