@@ -119,6 +119,21 @@
   (10) Panic'te `onStop` yeni bir green thread'de çağrılır; o da panic'lerse sessizce kapanır.
   (11) Panic anında bellek temizliği (ölen thread'in yerellerinin bırakılması, kullanıcıya `try/catch` açmadan) mimar tarafından ölçülüp karara bağlanacak.
   Açık: ADR-7'nin 6–10. soruları.
+- **K-118** Aktör modeli, ikinci karar grubu (2026-12-21, kullanıcı; K-116'yı tamamlar, ADR-7'nin 6–10. soruları kapandı):
+  (1) **Paralellik, ara yol:** varsayılan aktörler tek yığında, tek OS thread'de koşar, mesajlar referansla geçer. `isolated` işaretli aktör kendi yığınında, başka çekirdekte koşar; ona giden mesajlar kopyalanır ya da sahipliği devredilir.
+  (2) **`main` dönünce** program biter: tüm aktörlere `stop` gider, `onStop`'lar çalışır, sonra çıkış.
+  (3) **`stop()`:** o an işlenen mesaj biter, kuyruktaki mesajlar atılır, sonra `onStop`. Mesaj ortasında kesme yok.
+  (4) Aktör tutamacı çoğaltılabilir (yalnız `send`/`stop` yapabildiği için).
+  (5) **Gönderilebilen tipler:** değer tipleri (sayı, bool, enum; string değiştirilemez olduğu için değer gibi), sahipliği devredilen nesneler (`send` = taşıma, K-105), aktör tutamaçları, `shared`/`mutex` ile sarılmış veri. Değişken yakalayan lambda ilk sürümde gönderilemez.
+  (6) Ebeveyn aktör kapanınca onun kurduğu çocuk aktörler de kapanır; bağımsız yaşaması gereken aktör en üst seviyede (`main`'de) kurulur.
+  (7) ADR-7'nin 6–10. soruları önerildiği gibi:
+      - alan ya da eleman doğrudan gönderilmez (yerele al ya da `copy`);
+      - `isolate (…)` yakalama listesi kalkar;
+      - `share`/`shared<T>`, `mutex<T>` + `lock (m as x)`, `atomic<T>` kalır;
+      - `thread` modülü: `Actor`, `Channel`, `sleep`, `yieldNow`, `cpuCount`, `setMaxRunning`/`maxRunning`, `setPreemption`, `actorCount`;
+      - cevap adresi mesaja `this` ile konur (tip: aktör sınıfı ya da aynı `onMessage`'ı bildiren interface);
+      - kapanmış aktöre `send` `false` döner;
+      - posta kutusu sınırsızdır.
 - **K-108** Ayırıcı performans hedefleri (2026-12-21, T-B): isolate yığını ayırıcısı (1) sık yolda satır içi (ayırma/bırakmada çağrı yok; yavaş yol çağrı), (2) bırakma sırası ölçülerek seçilir (bugünkü LIFO, ters itme, tembel bırakma), (3) tembel bırakma: çocuk azaltımı o bellek yeniden ayrılırken; bekleyen çöp `config.h` sınırıyla, program/isolate sonunda tamamen boşaltılır (sızıntı sayacı 0). Hedef: büyük binary-trees ve tree_parse'ta NORC'a oran ≤ 1,5 (`scripts/t0b_measure.py`); tutmazsa rapor nedenini sayıyla söyler, iş durmaz, GC sorusu açılmaz. C oranı bilgi amaçlı (K-74).
 
 ## 7. Host sınırı ve stdlib
