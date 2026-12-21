@@ -148,7 +148,7 @@
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
-# Mutations 12, 40, 41 and 42 are silent use-after-frees: it is only visible to AddressSanitizer, so it runs on a second binary built with
+# Mutations 12, 40, 41, 42 and 52 are silent use-after-frees (since the isolate allocator reuses freed blocks at once, 52 too): it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
@@ -158,7 +158,7 @@ MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|52|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
   suite=sqttest
   label='sqt tests'
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
