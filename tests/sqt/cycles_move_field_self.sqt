@@ -1,0 +1,27 @@
+// Rule C (K-110): `n.self = n` stores into an existing object; the pair is kept, so releasing the last
+// outside reference registers the object and the cycle is collected.
+import { collectCycles } from "memory";
+
+class Node {
+    public self : opt<Node> = null;
+    Node() {
+    }
+}
+
+void selfLink() {
+    let n : Node = new Node();
+    n.self = n;
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 5) {
+        selfLink();
+        i += 1;
+    }
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 5
+// MAY_CYCLE: sqt.Node yes

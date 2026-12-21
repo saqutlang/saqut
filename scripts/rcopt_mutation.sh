@@ -7,7 +7,7 @@
 #  3 delete even with another release | 4 delete even if it writes to a $variable | 5 do not check that the release is of the same value
 # Rule C (src/heavyir/RcOptMove.cpp): 6 the interval may read or write V | 7 the interval is not checked at all (call, pop, release)
 #  8 V may be read after the release | 9 the retained value may have more than one moving use
-# 10 rule C also moves pairs of types that may cycle (the cycle is never registered; caught by sqttest cycles_ctor_array_cycle)
+# 10 rule C also moves pairs of types that may cycle when the moving use is a heap write (field_set, array_push, array_set ...; the cycle is never registered; caught by sqttest cycles_ctor_*)
 # Exit code: 1 if the control is not clean or one of 1..10 is not caught.
 SQ=${1:-build-mutation/saqut}
 status=0

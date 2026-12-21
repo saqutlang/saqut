@@ -1,0 +1,27 @@
+// Rule C (K-110): an element written with array_set / indexing closes a self cycle through the array.
+import { collectCycles } from "memory";
+
+class Node {
+    public kids : Node[];
+    Node() {
+        this.kids = [];
+    }
+}
+
+void selfSet() {
+    let n : Node = new Node();
+    n.kids.push(new Node());
+    n.kids[0] = n;
+}
+
+int main() {
+    let i : int = 0;
+    while (i < 3) {
+        selfSet();
+        i += 1;
+    }
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 6

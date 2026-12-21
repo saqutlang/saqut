@@ -1,0 +1,36 @@
+// Rule C (K-110): a value of a cyclic type moves into `return` (the pair is deleted); nothing leaks, and a
+// cycle built before the return is still collected.
+import { collectCycles } from "memory";
+
+class Node {
+    public self : opt<Node> = null;
+    public id : int;
+    Node(id : int) {
+        this.id = id;
+    }
+}
+
+Node make(id : int) {
+    let node : Node = new Node(id);
+    return node;
+}
+
+Node makeCycle(id : int) {
+    let node : Node = new Node(id);
+    node.self = node;
+    let alias : Node = node;
+    return alias;
+}
+
+int main() {
+    let a : Node = make(1);
+    let b : Node = makeCycle(2);
+    print(a.id + b.id);
+    a = make(3);
+    b = make(4);
+    print(collectCycles() as int);
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 1
+// MAY_CYCLE: sqt.Node yes

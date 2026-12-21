@@ -20,7 +20,7 @@ using ValueSet = std::unordered_set<const Value *>;
 
 // Mutations (SAQUT_RCOPT_MUTATE, scripts/rcopt_mutation.sh): 6 = the interval may read or write V,
 // 7 = the interval is not checked at all (calls, releases, pops ...), 8 = V may be read after the
-// release, 9 = A may have more than one moving use, 10 = pairs of types that may cycle are moved too.
+// release, 9 = A may have more than one moving use, 10 = pairs of types that may cycle are moved even when the moving use is a heap write.
 bool isAliasForming(const Instruction &instruction) {
     return !instruction.dest && !instruction.ops.empty() &&
            (instruction.op == Op::OptUnwrap || instruction.op == Op::OptSome ||
@@ -179,7 +179,15 @@ struct Pair {
     const Value *root;
     ValueSet chain; // A and the values derived from it
     unsigned moves = 0;
+    bool heapWrite = false; // the moving use stores into an existing heap object (K-110 correction)
 };
+
+// A store into an existing heap object (not ref_store: its target is a frame slot, which is a root and
+// can never be part of a garbage cycle).
+bool isHeapWrite(Op op) {
+    return op == Op::FieldSet || op == Op::ArrayPush || op == Op::ArrayPushReserved ||
+           op == Op::ArraySet || op == Op::ArrayFill;
+}
 
 // One instruction strictly between the retain and the release.
 bool allowedInside(const Instruction &instruction, Pair &pair) {
@@ -201,6 +209,7 @@ bool allowedInside(const Instruction &instruction, Pair &pair) {
         } else if (inChain && movesOperand(instruction, k)) {
             if (++pair.moves > 1 && rcOptMutation() != 9)
                 return false;
+            pair.heapWrite = pair.heapWrite || isHeapWrite(instruction.op);
         } else {
             return false;
         }
@@ -227,6 +236,7 @@ bool lastUseAfter(Block &block, size_t release, Pair &pair, bool allowChain) {
             } else if (movesOperand(instruction, o)) {
                 if (++pair.moves > 1 && rcOptMutation() != 9)
                     return false;
+                pair.heapWrite = pair.heapWrite || isHeapWrite(instruction.op);
             } else {
                 return false;
             }
@@ -307,8 +317,6 @@ Stop scanForRelease(Block &block, size_t retainIndex, Pair &pair, size_t &releas
 bool moveRetain(Function &function, Block &block, size_t index, const CycleAnalysis &cycles,
                 RcOptStats &stats) {
     auto &instructions = block.insts;
-    if (rcOptMutation() != 10 && cycles.needsCandidate(instructions[index]->aux))
-        return false;
     const Value *root = rootOf(instructions[index]->ops[0]);
     if (!isTrackedRoot(root) || (root->vkind == ValueKind::Var && addressTaken(function, root)))
         return false;
@@ -318,6 +326,8 @@ bool moveRetain(Function &function, Block &block, size_t index, const CycleAnaly
     if (stop == Stop::Release) {
         if (!lastUseAfter(block, release, pair, true))
             return false;
+        if (pair.heapWrite && rcOptMutation() != 10 && cycles.needsCandidate(instructions[index]->aux))
+            return false;
         instructions.erase(instructions.begin() + (long)release);
         instructions.erase(instructions.begin() + (long)index);
         ++stats.moved;
@@ -326,6 +336,8 @@ bool moveRetain(Function &function, Block &block, size_t index, const CycleAnaly
     std::vector<SuccessorRelease> successors;
     if (stop != Stop::Terminator ||
         !findSuccessorReleases(block, pair, instructions[index]->aux, successors))
+        return false;
+    if (pair.heapWrite && rcOptMutation() != 10 && cycles.needsCandidate(instructions[index]->aux))
         return false;
     for (auto &successor : successors)
         successor.block->insts.erase(successor.block->insts.begin() + (long)successor.index);
