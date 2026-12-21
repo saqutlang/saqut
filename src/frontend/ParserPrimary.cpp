@@ -159,11 +159,11 @@ const SyntaxNode *Parser::parsePrimaryError() {
     return makeNode(NodeKind::ErrorExpression, begin);
 }
 
-// `move`/`copy` are valid only on call arguments; elsewhere a diagnostic is reported and the
-// operand is kept.
+// `copy x` is a deep copy and may stand wherever a value does (DECISIONS.md K-105: `let n : T = copy a.b;`).
+// `move` is valid only on call arguments; elsewhere a diagnostic is reported and the operand is kept.
 const SyntaxNode *Parser::parseMoveCopyMisplaced() {
     Token modifier = advance();
-    if (frontendMutation() != 32)
+    if (modifier.kind == TokenKind::Move && frontendMutation() != 32)
         error(DiagnosticCode::MoveCopyOutsideArgument, modifier.span,
               "`" + std::string(modifier.text) + "` can only be used on a call argument",
               "write `channel.send(" + std::string(modifier.text) + " value)`");

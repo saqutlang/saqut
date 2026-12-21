@@ -323,8 +323,16 @@ TEST(move_only_in_argument) {
                  "(Name \"b\")))"));
     Parsed bad = parseUnit("let b : T = move a;");
     CHECK_EQ(bad.codes(), std::string("MoveCopyOutsideArgument"));
-    CHECK_EQ(parseExpressionText("copy a + 1").codes(), std::string("MoveCopyOutsideArgument"));
     CHECK_EQ(parseUnit("move a;").codes(), std::string("MoveCopyOutsideArgument"));
+}
+
+// `copy x` is a deep copy expression (K-105): valid wherever a value stands, binds like a unary operator.
+TEST(copy_is_an_expression) {
+    CHECK_EQ(parseUnit("let b : T = copy a.c;").codes(), std::string(""));
+    CHECK_EQ(parseExpressionText("copy a + 1").codes(), std::string(""));
+    CHECK_EQ(parseExpressionText("copy a + 1").shape(),
+             std::string("(Binary \"+\" (CopyArgument (Name \"a\")) (Integer \"1\"))"));
+    CHECK_EQ(parseExpressionText("f(copy a.b[0])").codes(), std::string(""));
 }
 
 TEST(assignment_chain_error) {
