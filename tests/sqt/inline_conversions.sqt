@@ -1,4 +1,3 @@
-// PREEMPT: off
 // P6 step 1: every conversion of `as` (the std functions bound by the compiler) is inlined, even with many uses
 // of the same conversion in one function (LLVM keeps a helper with several callers as a call
 // unless it is marked always-inline). Only the double <-> string runtime calls may remain.

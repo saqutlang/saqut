@@ -285,6 +285,7 @@ private:
         if (f.attrs & FnAttr::NoInline) F->addFnAttr(llvm::Attribute::NoInline);
         if (f.attrs & FnAttr::AlwaysInline) F->addFnAttr(llvm::Attribute::AlwaysInline);
         if (f.attrs & FnAttr::Cold) F->addFnAttr(llvm::Attribute::Cold);
+        if (f.attrs & FnAttr::InlineHint) F->addFnAttr(llvm::Attribute::InlineHint);
         if (f.attrs & FnAttr::Hot) F->addFnAttr(llvm::Attribute::Hot);
         if (f.attrs & FnAttr::NoReturn) F->addFnAttr(llvm::Attribute::NoReturn);
         if (f.attrs & FnAttr::MinSize) F->addFnAttr(llvm::Attribute::MinSize);

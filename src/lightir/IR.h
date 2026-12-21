@@ -367,6 +367,7 @@ enum : uint32_t {
     ReadNone     = 1u << 5,  // never touches memory (a pure function)
     ReadOnly     = 1u << 6,  // only reads
     MinSize      = 1u << 7,
+    InlineHint   = 1u << 8,  // the inliner may be more generous
 };
 }
 

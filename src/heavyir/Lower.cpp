@@ -1611,6 +1611,7 @@ class Lowerer {
         case Op::Safepoint: {
             if (rt::preemptDisabled()) // --preempt=off: nothing is emitted
                 break;
+            c_.lf->attrs |= L::FnAttr::InlineHint; // a poll makes a small function bigger: let the inliner see through it
             // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the optimizer must
             // treat as reading and writing everything, so fields read before it are loaded again after it.
             auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
