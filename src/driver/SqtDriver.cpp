@@ -61,6 +61,10 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fflush(stdout);
     }
     applyRcOpt(*module, options);
+    if (options.dumpHirOptimized) {
+        std::fputs(hir::print(*module).c_str(), stdout);
+        std::fflush(stdout);
+    }
     return runModule(*module, options, dumpLIR, timing, {});
 }
 

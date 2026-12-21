@@ -49,6 +49,11 @@ void testReservedAndDuplicateNames(BuilderTestReport &report) {
     Function *unnamed = s.builder.declareFunction("h", i64, {i64, i64});
     report.check(unnamed && unnamed->params[0]->name.empty(),
                  "name: parameter names may be left empty");
+    report.expectLogicError("owned: a parameter index past the end is logic_error",
+                            [&] { s.builder.setParameterOwned(unnamed, 2); });
+    s.builder.setParameterOwned(unnamed, 1);
+    report.check(!unnamed->params[0]->owned && unnamed->params[1]->owned,
+                 "owned: only the marked parameter is owned");
 }
 
 void testVariableAndBlockNames(BuilderTestReport &report) {

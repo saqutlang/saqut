@@ -1,0 +1,33 @@
+// K-111 break test: constructors nested three deep; every inner object is a fresh +1 that moves
+// into the next constructor without a retain/release pair.
+class C {
+    public tag : string;
+    C(tag : string) {
+        this.tag = tag;
+    }
+}
+
+class B {
+    public c : C;
+    B(c : C) {
+        this.c = c;
+    }
+}
+
+class A {
+    public b : B;
+    A(b : B) {
+        this.b = b;
+    }
+}
+
+int main() {
+    for (let i : int = 0; i < 3; i = i + 1) {
+        let a : A = new A(new B(new C("x")));
+        print(a.b.c.tag);
+    }
+    return 0;
+}
+// OUTPUT: x
+// OUTPUT: x
+// OUTPUT: x

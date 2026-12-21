@@ -1,0 +1,45 @@
+// K-111 break test: a constructor parameter that is stored in only one branch. The path that does not
+// store it must release the +1 the caller handed over (the leak counter checks), the path that does
+// must keep it alive. A second constructor leaves early before the store.
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Box {
+    public item : opt<Item> = null;
+    Box(p : Item, keep : bool) {
+        if (keep) {
+            this.item = p;
+        }
+    }
+}
+
+class Early {
+    public item : opt<Item> = null;
+    Early(p : Item, stop : bool) {
+        if (stop) {
+            return;
+        }
+        this.item = p;
+    }
+}
+
+int idOf(item : opt<Item>) {
+    let found : Item = item else { return -1; };
+    return found.id;
+}
+
+int main() {
+    let total : int = 0;
+    for (let i : int = 0; i < 4; i = i + 1) {
+        let box : Box = new Box(new Item(i), i % 2 == 0);
+        let early : Early = new Early(new Item(10 + i), i < 2);
+        total = total + idOf(box.item) + idOf(early.item);
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: 23

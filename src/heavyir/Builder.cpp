@@ -30,6 +30,13 @@ void Builder::setAlwaysInline(Function *function, bool alwaysInline) {
     function->alwaysInline = alwaysInline;
 }
 
+void Builder::setParameterOwned(Function *function, size_t index, bool owned) {
+    if (index >= function->params.size())
+        throw std::logic_error("Builder: @" + function->name + " has no parameter " +
+                               std::to_string(index));
+    function->params[index]->owned = owned;
+}
+
 // ---------------------------------------------------------------- types
 
 bool Builder::isReservedTypeName(const std::string &name) {

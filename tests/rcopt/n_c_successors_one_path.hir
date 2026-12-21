@@ -1,0 +1,24 @@
+; Rule C across blocks needs the release on EVERY path: here the `no` path does not release -> nothing deleted
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 0
+; REMAINING: retain=1 release=1
+
+obj Node { v: i64 }
+
+func i64 @f(array<Node> %list, bool %c) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  br %c ? yes : no
+  yes {
+    release opt<Node> $x
+    ret i64 1
+  }
+  no {
+    ret i64 2
+  }
+}

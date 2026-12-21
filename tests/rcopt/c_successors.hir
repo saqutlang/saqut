@@ -1,0 +1,27 @@
+; Rule C across blocks, the only shape allowed: the release is the first instruction of EVERY successor
+; (each reached only from the retain's block) and the retained value has a moving use (the loop body
+; of `list.push(member)`)
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 1
+; REMAINING: retain=0 release=0
+
+obj Node { v: i64 }
+
+func i64 @f(array<Node> %list, bool %c) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  br %c ? yes : no
+  yes {
+    release opt<Node> $x
+    ret i64 1
+  }
+  no {
+    release opt<Node> $x
+    ret i64 2
+  }
+}

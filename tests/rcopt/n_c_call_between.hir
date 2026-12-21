@@ -1,0 +1,23 @@
+; a call in the interval may drop any count -> nothing deleted
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 0
+; REMAINING: retain=1 release=1
+
+obj Node { v: i64 }
+
+func void @g(array<Node> %list) {
+  ret void
+}
+
+func i64 @f(array<Node> %list) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  call void @g(array<Node> %list)
+  release opt<Node> $x
+  ret i64 0
+}

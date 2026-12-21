@@ -1,0 +1,25 @@
+; rc-opt rule C must NOT delete the pair when array_pop sits in the interval: the pop drops the count
+; the pushed element holds, V's own count is the only one left and V is still read afterwards.
+; Wrongly deleting the pair frees the object at the pop (use-after-free / descriptor check).
+; OUTPUT: 9
+
+extern void @print_i64(i64)
+
+obj Node { v: i64 }
+
+func i64 @main() {
+  var opt<Node> $x = null
+  %list = array_new Node 2
+  %n = obj_new Node { v: i64 9 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  array_pop Node %list
+  %b = opt_unwrap Node $x
+  %v = field_get Node %b, v
+  call void @print_i64(i64 %v)
+  release opt<Node> $x
+  release array<Node> %list
+  ret i64 0
+}

@@ -1,0 +1,20 @@
+; V is assigned between the retain and the release: the release would drop the NEW value -> nothing deleted
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 0
+; REMAINING: retain=1 release=1
+
+obj Node { v: i64 }
+
+func i64 @f(array<Node> %list) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  %m = obj_new Node { v: i64 2 }
+  $x = opt_some Node %m
+  release opt<Node> $x
+  ret i64 0
+}

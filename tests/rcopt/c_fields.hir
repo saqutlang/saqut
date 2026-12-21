@@ -1,0 +1,22 @@
+; Rule C: constructor shape. Each field local is retained for struct_new and released at the end;
+; the inner pair goes first, then the outer one (the interval is then free of other retains)
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 2
+; REMAINING: retain=0 release=0
+
+obj Node { v: i64 }
+struct Pair { l: opt<Node>, r: opt<Node> }
+
+func Pair @f(opt<Node> %l, opt<Node> %r) {
+  var opt<Node> $l = null
+  var opt<Node> $r = null
+  $l = copy opt<Node> %l
+  $r = copy opt<Node> %r
+  retain opt<Node> $l
+  retain opt<Node> $r
+  %p = struct_new Pair { l: opt<Node> $l, r: opt<Node> $r }
+  release opt<Node> $r
+  release opt<Node> $l
+  ret Pair %p
+}

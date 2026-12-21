@@ -15,7 +15,8 @@
 //
 // Ownership (RC) contract: retain/release are always explicit instructions:
 //  - obj_new, array_new, string_new, string_concat and call return values come back OWNED (+1).
-//  - Function parameters are BORROWED (the caller keeps ownership).
+//  - Function parameters are BORROWED (the caller keeps ownership), except those marked `owned`: the
+//    caller hands over a +1 and the callee moves or releases it on every path.
 //  - field_get, array_get, array_get_unchecked, opt_unwrap give a BORROWED reference (no retain).
 //  - The fields of obj_new/struct_new and the values of field_set, array_set, array_push, opt_some
 //    are MOVED: the count does not change, ownership passes to the target. Releasing the old value
@@ -290,6 +291,9 @@ class Param : public Value {
   public:
     Function *parent;
     unsigned index;
+    // `owned` (docs/heavyir-ownership.md "Owned parameters"): the caller hands over a +1; the callee
+    // must move it or release it on every path. Text: `func ... @f(owned opt<T> %p)`.
+    bool owned = false;
     Param(Type *t, Function *f, unsigned i) : Value(ValueKind::Param, t), parent(f), index(i) {}
 };
 

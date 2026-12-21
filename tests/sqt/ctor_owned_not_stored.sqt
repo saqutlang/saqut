@@ -1,0 +1,29 @@
+// K-111 break test: a parameter that is only read, never stored. It stays borrowed; the caller
+// releases its temporaries (the leak counter checks).
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Reader {
+    public seen : int;
+    public name : string = "";
+    Reader(p : Item, label : string) {
+        this.seen = p.id + label.length;
+    }
+}
+
+int main() {
+    let kept : Item = new Item(5);
+    let a : Reader = new Reader(new Item(1), "abc");
+    let b : Reader = new Reader(kept, "de");
+    print(a.seen);
+    print(b.seen);
+    print(kept.id);
+    return 0;
+}
+// OUTPUT: 4
+// OUTPUT: 7
+// OUTPUT: 5

@@ -289,8 +289,15 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
     expectPunctuation("(");
     std::vector<Type *> parameters;
     std::vector<std::string> names;
+    std::vector<size_t> ownedParameters;
     if (!atPunctuation(")"))
         do {
+            // `owned` before the type (a type named `owned` is followed by `%name`, `,` or `)`)
+            if (atIdentifier("owned") && peek().kind != TokenKind::Local &&
+                !peekPunctuation(",") && !peekPunctuation(")")) {
+                next();
+                ownedParameters.push_back(parameters.size());
+            }
             parameters.push_back(parseType());
             names.push_back(at(TokenKind::Local) ? next().text : "");
         } while (acceptPunctuation(","));
@@ -307,6 +314,8 @@ Function *HeavyIrParser::parseFunctionHeader(bool create) {
                  : builder_.declareFunction(nameToken.text, returnType, parameters, names);
     builder_.setLocation(function, location);
     builder_.setAlwaysInline(function, alwaysInline);
+    for (size_t index : ownedParameters)
+        builder_.setParameterOwned(function, index);
     function->textLine = keyword.line;
     return function;
 }

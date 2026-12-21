@@ -211,7 +211,7 @@ Döngüde `init` başlık bloğunda U ile I birleşip M olduğundan hata verir.
 ## rc-opt (HeavyIR RC optimizasyon geçişi)
 
 `src/heavyir/RcOpt.cpp`. -O1 ve üstünde çalışır, -O0'da çalışmaz; `--no-rc-opt` kapatır. LLVM sayaç işlemlerini sıradan load/store olarak
-görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. **Tutucudur**, yalnızca iki kural, yalnızca aynı blok içinde:
+görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. **Tutucudur**, üç kural (A, B, C), yalnızca aynı blok içinde (C'nin tek istisnası aşağıda):
 
 | Kural | Desen | Sonuç |
 |---|---|---|
@@ -220,10 +220,29 @@ görür ve sahiplik anlamını bilmez; bu yüzden elenme HeavyIR'da yapılır. *
 
 Arada `call`, `call_indirect`, herhangi bir `release`, `retain`, `field_set`, `array_set`, `array_push`, `init`, terminator
 ya da başka herhangi bir komut varsa çift silinmez. `x` bir `$değişkense` ve aralıktaki bir komut ona yazıyorsa
-(`dest`; örn. `$x = copy …`) çift silinmez (release başka bir değeri bırakırdı). Bloklar arası ve fonksiyonlar arası
-optimizasyon yoktur. Testler: `tests/rcopt/*.hir` (A/B pozitif, call/field_set/başka release/$değişken yazımı/farklı
-değer/bloklar arası negatif), her `tests/hir` programı için açık/kapalı eşdeğerlik, `scripts/rcopt_mutation.sh`
-içinde 5 rc-opt mutasyonu (`SAQUT_RCOPT_MUTATE`).
+(`dest`; örn. `$x = copy …`) çift silinmez (release başka bir değeri bırakırdı). Testler: `tests/rcopt/*.hir` (A/B pozitif,
+call/field_set/başka release/$değişken yazımı/farklı değer/bloklar arası negatif), her `tests/hir` programı için açık/kapalı
+eşdeğerlik, `scripts/rcopt_mutation.sh` içinde rc-opt mutasyonları (`SAQUT_RCOPT_MUTATE`).
+
+### Kural C: son kullanımda taşıma (`src/heavyir/RcOptMove.cpp`, DECISIONS.md K-110)
+
+`retain A … release V` çifti, A ile V aynı işaretçiyi adlandırıyorsa (A, V'nin kendisi ya da `opt_unwrap`/`opt_some`/`copy`
+zinciriyle takma adı) silinir; V'nin tuttuğu pay A'nın taşıyan kullanımıyla gider. Koşullar (hepsi gerekli):
+
+| Koşul | Neden |
+|---|---|
+| retain ile release arasında yalnızca sayacı düşüremeyecek komutlar var: aritmetik, karşılaştırma, `field_get`/`array_get`/`array_len`…, `opt_*`, `copy`, `conv`, `field_set`, `array_push`/`array_set`, `obj_new`/`struct_new` | aralıkta sayaç bir eksiktir; `release`, `call`, `array_pop` gibi komut nesneyi erken öldürebilir |
+| aralıkta V ve takma adları ne okunur ne yazılır (A'nın taşıyan kullanımı hariç) | silinen release başka bir değeri bırakmasın; sayaç bir eksikken V'den okuma olmasın |
+| A'nın en çok bir taşıyan kullanımı var (`array_push`, `field_set` değeri, `array_set`/`array_fill` değeri, `obj_new`/`struct_new` alanı, `init`, `ret`, `global_store`, `ref_store`) | retain tek bir kullanımın payını ödüyordu |
+| release V'nin son kullanımıdır: aynı blokta ondan sonra V (ya da eski bir takma adı) kullanılmaz; V `$değişken` ya da parametreyse hiçbir yolda yazılmadan önce okunmaz | silinen çiftten sonra V'nin payı yoktur |
+| V adresi alınmış (`var_ref`) bir `$değişken` değil | takma ad analizi görmez |
+
+Bu kuralın tek "aynı blok" istisnası: release retain'in bulunduğu bloğun **her** ardılında ilk komutsa (ardıl yalnızca o bloktan
+ulaşılır, öncesinde yalnızca sayacı düşürmeyen ve V'ye dokunmayan komutlar vardır) ve A'nın taşıyan kullanımı varsa, retain ve
+bütün bu release'ler silinir (`list.push(member)`: kapsam sonu release'i `if`'in iki kolunda ayrı bloktadır). Taşıyan kullanımı
+olmayan bloklar arası çift hâlâ silinmez (`n_across_blocks.hir`). Genel bloklar arası eleme PLAN.md P3'tedir.
+Kural C mutasyonları: 6 (aralıkta V okunur/yazılır), 7 (aralık hiç denetlenmez), 8 (release'ten sonra V okunur), 9 (A birden çok
+taşınır). Testler: `tests/rcopt/c_*.hir` (pozitif), `tests/rcopt/n_c_*.hir` (negatif), `tests/hir/rc_move_*.hir` (çalışır).
 
 ## Güvenlik özeti (kapatılamaz)
 

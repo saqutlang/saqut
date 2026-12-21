@@ -262,6 +262,17 @@ class HirEmitter {
     void storeBaseFields(hir::Value *fields, const StructInfo &base);
     void emitFieldDefaults(const StructInfo &type);
     void emitConstructorReturn();
+    // ---- HirEmitterOwned.cpp: owned constructor parameters (DECISIONS.md K-111)
+    struct OwnedParameter {
+        bool owned = false;  // the init function takes this parameter with a +1
+        bool direct = false; // moved at its one top-level use; false: a local copy owns it
+    };
+    std::vector<OwnedParameter> ownedConstructorParameters(const FunctionInfo *constructor,
+                                                           Ty classType);
+    bool isOwnedSuperArgument(const frontend::SyntaxNode &statement, std::string_view name);
+    void bindOwnedParameter(const FunctionInfo &info, size_t index, hir::Param *parameter);
+    void releaseUnmovedParameters();
+    void releaseArgumentsAfterInit(const hir::Function *init, const std::vector<Val> &arguments);
     static bool startsWithSuper(const FunctionInfo &constructor);
     Val emitSuperCall(const frontend::SyntaxNode &node);
     std::vector<Val> initArguments(const frontend::SyntaxNode &node, Ty classType);
@@ -324,6 +335,14 @@ class HirEmitter {
     const StructInfo *constructing_ = nullptr;   // an init function: its class
     Ty constructingType_;                        // ... with its type arguments
     std::vector<hir::Var *> fieldLocals_;        // an init function: one local per field
+    std::vector<bool> fieldWritten_;             // ... which of them already hold a stored value
+    std::unordered_set<const frontend::SyntaxNode *> topLevelAssignments_; // ... assignments at the body's top level
+    std::vector<OwnedParameter> constructorOwned_; // ... the verdict for its parameters
+    struct MovableParameter {
+        Ty type;
+        bool moved = false;
+    };
+    std::unordered_map<hir::Value *, MovableParameter> movableParameters_; // owned %parameters of the init being emitted
     std::unordered_map<const StructInfo *, hir::FnTable *> tables_;
     std::unordered_map<const hir::FnTable *, const StructInfo *> tableOwners_;
     std::unordered_map<Ty, hir::TypeDef *> fieldStructs_;
