@@ -114,7 +114,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ### Şimdi karar gerekenler
 - **SORU T-K120b** (2026-12-22, kullanıcıya soruldu):
   1. `share x` "duruma göre hata": (a) `share` her zaman donmuş bir kopya üretir, `x` yazılabilir kalır, hata hiç yok; (b) `share` yerinde dondurur; yerel değişkende serbest (sonrası salt okunur), hâlâ yazılabilir bir nesneden ulaşılan değerde (`b.boxData`) derleme hatası. (öneri: b)
-  2. Spawn edilen thread modül düzeyi globallere erişebilir mi? (öneri: `const` ve gönderilebilir tipteki globaller her yerden okunur; yazılabilir (`let`) global spawn edilen koddan erişilince derleme hatası, gerekiyorsa `mutex`/`atomic`)
+  2. Spawn edilen thread modül düzeyi globallere erişebilir mi? (öneri: yalnız `const` ilkel/string global her yerden okunur; `const` dizi/struct sığ olduğu için ve `let` global, spawn edilen koddan erişilince derleme hatası; gerekiyorsa `mutex`/`atomic`)
+  3. Lambda yazımı: mevcut `void(v : int) { ... }` mı, K-120 mesajındaki `(v : int) => ...` mi? (öneri: mevcut)
+  4. `share` alıcı tarafı: tip olmazsa her retain/release'e dal ve her yazmaya donmuşluk denetimi girer (bütün programlar yavaşlar, K-88). (öneri: gönderim noktasında `share` anahtar sözcüğü kalır, kanal eleman tipi `channel<shared<Box>>` olur; alıcı derleme anında salt okunur görür, maliyet yalnız paylaşılan değerde)
+  5. Panic ayrıntıları (öneri: thread panic'i çıkış kodunu değiştirmez; ana thread'in panic'i, kendi geri çağrısındakiler dahil, programı panic koduyla hemen bitirir; ölen thread'in kayıtlı geri çağrıları düşer, kanalları açık kalır)
 - (cevaplandı 2026-12-22: K-120/7–13) **SORU T-K120** (2026-12-22, K-120 thread modeli; öneri parantezde):
   1. Paralellik: spawn edilen thread başka çekirdekte mi koşar? (öneri: evet, her thread kendi yığınında, çekirdeklere dağılır; bu yüzden referans tipler thread sınırını yalnız `copy`/`share`/`move` ile geçer)
   2. Anahtar sözcüksüz `ch.send(b)`, `b` class/struct/array iken: derleme hatası mı? (öneri: evet; ilkeller ve kanallar olduğu gibi geçer)
