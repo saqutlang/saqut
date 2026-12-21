@@ -40,7 +40,7 @@ class Lowerer {
         // offsets are compile-time constants; the runtime allocates the block when @main starts
         std::vector<L::Type *> globalTypes;
         for (auto &g : hm_.globals()) {
-            globalIndex_[g.get()] = (unsigned)globalTypes.size();
+            globalIndex_[g.get()] = compiler::compilerMutation() == 178 ? 0 : (unsigned)globalTypes.size(); // mutation 178: one offset for all globals
             globalTypes.push_back(ty(g->type));
         }
         if (!globalTypes.empty())

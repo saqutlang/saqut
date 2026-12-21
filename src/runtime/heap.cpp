@@ -1,5 +1,6 @@
 #include "runtime/heap.h"
 
+#include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/rt.h"
 
@@ -64,6 +65,8 @@ struct MallocHeap : Heap {
     MallocBlock *blocks = nullptr;
 };
 
+size_t gMappedBlocks = 0; // pages and large mappings the process holds right now (heapMappedCount)
+
 bool gMallocMode =
 #ifdef SAQUT_ASAN_BUILD
     true;
@@ -75,6 +78,7 @@ bool gMallocMode =
 
 // ---- size classes: 16..256 step 16; four steps per power of two up to 2 KiB; powers of two to 32 KiB
 size_t classBytes(size_t index) {
+    if (compiler::compilerMutation() == 174 && index > 0) --index; // mutation 174: a class one step too small
     if (index < 16) return (index + 1) * 16;
     if (index < 28) {
         size_t power = 8 + (index - 16) / 4, step = size_t(1) << (power - 2);
@@ -104,7 +108,13 @@ Page *mapAligned(size_t bytes) {
     if (aligned > start) munmap(raw, aligned - start);
     uintptr_t end = start + total, wanted = aligned + bytes;
     if (end > wanted) munmap(reinterpret_cast<void *>(wanted), end - wanted);
+    ++gMappedBlocks;
     return reinterpret_cast<Page *>(aligned);
+}
+
+void unmapPage(void *page, size_t bytes) {
+    munmap(page, bytes);
+    --gMappedBlocks;
 }
 
 void linkPage(Heap *heap, Page *page) {
@@ -175,14 +185,14 @@ Page *takeCachedLarge(Heap *heap, size_t mapBytes) {
 
 void cacheLarge(Heap *heap, Page *page) {
     if (page->mapBytes > config::kLargeCacheBytes) {
-        munmap(page, page->mapBytes);
+        unmapPage(page, page->mapBytes);
         return;
     }
     while (heap->largeCache && heap->largeCacheBytes + page->mapBytes > config::kLargeCacheBytes) {
         Page *oldest = heap->largeCache; // drop from the front: the most recently freed stay
         heap->largeCache = oldest->next;
         heap->largeCacheBytes -= oldest->mapBytes;
-        munmap(oldest, oldest->mapBytes);
+        unmapPage(oldest, oldest->mapBytes);
     }
     page->next = heap->largeCache;
     heap->largeCache = page;
@@ -232,7 +242,7 @@ void releasePage(Heap *heap, Page *page) {
         ++heap->idleCount;
         return;
     }
-    munmap(page, kPage);
+    unmapPage(page, kPage);
 }
 
 void freeSmall(Heap *heap, Page *page, void *block) {
@@ -240,7 +250,8 @@ void freeSmall(Heap *heap, Page *page, void *block) {
     words[0] = kFreeBlockMarker;
     *reinterpret_cast<void **>(&words[1]) = page->freeList;
     page->freeList = block;
-    --page->live;
+    if (compiler::compilerMutation() != 175) // mutation 175: the live count of the page never drops
+        --page->live;
     if (page->live == 0) {
         if (page->inPartial) partialRemove(heap, page);
         releasePage(heap, page);
@@ -295,6 +306,7 @@ void walkPage(Page *page, void (*visit)(void *, void *), void *context) {
 
 } // namespace
 
+size_t heapMappedCount() { return gMappedBlocks; }
 size_t heapClassCount() { return kClassCount; }
 size_t heapClassOf(size_t bytes) { return classOf(bytes); }
 size_t heapClassBytes(size_t classIndex) { return classBytes(classIndex); }
@@ -352,17 +364,18 @@ void heapDestroy(Heap *heap) {
     }
     for (Page *page = heap->pages; page;) {
         Page *next = page->next;
-        munmap(page, page->classIndex == kLargeClass ? page->mapBytes : kPage);
+        if (page->classIndex != kLargeClass || compiler::compilerMutation() != 176) // mutation 176: large objects are skipped
+            unmapPage(page, page->classIndex == kLargeClass ? page->mapBytes : kPage);
         page = next;
     }
     for (Page *page = heap->idle; page;) {
         Page *next = page->next;
-        munmap(page, kPage);
+        unmapPage(page, kPage);
         page = next;
     }
     for (Page *page = heap->largeCache; page;) {
         Page *next = page->next;
-        munmap(page, page->mapBytes);
+        unmapPage(page, page->mapBytes);
         page = next;
     }
     delete heap;

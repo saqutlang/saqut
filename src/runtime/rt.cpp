@@ -355,12 +355,22 @@ void *const *rt_table_functions(const void *obj, const void *shape) {
 }
 
 // Called only when len == cap (the fast path is inline). The data block moves, the header stays.
+// A data block for `owner`: it comes from the heap the array lives in, which is not necessarily the running
+// isolate's (an array handed over to another isolate keeps growing in its own heap, DECISIONS.md T-D).
+static void *allocFor(const void *owner, int64_t bytes) {
+    Isolate *isolate = currentIsolate();
+    Heap *heap = compiler::compilerMutation() == 177 ? isolate->heap : heapOf(owner); // mutation 177: the running heap
+    void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
+    ++isolate->live;
+    return block;
+}
+
 void rt_array_grow(void *arr) {
     auto *a = static_cast<ArrHdr *>(arr);
     int64_t es = a->desc->elemSize;
     int64_t ncap = a->cap ? a->cap * 2 : 4;
     if (ncap < a->cap || es > INT64_MAX / ncap) rt_panic(PANIC_OOM, nullptr, 0, 0);
-    void *nd = rt_alloc(ncap * es);
+    void *nd = allocFor(a, ncap * es);
     if (a->len) std::memcpy(nd, a->data, (size_t)(a->len * es));
     rt_free(a->data);
     a->data = nd;
@@ -373,7 +383,7 @@ void rt_array_reserve(void *arr, int64_t n) {
     if (n <= a->cap) return;
     int64_t es = a->desc->elemSize;
     if (es > INT64_MAX / n) rt_panic(PANIC_OOM, nullptr, 0, 0);
-    void *nd = rt_alloc(n * es);
+    void *nd = allocFor(a, n * es);
     if (a->len) std::memcpy(nd, a->data, (size_t)(a->len * es));
     rt_free(a->data);
     a->data = nd;

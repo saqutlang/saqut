@@ -36,6 +36,8 @@ HeapStats heapStats(const Heap *heap);
 void heapForEachObject(Heap *heap, void (*visit)(void *object, void *context), void *context);
 
 // Size classes (exposed for the unit tests).
+// Pages and large mappings the process holds right now (tests: heapDestroy must give them all back).
+size_t heapMappedCount();
 size_t heapClassCount();
 size_t heapClassOf(size_t bytes);             // class index of a small request (bytes <= kLargeObjectBytes)
 size_t heapClassBytes(size_t classIndex);

@@ -1,5 +1,7 @@
 #include "runtime/isolate.h"
 
+#include "compiler/CompilerMutation.h"
+
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
@@ -122,7 +124,9 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     thread->usableBytes = usableBytes;
     thread->guardLow = base + config::kStackRecordBytes;
     thread->guardHigh = thread->stackTop - usableBytes;
-    if (mprotect(thread->guardLow, (size_t)(thread->guardHigh - thread->guardLow), PROT_NONE) != 0) _exit(101);
+    if (compiler::compilerMutation() != 179 && // mutation 179: no guard region below the stack
+        mprotect(thread->guardLow, (size_t)(thread->guardHigh - thread->guardLow), PROT_NONE) != 0)
+        _exit(101);
     gStacks.push_back(reinterpret_cast<uintptr_t>(base));
     return thread;
 }

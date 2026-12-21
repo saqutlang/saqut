@@ -3,10 +3,13 @@
 #include "runtime/config.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/rt.h"
 
 #include <cstdio>
 #include <cstring>
 #include <vector>
+
+extern "C" void rt_array_grow(void *array);
 
 namespace saqut::driver {
 
@@ -76,18 +79,19 @@ void largeObjects() {
     heapFree(p);
     check(heapStats(heap).liveBlocks == 0 && heapStats(heap).largeObjects == 0, "freeing a large object empties the stats");
     void *q = heapAlloc(heap, big, BlockKind::Raw);
-    (void)q;
+    check(heapMallocMode() || q == p, "a freed large mapping is reused for the next request of its size");
     heapDestroy(heap); // takes q with it
-    check(true, "heapDestroy frees the remaining large object (checked by the sanitizer build)");
 }
 
 void destroyCounters() {
+    size_t before = heapMappedCount();
     Heap *heap = heapCreate();
     for (int i = 0; i < 1000; ++i) heapAlloc(heap, 40 + (size_t)i, BlockKind::Raw);
     heapAlloc(heap, config::kLargeObjectBytes + 1, BlockKind::Raw);
     check(heapStats(heap).liveBlocks == 1001, "1001 live blocks before destroy");
+    check(heapMallocMode() || heapMappedCount() > before, "the heap holds mappings before destroy");
     heapDestroy(heap);
-    check(true, "heapDestroy releases pages and large objects at once");
+    check(heapMallocMode() || heapMappedCount() == before, "heapDestroy gives back every page and every large object");
 }
 
 void adopt() {
@@ -165,6 +169,42 @@ void randomOperations() {
     heapDestroy(heap);
 }
 
+const TypeDesc kIntArrayDesc = {TYPEDESC_VERSION, KIND_ARRAY, "int[]", (int64_t)sizeof(ArrayHeader), nullptr, nullptr,
+                                CODE_I64, 0, nullptr, 8, 0, 0, nullptr};
+
+struct GrowProbe {
+    Heap *owner = nullptr;
+    Heap *running = nullptr;
+    Heap *dataHeap = nullptr;
+};
+
+// Runs on isolate A's stack while the array lives in heap B: the grown data block must come from B.
+void growForeignArray(void *raw) {
+    auto *probe = static_cast<GrowProbe *>(raw);
+    probe->running = currentIsolate()->heap;
+    auto *array = static_cast<ArrayHeader *>(heapAlloc(probe->owner, sizeof(ArrayHeader), BlockKind::Object));
+    array->rc = 1;
+    array->desc = &kIntArrayDesc;
+    array->len = array->cap = 0;
+    array->data = nullptr;
+    rt_array_grow(array);
+    probe->dataHeap = heapOf(array->data);
+    heapFree(array->data);
+    heapFree(array);
+}
+
+void arrayGrowsInOwnerHeap() {
+    Isolate *running = isolateCreate();
+    Heap *other = heapCreate();
+    GrowProbe probe;
+    probe.owner = other;
+    runOnNewStack(running, 0, growForeignArray, &probe);
+    check(probe.running != other, "the two heaps differ");
+    check(probe.dataHeap == other, "an array grows in its own heap, not in the running isolate's");
+    isolateDestroy(running);
+    heapDestroy(other);
+}
+
 struct StackProbe {
     Isolate *isolate = nullptr;
     uintptr_t record = 0;
@@ -214,6 +254,7 @@ int heapTests() {
     walker();
     randomOperations();
     isolateStacks();
+    arrayGrowsInOwnerHeap();
     std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks, heapMallocMode() ? " (malloc mode)" : "");
     return gFails;
 }
