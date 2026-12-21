@@ -148,16 +148,6 @@ void HeavyIrParser::parseTopLevel(int pass) {
         parseFileDirective(pass);
     } else if (atIdentifier("struct") || atIdentifier("obj")) {
         parseTypeDirective(pass);
-    } else if (atIdentifier("acyclic")) { // acyclic Name: the type is left out of the cycle analysis
-        if (pass == 2) {
-            ++position_;
-            Token nameToken = current();
-            TypeDef *definition = builder_.findType(expectIdentifierName());
-            if (!definition)
-                fail(nameToken, "undefined type '" + nameToken.text + "'");
-            builder_.setAcyclic(definition);
-        }
-        skipLine();
     } else if (atIdentifier("fntable")) {
         parseTableDirective(pass);
     } else if (atIdentifier("global")) {

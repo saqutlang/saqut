@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 #include <vector>
 
 extern "C" {
@@ -166,40 +165,6 @@ void freeGarbageNode(ObjHeader *node) {
     rt_free(node);
 }
 
-// Debug check of an `acyclic` declaration (K-109): a collected object of such a type that can reach itself
-// through the collected objects is a real cycle, so the declaration was wrong.
-bool reachesItself(ObjHeader *start, const std::vector<ObjHeader *> &garbage) {
-    std::vector<ObjHeader *> stack{start};
-    std::vector<ObjHeader *> seen;
-    auto isSeen = [&](ObjHeader *o) { return std::find(seen.begin(), seen.end(), o) != seen.end(); };
-    bool found = false;
-    while (!stack.empty() && !found) {
-        ObjHeader *node = stack.back();
-        stack.pop_back();
-        forEachChild(node, [&](ObjHeader *child) {
-            if (child == start) found = true;
-            else if (isGraphNode(child) && colorOf(child) == COLOR_GRAY && !isSeen(child)) {
-                seen.push_back(child);
-                stack.push_back(child);
-            }
-        });
-    }
-    (void)garbage;
-    return found;
-}
-
-void checkAcyclicDeclarations(const std::vector<ObjHeader *> &garbage) {
-    if (!debugChecksEnabled() || compiler::compilerMutation() == 161) // mutation 161: the debug check is off
-        return;
-    for (ObjHeader *node : garbage)
-        if ((node->desc->flags & TYPEDESC_DECLARED_ACYCLIC) && reachesItself(node, garbage)) {
-            std::fflush(stdout);
-            std::fprintf(stderr, "panic: type %s is declared acyclic but formed a cycle\n", node->desc->name);
-            std::fflush(stderr);
-            _exit(101);
-        }
-}
-
 int64_t collectOnce() {
     std::vector<ObjHeader *> work;
     work.swap(gState.roots);
@@ -219,7 +184,6 @@ int64_t collectOnce() {
     for (ObjHeader *root : kept) clearBuffered(root);
     std::vector<ObjHeader *> garbage;
     for (ObjHeader *root : kept) gatherWhite(root, garbage);
-    checkAcyclicDeclarations(garbage);
     for (ObjHeader *node : garbage) // every collected node is gray now; survivors are not
         if (node->rc & RC_HAS_WEAK) weakTargetDied(node);
     for (ObjHeader *node : garbage)

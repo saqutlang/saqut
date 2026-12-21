@@ -32,12 +32,12 @@ void CycleAnalysis::addTargets(const Type *staticType, std::vector<int> &out) {
     switch (staticType->kind) {
     case TypeKind::Obj:
         for (auto &def : module_.types.defs())
-            if (def->isObj && !skipped(*def) && assignableObj(*def, staticType->def))
+            if (def->isObj && assignableObj(*def, staticType->def))
                 out.push_back(nodeOf(def->type));
         break;
     case TypeKind::AnyObj:
         for (auto &def : module_.types.defs())
-            if (def->isObj && !skipped(*def) && def->tableIndex(staticType->table) >= 0)
+            if (def->isObj && def->tableIndex(staticType->table) >= 0)
                 out.push_back(nodeOf(def->type));
         break;
     case TypeKind::Array:
@@ -55,16 +55,9 @@ void CycleAnalysis::addTargets(const Type *staticType, std::vector<int> &out) {
     }
 }
 
-bool CycleAnalysis::skipped(const TypeDef &def) const {
-    if (compiler::compilerMutation() == 160) // mutation 160: the acyclic qualifier is ignored
-        return false;
-    return honorAcyclic_ && def.acyclic;
-}
-
-CycleAnalysis::CycleAnalysis(const Module &module, bool honorAcyclic)
-    : module_(module), honorAcyclic_(honorAcyclic) {
+CycleAnalysis::CycleAnalysis(const Module &module) : module_(module) {
     for (auto &def : module.types.defs())
-        if (def->isObj && !skipped(*def))
+        if (def->isObj)
             nodeOf(def->type);
     // nodes_ grows while edges are built (arrays are found through fields); index, not iterator
     for (size_t i = 0; i < nodes_.size(); ++i) {
@@ -148,9 +141,6 @@ std::string CycleAnalysis::dump() const {
     std::string text;
     for (auto &node : nodes_)
         text += "may_cycle " + node.type->str() + ": " + (node.onCycle ? "yes" : "no") + "\n";
-    for (auto &def : module_.types.defs())
-        if (def->isObj && ids_.find(def->type) == ids_.end())
-            text += "may_cycle " + def->type->str() + ": no\n"; // declared acyclic: not in the graph
     return text;
 }
 

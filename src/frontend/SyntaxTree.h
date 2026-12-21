@@ -64,7 +64,6 @@ struct SyntaxNode {
     uint64_t integerValue = 0; // Integer, EnumMember value
     double doubleValue = 0;    // Double
     bool exported = false;     // the `export` prefix
-    bool acyclic = false;      // Class/Struct: the contextual `acyclic` qualifier (K-109)
     bool isConst = false;      // ForEach*: the loop variable is `const` (false: `let`)
     bool hasValue = false;     // EnumMember: `= value` was written
     bool variadic = false;     // Parameter: written `...name : T[]`

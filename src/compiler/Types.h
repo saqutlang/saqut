@@ -112,7 +112,6 @@ struct StructInfo {
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
     ModuleScope *module = nullptr; // null for the built-in Error
-    bool acyclic = false;          // declared `acyclic` (or inherited from the base class), K-109
     // A class or an interface (DECISIONS.md L-7.5-7.9) is a StructInfo with this set: it is a
     // reference type like a struct; `fields` then holds every field, the base class's first.
     ClassInfo *classInfo = nullptr;

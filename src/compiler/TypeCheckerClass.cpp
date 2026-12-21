@@ -34,7 +34,6 @@ void TypeChecker::declareClass(const SyntaxNode &node) {
     details->isInterface = node.kind == NodeKind::Interface;
     info->name = name;
     info->node = &node;
-    info->acyclic = node.acyclic;
     info->module = module_;
     info->classInfo = details.get();
     info->typeParameters = declareTypeParameters(typeParameterList(node));
@@ -103,7 +102,6 @@ void TypeChecker::resolveClass(StructInfo &info) {
     typeParameters_ = info.typeParameters; // resolving the base may have changed them
     if (details.base != nullptr && details.base->classInfo->state == 2) {
         const StructInfo &base = *details.base;
-        info.acyclic = info.acyclic || (base.acyclic && compilerMutation() != 162); // mutation 162: no inheritance // a subclass inherits the qualifier
         info.fields = base.fields;
         details.fieldAccess = base.classInfo->fieldAccess;
         details.fieldOwner = base.classInfo->fieldOwner;

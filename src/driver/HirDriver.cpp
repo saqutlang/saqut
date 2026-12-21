@@ -97,7 +97,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     auto lm = lowerChecked(m, err, opts.debugger);
     if (!lm) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     if (dumpLIR) std::fputs(lir::print(*lm).c_str(), stdout);
-    if (opts.dumpCycles) std::fputs(hir::CycleAnalysis(m, !opts.debugger).dump().c_str(), stderr);
+    if (opts.dumpCycles) std::fputs(hir::CycleAnalysis(m).dump().c_str(), stderr);
     auto *mainFn = m.getFunction("main");
     if (!mainFn || mainFn->isExtern || !mainFn->params.empty() ||
         !(mainFn->retType->isVoid() || (mainFn->retType->isInt() && mainFn->retType->bits == 64))) {

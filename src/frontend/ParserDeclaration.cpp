@@ -113,22 +113,6 @@ bool Parser::looksLikeGenericFunction() const {
 }
 
 SyntaxNode *Parser::parseDeclaration(bool topLevel) {
-    // `acyclic` is a contextual keyword: only in front of class / struct (a variable or function may be named acyclic)
-    if (at(TokenKind::Identifier) && current().text == "acyclic" &&
-        (lookahead(1).kind == TokenKind::Class || lookahead(1).kind == TokenKind::Struct ||
-         lookahead(1).kind == TokenKind::Interface)) {
-        Token qualifier = advance();
-        if (at(TokenKind::Interface))
-            error(DiagnosticCode::MisplacedDeclaration, qualifier.span,
-                  "`acyclic` cannot qualify an interface",
-                  "it says that the objects of a class or struct never form a cycle");
-        SyntaxNode *declaration = parseDeclaration(topLevel);
-        if (declaration != nullptr) {
-            declaration->acyclic = true;
-            declaration->span.begin = qualifier.span.begin;
-        }
-        return declaration;
-    }
     switch (current().kind) {
     case TokenKind::Export:
         return parseExport(topLevel);

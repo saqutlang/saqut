@@ -26,7 +26,6 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
     auto info = std::make_unique<StructInfo>();
     info->name = name;
     info->node = &node;
-    info->acyclic = node.acyclic;
     info->module = module_;
     info->typeParameters = declareTypeParameters(typeParameterList(node));
     module_->structs[name] = info.get();

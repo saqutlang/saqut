@@ -76,7 +76,6 @@ int64_t liveAllocations() {
 #endif
     return gLive;
 }
-bool debugChecksEnabled() { return gChecks; }
 void setDebugChecks(bool on) {
     gChecks = on;
     gAllocSlowPath = gChecks || gCycleCollectionPending;
