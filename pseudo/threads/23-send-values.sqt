@@ -1,0 +1,84 @@
+// What can be sent: numbers, bool, enum, string (value types), actor handles, and moved objects.
+// Based on: K-118 (5) sendable types; K-118 (4) handles may be copied; K-105 `send` moves objects, so the
+//   sender's local is dead afterwards (value types are simply copied, nothing to consume).
+// PROPOSED: a handler may take a plain value type: `void onMessage(n : int)`, `onMessage(s : string)`,
+//   `onMessage(b : bool)`, `onMessage(c : Color)`; one handler per type as for structs.
+// OUTPUT: sum 12
+// OUTPUT: text ab
+// OUTPUT: flag set
+// OUTPUT: color green
+// OUTPUT: handle copy works
+
+import { Actor, Channel } from "thread";
+
+enum Color {
+    Red,
+    Green,
+    Blue
+}
+
+struct Ask {
+    reply : Channel<string>;
+}
+
+class Mixer extends Actor {
+    private sum : int = 0;
+    private text : string = "";
+    private flag : bool = false;
+    private color : Color = Color.Red;
+
+    Mixer() {
+    }
+
+    void onMessage(n : int) {
+        this.sum += n;
+    }
+
+    void onMessage(s : string) {
+        this.text += s;
+    }
+
+    void onMessage(b : bool) {
+        this.flag = b;
+    }
+
+    void onMessage(c : Color) {
+        this.color = c;
+    }
+
+    void onMessage(m : Ask) {
+        m.reply.send("sum " + (this.sum as string));
+        m.reply.send("text " + this.text);
+        if (this.flag) {
+            m.reply.send("flag set");
+        } else {
+            m.reply.send("flag clear");
+        }
+        if (this.color == Color.Green) {
+            m.reply.send("color green");
+        } else {
+            m.reply.send("color other");
+        }
+    }
+}
+
+int main() {
+    let mixer : Mixer = new Mixer();
+    let alias : Mixer = mixer; // copying a handle is fine: both reach the same actor
+
+    mixer.send(5);
+    alias.send(7);
+    mixer.send("a");
+    mixer.send("b");
+    mixer.send(true);
+    mixer.send(Color.Green);
+
+    let replies : Channel<string> = Channel<string>(4);
+    let ask : Ask = {reply = replies};
+    alias.send(ask);
+    for (let i : int = 0; i < 4; i += 1) {
+        print(replies.receive() ?? "closed");
+    }
+    print("handle copy works");
+    return 0;
+}

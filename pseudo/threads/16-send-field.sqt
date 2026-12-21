@@ -45,6 +45,5 @@ int main() {
         print(seen.receive() ?? "closed");
     }
     print("box still holds: " + box.note.text);
-    archive.stop();
     return 0;
 }

@@ -102,8 +102,5 @@ int main() {
     let collector : Collector = new Collector(calc, done);
     let second : opt<bool> = done.receive();
 
-    printer.stop();
-    collector.stop();
-    calc.stop();
     return 0;
 }

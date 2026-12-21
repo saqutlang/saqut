@@ -1,6 +1,8 @@
 // Request / reply with `tell`: a bank-style service answers several outstanding requests.
 // Shows: the requester puts `this` into the message as the return address; the reply arrives as a
 // separate message; a request id matches each reply to its request (no blocking call, no `ask`).
+// The client forwards every answer to main on a channel (main prints); nothing waits for "the end": main
+// returning stops the actors (K-118 (2)).
 // Based on: K-116 (6) reply is an ordinary message; K-116 (9) outside code can only `send`/`stop`.
 // PROPOSED: `this` may be written into a message field of the actor's own class type; `this` is not
 //   consumed by the send (it is not a local). See README question about handle copies.
@@ -9,7 +11,6 @@
 // OUTPUT: rent -> balance 100
 // OUTPUT: food -> balance 130
 // OUTPUT: fuel -> balance 155
-// OUTPUT: client done
 
 import { Actor, Channel } from "thread";
 
@@ -40,12 +41,11 @@ class Account extends Actor {
 class Client extends Actor {
     private account : Account;
     private labels : string[] = ["rent", "food", "fuel"];
-    private waiting : int = 3;
-    private done : Channel<bool>;
+    private report : Channel<string>;
 
-    Client(account : Account, done : Channel<bool>) {
+    Client(account : Account, report : Channel<string>) {
         this.account = account;
-        this.done = done;
+        this.report = report;
     }
 
     protected override void onStart() {
@@ -57,21 +57,16 @@ class Client extends Actor {
     }
 
     void onMessage(m : Balance) {
-        print(this.labels[m.id] + " -> balance " + (m.value as string));
-        this.waiting -= 1;
-        if (this.waiting == 0) {
-            print("client done");
-            this.done.send(true);
-        }
+        this.report.send(this.labels[m.id] + " -> balance " + (m.value as string));
     }
 }
 
 int main() {
-    let done : Channel<bool> = Channel<bool>(1);
+    let report : Channel<string> = Channel<string>(3);
     let account : Account = new Account();
-    let client : Client = new Client(account, done);
-    let ok : opt<bool> = done.receive();
-    client.stop();
-    account.stop();
+    let client : Client = new Client(account, report);
+    for (let i : int = 0; i < 3; i += 1) {
+        print(report.receive() ?? "closed");
+    }
     return 0;
 }

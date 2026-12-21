@@ -1,7 +1,7 @@
 // Deadlock: two actors each wait for the other; nobody can ever run again.
 // Based on: K-98 "all threads asleep and no timer pending => the program stops with a deadlock diagnostic".
 // The wait here is a blocking `receive()` inside `onStart` (a mailbox `send` never blocks, so only channels can
-// deadlock in model B1; see the bounded-mailbox note in 18-closed-actor.sqt).
+// deadlock, the mailbox is unbounded: K-118 (7)).
 // The text below is the message the runtime prints today (tests/hir/thread_deadlock.hir); exit code 101.
 // OUTPUT: waiting for nothing...
 // PANIC: fatal: all green threads are asleep (deadlock)

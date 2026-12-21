@@ -1,0 +1,100 @@
+// CPU-heavy workers marked `isolated`, a normal (default) actor collects the results.
+// Shows: the intermediate-way parallelism of K-118 (1). Default actors share one stack and one OS thread and pass
+//   messages by reference. An `isolated` actor has its own stack, runs on another core, and what is sent to
+//   it is copied or its ownership is handed over (the sender cannot tell which). The collector is a default actor.
+// What the user sees: only the word `isolated` on the worker class. Messages consumed by `send` (K-105) mean a
+//   changed object is never visible on both sides anyway, so there is no visible difference for moved values;
+//   `shared<T>` / `mutex<T>` / `atomic<T>` (15-shared-state.sqt) behave the same for both kinds of actor.
+// PROPOSED spelling: `isolated class PrimeWorker extends Actor` (modifier before `class`).
+// Actor handles are sendable (K-118 (5)): the range message carries the collector, so a worker answers the
+//   collector directly (a copy of the message is made for the isolated worker; the handle is shared).
+// Counts primes below 20000 in four ranges of 5000: 669 + 560 + 525 + 508 = 2262.
+// OUTPUT: range 0: 669
+// OUTPUT: range 1: 560
+// OUTPUT: range 2: 525
+// OUTPUT: range 3: 508
+// OUTPUT: primes below 20000: 2262
+
+import { Actor, Channel } from "thread";
+
+struct Range {
+    index : int;
+    lo : int;
+    hi : int;
+    collector : Collector;
+}
+
+struct Found {
+    index : int;
+    count : int;
+}
+
+struct Report {
+    lines : Channel<string>;
+}
+
+isolated class PrimeWorker extends Actor {
+    PrimeWorker() {
+    }
+
+    void onMessage(m : Range) {
+        let count : int = 0;
+        for (let n : int = m.lo; n < m.hi; n += 1) {
+            if (isPrime(n)) {
+                count += 1;
+            }
+        }
+        let found : Found = {index = m.index, count = count};
+        m.collector.send(found);
+    }
+}
+
+// Default actor: runs with main on the shared stack. Gets all answers, then sends the summary lines.
+class Collector extends Actor {
+    private counts : int[] = int.create(4, 0);
+    private arrived : int = 0;
+    private lines : Channel<string>;
+
+    Collector(lines : Channel<string>) {
+        this.lines = lines;
+    }
+
+    void onMessage(m : Found) {
+        this.counts[m.index] = m.count;
+        this.arrived += 1;
+        if (this.arrived == this.counts.length) {
+            let total : int = 0;
+            for (let i : int = 0; i < this.counts.length; i += 1) {
+                this.lines.send("range " + (i as string) + ": " + (this.counts[i] as string));
+                total += this.counts[i];
+            }
+            this.lines.send("primes below 20000: " + (total as string));
+        }
+    }
+}
+
+bool isPrime(n : int) {
+    if (n < 2) {
+        return false;
+    }
+    for (let d : int = 2; d * d <= n; d += 1) {
+        if (n % d == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int main() {
+    let lines : Channel<string> = Channel<string>(8);
+    let collector : Collector = new Collector(lines);
+    let workers : PrimeWorker[] = [new PrimeWorker(), new PrimeWorker(), new PrimeWorker(), new PrimeWorker()];
+    for (let i : int = 0; i < 4; i += 1) {
+        let r : Range = {index = i, lo = i * 5000, hi = (i + 1) * 5000, collector = collector};
+        workers[i].send(r);
+    }
+    for (let i : int = 0; i < 5; i += 1) {
+        print(lines.receive() ?? "closed");
+    }
+    return 0;
+}

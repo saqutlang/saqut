@@ -62,9 +62,5 @@ int main() {
         total += sums[i];
     }
     print("total " + (total as string));
-
-    for (const w : Worker in pool) {
-        w.stop();
-    }
     return 0;
 }

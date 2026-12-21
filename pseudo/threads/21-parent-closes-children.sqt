@@ -1,0 +1,59 @@
+// An actor that creates other actors owns them: when the parent closes, its children close too.
+// An actor that must outlive its creator is created in `main`.
+// Based on: K-118 (6); K-118 (4) a handle may be copied (the child's handle is stored in two places below).
+// `onStop` of the children writes to a channel; one child only, so the order is fixed. The independent
+// `Clerk` was created in `main` and keeps answering after the `Team` is stopped.
+// OUTPUT: child closed: helper
+// OUTPUT: clerk still answers: pong
+
+import { Actor, Channel } from "thread";
+
+struct Ping {
+    reply : Channel<string>;
+}
+
+class Helper extends Actor {
+    private events : Channel<string>;
+
+    Helper(events : Channel<string>) {
+        this.events = events;
+    }
+
+    protected override void onStop() {
+        this.events.send("child closed: helper");
+    }
+}
+
+class Team extends Actor {
+    private helper : Helper;
+    private spare : Helper; // a second copy of the same handle: allowed
+
+    Team(events : Channel<string>) {
+        let h : Helper = new Helper(events); // a child of Team
+        this.helper = h;
+        this.spare = h;
+    }
+}
+
+class Clerk extends Actor {
+    Clerk() {
+    }
+
+    void onMessage(m : Ping) {
+        m.reply.send("clerk still answers: pong");
+    }
+}
+
+int main() {
+    let events : Channel<string> = Channel<string>(4);
+    let clerk : Clerk = new Clerk();   // independent: created at the top level
+    let team : Team = new Team(events); // helper belongs to `team`
+
+    team.stop();                       // the helper closes with its parent
+    print(events.receive() ?? "closed");
+
+    let ping : Ping = {reply = events};
+    clerk.send(ping);
+    print(events.receive() ?? "closed");
+    return 0;
+}

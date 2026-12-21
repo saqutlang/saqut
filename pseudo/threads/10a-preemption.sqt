@@ -1,11 +1,17 @@
-// An actor stuck in an endless computation does not block the others.
-// Based on: K-98 / K-103 / K-115 (loop back-edges and function entries poll a flag; runtime preemption is
-//   on by default); user code never calls `yieldNow` for this.
-// PROPOSED: the program ends when `main` returns even if an actor is still running (the spinner is dropped).
+// A busy actor does not block the others (preemption), and it ends cleanly because its work loop has an exit.
+// Based on: K-98 / K-103 / K-115 (loop back-edges and function entries poll a flag; runtime preemption is on by
+//   default); K-118 (3) `stop` cannot interrupt a message in progress, so a handler that must be stoppable
+//   needs a way out of its loop: here an `atomic` flag main sets before it returns.
+// The spinner is stuck in its handler while main and `Ticker` keep working.
+// An endless loop WITHOUT such an exit is the open case in 10c-stop-cannot-interrupt.sqt.
 // OUTPUT: main still runs
 // OUTPUT: pong from ticker
 
-import { Actor, Channel, sleep } from "thread";
+import { Actor, Channel, sleep, atomic } from "thread";
+
+struct Crunch {
+    quit : atomic<long>;
+}
 
 struct Ping {
     reply : Channel<string>;
@@ -17,8 +23,8 @@ class Spinner extends Actor {
     Spinner() {
     }
 
-    protected override void onStart() {
-        while (true) {
+    void onMessage(m : Crunch) {
+        while (m.quit.get() == 0) {
             this.n += 1;
         }
     }
@@ -34,8 +40,12 @@ class Ticker extends Actor {
 }
 
 int main() {
+    let quit : atomic<long> = atomic<long>(0);
     let spinner : Spinner = new Spinner();
     let ticker : Ticker = new Ticker();
+
+    let work : Crunch = {quit = quit};
+    spinner.send(work);
 
     sleep(20); // the spinner has the CPU for a while; sleeping main is woken by the preemption tick
     print("main still runs");
@@ -44,5 +54,7 @@ int main() {
     let ping : Ping = {reply = replies};
     ticker.send(ping);
     print(replies.receive() ?? "closed");
+
+    quit.add(1); // lets the spinner's handler finish; then `main` returning can stop it
     return 0;
 }

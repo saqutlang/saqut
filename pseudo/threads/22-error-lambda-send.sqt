@@ -1,0 +1,29 @@
+// Compile error: a lambda that captures a variable cannot be sent.
+// Based on: K-118 (5) a capturing lambda is not sendable in the first version. Today a lambda cannot be written as a
+//   value at all (a lambda only appears as a call argument, language summary section 7), so the diagnostic is the
+//   existing rule; there is no message field of function type either. PROPOSED text/code `LambdaNotSendable`;
+//   column approximate.
+// ERROR: 26:5: error: a lambda cannot be stored or sent: it can only be written as a call argument [LambdaNotSendable]
+
+import { Actor } from "thread";
+
+struct Task {
+    work : int();
+}
+
+class Runner extends Actor {
+    Runner() {
+    }
+
+    void onMessage(m : Task) {
+        print(m.work());
+    }
+}
+
+int main() {
+    let runner : Runner = new Runner();
+    let base : int = 10;
+    let task : Task = {work = int() { return base + 1; }};
+    runner.send(task);
+    return 0;
+}

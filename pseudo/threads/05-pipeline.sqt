@@ -7,6 +7,7 @@
 // OUTPUT: line 1: 30
 // OUTPUT: line 2: 100
 // OUTPUT: 3 lines processed
+// The last stage hands every result to main on a channel; main returning stops the whole chain.
 
 import { Actor, Channel } from "thread";
 
@@ -29,19 +30,18 @@ struct Finish {
 }
 
 class Reporter extends Actor {
-    private done : Channel<bool>;
+    private out : Channel<string>;
 
-    Reporter(done : Channel<bool>) {
-        this.done = done;
+    Reporter(out : Channel<string>) {
+        this.out = out;
     }
 
     void onMessage(m : Summed) {
-        print("line " + (m.index as string) + ": " + (m.total as string));
+        this.out.send("line " + (m.index as string) + ": " + (m.total as string));
     }
 
     void onMessage(m : Finish) {
-        print((m.lines as string) + " lines processed");
-        this.done.send(true);
+        this.out.send((m.lines as string) + " lines processed");
     }
 }
 
@@ -92,8 +92,8 @@ class Splitter extends Actor {
 }
 
 int main() {
-    let done : Channel<bool> = Channel<bool>(1);
-    let reporter : Reporter = new Reporter(done);
+    let out : Channel<string> = Channel<string>(8);
+    let reporter : Reporter = new Reporter(out);
     let summer : Summer = new Summer(reporter);
     let splitter : Splitter = new Splitter(summer);
 
@@ -105,9 +105,8 @@ int main() {
     let end : Finish = {lines = 0};
     splitter.send(end);
 
-    let ok : opt<bool> = done.receive();
-    splitter.stop();
-    summer.stop();
-    reporter.stop();
+    for (let i : int = 0; i < 4; i += 1) {
+        print(out.receive() ?? "closed");
+    }
     return 0;
 }

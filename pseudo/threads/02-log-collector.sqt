@@ -61,6 +61,5 @@ int main() {
 
     print(replies.receive() ?? "closed");
     print(replies.receive() ?? "closed");
-    collector.stop();
     return 0;
 }

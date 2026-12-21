@@ -4,6 +4,7 @@
 // The healthy actor afterwards shows the program is unaffected.
 // OUTPUT: cleanup started
 // OUTPUT: echo: still alive
+// (`fragile.stop()` below returns at once; the `onStop` panic only prints on stderr.)
 
 import { Actor, Channel } from "thread";
 
@@ -50,6 +51,5 @@ int main() {
     let t : Text = {value = "still alive"};
     echo.send(t);
     print(log.receive() ?? "closed");
-    echo.stop();
     return 0;
 }

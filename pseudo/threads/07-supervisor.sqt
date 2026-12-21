@@ -4,7 +4,9 @@
 // Based on: K-116 (3) panic closes the actor at once, only "closed" is reported, rebuilding is the
 //   developer's job; K-116 (10) `onStop` runs on a new green thread; K-86. The panic text goes to stderr
 //   and is not part of OUTPUT; the process exit code stays 0 (an actor panic is not a process panic).
-// PROPOSED: `onStop` is also called on a normal `stop`, so the supervisor needs its own `stopping` flag.
+// K-118 (6): the workers are CHILDREN of the supervisor; when the supervisor closes (here: when `main` returns)
+//   its children close with it, so there is no shutdown protocol. A `Stopped` note sent during that
+//   shutdown goes to a closed actor and is dropped (`send` returns false). See 21-parent-closes-children.sqt.
 // PROPOSED: `send` on a closed actor returns false instead of panicking (see 18-closed-actor.sqt).
 // The task that was being processed when the worker died is lost; main sends one task at a time and waits
 // for one event per task, so the order is deterministic.
@@ -13,7 +15,6 @@
 // OUTPUT: restarted worker 2
 // OUTPUT: parsed 4
 // OUTPUT: parsed 5
-// OUTPUT: supervisor stopped
 
 import { Actor, Channel } from "thread";
 
@@ -23,10 +24,6 @@ struct Task {
 
 struct Stopped {
     generation : int;
-}
-
-struct Shutdown {
-    reply : Channel<string>;
 }
 
 class ParseWorker extends Actor {
@@ -56,7 +53,6 @@ class Supervisor extends Actor {
     private events : Channel<string>;
     private worker : opt<ParseWorker> = null;
     private generation : int = 0;
-    private stopping : bool = false;
 
     Supervisor(events : Channel<string>) {
         this.events = events;
@@ -80,21 +76,8 @@ class Supervisor extends Actor {
     }
 
     void onMessage(m : Stopped) {
-        if (this.stopping) {
-            return;
-        }
         this.startWorker();
         this.events.send("restarted worker " + (this.generation as string));
-    }
-
-    void onMessage(m : Shutdown) {
-        this.stopping = true;
-        let w : ParseWorker = this.worker else {
-            m.reply.send("supervisor stopped");
-            return;
-        };
-        w.stop();
-        m.reply.send("supervisor stopped");
     }
 }
 
@@ -109,9 +92,5 @@ int main() {
         print(events.receive() ?? "closed");
     }
 
-    let bye : Shutdown = {reply = events};
-    boss.send(bye);
-    print(events.receive() ?? "closed");
-    boss.stop();
     return 0;
 }
