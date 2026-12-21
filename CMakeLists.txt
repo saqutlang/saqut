@@ -141,7 +141,9 @@ add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${C
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/thread.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/transfer.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC)
+# No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
+# address 0 in the linked executable, which `llvm-dwarfdump --verify` rejects in Debug builds.
+target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC -g0)
 add_dependencies(saqut_core saqutrt)
 
 # AOT linking: the lld of the LLVM we build (docs/BUILD.md). It never falls back to the system ld.
