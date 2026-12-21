@@ -1,0 +1,13 @@
+// Compile error: only a `void` function can be spawned. Results come back through a channel.
+// Based on: K-120/9.
+// PROPOSED: message text and the code name `SpawnNotVoid`.
+// ERROR: 11:5: error: `spawn` needs a `void` function, `square` returns `int` [SpawnNotVoid]
+
+int square(n : int) {
+    return n * n;
+}
+
+int main() {
+    spawn square(4);
+    return 0;
+}

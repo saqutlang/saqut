@@ -1,0 +1,20 @@
+// Compile error: a writable (`let`) global accessed from spawned code.
+// Based on: PLAN.md question T-K120b/2 (not decided).
+// PROPOSED: the rule, the message and the code name `GlobalFromThread`. The check follows calls:
+//   `bump` is reached from `spawn worker()`.
+// ERROR: 10:5: error: writable global `total` is used by spawned code; use `mutex` or `atomic` [GlobalFromThread]
+
+let total : int = 0;
+
+void bump() {
+    total += 1;
+}
+
+void worker() {
+    bump();
+}
+
+int main() {
+    spawn worker();
+    return 0;
+}

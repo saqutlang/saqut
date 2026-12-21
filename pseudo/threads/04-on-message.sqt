@@ -1,0 +1,28 @@
+// Callback receive: `onMessage` runs on the registering thread and captures its locals.
+// Based on: K-120/2, K-120/10 (after `main` returns the program waits while the channel is open),
+//   K-120/11.
+// PROPOSED: captured locals stay alive after the registering function has returned (today a lambda
+//   cannot outlive its call, see README question 1).
+// OUTPUT: 10
+// OUTPUT: 30
+// OUTPUT: 60
+
+void producer(ch : channel<int>) {
+    ch.send(10);
+    ch.send(20);
+    ch.send(30);
+    ch.close();
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(8);
+    let total : int = 0;
+
+    ch.onMessage((v : int) => {
+        total += v; // a local of `main`; no lock needed, the callback runs on main's thread
+        print(total);
+    });
+
+    spawn producer(ch);
+    return 0; // the callbacks run now: main's thread is idle
+}

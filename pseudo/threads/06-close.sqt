@@ -1,0 +1,29 @@
+// `close`: `send` returns false, `receive` returns null.
+// Based on: K-120/13 (channel writing). The task for these examples states the close behaviour; K-120
+//   itself does not spell it out.
+// PROPOSED: `send` returns `bool`; values buffered before `close` can still be received; closing a
+//   closed channel does nothing.
+// OUTPUT: accepted
+// OUTPUT: rejected
+// OUTPUT: 1
+// OUTPUT: null
+// OUTPUT: null
+
+int main() {
+    let ch : channel<int> = channel<int>(4);
+    if (ch.send(1)) {
+        print("accepted");
+    }
+    ch.close();
+    ch.close();
+    if (!ch.send(2)) {
+        print("rejected");
+    }
+    print(ch.receive() ?? 0); // the value sent before `close`
+    for (let i : int = 0; i < 2; i += 1) {
+        if (ch.receive() == null) {
+            print("null");
+        }
+    }
+    return 0;
+}

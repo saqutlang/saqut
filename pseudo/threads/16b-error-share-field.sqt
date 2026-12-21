@@ -1,0 +1,20 @@
+// Compile error: `share` of a value that stays reachable from a writable object.
+// Based on: K-120/8 (`send(share b.boxData)` is "an error depending on the case").
+// PROPOSED: option (b) of PLAN.md question T-K120b/1: `share` freezes in place; allowed on a local,
+//   an error on `b.boxData`. Option (a) would make this file valid. Message and code name are mine.
+// ERROR: 18:5: error: cannot `share` `b.boxData`: `b` can still write it; use `copy` [ShareReachable]
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<BoxData> = channel<BoxData>(1);
+    let b : Box = new Box();
+    ch.send(share b.boxData);
+    return 0;
+}

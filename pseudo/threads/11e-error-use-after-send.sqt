@@ -1,0 +1,26 @@
+// Compile error: using a local after it was moved by a plain `send` or `spawn`.
+// Based on: K-120/4 (flow analysis), K-120/8, K-120/9 (spawn arguments follow the send rule), K-121/2.
+// PROPOSED: message texts and the code name `UseAfterMove`.
+// ERROR: 20:5: error: `a` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 24:5: error: `b` is used after it was moved by `spawn` [UseAfterMove]
+
+struct Job {
+    name : string;
+}
+
+void worker(job : Job) {
+    print(job.name);
+}
+
+int main() {
+    let jobs : channel<Job> = channel<Job>(2);
+
+    let a : Job = {name = "a"};
+    jobs.send(a);
+    print(a.name);
+
+    let b : Job = {name = "b"};
+    spawn worker(b);
+    b.name = "c";
+    return 0;
+}

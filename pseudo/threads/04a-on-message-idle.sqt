@@ -1,0 +1,38 @@
+// A callback never interrupts a computation: it runs only when its thread is idle.
+// Based on: K-120/11 (idle = function returned, or parked in `receive` / `sleep` / full channel);
+//   K-120/2 (messages have no priority over the thread's own work).
+// PROPOSED: values already buffered in a closed channel are still delivered to the callback.
+// OUTPUT: computed 499500
+// OUTPUT: message 1
+// OUTPUT: message 2
+// OUTPUT: after sleep
+
+import { sleep } from "thread";
+
+void producer(ch : channel<int>, ready : channel<bool>) {
+    ch.send(1);
+    ch.send(2);
+    ch.close();
+    ready.send(true);
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(8);
+    let ready : channel<bool> = channel<bool>(1);
+    spawn producer(ch, ready);
+    let ok : opt<bool> = ready.receive(); // both values are in the buffer now
+
+    ch.onMessage((v : int) => {
+        print("message " + (v as string));
+    });
+
+    let sum : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        sum += i; // no callback can run in the middle of this loop
+    }
+    print("computed " + (sum as string));
+
+    sleep(10); // idle: the callbacks run here, one after another
+    print("after sleep");
+    return 0;
+}

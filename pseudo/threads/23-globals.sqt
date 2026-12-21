@@ -1,0 +1,23 @@
+// Globals read from a spawned thread.
+// Based on: PLAN.md question T-K120b/2 (not decided).
+// PROPOSED: `const` globals of a sendable type are readable everywhere; a shared counter is a
+//   `const` handle to an `atomic`.
+// OUTPUT: job 3
+// OUTPUT: count 1
+
+const prefix : string = "job ";
+const count : atomic<int> = atomic<int>(0);
+
+void worker(id : int, done : channel<bool>) {
+    print(prefix + (id as string));
+    count.add(1);
+    done.send(true);
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(1);
+    spawn worker(3, done);
+    let ok : opt<bool> = done.receive();
+    print("count " + (count.get() as string));
+    return 0;
+}

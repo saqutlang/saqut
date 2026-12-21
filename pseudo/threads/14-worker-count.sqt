@@ -1,0 +1,21 @@
+// 100 000 threads: starting one is cheap, the runtime distributes them over OS threads.
+// Based on: K-120/7. The stack size of a thread is still open (K-121/4, ADR-8).
+// 0 + 1 + ... + 99999 = 4999950000.
+// OUTPUT: 4999950000
+
+void worker(id : int, results : channel<long>) {
+    results.send(id as long);
+}
+
+int main() {
+    let results : channel<long> = channel<long>(1024);
+    for (let i : int = 0; i < 100000; i += 1) {
+        spawn worker(i, results);
+    }
+    let total : long = 0;
+    for (let i : int = 0; i < 100000; i += 1) {
+        total += results.receive() ?? 0;
+    }
+    print(total as string);
+    return 0;
+}

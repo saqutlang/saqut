@@ -1,0 +1,38 @@
+// `spawn` inside a class method. The object stays with its thread; only its channels go to the new one.
+// Based on: K-120/9 (`spawn` can be written anywhere, also in a class method), K-120/8 (a class value
+//   cannot be a spawn argument, so `this` is never passed).
+// OUTPUT: 10
+// OUTPUT: 14
+
+void doubler(requests : channel<int>, replies : channel<int>) {
+    for (let i : int = 0; i < 2; i += 1) {
+        replies.send((requests.receive() ?? 0) * 2);
+    }
+}
+
+class Service {
+    private requests : channel<int>;
+    private replies : channel<int>;
+
+    Service() {
+        this.requests = channel<int>(4);
+        this.replies = channel<int>(4);
+    }
+
+    public void start() {
+        spawn doubler(this.requests, this.replies);
+    }
+
+    public int ask(n : int) {
+        this.requests.send(n);
+        return this.replies.receive() ?? 0;
+    }
+}
+
+int main() {
+    let service : Service = new Service();
+    service.start();
+    print(service.ask(5));
+    print(service.ask(7));
+    return 0;
+}

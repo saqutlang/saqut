@@ -1,0 +1,23 @@
+// Deadlock: every thread is parked and nothing can wake one.
+// Based on: the runtime's existing diagnostic (tests/hir/thread_deadlock.hir, exit code 101). K-120
+//   does not mention it.
+// PROPOSED: it stays in the new model.
+// OUTPUT: waiting
+// PANIC: fatal: all green threads are asleep (deadlock)
+
+void relay(wait : channel<int>, then : channel<int>) {
+    let got : opt<int> = wait.receive(); // waits first, answers later: a cycle
+    then.send(1);
+}
+
+int main() {
+    let ab : channel<int> = channel<int>(1);
+    let ba : channel<int> = channel<int>(1);
+    spawn relay(ab, ba);
+    spawn relay(ba, ab);
+
+    let never : channel<int> = channel<int>(1);
+    print("waiting");
+    let x : opt<int> = never.receive();
+    return 0;
+}

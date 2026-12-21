@@ -1,0 +1,32 @@
+// Capacity: a sender parks when the buffer is full and continues as soon as one item is taken.
+// Based on: K-120/2 (the receiver taking the item is enough; it need not finish processing it).
+// The sleeps only give the producer time to reach its parking point.
+// OUTPUT: sent 2
+// OUTPUT: took 1
+// OUTPUT: sent 3
+
+import { sleep } from "thread";
+
+void producer(ch : channel<int>, sent : atomic<int>) {
+    for (let i : int = 1; i <= 4; i += 1) {
+        ch.send(i);
+        sent.add(1);
+    }
+    ch.close();
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(2);
+    let sent : atomic<int> = atomic<int>(0);
+    spawn producer(ch, sent);
+
+    sleep(30);
+    print("sent " + (sent.get() as string)); // parked on the third send
+    print("took " + ((ch.receive() ?? 0) as string));
+    sleep(30);
+    print("sent " + (sent.get() as string)); // one slot freed, one more send finished
+
+    for (const v : int in ch) { // PROPOSED: drain, so the producer can finish (see 08)
+    }
+    return 0;
+}

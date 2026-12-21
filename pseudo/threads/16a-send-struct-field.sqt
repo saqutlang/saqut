@@ -1,0 +1,30 @@
+// A struct field of a class can be sent. A field or element cannot be moved out, so a plain send
+// copies it.
+// Based on: K-120/8 (`send(b.boxData)` and `send(copy b.boxData)` are valid), K-121/2 (implicit copy).
+// OUTPUT: got first
+// OUTPUT: got first
+// OUTPUT: kept changed
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<BoxData> = channel<BoxData>(2);
+    let b : Box = new Box();
+
+    ch.send(b.boxData);      // implicit copy
+    ch.send(copy b.boxData); // the same, written out
+    b.boxData.text = "changed";
+
+    for (let i : int = 0; i < 2; i += 1) {
+        let got : BoxData = ch.receive() ?? {text = "closed"};
+        print("got " + got.text);
+    }
+    print("kept " + b.boxData.text);
+    return 0;
+}

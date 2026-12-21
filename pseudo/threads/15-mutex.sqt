@@ -1,0 +1,33 @@
+// Writable shared state: `mutex` + `lock (m as x)`.
+// Based on: K-120/6, K-120/8 (a mutex can hold a struct, never a class).
+// PROPOSED: `mutex<T>(value)` creates it, no import; the handle can be a spawn argument (K-121/1 does
+//   not list it, README 4).
+// OUTPUT: jobs 4000
+
+struct Stats {
+    jobs : int;
+}
+
+void worker(stats : mutex<Stats>, done : channel<bool>) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        lock (stats as s) {
+            s.jobs += 1;
+        }
+    }
+    done.send(true);
+}
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({jobs = 0});
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn worker(stats, done);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        let ok : opt<bool> = done.receive();
+    }
+    lock (stats as s) {
+        print("jobs " + (s.jobs as string));
+    }
+    return 0;
+}

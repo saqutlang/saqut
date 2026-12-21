@@ -1,0 +1,23 @@
+// A panic kills only its thread. The other threads go on and the channel stays open.
+// Based on: K-120/12, K-120/6 (the reason is not given to the program; with `--debug` the position
+//   is written to stderr).
+// PROPOSED: the exit code of the program stays 0 (README 6).
+// OUTPUT: result 2
+// OUTPUT: channel still open
+
+void worker(index : int, results : channel<int>) {
+    let data : int[] = [1, 2, 3];
+    results.send(data[index]); // index 9 panics
+}
+
+int main() {
+    let results : channel<int> = channel<int>(2);
+    spawn worker(9, results);
+    spawn worker(1, results);
+
+    print("result " + ((results.receive() ?? 0) as string)); // waiting for two results would deadlock
+    if (results.send(0)) {
+        print("channel still open");
+    }
+    return 0;
+}

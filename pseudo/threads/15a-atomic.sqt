@@ -1,0 +1,23 @@
+// `atomic`: `get`, `set`, `add`, `sub`, `compareExchange`.
+// Based on: K-120/6.
+// PROPOSED: `atomic<T>(value)` creates it; `compareExchange(expected, desired)` returns `bool`.
+// OUTPUT: 12
+// OUTPUT: swapped
+// OUTPUT: not swapped
+// OUTPUT: 100
+
+int main() {
+    let a : atomic<int> = atomic<int>(0);
+    a.set(10);
+    a.add(5);
+    a.sub(3);
+    print(a.get());
+    if (a.compareExchange(12, 100)) {
+        print("swapped");
+    }
+    if (!a.compareExchange(12, 200)) {
+        print("not swapped");
+    }
+    print(a.get());
+    return 0;
+}

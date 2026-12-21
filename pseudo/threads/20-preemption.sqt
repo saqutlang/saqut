@@ -1,0 +1,34 @@
+// Preemption: a thread that only computes does not keep the others from running.
+// Based on: K-103 / K-115 (loop back edges and function entries are safepoints), K-120/7.
+// With one running slot both spawned threads must take turns.
+// PROPOSED: `setMaxRunning(1)` limits spawned threads; `main` is not counted (README 7).
+// OUTPUT: pong
+// OUTPUT: spinner stopped
+
+import { setMaxRunning } from "thread";
+
+void spinner(quit : atomic<int>, done : channel<bool>) {
+    while (quit.get() == 0) {
+    }
+    done.send(true);
+}
+
+void ponger(replies : channel<string>) {
+    replies.send("pong");
+}
+
+int main() {
+    setMaxRunning(1);
+    let quit : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(1);
+    let replies : channel<string> = channel<string>(1);
+
+    spawn spinner(quit, done); // takes the only slot
+    spawn ponger(replies);
+
+    print(replies.receive() ?? "closed");
+    quit.set(1);
+    let ok : opt<bool> = done.receive();
+    print("spinner stopped");
+    return 0;
+}

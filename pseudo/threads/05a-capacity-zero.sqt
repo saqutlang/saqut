@@ -1,0 +1,25 @@
+// Capacity 0 is a rendezvous: `send` returns only when a receiver has taken the value.
+// Based on: K-120/13 (capacity 0), K-120/2.
+// OUTPUT: sent 0
+// OUTPUT: took 7
+// OUTPUT: sent 1
+
+import { sleep } from "thread";
+
+void producer(ch : channel<int>, sent : atomic<int>) {
+    ch.send(7);
+    sent.add(1);
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(0);
+    let sent : atomic<int> = atomic<int>(0);
+    spawn producer(ch, sent);
+
+    sleep(30);
+    print("sent " + (sent.get() as string));
+    print("took " + ((ch.receive() ?? 0) as string));
+    sleep(30);
+    print("sent " + (sent.get() as string));
+    return 0;
+}

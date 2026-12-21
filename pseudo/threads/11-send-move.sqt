@@ -1,0 +1,33 @@
+// `send` without a keyword MOVES a struct or an array held in a local.
+// Based on: K-120/8, K-121/2.
+// OUTPUT: job build
+// OUTPUT: sum 6
+
+struct Job {
+    name : string;
+}
+
+void worker(jobs : channel<Job>, data : channel<int[]>, done : channel<bool>) {
+    let job : Job = jobs.receive() ?? {name = "none"};
+    print("job " + job.name);
+    let sum : int = 0;
+    for (const v : int in data.receive() ?? []) {
+        sum += v;
+    }
+    print("sum " + (sum as string));
+    done.send(true);
+}
+
+int main() {
+    let jobs : channel<Job> = channel<Job>(1);
+    let data : channel<int[]> = channel<int[]>(1);
+    let done : channel<bool> = channel<bool>(1);
+    spawn worker(jobs, data, done);
+
+    let job : Job = {name = "build"};
+    let numbers : int[] = [1, 2, 3];
+    jobs.send(job);     // `job` is gone
+    data.send(numbers); // `numbers` is gone
+    let ok : opt<bool> = done.receive();
+    return 0;
+}

@@ -1,0 +1,25 @@
+// When `main` returns, the program waits for all threads and for open channels that have a callback.
+// Based on: K-120/10.
+// OUTPUT: main returns
+// OUTPUT: callback 1
+// OUTPUT: worker done
+
+import { sleep } from "thread";
+
+void worker(ch : channel<int>) {
+    sleep(30);
+    ch.send(1);
+    ch.close(); // without this the program would not end
+    sleep(30);
+    print("worker done");
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    ch.onMessage((v : int) => {
+        print("callback " + (v as string));
+    });
+    spawn worker(ch);
+    print("main returns");
+    return 0;
+}

@@ -1,0 +1,23 @@
+// for-each over a channel: receives until the channel is closed and drained.
+// Based on: commit d8a450a / K-119 addendum (for-each over a channel is lowered by the compiler).
+//   That addendum sits inside the withdrawn K-119, so it is not a settled decision.
+// PROPOSED: `for (const v : T in ch)`.
+// OUTPUT: a
+// OUTPUT: b
+// OUTPUT: done
+
+void producer(ch : channel<string>) {
+    ch.send("a");
+    ch.send("b");
+    ch.close();
+}
+
+int main() {
+    let ch : channel<string> = channel<string>(1);
+    spawn producer(ch);
+    for (const s : string in ch) {
+        print(s);
+    }
+    print("done");
+    return 0;
+}

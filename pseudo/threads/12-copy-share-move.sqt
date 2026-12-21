@@ -1,0 +1,41 @@
+// The three words written at the send point. After `copy` and `share` the value stays usable.
+// Based on: K-120/4 (`copy`/`share`/`move` are keywords at send/spawn, not types).
+// PROPOSED: the receiver of a shared value only reads it (how this is checked is open, README 3).
+//   After `share b` the sender only reads `b` too: that is valid under both options of T-K120b/1.
+// OUTPUT: copy 1
+// OUTPUT: share 2
+// OUTPUT: move 3
+// OUTPUT: sender 10 2
+
+struct Box {
+    value : int;
+}
+
+void reader(ch : channel<Box>, done : channel<bool>) {
+    let a : Box = ch.receive() ?? {value = 0};
+    print("copy " + (a.value as string));
+    let b : Box = ch.receive() ?? {value = 0};
+    print("share " + (b.value as string));
+    let c : Box = ch.receive() ?? {value = 0};
+    print("move " + (c.value as string));
+    done.send(true);
+}
+
+int main() {
+    let ch : channel<Box> = channel<Box>(3);
+    let done : channel<bool> = channel<bool>(1);
+
+    let first : Box = {value = 1};
+    let second : Box = {value = 2};
+    let third : Box = {value = 3};
+
+    ch.send(copy first);
+    first.value = 10;       // the receiver has its own copy
+    ch.send(share second);  // a frozen, read-only view of this moment
+    ch.send(move third);    // same as `send(third)`; `third` is gone
+
+    spawn reader(ch, done);
+    let ok : opt<bool> = done.receive();
+    print("sender " + (first.value as string) + " " + (second.value as string));
+    return 0;
+}

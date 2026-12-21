@@ -1,0 +1,29 @@
+// `send` without a keyword: primitives, strings and enums are copied; the sender keeps its value.
+// Based on: K-120/5, K-120/8, K-121/1.
+// OUTPUT: 5 hi green
+// OUTPUT: 5 hi
+
+enum Color {
+    Red,
+    Green
+}
+
+int main() {
+    let numbers : channel<int> = channel<int>(1);
+    let texts : channel<string> = channel<string>(1);
+    let colors : channel<Color> = channel<Color>(1);
+
+    let n : int = 5;
+    let s : string = "hi";
+    numbers.send(n);
+    texts.send(s);
+    colors.send(Color.Green);
+
+    let line : string = ((numbers.receive() ?? 0) as string) + " " + (texts.receive() ?? "");
+    if ((colors.receive() ?? Color.Red) == Color.Green) {
+        line += " green";
+    }
+    print(line);
+    print((n as string) + " " + s); // still usable
+    return 0;
+}

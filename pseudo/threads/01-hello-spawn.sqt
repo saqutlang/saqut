@@ -1,0 +1,19 @@
+// Starting a thread with `spawn` and talking to it through two channels.
+// Based on: K-120/1 (spawn), K-120/2 (threads communicate only through channels),
+//   K-120/13 (`channel<T>(capacity)`, no `new`).
+// OUTPUT: 42
+
+void doubler(input : channel<int>, output : channel<int>) {
+    let v : int = input.receive() ?? 0;
+    output.send(v * 2);
+}
+
+int main() {
+    let input : channel<int> = channel<int>(1);
+    let output : channel<int> = channel<int>(1);
+    spawn doubler(input, output); // a channel is passed as a handle: both sides see the same one
+
+    input.send(21);
+    print(output.receive() ?? 0);
+    return 0;
+}

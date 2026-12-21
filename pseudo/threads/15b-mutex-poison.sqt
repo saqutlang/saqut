@@ -1,0 +1,30 @@
+// A thread that panics while holding a lock poisons the mutex: the next `lock` panics.
+// Based on: K-120/6, K-120/12.
+// PROPOSED: the panic text "mutex is poisoned".
+// OUTPUT: worker holds the lock
+// PANIC: fatal: mutex is poisoned
+
+struct Stats {
+    jobs : int;
+}
+
+void broken(stats : mutex<Stats>, locked : channel<bool>) {
+    let empty : int[] = [];
+    lock (stats as s) {
+        locked.send(true);
+        s.jobs = empty[0]; // index out of bounds: this thread dies holding the lock
+    }
+}
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({jobs = 0});
+    let locked : channel<bool> = channel<bool>(1);
+    spawn broken(stats, locked);
+
+    let ok : opt<bool> = locked.receive();
+    print("worker holds the lock");
+    lock (stats as s) { // main panics here
+        print(s.jobs);
+    }
+    return 0;
+}
