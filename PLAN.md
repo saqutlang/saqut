@@ -112,7 +112,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
-- **SORU T-K120** (2026-12-22, K-120 thread modeli; kullanıcıya soruldu, öneri parantezde):
+- **SORU T-K120b** (2026-12-22, kullanıcıya soruldu):
+  1. `share x` "duruma göre hata": (a) `share` her zaman donmuş bir kopya üretir, `x` yazılabilir kalır, hata hiç yok; (b) `share` yerinde dondurur; yerel değişkende serbest (sonrası salt okunur), hâlâ yazılabilir bir nesneden ulaşılan değerde (`b.boxData`) derleme hatası. (öneri: b)
+  2. Spawn edilen thread modül düzeyi globallere erişebilir mi? (öneri: `const` ve gönderilebilir tipteki globaller her yerden okunur; yazılabilir (`let`) global spawn edilen koddan erişilince derleme hatası, gerekiyorsa `mutex`/`atomic`)
+- (cevaplandı 2026-12-22: K-120/7–13) **SORU T-K120** (2026-12-22, K-120 thread modeli; öneri parantezde):
   1. Paralellik: spawn edilen thread başka çekirdekte mi koşar? (öneri: evet, her thread kendi yığınında, çekirdeklere dağılır; bu yüzden referans tipler thread sınırını yalnız `copy`/`share`/`move` ile geçer)
   2. Anahtar sözcüksüz `ch.send(b)`, `b` class/struct/array iken: derleme hatası mı? (öneri: evet; ilkeller ve kanallar olduğu gibi geçer)
   3. K-120/5 "copy/move/mutex class'larda kullanılamaz" ne demek?
