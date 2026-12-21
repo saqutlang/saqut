@@ -53,13 +53,15 @@ void CycleAnalysis::collectFieldWrites() {
     if (mutation == 167) // mutation 167: no field_set counts as a write (every field edge is construction)
         return;
     for (auto &function : module_.functions()) {
-        // mutation 169: only the entry file (#1) is scanned; field_set in imported modules is missed
-        if (mutation == 169 && function->loc.valid() && function->loc.file != 1)
-            continue;
         for (auto &block : function->blocks)
-            for (auto &inst : block->insts)
-                if (inst->op == Op::FieldSet && inst->aux->isObj())
-                    fieldWrites_.emplace_back(inst->aux->def, inst->field);
+            for (auto &inst : block->insts) {
+                if (inst->op != Op::FieldSet || !inst->aux->isObj())
+                    continue;
+                // mutation 169: only the entry file (#1) is scanned; field_set in imported modules is missed
+                if (mutation == 169 && inst->loc.valid() && inst->loc.file != 1)
+                    continue;
+                fieldWrites_.emplace_back(inst->aux->def, inst->field);
+            }
     }
 }
 
