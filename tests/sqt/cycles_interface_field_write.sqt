@@ -1,0 +1,34 @@
+// A write to an interface-typed field: the field may hold any implementor, so Cell and Box (both
+// implement Holder) form one component with a mutable edge. Neither is acyclic.
+interface Holder {
+    int size();
+}
+class Cell implements Holder {
+    public held : opt<Holder>;
+    Cell(held : opt<Holder>) {
+        this.held = held;
+    }
+    public int size() {
+        return 1;
+    }
+}
+class Box implements Holder {
+    public held : opt<Holder>;
+    Box(held : opt<Holder>) {
+        this.held = held;
+    }
+    public int size() {
+        return 2;
+    }
+}
+
+int main() {
+    let box : Box = new Box(null);
+    let cell : Cell = new Cell(box);
+    cell.held = cell;
+    print(cell.size() + box.size());
+    return 0;
+}
+// OUTPUT: 3
+// MAY_CYCLE: sqt.Cell yes
+// MAY_CYCLE: sqt.Box yes

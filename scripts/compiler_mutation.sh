@@ -136,6 +136,8 @@
 # 155 the children of collected objects are released a second time   156 a dead buffered object is freed at once (dangling buffer entry)
 # 157 a dying target does not null its weak boxes   158 a dying weak box leaves the HAS_WEAK bit on its target
 # 159 no collection when the program ends
+# 167 no field_set counts as a write (every field edge is a construction edge)   168 array element edges are construction edges
+# 169 only field_set of the entry file is scanned (writes in imported modules are missed)
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
@@ -145,7 +147,7 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 167 168 169" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

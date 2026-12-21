@@ -1,0 +1,34 @@
+// A -> B is a construction edge, B -> A is written once: both types sit in one component with a
+// mutable edge, so both may cycle. A third type reachable from A only is not in the component.
+class Leaf {
+    public value : int;
+    Leaf(value : int) {
+        this.value = value;
+    }
+}
+class A {
+    public b : opt<B>;
+    public leaf : Leaf;
+    A(b : opt<B>, leaf : Leaf) {
+        this.b = b;
+        this.leaf = leaf;
+    }
+}
+class B {
+    public a : opt<A>;
+    B(a : opt<A>) {
+        this.a = a;
+    }
+}
+
+int main() {
+    let b : B = new B(null);
+    let a : A = new A(b, new Leaf(5));
+    b.a = a;
+    print(a.leaf.value);
+    return 0;
+}
+// OUTPUT: 5
+// MAY_CYCLE: sqt.A yes
+// MAY_CYCLE: sqt.B yes
+// MAY_CYCLE: sqt.Leaf no

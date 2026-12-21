@@ -1,0 +1,15 @@
+// The only write to Node.next lives in another module: the analysis reads the whole program, not the entry file.
+import { Node, link } from "modules/cycles_link.sqt";
+
+int main() {
+    let a : Node = new Node(null);
+    let b : Node = new Node(a);
+    if (b.next != null) {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
+// OUTPUT: 1
+// MAY_CYCLE: sqt.m3.Node yes

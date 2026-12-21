@@ -1,0 +1,45 @@
+// A write to a subclass's own field closes the cycle Holder -> Derived -> Holder, so the component is
+// cyclic although Base is not part of it. A sibling subclass whose own field has the same index
+// is not affected by that write (the written field belongs to Derived, not to Base).
+class Base {
+    Base() {
+    }
+}
+class Derived extends Base {
+    public back : opt<Holder>;
+    Derived(back : opt<Holder>) {
+        super();
+        this.back = back;
+    }
+}
+class Sibling extends Base {
+    public own : opt<Sibling>;
+    Sibling(own : opt<Sibling>) {
+        super();
+        this.own = own;
+    }
+}
+class Holder {
+    public item : opt<Base>;
+    Holder(item : opt<Base>) {
+        this.item = item;
+    }
+}
+
+int main() {
+    let derived : Derived = new Derived(null);
+    let holder : Holder = new Holder(derived);
+    derived.back = holder;
+    let sibling : Sibling = new Sibling(new Sibling(null));
+    if (sibling.own != null) {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
+// OUTPUT: 1
+// MAY_CYCLE: sqt.Holder yes
+// MAY_CYCLE: sqt.Derived yes
+// MAY_CYCLE: sqt.Base no
+// MAY_CYCLE: sqt.Sibling no
