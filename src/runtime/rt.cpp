@@ -118,6 +118,13 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 // A retain wrapped the 32-bit count (generated code, cold branch).
 [[noreturn]] void rt_rc_overflow() { rt_panic(PANIC_RC_OVERFLOW, nullptr, 0, 0); }
 
+// Test hook used by tests/hir (also linked into AOT test executables): puts a chosen count into an
+// object's counter word, so a count overflow needs no 4 billion retains.
+void rt_test_set_count(void *object, int64_t count) {
+    auto *header = static_cast<ObjHeader *>(object);
+    header->rc = (header->rc & ~RC_COUNT_MASK) | count;
+}
+
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
 [[noreturn]] void rt_panic_at(void *file, int32_t code, int32_t line, int32_t col) {
@@ -499,6 +506,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
         {"rt_rc_overflow", (void *)&rt_rc_overflow},
+        {"rt_test_set_count", (void *)&rt_test_set_count},
         {"rt_cc_epoch", (void *)&rt_cc_epoch},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
