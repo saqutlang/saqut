@@ -65,7 +65,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [x] T-0 / T-0b: ölçüm (2026-12-21): RC kesin (K-93); ayırıcı hedefleri K-108.
 - [ ] T-A0: Sonnet'in T-0b'de üretim yoluna yaptığı değişikliğin normal ikiliye etkisi (T-0 öncesi commit'e karşı eşitlik).
 - [ ] T-A: döngü toplayıcı + `weak<T>` (K-94, K-95).
-- [ ] T-B: isolate altyapısı: isolate başına yığın (ayırıcı, hedefler K-108: satır içi sık yol, bırakma sırası, tembel bırakma), TLS'siz erişim, isolate başına globaller, `call_runtime`.
+- [ ] T-B: isolate altyapısı: isolate başına yığın (ayırıcı, hedefler K-108: satır içi sık yol, bırakma sırası, tembel bırakma), TLS'siz erişim, isolate başına globaller, `call_runtime`. Ek: döngü toplama hızı, graph_cycles C elle free'ye göre ~4× (683 ms / 173 ms, 2026-12-21); ayırıcıyla birlikte ölç ve iyileştir.
 - [ ] T-C: green thread: zamanlayıcı, stack'ler, safepoint/kesme (K-103), scope/spawn/task (K-106), yerel kanal, ayrı thread'de sahte bloklayan çağrı (K-107) (#321).
 - [ ] T-D: isolate'ler: başlatma/join, isolate'ler arası kanal (kopya/devir), `shared<T>`, `mutex<T>`, `atomic<T>`, ölüm temizliği, çalışan isolate sınırı (#322).
 - [ ] T-E: host sınırı ve FFI (#320, `call_foreign`), I/O havuzu: **en son**.
@@ -98,6 +98,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - `share move x` ile kopyasız paylaşım (grafik yalıtılmışsa).
 - Green thread bağlam değiştirme: aarch64 ve arm (x86_64 önce; ADR soru).
 - P8 Paket/manifest ayrıntısı (K-21).
+- `owned` çıkarımını genişletmek (K-111): iki alana saklanan/ayrıca okunan parametre (dal başına son kullanım akış analizi), kurucu dışı fonksiyonlar (setter, std `push` sarmalayıcıları), değer struct/`weak`/`Result` parametreleri.
+- Kaçış analizi + yığında kurma (Go/Swift): kaçmayan nesneye RC yok. 2026-12-21 ağaç bench'lerinde kazanç 0 (tüm düğümler kaçıyor); genel optimizasyon olarak.
 - P9 `HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması.
 - Dil: `Ref<T>`, toplu `new { }`/`export { }`, sınıf dışı metot, `===`, string içine değer gömme, `decimal`.
 - `clone` (derin değer kopyası; döngülü grafikte ne olacağı o zaman karara bağlanır).
