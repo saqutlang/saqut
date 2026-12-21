@@ -14,9 +14,6 @@ export class __Channel<T> {
     private taken : long;
 
     __Channel(capacity : int) {
-        if (capacity < 0) {
-            __panic(7);
-        }
         this.incoming = [];
         this.outgoing = [];
         this.capacity = capacity;

@@ -63,6 +63,7 @@ const char *panicMessage(int32_t code) {
     case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
     case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
     case PANIC_SHARED: return "value is still referenced elsewhere; use copy";
+    case PANIC_CHANNEL_CAPACITY: return "negative channel capacity";
     default: return "unknown panic";
     }
 }
@@ -452,14 +453,14 @@ int64_t rt_aot_run() {
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
     int64_t live = liveAllocations();
-    if (live != 0) {
+    if (live != 0 && !anyThreadPanicked()) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }
     if (gChecks) {
         std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)gStats.created,
                      (long long)gStats.validated);
-        if (gStats.created != gStats.validated) return 4;
+        if (gStats.created != gStats.validated && !anyThreadPanicked()) return 4;
     }
     return (int32_t)ret;
 }

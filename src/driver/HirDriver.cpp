@@ -128,14 +128,14 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     }
     int64_t live = rt::liveAllocations();
     rt::isolateDestroy(isolate);
-    if (live != 0) {
+    if (live != 0 && !rt::anyThreadPanicked()) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }
     if (rtChecks) {
         auto st = rt::debugStats();
         std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)st.created, (long long)st.validated);
-        if (st.created != st.validated) {
+        if (st.created != st.validated && !rt::anyThreadPanicked()) {
             std::fprintf(stderr, "DESC: %lld objects were created but only %lld had their header validated at death\n",
                          (long long)st.created, (long long)st.validated);
             return 4;

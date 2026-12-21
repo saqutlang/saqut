@@ -64,6 +64,21 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
     releaseValue({old, Own::Owned, slot});
 }
 
+// A negative channel capacity panics where the channel is created.
+HirEmitter::Val HirEmitter::checkedCapacity(const SyntaxNode &node, const Val &capacity) {
+    hir::Type *intT = hirType(Ty::Int);
+    hir::Var *value = builder_.declareVariable(intT, uniqueName("capacity"), builder_.constSigned(intT, 0));
+    builder_.markVariableArtificial(value);
+    builder_.assignTo(builder_.copy(intT, capacity.value), value);
+    hir::Block *negative = builder_.declareBlock(uniqueName("capacity.negative"));
+    hir::Block *fine = builder_.declareBlock(uniqueName("capacity.fine"));
+    builder_.condBr(builder_.compare(hir::Op::Lt, intT, value, builder_.constSigned(intT, 0)), negative, fine);
+    startBlock(negative);
+    emitPanic(node, 13); // PANIC_CHANNEL_CAPACITY (src/runtime/rt.h)
+    startBlock(fine);
+    return {value, Own::Plain, Ty::Int};
+}
+
 void HirEmitter::emitSpawn(const SyntaxNode &node) {
     const SyntaxNode &call = *node.children[0];
     FunctionInfo &target = *program_.spawns.at(&call);

@@ -303,7 +303,7 @@ kuralları frontend'dedir. HIR'da üç şey vardır:
 
 | HeavyIR | Anlam | LightIR açılımı |
 |---|---|---|
-| `%b = ref_bits T %x` / `%r = bits_ref T %b` | referans (obj, string, array, anyobj) ↔ `i64`; kavramsız bit dönüşümü | `ptrtoint` / `inttoptr` |
+| `%b = ref_bits T %x` / `%r = bits_ref T %b` | referans (obj, string, array, anyobj ya da bunların opt’u) ↔ `i64`; kavramsız bit dönüşümü | `ptrtoint` / `inttoptr` |
 | `%a = obj_view Animal %dog` | aynı referans, önek tipiyle (yalnız yukarı) | aynı `ptr` |
 | `%s = anyobj_from Speaker %dog` | aynı referans, `anyobj<Speaker>` tipiyle | aynı `ptr` |
 | `call_table R T.slot %x(args)`, `%x` obj | alıcının desc'indeki tablo; konumu sabit (öneklerde aynı) | `load desc` + `load tables` + `load functions` + `load fn` + dolaylı `call` |

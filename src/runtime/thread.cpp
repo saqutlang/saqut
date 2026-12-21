@@ -27,6 +27,7 @@ namespace {
 
 std::atomic<int> gInterrupts{0};
 std::atomic<int64_t> gMaxRunning{1};
+std::atomic<bool> gThreadPanicked{false};
 
 void interrupted(int) {
     if (gInterrupts.fetch_add(1) >= 1)
@@ -34,6 +35,8 @@ void interrupted(int) {
 }
 
 } // namespace
+
+bool anyThreadPanicked() { return gThreadPanicked.load(); }
 
 bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col) {
     GreenThread *thread = currentThread();
@@ -47,6 +50,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     }
     if (compiler::compilerMutation() == 190)
         return false; // mutation 190: a panic in a thread ends the program
+    gThreadPanicked.store(true);
     abandonCurrentThread(thread->isolate);
 }
 

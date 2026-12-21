@@ -153,6 +153,7 @@ enum PanicCode : int32_t {
     PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
     PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
     PANIC_SHARED = 12,        // a moved struct or array is still referenced elsewhere (K-120/24)
+    PANIC_CHANNEL_CAPACITY = 13, // `channel<T>(n)` with n < 0
 };
 
 const char *panicMessage(int32_t code);
@@ -166,6 +167,9 @@ void finishProgram(bool debugReport);
 // The cycle collector frees `object` without rt_release_dead: debug checking validates it here, at its death.
 void noteCollectedObject(const void *object);
 
+// True once a spawned thread died of a panic: what its frames held is never released (no unwinding), so the leak
+// counter and the object count say nothing any more.
+bool anyThreadPanicked();
 // Number of live (not yet freed) allocations: leak test
 int64_t liveAllocations();
 

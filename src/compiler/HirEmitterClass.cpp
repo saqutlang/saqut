@@ -344,6 +344,8 @@ HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
     const StructInfo &type = *classType.structInfo();
     std::vector<Val> arguments = initArguments(node, classType);
     locate(node);
+    if (isChannelTy(classType))
+        arguments[0] = checkedCapacity(node, arguments[0]);
     hir::Function *init = classInit(classType);
     hir::Instruction *fields = builder_.call(init, valuesOf(arguments));
     if (compilerMutation() != 8)

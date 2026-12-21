@@ -240,15 +240,15 @@ class Walker {
             body();
             State end = state_;
             merge(end, loops_.back().continues);
-            merge(head, end);
+            if (compilerMutation() != 198) // mutation 198: the back edge of a loop is forgotten
+                merge(head, end);
             loops_.pop_back();
-            if (same(before, head) ||
-                compilerMutation() == 198) // mutation 198: the back edge is forgotten
+            if (same(before, head))
                 break;
         }
         --quiet_;
         openLoop(head);
-        state_ = compilerMutation() == 198 ? state_ : head;
+        state_ = head;
         body();
         State after = loops_.back().breaks;
         loops_.pop_back();
