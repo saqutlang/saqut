@@ -806,9 +806,14 @@ class Lowerer {
 
     // ============================================================ RC
     // The count is the low 32 bits (K-109): a retain that wraps it would corrupt the index bits above it.
-    void countOverflowCheck(L::Value *grown) {
-        auto *wrapped = b_.icmp(L::Pred::EQ, b_.and_(grown, b_.i64(rt::RC_COUNT_MASK)), b_.i64(0));
-        when(wrapped, "rc.overflow", [&] { b_.call(rtRcOverflow_, {}); }, L::BranchHint::Unlikely);
+    // Grows the count word of `x` by one: a 32-bit add on the low half (the count lives in bits 0-31, so the
+    // counter word's flags are untouched) whose carry takes the cold overflow branch.
+    void growCount(L::Value *x) {
+        auto *low = b_.load(lt_.i32(), x, "count");
+        auto *sum = b_.intrinsic(L::Intrin::UAddOv, {low, b_.intConst(lt_.i32(), 1)});
+        b_.store(b_.extractValue(sum, {0}), x);
+        when(b_.extractValue(sum, {1}), "rc.overflow", [&] { b_.call(rtRcOverflow_, {}); },
+             L::BranchHint::Unlikely);
     }
 
     void retain(const Type *t, L::Value *x) {
@@ -817,10 +822,7 @@ class Lowerer {
         case TypeKind::Obj:
         case TypeKind::Array:
         case TypeKind::AnyObj: {
-            auto *rc = b_.load(lt_.i64(), x, "rc");
-            auto *grown = b_.add(rc, b_.i64(1));
-            b_.store(grown, x);
-            countOverflowCheck(grown);
+            growCount(x);
             if (rtExpRetain_) b_.call(rtExpRetain_, {});
             break;
         }
@@ -829,9 +831,7 @@ class Lowerer {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain",
                  [&] {
-                     auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
-                     b_.store(grown, x);
-                     countOverflowCheck(grown);
+                     growCount(x);
                      if (rtExpRetain_) b_.call(rtExpRetain_, {});
                  });
             break;
