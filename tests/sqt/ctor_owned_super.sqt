@@ -1,0 +1,56 @@
+// K-111 break test: `super(p)` hands the parameter to the base constructor, whose own parameter is owned
+// (the count passes through both) or borrowed (the subclass keeps it).
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Base {
+    public item : Item;
+    Base(p : Item) {
+        this.item = p;
+    }
+}
+
+class Derived extends Base {
+    public extra : opt<Item> = null;
+    Derived(p : Item, q : Item) {
+        super(p);
+        this.extra = q;
+    }
+}
+
+class Reading {
+    public size : int;
+    Reading(p : Item) {
+        this.size = p.id;
+    }
+}
+
+class ReadingChild extends Reading {
+    public kept : Item;
+    ReadingChild(p : Item) {
+        super(p);
+        this.kept = p;
+    }
+}
+
+int main() {
+    let d : Derived = new Derived(new Item(1), new Item(2));
+    let shared : Item = new Item(5);
+    let e : Derived = new Derived(shared, shared);
+    shared.id = 6;
+    let r : ReadingChild = new ReadingChild(new Item(3));
+    print(d.item.id);
+    let extra : Item = d.extra else { return 1; };
+    print(extra.id);
+    print(e.item.id);
+    print(r.size + r.kept.id);
+    return 0;
+}
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 6
+// OUTPUT: 6

@@ -1,0 +1,35 @@
+// K-111 break test: a generic constructor. The parameter is owned only where the type argument is a
+// reference type (string, class); for int it is plain data.
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Cell<T> {
+    public value : T;
+    Cell(value : T) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let a : Cell<string> = new Cell<string>("a" + "b");
+    let b : Cell<int> = new Cell<int>(5);
+    let c : Cell<Item> = new Cell<Item>(new Item(9));
+    let kept : Item = new Item(2);
+    let d : Cell<Item> = new Cell<Item>(kept);
+    let e : Cell<Cell<string>> = new Cell<Cell<string>>(new Cell<string>("in"));
+    print(a.value);
+    print(b.value);
+    print(c.value.id);
+    print(d.value.id + kept.id);
+    print(e.value.value);
+    return 0;
+}
+// OUTPUT: ab
+// OUTPUT: 5
+// OUTPUT: 9
+// OUTPUT: 4
+// OUTPUT: in

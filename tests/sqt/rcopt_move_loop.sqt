@@ -1,0 +1,49 @@
+// rc-opt rule C break test (K-110): pushes and returns of locals inside loops with `break`, `continue`
+// and early `return`; the object count must stay exact on every path (the leak counter checks).
+class Node {
+    public v : int;
+    public kids : Node[] = [];
+    Node(v : int) {
+        this.v = v;
+    }
+}
+
+Node build(limit : int, stopAt : int) {
+    let node : Node = new Node(0);
+    let i : int = 0;
+    while (true) {
+        i = i + 1;
+        let member : Node = new Node(i);
+        if (i == stopAt) {
+            continue;
+        }
+        node.kids.push(member);
+        if (i >= limit) {
+            break;
+        }
+    }
+    return node;
+}
+
+Node pick(first : bool) {
+    let a : Node = new Node(1);
+    let b : Node = new Node(2);
+    if (first) {
+        return a;
+    }
+    b.v = b.v + 1;
+    return b;
+}
+
+int main() {
+    let one : Node = build(5, 3);
+    print(one.kids.length);
+    print(one.kids[2].v);
+    print(pick(true).v);
+    print(pick(false).v);
+    return 0;
+}
+// OUTPUT: 4
+// OUTPUT: 4
+// OUTPUT: 1
+// OUTPUT: 3

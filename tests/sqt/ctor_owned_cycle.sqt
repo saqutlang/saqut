@@ -1,0 +1,28 @@
+// K-111 break test: a cycle closed through constructor-owned references. Each node stores its
+// predecessor through an owned parameter, then the first node points back; dropping both leaves
+// a two-node cycle per round that only the cycle collector frees.
+import { collectCycles } from "memory";
+
+class Node {
+    public prev : opt<Node>;
+    public next : opt<Node> = null;
+    Node(p : opt<Node>) {
+        this.prev = p;
+    }
+}
+
+void round() {
+    let first : Node = new Node(null);
+    let second : Node = new Node(first);
+    first.next = second;
+}
+
+int main() {
+    for (let i : int = 0; i < 5; i = i + 1) {
+        round();
+    }
+    print(collectCycles() as int);
+    return 0;
+}
+// OUTPUT: 10
+// MAY_CYCLE: sqt.Node yes

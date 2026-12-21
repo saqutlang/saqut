@@ -1,0 +1,29 @@
+// K-111 break test: the same parameter stored into two fields (two uses: it stays borrowed and
+// each store retains); the object must be released exactly once per holder.
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Twin {
+    public left : Item;
+    public right : Item;
+    Twin(p : Item) {
+        this.left = p;
+        this.right = p;
+    }
+}
+
+int main() {
+    let total : int = 0;
+    for (let i : int = 0; i < 3; i = i + 1) {
+        let twin : Twin = new Twin(new Item(i + 1));
+        twin.left.id = twin.left.id * 10;
+        total = total + twin.right.id;
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: 60

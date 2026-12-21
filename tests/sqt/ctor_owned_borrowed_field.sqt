@@ -1,0 +1,44 @@
+// K-111 break test: the argument is a borrowed field (`new T(x.f)`) that the owner then overwrites.
+// The new holder must own its own count: reading it after the owner dropped the field is safe.
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Source {
+    public item : opt<Item> = null;
+    public list : Item[] = [];
+    Source() {
+    }
+}
+
+class Holder {
+    public item : opt<Item>;
+    Holder(p : opt<Item>) {
+        this.item = p;
+    }
+}
+
+int idOf(item : opt<Item>) {
+    let found : Item = item else { return -1; };
+    return found.id;
+}
+
+int main() {
+    let source : Source = new Source();
+    source.item = new Item(7);
+    let holder : Holder = new Holder(source.item);
+    source.item = null;
+    print(idOf(holder.item));
+    print(idOf(source.item));
+    source.list.push(new Item(8));
+    let second : Holder = new Holder(source.list[0]);
+    source.list.pop();
+    print(idOf(second.item));
+    return 0;
+}
+// OUTPUT: 7
+// OUTPUT: -1
+// OUTPUT: 8

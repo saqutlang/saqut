@@ -1,0 +1,34 @@
+// K-111 break test: the caller keeps using a local after it passed it to an owned parameter. The
+// call must take its own +1 (retain before the call), not steal the local's count.
+class Item {
+    public id : int;
+    Item(id : int) {
+        this.id = id;
+    }
+}
+
+class Holder {
+    public item : Item;
+    Holder(p : Item) {
+        this.item = p;
+    }
+}
+
+int main() {
+    let mine : Item = new Item(3);
+    let first : Holder = new Holder(mine);
+    mine.id = 4;
+    let second : Holder = new Holder(mine);
+    mine.id = mine.id + first.item.id + second.item.id;
+    print(mine.id);
+    print(first.item.id);
+    let list : Item[] = [];
+    list.push(mine);
+    let third : Holder = new Holder(list[0]);
+    list.pop();
+    print(third.item.id);
+    return 0;
+}
+// OUTPUT: 12
+// OUTPUT: 12
+// OUTPUT: 12

@@ -85,6 +85,10 @@ hir::Function *HirEmitter::classInit(Ty classType) {
     hir::Function *function =
         builder_.declareFunction(structDefinition(classType)->name + ".init",
                                  fieldsStruct(classType)->type, parameters, names);
+    std::vector<OwnedParameter> owned = ownedConstructorParameters(constructor, classType);
+    for (size_t i = 0; i < owned.size(); ++i)
+        if (owned[i].owned)
+            builder_.setParameterOwned(function, i);
     builder_.setFunctionDebugName(function, tyName(classType));
     builder_.setFunctionDebugKind(function, "constructor");
     classInits_[classType] = function;
@@ -219,6 +223,12 @@ void HirEmitter::beginConstructorBody(Ty classType, bool explicitSuper) {
     constructing_ = &type;
     constructingType_ = classType;
     fieldLocals_.clear();
+    fieldWritten_.assign(type.fields.size(), false);
+    topLevelAssignments_.clear();
+    if (info_ != nullptr && info_->node != nullptr)
+        for (const SyntaxNode *statement : info_->node->children[2]->children)
+            if (statement->kind == NodeKind::Assignment)
+                topLevelAssignments_.insert(statement);
     for (size_t i = 0; i < type.fields.size(); ++i) {
         Ty field = fieldType(classType, i);
         hir::Var *local = declareLocal(field, "this." + type.fields[i].name);
@@ -243,6 +253,7 @@ void HirEmitter::storeBaseFields(hir::Value *fields, const StructInfo &base) {
         Val value{builder_.fieldGet(structT, fields, static_cast<int>(i)),
                   isReferenceTy(type) ? Own::Owned : Own::Plain, type};
         storeIntoVariable(fieldLocals_[i], value, true);
+        fieldWritten_[i] = true;
     }
 }
 
@@ -254,6 +265,7 @@ void HirEmitter::emitFieldDefaults(const StructInfo &type) {
             continue;
         Val result = convertTo(emitExpression(*value), fieldType(constructingType_, i));
         storeIntoVariable(fieldLocals_[i], result, true);
+        fieldWritten_[i] = true;
     }
 }
 
@@ -268,6 +280,7 @@ void HirEmitter::emitConstructorReturn() {
         fields.push_back({static_cast<int>(i), value.value});
     }
     hir::Instruction *result = builder_.structNew(fieldsStruct(constructingType_)->type, fields);
+    releaseUnmovedParameters();
     releaseScopes(0);
     builder_.ret(result);
     terminated_ = true;
@@ -285,9 +298,9 @@ HirEmitter::Val HirEmitter::emitSuperCall(const SyntaxNode &node) {
     StructInfo &base = *program_.constructorCalls.at(&node);
     std::vector<Val> arguments = initArguments(node, Ty::structOf(&base));
     locate(node);
-    hir::Instruction *fields = builder_.call(classInit(Ty::structOf(&base)), valuesOf(arguments));
-    for (const Val &argument : arguments)
-        releaseIfOwned(argument);
+    hir::Function *init = classInit(Ty::structOf(&base));
+    hir::Instruction *fields = builder_.call(init, valuesOf(arguments));
+    releaseArgumentsAfterInit(init, arguments);
     storeBaseFields(fields, base);
     emitFieldDefaults(*constructing_);
     return {nullptr, Own::Plain, Ty::Void};
@@ -298,10 +311,22 @@ std::vector<HirEmitter::Val> HirEmitter::initArguments(const SyntaxNode &node, T
     std::vector<const SyntaxNode *> nodes(node.children.begin() + 1, node.children.end());
     std::vector<Val> arguments = emitOperands(nodes);
     const FunctionInfo *constructor = classType.structInfo()->classInfo->constructor;
+    const hir::Function *init = classInit(classType);
     for (size_t i = 0; i < arguments.size(); ++i) {
-        arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // rule 1
+        bool owned = init->params[i]->owned;
+        if (!owned)
+            arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // rule 1
         arguments[i] =
             convertTo(arguments[i], substitute(constructor->parameters[i], bindingsOf(classType)));
+        // K-111: an owned parameter takes a +1. A fresh +1 temporary goes in as it is; anything
+        // else (local, field, borrowed element) is retained right before the call.
+        if (owned && arguments[i].own == Own::Borrowed && isReferenceTy(arguments[i].type) &&
+            compilerMutation() != 168) { // mutation 168: a borrowed argument is handed over without its +1
+            retainValue(arguments[i]);
+            arguments[i].own = Own::Owned;
+            arguments[i].fromContainer = false;
+            arguments[i].fromField = false;
+        }
     }
     return arguments;
 }
@@ -319,10 +344,10 @@ HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
     const StructInfo &type = *classType.structInfo();
     std::vector<Val> arguments = initArguments(node, classType);
     locate(node);
-    hir::Instruction *fields = builder_.call(classInit(classType), valuesOf(arguments));
+    hir::Function *init = classInit(classType);
+    hir::Instruction *fields = builder_.call(init, valuesOf(arguments));
     if (compilerMutation() != 8)
-        for (const Val &argument : arguments)
-            releaseIfOwned(argument);
+        releaseArgumentsAfterInit(init, arguments);
     hir::Type *structT = fieldsStruct(classType)->type;
     std::vector<hir::FieldValue> values;
     for (size_t i = 0; i < type.fields.size(); ++i)

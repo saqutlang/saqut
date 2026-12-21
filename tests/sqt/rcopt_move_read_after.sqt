@@ -1,0 +1,25 @@
+// rc-opt rule C break test (K-110): a local that is pushed and then read again must keep its count.
+// The release at the end of the scope is not the pushed element's last use of the object.
+class Node {
+    public v : int;
+    public kids : Node[] = [];
+    Node(v : int) {
+        this.v = v;
+    }
+}
+
+int main() {
+    let parent : Node = new Node(0);
+    let total : int = 0;
+    for (let i : int = 1; i < 4; i = i + 1) {
+        let member : Node = new Node(i);
+        parent.kids.push(member);
+        member.v = member.v * 10;
+        total = total + member.v;
+    }
+    print(total);
+    print(parent.kids[2].v);
+    return 0;
+}
+// OUTPUT: 60
+// OUTPUT: 30

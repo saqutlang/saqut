@@ -1,0 +1,20 @@
+// rc-opt rule C break test (K-110): the local is assigned a new object after the first push; the
+// release at the scope end must drop the second object, the assignment the first one's local count.
+class Node {
+    public v : int;
+    Node(v : int) {
+        this.v = v;
+    }
+}
+
+int main() {
+    let list : Node[] = [];
+    let member : Node = new Node(1);
+    list.push(member);
+    member = new Node(2);
+    list.push(member);
+    member = new Node(3);
+    print(list[0].v + list[1].v + member.v);
+    return 0;
+}
+// OUTPUT: 6

@@ -91,7 +91,11 @@ void HirEmitter::assignConstructorField(const SyntaxNode &node) {
         releaseIfOwned(value);
         value = combined;
     }
-    storeIntoVariable(local, value, false);
+    // K-111: the first store of a field nothing has written yet, at the body's top level, finds only
+    // the placeholder: it is a declaration (no old value to release).
+    bool first = node.text == "=" && !fieldWritten_[index] && topLevelAssignments_.count(&node) != 0;
+    fieldWritten_[index] = true;
+    storeIntoVariable(local, value, first);
 }
 
 } // namespace saqut::compiler

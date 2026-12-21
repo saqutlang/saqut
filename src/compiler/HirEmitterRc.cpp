@@ -64,6 +64,13 @@ HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
     if (binding.capture >= 0)
         return readCapture(binding);
     Own own = isReferenceTy(binding.type) ? Own::Borrowed : Own::Plain;
+    // K-111: the one use of a directly moved owned parameter takes its +1
+    auto movable = movableParameters_.find(binding.value);
+    if (movable != movableParameters_.end() && !movable->second.moved && own == Own::Borrowed) {
+        if (compilerMutation() != 169) // mutation 169: the move is not recorded (the parameter is released again)
+            movable->second.moved = true;
+        return {binding.value, Own::Owned, binding.type};
+    }
     auto *variable = binding.value->vkind == hir::ValueKind::Var
                          ? static_cast<hir::Var *>(binding.value)
                          : nullptr;
@@ -203,6 +210,10 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
 void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
     Ty type = concrete(info.parameters[index]);
     const std::string &name = info.parameterNames[index];
+    if (static_cast<hir::Param *>(parameter)->owned) {
+        bindOwnedParameter(info, index, static_cast<hir::Param *>(parameter));
+        return;
+    }
     if (!info.assignedParameters[index] && !info.capturedParameters[index]) {
         scopes_.back().names[name] = {parameter, type};
         return;

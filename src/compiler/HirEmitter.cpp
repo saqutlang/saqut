@@ -362,6 +362,9 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
     parameterCopies_.clear();
+    movableParameters_.clear();
+    constructorOwned_ = info.isConstructor ? ownedConstructorParameters(&info, body.classType)
+                                           : std::vector<OwnedParameter>{};
     environment_ = nullptr;
     shape_ = nullptr;
     size_t first = 0; // a lambda's first HIR parameter is its environment, a method's `this`
