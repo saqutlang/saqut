@@ -24,4 +24,12 @@ inline constexpr size_t kHeapPageBytes = size_t(64) << 10;
 inline constexpr size_t kLargeObjectBytes = size_t(32) << 10;
 inline constexpr size_t kMaxIdlePages = 64;
 
+// Stacks (NEXT-MISSION B1): every stack is a reservation of kStackAlignBytes, aligned to its own size, so the
+// green thread record is found by masking the stack pointer. The usable part (below the top) defaults to
+// kDefaultStackBytes; the rest of the reservation, down to the record, is a guard region (PROT_NONE).
+inline constexpr size_t kStackAlignBytes = size_t(16) << 20;
+inline constexpr size_t kDefaultStackBytes = size_t(8) << 20;
+inline constexpr size_t kStackRecordBytes = 4096;
+inline constexpr size_t kMaxIdleStacks = 16;
+
 } // namespace saqut::rt::config

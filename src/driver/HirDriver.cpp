@@ -6,6 +6,7 @@
 #include "lightir/Builder.h"
 #include "lightir/IR.h"
 #include "lightir/Parser.h"
+#include "runtime/isolate.h"
 #include "runtime/rt.h"
 
 #include <algorithm>
@@ -79,13 +80,15 @@ std::unique_ptr<lir::Module> lowerChecked(const hir::Module &m, std::string &err
 struct MainCall {
     void *fp;
     bool isVoid;
+    bool debugReport;
     int64_t ret = 0;
 };
-void *mainThunk(void *p) {
+// Runs on the isolate's own aligned stack (B1): main, then the program-end collection.
+void mainThunk(void *p) {
     auto *c = static_cast<MainCall *>(p);
     if (c->isVoid) reinterpret_cast<void (*)()>(c->fp)();
     else c->ret = reinterpret_cast<int64_t (*)()>(c->fp)();
-    return nullptr;
+    rt::finishProgram(c->debugReport);
 }
 
 // rtChecks: runtime debug checking (every heap object's desc version/kind is validated at birth and death)
@@ -113,16 +116,9 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     if (!fp) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     auto t1 = std::chrono::steady_clock::now();
     int64_t ret = 0;
-    MainCall mc{fp, mainFn->retType->isVoid()};
-    if (stackKB) {
-        pthread_attr_t attr;
-        pthread_attr_init(&attr);
-        pthread_attr_setstacksize(&attr, (size_t)stackKB * 1024);
-        pthread_t th;
-        if (pthread_create(&th, &attr, mainThunk, &mc) != 0) { std::fprintf(stderr, "saqut: could not create thread\n"); return 1; }
-        pthread_join(th, nullptr);
-        pthread_attr_destroy(&attr);
-    } else mainThunk(&mc);
+    MainCall mc{fp, mainFn->retType->isVoid(), rtChecks};
+    rt::Isolate *isolate = rt::isolateCreate();
+    rt::runOnNewStack(isolate, (size_t)stackKB * 1024, mainThunk, &mc);
     ret = mc.ret;
     auto t2 = std::chrono::steady_clock::now();
     std::fflush(stdout);
@@ -130,8 +126,8 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         std::fprintf(stderr, "[saqut] lower+compile: %.1f ms, run: %.1f ms\n", ms(t0, t1), ms(t1, t2));
     }
-    rt::finishProgram(rtChecks);
     int64_t live = rt::liveAllocations();
+    rt::isolateDestroy(isolate);
     if (live != 0) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
@@ -211,14 +207,19 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
     if (opts.debugger && um->dbgName.empty()) um->dbgName = "main";
     auto *init = lm->addFunction("rt_aot_init", t.voidTy(), {t.i32(), t.ptr()}, lir::Linkage::Extern);
     auto *fin = lm->addFunction("rt_aot_finish", t.i32(), {t.i64()}, lir::Linkage::Extern);
-    auto *cm = lm->addFunction("main", t.i32(), {t.i32(), t.ptr()});
+    auto *run = lm->addFunction("rt_aot_run", t.i64(), {}, lir::Linkage::Extern);
     lir::Builder b(*lm);
-    b.setInsertPoint(cm->addBlock("entry"));
-    b.call(init, {cm->arg(0), cm->arg(1)});
+    // saqut_entry(): the program on the runtime's own stack (rt_aot_run switches to it)
+    auto *entry = lm->addFunction("saqut_entry", t.i64(), {});
+    b.setInsertPoint(entry->addBlock("entry"));
     lir::Value *r = b.i64(0);
     if (um->retType->isVoid()) b.call(um, {});
     else r = b.call(um, {});
-    b.ret(b.call(fin, {r}));
+    b.ret(r);
+    auto *cm = lm->addFunction("main", t.i32(), {t.i32(), t.ptr()});
+    b.setInsertPoint(cm->addBlock("entry"));
+    b.call(init, {cm->arg(0), cm->arg(1)});
+    b.ret(b.call(fin, {b.call(run, {})}));
     if (auto ve = lir::verify(*lm); !ve.empty()) { std::fprintf(stderr, "saqut: entry bridge: %s\n", ve[0].c_str()); return 1; }
 
     std::string obj = out + ".o";

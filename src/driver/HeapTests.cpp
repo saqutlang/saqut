@@ -2,6 +2,7 @@
 
 #include "runtime/config.h"
 #include "runtime/heap.h"
+#include "runtime/isolate.h"
 
 #include <cstdio>
 #include <cstring>
@@ -164,6 +165,36 @@ void randomOperations() {
     heapDestroy(heap);
 }
 
+struct StackProbe {
+    Isolate *isolate = nullptr;
+    GreenThread *seen = nullptr;
+    size_t usable = 0;
+    char *localAddress = nullptr;
+};
+
+void probeStack(void *raw) {
+    auto *probe = static_cast<StackProbe *>(raw);
+    char local;
+    probe->seen = currentThread();
+    probe->isolate = currentIsolate();
+    probe->usable = probe->seen->usableBytes;
+    probe->localAddress = &local;
+}
+
+// The thread record is found from the stack pointer; the stack lies between the guard region and the top.
+void isolateStacks() {
+    Isolate *isolate = isolateCreate();
+    StackProbe probe;
+    runOnNewStack(isolate, 128 * 1024, probeStack, &probe);
+    check(probe.isolate == isolate, "currentIsolate() finds the isolate from the stack pointer");
+    check(probe.seen != nullptr && probe.seen->magic == kThreadMagic, "the thread record is at the aligned base of the stack");
+    check((reinterpret_cast<uintptr_t>(probe.seen) & (config::kStackAlignBytes - 1)) == 0, "the stack reservation is aligned to its size");
+    check(probe.usable == 128 * 1024, "the usable stack size is the requested one");
+    check(probe.localAddress < probe.seen->stackTop && probe.localAddress >= probe.seen->guardHigh,
+          "locals live in the usable part, above the guard region");
+    isolateDestroy(isolate);
+}
+
 } // namespace
 
 int heapTests() {
@@ -176,6 +207,7 @@ int heapTests() {
     adopt();
     walker();
     randomOperations();
+    isolateStacks();
     std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks, heapMallocMode() ? " (malloc mode)" : "");
     return gFails;
 }

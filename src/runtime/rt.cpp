@@ -4,6 +4,7 @@
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
 #include "runtime/heap.h"
+#include "runtime/isolate.h"
 
 #include <charconv>
 #include <cmath>
@@ -16,7 +17,6 @@ namespace saqut::rt {
 
 namespace {
 
-int64_t gLive = 0; // isolate-local; not atomic
 bool gChecks = false;
 // gChecks || gCycleCollectionPending: rt_new tests this one flag, so the plain allocation path pays for one branch
 bool gAllocSlowPath = false;
@@ -33,11 +33,8 @@ struct StrHdr {
 using ArrHdr = ArrayHeader;
 static_assert(offsetof(StrHdr, bytes) == 32);
 
-// Dead-object list and the draining flag.
-// NOTE: thread-local for now. When goroutines arrive, this pair will move into the
-// goroutine context (each goroutine drains its own list on its own stack).
-thread_local void *tDeadHead = nullptr;
-thread_local bool tDraining = false;
+// The dead-object list, the draining flag and the leak counter live in the current isolate (B1); the
+// isolate is found from the stack pointer, so none of this is thread_local.
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
     std::fflush(stdout);
@@ -74,7 +71,7 @@ int64_t liveAllocations() {
 #ifdef SAQUT_EXPERIMENT
     if (experiment::noRc()) return 0; // NORC never frees: the leak check is off in this mode
 #endif
-    return gLive;
+    return liveAllocationsOfAllIsolates();
 }
 void setDebugChecks(bool on) {
     gChecks = on;
@@ -132,7 +129,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     auto &x = experiment::state();
     if (x.fastAlloc) {
         if (void *q = experiment::fastAllocate((size_t)size)) {
-            ++gLive;
+            ++currentIsolate()->live;
             return q;
         }
     }
@@ -147,7 +144,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
             }
             void *q = x.region + x.used;
             x.used += rounded;
-            ++gLive;
+            ++currentIsolate()->live;
             return q;
         }
     }
@@ -160,7 +157,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 [[gnu::noinline, gnu::cold]] static bool experimentFree(void *p) {
     if (experiment::noRc()) return true;
     if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
-        --gLive;
+        --currentIsolate()->live;
         experiment::fastRelease(p);
         return true;
     }
@@ -168,23 +165,15 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 }
 #endif
 
-// The heap of the (single, for now) isolate; created on the first allocation so that --alloc=malloc,
-// which is read before the program starts, can still pick the mode.
-static Heap *gHeap = nullptr;
-
-static inline Heap *currentHeap() {
-    if (__builtin_expect(gHeap == nullptr, 0)) gHeap = heapCreate();
-    return gHeap;
-}
-
 static inline void *allocatePlain(int64_t size, BlockKind kind) {
-    void *p = heapAlloc(currentHeap(), (size_t)size, kind);
-    ++gLive;
+    Isolate *isolate = currentIsolate();
+    void *p = heapAlloc(isolate->heap, (size_t)size, kind);
+    ++isolate->live;
     return p;
 }
 
 static inline void freePlain(void *p) {
-    --gLive;
+    --currentIsolate()->live;
     heapFree(p);
 }
 
@@ -208,7 +197,7 @@ void rt_free(void *p) {
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
     if (__builtin_expect(gAllocSlowPath, 0)) {
-        if (gCycleCollectionPending && !tDraining) runPendingCollection();
+        if (gCycleCollectionPending && !currentIsolate()->draining) runPendingCollection();
         if (gChecks) {
             checkDesc(desc, nullptr, "creation");
             ++gStats.created;
@@ -256,23 +245,24 @@ void rt_release_dead(void *obj) {
         if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
         if (word & RC_BUFFERED) candidateDied(); // the candidate bit dies with the block (K-113)
     }
-    h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
-    tDeadHead = obj;
-    if (tDraining) return;
-    tDraining = true;
+    Isolate *isolate = currentIsolate();
+    h->rc = reinterpret_cast<int64_t>(isolate->deadHead); // the rc field now means "next dead object"
+    isolate->deadHead = obj;
+    if (isolate->draining) return;
+    isolate->draining = true;
 #ifdef SAQUT_EXPERIMENT
     const bool special = experiment::state().special; // read once per drain, not once per object
 #else
     constexpr bool special = false;
 #endif
-    while (tDeadHead) {
-        auto *o = static_cast<ObjHeader *>(tDeadHead);
-        tDeadHead = reinterpret_cast<void *>(o->rc);
+    while (isolate->deadHead) {
+        auto *o = static_cast<ObjHeader *>(isolate->deadHead);
+        isolate->deadHead = reinterpret_cast<void *>(o->rc);
         dropOwnedBlocks(o);
         if (special) rt_free(o);
         else freePlain(o);
     }
-    tDraining = false;
+    isolate->draining = false;
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus
@@ -397,17 +387,35 @@ void rt_exp_release() { ++experiment::state().releases; }
 
 // ---- AOT entry: the C `main` emitted by the compiler wraps saqut_main with these
 // SAQUT_RT_CHECKS=1 turns on desc checking (same as --debug in the JIT).
+static Isolate *gAotIsolate = nullptr;
 void rt_aot_init(int32_t argc, char **argv) {
     gArgs.clear();
     for (int i = 1; i < argc; ++i) gArgs.emplace_back(argv[i]);
     const char *e = std::getenv("SAQUT_RT_CHECKS");
     gChecks = e && e[0] == '1';
+    gAotIsolate = isolateCreate();
+}
+
+// `saqut_entry` is emitted by the compiler (it calls the program's main and returns its value, 0 for a void main).
+extern "C" int64_t saqut_entry() __attribute__((weak));
+struct AotRun {
+    int64_t result = 0;
+};
+static void aotThunk(void *raw) {
+    static_cast<AotRun *>(raw)->result = saqut_entry();
+    finishProgram(gChecks); // the program-end collection runs on the isolate's stack too
+}
+// Runs the program on the isolate's own aligned stack (B1).
+int64_t rt_aot_run() {
+    AotRun run;
+    runOnNewStack(gAotIsolate, 0, aotThunk, &run);
+    return run.result;
 }
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
-    finishProgram(gChecks);
-    if (gLive != 0) {
-        std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)gLive);
+    int64_t live = liveAllocations();
+    if (live != 0) {
+        std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }
     if (gChecks) {
@@ -547,6 +555,6 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     return s;
 }
 
-Heap *collectorHeap() { return gHeap; }
+Heap *collectorHeap() { return currentIsolate()->heap; }
 
 } // namespace saqut::rt

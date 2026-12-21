@@ -1,0 +1,164 @@
+#include "runtime/isolate.h"
+
+#include <algorithm>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <sys/mman.h>
+#include <ucontext.h>
+#include <unistd.h>
+#include <vector>
+
+#if !defined(__x86_64__)
+#error "the green thread runtime supports x86_64 only (docs: PLAN.md)"
+#endif
+
+// rt_call_on_stack(top, function, argument): switches rsp to `top`, calls function(argument), switches back.
+asm(R"(
+    .text
+    .globl rt_call_on_stack
+    .type rt_call_on_stack, @function
+rt_call_on_stack:
+    .cfi_startproc
+    pushq %rbp
+    .cfi_def_cfa_offset 16
+    .cfi_offset %rbp, -16
+    movq %rsp, %rbp
+    .cfi_def_cfa_register %rbp
+    movq %rdi, %rsp
+    movq %rdx, %rdi
+    callq *%rsi
+    movq %rbp, %rsp
+    popq %rbp
+    .cfi_def_cfa %rsp, 8
+    ret
+    .cfi_endproc
+    .size rt_call_on_stack, .-rt_call_on_stack
+)");
+extern "C" void rt_call_on_stack(void *top, void (*function)(void *), void *argument);
+
+namespace saqut::rt {
+
+namespace {
+
+std::vector<Isolate *> gIsolates;
+std::vector<uintptr_t> gStacks; // bases of the live reservations (the signal handler reads it)
+std::vector<GreenThread *> gIdleStacks;
+uint32_t gNextId = 1;
+
+char *mapAlignedStack() {
+    constexpr size_t kSize = config::kStackAlignBytes;
+    void *raw = mmap(nullptr, kSize * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (raw == MAP_FAILED) {
+        std::fputs("panic: out of memory at <unknown>:0:0\n", stderr);
+        _exit(101);
+    }
+    auto start = reinterpret_cast<uintptr_t>(raw);
+    uintptr_t aligned = (start + kSize - 1) & ~(uintptr_t)(kSize - 1);
+    if (aligned > start) munmap(raw, aligned - start);
+    if (start + kSize * 2 > aligned + kSize) munmap(reinterpret_cast<void *>(aligned + kSize), start + kSize * 2 - aligned - kSize);
+    return reinterpret_cast<char *>(aligned);
+}
+
+void overflowHandler(int, siginfo_t *info, void *context) {
+    auto *uc = static_cast<ucontext_t *>(context);
+    auto sp = (uintptr_t)uc->uc_mcontext.gregs[REG_RSP];
+    uintptr_t base = sp & ~(uintptr_t)(config::kStackAlignBytes - 1);
+    if (std::find(gStacks.begin(), gStacks.end(), base) != gStacks.end()) {
+        auto *thread = reinterpret_cast<GreenThread *>(base);
+        char *fault = static_cast<char *>(info->si_addr);
+        if (thread->magic == kThreadMagic && fault >= thread->guardLow && fault < thread->guardHigh) {
+            static const char message[] = "panic: stack overflow at <unknown>:0:0\n";
+            ssize_t ignored = write(STDERR_FILENO, message, sizeof message - 1);
+            (void)ignored;
+            _exit(101);
+        }
+    }
+    signal(SIGSEGV, SIG_DFL); // not ours: fault again with the default action
+}
+
+} // namespace
+
+Isolate *isolateCreate() {
+    auto *isolate = new Isolate();
+    isolate->id = gNextId++;
+    isolate->heap = heapCreate();
+    gIsolates.push_back(isolate);
+    return isolate;
+}
+
+void isolateDestroy(Isolate *isolate) {
+    gIsolates.erase(std::remove(gIsolates.begin(), gIsolates.end(), isolate), gIsolates.end());
+    for (GreenThread *idle : gIdleStacks) threadDestroy(idle);
+    gIdleStacks.clear();
+    heapDestroy(isolate->heap);
+    delete isolate;
+}
+
+int64_t liveAllocationsOfAllIsolates() {
+    int64_t total = 0;
+    for (Isolate *isolate : gIsolates) total += isolate->live;
+    return total;
+}
+
+GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
+    if (usableBytes == 0) usableBytes = config::kDefaultStackBytes;
+    usableBytes = std::min(usableBytes, config::kStackAlignBytes - 2 * config::kStackRecordBytes);
+    char *base = mapAlignedStack();
+    auto *thread = reinterpret_cast<GreenThread *>(base);
+    std::memset(thread, 0, sizeof(GreenThread));
+    thread->magic = kThreadMagic;
+    thread->isolate = isolate;
+    thread->stackLow = base;
+    thread->stackTop = base + config::kStackAlignBytes;
+    thread->usableBytes = usableBytes;
+    thread->guardLow = base + config::kStackRecordBytes;
+    thread->guardHigh = thread->stackTop - usableBytes;
+    if (mprotect(thread->guardLow, (size_t)(thread->guardHigh - thread->guardLow), PROT_NONE) != 0) _exit(101);
+    gStacks.push_back(reinterpret_cast<uintptr_t>(base));
+    return thread;
+}
+
+void threadDestroy(GreenThread *thread) {
+    auto base = reinterpret_cast<uintptr_t>(thread);
+    gStacks.erase(std::remove(gStacks.begin(), gStacks.end(), base), gStacks.end());
+    munmap(thread, config::kStackAlignBytes);
+}
+
+namespace {
+struct Call {
+    void (*function)(void *);
+    void *argument;
+};
+void callTrampoline(void *raw) {
+    auto *call = static_cast<Call *>(raw);
+    call->function(call->argument);
+}
+} // namespace
+
+void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument) {
+    installStackOverflowHandler();
+    GreenThread *thread = threadCreate(isolate, usableBytes);
+    Call call{function, argument};
+    rt_call_on_stack(thread->stackTop, callTrampoline, &call);
+    threadDestroy(thread);
+}
+
+void installStackOverflowHandler() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    static char alternate[64 * 1024];
+    stack_t stack{};
+    stack.ss_sp = alternate;
+    stack.ss_size = sizeof alternate;
+    sigaltstack(&stack, nullptr);
+    struct sigaction action{};
+    action.sa_sigaction = overflowHandler;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGSEGV, &action, nullptr);
+}
+
+} // namespace saqut::rt
