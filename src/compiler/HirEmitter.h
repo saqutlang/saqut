@@ -320,7 +320,8 @@ class HirEmitter {
         PollScope(HirEmitter &owner, const frontend::SyntaxNode &body);
         ~PollScope() { emitter.pollSuppressed_ = saved; }
     };
-    bool pollSuppressed_ = false; // preemption poll (K-103); nothing under --preempt=off
+    bool pollSuppressed_ = false;
+    std::vector<hir::Value *> eachIndices_; // the index variable of each array for-each being emitted // preemption poll (K-103); nothing under --preempt=off
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);

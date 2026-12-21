@@ -1,0 +1,8 @@
+// `__foreach_index` is a hidden primitive: a user file cannot call it, not even inside a for-each.
+int main() {
+    for (const e : int in [1, 2]) {
+        print(__foreach_index());
+    }
+    return 0;
+}
+// ERROR: 4:15: error: `__foreach_index` is a hidden primitive of the standard library [UndefinedFunction]

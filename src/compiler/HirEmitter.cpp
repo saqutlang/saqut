@@ -372,6 +372,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     hir::Function *function = body.function;
     scopes_.clear();
     loops_.clear();
+    eachIndices_.clear();
     terminated_ = false;
     builder_.beginFunction(function);
     fileName_ = nullptr;

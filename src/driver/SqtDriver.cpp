@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <deque>
 #include <fstream>
 #include <map>
 #include <set>
@@ -234,7 +235,7 @@ std::vector<std::string> sqtCallLines(const std::string &ir, const std::string &
     return calls;
 }
 
-// The `load ptr` / `load i64` lines that lie inside a loop of one function of the textual LLVM IR.
+// The `load ptr` / `load i64` lines that lie inside an innermost loop of one function of the textual LLVM IR.
 // A loop is the text between a block label and a later branch back to it (LLVM keeps the layout
 // of a loop contiguous), which is enough for the loops of the generated code.
 std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::string &function,
@@ -258,7 +259,9 @@ std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::stri
     for (size_t i = 0; i < lines.size(); ++i)
         if (!lines[i].empty() && lines[i][0] != ' ' && lines[i].find(':') != std::string::npos)
             labels[lines[i].substr(0, lines[i].find(':'))] = i;
-    std::set<size_t> inLoop;
+    // the loops (label line .. back-edge line); only the innermost ones count: the outer loop of a split
+    // loop (K-115) may load a header once per chunk, the element loop inside it may not
+    std::vector<std::pair<size_t, size_t>> loops;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (lines[i].find(" br ") == std::string::npos)
             continue;
@@ -269,9 +272,18 @@ std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::stri
                                                                    ? std::string::npos
                                                                    : end - at2 - 7));
             if (target != labels.end() && target->second <= i)
-                for (size_t k = target->second; k <= i; ++k)
-                    inLoop.insert(k);
+                loops.push_back({target->second, i});
         }
+    }
+    std::set<size_t> inLoop;
+    for (const auto &outer : loops) {
+        bool innermost = true;
+        for (const auto &inner : loops)
+            if (inner != outer && inner.first >= outer.first && inner.second <= outer.second)
+                innermost = false;
+        if (innermost)
+            for (size_t k = outer.first; k <= outer.second; ++k)
+                inLoop.insert(k);
     }
     for (size_t i : inLoop)
         if (lines[i].find(" = load ptr,") != std::string::npos ||
@@ -285,13 +297,18 @@ extern "C" int64_t sqtTestProbe(int64_t n) { return n + 1; }
 // The primitive `__probe` and the std module `probe` exist only while the tests run
 // (tests/std/probe.sqt, compiler/TestPrimitives.h): the production binary has neither.
 void registerProbePrimitive() {
-    static std::string probeSource;
-    std::ifstream input(fs::path(SAQUT_SOURCE_DIR) / "tests" / "std" / "probe.sqt",
-                        std::ios::binary);
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    probeSource = buffer.str();
-    driver::registerTestStandardSource("probe", probeSource.c_str());
+    // every tests/std/<name>.sqt is a std module of its own while the tests run
+    static std::deque<std::string> sources;
+    static std::deque<std::string> names;
+    for (const auto &entry : fs::directory_iterator(fs::path(SAQUT_SOURCE_DIR) / "tests" / "std")) {
+        if (entry.path().extension() != ".sqt") continue;
+        std::ifstream input(entry.path(), std::ios::binary);
+        std::stringstream buffer;
+        buffer << input.rdbuf();
+        sources.push_back(buffer.str());
+        names.push_back(entry.path().stem().string());
+        driver::registerTestStandardSource(names.back().c_str(), sources.back().c_str());
+    }
     compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
 }

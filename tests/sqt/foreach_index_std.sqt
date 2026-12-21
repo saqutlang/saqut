@@ -1,0 +1,22 @@
+// `__foreach_index()` (K-115 addition): std-only primitive, the index of the innermost array for-each.
+import { positions, innerPositions, lastPosition } from "foreach_index_ok";
+int main() {
+    let values : int[] = [7, 8, 9];
+    for (const p : int in positions(values)) {
+        print(p);
+    }
+    for (const p : int in innerPositions([[1, 2], [3]])) {
+        print(p);
+    }
+    print(lastPosition(int.create(9000, 1)));
+    print(lastPosition([]));
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 12
+// OUTPUT: 3
+// OUTPUT: 8999
+// OUTPUT: -1

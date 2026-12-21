@@ -45,6 +45,7 @@ enum class Intrinsic {
     BytesToString, // __bytes_to_string(b)         the bytes as a new string (not validated, L-3.11)
     StringLetters,    // __string_letters(s)             the letter count kept in the header, -1 when not known
     StringSetLetters, // __string_set_letters(s, n)      keeps the letter count in the header
+    ForeachIndex,     // __foreach_index()          the index of the innermost array for-each (std only)
     ArrayFill,        // __array_fill(a, i, v)      moves v into slot i beyond the length (no old value released)
     ArraySetLen,      // __array_set_len(a, n)      counts the filled slots, once
     BytesFind,        // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after from, -1

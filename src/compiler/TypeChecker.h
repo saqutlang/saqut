@@ -112,7 +112,7 @@ class TypeChecker {
     void checkWhile(const frontend::SyntaxNode &node);
     void checkFor(const frontend::SyntaxNode &node);
     void checkForEach(const frontend::SyntaxNode &node);
-    void checkForEachBody(const frontend::SyntaxNode &node, Ty declared);
+    void checkForEachBody(const frontend::SyntaxNode &node, Ty declared, bool overArray);
     void checkReturn(const frontend::SyntaxNode &node);
     void checkCondition(const frontend::SyntaxNode &node);
 
@@ -262,6 +262,7 @@ class TypeChecker {
     FunctionInfo *current_ = nullptr;
     const void *graphOwner_ = nullptr; // the body whose reads and calls are being noted
     size_t loopDepth_ = 0;
+    std::vector<bool> eachLoops_; // the for-each loops around the code being checked: true = over an array
     std::vector<YieldContext> yields_;
     std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order
     std::vector<LambdaContext> lambdas_; // lambdas being checked, innermost last

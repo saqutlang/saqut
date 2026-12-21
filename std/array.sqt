@@ -92,12 +92,10 @@ export void fill<T>(self : T[], value : T) {
 // ---- searching (null when nothing is found)
 
 export opt<int> indexOf<T : Equatable>(self : T[], wanted : T) {
-    let at : int = 0;
     for (const item : T in self) {
         if (item == wanted) {
-            return at;
+            return __foreach_index();
         }
-        at = at + 1;
     }
     return null;
 }
@@ -121,12 +119,10 @@ export opt<T> find<T>(self : T[], matches : bool(T)) {
 }
 
 export opt<int> findIndex<T>(self : T[], matches : bool(T)) {
-    let at : int = 0;
     for (const item : T in self) {
         if (matches(item)) {
-            return at;
+            return __foreach_index();
         }
-        at = at + 1;
     }
     return null;
 }
@@ -198,12 +194,10 @@ export T[] concat<T>(self : T[], other : T[]) {
 export U[] map<T, U>(self : T[], transform : U(T)) {
     let result : U[] = [];
     __array_reserve(result, self.length);
-    let at : int = 0;
     for (const item : T in self) {
-        __array_fill(result, at, transform(item));
-        at = at + 1;
+        __array_fill(result, __foreach_index(), transform(item));
     }
-    __array_set_len(result, at); // the only write to the result's header
+    __array_set_len(result, self.length); // the only write to the result's header (the loop panics if the length changed)
     return result;
 }
 

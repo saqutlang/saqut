@@ -1,0 +1,8 @@
+// TEST ONLY: __foreach_index in the wrong place (string)
+export int bad(text : string) {
+    let last : int = 0;
+    for (const c : uint in text) {
+        last = __foreach_index();
+    }
+    return last;
+}

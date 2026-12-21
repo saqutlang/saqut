@@ -68,6 +68,13 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     case Intrinsic::StringSetLetters:
         builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
         break;
+    case Intrinsic::ForeachIndex: {
+        hir::Value *index = eachIndices_.back();
+        if (compilerMutation() == 189) // mutation 189: one too many
+            index = builder_.add(hirType(Ty::Long), index, builder_.constSigned(hirType(Ty::Long), 1));
+        result = {builder_.conv(longT, index, intT), Own::Plain, Ty::Int};
+        break;
+    }
     case Intrinsic::ArrayFill: {
         Ty element = arguments[0].type.element();
         Val value = convertTo(arguments[2], element);

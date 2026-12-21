@@ -135,6 +135,14 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::StringSetLetters:
         expected = {Ty::String, Ty::Int};
         break;
+    case Intrinsic::ForeachIndex:
+        if (eachLoops_.empty() || !eachLoops_.back()) {
+            report(DiagnosticCode::NotSupportedYet, node,
+                   "`__foreach_index` is only valid inside the body of a for-each over an array");
+            return Ty::Error;
+        }
+        result = Ty::Int;
+        break;
     case Intrinsic::ArrayFill:
         return checkFill(node, intrinsic);
     case Intrinsic::ArraySetLen:

@@ -1,0 +1,9 @@
+// TEST ONLY: __foreach_index in the wrong place (lambda)
+export int bad(values : int[]) {
+    let last : int = 0;
+    for (const item : int in values) {
+        let mapped : int[] = values.map(int(v : int) { return __foreach_index(); });
+        last = mapped.length;
+    }
+    return last;
+}

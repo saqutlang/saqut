@@ -1,0 +1,4 @@
+// TEST ONLY: __foreach_index in the wrong place (outside)
+export int bad() {
+    return __foreach_index();
+}

@@ -250,7 +250,7 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                    "the loop variable has type " + tyName(declared) + " but `bytes()` gives byte",
                    "write `" + std::string(node.isConst ? "const " : "let ") +
                        std::string(node.text) + " : byte`");
-        return checkForEachBody(node, declared);
+        return checkForEachBody(node, declared, false);
     }
     // an array literal takes its element type from the loop variable
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
@@ -265,7 +265,7 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                    "write `" + std::string(node.isConst ? "const " : "let ") +
                        std::string(node.text) + " : uint`");
         program_.stringLoopElements[&node] = declared; // the emitter reads the element kind
-        return checkForEachBody(node, declared);
+        return checkForEachBody(node, declared, false);
     }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
@@ -278,15 +278,17 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
                "write `" + std::string(node.isConst ? "const " : "let ") + std::string(node.text) +
                    " : " + tyName(sequence.element()) + "`");
     }
-    checkForEachBody(node, declared);
+    checkForEachBody(node, declared, sequence.is(TyKind::Array));
 }
 
 // The part every for-each source shares: declare the loop variable and check the body.
-void TypeChecker::checkForEachBody(const SyntaxNode &node, Ty declared) {
+void TypeChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool overArray) {
     declare(node, std::string(node.text), {declared, node.isConst, false});
     std::vector<bool> before = assignmentState();
     ++loopDepth_;
+    eachLoops_.push_back(overArray);
     checkBlock(*node.children[2], true);
+    eachLoops_.pop_back();
     --loopDepth_;
     restoreAssignments(before);
     popScope();

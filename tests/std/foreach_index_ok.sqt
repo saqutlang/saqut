@@ -1,0 +1,32 @@
+// TEST ONLY: `__foreach_index()` (K-115 addition) gives the index of the innermost array for-each.
+export int[] positions(values : int[]) {
+    let result : int[] = [];
+    for (const item : int in values) {
+        result.push(__foreach_index());
+    }
+    return result;
+}
+
+// the innermost for-each decides; a while loop inside does not change that
+export int[] innerPositions(rows : int[][]) {
+    let result : int[] = [];
+    for (const row : int[] in rows) {
+        for (const item : int in row) {
+            let times : int = 0;
+            while (times < 1) {
+                result.push(__foreach_index() * 10 + item);
+                times += 1;
+            }
+        }
+    }
+    return result;
+}
+
+// the index in a loop that is split into chunks (see preempt_chunk_*): the last one is below the length
+export int lastPosition(values : int[]) {
+    let last : int = -1;
+    for (const item : int in values) {
+        last = __foreach_index();
+    }
+    return last;
+}

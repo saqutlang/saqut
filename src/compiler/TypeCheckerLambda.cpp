@@ -100,6 +100,8 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     // the body is a function of its own: no outer loop, yield target or return type reaches in
     FunctionInfo *outer = current_;
     size_t outerLoops = loopDepth_;
+    std::vector<bool> outerEach = std::move(eachLoops_);
+    eachLoops_.clear();
     std::vector<YieldContext> outerYields = std::move(yields_);
     yields_.clear();
     current_ = &info;
@@ -125,6 +127,7 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     lambdas_.pop_back();
     current_ = outer;
     loopDepth_ = outerLoops;
+    eachLoops_ = std::move(outerEach);
     yields_ = std::move(outerYields);
     if (broken)
         return record(node, Ty::Error);

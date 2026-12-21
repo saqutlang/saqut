@@ -1,0 +1,8 @@
+// TEST ONLY: __foreach_index in the wrong place (while)
+export int bad(values : int[]) {
+    let at : int = 0;
+    while (at < values.length) {
+        at = __foreach_index();
+    }
+    return at;
+}

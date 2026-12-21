@@ -221,6 +221,15 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
 // `for (const e : T in values) { ... }` lowered to an index loop (#309 round 5). The array is kept
 // (retained) for the whole loop, so reassigning the name it came from cannot free it; its length
 // is read once and checked again before every round (a change panics).
+static bool usesForeachIndex(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Call && !node.children.empty() && node.children[0]->kind == NodeKind::Name &&
+        node.children[0]->text == "__foreach_index")
+        return true;
+    for (const SyntaxNode *child : node.children)
+        if (child != nullptr && usesForeachIndex(*child)) return true;
+    return false;
+}
+
 void HirEmitter::emitForEach(const SyntaxNode &node) {
     PollScope pollScope(*this, *node.children[2]);
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
@@ -243,6 +252,8 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
         builder_.declareVariable(longT, uniqueName("each.length"), builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(length);
     builder_.assignTo(builder_.arrayLen(elementT, first), length);
+    if (usesForeachIndex(*node.children[2])) // one range check of the length: every index below it fits an int (the optimizer then drops the per-index checks)
+        builder_.conv(longT, length, hirType(Ty::Int));
     hir::Var *index =
         builder_.declareVariable(longT, uniqueName("each.i"), builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(index);
@@ -255,6 +266,11 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     hir::Block *step = builder_.declareBlock(uniqueName("each.step"));
     hir::Block *end = builder_.declareBlock(uniqueName("each.end"));
     Chunks chunks = beginChunks(index, length, end);
+    if (chunks.active && usesForeachIndex(*node.children[2])) {
+        // the end of a chunk passes through one checked i32 round trip per chunk: below it every index fits an int
+        hir::Type *intTy = hirType(Ty::Int);
+        builder_.assignTo(builder_.conv(intTy, builder_.conv(longT, chunks.limit, intTy), longT), chunks.limit);
+    }
     builder_.br(condition);
     startBlock(condition);
     hir::Value *current =
@@ -270,6 +286,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
                     chunks.active ? chunks.done : end);
     startBlock(body);
     loops_.push_back({end, step, scopes_.size()});
+    eachIndices_.push_back(index);
     pushScope();
     hir::Value *item =
         builder_.arrayGetUnchecked(elementT, builder_.optUnwrap(hirType(arrayType), array), index);
@@ -283,6 +300,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     popScope();
     if (!terminated_)
         builder_.br(step);
+    eachIndices_.pop_back();
     loops_.pop_back();
     startBlock(step);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
