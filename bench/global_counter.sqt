@@ -1,0 +1,16 @@
+// B4 bench: a hot loop that reads and writes a module-level variable (the isolate's global block, DECISIONS.md B4).
+// The C twin is bench/global_counter.c.
+let counter : long = 0;
+let step : long = 3;
+
+void bump() {
+    counter = counter + step;
+}
+
+int main() {
+    for (let i : int = 0; i < 300000000; i = i + 1) {
+        bump();
+    }
+    print(counter as string);
+    return 0;
+}

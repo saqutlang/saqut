@@ -328,3 +328,13 @@ Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_dow
   ya da `var T $x = uninit` + `init` kullanılır (aşağıda "Geç başlatılan değişkenler").
 - **Taşma kontrolü maliyeti:** `fib(40)` kontrolsüz LightIR'da ~250 ms, HeavyIR'da ~385 ms
   (`*.with.overflow` bazı dönüşümleri engelliyor). Kontrol kapatılamaz; gerekiyorsa `*_wrap`.
+
+## Isolate globals (B4)
+
+Module-level variables live in a block owned by the isolate (`Isolate::globals`), one LightIR struct with a field per
+global, so every offset is a compile-time constant. `@main` starts with `rt_isolate_globals(sizeof(block))`, which
+allocates the zeroed block once. Generated code finds it from the stack pointer: `sp & ~(kStackAlignBytes - 1)` is the
+thread record, its second word is the isolate, the isolate's first word is the block. The stack pointer is read with a
+pure inline-asm `movq %rsp`; the two record loads carry the alias class `isolaterecord` and the global accesses
+`isolateglobal`. The classes never overlap, so the optimizer hoists the pointer chain out of loops and keeps a hot
+global in a register (bench/global_counter.sqt: 73.9 ms before, 76.2 ms after, +3.1%).

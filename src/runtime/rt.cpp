@@ -92,6 +92,7 @@ DebugStats debugStats() { return gStats; }
 extern "C" {
 
 void rt_cc_candidate(void *object);
+void rt_isolate_globals(int64_t bytes);
 int64_t rt_cc_collect();
 void rt_cc_set_mode(int64_t mode);
 int64_t rt_cc_stat(int64_t which);
@@ -517,6 +518,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
+        {"rt_isolate_globals", (void *)&rt_isolate_globals},
         {"rt_cc_collect", (void *)&rt_cc_collect},
         {"rt_cc_set_mode", (void *)&rt_cc_set_mode},
         {"rt_cc_stat", (void *)&rt_cc_stat},

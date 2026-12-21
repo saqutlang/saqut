@@ -637,6 +637,16 @@ private:
             return nullptr;
         }
         case Intrin::ReadCycleCounter: return b_.CreateIntrinsic(In::readcyclecounter, {}, {}, nullptr, I.name);
+        case Intrin::StackPointer: {
+            // inline asm without side effects: the optimizer may hoist and share it (llvm.stacksave could not be)
+            auto *asmType = llvm::FunctionType::get(ptrTy(), {}, false);
+            auto *readSp = llvm::InlineAsm::get(asmType, "movq %rsp, $0", "=r", /*hasSideEffects=*/false);
+            llvm::CallInst *call = b_.CreateCall(asmType, readSp, {}, I.name);
+            call->setDoesNotAccessMemory(); // pure: LICM and GVN may move and merge it
+            call->setDoesNotThrow();
+            call->addFnAttr(llvm::Attribute::WillReturn);
+            return call;
+        }
         }
         return nullptr;
     }
@@ -653,7 +663,9 @@ private:
         // mutation 128: both classes share one type node, so they may alias again
         const char *name = memoryClass == MemoryClass::ArrayHeader || compiler::compilerMutation() == 128
                                ? "array.header"
-                               : "array.element";
+                           : memoryClass == MemoryClass::IsolateRecord ? "isolate.record"
+                           : memoryClass == MemoryClass::IsolateGlobal ? "isolate.global"
+                                                                      : "array.element";
         llvm::MDNode *type = md.createTBAAScalarTypeNode(name, root);
         access->setMetadata(llvm::LLVMContext::MD_tbaa, md.createTBAAStructTagNode(type, type, 0));
     }

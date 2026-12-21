@@ -88,7 +88,14 @@ Isolate *isolateCreate() {
     return isolate;
 }
 
+extern "C" void rt_isolate_globals(int64_t bytes) {
+    Isolate *isolate = currentIsolate();
+    if (isolate->globals == nullptr) // once per isolate: @main starts
+        isolate->globals = static_cast<char *>(std::calloc(1, (size_t)bytes + 16));
+}
+
 void isolateDestroy(Isolate *isolate) {
+    std::free(isolate->globals);
     gIsolates.erase(std::remove(gIsolates.begin(), gIsolates.end(), isolate), gIsolates.end());
     for (GreenThread *idle : gIdleStacks) threadDestroy(idle);
     gIdleStacks.clear();

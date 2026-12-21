@@ -218,6 +218,7 @@ Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops
     case Intrin::USubOv: case Intrin::SMulOv: case Intrin::UMulOv:
         return t.structTy({ops[0]->type, t.i1()});
     case Intrin::ReadCycleCounter: return t.i64();
+    case Intrin::StackPointer: return t.ptr();
     default: return ops[0]->type;
     }
 }
@@ -319,9 +320,9 @@ const char *intrinName(Intrin i) {
         "sqrt", "fabs", "floor", "ceil", "round", "ftrunc", "fma", "fmin", "fmax",
         "abs", "smin", "smax", "umin", "umax", "ctpop", "ctlz", "cttz", "bswap",
         "sadd.ov", "uadd.ov", "ssub.ov", "usub.ov", "smul.ov", "umul.ov",
-        "trap", "debugtrap", "expect", "assume", "prefetch", "readcyclecounter",
+        "trap", "debugtrap", "expect", "assume", "prefetch", "readcyclecounter", "stackpointer",
     };
-    static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Intrin::ReadCycleCounter + 1);
+    static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Intrin::StackPointer + 1);
     return names[(unsigned)i];
 }
 

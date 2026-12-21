@@ -192,6 +192,8 @@ private:
         auto cls = [&] {
             if (I.memoryClass == MemoryClass::ArrayHeader) o += " arrayheader";
             if (I.memoryClass == MemoryClass::ArrayElement) o += " arrayelement";
+            if (I.memoryClass == MemoryClass::IsolateRecord) o += " isolaterecord";
+            if (I.memoryClass == MemoryClass::IsolateGlobal) o += " isolateglobal";
         };
         switch (I.op) {
         case Opcode::FNeg:

@@ -76,6 +76,11 @@ echo "$hir" | grep -q 'rt_panic_at'; check "array for-each keeps its length-chan
 [ ! -s "$WORK/init.out" ]; check "main does not run after a panicking initializer" $? "stdout: $(cat "$WORK/init.out")"
 grep -q "panic: division by zero" "$WORK/init.err"; check "panicking initializer message" $? "$(cat "$WORK/init.err")"
 
+# globals live in the isolate's block (B4): reached through the stack pointer, no static `global.` symbol is left
+llvm=$("$SAQUT" run "$ROOT/tests/hir/global_basic.hir" --dump-llvm 2>&1)
+echo "$llvm" | grep -q 'movq %rsp'; check "global access reads the isolate from the stack pointer" $? "$(echo "$llvm" | grep -m3 global)"
+! echo "$llvm" | grep -q '@global\.'; check "no static global symbol is emitted" $? "$(echo "$llvm" | grep -m3 '@global\.')"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

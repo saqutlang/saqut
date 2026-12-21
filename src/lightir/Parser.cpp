@@ -820,6 +820,8 @@ private:
     void parseMemoryClass(Instruction *I) {
         if (acceptId("arrayheader")) I->memoryClass = MemoryClass::ArrayHeader;
         else if (acceptId("arrayelement")) I->memoryClass = MemoryClass::ArrayElement;
+        else if (acceptId("isolaterecord")) I->memoryClass = MemoryClass::IsolateRecord;
+        else if (acceptId("isolateglobal")) I->memoryClass = MemoryClass::IsolateGlobal;
     }
 
     static bool lookupOpcode(const std::string &s, Opcode &op) {
@@ -921,7 +923,7 @@ private:
         if (at(TK::Ident)) {
             auto nt = next();
             bool found = false;
-            for (unsigned i = 0; i <= (unsigned)Intrin::ReadCycleCounter; ++i)
+            for (unsigned i = 0; i <= (unsigned)Intrin::StackPointer; ++i)
                 if (nt.s == intrinName((Intrin)i)) { I->intrin = (Intrin)i; found = true; }
             if (!found) fail(nt, "unknown intrinsic '" + nt.s + "'");
             I->op = Opcode::Intrinsic;

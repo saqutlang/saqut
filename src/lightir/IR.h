@@ -280,7 +280,9 @@ enum class Ordering : uint8_t { NotAtomic, Relaxed, Acquire, Release, AcqRel, Se
 // Which memory a Load/Store touches, for alias analysis (the backend emits TBAA tags). Two classes
 // never overlap: the header fields of an array (len, cap, data) and the elements of its data block.
 // `Any` (the default) may alias everything. A wrong class is undefined behavior.
-enum class MemoryClass : uint8_t { Any, ArrayHeader, ArrayElement };
+// IsolateRecord: the thread record, the isolate and its globals pointer (written before the code runs, never
+// again); IsolateGlobal: the module-level variables in the isolate's block (B4). Four classes, all disjoint.
+enum class MemoryClass : uint8_t { Any, ArrayHeader, ArrayElement, IsolateRecord, IsolateGlobal };
 
 enum class RMWOp : uint8_t { Xchg, Add, Sub, And, Or, Xor, Max, Min, UMax, UMin };
 
@@ -295,6 +297,8 @@ enum class Intrin : uint8_t {
     SAddOv, UAddOv, SSubOv, USubOv, SMulOv, UMulOv,
     // control / hints
     Trap, DebugTrap, Expect, Assume, Prefetch, ReadCycleCounter,
+    // the current stack pointer (ptr); the runtime finds the running green thread by masking it (K-103)
+    StackPointer,
 };
 
 enum class BranchHint : uint8_t { None, Likely, Unlikely };

@@ -14,6 +14,7 @@ namespace saqut::rt {
 
 struct Isolate;
 
+// The first two words are read by generated code (B4): the magic and the isolate pointer stay in place.
 struct GreenThread {
     uint64_t magic;
     Isolate *isolate;
@@ -26,7 +27,9 @@ struct GreenThread {
     void *savedStackPointer; // context switch state (T-C)
 };
 
+// `globals` stays the first field: generated code reads it at offset 0 of the isolate (B4).
 struct Isolate {
+    char *globals = nullptr;  // the module's global variables of this isolate (zeroed, allocated at @main start)
     uint32_t id = 0;
     Heap *heap = nullptr;
     int64_t live = 0;         // live allocations: the leak counter
@@ -34,6 +37,7 @@ struct Isolate {
     bool draining = false;
 };
 
+static_assert(sizeof(void *) == 8, "generated code reads the isolate at offset 8 of the thread record");
 inline constexpr uint64_t kThreadMagic = 0x5351545F54485244ull; // "SQT_THRD"
 
 // The thread record found from the current stack pointer; only valid on a runtime stack.

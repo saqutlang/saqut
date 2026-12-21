@@ -5,6 +5,7 @@
 #include "runtime/Experiment.h"
 
 #include "lightir/Builder.h"
+#include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
@@ -35,8 +36,15 @@ class Lowerer {
         declareRuntime();
         // module-level variables: one zero-initialized static each; the prefix keeps them apart
         // from functions with the same name
-        for (auto &g : hm_.globals())
-            globals_[g.get()] = out_->addGlobal("global." + g->name, ty(g->type), false);
+        // (B4) the globals of an isolate live in a block of its own: one struct, a field per global, so the
+        // offsets are compile-time constants; the runtime allocates the block when @main starts
+        std::vector<L::Type *> globalTypes;
+        for (auto &g : hm_.globals()) {
+            globalIndex_[g.get()] = (unsigned)globalTypes.size();
+            globalTypes.push_back(ty(g->type));
+        }
+        if (!globalTypes.empty())
+            globalsTy_ = lt_.structTy(globalTypes, "isolate.globals");
         // functions first: a descriptor's function tables hold their addresses
         for (auto &f : hm_.functions())
             declare(*f);
@@ -273,7 +281,10 @@ class Lowerer {
     // holds the slot's address and every read/write goes through load/store
     std::unordered_map<const Var *, L::Variable *> slots_;
     std::unordered_map<const FnTable *, L::Global *> shapes_;
-    std::unordered_map<const GlobalVariable *, L::Global *> globals_;
+    std::unordered_map<const GlobalVariable *, unsigned> globalIndex_; // field of the isolate globals struct
+    L::Type *globalsTy_ = nullptr;
+    L::Function *rtGlobalsInit_ = nullptr;
+    L::Value *globalsBlock_ = nullptr; // the isolate globals block of the function being lowered
     L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
     std::unordered_map<const Instruction *, const Var *>
@@ -345,6 +356,31 @@ class Lowerer {
     // sizeof(T): a LightIR constant; its value is computed by LLVM's DataLayout
     L::Value *sizeOf(L::Type *t) { return out_->sizeOf(t); }
 
+    // The address of a global in the running isolate's block: sp & ~(stack alignment) is the thread record,
+    // whose second word is the isolate, whose first word is the globals block (runtime/isolate.h).
+    // The block pointer is read once per function, at its entry (a green thread never changes isolate), so the
+    // optimizer sees an ordinary invariant pointer and keeps a hot global in a register.
+    L::Value *globalsBlock() {
+        auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
+        auto *thread = b_.intToPtr(b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
+        auto *isolate = b_.load(lt_.ptr(), b_.gep(lt_.i8(), thread, {b_.i64(8)}), "isolate", L::Ordering::NotAtomic,
+                                L::MemoryClass::IsolateRecord);
+        return b_.load(lt_.ptr(), isolate, "globals", L::Ordering::NotAtomic, L::MemoryClass::IsolateRecord);
+    }
+    L::Value *globalAddress(const GlobalVariable *g) {
+        return b_.gep(globalsTy_, globalsBlock_, {b_.i64(0), b_.i32((int32_t)globalIndex_.at(g))});
+    }
+    bool usesGlobals(const Function &f) const {
+        for (auto &bb : f.blocks)
+            for (auto &I : bb->insts)
+                if (I->op == Op::GlobalLoad || I->op == Op::GlobalStore)
+                    return true;
+        for (auto &v : f.vars)
+            if (v->initInst && (v->initInst->op == Op::GlobalLoad || v->initInst->op == Op::GlobalStore))
+                return true;
+        return false;
+    }
+
     std::string mangle(const Type *t) {
         std::string s = t->str(), o;
         for (char ch : s)
@@ -375,6 +411,7 @@ class Lowerer {
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
+        rtGlobalsInit_ = ext("rt_isolate_globals", v, {i64});
         rtWeakNew_ = ext("rt_weak_new", p, {p});
         rtWeakGet_ = ext("rt_weak_get", p, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
@@ -990,6 +1027,10 @@ class Lowerer {
             c_.order.push_back(lb);
         }
         enter(blocks_[f.blocks[0].get()]);
+        if (globalsTy_ && f.name == "main")
+            b_.call(rtGlobalsInit_, {sizeOf(globalsTy_)}); // the isolate's globals block, zeroed, once
+        if (globalsTy_ && usesGlobals(f))
+            globalsBlock_ = carry(globalsBlock());
         // $variables in declaration order; the initial instructions run at the start of entry
         initOf_.clear();
         std::unordered_set<const Value *> addressed;
@@ -1341,10 +1382,10 @@ class Lowerer {
 
         // ---- module-level variable (no check, no RC: the frontend orders and releases)
         case Op::GlobalLoad:
-            define(I, b_.load(ty(I.type), globals_.at(I.global)));
+            define(I, b_.load(ty(I.type), globalAddress(I.global), "", L::Ordering::NotAtomic, L::MemoryClass::IsolateGlobal));
             break;
         case Op::GlobalStore:
-            b_.store(op(0), globals_.at(I.global));
+            b_.store(op(0), globalAddress(I.global), L::Ordering::NotAtomic, L::MemoryClass::IsolateGlobal);
             break;
 
         // ---- string
