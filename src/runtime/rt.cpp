@@ -82,7 +82,10 @@ void setCollectionPending(bool pending) {
     gCycleCollectionPending = pending;
     gAllocSlowPath = gChecks || pending;
 }
-void finishProgram(bool debugReport) { finishCycles(debugReport); }
+void finishProgram(bool debugReport) {
+    actorsShutdown(); // every actor is stopped (children first) before the last collection
+    finishCycles(debugReport);
+}
 void noteCollectedObject(const void *object) {
     if (!gChecks) return;
     checkDesc(static_cast<const ObjHeader *>(object)->desc, object, "death");
@@ -95,6 +98,11 @@ extern "C" {
 void rt_cc_candidate(void *object);
 void rt_isolate_globals(int64_t bytes);
 int64_t rt_spawn(void (*entry)());
+int64_t rt_actor_new(void (*)(int64_t), void (*)(int64_t, int64_t, int64_t), void (*)(int64_t), void (*)(int64_t, int64_t), int64_t);
+int64_t rt_actor_send(int64_t, int64_t, int64_t);
+void rt_actor_stop(int64_t);
+int64_t rt_actor_count();
+int64_t rt_actor_self();
 void rt_yield();
 void rt_yield_preempted();
 void rt_park();
@@ -118,6 +126,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
                                  nullptr, CODE_U8, 0, nullptr, 1, 0, 0, nullptr};
 
 [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col) {
+    if (actorHandlePanic(code, file, line, col)) __builtin_unreachable(); // an actor dies, the program goes on
     std::fflush(stdout);
     std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>", line, col);
     std::fflush(stderr);
@@ -545,6 +554,11 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
         {"rt_isolate_globals", (void *)&rt_isolate_globals},
         {"rt_spawn", (void *)&rt_spawn},
+        {"rt_actor_new", (void *)&rt_actor_new},
+        {"rt_actor_send", (void *)&rt_actor_send},
+        {"rt_actor_stop", (void *)&rt_actor_stop},
+        {"rt_actor_count", (void *)&rt_actor_count},
+        {"rt_actor_self", (void *)&rt_actor_self},
         {"rt_yield", (void *)&rt_yield},
         {"rt_yield_preempted", (void *)&rt_yield_preempted},
         {"rt_park", (void *)&rt_park},

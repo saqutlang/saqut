@@ -164,7 +164,14 @@ void threadEntry(GreenThread *self) {
     for (GreenThread *dead : isolate->zombies) threadDestroy(dead); // we arrive through a switch
     isolate->zombies.clear();
     self->entry();
-    // finished: wake the joiners, give the stack back from the next thread, never return
+    abandonCurrentThread(isolate);
+}
+
+} // namespace
+
+// Finished (or abandoned after a panic): wake the joiners, give the stack back from the next thread, never return.
+[[noreturn]] void abandonCurrentThread(Isolate *isolate) {
+    GreenThread *self = isolate->current;
     self->state = ThreadState::Done;
     --isolate->liveThreads;
     for (int64_t joiner : self->joiners) unparkThread(isolate, joiner);
@@ -176,22 +183,26 @@ void threadEntry(GreenThread *self) {
     __builtin_unreachable();
 }
 
-} // namespace
+int64_t spawnThread(Isolate *isolate, void (*entry)(), ActorRecord *actor) {
+    GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);
+    thread->id = (int64_t)isolate->threads.size();
+    thread->entry = entry;
+    thread->actor = actor;
+    isolate->threads.push_back(thread);
+    ++isolate->liveThreads;
+    contextPrepare(thread, threadEntry);
+    makeReady(isolate, thread);
+    return thread->id;
+}
 
 extern "C" {
 
 int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
     if (debugChecksEnabled()) checkIsolateThread(isolate);
-    GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);
-    thread->id = (int64_t)isolate->threads.size();
-    thread->entry = entry;
-    isolate->threads.push_back(thread);
-    ++isolate->liveThreads;
-    contextPrepare(thread, threadEntry);
-    makeReady(isolate, thread);
+    int64_t id = spawnThread(isolate, entry, nullptr);
     startSysmon();
-    return thread->id;
+    return id;
 }
 
 void rt_yield() {

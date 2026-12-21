@@ -317,6 +317,12 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_cc_stat", "i64 (i64)"},
         // green threads (K-103, K-106, K-107; src/runtime/scheduler.cpp)
         {"rt_spawn", "i64 (fn() -> void)"},
+        // actors (K-116, K-118, K-119; src/runtime/actor.cpp): start, dispatch, stop, drop callbacks and an opaque self
+        {"rt_actor_new", "i64 (fn(i64) -> void, fn(i64, i64, i64) -> void, fn(i64) -> void, fn(i64, i64) -> void, i64)"},
+        {"rt_actor_send", "i64 (i64, i64, i64)"},
+        {"rt_actor_stop", "void (i64)"},
+        {"rt_actor_count", "i64 ()"},
+        {"rt_actor_self", "i64 ()"},
         {"rt_yield", "void ()"},
         {"rt_park", "void ()"},
         {"rt_unpark", "void (i64)"},

@@ -1,0 +1,27 @@
+; Used by tests/sqt_cli.sh (not by hirtest): a message that never ends; `main` returning waits for it (K-119 (1)).
+func void @noStart(i64 %self) {
+  ret void
+}
+func void @noStop(i64 %self) {
+  ret void
+}
+func void @noDrop(i64 %type, i64 %payload) {
+  ret void
+}
+func void @dispatch(i64 %self, i64 %type, i64 %payload) {
+  br again
+  again {
+    call_runtime void @rt_sleep(i64 10)
+    br again
+  }
+}
+func i64 @main() {
+  %fs = fn_ref fn(i64) -> void @noStart
+  %fd = fn_ref fn(i64, i64, i64) -> void @dispatch
+  %fp = fn_ref fn(i64) -> void @noStop
+  %fx = fn_ref fn(i64, i64) -> void @noDrop
+  %a = call_runtime i64 @rt_actor_new(fn(i64) -> void %fs, fn(i64, i64, i64) -> void %fd, fn(i64) -> void %fp, fn(i64, i64) -> void %fx, i64 0)
+  %s = call_runtime i64 @rt_actor_send(i64 %a, i64 1, i64 0)
+  call_runtime void @rt_sleep(i64 20)
+  ret i64 0
+}

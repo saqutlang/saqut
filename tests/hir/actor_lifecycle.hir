@@ -1,0 +1,55 @@
+; OUTPUT: 1
+; OUTPUT: 0
+; OUTPUT: 2
+; OUTPUT: 0
+; OUTPUT: 1
+; `stop` inside `start` is an ordinary call: `start` finishes (prints 1). A `send` inside `stop` returns 0 (printed 0)
+; and `actorCount` still counts the actor whose `stop` runs (A closing + B alive = 2). Afterwards a send to the
+; closed A returns 0 and the count is 1 (only B).
+extern void @print_i64(i64)
+
+global i64 @selfA
+
+func void @noDrop(i64 %type, i64 %payload) {
+  ret void
+}
+func void @noDispatch(i64 %self, i64 %type, i64 %payload) {
+  ret void
+}
+func void @noStart(i64 %self) {
+  ret void
+}
+func void @noStop(i64 %self) {
+  ret void
+}
+func void @startStops(i64 %self) {
+  call void @print_i64(i64 1)
+  %me = call_runtime i64 @rt_actor_self()
+  global_store i64 @selfA, %me
+  call_runtime void @rt_actor_stop(i64 %me)
+  ret void
+}
+func void @stopSends(i64 %self) {
+  %me = global_load i64 @selfA
+  %r = call_runtime i64 @rt_actor_send(i64 %me, i64 1, i64 0)
+  call void @print_i64(i64 %r)
+  %n = call_runtime i64 @rt_actor_count()
+  call void @print_i64(i64 %n)
+  ret void
+}
+func i64 @main() {
+  %ss = fn_ref fn(i64) -> void @startStops
+  %sp = fn_ref fn(i64) -> void @stopSends
+  %ns = fn_ref fn(i64) -> void @noStart
+  %np = fn_ref fn(i64) -> void @noStop
+  %nd = fn_ref fn(i64, i64, i64) -> void @noDispatch
+  %nx = fn_ref fn(i64, i64) -> void @noDrop
+  %b = call_runtime i64 @rt_actor_new(fn(i64) -> void %ns, fn(i64, i64, i64) -> void %nd, fn(i64) -> void %np, fn(i64, i64) -> void %nx, i64 0)
+  %a = call_runtime i64 @rt_actor_new(fn(i64) -> void %ss, fn(i64, i64, i64) -> void %nd, fn(i64) -> void %sp, fn(i64, i64) -> void %nx, i64 0)
+  call_runtime void @rt_sleep(i64 20)
+  %late = call_runtime i64 @rt_actor_send(i64 %a, i64 1, i64 0)
+  call void @print_i64(i64 %late)
+  %n = call_runtime i64 @rt_actor_count()
+  call void @print_i64(i64 %n)
+  ret i64 0
+}

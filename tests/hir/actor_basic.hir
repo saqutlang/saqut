@@ -1,0 +1,50 @@
+; OUTPUT: 1000
+; OUTPUT: 5
+; OUTPUT: 60
+; OUTPUT: 9
+; OUTPUT: 2000
+; An actor: `start`, messages dispatched by type id (FIFO), main returns -> `stop` runs ("2000" after main's 9).
+extern void @print_i64(i64)
+
+func void @start(i64 %self) {
+  call void @print_i64(i64 1000)
+  ret void
+}
+
+func void @dispatch(i64 %self, i64 %type, i64 %payload) {
+  %is1 = eq i64 %type, 1
+  br %is1 ? one : other
+  one {
+    call void @print_i64(i64 %payload)
+    ret void
+  }
+  other {
+    %times = mul i64 %payload, 10
+    call void @print_i64(i64 %times)
+    ret void
+  }
+}
+
+func void @stop(i64 %self) {
+  call void @print_i64(i64 2000)
+  ret void
+}
+
+func void @drop(i64 %type, i64 %payload) {
+  %code = add i64 3000, %type
+  call void @print_i64(i64 %code)
+  ret void
+}
+
+func i64 @main() {
+  %fs = fn_ref fn(i64) -> void @start
+  %fd = fn_ref fn(i64, i64, i64) -> void @dispatch
+  %fp = fn_ref fn(i64) -> void @stop
+  %fx = fn_ref fn(i64, i64) -> void @drop
+  %a = call_runtime i64 @rt_actor_new(fn(i64) -> void %fs, fn(i64, i64, i64) -> void %fd, fn(i64) -> void %fp, fn(i64, i64) -> void %fx, i64 7)
+  %s1 = call_runtime i64 @rt_actor_send(i64 %a, i64 1, i64 5)
+  %s2 = call_runtime i64 @rt_actor_send(i64 %a, i64 2, i64 6)
+  call_runtime void @rt_sleep(i64 20)
+  call void @print_i64(i64 9)
+  ret i64 0
+}

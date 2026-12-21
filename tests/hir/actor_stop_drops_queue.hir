@@ -1,0 +1,41 @@
+; OUTPUT: 1
+; OUTPUT: 3002
+; OUTPUT: 3003
+; OUTPUT: 2000
+; OUTPUT: 0
+; `stop` called while a message is being handled: that message finishes, the two queued ones are dropped (drop
+; callback 3000 + type), then `stop` runs. A send to the closed actor returns 0.
+extern void @print_i64(i64)
+func void @noStart(i64 %self) {
+  ret void
+}
+func void @noDrop(i64 %type, i64 %payload) {
+  %code = add i64 3000, %type
+  call void @print_i64(i64 %code)
+  ret void
+}
+
+func void @dispatch(i64 %self, i64 %type, i64 %payload) {
+  call void @print_i64(i64 %type)
+  %me = call_runtime i64 @rt_actor_self()
+  call_runtime void @rt_actor_stop(i64 %me)
+  ret void
+}
+func void @stop(i64 %self) {
+  call void @print_i64(i64 2000)
+  ret void
+}
+func i64 @main() {
+  %fs = fn_ref fn(i64) -> void @noStart
+  %fd = fn_ref fn(i64, i64, i64) -> void @dispatch
+  %fp = fn_ref fn(i64) -> void @stop
+  %fx = fn_ref fn(i64, i64) -> void @noDrop
+  %a = call_runtime i64 @rt_actor_new(fn(i64) -> void %fs, fn(i64, i64, i64) -> void %fd, fn(i64) -> void %fp, fn(i64, i64) -> void %fx, i64 0)
+  %s1 = call_runtime i64 @rt_actor_send(i64 %a, i64 1, i64 0)
+  %s2 = call_runtime i64 @rt_actor_send(i64 %a, i64 2, i64 0)
+  %s3 = call_runtime i64 @rt_actor_send(i64 %a, i64 3, i64 0)
+  call_runtime void @rt_sleep(i64 20)
+  %late = call_runtime i64 @rt_actor_send(i64 %a, i64 4, i64 0)
+  call void @print_i64(i64 %late)
+  ret i64 0
+}

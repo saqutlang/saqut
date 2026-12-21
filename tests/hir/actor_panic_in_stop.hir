@@ -1,0 +1,49 @@
+; OUTPUT: 8
+; OUTPUT: 7
+; A panics in `start`: its `stop` runs on a new thread and panics too (division by zero): the actor closes silently
+; (nothing printed for it, no exit). B panics in a message, its `stop` prints 8, then main prints 7 and returns normally.
+extern void @print_i64(i64)
+
+func void @noStart(i64 %self) {
+  ret void
+}
+func void @noDrop(i64 %type, i64 %payload) {
+  ret void
+}
+func void @badStart(i64 %self) {
+  %bad = div i64 1, %self
+  call void @print_i64(i64 %bad)
+  ret void
+}
+func void @badStop(i64 %self) {
+  %bad = div i64 1, %self
+  call void @print_i64(i64 %bad)
+  ret void
+}
+func void @badDispatch(i64 %self, i64 %type, i64 %payload) {
+  %bad = div i64 1, %payload
+  call void @print_i64(i64 %bad)
+  ret void
+}
+func void @stopEight(i64 %self) {
+  call void @print_i64(i64 8)
+  ret void
+}
+func void @noDispatch(i64 %self, i64 %type, i64 %payload) {
+  ret void
+}
+func i64 @main() {
+  %ns = fn_ref fn(i64) -> void @noStart
+  %bs = fn_ref fn(i64) -> void @badStart
+  %bp = fn_ref fn(i64) -> void @badStop
+  %bd = fn_ref fn(i64, i64, i64) -> void @badDispatch
+  %nd = fn_ref fn(i64, i64, i64) -> void @noDispatch
+  %ep = fn_ref fn(i64) -> void @stopEight
+  %nx = fn_ref fn(i64, i64) -> void @noDrop
+  %a = call_runtime i64 @rt_actor_new(fn(i64) -> void %bs, fn(i64, i64, i64) -> void %nd, fn(i64) -> void %bp, fn(i64, i64) -> void %nx, i64 0)
+  %b = call_runtime i64 @rt_actor_new(fn(i64) -> void %ns, fn(i64, i64, i64) -> void %bd, fn(i64) -> void %ep, fn(i64, i64) -> void %nx, i64 0)
+  %s = call_runtime i64 @rt_actor_send(i64 %b, i64 1, i64 0)
+  call_runtime void @rt_sleep(i64 20)
+  call void @print_i64(i64 7)
+  ret i64 0
+}

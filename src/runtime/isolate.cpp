@@ -116,6 +116,7 @@ extern "C" void rt_isolate_globals(int64_t bytes) {
 }
 
 void isolateDestroy(Isolate *isolate) {
+    actorsDestroy(isolate);
     destroyAllThreads(isolate);
     std::free(isolate->globals);
     {
