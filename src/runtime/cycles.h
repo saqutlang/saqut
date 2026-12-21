@@ -28,6 +28,11 @@ void finishCycles(bool debugReport);
 // --preempt=off: the HIR safepoint instruction lowers to nothing (K-103).
 void setPreemptDisabled(bool disabled);
 bool preemptDisabled();
+// Test mode (`// POLLS: n` in .sqt): every safepoint takes the slow path, which only counts and does not yield.
+void setPreemptPollCounting(bool counting);
+bool preemptPollCounting();
+int64_t preemptPollCount();
+void countPreemptPoll();
 
 // Experiment (--cycles=none-exp, K-113 measurement): generated code registers no candidates at all and no
 // collection ever runs; the difference to the normal mode is what the cycle machinery costs.

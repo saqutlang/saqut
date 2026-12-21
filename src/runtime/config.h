@@ -37,6 +37,9 @@ inline constexpr size_t kDefaultStackBytes = size_t(8) << 20;
 inline constexpr size_t kStackRecordBytes = 4096;
 inline constexpr size_t kMaxIdleStacks = 16;
 inline constexpr size_t kThreadStackBytes = size_t(256) << 10;   // usable stack of a spawned green thread
+// Safepoint loop splitting (K-115): a loop whose trip count is known at entry runs at most this many
+// iterations between two polls; the poll sits in the outer loop, the inner loop has none.
+inline constexpr int64_t kPreemptChunkIterations = 4096;
 // Green thread preemption (K-103): the sysmon thread looks every kSysmonIntervalMillis and flags a thread that has
 // run longer than that while another one waits.
 inline constexpr int kSysmonIntervalMillis = 10;

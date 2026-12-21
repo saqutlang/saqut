@@ -1,0 +1,14 @@
+// K-115: the for-each length check (L-6.7) still fires inside a later chunk of a split loop.
+int main() {
+    let values : int[] = int.create(9000, 1);
+    let seen : int = 0;
+    for (const e : int in values) {
+        seen += 1;
+        if (seen == 5000) {
+            values.push(1);
+        }
+    }
+    print(seen);
+    return 0;
+}
+// PANIC: panic: array length changed during for-each

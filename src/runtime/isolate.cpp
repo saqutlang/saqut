@@ -1,4 +1,5 @@
 #include "runtime/isolate.h"
+#include "runtime/cycles.h"
 
 #include "compiler/CompilerMutation.h"
 
@@ -146,6 +147,7 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     new (thread) GreenThread();
     thread->magic = kThreadMagic;
     thread->isolate = isolate;
+    thread->preempt = rt::preemptPollCounting() ? 1 : 0;
     thread->stackLow = base;
     thread->stackTop = base + config::kStackAlignBytes;
     thread->usableBytes = usableBytes;

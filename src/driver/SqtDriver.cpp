@@ -91,6 +91,7 @@ struct Expectations {
     std::vector<std::string> noFunctions;
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
+    long polls = -1; // `// POLLS: n`: safepoints run in counting mode; the program must take exactly n slow paths
     bool preemptOff = false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
     // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type (`--dump-cycles`).
     std::vector<std::string> mayCycle;
@@ -139,6 +140,8 @@ Expectations readExpectations(const std::string &text) {
             expected.mayCycle.push_back(value);
         else if (tag("// CYCLES: ", value))
             expected.cycles = value;
+        else if (tag("// POLLS: ", value))
+            expected.polls = std::stol(value);
         else if (tag("// PREEMPT: ", value))
             expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
@@ -160,7 +163,7 @@ struct RunResult {
 
 // Each program runs in its own process: a panic ends the process and the leak counter starts clean.
 RunResult runIsolated(const std::string &path, const backend::JitOptions &options,
-                      const std::string &cycles = "") {
+                      const std::string &cycles = "", bool countPolls = false) {
     std::FILE *outFile = std::tmpfile(), *errFile = std::tmpfile();
     std::fflush(stdout);
     std::fflush(stderr);
@@ -171,7 +174,9 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         if (cycles == "off") rt::setCycleMode(rt::CycleMode::Off);
         else if (cycles == "manual") rt::setCycleMode(rt::CycleMode::Manual);
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
+        if (countPolls) rt::setPreemptPollCounting(true);
         int code = sqtRun(path.c_str(), options, false, false);
+        if (countPolls) std::fprintf(stderr, "[polls] %ld\n", (long)rt::preemptPollCount());
         std::fflush(stdout);
         std::fflush(stderr);
         _exit(code);
@@ -323,7 +328,10 @@ int sqtTests(const backend::JitOptions &options) {
         ++programs;
         backend::JitOptions programOptions = options;
         if (expected.debug) programOptions.debugger = true;
-        RunResult result = runIsolated(path.string(), programOptions, expected.cycles);
+        RunResult result = runIsolated(path.string(), programOptions, expected.cycles, expected.polls >= 0);
+        if (expected.polls >= 0)
+            check(result.err.find("[polls] " + std::to_string(expected.polls) + "\n") != std::string::npos,
+                  name + ": exactly " + std::to_string(expected.polls) + " preemption polls", "stderr: " + result.err.substr(0, 300));
         for (const std::string &needle : expected.stderrHas)
             check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
                   "stderr: " + result.err.substr(0, 300));

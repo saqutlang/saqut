@@ -128,9 +128,11 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
     hir::Block *body = builder_.declareBlock(uniqueName("each.body"));
     hir::Block *step = builder_.declareBlock(uniqueName("each.step"));
     hir::Block *end = builder_.declareBlock(uniqueName("each.end"));
+    Chunks chunks = beginChunks(index, length, end);
     builder_.br(condition);
     startBlock(condition);
-    builder_.condBr(builder_.compare(Op::Lt, longT, index, length), body, end);
+    builder_.condBr(builder_.compare(Op::Lt, longT, index, chunkBound(chunks, length)), body,
+                    chunks.active ? chunks.done : end);
     startBlock(body);
     hir::Value *item = nullptr;
     Own itemOwnership = Own::Plain;
@@ -162,8 +164,9 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
     startBlock(step);
     builder_.assignTo(builder_.addWrap(longT, index, bytes ? builder_.constSigned(longT, 1) : width),
                       index);
-    emitSafepoint();
+    if (!chunks.active) emitSafepoint();
     builder_.br(condition);
+    finishChunks(chunks, index, length, end);
     startBlock(end);
     popScope();
 }

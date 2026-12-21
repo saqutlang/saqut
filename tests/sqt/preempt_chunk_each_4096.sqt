@@ -1,0 +1,13 @@
+// K-115: a loop with a known trip count runs at most 4096 iterations between two polls. The count is main's
+// entry poll plus one poll per chunk boundary that is followed by more iterations.
+int main() {
+    let values : int[] = int.create(4096, 1);
+    let total : int = 0;
+    for (const e : int in values) {
+        total = total + e;
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: 4096
+// POLLS: 1

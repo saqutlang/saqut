@@ -3,6 +3,7 @@
 // park, sleep, a preemption safepoint). Deadlock (nobody can ever run again) ends the program.
 #include "compiler/CompilerMutation.h"
 #include "runtime/blocking.h"
+#include "runtime/cycles.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
@@ -206,7 +207,13 @@ void rt_yield() {
 
 // Preemption safepoint slow path (K-103): clears the flag and yields. A plain external function: the optimizer
 // must assume it reads and writes any memory.
-void rt_yield_preempted() { rt_yield(); }
+void rt_yield_preempted() {
+    if (rt::preemptPollCounting()) { // test mode: count the poll, keep the flag set, do not yield
+        rt::countPreemptPoll();
+        return;
+    }
+    rt_yield();
+}
 
 void rt_park() {
     Isolate *isolate = currentIsolate();

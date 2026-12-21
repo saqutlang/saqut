@@ -157,9 +157,11 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
     hir::Block *condition = builder_.declareBlock(uniqueName("create.cond"));
     hir::Block *body = builder_.declareBlock(uniqueName("create.body"));
     hir::Block *end = builder_.declareBlock(uniqueName("create.end"));
+    Chunks chunks = beginChunks(index, count, end);
     builder_.br(condition);
     startBlock(condition);
-    builder_.condBr(builder_.compare(Op::Lt, longT, index, count), body, end);
+    builder_.condBr(builder_.compare(Op::Lt, longT, index, chunkBound(chunks, count)), body,
+                    chunks.active ? chunks.done : end);
     startBlock(body);
     hir::Value *value = kept.value;
     if (value->vkind == hir::ValueKind::Var && boxed_.count(static_cast<hir::Var *>(value)))
@@ -167,8 +169,9 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
     retainValue({value, Own::Borrowed, element}); // every element keeps its own count
     builder_.arrayPush(elementT, builder_.optUnwrap(hirType(type), array), value);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    emitSafepoint();
+    if (!chunks.active) emitSafepoint();
     builder_.br(condition);
+    finishChunks(chunks, index, count, end);
     startBlock(end);
     hir::Value *result = builder_.optUnwrap(hirType(type), array);
     if (kept.own == Own::Owned) {
@@ -250,6 +253,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     hir::Block *body = builder_.declareBlock(uniqueName("each.body"));
     hir::Block *step = builder_.declareBlock(uniqueName("each.step"));
     hir::Block *end = builder_.declareBlock(uniqueName("each.end"));
+    Chunks chunks = beginChunks(index, length, end);
     builder_.br(condition);
     startBlock(condition);
     hir::Value *current =
@@ -261,7 +265,8 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     startBlock(changed);
     emitPanic(node, 9, siteFile_ != nullptr); // PANIC_LENGTH_CHANGED (src/runtime/rt.h)
     startBlock(check);
-    builder_.condBr(builder_.compare(Op::Lt, longT, index, length), body, end);
+    builder_.condBr(builder_.compare(Op::Lt, longT, index, chunkBound(chunks, length)), body,
+                    chunks.active ? chunks.done : end);
     startBlock(body);
     loops_.push_back({end, step, scopes_.size()});
     pushScope();
@@ -280,8 +285,9 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     loops_.pop_back();
     startBlock(step);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    emitSafepoint();
+    if (!chunks.active) emitSafepoint();
     builder_.br(condition);
+    finishChunks(chunks, index, length, end);
     startBlock(end);
     popScope();
 }

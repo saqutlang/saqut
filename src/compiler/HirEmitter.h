@@ -293,8 +293,20 @@ class HirEmitter {
     void emitIf(const frontend::SyntaxNode &node);
     void emitWhile(const frontend::SyntaxNode &node);
     void emitFor(const frontend::SyntaxNode &node);
+    Val widen(Val value);
+    const frontend::SyntaxNode *countedBound(const frontend::SyntaxNode &node);
+    void emitCountedFor(const frontend::SyntaxNode &node, const frontend::SyntaxNode &bound);
     void emitReturn(const frontend::SyntaxNode &node);
     void emitJump(bool isBreak);
+    // K-115 loop splitting: `limit` is the end of the current chunk; `start` computes it, `done` polls.
+    struct Chunks {
+        hir::Var *limit = nullptr;
+        hir::Block *start = nullptr, *done = nullptr;
+        bool active = false;
+    };
+    Chunks beginChunks(hir::Var *index, hir::Var *length, hir::Block *end);
+    hir::Value *chunkBound(const Chunks &chunks, hir::Var *length); // the value the inner condition compares with
+    void finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end);
     void emitSafepoint(); // preemption poll (K-103); nothing under --preempt=off
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end

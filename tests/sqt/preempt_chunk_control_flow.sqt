@@ -1,0 +1,115 @@
+// K-115 break tests: break, continue and return inside split loops, nested loops, string loops, a bound that the
+// loop changes (not split) and a loop variable of type long. Sizes cross the 4096 chunk boundary.
+int firstAbove(values : int[], limit : int) {
+    for (const e : int in values) {
+        if (e > limit) {
+            return e;
+        }
+    }
+    return -1;
+}
+
+int countedReturn(count : int) {
+    for (let i : int = 0; i < count; i += 1) {
+        if (i == 5000) {
+            return i * 2;
+        }
+    }
+    return -1;
+}
+
+int main() {
+    let values : int[] = [];
+    for (let i : int = 0; i < 9000; i += 1) {
+        values.push(i);
+    }
+    // break after the first chunk
+    let seen : int = 0;
+    for (const e : int in values) {
+        if (e == 4500) {
+            break;
+        }
+        seen += 1;
+    }
+    print(seen);
+    // continue skips odd values over three chunks
+    let evens : int = 0;
+    for (const e : int in values) {
+        if (e % 2 == 1) {
+            continue;
+        }
+        evens += 1;
+    }
+    print(evens);
+    // return from the second chunk, and from a counted loop
+    print(firstAbove(values, 4100));
+    print(countedReturn(9000));
+    print(countedReturn(100));
+    // counted loop: continue and break across a chunk boundary
+    let sum : long = 0;
+    for (let i : int = 0; i < 9000; i += 1) {
+        if (i % 3 == 0) {
+            continue;
+        }
+        if (i == 8000) {
+            break;
+        }
+        sum += i as long;
+    }
+    print(sum as string);
+    // nested loops: the inner one crosses a boundary on every outer round
+    let cells : long = 0;
+    for (let a : int = 0; a < 3; a += 1) {
+        for (const e : int in values) {
+            cells += 1;
+        }
+        for (let b : int = 0; b < 4097; b += 1) {
+            cells += 1;
+        }
+    }
+    print(cells as string);
+    // a loop variable of type long
+    let wide : long = 0;
+    for (let k : long = 0; k < 5000; k += 1) {
+        wide += k;
+    }
+    print(wide as string);
+    // the bound changes inside the loop: the loop is not split and must see the new bound
+    let bound : int = 10;
+    let rounds : int = 0;
+    for (let i : int = 0; i < bound; i += 1) {
+        if (bound < 6000) {
+            bound += 1;
+        }
+        rounds += 1;
+    }
+    print(rounds);
+    // a one-letter string loop and a byte loop across the boundary
+    let text : string = "ab";
+    let grown : string = "";
+    for (let i : int = 0; i < 2500; i += 1) {
+        grown = grown + text;
+    }
+    let letters : int = 0;
+    for (const c : string in grown) {
+        letters += 1;
+    }
+    let bytes : int = 0;
+    for (const b : byte in grown.bytes()) {
+        bytes += 1;
+    }
+    print(letters);
+    print(bytes);
+    return 0;
+}
+// OUTPUT: 4500
+// OUTPUT: 4500
+// OUTPUT: 4101
+// OUTPUT: 10000
+// OUTPUT: -1
+// OUTPUT: 21330667
+// OUTPUT: 39291
+// OUTPUT: 12497500
+// OUTPUT: 6000
+// OUTPUT: 5000
+// OUTPUT: 5000

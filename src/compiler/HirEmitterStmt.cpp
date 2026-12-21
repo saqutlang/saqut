@@ -2,6 +2,7 @@
 // 7, 8 and 12: whoever leaves a scope releases the reference locals declared in it.
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
+#include "runtime/config.h"
 #include "runtime/cycles.h"
 
 namespace saqut::compiler {
@@ -233,6 +234,10 @@ void HirEmitter::emitWhile(const SyntaxNode &node) {
 // for (init; condition; step) { body }: `continue` jumps to the step block. The initializer's
 // variables belong to a scope that ends after the loop, so they survive every iteration.
 void HirEmitter::emitFor(const SyntaxNode &node) {
+    if (const SyntaxNode *bound = countedBound(node)) {
+        emitCountedFor(node, *bound);
+        return;
+    }
     pushScope();
     if (node.children[0]->kind != NodeKind::Missing)
         emitStatement(*node.children[0]);
@@ -305,6 +310,45 @@ void HirEmitter::emitJump(bool isBreak) {
         emitSafepoint();
     builder_.br(isBreak ? loop.breakTarget : loop.continueTarget);
     terminated_ = true;
+}
+
+// Emitted before the loop's condition block: the block that picks the end of the first chunk.
+HirEmitter::Chunks HirEmitter::beginChunks(hir::Var *index, hir::Var *length, hir::Block *) {
+    Chunks chunks;
+    if (rt::preemptDisabled()) return chunks;
+    chunks.active = true;
+    hir::Type *longT = hirType(Ty::Long);
+    chunks.start = builder_.declareBlock(uniqueName("chunk.start"));
+    chunks.done = builder_.declareBlock(uniqueName("chunk.done"));
+    chunks.limit = builder_.declareVariable(longT, uniqueName("chunk.limit"), builder_.constSigned(longT, 0));
+    builder_.markVariableArtificial(chunks.limit);
+    builder_.br(chunks.start);
+    startBlock(chunks.start);
+    hir::Value *wanted = builder_.add(longT, index, builder_.constSigned(longT, rt::config::kPreemptChunkIterations));
+    hir::Value *fits = builder_.compare(hir::Op::Lt, longT, wanted, length);
+    builder_.assignTo(builder_.select(longT, fits, wanted, length), chunks.limit);
+    return chunks;
+}
+
+hir::Value *HirEmitter::chunkBound(const Chunks &chunks, hir::Var *length) {
+    return chunks.active ? static_cast<hir::Value *>(chunks.limit) : length;
+}
+
+// The block the inner condition leaves when the chunk is used up: poll, then the next chunk or the end.
+void HirEmitter::finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end) {
+    if (!chunks.active) return;
+    hir::Type *longT = hirType(Ty::Long);
+    // chunks.done is entered when the chunk is used up: decide between the next chunk and the end
+    hir::Block *poll = builder_.declareBlock(uniqueName("chunk.poll"));
+    startBlock(chunks.done);
+    hir::Value *next = index;
+    if (compilerMutation() == 181) // mutation 181: the last element of a split loop is skipped
+        next = builder_.add(longT, index, builder_.constSigned(longT, 1));
+    builder_.condBr(builder_.compare(hir::Op::Lt, longT, next, length), poll, end);
+    startBlock(poll);
+    if (compilerMutation() != 180) // mutation 180: the outer loop of a split loop never polls
+        builder_.safepoint();
+    builder_.br(chunks.start);
 }
 
 void HirEmitter::emitSafepoint() {
