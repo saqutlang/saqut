@@ -443,6 +443,8 @@ void HirEmitter::emitMainWrapper() {
     if (initializer_ != nullptr && compilerMutation() != 111) // mutation 111: globals stay zero
         builder_.call(initializer_, {});
     hir::Instruction *result = builder_.call(user, {});
+    if (!program_.spawns.empty()) // K-120/10: the program waits for its threads
+        builder_.callRuntime(builder_.voidType(), "rt_wait_threads", {});
     releaseGlobals();
     if (program_.main->returnType == Ty::Int &&
         compilerMutation() != 27) // mutation 27: exit code lost
@@ -477,6 +479,7 @@ void HirEmitter::emit() {
         emitFunction(body);
     }
     bindings_.clear();
+    emitSpawnThunks();
     emitMainWrapper();
     nameTemporaries(module_);
 }

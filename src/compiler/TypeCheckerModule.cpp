@@ -26,6 +26,8 @@ void TypeChecker::declareModuleTypes(ModuleScope &module) {
         if (item->exported)
             module.exportedTypes.insert(std::string(item->text));
     }
+    if (module.isStandard && module.structs.count("__Channel") != 0)
+        program_.channelStruct = module.structs.at("__Channel");
 }
 
 void TypeChecker::declareModuleValues(ModuleScope &module) {

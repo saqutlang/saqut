@@ -47,7 +47,9 @@ struct GreenThread {
     int64_t wakeAtNanos;      // Sleeping: the monotonic time to wake at
     std::vector<int64_t> joiners; // threads parked until this one is Done
     void *asanFakeStack = nullptr; // AddressSanitizer fiber bookkeeping (ASan builds only)
-    struct ActorRecord *actor = nullptr; // the actor this thread works for (runtime/actor.cpp), null for others
+    void (*entryWithArgument)(int64_t) = nullptr; // `spawn`: used instead of `entry`
+    int64_t argument = 0;
+    bool panicEndsThread = false; // a language thread: a panic ends only it (runtime/thread.cpp)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32,
@@ -74,7 +76,7 @@ struct Isolate {
     int pendingBlocking = 0;               // blocking calls handed to the pool and not yet completed
     int wakeFd = -1;                       // eventfd the blocking pool writes to
     std::vector<GreenThread *> zombies;    // finished threads whose stacks are freed from another stack
-    struct ActorTable *actors = nullptr;   // the actors of this isolate (runtime/actor.cpp)
+    bool mainWaits = false;                // `main` returned and is parked until the other threads are done
 };
 
 static_assert(sizeof(void *) == 8, "generated code reads the isolate at offset 8 of the thread record");
@@ -107,14 +109,12 @@ void threadDestroy(GreenThread *thread);
 void registerMainThread(Isolate *isolate, GreenThread *main);
 void unparkThread(Isolate *isolate, int64_t id); // wake `id`, or leave it a token if it is not parked yet
 void destroyAllThreads(Isolate *isolate);
-// Another green thread for the actor runtime: `entry` runs on it, `actor` is stored in its record.
-int64_t spawnThread(Isolate *isolate, void (*entry)(), struct ActorRecord *actor);
+// A green thread that runs `entry(argument)` and is ended alone by a panic.
+int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
 [[noreturn]] void abandonCurrentThread(Isolate *isolate);
-// Actors (runtime/actor.cpp)
-void actorsShutdown();                       // `main` returned: stop every actor, children before parents
-bool actorHandlePanic(int32_t code, const char *file, int32_t line, int32_t col); // true: never returns
-void actorsDestroy(Isolate *isolate);
+// Language threads (runtime/thread.cpp)
+bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col); // true: never returns
 
 // Runs `function(argument)` on a fresh stack of `isolate` and returns when it returns; the host stack waits.
 void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument);

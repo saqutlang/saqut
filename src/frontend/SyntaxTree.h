@@ -20,7 +20,7 @@
 //   NamedType text=name [type arguments...]   ArrayType [element type]
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
-//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   Return
+//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   SpawnStatement [call]   Return
 //   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
 //   [Parameter...] Function(exported) text=name [return type, ParameterList, block]
 //   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is

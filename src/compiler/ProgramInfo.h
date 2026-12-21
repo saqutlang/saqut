@@ -181,7 +181,18 @@ struct ModuleScope {
     std::string symbolPrefix() const;
 };
 
+// How a struct or array argument of `send` / `spawn` leaves the sender (TypeCheckerOwnership.cpp).
+enum class Transfer {
+    MoveLocal, // an owned local: checked to be unique, then the local is emptied
+    Temporary, // a freshly made value (literal, `receive`): checked to be unique
+};
+
 struct TypedProgram {
+    StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
+    std::unordered_set<const frontend::SyntaxNode *> sendCalls;  // `ch.send(x)` call nodes
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> spawns; // Call node of `spawn f(...)`
+    std::unordered_map<const frontend::SyntaxNode *, Transfer> transfers;    // argument nodes
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> channelLoops; // for-each: `receive`
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
     // The non-generic functions of the std files by name: the conversions of `as` and the letter

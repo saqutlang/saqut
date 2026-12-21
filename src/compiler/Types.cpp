@@ -203,7 +203,7 @@ std::string tyName(Ty type) {
     case TyKind::Weak:
         return "weak<" + tyName(type.element()) + ">";
     case TyKind::Struct: {
-        std::string text = type.structInfo()->name;
+        std::string text = isChannelTy(type) ? "channel" : type.structInfo()->name;
         std::vector<Ty> arguments = type.parameters();
         for (size_t i = 0; i < arguments.size(); ++i)
             text += (i == 0 ? "<" : ", ") + tyName(arguments[i]);
@@ -222,6 +222,16 @@ std::string tyName(Ty type) {
     }
     }
     return "<error>";
+}
+
+bool isChannelTy(Ty type) {
+    return type.is(TyKind::Struct) && type.structInfo()->name == "__Channel";
+}
+
+bool isMovableTy(Ty type) {
+    if (type.is(TyKind::Optional))
+        return isMovableTy(type.element());
+    return type.is(TyKind::Array) || (type.is(TyKind::Struct) && !isChannelTy(type));
 }
 
 bool isIntegerTy(Ty type) {

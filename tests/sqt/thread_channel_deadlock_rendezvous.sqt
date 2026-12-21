@@ -1,8 +1,7 @@
 // A channel operation that cannot proceed parks the only green thread: the scheduler reports the deadlock (rendezvous).
 // PANIC: fatal: all green threads are asleep (deadlock)
-import { Channel } from "thread";
 int main() {
-    let ch : Channel<int> = new Channel<int>(0);
+    let ch : channel<int> = channel<int>(0);
     ch.send(1);
     print("unreachable");
     return 0;

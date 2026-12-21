@@ -215,6 +215,16 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         return Ty::Error;
     }
     bool ok = true;
+    Ty receiver = Ty::Error;
+    if (member->member == BuiltinMember::ClassMethod) {
+        auto found = program_.types.find(callee.children[0]);
+        if (found != program_.types.end())
+            receiver = found->second;
+    }
+    if (isChannelTy(receiver) && callee.text == "send")
+        return checkSendArgument(node, receiver) ? member->result : Ty::Error;
+    if (rejectTransferKeywords(node))
+        return Ty::Error;
     for (size_t i = 0; i < count; ++i) {
         Ty expected = member->parameters[i];
         Ty actual = checkArgumentValue(*node.children[i + 1], expected);

@@ -163,7 +163,10 @@ void threadEntry(GreenThread *self) {
     Isolate *isolate = self->isolate;
     for (GreenThread *dead : isolate->zombies) threadDestroy(dead); // we arrive through a switch
     isolate->zombies.clear();
-    self->entry();
+    if (self->entryWithArgument)
+        self->entryWithArgument(self->argument);
+    else
+        self->entry();
     abandonCurrentThread(isolate);
 }
 
@@ -176,6 +179,7 @@ void threadEntry(GreenThread *self) {
     --isolate->liveThreads;
     for (int64_t joiner : self->joiners) unparkThread(isolate, joiner);
     self->joiners.clear();
+    if (isolate->mainWaits && isolate->liveThreads == 1) unparkThread(isolate, 1);
     GreenThread *next = pickNext(isolate);
     isolate->threads[(size_t)self->id] = nullptr; // the record dies with the stack
     isolate->zombies.push_back(self);
@@ -183,15 +187,26 @@ void threadEntry(GreenThread *self) {
     __builtin_unreachable();
 }
 
-int64_t spawnThread(Isolate *isolate, void (*entry)(), ActorRecord *actor) {
+namespace {
+
+GreenThread *newThread(Isolate *isolate) {
     GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);
     thread->id = (int64_t)isolate->threads.size();
-    thread->entry = entry;
-    thread->actor = actor;
     isolate->threads.push_back(thread);
     ++isolate->liveThreads;
     contextPrepare(thread, threadEntry);
+    return thread;
+}
+
+} // namespace
+
+int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument) {
+    GreenThread *thread = newThread(isolate);
+    thread->entryWithArgument = entry;
+    thread->argument = argument;
+    thread->panicEndsThread = true;
     makeReady(isolate, thread);
+    startSysmon();
     return thread->id;
 }
 
@@ -200,9 +215,11 @@ extern "C" {
 int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
     if (debugChecksEnabled()) checkIsolateThread(isolate);
-    int64_t id = spawnThread(isolate, entry, nullptr);
+    GreenThread *thread = newThread(isolate);
+    thread->entry = entry;
+    makeReady(isolate, thread);
     startSysmon();
-    return id;
+    return thread->id;
 }
 
 void rt_yield() {

@@ -27,6 +27,9 @@ bool ModuleLoader::load(const std::string &entryPath) {
     // fileIndex appends; the loop also visits the files that resolving the imports added
     for (size_t index = 0; index < modules_.size(); ++index)
         resolveImports(index);
+    // `channel<T>` (std/channel.sqt) comes after the user's files: their module numbers (the HIR symbol prefixes)
+    // stay what they were
+    standardIndex("channel");
     return true;
 }
 

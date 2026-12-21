@@ -153,6 +153,12 @@ std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, 
 
 // `new C(...)`: classes only; the constructor's parameters (the implicit one takes none).
 Ty TypeChecker::checkNew(const SyntaxNode &node) {
+    if (node.text == "channel")
+        return checkChannelCreation(node);
+    if (node.children[0]->kind == NodeKind::NamedType && node.children[0]->text == "channel") {
+        report(DiagnosticCode::TypeMismatch, node, "a channel is created without `new`: `channel<T>(capacity)`");
+        return Ty::Error;
+    }
     Ty type = resolveType(*node.children[0]);
     if (type == Ty::Error) {
         for (size_t i = 1; i < node.children.size(); ++i)

@@ -92,7 +92,8 @@ bool printNode(const SyntaxNode &node, std::string &out) {
         out += "?";
         return true;
     case NodeKind::New:
-        out += "new ";
+        if (node.text != "channel")
+            out += "new ";
         if (!printNode(*node.children[0], out))
             return false;
         out += "(";

@@ -1,4 +1,4 @@
-// std/thread.sqt: `Channel<T>` (a generic class), the free functions, on one green thread (nothing blocks).
+// `channel<T>` and the `thread` settings on one green thread (nothing blocks).
 // OUTPUT: true
 // OUTPUT: true
 // OUTPUT: 1
@@ -8,9 +8,8 @@
 // OUTPUT: true
 // OUTPUT: hi
 // OUTPUT: 3
-// OUTPUT: 0
 // OUTPUT: true
-import { Channel, cpuCount, maxRunning, setMaxRunning, actorCount } from "thread";
+import { cpuCount, maxRunning, setMaxRunning } from "thread";
 
 void show(value : bool) {
     if (value) {
@@ -21,7 +20,7 @@ void show(value : bool) {
 }
 
 int main() {
-    let ch : Channel<int> = new Channel<int>(2);
+    let ch : channel<int> = channel<int>(2);
     show(ch.send(1));
     show(ch.send(2));
     print(ch.receive() ?? -1);
@@ -29,13 +28,12 @@ int main() {
     ch.close();
     print(ch.receive() ?? -1);
     show(ch.send(3));
-    show(ch.isClosed());
-    let words : Channel<string> = new Channel<string>(1);
+    show(ch.receive() == null);
+    let words : channel<string> = channel<string>(1);
     words.send("hi");
     print(words.receive() ?? "none");
     setMaxRunning(3);
     print(maxRunning());
-    print(actorCount());
     show(cpuCount() >= 1);
     return 0;
 }

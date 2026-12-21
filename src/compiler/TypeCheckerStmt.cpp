@@ -48,7 +48,10 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
         } else if (late) {
             // a late local: assigned later, read only where every path assigned it
         } else {
-            Ty actual = checkValue(*declarator->children[1], declared);
+            const SyntaxNode &initializer = *declarator->children[1];
+            Ty actual = initializer.kind == NodeKind::CopyArgument
+                            ? checkArgumentValue(initializer, declared)
+                            : checkValue(initializer, declared);
             if (actual != Ty::Error && declared != Ty::Error && !accepts(declared, actual))
                 report(DiagnosticCode::TypeMismatch, *declarator->children[1],
                        "cannot initialize " + std::string(tyName(declared)) + " variable `" +
@@ -267,6 +270,16 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
         program_.stringLoopElements[&node] = declared; // the emitter reads the element kind
         return checkForEachBody(node, declared, false);
     }
+    if (isChannelTy(sequence)) { // K-121/8: receives until the channel is closed and drained
+        Ty element = sequence.parameters()[0];
+        if (declared != Ty::Error && declared != element)
+            report(DiagnosticCode::TypeMismatch, node,
+                   "the loop variable has type " + tyName(declared) + " but the channel carries " + tyName(element));
+        MethodInfo *receive = findMethod(sequence.structInfo(), "receive");
+        program_.channelLoops[&node] = receive->function;
+        noteMethodCall(*receive);
+        return checkForEachBody(node, declared, false);
+    }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "for-each needs an array, found " + tyName(sequence));
@@ -315,6 +328,9 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
         return false;
     case NodeKind::ForStatement:
         checkFor(node);
+        return false;
+    case NodeKind::SpawnStatement:
+        checkSpawn(node);
         return false;
     case NodeKind::Return:
         checkReturn(node);

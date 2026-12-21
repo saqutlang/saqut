@@ -1,0 +1,194 @@
+// HIR generation: the thread boundary (DECISIONS.md K-120, K-121). The backend knows no threads or
+// channels:
+//  - `copy x` is a runtime deep copy of the object graph;
+//  - a moved value is checked to be unreferenced elsewhere (rt_transfer_check), then the local is
+//  emptied;
+//  - `spawn f(a, b)` packs the values into an obj, hands its reference to a new green thread as an
+//  i64
+//    (ref_bits) and a thunk there calls `f` and releases it;
+//  - `for (x in channel)` calls `receive` until it gives null.
+#include "compiler/CompilerMutation.h"
+#include "compiler/HirEmitter.h"
+
+namespace saqut::compiler {
+
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+HirEmitter::Val HirEmitter::emitCopy(const SyntaxNode &node) {
+    Val value = emitExpression(*node.children[0]);
+    Ty type = concrete(value.type);
+    if (!isMovableTy(type) ||
+        compilerMutation() == 199) // mutation 199: `copy` hands over the original
+        return value;
+    locate(node);
+    hir::Type *reference = hirType(type);
+    hir::Value *bits = builder_.refBits(reference, value.value);
+    hir::Value *copied = builder_.callRuntime(hirType(Ty::Long), "rt_deep_copy", {bits});
+    hir::Value *result = builder_.bitsRef(reference, copied);
+    releaseIfOwned(value);
+    return {result, Own::Owned, value.type};
+}
+
+void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value) {
+    if (program_.transfers.count(&argument) == 0 || !isMovableTy(concrete(value.type)))
+        return;
+    if (compilerMutation() ==
+        200) // mutation 200: a moved value is not checked for other references
+        return;
+    frontend::LineColumn position = fileOf(argument).lineColumn(argument.span.begin);
+    hir::Type *intT = hirType(Ty::Int);
+    hir::Value *bits = builder_.refBits(hirType(value.type), value.value);
+    builder_.callRuntime(builder_.voidType(), "rt_transfer_check",
+                         {bits, builder_.stringConst(fileOf(argument).name()),
+                          builder_.constSigned(intT, static_cast<int64_t>(position.line)),
+                          builder_.constSigned(intT, static_cast<int64_t>(position.column))});
+}
+
+// After a move the sender's slot holds null: it gives up its reference, and the scope end releases
+// nothing.
+void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
+    auto transfer = program_.transfers.find(&argument);
+    if (transfer == program_.transfers.end() || transfer->second != Transfer::MoveLocal)
+        return;
+    if (compilerMutation() == 201) // mutation 201: the sender keeps its reference
+        return;
+    const SyntaxNode *name = &argument;
+    while (name->kind == NodeKind::Paren || name->kind == NodeKind::MoveArgument)
+        name = name->children[0];
+    const Binding &binding = *findBinding(std::string(name->text));
+    Ty slot = slotTypeOf(concrete(binding.type));
+    auto *variable = static_cast<hir::Var *>(binding.value);
+    hir::Var *old = aliasOf(slot, variable, "moved");
+    builder_.assignTo(builder_.copy(hirType(slot), optionalNone(slot)), variable);
+    releaseValue({old, Own::Owned, slot});
+}
+
+void HirEmitter::emitSpawn(const SyntaxNode &node) {
+    const SyntaxNode &call = *node.children[0];
+    FunctionInfo &target = *program_.spawns.at(&call);
+    TypeBindings callBindings;
+    if (!target.typeParameters.empty()) {
+        const std::vector<Ty> &written = program_.typeArguments.at(&call);
+        for (size_t i = 0; i < written.size(); ++i)
+            callBindings.push_back({target.typeParameters[i], concrete(written[i])});
+    }
+    std::vector<const SyntaxNode *> nodes(call.children.begin() + 1, call.children.end());
+    std::vector<Val> arguments = emitOperands(nodes);
+    locate(node);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        emitTransferCheck(*nodes[i], arguments[i]);
+    std::vector<Ty> types;
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        types.push_back(substitute(target.parameters[i], callBindings));
+        arguments[i] = convertTo(arguments[i], types[i]);
+        if (arguments[i].own != Own::Owned) // the new thread owns a reference of its own
+            retainValue(arguments[i]);
+    }
+    for (size_t i = 0; i < nodes.size(); ++i)
+        emptyMovedLocal(*nodes[i]);
+
+    SpawnThunk thunk;
+    if (!callBindings.empty()) {
+        std::vector<Ty> bound;
+        for (const auto &binding : callBindings)
+            bound.push_back(binding.second);
+        thunk.callee = functionInstance(target, bound);
+    } else {
+        thunk.callee = hirFunctions_.at(&target);
+    }
+    std::string number = std::to_string(++counter_);
+    hir::Type *longT = hirType(Ty::Long);
+    hir::Value *bits = builder_.constSigned(longT, 0);
+    if (!arguments.empty()) {
+        thunk.arguments = builder_.declareObject("sqt.spawn.arguments." + number);
+        std::vector<hir::FieldValue> fields;
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            builder_.addField(thunk.arguments, "a" + std::to_string(i), hirType(types[i]));
+            fields.push_back({static_cast<int>(i), arguments[i].value});
+        }
+        hir::Value *box = builder_.objNew(thunk.arguments->type, fields);
+        bits = builder_.refBits(thunk.arguments->type, box);
+    }
+    thunk.function =
+        builder_.declareFunction("sqt.spawn." + number, builder_.voidType(), {longT}, {"argument"});
+    builder_.setFunctionDebugName(thunk.function, "spawn " + target.name);
+    builder_.callRuntime(longT, "rt_spawn_with",
+                         {builder_.functionReference(thunk.function), bits});
+    thunks_.push_back(thunk);
+}
+
+void HirEmitter::emitSpawnThunks() {
+    for (const SpawnThunk &thunk : thunks_) {
+        builder_.beginFunction(thunk.function);
+        builder_.clearCurrentLocation();
+        hir::Value *box = nullptr;
+        std::vector<hir::Value *> values;
+        if (thunk.arguments != nullptr) {
+            box = builder_.bitsRef(thunk.arguments->type, thunk.function->params[0].get());
+            for (size_t i = 0; i < thunk.arguments->fields.size(); ++i)
+                values.push_back(
+                    builder_.fieldGet(thunk.arguments->type, box, static_cast<int>(i)));
+        }
+        builder_.call(thunk.callee, values);
+        if (box != nullptr && compilerMutation() != 202) // mutation 202: the argument box leaks
+            builder_.release(thunk.arguments->type, box);
+        builder_.retVoid();
+        builder_.endFunction();
+    }
+}
+
+void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
+    pushScope();
+    Ty channelType = concrete(typeOf(*node.children[1]));
+    Ty element = channelType.parameters()[0];
+    Ty optional = Ty::optionalOf(element);
+    FunctionInfo &receive = *program_.channelLoops.at(&node);
+    Val sequence = emitExpression(*node.children[1]);
+    hir::Var *channel = declareLocal(channelType, "each.channel");
+    builder_.markVariableArtificial(channel);
+    storeIntoVariable(channel, sequence, true);
+    keepReference(channel, channelType);
+    hir::Var *next = declareLocal(optional, "each.next");
+    builder_.markVariableArtificial(next);
+    keepReference(next, optional);
+    hir::Block *condition = builder_.declareBlock(uniqueName("each.cond"));
+    hir::Block *body = builder_.declareBlock(uniqueName("each.body"));
+    hir::Block *step = builder_.declareBlock(uniqueName("each.step"));
+    hir::Block *end = builder_.declareBlock(uniqueName("each.end"));
+    builder_.br(condition);
+    startBlock(condition);
+    locate(node);
+    Val handle = readBinding({channel, channelType});
+    hir::Value *received = builder_.call(methodFunction(receive, channelType), {handle.value});
+    storeIntoVariable(next, {received, isReferenceTy(optional) ? Own::Owned : Own::Plain, optional},
+                      false);
+    builder_.condBr(optionalHas(optional, next), body, end);
+    startBlock(body);
+    loops_.push_back({end, step, scopes_.size()});
+    pushScope();
+    hir::Value *item = optionalGet(optional, next);
+    hir::Var *variable = declareLocal(element, std::string(node.text));
+    builder_.setVariableDebugName(variable, std::string(node.text));
+    storeIntoVariable(variable,
+                      {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
+    scopes_.back().names[std::string(node.text)] = {variable, element};
+    keepReference(variable, element);
+    if (isReferenceTy(optional)) { // the loop variable is the only owner, so the body may move it
+        hir::Var *old = aliasOf(optional, next, "received");
+        builder_.assignTo(builder_.copy(hirType(optional), optionalNone(optional)), next);
+        releaseValue({old, Own::Owned, optional});
+    }
+    emitBlock(*node.children[2], false);
+    popScope();
+    if (!terminated_)
+        builder_.br(step);
+    loops_.pop_back();
+    startBlock(step);
+    emitSafepoint();
+    builder_.br(condition);
+    startBlock(end);
+    popScope();
+}
+
+} // namespace saqut::compiler

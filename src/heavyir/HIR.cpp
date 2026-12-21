@@ -317,12 +317,11 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_cc_stat", "i64 (i64)"},
         // green threads (K-103, K-106, K-107; src/runtime/scheduler.cpp)
         {"rt_spawn", "i64 (fn() -> void)"},
-        // actors (K-116, K-118, K-119; src/runtime/actor.cpp): start, dispatch, stop, drop callbacks and an opaque self
-        {"rt_actor_new", "i64 (fn(i64) -> void, fn(i64, i64, i64) -> void, fn(i64) -> void, fn(i64, i64) -> void, i64)"},
-        {"rt_actor_send", "i64 (i64, i64, i64)"},
-        {"rt_actor_stop", "void (i64)"},
-        {"rt_actor_count", "i64 ()"},
-        {"rt_actor_self", "i64 ()"},
+        // language threads (K-120, K-121; src/runtime/thread.cpp)
+        {"rt_spawn_with", "i64 (fn(i64) -> void, i64)"},
+        {"rt_wait_threads", "void ()"},
+        {"rt_transfer_check", "void (i64, string, i32, i32)"},
+        {"rt_deep_copy", "i64 (i64)"},
         {"rt_cpu_count", "i64 ()"},
         {"rt_set_max_running", "void (i64)"},
         {"rt_max_running", "i64 ()"},
@@ -1479,8 +1478,9 @@ class Verifier {
         case Op::RefBits:
         case Op::BitsRef: {
             const bool toBits = I.op == Op::RefBits;
-            if (!T->isRef()) {
-                E(std::string(toBits ? "ref_bits" : "bits_ref") + ": " + T->str() + " is not a reference type (obj, string, array, anyobj)");
+            if (!T->isRef() && !(T->isOpt() && T->elem->isRef())) {
+                E(std::string(toBits ? "ref_bits" : "bits_ref") + ": " + T->str() +
+                  " is not a reference type (obj, string, array, anyobj)");
                 break;
             }
             if (toBits) {

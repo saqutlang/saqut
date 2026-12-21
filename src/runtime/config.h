@@ -47,4 +47,8 @@ inline constexpr int kSysmonIntervalMillis = 10;
 // Blocking calls (K-107): OS threads of the process-wide pool.
 inline constexpr size_t kBlockingPoolThreads = 2;
 
+// `send` / `spawn` move a struct or array only when nothing outside it refers to it (K-120/24c). false only to
+// measure what the check costs (bench/send_*.sqt): without it an alias can reach another thread's data.
+inline constexpr bool kTransferUniquenessCheck = true;
+
 } // namespace saqut::rt::config

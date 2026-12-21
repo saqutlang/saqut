@@ -93,6 +93,7 @@ class Parser {
     const SyntaxNode *parsePrimary();
     const SyntaxNode *parseLiteral(NodeKind kind);
     const SyntaxNode *parseNew();
+    const SyntaxNode *parseChannelCreation();
     const SyntaxNode *parseLambda();
     const SyntaxNode *parseStructLiteral();
     const SyntaxNode *parseArrayLiteral();

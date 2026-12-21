@@ -39,6 +39,11 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
     Ty ownerType = operands[0].type.structInfo() == method.owner ? operands[0].type
                                                                  : Ty::structOf(method.owner);
     TypeBindings bindings = bindingsOf(ownerType);
+    bool send = program_.sendCalls.count(&node) != 0;
+    if (send) { // before anything else takes a reference: the sender must hold the only one
+        locate(node);
+        emitTransferCheck(*nodes[1], operands[1]);
+    }
     for (size_t i = 0; i < operands.size(); ++i) {
         // rule 1: a receiver or argument read out of a container lives through the call
         operands[i] = retainIfFromContainer(operands[i], 40, 58);
@@ -68,6 +73,8 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
     if (compilerMutation() != 8)
         for (const Val &operand : operands)
             releaseIfOwned(operand);
+    if (send)
+        emptyMovedLocal(*nodes[1]);
     return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
 }
 

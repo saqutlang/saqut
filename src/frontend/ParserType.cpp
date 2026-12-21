@@ -18,7 +18,7 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
         advance();
     }
     SyntaxNode *named = nullptr;
-    if (weakType || isTypeKeyword(current().kind) || at(TokenKind::Void) || at(TokenKind::Identifier)) {
+    if (weakType || isTypeKeyword(current().kind) || at(TokenKind::Void) || at(TokenKind::Channel) || at(TokenKind::Identifier)) {
         Token name = advance();
         named = makeNodeSpan(NodeKind::NamedType, name.span, name.text);
         if (at(TokenKind::Less))

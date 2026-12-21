@@ -232,6 +232,10 @@ static bool usesForeachIndex(const SyntaxNode &node) {
 
 void HirEmitter::emitForEach(const SyntaxNode &node) {
     PollScope pollScope(*this, *node.children[2]);
+    if (program_.channelLoops.count(&node) != 0) {
+        emitChannelForEach(node);
+        return;
+    }
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
     if (bytesOf != nullptr || typeOf(*node.children[1]) == Ty::String) {
         emitStringForEach(node);

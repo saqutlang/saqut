@@ -158,6 +158,14 @@ const SyntaxNode *Parser::parseStatement() {
     case TokenKind::Return:
     case TokenKind::Yield:
         return parseReturnOrYield();
+    case TokenKind::Spawn: { // `spawn f(args);` (DECISIONS.md K-120/1)
+        advance();
+        SyntaxNode *spawn = makeNode(NodeKind::SpawnStatement, begin);
+        spawn->children.push_back(parseExpression());
+        expectSemicolon();
+        spawn->span = spanFrom(begin);
+        return spawn;
+    }
     case TokenKind::Break:
     case TokenKind::Continue: {
         Token keyword = advance();

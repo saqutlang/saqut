@@ -75,6 +75,8 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseArrayLiteral();
     case TokenKind::New:
         return parseNew();
+    case TokenKind::Channel:
+        return parseChannelCreation();
     case TokenKind::If:
         return parseIf(true);
     case TokenKind::While:
@@ -198,6 +200,24 @@ const SyntaxNode *Parser::parseNew() {
             } while (accept(TokenKind::Comma));
         }
         expect(TokenKind::RightParen, "`new` call closing");
+    }
+    node->span = spanFrom(begin);
+    return node;
+}
+
+// `channel<T>(capacity)`: created without `new` (DECISIONS.md K-120/13). A New node with the text "channel".
+const SyntaxNode *Parser::parseChannelCreation() {
+    size_t begin = current().span.begin;
+    Token keyword = current();
+    SyntaxNode *node = makeNodeSpan(NodeKind::New, keyword.span, keyword.text);
+    node->children.push_back(parseType(false));
+    if (expect(TokenKind::LeftParen, "`channel<T>(capacity)` arguments")) {
+        if (!at(TokenKind::RightParen)) {
+            do {
+                node->children.push_back(parseExpression());
+            } while (accept(TokenKind::Comma));
+        }
+        expect(TokenKind::RightParen, "`channel<T>(capacity)` closing");
     }
     node->span = spanFrom(begin);
     return node;

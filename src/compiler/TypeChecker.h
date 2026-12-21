@@ -200,6 +200,16 @@ class TypeChecker {
                      size_t depth, bool writes);
     void finishSharedReads();
 
+    // ---- TypeCheckerThread.cpp: channels, `spawn`, what may cross a thread boundary (K-120, K-121)
+    Ty resolveChannelType(const frontend::SyntaxNode &typeNode);
+    std::string notSendableReason(Ty type, std::unordered_set<const void *> &visiting) const;
+    bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
+    Ty checkChannelCreation(const frontend::SyntaxNode &node);
+    bool checkSendArgument(const frontend::SyntaxNode &call, Ty channel);
+    void checkSpawn(const frontend::SyntaxNode &node);
+    void checkThreadGlobals();
+    bool rejectTransferKeywords(const frontend::SyntaxNode &call);
+
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
     bool accepts(Ty target, Ty actual) const;
     Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
@@ -269,6 +279,7 @@ class TypeChecker {
     bool functionValueAllowed_ = false;  // the next expression is a direct call argument
     StructInfo *currentClass_ = nullptr; // the class of the method being checked (also in lambdas)
     std::vector<TypeParameterInfo *> typeParameters_; // the type parameters in scope
+    bool spawning_ = false;              // checking the call of a `spawn`
     bool assigningField_ = false;        // resolveMember for the target of `x.f = v`
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id

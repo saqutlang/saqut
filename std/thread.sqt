@@ -1,90 +1,6 @@
-// `import { Channel, sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption, actorCount } from "thread";`
-// (DECISIONS.md K-116, K-118, K-119.) The green threads run on one OS thread; a thread that waits parks and costs
-// nothing. All blocking is cooperative: a parked thread is woken by the call that changes what it waits for.
-
-// A typed queue between green threads (K-116 (5)). `capacity` messages fit; a `send` into a full channel parks the
-// sender; a `receive` from an empty one parks the receiver. Capacity 0 is a rendezvous: `send` returns when the value
-// was taken. `close` ends the channel: `send` returns false, `receive` drains what is left, then gives null.
-export class Channel<T> {
-    private items : T[];
-    private head : int;
-    private capacity : int;
-    private closed : bool;
-    private waiting : long[];
-
-    Channel(capacity : int) {
-        this.items = [];
-        this.head = 0;
-        this.capacity = capacity;
-        this.closed = false;
-        this.waiting = [];
-    }
-
-    // Wakes every green thread that waits on this channel; each one looks at the state again.
-    private void wake() {
-        let ids : long[] = this.waiting;
-        this.waiting = [];
-        for (const id : long in ids) {
-            __thread_unpark(id);
-        }
-    }
-
-    private void wait() {
-        this.waiting.push(__thread_self());
-        __thread_park();
-    }
-
-    private int count() {
-        return this.items.length - this.head;
-    }
-
-    public bool send(value : T) {
-        let limit : int = this.capacity;
-        if (limit < 1) {
-            limit = 1;
-        }
-        while (!this.closed && this.count() >= limit) {
-            this.wait();
-        }
-        if (this.closed) {
-            return false;
-        }
-        this.items.push(value);
-        this.wake();
-        if (this.capacity < 1) { // rendezvous: wait until the value was taken
-            while (!this.closed && this.count() > 0) {
-                this.wait();
-            }
-        }
-        return true;
-    }
-
-    public opt<T> receive() {
-        while (this.count() == 0) {
-            if (this.closed) {
-                return null;
-            }
-            this.wait();
-        }
-        let value : T = this.items[this.head];
-        this.head = this.head + 1;
-        if (this.head == this.items.length) {
-            this.items = [];
-            this.head = 0;
-        }
-        this.wake();
-        return value;
-    }
-
-    public void close() {
-        this.closed = true;
-        this.wake();
-    }
-
-    public bool isClosed() {
-        return this.closed;
-    }
-}
+// `import { sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption } from "thread";` (DECISIONS.md K-120,
+// K-121). The green threads run on one OS thread; a thread that waits parks and costs nothing. Threads are started
+// with `spawn` and talk through `channel<T>` (std/channel.sqt).
 
 // Lets the other green threads run for at least `milliseconds`.
 export void sleep(milliseconds : int) {
@@ -117,9 +33,4 @@ export void setPreemption(on : bool) {
     } else {
         __sched_set_preemption(0);
     }
-}
-
-// Actors that are not closed yet, including one whose `onStop` is still running (K-119 (6)).
-export int actorCount() {
-    return __actor_count() as int;
 }

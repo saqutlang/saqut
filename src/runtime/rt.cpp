@@ -62,6 +62,7 @@ const char *panicMessage(int32_t code) {
     case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
     case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
     case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
+    case PANIC_SHARED: return "value is still referenced elsewhere; use copy";
     default: return "unknown panic";
     }
 }
@@ -83,7 +84,6 @@ void setCollectionPending(bool pending) {
     gAllocSlowPath = gChecks || pending;
 }
 void finishProgram(bool debugReport) {
-    actorsShutdown(); // every actor is stopped (children first) before the last collection
     finishCycles(debugReport);
 }
 void noteCollectedObject(const void *object) {
@@ -98,11 +98,10 @@ extern "C" {
 void rt_cc_candidate(void *object);
 void rt_isolate_globals(int64_t bytes);
 int64_t rt_spawn(void (*entry)());
-int64_t rt_actor_new(void (*)(int64_t), void (*)(int64_t, int64_t, int64_t), void (*)(int64_t), void (*)(int64_t, int64_t), int64_t);
-int64_t rt_actor_send(int64_t, int64_t, int64_t);
-void rt_actor_stop(int64_t);
-int64_t rt_actor_count();
-int64_t rt_actor_self();
+int64_t rt_spawn_with(void (*)(int64_t), int64_t);
+void rt_wait_threads();
+void rt_transfer_check(int64_t, void *, int32_t, int32_t);
+int64_t rt_deep_copy(int64_t);
 int64_t rt_cpu_count();
 void rt_set_max_running(int64_t);
 int64_t rt_max_running();
@@ -130,7 +129,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
                                  nullptr, CODE_U8, 0, nullptr, 1, 0, 0, nullptr};
 
 [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col) {
-    if (actorHandlePanic(code, file, line, col)) __builtin_unreachable(); // an actor dies, the program goes on
+    if (threadHandlePanic(code, file, line, col)) __builtin_unreachable(); // a spawned thread dies, the others go on
     std::fflush(stdout);
     std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>", line, col);
     std::fflush(stderr);
@@ -558,11 +557,10 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
         {"rt_isolate_globals", (void *)&rt_isolate_globals},
         {"rt_spawn", (void *)&rt_spawn},
-        {"rt_actor_new", (void *)&rt_actor_new},
-        {"rt_actor_send", (void *)&rt_actor_send},
-        {"rt_actor_stop", (void *)&rt_actor_stop},
-        {"rt_actor_count", (void *)&rt_actor_count},
-        {"rt_actor_self", (void *)&rt_actor_self},
+        {"rt_spawn_with", (void *)&rt_spawn_with},
+        {"rt_wait_threads", (void *)&rt_wait_threads},
+        {"rt_transfer_check", (void *)&rt_transfer_check},
+        {"rt_deep_copy", (void *)&rt_deep_copy},
         {"rt_cpu_count", (void *)&rt_cpu_count},
         {"rt_set_max_running", (void *)&rt_set_max_running},
         {"rt_max_running", (void *)&rt_max_running},

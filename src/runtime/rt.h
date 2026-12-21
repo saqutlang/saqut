@@ -152,6 +152,7 @@ enum PanicCode : int32_t {
     PANIC_LENGTH_CHANGED = 9, // an array's length changed during a for-each over it (frontend)
     PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
     PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
+    PANIC_SHARED = 12,        // a moved struct or array is still referenced elsewhere (K-120/24)
 };
 
 const char *panicMessage(int32_t code);

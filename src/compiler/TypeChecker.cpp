@@ -1,6 +1,7 @@
 // Type checker: declarations, scopes and the entry point (issue #312). Statements are in
 // TypeCheckerStmt.cpp, expressions in TypeCheckerExpr.cpp.
 #include "compiler/TypeChecker.h"
+#include "compiler/Ownership.h"
 
 #include "compiler/CompilerMutation.h"
 #include "compiler/InitializationOrder.h"
@@ -55,6 +56,8 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         }
         return element == Ty::Error ? Ty::Error : Ty::arrayOf(element);
     }
+    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "channel")
+        return resolveChannelType(typeNode);
     if (typeNode.kind == NodeKind::NamedType && typeNode.text == "Result" &&
         typeNode.children.size() == 1) {
         Ty success = resolveType(*typeNode.children[0]);
@@ -346,6 +349,9 @@ void TypeChecker::check() {
         checkFunctionBody(method);
     }
     finishSharedReads();
+    checkThreadGlobals();
+    if (sink_.errorCount() == 0)
+        checkOwnership(program_, sink_);
     analyzeInitialization(program_, sink_);
 }
 

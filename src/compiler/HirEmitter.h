@@ -249,6 +249,20 @@ class HirEmitter {
     Val readCapture(const Binding &binding);
     void storeIntoCapture(const Binding &binding, Val value);
 
+    // ---- HirEmitterThread.cpp: what crosses a thread boundary, `spawn`, for-each over a channel (K-120, K-121)
+    struct SpawnThunk {
+        hir::Function *function = nullptr;  // (i64 argument) -> void
+        hir::TypeDef *arguments = nullptr;  // obj with one field per parameter, null without parameters
+        hir::Function *callee = nullptr;
+    };
+    Val emitCopy(const frontend::SyntaxNode &node);
+    void emitTransferCheck(const frontend::SyntaxNode &argument, const Val &value);
+    void emptyMovedLocal(const frontend::SyntaxNode &argument);
+    void emitSpawn(const frontend::SyntaxNode &node);
+    void emitSpawnThunks();
+    void emitChannelForEach(const frontend::SyntaxNode &node);
+    std::vector<SpawnThunk> thunks_;
+
     // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (DECISIONS.md L-7.5-7.9)
     static bool isClass(Ty type);
     static bool isInterface(Ty type);

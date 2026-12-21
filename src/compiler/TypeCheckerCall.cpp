@@ -190,14 +190,9 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
                "only direct calls of named functions are supported yet");
         return Ty::Error;
     }
-    for (size_t i = 1; i < node.children.size(); ++i) {
-        NodeKind kind = node.children[i]->kind;
-        if (kind == NodeKind::MoveArgument || kind == NodeKind::CopyArgument) {
-            report(DiagnosticCode::NotSupportedYet, *node.children[i],
-                   "`move`/`copy` arguments are not supported yet");
-            return Ty::Error;
-        }
-    }
+    if (!spawning_ && rejectTransferKeywords(node))
+        return Ty::Error;
+    spawning_ = false; // only for this call, not for calls inside its arguments
     std::string name(callee.text);
     // a function-typed parameter shadows a function of the same name (DECISIONS.md L-5.3)
     const Symbol *local = resolveName(callee, name, false);

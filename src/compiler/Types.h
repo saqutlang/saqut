@@ -138,6 +138,10 @@ bool isNumericTy(Ty type);
 unsigned bitsOf(Ty type); // integer/double width
 // A class (not an interface, not a plain struct) can be the target of a weak reference.
 bool isWeakTarget(Ty type);
+// `channel<T>` (std/channel.sqt)
+bool isChannelTy(Ty type);
+// A struct or array (or opt of one): a mutable heap value that `send` moves; false for strings and channels.
+bool isMovableTy(Ty type);
 // Values that are references counted by RC: string, array, struct, opt of those.
 bool isReferenceTy(Ty type);
 // `type` with every bound type parameter replaced

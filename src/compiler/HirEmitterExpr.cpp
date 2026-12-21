@@ -95,6 +95,10 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     locate(node);
     Ty type = typeOf(node);
     switch (node.kind) {
+    case NodeKind::CopyArgument:
+        return emitCopy(node);
+    case NodeKind::MoveArgument:
+        return emitExpression(*node.children[0]);
     case NodeKind::Integer: {
         hir::Type *hirT = hirType(type);
         if (isSignedIntegerTy(type))
