@@ -1,0 +1,26 @@
+// Compile errors: a class value cannot cross a thread boundary, with or without a keyword.
+// Based on: K-120/8 (a class is not data: no channel type, no send, no spawn argument, no
+//   `copy`/`share`/`move`/`mutex`).
+// PROPOSED: message texts and the code name `NotSendable`.
+// ERROR: 20:20: error: class `Counter` cannot be a channel type [NotSendable]
+// ERROR: 20:39: error: class `Counter` cannot be a channel type [NotSendable]
+// ERROR: 22:18: error: class `Counter` cannot be sent [NotSendable]
+// ERROR: 23:18: error: `copy` cannot be applied to class `Counter` [NotSendable]
+// ERROR: 24:15: error: class `Counter` cannot be a spawn argument [NotSendable]
+
+class Counter {
+    public value : int = 0;
+}
+
+void use(counter : Counter) {
+}
+
+int main() {
+    let numbers : channel<int> = channel<int>(1);
+    let counters : channel<Counter> = channel<Counter>(1);
+    let b : Counter = new Counter();
+    numbers.send(b);
+    numbers.send(copy b);
+    spawn use(b);
+    return 0;
+}

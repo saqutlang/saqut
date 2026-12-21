@@ -1,0 +1,25 @@
+// A struct field of a class is sent as an explicit copy. There is no implicit copy.
+// Based on: K-120/8, K-120/18.
+// OUTPUT: got first
+// OUTPUT: kept changed
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<BoxData> = channel<BoxData>(1);
+    let b : Box = new Box();
+
+    ch.send(copy b.boxData);
+    b.boxData.text = "changed";
+
+    let got : BoxData = ch.receive() ?? {text = "closed"};
+    print("got " + got.text);
+    print("kept " + b.boxData.text);
+    return 0;
+}

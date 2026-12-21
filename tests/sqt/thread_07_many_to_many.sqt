@@ -1,0 +1,45 @@
+// Several producers and several consumers share one channel. Every value goes to exactly one consumer.
+// Based on: K-120/1, K-120/2 (channels do not belong to a thread).
+// 3 producers x (1..100) = 3 * 5050 = 15150.
+// OUTPUT: total 15150
+
+void producer(jobs : channel<int>, finished : channel<bool>) {
+    for (let i : int = 1; i <= 100; i += 1) {
+        jobs.send(i);
+    }
+    finished.send(true);
+}
+
+void consumer(jobs : channel<int>, sums : channel<long>) {
+    let mine : long = 0;
+    let next : opt<int> = jobs.receive();
+    while (next != null) {
+        mine += (next ?? 0) as long;
+        next = jobs.receive();
+    }
+    sums.send(mine);
+}
+
+int main() {
+    let jobs : channel<int> = channel<int>(16);
+    let finished : channel<bool> = channel<bool>(3);
+    let sums : channel<long> = channel<long>(2);
+
+    spawn consumer(jobs, sums);
+    spawn consumer(jobs, sums);
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn producer(jobs, finished);
+    }
+
+    for (let i : int = 0; i < 3; i += 1) {
+        let ok : opt<bool> = finished.receive();
+    }
+    jobs.close(); // only after every producer is done
+
+    let total : long = 0;
+    for (let i : int = 0; i < 2; i += 1) {
+        total += sums.receive() ?? 0;
+    }
+    print("total " + (total as string));
+    return 0;
+}

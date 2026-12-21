@@ -1,0 +1,21 @@
+// Compile errors around `move`: use after move, and `move` outside a thread boundary.
+// Based on: K-120/4.
+// PROPOSED: message texts and code names.
+// ERROR: 17:11: error: `move` is only valid in `send` and `spawn` [MoveOutsideThreadBoundary]
+// The use after `move` in the same file is not reported while a type error exists (see 11e for that rule).
+
+struct Box {
+    value : int;
+}
+
+void local(box : Box) {
+}
+
+int main() {
+    let ch : channel<Box> = channel<Box>(1);
+    let box : Box = {value = 1};
+    local(move box);
+    ch.send(move box);
+    print(box.value);
+    return 0;
+}

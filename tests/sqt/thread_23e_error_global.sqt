@@ -1,0 +1,26 @@
+// Compile errors: a `let` global or a struct global accessed from spawned code, even for reading.
+// Based on: K-120/15, K-121/11 (the check follows the call graph from the spawned function).
+// PROPOSED: message texts and the code name `GlobalFromThread`.
+// ERROR: 15:5: error: global `total` cannot be used by spawned code [GlobalFromThread]
+// ERROR: 20:11: error: global `limits` cannot be used by spawned code [GlobalFromThread]
+
+struct Limits {
+    max : int;
+}
+
+let total : int = 0;
+const limits : Limits = {max = 10}; // `const` is shallow: the fields stay writable
+
+void bump() {
+    total += 1;
+}
+
+void worker() {
+    bump();
+    print(limits.max);
+}
+
+int main() {
+    spawn worker();
+    return 0;
+}

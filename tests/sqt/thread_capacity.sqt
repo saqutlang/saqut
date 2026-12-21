@@ -1,0 +1,31 @@
+// A full channel parks the sender until one item is taken (K-120/2); the progress channel shows how far it got.
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: no more
+// OUTPUT: 1
+// OUTPUT: 3
+import { sleep } from "thread";
+
+void producer(ch : channel<int>, progress : channel<int>) {
+    for (let i : int = 1; i <= 3; i += 1) {
+        ch.send(i);
+        progress.send(i);
+    }
+    ch.close();
+    progress.close();
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(2);
+    let progress : channel<int> = channel<int>(8);
+    spawn producer(ch, progress);
+    sleep(30);
+    print(progress.receive() ?? 0);
+    print(progress.receive() ?? 0);
+    print("no more"); // the third send is parked
+    print(ch.receive() ?? 0);
+    print(progress.receive() ?? 0);
+    for (const v : int in ch) {
+    }
+    return 0;
+}

@@ -1,0 +1,30 @@
+// The `thread` module: `sleep`, `yieldNow`, `cpuCount`, `setMaxRunning`.
+// Based on: K-114 (the only setting is `setMaxRunning`), K-120/7.
+// PROPOSED: the signatures `sleep(ms : int)`, `yieldNow()`, `cpuCount() : int`,
+//   `setMaxRunning(n : int)`.
+// OUTPUT: cpu count is positive
+// OUTPUT: bravo
+// OUTPUT: alpha
+
+import { sleep, yieldNow, cpuCount, setMaxRunning } from "thread";
+
+void sleeper(name : string, ms : int, woke : channel<string>) {
+    yieldNow(); // lets another ready thread run first
+    sleep(ms);
+    woke.send(name);
+}
+
+int main() {
+    if (cpuCount() > 0) {
+        print("cpu count is positive");
+    }
+    setMaxRunning(cpuCount());
+
+    let woke : channel<string> = channel<string>(2);
+    spawn sleeper("alpha", 60, woke);
+    spawn sleeper("bravo", 20, woke);
+    for (let i : int = 0; i < 2; i += 1) {
+        print(woke.receive() ?? "closed");
+    }
+    return 0;
+}

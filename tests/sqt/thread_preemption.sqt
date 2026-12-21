@@ -1,0 +1,24 @@
+// A thread that only computes does not keep the others from running (K-103, K-115).
+// OUTPUT: pong
+void spinner(quit : channel<bool>) {
+    let n : int = 0;
+    while (n >= 0) {
+        n = (n + 1) % 1000;
+    }
+    quit.send(true);
+}
+
+void ponger(replies : channel<string>) {
+    replies.send("pong");
+}
+
+void main() {
+    let quit : channel<bool> = channel<bool>(1);
+    let replies : channel<string> = channel<string>(1);
+    spawn spinner(quit);
+    spawn ponger(replies);
+    print(replies.receive() ?? "closed");
+    let data : int[] = [];
+    print(data[0]);
+}
+// PANIC: panic: array index out of bounds

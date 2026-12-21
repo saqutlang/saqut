@@ -1,0 +1,11 @@
+// Compile error: a lambda cannot be sent.
+// Based on: K-121/1 (a lambda is not sendable).
+// PROPOSED: message text and the code name `NotSendable`.
+// ERROR: 9:18: error: a lambda cannot be sent [NotSendable]
+
+int main() {
+    let numbers : channel<int> = channel<int>(1);
+    let base : int = 10;
+    numbers.send(int(v : int) { return v + base; });
+    return 0;
+}

@@ -1,0 +1,21 @@
+// Blocking receive: `receive()` parks the thread until a value arrives.
+// Based on: K-120/2.
+// PROPOSED: `receive()` returns `opt<T>`; `null` means "closed and nothing left".
+// OUTPUT: waiting
+// OUTPUT: got hello
+
+import { sleep } from "thread";
+
+void slowSender(ch : channel<string>) {
+    sleep(20);
+    ch.send("hello");
+}
+
+int main() {
+    let ch : channel<string> = channel<string>(1);
+    spawn slowSender(ch);
+
+    print("waiting");
+    print("got " + (ch.receive() ?? "closed")); // main sleeps here
+    return 0;
+}

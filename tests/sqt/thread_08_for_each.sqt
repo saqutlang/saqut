@@ -1,0 +1,21 @@
+// for-each over a channel: receives until the channel is closed and drained.
+// Based on: K-121/8 (lowered by the compiler to `receive()` until it returns null).
+// OUTPUT: a
+// OUTPUT: b
+// OUTPUT: done
+
+void producer(ch : channel<string>) {
+    ch.send("a");
+    ch.send("b");
+    ch.close();
+}
+
+int main() {
+    let ch : channel<string> = channel<string>(1);
+    spawn producer(ch);
+    for (const s : string in ch) {
+        print(s);
+    }
+    print("done");
+    return 0;
+}

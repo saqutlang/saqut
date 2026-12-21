@@ -1,0 +1,15 @@
+// A primitive parameter is a copy, so the function owns it and may `move` it.
+// Based on: K-120/18.
+// OUTPUT: 7 7
+
+void forward(n : int, out : channel<int>) {
+    out.send(move n);
+}
+
+int main() {
+    let out : channel<int> = channel<int>(1);
+    let value : int = 7;
+    forward(value, out);
+    print(((out.receive() ?? 0) as string) + " " + (value as string)); // the caller's value is untouched
+    return 0;
+}

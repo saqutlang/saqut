@@ -1,0 +1,21 @@
+// Compile errors: a struct or array through which a class can be reached is not sendable either.
+// Based on: K-121/1 (sendable is deep).
+// PROPOSED: message texts and the code name `NotSendable`.
+// ERROR: 18:16: error: `Job` cannot be a channel type: field `log` is class `Logger` [NotSendable]
+// ERROR: 18:31: error: `Job` cannot be a channel type: field `log` is class `Logger` [NotSendable]
+// ERROR: 19:17: error: `Logger[]` cannot be a channel type: its element is class `Logger` [NotSendable]
+// ERROR: 19:37: error: `Logger[]` cannot be a channel type: its element is class `Logger` [NotSendable]
+
+class Logger {
+}
+
+struct Job {
+    id : int;
+    log : Logger;
+}
+
+int main() {
+    let jobs : channel<Job> = channel<Job>(1);
+    let lists : channel<Logger[]> = channel<Logger[]>(1);
+    return 0;
+}
