@@ -148,7 +148,7 @@
   - `isolated` aktörün kendi yığınında `weak` serbesttir;
   - `isolated` yalnız `Actor` alt sınıfında geçerlidir;
   - `isolated` aktöre giden mesaj taşınan nesne ve tutamaç karışımı olabilir.
-  Mimar eki (2026-12-22, AK-1): `onStart` her zaman koşar; `new`'in hemen ardından `stop` gelse de `onStop` yalnız `onStart` bittikten sonra çalışır (kuyruk o arada atılır). `Channel<T>` ve `Actor` `std/thread.sqt` içinde sıradan (generic) sınıflardır, yerleşik tip değil; `onMessage` toplama, `send` tip denetimi ve dış erişim kısıtı derleyicidedir.
+  Mimar eki (2026-12-22, AK-1): `onStart` her zaman koşar; `new`'in hemen ardından `stop` gelse de `onStop` yalnız `onStart` bittikten sonra çalışır (kuyruk o arada atılır). `Channel<T>` ve `Actor` `std/thread.sqt` içinde sıradan (generic) sınıflardır, yerleşik tip değil; `onMessage` toplama, `send` tip denetimi ve dış erişim kısıtı derleyicidedir. `for (const v : T in ch)` yalnız `Channel<T>` için derleyici indirgemesidir (`receive()` `null` dönene kadar); genel yineleyici protokolü açılmadı.
 - **K-108** Ayırıcı performans hedefleri (2026-12-21, T-B): isolate yığını ayırıcısı (1) sık yolda satır içi (ayırma/bırakmada çağrı yok; yavaş yol çağrı), (2) bırakma sırası ölçülerek seçilir (bugünkü LIFO, ters itme, tembel bırakma), (3) tembel bırakma: çocuk azaltımı o bellek yeniden ayrılırken; bekleyen çöp `config.h` sınırıyla, program/isolate sonunda tamamen boşaltılır (sızıntı sayacı 0). Hedef: büyük binary-trees ve tree_parse'ta NORC'a oran ≤ 1,5 (`scripts/t0b_measure.py`); tutmazsa rapor nedenini sayıyla söyler, iş durmaz, GC sorusu açılmaz. C oranı bilgi amaçlı (K-74).
 
 ## 7. Host sınırı ve stdlib
