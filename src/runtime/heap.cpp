@@ -236,7 +236,7 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
 
 void releasePage(Heap *heap, Page *page) {
     unlinkPage(heap, page);
-    if (heap->idleCount < config::kMaxIdlePages) {
+    if (heap->idleCount < config::kMaxIdlePages && compiler::compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
         ++heap->idleCount;

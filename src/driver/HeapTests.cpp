@@ -69,6 +69,26 @@ void pageFillsAndEmpties() {
     heapDestroy(heap);
 }
 
+// K-108: empty pages are kept up to kMaxIdlePages; the rest go back to the system (and the next round
+// reuses the kept ones without mapping again).
+void idlePagesAreBounded() {
+    Heap *heap = heapCreate();
+    size_t perPage = (config::kHeapPageBytes - 96) / 256;
+    size_t pages = config::kMaxIdlePages + 40;
+    std::vector<void *> blocks;
+    for (size_t i = 0; i < perPage * pages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    size_t mappedFull = heapMappedCount();
+    for (void *block : blocks) heapFree(block);
+    HeapStats empty = heapStats(heap);
+    check(heapMallocMode() || empty.idlePages == config::kMaxIdlePages, "idle pages stop at kMaxIdlePages");
+    check(heapMallocMode() || mappedFull - heapMappedCount() == 40, "pages beyond the idle limit are unmapped");
+    blocks.clear();
+    for (size_t i = 0; i < perPage * config::kMaxIdlePages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    check(heapMallocMode() || heapStats(heap).idlePages == 0, "kept pages are reused first");
+    for (void *block : blocks) heapFree(block);
+    heapDestroy(heap);
+}
+
 void largeObjects() {
     Heap *heap = heapCreate();
     size_t big = config::kLargeObjectBytes * 5 + 7;
@@ -275,6 +295,7 @@ int heapTests() {
     sizeClasses();
     allocFreeReuse();
     pageFillsAndEmpties();
+    idlePagesAreBounded();
     largeObjects();
     destroyCounters();
     adopt();

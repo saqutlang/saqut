@@ -5,10 +5,11 @@
 #  174 a size class one step too small           175 the live count of a page never drops (an empty page is never returned)
 #  176 heapDestroy skips the large objects       177 an array grows in the running isolate's heap, not its own
 #  178 every global gets the same offset (sqttest)   179 no guard region below the stack (tests/hir/stack_overflow.hir)
+#  185 an empty page is always unmapped, the idle pool is never used
 # Exit code: 1 if the control is not clean or a mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 status=0
-for n in 0 174 175 176 177 178 179; do
+for n in 0 174 175 176 177 178 179 185; do
   suite=test
   [ "$n" = 178 ] && suite=sqttest
   [ "$n" = 179 ] && suite=hirtest

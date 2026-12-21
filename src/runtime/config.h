@@ -22,7 +22,7 @@ inline constexpr size_t kCycleBackoffLimit = size_t(1) << 40;
 // pages for reuse; the rest go back to the system.
 inline constexpr size_t kHeapPageBytes = size_t(64) << 10;
 inline constexpr size_t kLargeObjectBytes = size_t(32) << 10;
-inline constexpr size_t kMaxIdlePages = 64;
+inline constexpr size_t kMaxIdlePages = 1024;
 // Freed large objects stay mapped for reuse (the page faults of a fresh mapping cost more than the
 // allocation): at most this many bytes per isolate, a cached mapping is reused for requests of
 // kLargeReuseDivisor-th to the full size of it.
