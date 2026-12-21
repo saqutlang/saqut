@@ -4,6 +4,10 @@
 // rt_ctx_start, which calls the entry function with the thread record in rdi.
 #include "runtime/isolate.h"
 
+#ifdef SAQUT_ASAN_BUILD
+#include <sanitizer/common_interface_defs.h>
+#endif
+
 #if !defined(__x86_64__)
 #error "the green thread runtime supports x86_64 only (PLAN.md)"
 #endif
@@ -38,7 +42,22 @@ extern "C" void rt_ctx_start();
 
 namespace saqut::rt {
 
-void contextSwitch(GreenThread *from, GreenThread *to) { rt_ctx_switch(from, to); }
+void contextSwitch(GreenThread *from, GreenThread *to) {
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_start_switch_fiber(&from->asanFakeStack, to->guardHigh, to->usableBytes);
+    rt_ctx_switch(from, to);
+    __sanitizer_finish_switch_fiber(from->asanFakeStack, nullptr, nullptr);
+#else
+    rt_ctx_switch(from, to);
+#endif
+}
+
+// First thing a new thread does (it arrives without going through contextSwitch's tail).
+void contextArrived() {
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_finish_switch_fiber(nullptr, nullptr, nullptr);
+#endif
+}
 
 // Prepares the first switch into `thread`: the frame rt_ctx_switch unwinds, then rt_ctx_start calls `entry(thread)`.
 void contextPrepare(GreenThread *thread, void (*entry)(GreenThread *)) {

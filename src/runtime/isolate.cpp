@@ -13,6 +13,10 @@
 #include <mutex>
 #include <vector>
 
+#ifdef SAQUT_ASAN_BUILD
+#include <sanitizer/common_interface_defs.h>
+#endif
+
 #if !defined(__x86_64__)
 #error "the green thread runtime supports x86_64 only (docs: PLAN.md)"
 #endif
@@ -154,10 +158,18 @@ namespace {
 struct Call {
     void (*function)(void *);
     void *argument;
+    const void *hostBottom = nullptr; // AddressSanitizer: the stack we return to
+    size_t hostSize = 0;
 };
 void callTrampoline(void *raw) {
     auto *call = static_cast<Call *>(raw);
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_finish_switch_fiber(nullptr, &call->hostBottom, &call->hostSize);
+#endif
     call->function(call->argument);
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_start_switch_fiber(nullptr, call->hostBottom, call->hostSize); // back to the host stack
+#endif
 }
 } // namespace
 
@@ -166,7 +178,14 @@ void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *
     GreenThread *thread = threadCreate(isolate, usableBytes);
     registerMainThread(isolate, thread);
     Call call{function, argument};
+#ifdef SAQUT_ASAN_BUILD
+    void *hostFake = nullptr;
+    __sanitizer_start_switch_fiber(&hostFake, thread->guardHigh, thread->usableBytes);
+#endif
     rt_call_on_stack(thread->stackTop, callTrampoline, &call);
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_finish_switch_fiber(hostFake, nullptr, nullptr);
+#endif
     destroyAllThreads(isolate);
 }
 

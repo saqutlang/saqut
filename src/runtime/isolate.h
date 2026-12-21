@@ -17,6 +17,14 @@ namespace saqut::rt {
 
 struct Isolate;
 
+// AddressSanitizer must be told about every stack switch (fibers), or its stack bookkeeping goes wrong and
+// every panic prints a warning (docs: https://github.com/google/sanitizers/issues/189).
+#ifdef SAQUT_ASAN_BUILD
+inline constexpr bool kAsanFibers = true;
+#else
+inline constexpr bool kAsanFibers = false;
+#endif
+
 enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
 
 // The first words are read by generated code and the context switch: the magic (0), the isolate (8) and the
@@ -37,6 +45,7 @@ struct GreenThread {
     void (*entry)();          // a spawned thread runs this, then finishes
     int64_t wakeAtNanos;      // Sleeping: the monotonic time to wake at
     std::vector<int64_t> joiners; // threads parked until this one is Done
+    void *asanFakeStack = nullptr; // AddressSanitizer fiber bookkeeping (ASan builds only)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32,

@@ -17,6 +17,7 @@ namespace saqut::rt {
 
 void contextSwitch(GreenThread *from, GreenThread *to);
 void contextPrepare(GreenThread *thread, void (*entry)(GreenThread *));
+void contextArrived();
 void startSysmon();
 
 namespace {
@@ -157,6 +158,7 @@ void destroyAllThreads(Isolate *isolate) {
 namespace {
 
 void threadEntry(GreenThread *self) {
+    contextArrived();
     Isolate *isolate = self->isolate;
     for (GreenThread *dead : isolate->zombies) threadDestroy(dead); // we arrive through a switch
     isolate->zombies.clear();
