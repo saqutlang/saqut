@@ -2,6 +2,7 @@
 // Every config::kSysmonIntervalMillis it looks at each isolate; a green thread that has run longer than that while
 // another one waits gets its preemption flag set (read at safepoints). It never touches anything else.
 #include "runtime/config.h"
+#include "runtime/cycles.h"
 #include "runtime/isolate.h"
 
 #include <atomic>
@@ -22,6 +23,7 @@ void sysmonMain() {
     for (;;) {
         timespec interval{0, (long)config::kSysmonIntervalMillis * 1000000L};
         nanosleep(&interval, nullptr);
+        if (!runtimePreemptionOn()) continue; // setPreemption(false): cooperative scheduling only
         for (Isolate *isolate : isolatesSnapshot()) {
             GreenThread *current = isolate->current;
             if (!current || isolate->readyCount.load(std::memory_order_relaxed) == 0) continue;

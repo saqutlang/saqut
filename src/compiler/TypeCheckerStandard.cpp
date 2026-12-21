@@ -61,6 +61,18 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
         {"__cc_collect", "rt_cc_collect", Ty::Long, {}},
         {"__cc_set_mode", "rt_cc_set_mode", Ty::Void, {Ty::Long}},
         {"__cc_stat", "rt_cc_stat", Ty::Long, {Ty::Long}},
+        // green threads and actors (std/thread.sqt; src/runtime/scheduler.cpp, actor.cpp)
+        {"__thread_park", "rt_park", Ty::Void, {}},
+        {"__thread_unpark", "rt_unpark", Ty::Void, {Ty::Long}},
+        {"__thread_self", "rt_thread_self", Ty::Long, {}},
+        {"__thread_yield", "rt_yield", Ty::Void, {}},
+        {"__thread_sleep", "rt_sleep", Ty::Void, {Ty::Long}},
+        {"__actor_count", "rt_actor_count", Ty::Long, {}},
+        {"__actor_stop", "rt_actor_stop", Ty::Void, {Ty::Long}},
+        {"__sched_cpu_count", "rt_cpu_count", Ty::Long, {}},
+        {"__sched_set_max_running", "rt_set_max_running", Ty::Void, {Ty::Long}},
+        {"__sched_max_running", "rt_max_running", Ty::Long, {}},
+        {"__sched_set_preemption", "rt_set_preemption", Ty::Void, {Ty::Long}},
     };
     for (const RuntimePrimitive &entry : runtimePrimitives) {
         if (name != entry.name)

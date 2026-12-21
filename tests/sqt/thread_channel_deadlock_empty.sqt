@@ -1,0 +1,9 @@
+// A channel operation that cannot proceed parks the only green thread: the scheduler reports the deadlock (empty).
+// PANIC: fatal: all green threads are asleep (deadlock)
+import { Channel } from "thread";
+int main() {
+    let ch : Channel<string> = new Channel<string>(4);
+    let v : opt<string> = ch.receive();
+    print("unreachable");
+    return 0;
+}

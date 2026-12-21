@@ -9,6 +9,7 @@
 #include "runtime/config.h"
 #include "runtime/heap.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -260,6 +261,9 @@ void setPreemptPollCounting(bool counting) { gPollCounting = counting; }
 bool preemptPollCounting() { return gPollCounting; }
 int64_t preemptPollCount() { return gPollCount; }
 void countPreemptPoll() { ++gPollCount; }
+static std::atomic<bool> gRuntimePreemption{true};
+void setRuntimePreemption(bool on) { gRuntimePreemption.store(on); }
+bool runtimePreemptionOn() { return gRuntimePreemption.load(); }
 
 static bool gCyclesDisabled = false;
 void setCyclesDisabled(bool disabled) {

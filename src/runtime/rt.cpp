@@ -103,6 +103,10 @@ int64_t rt_actor_send(int64_t, int64_t, int64_t);
 void rt_actor_stop(int64_t);
 int64_t rt_actor_count();
 int64_t rt_actor_self();
+int64_t rt_cpu_count();
+void rt_set_max_running(int64_t);
+int64_t rt_max_running();
+void rt_set_preemption(int64_t);
 void rt_yield();
 void rt_yield_preempted();
 void rt_park();
@@ -559,6 +563,10 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_actor_stop", (void *)&rt_actor_stop},
         {"rt_actor_count", (void *)&rt_actor_count},
         {"rt_actor_self", (void *)&rt_actor_self},
+        {"rt_cpu_count", (void *)&rt_cpu_count},
+        {"rt_set_max_running", (void *)&rt_set_max_running},
+        {"rt_max_running", (void *)&rt_max_running},
+        {"rt_set_preemption", (void *)&rt_set_preemption},
         {"rt_yield", (void *)&rt_yield},
         {"rt_yield_preempted", (void *)&rt_yield_preempted},
         {"rt_park", (void *)&rt_park},

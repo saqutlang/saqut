@@ -33,6 +33,9 @@ void setPreemptPollCounting(bool counting);
 bool preemptPollCounting();
 int64_t preemptPollCount();
 void countPreemptPoll();
+// `setPreemption(on)` of std/thread.sqt: switches the sysmon thread's flag setting on and off at run time.
+void setRuntimePreemption(bool on);
+bool runtimePreemptionOn();
 
 // Experiment (--cycles=none-exp, K-113 measurement): generated code registers no candidates at all and no
 // collection ever runs; the difference to the normal mode is what the cycle machinery costs.

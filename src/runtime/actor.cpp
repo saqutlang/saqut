@@ -8,6 +8,7 @@
 //  - `main` returning stops every actor, the last created first (children before their parents).
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
+#include "runtime/cycles.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <deque>
 #include <unistd.h>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -54,6 +56,7 @@ namespace {
 
 std::atomic<bool> gAnyActor{false};
 std::atomic<int> gInterrupts{0};
+std::atomic<int64_t> gMaxRunning{1};
 
 ActorTable &tableOf(Isolate *isolate) {
     if (!isolate->actors) isolate->actors = new ActorTable();
@@ -241,5 +244,12 @@ int64_t rt_actor_self() {
     ActorRecord *actor = currentThread()->actor;
     return actor ? actor->id : 0;
 }
+
+// Scheduler settings (std/thread.sqt). One OS thread runs all actors until `isolated` actors exist (AK-2), so the
+// limit is stored and read back; preemption can be switched off at run time (the sysmon thread then sets no flag).
+int64_t rt_cpu_count() { return (int64_t)std::max(1u, std::thread::hardware_concurrency()); }
+void rt_set_max_running(int64_t n) { gMaxRunning.store(n < 1 ? 1 : n); }
+int64_t rt_max_running() { return gMaxRunning.load(); }
+void rt_set_preemption(int64_t on) { saqut::rt::setRuntimePreemption(on != 0); }
 
 } // extern "C"
