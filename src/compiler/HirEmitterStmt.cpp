@@ -213,6 +213,10 @@ void HirEmitter::emitIf(const SyntaxNode &node) {
 }
 
 void HirEmitter::emitWhile(const SyntaxNode &node) {
+    if (const SyntaxNode *bound = countedWhileBound(node)) {
+        emitCountedLoop(nullptr, *node.children[0], *node.children[1]->children.back(), *node.children[1], true, *bound);
+        return;
+    }
     hir::Block *condBlock = builder_.declareBlock(uniqueName("while.cond"));
     hir::Block *bodyBlock = builder_.declareBlock(uniqueName("while.body"));
     hir::Block *endBlock = builder_.declareBlock(uniqueName("while.end"));

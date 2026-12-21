@@ -296,6 +296,10 @@ class HirEmitter {
     Val widen(Val value);
     const frontend::SyntaxNode *countedBound(const frontend::SyntaxNode &node);
     void emitCountedFor(const frontend::SyntaxNode &node, const frontend::SyntaxNode &bound);
+    const frontend::SyntaxNode *countedWhileBound(const frontend::SyntaxNode &node);
+    void emitCountedLoop(const frontend::SyntaxNode *init, const frontend::SyntaxNode &condition,
+                         const frontend::SyntaxNode &step, const frontend::SyntaxNode &body, bool stepIsLast,
+                         const frontend::SyntaxNode &bound);
     void emitReturn(const frontend::SyntaxNode &node);
     void emitJump(bool isBreak);
     // K-115 loop splitting: `limit` is the end of the current chunk; `start` computes it, `done` polls.

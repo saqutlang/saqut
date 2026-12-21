@@ -1,0 +1,36 @@
+// K-115: `while (i < bound) { ...; i += 1; }` (the step is the last statement) is split like a counted for. Three
+// other shapes stay unsplit and poll at every back edge: a `continue`, a second assignment of the counter,
+// and a bound that the body changes. Polls = main's entry poll + chunk boundaries of the split loop + one per
+// round of each unsplit loop.
+int main() {
+    let total : int = 0;
+    let i : int = 0;
+    while (i < 10000) {
+        total = total + 1;
+        i += 1;
+    }
+    let j : int = 0;
+    while (j < 3) {
+        j += 1;
+        if (j == 2) {
+            continue;
+        }
+        total = total + 1;
+    }
+    let k : int = 0;
+    while (k < 3) {
+        k += 1;
+        total = total + 1;
+        k += 0;
+    }
+    let bound : int = 2;
+    let m : int = 0;
+    while (m < bound) {
+        bound = 3;
+        m += 1;
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: 10005
+// POLLS: 12

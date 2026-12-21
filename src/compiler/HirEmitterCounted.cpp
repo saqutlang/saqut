@@ -32,6 +32,13 @@ bool lambdaAssigns(const SyntaxNode &node, std::string_view name) {
     return false;
 }
 
+bool hasContinue(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Continue) return true;
+    for (const SyntaxNode *child : node.children)
+        if (child != nullptr && hasContinue(*child)) return true;
+    return false;
+}
+
 bool isIntegerLiteral(const SyntaxNode &node, std::string_view text) {
     return node.kind == NodeKind::Integer && node.text == text;
 }
@@ -86,8 +93,38 @@ HirEmitter::Val HirEmitter::widen(Val value) {
 }
 
 void HirEmitter::emitCountedFor(const SyntaxNode &node, const SyntaxNode &boundNode) {
+    emitCountedLoop(node.children[0], *node.children[1], *node.children[2], *node.children[3], false, boundNode);
+}
+
+// `while (i < bound) { ...; i += 1; }` where the step is the last statement of the body, nothing else assigns `i`,
+// the body has no `continue`, and the bound cannot change: the same loop as a counted `for`.
+const SyntaxNode *HirEmitter::countedWhileBound(const SyntaxNode &node) {
+    if (rt::preemptDisabled() || compilerMutation() == 182) return nullptr;
+    const SyntaxNode &condition = *node.children[0];
+    const SyntaxNode &body = *node.children[1];
+    if (body.children.empty() || condition.kind != NodeKind::Binary || condition.text != "<") return nullptr;
+    if (condition.children[0]->kind != NodeKind::Name) return nullptr;
+    std::string_view variable = condition.children[0]->text;
+    const SyntaxNode &step = *body.children.back();
+    if (!stepsByOne(step, variable)) return nullptr;
+    const Binding *binding = findBinding(std::string(variable));
+    if (binding == nullptr || (binding->type != Ty::Int && binding->type != Ty::Long)) return nullptr;
+    for (size_t k = 0; k + 1 < body.children.size(); ++k)
+        if (assignsName(*body.children[k], variable) || hasContinue(*body.children[k])) return nullptr;
+    const SyntaxNode &bound = *condition.children[1];
+    if (bound.kind == NodeKind::Integer) return &bound;
+    if (bound.kind != NodeKind::Name || bound.text == variable) return nullptr;
+    if (findBinding(std::string(bound.text)) == nullptr) return nullptr;
+    for (size_t k = 0; k + 1 < body.children.size(); ++k)
+        if (assignsName(*body.children[k], bound.text)) return nullptr;
+    if (info_ != nullptr && info_->node != nullptr && lambdaAssigns(*info_->node, bound.text)) return nullptr;
+    return &bound;
+}
+
+void HirEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNode &condition, const SyntaxNode &step,
+                                 const SyntaxNode &body, bool stepIsLast, const SyntaxNode &boundNode) {
     pushScope();
-    emitStatement(*node.children[0]);
+    if (init != nullptr) emitStatement(*init);
     hir::Type *longT = hirType(Ty::Long);
     hir::Block *start = builder_.declareBlock(uniqueName("for.chunk"));
     hir::Block *condBlock = builder_.declareBlock(uniqueName("for.cond"));
@@ -96,7 +133,6 @@ void HirEmitter::emitCountedFor(const SyntaxNode &node, const SyntaxNode &boundN
     hir::Block *doneBlock = builder_.declareBlock(uniqueName("for.chunk.done"));
     hir::Block *pollBlock = builder_.declareBlock(uniqueName("for.poll"));
     hir::Block *endBlock = builder_.declareBlock(uniqueName("for.end"));
-    const SyntaxNode &condition = *node.children[1];
     hir::Var *limit = builder_.declareVariable(longT, uniqueName("chunk.limit"), builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(limit);
     builder_.br(start);
@@ -113,11 +149,17 @@ void HirEmitter::emitCountedFor(const SyntaxNode &node, const SyntaxNode &boundN
     builder_.condBr(builder_.compare(hir::Op::Lt, longT, current.value, limit), bodyBlock, doneBlock);
     startBlock(bodyBlock);
     loops_.push_back({endBlock, stepBlock, scopes_.size()});
-    emitBlock(*node.children[3], true);
+    if (stepIsLast) {
+        pushScope();
+        for (size_t k = 0; k + 1 < body.children.size(); ++k) emitStatement(*body.children[k]);
+        popScope();
+    } else {
+        emitBlock(body, true);
+    }
     if (!terminated_) builder_.br(stepBlock);
     loops_.pop_back();
     startBlock(stepBlock);
-    emitStatement(*node.children[2]);
+    emitStatement(step);
     builder_.br(condBlock);
     startBlock(doneBlock);
     Val after = widen(emitExpression(*condition.children[0]));
