@@ -111,7 +111,13 @@
   (3) **Panic:** thread anında kapanır, diğerleri etkilenmez. Geliştiriciye yalnız "kapandı" bilgisi gider (`onStop`), sebep gönderilmez; yeniden kurmak geliştiricinin işi. stderr raporu, panic taşıma gibi ek mekanizma yok. Kapanan kanaldan `receive` null döner.
   (4) **Soket/sunucu API'leri:** gelen bağlantı ya da mesaj için kullanıcı thread açmaz, işleyici verir. Çalışma zamanı her seferinde yeni thread açmaz: o anki thread boştaysa onu kullanır, doluysa yeni thread açar ya da başka thread'i kullanır.
   (5) **Kanal:** `thread` modülü import edilir, kanal oradan gelir: `Channel<JobClass>(16)`, kapasite verilir.
-  Açık: istek-cevap (bir aktörün "hesapla" mesajına cevabı nasıl aldığı), ADR-7'nin 6–10. soruları.
+  (6) **İstek-cevap:** cevap ayrı bir mesaj olarak gelir (Erlang/Akka `tell`); `ask` yok, bekleyen çağrı yok. Gerekirse cevap kanalı mesajın alanı olarak gönderilebilir.
+  (7) Taban sınıf adı **`Actor`**.
+  (8) Bir aktör birden çok mesaj tipi alır: her tip için ayrı `onMessage(m : Tip)`. Gönderilen tipin karşılığı yoksa derleme hatası.
+  (9) Aktörü kuran ve aktöre referans tutan dış kod yalnız `send` ve `stop` yapabilir; alanlarına ve metotlarına dışarıdan erişilemez.
+  (10) Panic'te `onStop` yeni bir green thread'de çağrılır; o da panic'lerse sessizce kapanır.
+  (11) Panic anında bellek temizliği (ölen thread'in yerellerinin bırakılması, kullanıcıya `try/catch` açmadan) mimar tarafından ölçülüp karara bağlanacak.
+  Açık: ADR-7'nin 6–10. soruları.
 - **K-108** Ayırıcı performans hedefleri (2026-12-21, T-B): isolate yığını ayırıcısı (1) sık yolda satır içi (ayırma/bırakmada çağrı yok; yavaş yol çağrı), (2) bırakma sırası ölçülerek seçilir (bugünkü LIFO, ters itme, tembel bırakma), (3) tembel bırakma: çocuk azaltımı o bellek yeniden ayrılırken; bekleyen çöp `config.h` sınırıyla, program/isolate sonunda tamamen boşaltılır (sızıntı sayacı 0). Hedef: büyük binary-trees ve tree_parse'ta NORC'a oran ≤ 1,5 (`scripts/t0b_measure.py`); tutmazsa rapor nedenini sayıyla söyler, iş durmaz, GC sorusu açılmaz. C oranı bilgi amaçlı (K-74).
 
 ## 7. Host sınırı ve stdlib
