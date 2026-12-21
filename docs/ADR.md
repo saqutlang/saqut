@@ -123,7 +123,7 @@ seçimi geliştirici yapar (CLI bayrağı, `config.h` varsayılanı ya da std AP
 
 ## ADR-5: RC başlık bitleri ve TypeDesc sürüm 3 (2026-12-20)
 
-**Durum:** önerildi (PLAN.md soru). **Değişti (2026-12-21, K-109):** sayı bit 0–31, aday tampon indeksi bit 32–58; adayken ölen nesne tampondan O(1) çıkar. Retain'de 32 bit taşma panic. Tip niteleyicisi `acyclic` aday kaydını kapatır.
+**Durum:** önerildi (PLAN.md soru). **Değişti (2026-12-21, K-109):** sayı bit 0–31, aday tampon indeksi bit 32–58; adayken ölen nesne tampondan O(1) çıkar. Retain'de 32 bit taşma panic. Geçici ödünç çiftlerinin release'i aday kaydı yapmaz (arada toplama koştuysa yapar).
 
 - Sayaç kelimesi (i64): bit 63 ölümsüz (bugünkü `rc < 0`), bit 62 adayda (BUFFERED), bit 60–61 toplayıcı rengi,
   bit 59 zayıf referansı var (HAS_WEAK), bit 0–58 sayı. Retain değişmez (`+1`). **Release'te sıfır kontrolü sayı bitlerini
