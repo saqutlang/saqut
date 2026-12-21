@@ -112,7 +112,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
-- **SORU T-K120b** (2026-12-22, kullanıcıya soruldu):
+- **SORU T-K120b** (2026-12-22, kullanıcıya soruldu; 1 ve 2 cevaplandı: K-120/14–15, K-121/10–11):
   1. `share x` "duruma göre hata": (a) `share` her zaman donmuş bir kopya üretir, `x` yazılabilir kalır, hata hiç yok; (b) `share` yerinde dondurur; yerel değişkende serbest (sonrası salt okunur), hâlâ yazılabilir bir nesneden ulaşılan değerde (`b.boxData`) derleme hatası. (öneri: b)
   2. Spawn edilen thread modül düzeyi globallere erişebilir mi? (öneri: yalnız `const` ilkel/string global her yerden okunur; `const` dizi/struct sığ olduğu için ve `let` global, spawn edilen koddan erişilince derleme hatası; gerekiyorsa `mutex`/`atomic`)
   3. Lambda yazımı: mevcut `void(v : int) { ... }` mı, K-120 mesajındaki `(v : int) => ...` mi? (öneri: mevcut)
