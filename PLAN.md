@@ -93,7 +93,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - P6 Unsafe (engelsiz) thread'ler arası paylaşım.
 - P7 (kapandı: K-94, `collectCycles()` Aşama T-A'da).
 - Referanslı yapıların kilitli paylaşımı (`mutex<T>` T referans içerirken; kopyayla giriş/çıkış kuralı). 2.0'da mutex yalnız referanssız T (ADR-7).
-- Kanallarda `select`, zaman aşımlı `receive`.
+- Kanallarda `select` (önerilen yazım beğenilmedi; alternatif bulunmadıkça eklenmez), zaman aşımlı `receive`.
+- Spawn tutamacı nesnesi (stop/pause/state).
+- `spawn { … } then e { … }`: sonuçları ana thread'de işleyen blok. Tartışmada çıkan kurallar: işleyici safepoint'te değil yalnız ana thread park/boşken çalışır; bitmemiş spawn-then varken fonksiyon dönemez. Lambda yakalama yüzünden karmaşık bulundu.
+- Aktör sınıfları (`class X extends Actor`, `onStart/onMessage/onStop`, her thread'e otomatik posta kutusu).
 - Safepoint maliyeti: sayılı döngüyü N'lik parçalara bölüp yoklamayı dış döngüye koymak (ADR-8), T-C ölçümünden sonra.
 - `share move x` ile kopyasız paylaşım (grafik yalıtılmışsa).
 - Green thread bağlam değiştirme: aarch64 ve arm (x86_64 önce; ADR soru).
