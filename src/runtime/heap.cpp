@@ -40,6 +40,8 @@ struct Heap {
     Page *idle = nullptr; // singly linked through `next`
     size_t idleCount = 0;
     size_t largeCount = 0;
+    Page *largeCache = nullptr; // freed large mappings, singly linked through `next`
+    size_t largeCacheBytes = 0;
     Page *partial[2][kClassCount] = {};
 };
 
@@ -159,10 +161,40 @@ char *blockAt(Page *page, uint32_t index) {
     return reinterpret_cast<char *>(page) + kPageHeaderBytes + (size_t)index * page->blockBytes;
 }
 
+// A cached mapping that fits `mapBytes` without wasting more than kLargeReuseSlack times the size.
+Page *takeCachedLarge(Heap *heap, size_t mapBytes) {
+    for (Page **link = &heap->largeCache; *link; link = &(*link)->next) {
+        Page *page = *link;
+        if (page->mapBytes < mapBytes || page->mapBytes > mapBytes * config::kLargeReuseSlack) continue;
+        *link = page->next;
+        heap->largeCacheBytes -= page->mapBytes;
+        return page;
+    }
+    return nullptr;
+}
+
+void cacheLarge(Heap *heap, Page *page) {
+    if (page->mapBytes > config::kLargeCacheBytes) {
+        munmap(page, page->mapBytes);
+        return;
+    }
+    while (heap->largeCache && heap->largeCacheBytes + page->mapBytes > config::kLargeCacheBytes) {
+        Page *oldest = heap->largeCache; // drop from the front: the most recently freed stay
+        heap->largeCache = oldest->next;
+        heap->largeCacheBytes -= oldest->mapBytes;
+        munmap(oldest, oldest->mapBytes);
+    }
+    page->next = heap->largeCache;
+    heap->largeCache = page;
+    heap->largeCacheBytes += page->mapBytes;
+}
+
 void *allocLarge(Heap *heap, size_t bytes, BlockKind kind) {
     if (bytes > SIZE_MAX - kPage - kPageHeaderBytes - 4096) outOfMemory();
     size_t mapBytes = (kPageHeaderBytes + bytes + 4095) & ~size_t(4095);
-    Page *page = mapAligned(mapBytes);
+    Page *page = takeCachedLarge(heap, mapBytes);
+    if (!page) page = mapAligned(mapBytes);
+    else mapBytes = page->mapBytes;
     page->classIndex = kLargeClass;
     page->blockBytes = 0;
     page->capacity = 1;
@@ -272,10 +304,22 @@ bool heapMallocMode() { return gMallocMode; }
 Heap *heapCreate() { return gMallocMode ? new MallocHeap() : new Heap(); }
 
 void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
+    // fast path: a small request served from the first page of its class that has a freed block
+    if (__builtin_expect(!gMallocMode && bytes - 1 < config::kLargeObjectBytes, 1)) {
+        size_t classIndex = bytes <= 256 ? ((bytes + 15) >> 4) - 1 : classOf(bytes);
+        Page *page = heap->partial[(int)kind][classIndex];
+        if (__builtin_expect(page != nullptr && page->freeList != nullptr, 1)) {
+            void *block = page->freeList;
+            page->freeList = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
+            ++page->live;
+            if (__builtin_expect(!page->freeList && page->bumped == page->capacity, 0)) partialRemove(heap, page);
+            return block;
+        }
+        return allocSmall(heap, bytes, kind);
+    }
     if (bytes == 0) bytes = 1;
-    if (__builtin_expect(gMallocMode, 0)) return mallocAlloc(heap, bytes, kind);
-    if (bytes > config::kLargeObjectBytes) return allocLarge(heap, bytes, kind);
-    return allocSmall(heap, bytes, kind);
+    if (gMallocMode) return mallocAlloc(heap, bytes, kind);
+    return allocLarge(heap, bytes, kind);
 }
 
 Heap *heapOf(const void *block) {
@@ -283,13 +327,13 @@ Heap *heapOf(const void *block) {
 }
 
 void heapFree(void *block) {
-    if (gMallocMode) return mallocFree(block);
+    if (__builtin_expect(gMallocMode, 0)) return mallocFree(block);
     Page *page = pageOf(block);
     Heap *heap = page->owner;
-    if (page->classIndex == kLargeClass) {
+    if (__builtin_expect(page->classIndex == kLargeClass, 0)) {
         unlinkPage(heap, page);
         --heap->largeCount;
-        munmap(page, page->mapBytes);
+        cacheLarge(heap, page);
         return;
     }
     freeSmall(heap, page, block);
@@ -314,6 +358,11 @@ void heapDestroy(Heap *heap) {
     for (Page *page = heap->idle; page;) {
         Page *next = page->next;
         munmap(page, kPage);
+        page = next;
+    }
+    for (Page *page = heap->largeCache; page;) {
+        Page *next = page->next;
+        munmap(page, page->mapBytes);
         page = next;
     }
     delete heap;

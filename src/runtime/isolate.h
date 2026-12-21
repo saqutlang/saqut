@@ -38,8 +38,9 @@ inline constexpr uint64_t kThreadMagic = 0x5351545F54485244ull; // "SQT_THRD"
 
 // The thread record found from the current stack pointer; only valid on a runtime stack.
 inline GreenThread *currentThread() {
-    return reinterpret_cast<GreenThread *>(reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) &
-                                           ~(uintptr_t)(config::kStackAlignBytes - 1));
+    uintptr_t stackPointer; // not __builtin_frame_address: that would force a frame pointer into every caller
+    asm("movq %%rsp, %0" : "=r"(stackPointer));
+    return reinterpret_cast<GreenThread *>(stackPointer & ~(uintptr_t)(config::kStackAlignBytes - 1));
 }
 inline Isolate *currentIsolate() { return currentThread()->isolate; }
 
