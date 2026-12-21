@@ -4,8 +4,10 @@
 #include "runtime/config.h"
 #include "runtime/rt.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <sys/mman.h>
 
 namespace saqut::rt {
@@ -38,7 +40,7 @@ struct MallocHeap : Heap {
     MallocBlock *blocks = nullptr;
 };
 
-size_t gMappedBlocks = 0; // pages and large mappings the process holds right now (heapMappedCount)
+std::atomic<size_t> gMappedBlocks{0}; // pages and large mappings the process holds right now (heapMappedCount)
 
 bool gMallocMode =
 #ifdef SAQUT_ASAN_BUILD
@@ -121,13 +123,48 @@ void partialRemove(Heap *heap, Page *page) {
     page->inPartial = false;
 }
 
+// The process-wide pool of empty pages (K-117): one list behind one mutex. Several OS threads (one per isolate
+// thread) take from and give to it; every other part of the heap belongs to a single isolate.
+struct SharedPool {
+    std::mutex lock;
+    Page *head = nullptr;
+    size_t count = 0;
+};
+SharedPool &sharedPool() {
+    static SharedPool *pool = new SharedPool(); // never destroyed: threads may still run at process exit
+    return *pool;
+}
+
+Page *sharedTake() {
+    SharedPool &pool = sharedPool();
+    std::lock_guard<std::mutex> guard(pool.lock);
+    Page *page = pool.head;
+    if (page) {
+        pool.head = page->next;
+        --pool.count;
+    }
+    return page;
+}
+
+// True when the pool kept the page; false when it is full (the caller unmaps the page).
+bool sharedGive(Page *page) {
+    SharedPool &pool = sharedPool();
+    std::lock_guard<std::mutex> guard(pool.lock);
+    if (pool.count >= config::kSharedIdlePages || compiler::compilerMutation() == 188) // mutation 188: no shared pool
+        return false;
+    page->next = pool.head;
+    pool.head = page;
+    ++pool.count;
+    return true;
+}
+
 Page *newSmallPage(Heap *heap, size_t classIndex, BlockKind kind) {
     Page *page;
     if (heap->idle) {
         page = heap->idle;
         heap->idle = page->next;
         --heap->idleCount;
-    } else {
+    } else if ((page = sharedTake()) == nullptr) {
         page = mapAligned(kPage);
     }
     std::memset(page, 0, sizeof(Page));
@@ -209,13 +246,13 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
 
 void releasePage(Heap *heap, Page *page) {
     unlinkPage(heap, page);
-    if (heap->idleCount < config::kMaxIdlePages && compiler::compilerMutation() != 185) { // mutation 185: no idle pool
+    if (heap->idleCount < config::kLocalIdlePages && compiler::compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
         ++heap->idleCount;
         return;
     }
-    unmapPage(page, kPage);
+    if (!sharedGive(page)) unmapPage(page, kPage);
 }
 
 void freeSmall(Heap *heap, Page *page, void *block) {
@@ -279,7 +316,18 @@ void walkPage(Page *page, void (*visit)(void *, void *), void *context) {
 
 } // namespace
 
-size_t heapMappedCount() { return gMappedBlocks; }
+size_t heapMappedCount() { return gMappedBlocks.load(); }
+size_t heapSharedPoolPages() { return sharedPool().count; }
+void heapTrimSharedPool() {
+    SharedPool &pool = sharedPool();
+    std::lock_guard<std::mutex> guard(pool.lock);
+    while (pool.head) {
+        Page *page = pool.head;
+        pool.head = page->next;
+        unmapPage(page, kPage);
+    }
+    pool.count = 0;
+}
 size_t heapClassCount() { return kClassCount; }
 size_t heapClassOf(size_t bytes) { return classOf(bytes); }
 size_t heapClassBytes(size_t classIndex) { return classBytes(classIndex); }
@@ -290,7 +338,10 @@ void heapSetMallocMode(bool on) {
 bool heapMallocMode() { return gMallocMode; }
 
 Heap *heapCreate() {
-    gHeapSlowOnly = gMallocMode || compiler::compilerMutation() == 175; // mutation 175: the live count never drops
+    // mutation 175: the live count never drops. Written only when it changes (the first heap of the process), so
+    // heaps created by several OS threads at once only read it.
+    bool slowOnly = gMallocMode || compiler::compilerMutation() == 175;
+    if (gHeapSlowOnly != slowOnly) gHeapSlowOnly = slowOnly;
     return gMallocMode ? new MallocHeap() : new Heap();
 }
 
@@ -343,13 +394,15 @@ void heapDestroy(Heap *heap) {
     }
     for (Page *page = heap->pages; page;) {
         Page *next = page->next;
-        if (page->classIndex != kLargeClass || compiler::compilerMutation() != 176) // mutation 176: large objects are skipped
-            unmapPage(page, page->classIndex == kLargeClass ? page->mapBytes : kPage);
+        if (page->classIndex != kLargeClass || compiler::compilerMutation() != 176) { // mutation 176: large objects are skipped
+            if (page->classIndex == kLargeClass) unmapPage(page, page->mapBytes);
+            else if (!sharedGive(page)) unmapPage(page, kPage);
+        }
         page = next;
     }
     for (Page *page = heap->idle; page;) {
         Page *next = page->next;
-        unmapPage(page, kPage);
+        if (!sharedGive(page)) unmapPage(page, kPage);
         page = next;
     }
     for (Page *page = heap->largeCache; page;) {

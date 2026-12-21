@@ -69,24 +69,70 @@ void pageFillsAndEmpties() {
     heapDestroy(heap);
 }
 
-// K-108: empty pages are kept up to kMaxIdlePages; the rest go back to the system (and the next round
-// reuses the kept ones without mapping again).
+// K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool (at most
+// kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first, then the pool.
 void idlePagesAreBounded() {
+    heapTrimSharedPool();
     Heap *heap = heapCreate();
     size_t perPage = (config::kHeapPageBytes - 96) / 256;
-    size_t pages = config::kMaxIdlePages + 40;
+    size_t pages = config::kLocalIdlePages + config::kSharedIdlePages + 40;
     std::vector<void *> blocks;
     for (size_t i = 0; i < perPage * pages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
     size_t mappedFull = heapMappedCount();
     for (void *block : blocks) heapFree(block);
     HeapStats empty = heapStats(heap);
-    check(heapMallocMode() || empty.idlePages == config::kMaxIdlePages, "idle pages stop at kMaxIdlePages");
-    check(heapMallocMode() || mappedFull - heapMappedCount() == 40, "pages beyond the idle limit are unmapped");
+    check(heapMallocMode() || empty.idlePages == config::kLocalIdlePages, "local idle pages stop at kLocalIdlePages");
+    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages, "the shared pool fills up to kSharedIdlePages");
+    check(heapMallocMode() || mappedFull - heapMappedCount() == 40, "pages beyond both limits are unmapped");
     blocks.clear();
-    for (size_t i = 0; i < perPage * config::kMaxIdlePages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
-    check(heapMallocMode() || heapStats(heap).idlePages == 0, "kept pages are reused first");
+    for (size_t i = 0; i < perPage * config::kLocalIdlePages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    check(heapMallocMode() || (heapStats(heap).idlePages == 0 && heapSharedPoolPages() == config::kSharedIdlePages),
+          "local pages are reused before the pool is touched");
+    for (size_t i = 0; i < perPage * 10; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages - 10, "then the pool gives its pages");
     for (void *block : blocks) heapFree(block);
     heapDestroy(heap);
+    heapTrimSharedPool();
+}
+
+// Another isolate (another OS thread) reuses the pages the first one released through the shared pool.
+void sharedPoolAcrossThreads() {
+    heapTrimSharedPool();
+    size_t perPage = (config::kHeapPageBytes - 96) / 256;
+    Heap *first = heapCreate();
+    std::vector<void *> blocks;
+    for (size_t i = 0; i < perPage * 200; ++i) blocks.push_back(heapAlloc(first, 256, BlockKind::Raw));
+    for (void *block : blocks) heapFree(block);
+    heapDestroy(first); // its idle pages and its remaining pages go to the pool
+    size_t pooled = heapSharedPoolPages();
+    check(heapMallocMode() || pooled >= 200 - config::kLocalIdlePages, "a destroyed heap hands its pages to the pool");
+    size_t mapped = heapMappedCount();
+    size_t reused = 0;
+    std::thread other([&] {
+        Heap *second = heapCreate();
+        std::vector<void *> held;
+        for (size_t i = 0; i < perPage * 100; ++i) held.push_back(heapAlloc(second, 256, BlockKind::Raw));
+        reused = heapMappedCount();
+        for (void *block : held) heapFree(block);
+        heapDestroy(second);
+    });
+    other.join();
+    check(heapMallocMode() || reused == mapped, "a heap of another thread takes its pages from the pool, no new mapping");
+    // four threads cycle pages through the pool at the same time
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; ++t)
+        threads.emplace_back([&] {
+            for (int round = 0; round < 20; ++round) {
+                Heap *heap = heapCreate();
+                std::vector<void *> held;
+                for (size_t i = 0; i < perPage * 20; ++i) held.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+                for (void *block : held) heapFree(block);
+                heapDestroy(heap);
+            }
+        });
+    for (std::thread &thread : threads) thread.join();
+    check(heapMallocMode() || heapSharedPoolPages() <= config::kSharedIdlePages, "the pool never exceeds its limit");
+    heapTrimSharedPool();
 }
 
 void largeObjects() {
@@ -105,6 +151,7 @@ void largeObjects() {
 }
 
 void destroyCounters() {
+    heapTrimSharedPool();
     size_t before = heapMappedCount();
     Heap *heap = heapCreate();
     for (int i = 0; i < 1000; ++i) heapAlloc(heap, 40 + (size_t)i, BlockKind::Raw);
@@ -112,6 +159,7 @@ void destroyCounters() {
     check(heapStats(heap).liveBlocks == 1001, "1001 live blocks before destroy");
     check(heapMallocMode() || heapMappedCount() > before, "the heap holds mappings before destroy");
     heapDestroy(heap);
+    heapTrimSharedPool(); // the pages of a destroyed heap wait in the pool (K-117)
     check(heapMallocMode() || heapMappedCount() == before, "heapDestroy gives back every page and every large object");
 }
 
@@ -296,6 +344,7 @@ int heapTests() {
     allocFreeReuse();
     pageFillsAndEmpties();
     idlePagesAreBounded();
+    sharedPoolAcrossThreads();
     largeObjects();
     destroyCounters();
     adopt();

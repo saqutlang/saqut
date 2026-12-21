@@ -18,11 +18,12 @@ inline constexpr size_t kCycleProductivityDivisor = 16;
 inline constexpr size_t kCycleBackoffLimit = size_t(1) << 40;
 
 // Heap (docs/ADR.md ADR-6, NEXT-MISSION B2): pages are kHeapPageBytes, aligned to that size; an object
-// bigger than kLargeObjectBytes gets a mapping of its own. An isolate keeps at most kMaxIdlePages empty
-// pages for reuse; the rest go back to the system.
+// bigger than kLargeObjectBytes gets a mapping of its own (K-117): an isolate keeps at most kLocalIdlePages empty
+// pages for reuse; the next ones go to a process-wide pool of at most kSharedIdlePages, the rest to the system.
 inline constexpr size_t kHeapPageBytes = size_t(64) << 10;
 inline constexpr size_t kLargeObjectBytes = size_t(32) << 10;
-inline constexpr size_t kMaxIdlePages = 1024;
+inline constexpr size_t kLocalIdlePages = 16;
+inline constexpr size_t kSharedIdlePages = 1024;
 // Freed large objects stay mapped for reuse (the page faults of a fresh mapping cost more than the
 // allocation): at most this many bytes per isolate, a cached mapping is reused for requests of
 // kLargeReuseDivisor-th to the full size of it.

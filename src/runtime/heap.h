@@ -107,6 +107,8 @@ void heapForEachObject(Heap *heap, void (*visit)(void *object, void *context), v
 // Size classes (exposed for the unit tests).
 // Pages and large mappings the process holds right now (tests: heapDestroy must give them all back).
 size_t heapMappedCount();
+size_t heapSharedPoolPages();                 // empty pages in the process-wide pool (K-117)
+void heapTrimSharedPool();                    // gives the pooled pages back to the system (tests)
 size_t heapClassCount();
 size_t heapClassOf(size_t bytes);             // class index of a small request (bytes <= kLargeObjectBytes)
 size_t heapClassBytes(size_t classIndex);
