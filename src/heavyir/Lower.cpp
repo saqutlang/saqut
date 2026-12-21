@@ -1557,7 +1557,7 @@ class Lowerer {
         // ---- RC
         case Op::Retain:
             retain(T, op(0));
-            if (I.ops.size() == 2 && needsCandidate(T)) // the stamp only matters to types whose releases register candidates
+            if (I.ops.size() == 2)
                 writeVar(static_cast<const Var *>(I.ops[1]), b_.load(lt_.i64(), rtEpoch_, "epoch"));
             break;
         case Op::Release:
