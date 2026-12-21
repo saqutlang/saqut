@@ -216,7 +216,6 @@ struct StackProbe {
 
 void probeStack(void *raw) {
     auto *probe = static_cast<StackProbe *>(raw);
-    char local;
     GreenThread *thread = currentThread();
     probe->record = reinterpret_cast<uintptr_t>(thread);
     probe->magic = thread->magic;
@@ -224,7 +223,9 @@ void probeStack(void *raw) {
     probe->usable = thread->usableBytes;
     probe->top = thread->stackTop;
     probe->guardHigh = thread->guardHigh;
-    probe->localAddress = &local;
+    uintptr_t stackPointer; // not the address of a local: AddressSanitizer may move locals to a fake stack
+    asm("movq %%rsp, %0" : "=r"(stackPointer));
+    probe->localAddress = reinterpret_cast<char *>(stackPointer);
 }
 
 // The thread record is found from the stack pointer; the stack lies between the guard region and the top.
