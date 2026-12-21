@@ -1,0 +1,17 @@
+// A stack overflow on the main thread ends the program, also while other threads run.
+// PANIC: panic: stack overflow
+import { sleep } from "thread";
+
+void idle() {
+    sleep(1000);
+}
+
+int down(n : int) {
+    return down(n + 1) + 1;
+}
+
+int main() {
+    spawn idle();
+    print(down(0));
+    return 0;
+}

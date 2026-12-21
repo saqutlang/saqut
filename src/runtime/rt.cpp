@@ -64,6 +64,8 @@ const char *panicMessage(int32_t code) {
     case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
     case PANIC_SHARED: return "value is still referenced elsewhere; use copy";
     case PANIC_CHANNEL_CAPACITY: return "negative channel capacity";
+    case PANIC_STACK_OVERFLOW: return "stack overflow";
+    case PANIC_POISONED: return "mutex is poisoned";
     default: return "unknown panic";
     }
 }

@@ -2,6 +2,7 @@
 #include "runtime/cycles.h"
 
 #include "compiler/CompilerMutation.h"
+#include "runtime/rt.h"
 
 #include <algorithm>
 #include <csignal>
@@ -46,9 +47,18 @@ rt_call_on_stack:
 )");
 extern "C" void rt_call_on_stack(void *top, void (*function)(void *), void *argument);
 
+#ifdef SAQUT_ASAN_BUILD
+#include <sanitizer/asan_interface.h>
+#endif
 namespace saqut::rt {
 
 namespace {
+
+void asanUnpoisonStack([[maybe_unused]] void *low, [[maybe_unused]] size_t size) {
+#ifdef SAQUT_ASAN_BUILD
+    __asan_unpoison_memory_region(low, size);
+#endif
+}
 
 std::vector<Isolate *> gIsolates;
 std::mutex gIsolatesMutex;
@@ -70,6 +80,15 @@ char *mapAlignedStack() {
     return reinterpret_cast<char *>(aligned);
 }
 
+// Entered instead of the faulting frame when a spawned thread overflowed: it runs on the top of that
+// thread's stack, whose frames are abandoned anyway (K-120/12).
+[[noreturn]] void overflowEndsThread() {
+    if (kAsanFibers)
+        asanUnpoisonStack(currentThread()->stackTop - 64 * 1024, 64 * 1024);
+    threadHandlePanic(PANIC_STACK_OVERFLOW, nullptr, 0, 0);
+    _exit(101);
+}
+
 void overflowHandler(int, siginfo_t *info, void *context) {
     auto *uc = static_cast<ucontext_t *>(context);
     auto sp = (uintptr_t)uc->uc_mcontext.gregs[REG_RSP];
@@ -78,6 +97,12 @@ void overflowHandler(int, siginfo_t *info, void *context) {
         auto *thread = reinterpret_cast<GreenThread *>(base);
         char *fault = static_cast<char *>(info->si_addr);
         if (thread->magic == kThreadMagic && fault >= thread->guardLow && fault < thread->guardHigh) {
+            if (thread->panicEndsThread && compiler::compilerMutation() != 204) { // mutation 204
+                uintptr_t top = (reinterpret_cast<uintptr_t>(thread->stackTop) - 256) & ~(uintptr_t)15;
+                uc->uc_mcontext.gregs[REG_RSP] = static_cast<greg_t>(top - 8);
+                uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(&overflowEndsThread);
+                return;
+            }
             static const char message[] = "panic: stack overflow at <unknown>:0:0\n";
             ssize_t ignored = write(STDERR_FILENO, message, sizeof message - 1);
             (void)ignored;

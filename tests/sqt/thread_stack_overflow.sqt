@@ -1,0 +1,22 @@
+// A stack overflow in a spawned thread ends only that thread (K-120/12): twice in a row, the others go on.
+// OUTPUT: first survived
+// OUTPUT: second survived
+import { sleep } from "thread";
+
+int down(n : int) {
+    return down(n + 1) + 1;
+}
+
+void deep() {
+    print(down(0));
+}
+
+int main() {
+    spawn deep();
+    sleep(100);
+    print("first survived");
+    spawn deep();
+    sleep(100);
+    print("second survived");
+    return 0;
+}

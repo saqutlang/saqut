@@ -153,7 +153,9 @@ enum PanicCode : int32_t {
     PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
     PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
     PANIC_SHARED = 12,        // a moved struct or array is still referenced elsewhere (K-120/24)
-    PANIC_CHANNEL_CAPACITY = 13, // `channel<T>(n)` with n < 0
+    PANIC_CHANNEL_CAPACITY = 13,     // `channel<T>(n)` with n < 0
+    PANIC_STACK_OVERFLOW = 14, // raised by the guard-region handler in a spawned thread
+    PANIC_POISONED = 15,       // `lock` on a mutex whose owner died
 };
 
 const char *panicMessage(int32_t code);
