@@ -1,0 +1,23 @@
+// `copy` keeps the shape (sharing and cycles) and shares nothing with the original.
+// OUTPUT: 5 5
+// OUTPUT: 1 1
+// OUTPUT: 2
+struct Leaf { n : int; }
+struct Pair { left : Leaf; right : Leaf; names : string[]; }
+struct Ring { n : int; next : opt<Ring>; }
+
+int main() {
+    let leaf : Leaf = {n = 1};
+    let pair : Pair = {left = leaf, right = leaf, names = ["x" + "y"]};
+    let other : Pair = copy pair;
+    other.left.n = 5;
+    other.names.push("z");
+    print((other.left.n as string) + " " + (other.right.n as string));
+    print((leaf.n as string) + " " + (pair.names.length as string));
+    let ring : Ring = {n = 1};
+    ring.next = ring;
+    let twin : Ring = copy ring;
+    twin.n = 2;
+    print((twin.next ?? ring).n);
+    return 0;
+}

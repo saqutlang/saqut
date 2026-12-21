@@ -1,0 +1,40 @@
+// `spawn` inside a thread, a generic function, a thread that panics in the middle: the others go on and the exit
+// code does not change; `main` returns before them and the program waits (K-120/9, 10, 12).
+// OUTPUT: main returns
+// OUTPUT: child 1
+// OUTPUT: grandchild 7
+// OUTPUT: child survives
+import { sleep } from "thread";
+
+void grandchild(value : int, ch : channel<int>) {
+    ch.send(value);
+}
+
+void show<T>(value : T, done : channel<bool>) {
+    done.send(true);
+}
+
+void dies() {
+    let data : int[] = [];
+    print(data[0]);
+}
+
+void child() {
+    sleep(5);
+    print("child 1");
+    spawn dies();
+    let ch : channel<int> = channel<int>(1);
+    spawn grandchild(7, ch);
+    print("grandchild " + ((ch.receive() ?? 0) as string));
+    let done : channel<bool> = channel<bool>(1);
+    spawn show("generic", done);
+    let ok : opt<bool> = done.receive();
+    sleep(10);
+    print("child survives");
+}
+
+int main() {
+    spawn child();
+    print("main returns");
+    return 0;
+}

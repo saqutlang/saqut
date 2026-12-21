@@ -1,0 +1,11 @@
+// `main` returned but a thread waits for a value nobody will send: the deadlock is reported (K-121/8).
+// PANIC: fatal: all green threads are asleep (deadlock)
+void stuck(ch : channel<int>) {
+    let v : opt<int> = ch.receive();
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    spawn stuck(ch);
+    return 0;
+}

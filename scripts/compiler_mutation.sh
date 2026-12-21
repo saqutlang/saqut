@@ -156,9 +156,16 @@
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
+# Thread boundary (K-120, K-121; TypeCheckerThread.cpp, Ownership.cpp, HirEmitterThread.cpp):
+# 192 a class is sendable                        193 struct fields are not looked into for sendability
+# 194 spawned code may use any global            195 a moved local may be used again
+# 196 every expression counts as owned           197 borrowed values may be moved
+# 198 the back edge of a loop is forgotten       199 `copy` hands over the original
+# 200 a moved value is not checked at run time   201 the sender keeps its reference after a move
+# 202 the argument box of `spawn` leaks
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202)" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

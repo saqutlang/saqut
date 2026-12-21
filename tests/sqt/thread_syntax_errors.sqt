@@ -1,0 +1,17 @@
+// ERROR: WrongArgumentCount
+// ERROR: TypeMismatch
+// ERROR: InvalidSpawn
+// ERROR: MoveOutsideThreadBoundary
+void f(...xs : int[]) {
+}
+
+void g(x : int) {
+}
+
+int main() {
+    let a : channel<int> = channel<int>();
+    let b : channel<int> = new channel<int>(1);
+    spawn f(1);
+    g(copy 1);
+    return 0;
+}

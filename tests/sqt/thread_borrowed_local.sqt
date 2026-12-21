@@ -1,0 +1,25 @@
+// A local taken from a field or an element is borrowed: it can be read, written and walked (K-120/24b).
+// OUTPUT: 6
+// OUTPUT: 9
+struct Node {
+    value : int;
+    next : opt<Node>;
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    let list : Node = {value = 1, next = {value = 2, next = {value = 3}}};
+    let cursor : opt<Node> = list;
+    let sum : int = 0;
+    while (cursor != null) {
+        let node : Node = cursor ?? list;
+        sum += node.value;
+        cursor = node.next;
+    }
+    ch.send(sum);
+    print(ch.receive() ?? 0);
+    let second : Node = list.next ?? list;
+    second.value = 8;
+    print((list.next ?? list).value + 1);
+    return 0;
+}

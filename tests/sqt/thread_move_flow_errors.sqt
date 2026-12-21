@@ -1,0 +1,44 @@
+// Flow analysis of moved locals: a branch, a loop, a lambda, a variable the lambda would move.
+// ERROR: 17:11: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 23:17: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 31:15: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 38:17: error: a lambda cannot move `job`, a variable of the enclosing function [MoveNotOwned]
+struct Job { id : int; }
+
+void run(body : void()) {
+    body();
+}
+
+void branch(ch : channel<Job>, flag : bool) {
+    let job : Job = {id = 1};
+    if (flag) {
+        ch.send(job);
+    }
+    print(job.id);
+}
+
+void inLoop(ch : channel<Job>) {
+    let job : Job = {id = 1};
+    for (let i : int = 0; i < 2; i += 1) {
+        ch.send(job);
+    }
+}
+
+void inLambda(ch : channel<Job>) {
+    let job : Job = {id = 1};
+    ch.send(job);
+    run(void() {
+        print(job.id);
+    });
+}
+
+void lambdaMoves(ch : channel<Job>) {
+    let job : Job = {id = 1};
+    run(void() {
+        ch.send(job);
+    });
+}
+
+int main() {
+    return 0;
+}

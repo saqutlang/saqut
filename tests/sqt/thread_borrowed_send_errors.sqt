@@ -1,0 +1,18 @@
+// ERROR: SendNotOwned
+// ERROR: MoveNotOwned
+struct Item { id : int; }
+
+void sendElement(ch : channel<Item>, items : Item[]) {
+    let first : Item = items[0];
+    ch.send(first);
+}
+
+void moveAlias(ch : channel<Item>) {
+    let item : Item = {id = 1};
+    let other : Item = item;
+    ch.send(move other);
+}
+
+int main() {
+    return 0;
+}

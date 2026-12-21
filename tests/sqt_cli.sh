@@ -99,8 +99,8 @@ yieldgroup=$(echo "$poll" | grep '^declare.*@rt_yield_preempted' | sed 's/.* #\(
 ! echo "$poll" | grep -E "^attributes #($group|$yieldgroup) " | grep -qE 'nosync|nofree|readonly|readnone|memory\(|argmemonly|inaccessiblememonly'
 check "a polled function and the yield call carry no memory attributes (K-103)" $? "$(echo "$poll" | grep -E "^attributes #($group|$yieldgroup) " | cut -c1-120)"
 
-# K-119 (1): a message that never ends keeps `main`'s shutdown waiting; the first Ctrl-C does not end it, the second does (130)
-"$SAQUT" run "$ROOT/tests/cli/actor_hang.hir" >/dev/null 2>&1 &
+# K-120/6: a thread that never ends keeps `main`'s end waiting; the first Ctrl-C does not end it, the second does (130)
+"$SAQUT" run "$ROOT/tests/cli/thread_hang.sqt" >/dev/null 2>&1 &
 hang=$!
 sleep 1; kill -INT $hang 2>/dev/null; sleep 0.5
 kill -0 $hang 2>/dev/null; check "the first SIGINT does not end a hanging shutdown" $? ""

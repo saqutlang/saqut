@@ -1,0 +1,72 @@
+// Unique graphs are moved: shared inside, cyclic, an array of structs, an empty array, a null opt field, strings
+// that the sender still holds, a channel handle inside a struct.
+// OUTPUT: 14
+// OUTPUT: 1
+// OUTPUT: 3
+// OUTPUT: 0
+// OUTPUT: null
+// OUTPUT: ab
+// OUTPUT: ab
+// OUTPUT: 9
+struct Leaf { n : int; }
+struct Pair { left : opt<Leaf>; right : opt<Leaf>; }
+struct Ring { n : int; next : opt<Ring>; }
+struct Named { name : string; }
+struct Message { reply : channel<int>; }
+
+void makePair(out : channel<Pair>) {
+    let leaf : Leaf = {n = 7};
+    let pair : Pair = {left = leaf};
+    out.send(copy pair);
+}
+
+void makeShared(out : channel<Pair>) {
+    out.send({left = {n = 7}});
+}
+
+void answer(message : Message) {
+    message.reply.send(9);
+}
+
+int main() {
+    let pairs : channel<Pair> = channel<Pair>(1);
+    let shared : Pair = {left = {n = 7}};
+    shared.right = shared.left;
+    pairs.send(copy shared);
+    let got : Pair = pairs.receive() ?? {left = {n = 0}};
+    (got.left ?? {n = 0}).n = 14;
+    print((got.right ?? {n = 0}).n);
+
+    let rings : channel<Ring> = channel<Ring>(1);
+    let ring : Ring = {n = 1};
+    ring.next = ring;
+    rings.send(ring);
+    let back : Ring = rings.receive() ?? {n = 0};
+    print((back.next ?? {n = 0}).n);
+
+    let lists : channel<Leaf[]> = channel<Leaf[]>(1);
+    let leaves : Leaf[] = [{n = 1}, {n = 2}];
+    lists.send(leaves);
+    let arrived : Leaf[] = lists.receive() ?? [];
+    print(arrived[0].n + arrived[1].n);
+    let empty : Leaf[] = [];
+    lists.send(empty);
+    print((lists.receive() ?? [{n = 1}]).length);
+    pairs.send({});
+    let none : Pair = pairs.receive() ?? {left = {n = 0}};
+    if (none.left == null) {
+        print("null");
+    }
+
+    let names : channel<Named> = channel<Named>(1);
+    let text : string = "a" + "b";
+    let named : Named = {name = text};
+    names.send(named);
+    print((names.receive() ?? {name = ""}).name);
+    print(text);
+
+    let reply : channel<int> = channel<int>(1);
+    spawn answer({reply = reply});
+    print(reply.receive() ?? 0);
+    return 0;
+}

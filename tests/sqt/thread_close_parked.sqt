@@ -1,0 +1,34 @@
+// `close` wakes a parked sender, which gets false (K-121/12): buffered and rendezvous. Buffered values stay.
+// OUTPUT: rendezvous refused
+// OUTPUT: full refused
+// OUTPUT: 1
+// OUTPUT: drained
+import { sleep } from "thread";
+
+void sender(ch : channel<int>, value : int, report : channel<string>, name : string) {
+    if (!ch.send(value)) {
+        report.send(name + " refused");
+    }
+}
+
+int main() {
+    let report : channel<string> = channel<string>(1);
+    let meet : channel<int> = channel<int>(0);
+    spawn sender(meet, 5, report, "rendezvous");
+    sleep(10);
+    meet.close();
+    print(report.receive() ?? "");
+    let full : channel<int> = channel<int>(1);
+    full.send(1);
+    spawn sender(full, 2, report, "full");
+    sleep(10);
+    full.close();
+    print(report.receive() ?? "");
+    for (const v : int in full) {
+        print(v);
+    }
+    if (meet.receive() == null) {
+        print("drained");
+    }
+    return 0;
+}

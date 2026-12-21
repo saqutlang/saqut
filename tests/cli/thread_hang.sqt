@@ -1,0 +1,13 @@
+// Used by tests/sqt_cli.sh: a thread that never ends; `main` returning waits for it (K-120/10).
+import { sleep } from "thread";
+
+void forever() {
+    while (true) {
+        sleep(10);
+    }
+}
+
+int main() {
+    spawn forever();
+    return 0;
+}

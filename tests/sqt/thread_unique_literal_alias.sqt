@@ -1,0 +1,25 @@
+// A moved value that is still referenced elsewhere panics at the send (K-120/24c): literal_alias.
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Leaf { n : int; }
+struct Box { leaf : Leaf; }
+struct Ring { n : int; next : opt<Ring>; }
+
+class Holder {
+    private kept : opt<Box>;
+    public void keep(box : Box) {
+        this.kept = box;
+    }
+}
+
+void consume(box : Box) {
+}
+
+int main() {
+    let boxes : channel<Box> = channel<Box>(1);
+    let rings : channel<Ring> = channel<Ring>(1);
+    let inner : Leaf = {n = 1};
+    let box : Box = {leaf = inner};
+    boxes.send(box);
+    print("unreachable");
+    return 0;
+}

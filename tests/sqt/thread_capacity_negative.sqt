@@ -1,0 +1,6 @@
+// PANIC: panic: negative channel capacity
+int main() {
+    let n : int = 0 - 1;
+    let ch : channel<int> = channel<int>(n);
+    return 0;
+}
