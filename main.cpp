@@ -388,6 +388,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "-g")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--dump-lir")) dumpLIR = true;
         else if (!std::strcmp(argv[i], "--dump-hir")) dumpHir = true;
+        else if (!std::strcmp(argv[i], "--dump-hir-opt")) opts.dumpHirOptimized = true;
         else if (!std::strcmp(argv[i], "--dump-llvm")) opts.dumpLLVM = true;
         else if (!std::strcmp(argv[i], "--dump-cycles")) opts.dumpCycles = true;
         else if (!std::strcmp(argv[i], "--debug")) opts.debugger = true;
@@ -425,7 +426,7 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "-h") || !std::strcmp(argv[i], "--help")) {
             std::puts("saqut v2 (HeavyIR + LightIR backend)\n\n"
                       "  saqut run   <file.hir|.lir> [options]      parse, JIT, run @main\n"
-                      "  saqut <file.sqt>                           compile and run a source file (--dump-hir prints the HeavyIR)\n"
+                      "  saqut <file.sqt>                           compile and run a source file (--dump-hir / --dump-hir-opt print the HeavyIR before / after rc-opt)\n"
                       "  saqut fmt   <file.hir|.lir>                parse and print in canonical form\n"
                       "  saqut lower <file.hir>                     print the lowered LightIR\n"
                       "  saqut build <file.hir> [-o output] [-g]    AOT: executable (-g: DWARF)\n"

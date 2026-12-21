@@ -13,6 +13,7 @@ struct JitOptions {
     unsigned optLevel = 3;  // 0..3 (LLVM pass pipeline)
     bool dumpLLVM = false;  // write the optimized LLVM IR to stderr
     bool dumpCycles = false; // write the cycle analysis (one `may_cycle <type>: yes|no` line per heap type) to stderr
+    bool dumpHirOptimized = false; // print the HeavyIR after rc-opt (--dump-hir-opt)
     bool debugger = false;  // register the JIT code with gdb/lldb (together with DWARF)
     bool rcOpt = true;      // HeavyIR rc-opt pass (only -O1 and above; --no-rc-opt turns it off)
     bool asan = false;      // instrument the JIT code with AddressSanitizer (needs an ASan build of saqut)
