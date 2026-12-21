@@ -1,5 +1,6 @@
 // 100 000 threads: starting one is cheap, the runtime distributes them over OS threads.
-// Based on: K-120/7. The stack size of a thread is still open (K-121/4, ADR-8).
+// Based on: K-120/7. 100 000 is a rough target; per-thread limits stay
+//   configurable (K-120/20, src/runtime/config.h).
 // 0 + 1 + ... + 99999 = 4999950000.
 // OUTPUT: 4999950000
 

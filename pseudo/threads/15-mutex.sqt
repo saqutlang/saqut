@@ -1,7 +1,7 @@
 // Writable shared state: `mutex` + `lock (m as x)`.
 // Based on: K-120/6, K-120/8 (a mutex can hold a struct, never a class).
-// PROPOSED: `mutex<T>(value)` creates it, no import; the handle can be a spawn argument (K-121/1 does
-//   not list it, README 4).
+//   K-121/6 (mutex and atomic handles are sendable).
+// PROPOSED: `mutex<T>(value)` creates it, no import.
 // OUTPUT: jobs 4000
 
 struct Stats {

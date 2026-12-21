@@ -22,7 +22,7 @@ int main() {
     spawn producer(ch, ready);
     let ok : opt<bool> = ready.receive(); // both values are in the buffer now
 
-    ch.onMessage((v : int) => {
+    ch.onMessage(void(v : int) {
         print("message " + (v as string));
     });
 

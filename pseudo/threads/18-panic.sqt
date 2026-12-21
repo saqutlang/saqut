@@ -1,23 +1,38 @@
-// A panic kills only its thread. The other threads go on and the channel stays open.
-// Based on: K-120/12, K-120/6 (the reason is not given to the program; with `--debug` the position
-//   is written to stderr).
-// PROPOSED: the exit code of the program stays 0 (README 6).
+// A panic kills only its thread. The other threads go on, channels stay open, the dead thread's
+// callbacks are dropped and the exit code does not change (0 here).
+// Based on: K-120/6, K-120/12, K-120/17. A panic of `main`'s thread is different: see 18a.
 // OUTPUT: result 2
 // OUTPUT: channel still open
+// OUTPUT: still buffered 5
 
 void worker(index : int, results : channel<int>) {
     let data : int[] = [1, 2, 3];
     results.send(data[index]); // index 9 panics
 }
 
+void listener(events : channel<int>, ready : channel<bool>) {
+    events.onMessage(void(v : int) {
+        print("never printed");
+    });
+    ready.send(true);
+    let data : int[] = [];
+    print(data[0]); // panics before the thread is ever idle: the callback is dropped
+}
+
 int main() {
     let results : channel<int> = channel<int>(2);
     spawn worker(9, results);
     spawn worker(1, results);
-
     print("result " + ((results.receive() ?? 0) as string)); // waiting for two results would deadlock
     if (results.send(0)) {
         print("channel still open");
     }
-    return 0;
+
+    let events : channel<int> = channel<int>(1);
+    let ready : channel<bool> = channel<bool>(1);
+    spawn listener(events, ready);
+    let ok : opt<bool> = ready.receive();
+    events.send(5);
+    print("still buffered " + ((events.receive() ?? 0) as string));
+    return 0; // nothing to wait for: the open channel has no callback left
 }

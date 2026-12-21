@@ -1,8 +1,7 @@
 // Callback receive: `onMessage` runs on the registering thread and captures its locals.
 // Based on: K-120/2, K-120/10 (after `main` returns the program waits while the channel is open),
-//   K-120/11.
-// PROPOSED: captured locals stay alive after the registering function has returned (today a lambda
-//   cannot outlive its call, see README question 1).
+//   K-120/11, K-120/16 (lambda spelling), K-121/7 (captured locals are boxed on the heap, so they
+//   outlive the registering function).
 // OUTPUT: 10
 // OUTPUT: 30
 // OUTPUT: 60
@@ -18,7 +17,7 @@ int main() {
     let ch : channel<int> = channel<int>(8);
     let total : int = 0;
 
-    ch.onMessage((v : int) => {
+    ch.onMessage(void(v : int) {
         total += v; // a local of `main`; no lock needed, the callback runs on main's thread
         print(total);
     });

@@ -6,6 +6,6 @@
 int main() {
     let numbers : channel<int> = channel<int>(1);
     let base : int = 10;
-    numbers.send((v : int) => v + base);
+    numbers.send(int(v : int) { return v + base; });
     return 0;
 }

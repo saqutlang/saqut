@@ -1,0 +1,19 @@
+// Compile error: a struct parameter is borrowed, so it cannot be moved.
+// Based on: K-120/18 (only an owned value can be moved; the check looks at this function only).
+// PROPOSED: message text and the code name `MoveNotOwned`.
+// ERROR: 11:5: error: cannot `move` the borrowed parameter `job` [MoveNotOwned]
+
+struct Job {
+    name : string;
+}
+
+void forward(job : Job, out : channel<Job>) {
+    out.send(move job);
+}
+
+int main() {
+    let out : channel<Job> = channel<Job>(1);
+    let job : Job = {name = "build"};
+    forward(job, out);
+    return 0;
+}

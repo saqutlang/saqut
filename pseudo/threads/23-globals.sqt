@@ -1,16 +1,33 @@
-// Globals read from a spawned thread.
-// Based on: PLAN.md question T-K120b/2 (not decided).
-// PROPOSED: `const` globals of a sendable type are readable everywhere; a shared counter is a
-//   `const` handle to an `atomic`.
-// OUTPUT: job 3
+// Globals that spawned code may use: `const` primitive/string, `atomic`, `mutex`, and a shared global.
+// Based on: K-120/15, K-121/11.
+// PROPOSED: how a global is frozen: `const limits : shared<Limits> = share {...};`.
+// OUTPUT: job 3 of 10
+// OUTPUT: own copy 11
 // OUTPUT: count 1
+// OUTPUT: jobs 1
+
+struct Limits {
+    max : int;
+}
+
+struct Stats {
+    jobs : int;
+}
 
 const prefix : string = "job ";
 const count : atomic<int> = atomic<int>(0);
+const stats : mutex<Stats> = mutex<Stats>({jobs = 0});
+const limits : shared<Limits> = share {max = 10};
 
 void worker(id : int, done : channel<bool>) {
-    print(prefix + (id as string));
+    print(prefix + (id as string) + " of " + (limits.max as string));
+    let mine : Limits = copy limits; // a writable copy of the shared global
+    mine.max += 1;
+    print("own copy " + (mine.max as string));
     count.add(1);
+    lock (stats as s) {
+        s.jobs += 1;
+    }
     done.send(true);
 }
 
@@ -19,5 +36,8 @@ int main() {
     spawn worker(3, done);
     let ok : opt<bool> = done.receive();
     print("count " + (count.get() as string));
+    lock (stats as s) {
+        print("jobs " + (s.jobs as string));
+    }
     return 0;
 }

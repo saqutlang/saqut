@@ -26,7 +26,7 @@ int main() {
     sleep(30);
     print("sent " + (sent.get() as string)); // one slot freed, one more send finished
 
-    for (const v : int in ch) { // PROPOSED: drain, so the producer can finish (see 08)
+    for (const v : int in ch) { // drain, so the producer can finish (see 08)
     }
     return 0;
 }

@@ -1,7 +1,7 @@
 // Preemption: a thread that only computes does not keep the others from running.
 // Based on: K-103 / K-115 (loop back edges and function entries are safepoints), K-120/7.
 // With one running slot both spawned threads must take turns.
-// PROPOSED: `setMaxRunning(1)` limits spawned threads; `main` is not counted (README 7).
+// `setMaxRunning` counts worker OS threads, `main`'s is not included (K-121/9).
 // OUTPUT: pong
 // OUTPUT: spinner stopped
 

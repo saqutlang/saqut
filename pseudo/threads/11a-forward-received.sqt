@@ -1,0 +1,24 @@
+// A value received from a channel is owned by the receiver, so it can be sent on (moved).
+// Based on: K-120/18.
+// OUTPUT: build
+
+struct Job {
+    name : string;
+}
+
+void relay(input : channel<Job>, output : channel<Job>) {
+    let job : Job = input.receive() ?? {name = "none"};
+    output.send(job); // moved: `job` is gone here
+}
+
+int main() {
+    let input : channel<Job> = channel<Job>(1);
+    let output : channel<Job> = channel<Job>(1);
+    spawn relay(input, output);
+
+    let job : Job = {name = "build"};
+    input.send(job);
+    let back : Job = output.receive() ?? {name = "none"};
+    print(back.name);
+    return 0;
+}

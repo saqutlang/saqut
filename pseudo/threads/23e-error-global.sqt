@@ -1,10 +1,15 @@
-// Compile error: a writable (`let`) global accessed from spawned code.
-// Based on: PLAN.md question T-K120b/2 (not decided).
-// PROPOSED: the rule, the message and the code name `GlobalFromThread`. The check follows calls:
-//   `bump` is reached from `spawn worker()`.
-// ERROR: 10:5: error: writable global `total` is used by spawned code; use `mutex` or `atomic` [GlobalFromThread]
+// Compile errors: a `let` global or a struct global accessed from spawned code, even for reading.
+// Based on: K-120/15, K-121/11 (the check follows the call graph from the spawned function).
+// PROPOSED: message texts and the code name `GlobalFromThread`.
+// ERROR: 15:5: error: global `total` cannot be used by spawned code; use `atomic` or `mutex` [GlobalFromThread]
+// ERROR: 20:5: error: global `limits` cannot be used by spawned code; `share` it or use `mutex` [GlobalFromThread]
+
+struct Limits {
+    max : int;
+}
 
 let total : int = 0;
+const limits : Limits = {max = 10}; // `const` is shallow: the fields stay writable
 
 void bump() {
     total += 1;
@@ -12,6 +17,7 @@ void bump() {
 
 void worker() {
     bump();
+    print(limits.max);
 }
 
 int main() {

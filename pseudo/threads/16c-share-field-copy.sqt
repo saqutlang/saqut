@@ -1,0 +1,29 @@
+// Sharing the data of a field: copy it into a local, then `share` the local.
+// Based on: K-121/10.
+// PROPOSED (T-K120c): the channel type `channel<shared<BoxData>>`.
+// OUTPUT: shared first
+// OUTPUT: kept changed
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<shared<BoxData>> = channel<shared<BoxData>>(1);
+    let b : Box = new Box();
+
+    let d : BoxData = copy b.boxData;
+    ch.send(share d);
+    ch.close();
+    b.boxData.text = "changed"; // the class still writes its own field
+
+    for (const got : shared<BoxData> in ch) {
+        print("shared " + got.text);
+    }
+    print("kept " + b.boxData.text);
+    return 0;
+}

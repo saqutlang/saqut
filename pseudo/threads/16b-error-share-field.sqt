@@ -1,8 +1,8 @@
-// Compile error: `share` of a value that stays reachable from a writable object.
-// Based on: K-120/8 (`send(share b.boxData)` is "an error depending on the case").
-// PROPOSED: option (b) of PLAN.md question T-K120b/1: `share` freezes in place; allowed on a local,
-//   an error on `b.boxData`. Option (a) would make this file valid. Message and code name are mine.
-// ERROR: 18:5: error: cannot `share` `b.boxData`: `b` can still write it; use `copy` [ShareReachable]
+// Compile error: `share` on a field or an element is always an error in the first version.
+// Based on: K-120/14, K-121/10. The way to do it: copy into a local, then share the local (16c).
+// PROPOSED: message text and the code name `ShareNotLocal`.
+// PROPOSED (T-K120c): the channel type `channel<shared<BoxData>>`.
+// ERROR: 18:5: error: cannot `share` a field; `copy` it into a local and `share` that [ShareNotLocal]
 
 struct BoxData {
     text : string;
@@ -13,7 +13,7 @@ class Box {
 }
 
 int main() {
-    let ch : channel<BoxData> = channel<BoxData>(1);
+    let ch : channel<shared<BoxData>> = channel<shared<BoxData>>(1);
     let b : Box = new Box();
     ch.send(share b.boxData);
     return 0;

@@ -1,0 +1,20 @@
+// Compile error: a field cannot be sent without a keyword: the function does not own it.
+// Based on: K-120/18.
+// PROPOSED (T-K120d): K-120/8 still says `send(b.boxData)` is valid; the proposal is that it is an
+//   error. Message and the code name `SendNotOwned` are mine.
+// ERROR: 18:5: error: `b.boxData` is not owned here; write `copy b.boxData` [SendNotOwned]
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<BoxData> = channel<BoxData>(1);
+    let b : Box = new Box();
+    ch.send(b.boxData);
+    return 0;
+}

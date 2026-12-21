@@ -16,7 +16,7 @@ void worker(ch : channel<int>) {
 
 int main() {
     let ch : channel<int> = channel<int>(1);
-    ch.onMessage((v : int) => {
+    ch.onMessage(void(v : int) {
         print("callback " + (v as string));
     });
     spawn worker(ch);

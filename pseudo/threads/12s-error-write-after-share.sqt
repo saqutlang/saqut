@@ -1,0 +1,18 @@
+// Compile error: writing a local after `share`.
+// Based on: K-120/14, K-121/10 (flow analysis).
+// PROPOSED: message text and the code name `WriteAfterShare`.
+// PROPOSED (T-K120c): the channel type `channel<shared<Box>>`.
+// ERROR: 16:5: error: `box` is written after `share` [WriteAfterShare]
+
+struct Box {
+    value : int;
+}
+
+int main() {
+    let ch : channel<shared<Box>> = channel<shared<Box>>(1);
+    let box : Box = {value = 1};
+    ch.send(share box);
+    print(box.value); // reading is fine
+    box.value = 2;
+    return 0;
+}

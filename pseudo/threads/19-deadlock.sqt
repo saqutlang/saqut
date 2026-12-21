@@ -1,7 +1,5 @@
 // Deadlock: every thread is parked and nothing can wake one.
-// Based on: the runtime's existing diagnostic (tests/hir/thread_deadlock.hir, exit code 101). K-120
-//   does not mention it.
-// PROPOSED: it stays in the new model.
+// Based on: K-121/8, K-98. Message and exit code 101 as in tests/hir/thread_deadlock.hir.
 // OUTPUT: waiting
 // PANIC: fatal: all green threads are asleep (deadlock)
 
