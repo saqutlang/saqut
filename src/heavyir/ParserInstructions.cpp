@@ -205,6 +205,8 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
         return buildReturn();
     case Op::Unreachable:
         return builder_.unreachable();
+    case Op::Safepoint:
+        return builder_.safepoint();
     default:
         fail(opToken, "'" + keyword + "' cannot be used here");
     }

@@ -367,7 +367,7 @@ const char *opName(Op op) {
         "call_bound",   "obj_view",
         "anyobj_from",  "call_table",
         "weak_new",     "weak_get",
-        "call_runtime",
+        "call_runtime",     "safepoint",
         "ret",          "br",
         "condbr",       "unreachable",
     };
@@ -1351,6 +1351,24 @@ class Verifier {
             if (I.type != I.callee->retType)
                 E("call: @" + I.callee->name + " returns " + I.callee->retType->str());
             break;
+        case Op::Safepoint: {
+            const Function *function = bbp->parent;
+            bool atEntry = function->blocks[0].get() == bbp && i == 0;
+            bool beforeBackEdge = false;
+            if (const Instruction *terminator = bbp->terminator(); terminator && i + 2 == bbp->insts.size()) {
+                size_t own = 0;
+                for (size_t k = 0; k < function->blocks.size(); ++k)
+                    if (function->blocks[k].get() == bbp) own = k;
+                for (const Block *target : terminator->blocks)
+                    for (size_t k = 0; k <= own; ++k)
+                        if (function->blocks[k].get() == target) beforeBackEdge = true;
+            }
+            if (!atEntry && !beforeBackEdge)
+                E("safepoint: only at the start of the entry block or right before the branch of a back edge");
+            if (!I.ops.empty())
+                E("safepoint takes no operands");
+            break;
+        }
         case Op::CallRuntime: {
             const char *signature = runtimeSignature(I.str);
             if (signature == nullptr) {

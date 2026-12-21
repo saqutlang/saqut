@@ -388,6 +388,7 @@ class Builder {
     Instruction *retVoid();
     Instruction *br(Block *target);
     Instruction *condBr(Value *condition, Block *whenTrue, Block *whenFalse);
+    Instruction *safepoint(); // preemption poll (verifier: entry block start or before a back edge)
     Instruction *unreachable();
 
   private:

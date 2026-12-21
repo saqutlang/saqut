@@ -419,6 +419,8 @@ enum class Op : uint8_t {
     WeakGet,
     // a call of a registered runtime symbol (docs/heavyir-ownership.md "call_runtime"); `str` is the symbol
     CallRuntime,
+    // preemption poll (K-103): only at the start of a function's entry block or right before the branch of a back edge
+    Safepoint,
     // terminators (must stay last)
     Ret,
     Br,

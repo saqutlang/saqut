@@ -251,6 +251,10 @@ int64_t collectCycles() {
 
 void runPendingCollection() { collectCycles(); }
 
+static bool gPreemptDisabled = false;
+void setPreemptDisabled(bool disabled) { gPreemptDisabled = disabled; }
+bool preemptDisabled() { return gPreemptDisabled; }
+
 static bool gCyclesDisabled = false;
 void setCyclesDisabled(bool disabled) {
     gCyclesDisabled = disabled;

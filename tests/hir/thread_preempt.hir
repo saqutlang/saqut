@@ -1,0 +1,42 @@
+; OUTPUT: 1
+; OUTPUT: 42
+; Preemption (K-103): the spinner never yields by itself. The flag the sysmon thread sets makes its safepoint call
+; rt_yield_preempted, main runs and writes the field, and the spinner reads the NEW value after the call: the
+; field load is not hoisted out of the loop. Without preemption this program would spin forever.
+obj Box { flag: i64 }
+
+global Box @box
+
+extern void @print_i64(i64)
+
+func void @spinner() {
+  br loop
+  loop {
+    %b = global_load Box @box
+    %f = field_get Box %b, flag
+    %stop = ne i64 %f, 0
+    br %stop ? done : spin
+  }
+  spin {
+    safepoint
+    br loop
+  }
+  done {
+    call void @print_i64(i64 42)
+    ret void
+  }
+}
+
+func i64 @main() {
+  %fresh = obj_new Box { flag: i64 0 }
+  global_store Box @box, %fresh
+  %f = fn_ref fn() -> void @spinner
+  %t = call_runtime i64 @rt_spawn(fn() -> void %f)
+  call_runtime void @rt_yield()
+  %b = global_load Box @box
+  field_set Box %b, flag, i64 1
+  call void @print_i64(i64 1)
+  call_runtime void @rt_join(i64 %t)
+  release Box %fresh
+  ret i64 0
+}

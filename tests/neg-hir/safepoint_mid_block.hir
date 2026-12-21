@@ -1,0 +1,6 @@
+; ERROR: safepoint: only at the start of the entry block or right before the branch of a back edge
+func void @f(i64 %n) {
+  %a = add i64 %n, 1
+  safepoint
+  ret void
+}

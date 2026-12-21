@@ -25,6 +25,10 @@ int64_t collectCycles();
 // Called when the program ends: Auto mode collects one last time; Off + debug reports what stays behind.
 void finishCycles(bool debugReport);
 
+// --preempt=off: the HIR safepoint instruction lowers to nothing (K-103).
+void setPreemptDisabled(bool disabled);
+bool preemptDisabled();
+
 // Experiment (--cycles=none-exp, K-113 measurement): generated code registers no candidates at all and no
 // collection ever runs; the difference to the normal mode is what the cycle machinery costs.
 void setCyclesDisabled(bool disabled);

@@ -280,6 +280,9 @@ class FnPrinter {
         case Op::Unreachable:
             o += "unreachable";
             break;
+        case Op::Safepoint:
+            o += "safepoint";
+            break;
         default: // "<op> T a, b, ..." form: arithmetic, comparison, copy, array_*, opt_*,
                  // retain/release
             o += on + " " + I.aux->str() + " " + ops(I, 0);

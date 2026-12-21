@@ -1,0 +1,22 @@
+; OUTPUT: 1000
+; safepoints at the entry and on the back edge of a counting loop change nothing when no other thread wants to run.
+extern void @print_i64(i64)
+
+func i64 @main() {
+  var i64 $i = 0
+  safepoint
+  br loop
+  loop {
+    %done = ge i64 $i, 1000
+    br %done ? exit : body
+  }
+  body {
+    $i = add i64 $i, 1
+    safepoint
+    br loop
+  }
+  exit {
+    call void @print_i64(i64 $i)
+    ret i64 0
+  }
+}

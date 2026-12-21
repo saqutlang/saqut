@@ -87,6 +87,11 @@ for seed in 1 2 3 4 5 6 7 8; do
   [ "$got" = "4 3000 1 " ]; check "seed $seed: the joined threads add up to 3000" $? "got: $got"
 done
 
+# --preempt=off emits no safepoint code; the default keeps the cold call that the optimizer must not see through
+on=$("$SAQUT" run "$ROOT/tests/hir/safepoint_basic.hir" --dump-llvm 2>&1 | grep -c 'rt_yield_preempted')
+off=$("$SAQUT" run "$ROOT/tests/hir/safepoint_basic.hir" --dump-llvm --preempt=off 2>&1 | grep -c 'rt_yield_preempted')
+[ "$on" -gt 0 ] && [ "$off" = 0 ]; check "safepoint code: on=$on off=$off" $? ""
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

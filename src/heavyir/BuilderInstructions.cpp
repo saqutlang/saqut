@@ -454,6 +454,8 @@ Instruction *Builder::condBr(Value *condition, Block *whenTrue, Block *whenFalse
     return instruction;
 }
 
+Instruction *Builder::safepoint() { return emit(Op::Safepoint, voidType(), nullptr, {}); }
+
 Instruction *Builder::unreachable() { return emit(Op::Unreachable, voidType(), nullptr, {}); }
 
 } // namespace saqut::hir

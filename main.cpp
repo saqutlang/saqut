@@ -395,7 +395,10 @@ int main(int argc, char **argv) {
         else if (!std::strcmp(argv[i], "--dump-cycles")) opts.dumpCycles = true;
         else if (!std::strcmp(argv[i], "--debug")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--time")) timing = true;
-        else if (!std::strncmp(argv[i], "--cycles=", 9)) {
+        else if (!std::strncmp(argv[i], "--preempt=", 10)) {
+            if (!std::strcmp(argv[i] + 10, "off")) rt::setPreemptDisabled(true);
+            else if (std::strcmp(argv[i] + 10, "on") != 0) { std::fprintf(stderr, "saqut: --preempt expects on or off\n"); return 2; }
+        } else if (!std::strncmp(argv[i], "--cycles=", 9)) {
             const char *mode = argv[i] + 9;
             if (!std::strcmp(mode, "auto")) rt::setCycleMode(rt::CycleMode::Auto);
             else if (!std::strcmp(mode, "manual")) rt::setCycleMode(rt::CycleMode::Manual);

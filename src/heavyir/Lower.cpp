@@ -284,6 +284,7 @@ class Lowerer {
     std::unordered_map<const GlobalVariable *, unsigned> globalIndex_; // field of the isolate globals struct
     L::Type *globalsTy_ = nullptr;
     L::Function *rtGlobalsInit_ = nullptr;
+    L::Function *rtYieldPreempted_ = nullptr;
     L::Value *globalsBlock_ = nullptr; // the isolate globals block of the function being lowered
     L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
@@ -412,6 +413,7 @@ class Lowerer {
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
         rtGlobalsInit_ = ext("rt_isolate_globals", v, {i64});
+        rtYieldPreempted_ = ext("rt_yield_preempted", v, {}); // no attributes: the optimizer assumes it touches anything
         rtWeakNew_ = ext("rt_weak_new", p, {p});
         rtWeakGet_ = ext("rt_weak_get", p, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
@@ -1606,6 +1608,20 @@ class Lowerer {
         case Op::FnRef:
             define(I, out_->funcAddr(funcs_.at(I.callee)));
             break;
+        case Op::Safepoint: {
+            if (rt::preemptDisabled()) // --preempt=off: nothing is emitted
+                break;
+            // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the optimizer must
+            // treat as reading and writing everything, so fields read before it are loaded again after it.
+            auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
+            auto *thread = b_.intToPtr(b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
+            auto *flagAddress = b_.gep(lt_.i8(), thread, {b_.i64(16)});
+            auto *flag = b_.load(lt_.i8(), flagAddress, "preempt");
+            flag->isVolatile = true;
+            when(b_.icmp(L::Pred::NE, flag, b_.intConst(lt_.i8(), 0)), "preempt",
+                 [&] { b_.call(rtYieldPreempted_, {}); }, L::BranchHint::Unlikely);
+            break;
+        }
         case Op::CallRuntime: {
             std::vector<L::Value *> args;
             std::vector<L::Type *> parameters;
