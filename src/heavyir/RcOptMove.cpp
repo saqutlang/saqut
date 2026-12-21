@@ -20,7 +20,7 @@ using ValueSet = std::unordered_set<const Value *>;
 
 // Mutations (SAQUT_RCOPT_MUTATE, scripts/rcopt_mutation.sh): 6 = the interval may read or write V,
 // 7 = the interval is not checked at all (calls, releases, pops ...), 8 = V may be read after the
-// release, 9 = A may have more than one moving use.
+// release, 9 = A may have more than one moving use, 10 = pairs of types that may cycle are moved too.
 bool isAliasForming(const Instruction &instruction) {
     return !instruction.dest && !instruction.ops.empty() &&
            (instruction.op == Op::OptUnwrap || instruction.op == Op::OptSome ||
@@ -304,8 +304,11 @@ Stop scanForRelease(Block &block, size_t retainIndex, Pair &pair, size_t &releas
 }
 
 // Tries the retain at `index`; deletes the pair and returns true when rule C applies.
-bool moveRetain(Function &function, Block &block, size_t index, RcOptStats &stats) {
+bool moveRetain(Function &function, Block &block, size_t index, const CycleAnalysis &cycles,
+                RcOptStats &stats) {
     auto &instructions = block.insts;
+    if (rcOptMutation() != 10 && cycles.needsCandidate(instructions[index]->aux))
+        return false;
     const Value *root = rootOf(instructions[index]->ops[0]);
     if (!isTrackedRoot(root) || (root->vkind == ValueKind::Var && addressTaken(function, root)))
         return false;
@@ -331,18 +334,18 @@ bool moveRetain(Function &function, Block &block, size_t index, RcOptStats &stat
     return true;
 }
 
-bool moveOnce(Function &function, Block &block, RcOptStats &stats) {
+bool moveOnce(Function &function, Block &block, const CycleAnalysis &cycles, RcOptStats &stats) {
     for (size_t i = 0; i < block.insts.size(); ++i)
-        if (block.insts[i]->op == Op::Retain && moveRetain(function, block, i, stats))
+        if (block.insts[i]->op == Op::Retain && moveRetain(function, block, i, cycles, stats))
             return true;
     return false;
 }
 
 } // namespace
 
-void moveRetains(Function &function, RcOptStats &stats) {
+void moveRetains(Function &function, const CycleAnalysis &cycles, RcOptStats &stats) {
     for (auto &block : function.blocks)
-        while (moveOnce(function, *block, stats)) {
+        while (moveOnce(function, *block, cycles, stats)) {
         }
 }
 

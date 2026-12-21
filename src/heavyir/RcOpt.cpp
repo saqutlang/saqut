@@ -95,13 +95,14 @@ bool pairOnce(Block &bb, RcOptStats &st) {
 
 RcOptStats rcOpt(Module &m) {
     RcOptStats st;
+    CycleAnalysis cycles(m);
     for (auto &f : m.functions()) {
         if (f->isExtern)
             continue;
         for (auto &bb : f->blocks)
             while (pairOnce(*bb, st)) {
             }
-        moveRetains(*f, st);
+        moveRetains(*f, cycles, st);
     }
     return st;
 }
