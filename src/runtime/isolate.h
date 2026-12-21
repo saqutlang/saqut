@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <pthread.h>
 #include <vector>
 
 namespace saqut::rt {
@@ -59,6 +60,8 @@ struct Isolate {
     int64_t live = 0;         // live allocations: the leak counter
     void *deadHead = nullptr; // dead objects waiting for the drain loop
     bool draining = false;
+    pthread_t ownerThread{};               // the OS thread that runs this isolate (C5.3)
+    bool ownerKnown = false;
     // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate
     std::vector<GreenThread *> threads;    // by id; id 1 is the thread @main starts on
     GreenThread *current = nullptr;
@@ -82,6 +85,11 @@ inline GreenThread *currentThread() {
     return reinterpret_cast<GreenThread *>(stackPointer & ~(uintptr_t)(config::kStackAlignBytes - 1));
 }
 inline Isolate *currentIsolate() { return currentThread()->isolate; }
+
+// Isolate code runs only on the isolate's own OS thread (K-107). True when the caller is that thread.
+bool isolateOwnedByCurrentThread(const Isolate *isolate);
+// Debug checking: ends the process (exit 102) when isolate code runs on another OS thread.
+void checkIsolateThread(const Isolate *isolate);
 
 Isolate *isolateCreate();
 void isolateDestroy(Isolate *isolate); // frees the heap and the stacks of the isolate

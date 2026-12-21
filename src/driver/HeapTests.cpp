@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 extern "C" void rt_array_grow(void *array);
@@ -205,6 +206,31 @@ void arrayGrowsInOwnerHeap() {
     heapDestroy(other);
 }
 
+struct OwnerProbe {
+    Isolate *isolate = nullptr;
+    bool ownThread = false, foreignThread = true;
+};
+
+void probeOwner(void *raw) {
+    auto *probe = static_cast<OwnerProbe *>(raw);
+    probe->isolate = currentIsolate();
+    probe->ownThread = isolateOwnedByCurrentThread(probe->isolate);
+    bool foreign = true;
+    std::thread other([&] { foreign = isolateOwnedByCurrentThread(probe->isolate); });
+    other.join();
+    probe->foreignThread = foreign;
+}
+
+// C5.3: isolate code belongs to the OS thread that started the isolate; another thread is told apart.
+void ownerThreadCheck() {
+    Isolate *isolate = isolateCreate();
+    OwnerProbe probe;
+    runOnNewStack(isolate, 0, probeOwner, &probe);
+    check(probe.ownThread, "the isolate's own OS thread passes the owner check");
+    check(!probe.foreignThread, "another OS thread fails the owner check (debug checking ends the process with exit 102)");
+    isolateDestroy(isolate);
+}
+
 struct StackProbe {
     Isolate *isolate = nullptr;
     uintptr_t record = 0;
@@ -256,6 +282,7 @@ int heapTests() {
     randomOperations();
     isolateStacks();
     arrayGrowsInOwnerHeap();
+    ownerThreadCheck();
     std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks, heapMallocMode() ? " (malloc mode)" : "");
     return gFails;
 }

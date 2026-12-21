@@ -88,6 +88,17 @@ void overflowHandler(int, siginfo_t *info, void *context) {
 
 } // namespace
 
+bool isolateOwnedByCurrentThread(const Isolate *isolate) {
+    return !isolate->ownerKnown || pthread_equal(isolate->ownerThread, pthread_self());
+}
+
+void checkIsolateThread(const Isolate *isolate) {
+    if (isolateOwnedByCurrentThread(isolate)) return;
+    std::fflush(stdout);
+    std::fputs("saqut runtime: isolate code ran on another OS thread\n", stderr);
+    _exit(102);
+}
+
 Isolate *isolateCreate() {
     auto *isolate = new Isolate();
     isolate->id = gNextId++;
@@ -176,6 +187,8 @@ void callTrampoline(void *raw) {
 void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument) {
     installStackOverflowHandler();
     GreenThread *thread = threadCreate(isolate, usableBytes);
+    isolate->ownerThread = pthread_self();
+    isolate->ownerKnown = true;
     registerMainThread(isolate, thread);
     Call call{function, argument};
 #ifdef SAQUT_ASAN_BUILD

@@ -171,6 +171,7 @@ int64_t liveAllocations();
 // Debug checking: every object's header (desc version and kind) is validated at birth and death.
 // An invalid header ends the process with exit code 102 and the message "desc validation failed".
 void setDebugChecks(bool on);
+bool debugChecksEnabled();
 struct DebugStats {
     int64_t created;   // heap objects created by rt_new / the runtime
     int64_t validated; // objects whose header was validated at death

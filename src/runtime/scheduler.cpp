@@ -181,6 +181,7 @@ extern "C" {
 
 int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
+    if (debugChecksEnabled()) checkIsolateThread(isolate);
     GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);
     thread->id = (int64_t)isolate->threads.size();
     thread->entry = entry;
@@ -194,6 +195,7 @@ int64_t rt_spawn(void (*entry)()) {
 
 void rt_yield() {
     Isolate *isolate = currentIsolate();
+    if (debugChecksEnabled()) checkIsolateThread(isolate);
     GreenThread *self = isolate->current;
     self->preempt = 0;
     if (isolate->ready.empty()) return;
@@ -208,6 +210,7 @@ void rt_yield_preempted() { rt_yield(); }
 
 void rt_park() {
     Isolate *isolate = currentIsolate();
+    if (debugChecksEnabled()) checkIsolateThread(isolate);
     GreenThread *self = isolate->current;
     if (self->unparkToken) {
         self->unparkToken = false;

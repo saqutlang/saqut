@@ -73,6 +73,7 @@ int64_t liveAllocations() {
 #endif
     return liveAllocationsOfAllIsolates();
 }
+bool debugChecksEnabled() { return gChecks; }
 void setDebugChecks(bool on) {
     gChecks = on;
     gAllocSlowPath = gChecks || gCycleCollectionPending;
@@ -211,6 +212,7 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
         if (gCycleCollectionPending && !currentIsolate()->draining) runPendingCollection();
         if (gChecks) {
             checkDesc(desc, nullptr, "creation");
+            checkIsolateThread(currentIsolate());
             ++gStats.created;
         }
     }
