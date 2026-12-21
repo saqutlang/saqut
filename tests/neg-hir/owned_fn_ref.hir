@@ -1,0 +1,10 @@
+; ERROR: has an owned parameter; only a direct call can hand over a count
+; fn_ref of a function with an owned parameter: an indirect call would not hand a count over
+func void @take(owned string %s) {
+  release string %s
+  ret void
+}
+func i64 @main() {
+  %f = fn_ref fn(string) -> void @take
+  ret i64 0
+}

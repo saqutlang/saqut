@@ -387,6 +387,10 @@ class Verifier {
             }
             // C code could keep the address past the call
             for (auto &p : f->params)
+                if (p->owned)
+                    errs_.push_back("@" + f->name + ": parameter " + std::to_string(p->index + 1) +
+                                    " is owned but an extern function has no body to release it");
+            for (auto &p : f->params)
                 if (p->type->isStackBound())
                     errs_.push_back("@" + f->name + ": an extern function cannot take " +
                                     p->type->str() + "; " + stackBoundRule);
@@ -594,6 +598,10 @@ class Verifier {
                 if (f.retType != slot->elem)
                     where(at + "it returns " + f.retType->str() + ", the slot returns " +
                           slot->elem->str());
+                for (auto &p : f.params)
+                    if (p->owned)
+                        where(at + "parameter " + std::to_string(p->index + 1) +
+                              " is owned; a table call borrows its arguments");
             }
         }
     }
@@ -668,6 +676,10 @@ class Verifier {
             std::string why;
             if (!typeOk(p->type, why))
                 at(nullptr, nullptr, "%" + p->name + ": " + why);
+            if (p->owned && !p->type->hasRefs())
+                at(nullptr, nullptr,
+                   "@" + f.name + ": parameter " + std::to_string(p->index + 1) +
+                       " is owned but " + p->type->str() + " contains no references");
         }
         if (f.retType->isStackBound())
             at(nullptr, nullptr,
@@ -1298,6 +1310,11 @@ class Verifier {
             if (I.callee && const_cast<Function *>(I.callee)->fnType() != I.type)
                 E("fn_ref: @" + I.callee->name + " has type " +
                   const_cast<Function *>(I.callee)->fnType()->str());
+            if (I.callee)
+                for (auto &p : I.callee->params)
+                    if (p->owned)
+                        E("fn_ref: @" + I.callee->name +
+                          " has an owned parameter; only a direct call can hand over a count");
             break;
         case Op::Call:
             if (I.ops.size() != I.callee->params.size())

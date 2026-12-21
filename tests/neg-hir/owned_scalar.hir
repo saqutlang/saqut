@@ -1,0 +1,5 @@
+; ERROR: is owned but i64 contains no references
+; an owned parameter must carry a count: a number has none
+func i64 @f(owned i64 %n) {
+  ret i64 %n
+}

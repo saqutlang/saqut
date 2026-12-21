@@ -336,7 +336,7 @@ std::string print(const Module &m) {
         FnPrinter fp(o, f.get());
         for (size_t i = 0; i < f->params.size(); ++i) {
             auto *p = f->params[i].get();
-            o += (i ? ", " : "") + p->type->str();
+            o += (i ? ", " : "") + std::string(p->owned ? "owned " : "") + p->type->str();
             if (!f->isExtern || !p->name.empty())
                 o += " " + fp.name(p);
         }

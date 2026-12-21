@@ -92,7 +92,7 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `init` | hedef `$x`: yazılır (uninit olmalı); değer: **move** | — | `var T $x = uninit` değişkenin ilk ataması. Eski değer yoktur, hiçbir şey release edilmez. Kesin atama analizi: yalnızca KESİN-BAŞLATILMAMIŞ durumda geçerli |
 | `release` | **consume** (sayaç −1) | — | 0'a inerse nesne ve içindeki ref'ler bırakılır; sonrasında operand kullanılamaz |
 | `fn_ref` | — | değer (fonksiyon adresi) | |
-| `call` | argümanlar: **borrow** (parametreler ödünç) | ref döndürüyorsa **+1** | çağrılan kendi saklayacağını `retain` eder |
+| `call` | argümanlar: **borrow** (parametreler ödünç); `owned` parametre konumundaki argüman **move** (bir +1 tüketilir, bkz. §d) | ref döndürüyorsa **+1** | çağrılan kendi saklayacağını `retain` eder; `owned` parametre için çağıran +1'i verir, çağrıdan sonra o argümanı bırakmaz |
 | `call_indirect` | fonksiyon: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
 | `var_ref` | `$x`: borrow (adresi alınır) | değer (`stackref<T>`, RC'siz) | `$x`'in sayacı değişmez; referans `$x`'e ait değeri sahiplenmez |
 | `ref_load` | referans: borrow | **ödünç** (değerin sahibi hedef `$değişken`) | `field_get` gibi; saklanacaksa `retain` |
@@ -142,6 +142,22 @@ Tasarım notları (kural değil, ama aynı sözleşmeden):
 - Atama sırası "yeni sahiplen → eskiyi bırak → yaz"dır; `x = x.next` ve `a = a` bu sırayla doğru çalışır.
 - `&&`/`||` bloğu böler; `%geçici` blok-yereldir. Sahipli bir geçici, bölmeden önce `$`
   değişkene aktarılır (spill), yoksa sızar ya da doğrulayıcı hatası verir.
+
+## d) Sahipli parametreler (`owned`, DECISIONS.md K-111)
+
+Varsayılan parametre ödünçtür (§a). Bir parametre `owned` işaretliyse (`func … @X.init(owned opt<T> %p)`) sözleşme tersine döner:
+
+- **Çağrılan taraf:** parametre girişte +1 sahiplidir. Her yolda ya bir yere **taşınır** (`field_set`, `array_push`, `obj_new`/`struct_new`
+  alanı, `init`, `ret`, başka bir `owned` konum …) ya da `release` edilir. Aksi halde sızıntı olur. Parametre `%` değeridir:
+  `$x = copy %p` onu bir yerele taşır (sayaç değişmez), yerelin kapsam sonu release'i artık parametrenin payını bırakır.
+- **Çağıran taraf:** `owned` konuma verilen argüman bir +1 tüketir. Argüman sonradan kullanılmayan +1 bir geçiciyse (`call`/`obj_new` sonucu,
+  `opt_some` ile sarılmış +1) doğrudan verilir ve çağrıdan sonra **bırakılmaz**. Aksi halde (yerel, alan, ödünç) çağrıdan önce
+  `retain` edilir ve o +1 verilir.
+- **Doğrulayıcı:** `owned` yalnızca `hasRefs()` tipinde ve gövdeli (extern olmayan) fonksiyonda geçerlidir; `fn_ref`/`bind` ile
+  alınan, tablo yuvası olan ya da `call_indirect`/`call_bound`/`call_table` ile çağrılan fonksiyonun `owned` parametresi olamaz
+  (dolaylı çağrı ödünç verir): doğrulayıcı hata verir. Parametrenin sahipliği tipin parçası değildir.
+- **rc-opt:** `owned` konum, kural C için taşıyan kullanımdır.
+- Frontend yalnız kurucu `init` fonksiyonlarında kullanır (DECISIONS.md K-111).
 
 ## c) Kaldırılan kural: "release sonrası slotu null'la"
 

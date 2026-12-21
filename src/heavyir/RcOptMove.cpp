@@ -58,6 +58,9 @@ bool movesOperand(const Instruction &instruction, size_t index) {
     case Op::ObjNew:
     case Op::StructNew:
         return true;
+    case Op::Call: // an owned parameter takes the count over
+        return instruction.callee != nullptr && index < instruction.callee->params.size() &&
+               instruction.callee->params[index]->owned;
     default:
         return false;
     }

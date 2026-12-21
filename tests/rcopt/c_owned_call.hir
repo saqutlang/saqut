@@ -1,0 +1,25 @@
+; Rule C: an owned parameter position is a moving use. Here the call comes after the release, so the
+; count V held travels into the call (an owned call INSIDE the interval is not allowed: the callee can
+; drop counts, see n_c_call_between.hir)
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 1
+; REMAINING: retain=0 release=1
+
+obj Node { v: i64 }
+
+func void @take(owned Node %n) {
+  release Node %n
+  ret void
+}
+
+func void @f() {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  release opt<Node> $x
+  call void @take(Node %a)
+  ret void
+}

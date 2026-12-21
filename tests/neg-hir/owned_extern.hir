@@ -1,0 +1,6 @@
+; ERROR: an extern function has no body to release it
+; an extern function cannot take ownership of a parameter
+extern void @take(owned string)
+func i64 @main() {
+  ret i64 0
+}

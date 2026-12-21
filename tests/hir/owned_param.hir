@@ -1,0 +1,60 @@
+; owned parameters (K-111): the callee takes a +1. `keep` moves it into an object, `drop` releases it,
+; `maybe` does either; the caller hands over a fresh +1 (`obj_new` result), or a retained borrow
+; (`$v`, which it keeps using). The leak counter and the descriptor check fail on any miscount.
+; OUTPUT: 7
+; OUTPUT: 7
+; OUTPUT: 1
+
+extern void @print_i64(i64)
+
+obj Node { v: i64 }
+obj Holder { n: Node }
+
+func Holder @keep(owned Node %n) {
+  %h = obj_new Holder { n: Node %n }
+  ret Holder %h
+}
+
+func void @drop(owned Node %n) {
+  release Node %n
+  ret void
+}
+
+func i64 @maybe(owned Node %n, bool %store, array<Node> %into) {
+  br %store ? yes : no
+  yes {
+    array_push Node %into, %n
+    ret i64 1
+  }
+  no {
+    release Node %n
+    ret i64 0
+  }
+}
+
+func i64 @main() {
+  var Node $v = obj_new Node { v: i64 7 }
+  var array<Node> $into = array_new Node 2
+  %fresh = obj_new Node { v: i64 7 }
+  %h1 = call Holder @keep(Node %fresh)
+  retain Node $v
+  %h2 = call Holder @keep(Node $v)
+  %a = field_get Holder %h1, n
+  %av = field_get Node %a, v
+  call void @print_i64(i64 %av)
+  %vv = field_get Node $v, v
+  call void @print_i64(i64 %vv)
+  %gone = obj_new Node { v: i64 3 }
+  call void @drop(Node %gone)
+  %kept = obj_new Node { v: i64 4 }
+  %r1 = call i64 @maybe(Node %kept, bool true, array<Node> $into)
+  %dropped = obj_new Node { v: i64 5 }
+  %r2 = call i64 @maybe(Node %dropped, bool false, array<Node> $into)
+  %r = add i64 %r1, %r2
+  call void @print_i64(i64 %r)
+  release Holder %h1
+  release Holder %h2
+  release array<Node> $into
+  release Node $v
+  ret i64 0
+}

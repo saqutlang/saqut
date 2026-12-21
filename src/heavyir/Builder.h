@@ -47,6 +47,8 @@ class Builder {
     void setLocation(Var *variable, SrcLoc location);
     void setLocation(Function *function, SrcLoc location);
     void setAlwaysInline(Function *function, bool alwaysInline = true);
+    // Marks parameter `index` as owned: the callee receives a +1 (the verifier checks the type)
+    void setParameterOwned(Function *function, size_t index, bool owned = true);
 
     // ---- types
     Type *voidType() { return module_.types.voidTy(); }
