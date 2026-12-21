@@ -101,7 +101,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - (kapandı: K-115, T-C'de uygulanır) Safepoint maliyeti: sayılı döngüyü N'lik parçalara bölmek.
 - `share move x` ile kopyasız paylaşım (grafik yalıtılmışsa).
 - Green thread bağlam değiştirme: aarch64 ve arm (x86_64 önce; ADR soru).
-- P8 Paket/manifest ayrıntısı (K-21).
+- P8 (plandan çıktı, 2026-12-22: K-21) Paket yöneticisi.
+- CLI: LLVM'in optimizasyon kayıtlarını (yapılan / yapılamayan + neden) kaynak satırıyla gösteren komut ve geçiş geçiş fark çıktısı. Deneme (2026-12-22, `bench/foreach_sum.sqt`, `opt --pass-remarks-output`) kayıtların alınabildiğini gösterdi; komut yazımı CLI fazında kullanıcıyla.
 - `owned` çıkarımını genişletmek (K-111): iki alana saklanan/ayrıca okunan parametre (dal başına son kullanım akış analizi), kurucu dışı fonksiyonlar (setter, std `push` sarmalayıcıları), değer struct/`weak`/`Result` parametreleri.
 - Kaçış analizi + yığında kurma (Go/Swift): kaçmayan nesneye RC yok. 2026-12-21 ağaç bench'lerinde kazanç 0 (tüm düğümler kaçıyor); genel optimizasyon olarak.
 - P9 `HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması.
