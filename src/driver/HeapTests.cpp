@@ -167,17 +167,23 @@ void randomOperations() {
 
 struct StackProbe {
     Isolate *isolate = nullptr;
-    GreenThread *seen = nullptr;
+    uintptr_t record = 0;
+    uint64_t magic = 0;
     size_t usable = 0;
     char *localAddress = nullptr;
+    char *top = nullptr, *guardHigh = nullptr;
 };
 
 void probeStack(void *raw) {
     auto *probe = static_cast<StackProbe *>(raw);
     char local;
-    probe->seen = currentThread();
+    GreenThread *thread = currentThread();
+    probe->record = reinterpret_cast<uintptr_t>(thread);
+    probe->magic = thread->magic;
     probe->isolate = currentIsolate();
-    probe->usable = probe->seen->usableBytes;
+    probe->usable = thread->usableBytes;
+    probe->top = thread->stackTop;
+    probe->guardHigh = thread->guardHigh;
     probe->localAddress = &local;
 }
 
@@ -187,10 +193,10 @@ void isolateStacks() {
     StackProbe probe;
     runOnNewStack(isolate, 128 * 1024, probeStack, &probe);
     check(probe.isolate == isolate, "currentIsolate() finds the isolate from the stack pointer");
-    check(probe.seen != nullptr && probe.seen->magic == kThreadMagic, "the thread record is at the aligned base of the stack");
-    check((reinterpret_cast<uintptr_t>(probe.seen) & (config::kStackAlignBytes - 1)) == 0, "the stack reservation is aligned to its size");
+    check(probe.magic == kThreadMagic, "the thread record is at the aligned base of the stack");
+    check((probe.record & (config::kStackAlignBytes - 1)) == 0, "the stack reservation is aligned to its size");
     check(probe.usable == 128 * 1024, "the usable stack size is the requested one");
-    check(probe.localAddress < probe.seen->stackTop && probe.localAddress >= probe.seen->guardHigh,
+    check(probe.localAddress < probe.top && probe.localAddress >= probe.guardHigh,
           "locals live in the usable part, above the guard region");
     isolateDestroy(isolate);
 }
