@@ -134,6 +134,20 @@
       - cevap adresi mesaja `this` ile konur (tip: aktör sınıfı ya da aynı `onMessage`'ı bildiren interface);
       - kapanmış aktöre `send` `false` döner;
       - posta kutusu sınırsızdır.
+- **K-119** Aktör modeli, üçüncü karar grubu (2026-12-21, kullanıcı):
+  (1) **Bitmeyen mesaj:** `main` sonunda ya da `stop`'ta o an işlenen mesaj hiç bitmezse program asılı kalır (kesme yok, K-118/3). İkinci Ctrl-C zorla çıkar.
+  (2) **Aktör sınıfı thread'in temsili ve API'sidir.** Kurucu ve diğer metotlar (`stop` dahil) normal sınıf mekaniğiyle, çağıran tarafta çalışır. Çalışma zamanı yalnız `onStart`/`onMessage`/`onStop` gövdelerini aktörün thread'inde koşturur, başka hiçbir metodu oraya taşımaz. Kurucuya özel yasak yok. `onStart` içinde `this.stop()` sıradan bir çağrıdır: `onStart` bitince kuyruk atılır, sonra `onStop`. Bir aktörün ebeveyni, onu kuran kodu çalıştıran aktördür (`main` ise en üst seviye).
+  (3) Aynı mesaj tipi için iki `onMessage` derleme hatası. Eşleme yalnız tam tiple; alt sınıf mesajı üst sınıfın `onMessage`'ına düşmez.
+  (4) `onStart` içinde bloklayan döngü sürerken aktör mesaj işlemez, `stop` da döngü bitene kadar bekler. Belgelenir, uyarı yok.
+  (5) Kilit tutarken panic'leyen aktörün `mutex`'i zehirlenir; sonra onu kilitlemeye çalışan panic'ler. `atomic` adları: `get`, `set`, `add`, `sub`, `compareExchange`.
+  (6) `actorCount()`, `onStop`'u hâlâ çalışan aktörü de sayar; `onStop` bitince düşer.
+  (7) `main` sonunda `onStop`'lar kuruluşun tersi sırayla çalışır: önce çocuklar, sonra ebeveynler.
+  (8) Panic sebebi geliştiriciye gönderilmez. Yalnız `--debug` kipinde stderr'e panic konumu yazılır; release'te hiçbir şey yazılmaz.
+  Kendiliğinden kapananlar:
+  - aktör panic'i çıkış kodunu etkilemez;
+  - `isolated` aktörün kendi yığınında `weak` serbesttir;
+  - `isolated` yalnız `Actor` alt sınıfında geçerlidir;
+  - `isolated` aktöre giden mesaj taşınan nesne ve tutamaç karışımı olabilir.
 - **K-108** Ayırıcı performans hedefleri (2026-12-21, T-B): isolate yığını ayırıcısı (1) sık yolda satır içi (ayırma/bırakmada çağrı yok; yavaş yol çağrı), (2) bırakma sırası ölçülerek seçilir (bugünkü LIFO, ters itme, tembel bırakma), (3) tembel bırakma: çocuk azaltımı o bellek yeniden ayrılırken; bekleyen çöp `config.h` sınırıyla, program/isolate sonunda tamamen boşaltılır (sızıntı sayacı 0). Hedef: büyük binary-trees ve tree_parse'ta NORC'a oran ≤ 1,5 (`scripts/t0b_measure.py`); tutmazsa rapor nedenini sayıyla söyler, iş durmaz, GC sorusu açılmaz. C oranı bilgi amaçlı (K-74).
 
 ## 7. Host sınırı ve stdlib
