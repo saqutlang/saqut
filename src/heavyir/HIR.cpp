@@ -308,6 +308,20 @@ GlobalVariable *Module::getGlobal(const std::string &n) const {
     return nullptr;
 }
 
+const char *runtimeSignature(const std::string &symbol) {
+    static const struct {
+        const char *name, *signature;
+    } kRuntimeSymbols[] = {
+        {"rt_cc_collect", "i64 ()"},
+        {"rt_cc_set_mode", "void (i64)"},
+        {"rt_cc_stat", "i64 (i64)"},
+    };
+    for (const auto &entry : kRuntimeSymbols)
+        if (symbol == entry.name)
+            return entry.signature;
+    return nullptr;
+}
+
 const char *opName(Op op) {
     static const char *names[] = {
         "add",          "sub",
@@ -343,6 +357,7 @@ const char *opName(Op op) {
         "call_bound",   "obj_view",
         "anyobj_from",  "call_table",
         "weak_new",     "weak_get",
+        "call_runtime",
         "ret",          "br",
         "condbr",       "unreachable",
     };
@@ -1326,6 +1341,20 @@ class Verifier {
             if (I.type != I.callee->retType)
                 E("call: @" + I.callee->name + " returns " + I.callee->retType->str());
             break;
+        case Op::CallRuntime: {
+            const char *signature = runtimeSignature(I.str);
+            if (signature == nullptr) {
+                E("call_runtime: @" + I.str + " is not a registered runtime symbol");
+                break;
+            }
+            std::string actual = I.type->str() + " (";
+            for (size_t k = 0; k < I.ops.size(); ++k)
+                actual += (k ? ", " : "") + I.ops[k]->type->str();
+            actual += ")";
+            if (actual != signature)
+                E("call_runtime: @" + I.str + " has the signature " + signature + ", the call has " + actual);
+            break;
+        }
         case Op::CallIndirect: {
             auto *ft = I.ops.empty() ? nullptr : I.ops[0]->type;
             if (!ft || !ft->isFn()) {

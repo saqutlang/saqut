@@ -103,6 +103,7 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `anyobj_from` | borrow | **ödünç** (aynı nesne, `anyobj<T>` tipiyle) | sayaç değişmez; saklanacaksa `retain anyobj<T>` |
 | `weak_new` | x: borrow | **+1** (zayıf kutu, tip `weak.T`) | hedefin sayacı değişmez, yalnız `RC_HAS_WEAK` biti konur; aynı hedef için aynı kutu döner (kutunun sayacı +1). Kutu sayılmayan bir hedef işaretçisi taşır; döngü analizinde kenar vermez |
 | `weak_get` | w: borrow | **+1** (`opt<T>`) | hedef yaşıyorsa retain edilmiş hedef, ölmüşse `null`; ölümü `rt_release_dead` ve döngü toplayıcı kutuya yazar |
+| `call_runtime` | argümanlar: borrow | referans dönüşü **+1** (owned); diğer dönüşler Plain | `call_runtime T @rt_ad(args)`: kayıtlı runtime sembolü (`runtimeSignature` tablosu) çağrısı; bilinmeyen ad ya da imza uyuşmazlığı doğrulayıcı hatasıdır. Hata kanalı yok, runtime yalnız panic verebilir (K-35) |
 | `call_table` | alıcı: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi; fonksiyon alıcının kendi desc'indeki tablodan okunur |
 | `ret` | değer: **move** (ref ise çağırana +1 gider) | — | fonksiyon bitmeden sahipli yereller bırakılmış olmalı |
 | `br` | — | — | |

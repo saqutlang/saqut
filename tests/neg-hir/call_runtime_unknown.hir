@@ -1,0 +1,5 @@
+; ERROR: call_runtime: @rt_no_such_symbol is not a registered runtime symbol
+func i64 @main() {
+  %n = call_runtime i64 @rt_no_such_symbol(i64 0)
+  ret i64 %n
+}

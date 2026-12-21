@@ -226,6 +226,13 @@ class FnPrinter {
         case Op::FnRef:
             o += "fn_ref " + I.type->str() + " @" + I.callee->name;
             break;
+        case Op::CallRuntime: {
+            o += "call_runtime " + I.type->str() + " @" + I.str + "(";
+            for (size_t k = 0; k < I.ops.size(); ++k)
+                o += (k ? ", " : "") + typed(I.ops[k]);
+            o += ")";
+            break;
+        }
         case Op::Call:
         case Op::CallIndirect: {
             o += "call " + I.type->str() + " ";

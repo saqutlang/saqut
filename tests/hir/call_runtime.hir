@@ -1,0 +1,9 @@
+; OUTPUT: 0
+; call_runtime names a registered runtime symbol; the verifier knows its signature (cycle statistics here).
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %n = call_runtime i64 @rt_cc_stat(i64 0)
+  call void @print_i64(i64 %n)
+  ret i64 0
+}

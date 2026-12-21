@@ -359,9 +359,12 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
             parameterTypes.push_back(hirType(target->parameters[i]));
             values.push_back(arguments[i].value);
         }
-        hir::Instruction *call = builder_.call(
-            externFunction(target->externName, hirType(target->returnType), parameterTypes),
-            values);
+        hir::Instruction *call =
+            hir::runtimeSignature(target->externName) != nullptr
+                ? builder_.callRuntime(hirType(target->returnType), target->externName, values)
+                : builder_.call(externFunction(target->externName, hirType(target->returnType),
+                                               parameterTypes),
+                                values);
         result = {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain,
                   target->returnType};
     } else {

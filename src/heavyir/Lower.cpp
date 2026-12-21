@@ -1565,6 +1565,22 @@ class Lowerer {
         case Op::FnRef:
             define(I, out_->funcAddr(funcs_.at(I.callee)));
             break;
+        case Op::CallRuntime: {
+            std::vector<L::Value *> args;
+            std::vector<L::Type *> parameters;
+            for (size_t k = 0; k < I.ops.size(); ++k) {
+                args.push_back(op(k));
+                parameters.push_back(ty(I.ops[k]->type));
+            }
+            L::Function *callee = out_->getFunction(I.str);
+            if (!callee) {
+                callee = out_->addFunction(I.str, ty(I.type), parameters, L::Linkage::Extern);
+            }
+            L::Value *r = b_.call(callee, args);
+            if (!I.type->isVoid() && (I.dest || !I.name.empty() || initOf_.count(&I)))
+                define(I, r);
+            break;
+        }
         case Op::Call:
         case Op::CallIndirect: {
             std::vector<L::Value *> args;

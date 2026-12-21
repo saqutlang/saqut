@@ -178,6 +178,7 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
         return buildReferenceCounting(op);
     case Op::FnRef:
     case Op::Call:
+    case Op::CallRuntime:
         return buildCallLike(op, name);
     case Op::VarRef:
     case Op::RefLoad:
@@ -457,7 +458,12 @@ Instruction *HeavyIrParser::buildCallLike(Op op, const std::string &name) {
     }
     Function *callee = nullptr;
     bool indirect = false;
-    if (at(TokenKind::Global)) {
+    std::string runtimeSymbol;
+    if (op == Op::CallRuntime) {
+        if (!at(TokenKind::Global))
+            fail("expected a runtime symbol (@name)");
+        runtimeSymbol = next().text;
+    } else if (at(TokenKind::Global)) {
         Token functionToken = next();
         callee = builder_.findFunction(functionToken.text);
         if (!callee)
@@ -474,6 +480,8 @@ Instruction *HeavyIrParser::buildCallLike(Op op, const std::string &name) {
             typedOperand();
         while (acceptPunctuation(","));
     expectPunctuation(")");
+    if (op == Op::CallRuntime)
+        return builder_.callRuntime(type, runtimeSymbol, operands_, name);
     if (!indirect)
         return builder_.call(type, callee, operands_, name);
     std::vector<Value *> arguments(operands_.begin() + 1, operands_.end());

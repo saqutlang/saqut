@@ -332,6 +332,9 @@ class Builder {
     // ---- RC (always an explicit instruction)
     // `stamp` (optional, an i64 $variable; K-109 "temporary borrow rule"): a retain writes the collector's epoch
     // into it, the matching release does not register a cycle candidate while the epoch is unchanged.
+    // call_runtime: a call of a registered runtime symbol (verified against runtimeSignature)
+    Instruction *callRuntime(Type *returnType, const std::string &symbol, const std::vector<Value *> &arguments,
+                             const std::string &name = "");
     Instruction *retain(Type *type, Value *value, Value *stamp = nullptr);
     Instruction *release(Type *type, Value *value, Value *stamp = nullptr);
     // init T $x, v: the first assignment of an uninit $variable (v is moved). `variable` must be a

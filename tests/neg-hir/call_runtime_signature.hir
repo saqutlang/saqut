@@ -1,0 +1,5 @@
+; ERROR: call_runtime: @rt_cc_stat has the signature i64 (i64), the call has i64 (i32)
+func i64 @main() {
+  %n = call_runtime i64 @rt_cc_stat(i32 0)
+  ret i64 %n
+}

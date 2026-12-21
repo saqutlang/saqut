@@ -417,6 +417,8 @@ enum class Op : uint8_t {
     // weak references (docs/heavyir-ownership.md "weak_new / weak_get")
     WeakNew,
     WeakGet,
+    // a call of a registered runtime symbol (docs/heavyir-ownership.md "call_runtime"); `str` is the symbol
+    CallRuntime,
     // terminators (must stay last)
     Ret,
     Br,
@@ -428,6 +430,10 @@ enum class Op : uint8_t {
 // added before the terminators)
 inline constexpr unsigned OP_COUNT = (unsigned)Op::Unreachable + 1;
 const char *opName(Op op);
+
+// The runtime symbols `call_runtime` may name, with their signatures written as HIR types, e.g. "i64 (i64)".
+// Returns null for a name that is not registered.
+const char *runtimeSignature(const std::string &symbol);
 
 class Instruction : public Value {
   public:

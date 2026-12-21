@@ -356,6 +356,13 @@ Instruction *Builder::call(Type *returnType, Function *callee,
     return emitCall(Op::Call, returnType, callee, arguments, name);
 }
 
+Instruction *Builder::callRuntime(Type *returnType, const std::string &symbol,
+                                  const std::vector<Value *> &arguments, const std::string &name) {
+    Instruction *call = emit(Op::CallRuntime, returnType, nullptr, arguments, name);
+    call->str = symbol;
+    return call;
+}
+
 Instruction *Builder::callIndirect(Type *returnType, Value *function,
                                    const std::vector<Value *> &arguments, const std::string &name) {
     std::vector<Value *> operands{function};
