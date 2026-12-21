@@ -98,6 +98,7 @@ void HirEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *wid
 }
 
 void HirEmitter::emitStringForEach(const SyntaxNode &node) {
+    PollScope pollScope(*this, *node.children[2]);
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
     bool bytes = bytesOf != nullptr;
     Ty element = bytes ? Ty::Byte : program_.stringLoopElements.at(&node);

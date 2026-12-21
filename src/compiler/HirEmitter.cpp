@@ -377,7 +377,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
-    if ((info.module == nullptr || !info.module->isStandard) && !isLeafBody(*info.node))
+    if (!isLeafBody(*info.node))
         emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs none
     parameterCopies_.clear();
     movableParameters_.clear();

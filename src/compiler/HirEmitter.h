@@ -311,7 +311,16 @@ class HirEmitter {
     Chunks beginChunks(hir::Var *index, hir::Var *length, hir::Block *end);
     hir::Value *chunkBound(const Chunks &chunks, hir::Var *length); // the value the inner condition compares with
     void finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end);
-    void emitSafepoint(); // preemption poll (K-103); nothing under --preempt=off
+    void emitSafepoint();
+    // K-115 addition: a loop in a std function whose body calls no user function value gets no loop poll.
+    bool callsFunctionValue(const frontend::SyntaxNode &node);
+    struct PollScope {
+        HirEmitter &emitter;
+        bool saved;
+        PollScope(HirEmitter &owner, const frontend::SyntaxNode &body);
+        ~PollScope() { emitter.pollSuppressed_ = saved; }
+    };
+    bool pollSuppressed_ = false; // preemption poll (K-103); nothing under --preempt=off
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);

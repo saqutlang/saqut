@@ -222,6 +222,7 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
 // (retained) for the whole loop, so reassigning the name it came from cannot free it; its length
 // is read once and checked again before every round (a change panics).
 void HirEmitter::emitForEach(const SyntaxNode &node) {
+    PollScope pollScope(*this, *node.children[2]);
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
     if (bytesOf != nullptr || typeOf(*node.children[1]) == Ty::String) {
         emitStringForEach(node);

@@ -61,7 +61,7 @@ bool stepsByOne(const SyntaxNode &step, std::string_view name) {
 // the condition `i < bound`, the step `i += 1`, a body that never assigns `i`, and a bound that is a literal
 // or a local name nothing in the loop (or in a lambda of the function) assigns.
 const SyntaxNode *HirEmitter::countedBound(const SyntaxNode &node) {
-    if (rt::preemptDisabled() || compilerMutation() == 182) return nullptr; // mutation 182: no loop is split
+    if (rt::preemptDisabled() || pollSuppressed_ || compilerMutation() == 182) return nullptr; // mutation 182: no loop is split
     const SyntaxNode &init = *node.children[0];
     const SyntaxNode &condition = *node.children[1];
     const SyntaxNode &step = *node.children[2];
@@ -99,7 +99,7 @@ void HirEmitter::emitCountedFor(const SyntaxNode &node, const SyntaxNode &boundN
 // `while (i < bound) { ...; i += 1; }` where the step is the last statement of the body, nothing else assigns `i`,
 // the body has no `continue`, and the bound cannot change: the same loop as a counted `for`.
 const SyntaxNode *HirEmitter::countedWhileBound(const SyntaxNode &node) {
-    if (rt::preemptDisabled() || compilerMutation() == 182) return nullptr;
+    if (rt::preemptDisabled() || pollSuppressed_ || compilerMutation() == 182) return nullptr;
     const SyntaxNode &condition = *node.children[0];
     const SyntaxNode &body = *node.children[1];
     if (body.children.empty() || condition.kind != NodeKind::Binary || condition.text != "<") return nullptr;

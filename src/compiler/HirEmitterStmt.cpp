@@ -213,6 +213,7 @@ void HirEmitter::emitIf(const SyntaxNode &node) {
 }
 
 void HirEmitter::emitWhile(const SyntaxNode &node) {
+    PollScope pollScope(*this, *node.children[1]);
     if (const SyntaxNode *bound = countedWhileBound(node)) {
         emitCountedLoop(nullptr, *node.children[0], *node.children[1]->children.back(), *node.children[1], true, *bound);
         return;
@@ -238,6 +239,7 @@ void HirEmitter::emitWhile(const SyntaxNode &node) {
 // for (init; condition; step) { body }: `continue` jumps to the step block. The initializer's
 // variables belong to a scope that ends after the loop, so they survive every iteration.
 void HirEmitter::emitFor(const SyntaxNode &node) {
+    PollScope pollScope(*this, *node.children[3]);
     if (const SyntaxNode *bound = countedBound(node)) {
         emitCountedFor(node, *bound);
         return;
@@ -319,7 +321,7 @@ void HirEmitter::emitJump(bool isBreak) {
 // Emitted before the loop's condition block: the block that picks the end of the first chunk.
 HirEmitter::Chunks HirEmitter::beginChunks(hir::Var *index, hir::Var *length, hir::Block *) {
     Chunks chunks;
-    if (rt::preemptDisabled()) return chunks;
+    if (rt::preemptDisabled() || pollSuppressed_) return chunks;
     chunks.active = true;
     hir::Type *longT = hirType(Ty::Long);
     chunks.start = builder_.declareBlock(uniqueName("chunk.start"));
@@ -355,8 +357,26 @@ void HirEmitter::finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *l
     builder_.br(chunks.start);
 }
 
+bool HirEmitter::callsFunctionValue(const SyntaxNode &node) {
+    if (node.kind == NodeKind::Call && !node.children.empty() && node.children[0]->kind == NodeKind::Name) {
+        const Binding *binding = findBinding(std::string(node.children[0]->text));
+        if (binding != nullptr && binding->type.is(TyKind::Function)) return true;
+    }
+    for (const SyntaxNode *child : node.children)
+        if (child != nullptr && callsFunctionValue(*child)) return true;
+    return false;
+}
+
+HirEmitter::PollScope::PollScope(HirEmitter &owner, const SyntaxNode &body) : emitter(owner), saved(owner.pollSuppressed_) {
+    bool inStandard = owner.info_ != nullptr && owner.info_->module != nullptr && owner.info_->module->isStandard;
+    // mutation 186: the exemption also applies to loops that call a lambda
+    bool exempt = inStandard && compilerMutation() != 187 && // mutation 187: no loop is exempt
+                  (compilerMutation() == 186 || !owner.callsFunctionValue(body));
+    owner.pollSuppressed_ = exempt;
+}
+
 void HirEmitter::emitSafepoint() {
-    if (!rt::preemptDisabled())
+    if (!rt::preemptDisabled() && !pollSuppressed_)
         builder_.safepoint();
 }
 

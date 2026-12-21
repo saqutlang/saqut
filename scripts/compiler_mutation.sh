@@ -147,6 +147,7 @@
 # 173 the collector epoch never advances (a temporary borrow stays exempt from candidate registration)
 # 180 the outer loop of a split for-each never polls; 181 a split for-each skips its last element; 182 no counted for is split
 # 183 a split counted for drops its last iteration; 184 the outer loop of a split counted for never polls
+# 186 the std loop exemption also applies to loops that call a lambda; 187 no std loop is exempt
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)

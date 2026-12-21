@@ -1,0 +1,29 @@
+// K-115 addition: a std loop whose body calls no function value takes no loop poll (only function entries poll), so
+// `text as uint[]` (two std loops) costs only the function entry poll; `map` polls (its loop calls a lambda): main 1 + as 1 + create 2 + map 3 + userCount 5. The same loop in user code polls
+// once per chunk boundary (`preempt_chunk_each_*`, `userCount` below).
+int userCount(text : string) {
+    let count : int = 0;
+    for (const b : byte in text.bytes()) {
+        if (b == 97) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+int main() {
+    let text : string = "aaaaa";
+    for (let i : int = 0; i < 12; i += 1) {
+        text = text + text;
+    }
+    let points : uint[] = text as uint[];
+    print(points.length);
+    let doubled : int[] = int.create(9000, 1).map(int(v : int) { return v * 2; });
+    print(doubled.length);
+    print(userCount(text));
+    return 0;
+}
+// OUTPUT: 20480
+// OUTPUT: 9000
+// OUTPUT: 20480
+// POLLS: 12
