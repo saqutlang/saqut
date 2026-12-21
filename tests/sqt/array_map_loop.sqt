@@ -1,9 +1,8 @@
-// PREEMPT: off
 // P9 step 1: `map`, `slice` and `concat` fill a result that was reserved at full size: the loop writes
 // only elements (`array_fill`), the length is written once after it (`array_set_len`), and the L-6.7
 // length check of the for-each does not load the source length in the loop (it is the same value every
 // round: nothing in the loop can write a header). Checked on the optimized LLVM IR: no `load ptr` /
-// `load i64` in a loop of @sqt.doubled (the data pointers and the length are loaded before the loop). A
+// `load i64` in an innermost (element) loop of @sqt.doubled (the data pointers and the length are loaded before the loop). A
 // lambda that can itself panic (an overflow check) keeps one data load of the result in the loop: its
 // panic exit comes before the store, so the load cannot move above it (see bench/array_map.sqt).
 // NO_LOOP_LOADS: @sqt.doubled
