@@ -10,8 +10,10 @@
 
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
+#include "runtime/heap.h"
 #include "backend/Jit.h"
 #include "driver/DebugTests.h"
+#include "driver/HeapTests.h"
 #include "driver/HirDriver.h"
 #include "driver/SqtDriver.h"
 #include "lightir/Builder.h"
@@ -400,6 +402,7 @@ int main(int argc, char **argv) {
             else if (!std::strcmp(mode, "off")) rt::setCycleMode(rt::CycleMode::Off);
             else { std::fprintf(stderr, "saqut: --cycles expects auto, manual or off\n"); return 2; }
         }
+        else if (!std::strcmp(argv[i], "--alloc=malloc")) rt::heapSetMallocMode(true); // hidden: one malloc per block
 #ifdef SAQUT_EXPERIMENT
         else if (!std::strcmp(argv[i], "--rc-count")) { // T-0 experiment (hidden)
             experiment::state().countRc = true;
@@ -528,6 +531,7 @@ static int lirFileTests() {
 
 static int runTests(backend::JitOptions opts, bool dumpLIR) {
     failures += lirFileTests();
+    failures += driver::heapTests();
     failures += driver::hirTests(opts);
     failures += driver::debugTests(opts);
     failures += driver::sqtTests(opts);

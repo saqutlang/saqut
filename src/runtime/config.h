@@ -17,4 +17,11 @@ inline constexpr size_t kHeapShareDivisor = 2;
 inline constexpr size_t kCycleProductivityDivisor = 16;
 inline constexpr size_t kCycleBackoffLimit = size_t(1) << 40;
 
+// Heap (docs/ADR.md ADR-6, NEXT-MISSION B2): pages are kHeapPageBytes, aligned to that size; an object
+// bigger than kLargeObjectBytes gets a mapping of its own. An isolate keeps at most kMaxIdlePages empty
+// pages for reuse; the rest go back to the system.
+inline constexpr size_t kHeapPageBytes = size_t(64) << 10;
+inline constexpr size_t kLargeObjectBytes = size_t(32) << 10;
+inline constexpr size_t kMaxIdlePages = 64;
+
 } // namespace saqut::rt::config

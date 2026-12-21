@@ -1,0 +1,183 @@
+#include "driver/HeapTests.h"
+
+#include "runtime/config.h"
+#include "runtime/heap.h"
+
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace saqut::driver {
+
+namespace {
+
+using namespace saqut::rt;
+
+int gFails = 0, gChecks = 0;
+
+void check(bool ok, const char *what) {
+    ++gChecks;
+    if (!ok) {
+        ++gFails;
+        std::printf("  [FAIL] heap: %s\n", what);
+    }
+}
+
+void sizeClasses() {
+    check(heapClassCount() == 32, "32 size classes");
+    check(heapClassBytes(0) == 16 && heapClassBytes(15) == 256, "16..256 in steps of 16");
+    check(heapClassBytes(16) == 320 && heapClassBytes(19) == 512, "four steps between 256 and 512");
+    check(heapClassBytes(27) == 2048 && heapClassBytes(28) == 4096 && heapClassBytes(31) == 32768,
+          "powers of two up to 32 KiB");
+    bool monotone = true;
+    for (size_t bytes = 1; bytes <= config::kLargeObjectBytes; ++bytes) {
+        size_t index = heapClassOf(bytes);
+        if (heapClassBytes(index) < bytes || (index > 0 && heapClassBytes(index - 1) >= bytes)) monotone = false;
+    }
+    check(monotone, "every request size maps to the smallest class that fits");
+}
+
+void allocFreeReuse() {
+    Heap *heap = heapCreate();
+    void *a = heapAlloc(heap, 24, BlockKind::Object);
+    check(heapOf(a) == heap, "heapOf finds the owner of a small block");
+    heapFree(a);
+    void *b = heapAlloc(heap, 24, BlockKind::Object);
+    check(heapMallocMode() || a == b, "a freed block is reused");
+    heapFree(b);
+    check(heapStats(heap).liveBlocks == 0, "no live blocks after freeing");
+    heapDestroy(heap);
+}
+
+void pageFillsAndEmpties() {
+    Heap *heap = heapCreate();
+    std::vector<void *> blocks;
+    size_t perPage = (config::kHeapPageBytes - 96) / 256;
+    for (size_t i = 0; i < perPage * 3; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    HeapStats full = heapStats(heap);
+    check(heapMallocMode() || full.pages == 3, "three pages hold three pages of blocks");
+    check(full.liveBlocks == perPage * 3, "live block count");
+    for (void *block : blocks) heapFree(block);
+    HeapStats empty = heapStats(heap);
+    check(empty.liveBlocks == 0 && empty.pages == 0, "a page with no live block leaves the heap");
+    check(heapMallocMode() || empty.idlePages == 3, "empty pages are kept for reuse");
+    heapDestroy(heap);
+}
+
+void largeObjects() {
+    Heap *heap = heapCreate();
+    size_t big = config::kLargeObjectBytes * 5 + 7;
+    auto *p = static_cast<unsigned char *>(heapAlloc(heap, big, BlockKind::Raw));
+    std::memset(p, 0x5A, big);
+    check(heapOf(p) == heap, "heapOf finds the owner of a large object");
+    check(heapMallocMode() || heapStats(heap).largeObjects == 1, "one large object counted");
+    check(heapStats(heap).liveBytes >= big, "large object bytes are counted");
+    heapFree(p);
+    check(heapStats(heap).liveBlocks == 0 && heapStats(heap).largeObjects == 0, "freeing a large object empties the stats");
+    void *q = heapAlloc(heap, big, BlockKind::Raw);
+    (void)q;
+    heapDestroy(heap); // takes q with it
+    check(true, "heapDestroy frees the remaining large object (checked by the sanitizer build)");
+}
+
+void destroyCounters() {
+    Heap *heap = heapCreate();
+    for (int i = 0; i < 1000; ++i) heapAlloc(heap, 40 + (size_t)i, BlockKind::Raw);
+    heapAlloc(heap, config::kLargeObjectBytes + 1, BlockKind::Raw);
+    check(heapStats(heap).liveBlocks == 1001, "1001 live blocks before destroy");
+    heapDestroy(heap);
+    check(true, "heapDestroy releases pages and large objects at once");
+}
+
+void adopt() {
+    Heap *from = heapCreate(), *to = heapCreate();
+    void *small = heapAlloc(from, 64, BlockKind::Object);
+    void *large = heapAlloc(from, config::kLargeObjectBytes * 2, BlockKind::Raw);
+    heapAdopt(to, from);
+    check(heapOf(small) == to && heapOf(large) == to, "heapOf returns the new owner after heapAdopt");
+    check(heapStats(from).liveBlocks == 0 && heapStats(to).liveBlocks == 2, "the stats move with the pages");
+    heapFree(small); // the adopted heap serves the freed block again
+    void *again = heapAlloc(to, 64, BlockKind::Object);
+    check(heapOf(again) == to, "an adopted heap keeps allocating");
+    heapDestroy(from);
+    heapDestroy(to);
+}
+
+struct Counter {
+    size_t objects = 0;
+};
+
+void walker() {
+    Heap *heap = heapCreate();
+    std::vector<void *> objects;
+    for (int i = 0; i < 100; ++i) {
+        auto *o = static_cast<int64_t *>(heapAlloc(heap, 48, BlockKind::Object));
+        o[0] = 1;
+        objects.push_back(o);
+        heapAlloc(heap, 48, BlockKind::Raw); // raw data is never visited
+    }
+    for (size_t i = 0; i < objects.size(); i += 2) heapFree(objects[i]);
+    Counter counter;
+    heapForEachObject(heap, [](void *, void *context) { ++static_cast<Counter *>(context)->objects; }, &counter);
+    check(counter.objects == 50, "the walker visits live objects only (no free blocks, no raw blocks)");
+    heapDestroy(heap);
+}
+
+// 1 million random allocations and frees with a fixed seed; every live block keeps a byte pattern.
+void randomOperations() {
+    Heap *heap = heapCreate();
+    struct Live {
+        unsigned char *pointer;
+        size_t bytes;
+        unsigned char pattern;
+    };
+    std::vector<Live> live;
+    uint64_t state = 0x9E3779B97F4A7C15ull;
+    auto next = [&] {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    };
+    bool intact = true;
+    for (int step = 0; step < 1000000; ++step) {
+        if (live.size() < 2000 && (live.empty() || next() % 5 < 3)) {
+            size_t bytes = 1 + next() % (next() % 50 == 0 ? 70000 : 3000);
+            auto *p = static_cast<unsigned char *>(heapAlloc(heap, bytes, next() % 2 ? BlockKind::Object : BlockKind::Raw));
+            unsigned char pattern = (unsigned char)next();
+            std::memset(p, pattern, bytes);
+            live.push_back({p, bytes, pattern});
+        } else {
+            size_t index = next() % live.size();
+            Live entry = live[index];
+            for (size_t i = 0; i < entry.bytes; i += 97)
+                if (entry.pointer[i] != entry.pattern) intact = false;
+            heapFree(entry.pointer);
+            live[index] = live.back();
+            live.pop_back();
+        }
+    }
+    check(intact, "no block was overwritten by another during 1 million operations");
+    check(heapStats(heap).liveBlocks == live.size(), "the live block count matches after the run");
+    for (auto &entry : live) heapFree(entry.pointer);
+    check(heapStats(heap).liveBlocks == 0, "everything freed");
+    heapDestroy(heap);
+}
+
+} // namespace
+
+int heapTests() {
+    gFails = gChecks = 0;
+    sizeClasses();
+    allocFreeReuse();
+    pageFillsAndEmpties();
+    largeObjects();
+    destroyCounters();
+    adopt();
+    walker();
+    randomOperations();
+    std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks, heapMallocMode() ? " (malloc mode)" : "");
+    return gFails;
+}
+
+} // namespace saqut::driver

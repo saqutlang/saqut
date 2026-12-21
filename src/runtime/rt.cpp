@@ -3,6 +3,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
+#include "runtime/heap.h"
 
 #include <charconv>
 #include <cmath>
@@ -175,16 +176,24 @@ void rt_test_set_count(void *object, int64_t count) {
 }
 #endif
 
-static inline void *allocatePlain(int64_t size) {
-    void *p = std::malloc((size_t)size);
-    if (!p) rt_panic(PANIC_OOM, nullptr, 0, 0);
+// The heap of the (single, for now) isolate; created on the first allocation so that --alloc=malloc,
+// which is read before the program starts, can still pick the mode.
+static Heap *gHeap = nullptr;
+
+static inline Heap *currentHeap() {
+    if (__builtin_expect(gHeap == nullptr, 0)) gHeap = heapCreate();
+    return gHeap;
+}
+
+static inline void *allocatePlain(int64_t size, BlockKind kind) {
+    void *p = heapAlloc(currentHeap(), (size_t)size, kind);
     ++gLive;
     return p;
 }
 
 static inline void freePlain(void *p) {
     --gLive;
-    std::free(p);
+    heapFree(p);
 }
 
 void *rt_alloc(int64_t size) {
@@ -193,7 +202,7 @@ void *rt_alloc(int64_t size) {
     if (__builtin_expect(experiment::state().special, 0))
         if (void *q = experimentAlloc(size)) return q;
 #endif
-    return allocatePlain(size);
+    return allocatePlain(size, BlockKind::Raw);
 }
 
 void rt_free(void *p) {
@@ -221,7 +230,7 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
         h = static_cast<ObjHeader *>(rt_alloc(size));
     } else
 #endif
-        h = static_cast<ObjHeader *>(allocatePlain(size <= 0 ? 1 : size));
+        h = static_cast<ObjHeader *>(allocatePlain(size <= 0 ? 1 : size, BlockKind::Object));
     h->rc = 1;
     h->desc = desc;
     return h;
@@ -317,7 +326,7 @@ void *rt_array_new(const TypeDesc *desc, int64_t cap) {
 }
 
 // n elements, len = cap = n, all bytes zero. Zero must already be a valid element value for the
-// caller (the verifier checks this). Allocated with calloc; no manual zeroing loop.
+// caller (the verifier checks this). Allocated from the heap and zeroed with one memset.
 void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     if (n < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     int64_t es = desc->elemSize;
@@ -333,9 +342,8 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
             return a;
         }
 #endif
-        a->data = std::calloc((size_t)n, (size_t)es);
-        if (!a->data) rt_panic(PANIC_OOM, nullptr, 0, 0);
-        ++gLive;
+        a->data = allocatePlain(n * es, BlockKind::Raw);
+        std::memset(a->data, 0, (size_t)(n * es));
     } else a->data = nullptr;
     return a;
 }
