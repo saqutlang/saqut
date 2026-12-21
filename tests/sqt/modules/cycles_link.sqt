@@ -1,0 +1,11 @@
+// Helper module for tests/sqt/cycles_assign_other_module.sqt: the only write to Node.next is here.
+export class Node {
+    public next : opt<Node>;
+    Node(next : opt<Node>) {
+        this.next = next;
+    }
+}
+
+export void link(a : Node, b : Node) {
+    a.next = b;
+}

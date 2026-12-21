@@ -141,6 +141,10 @@
 # 167 the callee never releases an owned parameter it did not store (leak)
 # 168 the caller hands a borrowed argument to an owned parameter without its +1 (the callee's count is stolen; ASan)
 # 169 a directly moved owned parameter is released at the end of the constructor although it was moved (double release; ASan)
+# Cycle analysis (K-112, src/heavyir/CycleAnalysis.cpp):
+# 170 no field_set counts as a write (every field edge is a construction edge)   171 array element edges are construction edges
+# 172 only field_set of the entry file is scanned (writes in imported modules are missed)
+# 173 the collector epoch never advances (a temporary borrow stays exempt from candidate registration)
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
 #     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
@@ -150,11 +154,11 @@
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"
-  case $n in 12|40|41|42|49|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
   suite=sqttest
   label='sqt tests'
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it

@@ -1,0 +1,32 @@
+// One assignment anywhere makes the field mutable, even in a function that is never called, inside a
+// loop and a branch: the analysis is static and must not guess which code runs.
+class Node {
+    public next : opt<Node>;
+    Node(next : opt<Node>) {
+        this.next = next;
+    }
+}
+
+void relink(a : Node, b : Node, times : int) {
+    let i : int = 0;
+    while (i < times) {
+        if (i == 2) {
+            a.next = b;
+            return;
+        }
+        i += 1;
+    }
+}
+
+int main() {
+    let n : Node = new Node(new Node(null));
+    if (n.next != null) {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
+// OUTPUT: 1
+// MAY_CYCLE: sqt.Node yes
+// RUNTIME_CALL: rt_cc_candidate

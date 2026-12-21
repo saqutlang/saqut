@@ -1,0 +1,48 @@
+// Self and chain references that are only ever set by a constructor: an object does not exist while
+// its constructor arguments are built, so no cycle can close. Nothing may cycle and no candidate is registered.
+class Link {
+    public next : opt<Link>;
+    public value : int;
+    Link(next : opt<Link>, value : int) {
+        this.next = next;
+        this.value = value;
+    }
+}
+class Outer {
+    public inner : opt<Inner>;
+    Outer(inner : opt<Inner>) {
+        this.inner = inner;
+    }
+}
+class Inner {
+    public link : opt<Link>;
+    Inner(link : opt<Link>) {
+        this.link = link;
+    }
+}
+
+int sum(link : opt<Link>) {
+    let total : int = 0;
+    let cursor : opt<Link> = link;
+    while (true) {
+        let current : Link = cursor else { return total; };
+        total += current.value;
+        cursor = current.next;
+    }
+    return total;
+}
+
+int main() {
+    let chain : Link = new Link(new Link(new Link(null, 3), 2), 1);
+    let outer : Outer = new Outer(new Inner(chain));
+    print(sum(chain));
+    let inner : Inner = outer.inner else { return 1; };
+    print(sum(inner.link));
+    return 0;
+}
+// OUTPUT: 6
+// OUTPUT: 6
+// MAY_CYCLE: sqt.Link no
+// MAY_CYCLE: sqt.Outer no
+// MAY_CYCLE: sqt.Inner no
+// NO_RUNTIME_CALL: rt_cc_candidate

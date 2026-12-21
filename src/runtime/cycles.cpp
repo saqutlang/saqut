@@ -169,7 +169,7 @@ void freeGarbageNode(ObjHeader *node) {
 }
 
 int64_t collectOnce() {
-    if (compiler::compilerMutation() != 166) // mutation 166: the epoch never advances
+    if (compiler::compilerMutation() != 173) // mutation 173: the epoch never advances
         ++rt_cc_epoch;
     std::vector<ObjHeader *> work;
     work.swap(gState.roots);

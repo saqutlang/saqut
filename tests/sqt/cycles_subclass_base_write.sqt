@@ -1,0 +1,27 @@
+// A write to a field declared in the base class (here through a Derived receiver) makes the field mutable in
+// the base and in every subclass: Base.peer is Base -> Base, and Derived inherits the same field.
+class Base {
+    public peer : opt<Base>;
+    Base(peer : opt<Base>) {
+        this.peer = peer;
+    }
+}
+class Derived extends Base {
+    Derived(peer : opt<Base>) {
+        super(peer);
+    }
+}
+
+int main() {
+    let derived : Derived = new Derived(null);
+    derived.peer = derived;
+    if (derived.peer != null) {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
+// OUTPUT: 1
+// MAY_CYCLE: sqt.Base yes
+// MAY_CYCLE: sqt.Derived yes

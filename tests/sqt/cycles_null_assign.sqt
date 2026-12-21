@@ -1,0 +1,21 @@
+// Storing null into an opt<T> field is still a field_set: the field is mutable, so the type may cycle
+// (the same instruction could store another object).
+class Node {
+    public next : opt<Node>;
+    Node(next : opt<Node>) {
+        this.next = next;
+    }
+}
+
+int main() {
+    let n : Node = new Node(new Node(null));
+    n.next = null;
+    if (n.next == null) {
+        print(1);
+    } else {
+        print(0);
+    }
+    return 0;
+}
+// OUTPUT: 1
+// MAY_CYCLE: sqt.Node yes

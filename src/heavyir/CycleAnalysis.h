@@ -2,12 +2,14 @@
 // A concrete heap type (an obj definition or an array type) "may cycle" when a chain of fields /
 // elements, following every concrete type a value may hold, leads back to it. Only releases of
 // such types register a cycle-collector candidate; acyclic programs pay nothing.
+// A type counts only when its strongly connected component holds a MUTABLE edge (see CycleAnalysis.cpp).
 #pragma once
 
 #include "heavyir/HIR.h"
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace saqut::hir {
@@ -25,24 +27,36 @@ class CycleAnalysis {
     std::string dump() const;
 
   private:
+    // `mutableEdge`: the edge may be created or replaced after its owner exists (field_set, array write).
+    struct Edge {
+        int target;
+        bool mutableEdge;
+    };
     struct Node {
         const Type *type;
-        std::vector<int> edges;
+        std::vector<Edge> edges;
         bool onCycle = false;
+        int component = -1;
         int index = -1, lowLink = -1;
         bool onStack = false;
     };
 
     int nodeOf(const Type *concrete);
-    void addTargets(const Type *staticType, std::vector<int> &out);
+    void collectFieldWrites();
+    bool fieldIsWritten(const TypeDef *owner, int fieldIndex) const;
+    void addTargets(const Type *staticType, bool mutableEdge, std::vector<Edge> &out);
     void findComponents();
+    void markCyclicComponents();
     void visit(int node);
 
     const Module &module_;
     std::vector<Node> nodes_;
     std::unordered_map<const Type *, int> ids_;
+    // (type, field index) pairs that some field_set in the module writes
+    std::vector<std::pair<const TypeDef *, int>> fieldWrites_;
     std::vector<int> stack_;
     int counter_ = 0;
+    int componentCount_ = 0;
 };
 
 } // namespace saqut::hir

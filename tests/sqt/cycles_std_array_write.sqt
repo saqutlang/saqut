@@ -1,0 +1,28 @@
+// The only write that closes the cycle is std's `insert` (written in saQut, std/array.sqt): the
+// array edge is writable wherever the write happens, so Box -> Box[] -> Box may cycle. It really cycles.
+import { collectCycles, setCycleMode } from "memory";
+
+class Box {
+    public items : Box[];
+    Box(items : Box[]) {
+        this.items = items;
+    }
+}
+
+void selfInsert() {
+    let box : Box = new Box([]);
+    box.items.insert(0, box);
+}
+
+int main() {
+    setCycleMode(1);
+    selfInsert();
+    selfInsert();
+    selfInsert();
+    print(collectCycles() as int);
+    return 0;
+}
+// CYCLES: manual
+// OUTPUT: 6
+// MAY_CYCLE: sqt.Box yes
+// MAY_CYCLE: array<sqt.Box> yes
