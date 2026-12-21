@@ -370,6 +370,9 @@ void *const *rt_table_functions(const void *obj, const void *shape) {
 // A data block for `owner`: it comes from the heap the array lives in, which is not necessarily the running
 // isolate's (an array handed over to another isolate keeps growing in its own heap, DECISIONS.md T-D).
 static void *allocFor(const void *owner, int64_t bytes) {
+#ifdef SAQUT_EXPERIMENT
+    if (__builtin_expect(experiment::state().special, 0)) return rt_alloc(bytes); // the owner may live in an experiment region
+#endif
     Isolate *isolate = currentIsolate();
     Heap *heap = compiler::compilerMutation() == 177 ? isolate->heap : heapOf(owner); // mutation 177: the running heap
     void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
