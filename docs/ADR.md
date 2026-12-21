@@ -157,7 +157,7 @@ sürdürmeyi gerektirir. Üretilen kod C `thread_local` kullanırsa, OS thread d
 
 ## ADR-7: Thread yazımı ve paylaşım biçimleri (2026-12-20)
 
-**Durum:** önerildi (PLAN.md soru). **Kısmen karara bağlandı (2026-12-21, K-114):** `scope`/`spawn`/`spawn detached` kabul; `task<T>`, `yield` ve `join` YOK (sonuçlar kanalla); döngü değişkeni her tur ayrı; panic yalnız kendi green thread'ini öldürür, scope sonunda yukarı taşınır. Kanal kurma, gönderim, isolate, paylaşım ve std adları (5–10) açık. Aşağıdaki örnekteki `task`/`join`/`isolate<T>` satırları artık geçersiz.
+**Durum:** önerildi (PLAN.md soru). **Kısmen karara bağlandı (2026-12-21, K-114):** `scope`/`spawn`/`spawn detached` kabul; `task<T>`, `yield` ve `join` YOK (sonuçlar kanalla); döngü değişkeni her tur ayrı; panic yalnız kendi green thread'ini öldürür, scope sonunda yukarı taşınır. Kanal kurma, gönderim, isolate, paylaşım ve std adları (5–10) açık. Aşağıdaki örnekteki `task`/`join`/`isolate<T>` satırları artık geçersiz. **Değişti (2026-12-21, K-116):** `scope`/`spawn` ertelendi; şimdiki model sınıf tabanlı aktörler.
 
 ```
 scope {

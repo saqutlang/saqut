@@ -96,7 +96,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - Kanallarda `select` (önerilen yazım beğenilmedi; alternatif bulunmadıkça eklenmez), zaman aşımlı `receive`.
 - Spawn tutamacı nesnesi (stop/pause/state).
 - `spawn { … } then e { … }`: sonuçları ana thread'de işleyen blok. Tartışmada çıkan kurallar: işleyici safepoint'te değil yalnız ana thread park/boşken çalışır; bitmemiş spawn-then varken fonksiyon dönemez. Lambda yakalama yüzünden karmaşık bulundu.
-- Aktör sınıfları (`class X extends Actor`, `onStart/onMessage/onStop`, her thread'e otomatik posta kutusu).
+- (öne alındı: K-116) Aktör sınıfları.
+- `scope { spawn { … } }` yapılandırılmış green thread'ler (K-114 notu); panic bildirimi `spawn { … } else …`, `else`'e "kapandı" null olarak gelir.
 - (kapandı: K-115, T-C'de uygulanır) Safepoint maliyeti: sayılı döngüyü N'lik parçalara bölmek.
 - `share move x` ile kopyasız paylaşım (grafik yalıtılmışsa).
 - Green thread bağlam değiştirme: aarch64 ve arm (x86_64 önce; ADR soru).
