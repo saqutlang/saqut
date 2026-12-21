@@ -417,6 +417,9 @@ enum class Op : uint8_t {
     // weak references (docs/heavyir-ownership.md "weak_new / weak_get")
     WeakNew,
     WeakGet,
+    // the same pointer as an i64 and back (docs/heavyir-lowering.md "ref_bits / bits_ref"); no count changes
+    RefBits,
+    BitsRef,
     // a call of a registered runtime symbol (docs/heavyir-ownership.md "call_runtime"); `str` is the symbol
     CallRuntime,
     // preemption poll (K-103): only at the start of a function's entry block or right before the branch of a back edge

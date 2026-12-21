@@ -1696,6 +1696,12 @@ class Lowerer {
         case Op::AnyObjFrom:
             define(I, op(0));
             break;
+        case Op::RefBits:
+            define(I, b_.ptrToInt(op(0)));
+            break;
+        case Op::BitsRef:
+            define(I, b_.intToPtr(op(0)));
+            break;
         case Op::WeakNew:
             define(I, b_.call(rtWeakNew_, {op(0)}));
             break;

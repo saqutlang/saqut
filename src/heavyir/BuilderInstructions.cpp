@@ -413,6 +413,14 @@ Instruction *Builder::weakGet(Type *target, Value *box, const std::string &name)
     return emit(Op::WeakGet, optType(target), target, {box}, name);
 }
 
+Instruction *Builder::refBits(Type *type, Value *reference, const std::string &name) {
+    return emit(Op::RefBits, intType(64, true), type, {reference}, name);
+}
+
+Instruction *Builder::bitsRef(Type *type, Value *bits, const std::string &name) {
+    return emit(Op::BitsRef, type, type, {bits}, name);
+}
+
 Instruction *Builder::objView(Type *target, Value *object, const std::string &name) {
     return emit(Op::ObjView, target, target, {object}, name);
 }

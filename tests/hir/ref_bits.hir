@@ -1,0 +1,45 @@
+; OUTPUT: 41
+; OUTPUT: 1
+; OUTPUT: 1
+; OUTPUT: 2
+; OUTPUT: 8
+; ref_bits / bits_ref: an obj, a string and an array go through an i64 and come back as the same pointer; the count
+; the number carries (retain before, release after) is balanced (the heap validator checks the counts at exit).
+obj Node { val: i64 }
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  entry {
+    %n = obj_new Node { val: i64 41 }
+    retain Node %n
+    %bits = ref_bits Node %n
+    %back = bits_ref Node %bits
+    %v = field_get Node %back, val
+    call void @print_i64(i64 %v)
+    %again = ref_bits Node %back
+    %same = eq i64 %bits, %again
+    %one = select i64 %same, 1, 0
+    call void @print_i64(i64 %one)
+    release Node %back
+    release Node %n
+    %s = string_const "hello"
+    %sbits = ref_bits string %s
+    %sback = bits_ref string %sbits
+    %sagain = ref_bits string %sback
+    %ssame = eq i64 %sbits, %sagain
+    %sone = select i64 %ssame, 1, 0
+    call void @print_i64(i64 %sone)
+    %a = array_new i64 2
+    array_push i64 %a, 7
+    array_push i64 %a, 8
+    %abits = ref_bits array<i64> %a
+    %aback = bits_ref array<i64> %abits
+    %len = array_len i64 %aback
+    call void @print_i64(i64 %len)
+    %first = array_get i64 %aback, 1
+    call void @print_i64(i64 %first)
+    release array<i64> %a
+    ret i64 0
+  }
+}

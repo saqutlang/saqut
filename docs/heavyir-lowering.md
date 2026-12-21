@@ -303,6 +303,7 @@ kuralları frontend'dedir. HIR'da üç şey vardır:
 
 | HeavyIR | Anlam | LightIR açılımı |
 |---|---|---|
+| `%b = ref_bits T %x` / `%r = bits_ref T %b` | referans (obj, string, array, anyobj) ↔ `i64`; kavramsız bit dönüşümü | `ptrtoint` / `inttoptr` |
 | `%a = obj_view Animal %dog` | aynı referans, önek tipiyle (yalnız yukarı) | aynı `ptr` |
 | `%s = anyobj_from Speaker %dog` | aynı referans, `anyobj<Speaker>` tipiyle | aynı `ptr` |
 | `call_table R T.slot %x(args)`, `%x` obj | alıcının desc'indeki tablo; konumu sabit (öneklerde aynı) | `load desc` + `load tables` + `load functions` + `load fn` + dolaylı `call` |
@@ -316,6 +317,11 @@ yalnız tabloyu taşıyan alıcıda. Downcast komutu yoktur. Neden güvenli: fon
 okunur ve o tablodaki her fonksiyon alıcının gerçek tipini (ya da öneklerini) kabul eder.
 TypeDesc **sürüm 3**: `reserved` alanı `flags` oldu (yerleşim aynı, 80 bayt); `TYPEDESC_MAY_CYCLE = 1` bayrağını döngü
 analizi (`CycleAnalysis`) somut obj ve dizi tiplerine yazar. Sayaç kelimesinin bayrak bitleri için `rt.h` başı ve ADR-5.
+**`ref_bits` / `bits_ref` (AK-1.2):** bir referansı (obj, string, array, `anyobj`) tek bir `i64` olarak taşımak içindir;
+çalışma zamanı sayıyı yorumlamadan saklar (ör. aktör posta kutusu, runtime opak bir değer tutar). Sayaç değişmez: sayıyı
+saklayan taraf payını önce `retain` ile alır, sayıdan geri dönen referansı bırakan `release` eder. Doğrulayıcı yalnız
+tipleri denetler (operand/sonuç `i64`, tip bir referans tipi). Test: `tests/hir/ref_bits.hir`, ihlaller
+`tests/neg-hir/ref_bits_*`, `bits_ref_*`.
 Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_down`, `anyobj_from_missing`, `call_table_*`.
 
 ## Bilinen sınırlar

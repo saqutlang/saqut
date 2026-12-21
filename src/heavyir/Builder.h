@@ -376,6 +376,10 @@ class Builder {
     // weak_new T %x -> the weak box of x (owned, +1); weak_get T %w -> opt<T> (owned, +1; null when T died)
     Instruction *weakNew(Type *target, Value *object, const std::string &name = "");
     Instruction *weakGet(Type *target, Value *box, const std::string &name = "");
+    // ref_bits T %x -> i64: the pointer of a ref (obj, string, array, anyobj) as a number; no count changes.
+    // bits_ref T %b -> T: a ref from such a number (borrowed: the one who made the number owns the count).
+    Instruction *refBits(Type *type, Value *reference, const std::string &name = "");
+    Instruction *bitsRef(Type *type, Value *bits, const std::string &name = "");
     // anyobj_from Table %x -> anyobj<Table>: the same reference, borrowed
     Instruction *anyObjectFrom(FnTable *table, Value *object, const std::string &name = "");
     // call_table R Table.slot %x(args): the function in slot `slot` of x's own table, x first.

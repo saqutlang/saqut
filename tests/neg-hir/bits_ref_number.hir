@@ -1,0 +1,6 @@
+; ERROR: 4:3: bits_ref: the operand is i32, not i64
+obj A { x: i64 }
+func void @f(i32 %a) {
+  %b = bits_ref A %a
+  ret void
+}

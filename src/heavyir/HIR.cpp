@@ -377,6 +377,7 @@ const char *opName(Op op) {
         "call_bound",   "obj_view",
         "anyobj_from",  "call_table",
         "weak_new",     "weak_get",
+        "ref_bits",     "bits_ref",
         "call_runtime",     "safepoint",
         "ret",          "br",
         "condbr",       "unreachable",
@@ -1473,6 +1474,26 @@ class Verifier {
             if (!from || !from->isObj() || from->def->tableIndex(I.table) < 0)
                 E("anyobj_from: " + (from ? from->str() : std::string("?")) +
                   " does not carry function table " + I.table->name);
+            break;
+        }
+        case Op::RefBits:
+        case Op::BitsRef: {
+            const bool toBits = I.op == Op::RefBits;
+            if (!T->isRef()) {
+                E(std::string(toBits ? "ref_bits" : "bits_ref") + ": " + T->str() + " is not a reference type (obj, string, array, anyobj)");
+                break;
+            }
+            if (toBits) {
+                opT(0, T, "reference");
+                if (I.type->kind != TypeKind::Int || I.type->bits != 64 || !I.type->isSigned)
+                    E("ref_bits: the result type is " + I.type->str() + ", not i64");
+            } else {
+                auto *from = I.ops.empty() ? nullptr : I.ops[0]->type;
+                if (!from || from->kind != TypeKind::Int || from->bits != 64 || !from->isSigned)
+                    E("bits_ref: the operand is " + (from ? from->str() : std::string("?")) + ", not i64");
+                if (I.type != T)
+                    E("bits_ref: the result type is " + I.type->str());
+            }
             break;
         }
         case Op::WeakNew:

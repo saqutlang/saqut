@@ -1,0 +1,7 @@
+; ERROR: 5:3: ref_bits: reference has type B, expected A
+obj A { x: i64 }
+obj B { x: i64 }
+func void @f(B %b) {
+  %n = ref_bits A %b
+  ret void
+}

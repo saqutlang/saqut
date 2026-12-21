@@ -199,6 +199,13 @@ Instruction *HeavyIrParser::buildInstruction(Op op, const std::string &keyword,
         return op == Op::WeakNew ? builder_.weakNew(target, operands_[0], name)
                                  : builder_.weakGet(target, operands_[0], name);
     }
+    case Op::RefBits:
+    case Op::BitsRef: {
+        Type *type = parseType();
+        operand(op == Op::RefBits ? type : builder_.intType(64, true));
+        return op == Op::RefBits ? builder_.refBits(type, operands_[0], name)
+                                 : builder_.bitsRef(type, operands_[0], name);
+    }
     case Op::Br:
         return buildBranch();
     case Op::Ret:

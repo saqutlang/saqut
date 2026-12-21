@@ -1,0 +1,5 @@
+; ERROR: 3:3: ref_bits: i64 is not a reference type (obj, string, array, anyobj)
+func void @f(i64 %a) {
+  %b = ref_bits i64 %a
+  ret void
+}

@@ -101,6 +101,8 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `call_bound` | bound: borrow, argümanlar: **borrow** | ref döndürüyorsa **+1** | `call` gibi |
 | `obj_view` | borrow | **ödünç** (aynı nesne, önek tipiyle görünür) | sayaç değişmez; `copy` gibi |
 | `anyobj_from` | borrow | **ödünç** (aynı nesne, `anyobj<T>` tipiyle) | sayaç değişmez; saklanacaksa `retain anyobj<T>` |
+| `ref_bits` | borrow | değer (`i64`) | referansın işaretçisi sayı olarak; sayaç değişmez. Sayıyı saklayan, sayaç payını (önce `retain`) kendi sayar: sayıdan geri dönen referansı bırakan `release` eder |
+| `bits_ref` | `i64`: değer | **ödünç** (verilen tipte referans) | sayı `ref_bits`'ten gelmiş ve nesne yaşıyor olmalı (frontend'in sorumluluğu); sayaç değişmez |
 | `weak_new` | x: borrow | **+1** (zayıf kutu, tip `weak.T`) | hedefin sayacı değişmez, yalnız `RC_HAS_WEAK` biti konur; aynı hedef için aynı kutu döner (kutunun sayacı +1). Kutu sayılmayan bir hedef işaretçisi taşır; döngü analizinde kenar vermez |
 | `weak_get` | w: borrow | **+1** (`opt<T>`) | hedef yaşıyorsa retain edilmiş hedef, ölmüşse `null`; ölümü `rt_release_dead` ve döngü toplayıcı kutuya yazar |
 | `call_runtime` | argümanlar: borrow | referans dönüşü **+1** (owned); diğer dönüşler Plain | `call_runtime T @rt_ad(args)`: kayıtlı runtime sembolü (`runtimeSignature` tablosu) çağrısı; bilinmeyen ad ya da imza uyuşmazlığı doğrulayıcı hatasıdır. Hata kanalı yok, runtime yalnız panic verebilir (K-35) |
