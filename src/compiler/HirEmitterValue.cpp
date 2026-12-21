@@ -39,6 +39,21 @@ HirEmitter::Val HirEmitter::makeOwned(Val value) {
     return value;
 }
 
+// Stores the present value of `x ?? y` / `x else {}` into its result slot: a borrowed one is retained under the
+// slot's epoch stamp (K-109), an owned one clears the stamp.
+void HirEmitter::storeSlotBorrow(hir::Var *slot, const Val &value) {
+    if (value.own == Own::Borrowed && isReferenceTy(value.type)) {
+        builder_.retain(hirType(value.type), value.value, stampOf(slot));
+        Val owned = value;
+        owned.own = Own::Owned;
+        owned.fromContainer = false;
+        storeRaw(slot, owned);
+        return;
+    }
+    if (isReferenceTy(value.type)) clearStamp(slot);
+    storeRaw(slot, makeOwned(value));
+}
+
 // Writes an owned value into a result slot without releasing what was there: the previous value
 // already moved out to its consumer.
 void HirEmitter::storeRaw(hir::Var *slot, const Val &value) {
@@ -102,9 +117,11 @@ HirEmitter::Val HirEmitter::emitOptionalChoice(const SyntaxNode &node, bool isEl
               inner};
     if (compilerMutation() == 49 && value.own == Own::Borrowed) // mutation 49: no retain
         value.own = Own::Owned;
-    storeRaw(slot, makeOwned(convertTo(value, type)));
+    storeSlotBorrow(slot, convertTo(value, type));
     builder_.br(useLazy(end));
     startBlock(absent);
+    if (localStamps_.count(slot) != 0)
+        clearStamp(slot); // this path holds an owned value, not a temporary borrow
     if (isElseBlock) {
         yieldTargets_.push_back({slot, type, false, &end, scopes_.size()});
         emitBlock(*node.children[1], true);
@@ -116,7 +133,11 @@ HirEmitter::Val HirEmitter::emitOptionalChoice(const SyntaxNode &node, bool isEl
     if (!terminated_)
         builder_.br(useLazy(end));
     finishValueForm(end);
-    return readSlot(slot, type);
+    Val result = readSlot(slot, type);
+    auto stamp = localStamps_.find(slot);
+    if (stamp != localStamps_.end())
+        result.stamp = stamp->second;
+    return result;
 }
 
 // A value `if`: every branch ends with yield (or leaves); a missing `else` stores null.

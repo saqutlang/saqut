@@ -429,10 +429,15 @@ Instruction *HeavyIrParser::buildOptional(Op op, const std::string &name) {
 Instruction *HeavyIrParser::buildReferenceCounting(Op op) {
     Type *type = parseType();
     operand(type);
-    if (op == Op::Retain)
-        return builder_.retain(type, operands_[0]);
-    if (op == Op::Release)
-        return builder_.release(type, operands_[0]);
+    if (op == Op::Retain || op == Op::Release) {
+        Value *stamp = nullptr;
+        if (acceptPunctuation(",")) { // retain T %x, $stamp: the epoch stamp variable (K-109)
+            operand(builder_.intType(64, true));
+            stamp = operands_[1];
+        }
+        return op == Op::Retain ? builder_.retain(type, operands_[0], stamp)
+                                : builder_.release(type, operands_[0], stamp);
+    }
     expectPunctuation(",");
     operand(type);
     return builder_.init(type, operands_[0],

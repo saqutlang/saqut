@@ -328,8 +328,10 @@ class Builder {
     Instruction *optUnwrap(Type *inner, Value *optional, const std::string &name = "");
 
     // ---- RC (always an explicit instruction)
-    Instruction *retain(Type *type, Value *value);
-    Instruction *release(Type *type, Value *value);
+    // `stamp` (optional, an i64 $variable; K-109 "temporary borrow rule"): a retain writes the collector's epoch
+    // into it, the matching release does not register a cycle candidate while the epoch is unchanged.
+    Instruction *retain(Type *type, Value *value, Value *stamp = nullptr);
+    Instruction *release(Type *type, Value *value, Value *stamp = nullptr);
     // init T $x, v: the first assignment of an uninit $variable (v is moved). `variable` must be a
     // $variable; if not (a faulty program coming from text) the Builder does not reject it,
     // verify() catches it.

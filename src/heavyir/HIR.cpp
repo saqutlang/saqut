@@ -1274,6 +1274,12 @@ class Verifier {
         case Op::Release:
             opT(0, T, "operand");
             need(T->hasRefs(), T->str() + " contains no references; " + on + " has no effect");
+            if (I.ops.size() == 2) {
+                need(I.ops[1]->vkind == ValueKind::Var && I.ops[1]->type == tc_.i64(),
+                     on + ": the stamp must be an i64 $variable");
+            } else {
+                need(I.ops.size() == 1, on + " takes a value and an optional stamp");
+            }
             break;
         case Op::Init: {
             auto *x = I.ops.empty() ? nullptr : I.ops[0];

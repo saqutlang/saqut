@@ -101,6 +101,7 @@ int64_t rt_cc_stat(int64_t which);
 void *rt_weak_new(void *object);
 void *rt_weak_get(void *box);
 extern const TypeDesc rt_desc_weakbox;
+extern int64_t rt_cc_epoch;
 
 // The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
@@ -498,6 +499,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
         {"rt_rc_overflow", (void *)&rt_rc_overflow},
+        {"rt_cc_epoch", (void *)&rt_cc_epoch},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},

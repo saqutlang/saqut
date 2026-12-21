@@ -42,6 +42,7 @@ class HirEmitter {
         Ty type = Ty::Error;
         bool fromContainer = false;
         bool fromField = false; // the container is a struct (separate mutation hooks)
+        hir::Var *stamp = nullptr; // a temporary borrow: the epoch stamp its release compares (K-109)
     };
     struct Binding {
         hir::Value *value = nullptr; // a %parameter or a $variable
@@ -113,6 +114,11 @@ class HirEmitter {
 
     // ---- HirEmitterRc.cpp: ownership helpers (the RC rules live here)
     void retainValue(const Val &value);
+    // K-109 temporary borrow rule: a retain that a release of the same function undoes takes an epoch stamp.
+    void storeSlotBorrow(hir::Var *slot, const Val &value);
+    hir::Var *newStamp();
+    hir::Var *stampOf(hir::Var *local);
+    void clearStamp(hir::Var *local);
     void releaseValue(const Val &value);
     void releaseIfOwned(const Val &value);
     void releaseScopes(size_t fromDepth); // release reference locals of scopes[fromDepth..]
@@ -333,6 +339,7 @@ class HirEmitter {
     std::vector<YieldTarget> yieldTargets_;
     // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
     std::unordered_map<hir::Var *, hir::Value *> parameterCopies_;
+    std::unordered_map<hir::Var *, hir::Var *> localStamps_; // reference local -> its epoch stamp variable
     bool terminated_ = false; // the current block already has its terminator
     unsigned counter_ = 0;
 };

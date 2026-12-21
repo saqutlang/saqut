@@ -14,7 +14,28 @@ void HirEmitter::retainValue(const Val &value) {
 
 void HirEmitter::releaseValue(const Val &value) {
     if (isReferenceTy(value.type))
-        builder_.release(hirType(value.type), value.value);
+        builder_.release(hirType(value.type), value.value, value.stamp);
+}
+
+// An i64 $variable that starts at -1 (no epoch is ever -1, so an unwritten stamp never matches).
+hir::Var *HirEmitter::newStamp() {
+    hir::Type *longType = hirType(Ty::Long);
+    hir::Var *stamp = builder_.declareVariable(longType, uniqueName("stamp"), builder_.constSigned(longType, -1));
+    builder_.markVariableArtificial(stamp);
+    return stamp;
+}
+
+hir::Var *HirEmitter::stampOf(hir::Var *local) {
+    hir::Var *&stamp = localStamps_[local];
+    if (stamp == nullptr)
+        stamp = newStamp();
+    return stamp;
+}
+
+// The local now holds an owned value, not a temporary borrow: its release must register candidates.
+void HirEmitter::clearStamp(hir::Var *local) {
+    hir::Type *longType = hirType(Ty::Long);
+    builder_.assignTo(builder_.copy(longType, builder_.constSigned(longType, -1)), stampOf(local));
 }
 
 void HirEmitter::releaseIfOwned(const Val &value) {
@@ -62,8 +83,11 @@ void HirEmitter::keepReference(hir::Var *variable, Ty type) {
 void HirEmitter::releaseScopes(size_t fromDepth) {
     for (size_t i = scopes_.size(); i-- > fromDepth;) {
         auto &references = scopes_[i].references;
-        for (size_t j = references.size(); j-- > 0;)
-            builder_.release(hirType(references[j].slotType), references[j].variable);
+        for (size_t j = references.size(); j-- > 0;) {
+            auto stamp = localStamps_.find(references[j].variable);
+            builder_.release(hirType(references[j].slotType), references[j].variable,
+                             stamp == localStamps_.end() ? nullptr : stamp->second);
+        }
     }
 }
 
@@ -74,7 +98,9 @@ HirEmitter::Val HirEmitter::retainIfFromContainer(Val value, int elementMutation
     if (!value.fromContainer || value.own != Own::Borrowed || !isReferenceTy(value.type) ||
         compilerMutation() == (value.fromField ? fieldMutation : elementMutation))
         return value;
-    retainValue(value);
+    hir::Var *stamp = newStamp();
+    builder_.retain(hirType(value.type), value.value, stamp);
+    value.stamp = stamp;
     value.own = Own::Owned;
     value.fromContainer = false;
     value.fromField = false;
@@ -125,9 +151,20 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         write();
         return;
     }
+    // K-109: a retain of a borrowed value is a temporary borrow; the local's release takes its epoch stamp
+    auto retainForLocal = [&]() {
+        builder_.retain(hirType(value.type), value.value, stampOf(variable));
+    };
+    // an owned value that is itself a stamped temporary borrow (`let l : T = x else {...}`) passes its stamp on
+    auto adoptStamp = [&]() {
+        hir::Type *longType = hirType(Ty::Long);
+        builder_.assignTo(builder_.copy(longType, value.stamp), stampOf(variable));
+    };
     if (isDeclaration) {
         if (value.own == Own::Borrowed && compilerMutation() != 1) // mutation 1
-            retainValue(value);
+            retainForLocal();
+        else if (value.own == Own::Owned && value.stamp != nullptr)
+            adoptStamp();
         write();
         return;
     }
@@ -141,7 +178,11 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         return;
     }
     if (value.own == Own::Borrowed && compilerMutation() != 2) // mutation 2
-        retainValue(value);
+        retainForLocal();
+    else if (value.own == Own::Owned && value.stamp != nullptr)
+        adoptStamp();
+    else if (compilerMutation() != 165) // mutation 165: an owned value keeps the old stamp
+        clearStamp(variable);
     hir::Var *old = aliasOf(slot, variable, "old"); // alias of the old value
     write();
     auto copy = parameterCopies_.find(variable);

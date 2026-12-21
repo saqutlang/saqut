@@ -23,6 +23,9 @@ namespace saqut::rt {
 
 bool gCycleCollectionPending = false;
 
+// Counts collections; generated code compares it with the stamp a temporary borrow took (K-109).
+extern "C" int64_t rt_cc_epoch = 0;
+
 namespace {
 
 struct CollectorState {
@@ -166,6 +169,8 @@ void freeGarbageNode(ObjHeader *node) {
 }
 
 int64_t collectOnce() {
+    if (compiler::compilerMutation() != 166) // mutation 166: the epoch never advances
+        ++rt_cc_epoch;
     std::vector<ObjHeader *> work;
     work.swap(gState.roots);
     // MarkRoots

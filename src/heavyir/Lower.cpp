@@ -247,6 +247,8 @@ class Lowerer {
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
         *rtDead_, *rtRcOverflow_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
+    L::Global *rtEpoch_ = nullptr;      // the collector's epoch counter (runtime data, K-109)
+    const Var *stampVar_ = nullptr;     // the stamp of the release being lowered
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
     std::unordered_map<unsigned, L::Global *> fileStr_;
@@ -379,6 +381,8 @@ class Lowerer {
             rtExpRetain_ = ext("rt_exp_retain", v, {});
             rtExpRelease_ = ext("rt_exp_release", v, {});
         }
+        rtEpoch_ = out_->addGlobal("rt_cc_epoch", lt_.i64(), false);
+        rtEpoch_->linkage = L::Linkage::Extern;
         rtDescString_ = out_->addGlobal("rt_desc_string", descTy(), true);
         rtDescString_->linkage = L::Linkage::Extern;
     }
@@ -882,6 +886,11 @@ class Lowerer {
                     auto *buffered = b_.and_(nrc, b_.i64(rt::RC_BUFFERED));
                     candidate = b_.and_(b_.icmp(L::Pred::NE, count, b_.i64(0)),
                                         b_.icmp(L::Pred::EQ, buffered, b_.i64(0)));
+                    if (stampVar_) // a temporary borrow undone in the same epoch is no candidate (K-109)
+                        candidate = compiler::compilerMutation() == 163 // mutation 163: the epoch is not compared
+                                        ? b_.icmp(L::Pred::NE, count, count)
+                                        : b_.and_(candidate, b_.icmp(L::Pred::NE, b_.load(lt_.i64(), rtEpoch_, "epoch"),
+                                                                     val(stampVar_)));
                     candidate = carry(candidate); // used after the dead branch splits the block
                 }
                 when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
@@ -1548,9 +1557,13 @@ class Lowerer {
         // ---- RC
         case Op::Retain:
             retain(T, op(0));
+            if (I.ops.size() == 2 && needsCandidate(T)) // the stamp only matters to types whose releases register candidates
+                writeVar(static_cast<const Var *>(I.ops[1]), b_.load(lt_.i64(), rtEpoch_, "epoch"));
             break;
         case Op::Release:
+            stampVar_ = I.ops.size() == 2 ? static_cast<const Var *>(I.ops[1]) : nullptr;
             release(T, op(0));
+            stampVar_ = nullptr;
             break;
         case Op::Init:
             writeVar(static_cast<Var *>(I.ops[0]), op(1));

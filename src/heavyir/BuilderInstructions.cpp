@@ -313,12 +313,12 @@ Instruction *Builder::optUnwrap(Type *inner, Value *optional, const std::string 
 
 // ---------------------------------------------------------------- RC
 
-Instruction *Builder::retain(Type *type, Value *value) {
-    return emit(Op::Retain, voidType(), type, {value});
+Instruction *Builder::retain(Type *type, Value *value, Value *stamp) {
+    return emit(Op::Retain, voidType(), type, stamp ? std::vector<Value *>{value, stamp} : std::vector<Value *>{value});
 }
 
-Instruction *Builder::release(Type *type, Value *value) {
-    return emit(Op::Release, voidType(), type, {value});
+Instruction *Builder::release(Type *type, Value *value, Value *stamp) {
+    return emit(Op::Release, voidType(), type, stamp ? std::vector<Value *>{value, stamp} : std::vector<Value *>{value});
 }
 
 Instruction *Builder::init(Type *type, Value *variable, Value *value) {
