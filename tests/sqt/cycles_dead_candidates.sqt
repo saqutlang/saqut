@@ -1,0 +1,24 @@
+// A candidate that dies is counted out (K-113: candidateDied): a hundred thousand objects that became candidates
+// (their count dropped to a non-zero value) and then died must not make the automatic collector run.
+import { cycleStats } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    let i : int = 0;
+    let keeper : Node = new Node();
+    while (i < 100000) {
+        let a : Node = new Node();
+        keeper.next = a;     // count 2
+        let b : Node = a;    // count 3
+        keeper.next = null;  // count 2 (a candidate: a release left a non-zero count)
+        i += 1;
+    }
+    print(cycleStats().runs as int);
+    return 0;
+}
+// OUTPUT: 0
