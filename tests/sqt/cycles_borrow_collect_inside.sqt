@@ -1,0 +1,31 @@
+// Temporary borrow (K-109): collectCycles() runs inside a callee while the caller holds a borrow; the epoch
+// changes, so the borrow's release registers normally and the cycle is found by the next collection.
+import { collectCycles } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+long inner(node : Node) {
+    return collectCycles();
+}
+
+long outer(owner : Node) {
+    let held : Node = owner.next else { return -1; };
+    owner.next = null;
+    held.next = held;
+    let freed : long = inner(held);
+    return freed;
+}
+
+int main() {
+    let owner : Node = new Node();
+    owner.next = new Node();
+    print(outer(owner) as int);
+    print(collectCycles() as int);
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: 1

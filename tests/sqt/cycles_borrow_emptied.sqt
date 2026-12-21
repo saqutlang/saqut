@@ -1,0 +1,20 @@
+// Temporary borrow (K-109): the borrowed child is emptied out of its owner, then used to build a cycle that is
+// dropped; the cycle must still be collected.
+import { collectCycles } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    let owner : Node = new Node();
+    owner.next = new Node();
+    let held : Node = owner.next else { return 1; };
+    owner.next = null;
+    held.next = held;
+    print("built");
+    return 0;
+}
+// OUTPUT: built

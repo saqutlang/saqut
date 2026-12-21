@@ -1,0 +1,22 @@
+// Temporary borrow (K-109): a local that started as a borrow is reassigned to a fresh owned object; the owned
+// value's release must register candidates again, so the cycle built on it is collected.
+import { collectCycles } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int main() {
+    let owner : Node = new Node();
+    owner.next = new Node();
+    {
+        let x : Node = owner.next else { return 1; };
+        x = new Node();
+        x.next = x;
+    }
+    print(collectCycles() as int);
+    return 0;
+}
+// OUTPUT: 1

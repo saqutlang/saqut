@@ -1,0 +1,34 @@
+// Temporary borrow (K-109): the same object is borrowed twice, in a loop with an early return and an else branch.
+import { collectCycles } from "memory";
+
+class Node {
+    public next : opt<Node> = null;
+    Node() {
+    }
+}
+
+int run(owner : Node, round : int) {
+    let first : Node = owner.next else { return 0; };
+    let second : Node = owner.next else { return 0; };
+    if (round == 3) {
+        return 1;
+    }
+    owner.next = null;
+    first.next = second;
+    second.next = first;
+    return 2;
+}
+
+int main() {
+    let total : int = 0;
+    for (let i : int = 0; i < 6; i = i + 1) {
+        let owner : Node = new Node();
+        owner.next = new Node();
+        total = total + run(owner, i);
+    }
+    print(total);
+    print(collectCycles() as int);
+    return 0;
+}
+// OUTPUT: 11
+// OUTPUT: 5
