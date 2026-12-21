@@ -1,0 +1,30 @@
+; rc-opt rule C at run time: the `return node;` of a local (`retain A ; release V ; ret A`). The
+; returned object must survive the function and be released exactly once by the caller.
+; OUTPUT: 5
+; OUTPUT: 6
+
+extern void @print_i64(i64)
+
+obj Node { v: i64 }
+
+func Node @make(i64 %v) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 %v }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  release opt<Node> $x
+  ret Node %a
+}
+
+func i64 @main() {
+  %p = call Node @make(i64 5)
+  %q = call Node @make(i64 6)
+  %pv = field_get Node %p, v
+  %qv = field_get Node %q, v
+  call void @print_i64(i64 %pv)
+  call void @print_i64(i64 %qv)
+  release Node %p
+  release Node %q
+  ret i64 0
+}

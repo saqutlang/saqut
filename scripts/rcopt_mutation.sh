@@ -5,10 +5,12 @@
 #   usage: scripts/rcopt_mutation.sh [saqut-path]   (default build-mutation/saqut)
 #  0 control (no mutation, 0 failures expected) | 1 delete even with a call | 2 delete even with field_set/array_set/array_push
 #  3 delete even with another release | 4 delete even if it writes to a $variable | 5 do not check that the release is of the same value
-# Exit code: 1 if the control is not clean or one of 1..5 is not caught.
+# Rule C (src/heavyir/RcOptMove.cpp): 6 the interval may read or write V | 7 the interval is not checked at all (call, pop, release)
+#  8 V may be read after the release | 9 the retained value may have more than one moving use
+# Exit code: 1 if the control is not clean or one of 1..9 is not caught.
 SQ=${1:-build-mutation/saqut}
 status=0
-for n in 0 1 2 3 4 5; do
+for n in 0 1 2 3 4 5 6 7 8 9; do
   out=$(SAQUT_RCOPT_MUTATE=$n "$SQ" hirtest 2>&1)
   fails=$(echo "$out" | grep -c 'FAIL')
   echo "RCOPT-MUT $n: $fails failed | $(echo "$out" | grep 'hir tests' | cut -c1-50)"

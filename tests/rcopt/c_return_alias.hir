@@ -1,0 +1,18 @@
+; Rule C: `retain A ; release V ; ret A` where A = opt_unwrap V is the same pointer: the count V held
+; travels with the return, the pair is deleted (the `return node;` of a local)
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 1
+; REMAINING: retain=0 release=0
+
+obj Node { v: i64 }
+
+func Node @f() {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  release opt<Node> $x
+  ret Node %a
+}

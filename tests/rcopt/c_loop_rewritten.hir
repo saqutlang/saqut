@@ -1,0 +1,25 @@
+; V is written at the top of every loop trip before it is read: the release IS its last use on every
+; path, the pair goes (the loop body of `let member = new Node(); list.push(member);`)
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 1
+; REMAINING: retain=0 release=0
+
+obj Node { v: i64 }
+
+func i64 @f(array<Node> %list, bool %c) {
+  var opt<Node> $x = null
+  br body
+  body {
+    %n = obj_new Node { v: i64 1 }
+    $x = opt_some Node %n
+    %a = opt_unwrap Node $x
+    retain Node %a
+    array_push Node %list, %a
+    release opt<Node> $x
+    br %c ? body : done
+  }
+  done {
+    ret i64 0
+  }
+}

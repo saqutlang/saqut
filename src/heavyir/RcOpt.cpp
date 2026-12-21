@@ -1,30 +1,18 @@
 #include "heavyir/RcOpt.h"
+#include "heavyir/RcOptMove.h"
 
-#include <cstdlib>
+#include "heavyir/RcOptMutation.h"
 
 namespace saqut::hir {
 
 namespace {
 
-// FOR TESTING: SAQUT_RCOPT_MUTATE=N deliberately injects a bug into the pass
-// (scripts/rcopt_mutation.sh; the test suite must catch it).
+// FOR TESTING: SAQUT_RCOPT_MUTATE=N (src/heavyir/RcOptMutation.h, scripts/rcopt_mutation.sh).
 //  1 = delete even if the interval has call/call_indirect      2 = delete even if the interval has
 //  field_set/array_set/array_push 3 = delete even if the interval has another value's release 4 =
 //  treat an instruction that writes to x (dest) as safe    5 = do not check that retain and release
 //  are on the same value
-// Exists only in a -DSAQUT_MUTATION_TESTS=ON build; the normal binary has no such code or getenv
-// (always 0).
-#ifdef SAQUT_MUTATION_TESTS
-int mutation() {
-    static int m = [] {
-        const char *e = std::getenv("SAQUT_RCOPT_MUTATE");
-        return e ? std::atoi(e) : 0;
-    }();
-    return m;
-}
-#else
-constexpr int mutation() { return 0; }
-#endif
+int mutation() { return rcOptMutation(); }
 
 // Instructions allowed inside an interval. Any instruction not listed here blocks the pair.
 bool safeBetween(const Instruction &I, const Value *x) {
@@ -113,6 +101,7 @@ RcOptStats rcOpt(Module &m) {
         for (auto &bb : f->blocks)
             while (pairOnce(*bb, st)) {
             }
+        moveRetains(*f, st);
     }
     return st;
 }

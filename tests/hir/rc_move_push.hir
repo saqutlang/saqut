@@ -1,0 +1,47 @@
+; rc-opt rule C at run time: `retain A ; array_push list, A ; ... ; release V` loses both RC
+; instructions; the objects must still live exactly as long as the list holds them (the leak counter
+; and the descriptor check fail otherwise), in a straight line and in a loop.
+; OUTPUT: 7
+; OUTPUT: 4
+; OUTPUT: 12
+
+extern void @print_i64(i64)
+
+obj Node { v: i64 }
+
+func i64 @main() {
+  var opt<Node> $x = null
+  var i64 $i = 0
+  var array<Node> $list = array_new Node 2
+  %n = obj_new Node { v: i64 7 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node $list, %a
+  release opt<Node> $x
+  %got = array_get Node $list, 0
+  %v = field_get Node %got, v
+  call void @print_i64(i64 %v)
+  br body
+  body {
+    %m = obj_new Node { v: i64 4 }
+    $x = opt_some Node %m
+    %b = opt_unwrap Node $x
+    retain Node %b
+    array_push Node $list, %b
+    release opt<Node> $x
+    $i = add i64 $i, 1
+    %again = lt i64 $i, 3
+    br %again ? body : done
+  }
+  done {
+    %len = array_len Node $list
+    call void @print_i64(i64 %len)
+    %last = array_get Node $list, 3
+    %w = field_get Node %last, v
+    %total = add i64 %w, 8
+    call void @print_i64(i64 %total)
+    release array<Node> $list
+    ret i64 0
+  }
+}

@@ -606,10 +606,13 @@ func void @use(Node %n, Item %i, Holder %h) {
         }
         char want[64];
         std::snprintf(want, sizeof want, "retain=%d release=%d", ret, rel);
-        std::string detail = "removed A=" + std::to_string(st.adjacent) + " B=" + std::to_string(st.interval) + ", remaining " + want;
+        std::string detail = "removed A=" + std::to_string(st.adjacent) + " B=" + std::to_string(st.interval) + " C=" +
+                             std::to_string(st.moved) + ", remaining " + want;
         check(std::to_string(st.adjacent) == field("RULE_A", "?") && std::to_string(st.interval) == field("RULE_B", "?") &&
-                  field("REMAINING", "?") == want,
-              "rcopt: " + name, detail + "; expected A=" + field("RULE_A", "?") + " B=" + field("RULE_B", "?") + " remaining " + field("REMAINING", "?"));
+                  std::to_string(st.moved) == field("RULE_C", "0") && field("REMAINING", "?") == want,
+              "rcopt: " + name,
+              detail + "; expected A=" + field("RULE_A", "?") + " B=" + field("RULE_B", "?") + " C=" + field("RULE_C", "0") +
+                  " remaining " + field("REMAINING", "?"));
         // -O0 and --no-rc-opt: the pass never runs
         for (int mode = 0; mode < 2; ++mode) {
             std::string e2;

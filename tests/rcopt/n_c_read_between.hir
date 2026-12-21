@@ -1,0 +1,20 @@
+; V is read between the retain and the release (another alias is unwrapped and read) -> nothing deleted
+; RULE_A: 0
+; RULE_B: 0
+; RULE_C: 0
+; REMAINING: retain=1 release=1
+
+obj Node { v: i64 }
+
+func i64 @f(array<Node> %list) {
+  var opt<Node> $x = null
+  %n = obj_new Node { v: i64 1 }
+  $x = opt_some Node %n
+  %a = opt_unwrap Node $x
+  retain Node %a
+  array_push Node %list, %a
+  %b = opt_unwrap Node $x
+  %v = field_get Node %b, v
+  release opt<Node> $x
+  ret i64 %v
+}
