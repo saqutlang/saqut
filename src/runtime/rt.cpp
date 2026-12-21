@@ -65,7 +65,6 @@ const char *panicMessage(int32_t code) {
     case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
     case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
     case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
-    case PANIC_RC_OVERFLOW: return "reference count overflow";
     default: return "unknown panic";
     }
 }
@@ -117,14 +116,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 }
 
 // A retain wrapped the 32-bit count (generated code, cold branch).
-[[noreturn]] void rt_rc_overflow() { rt_panic(PANIC_RC_OVERFLOW, nullptr, 0, 0); }
 
-// Test hook used by tests/hir (also linked into AOT test executables): puts a chosen count into an
-// object's counter word, so a count overflow needs no 4 billion retains.
-void rt_test_set_count(void *object, int64_t count) {
-    auto *header = static_cast<ObjHeader *>(object);
-    header->rc = (header->rc & ~RC_COUNT_MASK) | count;
-}
 
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
@@ -262,7 +254,7 @@ void rt_release_dead(void *obj) {
     }
     if (__builtin_expect((word & (RC_HAS_WEAK | RC_BUFFERED)) != 0, 0)) {
         if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
-        if (word & RC_BUFFERED) removeCandidate(obj); // mutation 156 keeps the entry (it dangles once the block is freed)
+        if (word & RC_BUFFERED) candidateDied(); // the candidate bit dies with the block (K-113)
     }
     h->rc = reinterpret_cast<int64_t>(tDeadHead); // the rc field now means "next dead object"
     tDeadHead = obj;
@@ -513,8 +505,6 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     static std::vector<std::pair<const char *, void *>> s = {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
-        {"rt_rc_overflow", (void *)&rt_rc_overflow},
-        {"rt_test_set_count", (void *)&rt_test_set_count},
         {"rt_cc_epoch", (void *)&rt_cc_epoch},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
@@ -556,5 +546,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     };
     return s;
 }
+
+Heap *collectorHeap() { return gHeap; }
 
 } // namespace saqut::rt

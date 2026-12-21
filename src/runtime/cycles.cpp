@@ -1,12 +1,13 @@
 // Cycle collector (docs/ADR.md ADR-1, ADR-5): Bacon-Rajan synchronous trial deletion.
 // Walks objects through the TypeDesc field tables with explicit stacks, so a ring of a million
-// nodes does not touch the machine stack. Candidate bookkeeping: an object is "buffered" while it
-// sits in `roots`; an object that dies while buffered stays allocated as a zombie (count 0, only
-// the buffered bit set) and is freed by the next MarkRoots, so the buffer never holds freed memory.
+// nodes does not touch the machine stack. Candidate bookkeeping (K-113): a candidate is an object with
+// the RC_BUFFERED bit set in its counter word; there is no buffer. A collection finds the candidates by
+// walking the pages of the heap (heapForEachObject), and `marked` counts them so the trigger needs no walk.
 #include "runtime/cycles.h"
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
+#include "runtime/heap.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,9 +30,9 @@ extern "C" int64_t rt_cc_epoch = 0;
 namespace {
 
 struct CollectorState {
-    std::vector<ObjHeader *> roots;
-    size_t threshold = config::kCycleCandidateThreshold;  // buffer size that triggers the next check
-    size_t collectAt = config::kCycleCandidateThreshold;  // buffer size a collection waits for (backs off)
+    size_t marked = 0;                                    // objects whose candidate bit is set
+    size_t threshold = config::kCycleCandidateThreshold;  // marked count that triggers the next check
+    size_t collectAt = config::kCycleCandidateThreshold;  // marked count a collection waits for (backs off)
     size_t visited = 0;                                   // gray nodes of the running collection
     CycleMode mode = CycleMode::Auto;
     CycleStats stats{0, 0, 0};
@@ -39,7 +40,7 @@ struct CollectorState {
 };
 CollectorState gState;
 
-void clearBuffered(ObjHeader *o) { o->rc &= ~(RC_BUFFERED | RC_INDEX_MASK); }
+void clearBuffered(ObjHeader *o) { o->rc &= ~RC_BUFFERED; }
 int64_t countOf(const ObjHeader *o) { return o->rc & RC_COUNT_MASK; }
 RcColor colorOf(const ObjHeader *o) { return (RcColor)((o->rc & RC_COLOR_MASK) >> RC_COLOR_SHIFT); }
 void setColor(ObjHeader *o, RcColor color) {
@@ -171,8 +172,13 @@ void freeGarbageNode(ObjHeader *node) {
 int64_t collectOnce() {
     if (compiler::compilerMutation() != 173) // mutation 173: the epoch never advances
         ++rt_cc_epoch;
-    std::vector<ObjHeader *> work;
-    work.swap(gState.roots);
+    std::vector<ObjHeader *> work; // the candidates: found by walking the heap
+    if (Heap *heap = collectorHeap())
+        heapForEachObject(heap, [](void *object, void *context) {
+            auto *o = static_cast<ObjHeader *>(object);
+            if (o->rc & RC_BUFFERED) static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
+        }, &work);
+    gState.marked = 0;
     // MarkRoots
     std::vector<ObjHeader *> kept;
     for (ObjHeader *root : work) {
@@ -206,32 +212,23 @@ int64_t collectOnce() {
 
 extern "C" void rt_cc_candidate(void *object) {
     auto *o = static_cast<ObjHeader *>(object);
-    if ((int64_t)gState.roots.size() > kMaxCandidateIndex) { // the index field is full: collect first, skip this one
-        if (gState.mode == CycleMode::Auto) setCollectionPending(true);
-        return;
-    }
-    o->rc = (o->rc & ~RC_INDEX_MASK) | RC_BUFFERED | ((int64_t)gState.roots.size() << RC_INDEX_SHIFT);
+    o->rc |= RC_BUFFERED;
     setColor(o, COLOR_PURPLE);
-    gState.roots.push_back(o);
+    ++gState.marked;
     ++gState.stats.candidates;
-    if (gState.roots.size() < gState.threshold) return;
-    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
-    if (gState.mode != CycleMode::Auto || gState.roots.size() < gState.collectAt) return;
-    // A collection walks everything the candidates reach, live data included: it must cost O(1) per
-    // allocation, so it also waits until the buffer is a share of the heap (config::kHeapShareDivisor).
-    if (gState.roots.size() < (size_t)liveAllocations() / config::kHeapShareDivisor) return;
+    if (gState.marked < gState.threshold) return;
+    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.marked * 2);
+    if (gState.mode != CycleMode::Auto || gState.marked < gState.collectAt) return;
+    // A collection walks the whole heap and everything the candidates reach, live data included: it must cost
+    // O(1) per allocation, so it also waits until the candidates are a share of the heap (config::kHeapShareDivisor).
+    if (gState.marked < (size_t)liveAllocations() / config::kHeapShareDivisor) return;
     setCollectionPending(true);
 }
 
-void removeCandidate(void *object) {
-    if (compiler::compilerMutation() == 156) return; // mutation 156: the buffer keeps a pointer to the freed block
-    auto *o = static_cast<ObjHeader *>(object);
-    const size_t index = (size_t)((o->rc & RC_INDEX_MASK) >> RC_INDEX_SHIFT);
-    ObjHeader *last = gState.roots.back();
-    gState.roots[index] = last; // swap-remove: the moved entry learns its new slot
-    last->rc = (last->rc & ~RC_INDEX_MASK) | ((int64_t)index << RC_INDEX_SHIFT);
-    gState.roots.pop_back();
-    clearBuffered(o);
+// A candidate that dies is counted out; its bit disappears with the block (nothing to unlink).
+void candidateDied() {
+    if (compiler::compilerMutation() == 156) return; // mutation 156: the count keeps dead candidates (triggers drift)
+    --gState.marked;
 }
 
 int64_t collectCycles() {
@@ -248,11 +245,18 @@ int64_t collectCycles() {
                            : config::kCycleCandidateThreshold;
     ++gState.stats.runs;
     gState.stats.collected += freed;
-    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.roots.size() * 2);
+    gState.threshold = config::kCycleCandidateThreshold;
     return freed;
 }
 
 void runPendingCollection() { collectCycles(); }
+
+static bool gCyclesDisabled = false;
+void setCyclesDisabled(bool disabled) {
+    gCyclesDisabled = disabled;
+    if (disabled) setCycleMode(CycleMode::Off);
+}
+bool cyclesDisabled() { return gCyclesDisabled; }
 
 void setCycleMode(CycleMode mode) {
     gState.mode = mode;
@@ -263,9 +267,9 @@ CycleStats cycleStats() { return gState.stats; }
 
 void finishCycles(bool debugReport) {
     if (std::getenv("SAQUT_CC_STATS")) // diagnostics for tuning: candidates, collections, objects freed
-        std::fprintf(stderr, "cycle stats: candidates=%lld runs=%lld collected=%lld buffer=%zu collectAt=%zu\n",
+        std::fprintf(stderr, "cycle stats: candidates=%lld runs=%lld collected=%lld marked=%zu collectAt=%zu\n",
                      (long long)gState.stats.candidates, (long long)gState.stats.runs,
-                     (long long)gState.stats.collected, gState.roots.size(), gState.collectAt);
+                     (long long)gState.stats.collected, gState.marked, gState.collectAt);
     if (gState.mode == CycleMode::Auto) {
         if (compiler::compilerMutation() == 159) // mutation 159: no collection when the program ends
             return;
@@ -276,7 +280,13 @@ void finishCycles(bool debugReport) {
         // Count what a collection would free without freeing it: trial deletion up to the white nodes.
         int64_t count = 0;
         std::vector<ObjHeader *> kept;
-        for (ObjHeader *root : gState.roots)
+        std::vector<ObjHeader *> marked;
+        if (Heap *heap = collectorHeap())
+            heapForEachObject(heap, [](void *object, void *context) {
+                auto *o = static_cast<ObjHeader *>(object);
+                if (o->rc & RC_BUFFERED) static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
+            }, &marked);
+        for (ObjHeader *root : marked)
             if (colorOf(root) == COLOR_PURPLE && countOf(root) > 0) {
                 markGray(root);
                 kept.push_back(root);

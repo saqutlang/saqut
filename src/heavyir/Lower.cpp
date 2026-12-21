@@ -5,6 +5,7 @@
 #include "runtime/Experiment.h"
 
 #include "lightir/Builder.h"
+#include "runtime/cycles.h"
 #include "runtime/rt.h"
 
 #include <cctype>
@@ -245,7 +246,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_, *rtRcOverflow_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtDead_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     L::Global *rtEpoch_ = nullptr;      // the collector's epoch counter (runtime data, K-109)
     const Var *stampVar_ = nullptr;     // the stamp of the release being lowered
@@ -374,7 +375,6 @@ class Lowerer {
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
-        rtRcOverflow_ = ext("rt_rc_overflow", v, {}, L::FnAttr::Cold | L::FnAttr::NoReturn);
         rtWeakNew_ = ext("rt_weak_new", p, {p});
         rtWeakGet_ = ext("rt_weak_get", p, {p});
         if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
@@ -805,12 +805,6 @@ class Lowerer {
     }
 
     // ============================================================ RC
-    // The count is the low 32 bits (K-109): a retain that wraps it would corrupt the index bits above it.
-    void countOverflowCheck(L::Value *grown) {
-        auto *wrapped = b_.icmp(L::Pred::EQ, b_.and_(grown, b_.i64(rt::RC_COUNT_MASK)), b_.i64(0));
-        when(wrapped, "rc.overflow", [&] { b_.call(rtRcOverflow_, {}); }, L::BranchHint::Unlikely);
-    }
-
     void retain(const Type *t, L::Value *x) {
         if (experiment::noRc()) return; // T-0 NORC mode: no counter operations at all
         switch (t->kind) {
@@ -820,7 +814,6 @@ class Lowerer {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             auto *grown = b_.add(rc, b_.i64(1));
             b_.store(grown, x);
-            countOverflowCheck(grown);
             if (rtExpRetain_) b_.call(rtExpRetain_, {});
             break;
         }
@@ -831,8 +824,7 @@ class Lowerer {
                  [&] {
                      auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
                      b_.store(grown, x);
-                     countOverflowCheck(grown);
-                     if (rtExpRetain_) b_.call(rtExpRetain_, {});
+                              if (rtExpRetain_) b_.call(rtExpRetain_, {});
                  });
             break;
         }
@@ -855,7 +847,7 @@ class Lowerer {
 
     bool needsCandidate(const Type *t) {
         auto it = candidateCache_.find(t);
-        if (compiler::compilerMutation() == 149) // mutation 149: releases never register a candidate
+        if (compiler::compilerMutation() == 149 || rt::cyclesDisabled()) // mutation 149 / --cycles=none-exp
             return false;
         if (it == candidateCache_.end())
             it = candidateCache_.emplace(t, cycles_.needsCandidate(t)).first;

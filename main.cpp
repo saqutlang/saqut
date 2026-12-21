@@ -400,6 +400,7 @@ int main(int argc, char **argv) {
             if (!std::strcmp(mode, "auto")) rt::setCycleMode(rt::CycleMode::Auto);
             else if (!std::strcmp(mode, "manual")) rt::setCycleMode(rt::CycleMode::Manual);
             else if (!std::strcmp(mode, "off")) rt::setCycleMode(rt::CycleMode::Off);
+            else if (!std::strcmp(mode, "none-exp")) rt::setCyclesDisabled(true); // hidden: measurement only
             else { std::fprintf(stderr, "saqut: --cycles expects auto, manual or off\n"); return 2; }
         }
         else if (!std::strcmp(argv[i], "--alloc=malloc")) rt::heapSetMallocMode(true); // hidden: one malloc per block

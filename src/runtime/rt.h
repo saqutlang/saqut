@@ -31,15 +31,12 @@ inline constexpr int64_t RT_IMMORTAL = -1;
 
 // Layout of the counter word (docs/ADR.md ADR-5). Retain is a plain `+1`; release tests the count bits only.
 //   bit 63      immortal (the sign bit: rc < 0)
-//   bit 62      RC_BUFFERED  the object sits in the cycle collector's candidate buffer
+//   bit 62      RC_BUFFERED  the object is a cycle candidate ("purple"); the collector finds candidates by
+//                            walking the heap, there is no buffer (K-113)
 //   bit 60-61   RC_COLOR     collector colour (black, gray, white, purple)
 //   bit 59      RC_HAS_WEAK  a weak box points at this object
-//   bit 32-58   RC_INDEX     the object's slot in the candidate buffer (valid while RC_BUFFERED) (K-109)
-//   bit 0-31    RC_COUNT_MASK the reference count; a retain that wraps it panics (PANIC_RC_OVERFLOW)
-inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 32) - 1;
-inline constexpr int RC_INDEX_SHIFT = 32;
-inline constexpr int64_t RC_INDEX_MASK = ((int64_t(1) << 59) - 1) & ~RC_COUNT_MASK;
-inline constexpr int64_t kMaxCandidateIndex = (int64_t(1) << 27) - 1;
+//   bit 0-58    RC_COUNT_MASK the reference count (59 bits: it cannot overflow, so retain has no check)
+inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 59) - 1;
 inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
 inline constexpr int RC_COLOR_SHIFT = 60;
 inline constexpr int64_t RC_COLOR_MASK = int64_t(3) << RC_COLOR_SHIFT;
@@ -155,7 +152,6 @@ enum PanicCode : int32_t {
     PANIC_LENGTH_CHANGED = 9, // an array's length changed during a for-each over it (frontend)
     PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
     PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
-    PANIC_RC_OVERFLOW = 12,   // a retain would wrap the 32-bit reference count (K-109)
 };
 
 const char *panicMessage(int32_t code);

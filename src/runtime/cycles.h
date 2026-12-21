@@ -1,7 +1,7 @@
 // Cycle collector and weak references of the runtime (docs/ADR.md ADR-1, ADR-5).
 // Bacon-Rajan synchronous trial deletion over the TypeDesc field tables. Candidates are objects of
 // types that may cycle whose count dropped to a non-zero value (the release in generated code calls
-// rt_cc_candidate). A collection only runs at an allocation point (rt_new) or on request, never
+// rt_cc_candidate, which sets the object's candidate bit; K-113). A collection only runs at an allocation point (rt_new) or on request, never
 // inside a release, so no half-updated object is ever walked.
 #pragma once
 
@@ -25,13 +25,22 @@ int64_t collectCycles();
 // Called when the program ends: Auto mode collects one last time; Off + debug reports what stays behind.
 void finishCycles(bool debugReport);
 
+// Experiment (--cycles=none-exp, K-113 measurement): generated code registers no candidates at all and no
+// collection ever runs; the difference to the normal mode is what the cycle machinery costs.
+void setCyclesDisabled(bool disabled);
+bool cyclesDisabled();
+
 // Called by rt_new before it allocates; a no-op unless a collection was requested.
 extern bool gCycleCollectionPending;
 void setCollectionPending(bool pending); // keeps rt_new's single slow-path flag in step (rt.cpp)
 void runPendingCollection();
 
-// An object that dies while it is a candidate leaves the buffer at once (swap-remove, O(1)).
-void removeCandidate(void *object);
+// An object that dies while it is a candidate only has to be counted out (K-113: no buffer to leave).
+void candidateDied();
+
+// The heap the collector walks to find the candidates (rt.cpp).
+struct Heap;
+Heap *collectorHeap();
 
 // Weak reference bookkeeping used by rt_release_dead and the collector.
 void weakTargetDied(void *target);
