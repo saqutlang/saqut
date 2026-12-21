@@ -1,0 +1,31 @@
+// The result of a function or method call is owned (K-120/24b): sent without `copy`.
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 4
+struct Box { n : int; }
+
+class Factory {
+    public Box make(n : int) {
+        return {n = n};
+    }
+}
+
+Box build(n : int) {
+    return {n = n};
+}
+
+int main() {
+    let ch : channel<Box> = channel<Box>(8);
+    ch.send(build(1));
+    let b : Box = build(2);
+    ch.send(b);
+    let factory : Factory = new Factory();
+    ch.send(factory.make(3));
+    let boxes : Box[] = [{n = 4}];
+    ch.send(boxes.pop() ?? build(0));
+    for (let k : int = 0; k < 4; k += 1) {
+        print((ch.receive() ?? build(0)).n);
+    }
+    return 0;
+}

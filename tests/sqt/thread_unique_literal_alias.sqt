@@ -20,6 +20,7 @@ int main() {
     let inner : Leaf = {n = 1};
     let box : Box = {leaf = inner};
     boxes.send(box);
+    print(inner.n);
     print("unreachable");
     return 0;
 }

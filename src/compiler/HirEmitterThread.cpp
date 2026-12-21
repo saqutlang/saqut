@@ -10,6 +10,8 @@
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
+#include <algorithm>
+
 namespace saqut::compiler {
 
 using frontend::NodeKind;
@@ -64,15 +66,80 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
     releaseValue({old, Own::Owned, slot});
 }
 
+// What the call still needs gets a reference of its own before dead locals let go of theirs. A
+// moved local is the exception: its reference is the one handed over.
+void HirEmitter::holdOperand(const SyntaxNode &argument, Val &value) {
+    auto transfer = program_.transfers.find(&argument);
+    bool moved = transfer != program_.transfers.end() && transfer->second == Transfer::MoveLocal;
+    if (!isReferenceTy(value.type))
+        return;
+    // a value read from a local must be a snapshot: the local's slot is overwritten below
+    Ty type = concrete(value.type);
+    if (value.value->vkind == hir::ValueKind::Inst && isBoxed(type)) {
+        Val boxed = spill({value.value, value.own, type});
+        value.value = builder_.optUnwrap(hirType(type), boxed.value);
+    } else if (value.value->vkind == hir::ValueKind::Inst && type == Ty::String) {
+        value.value = aliasOf(type, value.value, "held");
+    }
+    if (moved || value.own == Own::Owned)
+        return;
+    retainValue(value);
+    value.own = Own::Owned;
+}
+
+// K-121/14: before the uniqueness check, the locals nothing reads after this send or spawn give up
+// their references. Only here: code without threads is not touched.
+void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
+                                   const std::vector<const SyntaxNode *> &arguments) {
+    auto live = program_.liveAfter.find(&call);
+    if (live == program_.liveAfter.end() ||
+        compilerMutation() == 205) // mutation 205: dead locals keep their references
+        return;
+    std::unordered_set<std::string> moved;
+    for (const SyntaxNode *argument : arguments) {
+        auto transfer = program_.transfers.find(argument);
+        if (transfer == program_.transfers.end() || transfer->second != Transfer::MoveLocal)
+            continue;
+        while (argument->kind == NodeKind::Paren || argument->kind == NodeKind::MoveArgument)
+            argument = argument->children[0];
+        moved.insert(std::string(argument->text));
+    }
+    for (Scope &scope : scopes_) {
+        std::vector<std::string> names;
+        for (const auto &entry : scope.names)
+            if (live->second.count(entry.first) == 0 && moved.count(entry.first) == 0)
+                names.push_back(entry.first);
+        std::sort(names.begin(), names.end()); // the same program on every run
+        for (const std::string &name : names) {
+            const Binding &binding = scope.names.at(name);
+            Ty type = concrete(binding.type);
+            Ty value = type.is(TyKind::Optional) ? type.element() : type;
+            if (binding.capture >= 0 || !(value.is(TyKind::Array) || value.is(TyKind::Struct)))
+                continue;
+            for (const Local &local : scope.references)
+                if (local.variable == binding.value) {
+                    auto stamp = localStamps_.find(local.variable);
+                    builder_.release(hirType(local.slotType), local.variable,
+                                     stamp == localStamps_.end() ? nullptr : stamp->second);
+                    builder_.assignTo(
+                        builder_.copy(hirType(local.slotType), zeroValue(local.slotType)),
+                        local.variable);
+                }
+        }
+    }
+}
+
 // A negative channel capacity panics where the channel is created.
 HirEmitter::Val HirEmitter::checkedCapacity(const SyntaxNode &node, const Val &capacity) {
     hir::Type *intT = hirType(Ty::Int);
-    hir::Var *value = builder_.declareVariable(intT, uniqueName("capacity"), builder_.constSigned(intT, 0));
+    hir::Var *value =
+        builder_.declareVariable(intT, uniqueName("capacity"), builder_.constSigned(intT, 0));
     builder_.markVariableArtificial(value);
     builder_.assignTo(builder_.copy(intT, capacity.value), value);
     hir::Block *negative = builder_.declareBlock(uniqueName("capacity.negative"));
     hir::Block *fine = builder_.declareBlock(uniqueName("capacity.fine"));
-    builder_.condBr(builder_.compare(hir::Op::Lt, intT, value, builder_.constSigned(intT, 0)), negative, fine);
+    builder_.condBr(builder_.compare(hir::Op::Lt, intT, value, builder_.constSigned(intT, 0)),
+                    negative, fine);
     startBlock(negative);
     emitPanic(node, 13); // PANIC_CHANNEL_CAPACITY (src/runtime/rt.h)
     startBlock(fine);
@@ -90,6 +157,10 @@ void HirEmitter::emitSpawn(const SyntaxNode &node) {
     }
     std::vector<const SyntaxNode *> nodes(call.children.begin() + 1, call.children.end());
     std::vector<Val> arguments = emitOperands(nodes);
+    locate(node);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        holdOperand(*nodes[i], arguments[i]);
+    releaseDeadLocals(call, nodes);
     locate(node);
     for (size_t i = 0; i < nodes.size(); ++i)
         emitTransferCheck(*nodes[i], arguments[i]);

@@ -1,0 +1,18 @@
+// A getter returns a value the object still holds: the send panics (K-120/24b, 24c).
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Box { n : int; }
+
+class Holder {
+    private box : Box = {n = 1};
+    public Box get() {
+        return this.box;
+    }
+}
+
+int main() {
+    let ch : channel<Box> = channel<Box>(1);
+    let holder : Holder = new Holder();
+    ch.send(holder.get());
+    print(holder.get().n);
+    return 0;
+}

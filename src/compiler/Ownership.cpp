@@ -7,6 +7,7 @@
 #include "compiler/Ownership.h"
 
 #include "compiler/CompilerMutation.h"
+#include "compiler/Liveness.h"
 #include "compiler/OwnershipWalker.h"
 
 #include <algorithm>
@@ -24,11 +25,15 @@ void checkOwnership(TypedProgram &program, frontend::DiagnosticSink &sink) {
         return; // a program without threads pays nothing
     ownership::Walker walker(program, sink);
     for (auto &info : program.functions)
-        if (!info->module->isStandard && info->node != nullptr)
+        if (!info->module->isStandard && info->node != nullptr) {
             walker.function(*info);
+            recordLiveness(program, *info->node->children[2]);
+        }
     for (auto &info : program.methods)
-        if (!info->module->isStandard && info->node->children[2]->kind == NodeKind::Block)
+        if (!info->module->isStandard && info->node->children[2]->kind == NodeKind::Block) {
             walker.function(*info);
+            recordLiveness(program, *info->node->children[2]);
+        }
 }
 
 } // namespace saqut::compiler

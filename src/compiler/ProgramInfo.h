@@ -192,6 +192,8 @@ struct TypedProgram {
     std::unordered_set<const frontend::SyntaxNode *> sendCalls;  // `ch.send(x)` call nodes
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> spawns; // Call node of `spawn f(...)`
     std::unordered_map<const frontend::SyntaxNode *, Transfer> transfers;    // argument nodes
+    // send / spawn call nodes: the names some path still reads afterwards (compiler/Liveness.cpp)
+    std::unordered_map<const frontend::SyntaxNode *, std::unordered_set<std::string>> liveAfter;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> channelLoops; // for-each: `receive`
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)

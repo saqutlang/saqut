@@ -260,6 +260,8 @@ class HirEmitter {
     void emptyMovedLocal(const frontend::SyntaxNode &argument);
     void emitSpawn(const frontend::SyntaxNode &node);
     void emitSpawnThunks();
+    void releaseDeadLocals(const frontend::SyntaxNode &call, const std::vector<const frontend::SyntaxNode *> &arguments);
+    void holdOperand(const frontend::SyntaxNode &argument, Val &value);
     Val checkedCapacity(const frontend::SyntaxNode &node, const Val &capacity);
     void emitChannelForEach(const frontend::SyntaxNode &node);
     std::vector<SpawnThunk> thunks_;

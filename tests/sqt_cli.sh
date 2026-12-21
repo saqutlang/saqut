@@ -107,6 +107,16 @@ kill -0 $hang 2>/dev/null; check "the first SIGINT does not end a hanging shutdo
 kill -INT $hang 2>/dev/null; sleep 0.5
 if kill -0 $hang 2>/dev/null; then kill -9 $hang; check "the second SIGINT ends the shutdown" 1 "still running"; else wait $hang; [ "$?" = 130 ]; check "the second SIGINT exits with 130" $? ""; fi
 
+# K-121/14: which dead locals are let go is decided by the frontend, so every level and mode gives the same result
+for program in "$ROOT"/tests/sqt/thread_{dead_locals,live_local_*,unique_*,call_result*}.sqt; do
+    reference=""
+    for mode in -O0 -O1 -O2 --no-rc-opt --debug; do
+        result="$("$SAQUT" "$program" $mode 2>/dev/null; echo "rc=$?")"
+        [ -z "$reference" ] && reference="$result"
+        [ "$result" = "$reference" ]; check "$(basename "$program") gives the same result with $mode" $? "$result"
+    done
+done
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

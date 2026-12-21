@@ -9,6 +9,10 @@ class Holder {
     public void keep(box : Box) {
         this.kept = box;
     }
+
+    public bool holds() {
+        return this.kept != null;
+    }
 }
 
 void consume(box : Box) {
@@ -21,6 +25,9 @@ int main() {
     let holder : Holder = new Holder();
     holder.keep(box);
     boxes.send(box);
+    if (holder.holds()) {
+        print("held");
+    }
     print("unreachable");
     return 0;
 }

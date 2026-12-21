@@ -42,6 +42,10 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
     bool send = program_.sendCalls.count(&node) != 0;
     if (send) { // before anything else takes a reference: the sender must hold the only one
         locate(node);
+        holdOperand(*nodes[0], operands[0]);
+        holdOperand(*nodes[1], operands[1]);
+        releaseDeadLocals(node, {nodes[1]});
+        locate(node);
         emitTransferCheck(*nodes[1], operands[1]);
     }
     for (size_t i = 0; i < operands.size(); ++i) {
@@ -98,9 +102,10 @@ void HirEmitter::assignConstructorField(const SyntaxNode &node) {
         releaseIfOwned(value);
         value = combined;
     }
-    // K-111: the first store of a field nothing has written yet, at the body's top level, finds only
-    // the placeholder: it is a declaration (no old value to release).
-    bool first = node.text == "=" && !fieldWritten_[index] && topLevelAssignments_.count(&node) != 0;
+    // K-111: the first store of a field nothing has written yet, at the body's top level, finds
+    // only the placeholder: it is a declaration (no old value to release).
+    bool first =
+        node.text == "=" && !fieldWritten_[index] && topLevelAssignments_.count(&node) != 0;
     fieldWritten_[index] = true;
     storeIntoVariable(local, value, first);
 }

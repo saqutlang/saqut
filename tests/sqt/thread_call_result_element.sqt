@@ -1,0 +1,15 @@
+// An element read by a call that is still in the array: the send panics (K-120/24c).
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Box { n : int; }
+
+Box first(boxes : Box[]) {
+    return boxes[0];
+}
+
+int main() {
+    let ch : channel<Box> = channel<Box>(1);
+    let boxes : Box[] = [{n = 1}];
+    ch.send(first(boxes));
+    print(boxes[0].n);
+    return 0;
+}

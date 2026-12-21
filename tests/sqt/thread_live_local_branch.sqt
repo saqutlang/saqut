@@ -1,0 +1,19 @@
+// A local read after the send still holds the value: panic (K-121/14): branch.
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Inner { x : int; }
+struct Outer { inner : Inner; }
+
+void run(body : void()) {
+    body();
+}
+
+int main() {
+    let ch : channel<Outer> = channel<Outer>(4);
+    let i : Inner = {x = 1};
+    let o : Outer = {inner = i};
+    ch.send(o);
+    if (i.x == 1) {
+        print(i.x);
+    }
+    return 0;
+}

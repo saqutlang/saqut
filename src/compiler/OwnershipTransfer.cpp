@@ -19,16 +19,8 @@ bool Walker::isOwned(const SyntaxNode &node) const {
         return isOwned(*node.children[0]);
     case NodeKind::Binary:
         return node.text == "??" && isOwned(*node.children[0]) && isOwned(*node.children[1]);
-    case NodeKind::Call: {
-        const SyntaxNode &callee = *node.children[0];
-        if (callee.kind != NodeKind::Member)
-            return false;
-        auto builtin = program_.builtinMembers.find(&callee);
-        if (builtin != program_.builtinMembers.end() &&
-            builtin->second == BuiltinMember::TypeCreate)
-            return true;
-        return callee.text == "receive" && isChannelTy(typeOf(*callee.children[0]));
-    }
+    case NodeKind::Call: // a function or method result (K-120/24b); a getter's alias panics at run time
+        return true;
     default:
         return false;
     }
