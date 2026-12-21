@@ -1,0 +1,91 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "saQut",
+  "scopeName": "source.saqut",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#conversion" },
+    { "include": "#number" },
+    { "include": "#hidden" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#function" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        {
+          "match": "(//)(\\s*)([A-Z][A-Z_]*(?:/[A-Z_]+)?:)(.*)$",
+          "name": "comment.line.double-slash.saqut",
+          "captures": {
+            "1": { "name": "punctuation.definition.comment.saqut" },
+            "3": { "name": "keyword.other.directive.saqut" }
+          }
+        },
+        {
+          "match": "(//).*$",
+          "name": "comment.line.double-slash.saqut",
+          "captures": { "1": { "name": "punctuation.definition.comment.saqut" } }
+        }
+      ]
+    },
+    "string": {
+      "begin": "\"",
+      "end": "\"|$",
+      "name": "string.quoted.double.saqut",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.saqut" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.saqut" } },
+      "patterns": [
+        { "match": "\\\\(?:x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]+\\}|u[0-9a-fA-F]{4}|.)", "name": "constant.character.escape.saqut" }
+      ]
+    },
+    "conversion": {
+      "match": "\\b(as)\\s*(<)\\s*([a-z]+)\\s*(>)",
+      "captures": {
+        "1": { "name": "keyword.operator.word.saqut" },
+        "2": { "name": "punctuation.definition.conversion.begin.saqut" },
+        "3": { "name": "constant.other.conversion-mode.saqut" },
+        "4": { "name": "punctuation.definition.conversion.end.saqut" }
+      }
+    },
+    "number": {
+      "patterns": [
+        { "match": "\\b0[xX][0-9a-fA-F_]+\\b", "name": "constant.numeric.hex.saqut" },
+        { "match": "\\b0[bB][01_]+\\b", "name": "constant.numeric.binary.saqut" },
+        { "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9]+)?\\b", "name": "constant.numeric.decimal.saqut" }
+      ]
+    },
+    "hidden": {
+      "match": "\\b__[A-Za-z][A-Za-z0-9_]*\\b",
+      "name": "support.function.hidden.saqut"
+    },
+    "keywords": {
+      "patterns": [
+        { "match": "\\b(?:if|else|while|for|in|switch|case|default|break|continue|return|yield|catch|scope|spawn|detached)\\b", "name": "keyword.control.saqut" },
+        { "match": "\\b(?:public|private|protected|virtual|override|export|isolated)\\b", "name": "storage.modifier.saqut" },
+        { "match": "\\b(?:let|const|class|struct|enum|interface|extends|implements|import|from|type|self)\\b", "name": "keyword.other.declaration.saqut" },
+        { "match": "\\b(?:new|as)\\b", "name": "keyword.operator.word.saqut" },
+        { "match": "\\b(?:copy|move|share|lock)\\b", "name": "keyword.other.ownership.saqut" },
+        { "match": "\\b(?:this|super)\\b", "name": "variable.language.saqut" },
+        { "match": "\\b(?:true|false|null)\\b", "name": "constant.language.saqut" }
+      ]
+    },
+    "types": {
+      "patterns": [
+        { "match": "\\b(?:byte|int|uint|long|ulong|double|bool|string|void)\\b", "name": "storage.type.primitive.saqut" },
+        { "match": "\\b(?:opt|Result|mutex|shared|atomic|weak|Channel|Actor)\\b", "name": "support.type.builtin.saqut" },
+        { "match": "\\b[A-Z][A-Za-z0-9_]*\\b", "name": "entity.name.type.saqut" }
+      ]
+    },
+    "function": {
+      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*(?:<[^<>()]*>)?\\s*\\()",
+      "name": "entity.name.function.saqut"
+    },
+    "operator": {
+      "match": "\\?\\?|=>|[=!<>]=|&&|\\|\\||<<|>>|[-+*/%&|^]=?|[~!?]",
+      "name": "keyword.operator.saqut"
+    }
+  }
+}

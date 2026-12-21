@@ -1,0 +1,2 @@
+{ "name": "saqut-grammar-test", "private": true, "version": "0.0.0",
+  "dependencies": { "vscode-textmate": "^9.0.0", "vscode-oniguruma": "^2.0.1" } }

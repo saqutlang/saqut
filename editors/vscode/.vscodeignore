@@ -1,0 +1,6 @@
+test/**
+node_modules/**
+build.sh
+README.md
+.gitignore
+*.vsix
