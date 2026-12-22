@@ -1,0 +1,157 @@
+// definitionAt and symbols: one case per kind of name.
+#include "Cases.h"
+
+#include <cstdio>
+#include <filesystem>
+
+namespace saqut::language::testing {
+
+namespace {
+
+// The definition asked at mark `use` is the name written at mark `declared`.
+bool jumps(const Case &c, int use, int declared, const std::string &useFile = "main.sqt",
+           const std::string &declaredFile = "main.sqt") {
+    auto found = c.analysis->definitionAt(c.file(useFile), c.at(use, useFile));
+    return found && found->name.file == &c.file(declaredFile) &&
+           found->name.span.begin == c.at(declared, declaredFile);
+}
+
+void localsAndShadowing() {
+    Case c = load({{"main.sqt", "int $1twice($2n : int) { return $3n + n; }\n"
+                                "int main() {\n"
+                                "  let $4x : int = $5twice$6(2);\n"
+                                "  { let $7x : int = 1; print($8x as string); }\n"
+                                "  print($9x as string);\n"
+                                "  return 0;\n}\n"}});
+    CHECK(c.analysis->problems().empty());
+    CHECK(jumps(c, 3, 2));
+    CHECK(jumps(c, 5, 1));
+    CHECK(jumps(c, 6, 1)); // right behind the name
+    CHECK(jumps(c, 8, 7));
+    CHECK(jumps(c, 9, 4));
+    CHECK(jumps(c, 1, 1));
+}
+
+void typesAndMembers() {
+    Case c = load({{"main.sqt", "struct $1Point { $2x : int; }\n"
+                                "enum Color { $3Red, Green }\n"
+                                "class Base { public int $4area() { return 1; } }\n"
+                                "class Square extends Base {\n"
+                                "  private $5side : int;\n"
+                                "  public Square(s : int) { this.$6side = s; }\n"
+                                "}\n"
+                                "int main() {\n"
+                                "  let p : $7Point = {$8x = 1};\n"
+                                "  let c : Color = Color.$9Red;\n"
+                                "  return p.x;\n}\n"}});
+    CHECK(c.analysis->problems().empty());
+    CHECK(jumps(c, 7, 1));
+    CHECK(jumps(c, 8, 2));
+    CHECK(jumps(c, 9, 3));
+    CHECK(jumps(c, 6, 5));
+    Case methods = load({{"main.sqt", "class Base { public int $1area() { return 1; } }\n"
+                                      "class Square extends Base { }\n"
+                                      "int main() { let s : Square = new Square();\n"
+                                      "  return s.$2area(); }\n"}});
+    CHECK(methods.analysis->problems().empty());
+    CHECK(jumps(methods, 2, 1));
+}
+
+void importsLambdasAndBrokenFiles() {
+    Case c =
+        load({{"main.sqt", "import { $1helper as $2other } from \"lib.sqt\";\n"
+                           "int run(f : int(int)) { return f(1); }\n"
+                           "int main() {\n"
+                           "  let $3base : int = 2;\n"
+                           "  return run(int(x : int) { return $4base + x; }) + $5other();\n}\n"},
+              {"lib.sqt", "export int $1helper() { return 1; }\n"}});
+    CHECK(jumps(c, 1, 1, "main.sqt", "lib.sqt"));
+    CHECK(jumps(c, 5, 1, "main.sqt", "lib.sqt"));
+    CHECK(jumps(c, 4, 3));
+    Case broken = load({{"main.sqt", "int $1one() { return 1; }\n"
+                                     "int two() { return $2one() + ; }\n"
+                                     "int three() { return true; }\n"}});
+    CHECK(jumps(broken, 2, 1));
+    bool sawType = false, sawFollowUp = false;
+    for (const auto &problem : broken.analysis->problems()) {
+        sawType |= problem.message.find("bool") != std::string::npos;
+        sawFollowUp |= problem.message.find("main") != std::string::npos;
+    }
+    CHECK(sawType);      // the other function is still checked
+    CHECK(!sawFollowUp); // and no `main` is asked for
+}
+
+void noFollowUps() {
+    // the broken line swallows the declaration of `kept`: its uses are not reported as unknown
+    Case c = load({{"main.sqt", "int main() {\n  let = 1 let kept : int = 2\n  ) ( kept\n"
+                                "  return missing;\n}\n"}});
+    CHECK(!c.analysis->problems().empty());
+    for (const auto &problem : c.analysis->problems())
+        CHECK(problem.message.find("unknown name") == std::string::npos);
+}
+
+void nothingThere() {
+    Case c = load({{"main.sqt", "// $1word\nint main() { print(\"te$2xt\"); return 0; }$3"}});
+    for (int mark = 1; mark <= 3; ++mark)
+        CHECK(!c.analysis->definitionAt(c.file(), c.at(mark)));
+    Case empty = load({{"main.sqt", ""}});
+    CHECK(empty.analysis->symbols(empty.file()).empty());
+    CHECK(!empty.analysis->definitionAt(empty.file(), 0));
+}
+
+// The editor opens the library's own files, and whole programs of the test suite, without noise.
+void realFiles() {
+    for (const auto &entry : std::filesystem::directory_iterator("std")) {
+        auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
+        for (const auto &problem : analysis->problems())
+            fprintf(stderr, "%s: %s\n", entry.path().c_str(), problem.message.c_str());
+        CHECK(analysis->problems().empty());
+    }
+    // programs of the sqt suite that compile have nothing to report
+    for (const auto &entry : std::filesystem::directory_iterator("tests/sqt")) {
+        std::string error;
+        auto text = driver::readSourceFromDisk(entry.path().string(), error);
+        if (entry.path().extension() != ".sqt" || !text ||
+            text->find("ERROR:") != std::string::npos)
+            continue;
+        // these two need the harness of the sqt runner (test modules and primitives)
+        std::string stem = entry.path().stem().string();
+        if (stem == "foreach_index_std" || stem == "std_primitive_probe")
+            continue;
+        auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
+        for (const auto &problem : analysis->problems())
+            fprintf(stderr, "%s: %s\n", entry.path().c_str(), problem.message.c_str());
+        CHECK(analysis->problems().empty());
+    }
+}
+
+void outline() {
+    Case c = load({{"main.sqt", "struct P { x : int; }\n"
+                                "enum E { A, B }\n"
+                                "const limit : int = 3;\n"
+                                "class C { public int f() { return 1; } }\n"
+                                "export int main() { return 0; }\n"}});
+    auto symbols = c.analysis->symbols(c.file());
+    CHECK_EQ(symbols.size(), 5u);
+    if (symbols.size() != 5)
+        return;
+    CHECK_EQ(symbols[0].children.size(), 1u);
+    CHECK_EQ(symbols[1].children.size(), 2u);
+    CHECK_EQ(symbols[2].detail, "const limit : int");
+    CHECK_EQ(symbols[3].children.size(), 1u);
+    CHECK_EQ(symbols[4].detail, "int main()");
+}
+
+} // namespace
+
+void testDefinitions() {
+    localsAndShadowing();
+    typesAndMembers();
+    importsLambdasAndBrokenFiles();
+    noFollowUps();
+    nothingThere();
+    outline();
+    realFiles();
+}
+
+} // namespace saqut::language::testing

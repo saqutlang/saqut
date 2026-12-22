@@ -35,8 +35,22 @@ std::optional<std::string> readSourceFromDisk(const std::string &path, std::stri
     return buffer.str();
 }
 
-bool ModuleLoader::load(const std::string &entryPath) {
-    if (fileIndex(entryPath, entryError_) < 0)
+bool ModuleLoader::loadStandardEntry(const std::string &path) {
+    fs::path given(path);
+    std::string name = given.stem().string();
+    if (given.parent_path().filename() != "std" || given.extension() != ".sqt" ||
+        findStandardSource(name) == nullptr)
+        return false;
+    std::optional<std::string> text = reader_(path, entryError_);
+    if (!text)
+        return false;
+    addModule("<std>/" + name, path, *text, true);
+    return true;
+}
+
+bool ModuleLoader::load(const std::string &entryPath, bool standardEntry) {
+    if (!(standardEntry && loadStandardEntry(entryPath)) &&
+        fileIndex(entryPath, entryError_) < 0)
         return false;
     for (std::string_view name : implicitStandardModules())
         standardIndex(std::string(name));

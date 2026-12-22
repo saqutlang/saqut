@@ -105,6 +105,8 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     bool ok = true;
     for (const SyntaxNode *initializer : node.children) {
         std::string name(initializer->text);
+        if (isProbe(name))
+            probe(Probe::Kind::Field, hint);
         int index = info.fieldIndex(name);
         if (index < 0) {
             report(DiagnosticCode::UndefinedName, *initializer,
