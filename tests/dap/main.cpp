@@ -46,6 +46,7 @@ class Fake : public Debugger {
         note("(resume)");
         listener_.output("a", false);
         listener_.output("b", false);
+        ++stops_;
         Stop stop;
         stop.thread = 1;
         listener_.stopped(stop);
@@ -60,9 +61,19 @@ class Fake : public Debugger {
     void stepOut(uint64_t thread) override { stepOver(thread); }
     void terminate() override { listener_.exited(137); }
     std::vector<Thread> threads() override { return {{1, "main", "running"}}; }
-    std::vector<Frame> stack(uint64_t) override { return {}; }
-    std::vector<Variable> locals(uint64_t) override { return {}; }
-    std::vector<Variable> children(uint64_t, uint64_t, uint64_t) override { return {}; }
+    // the line of the only frame tells which stop it was read in
+    std::vector<Frame> stack(uint64_t) override {
+        Frame frame;
+        frame.id = 1;
+        frame.function = "main";
+        frame.path = "a.sqt";
+        frame.line = stops_;
+        return {frame};
+    }
+    std::vector<Variable> locals(uint64_t) override { return {{"list", "int[]", "int[1]", 7, 1}}; }
+    std::vector<Variable> children(uint64_t reference, uint64_t, uint64_t) override {
+        return {{"[0]", "int", "of " + std::to_string(reference), 0, 0}};
+    }
     std::optional<Variable> evaluate(uint64_t, const std::string &, std::string &) override {
         return std::nullopt;
     }
@@ -70,6 +81,7 @@ class Fake : public Debugger {
 
   private:
     Listener &listener_;
+    unsigned stops_ = 0;
 };
 
 void log(const json::Value &message) {
@@ -79,9 +91,20 @@ void log(const json::Value &message) {
         if (text == "output")
             text += ":" + object.getObject("body")->getString("output")->trim().str();
         note(text);
-    } else
+    } else {
         note((*object.getBoolean("success") ? "ok:" : "fail:") +
              object.getString("command")->str());
+        if (const json::Object *body = object.getObject("body")) {
+            if (const json::Array *frames = body->getArray("stackFrames"))
+                for (const json::Value &frame : *frames)
+                    note("line:" + std::to_string(*frame.getAsObject()->getInteger("line")));
+            if (const json::Array *variables = body->getArray("variables"))
+                for (const json::Value &item : *variables)
+                    note(item.getAsObject()->getString("name")->str() + "=" +
+                         item.getAsObject()->getString("value")->str() + "@" +
+                         std::to_string(*item.getAsObject()->getInteger("variablesReference")));
+        }
+    }
 }
 
 // The log of one request and of the events that are waiting afterwards.
@@ -147,12 +170,34 @@ void testOutputLimit() {
     same(sent, "later", "output goes on after a delivery");
 }
 
+// Frames and variable references belong to one stop.
+void testReferences() {
+    DebugAdapter adapter(log, fake());
+    run(adapter, "launch", json::Object{{"program", "a.sqt"}});
+    run(adapter, "configurationDone");
+    same(run(adapter, "stackTrace", json::Object{{"threadId", 1}}), "ok:stackTrace line:1",
+         "the stack");
+    run(adapter, "scopes", json::Object{{"frameId", 1}});
+    same(run(adapter, "variables", json::Object{{"variablesReference", 1}}),
+         "ok:variables list=int[1]@3", "locals");
+    same(run(adapter, "variables", json::Object{{"variablesReference", 3}}),
+         "ok:variables [0]=of 7@0", "elements");
+    run(adapter, "continue", json::Object{{"threadId", 1}});
+    same(run(adapter, "stackTrace", json::Object{{"threadId", 1}}), "ok:stackTrace line:2",
+         "the stack of the new stop");
+    same(run(adapter, "variables", json::Object{{"variablesReference", 3}}), "fail:variables",
+         "a reference of the old stop");
+    same(run(adapter, "next", json::Object{{"threadId", 9}}), "fail:next",
+         "a step of a thread that does not exist");
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     if (int code = 0; runDebuggeeIfRequested(argc, argv, code))
         return code;
     testOrder();
+    testReferences();
     testOutputLimit();
     std::printf("%d debug adapter checks, %d failed\n", gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;

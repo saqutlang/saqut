@@ -1,5 +1,6 @@
 // Requests that look at the stopped program: threads, stacks, variables (DebugAdapter.h).
 #include "debugger/DebugAdapter.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -29,7 +30,8 @@ std::string bytesText(uint64_t bytes) {
 
 int64_t DebugAdapter::reference(Reference reference) {
     references_.push_back(std::move(reference));
-    return int64_t(references_.size());
+    // mutation 303: a reference stands for the value handed out before it
+    return int64_t(references_.size()) - (compilerMutation() == 303 ? 1 : 0);
 }
 
 DebugAdapter::Reply DebugAdapter::threads() {

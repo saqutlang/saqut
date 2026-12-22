@@ -1,8 +1,10 @@
 // Requests that control the program, and the events (DebugAdapter.h).
 #include "debugger/DebugAdapter.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
 
 namespace saqut::debugger {
 
@@ -106,7 +108,8 @@ void DebugAdapter::deliverEvents() {
             forgetStop();
             ended_ = true;
             sendEvent("exited", json::Object{{"exitCode", event.code}});
-            sendEvent("terminated", json::Object());
+            if (compilerMutation() != 301) // mutation 301: the session never ends
+                sendEvent("terminated", json::Object());
         } else {
             forgetStop();
             stopped_ = true;
@@ -130,7 +133,8 @@ void DebugAdapter::forgetStop() {
     stopped_ = false;
     panic_.clear();
     references_.clear();
-    stacks_.clear();
+    if (compilerMutation() != 304) // mutation 304: the stack of the previous stop is shown again
+        stacks_.clear();
 }
 
 void DebugAdapter::handle(const json::Value &message) {
@@ -156,6 +160,8 @@ void DebugAdapter::handle(const json::Value &message) {
             json::Object{{"error", json::Object{{"id", 1}, {"format", error}, {"showUser", true}}}};
     } else
         response["body"] = std::move(reply.body);
+    if (reply.then && compilerMutation() == 300) // mutation 300: acting before answering
+        std::exchange(reply.then, nullptr)(), deliverEvents();
     send_(std::move(response));
     if (reply.then)
         reply.then();
@@ -338,7 +344,8 @@ DebugAdapter::Reply DebugAdapter::disconnect() {
     Reply reply = success();
     reply.then = [this] { finished_ = true; };
     forgetStop();
-    debugger_.reset(); // kills the program
+    if (compilerMutation() != 302) // mutation 302: disconnect leaves the program running
+        debugger_.reset();         // kills the program
     ended_ = true;
     return reply;
 }
