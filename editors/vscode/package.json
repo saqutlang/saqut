@@ -4,7 +4,7 @@
   "description": "saQut v2 (.sqt) syntax highlighting",
   "version": "0.1.0",
   "publisher": "saqut",
-  "license": "SEE LICENSE IN repository root",
+  "license": "MIT",
   "engines": { "vscode": "^1.60.0" },
   "categories": ["Programming Languages"],
   "contributes": {

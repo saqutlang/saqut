@@ -16,6 +16,7 @@
 - **K-53** İlk hedef uygulamalar: not defteri, küçük medya oynatıcı, küçük kod editörü, komut satırında xml/json/csv ayrıştırıcı. Sonra: web sunucusu, dns, udp/tcp, basit redis. (#306)
 - **K-54** "Pil dahil" stdlib: SDL, masaüstü ve ağ modülleri standart kütüphanede gelir. (#306)
 - **K-55** Tek ikili dağıtım: derleyici + JIT + runtime + stdlib tek dosya, `/usr/bin`'e atılır, `saqut main.sqt` anında çalışır. Ana ikili ~100 MB'a kadar. AOT: `saqut build main.sqt` tek ELF üretir; sistemde derleyici/linker/devel paketi gerekmez (gömülü LLD + glibc stub). Opsiyonel kütüphaneler (SDL, OpenSSL, libsodium) gömülmez, çalışma anında `dlopen` ile tembel yüklenir (sistem `.so` ya da `--bundle`). (#306, #324)
+- **K-130** Lisans MIT (2026-12-22, kullanıcı). `v2` dalı için geçerli; `1.0.1` dalı kendi eski lisansında kalır.
 - **K-56** Ajan dostu iç gözlem: `saqut tokens`, `saqut ast`, `saqut ir`, açık uyarılar, yerleşik `saqut docs`; ajan dili komuttan öğrenir. MCP sunucusu düşük öncelik, CLI yüzeyinin ince sarmalayıcısı. (#306, #325–#327)
 
 ## 2. Mimari ve IR

@@ -1,0 +1,35 @@
+struct User {
+    name : string;
+    age : int;
+}
+
+T largest<T : Comparable>(items : T[]) {
+    let best : T = items[0];
+    for (const item : T in items) {
+        if (item > best) {
+            best = item;
+        }
+    }
+    return best;
+}
+
+Result<int> parseAge(text : string) {
+    let age : int = int.parse(text)?;
+    if (age < 0) {
+        return Error("age cannot be negative");
+    }
+    return age;
+}
+
+int main() {
+    let users : User[] = [{name = "Ada", age = 36}, {name = "Linus", age = 21}];
+    let ages : int[] = users.map(int(u : User) { return u.age; });
+    print(largest(ages));
+
+    let age : int = parseAge("-5") catch e {
+        print(e.message);
+        yield 0;
+    };
+    print(age);
+    return 0;
+}
