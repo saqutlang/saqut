@@ -1,0 +1,26 @@
+// A method of a generic class and a generic function, through a lambda: `new A<U[]>` closes the
+// cycle.
+// ERROR: 20:15: error: infinite generic instantiation: `U` of `grow` grows into `T` of `A` here, which leads back to it, so the copies would never end [InfiniteGeneric]
+void run(body : void()) {
+    body();
+}
+
+class A<T> {
+    A() {}
+    public void m(x : T, n : int) {
+        run(void() {
+            if (n > 0) {
+                grow(x, n - 1);
+            }
+        });
+    }
+}
+
+void grow<U>(y : U, n : int) {
+    let a : A<U[]> = new A<U[]>();
+    a.m([y], n);
+}
+
+int main() {
+    return 0;
+}

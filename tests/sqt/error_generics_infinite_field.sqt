@@ -1,0 +1,7 @@
+// A field whose type wraps `T` again on every copy: rejected although nothing is instantiated here.
+// ERROR: 3:28: error: infinite generic instantiation: `T` of `N` grows into `T` of `N` here, which leads back to it, so the copies would never end [InfiniteGeneric]
+struct N<T> { next : opt<N<N<T>>>; }
+
+int main() {
+    return 0;
+}

@@ -188,13 +188,14 @@
 # 265 the name of a lock block takes another lock's value
 # 266 what a lambda body does to outer variables is forgotten
 # 267 a captured variable can be given away after a new value
+# 268 endless generics pass                         269 calls give no edges to that check
 # 270 a `yield` nested in a value `if` falls through (ownership)   271 the same in the liveness walk
 # ThreadSanitizer checks (third argument, a TSan build with the switches): 233, and 194 on
 # tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) 235 $(seq 260 267) 270 271" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) 235 $(seq 260 271)" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
   binary="$SQ"

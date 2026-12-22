@@ -1,0 +1,20 @@
+// Functions that call each other: the type argument is inferred from a struct around `U`.
+// ERROR: 14:9: error: infinite generic instantiation: `U` of `g` grows into `T` of `f` here, which leads back to it, so the copies would never end [InfiniteGeneric]
+struct W<T> { v : opt<T>; }
+
+void f<T>(x : T, n : int) {
+    if (n > 0) {
+        g(x, n - 1);
+    }
+}
+
+void g<U>(y : U, n : int) {
+    let w : W<U> = {v = y};
+    if (n > 0) {
+        f(w, n - 1);
+    }
+}
+
+int main() {
+    return 0;
+}

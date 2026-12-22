@@ -129,6 +129,19 @@ for program in "$ROOT"/tests/sqt/thread_{dead_locals,live_local_*,unique_*,call_
     done
 done
 
+# generics that would need endlessly many copies are a compile error even when instantiated: the
+# compiler used to hang or crash on each of these
+endless() { # name, program
+    printf '%s\n' "$2" > "$WORK/endless.sqt"
+    out="$(ASAN_OPTIONS=verify_asan_link_order=0 timeout 60 "$SAQUT" "$WORK/endless.sqt" 2>&1)"; code=$?
+    [ "$code" = 1 ] && [[ "$out" == *InfiniteGeneric* ]]; check "endless generics: $1" $? "$code $out"
+}
+endless "class field" 'class N<T> { public n : opt<N<T[]>> = null; N() {} } int main() { let x : N<int> = new N<int>(); return 0; }'
+endless "struct argument" 'struct N<T> { next : opt<N<N<T>>>; } int main() { let x : N<int> = {next = null}; return 0; }'
+endless "function" 'struct W<T> { v : opt<T>; } void f<T>(x : T, n : int) { let w : W<T> = {v = x}; if (n > 0) { f(w, n - 1); } } int main() { f(1, 3); return 0; }'
+endless "method" 'class A<T> { A() {} public void m(n : int) { if (n > 0) { let a : A<T[]> = new A<T[]>(); a.m(n - 1); } } } int main() { let a : A<int> = new A<int>(); a.m(2); return 0; }'
+endless "channel element" 'struct N<T> { next : opt<N<T[]>>; } int main() { let c : channel<N<int>> = channel<N<int>>(1); return 0; }'
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

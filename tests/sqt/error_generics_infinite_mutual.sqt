@@ -1,0 +1,10 @@
+// Two structs, one of them wraps: the cycle goes through both. The walk over the fields of the
+// channel type would not end.
+// ERROR: 4:25: error: infinite generic instantiation: `T` of `A` grows into `U` of `B` here, which leads back to it, so the copies would never end [InfiniteGeneric]
+struct A<T> { b : opt<B<T[]>>; }
+struct B<U> { a : opt<A<U>>; }
+struct Holder { c : opt<channel<A<int>>>; }
+
+int main() {
+    return 0;
+}
