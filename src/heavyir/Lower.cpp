@@ -258,8 +258,8 @@ class Lowerer {
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,
         *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleDestroy_,
-        *rtFrozenRetain_{}, *rtFrozenRelease_{}, *rtCandidate_, *rtWeakNew_,
-        *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtFrozenRetain_{}, *rtFrozenRelease_{}, *rtCandidate_, *rtWeakNew_, *rtWeakGet_,
+        *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     const Var *stampVar_ = nullptr; // the stamp of the release being lowered
     L::Type *descTy_ = nullptr;
@@ -937,8 +937,7 @@ class Lowerer {
     // A handle is counted by several threads; only the last release calls the runtime (ADR-9/6).
     void releaseHandle(L::Value *x) {
         x = carry(x);
-        auto *before =
-            b_.atomicRMW(L::RMWOp::Sub, x, b_.i64(1), L::Ordering::AcqRel);
+        auto *before = b_.atomicRMW(L::RMWOp::Sub, x, b_.i64(1), L::Ordering::AcqRel);
         when(
             b_.icmp(L::Pred::EQ, before, b_.i64(1)), "destroy",
             [&] { b_.call(rtHandleDestroy_, {x}); }, L::BranchHint::Unlikely);

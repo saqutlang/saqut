@@ -296,7 +296,7 @@ class HirEmitter {
     Val leaveProtected(const frontend::SyntaxNode &node, Val value);
     hir::Value *ownSlot(Val value); // the slot of a value that crosses that edge
     Val enterProtected(const Val &container, Val value);
-    int lockDepth_ = 0; // inside the body of a `lock` block
+    int lockDepth_ = 0;                                         // inside the body of a `lock` block
     std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
