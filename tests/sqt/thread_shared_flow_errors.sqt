@@ -1,0 +1,38 @@
+// After `share x` on some path the local is read only there; `x` must be owned, and shared only once.
+// ERROR: 19:5: error: `box` is written after `share` [WriteAfterShare]
+// ERROR: 20:5: error: `box` is shared: only its values can be read [WriteAfterShare]
+// ERROR: 21:12: error: `box` is shared: only its values can be read [WriteAfterShare]
+// ERROR: 22:23: error: `box` is shared: only its values can be read [WriteAfterShare]
+// ERROR: 28:17: error: `box` is shared on some path only [WriteAfterShare]
+// ERROR: 33:13: error: `box` is borrowed; write `copy box` [MoveNotOwned]
+struct Item { n : int; }
+struct Box { value : int; item : Item; items : int[]; }
+
+void change(box : Box) {
+}
+
+void branch(ch : channel<shared<Box>>, flag : bool) {
+    let box : Box = {value = 1, item = {n = 1}, items = [1]};
+    if (flag) {
+        ch.send(share box);
+    }
+    box.value = 2;
+    box.items.push(2);
+    change(box);
+    let item : Item = box.item;
+}
+
+void again(ch : channel<shared<Box>>) {
+    let box : Box = {value = 1, item = {n = 1}, items = [1]};
+    for (let i : int = 0; i < 2; i += 1) {
+        ch.send(share box);
+    }
+}
+
+void borrowed(ch : channel<shared<Box>>, box : Box) {
+    ch.send(share box);
+}
+
+int main() {
+    return 0;
+}

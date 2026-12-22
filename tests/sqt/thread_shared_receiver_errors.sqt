@@ -1,0 +1,37 @@
+// A received `shared<T>` is read only, through every path: fields, elements, loops, methods, plain parameters.
+// ERROR: 21:9: error: a shared value is read only [WriteAfterShare]
+// ERROR: 22:9: error: a shared value is read only [WriteAfterShare]
+// ERROR: 23:9: error: a shared value is read only [WriteAfterShare]
+// ERROR: 23:22: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 24:9: error: a shared value is read only [WriteAfterShare]
+// ERROR: 25:9: error: a shared array has no methods: read it by index or with for-each [WriteAfterShare]
+// ERROR: 27:13: error: a shared value is read only [WriteAfterShare]
+// ERROR: 29:16: error: argument 1 of `change`: expected Box, found shared<Box> [TypeMismatch]
+// ERROR: 30:20: error: argument 1 of `send`: expected Box, found shared<Box> [TypeMismatch]
+// ERROR: 31:28: error: cannot initialize Item variable `inner` with shared<Item> [TypeMismatch]
+struct Item { n : int; }
+struct Box { value : int; item : Item; items : Item[]; }
+
+void change(box : Box) {
+    box.value = 1;
+}
+
+void reader(ch : channel<shared<Box>>, plain : channel<Box>) {
+    for (const b : shared<Box> in ch) {
+        b.value = 2;
+        b.item.n = 2;
+        b.items[0] = {n = 2};
+        b.items[0].n = 2;
+        b.items.push({n = 2});
+        for (const item : shared<Item> in b.items) {
+            item.n = 2;
+        }
+        change(b);
+        plain.send(b);
+        let inner : Item = b.item;
+    }
+}
+
+int main() {
+    return 0;
+}

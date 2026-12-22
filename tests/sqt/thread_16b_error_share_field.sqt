@@ -1,0 +1,20 @@
+// Compile error: `share` on a field or an element is always an error in the first version.
+// Based on: K-120/14, K-121/10. The way to do it: copy into a local, then share the local (16c).
+// The code name is `ShareNotLocal`.
+// PROPOSED (T-K120c): the channel type `channel<shared<BoxData>>`.
+// ERROR: 18:13: error: cannot `share` a field; `copy` it into a local and `share` that [ShareNotLocal]
+
+struct BoxData {
+    text : string;
+}
+
+class Box {
+    public boxData : BoxData = {text = "first"};
+}
+
+int main() {
+    let ch : channel<shared<BoxData>> = channel<shared<BoxData>>(1);
+    let b : Box = new Box();
+    ch.send(share b.boxData);
+    return 0;
+}

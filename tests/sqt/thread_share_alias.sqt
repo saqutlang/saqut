@@ -1,0 +1,13 @@
+// `share` needs the only reference, like a move (K-121/10).
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Item { n : int; }
+struct Box { item : Item; }
+
+int main() {
+    let ch : channel<shared<Box>> = channel<shared<Box>>(1);
+    let item : Item = {n = 1};
+    let box : Box = {item = item};
+    ch.send(share box);
+    item.n = 2;
+    return 0;
+}

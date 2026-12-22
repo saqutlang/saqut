@@ -1,0 +1,17 @@
+// The channel type says what is sent: `channel<shared<T>>` takes `share`, `channel<T>` does not.
+// ERROR: 10:13: error: argument 1 of `send`: expected shared<Box>, found Box [TypeMismatch]
+// ERROR: 11:13: error: argument 1 of `send`: expected shared<Box>, found Box [TypeMismatch]
+// ERROR: 12:16: error: argument 1 of `send`: expected Box, found shared<Box> [TypeMismatch]
+struct Item { n : int; }
+struct Box { value : int; item : Item; items : int[]; }
+
+void unshared(ch : channel<shared<Box>>, plain : channel<Box>) {
+    let box : Box = {value = 1, item = {n = 1}, items = [1]};
+    ch.send(box);
+    ch.send(copy box);
+    plain.send(share box);
+}
+
+int main() {
+    return 0;
+}

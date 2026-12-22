@@ -1,0 +1,63 @@
+// Reading a shared value on both sides, forwarding it, copying it, sharing to a thread argument, an array and a
+// shared global read by spawned code; the sender still reads after `share`.
+// OUTPUT: 6 1
+// OUTPUT: 6
+// OUTPUT: 7 1
+// OUTPUT: 30
+// OUTPUT: 1 again
+struct Box { value : int; items : int[]; name : string; }
+
+const table : shared<int[]> = share [10, 20];
+
+void relay(input : channel<shared<Box>>, output : channel<shared<Box>>) {
+    for (const b : shared<Box> in input) {
+        output.send(b);
+    }
+    output.close();
+}
+
+void sum(values : shared<int[]>, done : channel<int>) {
+    let total : int = 0;
+    for (const v : int in values) {
+        total += v;
+    }
+    done.send(total + table[0] + table.length - 2 - 1);
+}
+
+shared<Box> fail() {
+    let ch : channel<shared<Box>> = channel<shared<Box>>(1);
+    let box : Box = {value = 0, items = [], name = ""};
+    ch.send(share box);
+    return ch.receive() ?? fail();
+}
+
+int main() {
+    let input : channel<shared<Box>> = channel<shared<Box>>(2);
+    let output : channel<shared<Box>> = channel<shared<Box>>(2);
+    spawn relay(input, output);
+    let box : Box = {value = 1, items = [2, 4], name = "a" + "gain"};
+    let flag : bool = true;
+    if (flag) {
+        input.send(share box);
+    } else {
+        print(box.value);
+    }
+    input.close();
+    let got : shared<Box> = output.receive() ?? fail();
+    print((got.items[0] + got.items[1]) as string + " " + (got.value as string));
+    let mine : Box = copy got;
+    mine.value = 7;
+    mine.items.push(1);
+    let total : int = 0;
+    for (const v : int in got.items) {
+        total += v;
+    }
+    print(total);
+    print((mine.value as string) + " " + (got.value as string));
+    let numbers : int[] = [5, 6, 10];
+    let done : channel<int> = channel<int>(1);
+    spawn sum(share numbers, done);
+    print(done.receive() ?? 0);
+    print((numbers.length - 2) as string + " " + box.name);
+    return 0;
+}
