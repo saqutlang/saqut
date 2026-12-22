@@ -1317,3 +1317,81 @@ Tek işçide +%20 sınırında (bağlı tutuyor, serbest tutmuyor). 4 işçide t
 
 ### Koşulmayanlar
 TSan (S-2e); tam mutasyon taraması ve fuzz/fark testleri (K-63, toplu koşulacak); taşınmış nesnelere zayıf kutu (ADR-9/9) ayrıca sınanmadı.
+
+## FAZ S-2e: thread panic satırı, ThreadSanitizer
+
+Makine (`lscpu`): i5-10200H, 4 çekirdek / 8 mantıksal, `powersave` yöneticisi. TSan: GCC 16.2.1 `libtsan`, JIT için LLVM 23.1 `ThreadSanitizerPass`.
+
+### Maddeler
+0. **Thread panic satırı (K-128).** SON DURUM: bitti.
+   - Önce: sürümde hiçbir şey yazılmıyordu, `--debug`'da doğuş yeri yoktu. Sonra: `panic: <sebep> at <dosya:satır:sütun> (thread spawned at <dosya:satır:sütun>)`, iki kipte aynı, tek `write`.
+   - `rt_spawn_with` üçüncü parametre olarak derleyicinin sabit string'ini alır; thread kaydında tek işaretçi, ayırma yok. Geri çağrı thread'i sahibinin yerini devralır.
+   - Ana thread'in panic satırı ve çıkış kodu değişmedi. Thread'siz 29 bench'in `--dump-llvm` çıktısı bu maddeden önceki ikiliyle birebir aynı (sonraki TSan düzeltmesi preempt yüklemesini değiştirir, aşağıda).
+   - Sınır: satır 4096 bayta kesilir; boruya tek parça garantisi `PIPE_BUF` kadardır.
+   - "Hiçbir şey yazılmaz" bekleyen eski test yoktu; test gevşetilmedi.
+   - Yeni yönergeler `// PANIC_LINE:` ve `// PANIC_LINE*n:` (stderr'deki `panic:` satırları tam olarak bunlar; program `--debug` ile de koşar).
+   - Testler: `thread_panic_line.sqt` (sınır dışı, iç içe spawn, aynı fonksiyonu başlatan iki `spawn`, yığın taşması), `thread_panic_line_callback.sqt`, `thread_panic_line_poisoned.sqt`, `thread_panic_line_many.sqt` (100 thread).
+1. **TSan.** SON DURUM: bitti. `sqttest` (bütün `thread_*`, 1 ve 4 işçi) ve `tests/stress` 4 işçide uyarısız.
+   - `cmake -B build-tsan -DSAQUT_TSAN=ON` (ASan ile birlikte olmaz; normal derleme değişmez). Green thread = TSan fiber (`runtime/tsan.h`), geçişten önce `__tsan_switch_to_fiber`. JIT modülü `ThreadSanitizerPass` ile.
+   - `sqttest` TSan'de her koşuda "rapor yok" denetimi ekler; süre sınırı 600 s; `MAX_RSS_MB` denetlenmez.
+   - **Araç denetliyor mu:** mutasyon 233 (runtime, `send` içinde kilitsiz sayaç) 2 rapor, `channel.cpp` satırıyla; mutasyon 194 + `tests/tsan/jit_race.sqt` (üretilen kodda global yarışı) 4 rapor; mutasyonsuz kontrol 0 rapor.
+   - **Sınırlar:** yalnız koşuda görülen happens-before; zamanlayıcının ortak kilidi ve geçişler çok şeyi sıralar, bu yüzden gizli kalan yarış olabilir. JIT çerçeveleri adsızdır (yalnız adres). AOT çıktısı ve LLVM kütüphaneleri denetlenmez. 2 ve 8 işçi TSan'de koşulmadı.
+   - JIT'te `-tsan-instrument-func-entry-exit=0`: fonksiyon giriş notları açıkken ana thread yığın taşması testi segfault veriyor, derin özyineleme denemesi TSan'in iç `CHECK`'iyle ölüyordu. Neden olarak TSan'in 64 Ki'lik sınırsız gölge yığınını düşünüyorum (çıkarım, TSan içinden doğrulanmadı); notlar kapanınca ikisi de geçti.
+2. S-2d'de yapıldı, tekrarlanmadı.
+3. **Kapı.** SON DURUM: geçti (aşağıda).
+4. **Mutasyonlar.** SON DURUM: hepsi yakalanıyor.
+
+### TSan'in bulduğu yarışlar
+| yarış | çakışan erişimler | düzeltme |
+|---|---|---|
+| tutamaç sayacı | spawn'daki sınır geçişi tutamacın `rc` kelimesini düz okuyor, başka thread atomik sayıyor | önce tipe (`isHandle`) bakılır, sonra sayaç okunur (`handle`, `transfer`, `lock_guard`, `unwind`, `frozen`, `cycles`) |
+| preempt bayrağı | üretilen kod `volatile` ama atomik olmayan yükleme, sysmon atomik yazıyor | `monotonic` atomik yükleme |
+| yığın yürüyüşü | toplayıcı/panic temizliği taşınmış bloğun sayacını okuyor, yeni sahip atomiksiz sayıyor | aşağıdaki bastırma |
+
+Düzeltmeler için ayrı mutasyon yazılmadı; bunları yalnız TSan derlemesi görür.
+
+### Bastırmalar
+Yalnız bir tane: `walkPage` üzerindeki `no_sanitize("thread")` (S-2'den beri vardı). Sayaç kelimesi artık yalnız burada okunup ziyaretçiye verilir; önceden ziyaretçiler ayrıca okuyordu. Bu C++ kuralına göre gerçek bir veri yarışıdır ama sonucu değiştirmez: ziyaretçiler yalnız "aday mı" (BUFFERED, MOVED değil) ve "ölü mü" (negatif değil, MOVED değil) sorar; thread'inden çıkmış bloğa yazılan her değer ikisinden de düşer (sahibi MOVED'u korur, donmuş kelime negatif, boş blok işareti MOVED içerir), 8 bayt hizalı kelime bölünmez. Karar sorusu `PLAN.md` S-2e-YÜRÜYÜŞ.
+
+### Test sayıları (son kod)
+| derleme | sqttest | `saqut test` | yük testi (1/2/4/8 işçi) |
+|---|---|---|---|
+| Release | 1835 kontrol / 446 program / 0 hata | tamamı geçti (hir 801, heap 46, lir 15, debug 160) | 10'ar koşu, 480 / 0 hata |
+| Debug | 1835 / 446 / 0 | tamamı geçti | koşulmadı |
+| ASan | 1825 / 446 / 0 | tamamı geçti | 3'er koşu, 144 / 0 hata |
+| TSan | 2361 / 446 / 0 | tamamı geçti | yalnız 4 işçi, 10'ar koşu, 120 / 0 hata |
+
+`tests/sqt_cli.sh` Release'te geçti. TSan koşuları son `clang-format` geçişinden önceki ikiliyle yapıldı (fark yalnız biçim).
+
+### Mutasyonlar
+| no | bozulan | düşen | yakalayan |
+|---|---|---|---|
+| 229 | geri çağrı thread'i doğuş yerini almaz | 4 kontrol | `thread_panic_line_callback` |
+| 230 | her thread ilk `spawn`'da doğmuş yazılır | 8 kontrol | `thread_panic_line`, `..._poisoned` |
+| 231 | satır yalnız `--debug`'da | 8 kontrol | `thread_panic_line*` |
+| 232 | satır iki parçada yazılır | 4 kontrol (3 denemede de) | `thread_panic_line`, `..._many` [4 işçi] |
+| 233 | `send` içinde kilitsiz sayaç | 2 TSan raporu | `tests/stress/messages.sqt` |
+
+229-232 `build-mutation` + `sqttest` (kontrol 0 hata). 233 ve 194 `build-tsan-mutation` ile; `compiler_mutation.sh`'e üçüncü argümanlı TSan bölümü eklendi (bölüm tek başına koşuldu, betiğin tamamı koşulmadı).
+
+### Kapı (`scripts/gate_bench.py <saqut-s2d> build-release/saqut 5`, sınır +%3)
+Geçti: 25 bench'te −%2,5 … +%1,5 (en kötüsü `string_to_points`; `list_churn` +0,8, `tree_build` −1,5, `lock_pair` +0,2, `atomic_add` +0,2).
+
+Aynı iki ikili, 9 koşu medyanı, dönüşümlü (`SAQUT_WORKERS`):
+| bench | işçi | eski (s) | yeni (s) | fark |
+|---|---|---|---|---|
+| par_pingpong (tek çekirdeğe bağlı) | 1 | 0,396 | 0,394 | −%0,4 |
+| par_pingpong | 1 | 0,398 | 0,398 | −%0,1 |
+| par_pingpong | 4 | 0,399 | 0,398 | −%0,3 |
+| par_spawn | 1 | 0,389 | 0,391 | +%0,5 |
+| par_spawn | 2 | 0,237 | 0,234 | −%1,1 |
+| par_spawn | 4 | 0,260 | 0,259 | −%0,3 |
+| par_spawn | 8 | 0,316 | 0,308 | −%2,4 |
+
+### Sapmalar
+- Görevdekine ek mutasyon 232 (tek `write` şartı için).
+- `walkPage` ziyaretçi imzasına okunan sayaç kelimesi eklendi (`HeapTests.cpp` buna uyduruldu).
+- `.gitignore`'a `build-tsan/`, `build-tsan-mutation/`.
+
+### Koşulmayanlar
+Tam mutasyon taraması, fuzz/fark testleri (K-63); TSan 2 ve 8 işçi; AOT çıktısında TSan; S-2f.

@@ -150,6 +150,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
   6. `main` dönünce çalışan spawn'lar: beklenir mi öldürülür mü? Açık öneri (Node gibi geri çağrı varken kapanmama) ile birlikte. (öneri: bütün thread'ler bitene ve geri çağrılı kanallar kapanana kadar beklenir)
   7. Geri çağrı ne zaman koşar? (öneri: yalnız thread boşken: fonksiyonu dönmüş ya da `receive`/`sleep`/dolu kanalda park ederken; hesaplamanın ortasında asla)
   8. Panic: yalnız o thread ölür, diğerleri sürer (K-114/4, K-116/3) kalıyor mu? Panic'leyen thread'in kanalları kapanır mı? (öneri: kalır; kanallar kapanmaz, thread'in kendisi bitmiş sayılır)
+- **SORU S-2e-YÜRÜYÜŞ (2026-12-22):** yığın yürüyüşü (`walkPage`, `heap.cpp`), taşınmış bir bloğun sayaç kelimesini yeni sahibi onu atomik olmadan sayarken okur. C++ kuralına göre veri yarışıdır; makinede zararsızdır (kelime 8 bayt hizalı, yazılan her değer aday ve ölü denetiminden düşer). Bugün tek işlev TSan'den gizli (`no_sanitize`). Seçenekler: (a) böyle kalsın; (b) üretilen kodun bütün retain/release'leri gevşek atomik yazsın (bedeli ölçülmedi, yarış kuralen de kalkar). Öneri: a.
 - (cevaplandı: K-80)
 - (taşma/hız cevaplandı: K-80 release kipi)
 - (panic modeli cevaplandı: K-86)
