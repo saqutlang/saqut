@@ -1,0 +1,206 @@
+#include "language/ProtocolConversion.h"
+
+#include <algorithm>
+#include <map>
+
+namespace saqut::language {
+
+namespace json = llvm::json;
+
+namespace {
+
+// Protocol numbers of SymbolKind and CompletionItemKind.
+int symbolNumber(SymbolKind kind) {
+    switch (kind) {
+    case SymbolKind::Function:
+        return 12;
+    case SymbolKind::Method:
+        return 6;
+    case SymbolKind::Constructor:
+        return 9;
+    case SymbolKind::Struct:
+        return 23;
+    case SymbolKind::Class:
+        return 5;
+    case SymbolKind::Interface:
+        return 11;
+    case SymbolKind::Enum:
+        return 10;
+    case SymbolKind::EnumMember:
+        return 22;
+    case SymbolKind::Field:
+        return 8;
+    case SymbolKind::Constant:
+        return 14;
+    case SymbolKind::Variable:
+        return 13;
+    case SymbolKind::Parameter:
+        return 13;
+    case SymbolKind::TypeParameter:
+        return 26;
+    case SymbolKind::Module:
+        return 2;
+    case SymbolKind::Keyword:
+        return 13;
+    }
+    return 13;
+}
+
+int completionNumber(SymbolKind kind) {
+    switch (kind) {
+    case SymbolKind::Function:
+        return 3;
+    case SymbolKind::Method:
+        return 2;
+    case SymbolKind::Constructor:
+        return 4;
+    case SymbolKind::Struct:
+        return 22;
+    case SymbolKind::Class:
+        return 7;
+    case SymbolKind::Interface:
+        return 8;
+    case SymbolKind::Enum:
+        return 13;
+    case SymbolKind::EnumMember:
+        return 20;
+    case SymbolKind::Field:
+        return 5;
+    case SymbolKind::Constant:
+        return 21;
+    case SymbolKind::Variable:
+        return 6;
+    case SymbolKind::Parameter:
+        return 6;
+    case SymbolKind::TypeParameter:
+        return 25;
+    case SymbolKind::Module:
+        return 9;
+    case SymbolKind::Keyword:
+        return 14;
+    }
+    return 1;
+}
+
+// The index of each file is built once per answer.
+class Indexes {
+  public:
+    const LineIndex &of(const frontend::SourceFile &file) {
+        return indexes_.try_emplace(&file, file.text()).first->second;
+    }
+
+  private:
+    std::map<const frontend::SourceFile *, LineIndex> indexes_;
+};
+
+json::Value symbolJson(const LineIndex &lines, const Symbol &symbol) {
+    // the editor rejects a selection outside the symbol's range and an empty name
+    frontend::SourceSpan whole = symbol.span;
+    whole.begin = std::min(whole.begin, symbol.nameSpan.begin);
+    whole.end = std::max(whole.end, symbol.nameSpan.end);
+    json::Object object{{"name", symbol.name.empty() ? json::Value("?") : jsonText(symbol.name)},
+                        {"detail", jsonText(symbol.detail)},
+                        {"kind", symbolNumber(symbol.kind)},
+                        {"range", rangeJson(lines, whole)},
+                        {"selectionRange", rangeJson(lines, symbol.nameSpan)}};
+    if (!symbol.children.empty())
+        object["children"] = symbolsJson(lines, symbol.children);
+    return object;
+}
+
+} // namespace
+
+json::Value jsonText(std::string_view text) {
+    llvm::StringRef ref(text.data(), text.size());
+    if (json::isUTF8(ref))
+        return json::Value(ref.str());
+    return json::Value(json::fixUTF8(ref));
+}
+
+json::Value positionJson(Position position) {
+    return json::Object{{"line", static_cast<int64_t>(position.line)},
+                        {"character", static_cast<int64_t>(position.character)}};
+}
+
+json::Value rangeJson(const LineIndex &lines, frontend::SourceSpan span) {
+    return json::Object{{"start", positionJson(lines.positionAt(span.begin))},
+                        {"end", positionJson(lines.positionAt(std::max(span.begin, span.end)))}};
+}
+
+json::Value diagnosticJson(const LineIndex &lines, const frontend::Diagnostic &diagnostic) {
+    std::string message = diagnostic.message;
+    if (!diagnostic.suggestion.empty())
+        message += "\n" + diagnostic.suggestion;
+    int severity = diagnostic.severity == frontend::Severity::Error     ? 1
+                   : diagnostic.severity == frontend::Severity::Warning ? 2
+                                                                        : 3;
+    return json::Object{{"range", rangeJson(lines, diagnostic.span)},
+                        {"severity", severity},
+                        {"code", jsonText(frontend::diagnosticCodeName(diagnostic.code))},
+                        {"source", "saqut"},
+                        {"message", jsonText(message)}};
+}
+
+json::Value definitionJson(const Definition &definition, const UriOf &uriOf, bool links) {
+    const Location &name = definition.name;
+    if (!name.file)
+        return nullptr;
+    Indexes indexes;
+    std::string uri = uriOf(*name.file, name.isStandard);
+    json::Value selection = rangeJson(indexes.of(*name.file), name.span);
+    if (!links)
+        return json::Object{{"uri", jsonText(uri)}, {"range", std::move(selection)}};
+    frontend::SourceSpan whole = name.span;
+    if (definition.declaration.file == name.file) {
+        whole.begin = std::min(whole.begin, definition.declaration.span.begin);
+        whole.end = std::max(whole.end, definition.declaration.span.end);
+    }
+    return json::Array{json::Object{{"targetUri", jsonText(uri)},
+                                    {"targetRange", rangeJson(indexes.of(*name.file), whole)},
+                                    {"targetSelectionRange", std::move(selection)}}};
+}
+
+json::Value locationsJson(const std::vector<Location> &locations, const UriOf &uriOf) {
+    Indexes indexes;
+    json::Array array;
+    for (const Location &location : locations) {
+        if (!location.file)
+            continue;
+        array.push_back(
+            json::Object{{"uri", jsonText(uriOf(*location.file, location.isStandard))},
+                         {"range", rangeJson(indexes.of(*location.file), location.span)}});
+    }
+    return array;
+}
+
+json::Value hoverJson(const LineIndex &lines, const Hover &hover) {
+    std::string markdown = "```saqut\n" + hover.signature + "\n```";
+    if (!hover.documentation.empty())
+        markdown += "\n\n" + hover.documentation;
+    return json::Object{
+        {"contents", json::Object{{"kind", "markdown"}, {"value", jsonText(markdown)}}},
+        {"range", rangeJson(lines, hover.span)}};
+}
+
+json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbols) {
+    json::Array array;
+    for (const Symbol &symbol : symbols)
+        array.push_back(symbolJson(lines, symbol));
+    return array;
+}
+
+json::Value completionsJson(const std::vector<Completion> &completions) {
+    json::Array array;
+    for (const Completion &completion : completions) {
+        json::Object item{{"label", jsonText(completion.name)},
+                          {"kind", completionNumber(completion.kind)}};
+        if (!completion.detail.empty())
+            item["detail"] = jsonText(completion.detail);
+        if (!completion.documentation.empty())
+            item["documentation"] = jsonText(completion.documentation);
+        array.push_back(std::move(item));
+    }
+    return array;
+}
+
+} // namespace saqut::language

@@ -17,6 +17,7 @@
 #include "driver/HeapTests.h"
 #include "driver/HirDriver.h"
 #include "driver/SqtDriver.h"
+#include "language/LanguageServer.h"
 #include "lightir/Builder.h"
 #include "lightir/Parser.h"
 
@@ -381,6 +382,7 @@ static int fmtLir(const char *path) {
 static int runTests(backend::JitOptions opts, bool dumpLIR);
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && !std::strcmp(argv[1], "lsp")) return language::runLanguageServer();
     backend::JitOptions opts;
     bool dumpLIR = false, timing = false, dumpHir = false;
     std::string cmd = "test";

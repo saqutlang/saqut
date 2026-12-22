@@ -63,6 +63,9 @@ add_test(NAME compiler COMMAND saqut-compiler-tests WORKING_DIRECTORY "${CMAKE_C
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME parser-golden COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/scripts/parser_golden.py" $<TARGET_FILE:saqut>)
+    # The language server over its real stdin/stdout (tests/lsp/)
+    add_test(NAME lsp COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_lsp.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(lsp PROPERTIES TIMEOUT 600)
 endif()
 
 
