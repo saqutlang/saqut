@@ -8,15 +8,17 @@
 #  185 an empty page is always unmapped, the idle pool is never used
 #  188 the process-wide empty page pool refuses every page
 #  190 a panic in a spawned thread ends the program  191 `main` does not wait for the threads
-#  203 a graph that is referenced elsewhere is moved anyway (all sqttest)
+#  203 a graph that is referenced elsewhere is moved anyway
+#  204 a stack overflow in a spawned thread ends the program
+#  209 callbacks run while their thread is busy    210 callbacks survive a panic of their thread (all sqttest)
 # Exit code: 1 if the control is not clean or a mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 status=0
-for n in 0 174 175 176 177 178 179 185 188 190 191 203; do
+for n in 0 174 175 176 177 178 179 185 188 190 191 203 204 209 210; do
   suite=test
   [ "$n" = 178 ] && suite=sqttest
   [ "$n" = 179 ] && suite=hirtest
-  { [ "$n" = 190 ] || [ "$n" = 191 ] || [ "$n" = 203 ]; } && suite=sqttest
+  case $n in 190|191|203|204|209|210) suite=sqttest ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 1500 "$SQ" $suite 2>&1)
   code=$?
   fails=$(echo "$out" | grep -c '\[FAIL\]')

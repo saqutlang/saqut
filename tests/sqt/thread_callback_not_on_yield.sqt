@@ -1,0 +1,28 @@
+// Neither `yieldNow` nor preemption makes a thread idle: its callback waits although other threads run.
+// OUTPUT: busy done 0
+// OUTPUT: callback 1
+// OUTPUT: 1
+
+import { sleep, yieldNow } from "thread";
+
+void other() {
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    let seen : int = 0;
+    ch.onMessage(void(v : int) {
+        seen += 1;
+        print("callback " + (v as string));
+    });
+    ch.send(1);
+    for (let i : int = 0; i < 5; i += 1) {
+        spawn other();
+        yieldNow();
+    }
+    print("busy done " + (seen as string));
+    sleep(5);
+    print(seen);
+    ch.close();
+    return 0;
+}
