@@ -20,6 +20,28 @@ Frontend (.sqt) → HeavyIR (.hir) → LightIR (.lir) → LLVM IR → native
 Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/runtime/rt.cpp`, `backend/Lowering.cpp`,
 `src/driver/`.
 
+**HeavyIR dosya haritası (`src/heavyir/`).**
+
+| Dosyalar | İçerik |
+|---|---|
+| `HIR.cpp` | IR modeli (tipler, modül), `runtimeSignature` tablosu, `opName`, `stripDebug` |
+| `Verifier.cpp` | `hir::verify` giriş noktası |
+| `VerifierReport`, `VerifierTypeRules` | hata listesi ve konumu; tip ve sabit kuralları |
+| `VerifierDeclarations` | tipler, fonksiyon tabloları, globaller, extern fonksiyonlar |
+| `VerifierFunction`, `VerifierVariables` | fonksiyon gövdesi (imza, bloklar), `$değişken` bildirimleri |
+| `VerifierAssignment`, `VerifierUninitializedFill` | kesin atama analizi; `*_new_uninit` doldurma kuralı |
+| `VerifierInstruction` | ortak operand denetimi ve opcode yönlendirmesi |
+| `VerifierArithmetic/Memory/Counter/String/Array/Call/ControlFlow/Reference.cpp` | komut ailelerinin kuralları |
+| `Lower.cpp` | modül indirgemesi: parçaları kurar ve sırayla çalıştırır |
+| `LowerContext.h`, `LowerTypes`, `LowerRuntime`, `LowerLiterals` | ortak bağlam, LightIR tipleri, runtime bildirimleri, sabitler |
+| `LowerDebugTypes`, `LowerDebugSection` | DWARF tip modeli, `.saqut_debug` |
+| `LowerDescriptors`, `LowerDrops` | tip tanımlayıcıları, `drop.<Tip>` fonksiyonları |
+| `LowerCounters` | retain/release açılımı |
+| `LowerFunction`, `LowerFlow`, `LowerValues`, `LowerSpills`, `LowerIsolate` | fonksiyon gövdesi, bloklar/panic dalları, değer bağlama, bölünmeyi aşan geçiciler, thread kaydı ve globaller |
+| `LowerInstruction` | opcode yönlendirmesi |
+| `LowerFamilies.h` + `LowerArithmetic/Objects/Strings/Arrays/CounterInstructions/Calls/References/Control.cpp` | komut aileleri (her biri ayrı sınıf) |
+| `LowerArrayAccess.h`, `LowerConversions`, `LowerAtomics` | dizi başlığı/eleman erişimi, sayı dönüşümleri, `atomic<T>` |
+
 ## 2. LightIR
 
 - `$değişken`: değişebilir, fonksiyon başında tipiyle bildirilir → LLVM'de `alloca`, `-O1+` mem2reg/SROA ile register.
