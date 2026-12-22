@@ -8,12 +8,15 @@
 #include "runtime/isolate.h"
 
 #include <condition_variable>
+#include <thread>
 #include <unordered_map>
 
 namespace saqut::rt {
 
 // Why a green thread switched to the loop: what the loop does with it.
 enum class SwitchReason : uint8_t { Yield, Park, Sleep, Finish, ProgramEnd };
+
+inline constexpr int kMaxWorkers = 256;
 
 struct Worker {
     Isolate *isolate = nullptr;
@@ -25,12 +28,19 @@ struct Worker {
     void *asanFakeStack = nullptr; // AddressSanitizer: the loop's fiber, and its stack
     const void *stackBottom = nullptr;
     size_t stackSize = 0;
+    // The thread this worker runs next: who was woken by the running one waits here, so that two
+    // threads that message each other stay on one processor. Written under the scheduler lock.
+    std::atomic<GreenThread *> next{nullptr};
+    std::atomic<uint64_t> nextSequence{0}; // counts what was put into `next`
+    int runsFromNext = 0;                  // in a row: the queue gets its turn after a few
+    std::thread osThread;                  // not of the first worker
 };
 
 struct Scheduler {
     Isolate *isolate = nullptr;
     std::mutex lock;
-    std::condition_variable idle; // a worker without work waits here
+    std::condition_variable idle;     // a worker without work waits here
+    std::condition_variable inactive; // a worker beyond `workerLimit` waits here
     std::deque<GreenThread *> ready;
     std::atomic<size_t> readyCount{0};   // mirror of ready.size()
     std::vector<GreenThread *> sleepers; // a heap, the earliest first
@@ -38,13 +48,22 @@ struct Scheduler {
     std::unordered_map<int64_t, GreenThread *> live; // the threads that have not ended, by number
     int64_t nextId = 1;
     std::atomic<int64_t> liveThreads{0};
-    int64_t callbackThreads = 0; // live ones: a program that waits for one is not deadlocked
-    int64_t pendingBlocking = 0; // blocking calls handed to the pool and not yet completed
-    int busy = 0;                // workers that run a thread
-    int sleeping = 0;            // workers that wait on `idle`
-    uint64_t stamp = 0;          // source of GreenThread::readyStamp
-    bool stop = false;           // the first thread returned
-    bool mainWaits = false;      // `main` returned and is parked until the other threads are done
+    int64_t callbackThreads = 0;   // live ones: a program that waits for one is not deadlocked
+    int64_t pendingBlocking = 0;   // blocking calls handed to the pool and not yet completed
+    int busy = 0;                  // workers that run a thread
+    int sleeping = 0;              // workers that wait on `idle`
+    uint64_t stamp = 0;            // source of GreenThread::readyStamp
+    int spinning = 0;              // workers that watch for work without sleeping (at most 1)
+    std::atomic<bool> stop{false}; // the first thread returned
+    // `setMaxRunning`, SAQUT_WORKERS or the processors of the process; more than one only takes
+    // effect once a language thread exists (`parallel`)
+    std::atomic<int> workerLimit{1};
+    bool parallel = false;
+    bool pinned = false; // SAQUT_SCHED_SEED and measurement modes: one worker, whatever is set
+    // the workers for those who must not take the lock (the spinning one)
+    std::atomic<Worker *> slots[kMaxWorkers] = {};
+    std::atomic<int> started{0};
+    bool mainWaits = false; // `main` returned and is parked until the other threads are done
     std::vector<std::unique_ptr<Worker>> workers;
 };
 
@@ -65,10 +84,27 @@ void switchToScheduler(SwitchReason reason);
 void workerLoop(Worker *worker);
 
 // The rest needs `scheduler.lock`.
-void makeReady(Scheduler &scheduler, GreenThread *thread);
+// The run queue and the slots (runtime/runqueue.cpp).
+void countReady(Scheduler &scheduler);
+void queueReady(Scheduler &scheduler, GreenThread *thread);
+bool anyNext(const Scheduler &scheduler);
+void wakeWorker(Scheduler &scheduler);
+void moveNextToQueue(Scheduler &scheduler, Worker &worker);
+// From the worker's slot or the queue; null: nothing to do.
+GreenThread *takeWork(Scheduler &scheduler, Worker &worker);
+// Without the lock: a worker whose slot holds a thread that waits too long (null: none).
+Worker *spinForWork(Scheduler &scheduler, const Worker &self, uint64_t &sequence);
+// `waker`: the worker whose running thread did the waking (null: nobody's).
+void makeReady(Scheduler &scheduler, GreenThread *thread, Worker *waker = nullptr);
 void releaseBaton(Scheduler &scheduler, GreenThread *thread);
 void forgetSleeper(Scheduler &scheduler, GreenThread *thread);
-void unparkLocked(Scheduler &scheduler, ThreadRef thread);
+void unparkLocked(Scheduler &scheduler, ThreadRef thread, Worker *waker = nullptr);
+void configureWorkers(Scheduler &scheduler);
+int usableWorkers(const Scheduler &scheduler);
+// The first language thread: the other workers start.
+void becomeParallel(Scheduler &scheduler);
+void startWorkers(Scheduler &scheduler);
+void setWorkerLimit(Scheduler &scheduler, int64_t limit);
 // Removes `thread` from the live ones: joiners and a waiting `main` wake up.
 void retireThread(Scheduler &scheduler, GreenThread *thread);
 

@@ -181,5 +181,6 @@ void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *
 // (idempotent), and gives the calling OS thread its alternate signal stack.
 void installStackOverflowHandler();
 void installAlternateStack();
+void restoreAlternateStack(); // of a worker thread that is about to end
 
 } // namespace saqut::rt

@@ -12,7 +12,6 @@
 extern "C" {
 void rt_park();
 int64_t rt_thread_self();
-bool rt_thread_alive(int64_t id);
 }
 
 namespace saqut::rt {
@@ -69,7 +68,9 @@ bool waitForOwner(Mutex &mutex, uint64_t self) {
                 return true;
             continue;
         }
-        if (mutex.poisoned || !rt_thread_alive(static_cast<int64_t>(seen & ~kWaiting)))
+        // The dying owner says so itself (releaseHeld). Asking whether the thread in `seen` still
+        // lives would be wrong: an owner unlocks without `lock` and may have ended since.
+        if (mutex.poisoned)
             return false;
         if (compiler::compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
             !mutex.owner.compare_exchange_weak(seen, seen | kWaiting, std::memory_order_relaxed))

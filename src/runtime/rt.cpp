@@ -329,7 +329,7 @@ void rt_finish_drain(void *owner) {
     Memory &memory = *static_cast<Memory *>(owner);
     while (memory.deadHead) {
         auto *o = static_cast<ObjHeader *>(memory.deadHead);
-        memory.deadHead = reinterpret_cast<void *>(o->rc);
+        memory.deadHead = reinterpret_cast<void *>(o->rc & ~RC_MOVED);
         dropOwnedBlocks(o);
         freePlain(&memory, o);
     }
@@ -358,8 +358,9 @@ __attribute__((aligned(64))) void rt_release_dead(void *obj) {
     if (__builtin_expect((word & RC_BUFFERED) != 0,
                          0)) // the candidate bit dies with the block (K-113)
         candidateDied(*memory, obj, (word & RC_MOVED) != 0);
-    h->rc =
-        reinterpret_cast<int64_t>(memory->deadHead); // the rc field now means "next dead object"
+    // The rc field now means "next dead object". The moved bit stays: the heap walk of the thread
+    // whose page this is must go on skipping an object another thread is releasing.
+    h->rc = reinterpret_cast<int64_t>(memory->deadHead) | (word & RC_MOVED);
     memory->deadHead = obj;
     if (memory->draining)
         return;
@@ -371,7 +372,7 @@ __attribute__((aligned(64))) void rt_release_dead(void *obj) {
 #endif
     while (memory->deadHead) {
         auto *o = static_cast<ObjHeader *>(memory->deadHead);
-        memory->deadHead = reinterpret_cast<void *>(o->rc);
+        memory->deadHead = reinterpret_cast<void *>(o->rc & ~RC_MOVED);
         dropOwnedBlocks(o);
         if (special)
             rt_free(o);
@@ -612,12 +613,18 @@ static void *newString(const char *p, int64_t n) {
     return s;
 }
 void rt_print(void *s) {
+    stackHeadroom(); // a thread must not die of a stack overflow holding the stream's lock
     auto *h = static_cast<StrHdr *>(s);
     std::fwrite(h->bytes, 1, (size_t)h->len, stdout);
 }
+// The text and its newline under one lock of the stream: lines of two threads do not mix.
 void rt_println(void *s) {
-    rt_print(s);
-    std::fputc('\n', stdout);
+    stackHeadroom();
+    auto *h = static_cast<StrHdr *>(s);
+    flockfile(stdout);
+    fwrite_unlocked(h->bytes, 1, (size_t)h->len, stdout);
+    fputc_unlocked('\n', stdout);
+    funlockfile(stdout);
 }
 void *rt_i64_to_string(int64_t v) {
     char b[32];
@@ -682,11 +689,7 @@ void *rt_arg(int64_t i) {
     return newString(gArgs[(size_t)i].data(), (int64_t)gArgs[(size_t)i].size());
 }
 
-void print_str(void *s) {
-    auto *h = static_cast<StrHdr *>(s);
-    std::fwrite(h->bytes, 1, (size_t)h->len, stdout);
-    std::fputc('\n', stdout);
-}
+void print_str(void *s) { rt_println(s); }
 
 } // extern "C"
 

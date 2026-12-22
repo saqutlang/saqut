@@ -24,11 +24,10 @@ void sysmonMain() {
             Scheduler &scheduler = *isolate.scheduler;
             std::lock_guard<std::mutex> lock(scheduler.lock);
             int64_t now = nowNanos();
-            if (scheduler.readyCount.load() == 0 && scheduler.earliestWake.load() > now)
-                return;
+            bool waiting = scheduler.readyCount.load() != 0 || scheduler.earliestWake.load() <= now;
             for (const auto &worker : scheduler.workers) {
                 GreenThread *current = worker->current.load(std::memory_order_relaxed);
-                if (!current)
+                if (!current || (!waiting && !worker->next.load(std::memory_order_relaxed)))
                     continue;
                 if (now - worker->sliceStartNanos.load(std::memory_order_relaxed) <
                     (int64_t)config::kSysmonIntervalMillis * 1000000ll)

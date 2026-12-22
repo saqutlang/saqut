@@ -109,6 +109,7 @@ void resetRecord(GreenThread *thread) {
     _exit(101);
 }
 
+thread_local stack_t tlsPreviousStack{};
 thread_local Worker *tlsWorker = nullptr; // read by the signal handler of the same OS thread
 
 void overflowHandler(int, siginfo_t *info, void *context) {
@@ -171,8 +172,12 @@ void installAlternateStack() {
     stack_t stack{};
     stack.ss_sp = alternate.data();
     stack.ss_size = alternate.size();
-    sigaltstack(&stack, nullptr);
+    sigaltstack(&stack, &tlsPreviousStack);
 }
+
+// Before a worker OS thread ends: AddressSanitizer unmaps whatever alternate stack it finds then,
+// so it has to find its own again.
+void restoreAlternateStack() { sigaltstack(&tlsPreviousStack, nullptr); }
 
 void installStackOverflowHandler() {
     installAlternateStack();

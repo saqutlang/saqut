@@ -24,43 +24,6 @@ int64_t nowNanos() {
 
 namespace {
 
-// Test mode (SAQUT_SCHED_SEED=N): the next thread is picked from the run queue at random.
-struct Seed {
-    uint64_t state = 0;
-    bool on = false;
-    Seed() {
-        if (const char *text = std::getenv("SAQUT_SCHED_SEED")) {
-            state = std::strtoull(text, nullptr, 10) * 2654435761u + 88172645463325252ull;
-            on = true;
-        }
-    }
-};
-Seed &seed() {
-    static Seed instance;
-    return instance;
-}
-
-void countReady(Scheduler &scheduler) {
-    scheduler.readyCount.store(scheduler.ready.size(), std::memory_order_relaxed);
-}
-
-GreenThread *takeReady(Scheduler &scheduler) {
-    if (scheduler.ready.empty())
-        return nullptr;
-    size_t index = 0;
-    if (seed().on && scheduler.ready.size() > 1) {
-        uint64_t &state = seed().state;
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        index = (size_t)(state % scheduler.ready.size());
-    }
-    GreenThread *thread = scheduler.ready[index];
-    scheduler.ready.erase(scheduler.ready.begin() + (long)index);
-    countReady(scheduler);
-    return thread;
-}
-
 bool laterWake(const GreenThread *a, const GreenThread *b) {
     return a->wakeAtNanos > b->wakeAtNanos ||
            (a->wakeAtNanos == b->wakeAtNanos && a->readyStamp > b->readyStamp);
@@ -93,28 +56,69 @@ void wakeSleepers(Scheduler &scheduler) {
     _exit(101);
 }
 
+void sleepIdle(Scheduler &scheduler, std::unique_lock<std::mutex> &lock) {
+    ++scheduler.sleeping;
+    if (scheduler.sleepers.empty()) {
+        scheduler.idle.wait(lock);
+    } else {
+        std::chrono::nanoseconds until(scheduler.sleepers.front()->wakeAtNanos);
+        scheduler.idle.wait_until(lock, std::chrono::steady_clock::time_point(until));
+    }
+    --scheduler.sleeping;
+}
+
+GreenThread *steal(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Worker &worker) {
+    ++scheduler.spinning;
+    lock.unlock();
+    uint64_t sequence = 0;
+    Worker *victim = spinForWork(scheduler, worker, sequence);
+    lock.lock();
+    --scheduler.spinning;
+    if (!victim || victim->nextSequence.load() != sequence)
+        return nullptr;
+    GreenThread *thread = victim->next.load(std::memory_order_relaxed);
+    victim->next.store(nullptr, std::memory_order_relaxed);
+    return thread;
+}
+
 // The next thread to run; waits for one. Null: the program is over.
-GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock) {
+GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Worker &worker) {
+    bool spun = false;
     for (;;) {
         if (scheduler.stop)
             return nullptr;
+        if (worker.index >= usableWorkers(scheduler)) {
+            moveNextToQueue(scheduler, worker);
+            if (!scheduler.ready.empty())
+                wakeWorker(scheduler);
+            scheduler.inactive.wait(lock);
+            continue;
+        }
         wakeSleepers(scheduler);
-        if (GreenThread *next = takeReady(scheduler)) {
+        GreenThread *next = takeWork(scheduler, worker);
+        if (!next && usableWorkers(scheduler) > 1 && scheduler.spinning == 0 && !spun) {
+            next = steal(scheduler, lock, worker);
+            spun = next == nullptr;
+            if (!next)
+                continue; // look once more before sleeping
+        }
+        if (next) {
             ++scheduler.busy;
+            // somebody has to watch what is left over
+            if (!scheduler.ready.empty() || anyNext(scheduler))
+                wakeWorker(scheduler);
             return next;
         }
         // nothing runs, nothing is ready and nothing from outside can come
         if (scheduler.busy == 0 && scheduler.sleepers.empty() && scheduler.pendingBlocking == 0 &&
-            scheduler.callbackThreads == 0)
+            scheduler.callbackThreads == 0 && !anyNext(scheduler))
             deadlock();
-        ++scheduler.sleeping;
-        if (scheduler.sleepers.empty()) {
-            scheduler.idle.wait(lock);
-        } else {
-            std::chrono::nanoseconds until(scheduler.sleepers.front()->wakeAtNanos);
-            scheduler.idle.wait_until(lock, std::chrono::steady_clock::time_point(until));
+        if (spun && scheduler.spinning == 0 && anyNext(scheduler)) {
+            spun = false; // a filled slot needs a watcher
+            continue;
         }
-        --scheduler.sleeping;
+        sleepIdle(scheduler, lock);
+        spun = false;
     }
 }
 
@@ -154,6 +158,8 @@ void sleepUntil(Scheduler &scheduler, GreenThread *thread) {
     std::push_heap(scheduler.sleepers.begin(), scheduler.sleepers.end(), laterWake);
     noteEarliest(scheduler);
     releaseBaton(scheduler, thread);
+    if (scheduler.sleepers.front() == thread)
+        wakeWorker(scheduler);
 }
 
 // What `thread` asked for when it switched to the loop. Its context is saved by now.
@@ -163,8 +169,7 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     case SwitchReason::Yield: // it keeps its baton and goes to the back of the queue
         thread->state.store(ThreadState::Ready);
         thread->readyStamp = ++scheduler.stamp;
-        scheduler.ready.push_back(thread);
-        countReady(scheduler);
+        queueReady(scheduler, thread);
         break;
     case SwitchReason::Park:
         park(scheduler, thread);
@@ -180,13 +185,17 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     case SwitchReason::ProgramEnd:
         scheduler.stop = true;
         scheduler.idle.notify_all();
+        scheduler.inactive.notify_all();
+        for (const auto &other : scheduler.workers) // back to their loops at the next safepoint
+            if (GreenThread *running = other->current.load(std::memory_order_relaxed))
+                __atomic_store_n(&running->preempt, (uint8_t)1, __ATOMIC_RELAXED);
         break;
     }
 }
 
 } // namespace
 
-void makeReady(Scheduler &scheduler, GreenThread *thread) {
+void makeReady(Scheduler &scheduler, GreenThread *thread, Worker *waker) {
     thread->state.store(ThreadState::Ready);
     thread->readyStamp = ++scheduler.stamp;
     CallbackGroup *group = thread->group.get();
@@ -198,10 +207,14 @@ void makeReady(Scheduler &scheduler, GreenThread *thread) {
         }
         group->holder = thread;
     }
-    scheduler.ready.push_back(thread);
-    countReady(scheduler);
-    if (scheduler.sleeping > 0)
-        scheduler.idle.notify_one();
+    if (waker && !group && usableWorkers(scheduler) > 1 &&
+        !waker->next.load(std::memory_order_relaxed)) {
+        waker->next.store(thread, std::memory_order_relaxed);
+        waker->nextSequence.fetch_add(1, std::memory_order_relaxed);
+    } else {
+        queueReady(scheduler, thread);
+    }
+    wakeWorker(scheduler);
 }
 
 void forgetSleeper(Scheduler &scheduler, GreenThread *thread) {
@@ -231,18 +244,17 @@ void releaseBaton(Scheduler &scheduler, GreenThread *thread) {
         [](const GreenThread *a, const GreenThread *b) { return a->readyStamp < b->readyStamp; });
     scheduler.ready.insert(at, next);
     countReady(scheduler);
-    if (scheduler.sleeping > 0)
-        scheduler.idle.notify_one();
+    wakeWorker(scheduler);
 }
 
-void unparkLocked(Scheduler &scheduler, ThreadRef ref) {
+void unparkLocked(Scheduler &scheduler, ThreadRef ref, Worker *waker) {
     GreenThread *thread = ref.thread;
     if (thread->id.load() != ref.id)
         return;
     thread->unparkToken.store(true);
     ThreadState parked = ThreadState::Parked;
     if (thread->state.compare_exchange_strong(parked, ThreadState::Ready))
-        makeReady(scheduler, thread);
+        makeReady(scheduler, thread, waker);
 }
 
 void retireThread(Scheduler &scheduler, GreenThread *thread) {
@@ -265,7 +277,7 @@ void workerLoop(Worker *worker) {
     Worker *outer = workerOfThisOsThread(); // a test may run a program from a green thread
     setWorkerOfThisOsThread(worker);
     std::unique_lock<std::mutex> lock(scheduler.lock);
-    while (GreenThread *next = pick(scheduler, lock)) {
+    while (GreenThread *next = pick(scheduler, lock, *worker)) {
         lock.unlock();
         run(*worker, next);
         lock.lock();

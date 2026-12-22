@@ -93,6 +93,8 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
         ++scheduler.callbackThreads;
     }
     int64_t id = thread->id.load();
+    if (withArgument)
+        becomeParallel(scheduler);
     makeReady(scheduler, thread);
     return id;
 }
@@ -134,6 +136,7 @@ void schedulerCreate(Isolate *isolate) {
     std::lock_guard<std::mutex> lock(registryLock);
     registry.push_back(isolate->scheduler);
     isolate->scheduler->isolate = isolate;
+    configureWorkers(*isolate->scheduler);
 }
 
 void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), void *argument) {
@@ -145,14 +148,21 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
     {
         std::lock_guard<std::mutex> lock(scheduler.lock);
         scheduler.stop = false;
+        scheduler.parallel = false;
         scheduler.nextId = 1;
         scheduler.workers.push_back(std::move(first));
+        scheduler.slots[0].store(worker);
+        scheduler.started.store(1);
         GreenThread *main = newThread(isolate, usableBytes, isolate->mainMemory, mainEntry);
         main->argument = reinterpret_cast<int64_t>(&call);
         makeReady(scheduler, main);
     }
     workerLoop(worker);
+    // `stop` is set: no worker starts any more, the others leave their loops
+    for (size_t i = 1; i < scheduler.workers.size(); ++i)
+        scheduler.workers[i]->osThread.join();
     std::lock_guard<std::mutex> lock(scheduler.lock);
+    scheduler.started.store(0);
     for (auto &[id, thread] : scheduler.live) { // main, and whatever was abandoned
         thread->id.store(0);
         thread->state.store(ThreadState::Done);
@@ -185,7 +195,7 @@ void unparkThread(ThreadRef ref) {
     stackHeadroom();
     Scheduler &scheduler = *thread->isolate->scheduler;
     std::lock_guard<std::mutex> lock(scheduler.lock);
-    unparkLocked(scheduler, ref);
+    unparkLocked(scheduler, ref, currentThread()->worker);
 }
 
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
@@ -226,8 +236,13 @@ void rt_yield() {
     GreenThread *self = currentThread();
     if (debugChecksEnabled())
         checkIsolateThread(self->isolate);
-    self->preempt = 0;
-    if (self->isolate->scheduler->readyCount.load(std::memory_order_relaxed) == 0)
+    __atomic_store_n(&self->preempt, (uint8_t)0, __ATOMIC_RELAXED);
+    Scheduler &scheduler = *self->isolate->scheduler;
+    Worker *worker = self->worker;
+    // nobody to yield to, and no reason to leave this worker
+    if (scheduler.readyCount.load(std::memory_order_relaxed) == 0 &&
+        !worker->next.load(std::memory_order_relaxed) && !scheduler.stop &&
+        worker->index < usableWorkers(scheduler))
         return;
     switchToScheduler(SwitchReason::Yield);
 }
@@ -260,7 +275,7 @@ void rt_unpark(int64_t id) {
     std::lock_guard<std::mutex> lock(scheduler.lock);
     auto found = scheduler.live.find(id);
     if (found != scheduler.live.end())
-        unparkLocked(scheduler, {found->second, id});
+        unparkLocked(scheduler, {found->second, id}, currentThread()->worker);
 }
 
 void rt_join(int64_t id) {

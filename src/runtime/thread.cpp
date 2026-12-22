@@ -28,7 +28,6 @@ namespace saqut::rt {
 namespace {
 
 std::atomic<int> gInterrupts{0};
-std::atomic<int64_t> gMaxRunning{1};
 std::atomic<bool> gThreadPanicked{false};
 
 void interrupted(int) {
@@ -101,11 +100,11 @@ void rt_wait_threads() {
     scheduler.mainWaits = false;
 }
 
-// Scheduler settings (std/thread.sqt). One OS thread runs all green threads, so the limit is stored
-// and read back; preemption can be switched off at run time (the sysmon thread then sets no flag).
+// Scheduler settings (std/thread.sqt): the number of worker OS threads that run green threads;
+// preemption can be switched off at run time (the sysmon thread then sets no flag).
 int64_t rt_cpu_count() { return (int64_t)std::max(1u, std::thread::hardware_concurrency()); }
-void rt_set_max_running(int64_t n) { gMaxRunning.store(n < 1 ? 1 : n); }
-int64_t rt_max_running() { return gMaxRunning.load(); }
+void rt_set_max_running(int64_t n) { setWorkerLimit(*currentIsolate()->scheduler, n); }
+int64_t rt_max_running() { return currentIsolate()->scheduler->workerLimit.load(); }
 void rt_set_preemption(int64_t on) { saqut::rt::setRuntimePreemption(on != 0); }
 
 } // extern "C"

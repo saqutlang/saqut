@@ -1,0 +1,87 @@
+// The worker OS threads (docs/ADR.md ADR-9/8): how many there are, when they start and how the
+// limit changes while the program runs. A program without a language thread stays on one.
+#include "runtime/cycles.h"
+#include "runtime/scheduler.h"
+#ifdef SAQUT_EXPERIMENT
+#include "runtime/Experiment.h"
+#endif
+
+#include <algorithm>
+#include <cstdlib>
+#include <sched.h>
+
+namespace saqut::rt {
+
+namespace {
+
+int clampWorkers(int64_t count) { return (int)std::clamp<int64_t>(count, 1, kMaxWorkers); }
+
+// SAQUT_WORKERS=n (tests, benches), else the processors the process may run on.
+int initialWorkers() {
+    if (const char *text = std::getenv("SAQUT_WORKERS"))
+        return clampWorkers(std::strtoll(text, nullptr, 10));
+    cpu_set_t set;
+    if (sched_getaffinity(0, sizeof set, &set) != 0)
+        return 1;
+    return clampWorkers(CPU_COUNT(&set));
+}
+
+void workerThread(Worker *worker) {
+    installAlternateStack();
+    workerLoop(worker);
+    restoreAlternateStack();
+}
+
+} // namespace
+
+void configureWorkers(Scheduler &scheduler) {
+    scheduler.workerLimit = initialWorkers();
+    // a seed picks the order of one worker; the experiment's counters are not made for more
+    scheduler.pinned = std::getenv("SAQUT_SCHED_SEED") != nullptr;
+#ifdef SAQUT_EXPERIMENT
+    scheduler.pinned = scheduler.pinned || experiment::state().special;
+#endif
+}
+
+int usableWorkers(const Scheduler &scheduler) {
+    if (!scheduler.parallel || scheduler.pinned)
+        return 1;
+    return scheduler.workerLimit.load(std::memory_order_relaxed);
+}
+
+void startWorkers(Scheduler &scheduler) {
+    while ((int)scheduler.workers.size() < usableWorkers(scheduler) && !scheduler.stop) {
+        auto worker = std::make_unique<Worker>();
+        worker->isolate = scheduler.isolate;
+        worker->index = (int)scheduler.workers.size();
+        Worker *raw = worker.get();
+        scheduler.workers.push_back(std::move(worker));
+        scheduler.slots[raw->index].store(raw, std::memory_order_relaxed);
+        scheduler.started.store(raw->index + 1, std::memory_order_release);
+        raw->osThread = std::thread(workerThread, raw);
+    }
+}
+
+void becomeParallel(Scheduler &scheduler) {
+    if (scheduler.parallel)
+        return;
+    scheduler.parallel = true;
+    startWorkers(scheduler);
+}
+
+void setWorkerLimit(Scheduler &scheduler, int64_t limit) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    scheduler.workerLimit = clampWorkers(limit);
+    if (!scheduler.parallel)
+        return;
+    startWorkers(scheduler);
+    for (const auto &worker : scheduler.workers) // the surplus ones stop at their next safepoint
+        if (worker->index >= usableWorkers(scheduler))
+            if (GreenThread *running = worker->current.load(std::memory_order_relaxed))
+                __atomic_store_n(&running->preempt, (uint8_t)1, __ATOMIC_RELAXED);
+    scheduler.idle.notify_all();
+    scheduler.inactive.notify_all();
+}
+
+} // namespace saqut::rt
