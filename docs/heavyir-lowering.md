@@ -287,6 +287,21 @@ değer çerçevesinden ancak dönüşle, heap'e yazılarak ya da daha yaşlı bi
 `dbg.declare` ile yuvasına bağlanır. Test: `tests/hir/stack_ref.hir`, ret/değişken/obj alanı/dizi/opt/extern/
 `ref_store`/`bind`/`call_bound` ihlalleri `tests/neg-hir/`.
 
+### Lambdanın açılması (backend, `src/backend/CallbackInlining.cpp`)
+
+LLVM inliner'ı çağıranı bir kez gezer; parametre üzerinden yapılan çağrı ancak geri çağrıyı alan fonksiyon
+açıldıktan sonra doğrudan çağrıya döner, yani o gezintiden sonra. Yeniden gezip gezmeyeceği bir sezgidir.
+Bu yüzden `-O2`/`-O3`'te (`--debug` hariç) boru hattının erken sadeleştirme noktasında, `{fonksiyon, ortam}`
+çifti geçen modüllerde:
+
+1. Bilinen bir çift alan her çağrı `alwaysinline` işaretlenir ve açılır (std ve kullanıcı fonksiyonu fark etmez).
+2. Çiftten yapılan dolaylı çağrının hedefi doğrudan yazılır ve o da `alwaysinline` olur. Lambda içinde lambda
+   varsa tur yinelenir (en çok 8).
+3. Özyinelemeli (çağrı ya da `fn_ref` ile kendine dönen) fonksiyon hiç zorlanmaz; oradaki açma LLVM'e kalır.
+4. Değişen çağıranlar, vektörleştiriciden önce ikinci bir fonksiyon sadeleştirmesinden geçer.
+
+Çift geçmeyen modülün kodu değişmez. Test: `tests/sqt/callback_inlined.sqt` (`NO_CALLS`), `tests/sqt_cli.sh`.
+
 ## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; DECISIONS.md L-7.5–7.9)
 
 Sınıfların mekanizması. Backend sınıf, kalıtım, `virtual` ya da interface bilmez (DECISIONS.md K-42); bunların anlamı ve

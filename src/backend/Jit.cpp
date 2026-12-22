@@ -1,4 +1,5 @@
 #include "backend/Jit.h"
+#include "backend/CallbackInlining.h"
 #include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
 
@@ -302,6 +303,19 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
                 [](llvm::ModulePassManager &mpm, llvm::OptimizationLevel, llvm::ThinOrFullLTOPhase) {
                     mpm.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::ThreadSanitizerPass()));
                 });
+        // a debug build keeps the calls of the program: nothing to gain there
+        if (opts.optLevel > 1 && !opts.debugger) {
+            pb.registerPipelineEarlySimplificationEPCallback(
+                [](llvm::ModulePassManager &mpm, llvm::OptimizationLevel, llvm::ThinOrFullLTOPhase) {
+                    mpm.addPass(CallbackInliningPass());
+                });
+            pb.registerOptimizerEarlyEPCallback(
+                [&pb](llvm::ModulePassManager &mpm, llvm::OptimizationLevel level,
+                      llvm::ThinOrFullLTOPhase phase) {
+                    mpm.addPass(CallbackCallerSimplificationPass(
+                        pb.buildFunctionSimplificationPipeline(level, phase)));
+                });
+        }
         if (opts.optLevel == 0) {
             pb.buildO0DefaultPipeline(llvm::OptimizationLevel::O0).run(*mod, mam);
         } else {

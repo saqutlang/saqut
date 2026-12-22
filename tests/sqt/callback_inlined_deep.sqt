@@ -1,0 +1,45 @@
+// A lambda forwarded through three large functions: every level is inlined, round after round.
+// NO_CALLS: @sqt.main
+// OUTPUT: 95410
+
+long third(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9 + (item * item) % 13 + (item * 17) % 19;
+        y = y * 3 + item % 23 + y % 29 + (y * item) % 31 + (item * 37) % 41;
+        y = y + y % 43 + y % 47 + y % 53 + y % 59 + y % 61 + y % 67;
+        sum = sum + step(y % 100) as long;
+    }
+    
+    return sum;
+}
+long second(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9 + (item * item) % 13 + (item * 17) % 19;
+        y = y * 3 + item % 23 + y % 29 + (y * item) % 31 + (item * 37) % 41;
+        y = y + y % 43 + y % 47 + y % 53 + y % 59 + y % 61 + y % 67;
+        sum = sum + step(y % 100) as long;
+    }
+    sum = sum + third(values, step) + third(values, step);
+    return sum;
+}
+long first(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9 + (item * item) % 13 + (item * 17) % 19;
+        y = y * 3 + item % 23 + y % 29 + (y * item) % 31 + (item * 37) % 41;
+        y = y + y % 43 + y % 47 + y % 53 + y % 59 + y % 61 + y % 67;
+        sum = sum + step(y % 100) as long;
+    }
+    sum = sum + second(values, step) + second(values, step);
+    return sum;
+}
+int main() {
+    let values : int[] = [];
+    for (let i : int = 0; i < 100; i = i + 1) { values.push(i); }
+    let total : long = first(values, int(v : int) { return v + 1; });
+    total = total + first(values, int(v : int) { return v * 2; });
+    print(total as string);
+    return 0;
+}
