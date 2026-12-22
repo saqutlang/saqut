@@ -24,6 +24,12 @@ ADR-9/1, 2, 3, 4, 9, 10. Üretilen kod epoch'u thread kaydından okur (`preempt`
 `NEXT-MISSION-S2D.md` (ayrı görev).
 
 ## S-2e: yarış denetimi ve bench
+0. **Thread panic satırı (K-128), ilk iş.** `panic: array index out of bounds at a.sqt:3:12 (thread spawned at a.sqt:20:5)`; sürüm ve `--debug`'da aynı.
+   - Doğduğu yer thread kaydında durur: derleyicinin ürettiği sabit konuma bir işaretçi, spawn başına tek yazma, ayırma yok. İç içe spawn'da thread'i doğrudan başlatan `spawn` yazılır.
+   - Spawn edilmiş thread'in `onMessage` geri çağrısı panic'lerse o thread'in `spawn`'ı yazılır. Ana thread'in panic satırı ve çıkış kodu değişmez.
+   - Yığın taşmasında yer bugün `<unknown>:0:0`; satır yine yazılır, doğduğu yer bilinir.
+   - Satır tek yazma çağrısıyla çıkar: aynı anda ölen thread'lerin satırları karışmaz.
+   - Testler (1 ve 4 işçi, sürüm ve `--debug`): sınır dışı erişim, iç içe spawn, aynı fonksiyonu başlatan iki ayrı `spawn`, geri çağrı, yığın taşması, zehirli mutex, aynı anda ölen 100 thread (100 tam satır); çıkış kodu 0 kalır, öbür thread'ler biter. "Hiçbir şey yazılmaz" bekleyen eski test varsa K-128'e göre güncellenir ve raporda adı verilir.
 1. TSan derlemesi: runtime `-fsanitize=thread`, JIT modülüne LLVM `ThreadSanitizerPass`, geçişlerde `__tsan_switch_to_fiber`. Bütün `thread_*` testleri uyarısız. Bilerek konmuş yarış (mutasyon) yakalanıyor olmalı; yoksa araç bir şey denetlemiyordur.
 2. `bench/par_*.sqt` ve `scripts/scale_bench.py`: 1/2/4/8 thread ile (a) ayırmasız hesap, (b) ağaç kur/yık, (c) kanal boru hattı, (d) `shared` okuma, (e) mutex ve atomic çekişmesi, (f) spawn + bitiş maliyeti. Hedef: (a) ve (b) 4 thread'de ≥ 3,5×. Tutmazsa darboğazı `perf` ile bul, açıkça yaz.
 3. S-2b kapısı ve `scripts/send_bench.py` yeniden.

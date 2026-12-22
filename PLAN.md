@@ -115,7 +115,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ### Şimdi karar gerekenler
 - (cevaplandı: K-125) SORU T-S1b.
 - (cevaplandı 2026-12-22: ADR-9/2) SORU T-S2b, S-2b kapısı: fark tasarımın bedeli değildi; bırakma yolu tek karşılaştırmaya indi, en kötü bench +%1,7. S-2c başlayabilir.
-- **SORU T-PANIC** (2026-12-22, kullanıcıya): spawn edilen thread'in panic'i bugün stderr'e hiçbir şey yazmaz (geri çekilen aktör modelinden kalan davranış, yalnız `--debug` yazar). Program sessizce eksik sonuçla ve 0 koduyla bitebilir. Öneri: her zaman tek satır `panic: <sebep> at <dosya:satır:sütun>` yazılsın; çıkış kodu ve diğer thread'ler etkilenmesin.
+- (cevaplandı 2026-12-22: K-128, evet; iş `NEXT-MISSION-S2.md` S-2e/0) SORU T-PANIC: thread panic'i stderr'e yazsın mı.
 - (cevaplandı 2026-12-22: K-80) SORU S-2c-ATOMIC-TAŞMA: sürüm kipinde sarar, `--debug`'da panic; atomic kurala uyuyor.
 - **İş (K-80 eksiği, 2026-12-22):** düz tam sayı taşma denetimi sürüm kipinde hâlâ açık (`a + 1` panic veriyor); K-80'e göre kalkmalı, sayı sarmalı. Kaydırma ve `abs` gibi yerler de gözden geçirilir. Testler iki kipin ayrı beklentisini yazabilmeli. Thread fazından sonra, FFI'den önce; önce/sonra bench tablosuyla.
 - (cevaplandı 2026-12-22: K-127, seçenek c) SORU S-2c-SIZINTI: panic'te yalnız yığında duran tutamaç ve donmuş referanslar.

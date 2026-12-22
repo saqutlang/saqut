@@ -12,7 +12,7 @@ Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISI
 - **Bitti:** referans sayımı + döngü toplayıcı, bellek ayırıcı, green thread altyapısı (zamanlayıcı, kesme, sysmon).
 - **Thread'ler, tek OS thread (S-1, S-1b):** dilin thread özelliklerinin hepsi (`spawn`, `channel`, `onMessage`, `share`, `mutex`, `atomic`, `lock`) bitti ve mimarca doğrulandı: sqttest 1502 kontrol / 393 program / 0 hata (Debug, Release, ASan), `saqut test` üçünde de 0 hata.
 - **Şu an çalışan (S-2):** `NEXT-MISSION-S2.md`, thread'leri çekirdeklere dağıtma; tasarım `docs/ADR.md` ADR-9. Rapor `REPORT-T.md` "FAZ S-2"ye. Çalışma ağacındaki commit edilmemiş `src/`, `std/`, `tests/` değişiklikleri bu işindir.
-- **Kullanıcı cevabı bekleyen:** spawn edilen thread'in panic'i stderr'e yazsın mı (`PLAN.md`, SORU T-PANIC; öneri: evet).
+- **Thread panic'i:** cevaplandı (K-128), tek satır stderr'e yazılır; uygulaması S-2d'den sonra (`NEXT-MISSION-S2.md` S-2e/0).
 
 ## Sıradaki işler
 1. S-2 raporunu doğrula: testler (Debug, Release, ASan, TSan), bozma denemeleri, thread'siz bench'ler (gerileme ≤ %3), ölçekleme bench'leri; sonra push.
