@@ -48,7 +48,8 @@ void signatures() {
 }
 
 void declarationFirst() {
-    Case c = load({{"main.sqt", "int main() { return $1later(); }\nint $2later() { return 1; }\n"}});
+    Case c =
+        load({{"main.sqt", "int main() { return $1later(); }\nint $2later() { return 1; }\n"}});
     auto references = c.analysis->referencesAt(c.file(), c.at(1));
     CHECK(references.size() == 2 && references[0].span.begin == c.at(2));
 }

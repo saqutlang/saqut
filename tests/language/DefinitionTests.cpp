@@ -1,6 +1,9 @@
 // definitionAt and symbols: one case per kind of name.
 #include "Cases.h"
 
+#include <cstdio>
+#include <filesystem>
+
 namespace saqut::language::testing {
 
 namespace {
@@ -96,6 +99,32 @@ void nothingThere() {
     CHECK(!empty.analysis->definitionAt(empty.file(), 0));
 }
 
+// The editor opens the library's own files, and whole programs of the test suite, without noise.
+void realFiles() {
+    for (const auto &entry : std::filesystem::directory_iterator("std")) {
+        auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
+        for (const auto &problem : analysis->problems())
+            fprintf(stderr, "%s: %s\n", entry.path().c_str(), problem.message.c_str());
+        CHECK(analysis->problems().empty());
+    }
+    // programs of the sqt suite that compile have nothing to report
+    for (const auto &entry : std::filesystem::directory_iterator("tests/sqt")) {
+        std::string error;
+        auto text = driver::readSourceFromDisk(entry.path().string(), error);
+        if (entry.path().extension() != ".sqt" || !text ||
+            text->find("ERROR:") != std::string::npos)
+            continue;
+        // these two need the harness of the sqt runner (test modules and primitives)
+        std::string stem = entry.path().stem().string();
+        if (stem == "foreach_index_std" || stem == "std_primitive_probe")
+            continue;
+        auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
+        for (const auto &problem : analysis->problems())
+            fprintf(stderr, "%s: %s\n", entry.path().c_str(), problem.message.c_str());
+        CHECK(analysis->problems().empty());
+    }
+}
+
 void outline() {
     Case c = load({{"main.sqt", "struct P { x : int; }\n"
                                 "enum E { A, B }\n"
@@ -122,6 +151,7 @@ void testDefinitions() {
     noFollowUps();
     nothingThere();
     outline();
+    realFiles();
 }
 
 } // namespace saqut::language::testing
