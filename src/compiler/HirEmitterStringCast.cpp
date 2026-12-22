@@ -62,18 +62,14 @@ HirEmitter::Val HirEmitter::emitStringConversion(const frontend::SyntaxNode &nod
         releaseIfOwned(value);
         return result;
     case CastAction::DoubleToString:
-        result.value = builder_.call(
-            externFunction("rt_f64_to_string", hirType(Ty::String), {hirType(Ty::Double)}),
-            {value.value});
+        result.value =
+            builder_.call(runtimeExtern(hir::RuntimeId::rt_f64_to_string), {value.value});
         break;
     default: // StringToDouble
         std::vector<hir::Value *> arguments = {value.value};
         for (hir::Value *site : siteArguments(node)) // a panic points at the `as`
             arguments.push_back(site);
-        result = {builder_.call(externFunction("rt_string_to_f64", hirType(Ty::Double),
-                                               {hirType(Ty::String), hirType(Ty::String),
-                                                hirType(Ty::Int), hirType(Ty::Int)}),
-                                arguments),
+        result = {builder_.call(runtimeExtern(hir::RuntimeId::rt_string_to_f64), arguments),
                   Own::Plain, to};
         break;
     }

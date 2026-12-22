@@ -25,6 +25,14 @@ add_compile_options(
 file(GLOB_RECURSE SRC_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+# The runtime: the sources of the AOT library saqutrt (saqut_core has them through the glob above).
+# Experiment.cpp is the T-0 experiment's and is not part of an AOT program.
+file(GLOB RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/*.cpp")
+list(FILTER RUNTIME_SOURCES EXCLUDE REGEX "/Experiment\\.cpp$")
+# A runtime function defined outside the list's namespace would not be checked against
+# runtime/RuntimeFunctions.def: without a previous declaration it is an error.
+set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werror=missing-declarations)
+
 # Frontend (src/frontend/) LLVM'e bağımlı değildir: ayrı statik kütüphane saqutfrontend (aşağıda)
 list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
 
@@ -133,24 +141,7 @@ endforeach()
 # Both saqut/runtime and the code produced by the JIT are instrumented.
 #####################################
 # The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
-add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/cycles.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/weak.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/heap.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/isolate.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/memory.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/context.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/scheduler.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/threading.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/stack.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/workers.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/runqueue.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/blocking.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/sysmon.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/thread.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/callback.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/transfer.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/handle.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/channel.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/atomic.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/mutex.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/lock_guard.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/frozen.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/unwind.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/held.cpp")
+add_library(saqutrt STATIC ${RUNTIME_SOURCES})
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
 # address 0 in the linked executable, which `llvm-dwarfdump --verify` rejects in Debug builds.

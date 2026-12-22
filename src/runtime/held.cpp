@@ -2,6 +2,7 @@
 // locals and temporaries of handle and `shared` types, mirrored by the generated code
 // (compiler/PanicRoots.h, docs/ADR.md ADR-9/10). One list per green thread; a frame's slots start
 // where the list ended when it was entered.
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 
@@ -13,8 +14,6 @@ void keepDeadHeld(GreenThread *thread) {
             thread->memory->deadHeld.push_back(reference);
     thread->held.clear();
 }
-
-} // namespace saqut::rt
 
 extern "C" {
 
@@ -44,3 +43,4 @@ void rt_held_leave(int64_t base) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

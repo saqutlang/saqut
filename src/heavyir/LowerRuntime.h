@@ -2,8 +2,7 @@
 #pragma once
 
 #include "heavyir/LowerTypes.h"
-#include <cstdint>
-#include <vector>
+#include "heavyir/RuntimeDeclarations.h"
 
 namespace saqut::hir::lowering {
 
@@ -11,7 +10,7 @@ struct RuntimeDeclarations {
     RuntimeDeclarations(const LowerContext &context, TypeLayout &layout)
         : hm_(context.source), out_(context.out), lt_(context.types), layout_(layout) {}
 
-    L::Function *ext(const char *n, L::Type *ret, std::vector<L::Type *> ps, uint32_t attrs = 0);
+    L::Function *ext(RuntimeId id);
     void declareRuntime();
 
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,

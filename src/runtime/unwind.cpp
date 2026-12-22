@@ -3,6 +3,7 @@
 // moved or protected object, a frozen graph, a handle. Everything else in the dead thread's heap is
 // unreachable and is released in one sweep, giving up one reference of each marked object, string,
 // group or handle it held. A marked object that only the stack held stays (a leak).
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/handle.h"
@@ -12,12 +13,6 @@
 #include <algorithm>
 #include <unordered_set>
 #include <vector>
-
-extern "C" {
-void rt_free(void *p);
-void rt_finish_drain(void *memory);
-void rt_cc_candidate(void *object);
-}
 
 namespace saqut::rt {
 

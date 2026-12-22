@@ -1,18 +1,14 @@
 // Locking of `mutex<T>` (docs/ADR.md ADR-9/6, 7; DECISIONS.md K-120/6, K-126, K-127). The value of
 // a mutex travels as a 64 bit slot; nothing here depends on its size.
 #include "runtime/mutex.h"
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
-
-extern "C" {
-void rt_park();
-int64_t rt_thread_self();
-}
 
 namespace saqut::rt {
 
@@ -134,8 +130,6 @@ void releaseHeld(Memory &memory) {
     }
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -206,3 +200,4 @@ bool rt_mutex_lock(void *handle, int64_t holds) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

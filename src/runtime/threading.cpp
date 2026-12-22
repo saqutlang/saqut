@@ -1,13 +1,14 @@
 // What a green thread does with the scheduler: spawn, yield, park, unpark, join, sleep and finish
 // (docs/ADR.md ADR-9/8). Runs on green stacks; anything that has to happen after the thread's
 // context is saved is left to the loop (scheduler.cpp).
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/blocking.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/tsan.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdlib>
 
@@ -225,8 +226,6 @@ int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_
     finishThread(panicked);
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -347,3 +346,4 @@ void rt_test_block(int64_t milliseconds) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

@@ -442,7 +442,7 @@ const char *opName(Op op);
 
 // The runtime symbols `call_runtime` may name, with their signatures written as HIR types, e.g. "i64 (i64)".
 // Returns null for a name that is not registered.
-const char *runtimeSignature(const std::string &symbol);
+const char *runtimeSignature(const std::string &symbol); // RuntimeDeclarations.cpp
 
 class Instruction : public Value {
   public:

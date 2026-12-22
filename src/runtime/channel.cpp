@@ -8,16 +8,15 @@
 // Parking: a thread registers in a wait list under the channel's lock, unlocks and only then parks.
 // An unpark that arrives in between leaves a token and the park returns at once, so no wakeup is
 // lost; every waiter looks at its condition again in a loop.
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "support/CompilerMutation.h"
 
 #include <deque>
 #include <mutex>
 #include <vector>
-
-extern "C" void rt_park();
 
 namespace saqut::rt {
 
@@ -113,8 +112,6 @@ void drainChannel(Handle &handle) {
     }
     releaseItems(channel, items);
 }
-
-} // namespace saqut::rt
 
 extern "C" {
 
@@ -227,3 +224,4 @@ void rt_channel_close(void *handle) {
 }
 
 } // extern "C"
+} // namespace saqut::rt
