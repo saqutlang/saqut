@@ -24,7 +24,9 @@ Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/run
 
 | Dosyalar | İçerik |
 |---|---|
-| `HIR.cpp` | IR modeli (tipler, modül), `runtimeSignature` tablosu, `opName`, `stripDebug` |
+| `HIRTypes.h`, `HIR.h`, `HIR.cpp` | IR modeli: tipler / değerler, komutlar, modül; `runtimeSignature`, `opName`, `stripDebug` |
+| `Parser.cpp`, `ParserDeclarations`, `ParserFunctions`, `ParserDebug`, `Parser*Instructions.cpp` | `.hir` ayrıştırıcısı: üst düzey, tipler ve tablolar, fonksiyon gövdesi ve sabitler, debug etiketleri, komutlar |
+| `Printer.cpp`, `PrinterFunction`, `PrinterInstruction`, `PrinterNames`, `PrinterText` | `.hir` yazıcısı: modül, fonksiyon gövdesi, komut, adlandırma, sabit metinleri |
 | `Verifier.cpp` | `hir::verify` giriş noktası |
 | `VerifierReport`, `VerifierTypeRules` | hata listesi ve konumu; tip ve sabit kuralları |
 | `VerifierDeclarations` | tipler, fonksiyon tabloları, globaller, extern fonksiyonlar |
@@ -41,6 +43,18 @@ Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/run
 | `LowerInstruction` | opcode yönlendirmesi |
 | `LowerFamilies.h` + `LowerArithmetic/Objects/Strings/Arrays/CounterInstructions/Calls/References/Control.cpp` | komut aileleri (her biri ayrı sınıf) |
 | `LowerArrayAccess.h`, `LowerConversions`, `LowerAtomics` | dizi başlığı/eleman erişimi, sayı dönüşümleri, `atomic<T>` |
+
+**LightIR → LLVM (`src/backend/`).**
+
+| Dosyalar | İçerik |
+|---|---|
+| `Lowering.cpp` | giriş: modül çevirisi, parçaları sırayla çalıştırır |
+| `LoweringContext.h`, `LoweringTypes`, `LoweringValues`, `LoweringGlobals` | ortak bağlam, LLVM tipleri, operand değerleri, globaller |
+| `LoweringDeclarations` | fonksiyon bildirimleri ve öznitelikleri |
+| `LoweringDebug`, `LoweringDebugTypes` | DWARF: fonksiyon kapsamı / debug tipleri |
+| `LoweringFunction`, `LoweringShadowStack` | fonksiyon gövdesi, GC gölge yığını |
+| `LoweringInstruction` | opcode yönlendirmesi |
+| `LoweringFamilies.h` + `LoweringArithmetic/Conversions/Decimal/Memory/Calls/Control/Intrinsics.cpp` | komut aileleri (her biri ayrı sınıf) |
 
 ## 2. LightIR
 
