@@ -199,6 +199,7 @@ void HirEmitter::emitCallbackLoops() {
         loops_.clear();
         terminated_ = false;
         info_ = nullptr;
+        siteFile_ = siteLine_ = siteColumn_ = nullptr;
         builder_.beginFunction(loop.function);
         builder_.clearCurrentLocation();
         pushScope();

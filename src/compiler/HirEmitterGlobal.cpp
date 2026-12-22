@@ -79,6 +79,7 @@ void HirEmitter::emitGlobalInitializers() {
     constructing_ = nullptr;
     bindings_.clear();
     fileName_ = nullptr;
+    siteFile_ = siteLine_ = siteColumn_ = nullptr;
     builder_.beginFunction(initializer_);
     for (const ModuleValueInfo *info : program_.globals) {
         info_ = info->module->initializer.get();

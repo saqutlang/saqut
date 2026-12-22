@@ -1,0 +1,40 @@
+// The default of a field calls a std function that reports its panics at the call. The init function
+// of a class without a constructor is emitted right after the body of another such std function
+// (`removeAt`, `insert`) and must not use the call site of that one.
+// OUTPUT: 2 a 0
+// OUTPUT: 7 b 0
+// PANIC: array index out of bounds
+// PANIC_AT: class_default_call_site.sqt:20:28
+
+class First<T> {
+    public text : string = "abc".slice(0, 1);
+    public items : T[] = [];
+}
+
+class Second<T> {
+    public text : string = "abc".slice(1, 2);
+    public items : T[] = [];
+}
+
+class Broken<T> {
+    public text : string = "abc".slice(0, 9);
+    public items : T[] = [];
+}
+
+int main() {
+    let numbers : int[] = [1, 2];
+    numbers.removeAt(0);
+    let first : First<int> = new First<int>();
+    print((numbers[0] as string) + " " + first.text + " " + (first.items.length as string));
+
+    let words : long[] = [1, 2];
+    words.insert(0, 7);
+    let second : Second<long> = new Second<long>();
+    print((words[0] as string) + " " + second.text + " " + (second.items.length as string));
+
+    let flags : bool[] = [true, false];
+    flags.removeAt(0);
+    let broken : Broken<bool> = new Broken<bool>();
+    print(broken.text);
+    return 0;
+}

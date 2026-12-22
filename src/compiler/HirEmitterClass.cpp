@@ -210,6 +210,8 @@ void HirEmitter::emitImplicitInit(const PendingBody &body) {
     loops_.clear();
     terminated_ = false;
     info_ = nullptr;
+    if (compilerMutation() != 235) // mutation 235: the call site of the previous body is kept
+        siteFile_ = siteLine_ = siteColumn_ = nullptr;
     builder_.beginFunction(body.function);
     fileName_ = nullptr;
     locate(*type.node);
@@ -330,7 +332,8 @@ std::vector<HirEmitter::Val> HirEmitter::initArguments(const SyntaxNode &node, T
         // K-111: an owned parameter takes a +1. A fresh +1 temporary goes in as it is; anything
         // else (local, field, borrowed element) is retained right before the call.
         if (owned && arguments[i].own == Own::Borrowed && isReferenceTy(arguments[i].type) &&
-            compilerMutation() != 168) { // mutation 168: a borrowed argument is handed over without its +1
+            compilerMutation() !=
+                168) { // mutation 168: a borrowed argument is handed over without its +1
             retainValue(arguments[i]);
             arguments[i].own = Own::Owned;
             arguments[i].fromContainer = false;
