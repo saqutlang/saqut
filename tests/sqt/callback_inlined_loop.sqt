@@ -1,0 +1,16 @@
+// A capturing lambda passed to `map` inside a loop: LLVM alone leaves the call (backend/CallbackInlining.cpp).
+// NO_CALLS: @sqt.main
+// OUTPUT: 3015
+
+int main() {
+    let values : int[] = [];
+    for (let i : int = 0; i < 1000; i = i + 1) { values.push(i % 100); }
+    let total : long = 0;
+    let k : int = 3;
+    for (let pass : int = 0; pass < 10; pass = pass + 1) {
+        let mapped : int[] = values.map(int(v : int) { return v * k + pass; });
+        total = total + (mapped[mapped.length - 1] as long);
+    }
+    print(total as string);
+    return 0;
+}

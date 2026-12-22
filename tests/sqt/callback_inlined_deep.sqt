@@ -1,0 +1,42 @@
+// A lambda forwarded through three functions: every level is inlined, round after round.
+// NO_CALLS: @sqt.main
+// OUTPUT: 43329
+
+long third(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9;
+        y = y + y % 43 + y % 47;
+        sum = sum + step(y % 100) as long;
+    }
+    
+    return sum;
+}
+long second(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9;
+        y = y + y % 43 + y % 47;
+        sum = sum + step(y % 100) as long;
+    }
+    sum = sum + third(values, step);
+    return sum;
+}
+long first(values : int[], step : int(int)) {
+    let sum : long = 0;
+    for (const item : int in values) {
+        let y : int = item * 7 + item % 5 + item % 9;
+        y = y + y % 43 + y % 47;
+        sum = sum + step(y % 100) as long;
+    }
+    sum = sum + second(values, step);
+    return sum;
+}
+int main() {
+    let values : int[] = [];
+    for (let i : int = 0; i < 100; i = i + 1) { values.push(i); }
+    let total : long = first(values, int(v : int) { return v + 1; });
+    total = total + first(values, int(v : int) { return v * 2; });
+    print(total as string);
+    return 0;
+}

@@ -23,6 +23,9 @@ struct SqtExpectations {
     // `// NO_FUNCTION: .trim(`: the optimized LLVM IR defines no function whose header contains
     // this text (a std function nothing calls is not compiled).
     std::vector<std::string> noFunctions;
+    // `// MAX_IR_LINES: n`: the optimized LLVM IR of the whole program has at most n lines: code
+    // growth is bounded (not under ASan or TSan, whose instrumentation is part of the IR).
+    long maxIrLines = 0;
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
     long polls = -1;   // `// POLLS: n`: safepoints run in counting mode; the program must take

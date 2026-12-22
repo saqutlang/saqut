@@ -53,6 +53,8 @@ void readSingle(const std::string &line, SqtExpectations &expected) {
         expected.cycles = value;
     else if (takeDirective(line, "// POLLS: ", value))
         expected.polls = std::stol(value);
+    else if (takeDirective(line, "// MAX_IR_LINES: ", value))
+        expected.maxIrLines = std::stol(value);
     else if (takeDirective(line, "// MAX_RSS_MB: ", value))
         expected.maxRssMb = std::stol(value);
     else if (takeDirective(line, "// PREEMPT: ", value))
