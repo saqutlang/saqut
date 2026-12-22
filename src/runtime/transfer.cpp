@@ -5,6 +5,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/isolate.h"
 #include "runtime/rt.h"
 
 #include <atomic>
@@ -112,7 +113,9 @@ bool uniqueGraph(ObjHeader *root) {
         forEachSlot(gVisited[i].node, [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
             if (isString(child)) {
-                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) > 1)
+                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1)
+                    child->rc |= RC_MOVED;
+                else if (child->rc >= 0)
                     gSharedStrings.push_back(slot);
                 return;
             }
@@ -142,9 +145,10 @@ bool uniqueGraph(ObjHeader *root) {
         }
         node->rc &= ~RC_COLOR_MASK; // black: it leaves the collector's candidates
         if (node->rc & RC_BUFFERED) {
+            candidateDied(*currentMemory(), node, (node->rc & RC_MOVED) != 0);
             node->rc &= ~RC_BUFFERED;
-            candidateDied();
         }
+        node->rc |= RC_MOVED;
     }
     return unique;
 }
@@ -156,6 +160,7 @@ void separateStrings() {
         if ((shared->rc & RC_COUNT_MASK) <= 1)
             continue; // the others were in this graph and are copied already
         *slot = copyString(shared);
+        (*slot)->rc |= RC_MOVED;
         shared->rc -= 1;
     }
 }
@@ -186,7 +191,16 @@ void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
     if (!root || root->rc < 0 || (root->rc & RC_FROZEN))
         return;
     rt_transfer_check(value, file, line, col);
+    std::vector<ObjHeader *> work{root};
     root->rc |= RC_FROZEN;
+    for (size_t i = 0; i < work.size(); ++i)
+        forEachSlot(work[i], [&](ObjHeader **slot) {
+            ObjHeader *child = *slot;
+            if (isNode(child) && !(child->rc & RC_FROZEN)) {
+                child->rc |= RC_FROZEN;
+                work.push_back(child);
+            }
+        });
 }
 
 // The `copy` of a struct or array: the same shape (sharing and cycles kept), no object in common.
@@ -222,6 +236,7 @@ int64_t rt_deep_copy(int64_t value) {
                         static_cast<size_t>(original->desc->size - 16));
             work.push_back(copy);
         }
+        copy->rc |= RC_MOVED;
         copies.emplace(original, copy);
         return copy;
     };

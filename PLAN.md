@@ -114,6 +114,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Şimdi karar gerekenler
 - (cevaplandı: K-125) SORU T-S1b.
+- **SORU T-S2b** (2026-12-22): S-2b kapısı geçilemedi (`list_churn` +%6,7; `tree_build`, `binary_trees_small` sınırda; ölçüm REPORT-T.md "FAZ S-2"). Fark thread başına durumun bedeli. Seçenekler: (a) kabul edip S-2c'ye geçmek (öneri); (b) bırakmada sayfa sahibi yerine `RC_MOVED`/`RC_FROZEN` bitine bakmak (ADR-9/2'den sapma, tahmini kazanç küçük, ölçülmedi); (c) eşiği `list_churn` için yeniden belirlemek.
 - **SORU T-PANIC** (2026-12-22, kullanıcıya): spawn edilen thread'in panic'i bugün stderr'e hiçbir şey yazmaz (geri çekilen aktör modelinden kalan davranış, yalnız `--debug` yazar). Program sessizce eksik sonuçla ve 0 koduyla bitebilir. Öneri: her zaman tek satır `panic: <sebep> at <dosya:satır:sütun>` yazılsın; çıkış kodu ve diğer thread'ler etkilenmesin.
 - **S-2 işi:** `atomic<T>`, `mutex<T>`, kanal ve `shared<T>` sayaçları bugün tek OS thread'e güveniyor; çok çekirdekte gerçek atomik işlemler ve atomik RC gerekir (K-121/10).
 - (cevaplandı: K-120/24) **SORU T-K120e** (2026-12-22): K-120/24 yerel takma ad.

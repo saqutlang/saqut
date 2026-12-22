@@ -260,7 +260,6 @@ class Lowerer {
         *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtCandidate_,
         *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
-    L::Global *rtEpoch_ = nullptr;  // the collector's epoch counter (runtime data, K-109)
     const Var *stampVar_ = nullptr; // the stamp of the release being lowered
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
@@ -291,6 +290,7 @@ class Lowerer {
     L::Function *rtGlobalsInit_ = nullptr;
     L::Function *rtYieldPreempted_ = nullptr;
     L::Value *globalsBlock_ = nullptr; // the isolate globals block of the function being lowered
+    L::Value *threadMemory_ = nullptr; // the running thread's memory record, read at function entry
     L::Function *rtTableFunctions_ = nullptr;
     std::unordered_set<const Instruction *> spilled_;
     std::unordered_map<const Instruction *, const Var *>
@@ -366,12 +366,23 @@ class Lowerer {
     // record, whose second word is the isolate, whose first word is the globals block
     // (runtime/isolate.h). The block pointer is read once per function, at its entry (a green
     // thread never changes isolate), so the optimizer sees an ordinary invariant pointer and keeps
-    // a hot global in a register.
-    L::Value *globalsBlock() {
+    // a hot global in a register. The running thread's record, at the aligned base of its stack
+    // (runtime/isolate.h).
+    L::Value *threadRecord() {
         auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
-        auto *thread = b_.intToPtr(
+        return b_.intToPtr(
             b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
-        auto *isolate = b_.load(lt_.ptr(), b_.gep(lt_.i8(), thread, {b_.i64(8)}), "isolate",
+    }
+    // The running thread's memory record: fixed for a thread's life, so one load per function is
+    // enough (an unused one is removed by the optimizer).
+    L::Value *threadMemory() {
+        return b_.load(lt_.ptr(), b_.gep(lt_.i8(), threadRecord(), {b_.i64(40)}), "memory",
+                       L::Ordering::NotAtomic, L::MemoryClass::IsolateRecord);
+    }
+    // The collector's epoch of that memory (K-109, ADR-9/1): its first word.
+    L::Value *epoch() { return b_.load(lt_.i64(), threadMemory_, "epoch"); }
+    L::Value *globalsBlock() {
+        auto *isolate = b_.load(lt_.ptr(), b_.gep(lt_.i8(), threadRecord(), {b_.i64(8)}), "isolate",
                                 L::Ordering::NotAtomic, L::MemoryClass::IsolateRecord);
         return b_.load(lt_.ptr(), isolate, "globals", L::Ordering::NotAtomic,
                        L::MemoryClass::IsolateRecord);
@@ -431,8 +442,6 @@ class Lowerer {
             rtExpRetain_ = ext("rt_exp_retain", v, {});
             rtExpRelease_ = ext("rt_exp_release", v, {});
         }
-        rtEpoch_ = out_->addGlobal("rt_cc_epoch", lt_.i64(), false);
-        rtEpoch_->linkage = L::Linkage::Extern;
         rtDescString_ = out_->addGlobal("rt_desc_string", descTy(), true);
         rtDescString_->linkage = L::Linkage::Extern;
     }
@@ -943,9 +952,7 @@ class Lowerer {
                             compiler::compilerMutation() ==
                                     163 // mutation 163: the epoch is not compared
                                 ? b_.icmp(L::Pred::NE, count, count)
-                                : b_.and_(candidate, b_.icmp(L::Pred::NE,
-                                                             b_.load(lt_.i64(), rtEpoch_, "epoch"),
-                                                             val(stampVar_)));
+                                : b_.and_(candidate, b_.icmp(L::Pred::NE, epoch(), val(stampVar_)));
                     candidate = carry(candidate); // used after the dead branch splits the block
                 }
                 when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead",
@@ -1059,6 +1066,7 @@ class Lowerer {
                     {sizeOf(globalsTy_)}); // the isolate's globals block, zeroed, once
         if (globalsTy_ && usesGlobals(f))
             globalsBlock_ = carry(globalsBlock());
+        threadMemory_ = carry(threadMemory());
         // $variables in declaration order; the initial instructions run at the start of entry
         initOf_.clear();
         std::unordered_set<const Value *> addressed;
@@ -1631,7 +1639,7 @@ class Lowerer {
         case Op::Retain:
             retain(T, op(0));
             if (I.ops.size() == 2)
-                writeVar(static_cast<const Var *>(I.ops[1]), b_.load(lt_.i64(), rtEpoch_, "epoch"));
+                writeVar(static_cast<const Var *>(I.ops[1]), epoch());
             break;
         case Op::Release:
             stampVar_ = I.ops.size() == 2 ? static_cast<const Var *>(I.ops[1]) : nullptr;
@@ -1654,10 +1662,7 @@ class Lowerer {
             // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the
             // optimizer must treat as reading and writing everything, so fields read before it are
             // loaded again after it.
-            auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
-            auto *thread = b_.intToPtr(
-                b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
-            auto *flagAddress = b_.gep(lt_.i8(), thread, {b_.i64(16)});
+            auto *flagAddress = b_.gep(lt_.i8(), threadRecord(), {b_.i64(16)});
             auto *flag = b_.load(lt_.i8(), flagAddress, "preempt");
             flag->isVolatile = true;
             when(

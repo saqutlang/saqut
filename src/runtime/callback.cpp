@@ -24,7 +24,7 @@ int64_t spawnCallbackThread(Isolate *isolate, void (*entry)(int64_t), int64_t ar
         owner->group->holder = owner;
         owner->group->members.push_back(owner->id);
     }
-    int64_t id = spawnThreadWithArgument(isolate, entry, argument);
+    int64_t id = spawnThreadWithArgument(isolate, entry, argument, owner->memory);
     GreenThread *callback = isolate->threads[(size_t)id];
     callback->group = owner->group;
     callback->isCallback = true;

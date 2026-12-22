@@ -1,9 +1,14 @@
-// Size-class allocator of one isolate (docs/ADR.md, NEXT-MISSION B2). Memory comes in 64 KiB pages
-// aligned to their size; the owner of any block is found from the page header (heapOf). Objects
-// (blocks that start with the {rc, desc} header) and raw data blocks live on separate pages, so the
-// cycle collector can walk every object of a heap (K-113) without meeting raw bytes.
+// Size-class allocator, one heap per green thread or callback group (docs/ADR.md ADR-9). Memory
+// comes in 64 KiB pages aligned to their size; the owner of any block is found from the page header
+// (heapOf). Objects (blocks that start with the {rc, desc} header) and raw data blocks live on
+// separate pages, so the cycle collector can walk every object of a heap (K-113) without meeting
+// raw bytes. A block may be released by another thread (a moved value): it is pushed on the owner's
+// remote list and the owner takes it back on its slow path. A heap whose thread ended leaves its
+// used pages orphaned; the last release of an orphaned page gives it back. Heap records are
+// recycled, never freed, so a late remote push into a retired one is harmless.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -32,7 +37,7 @@ inline constexpr size_t kPageHeaderBytes = 96;
 // The header at the start of every page (small-block pages and the mapping of a large object).
 struct Heap;
 struct Page {
-    Heap *owner;
+    std::atomic<Heap *> owner;           // null: orphaned (its heap is gone)
     Page *next, *previous;               // the heap's list of pages in use
     Page *partialNext, *partialPrevious; // pages of one class that still have room
     void *freeList;                      // freed blocks: {kFreeBlockMarker, next}
@@ -45,6 +50,8 @@ struct Page {
     bool inPartial;
     size_t mapBytes;  // large object: the size of the mapping
     size_t requested; // large object: the requested size
+    std::atomic<int64_t>
+        orphanLive; // orphaned page: blocks still out (may dip below 0 while closing)
 };
 static_assert(sizeof(Page) <= kPageHeaderBytes);
 
@@ -53,15 +60,22 @@ struct Heap {
     Page *idle = nullptr; // singly linked through `next`
     size_t idleCount = 0;
     size_t largeCount = 0;
+    Page *largePages = nullptr; // large objects in use: other threads unlink them (under a lock)
     Page *largeCache = nullptr; // freed large mappings, singly linked through `next`
     size_t largeCacheBytes = 0;
     Page *partial[2][kClassCount] = {};
+    std::atomic<void *> remote{
+        nullptr}; // blocks released by other threads, linked through their 2nd word
+    Heap *nextRetired = nullptr;
 };
 
 extern bool gHeapSlowOnly; // malloc mode (and one mutation): no inline fast path
 
 Heap *heapCreate();
-void heapDestroy(Heap *heap); // every page and large object at once
+void heapDestroy(Heap *heap);        // every page and large object at once
+void heapRetire(Heap *heap);         // the thread ended: used pages are orphaned, not dropped
+void heapDrainRemote(Heap *heap);    // takes back what other threads released
+void heapReleaseRemote(void *block); // `block` belongs to another heap (or to none)
 void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind);
 void heapFreeSlow(void *block);
 
@@ -84,7 +98,11 @@ inline void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
     return heapAllocSlow(heap, bytes, kind);
 }
 
-// Only the owning isolate calls this.
+inline Page *heapPageOf(const void *block) {
+    return reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
+}
+
+// Only the owning thread calls this.
 inline void heapFree(void *block) {
     auto *page =
         reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
@@ -101,6 +119,17 @@ inline void heapFree(void *block) {
     heapFreeSlow(block);
 }
 Heap *heapOf(const void *block);
+
+// Releases `block` from the thread that runs on `current`.
+inline void heapRelease(Heap *current, void *block) {
+    if (__builtin_expect(!gHeapSlowOnly &&
+                             heapPageOf(block)->owner.load(std::memory_order_relaxed) != current,
+                         0)) {
+        heapReleaseRemote(block);
+        return;
+    }
+    heapFree(block); // malloc mode: any thread may free (one lock guards the lists)
+}
 void heapAdopt(Heap *destination,
                Heap *source); // `source` pages and large objects become `destination`'s
 HeapStats heapStats(const Heap *heap);

@@ -53,7 +53,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     gThreadPanicked.store(true);
     dropCallbackGroup(thread->isolate); // the thread and its callbacks end together (K-120/17)
     unparkAllThreads(thread->isolate);
-    abandonCurrentThread(thread->isolate);
+    abandonCurrentThread(thread->isolate, true);
 }
 
 } // namespace saqut::rt
@@ -68,6 +68,8 @@ int64_t rt_spawn_with(void (*entry)(int64_t), int64_t argument) {
     Isolate *isolate = currentIsolate();
     if (debugChecksEnabled())
         checkIsolateThread(isolate);
+    if (argument != 0) // the box of the arguments crosses to the new thread
+        reinterpret_cast<ObjHeader *>(argument)->rc |= RC_MOVED;
     return spawnThreadWithArgument(isolate, entry, argument);
 }
 

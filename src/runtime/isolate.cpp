@@ -137,7 +137,8 @@ void checkIsolateThread(const Isolate *isolate) {
 Isolate *isolateCreate() {
     auto *isolate = new Isolate();
     isolate->id = gNextId++;
-    isolate->heap = heapCreate();
+    isolate->mainMemory = memoryCreate();
+    isolate->memories.push_back(isolate->mainMemory);
     std::lock_guard<std::mutex> lock(gIsolatesMutex);
     gIsolates.push_back(isolate);
     return isolate;
@@ -147,6 +148,19 @@ extern "C" void rt_isolate_globals(int64_t bytes) {
     Isolate *isolate = currentIsolate();
     if (isolate->globals == nullptr) // once per isolate: @main starts
         isolate->globals = static_cast<char *>(std::calloc(1, (size_t)bytes + 16));
+}
+
+void releaseMemory(Isolate *isolate, Memory *memory, bool collect) {
+    if (--memory->users > 0)
+        return;
+    if (collect)
+        finishCycles(memory, debugChecksEnabled());
+    isolate->retiredLive += memory->live;
+    auto &all = isolate->memories; // swap with the last: many threads end while many live
+    all[memory->registry] = all.back();
+    all[memory->registry]->registry = memory->registry;
+    all.pop_back();
+    memoryRetire(memory);
 }
 
 void isolateDestroy(Isolate *isolate) {
@@ -159,7 +173,8 @@ void isolateDestroy(Isolate *isolate) {
     for (GreenThread *idle : gIdleStacks)
         threadDestroy(idle);
     gIdleStacks.clear();
-    heapDestroy(isolate->heap);
+    for (Memory *memory : isolate->memories)
+        memoryDestroy(memory);
     delete isolate;
 }
 
@@ -170,8 +185,11 @@ std::vector<Isolate *> isolatesSnapshot() {
 
 int64_t liveAllocationsOfAllIsolates() {
     int64_t total = 0;
-    for (Isolate *isolate : gIsolates)
-        total += isolate->live;
+    for (Isolate *isolate : gIsolates) {
+        total += isolate->retiredLive;
+        for (const Memory *memory : isolate->memories)
+            total += memory->live;
+    }
     return total;
 }
 
@@ -185,6 +203,7 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     thread->magic = kThreadMagic;
     thread->isolate = isolate;
     thread->preempt = rt::preemptPollCounting() ? 1 : 0;
+    thread->memory = isolate->mainMemory;
     thread->stackLow = base;
     thread->stackTop = base + config::kStackAlignBytes;
     thread->usableBytes = usableBytes;

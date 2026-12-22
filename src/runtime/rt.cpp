@@ -18,9 +18,6 @@ namespace saqut::rt {
 namespace {
 
 bool gChecks = false;
-// gChecks || gCycleCollectionPending: rt_new tests this one flag, so the plain allocation path pays
-// for one branch
-bool gAllocSlowPath = false;
 DebugStats gStats{0, 0};
 std::vector<std::string> gArgs;
 
@@ -34,8 +31,8 @@ struct StrHdr {
 using ArrHdr = ArrayHeader;
 static_assert(offsetof(StrHdr, bytes) == 32);
 
-// The dead-object list, the draining flag and the leak counter live in the current isolate (B1);
-// the isolate is found from the stack pointer, so none of this is thread_local.
+// The dead-object list, the draining flag and the leak counter live in the memory of the running
+// thread (memory.h), found from the stack pointer, so none of this is thread_local.
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
     std::fflush(stdout);
@@ -97,20 +94,13 @@ int64_t liveAllocations() {
     return liveAllocationsOfAllIsolates();
 }
 bool debugChecksEnabled() { return gChecks; }
-void setDebugChecks(bool on) {
-    gChecks = on;
-    gAllocSlowPath = gChecks || gCycleCollectionPending;
-}
-void setCollectionPending(bool pending) {
-    gCycleCollectionPending = pending;
-    gAllocSlowPath = gChecks || pending;
-}
-void finishProgram(bool debugReport) { finishCycles(debugReport); }
+void setDebugChecks(bool on) { gChecks = on; }
+void finishProgram(bool debugReport) { finishCycles(currentMemory(), debugReport); }
 void noteCollectedObject(const void *object) {
     if (!gChecks)
         return;
     checkDesc(static_cast<const ObjHeader *>(object)->desc, object, "death");
-    ++gStats.validated;
+    __atomic_fetch_add(&gStats.validated, 1, __ATOMIC_RELAXED);
 }
 DebugStats debugStats() { return gStats; }
 
@@ -145,7 +135,6 @@ int64_t rt_cc_stat(int64_t which);
 void *rt_weak_new(void *object);
 void *rt_weak_get(void *box);
 extern const TypeDesc rt_desc_weakbox;
-extern int64_t rt_cc_epoch;
 
 // The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
@@ -181,7 +170,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     auto &x = experiment::state();
     if (x.fastAlloc) {
         if (void *q = experiment::fastAllocate((size_t)size)) {
-            ++currentIsolate()->live;
+            ++currentMemory()->live;
             return q;
         }
     }
@@ -196,7 +185,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
             }
             void *q = x.region + x.used;
             x.used += rounded;
-            ++currentIsolate()->live;
+            ++currentMemory()->live;
             return q;
         }
     }
@@ -210,7 +199,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     if (experiment::noRc())
         return true;
     if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
-        --currentIsolate()->live;
+        --currentMemory()->live;
         experiment::fastRelease(p);
         return true;
     }
@@ -218,16 +207,16 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 }
 #endif
 
-static inline void *allocatePlain(int64_t size, BlockKind kind) {
-    Isolate *isolate = currentIsolate();
-    void *p = heapAlloc(isolate->heap, (size_t)size, kind);
-    ++isolate->live;
+static inline void *allocatePlain(Memory *memory, int64_t size, BlockKind kind) {
+    void *p = heapAlloc(memory->heap, (size_t)size, kind);
+    ++memory->live;
     return p;
 }
 
-static inline void freePlain(void *p) {
-    --currentIsolate()->live;
-    heapFree(p);
+// The block may belong to another thread's heap (a moved value).
+static inline void freePlain(Memory *memory, void *p) {
+    --memory->live;
+    heapRelease(memory->heap, p);
 }
 
 void *rt_alloc(int64_t size) {
@@ -238,7 +227,7 @@ void *rt_alloc(int64_t size) {
         if (void *q = experimentAlloc(size))
             return q;
 #endif
-    return allocatePlain(size, BlockKind::Raw);
+    return allocatePlain(currentMemory(), size, BlockKind::Raw);
 }
 
 void rt_free(void *p) {
@@ -248,20 +237,19 @@ void rt_free(void *p) {
     if (__builtin_expect(experiment::state().special, 0) && experimentFree(p))
         return;
 #endif
-    freePlain(p);
+    freePlain(currentMemory(), p);
 }
 
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
-    if (__builtin_expect(gAllocSlowPath, 0)) {
-        if (gCycleCollectionPending && !currentIsolate()->draining)
-            runPendingCollection();
-        if (gChecks) {
-            checkDesc(desc, nullptr, "creation");
-            checkIsolateThread(currentIsolate());
-            ++gStats.created;
-        }
+    if (__builtin_expect(gChecks, 0)) { // before anything that needs a runtime stack
+        checkDesc(desc, nullptr, "creation");
+        checkIsolateThread(currentIsolate());
+        __atomic_fetch_add(&gStats.created, 1, __ATOMIC_RELAXED);
     }
+    Memory *memory = currentMemory();
+    if (__builtin_expect(memory->collectionPending, 0) && !memory->draining)
+        runPendingCollection();
     // one experiment check per object: the experiment path counts and allocates, the plain path
     // never looks again
     ObjHeader *h;
@@ -271,7 +259,8 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
         h = static_cast<ObjHeader *>(rt_alloc(size));
     } else
 #endif
-        h = static_cast<ObjHeader *>(allocatePlain(size <= 0 ? 1 : size, BlockKind::Object));
+        h = static_cast<ObjHeader *>(
+            allocatePlain(memory, size <= 0 ? 1 : size, BlockKind::Object));
     h->rc = 1;
     h->desc = desc;
     return h;
@@ -303,36 +292,35 @@ void rt_release_dead(void *obj) {
         if ((word & RC_COUNT_MASK) != 0)
             badHeader(obj, "death: rc != 0");
         checkDesc(h->desc, obj, "death");
-        ++gStats.validated;
+        __atomic_fetch_add(&gStats.validated, 1, __ATOMIC_RELAXED);
     }
-    if (__builtin_expect((word & (RC_HAS_WEAK | RC_BUFFERED)) != 0, 0)) {
-        if (word & RC_HAS_WEAK)
-            weakTargetDied(obj); // weak boxes see null from now on
-        if (word & RC_BUFFERED)
-            candidateDied(); // the candidate bit dies with the block (K-113)
-    }
-    Isolate *isolate = currentIsolate();
+    if (__builtin_expect((word & RC_HAS_WEAK) != 0, 0))
+        weakTargetDied(obj); // weak boxes see null from now on
+    Memory *memory = currentMemory();
+    if (__builtin_expect((word & RC_BUFFERED) != 0,
+                         0)) // the candidate bit dies with the block (K-113)
+        candidateDied(*memory, obj, (word & RC_MOVED) != 0);
     h->rc =
-        reinterpret_cast<int64_t>(isolate->deadHead); // the rc field now means "next dead object"
-    isolate->deadHead = obj;
-    if (isolate->draining)
+        reinterpret_cast<int64_t>(memory->deadHead); // the rc field now means "next dead object"
+    memory->deadHead = obj;
+    if (memory->draining)
         return;
-    isolate->draining = true;
+    memory->draining = true;
 #ifdef SAQUT_EXPERIMENT
     const bool special = experiment::state().special; // read once per drain, not once per object
 #else
     constexpr bool special = false;
 #endif
-    while (isolate->deadHead) {
-        auto *o = static_cast<ObjHeader *>(isolate->deadHead);
-        isolate->deadHead = reinterpret_cast<void *>(o->rc);
+    while (memory->deadHead) {
+        auto *o = static_cast<ObjHeader *>(memory->deadHead);
+        memory->deadHead = reinterpret_cast<void *>(o->rc);
         dropOwnedBlocks(o);
         if (special)
             rt_free(o);
         else
-            freePlain(o);
+            freePlain(memory, o);
     }
-    isolate->draining = false;
+    memory->draining = false;
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus
@@ -404,7 +392,7 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
             return a;
         }
 #endif
-        a->data = allocatePlain(n * es, BlockKind::Raw);
+        a->data = allocatePlain(currentMemory(), n * es, BlockKind::Raw);
         std::memset(a->data, 0, (size_t)(n * es));
     } else
         a->data = nullptr;
@@ -438,20 +426,19 @@ void *const *rt_table_functions(const void *obj, const void *shape) {
 }
 
 // Called only when len == cap (the fast path is inline). The data block moves, the header stays.
-// A data block for `owner`: it comes from the heap the array lives in, which is not necessarily the
-// running isolate's (an array handed over to another isolate keeps growing in its own heap,
-// DECISIONS.md T-D).
+// A data block for the array `owner`: from the heap of the running thread (ADR-9/1), also when the
+// array itself was moved here from another thread.
 static void *allocFor(const void *owner, int64_t bytes) {
 #ifdef SAQUT_EXPERIMENT
     if (__builtin_expect(experiment::state().special, 0))
         return rt_alloc(bytes); // the owner may live in an experiment region
 #endif
-    Isolate *isolate = currentIsolate();
+    Memory *memory = currentMemory();
     Heap *heap = compiler::compilerMutation() == 177
-                     ? isolate->heap
-                     : heapOf(owner); // mutation 177: the running heap
+                     ? heapOf(owner)
+                     : memory->heap; // mutation 177: the owner's heap
     void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
-    ++isolate->live;
+    ++memory->live;
     return block;
 }
 
@@ -638,7 +625,6 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     static std::vector<std::pair<const char *, void *>> s = {
         {"rt_panic", (void *)&rt_panic},
         {"rt_panic_at", (void *)&rt_panic_at},
-        {"rt_cc_epoch", (void *)&rt_cc_epoch},
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
@@ -701,7 +687,5 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
     };
     return s;
 }
-
-Heap *collectorHeap() { return currentIsolate()->heap; }
 
 } // namespace saqut::rt

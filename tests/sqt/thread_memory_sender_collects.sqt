@@ -1,0 +1,39 @@
+// The sender collects its cycles while the receiver holds and changes the value it got.
+// OUTPUT: 400 1
+// OUTPUT: 401
+import { collectCycles } from "memory";
+
+struct Node { n : int; next : opt<Node>; }
+
+void junk() {
+    for (let i : int = 0; i < 100; i += 1) {
+        let a : Node = {n = i, next = null};
+        a.next = a;
+    }
+}
+
+void make(out : channel<Node>, taken : channel<int>, done : channel<long>) {
+    let list : Node = {n = 0, next = null};
+    for (let i : int = 0; i < 400; i += 1) {
+        let head : Node = {n = i + 1, next = list};
+        list = head;
+    }
+    out.send(copy list);
+    taken.receive();
+    junk();
+    done.send(collectCycles() - 99);
+}
+
+int main() {
+    let ch : channel<Node> = channel<Node>(1);
+    let taken : channel<int> = channel<int>(1);
+    let done : channel<long> = channel<long>(1);
+    spawn make(ch, taken, done);
+    let list : Node = ch.receive() ?? {n = 0, next = null};
+    taken.send(1);
+    let freed : long = done.receive() ?? 0;
+    print((list.n as string) + " " + (freed as string));
+    list.n = list.n + 1;
+    print(list.n);
+    return 0;
+}

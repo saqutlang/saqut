@@ -135,7 +135,7 @@ endforeach()
 # The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
 add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/cycles.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/weak.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/heap.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/isolate.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/isolate.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/memory.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/context.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/scheduler.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/blocking.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/sysmon.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/thread.cpp"

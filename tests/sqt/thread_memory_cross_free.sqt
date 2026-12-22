@@ -1,0 +1,39 @@
+// One thread allocates, another releases (ADR-9/2): small objects, array data, strings, large blocks. Many
+// rounds, so the freed blocks are used again by their owner.
+// OUTPUT: 4000 1999000 1024000 40000000
+struct Item { n : int; name : string; }
+struct Batch { items : Item[]; values : int[]; big : long[]; }
+
+void produce(out : channel<Batch>, rounds : int) {
+    for (let r : int = 0; r < rounds; r += 1) {
+        let items : Item[] = [];
+        items.push({n = r, name = "item " + (r as string)});
+        items.push({n = 0, name = "zero " + (r as string)});
+        let values : int[] = int.create(8, 16);
+        let big : long[] = long.create(10000, 1);
+        out.send({items = items, values = values, big = big});
+    }
+    out.close();
+}
+
+int main() {
+    let ch : channel<Batch> = channel<Batch>(4);
+    spawn produce(ch, 2000);
+    let count : int = 0;
+    let total : long = 0;
+    let small : long = 0;
+    let large : long = 0;
+    for (const batch : Batch in ch) {
+        for (const item : Item in batch.items) {
+            count += 1;
+            total += item.n as long;
+        }
+        for (const v : int in batch.values) {
+            small += v as long;
+        }
+        batch.values.push(1);
+        large += (batch.big.length * 2) as long;
+    }
+    print((count as string) + " " + (total as string) + " " + ((small * 4) as string) + " " + (large as string));
+    return 0;
+}

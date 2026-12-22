@@ -1,0 +1,60 @@
+// A cyclic graph moved to another thread is garbage there and is collected there; a moved candidate that dies
+// the normal way is counted out; a moved object in a cycle with a new one of the receiver is found.
+// OUTPUT: 2
+// OUTPUT: 0
+// OUTPUT: 2
+// OUTPUT: 0
+import { collectCycles } from "memory";
+
+struct Node { n : int; next : opt<Node>; }
+
+void make(out : channel<Node>) {
+    let a : Node = {n = 1, next = null};
+    let b : Node = {n = 2, next = a};
+    a.next = b;
+    out.send(copy a);
+    let c : Node = {n = 3, next = null};
+    out.send(c);
+    let d : Node = {n = 4, next = null};
+    d.next = d;
+    out.send(copy d);
+}
+
+void drop(input : channel<Node>) {
+    let a : Node = input.receive() ?? {n = 0, next = null};
+}
+
+void keep(input : channel<Node>) {
+    let c : Node = input.receive() ?? {n = 0, next = null};
+    let extra : Node = c; // one more reference, dropped before the object: a candidate that dies normally
+    let holder : Node[] = [extra];
+    holder.pop();
+}
+
+void join(input : channel<Node>) {
+    let d : Node = input.receive() ?? {n = 0, next = null};
+    let mine : Node = {n = 9, next = d.next};
+    d.next = mine;
+    mine.next = d;
+}
+
+void worker(input : channel<Node>, done : channel<long>) {
+    drop(input);
+    done.send(collectCycles());
+    keep(input);
+    done.send(collectCycles());
+    join(input);
+    done.send(collectCycles());
+    done.send(collectCycles());
+}
+
+int main() {
+    let ch : channel<Node> = channel<Node>(3);
+    let done : channel<long> = channel<long>(4);
+    spawn make(ch);
+    spawn worker(ch, done);
+    for (let i : int = 0; i < 4; i += 1) {
+        print(((done.receive() ?? 99) as int) as string);
+    }
+    return 0;
+}

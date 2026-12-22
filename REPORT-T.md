@@ -996,3 +996,64 @@ SON DURUM: TAMAM (tek OS thread).
 - Değişen testler: `thread_shared_flow_errors` (28. satırdaki döngü artık geçerli; yerine "döngüde share'den sonra yazma" hatası), `thread_callback_errors` (artık geçerli olan iki yakalama yerine `keep` ve `lock` değişkeni), 11g ve `callback_move_errors` iletisi.
 - Yeni testler: `thread_callback_param_move{,_errors}`, `thread_callback_param_alias`, `thread_callback_capture_more`, `thread_callback_this_errors`, `thread_share_loop{,_errors}`, `thread_share_captured`.
 - sqttest 1528 denetim / 401 program / 0 hata (normal ve ASan); `saqut test` "all tests passed", sqt_cli geçti (normal).
+
+### S-2b: yığın green thread'e (hâlâ tek OS thread)
+SON DURUM: UYGULANDI, KAPI GEÇİLEMEDİ (`list_churn` +%6,7). Görevdeki durma koşulu gereği S-2c/d/e başlatılmadı.
+
+Yapılan: her green thread'in kendi `Memory`si (yığın, ölü listesi, sayaç, toplayıcı durumu, weak tablosu; geri çağrı grubu sahibininkini paylaşır); yabancı bloğu bırakma kilitsiz uzak listeye; biten thread'in sayfaları sahipsiz kalıp son blokla geri verilir; `RC_MOVED` (bit 58), `RC_FROZEN` bit 57'ye indi; epoch thread kaydı → `Memory` üzerinden okunur.
+
+Kapı (`9436c45` Release'e göre, `taskset -c 2`, dönüşümlü, medyan; betik depoda değil). 22 bench, 9 koşu:
+
+| bench | 9436c45 (s) | new (s) | diff |
+|---|---|---|---|
+| array_join | 0.092 | 0.092 | +0.2% |
+| array_map | 0.107 | 0.106 | -0.1% |
+| array_sort | 0.424 | 0.426 | +0.3% |
+| binary_trees | 1.061 | 1.085 | +2.2% |
+| binary_trees_small | 0.703 | 0.725 | +3.2% |
+| foreach_codepoints | 0.303 | 0.302 | -0.2% |
+| foreach_sum | 0.385 | 0.385 | -0.0% |
+| global_counter | 0.123 | 0.125 | +1.1% |
+| graph_cycles | 0.596 | 0.595 | -0.2% |
+| integer_text | 0.092 | 0.094 | +2.4% |
+| list_churn | 0.245 | 0.261 | +6.8% |
+| parent_tree | 0.968 | 0.953 | -1.6% |
+| string_at_ascii | 0.087 | 0.087 | +0.2% |
+| string_at_turkish | 0.511 | 0.510 | -0.2% |
+| string_build | 0.160 | 0.162 | +1.3% |
+| string_indexof | 0.099 | 0.099 | -0.3% |
+| string_replace | 0.240 | 0.240 | +0.2% |
+| string_split | 0.249 | 0.249 | +0.0% |
+| string_to_bytes | 0.081 | 0.081 | -0.1% |
+| string_to_points | 0.279 | 0.279 | -0.0% |
+| tree_build | 0.861 | 0.893 | +3.7% |
+| tree_parse | 1.218 | 1.229 | +0.9% |
+
+Aşan üçü boş makinede 15 koşuyla yeniden:
+
+| bench | 9436c45 (s) | new (s) | diff |
+|---|---|---|---|
+| list_churn | 0.245 | 0.261 | +6.7% |
+| tree_build | 0.863 | 0.885 | +2.5% |
+| binary_trees_small | 0.704 | 0.721 | +2.4% |
+
+`perf stat -r 9` (cycles / instructions):
+
+| bench | önce | sonra |
+|---|---|---|
+| list_churn | 968 M / 2,897 G | 1031 M / 3,017 G |
+| tree_build | 3499 M / 10,919 G | 3631 M / 10,810 G |
+| binary_trees_small | 2826 M / 8,595 G | 2922 M / 8,516 G |
+
+Neden: çalışma zamanı durumu artık global değil; `rt_new`, `rt_release_dead`, `rt_cc_candidate` her çağrıda `sp` maskesi → thread kaydı → `Memory` okuyor, bırakma ayrıca sayfa sahibini karşılaştırıyor. `list_churn` yineleme başına yaklaşık 12 komut fazla. Kalan farkın tamamı ayrıştırılamadı: JIT kodunda epoch okuması geçici olarak eski global'e döndürülünce de `--time` run süresi düşmedi (~195 ms / ~181 ms), yani epoch zinciri ana neden değil. İlk ölçüm (düzeltmesiz): list_churn +%28, integer_text +%13,8, tree_build +%6,7, graph_cycles +%5,7; büyük nesne listesi kilitsiz yoldan ayrıldı, aday sayacı thread'e alındı, `candidateDied` satır içi, fonksiyon başına tek `Memory` okuması.
+
+Sapmalar:
+- Büyük bloklar "hiçbir listede değil" yerine sahibin ayrı listesinde, kilit altında (ADR-9/3).
+- Panic temizliği (ADR-9/10) yapılmadı: kanallar S-2b'de hâlâ yığındaki std sınıfları, toplu bırakma onları bozar. S-2c'ye; "1000 spawn + panic" testi de oraya.
+- "Taşınan nesneye weak" testi yazılamadı: weak yalnız sınıfa kurulur, sınıf thread sınırını geçemez (NotSendable).
+- `HeapTests` ve mutasyon 177 beklentisi ADR-9/1'e göre çevrildi: dizi artık çalışan thread'in yığınında büyür.
+- `heap.cpp` 400 satır sınırının üstünde (önceden de öyleydi).
+
+Testler: sqttest 1536 denetim / 405 program / 0 hata (normal, ASan); `saqut test` "all tests passed" (normal, ASan); sqt_cli geçti (normal). ASan malloc kipinde koşar, uzak bırakma yolunu denetlemez. TSan koşulmadı.
+Mutasyonlar (`build-mutation`, `saqut test`, tek tek): 156, 173, 175, 176, 177 yakalandı. S-2a/S-2b için yeni numaralı mutasyon eklenmedi.
+Yeni testler: `thread_memory_{cross_free,sender_ends,sender_collects,moved_cycle}`.

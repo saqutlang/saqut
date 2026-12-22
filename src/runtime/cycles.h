@@ -6,6 +6,8 @@
 // ever walked.
 #pragma once
 
+#include "compiler/CompilerMutation.h"
+#include "runtime/memory.h"
 #include "runtime/rt.h"
 
 namespace saqut::rt {
@@ -21,11 +23,13 @@ struct CycleStats {
 void setCycleMode(CycleMode mode);
 CycleMode cycleMode();
 CycleStats cycleStats();
-// Frees every unreachable cycle among the candidates; returns the number of objects freed.
+// Frees every unreachable cycle among the candidates of the running thread; returns the number of
+// objects freed.
 int64_t collectCycles();
-// Called when the program ends: Auto mode collects one last time; Off + debug reports what stays
-// behind.
-void finishCycles(bool debugReport);
+// Called when a thread or the program ends: Auto mode collects one last time; Off + debug reports
+// what stays behind.
+struct Memory;
+void finishCycles(Memory *memory, bool debugReport);
 
 // --preempt=off: the HIR safepoint instruction lowers to nothing (K-103).
 void setPreemptDisabled(bool disabled);
@@ -46,18 +50,19 @@ bool runtimePreemptionOn();
 void setCyclesDisabled(bool disabled);
 bool cyclesDisabled();
 
-// Called by rt_new before it allocates; a no-op unless a collection was requested.
-extern bool gCycleCollectionPending;
-void setCollectionPending(bool pending); // keeps rt_new's single slow-path flag in step (rt.cpp)
+// Called by rt_new before it allocates, when a collection of its memory was requested.
 void runPendingCollection();
 
 // An object that dies while it is a candidate only has to be counted out (K-113: no buffer to
-// leave).
-void candidateDied();
-
-// The heap the collector walks to find the candidates (rt.cpp).
-struct Heap;
-Heap *collectorHeap();
+// leave). `moved`: the object crossed threads and is also in the memory's own set. Inline: it is on
+// the death path.
+inline void candidateDied(Memory &memory, void *object, bool moved) {
+    if (__builtin_expect(moved, 0))
+        memory.movedCandidates.erase(object);
+    if (compiler::compilerMutation() == 156)
+        return; // mutation 156: the count keeps dead candidates (triggers drift)
+    --memory.collector.marked;
+}
 
 // Weak reference bookkeeping used by rt_release_dead and the collector.
 void weakTargetDied(void *target);

@@ -160,6 +160,7 @@ void discardThread(Isolate *isolate, GreenThread *thread) {
     for (int64_t joiner : thread->joiners)
         unparkThread(isolate, joiner);
     isolate->threads[(size_t)thread->id] = nullptr;
+    releaseMemory(isolate, thread->memory, false); // it did not run to its end
     threadDestroy(thread);
 }
 
@@ -208,15 +209,17 @@ void threadEntry(GreenThread *self) {
         self->entryWithArgument(self->argument);
     else
         self->entry();
-    abandonCurrentThread(isolate);
+    abandonCurrentThread(isolate, false);
 }
 
 } // namespace
 
 // Finished (or abandoned after a panic): wake the joiners, give the stack back from the next
 // thread, never return.
-[[noreturn]] void abandonCurrentThread(Isolate *isolate) {
+[[noreturn]] void abandonCurrentThread(Isolate *isolate, bool panicked) {
     GreenThread *self = isolate->current;
+    // after a panic the frames were never unwound: nothing is collected (K-86)
+    releaseMemory(isolate, self->memory, !panicked);
     self->state = ThreadState::Done;
     --isolate->liveThreads;
     for (int64_t joiner : self->joiners)
@@ -234,8 +237,16 @@ void threadEntry(GreenThread *self) {
 
 namespace {
 
-GreenThread *newThread(Isolate *isolate) {
+GreenThread *newThread(Isolate *isolate, Memory *shared) {
     GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);
+    if (shared == nullptr) {
+        thread->memory = memoryCreate();
+        thread->memory->registry = isolate->memories.size();
+        isolate->memories.push_back(thread->memory);
+    } else {
+        thread->memory = shared;
+        ++shared->users;
+    }
     thread->id = (int64_t)isolate->threads.size();
     isolate->threads.push_back(thread);
     ++isolate->liveThreads;
@@ -245,8 +256,9 @@ GreenThread *newThread(Isolate *isolate) {
 
 } // namespace
 
-int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument) {
-    GreenThread *thread = newThread(isolate);
+int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
+                                Memory *shared) {
+    GreenThread *thread = newThread(isolate, shared);
     thread->entryWithArgument = entry;
     thread->argument = argument;
     thread->panicEndsThread = true;
@@ -261,7 +273,7 @@ int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
     if (debugChecksEnabled())
         checkIsolateThread(isolate);
-    GreenThread *thread = newThread(isolate);
+    GreenThread *thread = newThread(isolate, nullptr);
     thread->entry = entry;
     makeReady(isolate, thread);
     startSysmon();

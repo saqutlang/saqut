@@ -1,0 +1,45 @@
+// The sender ends while the receiver still holds what it made; the value goes on to a third thread and back.
+// OUTPUT: 45 3 done
+// OUTPUT: 46
+struct Box { values : int[]; name : string; }
+
+void make(out : channel<Box>) {
+    let values : int[] = [];
+    for (let i : int = 0; i < 10; i += 1) {
+        values.push(i);
+    }
+    out.send({values = values, name = "do" + "ne"});
+}
+
+void bounce(input : channel<Box>, out : channel<Box>) {
+    for (const b : Box in input) {
+        b.values.push(1);
+        out.send(move b);
+    }
+    out.close();
+}
+
+int main() {
+    let first : channel<Box> = channel<Box>(1);
+    spawn make(first);
+    let box : Box = first.receive() ?? {values = [], name = ""};
+    let sum : int = 0;
+    for (const v : int in box.values) {
+        sum += v;
+    }
+    box.values.push(0);
+    box.values.pop();
+    print((sum as string) + " " + ((box.values.length - 7) as string) + " " + box.name);
+    let there : channel<Box> = channel<Box>(1);
+    let back : channel<Box> = channel<Box>(1);
+    spawn bounce(there, back);
+    there.send(box);
+    there.close();
+    let again : Box = back.receive() ?? {values = [], name = ""};
+    let total : int = 0;
+    for (const v : int in again.values) {
+        total += v;
+    }
+    print(total);
+    return 0;
+}

@@ -9,6 +9,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/heap.h"
+#include "runtime/isolate.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,25 +25,17 @@ void rt_cc_candidate(void *object);
 
 namespace saqut::rt {
 
-bool gCycleCollectionPending = false;
-
-// Counts collections; generated code compares it with the stamp a temporary borrow took (K-109).
-extern "C" int64_t rt_cc_epoch = 0;
-
 namespace {
 
-struct CollectorState {
-    size_t marked = 0; // objects whose candidate bit is set
-    size_t threshold =
-        config::kCycleCandidateThreshold; // marked count that triggers the next check
-    size_t collectAt =
-        config::kCycleCandidateThreshold; // marked count a collection waits for (backs off)
-    size_t visited = 0;                   // gray nodes of the running collection
-    CycleMode mode = CycleMode::Auto;
-    CycleStats stats{0, 0, 0};
-    bool running = false;
-};
-CollectorState gState;
+std::atomic<CycleMode> gMode{CycleMode::Auto};
+std::atomic<int64_t> gCandidates{0}, gCollected{0}, gRuns{0};
+
+// The per-thread candidate count joins the process total at collections, reads and the thread's
+// end.
+void flushCandidates(Memory &memory) {
+    gCandidates.fetch_add(memory.collector.candidates, std::memory_order_relaxed);
+    memory.collector.candidates = 0;
+}
 
 void clearBuffered(ObjHeader *o) { o->rc &= ~RC_BUFFERED; }
 int64_t countOf(const ObjHeader *o) { return o->rc & RC_COUNT_MASK; }
@@ -92,7 +85,7 @@ template <typename Visit> void forEachChild(ObjHeader *o, Visit visit) {
 
 // MarkGray: trial deletion. Every edge from a node that turns gray removes one count from its
 // target.
-void markGray(ObjHeader *start) {
+void markGray(ObjHeader *start, size_t &visited) {
     std::vector<ObjHeader *> stack{start};
     while (!stack.empty()) {
         ObjHeader *node = stack.back();
@@ -100,7 +93,7 @@ void markGray(ObjHeader *start) {
         if (colorOf(node) == COLOR_GRAY)
             continue;
         setColor(node, COLOR_GRAY);
-        ++gState.visited;
+        ++visited;
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child))
                 return;
@@ -190,25 +183,35 @@ void freeGarbageNode(ObjHeader *node) {
     rt_free(node);
 }
 
-int64_t collectOnce() {
+// The candidates of `memory`: found by walking its heap, plus the moved objects it holds (ADR-9/4:
+// the walk skips those, another thread may hold them).
+std::vector<ObjHeader *> findCandidates(Memory &memory) {
+    std::vector<ObjHeader *> found;
+    heapForEachObject(
+        memory.heap,
+        [](void *object, void *context) {
+            auto *o = static_cast<ObjHeader *>(object);
+            int64_t word = __atomic_load_n(&o->rc, __ATOMIC_RELAXED);
+            if ((word & (RC_BUFFERED | RC_MOVED)) == RC_BUFFERED)
+                static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
+        },
+        &found);
+    for (void *object : memory.movedCandidates)
+        found.push_back(static_cast<ObjHeader *>(object));
+    return found;
+}
+
+int64_t collectOnce(Memory &memory) {
     if (compiler::compilerMutation() != 173) // mutation 173: the epoch never advances
-        ++rt_cc_epoch;
-    std::vector<ObjHeader *> work; // the candidates: found by walking the heap
-    if (Heap *heap = collectorHeap())
-        heapForEachObject(
-            heap,
-            [](void *object, void *context) {
-                auto *o = static_cast<ObjHeader *>(object);
-                if (o->rc & RC_BUFFERED)
-                    static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
-            },
-            &work);
-    gState.marked = 0;
+        ++memory.epoch;
+    std::vector<ObjHeader *> work = findCandidates(memory);
+    memory.movedCandidates.clear();
+    memory.collector.marked = 0;
     // MarkRoots
     std::vector<ObjHeader *> kept;
     for (ObjHeader *root : work) {
         if (colorOf(root) == COLOR_PURPLE && countOf(root) > 0) {
-            markGray(root);
+            markGray(root, memory.collector.visited);
             kept.push_back(root);
             continue;
         }
@@ -244,52 +247,75 @@ int64_t collectOnce() {
 
 } // namespace
 
+namespace {
+
+// The rare paths stay out of line: they would give every registration a stack frame.
+__attribute__((noinline)) void bufferMovedCandidate(Memory &memory, void *object) {
+    memory.movedCandidates.insert(object); // no walk of this thread finds it (ADR-9/4)
+}
+
+} // namespace
+
 extern "C" void rt_cc_candidate(void *object) {
     auto *o = static_cast<ObjHeader *>(object);
+    Memory &memory = *currentMemory();
+    if (__builtin_expect((o->rc & (RC_FROZEN | RC_MOVED)) != 0, 0)) {
+        if (o->rc & RC_FROZEN) // a frozen graph is held by several threads: never trial deleted
+            return;
+        bufferMovedCandidate(memory, o);
+    } else if (__builtin_expect((gHeapSlowOnly ? heapOf(o)
+                                               : heapPageOf(o)->owner.load(
+                                                     std::memory_order_relaxed)) != memory.heap,
+                                0)) {
+        return; // a handle another thread made: its owner's walk and count
+    }
     o->rc |= RC_BUFFERED;
     setColor(o, COLOR_PURPLE);
-    ++gState.marked;
-    ++gState.stats.candidates;
-    if (gState.marked < gState.threshold)
+    CollectorState &state = memory.collector;
+    ++state.marked;
+    ++state.candidates;
+    if (state.marked < state.threshold)
         return;
-    gState.threshold = std::max(config::kCycleCandidateThreshold, gState.marked * 2);
-    if (gState.mode != CycleMode::Auto || gState.marked < gState.collectAt)
+    state.threshold = std::max(config::kCycleCandidateThreshold, state.marked * 2);
+    if (gMode.load(std::memory_order_relaxed) != CycleMode::Auto || state.marked < state.collectAt)
         return;
     // A collection walks the whole heap and everything the candidates reach, live data included: it
     // must cost O(1) per allocation, so it also waits until the candidates are a share of the heap
     // (config::kHeapShareDivisor).
-    if (gState.marked < (size_t)liveAllocations() / config::kHeapShareDivisor)
+    if ((int64_t)state.marked <
+        std::max<int64_t>(memory.live, 0) / (int64_t)config::kHeapShareDivisor)
         return;
-    setCollectionPending(true);
-}
-
-// A candidate that dies is counted out; its bit disappears with the block (nothing to unlink).
-void candidateDied() {
-    if (compiler::compilerMutation() == 156)
-        return; // mutation 156: the count keeps dead candidates (triggers drift)
-    --gState.marked;
+    memory.collectionPending = true;
 }
 
 int64_t collectCycles() {
-    if (gState.running)
+    Memory &memory = *currentMemory();
+    CollectorState &state = memory.collector;
+    if (state.running)
         return 0;
-    gState.running = true;
-    setCollectionPending(false);
-    gState.visited = 0;
-    int64_t freed = collectOnce();
-    gState.running = false;
+    state.running = true;
+    memory.collectionPending = false;
+    state.visited = 0;
+    int64_t freed = collectOnce(memory);
+    state.running = false;
     // A collection that freed almost nothing of what it walked (live data full of candidates, e.g.
     // a big tree) makes the next one wait four times longer; a productive one resets the wait.
-    gState.collectAt = (size_t)freed * config::kCycleProductivityDivisor < gState.visited
-                           ? std::min(gState.collectAt * 4, config::kCycleBackoffLimit)
-                           : config::kCycleCandidateThreshold;
-    ++gState.stats.runs;
-    gState.stats.collected += freed;
-    gState.threshold = config::kCycleCandidateThreshold;
+    state.collectAt = (size_t)freed * config::kCycleProductivityDivisor < state.visited
+                          ? std::min(state.collectAt * 4, config::kCycleBackoffLimit)
+                          : config::kCycleCandidateThreshold;
+    gRuns.fetch_add(1, std::memory_order_relaxed);
+    gCollected.fetch_add(freed, std::memory_order_relaxed);
+    state.threshold = config::kCycleCandidateThreshold;
     return freed;
 }
 
-void runPendingCollection() { collectCycles(); }
+void runPendingCollection() {
+    if (cycleMode() != CycleMode::Auto) {
+        currentMemory()->collectionPending = false;
+        return;
+    }
+    collectCycles();
+}
 
 static bool gPreemptDisabled = false;
 void setPreemptDisabled(bool disabled) { gPreemptDisabled = disabled; }
@@ -312,47 +338,37 @@ void setCyclesDisabled(bool disabled) {
 }
 bool cyclesDisabled() { return gCyclesDisabled; }
 
-void setCycleMode(CycleMode mode) {
-    gState.mode = mode;
-    if (mode != CycleMode::Auto)
-        setCollectionPending(false);
+void setCycleMode(CycleMode mode) { gMode.store(mode); }
+CycleMode cycleMode() { return gMode.load(); }
+CycleStats cycleStats() {
+    flushCandidates(*currentMemory());
+    return {gCandidates.load(), gCollected.load(), gRuns.load()};
 }
-CycleMode cycleMode() { return gState.mode; }
-CycleStats cycleStats() { return gState.stats; }
 
-void finishCycles(bool debugReport) {
+void finishCycles(Memory *memory, bool debugReport) {
+    flushCandidates(*memory);
     if (std::getenv(
             "SAQUT_CC_STATS")) // diagnostics for tuning: candidates, collections, objects freed
         std::fprintf(
             stderr,
             "cycle stats: candidates=%lld runs=%lld collected=%lld marked=%zu collectAt=%zu\n",
-            (long long)gState.stats.candidates, (long long)gState.stats.runs,
-            (long long)gState.stats.collected, gState.marked, gState.collectAt);
-    if (gState.mode == CycleMode::Auto) {
+            (long long)gCandidates.load(), (long long)gRuns.load(), (long long)gCollected.load(),
+            memory->collector.marked, memory->collector.collectAt);
+    if (cycleMode() == CycleMode::Auto) {
         if (compiler::compilerMutation() ==
             159) // mutation 159: no collection when the program ends
             return;
         collectCycles();
         return;
     }
-    if (gState.mode == CycleMode::Off && debugReport) {
+    if (cycleMode() == CycleMode::Off && debugReport) {
         // Count what a collection would free without freeing it: trial deletion up to the white
         // nodes.
-        int64_t count = 0;
         std::vector<ObjHeader *> kept;
-        std::vector<ObjHeader *> marked;
-        if (Heap *heap = collectorHeap())
-            heapForEachObject(
-                heap,
-                [](void *object, void *context) {
-                    auto *o = static_cast<ObjHeader *>(object);
-                    if (o->rc & RC_BUFFERED)
-                        static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
-                },
-                &marked);
-        for (ObjHeader *root : marked)
+        size_t visited = 0;
+        for (ObjHeader *root : findCandidates(*memory))
             if (colorOf(root) == COLOR_PURPLE && countOf(root) > 0) {
-                markGray(root);
+                markGray(root, visited);
                 kept.push_back(root);
             }
         for (ObjHeader *root : kept)
@@ -360,10 +376,9 @@ void finishCycles(bool debugReport) {
         std::vector<ObjHeader *> garbage;
         for (ObjHeader *root : kept)
             gatherWhite(root, garbage);
-        count = (int64_t)garbage.size();
-        if (count)
-            std::fprintf(stderr, "warning: %lld objects leaked in reference cycles\n",
-                         (long long)count);
+        if (!garbage.empty())
+            std::fprintf(stderr, "warning: %zu objects leaked in reference cycles\n",
+                         garbage.size());
     }
 }
 

@@ -41,6 +41,12 @@ struct MallocHeap : Heap {
     MallocBlock *blocks = nullptr;
 };
 
+// Guards what more than one thread touches besides the remote lists: the large objects of every
+// heap, the whole bookkeeping of malloc mode (ASan and unit tests) and the recycled heap records.
+std::recursive_mutex gSharedLists;
+Heap *gRetiredHeaps[2] = {};                                  // [malloc mode]
+void *const kClosed = reinterpret_cast<void *>(uintptr_t(1)); // the remote list of a retired heap
+
 std::atomic<size_t> gMappedBlocks{
     0}; // pages and large mappings the process holds right now (heapMappedCount)
 
@@ -102,20 +108,21 @@ void unmapPage(void *page, size_t bytes) {
     --gMappedBlocks;
 }
 
-void linkPage(Heap *heap, Page *page) {
-    page->owner = heap;
+// `head`: heap->pages (the owner alone) or heap->largePages (under gSharedLists).
+void linkPage(Heap *heap, Page *&head, Page *page) {
+    page->owner.store(heap, std::memory_order_relaxed);
     page->previous = nullptr;
-    page->next = heap->pages;
-    if (heap->pages)
-        heap->pages->previous = page;
-    heap->pages = page;
+    page->next = head;
+    if (head)
+        head->previous = page;
+    head = page;
 }
 
-void unlinkPage(Heap *heap, Page *page) {
+void unlinkPage(Page *&head, Page *page) {
     if (page->previous)
         page->previous->next = page->next;
     else
-        heap->pages = page->next;
+        head = page->next;
     if (page->next)
         page->next->previous = page->previous;
 }
@@ -188,12 +195,12 @@ Page *newSmallPage(Heap *heap, size_t classIndex, BlockKind kind) {
     } else if ((page = sharedTake()) == nullptr) {
         page = mapAligned(kPage);
     }
-    std::memset(page, 0, sizeof(Page));
+    std::memset(static_cast<void *>(page), 0, sizeof(Page));
     page->classIndex = (uint32_t)classIndex;
     page->blockBytes = (uint32_t)classBytes(classIndex);
     page->capacity = (uint32_t)((kPage - kPageHeaderBytes) / page->blockBytes);
     page->kind = kind;
-    linkPage(heap, page);
+    linkPage(heap, heap->pages, page);
     partialAdd(heap, page);
     return page;
 }
@@ -248,8 +255,11 @@ void *allocLarge(Heap *heap, size_t bytes, BlockKind kind) {
     page->kind = kind;
     page->mapBytes = mapBytes;
     page->requested = bytes;
-    linkPage(heap, page);
-    ++heap->largeCount;
+    {
+        std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+        linkPage(heap, heap->largePages, page);
+        ++heap->largeCount;
+    }
     return reinterpret_cast<char *>(page) + kPageHeaderBytes;
 }
 
@@ -272,7 +282,7 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
 }
 
 void releasePage(Heap *heap, Page *page) {
-    unlinkPage(heap, page);
+    unlinkPage(heap->pages, page);
     if (heap->idleCount < config::kLocalIdlePages &&
         compiler::compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
@@ -307,6 +317,7 @@ void *mallocAlloc(Heap *heap, size_t bytes, BlockKind kind) {
     if (!block)
         outOfMemory();
     auto *owner = static_cast<MallocHeap *>(heap);
+    std::lock_guard<std::recursive_mutex> guard(gSharedLists);
     block->owner = heap;
     block->bytes = bytes;
     block->kind = kind;
@@ -324,8 +335,13 @@ MallocBlock *mallocHeaderOf(const void *block) {
 }
 
 void mallocFree(void *block) {
+    std::lock_guard<std::recursive_mutex> guard(gSharedLists);
     MallocBlock *header = mallocHeaderOf(block);
     auto *owner = static_cast<MallocHeap *>(header->owner);
+    if (owner == nullptr) { // its heap is gone
+        std::free(header);
+        return;
+    }
     if (header->previous)
         header->previous->next = header->next;
     else
@@ -335,11 +351,35 @@ void mallocFree(void *block) {
     std::free(header);
 }
 
-Page *pageOf(const void *block) {
-    return reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
+Page *pageOf(const void *block) { return heapPageOf(block); }
+
+void dropPage(Page *page) {
+    if (!sharedGive(page))
+        unmapPage(page, kPage);
 }
 
-void walkPage(Page *page, void (*visit)(void *, void *), void *context) {
+// One block of an orphaned small page came back.
+void orphanFree(Page *page) {
+    if (page->orphanLive.fetch_sub(1, std::memory_order_acq_rel) == 1)
+        dropPage(page);
+}
+
+// Takes `list` (blocks other threads released) into `heap`.
+void takeRemote(Heap *heap, void *list) {
+    while (list) {
+        void *next = *reinterpret_cast<void **>(static_cast<char *>(list) + 8);
+        Page *page = pageOf(list);
+        if (page->owner.load(std::memory_order_acquire) == heap)
+            freeSmall(heap, page, list);
+        else // a late push into a retired record: the block's page is an orphan
+            orphanFree(page);
+        list = next;
+    }
+}
+
+// Reads the count words of blocks another thread may own (moved values); they are only tested here.
+__attribute__((no_sanitize("thread"))) void walkPage(Page *page, void (*visit)(void *, void *),
+                                                     void *context) {
     if (page->kind != BlockKind::Object)
         return;
     if (page->classIndex == kLargeClass) {
@@ -382,10 +422,19 @@ Heap *heapCreate() {
     bool slowOnly = gMallocMode || compiler::compilerMutation() == 175;
     if (gHeapSlowOnly != slowOnly)
         gHeapSlowOnly = slowOnly;
-    return gMallocMode ? new MallocHeap() : new Heap();
+    std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+    Heap *heap = gRetiredHeaps[gMallocMode];
+    if (heap == nullptr)
+        return gMallocMode ? new MallocHeap() : new Heap();
+    gRetiredHeaps[gMallocMode] = heap->nextRetired;
+    heap->nextRetired = nullptr;
+    heap->remote.store(nullptr, std::memory_order_release);
+    return heap;
 }
 
 void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
+    if (__builtin_expect(heap->remote.load(std::memory_order_relaxed) != nullptr, 0))
+        heapDrainRemote(heap);
     // fast path: a small request served from the first page of its class that has a freed block
     if (__builtin_expect(!gMallocMode && bytes - 1 < config::kLargeObjectBytes, 1)) {
         size_t classIndex = bytes <= 256 ? ((bytes + 15) >> 4) - 1 : classOf(bytes);
@@ -408,21 +457,101 @@ void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
 }
 
 Heap *heapOf(const void *block) {
-    return gMallocMode ? mallocHeaderOf(block)->owner : pageOf(block)->owner;
+    return gMallocMode ? mallocHeaderOf(block)->owner
+                       : pageOf(block)->owner.load(std::memory_order_relaxed);
 }
 
 void heapFreeSlow(void *block) {
     if (__builtin_expect(gMallocMode, 0))
         return mallocFree(block);
     Page *page = pageOf(block);
-    Heap *heap = page->owner;
+    Heap *heap = page->owner.load(std::memory_order_relaxed);
     if (__builtin_expect(page->classIndex == kLargeClass, 0)) {
-        unlinkPage(heap, page);
-        --heap->largeCount;
+        {
+            std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+            unlinkPage(heap->largePages, page);
+            --heap->largeCount;
+        }
         cacheLarge(heap, page);
         return;
     }
     freeSmall(heap, page, block);
+}
+
+void heapReleaseRemote(void *block) {
+    if (gMallocMode)
+        return mallocFree(block);
+    Page *page = pageOf(block);
+    if (page->classIndex ==
+        kLargeClass) { // a large block is given straight back by whoever releases it
+        {
+            std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+            if (Heap *owner = page->owner.load(std::memory_order_relaxed)) {
+                unlinkPage(owner->largePages, page);
+                --owner->largeCount;
+            }
+        }
+        unmapPage(page, page->mapBytes);
+        return;
+    }
+    Heap *owner = page->owner.load(std::memory_order_acquire);
+    if (owner == nullptr)
+        return orphanFree(page);
+    auto *words = static_cast<int64_t *>(block);
+    __atomic_store_n(&words[0], kFreeBlockMarker, __ATOMIC_RELAXED); // a walk of the owner skips it
+    void *head = owner->remote.load(std::memory_order_relaxed);
+    do {
+        if (head == kClosed)
+            return orphanFree(page);
+        *reinterpret_cast<void **>(&words[1]) = head;
+    } while (!owner->remote.compare_exchange_weak(head, block, std::memory_order_release,
+                                                  std::memory_order_relaxed));
+}
+
+void heapDrainRemote(Heap *heap) {
+    if (heap->remote.load(std::memory_order_relaxed) != nullptr)
+        takeRemote(heap, heap->remote.exchange(nullptr, std::memory_order_acquire));
+}
+
+void heapRetire(Heap *heap) {
+    if (gMallocMode) {
+        std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+        auto *owner = static_cast<MallocHeap *>(heap);
+        for (MallocBlock *b = owner->blocks; b; b = b->next)
+            b->owner = nullptr;
+        owner->blocks = nullptr;
+    } else {
+        takeRemote(heap, heap->remote.exchange(kClosed, std::memory_order_acq_rel));
+        std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+        for (Page *page = heap->pages; page;) {
+            Page *next = page->next;
+            page->inPartial = false;
+            int64_t live =
+                page->live; // blocks released remotely from now on are still counted here
+            page->owner.store(nullptr, std::memory_order_release);
+            if (page->orphanLive.fetch_add(live, std::memory_order_acq_rel) + live == 0)
+                dropPage(page);
+            page = next;
+        }
+        for (Page *page = heap->largePages; page; page = page->next)
+            page->owner.store(nullptr, std::memory_order_release);
+        for (Page *page = heap->idle; page;) {
+            Page *next = page->next;
+            dropPage(page);
+            page = next;
+        }
+        for (Page *page = heap->largeCache; page;) {
+            Page *next = page->next;
+            unmapPage(page, page->mapBytes);
+            page = next;
+        }
+        heap->pages = heap->largePages = heap->idle = heap->largeCache = nullptr;
+        heap->idleCount = heap->largeCount = heap->largeCacheBytes = 0;
+        std::memset(heap->partial, 0, sizeof heap->partial);
+    }
+    std::lock_guard<std::recursive_mutex> guard(gSharedLists);
+    heap->nextRetired = gRetiredHeaps[gMallocMode];
+    gRetiredHeaps[gMallocMode] = heap;
 }
 
 void heapDestroy(Heap *heap) {
@@ -438,13 +567,13 @@ void heapDestroy(Heap *heap) {
     }
     for (Page *page = heap->pages; page;) {
         Page *next = page->next;
-        if (page->classIndex != kLargeClass ||
-            compiler::compilerMutation() != 176) { // mutation 176: large objects are skipped
-            if (page->classIndex == kLargeClass)
-                unmapPage(page, page->mapBytes);
-            else if (!sharedGive(page))
-                unmapPage(page, kPage);
-        }
+        dropPage(page);
+        page = next;
+    }
+    for (Page *page = heap->largePages; page;) {
+        Page *next = page->next;
+        if (compiler::compilerMutation() != 176) // mutation 176: large objects are skipped
+            unmapPage(page, page->mapBytes);
         page = next;
     }
     for (Page *page = heap->idle; page;) {
@@ -481,16 +610,19 @@ void heapAdopt(Heap *destination, Heap *source) {
     }
     for (Page *page = source->pages; page;) {
         Page *next = page->next;
-        page->owner = destination;
         if (page->inPartial)
             partialRemove(source, page);
         page->partialNext = page->partialPrevious = nullptr;
         page->inPartial = false;
-        unlinkPage(source, page);
-        linkPage(destination, page);
-        if (page->classIndex != kLargeClass && (page->freeList || page->bumped < page->capacity))
+        unlinkPage(source->pages, page);
+        linkPage(destination, destination->pages, page);
+        if (page->freeList || page->bumped < page->capacity)
             partialAdd(destination, page);
         page = next;
+    }
+    while (Page *page = source->largePages) {
+        unlinkPage(source->largePages, page);
+        linkPage(destination, destination->largePages, page);
     }
     destination->largeCount += source->largeCount;
     source->largeCount = 0;
@@ -509,8 +641,12 @@ HeapStats heapStats(const Heap *heap) {
     for (const Page *page = heap->pages; page; page = page->next) {
         ++stats.pages;
         stats.liveBlocks += page->live;
-        stats.liveBytes += page->classIndex == kLargeClass ? page->requested
-                                                           : (size_t)page->live * page->blockBytes;
+        stats.liveBytes += (size_t)page->live * page->blockBytes;
+    }
+    for (const Page *page = heap->largePages; page; page = page->next) {
+        ++stats.pages;
+        ++stats.liveBlocks;
+        stats.liveBytes += page->requested;
     }
     stats.idlePages = heap->idleCount;
     stats.largeObjects = heap->largeCount;
@@ -519,12 +655,18 @@ HeapStats heapStats(const Heap *heap) {
 
 void heapForEachObject(Heap *heap, void (*visit)(void *, void *), void *context) {
     if (gMallocMode) {
+        std::lock_guard<std::recursive_mutex> guard(gSharedLists);
         for (MallocBlock *b = static_cast<MallocHeap *>(heap)->blocks; b; b = b->next)
             if (b->kind == BlockKind::Object)
                 visit(reinterpret_cast<char *>(b) + kMallocHeaderBytes, context);
         return;
     }
+    heapDrainRemote(heap);
     for (Page *page = heap->pages; page; page = page->next)
+        walkPage(page, visit, context);
+    std::lock_guard<std::recursive_mutex> guard(
+        gSharedLists); // another thread may unmap a large block
+    for (Page *page = heap->largePages; page; page = page->next)
         walkPage(page, visit, context);
 }
 

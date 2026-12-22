@@ -1,11 +1,13 @@
-// Isolates and green threads of the runtime (NEXT-MISSION B1). An isolate owns a heap, the
-// dead-object list, the leak counter and its threads; no state is thread_local. The running green
-// thread is found from the stack pointer: every stack is a reservation aligned to its own size and
-// the `GreenThread` record sits at its lowest address, so `current = sp & ~(kStackAlignBytes - 1)`.
+// Isolates and green threads of the runtime (NEXT-MISSION B1). An isolate owns its globals and its
+// threads; heaps and collector state belong to the threads (memory.h). No state is thread_local.
+// The running green thread is found from the stack pointer: every stack is a reservation aligned to
+// its own size and the `GreenThread` record sits at its lowest address, so `current = sp &
+// ~(kStackAlignBytes - 1)`.
 #pragma once
 
 #include "runtime/config.h"
 #include "runtime/heap.h"
+#include "runtime/memory.h"
 
 #include <atomic>
 #include <cstddef>
@@ -48,6 +50,7 @@ struct GreenThread {
     bool unparkToken; // an unpark that arrived before the park
     int64_t id;
     void *savedStackPointer; // context switch state: where the stack pointer was saved
+    Memory *memory;          // heap and collector of this thread (shared by a callback group)
     char *stackLow;          // the reservation (== this record)
     char *stackTop;          // highest usable address
     size_t usableBytes;
@@ -64,7 +67,8 @@ struct GreenThread {
     bool isCallback = false;
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
-                  offsetof(GreenThread, savedStackPointer) == 32,
+                  offsetof(GreenThread, savedStackPointer) == 32 &&
+                  offsetof(GreenThread, memory) == 40,
               "generated code and the context switch read these fields at fixed offsets");
 
 // `globals` stays the first field: generated code reads it at offset 0 of the isolate (B4).
@@ -72,11 +76,10 @@ struct Isolate {
     char *globals =
         nullptr; // the module's global variables of this isolate (zeroed, allocated at @main start)
     uint32_t id = 0;
-    Heap *heap = nullptr;
-    int64_t live = 0;         // live allocations: the leak counter
-    void *deadHead = nullptr; // dead objects waiting for the drain loop
-    bool draining = false;
-    pthread_t ownerThread{}; // the OS thread that runs this isolate (C5.3)
+    Memory *mainMemory = nullptr;   // of the thread @main starts on
+    std::vector<Memory *> memories; // every live one, `mainMemory` first
+    int64_t retiredLive = 0;        // leak counters of the threads that ended
+    pthread_t ownerThread{};        // the OS thread that runs this isolate (C5.3)
     bool ownerKnown = false;
     // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate
     std::vector<GreenThread *> threads; // by id; id 1 is the thread @main starts on
@@ -106,6 +109,10 @@ inline GreenThread *currentThread() {
                                            ~(uintptr_t)(config::kStackAlignBytes - 1));
 }
 inline Isolate *currentIsolate() { return currentThread()->isolate; }
+inline Memory *currentMemory() { return currentThread()->memory; }
+// A thread stops using its memory; the last one retires it. `collect`: a last cycle collection, run
+// by the ending thread itself.
+void releaseMemory(Isolate *isolate, Memory *memory, bool collect);
 
 // Isolate code runs only on the isolate's own OS thread (K-107). True when the caller is that
 // thread.
@@ -134,9 +141,11 @@ void destroyAllThreads(Isolate *isolate);
 // lock.
 void unparkAllThreads(Isolate *isolate);
 // A green thread that runs `entry(argument)` and is ended alone by a panic.
-int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
+// `shared`: the memory of the registering thread (a callback); null: a memory of its own.
+int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
+                                Memory *shared = nullptr);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
-[[noreturn]] void abandonCurrentThread(Isolate *isolate);
+[[noreturn]] void abandonCurrentThread(Isolate *isolate, bool panicked);
 // Removes a thread that is not running: its stack and everything on it are dropped.
 void discardThread(Isolate *isolate, GreenThread *thread);
 // Callback threads (runtime/callback.cpp)

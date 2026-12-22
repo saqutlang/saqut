@@ -287,10 +287,11 @@ struct GrowProbe {
     Heap *dataHeap = nullptr;
 };
 
-// Runs on isolate A's stack while the array lives in heap B: the grown data block must come from B.
+// Runs on a thread's stack while the array lives in heap B (a moved array): the grown data block
+// comes from the running thread's heap (ADR-9/1).
 void growForeignArray(void *raw) {
     auto *probe = static_cast<GrowProbe *>(raw);
-    probe->running = currentIsolate()->heap;
+    probe->running = currentMemory()->heap;
     auto *array =
         static_cast<ArrayHeader *>(heapAlloc(probe->owner, sizeof(ArrayHeader), BlockKind::Object));
     array->rc = 1;
@@ -299,18 +300,19 @@ void growForeignArray(void *raw) {
     array->data = nullptr;
     rt_array_grow(array);
     probe->dataHeap = heapOf(array->data);
-    heapFree(array->data);
-    heapFree(array);
+    heapRelease(probe->running, array->data);
+    heapRelease(probe->running, array);
 }
 
-void arrayGrowsInOwnerHeap() {
+void arrayGrowsInRunningHeap() {
     Isolate *running = isolateCreate();
     Heap *other = heapCreate();
     GrowProbe probe;
     probe.owner = other;
     runOnNewStack(running, 0, growForeignArray, &probe);
     check(probe.running != other, "the two heaps differ");
-    check(probe.dataHeap == other, "an array grows in its own heap, not in the running isolate's");
+    check(probe.dataHeap == probe.running,
+          "an array grows in the running thread's heap, not in its own");
     isolateDestroy(running);
     heapDestroy(other);
 }
@@ -398,7 +400,7 @@ int heapTests() {
     walker();
     randomOperations();
     isolateStacks();
-    arrayGrowsInOwnerHeap();
+    arrayGrowsInRunningHeap();
     ownerThreadCheck();
     std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks,
                 heapMallocMode() ? " (malloc mode)" : "");
