@@ -170,7 +170,7 @@ class HirEmitter {
                       std::vector<Val> &arguments);
     Val applyBinary(const std::string &op, Ty operandType, const Val &left, const Val &right);
     std::vector<Val> emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes);
-    static bool mayBranch(const frontend::SyntaxNode &node);
+    bool mayBranch(const frontend::SyntaxNode &node) const;
     Ty typeOf(const frontend::SyntaxNode &node) const;
 
     // ---- HirEmitterCast.cpp: `as` (the rules are in CastRules.cpp)
@@ -286,7 +286,7 @@ class HirEmitter {
     void emitSpawn(const frontend::SyntaxNode &node);
     void emitSpawnThunks();
     // ---- HirEmitterSync.cpp
-    void storeInNewMutex(const frontend::SyntaxNode &node, const Val &mutex);
+    void storeInNewMutex(const frontend::SyntaxNode &node, Val &mutex);
     void emitLock(const frontend::SyntaxNode &node);
     hir::Value *unlockValue(const Scope &scope); // null: no `lock` scope
     bool isDirectSlot(Ty type);
@@ -294,6 +294,7 @@ class HirEmitter {
     // ---- HirEmitterLockGuard.cpp: what gets into and out of a protected value (ADR-9/7)
     void collectReadOnly(const frontend::SyntaxNode &node);
     Val leaveProtected(const frontend::SyntaxNode &node, Val value);
+    hir::Value *ownSlot(Val value); // the slot of a value that crosses that edge
     Val enterProtected(const Val &container, Val value);
     int lockDepth_ = 0; // inside the body of a `lock` block (also in the lambdas written there)
     std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing

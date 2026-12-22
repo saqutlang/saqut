@@ -1,0 +1,90 @@
+// Expressions that open blocks of their own (`channel<T>(n)`, `T.create`, `E.from`, `??`, `else {}`, if/switch
+// values, a mutex value) after another operand: what was computed before is carried over, in a struct literal, a
+// call, an array literal, a constructor, a concatenation, `spawn`, `send`, `push`, `mutex<T>(..)` and assignments.
+// DEBUG: on
+// OUTPUT: ab 1
+// OUTPUT: ab
+// OUTPUT: ab 2
+// OUTPUT: ab 1
+// OUTPUT: ab1
+// OUTPUT: ab
+// OUTPUT: ab 3
+// OUTPUT: ab 2
+// OUTPUT: ab 1
+// OUTPUT: ab 1 m
+// OUTPUT: ab 5
+
+enum Color { Red, Green }
+
+struct M {
+    name : string;
+    n : int;
+    reply : channel<int>;
+}
+
+class P {
+    public name : string;
+    public n : int;
+
+    P(name : string, n : int) {
+        this.name = name;
+        this.n = n;
+    }
+}
+
+int size(c : channel<int>) {
+    return 1;
+}
+
+int held(m : mutex<int>) {
+    return 2;
+}
+
+void two(s : string, n : int) {
+    print(s);
+}
+
+void worker(s : string, c : channel<int>, n : int, done : channel<bool>) {
+    print(s + " " + (n as string));
+    done.send(true);
+}
+
+int main() {
+    let maybe : opt<int> = 1;
+    let flag : bool = true;
+
+    let m : M = {name = "a" + "b", reply = channel<int>(1), n = 1};
+    print(m.name + " " + (m.n as string));
+    two("a" + "b", size(channel<int>(1)));
+    let list : string[] = ["a" + "b", held(mutex<int>(maybe ?? 2)) as string];
+    print(list[0] + " " + list[1]);
+    let p : P = new P("a" + "b", (if (flag) { yield 1; } else { yield 2; }));
+    print(p.name + " " + (p.n as string));
+    print(("a" + "b") + ((maybe else { return 1; }) as string));
+
+    let done : channel<bool> = channel<bool>(1);
+    let ch : channel<M> = channel<M>(1);
+    ch.send({name = "a" + "b", n = 3, reply = channel<int>(int.create(maybe ?? 2).length)});
+    let got : M = ch.receive() else {
+        return 1;
+    };
+    print(got.name);
+    spawn worker("a" + "b", channel<int>(1), 3, done);
+    done.receive();
+
+    let names : M[] = [];
+    names.push({name = "a" + "b", reply = channel<int>(1), n = (switch (maybe ?? 1) { case 1: yield 2; default: yield 9; })});
+    print(names[0].name + " " + (names[0].n as string));
+    let box : mutex<M> = mutex<M>({name = "a" + "b", reply = channel<int>(1), n = int.create(maybe ?? 1).length});
+    lock (box as value) {
+        print(value.name + " " + (value.n as string));
+    }
+    let text : mutex<string> = mutex<string>(if (flag) { yield "m"; } else { yield "n"; });
+    lock (text as t) {
+        print("a" + "b " + ((Color.from(maybe ?? 1) catch e { yield Color.Red; }) as int) as string + " " + t);
+    }
+    let table : int[] = [0, 0];
+    table[("a" + "b").length - 2] = size(channel<int>(1)) + 4;
+    print("a" + "b " + (table[0] as string));
+    return 0;
+}

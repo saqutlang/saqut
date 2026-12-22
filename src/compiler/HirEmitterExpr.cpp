@@ -27,9 +27,20 @@ static bool containsCall(const SyntaxNode &node) {
     return false;
 }
 
-bool HirEmitter::mayBranch(const SyntaxNode &node) {
+bool HirEmitter::mayBranch(const SyntaxNode &node) const {
     if (node.kind == NodeKind::Lambda)
         return false;
+    // the forms emitted in line with a check or a loop: `channel<T>(n)` (a negative capacity
+    // panics), `T.create(..)` and `E.from(n)`
+    if (node.kind == NodeKind::New && isChannelTy(typeOf(node)))
+        return true;
+    if (node.kind == NodeKind::Call && node.children[0]->kind == NodeKind::Member) {
+        auto builtin = program_.builtinMembers.find(node.children[0]);
+        if (builtin != program_.builtinMembers.end() &&
+            (builtin->second == BuiltinMember::TypeCreate ||
+             builtin->second == BuiltinMember::EnumFrom))
+            return true;
+    }
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;
     // every value form that opens blocks of its own: `??`, `else`, `catch`, `x?`, value
