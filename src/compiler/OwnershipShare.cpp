@@ -61,7 +61,8 @@ void Walker::share(const SyntaxNode &argument) {
         use(value);
         return;
     }
-    if (!variable.owned && compilerMutation() != 197) {
+    bool held = variable.captured && compilerMutation() != 267;
+    if ((!variable.owned || held) && compilerMutation() != 197) {
         error(DiagnosticCode::MoveNotOwned, argument,
               "`" + std::string(value.text) + "` is borrowed; write `copy " +
                   std::string(value.text) + "`");

@@ -2,6 +2,9 @@
 // holder of the moved value. Too many live names only keeps the panic, never hides a use.
 #include "compiler/Liveness.h"
 
+#include "compiler/CompilerMutation.h"
+#include <optional>
+
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -42,26 +45,27 @@ class Liveness {
             scoped(declaredIn(node), [&] { children(node); });
             return;
         case NodeKind::IfStatement:
-        case NodeKind::IfExpression:
         case NodeKind::SwitchStatement:
-        case NodeKind::SwitchExpression:
             branches(node);
             return;
+        case NodeKind::IfExpression:
+        case NodeKind::SwitchExpression:
+            value(&live_, [&] { branches(node); });
+            return;
         case NodeKind::WhileStatement:
-        case NodeKind::WhileExpression:
-            loop(node.children[0], node.children[1], nullptr);
-            return;
         case NodeKind::ForStatement:
-        case NodeKind::ForExpression:
-            scoped(declaredIn(*node.children[0]), [&] {
-                loop(node.children[1], node.children[3], node.children[2]);
-                walk(*node.children[0]);
-            });
-            return;
         case NodeKind::ForEachStatement:
+            loopStatement(node);
+            return;
+        case NodeKind::WhileExpression:
+        case NodeKind::ForExpression:
         case NodeKind::ForEachExpression:
-            scoped({std::string(node.text)}, [&] { loop(nullptr, node.children[2], nullptr); });
-            walk(*node.children[1]);
+            value(nullptr, [&] { loopStatement(node); });
+            return;
+        case NodeKind::Yield: // outside a loop it goes on after the value expression
+            if (!values_.empty() && values_.back() && compilerMutation() != 271) // mutation 271
+                live_ = *values_.back();
+            children(node);
             return;
         case NodeKind::Break:
         case NodeKind::Continue:
@@ -71,7 +75,7 @@ class Liveness {
             return;
         case NodeKind::Else:
         case NodeKind::Catch:
-            skippable(node);
+            value(&live_, [&] { skippable(node); });
             return;
         case NodeKind::Return:
             live_.clear();
@@ -93,6 +97,28 @@ class Liveness {
     }
 
   private:
+    // `after`: the names live behind a value expression, null for a loop (its `yield` goes on).
+    template <typename Body> void value(const Names *after, Body body) {
+        values_.push_back(after == nullptr ? std::nullopt : std::optional<Names>(*after));
+        body();
+        values_.pop_back();
+    }
+
+    void loopStatement(const SyntaxNode &node) {
+        if (node.kind == NodeKind::ForStatement || node.kind == NodeKind::ForExpression)
+            scoped(declaredIn(*node.children[0]), [&] {
+                loop(node.children[1], node.children[3], node.children[2]);
+                walk(*node.children[0]);
+            });
+        else if (node.kind == NodeKind::ForEachStatement ||
+                 node.kind == NodeKind::ForEachExpression) {
+            scoped({std::string(node.text)}, [&] { loop(nullptr, node.children[2], nullptr); });
+            walk(*node.children[1]);
+        } else {
+            loop(node.children[0], node.children[1], nullptr);
+        }
+    }
+
     void children(const SyntaxNode &node) {
         for (size_t i = node.children.size(); i-- > 0;)
             if (node.children[i] != nullptr)
@@ -192,6 +218,7 @@ class Liveness {
     TypedProgram &program_;
     Names live_;
     std::vector<Targets> targets_;
+    std::vector<std::optional<Names>> values_; // per open value expression
 };
 
 } // namespace

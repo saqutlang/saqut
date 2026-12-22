@@ -1,0 +1,34 @@
+// A move in a block that leaves is not seen after it; a lambda that assigns a new value keeps the
+// variable owned.
+// OUTPUT: 1
+// OUTPUT: 3
+struct Job { id : int; }
+
+Result<int> parse() {
+    return 4;
+}
+
+void run(body : void()) {
+    body();
+}
+
+void take(out : channel<Job>) {
+    let job : Job = {id = 1};
+    let v : int = parse() catch e {
+        out.send(job);
+        return;
+    };
+    print(job.id);
+    run(void() {
+        job = {id = 3};
+    });
+    out.send(job);
+}
+
+int main() {
+    let out : channel<Job> = channel<Job>(1);
+    take(out);
+    let got : Job = out.receive() ?? {id = 0};
+    print(got.id);
+    return 0;
+}

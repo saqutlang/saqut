@@ -1,0 +1,16 @@
+// The step of a `for` is also reached by `continue`: what was moved on the way there is moved.
+// ERROR: 5:39: error: `a` is used after it was moved by `send` [UseAfterMove]
+void step(out : channel<int[]>) {
+    let a : int[] = [];
+    for (let i : int = 0; i < 1; i += a.length) {
+        a = [1];
+        if (i == 0) {
+            out.send(a);
+            continue;
+        }
+    }
+}
+
+int main() {
+    return 0;
+}

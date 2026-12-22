@@ -1,0 +1,111 @@
+// A join of two paths keeps the lock of both (if, switch, loop, for-each, two nested locks), the name
+// of a lock block takes no value of another lock, and only what is protected on every path is stored.
+// ERROR: 23:17: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 37:17: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 46:21: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 59:17: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 69:18: error: only a new value or a `copy` can be put into the protected value [LockEscape]
+// ERROR: 70:21: error: only a new value or a `copy` can be put into the protected value [LockEscape]
+// ERROR: 82:18: error: only a new value or a `copy` can be put into the protected value [LockEscape]
+// ERROR: 95:22: error: a value of the lock block cannot be stored outside of it [LockEscape]
+// ERROR: 96:22: error: a value of the lock block cannot be stored outside of it [LockEscape]
+// ERROR: 104:17: error: a value of the lock block cannot be stored outside of it [LockEscape]
+struct Job { id : int; }
+struct Stats { last : Job; other : Job; jobs : Job[]; }
+
+void afterIf(stats : mutex<Stats>, flag : bool) {
+    let outer : Job = {id = 0};
+    lock (stats as s) {
+        let local : Job = {id = 9};
+        if (flag) {
+            local = s.last;
+        }
+        outer = local;
+    }
+}
+
+void afterSwitch(stats : mutex<Stats>, k : int) {
+    let outer : Job = {id = 0};
+    lock (stats as s) {
+        let local : Job = {id = 9};
+        switch (k) {
+        case 1:
+            local = s.last;
+        default:
+            local = {id = 3};
+        }
+        outer = local;
+    }
+}
+
+void inLoop(stats : mutex<Stats>) {
+    let outer : Job = {id = 0};
+    lock (stats as s) {
+        let local : Job = {id = 9};
+        for (let i : int = 0; i < 2; i += 1) {
+            outer = local;
+            local = s.last;
+        }
+    }
+}
+
+void forEach(stats : mutex<Stats>) {
+    let outer : Job = {id = 0};
+    lock (stats as s) {
+        let local : Job = {id = 9};
+        for (const job : Job in s.jobs) {
+            local = job;
+        }
+        outer = local;
+    }
+}
+
+void protectedOnOnePath(stats : mutex<Stats>, mine : Job, flag : bool) {
+    lock (stats as s) {
+        let local : Job = mine;
+        if (flag) {
+            local = s.last;
+        }
+        s.last = local;
+        s.jobs.push(local);
+    }
+}
+
+void protectedOnTheOtherPath(stats : mutex<Stats>, mine : Job, flag : bool) {
+    lock (stats as s) {
+        let local : Job = mine;
+        if (flag) {
+        } else {
+            local = s.last;
+        }
+        local.id = s.other.id;
+        s.last = local;
+    }
+}
+
+void twoLocks(first : mutex<Stats>, second : mutex<Stats>, flag : bool) {
+    lock (first as a) {
+        lock (second as b) {
+            let local : Job = {id = 3};
+            if (flag) {
+                local = a.last;
+            } else {
+                local = b.last;
+            }
+            b.last = local;
+            a.last = local;
+        }
+    }
+}
+
+void otherName(first : mutex<Stats>, second : mutex<Stats>) {
+    lock (first as a) {
+        lock (second as b) {
+            b = a;
+        }
+    }
+}
+
+int main() {
+    return 0;
+}

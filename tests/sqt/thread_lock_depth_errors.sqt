@@ -1,0 +1,147 @@
+// Lock blocks nested deeper than 63: a value of one of them is never taken to be of exactly one.
+// ERROR: 76:280: error: a value of the lock block cannot be stored outside of it [LockEscape]
+struct Job { id : int; }
+struct Stats { last : Job; }
+
+void deep(m : mutex<Stats>) {
+    lock (m as s1) {
+        lock (m as s2) {
+            lock (m as s3) {
+                lock (m as s4) {
+                    lock (m as s5) {
+                        lock (m as s6) {
+                            lock (m as s7) {
+                                lock (m as s8) {
+                                    lock (m as s9) {
+                                        lock (m as s10) {
+                                            lock (m as s11) {
+                                                lock (m as s12) {
+                                                    lock (m as s13) {
+                                                        lock (m as s14) {
+                                                            lock (m as s15) {
+                                                                lock (m as s16) {
+                                                                    lock (m as s17) {
+                                                                        lock (m as s18) {
+                                                                            lock (m as s19) {
+                                                                                lock (m as s20) {
+                                                                                    lock (m as s21) {
+                                                                                        lock (m as s22) {
+                                                                                            lock (m as s23) {
+                                                                                                lock (m as s24) {
+                                                                                                    lock (m as s25) {
+                                                                                                        lock (m as s26) {
+                                                                                                            lock (m as s27) {
+                                                                                                                lock (m as s28) {
+                                                                                                                    lock (m as s29) {
+                                                                                                                        lock (m as s30) {
+                                                                                                                            lock (m as s31) {
+                                                                                                                                lock (m as s32) {
+                                                                                                                                    lock (m as s33) {
+                                                                                                                                        lock (m as s34) {
+                                                                                                                                            lock (m as s35) {
+                                                                                                                                                lock (m as s36) {
+                                                                                                                                                    lock (m as s37) {
+                                                                                                                                                        lock (m as s38) {
+                                                                                                                                                            lock (m as s39) {
+                                                                                                                                                                lock (m as s40) {
+                                                                                                                                                                    lock (m as s41) {
+                                                                                                                                                                        lock (m as s42) {
+                                                                                                                                                                            lock (m as s43) {
+                                                                                                                                                                                lock (m as s44) {
+                                                                                                                                                                                    lock (m as s45) {
+                                                                                                                                                                                        lock (m as s46) {
+                                                                                                                                                                                            lock (m as s47) {
+                                                                                                                                                                                                lock (m as s48) {
+                                                                                                                                                                                                    lock (m as s49) {
+                                                                                                                                                                                                        lock (m as s50) {
+                                                                                                                                                                                                            lock (m as s51) {
+                                                                                                                                                                                                                lock (m as s52) {
+                                                                                                                                                                                                                    lock (m as s53) {
+                                                                                                                                                                                                                        lock (m as s54) {
+                                                                                                                                                                                                                            lock (m as s55) {
+                                                                                                                                                                                                                                lock (m as s56) {
+                                                                                                                                                                                                                                    lock (m as s57) {
+                                                                                                                                                                                                                                        lock (m as s58) {
+                                                                                                                                                                                                                                            lock (m as s59) {
+                                                                                                                                                                                                                                                lock (m as s60) {
+                                                                                                                                                                                                                                                    lock (m as s61) {
+                                                                                                                                                                                                                                                        lock (m as s62) {
+                                                                                                                                                                                                                                                            lock (m as s63) {
+                                                                                                                                                                                                                                                                let near : Job = s63.last;
+                                                                                                                                                                                                                                                                s63.last = near;
+                                                                                                                                                                                                                                                                lock (m as s64) {
+                                                                                                                                                                                                                                                                    lock (m as s65) {
+                                                                                                                                                                                                                                                                        lock (m as s66) {
+                                                                                                                                                                                                                                                                            let far : Job = s66.last;
+                                                                                                                                                                                                                                                                            s66.last = far;
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
+                                                                                                                                                                                        }
+                                                                                                                                                                                    }
+                                                                                                                                                                                }
+                                                                                                                                                                            }
+                                                                                                                                                                        }
+                                                                                                                                                                    }
+                                                                                                                                                                }
+                                                                                                                                                            }
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+int main() {
+    return 0;
+}

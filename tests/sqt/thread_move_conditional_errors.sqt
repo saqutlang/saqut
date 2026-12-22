@@ -1,0 +1,69 @@
+// The block of `catch` / `else` and the right side of `??` `&&` `||` run on some paths only: a
+// `return` there does not end the function, a new value there does not replace a moved one. A lambda
+// that assigns a borrowed value leaves the variable borrowed.
+// ERROR: 24:11: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 31:11: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 38:11: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 45:11: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 53:14: error: `job` is borrowed; write `copy job` [SendNotOwned]
+// ERROR: 64:14: error: `job` is borrowed; write `copy job` [SendNotOwned]
+struct Job { id : int; }
+
+Result<int> parse() {
+    return Error("no");
+}
+
+void run(body : void()) {
+    body();
+}
+
+void returnInCatch(out : channel<Job>) {
+    let v : int = parse() catch e { return; };
+    let job : Job = {id = 1};
+    out.send(job);
+    print(job.id);
+}
+
+void newValueInCatch(out : channel<Job>) {
+    let job : Job = {id = 1};
+    out.send(job);
+    let v : int = parse() catch e { job = {id = 2}; yield 0; };
+    print(job.id);
+}
+
+void newValueInElse(out : channel<Job>, o : opt<int>) {
+    let job : Job = {id = 1};
+    out.send(job);
+    let v : int = o else { job = {id = 2}; yield 0; };
+    print(job.id);
+}
+
+void newValueOnTheRight(out : channel<Job>, o : opt<int>) {
+    let job : Job = {id = 1};
+    out.send(job);
+    let v : int = o ?? (o else { job = {id = 2}; yield 0; });
+    print(job.id);
+}
+
+void borrowedInLambda(out : channel<Job>, p : Job) {
+    let job : Job = {id = 1};
+    run(void() {
+        job = p;
+    });
+    out.send(job);
+}
+
+void borrowedInNestedLambda(out : channel<Job>, p : Job) {
+    let job : Job = {id = 1};
+    run(void() {
+        run(void() {
+            job = p;
+            return;
+        });
+    });
+    out.send(job);
+}
+
+int main() {
+    return 0;
+}

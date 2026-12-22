@@ -64,7 +64,9 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
     std::string text = sourceText(*value);
     if (index >= 0) {
         const Variable &variable = state_.variables[index];
-        if (!variable.owned &&
+        // mutation 267: a new value assigned to a captured local can be given away again
+        bool held = variable.captured && compilerMutation() != 267;
+        if ((!variable.owned || held) &&
             compilerMutation() != 197) { // mutation 197: borrowed values may be moved
             if (isMove)
                 error(DiagnosticCode::MoveNotOwned, argument,
