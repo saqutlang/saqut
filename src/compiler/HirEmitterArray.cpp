@@ -173,7 +173,8 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
     retainValue({value, Own::Borrowed, element}); // every element keeps its own count
     builder_.arrayPush(elementT, builder_.optUnwrap(hirType(type), array), value);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    if (!chunks.active) emitSafepoint();
+    if (!chunks.active)
+        emitSafepoint();
     builder_.br(condition);
     finishChunks(chunks, index, count, end);
     startBlock(end);
@@ -226,11 +227,12 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
 // (retained) for the whole loop, so reassigning the name it came from cannot free it; its length
 // is read once and checked again before every round (a change panics).
 static bool usesForeachIndex(const SyntaxNode &node) {
-    if (node.kind == NodeKind::Call && !node.children.empty() && node.children[0]->kind == NodeKind::Name &&
-        node.children[0]->text == "__foreach_index")
+    if (node.kind == NodeKind::Call && !node.children.empty() &&
+        node.children[0]->kind == NodeKind::Name && node.children[0]->text == "__foreach_index")
         return true;
     for (const SyntaxNode *child : node.children)
-        if (child != nullptr && usesForeachIndex(*child)) return true;
+        if (child != nullptr && usesForeachIndex(*child))
+            return true;
     return false;
 }
 
@@ -260,7 +262,9 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
         builder_.declareVariable(longT, uniqueName("each.length"), builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(length);
     builder_.assignTo(builder_.arrayLen(elementT, first), length);
-    if (usesForeachIndex(*node.children[2])) // one range check of the length: every index below it fits an int (the optimizer then drops the per-index checks)
+    if (usesForeachIndex(
+            *node.children[2])) // one range check of the length: every index below it fits an int
+                                // (the optimizer then drops the per-index checks)
         builder_.conv(longT, length, hirType(Ty::Int));
     hir::Var *index =
         builder_.declareVariable(longT, uniqueName("each.i"), builder_.constSigned(longT, 0));
@@ -275,9 +279,11 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     hir::Block *end = builder_.declareBlock(uniqueName("each.end"));
     Chunks chunks = beginChunks(index, length, end);
     if (chunks.active && usesForeachIndex(*node.children[2])) {
-        // the end of a chunk passes through one checked i32 round trip per chunk: below it every index fits an int
+        // the end of a chunk passes through one checked i32 round trip per chunk: below it every
+        // index fits an int
         hir::Type *intTy = hirType(Ty::Int);
-        builder_.assignTo(builder_.conv(intTy, builder_.conv(longT, chunks.limit, intTy), longT), chunks.limit);
+        builder_.assignTo(builder_.conv(intTy, builder_.conv(longT, chunks.limit, intTy), longT),
+                          chunks.limit);
     }
     builder_.br(condition);
     startBlock(condition);
@@ -312,7 +318,8 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     loops_.pop_back();
     startBlock(step);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    if (!chunks.active) emitSafepoint();
+    if (!chunks.active)
+        emitSafepoint();
     builder_.br(condition);
     finishChunks(chunks, index, length, end);
     startBlock(end);

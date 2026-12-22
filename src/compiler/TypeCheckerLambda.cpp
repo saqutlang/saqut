@@ -34,7 +34,8 @@ Ty TypeChecker::resolveParameterType(const SyntaxNode &typeNode) {
 
 // A direct call argument: the only place where a lambda or a function-typed name is a value.
 Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
-    if (argument.kind == frontend::NodeKind::MoveArgument || argument.kind == frontend::NodeKind::CopyArgument) {
+    if (argument.kind == frontend::NodeKind::MoveArgument ||
+        argument.kind == frontend::NodeKind::CopyArgument) {
         // the callers already decided that the keyword is allowed here
         Ty type = checkArgumentValue(*argument.children[0], expected);
         if (argument.kind == frontend::NodeKind::CopyArgument && type != Ty::Error)

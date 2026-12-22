@@ -125,9 +125,10 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         Ty type = typeOf(*declarator); // the declared type
         std::string name(declarator->text);
         if (declarator->children.size() < 2) {
-            // A late local (DECISIONS.md K-10): the slot is reset to its placeholder ("" or null) here,
-            // so the first assignment's "release the old value" meets the placeholder, also when
-            // a loop comes back to this declaration after the previous round released the value.
+            // A late local (DECISIONS.md K-10): the slot is reset to its placeholder ("" or null)
+            // here, so the first assignment's "release the old value" meets the placeholder, also
+            // when a loop comes back to this declaration after the previous round released the
+            // value.
             hir::Var *variable = declareLocal(type, name);
             builder_.setVariableDebugName(variable, name);
             locate(*declarator);
@@ -230,7 +231,8 @@ void HirEmitter::emitIf(const SyntaxNode &node) {
 void HirEmitter::emitWhile(const SyntaxNode &node) {
     PollScope pollScope(*this, *node.children[1]);
     if (const SyntaxNode *bound = countedWhileBound(node)) {
-        emitCountedLoop(nullptr, *node.children[0], *node.children[1]->children.back(), *node.children[1], true, *bound);
+        emitCountedLoop(nullptr, *node.children[0], *node.children[1]->children.back(),
+                        *node.children[1], true, *bound);
         return;
     }
     hir::Block *condBlock = builder_.declareBlock(uniqueName("while.cond"));
@@ -336,16 +338,19 @@ void HirEmitter::emitJump(bool isBreak) {
 // Emitted before the loop's condition block: the block that picks the end of the first chunk.
 HirEmitter::Chunks HirEmitter::beginChunks(hir::Var *index, hir::Var *length, hir::Block *) {
     Chunks chunks;
-    if (rt::preemptDisabled() || pollSuppressed_) return chunks;
+    if (rt::preemptDisabled() || pollSuppressed_)
+        return chunks;
     chunks.active = true;
     hir::Type *longT = hirType(Ty::Long);
     chunks.start = builder_.declareBlock(uniqueName("chunk.start"));
     chunks.done = builder_.declareBlock(uniqueName("chunk.done"));
-    chunks.limit = builder_.declareVariable(longT, uniqueName("chunk.limit"), builder_.constSigned(longT, 0));
+    chunks.limit =
+        builder_.declareVariable(longT, uniqueName("chunk.limit"), builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(chunks.limit);
     builder_.br(chunks.start);
     startBlock(chunks.start);
-    hir::Value *wanted = builder_.add(longT, index, builder_.constSigned(longT, rt::config::kPreemptChunkIterations));
+    hir::Value *wanted = builder_.add(
+        longT, index, builder_.constSigned(longT, rt::config::kPreemptChunkIterations));
     hir::Value *fits = builder_.compare(hir::Op::Lt, longT, wanted, length);
     builder_.assignTo(builder_.select(longT, fits, wanted, length), chunks.limit);
     return chunks;
@@ -355,9 +360,12 @@ hir::Value *HirEmitter::chunkBound(const Chunks &chunks, hir::Var *length) {
     return chunks.active ? static_cast<hir::Value *>(chunks.limit) : length;
 }
 
-// The block the inner condition leaves when the chunk is used up: poll, then the next chunk or the end.
-void HirEmitter::finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end) {
-    if (!chunks.active) return;
+// The block the inner condition leaves when the chunk is used up: poll, then the next chunk or the
+// end.
+void HirEmitter::finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length,
+                              hir::Block *end) {
+    if (!chunks.active)
+        return;
     hir::Type *longT = hirType(Ty::Long);
     // chunks.done is entered when the chunk is used up: decide between the next chunk and the end
     hir::Block *poll = builder_.declareBlock(uniqueName("chunk.poll"));
@@ -373,17 +381,22 @@ void HirEmitter::finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *l
 }
 
 bool HirEmitter::callsFunctionValue(const SyntaxNode &node) {
-    if (node.kind == NodeKind::Call && !node.children.empty() && node.children[0]->kind == NodeKind::Name) {
+    if (node.kind == NodeKind::Call && !node.children.empty() &&
+        node.children[0]->kind == NodeKind::Name) {
         const Binding *binding = findBinding(std::string(node.children[0]->text));
-        if (binding != nullptr && binding->type.is(TyKind::Function)) return true;
+        if (binding != nullptr && binding->type.is(TyKind::Function))
+            return true;
     }
     for (const SyntaxNode *child : node.children)
-        if (child != nullptr && callsFunctionValue(*child)) return true;
+        if (child != nullptr && callsFunctionValue(*child))
+            return true;
     return false;
 }
 
-HirEmitter::PollScope::PollScope(HirEmitter &owner, const SyntaxNode &body) : emitter(owner), saved(owner.pollSuppressed_) {
-    bool inStandard = owner.info_ != nullptr && owner.info_->module != nullptr && owner.info_->module->isStandard;
+HirEmitter::PollScope::PollScope(HirEmitter &owner, const SyntaxNode &body)
+    : emitter(owner), saved(owner.pollSuppressed_) {
+    bool inStandard =
+        owner.info_ != nullptr && owner.info_->module != nullptr && owner.info_->module->isStandard;
     // mutation 186: the exemption also applies to loops that call a lambda
     bool exempt = inStandard && compilerMutation() != 187 && // mutation 187: no loop is exempt
                   (compilerMutation() == 186 || !owner.callsFunctionValue(body));

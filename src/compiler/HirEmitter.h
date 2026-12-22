@@ -42,12 +42,13 @@ class HirEmitter {
         Ty type = Ty::Error;
         bool fromContainer = false;
         bool fromField = false; // the container is a struct (separate mutation hooks)
-        hir::Var *stamp = nullptr; // a temporary borrow: the epoch stamp its release compares (K-109)
+        hir::Var *stamp =
+            nullptr; // a temporary borrow: the epoch stamp its release compares (K-109)
     };
     struct Binding {
         hir::Value *value = nullptr; // a %parameter or a $variable
         Ty type = Ty::Error;
-        int capture = -1; // in a lambda body: the index of the captured outer name (value is null)
+        int capture = -1;  // in a lambda body: the index of the captured outer name (value is null)
         bool cell = false; // `value` holds the heap cell of a variable a callback captures
     };
     struct Local {
@@ -67,7 +68,7 @@ class HirEmitter {
     struct Loop {
         hir::Block *breakTarget = nullptr;
         hir::Block *continueTarget = nullptr;
-        size_t scopeDepth = 0; // scopes at or above this index die when the loop is left
+        size_t scopeDepth = 0;           // scopes at or above this index die when the loop is left
         bool continueIsBackEdge = false; // `continue` jumps straight back to the condition (while)
     };
     struct LazyBlock { // a block that is only created when some branch really reaches it
@@ -98,7 +99,7 @@ class HirEmitter {
         hir::Function *function = nullptr;
         TypeBindings bindings;
         const LambdaShape *shape = nullptr;
-        Ty classType; // init functions
+        Ty classType;   // init functions
         Ty callbackBox; // a callback body: the obj with the channel and the captured cells
     };
     void emitFunction(const PendingBody &body);
@@ -123,7 +124,8 @@ class HirEmitter {
 
     // ---- HirEmitterRc.cpp: ownership helpers (the RC rules live here)
     void retainValue(const Val &value);
-    // K-109 temporary borrow rule: a retain that a release of the same function undoes takes an epoch stamp.
+    // K-109 temporary borrow rule: a retain that a release of the same function undoes takes an
+    // epoch stamp.
     void storeSlotBorrow(hir::Var *slot, const Val &value);
     hir::Var *newStamp();
     hir::Var *stampOf(hir::Var *local);
@@ -188,7 +190,8 @@ class HirEmitter {
                              Ty from, Ty to);
     Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
     Val emitElementText(const frontend::SyntaxNode &node, const Val &value);
-    Val emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to, std::string_view mode);
+    Val emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to,
+                         std::string_view mode);
     hir::Value *emitStringToBytes(hir::Value *text);
     hir::Value *emitBytesToString(hir::Value *bytes);
     hir::Value *emitStringSlice(hir::Value *text, hir::Value *from, hir::Value *count);
@@ -257,10 +260,12 @@ class HirEmitter {
     Val readCapture(const Binding &binding);
     void storeIntoCapture(const Binding &binding, Val value);
 
-    // ---- HirEmitterThread.cpp: what crosses a thread boundary, `spawn`, for-each over a channel (K-120, K-121)
+    // ---- HirEmitterThread.cpp: what crosses a thread boundary, `spawn`, for-each over a channel
+    // (K-120, K-121)
     struct SpawnThunk {
-        hir::Function *function = nullptr;  // (i64 argument) -> void
-        hir::TypeDef *arguments = nullptr;  // obj with one field per parameter, null without parameters
+        hir::Function *function = nullptr; // (i64 argument) -> void
+        hir::TypeDef *arguments =
+            nullptr; // obj with one field per parameter, null without parameters
         hir::Function *callee = nullptr;
     };
     Val emitCopy(const frontend::SyntaxNode &node);
@@ -272,7 +277,8 @@ class HirEmitter {
     void storeInNewMutex(const frontend::SyntaxNode &node, const Val &mutex);
     void emitLock(const frontend::SyntaxNode &node);
     void emitUnlock(const Scope &scope);
-    void releaseDeadLocals(const frontend::SyntaxNode &call, const std::vector<const frontend::SyntaxNode *> &arguments);
+    void releaseDeadLocals(const frontend::SyntaxNode &call,
+                           const std::vector<const frontend::SyntaxNode *> &arguments);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);
     Val checkedCapacity(const frontend::SyntaxNode &node, const Val &capacity);
     void emitChannelForEach(const frontend::SyntaxNode &node);
@@ -347,21 +353,24 @@ class HirEmitter {
     void emitCountedFor(const frontend::SyntaxNode &node, const frontend::SyntaxNode &bound);
     const frontend::SyntaxNode *countedWhileBound(const frontend::SyntaxNode &node);
     void emitCountedLoop(const frontend::SyntaxNode *init, const frontend::SyntaxNode &condition,
-                         const frontend::SyntaxNode &step, const frontend::SyntaxNode &body, bool stepIsLast,
-                         const frontend::SyntaxNode &bound);
+                         const frontend::SyntaxNode &step, const frontend::SyntaxNode &body,
+                         bool stepIsLast, const frontend::SyntaxNode &bound);
     void emitReturn(const frontend::SyntaxNode &node);
     void emitJump(bool isBreak);
-    // K-115 loop splitting: `limit` is the end of the current chunk; `start` computes it, `done` polls.
+    // K-115 loop splitting: `limit` is the end of the current chunk; `start` computes it, `done`
+    // polls.
     struct Chunks {
         hir::Var *limit = nullptr;
         hir::Block *start = nullptr, *done = nullptr;
         bool active = false;
     };
     Chunks beginChunks(hir::Var *index, hir::Var *length, hir::Block *end);
-    hir::Value *chunkBound(const Chunks &chunks, hir::Var *length); // the value the inner condition compares with
+    hir::Value *chunkBound(const Chunks &chunks,
+                           hir::Var *length); // the value the inner condition compares with
     void finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end);
     void emitSafepoint();
-    // K-115 addition: a loop in a std function whose body calls no user function value gets no loop poll.
+    // K-115 addition: a loop in a std function whose body calls no user function value gets no loop
+    // poll.
     bool callsFunctionValue(const frontend::SyntaxNode &node);
     struct PollScope {
         HirEmitter &emitter;
@@ -370,7 +379,9 @@ class HirEmitter {
         ~PollScope() { emitter.pollSuppressed_ = saved; }
     };
     bool pollSuppressed_ = false;
-    std::vector<hir::Value *> eachIndices_; // the index variable of each array for-each being emitted // preemption poll (K-103); nothing under --preempt=off
+    std::vector<hir::Value *>
+        eachIndices_; // the index variable of each array for-each being emitted // preemption poll
+                      // (K-103); nothing under --preempt=off
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);
@@ -407,24 +418,26 @@ class HirEmitter {
     std::map<InstanceKey, hir::Function *> instances_; // generic functions and methods
     std::vector<PendingBody> pending_;                 // bodies still to emit, in order
     TypeBindings bindings_;                            // the body being emitted
-    hir::Value *environment_ = nullptr;          // a lambda body: its stackref<environment>
-    hir::Value *self_ = nullptr;                 // a method body: the receiver (`this`)
-    const StructInfo *constructing_ = nullptr;   // an init function: its class
-    Ty constructingType_;                        // ... with its type arguments
-    std::vector<hir::Var *> fieldLocals_;        // an init function: one local per field
-    std::vector<bool> fieldWritten_;             // ... which of them already hold a stored value
-    std::unordered_set<const frontend::SyntaxNode *> topLevelAssignments_; // ... assignments at the body's top level
+    hir::Value *environment_ = nullptr;                // a lambda body: its stackref<environment>
+    hir::Value *self_ = nullptr;                       // a method body: the receiver (`this`)
+    const StructInfo *constructing_ = nullptr;         // an init function: its class
+    Ty constructingType_;                              // ... with its type arguments
+    std::vector<hir::Var *> fieldLocals_;              // an init function: one local per field
+    std::vector<bool> fieldWritten_; // ... which of them already hold a stored value
+    std::unordered_set<const frontend::SyntaxNode *>
+        topLevelAssignments_;                      // ... assignments at the body's top level
     std::vector<OwnedParameter> constructorOwned_; // ... the verdict for its parameters
     struct MovableParameter {
         Ty type;
         bool moved = false;
     };
-    std::unordered_map<hir::Value *, MovableParameter> movableParameters_; // owned %parameters of the init being emitted
+    std::unordered_map<hir::Value *, MovableParameter>
+        movableParameters_; // owned %parameters of the init being emitted
     std::unordered_map<const StructInfo *, hir::FnTable *> tables_;
     std::unordered_map<const hir::FnTable *, const StructInfo *> tableOwners_;
     std::unordered_map<Ty, hir::TypeDef *> fieldStructs_;
     std::unordered_map<Ty, hir::Function *> classInits_;
-    const LambdaShape *shape_ = nullptr;         // a lambda body: its shape
+    const LambdaShape *shape_ = nullptr; // a lambda body: its shape
     std::unordered_map<Ty, hir::TypeDef *> structDefinitions_;
     std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
@@ -435,7 +448,8 @@ class HirEmitter {
     std::vector<YieldTarget> yieldTargets_;
     // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
     std::unordered_map<hir::Var *, hir::Value *> parameterCopies_;
-    std::unordered_map<hir::Var *, hir::Var *> localStamps_; // reference local -> its epoch stamp variable
+    std::unordered_map<hir::Var *, hir::Var *>
+        localStamps_;         // reference local -> its epoch stamp variable
     bool terminated_ = false; // the current block already has its terminator
     unsigned counter_ = 0;
 };

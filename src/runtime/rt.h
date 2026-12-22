@@ -2,14 +2,16 @@
 //
 // HEAP OBJECTS: all start with the same header  { i64 rc, const TypeDesc *desc }
 //   obj    : { rc, desc, alanlar... }
-//   string : { rc, desc, i64 len, u8 bytes[len], u8 zero[4] } (bytes live in the same block as the header;
+//   string : { rc, desc, i64 len, u8 bytes[len], u8 zero[4] } (bytes live in the same block as the
+//   header;
 //                                                         the 4 zero bytes are not counted in len)
 //   array  : { rc, desc, i64 len, i64 cap, ptr data }    (data is a separate block; on growth only
 //                                                         data moves, the reference stays fixed)
 // A debugger and a future heap explorer special-case no type: the desc in the header
 // describes everything.
 //
-// rc < 0 (bit 63, RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch it.
+// rc < 0 (bit 63, RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch
+// it.
 //
 // Iterative drop: an object whose count reaches 0 is handed to rt_release_dead. The rc field is
 // reused as the "next dead object" pointer (an intrusive list, no extra allocation). desc->drop
@@ -29,13 +31,16 @@ namespace saqut::rt {
 
 inline constexpr int64_t RT_IMMORTAL = -1;
 
-// Layout of the counter word (docs/ADR.md ADR-5). Retain is a plain `+1`; release tests the count bits only.
+// Layout of the counter word (docs/ADR.md ADR-5). Retain is a plain `+1`; release tests the count
+// bits only.
 //   bit 63      immortal (the sign bit: rc < 0)
-//   bit 62      RC_BUFFERED  the object is a cycle candidate ("purple"); the collector finds candidates by
+//   bit 62      RC_BUFFERED  the object is a cycle candidate ("purple"); the collector finds
+//   candidates by
 //                            walking the heap, there is no buffer (K-113)
 //   bit 60-61   RC_COLOR     collector colour (black, gray, white, purple)
 //   bit 59      RC_HAS_WEAK  a weak box points at this object
-//   bit 0-58    RC_COUNT_MASK the reference count (59 bits: it cannot overflow, so retain has no check)
+//   bit 0-58    RC_COUNT_MASK the reference count (59 bits: it cannot overflow, so retain has no
+//   check)
 inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 59) - 1;
 inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
 inline constexpr int RC_COLOR_SHIFT = 60;
@@ -50,25 +55,34 @@ inline constexpr int64_t kStringTailBytes = 4;
 // Produced at compile time, lives in read-only memory; one per heap type.
 // The format is VERSIONED: `version` is always the first field (offset 0). Adding or changing
 // a field bumps the version. Independent of DWARF; the runtime needs it (drop, element size).
-inline constexpr uint32_t TYPEDESC_VERSION = 3; // 2: function tables (tableCount, tables); 3: `flags` (was reserved)
+inline constexpr uint32_t TYPEDESC_VERSION =
+    3; // 2: function tables (tableCount, tables); 3: `flags` (was reserved)
 
 // TypeDesc::flags bits
-inline constexpr uint32_t TYPEDESC_MAY_CYCLE = 1; // an object of this type can be on a reference cycle (CycleAnalysis)
+inline constexpr uint32_t TYPEDESC_MAY_CYCLE =
+    1; // an object of this type can be on a reference cycle (CycleAnalysis)
 
 enum DescKind : uint32_t {
-    KIND_OBJ = 1,     // heap, reference counted
-    KIND_ARRAY = 2,   // heap
-    KIND_STRING = 3,  // heap
-    KIND_STRUCT = 4,  // VALUE type: appears in no header; only describes layout inside field tables
+    KIND_OBJ = 1,    // heap, reference counted
+    KIND_ARRAY = 2,  // heap
+    KIND_STRING = 3, // heap
+    KIND_STRUCT = 4, // VALUE type: appears in no header; only describes layout inside field tables
 };
 
 // Field / element type code
 enum TypeCode : uint32_t {
     CODE_VOID = 0,
     CODE_BOOL = 1,
-    CODE_I8 = 2, CODE_I16 = 3, CODE_I32 = 4, CODE_I64 = 5,
-    CODE_U8 = 6, CODE_U16 = 7, CODE_U32 = 8, CODE_U64 = 9,
-    CODE_F32 = 10, CODE_F64 = 11,
+    CODE_I8 = 2,
+    CODE_I16 = 3,
+    CODE_I32 = 4,
+    CODE_I64 = 5,
+    CODE_U8 = 6,
+    CODE_U16 = 7,
+    CODE_U32 = 8,
+    CODE_U64 = 9,
+    CODE_F32 = 10,
+    CODE_F64 = 11,
     CODE_REF = 12,    // non-null heap reference; `type` = descriptor of the target
     CODE_OPT = 13,    // nullable heap reference; `type` = descriptor of the target
     CODE_STRUCT = 14, // embedded value struct; `type` = struct descriptor
@@ -101,29 +115,33 @@ struct FieldDesc {
 };
 
 struct TypeDesc {
-    uint32_t version;     // = TYPEDESC_VERSION, ofset 0 (sabit)
-    uint32_t kind;        // DescKind
-    const char *name;     // "Node", "array<Item>", "string"
-    int64_t size;         // obj/struct: full size; array/string: header size
-    void (*drop)(void *); // releases reference fields/elements; null when there is nothing to release
+    uint32_t version; // = TYPEDESC_VERSION, ofset 0 (sabit)
+    uint32_t kind;    // DescKind
+    const char *name; // "Node", "array<Item>", "string"
+    int64_t size;     // obj/struct: full size; array/string: header size
+    void (*drop)(
+        void *); // releases reference fields/elements; null when there is nothing to release
     const TypeDesc *elem; // array: element descriptor (if REF/OPT/STRUCT), otherwise null
     uint32_t elemCode;    // array: element TypeCode
     uint32_t fieldCount;  // obj/struct: number of fields
     const FieldDesc *fields;
-    int64_t elemSize;     // array: element size
-    uint32_t tableCount;  // obj: number of function tables (0 for the other kinds)
-    uint32_t flags;       // TYPEDESC_* bits
+    int64_t elemSize;        // array: element size
+    uint32_t tableCount;     // obj: number of function tables (0 for the other kinds)
+    uint32_t flags;          // TYPEDESC_* bits
     const TableDesc *tables; // the prefix's tables first, in the same order
 };
 
 // The LightIR lowering emits this layout as `rt.typedesc` / `rt.fielddesc` structs.
-static_assert(offsetof(TypeDesc, version) == 0 && offsetof(TypeDesc, kind) == 4 && offsetof(TypeDesc, name) == 8 &&
-              offsetof(TypeDesc, size) == 16 && offsetof(TypeDesc, drop) == 24 && offsetof(TypeDesc, elem) == 32 &&
+static_assert(offsetof(TypeDesc, version) == 0 && offsetof(TypeDesc, kind) == 4 &&
+              offsetof(TypeDesc, name) == 8 && offsetof(TypeDesc, size) == 16 &&
+              offsetof(TypeDesc, drop) == 24 && offsetof(TypeDesc, elem) == 32 &&
               offsetof(TypeDesc, elemCode) == 40 && offsetof(TypeDesc, fieldCount) == 44 &&
               offsetof(TypeDesc, fields) == 48 && offsetof(TypeDesc, elemSize) == 56 &&
-              offsetof(TypeDesc, tableCount) == 64 && offsetof(TypeDesc, tables) == 72 && sizeof(TypeDesc) == 80);
-static_assert(offsetof(FieldDesc, name) == 0 && offsetof(FieldDesc, offset) == 8 && offsetof(FieldDesc, type) == 16 &&
-              offsetof(FieldDesc, code) == 24 && offsetof(FieldDesc, flags) == 28 && sizeof(FieldDesc) == 32);
+              offsetof(TypeDesc, tableCount) == 64 && offsetof(TypeDesc, tables) == 72 &&
+              sizeof(TypeDesc) == 80);
+static_assert(offsetof(FieldDesc, name) == 0 && offsetof(FieldDesc, offset) == 8 &&
+              offsetof(FieldDesc, type) == 16 && offsetof(FieldDesc, code) == 24 &&
+              offsetof(FieldDesc, flags) == 28 && sizeof(FieldDesc) == 32);
 
 // Common header of all heap objects
 struct ObjHeader {
@@ -141,36 +159,39 @@ struct ArrayHeader {
 static_assert(sizeof(ArrayHeader) == 40);
 
 enum PanicCode : int32_t {
-    PANIC_BOUNDS = 1,     // array index out of bounds
-    PANIC_OVERFLOW = 2,   // integer overflow
-    PANIC_DIV_ZERO = 3,   // division by zero / INT_MIN / -1
-    PANIC_UNWRAP = 4,     // opt_unwrap of an empty opt
-    PANIC_CONV = 5,       // narrowing conversion did not fit
-    PANIC_SHIFT = 6,      // shift amount >= bit width
-    PANIC_CAPACITY = 7,   // negative array capacity
-    PANIC_OOM = 8,        // out of memory
-    PANIC_LENGTH_CHANGED = 9, // an array's length changed during a for-each over it (frontend)
-    PANIC_NUMBER_FORMAT = 10, // `s as int`: the text is not a valid number (DECISIONS.md K-79)
-    PANIC_NUMBER_RANGE = 11,  // `s as int`: the number does not fit the target type (K-79)
-    PANIC_SHARED = 12,        // a moved struct or array is still referenced elsewhere (K-120/24)
-    PANIC_CHANNEL_CAPACITY = 13,     // `channel<T>(n)` with n < 0
-    PANIC_STACK_OVERFLOW = 14, // raised by the guard-region handler in a spawned thread
-    PANIC_POISONED = 15,       // `lock` on a mutex whose owner died
+    PANIC_BOUNDS = 1,            // array index out of bounds
+    PANIC_OVERFLOW = 2,          // integer overflow
+    PANIC_DIV_ZERO = 3,          // division by zero / INT_MIN / -1
+    PANIC_UNWRAP = 4,            // opt_unwrap of an empty opt
+    PANIC_CONV = 5,              // narrowing conversion did not fit
+    PANIC_SHIFT = 6,             // shift amount >= bit width
+    PANIC_CAPACITY = 7,          // negative array capacity
+    PANIC_OOM = 8,               // out of memory
+    PANIC_LENGTH_CHANGED = 9,    // an array's length changed during a for-each over it (frontend)
+    PANIC_NUMBER_FORMAT = 10,    // `s as int`: the text is not a valid number (DECISIONS.md K-79)
+    PANIC_NUMBER_RANGE = 11,     // `s as int`: the number does not fit the target type (K-79)
+    PANIC_SHARED = 12,           // a moved struct or array is still referenced elsewhere (K-120/24)
+    PANIC_CHANNEL_CAPACITY = 13, // `channel<T>(n)` with n < 0
+    PANIC_STACK_OVERFLOW = 14,   // raised by the guard-region handler in a spawned thread
+    PANIC_POISONED = 15,         // `lock` on a mutex whose owner died
 };
 
 const char *panicMessage(int32_t code);
 
 // Program arguments (the frontend's `main(string[] args)` bridge reads them with rt_argc/rt_arg).
-// The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program name; it is the first argument.
+// The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program
+// name; it is the first argument.
 void setProgramArgs(std::vector<std::string> args);
 
-// Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before liveAllocations().
+// Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before
+// liveAllocations().
 void finishProgram(bool debugReport);
-// The cycle collector frees `object` without rt_release_dead: debug checking validates it here, at its death.
+// The cycle collector frees `object` without rt_release_dead: debug checking validates it here, at
+// its death.
 void noteCollectedObject(const void *object);
 
-// True once a spawned thread died of a panic: what its frames held is never released (no unwinding), so the leak
-// counter and the object count say nothing any more.
+// True once a spawned thread died of a panic: what its frames held is never released (no
+// unwinding), so the leak counter and the object count say nothing any more.
 bool anyThreadPanicked();
 // Number of live (not yet freed) allocations: leak test
 int64_t liveAllocations();

@@ -20,7 +20,8 @@ void HirEmitter::releaseValue(const Val &value) {
 // An i64 $variable that starts at -1 (no epoch is ever -1, so an unwritten stamp never matches).
 hir::Var *HirEmitter::newStamp() {
     hir::Type *longType = hirType(Ty::Long);
-    hir::Var *stamp = builder_.declareVariable(longType, uniqueName("stamp"), builder_.constSigned(longType, -1));
+    hir::Var *stamp =
+        builder_.declareVariable(longType, uniqueName("stamp"), builder_.constSigned(longType, -1));
     builder_.markVariableArtificial(stamp);
     return stamp;
 }
@@ -69,7 +70,8 @@ HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
     // K-111: the one use of a directly moved owned parameter takes its +1
     auto movable = movableParameters_.find(binding.value);
     if (movable != movableParameters_.end() && !movable->second.moved && own == Own::Borrowed) {
-        if (compilerMutation() != 169) // mutation 169: the move is not recorded (the parameter is released again)
+        if (compilerMutation() !=
+            169) // mutation 169: the move is not recorded (the parameter is released again)
             movable->second.moved = true;
         return {binding.value, Own::Owned, binding.type};
     }
@@ -161,11 +163,13 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         write();
         return;
     }
-    // K-109: a retain of a borrowed value is a temporary borrow; the local's release takes its epoch stamp
+    // K-109: a retain of a borrowed value is a temporary borrow; the local's release takes its
+    // epoch stamp
     auto retainForLocal = [&]() {
         builder_.retain(hirType(value.type), value.value, stampOf(variable));
     };
-    // an owned value that is itself a stamped temporary borrow (`let l : T = x else {...}`) passes its stamp on
+    // an owned value that is itself a stamped temporary borrow (`let l : T = x else {...}`) passes
+    // its stamp on
     auto adoptStamp = [&]() {
         hir::Type *longType = hirType(Ty::Long);
         builder_.assignTo(builder_.copy(longType, value.stamp), stampOf(variable));
@@ -205,11 +209,12 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         releaseValue({old, Own::Owned, slot});
 }
 
-// Parameters are borrowed (DECISIONS.md K-39): the caller owns them and the callee never releases them.
-// A parameter that the body assigns to gets an owned local copy at entry instead (retain, rule 6);
-// every use and assignment goes to the copy, which then follows the ordinary local rules (7, 8, 11,
-// 12). Releasing the old value on assignment is then safe: the entry retain separated the copy's
-// count from the caller's. Parameters that are never assigned stay borrowed and cost nothing.
+// Parameters are borrowed (DECISIONS.md K-39): the caller owns them and the callee never releases
+// them. A parameter that the body assigns to gets an owned local copy at entry instead (retain,
+// rule 6); every use and assignment goes to the copy, which then follows the ordinary local rules
+// (7, 8, 11, 12). Releasing the old value on assignment is then safe: the entry retain separated
+// the copy's count from the caller's. Parameters that are never assigned stay borrowed and cost
+// nothing.
 void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
     Ty type = concrete(info.parameters[index]);
     const std::string &name = info.parameterNames[index];

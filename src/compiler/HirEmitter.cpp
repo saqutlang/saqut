@@ -124,8 +124,9 @@ hir::Function *HirEmitter::functionInstance(FunctionInfo &info, const std::vecto
         symbol, hirType(substitute(info.returnType, bindings)), parameters, parameterNames);
     builder_.setFunctionDebugName(function, debugName + ">");
     // A std member that takes a function (`map`, `filter`, `reduce`...) is inlined into its caller:
-    // only then the backend sees which lambda it calls, turns the call into a direct one and inlines
-    // the lambda as well (K-74: the standard library must not be slower than a hand written loop).
+    // only then the backend sees which lambda it calls, turns the call into a direct one and
+    // inlines the lambda as well (K-74: the standard library must not be slower than a hand written
+    // loop).
     bool takesFunction = false;
     for (Ty parameter : info.parameters)
         takesFunction = takesFunction || parameter.is(TyKind::Function);
@@ -153,19 +154,27 @@ std::string HirEmitter::uniqueName(const std::string &base) {
     return base + "." + std::to_string(++counter_);
 }
 
-// A leaf body makes no call, creates nothing with `new`, and has no loop: it ends in bounded time by itself,
-// so it needs no preemption poll at its entry (K-103 asks for the poll where a thread can run for long).
+// A leaf body makes no call, creates nothing with `new`, and has no loop: it ends in bounded time
+// by itself, so it needs no preemption poll at its entry (K-103 asks for the poll where a thread
+// can run for long).
 static bool isLeafBody(const SyntaxNode &node) {
     switch (node.kind) {
-    case NodeKind::Call: case NodeKind::New: case NodeKind::Catch:
-    case NodeKind::WhileStatement: case NodeKind::ForStatement: case NodeKind::ForEachStatement:
-    case NodeKind::WhileExpression: case NodeKind::ForExpression: case NodeKind::ForEachExpression:
+    case NodeKind::Call:
+    case NodeKind::New:
+    case NodeKind::Catch:
+    case NodeKind::WhileStatement:
+    case NodeKind::ForStatement:
+    case NodeKind::ForEachStatement:
+    case NodeKind::WhileExpression:
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
         return false;
     default:
         break;
     }
     for (const SyntaxNode *child : node.children)
-        if (child != nullptr && !isLeafBody(*child)) return false;
+        if (child != nullptr && !isLeafBody(*child))
+            return false;
     return true;
 }
 
@@ -198,12 +207,14 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
         for (const auto &call : node->second.calls) {
             if (reached.insert(call.target).second)
                 work.push_back(call.target);
-            // `__element_text` picks a text function by the concrete type: all of them are reachable
+            // `__element_text` picks a text function by the concrete type: all of them are
+            // reachable
             if (isFunction(call.target) &&
                 static_cast<const FunctionInfo *>(call.target)->intrinsic == Intrinsic::ElementText)
                 for (auto &info : program_.functions)
-                    if (info->module->isStandard && (info->name == "toString" || info->name == "quoteText" ||
-                                                     info->name == "arrayToString") &&
+                    if (info->module->isStandard &&
+                        (info->name == "toString" || info->name == "quoteText" ||
+                         info->name == "arrayToString") &&
                         reached.insert(info.get()).second)
                         work.push_back(info.get());
         }
@@ -228,24 +239,25 @@ void HirEmitter::markSiteFunctions() {
     if (compilerMutation() == 142) // mutation 142: a std panic keeps pointing into std/*.sqt
         return;
     // a std function with a for-each can panic too (the array changed length while it walked)
-    std::function<bool(const frontend::SyntaxNode &)> hasForEach = [&](const frontend::SyntaxNode &node) {
-        if (node.kind == frontend::NodeKind::Lambda)
+    std::function<bool(const frontend::SyntaxNode &)> hasForEach =
+        [&](const frontend::SyntaxNode &node) {
+            if (node.kind == frontend::NodeKind::Lambda)
+                return false;
+            if ((node.kind == frontend::NodeKind::ForEachStatement ||
+                 node.kind == frontend::NodeKind::ForEachExpression) &&
+                node.children.size() > 1) { // only a walk over an array can find its length changed
+                auto type = program_.types.find(node.children[1]);
+                if (type != program_.types.end() && type->second.is(TyKind::Array))
+                    return true;
+            }
+            for (const frontend::SyntaxNode *child : node.children)
+                if (hasForEach(*child))
+                    return true;
             return false;
-        if ((node.kind == frontend::NodeKind::ForEachStatement ||
-             node.kind == frontend::NodeKind::ForEachExpression) &&
-            node.children.size() > 1) { // only a walk over an array can find its length changed
-            auto type = program_.types.find(node.children[1]);
-            if (type != program_.types.end() && type->second.is(TyKind::Array))
-                return true;
-        }
-        for (const frontend::SyntaxNode *child : node.children)
-            if (hasForEach(*child))
-                return true;
-        return false;
-    };
+        };
     for (auto &info : program_.functions)
-        if (info->module->isStandard && info->node != nullptr && !info->builtin && !info->primitive &&
-            info->intrinsic == Intrinsic::None && hasForEach(*info->node))
+        if (info->module->isStandard && info->node != nullptr && !info->builtin &&
+            !info->primitive && info->intrinsic == Intrinsic::None && hasForEach(*info->node))
             info->needsSite = true;
     bool changed = true;
     while (changed) {
@@ -379,7 +391,8 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
     if (!isLeafBody(*info.node))
-        emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs none
+        emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs
+                         // none
     parameterCopies_.clear();
     movableParameters_.clear();
     constructorOwned_ = info.isConstructor ? ownedConstructorParameters(&info, body.classType)
@@ -449,7 +462,8 @@ void HirEmitter::emitMainWrapper() {
     if (initializer_ != nullptr && compilerMutation() != 111) // mutation 111: globals stay zero
         builder_.call(initializer_, {});
     hir::Instruction *result = builder_.call(user, {});
-    if (!program_.spawns.empty() || !program_.callbacks.empty()) // K-120/10: the program waits for its threads
+    if (!program_.spawns.empty() ||
+        !program_.callbacks.empty()) // K-120/10: the program waits for its threads
         builder_.callRuntime(builder_.voidType(), "rt_wait_threads", {});
     releaseGlobals();
     if (program_.main->returnType == Ty::Int &&

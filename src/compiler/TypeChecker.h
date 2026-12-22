@@ -37,16 +37,16 @@ class TypeChecker {
         Ty type = Ty::Error;
         bool isConst = false;
         bool isParameter = false;
-        size_t parameterIndex = 0; // only meaningful when isParameter
-        bool late = false;         // `let x : T;` without a value
-        bool assigned = true;      // definite assignment state of a late local
+        size_t parameterIndex = 0;     // only meaningful when isParameter
+        bool late = false;             // `let x : T;` without a value
+        bool assigned = true;          // definite assignment state of a late local
         FunctionInfo *owner = nullptr; // parameters: the function (or lambda) they belong to
         uint32_t id = 0;               // unique per declaration (lambda captures)
         const frontend::SyntaxNode *declaredAt = nullptr;
     };
     struct LambdaContext {
         FunctionInfo *info = nullptr;
-        size_t scopeBase = 0; // scopes below this index belong to the enclosing functions
+        size_t scopeBase = 0;  // scopes below this index belong to the enclosing functions
         bool callback = false; // the lambda of `onMessage`: its captures move to the heap
     };
 
@@ -79,10 +79,12 @@ class TypeChecker {
     Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkUncheckedStore(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
-    Ty checkIntrinsicCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
+    Ty checkIntrinsicCall(const frontend::SyntaxNode &node,
+                          FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name, bool typeName = false);
-    int callArguments_ = -1; // the argument count of the member call being resolved (-1: not a call)
+    int callArguments_ =
+        -1; // the argument count of the member call being resolved (-1: not a call)
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
     Ty resolveType(const frontend::SyntaxNode &typeNode);
@@ -187,7 +189,8 @@ class TypeChecker {
     static Ty selfType(StructInfo *info);
     Ty resolveGenericType(const frontend::SyntaxNode &typeNode);
     void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
-    // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std member)
+    // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std
+    // member)
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
                         const Ty *receiver = nullptr);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
@@ -202,7 +205,8 @@ class TypeChecker {
                      size_t depth, bool writes);
     void finishSharedReads();
 
-    // ---- TypeCheckerThread.cpp: channels, `spawn`, what may cross a thread boundary (K-120, K-121)
+    // ---- TypeCheckerThread.cpp: channels, `spawn`, what may cross a thread boundary (K-120,
+    // K-121)
     Ty resolveChannelType(const frontend::SyntaxNode &typeNode);
     std::string notSendableReason(Ty type, std::unordered_set<const void *> &visiting) const;
     bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
@@ -292,15 +296,16 @@ class TypeChecker {
     FunctionInfo *current_ = nullptr;
     const void *graphOwner_ = nullptr; // the body whose reads and calls are being noted
     size_t loopDepth_ = 0;
-    std::vector<bool> eachLoops_; // the for-each loops around the code being checked: true = over an array
+    std::vector<bool>
+        eachLoops_; // the for-each loops around the code being checked: true = over an array
     std::vector<YieldContext> yields_;
-    std::vector<Symbol *> lateLocals_; // late locals in scope, in declaration order
+    std::vector<Symbol *> lateLocals_;   // late locals in scope, in declaration order
     std::vector<LambdaContext> lambdas_; // lambdas being checked, innermost last
     bool functionValueAllowed_ = false;  // the next expression is a direct call argument
     StructInfo *currentClass_ = nullptr; // the class of the method being checked (also in lambdas)
     std::vector<TypeParameterInfo *> typeParameters_; // the type parameters in scope
-    bool spawning_ = false;              // checking the call of a `spawn`
-    bool assigningField_ = false;        // resolveMember for the target of `x.f = v`
+    bool spawning_ = false;                           // checking the call of a `spawn`
+    bool assigningField_ = false;                     // resolveMember for the target of `x.f = v`
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id
     std::unordered_set<uint32_t> lambdaWrites_; // symbols a lambda assigns

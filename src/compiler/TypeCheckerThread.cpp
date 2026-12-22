@@ -173,7 +173,8 @@ void TypeChecker::boxCapture(const SyntaxNode &at, const std::string &name, cons
         return;
     }
     report(DiagnosticCode::NotSupportedYet, at,
-           "`" + name + "` cannot be captured by both an `onMessage` callback and another lambda yet",
+           "`" + name +
+               "` cannot be captured by both an `onMessage` callback and another lambda yet",
            "copy it into a `let` for one of them");
 }
 
@@ -203,7 +204,8 @@ bool TypeChecker::rejectTransferKeywords(const SyntaxNode &call) {
             continue;
         found = true;
         report(DiagnosticCode::MoveOutsideThreadBoundary, *call.children[i],
-               std::string("`") + (kind == NodeKind::MoveArgument   ? "move"
+               std::string("`") +
+                   (kind == NodeKind::MoveArgument    ? "move"
                     : kind == NodeKind::ShareArgument ? "share"
                                                       : "copy") +
                    "` is only valid in `send` and `spawn`");
@@ -272,9 +274,10 @@ void TypeChecker::checkThreadGlobals() {
         for (const auto &read : node->second.reads) {
             const ModuleValueInfo &value = *read.value;
             bool immutable =
-                value.isConst && (isNumericTy(value.type) || value.type == Ty::Bool ||
-                                  value.type == Ty::String || value.type.is(TyKind::Enum) || value.type.isShared() ||
-                                  (isHandleTy(value.type) && !isChannelTy(value.type)));
+                value.isConst &&
+                (isNumericTy(value.type) || value.type == Ty::Bool || value.type == Ty::String ||
+                 value.type.is(TyKind::Enum) || value.type.isShared() ||
+                 (isHandleTy(value.type) && !isChannelTy(value.type)));
             if (!immutable && reported.insert({read.node->span.file, read.node->span.begin}).second)
                 found.push_back({read.node, &value});
         }
@@ -291,7 +294,8 @@ void TypeChecker::checkThreadGlobals() {
                "global `" + use.second->name + "` cannot be used by spawned code; " +
                    (isMovableTy(use.second->type) ? "`share` it or use `mutex`"
                                                   : "use `atomic` or `mutex`"),
-               "only a `const` number, bool, string, `atomic`, `mutex` or `shared<T>` is shared between "
+               "only a `const` number, bool, string, `atomic`, `mutex` or `shared<T>` is shared "
+               "between "
                "threads; pass a value or a channel");
 }
 

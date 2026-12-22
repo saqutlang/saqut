@@ -35,25 +35,32 @@ struct ModuleScope;
 // signature (DECISIONS.md K-73, K-78; TypeCheckerIntrinsic.cpp).
 enum class Intrinsic {
     None,
-    ArrayPop,    // __array_pop(a : T[])           array_pop: drop the last element
-    StringSlice, // __string_slice(s, from, count) the bytes [from, from + count) as a new string
-    StringByte,  // __string_byte(s, i)            the byte at index i, unchecked
-    StringNew,   // __string_new(n)                a new string of n zero bytes (owned, unshared)
-    StringSet,   // __string_set(s, i, b)          writes byte i of a string StringNew just made
-    Panic,       // __panic(code)                  the runtime panic `code` (an integer literal)
+    ArrayPop,      // __array_pop(a : T[])           array_pop: drop the last element
+    StringSlice,   // __string_slice(s, from, count) the bytes [from, from + count) as a new string
+    StringByte,    // __string_byte(s, i)            the byte at index i, unchecked
+    StringNew,     // __string_new(n)                a new string of n zero bytes (owned, unshared)
+    StringSet,     // __string_set(s, i, b)          writes byte i of a string StringNew just made
+    Panic,         // __panic(code)                  the runtime panic `code` (an integer literal)
     StringToBytes, // __string_to_bytes(s)         the UTF-8 bytes as a new byte[]
     BytesToString, // __bytes_to_string(b)         the bytes as a new string (not validated, L-3.11)
-    StringLetters,    // __string_letters(s)             the letter count kept in the header, -1 when not known
+    StringLetters, // __string_letters(s)             the letter count kept in the header, -1 when
+                   // not known
     StringSetLetters, // __string_set_letters(s, n)      keeps the letter count in the header
-    ForeachIndex,     // __foreach_index()          the index of the innermost array for-each (std only)
-    ArrayFill,        // __array_fill(a, i, v)      moves v into slot i beyond the length (no old value released)
-    ArraySetLen,      // __array_set_len(a, n)      counts the filled slots, once
-    BytesFind,        // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after from, -1
-    ElementText,      // __element_text(x)  the text of any value as an array shows it (strings quoted)
-    StringCopy,   // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh __string_new result
-    ArrayPushReserved, // __array_push_reserved(a, v)  push without the capacity check (after __array_reserve)
-    ArrayReserve, // __array_reserve(a, n)           room for n elements (a runtime call, no new HIR instruction)
-    ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the elements hold no reference
+    ForeachIndex, // __foreach_index()          the index of the innermost array for-each (std only)
+    ArrayFill,    // __array_fill(a, i, v)      moves v into slot i beyond the length (no old value
+                  // released)
+    ArraySetLen,  // __array_set_len(a, n)      counts the filled slots, once
+    BytesFind, // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after
+               // from, -1
+    ElementText, // __element_text(x)  the text of any value as an array shows it (strings quoted)
+    StringCopy,  // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh
+                 // __string_new result
+    ArrayPushReserved, // __array_push_reserved(a, v)  push without the capacity check (after
+                       // __array_reserve)
+    ArrayReserve, // __array_reserve(a, n)           room for n elements (a runtime call, no new HIR
+                  // instruction)
+    ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the
+                       // elements hold no reference
 };
 
 struct FunctionInfo {
@@ -70,15 +77,15 @@ struct FunctionInfo {
     // may call by its `__name`. `externName` is the runtime symbol.
     bool primitive = false;
     // A std function that can reach `__panic` takes three hidden trailing parameters (file, line,
-    // column of the user code that called it): a panic of std code then points at the caller, not at
-    // std/*.sqt. Set by HirEmitter::markSiteFunctions.
+    // column of the user code that called it): a panic of std code then points at the caller, not
+    // at std/*.sqt. Set by HirEmitter::markSiteFunctions.
     bool needsSite = false;
     // A std type member (K-89): the first parameter is named `type`; `int.parse(s)` calls it with a
     // dummy first argument.
     bool typeMember = false;
     Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
-    std::string externName;        // builtins and primitives: the runtime function that implements it
-    size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
+    std::string externName;   // builtins and primitives: the runtime function that implements it
+    size_t overloadIndex = 0; // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
     bool variadic = false; // the last parameter is `...name : T[]` (DECISIONS.md L-4.7)
@@ -138,8 +145,8 @@ struct ModuleValueInfo {
     ModuleScope *module = nullptr;
     bool exported = false;
     bool isConst = true;
-    bool inlined = false;   // a literal const: no global, the emitter reads the literal
-    size_t initIndex = 0;   // position in TypedProgram::globals (initialization order)
+    bool inlined = false; // a literal const: no global, the emitter reads the literal
+    size_t initIndex = 0; // position in TypedProgram::globals (initialization order)
 };
 
 // What one body (a function, a global's initializer or a class's field defaults) reads and calls,
@@ -160,8 +167,8 @@ struct UseNode {
     std::vector<Call> calls;
 };
 
-// One file = one module (DECISIONS.md K-45). Its names: own declarations and imported ones (an import
-// adds the exporter's entity under the alias).
+// One file = one module (DECISIONS.md K-45). Its names: own declarations and imported ones (an
+// import adds the exporter's entity under the alias).
 struct ModuleScope {
     size_t index = 0; // 0 = the entry file
     const frontend::SourceFile *file = nullptr;
@@ -191,19 +198,21 @@ enum class Transfer {
 struct TypedProgram {
     StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
     std::unordered_map<std::string, StructInfo *> syncStructs; // std/sync.sqt, by class name
-    std::unordered_set<const StructInfo *> usedAtomics; // only these classes are compiled
+    std::unordered_set<const StructInfo *> usedAtomics;        // only these classes are compiled
     // `mutex<T>(v)` and `lock` statements: the std methods the emitter calls
     struct MutexMethods {
         FunctionInfo *lock = nullptr, *get = nullptr, *unlock = nullptr;
     };
     std::unordered_map<const frontend::SyntaxNode *, MutexMethods> mutexMethods;
-    std::unordered_set<const frontend::SyntaxNode *> locks; // LockStatement nodes
-    std::unordered_set<const frontend::SyntaxNode *> sendCalls;  // `ch.send(x)` call nodes
-    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> spawns; // Call node of `spawn f(...)`
-    std::unordered_map<const frontend::SyntaxNode *, Transfer> transfers;    // argument nodes
+    std::unordered_set<const frontend::SyntaxNode *> locks;     // LockStatement nodes
+    std::unordered_set<const frontend::SyntaxNode *> sendCalls; // `ch.send(x)` call nodes
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *>
+        spawns; // Call node of `spawn f(...)`
+    std::unordered_map<const frontend::SyntaxNode *, Transfer> transfers; // argument nodes
     // send / spawn call nodes: the names some path still reads afterwards (compiler/Liveness.cpp)
     std::unordered_map<const frontend::SyntaxNode *, std::unordered_set<std::string>> liveAfter;
-    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> channelLoops; // for-each: `receive`
+    std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *>
+        channelLoops; // for-each: `receive`
     // `ch.onMessage(lambda)` call nodes (K-121/7): the channel's `receive` and the lambda
     struct Callback {
         FunctionInfo *receive = nullptr;
@@ -218,7 +227,7 @@ struct TypedProgram {
     // count of `length` are written there and bound by the emitter (DECISIONS.md K-73).
     std::unordered_map<std::string, FunctionInfo *> standardFunctions;
     std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
-    std::vector<std::unique_ptr<ModuleScope>> modules;    // [0] is the entry file
+    std::vector<std::unique_ptr<ModuleScope>> modules;     // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;
     // The globals in initialization order: modules by import dependency, then source order
     std::vector<ModuleValueInfo *> globals;

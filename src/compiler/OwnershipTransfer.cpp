@@ -19,7 +19,8 @@ bool Walker::isOwned(const SyntaxNode &node) const {
         return isOwned(*node.children[0]);
     case NodeKind::Binary:
         return node.text == "??" && isOwned(*node.children[0]) && isOwned(*node.children[1]);
-    case NodeKind::Call: // a function or method result (K-120/24b); a getter's alias panics at run time
+    case NodeKind::Call: // a function or method result (K-120/24b); a getter's alias panics at run
+                         // time
         return true;
     default:
         return false;

@@ -18,7 +18,8 @@ namespace saqut::rt {
 namespace {
 
 bool gChecks = false;
-// gChecks || gCycleCollectionPending: rt_new tests this one flag, so the plain allocation path pays for one branch
+// gChecks || gCycleCollectionPending: rt_new tests this one flag, so the plain allocation path pays
+// for one branch
 bool gAllocSlowPath = false;
 DebugStats gStats{0, 0};
 std::vector<std::string> gArgs;
@@ -33,8 +34,8 @@ struct StrHdr {
 using ArrHdr = ArrayHeader;
 static_assert(offsetof(StrHdr, bytes) == 32);
 
-// The dead-object list, the draining flag and the leak counter live in the current isolate (B1); the
-// isolate is found from the stack pointer, so none of this is thread_local.
+// The dead-object list, the draining flag and the leak counter live in the current isolate (B1);
+// the isolate is found from the stack pointer, so none of this is thread_local.
 
 [[noreturn]] void badHeader(const void *obj, const char *when) {
     std::fflush(stdout);
@@ -44,36 +45,54 @@ static_assert(offsetof(StrHdr, bytes) == 32);
 }
 
 void checkDesc(const TypeDesc *d, const void *obj, const char *when) {
-    if (!d || d->version != TYPEDESC_VERSION || d->kind < KIND_OBJ || d->kind > KIND_STRING) badHeader(obj, when);
+    if (!d || d->version != TYPEDESC_VERSION || d->kind < KIND_OBJ || d->kind > KIND_STRING)
+        badHeader(obj, when);
 }
 
 } // namespace
 
 const char *panicMessage(int32_t code) {
     switch (code) {
-    case PANIC_BOUNDS: return "array index out of bounds";
-    case PANIC_OVERFLOW: return "integer overflow";
-    case PANIC_DIV_ZERO: return "division by zero or INT_MIN / -1";
-    case PANIC_UNWRAP: return "unwrapped an empty opt (opt_unwrap)";
-    case PANIC_CONV: return "conversion: value does not fit the target type";
-    case PANIC_SHIFT: return "shift amount is not less than the bit width";
-    case PANIC_CAPACITY: return "invalid array capacity";
-    case PANIC_OOM: return "out of memory";
-    case PANIC_LENGTH_CHANGED: return "array length changed during for-each";
-    case PANIC_NUMBER_FORMAT: return "the text is not a valid number";
-    case PANIC_NUMBER_RANGE: return "the number does not fit the target type";
-    case PANIC_SHARED: return "value is still referenced elsewhere; use copy";
-    case PANIC_CHANNEL_CAPACITY: return "negative channel capacity";
-    case PANIC_STACK_OVERFLOW: return "stack overflow";
-    case PANIC_POISONED: return "mutex is poisoned";
-    default: return "unknown panic";
+    case PANIC_BOUNDS:
+        return "array index out of bounds";
+    case PANIC_OVERFLOW:
+        return "integer overflow";
+    case PANIC_DIV_ZERO:
+        return "division by zero or INT_MIN / -1";
+    case PANIC_UNWRAP:
+        return "unwrapped an empty opt (opt_unwrap)";
+    case PANIC_CONV:
+        return "conversion: value does not fit the target type";
+    case PANIC_SHIFT:
+        return "shift amount is not less than the bit width";
+    case PANIC_CAPACITY:
+        return "invalid array capacity";
+    case PANIC_OOM:
+        return "out of memory";
+    case PANIC_LENGTH_CHANGED:
+        return "array length changed during for-each";
+    case PANIC_NUMBER_FORMAT:
+        return "the text is not a valid number";
+    case PANIC_NUMBER_RANGE:
+        return "the number does not fit the target type";
+    case PANIC_SHARED:
+        return "value is still referenced elsewhere; use copy";
+    case PANIC_CHANNEL_CAPACITY:
+        return "negative channel capacity";
+    case PANIC_STACK_OVERFLOW:
+        return "stack overflow";
+    case PANIC_POISONED:
+        return "mutex is poisoned";
+    default:
+        return "unknown panic";
     }
 }
 
 void setProgramArgs(std::vector<std::string> args) { gArgs = std::move(args); }
 int64_t liveAllocations() {
 #ifdef SAQUT_EXPERIMENT
-    if (experiment::noRc()) return 0; // NORC never frees: the leak check is off in this mode
+    if (experiment::noRc())
+        return 0; // NORC never frees: the leak check is off in this mode
 #endif
     return liveAllocationsOfAllIsolates();
 }
@@ -86,11 +105,10 @@ void setCollectionPending(bool pending) {
     gCycleCollectionPending = pending;
     gAllocSlowPath = gChecks || pending;
 }
-void finishProgram(bool debugReport) {
-    finishCycles(debugReport);
-}
+void finishProgram(bool debugReport) { finishCycles(debugReport); }
 void noteCollectedObject(const void *object) {
-    if (!gChecks) return;
+    if (!gChecks)
+        return;
     checkDesc(static_cast<const ObjHeader *>(object)->desc, object, "death");
     ++gStats.validated;
 }
@@ -130,19 +148,22 @@ extern int64_t rt_cc_epoch;
 
 // The single descriptor of the string type (here so the runtime can also create strings)
 extern const TypeDesc rt_desc_string;
-const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64_t)sizeof(StrHdr), nullptr,
-                                 nullptr, CODE_U8, 0, nullptr, 1, 0, 0, nullptr};
+const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64_t)sizeof(StrHdr),
+                                 nullptr,          nullptr,     CODE_U8,  0,
+                                 nullptr,          1,           0,        0,
+                                 nullptr};
 
 [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col) {
-    if (threadHandlePanic(code, file, line, col)) __builtin_unreachable(); // a spawned thread dies, the others go on
+    if (threadHandlePanic(code, file, line, col))
+        __builtin_unreachable(); // a spawned thread dies, the others go on
     std::fflush(stdout);
-    std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>", line, col);
+    std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>",
+                 line, col);
     std::fflush(stderr);
     _exit(101);
 }
 
 // A retain wrapped the 32-bit count (generated code, cold branch).
-
 
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
@@ -152,8 +173,9 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 }
 
 #ifdef SAQUT_EXPERIMENT
-// Experiment-mode allocation (kept out of line and cold so the normal rt_alloc/rt_free stay as small
-// as in the production build): returns null when the normal malloc path should serve the request.
+// Experiment-mode allocation (kept out of line and cold so the normal rt_alloc/rt_free stay as
+// small as in the production build): returns null when the normal malloc path should serve the
+// request.
 [[gnu::noinline, gnu::cold]] static void *experimentAlloc(int64_t size) {
     auto &x = experiment::state();
     if (x.fastAlloc) {
@@ -184,7 +206,8 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
 
 // true when the experiment mode consumed the free
 [[gnu::noinline, gnu::cold]] static bool experimentFree(void *p) {
-    if (experiment::noRc()) return true;
+    if (experiment::noRc())
+        return true;
     if (experiment::state().fastAlloc && experiment::fastOwns(p)) {
         --currentIsolate()->live;
         experiment::fastRelease(p);
@@ -207,18 +230,22 @@ static inline void freePlain(void *p) {
 }
 
 void *rt_alloc(int64_t size) {
-    if (size <= 0) size = 1;
+    if (size <= 0)
+        size = 1;
 #ifdef SAQUT_EXPERIMENT
     if (__builtin_expect(experiment::state().special, 0))
-        if (void *q = experimentAlloc(size)) return q;
+        if (void *q = experimentAlloc(size))
+            return q;
 #endif
     return allocatePlain(size, BlockKind::Raw);
 }
 
 void rt_free(void *p) {
-    if (!p) return;
+    if (!p)
+        return;
 #ifdef SAQUT_EXPERIMENT
-    if (__builtin_expect(experiment::state().special, 0) && experimentFree(p)) return;
+    if (__builtin_expect(experiment::state().special, 0) && experimentFree(p))
+        return;
 #endif
     freePlain(p);
 }
@@ -226,14 +253,16 @@ void rt_free(void *p) {
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
     if (__builtin_expect(gAllocSlowPath, 0)) {
-        if (gCycleCollectionPending && !currentIsolate()->draining) runPendingCollection();
+        if (gCycleCollectionPending && !currentIsolate()->draining)
+            runPendingCollection();
         if (gChecks) {
             checkDesc(desc, nullptr, "creation");
             checkIsolateThread(currentIsolate());
             ++gStats.created;
         }
     }
-    // one experiment check per object: the experiment path counts and allocates, the plain path never looks again
+    // one experiment check per object: the experiment path counts and allocates, the plain path
+    // never looks again
     ObjHeader *h;
 #ifdef SAQUT_EXPERIMENT
     if (__builtin_expect(experiment::state().special, 0)) {
@@ -249,10 +278,12 @@ void *rt_new(const TypeDesc *desc, int64_t size) {
 
 // An object whose count dropped to 0. The first call drains the list; nested calls made
 // during draining (the field releases of drop functions) only append to the list.
-// Frees what an object owns besides its fields (an array's data block) once drop() released the fields.
+// Frees what an object owns besides its fields (an array's data block) once drop() released the
+// fields.
 static inline void dropOwnedBlocks(ObjHeader *o) {
     const TypeDesc *d = o->desc;
-    if (d->drop) d->drop(o); // releases fields only
+    if (d->drop)
+        d->drop(o);              // releases fields only
     if (d->kind == KIND_ARRAY) { // the data block
         auto *array = static_cast<ArrHdr *>(static_cast<void *>(o));
         rt_free(array->data);
@@ -262,23 +293,29 @@ static inline void dropOwnedBlocks(ObjHeader *o) {
 
 // An object whose count dropped to 0. The first call drains the list; nested calls made
 // during draining (the field releases of drop functions) only append to the list.
-// Objects that carry a flag (weak target, candidate buffer entry) are rare: they take a cold branch.
+// Objects that carry a flag (weak target, candidate buffer entry) are rare: they take a cold
+// branch.
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
     if (gChecks) { // validate while the object is still alive (count 0, desc intact)
-        if ((word & RC_COUNT_MASK) != 0) badHeader(obj, "death: rc != 0");
+        if ((word & RC_COUNT_MASK) != 0)
+            badHeader(obj, "death: rc != 0");
         checkDesc(h->desc, obj, "death");
         ++gStats.validated;
     }
     if (__builtin_expect((word & (RC_HAS_WEAK | RC_BUFFERED)) != 0, 0)) {
-        if (word & RC_HAS_WEAK) weakTargetDied(obj); // weak boxes see null from now on
-        if (word & RC_BUFFERED) candidateDied(); // the candidate bit dies with the block (K-113)
+        if (word & RC_HAS_WEAK)
+            weakTargetDied(obj); // weak boxes see null from now on
+        if (word & RC_BUFFERED)
+            candidateDied(); // the candidate bit dies with the block (K-113)
     }
     Isolate *isolate = currentIsolate();
-    h->rc = reinterpret_cast<int64_t>(isolate->deadHead); // the rc field now means "next dead object"
+    h->rc =
+        reinterpret_cast<int64_t>(isolate->deadHead); // the rc field now means "next dead object"
     isolate->deadHead = obj;
-    if (isolate->draining) return;
+    if (isolate->draining)
+        return;
     isolate->draining = true;
 #ifdef SAQUT_EXPERIMENT
     const bool special = experiment::state().special; // read once per drain, not once per object
@@ -289,8 +326,10 @@ void rt_release_dead(void *obj) {
         auto *o = static_cast<ObjHeader *>(isolate->deadHead);
         isolate->deadHead = reinterpret_cast<void *>(o->rc);
         dropOwnedBlocks(o);
-        if (special) rt_free(o);
-        else freePlain(o);
+        if (special)
+            rt_free(o);
+        else
+            freePlain(o);
     }
     isolate->draining = false;
 }
@@ -299,9 +338,11 @@ void rt_release_dead(void *obj) {
 // three more): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
 // inside the block (DECISIONS.md L-3.11, docs/heavyir-lowering.md "String padding").
 static StrHdr *allocString(int64_t n) {
-    // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the block
+    // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the
+    // block
     int64_t tail = compiler::compilerMutation() == 120 ? 1 : kStringTailBytes;
-    if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail) rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
+    if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail)
+        rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
     auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail));
     s->len = n;
     s->letters = -1;
@@ -312,12 +353,14 @@ static StrHdr *allocString(int64_t n) {
 void *rt_string_concat(void *a, void *b) {
     auto *x = static_cast<StrHdr *>(a), *y = static_cast<StrHdr *>(b);
     int64_t n = x->len + y->len;
-    if (n < x->len) rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
+    if (n < x->len)
+        rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
     StrHdr *s = allocString(n);
     std::memcpy(s->bytes, x->bytes, (size_t)x->len);
     std::memcpy(s->bytes + x->len, y->bytes, (size_t)y->len);
     // the letters are the non-continuation bytes, so counts add up exactly
-    if (x->letters >= 0 && y->letters >= 0) s->letters = x->letters + y->letters;
+    if (x->letters >= 0 && y->letters >= 0)
+        s->letters = x->letters + y->letters;
     return s;
 }
 
@@ -327,9 +370,11 @@ int64_t rt_string_eq(void *a, void *b) {
 }
 
 void *rt_array_new(const TypeDesc *desc, int64_t cap) {
-    if (cap < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    if (cap < 0)
+        rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     int64_t es = desc->elemSize;
-    if (cap && es > INT64_MAX / cap) rt_panic(PANIC_OOM, nullptr, 0, 0);
+    if (cap && es > INT64_MAX / cap)
+        rt_panic(PANIC_OOM, nullptr, 0, 0);
     auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
     a->len = 0;
     a->cap = cap;
@@ -340,32 +385,39 @@ void *rt_array_new(const TypeDesc *desc, int64_t cap) {
 // n elements, len = cap = n, all bytes zero. Zero must already be a valid element value for the
 // caller (the verifier checks this). Allocated from the heap and zeroed with one memset.
 void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
-    if (n < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    if (n < 0)
+        rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     int64_t es = desc->elemSize;
-    if (n && es > INT64_MAX / n) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    if (n && es > INT64_MAX / n)
+        rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
     a->len = n;
     a->cap = n;
     if (n) {
 #ifdef SAQUT_EXPERIMENT
-        if (__builtin_expect(experiment::state().special, 0) && (experiment::countRc() || experiment::noRc())) {
+        if (__builtin_expect(experiment::state().special, 0) &&
+            (experiment::countRc() || experiment::noRc())) {
             a->data = rt_alloc(n * es); // counted; the NORC region is fresh (zero) memory
-            if (!experiment::noRc()) std::memset(a->data, 0, (size_t)(n * es));
+            if (!experiment::noRc())
+                std::memset(a->data, 0, (size_t)(n * es));
             return a;
         }
 #endif
         a->data = allocatePlain(n * es, BlockKind::Raw);
         std::memset(a->data, 0, (size_t)(n * es));
-    } else a->data = nullptr;
+    } else
+        a->data = nullptr;
     return a;
 }
 
 // n elements, len = cap = n, the element bytes are NOT initialized. Only array_new_uninit makes
 // these, and the HeavyIR verifier makes the very next use of the result a full bytes_copy.
 void *rt_array_new_uninit(const TypeDesc *desc, int64_t n) {
-    if (n < 0) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    if (n < 0)
+        rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     int64_t es = desc->elemSize;
-    if (n && es > INT64_MAX / n) rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
+    if (n && es > INT64_MAX / n)
+        rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
     a->len = n;
     a->cap = n;
@@ -378,20 +430,25 @@ void *rt_array_new_uninit(const TypeDesc *desc, int64_t n) {
 void *const *rt_table_functions(const void *obj, const void *shape) {
     const TypeDesc *d = static_cast<const ObjHeader *>(obj)->desc;
     for (uint32_t i = 0; i < d->tableCount; ++i)
-        if (d->tables[i].shape == shape) return d->tables[i].functions;
+        if (d->tables[i].shape == shape)
+            return d->tables[i].functions;
     std::fprintf(stderr, "internal error: %s carries no function table %p\n", d->name, shape);
     std::abort();
 }
 
 // Called only when len == cap (the fast path is inline). The data block moves, the header stays.
-// A data block for `owner`: it comes from the heap the array lives in, which is not necessarily the running
-// isolate's (an array handed over to another isolate keeps growing in its own heap, DECISIONS.md T-D).
+// A data block for `owner`: it comes from the heap the array lives in, which is not necessarily the
+// running isolate's (an array handed over to another isolate keeps growing in its own heap,
+// DECISIONS.md T-D).
 static void *allocFor(const void *owner, int64_t bytes) {
 #ifdef SAQUT_EXPERIMENT
-    if (__builtin_expect(experiment::state().special, 0)) return rt_alloc(bytes); // the owner may live in an experiment region
+    if (__builtin_expect(experiment::state().special, 0))
+        return rt_alloc(bytes); // the owner may live in an experiment region
 #endif
     Isolate *isolate = currentIsolate();
-    Heap *heap = compiler::compilerMutation() == 177 ? isolate->heap : heapOf(owner); // mutation 177: the running heap
+    Heap *heap = compiler::compilerMutation() == 177
+                     ? isolate->heap
+                     : heapOf(owner); // mutation 177: the running heap
     void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
     ++isolate->live;
     return block;
@@ -401,9 +458,11 @@ void rt_array_grow(void *arr) {
     auto *a = static_cast<ArrHdr *>(arr);
     int64_t es = a->desc->elemSize;
     int64_t ncap = a->cap ? a->cap * 2 : 4;
-    if (ncap < a->cap || es > INT64_MAX / ncap) rt_panic(PANIC_OOM, nullptr, 0, 0);
+    if (ncap < a->cap || es > INT64_MAX / ncap)
+        rt_panic(PANIC_OOM, nullptr, 0, 0);
     void *nd = allocFor(a, ncap * es);
-    if (a->len) std::memcpy(nd, a->data, (size_t)(a->len * es));
+    if (a->len)
+        std::memcpy(nd, a->data, (size_t)(a->len * es));
     rt_free(a->data);
     a->data = nd;
     a->cap = ncap;
@@ -412,11 +471,14 @@ void rt_array_grow(void *arr) {
 // Room for at least `n` elements (std `reserve`: the members that know their result size).
 void rt_array_reserve(void *arr, int64_t n) {
     auto *a = static_cast<ArrHdr *>(arr);
-    if (n <= a->cap) return;
+    if (n <= a->cap)
+        return;
     int64_t es = a->desc->elemSize;
-    if (es > INT64_MAX / n) rt_panic(PANIC_OOM, nullptr, 0, 0);
+    if (es > INT64_MAX / n)
+        rt_panic(PANIC_OOM, nullptr, 0, 0);
     void *nd = allocFor(a, n * es);
-    if (a->len) std::memcpy(nd, a->data, (size_t)(a->len * es));
+    if (a->len)
+        std::memcpy(nd, a->data, (size_t)(a->len * es));
     rt_free(a->data);
     a->data = nd;
     a->cap = n;
@@ -433,13 +495,15 @@ void rt_exp_release() { ++experiment::state().releases; }
 static Isolate *gAotIsolate = nullptr;
 void rt_aot_init(int32_t argc, char **argv) {
     gArgs.clear();
-    for (int i = 1; i < argc; ++i) gArgs.emplace_back(argv[i]);
+    for (int i = 1; i < argc; ++i)
+        gArgs.emplace_back(argv[i]);
     const char *e = std::getenv("SAQUT_RT_CHECKS");
     gChecks = e && e[0] == '1';
     gAotIsolate = isolateCreate();
 }
 
-// `saqut_entry` is emitted by the compiler (it calls the program's main and returns its value, 0 for a void main).
+// `saqut_entry` is emitted by the compiler (it calls the program's main and returns its value, 0
+// for a void main).
 extern "C" int64_t saqut_entry() __attribute__((weak));
 struct AotRun {
     int64_t result = 0;
@@ -464,7 +528,8 @@ int32_t rt_aot_finish(int64_t ret) {
     if (gChecks) {
         std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)gStats.created,
                      (long long)gStats.validated);
-        if (gStats.created != gStats.validated && !anyThreadPanicked()) return 4;
+        if (gStats.created != gStats.validated && !anyThreadPanicked())
+            return 4;
     }
     return (int32_t)ret;
 }
@@ -473,11 +538,14 @@ int32_t rt_aot_finish(int64_t ret) {
 void print_i64(int64_t v) { std::printf("%lld\n", (long long)v); }
 void print_u64(uint64_t v) { std::printf("%llu\n", (unsigned long long)v); }
 void print_f64(double v) { std::printf("%.17g\n", v); }
-void print_bool(uint64_t v) { std::printf("%s\n", (v & 1) ? "true" : "false"); } // i1: only bit 0 is valid
+void print_bool(uint64_t v) {
+    std::printf("%s\n", (v & 1) ? "true" : "false");
+} // i1: only bit 0 is valid
 // ---- frontend (.sqt) builtins. All return an owned (+1) string when they produce one.
 static void *newString(const char *p, int64_t n) {
     StrHdr *s = allocString(n);
-    if (n) std::memcpy(s->bytes, p, (size_t)n);
+    if (n)
+        std::memcpy(s->bytes, p, (size_t)n);
     return s;
 }
 void rt_print(void *s) {
@@ -500,9 +568,10 @@ void *rt_f64_to_string(double v) {
     auto result = std::to_chars(b, b + sizeof b, v);
     return newString(b, result.ptr - b);
 }
-// string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-] digits]`
-// (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so does a
-// value that is too large for a double (PANIC_NUMBER_RANGE). Hexadecimal floats, `inf`, `nan`,
+// string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-]
+// digits]` (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so
+// does a value that is too large for a double (PANIC_NUMBER_RANGE). Hexadecimal floats, `inf`,
+// `nan`,
 // `+` and spaces are not part of the syntax. A panic is reported at (file, line, column): the `as`.
 double rt_string_to_f64(void *text, void *file, int32_t line, int32_t column) {
     const char *p = reinterpret_cast<const char *>(static_cast<StrHdr *>(text)->bytes);
@@ -510,32 +579,43 @@ double rt_string_to_f64(void *text, void *file, int32_t line, int32_t column) {
     int64_t i = 0;
     auto digits = [&]() {
         int64_t begin = i;
-        while (i < n && p[i] >= '0' && p[i] <= '9') ++i;
+        while (i < n && p[i] >= '0' && p[i] <= '9')
+            ++i;
         return i - begin;
     };
-    if (i < n && p[i] == '-') ++i;
+    if (i < n && p[i] == '-')
+        ++i;
     int64_t whole = digits(), fraction = 0;
     if (i < n && p[i] == '.') {
         int64_t save = i++;
         fraction = digits();
-        if (fraction == 0 && whole == 0) i = save;
+        if (fraction == 0 && whole == 0)
+            i = save;
     }
-    if (whole == 0 && fraction == 0) rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+    if (whole == 0 && fraction == 0)
+        rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
     if (i < n && (p[i] == 'e' || p[i] == 'E')) {
         ++i;
-        if (i < n && (p[i] == '+' || p[i] == '-')) ++i;
-        if (digits() == 0) rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+        if (i < n && (p[i] == '+' || p[i] == '-'))
+            ++i;
+        if (digits() == 0)
+            rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
     }
-    if (i != n) rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+    if (i != n)
+        rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
     std::string whole_text(p, (size_t)n);
     double value = std::strtod(whole_text.c_str(), nullptr);
-    if (std::isinf(value)) rt_panic_at(file, PANIC_NUMBER_RANGE, line, column);
+    if (std::isinf(value))
+        rt_panic_at(file, PANIC_NUMBER_RANGE, line, column);
     return value;
 }
-void *rt_bool_to_string(uint64_t v) { return (v & 1) ? newString("true", 4) : newString("false", 5); }
+void *rt_bool_to_string(uint64_t v) {
+    return (v & 1) ? newString("true", 4) : newString("false", 5);
+}
 int64_t rt_argc() { return (int64_t)gArgs.size(); }
 void *rt_arg(int64_t i) {
-    if (i < 0 || i >= (int64_t)gArgs.size()) rt_panic(PANIC_BOUNDS, nullptr, 0, 0);
+    if (i < 0 || i >= (int64_t)gArgs.size())
+        rt_panic(PANIC_BOUNDS, nullptr, 0, 0);
     return newString(gArgs[(size_t)i].data(), (int64_t)gArgs[(size_t)i].size());
 }
 
@@ -549,7 +629,8 @@ void print_str(void *s) {
 
 // Tests only: an extra runtime symbol (the sqt test driver registers its probe primitive).
 void registerSymbol(const char *name, void *address) {
-    const_cast<std::vector<std::pair<const char *, void *>> &>(symbols()).push_back({name, address});
+    const_cast<std::vector<std::pair<const char *, void *>> &>(symbols()).push_back(
+        {name, address});
 }
 
 const std::vector<std::pair<const char *, void *>> &symbols() {
