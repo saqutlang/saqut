@@ -1,0 +1,87 @@
+// A type that can form cycles leaves its thread by send, spawn and mutex creation: the sender must
+// not keep the object among its cycle candidates, or its last collection reads freed memory.
+// OUTPUT: send 20100
+// OUTPUT: relay 600
+// OUTPUT: spawn 20100
+// OUTPUT: mutex 20100
+import { sleep } from "thread";
+
+struct Box {
+    next : opt<Box>;
+    hops : int;
+}
+
+void produce(out : channel<Box>) {
+    for (let i : int = 1; i <= 200; i += 1) {
+        let b : Box = { next = null, hops = i };
+        b.next = { next = null, hops = 1 };
+        out.send(b);
+    }
+    out.close();
+}
+
+void relay(inp : channel<Box>, out : channel<Box>) {
+    for (const b : Box in inp) {
+        b.hops = 3;
+        b.next = { next = b.next, hops = 2 };
+        out.send(b);
+    }
+    out.close();
+}
+
+void eat(b : Box, total : atomic<int>, done : atomic<int>) {
+    total.add(b.hops);
+    done.add(1);
+}
+
+void eatLocked(m : mutex<Box>, total : atomic<int>, done : atomic<int>) {
+    lock (m as x) {
+        x.next = null;
+        total.add(x.hops);
+    }
+    done.add(1);
+}
+
+int drain(inp : channel<Box>) {
+    let sum : int = 0;
+    for (const b : Box in inp) {
+        sum += b.hops;
+    }
+    return sum;
+}
+
+int main() {
+    let first : channel<Box> = channel<Box>(1);
+    spawn produce(first);
+    print("send " + (drain(first) as string));
+
+    let second : channel<Box> = channel<Box>(0);
+    let third : channel<Box> = channel<Box>(4);
+    spawn produce(second);
+    spawn relay(second, third);
+    print("relay " + (drain(third) as string));
+
+    for (let round : int = 0; round < 2; round += 1) {
+        let total : atomic<int> = atomic<int>(0);
+        let done : atomic<int> = atomic<int>(0);
+        for (let i : int = 1; i <= 200; i += 1) {
+            let b : Box = { next = null, hops = i };
+            b.next = { next = null, hops = 1 };
+            if (round == 0) {
+                spawn eat(b, total, done);
+            } else {
+                let m : mutex<Box> = mutex<Box>(b);
+                spawn eatLocked(m, total, done);
+            }
+        }
+        while (done.get() < 200) {
+            sleep(1);
+        }
+        let name : string = "spawn ";
+        if (round == 1) {
+            name = "mutex ";
+        }
+        print(name + (total.get() as string));
+    }
+    return 0;
+}
