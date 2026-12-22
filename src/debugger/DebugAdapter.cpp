@@ -1,6 +1,7 @@
 // Requests that control the program, and the events (DebugAdapter.h).
 #include "debugger/DebugAdapter.h"
 
+#include <algorithm>
 #include <filesystem>
 
 namespace saqut::debugger {
@@ -261,7 +262,10 @@ DebugAdapter::Reply DebugAdapter::setBreakpoints(const json::Object &arguments) 
         for (const json::Value &value : *wanted) {
             const json::Object *item = value.getAsObject();
             int64_t line = item != nullptr ? item->getInteger("line").value_or(0) : 0;
-            lines.push_back(unsigned(std::max<int64_t>(line + base, 0)));
+            // what is not a line number becomes one past every file: not verified
+            constexpr int64_t kNoLine = 1 << 30;
+            bool valid = line >= 1 - base && line < kNoLine;
+            lines.push_back(unsigned(valid ? line + base : kNoLine));
         }
     std::vector<Breakpoint> placed;
     if (debugger_ != nullptr && !ended_)
@@ -305,6 +309,13 @@ DebugAdapter::Reply DebugAdapter::resume(llvm::StringRef command, const json::Ob
         return reply;
     }
     uint64_t thread = uint64_t(arguments.getInteger("threadId").value_or(1));
+    // the engine would run on without ever stopping for a thread that does not exist
+    if (step) {
+        auto threads = debugger_->threads();
+        if (std::none_of(threads.begin(), threads.end(),
+                         [&](const Thread &known) { return known.id == thread; }))
+            return failure("there is no thread " + std::to_string(thread));
+    }
     forgetStop();
     reply.then = [this, command = command.str(), thread, step] {
         if (command == "continue")
