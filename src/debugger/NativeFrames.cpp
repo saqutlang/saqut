@@ -138,7 +138,9 @@ void NativeFrames::Module::load(const std::string &path) {
 NativeFrames::NativeFrames() = default;
 NativeFrames::~NativeFrames() = default;
 
-void NativeFrames::reset(const TracedProcess &process) {
+// Read when an address is in no known mapping: reading the map costs much more than a stop should,
+// and the code of the program and its libraries does not move.
+void NativeFrames::readMappings(const TracedProcess &process) {
     mappings_.clear();
     std::string name = "/proc/" + std::to_string(process.id()) + "/maps";
     std::FILE *file = std::fopen(name.c_str(), "r");
@@ -180,6 +182,13 @@ NativeFrames::Module *NativeFrames::moduleAt(uint64_t address, uint64_t &bias) {
 bool NativeFrames::unwind(const TracedProcess &process, uint64_t address, Registers &registers) {
     uint64_t bias = 0;
     Module *module = moduleAt(address, bias);
+    bool known = std::any_of(mappings_.begin(), mappings_.end(), [&](const Mapping &mapping) {
+        return address >= mapping.low && address < mapping.high;
+    });
+    if (!known) {
+        readMappings(process);
+        module = moduleAt(address, bias);
+    }
     if (module == nullptr || module->entries.empty())
         return false;
     uint64_t wanted = address - bias;
@@ -216,7 +225,9 @@ bool NativeFrames::unwind(const TracedProcess &process, uint64_t address, Regist
     return true;
 }
 
-std::string NativeFrames::symbolAt(uint64_t address) {
+std::string NativeFrames::symbolAt(const TracedProcess &process, uint64_t address) {
+    if (mappings_.empty())
+        readMappings(process);
     uint64_t bias = 0;
     Module *module = moduleAt(address, bias);
     if (module == nullptr)

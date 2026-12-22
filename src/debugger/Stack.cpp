@@ -52,7 +52,7 @@ StackWalk walkStack(const TracedProcess &process, const Symbols &symbols, Native
             if (!generatedCaller(process, function, innermost, registers))
                 break;
         } else {
-            std::string name = native.symbolAt(address);
+            std::string name = native.symbolAt(process, address);
             if (walk.frames.empty() && !name.empty())
                 walk.nativeCalls.push_back(name);
             // code without symbols (the JIT's entry function) keeps frame pointers

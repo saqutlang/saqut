@@ -116,7 +116,10 @@ Values::Text Values::renderObject(uint64_t object, const DebugType *declared,
         type = declared;
     if (type == nullptr)
         return {kInvalidObject};
-    std::string name = type == declared && !written.empty() ? written : writtenTypeName(type->name);
+    // the object behind an `opt<T>` is a T
+    bool optional = written.rfind("opt<", 0) == 0;
+    std::string plain = optional ? written.substr(4, written.size() - 5) : written;
+    std::string name = type == declared && !plain.empty() ? plain : writtenTypeName(type->name);
     uint64_t children = type->members.empty() ? 0 : reference(Kind::Members, object, type, name);
     return {summary(object, *type, name, depth), children};
 }

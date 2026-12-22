@@ -170,7 +170,6 @@ void Engine::report(Stop stop, pid_t thread) {
     state_ = State::Stopped;
     frames_.clear();
     session_->values->clear();
-    session_->native.reset(session_->process);
     stop.thread = greenThreadOf(thread);
     if (stop.thread == 0)
         stop.thread = 1;
@@ -191,7 +190,6 @@ void Engine::interrupt() {
         finishExit();
         return;
     }
-    session_->native.reset(process);
     // the thread to show: one that runs the program's code
     pid_t chosen = 0;
     for (auto &[thread, traced] : process.threads()) {
@@ -214,7 +212,6 @@ void Engine::step(Stepper::Kind kind, uint64_t id) {
     call([this, kind, id] {
         if (state_ != State::Stopped)
             return;
-        session_->native.reset(session_->process);
         if (auto thread = session_->runtime->thread(id))
             session_->stepper.start(kind, thread->record, framesOf(*thread));
         resumeAll();

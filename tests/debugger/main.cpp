@@ -15,6 +15,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
 
@@ -674,6 +675,143 @@ void testPanics() {
            "stack overflow", "deep", 1, 0);
 }
 
+void testGenericMethodImport() {
+    std::ofstream(gDirectory + "/other.sqt") << "export int twice(n : int) {\n"
+                                                "    return n * 2;\n}\n";
+    Run run("import { twice } from \"other.sqt\";\n"
+            "T same<T>(v : T) {\n"
+            "    return v;\n"
+            "}\n"
+            "class Box {\n"
+            "    public n : int;\n"
+            "    Box() {\n"
+            "        this.n = 4;\n"
+            "    }\n"
+            "    public int get() {\n"
+            "\n"
+            "        return this.n;\n"
+            "    }\n"
+            "}\n"
+            "class Node {\n"
+            "    public next : opt<Node>;\n"
+            "}\n"
+            "int main() {\n"
+            "    let node : Node = new Node();\n"
+            "    node.next = node;\n"
+            "    let box : Box = new Box();\n"
+            "    let a : int = same(1);\n"
+            "    let s : string = same(\"q\");\n"
+            "    print(twice(a + box.get()));\n"
+            "    print(s);\n"
+            "    print(box.n);\n"
+            "    return 0;\n"
+            "}\n");
+    if (!run.launch())
+        return;
+    auto generic = run.at({3});
+    check(generic.size() == 1 && generic[0].verified, "one breakpoint for two instances");
+    Stop stop = run.resumeToStop();
+    Frame frame = run.top(stop.thread);
+    same(frame.function, "same<int>", "first instance");
+    same(run.value(frame, "v"), "1", "v");
+    stop = run.resumeToStop();
+    frame = run.top(stop.thread);
+    same(frame.function, "same<string>", "second instance");
+    same(run.value(frame, "v"), "\"q\"", "v");
+    auto other = run.debugger->setBreakpoints(gDirectory + "/other.sqt", {2});
+    check(other.size() == 1 && other[0].verified, "imported file");
+    auto method = run.at({11});
+    check(method.size() == 1 && method[0].verified && method[0].line == 12, "blank line slides");
+    stop = run.resumeToStop();
+    frame = run.top(stop.thread);
+    same(frame.function, "Box.get", "method");
+    same(run.value(frame, "this"), "Box {n = 4}", "this");
+    auto frames = run.debugger->stack(stop.thread);
+    if (frames.size() == 2) {
+        std::string value = run.value(frames[1], "node");
+        check(value.rfind("Node {next = Node", 0) == 0, "a cycle ends: " + value);
+        std::string error;
+        auto deep = run.debugger->evaluate(frames[1].id, "node.next.next.next.next", error);
+        check(deep.has_value(), "walking the cycle: " + error);
+    }
+    stop = run.resumeToStop();
+    frame = run.top(stop.thread);
+    same(frame.path, "other.sqt", "path of the imported file");
+    same(run.value(frame, "n"), "5", "n");
+    run.finish();
+    same(run.recorder.out, "10\nq\n4\n", "output");
+}
+
+size_t openDescriptors() {
+    size_t count = 0;
+    for ([[maybe_unused]] const auto &entry : std::filesystem::directory_iterator("/proc/self/fd"))
+        ++count;
+    return count;
+}
+
+// No process, thread or descriptor is left, however a session ends.
+void testRepeatedSessions() {
+    size_t before = openDescriptors();
+    for (int i = 0; i < 50; ++i) {
+        Run run(kLoop);
+        if (!run.launch())
+            return;
+        if (i % 3 == 0)
+            continue; // destroyed while stopped
+        run.debugger->resume();
+        if (i % 3 == 1) {
+            run.debugger->pause(); // while the program ends by itself
+            run.debugger->resume();
+            check(run.recorder.waitExit().has_value(), "ended");
+        }
+    }
+    check(openDescriptors() == before,
+          "descriptors: " + std::to_string(before) + " -> " + std::to_string(openDescriptors()));
+    check(waitpid(-1, nullptr, WNOHANG | __WALL) == -1 && errno == ECHILD, "no child is left");
+}
+
+std::string outputOf(const std::string &command, int &code) {
+    std::string result;
+    FILE *pipe = popen(command.c_str(), "r");
+    char buffer[4096];
+    for (size_t count; pipe && (count = fread(buffer, 1, sizeof buffer, pipe)) > 0;)
+        result.append(buffer, count);
+    int status = pipe ? pclose(pipe) : -1;
+    code = WEXITSTATUS(status);
+    return result;
+}
+
+void testSameOutput() {
+    const std::string source = "int main() {\n    for (let i : int = 0; i < 20000; i += 1) {\n"
+                               "        print(\"ş line \" + (i as string));\n    }\n"
+                               "    return 7;\n}\n";
+    Run run(source);
+    int code = 0;
+    std::string plain = outputOf(std::string(SAQUT_BINARY) + " " + run.file, code);
+    if (!run.launch())
+        return;
+    run.finish(code);
+    check(code == 7 && run.recorder.out == plain,
+          "output: " + std::to_string(run.recorder.out.size()) + " vs " +
+              std::to_string(plain.size()));
+    check(run.recorder.errors.empty(), "stderr: " + run.recorder.errors);
+}
+
+// The program and its breakpoints named by absolute paths, as an editor does.
+void testAbsolutePaths() {
+    Run run(kLoop);
+    LaunchOptions options;
+    options.program = run.file;
+    std::string error;
+    check(run.debugger->launch(options, error), "launch: " + error);
+    auto set = run.at({10});
+    check(set.size() == 1 && set[0].verified, "verified");
+    Stop stop = run.resumeToStop();
+    same(run.top(stop.thread).path, run.file, "path");
+    run.at({});
+    run.finish();
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -690,15 +828,49 @@ const Case kCases[] = {
     {"threads_and_pause", testThreadsAndPause},
     {"breakpoints_while_running", testBreakpointsWhileRunning},
     {"panics", testPanics},
+    {"generic_method_import", testGenericMethodImport},
+    {"repeated_sessions", testRepeatedSessions},
+    {"same_output", testSameOutput},
+    {"absolute_paths", testAbsolutePaths},
     {"step_among_threads", testStepAmongThreads},
     {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };
+
+// `--measure <file> [line]`: the time of a run under the engine (with a line: of every hit of a
+// breakpoint there). Compare with `<this> __debug-target <file>`, the same code without a tracer.
+int measure(const std::string &file, unsigned line) {
+    Recorder recorder;
+    auto debugger = createDebugger(recorder);
+    LaunchOptions options;
+    options.program = std::filesystem::absolute(file).string();
+    std::string error;
+    if (!debugger->launch(options, error)) {
+        std::printf("%s\n", error.c_str());
+        return 2;
+    }
+    if (line != 0)
+        debugger->setBreakpoints(options.program, {line});
+    auto start = std::chrono::steady_clock::now();
+    int hits = 0;
+    debugger->resume();
+    while (recorder.wait(600)) {
+        ++hits;
+        debugger->resume();
+    }
+    double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("%s", recorder.out.c_str());
+    std::printf("measured: %.3f s, %d stops\n", seconds, hits);
+    return 0;
+}
 
 } // namespace
 
 int main(int argc, char **argv) {
     if (int code = 0; runDebuggeeIfRequested(argc, argv, code))
         return code;
+    if (argc > 2 && std::strcmp(argv[1], "--measure") == 0)
+        return measure(argv[2], argc > 3 ? std::atoi(argv[3]) : 0);
     char pattern[] = "/tmp/saqut-debugger-XXXXXX";
     if (mkdtemp(pattern) == nullptr)
         return 2;

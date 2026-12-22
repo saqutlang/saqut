@@ -19,10 +19,9 @@ class NativeFrames {
     NativeFrames();
     ~NativeFrames();
 
-    void reset(const TracedProcess &process); // reads the memory map anew
     // Changes `registers` into those of the caller. `address` is the instruction the frame is at.
     bool unwind(const TracedProcess &process, uint64_t address, Registers &registers);
-    std::string symbolAt(uint64_t address);
+    std::string symbolAt(const TracedProcess &process, uint64_t address);
 
   private:
     struct Module;
@@ -30,6 +29,7 @@ class NativeFrames {
         uint64_t low, high, offset;
         std::string path;
     };
+    void readMappings(const TracedProcess &process);
     Module *moduleAt(uint64_t address, uint64_t &bias);
 
     std::vector<Mapping> mappings_;

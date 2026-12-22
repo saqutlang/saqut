@@ -198,7 +198,7 @@ void Symbols::loadUnit(unsigned object, llvm::DWARFContext &context, unsigned un
         if (found == files.end()) {
             std::string name;
             table->getFileNameByIndex(
-                row.File, "", llvm::DILineInfoSpecifier::FileLineInfoKind::RelativeFilePath, name);
+                row.File, "", llvm::DILineInfoSpecifier::FileLineInfoKind::AbsoluteFilePath, name);
             found = files.emplace(row.File, fileNumber(name)).first;
         }
         rows.push_back({row.Address.Address, row.Line, row.Column, found->second, row.IsStmt != 0});

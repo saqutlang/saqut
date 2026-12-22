@@ -61,6 +61,8 @@ set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-debu
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME compiler COMMAND saqut-compiler-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(saqut-debugger-tests PRIVATE SAQUT_BINARY="$<TARGET_FILE:saqut>")
+add_dependencies(saqut-debugger-tests saqut)
 add_test(NAME debugger COMMAND saqut-debugger-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(debugger PROPERTIES TIMEOUT 600)
 # Parser golden test: digests of the `saqut fmt` output for corrupted .hir variants (scripts/parser_golden.py)
