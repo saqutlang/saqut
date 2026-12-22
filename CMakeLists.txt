@@ -62,9 +62,9 @@ add_executable(saqut-protocol-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/proto
 # The debugger engine used directly (src/debugger/Debugger.h); it starts itself as the debuggee
 add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME language COMMAND saqut-language-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -74,6 +74,9 @@ target_compile_definitions(saqut-debugger-tests PRIVATE SAQUT_BINARY="$<TARGET_F
 add_dependencies(saqut-debugger-tests saqut)
 add_test(NAME debugger COMMAND saqut-debugger-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(debugger PROPERTIES TIMEOUT 600)
+# The debug adapter's order of responses and events, with a fake engine
+add_executable(saqut-adapter-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/dap/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+add_test(NAME adapter COMMAND saqut-adapter-tests)
 # Parser golden test: digests of the `saqut fmt` output for corrupted .hir variants (scripts/parser_golden.py)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
@@ -81,6 +84,9 @@ if(Python3_FOUND)
     # The language server over its real stdin/stdout (tests/lsp/)
     add_test(NAME lsp COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_lsp.py" $<TARGET_FILE:saqut>)
     set_tests_properties(lsp PROPERTIES TIMEOUT 600)
+    # The debug adapter over its real stdin/stdout (tests/dap/)
+    add_test(NAME dap COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/dap/test_dap.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(dap PROPERTIES TIMEOUT 600)
 endif()
 
 
@@ -92,6 +98,7 @@ target_include_directories(saqut-compiler-tests PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_include_directories(saqut-language-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-protocol-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-debugger-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-adapter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 #####################################
 # LLVM (shared for now: llvm-install-shared; a release can be made static with llvm-install)
@@ -254,4 +261,5 @@ target_link_libraries(saqut-compiler-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-language-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-protocol-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
+target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
