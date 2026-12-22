@@ -1,0 +1,49 @@
+// Callback groups under load: 50 threads, each with two `onMessage` channels fed by two producers.
+// OUTPUT: 50 400000
+
+struct Sum {
+    total : long;
+}
+
+void producer(ch : channel<int>, count : int) {
+    for (let i : int = 1; i <= count; i += 1) {
+        ch.send(1);
+    }
+    ch.close();
+}
+
+void listener(done : channel<long>) {
+    let first : channel<int> = channel<int>(4);
+    let second : channel<int> = channel<int>(0);
+    let left : int = 2;
+    let total : long = 0;
+    first.onMessage(void(v : int) {
+        total += v as long;
+        if (total == 8000 as long) {
+            done.send(total);
+        }
+    });
+    second.onMessage(void(v : int) {
+        total += v as long;
+        if (total == 8000 as long) {
+            done.send(total);
+        }
+    });
+    spawn producer(first, 4000);
+    spawn producer(second, 4000);
+}
+
+int main() {
+    let done : channel<long> = channel<long>(8);
+    for (let i : int = 0; i < 50; i += 1) {
+        spawn listener(done);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (let i : int = 0; i < 50; i += 1) {
+        total += done.receive() ?? 0;
+        count += 1;
+    }
+    print((count as string) + " " + (total as string));
+    return 0;
+}

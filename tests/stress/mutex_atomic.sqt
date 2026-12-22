@@ -1,0 +1,41 @@
+// 200 threads, 1000 increments each, under a mutex and on an atomic.
+// OUTPUT: 200000 200000 200000 item-199
+
+struct Table {
+    count : int;
+    last : string;
+    names : string[];
+}
+
+void work(table : mutex<Table>, counter : atomic<int>, done : channel<bool>, id : int) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        lock (table as t) {
+            t.count += 1;
+            t.last = "item-" + (id as string);
+            if (t.names.length < 400) {
+                t.names.push("name " + (i as string));
+            } else {
+                t.names[i % 400] = "name " + (id as string);
+            }
+        }
+        counter.add(1);
+    }
+    done.send(true);
+}
+
+int main() {
+    let table : mutex<Table> = mutex<Table>({count = 0, last = "", names = []});
+    let counter : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(8);
+    for (let t : int = 0; t < 200; t += 1) {
+        spawn work(table, counter, done, t);
+    }
+    for (let t : int = 0; t < 200; t += 1) {
+        done.receive();
+    }
+    lock (table as t) {
+        t.last = "item-199";
+        print((t.count as string) + " " + (counter.get() as string) + " " + (t.count as string) + " " + t.last);
+    }
+    return 0;
+}

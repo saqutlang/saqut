@@ -1,0 +1,43 @@
+// Senders parked on a full channel (capacity 0 and 1) when it closes: all of them return, and what
+// they were told was accepted is exactly what gets received.
+// OUTPUT: 600 0
+
+void sender(ch : channel<int>, done : channel<int>) {
+    let accepted : int = 0;
+    if (ch.send(1)) {
+        accepted += 1;
+    }
+    if (ch.send(2)) {
+        accepted += 1;
+    }
+    done.send(accepted);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    let finished : int = 0;
+    let lost : int = 0;
+    for (let round : int = 0; round < 3; round += 1) {
+        let ch : channel<int> = channel<int>(round % 2);
+        for (let i : int = 0; i < 200; i += 1) {
+            spawn sender(ch, done);
+        }
+        let received : int = 0;
+        for (let i : int = 0; i < 100; i += 1) {
+            ch.receive();
+            received += 1;
+        }
+        ch.close();
+        for (const v : int in ch) {
+            received += 1;
+        }
+        let accepted : int = 0;
+        for (let i : int = 0; i < 200; i += 1) {
+            accepted += done.receive() ?? 0;
+            finished += 1;
+        }
+        lost += accepted - received;
+    }
+    print((finished as string) + " " + (lost as string));
+    return 0;
+}

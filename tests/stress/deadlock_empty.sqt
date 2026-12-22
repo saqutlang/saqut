@@ -1,0 +1,27 @@
+// A ring of threads that all wait to receive after a lot of traffic: the deadlock is found.
+// OUTPUT: 100000
+// PANIC: fatal: all green threads are asleep (deadlock)
+
+void relay(input : channel<int>, output : channel<int>) {
+    for (const v : int in input) {
+        output.send(v + 1);
+    }
+}
+
+int main() {
+    let ring : channel<int>[] = [];
+    for (let i : int = 0; i < 11; i += 1) {
+        ring.push(channel<int>(0));
+    }
+    for (let i : int = 0; i < 10; i += 1) {
+        spawn relay(ring[i], ring[i + 1]);
+    }
+    let v : int = 0;
+    for (let lap : int = 0; lap < 10000; lap += 1) {
+        ring[0].send(v);
+        v = ring[10].receive() ?? 0;
+    }
+    print(v);
+    v = ring[10].receive() ?? 0;
+    return 0;
+}

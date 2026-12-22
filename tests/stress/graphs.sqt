@@ -1,0 +1,59 @@
+// Graphs travel around a ring of threads: every thread takes one, changes it and sends it on.
+// OUTPUT: 50 8000 8000
+
+struct Leaf {
+    label : string;
+}
+
+struct Parcel {
+    hops : int;
+    leaves : Leaf[];
+    left : string;
+    right : string;
+}
+
+void station(input : channel<Parcel>, output : channel<Parcel>, rounds : int) {
+    for (let r : int = 0; r < rounds; r += 1) {
+        let parcel : Parcel = input.receive() ?? {hops = 0, leaves = [], left = "", right = ""};
+        parcel.hops += 1;
+        parcel.leaves.push({label = "hop " + (parcel.hops as string)});
+        if (parcel.leaves.length > 8) {
+            parcel.leaves.pop();
+        }
+        let text : string = "seen " + (parcel.hops as string);
+        parcel.left = text;
+        parcel.right = text;
+        output.send(parcel);
+    }
+}
+
+int main() {
+    let ring : channel<Parcel>[] = [];
+    for (let i : int = 0; i < 9; i += 1) {
+        ring.push(channel<Parcel>(64));
+    }
+    // 8 stations, 50 parcels, 20 laps each
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn station(ring[i], ring[i + 1], 1000);
+    }
+    for (let p : int = 0; p < 50; p += 1) {
+        ring[0].send({hops = 0, leaves = [], left = "", right = ""});
+    }
+    let count : int = 0;
+    let hops : int = 0;
+    let same : int = 0;
+    for (let lap : int = 0; lap < 1000; lap += 1) {
+        let parcel : Parcel = ring[8].receive() ?? {hops = 0, leaves = [], left = "", right = ""};
+        if (lap < 950) {
+            ring[0].send(parcel);
+        } else {
+            count += 1;
+            hops += parcel.hops;
+            if (parcel.left == parcel.right) {
+                same += parcel.hops;
+            }
+        }
+    }
+    print((count as string) + " " + (hops as string) + " " + (same as string));
+    return 0;
+}

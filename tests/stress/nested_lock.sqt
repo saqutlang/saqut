@@ -1,0 +1,65 @@
+// Three mutexes taken in one order, nested, with cycles born and dropped inside.
+// OUTPUT: 40000 40000 40000
+
+struct Node {
+    next : opt<Node>;
+    n : int;
+}
+
+struct Graph {
+    nodes : Node[];
+    made : int;
+}
+
+Node ring(n : int) {
+    let a : Node = {next = null, n = n};
+    let b : Node = {next = a, n = n};
+    a.next = b;
+    return a;
+}
+
+void churn(a : mutex<Graph>, b : mutex<Graph>, c : mutex<Graph>, done : channel<bool>) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        lock (a as first) {
+            let fresh : Node = ring(i);
+            first.nodes.push(copy fresh);
+            lock (b as second) {
+                second.made += 1;
+                lock (c as third) {
+                    let spare : Node = ring(i);
+                    third.nodes.push(copy spare);
+                    if (third.nodes.length > 2) {
+                        third.nodes.pop();
+                    }
+                    third.made += 1;
+                }
+                if (first.nodes.length > 1) {
+                    first.nodes.pop();
+                }
+            }
+            first.made += 1;
+        }
+    }
+    done.send(true);
+}
+
+int main() {
+    let a : mutex<Graph> = mutex<Graph>({nodes = [], made = 0});
+    let b : mutex<Graph> = mutex<Graph>({nodes = [], made = 0});
+    let c : mutex<Graph> = mutex<Graph>({nodes = [], made = 0});
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 20; i += 1) {
+        spawn churn(a, b, c, done);
+    }
+    for (let i : int = 0; i < 20; i += 1) {
+        done.receive();
+    }
+    lock (a as first) {
+        lock (b as second) {
+            lock (c as third) {
+                print((first.made as string) + " " + (second.made as string) + " " + (third.made as string));
+            }
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,27 @@
+// Ten thousand short threads, some of them spawning another.
+// OUTPUT: 20000 99990000
+
+void leaf(out : channel<int>, n : int) {
+    out.send(n);
+}
+
+void branch(out : channel<int>, n : int) {
+    let text : string = "thread " + (n as string);
+    spawn leaf(out, n);
+    out.send(n);
+}
+
+int main() {
+    let out : channel<int> = channel<int>(16);
+    for (let i : int = 0; i < 10000; i += 1) {
+        spawn branch(out, i);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (let i : int = 0; i < 20000; i += 1) {
+        total += (out.receive() ?? 0) as long;
+        count += 1;
+    }
+    print((count as string) + " " + (total as string));
+    return 0;
+}

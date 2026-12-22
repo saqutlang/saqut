@@ -1,0 +1,87 @@
+// A thousand threads die of a panic, some inside a lock, some with values in their own heap.
+// OUTPUT: sent 1000 499500
+// OUTPUT: survivors 100 100
+// OUTPUT: poisoned
+// PANIC: panic: mutex is poisoned
+
+struct Item {
+    n : int;
+    name : string;
+}
+
+struct Log {
+    entries : Item[];
+}
+
+void dies(out : channel<Item>, i : int) {
+    let mine : Item[] = [];
+    for (let k : int = 0; k < 10; k += 1) {
+        mine.push({n = k, name = "kept " + (k as string)});
+    }
+    out.send({n = i, name = "item " + (i as string)});
+    let empty : int[] = [];
+    print(empty[0]);
+}
+
+void writer(log : mutex<Log>, done : channel<bool>, i : int) {
+    lock (log as l) {
+        l.entries.push({n = i, name = "entry " + (i as string)});
+    }
+    done.send(true);
+}
+
+void poisons(box : mutex<int>, inside : channel<bool>, zero : int) {
+    lock (box as value) {
+        inside.send(true);
+        value = 1 / zero;
+    }
+}
+
+void waits(box : mutex<int>, done : channel<bool>) {
+    done.send(true);
+    lock (box as value) {
+        value += 1;
+    }
+}
+
+int main() {
+    let out : channel<Item> = channel<Item>(4);
+    for (let i : int = 0; i < 1000; i += 1) {
+        spawn dies(out, i);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        let item : Item = out.receive() ?? {n = 0, name = ""};
+        count += 1;
+        total += item.n as long;
+    }
+    print("sent " + (count as string) + " " + (total as string));
+    let log : mutex<Log> = mutex<Log>({entries = []});
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn writer(log, done, i);
+    }
+    for (let i : int = 0; i < 100; i += 1) {
+        done.receive();
+    }
+    lock (log as l) {
+        print("survivors " + (l.entries.length as string) + " " + (l.entries.length as string));
+    }
+    let box : mutex<int> = mutex<int>(0);
+    let inside : channel<bool> = channel<bool>(1);
+    spawn poisons(box, inside, 0);
+    inside.receive();
+    let started : channel<bool> = channel<bool>(20);
+    for (let i : int = 0; i < 20; i += 1) {
+        spawn waits(box, started);
+    }
+    for (let i : int = 0; i < 20; i += 1) {
+        started.receive();
+    }
+    print("poisoned");
+    lock (box as value) {
+        print(value);
+    }
+    return 0;
+}

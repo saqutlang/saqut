@@ -1,0 +1,20 @@
+// Fifty threads fill a channel nobody reads: the deadlock is found, and only once all of them wait.
+// OUTPUT: waiting
+// PANIC: fatal: all green threads are asleep (deadlock)
+
+void fill(ch : channel<int>) {
+    for (let i : int = 0; i < 100; i += 1) {
+        ch.send(i);
+    }
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(64);
+    for (let i : int = 0; i < 50; i += 1) {
+        spawn fill(ch);
+    }
+    let never : channel<int> = channel<int>(0);
+    print("waiting");
+    never.receive();
+    return 0;
+}

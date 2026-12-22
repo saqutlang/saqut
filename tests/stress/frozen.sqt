@@ -1,0 +1,53 @@
+// Frozen graphs whose last reference goes away on whichever thread is the last one.
+// OUTPUT: 100000 5000000
+
+struct Node {
+    n : int;
+    name : string;
+    next : opt<Node>;
+}
+
+void reader(input : channel<shared<Node>>, out : channel<int>) {
+    for (const node : shared<Node> in input) {
+        out.send(node.n + node.name.length - node.name.length);
+    }
+    out.send(-1);
+}
+
+shared<Node> build(i : int) {
+    let tail : Node = {n = 1, name = "tail " + (i as string), next = null};
+    let head : Node = {n = 50, name = "head " + (i as string), next = tail};
+    tail.next = head;
+    let ch : channel<shared<Node>> = channel<shared<Node>>(1);
+    ch.send(share head);
+    return ch.receive() ?? build(i);
+}
+
+int main() {
+    let inputs : channel<shared<Node>>[] = [];
+    let out : channel<int> = channel<int>(64);
+    for (let t : int = 0; t < 20; t += 1) {
+        inputs.push(channel<shared<Node>>(2));
+        spawn reader(inputs[t], out);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (let round : int = 0; round < 5000; round += 1) {
+        let node : shared<Node> = build(round);
+        for (let t : int = 0; t < 20; t += 1) {
+            inputs[t].send(node);
+        }
+        for (let t : int = 0; t < 20; t += 1) {
+            total += (out.receive() ?? 0) as long;
+            count += 1;
+        }
+    }
+    for (let t : int = 0; t < 20; t += 1) {
+        inputs[t].close();
+    }
+    for (let t : int = 0; t < 20; t += 1) {
+        out.receive();
+    }
+    print((count as string) + " " + (total as string));
+    return 0;
+}

@@ -1,0 +1,44 @@
+// Sleeping senders race with the close of their channel.
+// OUTPUT: 200 ok
+
+import { sleep } from "thread";
+
+struct Note {
+    text : string;
+}
+
+void sender(ch : channel<Note>, done : channel<int>, id : int) {
+    sleep(id % 4);
+    let accepted : int = 0;
+    for (let i : int = 0; i < 20; i += 1) {
+        if (ch.send({text = "note " + (i as string)})) {
+            accepted += 1;
+        }
+    }
+    done.send(accepted);
+}
+
+void closer(ch : channel<Note>) {
+    sleep(2);
+    ch.close();
+}
+
+int main() {
+    let done : channel<int> = channel<int>(200);
+    let finished : int = 0;
+    for (let round : int = 0; round < 4; round += 1) {
+        let ch : channel<Note> = channel<Note>(round % 3);
+        for (let i : int = 0; i < 50; i += 1) {
+            spawn sender(ch, done, i);
+        }
+        spawn closer(ch);
+        for (const note : Note in ch) {
+        }
+        for (let i : int = 0; i < 50; i += 1) {
+            done.receive();
+            finished += 1;
+        }
+    }
+    print((finished as string) + " ok");
+    return 0;
+}
