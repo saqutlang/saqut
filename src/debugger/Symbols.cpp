@@ -62,29 +62,28 @@ bool frameOffsetOf(const llvm::DWARFDie &die, int64_t &offset) {
 }
 
 // Where the statements begin. Before them the prologue (line 0), the initial values of all
-// variables (their declaration lines, in order) and the safepoint of the function (its own line)
-// carry lines too: the first row that goes back to an earlier line ends the initial values.
-uint64_t bodyStart(const Function &function, bool lineIsDeclared) {
+// variables (their declaration lines, in no useful order) and the safepoint of the function (its
+// own line) carry lines too. `headerLine` is that line (0: not known): everything up to the
+// safepoint is skipped. A function without one (a small leaf): the initial values end where a line
+// goes back.
+uint64_t bodyStart(const Function &function, unsigned headerLine) {
     std::vector<const LineRow *> rows;
     for (const LineRow &row : function.rows)
         if (row.line != 0)
             rows.push_back(&row);
     if (rows.empty())
         return function.low;
-    size_t start = 0;
-    unsigned highest = rows[0]->line;
-    for (size_t i = 1; i < rows.size(); ++i) {
-        if (rows[i]->line < highest) {
-            start = i;
-            break;
-        }
-        highest = rows[i]->line;
+    for (size_t i = 0; headerLine != 0 && i < rows.size(); ++i) {
+        if (rows[i]->line != headerLine)
+            continue;
+        while (i < rows.size() && rows[i]->line == headerLine)
+            ++i;
+        return rows[i < rows.size() ? i : 0]->address; // one line: nothing else
     }
-    size_t header = start;
-    while (lineIsDeclared && header < rows.size() && rows[header]->line == function.line)
-        ++header;
-    if (header < rows.size()) // a function written on one line has nothing else
-        start = header;
+    size_t start = 0;
+    for (size_t i = 1; i < rows.size() && start == 0; ++i)
+        if (rows[i]->line < rows[i - 1]->line)
+            start = i;
     return rows[start]->address;
 }
 
@@ -244,7 +243,7 @@ void Symbols::loadFunction(unsigned object, const llvm::DWARFDie &die,
     if (function->line == 0)
         return;
     function->standard = isStandardPath(paths_[function->file]);
-    function->body = bodyStart(*function, false);
+    function->body = bodyStart(*function, 0);
     for (const llvm::DWARFDie &child : die.children()) {
         bool parameter = child.getTag() == dwarf::DW_TAG_formal_parameter;
         if (!parameter && child.getTag() != dwarf::DW_TAG_variable)
@@ -288,7 +287,7 @@ void Symbols::resolveDeclarations(const SourceIndex &sources) {
         if (declared == 0)
             continue;
         function->line = declared;
-        function->body = bodyStart(*function, true);
+        function->body = bodyStart(*function, declared);
         for (LocalVariable &variable : function->variables)
             if (variable.parameter)
                 variable.line = declared;

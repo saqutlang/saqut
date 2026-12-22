@@ -12,6 +12,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -199,6 +200,173 @@ void testCompileError() {
     check(error.find("missing") != std::string::npos, "compile error text: " + error);
 }
 
+// The stop after a step: the line it is in.
+unsigned stepTo(Run &run, void (Debugger::*step)(uint64_t), uint64_t thread,
+                std::string *function = nullptr) {
+    ((*run.debugger).*step)(thread);
+    Stop stop = run.next();
+    check(stop.reason == StopReason::Step, "a step stop: " + stop.text);
+    Frame frame = run.top(stop.thread);
+    if (function != nullptr)
+        *function = frame.function;
+    return frame.line;
+}
+
+void expectLine(unsigned got, unsigned want, const std::string &what) {
+    check(got == want, what + ": line " + std::to_string(got) + ", want " + std::to_string(want));
+}
+
+const char *const kSteps = R"(int fact(n : int) {
+    if (n <= 1) {
+        return 1;
+    }
+    let below : int = fact(n - 1);
+    return n * below;
+}
+void each(values : int[], action : void(int)) {
+    for (const v : int in values) {
+        action(v);
+    }
+}
+int main() {
+    let a : int = fact(5);
+    let sum : int = 0;
+    each([1, 2], void(x : int) {
+        sum += x;
+    });
+    let more : int[] = [3];
+    more.forEach(void(x : int) {
+        sum += x;
+    });
+    print(a + sum);
+    return 0;
+}
+)";
+
+void testEntryAndStepOver() {
+    Run run(kSteps);
+    if (!run.launch(true))
+        return;
+    Stop stop = run.resumeToStop();
+    check(stop.reason == StopReason::Entry, "entry stop");
+    expectLine(run.top(stop.thread).line, 14, "entry");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 15, "over a recursive call");
+    same(run.value(run.top(stop.thread), "a"), "120", "a");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 16, "next");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 19, "over a call with a lambda");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 20, "next");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 23, "over a std call");
+    run.finish();
+    same(run.recorder.out, "126\n", "output");
+}
+
+void testStepRecursion() {
+    Run run(kSteps);
+    if (!run.launch())
+        return;
+    run.at({5});
+    Stop stop = run.resumeToStop();
+    run.at({});
+    same(run.value(run.top(stop.thread), "n"), "5", "n");
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 6, "over the recursion");
+    same(run.value(run.top(stop.thread), "n"), "5", "still the same frame");
+    same(run.value(run.top(stop.thread), "below"), "24", "below");
+    run.finish();
+}
+
+void testStepIntoAndOut() {
+    Run run(kSteps);
+    if (!run.launch(true))
+        return;
+    Stop stop = run.resumeToStop();
+    std::string function;
+    expectLine(stepTo(run, &Debugger::stepInto, stop.thread, &function), 2, "into fact");
+    same(function, "fact", "function");
+    expectLine(stepTo(run, &Debugger::stepInto, stop.thread), 5, "next line");
+    expectLine(stepTo(run, &Debugger::stepInto, stop.thread), 2, "into the recursion");
+    same(run.value(run.top(stop.thread), "n"), "4", "n");
+    expectLine(stepTo(run, &Debugger::stepOut, stop.thread), 5, "out of the recursion");
+    same(run.value(run.top(stop.thread), "n"), "5", "outer n");
+    expectLine(stepTo(run, &Debugger::stepOut, stop.thread, &function), 14, "out to main");
+    same(function, "main", "function");
+    stepTo(run, &Debugger::stepOver, stop.thread);
+    stepTo(run, &Debugger::stepOver, stop.thread);
+    expectLine(stepTo(run, &Debugger::stepInto, stop.thread, &function), 9, "into each");
+    run.at({20});
+    stop = run.resumeToStop();
+    run.at({});
+    unsigned line = stepTo(run, &Debugger::stepInto, stop.thread, &function);
+    same(function, "lambda", "step into goes through std into the lambda");
+    expectLine(line, 21, "the lambda");
+    auto frames = run.debugger->stack(stop.thread);
+    check(frames.size() == 3 && frames[1].isStandard && !frames[0].isStandard,
+          "the std frame is marked: " + std::to_string(frames.size()));
+    same(run.value(frames[0], "sum"), "3", "a captured variable");
+    run.finish();
+}
+
+const char *const kThreads = R"(import { setMaxRunning } from "thread";
+
+void worker(id : int, done : channel<int>) {
+    let a : int = id;
+    let b : int = a + 1;
+    let c : int = b + 1;
+    done.send(c);
+}
+int main() {
+    setMaxRunning(8);
+    let done : channel<int> = channel<int>(1000);
+    for (let i : int = 0; i < COUNT; i += 1) {
+        spawn worker(i, done);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < COUNT; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum);
+    return 0;
+}
+)";
+
+std::string threadProgram(int count) {
+    std::string text = kThreads;
+    for (size_t at; (at = text.find("COUNT")) != std::string::npos;)
+        text.replace(at, 5, std::to_string(count));
+    return text;
+}
+
+void testStepAmongThreads() {
+    Run run(threadProgram(1000));
+    if (!run.launch())
+        return;
+    run.at({4});
+    Stop stop = run.resumeToStop();
+    run.at({});
+    std::string id = run.value(run.top(stop.thread), "id");
+    for (unsigned line : {5u, 6u, 7u}) {
+        expectLine(stepTo(run, &Debugger::stepOver, stop.thread), line, "step");
+        same(run.value(run.top(stop.thread), "id"), id, "the same green thread");
+    }
+    run.finish();
+    same(run.recorder.out, "501500\n", "output");
+}
+
+void testTwoThreadsOneBreakpoint() {
+    Run run(threadProgram(50));
+    if (!run.launch())
+        return;
+    run.at({5});
+    std::set<uint64_t> threads;
+    for (int i = 0; i < 50; ++i) {
+        Stop stop = run.resumeToStop();
+        check(stop.reason == StopReason::Breakpoint, "a breakpoint stop");
+        threads.insert(stop.thread);
+    }
+    check(threads.size() == 50, "every thread once: " + std::to_string(threads.size()));
+    run.finish();
+    same(run.recorder.out, "1325\n", "output");
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -208,6 +376,11 @@ const Case kCases[] = {
     {"breakpoint_in_loop", testBreakpointInLoop},
     {"stack_and_slid_line", testStackAndSlidLine},
     {"compile_error", testCompileError},
+    {"entry_and_step_over", testEntryAndStepOver},
+    {"step_recursion", testStepRecursion},
+    {"step_into_and_out", testStepIntoAndOut},
+    {"step_among_threads", testStepAmongThreads},
+    {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };
 
 } // namespace
