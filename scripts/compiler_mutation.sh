@@ -200,16 +200,34 @@
 # 272 `length` is not capped at the capacity        273 `capacity` gives the length
 # 274 `length` of a closed channel is 0              275 a temporary channel read by a member leaks
 # 276 `length` is read without the lock: not in the list below, only ThreadSanitizer sees it
+# Editor checking and queries (src/language/, DECISIONS.md K-136), caught by saqut-language-tests
+# (built next to the saqut binary):
+# 280 a file with syntax errors is not type checked    281 follow-up errors of broken places stay
+# 282 editor checking asks for `main`                  283 uses of locals are not recorded
+# 284 completion shows the outermost of two shadowed names  285 private members are completed
+# 286 a name is not found right behind its last letter  287 references do not start at the declaration
 # ThreadSanitizer checks (third argument, a TSan build with the switches): 233, 276, and 194 on
 # tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 244) $(seq 260 275)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 244) $(seq 260 275) $(seq 280 287)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
 position=0
+# The suite's output goes to a file of limited size, and the suite is the first to die when memory
+# runs out. Mutation 24 makes programs allocate without end: their address space is limited, or the
+# processes it leaves behind take the memory of the next mutations.
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+run_suite() { # mutation, binary, suite
+  (
+    echo 1000 >/proc/self/oom_score_adj
+    [ "$1" != 24 ] || ulimit -v 2000000
+    SAQUT_COMPILER_MUTATE=$1 exec timeout 900 "$2" ${3:+"$3"}
+  ) 2>&1 | head -c 67108864 >"$out"
+}
 for n in $MUTATIONS; do
   if [ "$n" != 0 ]; then
     position=$((position + 1))
@@ -217,15 +235,18 @@ for n in $MUTATIONS; do
   fi
   binary="$SQ"
   case $n in 12|40|41|42|49|52|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
-  # a missing binary would look like a crash, and a crash counts as caught
-  if [ ! -x "$binary" ]; then echo "ERROR: mutation $n was not run: no $binary"; status=1; continue; fi
   suite=sqttest
   label='sqt tests'
+  marker='\[FAIL\]'
+  # the editor rules: their own test binary, built next to saqut
+  case $n in 28[0-7]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
+  # a missing binary would look like a crash, and a crash counts as caught
+  if [ ! -x "$binary" ]; then echo "ERROR: mutation $n was not run: no $binary"; status=1; continue; fi
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 217|218) suite=test; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
-  out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" $suite 2>&1)
-  fails=$(echo "$out" | grep -c '\[FAIL\]')
-  summary=$(echo "$out" | grep "$label" | cut -c1-60)
+  run_suite "$n" "$binary" "$suite"
+  fails=$(grep -a -c "$marker" "$out")
+  summary=$(grep -a -m1 "$label" "$out" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
   race= # a data race: whether the suite meets it depends on timing, two workers meet it best
   case $n in 228) race=tests/sqt/thread_move_cyclic_type.sqt ;; esac
@@ -238,7 +259,7 @@ for n in $MUTATIONS; do
     done
   fi
   echo "COMPILER-MUT $n: $fails failed | $summary"
-  echo "$out" | grep '\[FAIL\] sqt:' | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
+  grep -a '\[FAIL\] sqt:' "$out" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
   if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
 done

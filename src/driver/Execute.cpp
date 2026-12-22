@@ -16,12 +16,15 @@ struct MainCall {
     void *function;
     bool returnsVoid;
     bool debugReport;
+    void (*beforeMain)() = nullptr;
     int64_t returned = 0;
 };
 
 // Runs on the isolate's own aligned stack (B1): main, then the program-end collection.
 void mainThunk(void *argument) {
     auto *call = static_cast<MainCall *>(argument);
+    if (call->beforeMain)
+        call->beforeMain();
     if (call->returnsVoid)
         reinterpret_cast<void (*)()>(call->function)();
     else
@@ -79,10 +82,10 @@ bool compileForRun(const hir::Module &module, const backend::JitOptions &options
     return true;
 }
 
-RunOutcome runCompiled(const CompiledProgram &program, unsigned stackKB, bool runtimeChecks) {
-    MainCall call{program.entry, program.returnsVoid, runtimeChecks};
+RunOutcome runCompiled(const CompiledProgram &program, const ExecuteOptions &execute) {
+    MainCall call{program.entry, program.returnsVoid, execute.runtimeChecks, execute.beforeMain};
     rt::Isolate *isolate = rt::isolateCreate();
-    rt::runOnNewStack(isolate, static_cast<size_t>(stackKB) * 1024, mainThunk, &call);
+    rt::runOnNewStack(isolate, static_cast<size_t>(execute.stackKB) * 1024, mainThunk, &call);
     RunOutcome outcome;
     outcome.returned = call.returned;
     outcome.finished = std::chrono::steady_clock::now();
@@ -112,7 +115,7 @@ int executeModule(const hir::Module &module, const backend::JitOptions &options,
     if (!compileForRun(module, options, execute.dumpLIR, program))
         return 1;
     auto compiled = std::chrono::steady_clock::now();
-    RunOutcome outcome = runCompiled(program, execute.stackKB, execute.runtimeChecks);
+    RunOutcome outcome = runCompiled(program, execute);
     if (execute.timing) {
         auto milliseconds = [](auto from, auto to) {
             return std::chrono::duration<double, std::milli>(to - from).count();

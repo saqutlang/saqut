@@ -26,6 +26,12 @@ int runModule(const hir::Module &m, const backend::JitOptions &opts, bool dumpLI
               const std::vector<std::string> &args);
 int buildModule(const hir::Module &m, const backend::JitOptions &opts, const std::string &outPath); // print the lowered LightIR
 
+// For the debugger's child process (src/debugger/Debuggee.cpp): like runModule, but without the
+// runtime debug checks of `--debug` (their report would change what the program prints) and with
+// `beforeMain` (may be null) called on the program's first thread before `main`.
+int runModuleForDebugger(const hir::Module &m, const backend::JitOptions &opts,
+                         const std::vector<std::string> &args, void (*beforeMain)());
+
 // tests/hir/*.hir (output/panic/leak), tests/neg-hir/*.hir (verifier), round-trip tests.
 // Returns the number of failed tests.
 int hirTests(const backend::JitOptions &opts);

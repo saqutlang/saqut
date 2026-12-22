@@ -152,6 +152,8 @@ bool TypeChecker::checkYield(const SyntaxNode &node) {
             checkValue(*node.children[0], Ty::Error);
         return true;
     }
+    if (node.children.empty())
+        return !yields_.back().isLoop; // a yield without a value: the parser reported it
     YieldContext &context = yields_.back();
     Ty type = checkValue(*node.children[0], context.hint);
     unifyYield(context, node, type);

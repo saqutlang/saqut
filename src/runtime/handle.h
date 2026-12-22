@@ -4,6 +4,7 @@
 // reference destroys it.
 #pragma once
 
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/rt.h"
 
 namespace saqut::rt {
@@ -41,12 +42,3 @@ ObjHeader *copyString(const ObjHeader *string);
 void countLetters(ObjHeader *string);
 
 } // namespace saqut::rt
-
-extern "C" {
-void rt_handle_retain(void *handle);
-void rt_handle_release(void *handle);
-void rt_handle_destroy(void *handle);
-// A reference to an object or string of a frozen graph (frozen.cpp); nothing for an immortal one.
-void rt_frozen_retain(void *object);
-void rt_frozen_release(void *object);
-}

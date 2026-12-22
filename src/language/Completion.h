@@ -1,0 +1,18 @@
+// completionsAt: the file is checked once more with a placeholder name at the cursor
+// (CompletionSource.cpp), and the answer is listed from what the checker noted there
+// (CompletionList.cpp).
+#pragma once
+
+#include "compiler/Compiler.h"
+#include "language/Analysis.h"
+
+#include <string>
+#include <vector>
+
+namespace saqut::language {
+
+std::vector<Completion> listCompletions(const compiler::CheckedProgram &checked);
+// Where no placeholder is reached (top level, a badly broken file): the file's names and keywords.
+std::vector<Completion> topLevelCompletions(const compiler::CheckedProgram &checked, size_t module);
+
+} // namespace saqut::language

@@ -40,6 +40,12 @@ struct SourceSet {
     }
 };
 
+struct CheckOptions {
+    // Editor checking (DECISIONS.md K-136): trees with syntax errors are checked as far as they
+    // go, follow-up errors of broken places are dropped and `main` is not required.
+    bool editor = false;
+};
+
 // The result of a check: everything the typed program points into, and the diagnostics.
 class CheckedProgram {
   public:
@@ -55,7 +61,8 @@ class CheckedProgram {
 
   private:
     CheckedProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
-    friend CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
+    friend CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics,
+                                       CheckOptions options);
 
     SourceSet sources_;
     std::unique_ptr<TypeTable> types_;
@@ -64,8 +71,9 @@ class CheckedProgram {
 };
 
 // Type checks the files. `diagnostics` holds what loading reported: with an error there (a file
-// that did not parse) nothing is type checked.
-CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
+// that did not parse) nothing is type checked, unless `options.editor` is set.
+CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics,
+                            CheckOptions options = {});
 
 // HeavyIR of a checked program without errors (std::logic_error otherwise). Null on an internal
 // compiler error, which is reported to `sink`.

@@ -2,6 +2,7 @@
 #include "driver/HirDriver.h"
 
 #include "driver/HirSource.h"
+#include "heavyir/RuntimeDeclarations.h"
 #include "lightir/Builder.h"
 
 #include <cstdio>
@@ -25,11 +26,9 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
     userMain->name = "saqut_main"; // linkage name; the visible name stays "main"
     if (options.debugger && userMain->dbgName.empty())
         userMain->dbgName = "main";
-    auto *init = module.addFunction("rt_aot_init", types.voidTy(), {types.i32(), types.ptr()},
-                                    lir::Linkage::Extern);
-    auto *finish =
-        module.addFunction("rt_aot_finish", types.i32(), {types.i64()}, lir::Linkage::Extern);
-    auto *run = module.addFunction("rt_aot_run", types.i64(), {}, lir::Linkage::Extern);
+    auto *init = hir::declareRuntimeFunction(module, hir::RuntimeId::rt_aot_init);
+    auto *finish = hir::declareRuntimeFunction(module, hir::RuntimeId::rt_aot_finish);
+    auto *run = hir::declareRuntimeFunction(module, hir::RuntimeId::rt_aot_run);
     lir::Builder builder(module);
     // saqut_entry(): the program on the runtime's own stack (rt_aot_run switches to it)
     auto *entry = module.addFunction("saqut_entry", types.i64(), {});

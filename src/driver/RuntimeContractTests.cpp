@@ -2,8 +2,10 @@
 // detector of a corrupt one and the ownership table of the documentation.
 #include "driver/HirTests.h"
 
+#include "driver/HirDriver.h"
 #include "driver/HirSource.h"
 #include "heavyir/Parser.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/rt.h"
 
 #include <cstring>
@@ -113,10 +115,10 @@ void checkCorruptDescriptor(TestReport &report) {
         rt::setDebugChecks(true);
         static const rt::TypeDesc bad = {99, rt::KIND_OBJ, "corrupt", 16, nullptr, nullptr, 0,
                                          0,  nullptr,      0};
-        void *(*rtNew)(const rt::TypeDesc *, int64_t) = nullptr;
+        decltype(&rt::rt_new) rtNew = nullptr;
         for (auto &[name, address] : rt::symbols())
             if (!std::strcmp(name, "rt_new"))
-                rtNew = reinterpret_cast<void *(*)(const rt::TypeDesc *, int64_t)>(address);
+                rtNew = reinterpret_cast<decltype(&rt::rt_new)>(address);
         rtNew(&bad, 16);
         _exit(0);
     }
@@ -124,6 +126,31 @@ void checkCorruptDescriptor(TestReport &report) {
     waitpid(child, &status, 0);
     report.check(WIFEXITED(status) && WEXITSTATUS(status) == 102,
                  "desc detector catches a corrupt version",
+                 "exit " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1));
+}
+
+// A module that fails verification after rc-opt must stop the process before it can run.
+void checkRcOptStops(TestReport &report) {
+    std::fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+        dup2(devnull, 2);
+        std::string parseError;
+        auto broken = hir::parse(
+            "func void @main() {\n  call_runtime void @rt_not_registered()\n  ret void\n}\n", {},
+            parseError);
+        if (!broken)
+            _exit(2);
+        backend::JitOptions optimizing;
+        optimizing.optLevel = 2;
+        applyRcOpt(*broken, optimizing);
+        _exit(0); // applyRcOpt returned: the broken module would run
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    report.check(WIFEXITED(status) && WEXITSTATUS(status) == 1,
+                 "a failed verification after rc-opt stops",
                  "exit " + std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1));
 }
 
@@ -152,6 +179,7 @@ void runRuntimeContractTests(const backend::JitOptions &options, const std::file
                              TestReport &report) {
     checkDescriptorContents(options, report);
     checkCorruptDescriptor(report);
+    checkRcOptStops(report);
     checkOwnershipTable(root, report);
 }
 

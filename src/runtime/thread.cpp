@@ -5,13 +5,14 @@
 //    on the main thread ends the program as usual.
 //  - `main` returning waits until every other thread is done (K-120/10); a second Ctrl-C forces the
 //  exit.
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -19,8 +20,6 @@
 #include <cstdio>
 #include <thread>
 #include <unistd.h>
-
-extern "C" void rt_park();
 
 namespace saqut::rt {
 
@@ -78,8 +77,6 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     abandonCurrentThread(true);
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -130,3 +127,4 @@ int64_t rt_max_running() { return currentIsolate()->scheduler->workerLimit.load(
 void rt_set_preemption(int64_t on) { saqut::rt::setRuntimePreemption(on != 0); }
 
 } // extern "C"
+} // namespace saqut::rt

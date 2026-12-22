@@ -32,7 +32,9 @@ class ModuleLoader {
         : sink_(sink), reader_(std::move(reader)) {}
 
     // False when the entry file itself cannot be read (nothing was loaded).
-    bool load(const std::string &entryPath);
+    // `standardEntry`: an entry named std/<module>.sqt is that standard module (an editor opens
+    // the library itself).
+    bool load(const std::string &entryPath, bool standardEntry = false);
     const compiler::SourceSet &sources() const { return sources_; }
     // Hands the loaded files over (to checkProgram); the loader is done after this.
     compiler::SourceSet takeSources() { return std::move(sources_); }
@@ -47,6 +49,7 @@ class ModuleLoader {
     size_t addModule(const std::string &key, const std::string &path, const std::string &text,
                      bool isStandard);
     void resolveImports(size_t index);
+    bool loadStandardEntry(const std::string &path);
 
     frontend::DiagnosticSink &sink_;
     SourceReader reader_;

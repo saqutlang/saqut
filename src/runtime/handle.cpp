@@ -1,5 +1,6 @@
 // Counting of handles and the thread boundary of strings and objects (runtime/handle.h).
 #include "runtime/handle.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 
 #include "support/CompilerMutation.h"
@@ -12,13 +13,6 @@
 #include <mutex>
 #include <unordered_set>
 #include <vector>
-
-extern "C" {
-void *rt_new(const saqut::rt::TypeDesc *desc, int64_t size);
-void rt_release_dead(void *object);
-void rt_cc_candidate(void *object);
-void rt_free(void *p);
-}
 
 namespace saqut::rt {
 
@@ -173,8 +167,6 @@ void crossArguments(ObjHeader *box) {
     markMoved(*currentMemory(), box);
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -215,3 +207,4 @@ void rt_handle_destroy(void *object) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

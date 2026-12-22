@@ -63,4 +63,14 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
     return runModule(*module, options, dumpLIR, timing, {});
 }
 
+int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {
+    std::unique_ptr<hir::Module> module;
+    if (int code = compileFile(path, module))
+        return code;
+    backend::JitOptions options;
+    options.optLevel = 0;
+    options.debugger = true;
+    return runModuleForDebugger(*module, options, arguments, beforeMain);
+}
+
 } // namespace saqut::driver

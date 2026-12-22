@@ -7,6 +7,7 @@
 #include "runtime/rt.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 
 namespace saqut::driver {
@@ -48,11 +49,26 @@ int hirRun(const char *path, const backend::JitOptions &opts, bool dumpLIR, bool
 
 // JIT-run a ready (verified) HeavyIR module (for frontends). args: program arguments.
 hir::RcOptStats applyRcOpt(hir::Module &m, const backend::JitOptions &opts) {
-    if (opts.optLevel < 1 || !opts.rcOpt) return {};
+    if (opts.optLevel < 1 || !opts.rcOpt)
+        return {};
     auto st = hir::rcOpt(m);
-    if (auto errs = hir::verify(m); !errs.empty())
-        std::fprintf(stderr, "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n", errs[0].c_str());
+    if (auto errs = hir::verify(m); !errs.empty()) {
+        // a broken module must not be compiled, let alone run
+        std::fflush(stdout);
+        std::fprintf(stderr,
+                     "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n",
+                     errs[0].c_str());
+        std::exit(1);
+    }
     return st;
+}
+
+int runModuleForDebugger(const hir::Module &m, const backend::JitOptions &opts,
+                         const std::vector<std::string> &args, void (*beforeMain)()) {
+    rt::setProgramArgs(args);
+    ExecuteOptions how;
+    how.beforeMain = beforeMain;
+    return executeModule(m, opts, how);
 }
 
 int runModule(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing,

@@ -14,8 +14,9 @@ namespace saqut::driver {
 struct ExecuteOptions {
     bool dumpLIR = false;
     bool timing = false;
-    unsigned stackKB = 0;       // 0: the runtime's default stack of @main
-    bool runtimeChecks = false; // every heap object's desc is validated at birth and death
+    unsigned stackKB = 0;           // 0: the runtime's default stack of @main
+    bool runtimeChecks = false;     // every heap object's desc is validated at birth and death
+    void (*beforeMain)() = nullptr; // called on the program's first thread before `main`
 };
 
 // Machine code ready to be called. The members die in reverse order: the JIT before the LightIR.
@@ -37,7 +38,7 @@ bool compileForRun(const hir::Module &module, const backend::JitOptions &options
                    CompiledProgram &program);
 
 // Calls @main on a new isolate's own stack.
-RunOutcome runCompiled(const CompiledProgram &program, unsigned stackKB, bool runtimeChecks);
+RunOutcome runCompiled(const CompiledProgram &program, const ExecuteOptions &execute);
 
 // The exit code of a finished run: 3 for a leak, 4 for unvalidated objects, else what @main gave.
 int checkOutcome(const RunOutcome &outcome, bool runtimeChecks);

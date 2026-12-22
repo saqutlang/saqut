@@ -49,6 +49,8 @@ void TypeChecker::declareBuiltins() {
 Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
     if (typeNode.kind == NodeKind::Missing)
         return Ty::Error; // the parser already reported the missing type
+    if (isProbe(typeNode.text))
+        probe(Probe::Kind::Type);
     if (typeNode.kind == NodeKind::ArrayType) {
         Ty element = resolveType(*typeNode.children[0]);
         if (element == Ty::Void) {
@@ -169,6 +171,8 @@ bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbo
     symbol.id = ++symbolCounter_;
     symbol.declaredAt = &node;
     scopes_.back()[name] = symbol;
+    if (program_.editor)
+        program_.record.declaredTypes[&node] = symbol.type;
     return true;
 }
 
@@ -251,7 +255,8 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
 void TypeChecker::checkMain(const SyntaxNode &unit) {
     auto it = module_->functions.find("main");
     if (it == module_->functions.end() || it->second.empty()) {
-        report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
+        if (!program_.editor || compilerMutation() == 282) // mutation 282: an editor needs main
+            report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
         return;
     }
     FunctionInfo *main = it->second.front();

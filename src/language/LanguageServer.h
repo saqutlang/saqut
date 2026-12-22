@@ -1,0 +1,47 @@
+// `saqut lsp`: the Language Server Protocol over stdin/stdout (DECISIONS.md K-136: it knows the
+// program only through language/Analysis.h). One thread reads messages, the calling thread checks
+// and answers.
+#pragma once
+
+#include "language/DiagnosticPublisher.h"
+#include "language/Inbox.h"
+#include "support/MessageStream.h"
+
+namespace saqut::language {
+
+// Serves until `exit` or the end of input; returns the exit code (0 only after `shutdown`).
+// Output that other code writes to stdout is redirected to stderr.
+int runLanguageServer();
+
+class LanguageServer {
+  public:
+    LanguageServer(MessageStream &stream, Inbox &inbox);
+    int run();
+
+  private:
+    void dispatch(const llvm::json::Object &message);
+    void handleRequest(const llvm::json::Value &id, llvm::StringRef method,
+                       const llvm::json::Object &params);
+    void handleNotification(llvm::StringRef method, const llvm::json::Object &params);
+    llvm::json::Value initialize(const llvm::json::Object &params);
+    // The answer of a textDocument/* query.
+    llvm::json::Value query(llvm::StringRef method, const llvm::json::Object &params);
+
+    void didOpen(const llvm::json::Object &params);
+    void didChange(const llvm::json::Object &params);
+    void didClose(const llvm::json::Object &params);
+    void flush();
+
+    void reply(const llvm::json::Value &id, llvm::json::Value result);
+    void replyError(const llvm::json::Value &id, int code, llvm::StringRef message);
+
+    MessageStream &stream_;
+    Inbox &inbox_;
+    DocumentStore documents_;
+    DiagnosticPublisher publisher_;
+    bool initialized_ = false;
+    bool shutdown_ = false;
+    bool linkSupport_ = false;
+};
+
+} // namespace saqut::language

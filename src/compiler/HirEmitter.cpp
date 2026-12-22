@@ -321,6 +321,30 @@ hir::Function *HirEmitter::externFunction(const std::string &name, hir::Type *re
     return builder_.declareExternFunction(name, returnType, parameters);
 }
 
+// The HeavyIR type of the words that the runtime functions declared by the emitter use.
+hir::Type *HirEmitter::runtimeType(hir::RuntimeType type) {
+    switch (type) {
+    case hir::RuntimeType::VOID:
+        return builder_.voidType();
+    case hir::RuntimeType::I32:
+        return hirType(Ty::Int);
+    case hir::RuntimeType::F64:
+        return hirType(Ty::Double);
+    case hir::RuntimeType::STRING:
+        return builder_.stringType();
+    default:
+        std::abort(); // a new word needs its case here
+    }
+}
+
+hir::Function *HirEmitter::runtimeExtern(hir::RuntimeId id) {
+    const hir::RuntimeFunction &function = hir::runtimeFunction(id);
+    std::vector<hir::Type *> parameters;
+    for (size_t i = 0; i < function.parameterCount(); ++i)
+        parameters.push_back(runtimeType(function.parameters[i]));
+    return externFunction(function.name, runtimeType(function.result), parameters);
+}
+
 void HirEmitter::emitFunction(const PendingBody &body) {
     bindings_ = body.bindings;
     if (body.info == nullptr) {

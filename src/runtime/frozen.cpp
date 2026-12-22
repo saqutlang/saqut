@@ -1,5 +1,6 @@
 // Groups of frozen graphs (runtime/frozen.h).
 #include "runtime/frozen.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 
 #include "support/CompilerMutation.h"
@@ -9,8 +10,6 @@
 
 #include <atomic>
 #include <vector>
-
-extern "C" void rt_free(void *p);
 
 namespace saqut::rt {
 
@@ -91,8 +90,6 @@ void freezeGraph(ObjHeader *root) {
     group->references.store(references, std::memory_order_release);
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -129,3 +126,4 @@ void rt_frozen_release(void *object) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

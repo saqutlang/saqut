@@ -1,0 +1,170 @@
+// The one list of the runtime's functions: every name and signature is written here only. The C
+// prototypes (RuntimeFunctions.h), the JIT symbol table (rt.cpp), the HIR `call_runtime` signatures
+// and the LightIR declarations (heavyir/RuntimeDeclarations.cpp) are all generated from it.
+//
+// Entry kinds; an includer defines the ones it needs, the others expand to nothing:
+//   SAQUT_CALL_RUNTIME(result, name, parameters...)              C symbol, callable by `call_runtime`
+//   SAQUT_RUNTIME_FUNCTION(attributes, result, name, parameters...)  C symbol of the JIT table
+//   SAQUT_EXPERIMENT_FUNCTION(result, name, parameters...)       JIT table, experiment builds only
+//   SAQUT_INTERNAL_FUNCTION(result, name, parameters...)         C++ and AOT entry, not in the JIT table
+//   SAQUT_LOWERED_FUNCTION(result, name, parameters...)          `call_runtime` only: no C body,
+//                                                                the lowering emits instructions
+//   SAQUT_LIBRARY_FUNCTION(cast, result, name, parameters...)    C library symbol of the JIT table
+//   SAQUT_RUNTIME_DATA(name)                                     a type descriptor of the JIT table
+//
+// The types are the words of RuntimeFunctions.h (SAQUT_C_*). Attributes: NONE, NORETURN (the C++
+// function does not return), COLD_NORETURN (as NORETURN, and the lowering declares it cold and
+// noreturn). At most five parameters.
+
+#ifndef SAQUT_CALL_RUNTIME
+#define SAQUT_CALL_RUNTIME(...)
+#endif
+#ifndef SAQUT_RUNTIME_FUNCTION
+#define SAQUT_RUNTIME_FUNCTION(...)
+#endif
+#ifndef SAQUT_EXPERIMENT_FUNCTION
+#define SAQUT_EXPERIMENT_FUNCTION(...)
+#endif
+#ifndef SAQUT_INTERNAL_FUNCTION
+#define SAQUT_INTERNAL_FUNCTION(...)
+#endif
+#ifndef SAQUT_LOWERED_FUNCTION
+#define SAQUT_LOWERED_FUNCTION(...)
+#endif
+#ifndef SAQUT_LIBRARY_FUNCTION
+#define SAQUT_LIBRARY_FUNCTION(...)
+#endif
+#ifndef SAQUT_RUNTIME_DATA
+#define SAQUT_RUNTIME_DATA(...)
+#endif
+
+// ---- panic, allocation, release (rt.cpp)
+SAQUT_RUNTIME_FUNCTION(COLD_NORETURN, VOID, rt_panic, I32, TEXT, I32, I32)
+SAQUT_RUNTIME_FUNCTION(NORETURN, VOID, rt_panic_at, STRING, I32, I32, I32)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_new, DESC, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_release_dead, OBJECT)
+SAQUT_INTERNAL_FUNCTION(OBJECT, rt_alloc, I64)
+SAQUT_INTERNAL_FUNCTION(VOID, rt_free, OBJECT)
+SAQUT_INTERNAL_FUNCTION(VOID, rt_finish_drain, OBJECT)
+
+// ---- cycle collector (cycles.cpp) and weak references (weak.cpp)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_cc_candidate, OBJECT)
+SAQUT_CALL_RUNTIME(I64, rt_cc_collect)
+SAQUT_CALL_RUNTIME(VOID, rt_cc_set_mode, I64)
+SAQUT_CALL_RUNTIME(I64, rt_cc_stat, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_weak_new, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_weak_get, OBJECT)
+SAQUT_RUNTIME_DATA(rt_desc_weakbox)
+
+// ---- handles and frozen graphs (handle.cpp, frozen.cpp)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_handle_retain, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_handle_release, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_handle_destroy, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_frozen_retain, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_frozen_release, OBJECT)
+
+// ---- channel, mutex, atomic and value slots (docs/ADR.md ADR-9/6; channel.cpp, mutex.cpp,
+// lock_guard.cpp, atomic.cpp, held.cpp)
+SAQUT_CALL_RUNTIME(I64, rt_channel_new, I64, I64)
+SAQUT_CALL_RUNTIME(BOOL, rt_channel_send, REFERENCE_BITS, I64)
+SAQUT_CALL_RUNTIME(BOOL, rt_channel_receive, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(I64, rt_channel_received)
+SAQUT_CALL_RUNTIME(VOID, rt_channel_close, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(I64, rt_channel_length, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(I64, rt_channel_capacity, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(I64, rt_mutex_new, I64)
+SAQUT_CALL_RUNTIME(BOOL, rt_mutex_lock, REFERENCE_BITS, I64)
+SAQUT_CALL_RUNTIME(I64, rt_mutex_get, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(VOID, rt_mutex_unlock, REFERENCE_BITS, I64)
+SAQUT_CALL_RUNTIME(I64, rt_mutex_enter, I64, I64)
+SAQUT_CALL_RUNTIME(I64, rt_mutex_leave, I64)
+SAQUT_CALL_RUNTIME(I64, rt_atomic_new, I64)
+SAQUT_CALL_RUNTIME(I64, rt_held_enter)
+SAQUT_CALL_RUNTIME(VOID, rt_held_set, I64, I64, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_held_leave, I64)
+
+// ---- LLVM atomics on the word of an `atomic<T>` (Lower.cpp); 32 / 64: the width of T
+SAQUT_LOWERED_FUNCTION(I64, rt_atomic_load32, I64)
+SAQUT_LOWERED_FUNCTION(I64, rt_atomic_load64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_store32, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_store64, I64, I64)
+SAQUT_LOWERED_FUNCTION(BOOL, rt_atomic_cas32, I64, I64, I64)
+SAQUT_LOWERED_FUNCTION(BOOL, rt_atomic_cas64, I64, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_add_i32, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_add_u32, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_add_i64, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_sub_i32, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_sub_u32, I64, I64)
+SAQUT_LOWERED_FUNCTION(VOID, rt_atomic_sub_i64, I64, I64)
+
+// ---- threads and scheduler (K-103, K-106, K-107, K-120, K-121; threading.cpp, thread.cpp,
+// transfer.cpp, isolate.cpp)
+SAQUT_CALL_RUNTIME(I64, rt_spawn, ENTRY)
+SAQUT_CALL_RUNTIME(I64, rt_spawn_with, ENTRY_WITH_ARGUMENT, I64, CONST_STRING)
+SAQUT_CALL_RUNTIME(I64, rt_callback_with, ENTRY_WITH_ARGUMENT, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_wait_threads)
+SAQUT_CALL_RUNTIME(VOID, rt_transfer_check, I64, STRING, I32, I32)
+SAQUT_CALL_RUNTIME(VOID, rt_share_freeze, I64, STRING, I32, I32)
+SAQUT_CALL_RUNTIME(I64, rt_deep_copy, I64)
+SAQUT_CALL_RUNTIME(I64, rt_deep_copy_crossing, I64)
+SAQUT_CALL_RUNTIME(I64, rt_cpu_count)
+SAQUT_CALL_RUNTIME(VOID, rt_set_max_running, I64)
+SAQUT_CALL_RUNTIME(I64, rt_max_running)
+SAQUT_CALL_RUNTIME(VOID, rt_set_preemption, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_yield)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_yield_preempted)
+SAQUT_CALL_RUNTIME(VOID, rt_park)
+SAQUT_CALL_RUNTIME(VOID, rt_unpark, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_join, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_sleep, I64)
+SAQUT_CALL_RUNTIME(I64, rt_thread_self)
+SAQUT_CALL_RUNTIME(BOOL, rt_thread_alive, I64)
+SAQUT_CALL_RUNTIME(I64, rt_thread_count)
+SAQUT_CALL_RUNTIME(VOID, rt_test_block, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_isolate_globals, I64)
+
+// ---- values, strings and arrays (rt.cpp)
+SAQUT_CALL_RUNTIME(I64, rt_bits_of_f64, F64)
+SAQUT_CALL_RUNTIME(F64, rt_f64_of_bits, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_string_immortalize, REFERENCE_BITS)
+SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_string_concat, STRING, STRING)
+SAQUT_RUNTIME_FUNCTION(NONE, I64, rt_string_eq, STRING, STRING)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_array_new, DESC, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_array_new_zero, DESC, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, OBJECT, rt_array_new_uninit, DESC, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_array_grow, OBJECT)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_array_reserve, OBJECT, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, TABLE, rt_table_functions, CONST_OBJECT, CONST_OBJECT)
+SAQUT_RUNTIME_DATA(rt_desc_string)
+SAQUT_LIBRARY_FUNCTION((void *(*)(void *, int, size_t)), OBJECT, memchr, OBJECT, I32, I64)
+SAQUT_LIBRARY_FUNCTION((double (*)(double)), F64, sqrt, F64)
+
+// ---- output of .hir programs, then the builtins of .sqt programs (rt.cpp)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, print_i64, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, print_u64, U64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, print_f64, F64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, print_bool, U64)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, print_str, STRING)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_print, STRING)
+SAQUT_RUNTIME_FUNCTION(NONE, VOID, rt_println, STRING)
+SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_i64_to_string, I64)
+SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_f64_to_string, F64)
+SAQUT_RUNTIME_FUNCTION(NONE, F64, rt_string_to_f64, STRING, STRING, I32, I32)
+SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_bool_to_string, U64)
+SAQUT_RUNTIME_FUNCTION(NONE, I64, rt_argc)
+SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_arg, I64)
+
+// ---- experiment counters and the AOT entry points (rt.cpp)
+SAQUT_EXPERIMENT_FUNCTION(VOID, rt_exp_retain)
+SAQUT_EXPERIMENT_FUNCTION(VOID, rt_exp_release)
+SAQUT_INTERNAL_FUNCTION(VOID, rt_aot_init, I32, ARGUMENT_VECTOR)
+SAQUT_INTERNAL_FUNCTION(I64, rt_aot_run)
+SAQUT_INTERNAL_FUNCTION(I32, rt_aot_finish, I64)
+
+#undef SAQUT_CALL_RUNTIME
+#undef SAQUT_RUNTIME_FUNCTION
+#undef SAQUT_EXPERIMENT_FUNCTION
+#undef SAQUT_INTERNAL_FUNCTION
+#undef SAQUT_LOWERED_FUNCTION
+#undef SAQUT_LIBRARY_FUNCTION
+#undef SAQUT_RUNTIME_DATA

@@ -3,14 +3,37 @@
 //    `s.trim()` calls `trim(s)`. Such a member is looked up before the built-in table.
 //    In any other file the form is an error (methods outside a class are parked).
 //  - A hidden primitive `__name` is a C++ runtime function; calling it outside std/ is an error.
-#include "support/CompilerMutation.h"
 #include "compiler/TestPrimitives.h"
 #include "compiler/TypeChecker.h"
+#include "heavyir/RuntimeDeclarations.h"
+#include "support/CompilerMutation.h"
+
+#include <cstdlib>
 
 namespace saqut::compiler {
 
 using frontend::DiagnosticCode;
 using frontend::SyntaxNode;
+
+namespace {
+
+// The saQut type of a type word of a runtime primitive's signature.
+Ty primitiveType(hir::RuntimeType type) {
+    switch (type) {
+    case hir::RuntimeType::VOID:
+        return Ty::Void;
+    case hir::RuntimeType::BOOL:
+        return Ty::Bool;
+    case hir::RuntimeType::I64:
+        return Ty::Long;
+    case hir::RuntimeType::F64:
+        return Ty::Double;
+    default:
+        std::abort(); // a new word needs its case here
+    }
+}
+
+} // namespace
 
 // The hidden primitives: none of its own yet (K-73: the decimal text conversions are generated
 // HIR). The tests of the mechanism register `__probe` (compiler/TestPrimitives.h).
@@ -63,37 +86,37 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
     }
     // Production primitives that call a runtime symbol (std only). T-B moves them to `call_runtime`.
     struct RuntimePrimitive {
-        const char *name, *symbol;
-        Ty returnType;
-        std::vector<Ty> parameters;
+        const char *name;
+        hir::RuntimeId symbol; // the signature comes with it (runtime/RuntimeFunctions.def)
     };
     const std::vector<RuntimePrimitive> runtimePrimitives = {
-        {"__sqrt", "sqrt", Ty::Double, {Ty::Double}}, // the C library's sqrt (a machine instruction)
-        {"__cc_collect", "rt_cc_collect", Ty::Long, {}},
-        {"__cc_set_mode", "rt_cc_set_mode", Ty::Void, {Ty::Long}},
-        {"__cc_stat", "rt_cc_stat", Ty::Long, {Ty::Long}},
+        {"__sqrt", hir::RuntimeId::sqrt}, // the C library's sqrt (a machine instruction)
+        {"__cc_collect", hir::RuntimeId::rt_cc_collect},
+        {"__cc_set_mode", hir::RuntimeId::rt_cc_set_mode},
+        {"__cc_stat", hir::RuntimeId::rt_cc_stat},
         // green threads (std/thread.sqt, std/channel.sqt; src/runtime/scheduler.cpp, thread.cpp)
-        {"__thread_park", "rt_park", Ty::Void, {}},
-        {"__thread_unpark", "rt_unpark", Ty::Void, {Ty::Long}},
-        {"__thread_self", "rt_thread_self", Ty::Long, {}},
-        {"__thread_alive", "rt_thread_alive", Ty::Bool, {Ty::Long}},
-        {"__thread_yield", "rt_yield", Ty::Void, {}},
-        {"__thread_sleep", "rt_sleep", Ty::Void, {Ty::Long}},
-        {"__sched_cpu_count", "rt_cpu_count", Ty::Long, {}},
-        {"__sched_set_max_running", "rt_set_max_running", Ty::Void, {Ty::Long}},
-        {"__sched_max_running", "rt_max_running", Ty::Long, {}},
-        {"__sched_set_preemption", "rt_set_preemption", Ty::Void, {Ty::Long}},
+        {"__thread_park", hir::RuntimeId::rt_park},
+        {"__thread_unpark", hir::RuntimeId::rt_unpark},
+        {"__thread_self", hir::RuntimeId::rt_thread_self},
+        {"__thread_alive", hir::RuntimeId::rt_thread_alive},
+        {"__thread_yield", hir::RuntimeId::rt_yield},
+        {"__thread_sleep", hir::RuntimeId::rt_sleep},
+        {"__sched_cpu_count", hir::RuntimeId::rt_cpu_count},
+        {"__sched_set_max_running", hir::RuntimeId::rt_set_max_running},
+        {"__sched_max_running", hir::RuntimeId::rt_max_running},
+        {"__sched_set_preemption", hir::RuntimeId::rt_set_preemption},
     };
     for (const RuntimePrimitive &entry : runtimePrimitives) {
         if (name != entry.name)
             continue;
         auto info = std::make_unique<FunctionInfo>();
         info->name = name;
-        info->externName = entry.symbol;
+        const hir::RuntimeFunction &symbol = hir::runtimeFunction(entry.symbol);
+        info->externName = symbol.name;
         info->primitive = true;
-        info->returnType = entry.returnType;
-        info->parameters = entry.parameters;
-        for (size_t i = 0; i < entry.parameters.size(); ++i) {
+        info->returnType = primitiveType(symbol.result);
+        for (size_t i = 0; i < symbol.parameterCount(); ++i) {
+            info->parameters.push_back(primitiveType(symbol.parameters[i]));
             info->parameterNames.push_back("value" + std::to_string(i));
             info->assignedParameters.push_back(false);
             info->capturedParameters.push_back(false);
