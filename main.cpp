@@ -6,7 +6,8 @@
 //
 // options: -O0..-O3  --dump-lir  --dump-llvm  --debug  --time
 //
-// There is no frontend yet: tests use lir::Builder, and .lir files are written by hand.
+// `.sqt` programs go through the frontend (`saqut <file.sqt>`, `saqut run <file.sqt>`); the backend
+// tests use lir::Builder and hand-written .lir and .hir files.
 
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"

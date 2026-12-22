@@ -25,8 +25,8 @@ inline constexpr size_t kLargeObjectBytes = size_t(32) << 10;
 inline constexpr size_t kLocalIdlePages = 16;
 inline constexpr size_t kSharedIdlePages = 1024;
 // Freed large objects stay mapped for reuse (the page faults of a fresh mapping cost more than the
-// allocation): at most this many bytes per isolate, a cached mapping is reused for requests of
-// kLargeReuseDivisor-th to the full size of it.
+// allocation): at most this many bytes per isolate. A cached mapping is reused for a request it
+// fits, if it is at most kLargeReuseSlack times as large.
 inline constexpr size_t kLargeCacheBytes = size_t(128) << 20;
 inline constexpr size_t kLargeReuseSlack = 2;
 

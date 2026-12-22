@@ -158,8 +158,6 @@ double rt_f64_of_bits(int64_t bits) {
     return value;
 }
 
-// A retain wrapped the 32-bit count (generated code, cold branch).
-
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
 [[noreturn]] void rt_panic_at(void *file, int32_t code, int32_t line, int32_t col) {
