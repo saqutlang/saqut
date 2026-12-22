@@ -187,9 +187,10 @@ void HirEmitter::locate(const SyntaxNode &node) {
         {fileId_, static_cast<unsigned>(at.line), static_cast<unsigned>(at.column)});
 }
 
-// The functions the program can run: every function of the user's files and what they call,
-// transitively. The standard library is large and every program loads it; only what is reachable
-// is compiled (a std function nobody calls would only cost compile time).
+// The functions the program can run: every function and method of the user's files, every
+// initializer of a global or field, and what they call, transitively. The standard library is large
+// and every program loads it; only what is reachable is compiled (a std function nobody calls would
+// only cost compile time).
 std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
     std::unordered_set<const void *> reached;
     std::vector<const void *> work;
@@ -198,6 +199,14 @@ std::unordered_set<const void *> HirEmitter::reachableFunctions() const {
             reached.insert(info.get());
             work.push_back(info.get());
         }
+    for (const ModuleValueInfo *global : program_.globals)
+        work.push_back(global);
+    for (auto &method : program_.methods)
+        if (!method->module->isStandard)
+            work.push_back(method.get());
+    for (auto &info : program_.structs) // the field defaults of a class
+        if (info->classInfo != nullptr)
+            work.push_back(info.get());
     while (!work.empty()) {
         const void *owner = work.back();
         work.pop_back();

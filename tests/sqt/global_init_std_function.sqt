@@ -1,0 +1,33 @@
+// A std function that only the initializer of a global, a method nobody calls or a field default
+// uses must be compiled (it once was not: the compiler crashed). Based on: K-72.
+// OUTPUT: cpus ok
+// OUTPUT: running ok
+
+import { cpuCount, maxRunning, yieldNow } from "thread";
+
+const cpus : int = cpuCount();
+const label : string = "running " + text(maxRunning() > 0);
+
+string text(good : bool) {
+    if (good) {
+        return "ok";
+    }
+    return "bad";
+}
+
+class Unused {
+    private count : int = cpuCount();
+
+    Unused() {
+    }
+
+    public void step() {
+        yieldNow();
+    }
+}
+
+int main() {
+    print("cpus " + text(cpus > 0));
+    print(label);
+    return 0;
+}
