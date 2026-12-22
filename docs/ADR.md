@@ -254,14 +254,16 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
    taşıyan alınmamış mesajlı bir kanal program sonuna kadar kalır (bilinen sınır).
    **String sınırda** (K-126): gönderilen, spawn'a verilen, mutex'e giren ya da çıkan string'in sayacı 1 ise taşınır, değilse kopyalanır; ölümsüz
    ve donmuş string olduğu gibi geçer. Hesaplanmış `const` string global, başlatıcısı bitince ölümsüz olur, program sonunda bırakılır.
-7. **`mutex<T>` içi.** Korunan veriye giren her değer yeni ya da kopyadır (K-121/13 katı kuralı bu yüzden kalır), girişte gönderim denetiminden geçer:
-   TAŞINDI ve KORUNAN (bit 57) olur. KORUNAN aday, tutulan mutex'in kümesine yazılır; iç içe kilitte içteki kilit açılmadan toplanır. Dışarı
-   çıkan string kopyalanır.
+7. **`mutex<T>` içi.** Korunan veriye giren her değer yeni ya da kopyadır (K-121/13 katı kuralı bu yüzden kalır) ve **girdiği noktada** gönderim
+   denetiminden geçer: yalnız yeni gelen alt graf TAŞINDI ve KORUNAN (bit 57) olur, paylaşılan string'leri ayrılır. Dışarı çıkan string **çıktığı
+   noktada** kopyalanır. Kilidi açmak veriyi gezmez: maliyeti içerideki verinin boyuna bağlı olamaz (ilk uygulama geziyordu; 40 bin elemanlı
+   tabloya ekleme 0,05 s yerine 6,16 s sürdü). KORUNAN aday, tutulan mutex'in kümesine yazılır; iç içe kilitte içteki kilit açılmadan toplanır.
 8. **Zamanlayıcı.** İşçi sayısı = süreç afinitesindeki çekirdek; işçi başına kuyruk, ortak kuyruk, iş çalma. Ana thread (ve geri çağrı grubu) kendi OS
    thread'inde kalır. Bağlamı henüz saklanmamış thread başka işçiye verilmez: kuyruğa koyma, geçişten sonra yeni yığında yapılır.
 9. **Zayıf referans:** taşınan nesneyi gösteren weak kutular taşıma anında null olur.
 10. **Panic temizliği:** ölen thread'in yığınındaki TAŞINMAMIŞ nesneler toptan bırakılır, tuttukları taşınmış/donmuş/tutamaç referansları bir azaltılır.
-    Yalnız yığında (stack) duran taşınmış nesne sızabilir (çözme yok, K-86).
+    Yalnız yığında (stack) duran taşınmış nesne, donmuş değer ve tutamaç referansı sızabilir (çözme yok, K-86, K-127). Tutulan mutex'in kilit
+    bloğundaki referansı bilinir ve bırakılır.
 
 **Ölçüm (prototip, i5-10200H, 4 fiziksel çekirdek, Release, `taskset -c 2`, 9 koşu medyanı).** Yığın işaretçisi ve canlı sayacı thread kaydında, her
 bırakmada sahip karşılaştırması var: 13 thread'siz bench −%1,4 … +%1,7 (binary_trees +1,5, tree_build +1,4, tree_parse −1,4, string_build +1,7). En

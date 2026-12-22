@@ -18,7 +18,7 @@ ADR-9/1, 2, 3, 4, 9, 10. Üretilen kod epoch'u thread kaydından okur (`preempt`
 - **Kapı:** 22 thread'siz bench, `9436c45` Release'e göre, `taskset -c 2`, dönüşümlü 9 koşu medyanı. Herhangi biri %3'ü aşarsa nedenini bul; düzelmezse ölçümle **dur** ve raporla.
 
 ## S-2c
-`NEXT-MISSION-S2C.md` (ayrı görev; bitmeden S-2d başlamaz).
+`NEXT-MISSION-S2C.md` (bitti), sonra `NEXT-MISSION-S2C2.md` (düzeltmeler; bitmeden S-2d başlamaz).
 
 ## S-2d: M:N zamanlayıcı
 ADR-9/8. `setMaxRunning` işçi sayısını değiştirir (ana thread hariç). `SAQUT_SCHED_SEED` tek işçiyle koşar.
