@@ -1,0 +1,42 @@
+// The std-only memory intrinsics (TypeCheckerIntrinsic.cpp). Each is a short run of HeavyIR
+// instructions, never a call: the std source stays ordinary saQut (DECISIONS.md K-73, K-74, K-78).
+#pragma once
+
+#include "compiler/emit/EmitterContext.h"
+
+namespace saqut::compiler::emit {
+
+class CallSiteEmitter;
+class ConversionEmitter;
+class CountingEmitter;
+class ExpressionEmitter;
+class HandleEmitter;
+class StringEmitter;
+class TypeEmitter;
+
+class IntrinsicEmitter {
+  public:
+    IntrinsicEmitter(EmitterContext &context, CallSiteEmitter &callSites,
+                     ConversionEmitter &conversions, CountingEmitter &counting,
+                     ExpressionEmitter &expressions, HandleEmitter &handles, StringEmitter &strings,
+                     TypeEmitter &types)
+        : context_(context), builder_(context.builder), state_(context.state),
+          callSites_(callSites), conversions_(conversions), counting_(counting),
+          expressions_(expressions), handles_(handles), strings_(strings), types_(types) {}
+    Val emitIntrinsic(const frontend::SyntaxNode &node, const FunctionInfo &target,
+                      const std::vector<const frontend::SyntaxNode *> &argumentNodes);
+
+  private:
+    EmitterContext &context_;
+    hir::Builder &builder_;
+    FunctionState &state_;
+    CallSiteEmitter &callSites_;
+    ConversionEmitter &conversions_;
+    CountingEmitter &counting_;
+    ExpressionEmitter &expressions_;
+    HandleEmitter &handles_;
+    StringEmitter &strings_;
+    TypeEmitter &types_;
+};
+
+} // namespace saqut::compiler::emit
