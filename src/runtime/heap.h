@@ -72,6 +72,11 @@ struct Heap {
     Heap *nextRetired = nullptr;
 };
 
+// A stack overflow ends a spawned thread wherever it faults, and its heap is then swept
+// (runtime/unwind.cpp). A runtime function that changes shared structures first reads this far
+// below its frame, so that the fault happens before anything is half done.
+inline void stackHeadroom() { __asm__ volatile("testb $0, -16384(%%rsp)" ::: "cc"); }
+
 extern bool gHeapSlowOnly; // malloc mode (and one mutation): no inline fast path
 
 Heap *heapCreate();

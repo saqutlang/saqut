@@ -1,5 +1,6 @@
 // Counting of handles and the thread boundary of strings and objects (runtime/handle.h).
 #include "runtime/handle.h"
+#include "runtime/heap.h"
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/cycles.h"
@@ -157,6 +158,7 @@ void rt_handle_retain(void *handle) {
 // Destroying a handle releases what it holds, which may be further handles: they wait in a list, so
 // a long chain does not grow the stack.
 void rt_handle_release(void *object) {
+    stackHeadroom();
     auto *header = static_cast<ObjHeader *>(object);
     if (__atomic_sub_fetch(&header->rc, 1, __ATOMIC_ACQ_REL) != 0)
         return;

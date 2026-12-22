@@ -1,5 +1,6 @@
 // Groups of frozen graphs (runtime/frozen.h).
 #include "runtime/frozen.h"
+#include "runtime/heap.h"
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/graph.h"
@@ -105,6 +106,7 @@ void rt_frozen_retain(void *object) {
 // The last reference destroys the graph, on whichever thread it is. A group released while another
 // one is being destroyed waits in a list: nested groups do not grow the stack.
 void rt_frozen_release(void *object) {
+    stackHeadroom();
     int64_t word = static_cast<ObjHeader *>(object)->rc;
     if (word == RT_IMMORTAL || word == kGone)
         return;

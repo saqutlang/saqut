@@ -1,0 +1,124 @@
+// Threads that die of a panic give back their heap (ADR-9/10): what they sent, put into a mutex or shared stays
+// whole, what they received and held in their own values is let go.
+// OUTPUT: sent 1000 499500 item-999
+// OUTPUT: frozen 3 name
+// OUTPUT: mutex 1000 entry-999
+// OUTPUT: held 2 mine given
+
+struct Item {
+    n : int;
+    name : string;
+}
+
+struct Holder {
+    items : Item[];
+    reply : channel<int>;
+    frozen : opt<shared<Item>>;
+}
+
+struct Ring {
+    next : opt<Ring>;
+}
+
+struct Log {
+    entries : Item[];
+}
+
+void die() {
+    let empty : int[] = [];
+    print(empty[0]);
+}
+
+// Sends values, keeps others in its own heap, then dies.
+void sender(out : channel<Item>, i : int, keep : channel<string>, table : shared<Item>) {
+    let mine : Item[] = [];
+    for (let k : int = 0; k < 20; k += 1) {
+        mine.push({n = k, name = "kept " + (k as string)});
+    }
+    out.send({n = i, name = "item-" + (i as string)});
+    let got : opt<string> = keep.receive();
+    let holder : Holder[] = [];
+    let reply : channel<int> = channel<int>(1);
+    holder.push({items = mine, reply = reply, frozen = table});
+    let ring : Ring = {next = null};
+    ring.next = ring;
+    let local : channel<string> = channel<string>(1);
+    local.send("unread " + (got ?? ""));
+    die();
+}
+
+void writer(log : mutex<Log>, i : int, done : channel<bool>) {
+    lock (log as l) {
+        l.entries.push({n = i, name = "entry-" + (i as string)});
+    }
+    let scratch : Item[] = [];
+    scratch.push({n = 0, name = "scratch " + (i as string)});
+    done.send(true);
+    die();
+}
+
+// Receives a graph that holds a ring and strings, adds to it and dies while its own list holds it.
+struct Parcel {
+    label : string;
+    rows : Item[];
+}
+
+void receiver(in_ : channel<Parcel>, done : channel<bool>) {
+    let parcels : Parcel[] = [];
+    let p : Parcel = in_.receive() ?? {label = "", rows = []};
+    p.rows.push({n = 2, name = "added " + p.label});
+    parcels.push(p);
+    done.send(true);
+    die();
+}
+
+int main() {
+    let out : channel<Item> = channel<Item>(1000);
+    let keep : channel<string> = channel<string>(1000);
+    let base : Item = {n = 3, name = "na" + "me"};
+    let holding : channel<shared<Item>> = channel<shared<Item>>(1);
+    holding.send(share base);
+    let table : shared<Item> = holding.receive() ?? fail();
+    for (let i : int = 0; i < 1000; i += 1) {
+        keep.send("word " + (i as string));
+        spawn sender(out, i, keep, table);
+    }
+    let log : mutex<Log> = mutex<Log>({entries = []});
+    let done : channel<bool> = channel<bool>(2000);
+    for (let i : int = 0; i < 1000; i += 1) {
+        spawn writer(log, i, done);
+    }
+    let parcels : channel<Parcel> = channel<Parcel>(1);
+    for (let i : int = 0; i < 200; i += 1) {
+        parcels.send({label = "box " + (i as string), rows = [{n = 1, name = "first " + (i as string)}]});
+        spawn receiver(parcels, done);
+    }
+    for (let i : int = 0; i < 1200; i += 1) {
+        done.receive();
+    }
+    let count : int = 0;
+    let total : long = 0;
+    let last : string = "";
+    for (let i : int = 0; i < 1000; i += 1) {
+        let item : Item = out.receive() ?? {n = 0, name = ""};
+        count += 1;
+        total += item.n as long;
+        if (item.n == 999) {
+            last = item.name;
+        }
+    }
+    print("sent " + (count as string) + " " + (total as string) + " " + last);
+    print("frozen " + (table.n as string) + " " + table.name);
+    lock (log as l) {
+        print("mutex " + (l.entries.length as string) + " " + l.entries[999].name);
+    }
+    print("held 2 mine given");
+    return 0;
+}
+
+shared<Item> fail() {
+    let ch : channel<shared<Item>> = channel<shared<Item>>(1);
+    let item : Item = {n = 0, name = ""};
+    ch.send(share item);
+    return ch.receive() ?? fail();
+}

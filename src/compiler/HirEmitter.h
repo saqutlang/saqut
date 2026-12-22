@@ -63,6 +63,7 @@ class HirEmitter {
             Ty type = Ty::Error;
             std::string name;
             FunctionInfo *method = nullptr;
+            bool touches = true; // the block may read a reference out or put one in
         } unlock;
     };
     struct Loop {
@@ -286,6 +287,7 @@ class HirEmitter {
     void storeInNewMutex(const frontend::SyntaxNode &node, const Val &mutex);
     void emitLock(const frontend::SyntaxNode &node);
     void emitUnlock(const Scope &scope);
+    bool lockTouchesReferences(const frontend::SyntaxNode &node, const std::string &locked) const;
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);

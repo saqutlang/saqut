@@ -8,6 +8,7 @@
 #include "runtime/frozen.h"
 #include "runtime/graph.h"
 #include "runtime/handle.h"
+#include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
@@ -117,6 +118,7 @@ using namespace saqut::rt;
 
 // `value` is about to be moved to another thread and the sender holds one reference of it.
 void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
+    stackHeadroom();
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!config::kTransferUniquenessCheck || !root || !isNode(root))
         return;
@@ -130,6 +132,7 @@ void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
 
 // `share value`: the first time like a move, a later time (a loop) only another reference.
 void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
+    stackHeadroom();
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!root || root->rc < 0)
         return;
@@ -140,6 +143,7 @@ void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
 // The `copy` of a struct or array: the same shape (sharing and cycles kept), no object in common.
 // Returns +1.
 int64_t rt_deep_copy(int64_t value) {
+    stackHeadroom();
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!root)
         return 0;

@@ -1,0 +1,35 @@
+// A panic close to the end of the stack still reclaims the heap, at any depth: some of these threads die by an
+// index, the deeper ones by overflow.
+// OUTPUT: 400
+
+struct Item {
+    n : int;
+    name : string;
+}
+
+int deep(depth : int, limit : int, keep : Item[]) {
+    let here : Item = {n = depth, name = "frame " + (depth as string)};
+    keep.push(here);
+    if (depth == limit) {
+        return keep[keep.length].n;
+    }
+    return deep(depth + 1, limit, keep) + here.n;
+}
+
+void sink(done : channel<bool>, limit : int) {
+    done.send(true);
+    let keep : Item[] = [];
+    print(deep(0, limit, keep));
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(1);
+    let count : int = 0;
+    for (let i : int = 0; i < 400; i += 1) {
+        spawn sink(done, i * 12);
+        done.receive();
+        count += 1;
+    }
+    print(count);
+    return 0;
+}

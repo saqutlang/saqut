@@ -10,6 +10,7 @@
 // lost; every waiter looks at its condition again in a loop.
 #include "compiler/CompilerMutation.h"
 #include "runtime/handle.h"
+#include "runtime/heap.h"
 #include "runtime/isolate.h"
 
 #include <deque>
@@ -103,6 +104,7 @@ extern "C" {
 using namespace saqut::rt;
 
 int64_t rt_channel_new(int64_t capacity, int64_t references) {
+    stackHeadroom();
     auto *channel = new Channel();
     handleBorn(*channel, rt_desc_channel, destroyChannel);
     channel->capacity = capacity;
@@ -112,6 +114,7 @@ int64_t rt_channel_new(int64_t capacity, int64_t references) {
 
 // Takes over the caller's reference of `value`; a closed channel releases it and gives false.
 bool rt_channel_send(void *handle, int64_t value) {
+    stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
     // before any parking: the value of a sender that dies must already be on its way
     if (channel.references)
@@ -140,6 +143,7 @@ bool rt_channel_send(void *handle, int64_t value) {
 // True: a value was taken, rt_channel_received gives it (with its reference). False: closed and
 // drained.
 bool rt_channel_receive(void *handle) {
+    stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
     GreenThread *self = currentIsolate()->current;
     Lock guard(channel.lock);
@@ -161,6 +165,7 @@ bool rt_channel_receive(void *handle) {
 int64_t rt_channel_received() { return currentIsolate()->current->received; }
 
 void rt_channel_close(void *handle) {
+    stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
     std::deque<int64_t> undelivered;
     {

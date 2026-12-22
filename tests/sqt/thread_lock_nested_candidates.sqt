@@ -1,0 +1,54 @@
+// A protected structure with cycles, and a candidate of the outer lock that dies inside the inner one.
+// OUTPUT: 20000 20000
+
+struct Node {
+    next : opt<Node>;
+    n : int;
+}
+
+struct Graph {
+    nodes : Node[];
+    made : int;
+}
+
+Node ring(n : int) {
+    let a : Node = {next = null, n = n};
+    let b : Node = {next = a, n = n};
+    a.next = b;
+    return a;
+}
+
+void churn(g : mutex<Graph>, other : mutex<Graph>, done : channel<bool>) {
+    for (let i : int = 0; i < 5000; i += 1) {
+        lock (g as graph) {
+            let fresh : Node = ring(i);
+            graph.nodes.push(copy fresh);
+            lock (other as o) {
+                o.made += 1;
+                if (graph.nodes.length > 1) {
+                    graph.nodes.pop();
+                }
+            }
+            graph.made += 1;
+        }
+    }
+    done.send(true);
+}
+
+int main() {
+    let g : mutex<Graph> = mutex<Graph>({nodes = [], made = 0});
+    let other : mutex<Graph> = mutex<Graph>({nodes = [], made = 0});
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn churn(g, other, done);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        done.receive();
+    }
+    lock (g as graph) {
+        lock (other as o) {
+            print((graph.made as string) + " " + (o.made as string));
+        }
+    }
+    return 0;
+}

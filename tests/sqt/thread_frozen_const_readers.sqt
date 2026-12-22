@@ -1,0 +1,36 @@
+// 100 threads read the same frozen global and computed `const` string.
+// OUTPUT: 100 1700
+
+struct Table {
+    name : string;
+    rows : int[];
+}
+
+const prefix : string = "row" + "s: ";
+const table : shared<Table> = share {name = "ta" + "ble", rows = [1, 2, 3]};
+
+void read(out : channel<int>) {
+    let text : string = prefix;
+    let name : string = table.name;
+    let rows : shared<int[]> = table.rows;
+    let total : int = 0;
+    for (const v : int in rows) {
+        total += v;
+    }
+    out.send(text.length + name.length + total);
+}
+
+int main() {
+    let out : channel<int> = channel<int>(100);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn read(out);
+    }
+    let count : int = 0;
+    let sum : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        sum += out.receive() ?? 0;
+        count += 1;
+    }
+    print((count as string) + " " + (sum as string));
+    return 0;
+}

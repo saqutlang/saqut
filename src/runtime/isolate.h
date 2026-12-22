@@ -112,6 +112,15 @@ inline GreenThread *currentThread() {
 }
 inline Isolate *currentIsolate() { return currentThread()->isolate; }
 inline Memory *currentMemory() { return currentThread()->memory; }
+// The reference `spawn` gave a thread that did not run to its end: reclaimed with its memory
+// (runtime/unwind.cpp).
+void dropSpawnArgument(GreenThread *thread);
+// The last thread of `memory` died of a panic: everything it did not hand over is released, and one
+// reference of everything it held that others count (runtime/unwind.cpp).
+void reclaimDeadMemory(Memory &memory);
+// Marks the values of the mutexes a dead thread held (runtime/sync.cpp).
+void protectHeld(Memory &memory);
+
 // A thread stops using its memory; the last one retires it. `collect`: a last cycle collection, run
 // by the ending thread itself.
 void releaseMemory(Isolate *isolate, Memory *memory, bool collect);
@@ -148,6 +157,9 @@ int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_
                                 Memory *shared = nullptr);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
 [[noreturn]] void abandonCurrentThread(Isolate *isolate, bool panicked);
+void asanUnpoisonStack(void *low, size_t size);
+// Runs `function(argument)` with the stack pointer at `top` (16-byte aligned).
+void callOnStack(void *top, void (*function)(void *), void *argument);
 // Removes a thread that is not running: its stack and everything on it are dropped.
 void discardThread(Isolate *isolate, GreenThread *thread);
 // Callback threads (runtime/callback.cpp)

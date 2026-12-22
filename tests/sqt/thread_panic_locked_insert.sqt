@@ -1,0 +1,47 @@
+// What a lock block puts into the protected value stays when the thread that made it dies: by a push of a string, through a local, by a push of a number, by assigning a member.
+// OUTPUT: 100 100 100 100 made-99
+
+struct Box {
+    items : string[];
+    extra : string[];
+    numbers : int[];
+    last : string;
+}
+
+void worker(box : mutex<Box>, i : int, done : channel<bool>) {
+    lock (box as b) {
+        b.items.push("item-" + (i as string));
+    }
+    lock (box as b) {
+        let text : string = "extra-" + (i as string);
+        b.extra.push(text);
+    }
+    lock (box as b) {
+        b.numbers.push(i);
+    }
+    lock (box as b) {
+        b.last = "made-" + (i as string);
+    }
+    done.send(true);
+    let empty : int[] = [];
+    print(empty[0]);
+}
+
+int main() {
+    let box : mutex<Box> = mutex<Box>({items = [], extra = [], numbers = [], last = ""});
+    let done : channel<bool> = channel<bool>(1);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn worker(box, i, done);
+        done.receive();
+    }
+    lock (box as b) {
+        let count : int = 0;
+        for (let i : int = 0; i < 100; i += 1) {
+            if (b.items[i] == "item-" + (i as string) && b.extra[i] == "extra-" + (i as string)) {
+                count += 1;
+            }
+        }
+        print((b.items.length as string) + " " + (b.extra.length as string) + " " + (b.numbers.length as string) + " " + (count as string) + " " + b.last);
+    }
+    return 0;
+}

@@ -54,13 +54,17 @@ extern "C" void rt_call_on_stack(void *top, void (*function)(void *), void *argu
 #endif
 namespace saqut::rt {
 
-namespace {
-
 void asanUnpoisonStack([[maybe_unused]] void *low, [[maybe_unused]] size_t size) {
 #ifdef SAQUT_ASAN_BUILD
     __asan_unpoison_memory_region(low, size);
 #endif
 }
+
+void callOnStack(void *top, void (*function)(void *), void *argument) {
+    rt_call_on_stack(top, function, argument);
+}
+
+namespace {
 
 std::vector<Isolate *> gIsolates;
 std::mutex gIsolatesMutex;
@@ -151,10 +155,16 @@ extern "C" void rt_isolate_globals(int64_t bytes) {
 }
 
 void releaseMemory(Isolate *isolate, Memory *memory, bool collect) {
+    memory->panicked |= !collect;
     if (--memory->users > 0)
         return;
-    if (collect)
+    // The main thread's memory holds what the globals reference and the program ends with it: it
+    // is never swept.
+    if (!memory->panicked)
         finishCycles(memory, debugChecksEnabled());
+    else if (memory != isolate->mainMemory &&
+             compiler::compilerMutation() != 214) // mutation 214: no panic cleanup
+        reclaimDeadMemory(*memory);
     isolate->retiredLive += memory->live;
     auto &all = isolate->memories; // swap with the last: many threads end while many live
     all[memory->registry] = all.back();

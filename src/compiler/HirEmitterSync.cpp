@@ -4,6 +4,8 @@
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
+#include <functional>
+
 namespace saqut::compiler {
 
 using frontend::SyntaxNode;
@@ -23,6 +25,73 @@ void HirEmitter::storeInNewMutex(const SyntaxNode &node, const Val &mutex) {
     builder_.call(methodFunction(unlock, mutexType), {mutex.value, value.value});
     releaseIfOwned(value);
     emptyMovedLocal(argument);
+}
+
+namespace {
+
+// `x`, `x.a`, `x.a[i]`: a place inside the value of the lock variable `x`.
+bool insideOf(const SyntaxNode &node, const std::string &locked) {
+    if (node.kind == frontend::NodeKind::Name)
+        return node.text == locked;
+    if (node.kind == frontend::NodeKind::Member || node.kind == frontend::NodeKind::Index ||
+        node.kind == frontend::NodeKind::Paren)
+        return insideOf(*node.children[0], locked);
+    return false;
+}
+
+} // namespace
+
+// The runtime walks the protected value at an unlock (to mark what is new in it and to separate the
+// strings it shares) only when the block can have changed what it references: a reference inside it
+// is used other than as the base of a member or an element, a reference is assigned into it, or a
+// built-in method of it takes a reference (no other code can be given the value: LockEscape).
+bool HirEmitter::lockTouchesReferences(const SyntaxNode &node, const std::string &locked) const {
+    using frontend::NodeKind;
+    auto isReference = [&](const SyntaxNode &expression) {
+        auto type = program_.types.find(&expression);
+        return type == program_.types.end() || isReferenceTy(concrete(type->second));
+    };
+    // a chain that is only gone through: its bases are not uses, its indices are
+    std::function<bool(const SyntaxNode &)> walk = [&](const SyntaxNode &at) -> bool {
+        std::function<bool(const SyntaxNode &)> through = [&](const SyntaxNode &base) -> bool {
+            if (base.kind == NodeKind::Name)
+                return false;
+            if (base.kind == NodeKind::Member || base.kind == NodeKind::Paren)
+                return through(*base.children[0]);
+            if (base.kind == NodeKind::Index)
+                return through(*base.children[0]) || walk(*base.children[1]);
+            return walk(base);
+        };
+        if (insideOf(at, locked)) {
+            if (isReference(at))
+                return true;
+            return through(at);
+        }
+        if (at.kind == NodeKind::Member)
+            return through(*at.children[0]);
+        if (at.kind == NodeKind::Index)
+            return through(*at.children[0]) || walk(*at.children[1]);
+        if (at.kind == NodeKind::Assignment && insideOf(*at.children[0], locked)) {
+            if (isReference(*at.children[0]))
+                return true;
+            return through(*at.children[0]) || walk(*at.children[1]);
+        }
+        if (at.kind == NodeKind::Call && at.children[0]->kind == NodeKind::Member) {
+            const SyntaxNode &receiver = *at.children[0]->children[0];
+            if (through(receiver))
+                return true;
+            for (size_t i = 1; i < at.children.size(); ++i)
+                if ((insideOf(receiver, locked) && isReference(*at.children[i])) ||
+                    walk(*at.children[i]))
+                    return true;
+            return false;
+        }
+        for (const SyntaxNode *child : at.children)
+            if (child != nullptr && walk(*child))
+                return true;
+        return false;
+    };
+    return walk(node);
 }
 
 void HirEmitter::emitLock(const SyntaxNode &node) {
@@ -59,7 +128,8 @@ void HirEmitter::emitLock(const SyntaxNode &node) {
         variable, {item, isReferenceTy(valueType) ? Own::Borrowed : Own::Plain, valueType}, true);
     scopes_.back().names[std::string(node.text)] = {variable, valueType};
     keepReference(variable, valueType);
-    scopes_.back().unlock = {mutex, mutexType, std::string(node.text), methods.unlock};
+    scopes_.back().unlock = {mutex, mutexType, std::string(node.text), methods.unlock,
+                             lockTouchesReferences(*node.children[1], std::string(node.text))};
     emitBlock(*node.children[1], false);
     popScope();
 }
@@ -71,6 +141,9 @@ void HirEmitter::emitUnlock(const Scope &scope) {
         return;
     Val handle = readBinding({scope.unlock.mutex, scope.unlock.type});
     Val value = readBinding(scope.names.at(scope.unlock.name));
+    if (!scope.unlock.touches)
+        builder_.callRuntime(builder_.voidType(), "rt_mutex_untouched",
+                             {builder_.refBits(hirType(scope.unlock.type), handle.value)});
     builder_.call(methodFunction(*scope.unlock.method, scope.unlock.type),
                   {handle.value, value.value});
 }

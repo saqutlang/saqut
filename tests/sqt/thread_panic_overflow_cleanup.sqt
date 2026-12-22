@@ -1,0 +1,37 @@
+// A stack overflow ends the thread like any panic: its heap is reclaimed, what it sent stays.
+// OUTPUT: 100 4950 last-99
+
+struct Item {
+    n : int;
+    name : string;
+}
+
+int deep(depth : int, keep : Item[]) {
+    let here : Item = {n = depth, name = "frame " + (depth as string)};
+    keep.push(here);
+    return deep(depth + 1, keep) + here.n;
+}
+
+void sink(out : channel<Item>, i : int) {
+    out.send({n = i, name = "last-" + (i as string)});
+    let keep : Item[] = [];
+    print(deep(0, keep));
+}
+
+int main() {
+    let out : channel<Item> = channel<Item>(100);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn sink(out, i);
+    }
+    let total : long = 0;
+    let last : string = "";
+    for (let i : int = 0; i < 100; i += 1) {
+        let item : Item = out.receive() ?? {n = 0, name = ""};
+        total += item.n as long;
+        if (item.n == 99) {
+            last = item.name;
+        }
+    }
+    print("100 " + (total as string) + " " + last);
+    return 0;
+}

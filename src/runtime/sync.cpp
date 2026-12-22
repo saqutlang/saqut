@@ -6,12 +6,12 @@
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/handle.h"
+#include "runtime/heap.h"
 #include "runtime/isolate.h"
 
 #include <algorithm>
 #include <atomic>
 #include <mutex>
-#include <unordered_set>
 #include <vector>
 
 extern "C" {
@@ -31,7 +31,7 @@ struct Mutex : Handle {
     int64_t owner = 0; // the id of the green thread inside `lock`, 0: free
     int64_t value = 0;
     bool references = false;
-    int walk = -1; // whether an unlock has to walk the value; -1: not known yet
+    bool untouched = false; // the block that ends changed no reference in the value
 };
 
 struct Atomic : Handle {
@@ -46,30 +46,6 @@ void destroyMutex(Handle *handle) {
 }
 
 void destroyAtomic(Handle *handle) { delete static_cast<Atomic *>(handle); }
-
-// A value of this type can hold a string, or an object that can be on a cycle: only then an unlock
-// has something to do with it.
-bool typeNeedsWalk(const TypeDesc *desc, std::unordered_set<const TypeDesc *> &seen);
-
-bool slotNeedsWalk(uint32_t code, const TypeDesc *type,
-                   std::unordered_set<const TypeDesc *> &seen) {
-    if (code != CODE_REF && code != CODE_OPT && code != CODE_STRUCT)
-        return false;
-    return type == nullptr || typeNeedsWalk(type, seen); // no descriptor: only the object knows
-}
-
-bool typeNeedsWalk(const TypeDesc *desc, std::unordered_set<const TypeDesc *> &seen) {
-    if (desc->kind == KIND_STRING || (desc->flags & TYPEDESC_MAY_CYCLE))
-        return true;
-    if ((desc->flags & TYPEDESC_HANDLE) || !seen.insert(desc).second)
-        return false;
-    if (desc->kind == KIND_ARRAY)
-        return slotNeedsWalk(desc->elemCode, desc->elem, seen);
-    for (uint32_t i = 0; i < desc->fieldCount; ++i)
-        if (slotNeedsWalk(desc->fields[i].code, desc->fields[i].type, seen))
-            return true;
-    return false;
-}
 
 // Before the lock is given up: nothing in the value is shared with what the thread keeps.
 void protect(Memory &memory, ObjHeader *root) {
@@ -113,6 +89,16 @@ Mutex &asMutex(void *handle) { return *static_cast<Mutex *>(static_cast<Handle *
 Atomic &asAtomic(void *handle) { return *static_cast<Atomic *>(static_cast<Handle *>(handle)); }
 
 } // namespace
+
+void protectHeld(Memory &memory) {
+    for (void *held : memory.heldMutexes) {
+        auto *mutex = static_cast<Mutex *>(held);
+        if (mutex->references)
+            protect(memory, reinterpret_cast<ObjHeader *>(mutex->value));
+    }
+    memory.heldMutexes.clear();
+}
+
 } // namespace saqut::rt
 
 extern "C" {
@@ -120,6 +106,7 @@ extern "C" {
 using namespace saqut::rt;
 
 int64_t rt_mutex_new(int64_t references) {
+    stackHeadroom();
     auto *mutex = new Mutex();
     handleBorn(*mutex, rt_desc_mutex, destroyMutex);
     mutex->references = references != 0;
@@ -128,6 +115,7 @@ int64_t rt_mutex_new(int64_t references) {
 
 // False: the owner died holding the lock (poisoned); the lock statement panics.
 bool rt_mutex_lock(void *handle) {
+    stackHeadroom();
     Mutex &mutex = asMutex(handle);
     std::unique_lock<std::mutex> guard(mutex.lock);
     while (mutex.owner != 0) {
@@ -163,6 +151,7 @@ int64_t rt_mutex_get(void *handle) {
 // Stores `next` (taking over its reference; the block may have replaced the value) and lets the
 // waiting threads try again. Also how the first value gets in.
 void rt_mutex_unlock(void *handle, int64_t next) {
+    stackHeadroom();
     Mutex &mutex = asMutex(handle);
     Memory &memory = *currentMemory();
     if (mutex.references) {
@@ -172,13 +161,9 @@ void rt_mutex_unlock(void *handle, int64_t next) {
         auto *old = reinterpret_cast<ObjHeader *>(mutex.value);
         mutex.value = next;
         releaseReference(old);
-        object = reinterpret_cast<ObjHeader *>(next);
-        if (object && mutex.walk < 0) {
-            std::unordered_set<const TypeDesc *> seen;
-            mutex.walk = typeNeedsWalk(object->desc, seen);
-        }
-        if (mutex.walk > 0)
-            protect(memory, object);
+        if (!mutex.untouched)
+            protect(memory, reinterpret_cast<ObjHeader *>(next));
+        mutex.untouched = false;
         collectProtected(memory); // while the lock is still held (ADR-9/7)
     } else {
         mutex.value = next;
@@ -193,7 +178,12 @@ void rt_mutex_unlock(void *handle, int64_t next) {
     mutex.waiting.clear();
 }
 
+void rt_mutex_untouched(int64_t handle) {
+    asMutex(reinterpret_cast<void *>(handle)).untouched = true;
+}
+
 int64_t rt_atomic_new(int64_t value) {
+    stackHeadroom();
     auto *atomic = new Atomic();
     handleBorn(*atomic, rt_desc_atomic, destroyAtomic);
     atomic->value.store(value);

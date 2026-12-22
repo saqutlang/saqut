@@ -160,6 +160,7 @@ void discardThread(Isolate *isolate, GreenThread *thread) {
     for (int64_t joiner : thread->joiners)
         unparkThread(isolate, joiner);
     isolate->threads[(size_t)thread->id] = nullptr;
+    dropSpawnArgument(thread);
     releaseMemory(isolate, thread->memory, false); // it did not run to its end
     threadDestroy(thread);
 }
@@ -214,11 +215,39 @@ void threadEntry(GreenThread *self) {
 
 } // namespace
 
-// Finished (or abandoned after a panic): wake the joiners, give the stack back from the next
-// thread, never return.
+namespace {
+
+[[noreturn]] void finishThread(Isolate *isolate, bool panicked);
+
+void finishPanicked(void *isolate) { finishThread(static_cast<Isolate *>(isolate), true); }
+
+} // namespace
+
+// After a panic the frames are dead and may have used up the stack, while the cleanup needs some:
+// it starts again at the top.
 [[noreturn]] void abandonCurrentThread(Isolate *isolate, bool panicked) {
     GreenThread *self = isolate->current;
-    // after a panic the frames were never unwound: nothing is collected (K-86)
+    char *here = static_cast<char *>(__builtin_frame_address(0));
+    char *top = static_cast<char *>(self->stackTop);
+    if (panicked && here >= self->guardHigh && here < top) {
+        if (kAsanFibers)
+            asanUnpoisonStack(top - 64 * 1024, 64 * 1024);
+        uintptr_t stack = (reinterpret_cast<uintptr_t>(top) - 256) & ~(uintptr_t)15;
+        callOnStack(reinterpret_cast<void *>(stack), finishPanicked, isolate);
+        __builtin_unreachable();
+    }
+    finishThread(isolate, panicked);
+}
+
+namespace {
+
+// Finished (or abandoned after a panic): wake the joiners, give the stack back from the next
+// thread, never return.
+[[noreturn]] void finishThread(Isolate *isolate, bool panicked) {
+    GreenThread *self = isolate->current;
+    // after a panic the frames were never unwound: the heap is reclaimed as a whole (ADR-9/10)
+    if (panicked)
+        dropSpawnArgument(self);
     releaseMemory(isolate, self->memory, !panicked);
     self->state = ThreadState::Done;
     --isolate->liveThreads;
@@ -234,8 +263,6 @@ void threadEntry(GreenThread *self) {
     switchFromTo(isolate, self, next);
     __builtin_unreachable();
 }
-
-namespace {
 
 GreenThread *newThread(Isolate *isolate, Memory *shared) {
     GreenThread *thread = threadCreate(isolate, config::kThreadStackBytes);

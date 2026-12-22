@@ -129,6 +129,7 @@ int64_t rt_mutex_new(int64_t);
 bool rt_mutex_lock(void *);
 int64_t rt_mutex_get(void *);
 void rt_mutex_unlock(void *, int64_t);
+void rt_mutex_untouched(int64_t);
 int64_t rt_atomic_new(int64_t);
 int64_t rt_atomic_get(void *);
 void rt_atomic_set(void *, int64_t);
@@ -320,11 +321,24 @@ static inline void dropOwnedBlocks(ObjHeader *o) {
     }
 }
 
+// The dead objects of a thread whose drain was cut off by a stack overflow (runtime/unwind.cpp).
+void rt_finish_drain(void *owner) {
+    Memory &memory = *static_cast<Memory *>(owner);
+    while (memory.deadHead) {
+        auto *o = static_cast<ObjHeader *>(memory.deadHead);
+        memory.deadHead = reinterpret_cast<void *>(o->rc);
+        dropOwnedBlocks(o);
+        freePlain(&memory, o);
+    }
+    memory.draining = false;
+}
+
 // An object whose count dropped to 0. The first call drains the list; nested calls made
 // during draining (the field releases of drop functions) only append to the list.
 // Objects that carry a flag (weak target, candidate buffer entry) are rare: they take a cold
 // branch.
 void rt_release_dead(void *obj) {
+    stackHeadroom();
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
     if (gDebugChecks) { // validate while the object is still alive (count 0, desc intact)
@@ -416,8 +430,10 @@ void *rt_array_new(const TypeDesc *desc, int64_t cap) {
         rt_panic(PANIC_OOM, nullptr, 0, 0);
     auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
     a->len = 0;
-    a->cap = cap;
+    a->cap = 0; // consistent while the data block is allocated: a stack overflow can end the thread
+    a->data = nullptr;
     a->data = cap ? rt_alloc(cap * es) : nullptr;
+    a->cap = cap;
     return a;
 }
 
@@ -430,8 +446,9 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
     if (n && es > INT64_MAX / n)
         rt_panic(PANIC_CAPACITY, nullptr, 0, 0);
     auto *a = static_cast<ArrHdr *>(rt_new(desc, (int64_t)sizeof(ArrHdr)));
-    a->len = n;
-    a->cap = n;
+    a->len = 0; // empty until the data is zeroed: a stack overflow can end the thread in between
+    a->cap = 0;
+    a->data = nullptr;
     if (n) {
 #ifdef SAQUT_EXPERIMENT
         if (__builtin_expect(experiment::state().special, 0) &&
@@ -439,13 +456,14 @@ void *rt_array_new_zero(const TypeDesc *desc, int64_t n) {
             a->data = rt_alloc(n * es); // counted; the NORC region is fresh (zero) memory
             if (!experiment::noRc())
                 std::memset(a->data, 0, (size_t)(n * es));
+            a->len = a->cap = n;
             return a;
         }
 #endif
         a->data = allocatePlain(currentMemory(), n * es, BlockKind::Raw);
         std::memset(a->data, 0, (size_t)(n * es));
-    } else
-        a->data = nullptr;
+        a->len = a->cap = n;
+    }
     return a;
 }
 
@@ -691,6 +709,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_mutex_lock", (void *)&rt_mutex_lock},
         {"rt_mutex_get", (void *)&rt_mutex_get},
         {"rt_mutex_unlock", (void *)&rt_mutex_unlock},
+        {"rt_mutex_untouched", (void *)&rt_mutex_untouched},
         {"rt_atomic_new", (void *)&rt_atomic_new},
         {"rt_atomic_get", (void *)&rt_atomic_get},
         {"rt_atomic_set", (void *)&rt_atomic_set},

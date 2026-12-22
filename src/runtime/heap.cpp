@@ -147,7 +147,8 @@ void partialRemove(Heap *heap, Page *page) {
     if (page->partialNext)
         page->partialNext->partialPrevious = page->partialPrevious;
     page->inPartial = false;
-    page->partialOwner.store(nullptr, std::memory_order_relaxed);
+    if (compiler::compilerMutation() != 218) // mutation 218: the page keeps its old partial owner
+        page->partialOwner.store(nullptr, std::memory_order_relaxed);
 }
 
 // The process-wide pool of empty pages (K-117): one list behind one mutex. Several OS threads (one
@@ -363,7 +364,8 @@ void dropPage(Page *page) {
 
 // One block of an orphaned small page came back.
 void orphanFree(Page *page) {
-    if (page->orphanLive.fetch_sub(1, std::memory_order_acq_rel) == 1)
+    if (page->orphanLive.fetch_sub(1, std::memory_order_acq_rel) == 1 &&
+        compiler::compilerMutation() != 217) // mutation 217: an orphaned page is never let go
         dropPage(page);
 }
 
@@ -436,6 +438,7 @@ Heap *heapCreate() {
 }
 
 void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
+    stackHeadroom();
     if (__builtin_expect(heap->remote.load(std::memory_order_relaxed) != nullptr, 0))
         heapDrainRemote(heap);
     // fast path: a small request served from the first page of its class that has a freed block
@@ -465,6 +468,7 @@ Heap *heapOf(const void *block) {
 }
 
 void heapFreeSlow(void *block) {
+    stackHeadroom();
     if (__builtin_expect(gMallocMode, 0))
         return mallocFree(block);
     Page *page = pageOf(block);

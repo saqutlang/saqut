@@ -334,6 +334,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_mutex_lock", "bool (i64)"},
         {"rt_mutex_get", "i64 (i64)"},
         {"rt_mutex_unlock", "void (i64, i64)"},
+        {"rt_mutex_untouched", "void (i64)"},
         {"rt_atomic_new", "i64 (i64)"},
         {"rt_atomic_get", "i64 (i64)"},
         {"rt_atomic_set", "void (i64, i64)"},
