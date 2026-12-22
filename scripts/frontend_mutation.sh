@@ -36,6 +36,7 @@
 # (50 now means: for-each is never recognized, every `in` header falls back to the classic for path)
 # Exit code: 1 if the control is not clean or any mutation is not caught.
 FT=${1:-build-mutation/frontendtest}
+if [ ! -x "$FT" ]; then echo "ERROR: no $FT (build the frontendtest target)"; exit 1; fi
 # 62 `case 1, 2:` keeps only its first value (switch, DECISIONS.md L-6.6)
 # 63 a second variadic parameter is accepted (DECISIONS.md L-4.7)
 # 64 `virtual`/`override` on a method is dropped         65 `extends` is read but not kept in the tree
