@@ -1,0 +1,29 @@
+// A variable a callback captures later lives in a cell; sharing it before the capture still works.
+// OUTPUT: 3 3 3
+struct Box { n : int; }
+
+int main() {
+    let ch : channel<shared<Box>> = channel<shared<Box>>(2);
+    let input : channel<int> = channel<int>(1);
+    let done : channel<int> = channel<int>(0);
+    let box : Box = {n = 3};
+    ch.send(share box);
+    ch.send(share box);
+    input.onMessage(void(v : int) {
+        done.send(box.n);
+    });
+    input.send(0);
+    let seen : int = done.receive() ?? 0;
+    input.close();
+    let first : shared<Box> = ch.receive() ?? fail();
+    let second : shared<Box> = ch.receive() ?? fail();
+    print((seen as string) + " " + (first.n as string) + " " + (second.n as string));
+    return 0;
+}
+
+shared<Box> fail() {
+    let ch : channel<shared<Box>> = channel<shared<Box>>(1);
+    let box : Box = {n = 0};
+    ch.send(share box);
+    return ch.receive() ?? fail();
+}

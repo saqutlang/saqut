@@ -310,6 +310,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
                       {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
     scopes_.back().names[std::string(node.text)] = {variable, element};
     keepReference(variable, element);
+    boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();
     if (!terminated_)

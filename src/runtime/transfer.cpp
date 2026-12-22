@@ -180,6 +180,15 @@ void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
         separateStrings();
 }
 
+// `share value`: the first time like a move, a later time (a loop) only another reference.
+void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
+    auto *root = reinterpret_cast<ObjHeader *>(value);
+    if (!root || root->rc < 0 || (root->rc & RC_FROZEN))
+        return;
+    rt_transfer_check(value, file, line, col);
+    root->rc |= RC_FROZEN;
+}
+
 // The `copy` of a struct or array: the same shape (sharing and cycles kept), no object in common.
 // Returns +1.
 int64_t rt_deep_copy(int64_t value) {

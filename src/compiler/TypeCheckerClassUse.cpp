@@ -6,6 +6,8 @@
 #include "compiler/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
+#include <algorithm>
+
 namespace saqut::compiler {
 
 using frontend::DiagnosticCode;
@@ -63,7 +65,12 @@ void TypeChecker::checkConstructorComplete(const SyntaxNode &at) {
 
 Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
     StructInfo *type = currentClass_;
-    if (type == nullptr || !lambdas_.empty()) {
+    // `this` reaches into `onMessage` callbacks (K-125/5), not into other lambdas or out of a
+    // constructor, where the object is not built yet.
+    bool callbacks = !lambdas_.empty() && !lambdas_.front().outer->isConstructor &&
+                     std::all_of(lambdas_.begin(), lambdas_.end(),
+                                 [](const LambdaContext &lambda) { return lambda.callback; });
+    if (type == nullptr || (!lambdas_.empty() && !callbacks)) {
         report(DiagnosticCode::UndefinedName, node,
                lambdas_.empty() || type == nullptr
                    ? "`this` is only available in a method or a constructor"
@@ -77,6 +84,8 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
                "call methods after `new`");
         return Ty::Error;
     }
+    for (LambdaContext &lambda : lambdas_)
+        lambda.info->thisType = selfType(type);
     return selfType(type);
 }
 

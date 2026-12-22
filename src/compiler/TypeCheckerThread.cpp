@@ -152,30 +152,21 @@ bool TypeChecker::checkSendArgument(const SyntaxNode &call, Ty channel) {
     return true;
 }
 
-void TypeChecker::boxCapture(const SyntaxNode &at, const std::string &name, const Symbol &symbol,
-                             bool callback) {
+// A variable an `onMessage` callback captures lives in a heap cell; every other use of it, other
+// lambdas included, goes through that cell (K-125/5). A `lock` variable cannot move to the heap.
+void TypeChecker::boxCapture(const SyntaxNode &at, const std::string &name, const Symbol &symbol) {
     const SyntaxNode *declaration = symbol.declaredAt;
-    bool boxed = program_.boxedDeclarations.count(declaration) != 0;
-    if (!callback) {
-        lambdaCaptured_.insert(declaration);
-        if (!boxed)
-            return;
-    } else if (lambdaCaptured_.count(declaration) == 0) {
-        bool plain = declaration != nullptr && !symbol.late && !symbol.type.is(TyKind::Function) &&
-                     (symbol.isParameter || declaration->kind == NodeKind::Declarator);
-        if (!plain) {
-            report(DiagnosticCode::NotSupportedYet, at,
-                   "an `onMessage` callback cannot capture `" + name + "` yet",
-                   "copy it into a `let` with a value and capture that");
-            return;
-        }
-        program_.boxedDeclarations.insert(declaration);
+    bool movable = declaration != nullptr && !symbol.type.is(TyKind::Function) &&
+                   (symbol.isParameter || declaration->kind == NodeKind::Declarator ||
+                    declaration->kind == NodeKind::ForEachStatement ||
+                    declaration->kind == NodeKind::ForEachExpression);
+    if (!movable) {
+        report(DiagnosticCode::NotSupportedYet, at,
+               "an `onMessage` callback cannot capture `" + name + "` yet",
+               "copy it into a `let` with a value and capture that");
         return;
     }
-    report(DiagnosticCode::NotSupportedYet, at,
-           "`" + name +
-               "` cannot be captured by both an `onMessage` callback and another lambda yet",
-           "copy it into a `let` for one of them");
+    program_.boxedDeclarations.insert(declaration);
 }
 
 void TypeChecker::checkCallback(const SyntaxNode &call) {
@@ -188,7 +179,9 @@ void TypeChecker::checkCallback(const SyntaxNode &call) {
         return;
     }
     MethodInfo *receive = findMethod(channel.structInfo(), "receive");
-    program_.callbacks[&call] = {receive->function, program_.lambdaInfos.at(call.children[1])};
+    FunctionInfo *lambda = program_.lambdaInfos.at(call.children[1]);
+    lambda->isCallback = true;
+    program_.callbacks[&call] = {receive->function, lambda};
     noteMethodCall(*receive);
 }
 

@@ -1,0 +1,20 @@
+// After the parameter of a callback was sent it is gone, on every path and around a loop.
+// ERROR: 9:15: error: `b` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 13:25: error: `b` is used after it was moved by `send` [UseAfterMove]
+struct Box { n : int; }
+
+void listen(input : channel<Box>, output : channel<Box>) {
+    input.onMessage(void(b : Box) {
+        output.send(b);
+        print(b.n);
+    });
+    input.onMessage(void(b : Box) {
+        for (const i : int in [1, 2]) {
+            output.send(b);
+        }
+    });
+}
+
+int main() {
+    return 0;
+}

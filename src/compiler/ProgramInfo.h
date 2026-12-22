@@ -93,6 +93,8 @@ struct FunctionInfo {
     // A parameter that some lambda captures gets a local copy like an assigned one, so the lambda
     // can reach it through a stack reference (DECISIONS.md L-5.8).
     bool isLambda = false;
+    bool isCallback = false; // the lambda of `onMessage`: its parameter is owned (K-125/4)
+    Ty thisType = Ty::Error; // a callback that uses `this`: the class (K-125/5)
     std::vector<bool> capturedParameters;
     struct Capture {
         std::string name;

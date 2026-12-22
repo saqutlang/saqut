@@ -1,0 +1,33 @@
+// `this` reaches into `onMessage` callbacks only: not into other lambdas and not out of a constructor.
+// ERROR: 15:13: error: `this` cannot be used in a lambda yet [UndefinedName]
+// ERROR: 25:17: error: `this` cannot be used in a lambda yet [UndefinedName]
+void call(f : void()) {
+    f();
+}
+
+class Holder {
+    value : int;
+    Holder(input : channel<int>) {
+        this.value = 1;
+    }
+    public void plain() {
+        call(void() {
+            this.value = 2;
+        });
+    }
+    public void deeper(input : channel<int>) {
+        input.onMessage(void(v : int) {
+            this.value = v;
+            call(void() {
+                let x : int = 1;
+            });
+            call(void() {
+                this.value = 3;
+            });
+        });
+    }
+}
+
+int main() {
+    return 0;
+}

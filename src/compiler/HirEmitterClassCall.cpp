@@ -12,7 +12,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 HirEmitter::Val HirEmitter::emitThis(const SyntaxNode &node) {
-    return {self_, Own::Borrowed, typeOf(node)};
+    return {thisValue(concrete(typeOf(node))), Own::Borrowed, typeOf(node)};
 }
 
 // A class value seen as a base class or an interface it implements.

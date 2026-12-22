@@ -124,6 +124,11 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
         Ty type = typeOf(*declarator); // the declared type
         std::string name(declarator->text);
+        if (declarator->children.size() < 2 && program_.boxedDeclarations.count(declarator) != 0) {
+            locate(*declarator);
+            scopes_.back().names[name] = makeCell(type, {nullptr, Own::Plain, type}, name);
+            continue;
+        }
         if (declarator->children.size() < 2) {
             // A late local (DECISIONS.md K-10): the slot is reset to its placeholder ("" or null)
             // here, so the first assignment's "release the old value" meets the placeholder, also

@@ -982,3 +982,17 @@ Sapmalar / sınırlar:
 - Gerçek tip adı `__Channel`/`__Mutex`/`__Atomic` ile başlayan kullanıcı struct'ı çalışma zamanında tutamaç sanılır (denenmedi; S-1'de de `__Channel` için böyleydi).
 
 Sorular: PLAN.md "SORU T-S1b" (5 madde).
+
+## FAZ S-2
+
+Makine (`lscpu`): Intel Core i5-10200H @ 2.40GHz, 1 soket, 4 fiziksel / 8 mantıksal çekirdek, Linux x86_64.
+
+### S-2a: S-1b'nin kalanları
+SON DURUM: TAMAM (tek OS thread).
+- K-125/2: ödünç iletisi yalnız `copy` önerir (test ve `pseudo/threads/11g` uyarlandı).
+- K-125/4: `onMessage` parametresi sahipli; döngü kendi referansını gövdeye devreder.
+- K-125/5: `this` (kurucu dışı), for-each değişkeni, geç başlatılan yerel ve başka lambdanın yakaladığı değişken yakalanır. Geri çağrının yakaladığı her değişken yığın hücresindedir, diğer lambdalar da o hücreden geçer. `lock`/`catch` değişkeni ve fonksiyon tipli parametre hata kalır.
+- K-125/6: döngüde aynı `share` yeniden çalışınca yalnız referans alır (`rt_share_freeze`). İki ayrı `share` noktasında "shared on some path only" hatası kalır.
+- Değişen testler: `thread_shared_flow_errors` (28. satırdaki döngü artık geçerli; yerine "döngüde share'den sonra yazma" hatası), `thread_callback_errors` (artık geçerli olan iki yakalama yerine `keep` ve `lock` değişkeni), 11g ve `callback_move_errors` iletisi.
+- Yeni testler: `thread_callback_param_move{,_errors}`, `thread_callback_param_alias`, `thread_callback_capture_more`, `thread_callback_this_errors`, `thread_share_loop{,_errors}`, `thread_share_captured`.
+- sqttest 1528 denetim / 401 program / 0 hata (normal ve ASan); `saqut test` "all tests passed", sqt_cli geçti (normal).

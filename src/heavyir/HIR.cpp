@@ -322,6 +322,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_callback_with", "i64 (fn(i64) -> void, i64)"},
         {"rt_wait_threads", "void ()"},
         {"rt_transfer_check", "void (i64, string, i32, i32)"},
+        {"rt_share_freeze", "void (i64, string, i32, i32)"},
         {"rt_deep_copy", "i64 (i64)"},
         {"rt_cpu_count", "i64 ()"},
         {"rt_set_max_running", "void (i64)"},

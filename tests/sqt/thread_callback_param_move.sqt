@@ -1,0 +1,55 @@
+// The parameter of a callback is owned (K-125/4): it can be sent on, moved, copied, kept, or left alone.
+// OUTPUT: 3 kept 3
+// OUTPUT: 1 2 3
+// OUTPUT: 10!
+struct Item { n : int; }
+struct Box { item : Item; name : string; }
+
+void main_part() {
+    let input : channel<Box> = channel<Box>(8);
+    let output : channel<Box> = channel<Box>(8);
+    let seen : int = 0;
+    input.onMessage(void(b : Box) {
+        seen += 1;
+        if (b.item.n == 0) {
+            return;
+        }
+        if (b.item.n == 1) {
+            output.send(b);
+        } else {
+            if (b.item.n == 2) {
+                output.send(move b);
+            } else {
+                output.send(copy b);
+                print((b.item.n as string) + " kept " + (seen as string));
+            }
+        }
+    });
+    for (const n : int in [1, 2, 3]) {
+        input.send({item = {n = n}, name = "x"});
+    }
+    input.close();
+    let line : string = "";
+    for (let i : int = 0; i < 3; i += 1) {
+        let got : Box = output.receive() ?? {item = {n = 0}, name = ""};
+        line = line + (got.item.n as string);
+        if (i < 2) {
+            line = line + " ";
+        }
+    }
+    print(line);
+}
+
+int main() {
+    main_part();
+    let words : channel<string> = channel<string>(1);
+    let back : channel<string> = channel<string>(1);
+    words.onMessage(void(w : string) {
+        w = w + "!";
+        back.send(w);
+    });
+    words.send((10 as string));
+    words.close();
+    print(back.receive() ?? "");
+    return 0;
+}

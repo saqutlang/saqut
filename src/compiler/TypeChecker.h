@@ -48,6 +48,7 @@ class TypeChecker {
         FunctionInfo *info = nullptr;
         size_t scopeBase = 0;  // scopes below this index belong to the enclosing functions
         bool callback = false; // the lambda of `onMessage`: its captures move to the heap
+        const FunctionInfo *outer = nullptr; // the function it is written in
     };
 
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
@@ -217,10 +218,8 @@ class TypeChecker {
     bool checkLock(const frontend::SyntaxNode &node);
     // ---- TypeCheckerThread.cpp: `ch.onMessage` (K-120/2, K-121/7)
     void checkCallback(const frontend::SyntaxNode &call);
-    void boxCapture(const frontend::SyntaxNode &at, const std::string &name, const Symbol &symbol,
-                    bool callback);
+    void boxCapture(const frontend::SyntaxNode &at, const std::string &name, const Symbol &symbol);
     const frontend::SyntaxNode *callbackLambda_ = nullptr;
-    std::unordered_set<const frontend::SyntaxNode *> lambdaCaptured_; // by ordinary lambdas
     Ty resolveSharedType(const frontend::SyntaxNode &typeNode);
     Ty checkShare(const frontend::SyntaxNode &node, Ty expected);
     // a read through a shared value is shared; `base` is the checked type of the object

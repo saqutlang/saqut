@@ -1,7 +1,7 @@
 // `onMessage` takes a literal lambda; some captures are not supported yet.
 // ERROR: 14:18: error: `onMessage` takes a lambda written in place [InvalidOperandType]
-// ERROR: 20:9: error: `count` cannot be captured by both an `onMessage` callback and another lambda yet [NotSupportedYet]
-// ERROR: 24:19: error: an `onMessage` callback cannot capture `i` yet [NotSupportedYet]
+// ERROR: 20:9: error: an `onMessage` callback cannot capture `keep` yet [NotSupportedYet]
+// ERROR: 25:19: error: an `onMessage` callback cannot capture `held` yet [NotSupportedYet]
 struct Box { n : int; }
 
 void call(f : void()) {
@@ -16,12 +16,13 @@ void handler(ch : channel<int>, keep : void(int)) {
         box.n += v;
         count += 1;
     });
-    call(void() {
-        count += 1;
+    ch.onMessage(void(v : int) {
+        keep(v);
     });
-    for (const i : int in [1, 2]) {
+    let guard : mutex<Box> = mutex<Box>({n = 0});
+    lock (guard as held) {
         ch.onMessage(void(v : int) {
-            print(i);
+            print(held.n);
         });
     }
 }

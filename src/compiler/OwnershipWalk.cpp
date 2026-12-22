@@ -143,6 +143,7 @@ void Walker::assignment(const SyntaxNode &node) {
     if (index >= 0 && node.text == "=") {
         state_.variables[index].movedBy = nullptr;
         state_.variables[index].frozen = state_.variables[index].frozenAlways = false;
+        state_.variables[index].frozenBy.clear();
         state_.variables[index].owned = !isMovableTy(typeOf(target)) || isOwned(*node.children[1]);
     } else {
         walk(target);
@@ -185,8 +186,10 @@ void Walker::lambda(const SyntaxNode &node) {
     auto found = program_.lambdaInfos.find(&node);
     if (found != program_.lambdaInfos.end()) {
         const FunctionInfo &lambda = *found->second;
+        // the value a callback gets was received from the channel: the callback owns it (K-125/4)
         for (size_t i = 0; i < lambda.parameters.size(); ++i)
-            declare(lambda.parameterNames[i], !isMovableTy(lambda.parameters[i]), true);
+            declare(lambda.parameterNames[i],
+                    lambda.isCallback || !isMovableTy(lambda.parameters[i]), true);
         walk(*node.children[2]);
     }
     lambdaBase_ = base;

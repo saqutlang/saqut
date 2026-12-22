@@ -1,0 +1,68 @@
+// The same owned local can be shared again in a loop (K-125/6): it freezes once, every further `share` is one more
+// reference of the frozen value.
+// OUTPUT: 30 30 30
+// OUTPUT: 6 3
+// OUTPUT: 1 1
+struct Table { values : int[]; name : string; }
+
+void worker(table : shared<Table>, done : channel<int>) {
+    done.send(table.values[0] + table.values[1]);
+}
+
+void spawns() {
+    let done : channel<int> = channel<int>(3);
+    let table : Table = {values = [10, 20], name = "t"};
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn worker(share table, done);
+    }
+    let line : string = ((done.receive() ?? 0) as string);
+    line = line + " " + ((done.receive() ?? 0) as string);
+    print(line + " " + ((done.receive() ?? 0) as string));
+}
+
+void sends() {
+    let ch : channel<shared<int[]>> = channel<shared<int[]>>(8);
+    let values : int[] = [1, 2, 3];
+    let i : int = 0;
+    while (i < 5) {
+        i += 1;
+        if (i == 2) {
+            continue;
+        }
+        if (i == 4) {
+            break;
+        }
+        ch.send(share values);
+    }
+    ch.close();
+    let total : int = 0;
+    let count : int = 0;
+    for (const v : shared<int[]> in ch) {
+        total = v[0] + v[1] + v[2];
+        count += 1;
+    }
+    print((total as string) + " " + ((count + 1) as string));
+}
+
+void fresh() {
+    let ch : channel<shared<int[]>> = channel<shared<int[]>>(8);
+    for (const i : int in [0, 1]) {
+        let values : int[] = [i];
+        ch.send(share values);
+        ch.send(share values);
+    }
+    ch.close();
+    let first : int = 0;
+    let last : int = 0;
+    for (const v : shared<int[]> in ch) {
+        last = v[0];
+    }
+    print((first + 1) as string + " " + (last as string));
+}
+
+int main() {
+    spawns();
+    sends();
+    fresh();
+    return 0;
+}

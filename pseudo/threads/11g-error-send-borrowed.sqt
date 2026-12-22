@@ -1,7 +1,7 @@
 // Compile error: a borrowed value cannot be sent without a keyword; there is no implicit copy.
 // Based on: K-120/18.
 // PROPOSED: message text and the code name `SendNotOwned`.
-// ERROR: 11:5: error: `a` is borrowed; write `copy a` or `share a` [SendNotOwned]
+// ERROR: 11:5: error: `a` is borrowed; write `copy a` [SendNotOwned]
 
 struct Job {
     name : string;

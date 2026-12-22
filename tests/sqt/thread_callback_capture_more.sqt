@@ -1,0 +1,188 @@
+// What `onMessage` can capture (K-125/5): `this`, a for-each variable, a late local, and a variable another
+// lambda captures too. All of them see the same variable.
+// OUTPUT: field 6 6
+// OUTPUT: each 1 101
+// OUTPUT: each 2 102
+// OUTPUT: each a 7
+// OUTPUT: late 5 [5, 5]
+// OUTPUT: shared 2 3 13
+// OUTPUT: inner 12
+// OUTPUT: channel 4 40
+// OUTPUT: nested 9
+struct Box { n : int; }
+
+void call(f : void()) {
+    f();
+}
+
+class Counter {
+    total : int;
+    Counter() {
+        this.total = 0;
+    }
+    void bump(n : int) {
+        this.total += n;
+    }
+    public void listen(input : channel<int>, done : channel<int>) {
+        input.onMessage(void(v : int) {
+            this.total += v;
+            this.bump(v);
+            this.bump(0 - v);
+            if (v == 3) {
+                done.send(this.total);
+            }
+        });
+    }
+    public int read() {
+        return this.total;
+    }
+}
+
+void fields() {
+    let input : channel<int> = channel<int>(4);
+    let done : channel<int> = channel<int>(1);
+    let counter : Counter = new Counter();
+    counter.listen(input, done);
+    input.send(1);
+    input.send(2);
+    input.send(3);
+    input.close();
+    let got : int = done.receive() ?? 0;
+    print("field " + (got as string) + " " + (counter.read() as string));
+}
+
+void eachArray() {
+    let done : channel<int> = channel<int>(0);
+    for (const n : int in [1, 2]) {
+        let input : channel<int> = channel<int>(1);
+        input.onMessage(void(v : int) {
+            done.send(n + v);
+        });
+        input.send(100);
+        input.close();
+        print("each " + (n as string) + " " + ((done.receive() ?? 0) as string));
+    }
+    for (const letter : string in "a") {
+        let input : channel<int> = channel<int>(1);
+        input.onMessage(void(v : int) {
+            print("each " + letter + " " + (v as string));
+            done.send(0);
+        });
+        input.send(7);
+        input.close();
+        done.receive();
+    }
+}
+
+void late() {
+    let input : channel<int> = channel<int>(2);
+    let done : channel<int> = channel<int>(0);
+    let box : Box;
+    let seen : int[];
+    box = {n = 0};
+    seen = [];
+    input.onMessage(void(v : int) {
+        box = {n = v};
+        seen.push(v);
+        done.send(0);
+    });
+    input.send(5);
+    done.receive();
+    seen.push(box.n);
+    input.close();
+    print("late " + (box.n as string) + " [" + (seen[0] as string) + ", " + (seen[1] as string) + "]");
+}
+
+void both() {
+    let input : channel<int> = channel<int>(1);
+    let done : channel<int> = channel<int>(0);
+    let count : int = 0;
+    let box : Box = {n = 1};
+    call(void() {
+        count += 1;
+        box.n += 1;
+    });
+    input.onMessage(void(v : int) {
+        count += 1;
+        box = {n = box.n + v};
+        done.send(count);
+    });
+    call(void() {
+        box.n += 1;
+    });
+    input.send(10);
+    let seen : int = done.receive() ?? 0;
+    input.close();
+    print("shared " + (seen as string) + " " + (box.n as string).slice(1, 2) + " " + (box.n as string));
+}
+
+void inside() {
+    let input : channel<int> = channel<int>(1);
+    let done : channel<int> = channel<int>(0);
+    let total : int = 0;
+    input.onMessage(void(v : int) {
+        let step : int = 2;
+        call(void() {
+            total += v + step;
+        });
+        done.send(total);
+    });
+    input.send(10);
+    let seen : int = done.receive() ?? 0;
+    input.close();
+    print("inner " + (seen as string));
+}
+
+void eachChannel() {
+    let source : channel<Box> = channel<Box>(1);
+    let done : channel<int> = channel<int>(0);
+    source.send({n = 4});
+    source.close();
+    for (const box : Box in source) {
+        let input : channel<int> = channel<int>(1);
+        input.onMessage(void(v : int) {
+            done.send(box.n * v);
+        });
+        input.send(10);
+        input.close();
+        print("channel " + (box.n as string) + " " + ((done.receive() ?? 0) as string));
+    }
+}
+
+class Nested {
+    value : int;
+    Nested() {
+        this.value = 9;
+    }
+    public void listen(first : channel<int>, second : channel<int>, done : channel<int>) {
+        first.onMessage(void(v : int) {
+            second.onMessage(void(w : int) {
+                done.send(this.value);
+            });
+        });
+    }
+}
+
+void nested() {
+    let first : channel<int> = channel<int>(1);
+    let second : channel<int> = channel<int>(1);
+    let done : channel<int> = channel<int>(0);
+    let object : Nested = new Nested();
+    object.listen(first, second, done);
+    first.send(1);
+    second.send(2);
+    print("nested " + ((done.receive() ?? 0) as string));
+    first.close();
+    second.close();
+}
+
+int main() {
+    fields();
+    eachArray();
+    late();
+    both();
+    inside();
+    eachChannel();
+    nested();
+    return 0;
+}

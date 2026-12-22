@@ -401,6 +401,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     shape_ = nullptr;
     size_t first = 0; // a lambda's first HIR parameter is its environment, a method's `this`
     self_ = nullptr;
+    selfSlot_ = nullptr;
     constructing_ = nullptr;
     if (info.methodOf != nullptr && !info.isConstructor) {
         self_ = function->params[0].get();
@@ -417,7 +418,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
         pushScope(); // the captured names, outside the parameters' scope
         for (size_t i = 0; i < info.captures.size(); ++i)
             scopes_.back().names[info.captures[i].name] = {nullptr, concrete(info.captures[i].type),
-                                                           static_cast<int>(i)};
+                                                           static_cast<int>(i), shape_->cells[i]};
     }
     pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)

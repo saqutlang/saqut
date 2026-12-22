@@ -28,6 +28,10 @@ HirEmitter::LambdaShape &HirEmitter::lambdaShape(FunctionInfo &info) {
     builder_.setTypeDebugKind(shape.environment, "lambda environment");
     for (const auto &capture : info.captures) {
         Ty type = concrete(capture.type);
+        const Binding &binding = *findBinding(capture.name);
+        shape.cells.push_back(binding.cell);
+        if (binding.cell) // the variable holds the cell: capture that variable
+            type = syntheticStruct({{"value", slotTypeOf(type)}});
         hir::Type *field = type.is(TyKind::Function)
                                ? hirType(type)
                                : builder_.stackRefType(hirType(slotTypeOf(type)));
@@ -67,6 +71,9 @@ HirEmitter::Val HirEmitter::emitLambda(const SyntaxNode &node) {
             value = captureField(binding.capture);
         else if (type.is(TyKind::Function)) // a function-typed parameter: its bound value
             value = binding.value;
+        else if (binding.cell)
+            value = builder_.varRef(
+                hirType(slotTypeOf(syntheticStruct({{"value", slotTypeOf(type)}}))), binding.value);
         else
             value = builder_.varRef(hirType(slotTypeOf(type)), binding.value);
         fields.push_back({static_cast<int>(i), value});

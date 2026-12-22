@@ -41,7 +41,9 @@ void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value)
     frontend::LineColumn position = fileOf(argument).lineColumn(argument.span.begin);
     hir::Type *intT = hirType(Ty::Int);
     hir::Value *bits = builder_.refBits(hirType(value.type), value.value);
-    builder_.callRuntime(builder_.voidType(), "rt_transfer_check",
+    const char *check = program_.transfers.at(&argument) == Transfer::Share ? "rt_share_freeze"
+                                                                            : "rt_transfer_check";
+    builder_.callRuntime(builder_.voidType(), check,
                          {bits, builder_.stringConst(fileOf(argument).name()),
                           builder_.constSigned(intT, static_cast<int64_t>(position.line)),
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});
@@ -59,6 +61,8 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
     while (name->kind == NodeKind::Paren || name->kind == NodeKind::MoveArgument)
         name = name->children[0];
     const Binding &binding = *findBinding(std::string(name->text));
+    if (binding.cell)
+        return; // emptied before the check (holdOperand)
     Ty slot = slotTypeOf(concrete(binding.type));
     auto *variable = static_cast<hir::Var *>(binding.value);
     hir::Var *old = aliasOf(slot, variable, "moved");
@@ -80,6 +84,21 @@ void HirEmitter::holdOperand(const SyntaxNode &argument, Val &value) {
         value.value = builder_.optUnwrap(hirType(type), boxed.value);
     } else if (value.value->vkind == hir::ValueKind::Inst && type == Ty::String) {
         value.value = aliasOf(type, value.value, "held");
+    }
+    const SyntaxNode *name = &argument;
+    while (name->kind == NodeKind::Paren || name->kind == NodeKind::MoveArgument ||
+           name->kind == NodeKind::ShareArgument)
+        name = name->children[0];
+    const Binding *binding =
+        moved && name->kind == NodeKind::Name ? findBinding(std::string(name->text)) : nullptr;
+    if (binding != nullptr && binding->cell) { // reading a cell took a reference of its own
+        if (transfer->second == Transfer::MoveLocal) {
+            emptyCell(*binding);
+        } else {
+            releaseValue(value);
+            value.own = Own::Borrowed;
+        }
+        return;
     }
     if (moved || value.own == Own::Owned)
         return;
@@ -267,6 +286,7 @@ void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
         builder_.assignTo(builder_.copy(hirType(optional), optionalNone(optional)), next);
         releaseValue({old, Own::Owned, optional});
     }
+    boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();
     if (!terminated_)

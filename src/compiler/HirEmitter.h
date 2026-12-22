@@ -252,6 +252,7 @@ class HirEmitter {
     struct LambdaShape {
         hir::TypeDef *environment = nullptr; // one field per capture
         hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
+        std::vector<bool> cells;             // capture i is the variable that holds a heap cell
     };
     LambdaShape &lambdaShape(FunctionInfo &info);
     Val emitLambda(const frontend::SyntaxNode &node);
@@ -294,6 +295,10 @@ class HirEmitter {
     Ty syntheticStruct(const std::vector<std::pair<std::string, Ty>> &fields);
     Binding makeCell(Ty type, const Val &value, const std::string &name);
     Val readCell(const Binding &binding);
+    hir::Value *cellObject(const Binding &binding);
+    void emptyCell(const Binding &binding);
+    void boxLoopVariable(const frontend::SyntaxNode &loop, Ty element);
+    hir::Value *thisValue(Ty type);
     void storeIntoCell(const Binding &binding, Val value);
     void emitCallback(const frontend::SyntaxNode &node);
     void bindCallbackCaptures(const FunctionInfo &info, Ty box, hir::Value *environment);
@@ -419,6 +424,7 @@ class HirEmitter {
     std::vector<PendingBody> pending_;                 // bodies still to emit, in order
     TypeBindings bindings_;                            // the body being emitted
     hir::Value *environment_ = nullptr;                // a lambda body: its stackref<environment>
+    hir::Var *selfSlot_ = nullptr;                     // a callback body: `this`, from its box
     hir::Value *self_ = nullptr;                       // a method body: the receiver (`this`)
     const StructInfo *constructing_ = nullptr;         // an init function: its class
     Ty constructingType_;                              // ... with its type arguments

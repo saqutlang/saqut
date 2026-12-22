@@ -18,10 +18,11 @@ struct Variable {
     std::string name;
     bool owned = false;
     bool parameter = false;
-    const char *movedBy = nullptr; // "send" / "spawn" once it was moved on some path
-    bool frozen = false;           // shared on some path: read only from here
-    bool frozenAlways = false;     // shared on every path: already checked
-    int lock = 0;                  // it refers into the value of this `lock` block (K-121/13)
+    const char *movedBy = nullptr;            // "send" / "spawn" once it was moved on some path
+    bool frozen = false;                      // shared on some path: read only from here
+    bool frozenAlways = false;                // shared on every path: already checked
+    std::vector<const SyntaxNode *> frozenBy; // the `share` arguments that froze it on some path
+    int lock = 0; // it refers into the value of this `lock` block (K-121/13)
 };
 
 struct State {
@@ -44,6 +45,10 @@ inline void merge(State &into, const State &other) {
         into.variables[i].frozen = into.variables[i].frozen || other.variables[i].frozen;
         into.variables[i].frozenAlways =
             into.variables[i].frozenAlways && other.variables[i].frozenAlways;
+        for (const SyntaxNode *site : other.variables[i].frozenBy)
+            if (std::find(into.variables[i].frozenBy.begin(), into.variables[i].frozenBy.end(),
+                          site) == into.variables[i].frozenBy.end())
+                into.variables[i].frozenBy.push_back(site);
         if (into.variables[i].movedBy == nullptr)
             into.variables[i].movedBy = other.variables[i].movedBy;
     }
@@ -56,6 +61,7 @@ inline bool same(const State &a, const State &b) {
         if (a.variables[i].owned != b.variables[i].owned ||
             a.variables[i].frozen != b.variables[i].frozen ||
             a.variables[i].frozenAlways != b.variables[i].frozenAlways ||
+            a.variables[i].frozenBy != b.variables[i].frozenBy ||
             a.variables[i].movedBy != b.variables[i].movedBy)
             return false;
     return true;

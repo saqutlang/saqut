@@ -123,6 +123,7 @@ int64_t rt_spawn_with(void (*)(int64_t), int64_t);
 int64_t rt_callback_with(void (*)(int64_t), int64_t);
 void rt_wait_threads();
 void rt_transfer_check(int64_t, void *, int32_t, int32_t);
+void rt_share_freeze(int64_t, void *, int32_t, int32_t);
 int64_t rt_deep_copy(int64_t);
 int64_t rt_cpu_count();
 void rt_set_max_running(int64_t);
@@ -647,6 +648,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_callback_with", (void *)&rt_callback_with},
         {"rt_wait_threads", (void *)&rt_wait_threads},
         {"rt_transfer_check", (void *)&rt_transfer_check},
+        {"rt_share_freeze", (void *)&rt_share_freeze},
         {"rt_deep_copy", (void *)&rt_deep_copy},
         {"rt_cpu_count", (void *)&rt_cpu_count},
         {"rt_set_max_running", (void *)&rt_set_max_running},

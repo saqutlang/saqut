@@ -1,0 +1,17 @@
+// The owned parameter still has to be the only reference when it is sent on.
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Box { n : int; }
+
+int main() {
+    let input : channel<Box> = channel<Box>(1);
+    let output : channel<Box> = channel<Box>(1);
+    let kept : Box[] = [];
+    input.onMessage(void(b : Box) {
+        kept.push(b);
+        output.send(b);
+        print(kept.length);
+    });
+    input.send({n = 1});
+    let got : Box = output.receive() ?? {n = 0};
+    return 0;
+}

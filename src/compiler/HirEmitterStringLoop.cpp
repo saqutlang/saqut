@@ -157,6 +157,7 @@ void HirEmitter::emitStringForEach(const SyntaxNode &node) {
     // mutation 123: the one-letter string of a round is never released (leaks)
     if (compilerMutation() != 123)
         keepReference(variable, element);
+    boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();
     if (!terminated_)

@@ -39,9 +39,11 @@ inline constexpr int64_t RT_IMMORTAL = -1;
 //                            walking the heap, there is no buffer (K-113)
 //   bit 60-61   RC_COLOR     collector colour (black, gray, white, purple)
 //   bit 59      RC_HAS_WEAK  a weak box points at this object
-//   bit 0-58    RC_COUNT_MASK the reference count (59 bits: it cannot overflow, so retain has no
+//   bit 58      RC_FROZEN    the root of a graph that `share` froze (K-125/6)
+//   bit 0-57    RC_COUNT_MASK the reference count (58 bits: it cannot overflow, so retain has no
 //   check)
-inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 59) - 1;
+inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 58) - 1;
+inline constexpr int64_t RC_FROZEN = int64_t(1) << 58;
 inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
 inline constexpr int RC_COLOR_SHIFT = 60;
 inline constexpr int64_t RC_COLOR_MASK = int64_t(3) << RC_COLOR_SHIFT;

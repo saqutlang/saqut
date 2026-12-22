@@ -28,24 +28,52 @@ Ty HirEmitter::syntheticStruct(const std::vector<std::pair<std::string, Ty>> &fi
 }
 
 // The cell takes a reference of its own; the variable that holds the cell is released by the scope.
+// Its field has the type of a local's slot, so a late `let` starts empty there too.
 HirEmitter::Binding HirEmitter::makeCell(Ty type, const Val &value, const std::string &name) {
-    Ty cell = syntheticStruct({{"value", type}});
-    if (isReferenceTy(type) && value.own != Own::Owned)
-        retainValue(value);
+    Ty cell = syntheticStruct({{"value", slotTypeOf(type)}});
+    hir::Value *stored = nullptr;
+    if (value.value == nullptr) { // declared without a value
+        stored = zeroValue(slotTypeOf(type));
+    } else {
+        if (isReferenceTy(type) && value.own != Own::Owned)
+            retainValue(value);
+        stored = isBoxed(type) ? builder_.optSome(hirType(type), value.value) : value.value;
+    }
     hir::Type *cellT = hirType(cell);
-    hir::Value *object = builder_.objNew(cellT, {{0, value.value}});
+    hir::Value *object = builder_.objNew(cellT, {{0, stored}});
     hir::Var *variable = declareLocal(cell, name);
     storeIntoVariable(variable, {object, Own::Owned, cell}, true);
     keepReference(variable, cell);
     return {variable, type, -1, true};
 }
 
+// A for-each variable a callback captures: a cell of its own in every round.
+void HirEmitter::boxLoopVariable(const SyntaxNode &loop, Ty element) {
+    if (program_.boxedDeclarations.count(&loop) == 0)
+        return;
+    std::string name(loop.text);
+    Val current = readBinding(*findBinding(name));
+    scopes_.back().names[name] = makeCell(element, current, name);
+}
+
+// The cell object itself: held by a variable, or reached through a lambda's environment.
+hir::Value *HirEmitter::cellObject(const Binding &binding) {
+    Ty cell = syntheticStruct({{"value", slotTypeOf(binding.type)}});
+    if (binding.capture >= 0) {
+        hir::Value *held =
+            builder_.refLoad(hirType(slotTypeOf(cell)), captureField(binding.capture));
+        return builder_.optUnwrap(hirType(cell), held);
+    }
+    return readBinding({binding.value, cell}).value;
+}
+
 // The value is retained: a callback may replace it while an expression still uses it (the thread is
 // idle inside a `receive` in the middle of that expression).
 HirEmitter::Val HirEmitter::readCell(const Binding &binding) {
-    Ty cell = syntheticStruct({{"value", binding.type}});
-    Val object = readBinding({binding.value, cell});
-    hir::Value *value = builder_.fieldGet(hirType(cell), object.value, 0);
+    Ty cell = syntheticStruct({{"value", slotTypeOf(binding.type)}});
+    hir::Value *value = builder_.fieldGet(hirType(cell), cellObject(binding), 0);
+    if (isBoxed(binding.type))
+        value = builder_.optUnwrap(hirType(binding.type), value);
     if (!isReferenceTy(binding.type))
         return {value, Own::Plain, binding.type};
     retainValue({value, Own::Borrowed, binding.type});
@@ -53,18 +81,34 @@ HirEmitter::Val HirEmitter::readCell(const Binding &binding) {
 }
 
 void HirEmitter::storeIntoCell(const Binding &binding, Val value) {
-    Ty cell = syntheticStruct({{"value", binding.type}});
+    Ty slot = slotTypeOf(binding.type);
+    Ty cell = syntheticStruct({{"value", slot}});
     if (isReferenceTy(binding.type) && value.own != Own::Owned)
         retainValue(value);
-    Val object = readBinding({binding.value, cell});
+    hir::Value *stored = value.value;
+    if (isBoxed(binding.type))
+        stored = builder_.optSome(hirType(binding.type), value.value);
+    hir::Value *object = cellObject(binding);
     hir::Type *cellT = hirType(cell);
     if (!isReferenceTy(binding.type)) {
-        builder_.fieldSet(cellT, object.value, 0, value.value);
+        builder_.fieldSet(cellT, object, 0, stored);
         return;
     }
-    hir::Instruction *old = builder_.fieldGet(cellT, object.value, 0);
-    builder_.fieldSet(cellT, object.value, 0, value.value);
-    releaseValue({old, Own::Owned, binding.type});
+    hir::Instruction *old = builder_.fieldGet(cellT, object, 0);
+    builder_.fieldSet(cellT, object, 0, stored);
+    releaseValue({old, Own::Owned, slot});
+}
+
+// A moved variable that lives in a cell: the cell lets go before the uniqueness check, the value
+// read from it keeps the one reference.
+void HirEmitter::emptyCell(const Binding &binding) {
+    Ty slot = slotTypeOf(binding.type);
+    Ty cell = syntheticStruct({{"value", slot}});
+    hir::Value *object = cellObject(binding);
+    hir::Type *cellT = hirType(cell);
+    hir::Instruction *old = builder_.fieldGet(cellT, object, 0);
+    builder_.fieldSet(cellT, object, 0, zeroValue(slot));
+    releaseValue({old, Own::Owned, slot});
 }
 
 void HirEmitter::emitCallback(const SyntaxNode &node) {
@@ -77,10 +121,17 @@ void HirEmitter::emitCallback(const SyntaxNode &node) {
     std::vector<Val> values{channel};
     for (const auto &capture : lambda.captures) {
         const Binding &binding = *findBinding(capture.name);
-        Ty cell = syntheticStruct({{"value", binding.type}});
+        Ty cell = syntheticStruct({{"value", slotTypeOf(binding.type)}});
         fields.push_back({capture.name, cell});
-        values.push_back(readBinding({binding.value, cell}));
+        // the box owns a reference of its own, taken below
+        values.push_back({cellObject(binding), Own::Borrowed, cell});
     }
+    if (lambda.thisType != Ty::Error) {
+        Ty self = concrete(lambda.thisType);
+        fields.push_back({"this", self});
+        values.push_back({thisValue(self), Own::Borrowed, self});
+    }
+
     CallbackLoop loop;
     loop.box = syntheticStruct(fields);
     loop.channel = channelType;
@@ -116,13 +167,26 @@ void HirEmitter::bindCallbackCaptures(const FunctionInfo &info, Ty box, hir::Val
     for (size_t i = 0; i < info.captures.size(); ++i) {
         const std::string &name = info.captures[i].name;
         Ty cell = fieldType(box, i + 1);
-        Ty type = fieldType(cell, 0);
+        Ty type = concrete(info.captures[i].type);
         hir::Value *object = builder_.fieldGet(hirType(box), environment, static_cast<int>(i + 1));
         hir::Var *variable = declareLocal(cell, name);
         storeIntoVariable(variable, {object, Own::Borrowed, cell}, true);
         keepReference(variable, cell);
         scopes_.back().names[name] = {variable, type, -1, true};
     }
+    if (info.thisType == Ty::Error)
+        return;
+    Ty self = concrete(info.thisType);
+    hir::Value *object =
+        builder_.fieldGet(hirType(box), environment, static_cast<int>(info.captures.size() + 1));
+    hir::Var *variable = declareLocal(self, "self");
+    storeIntoVariable(variable, {object, Own::Borrowed, self}, true);
+    keepReference(variable, self);
+    selfSlot_ = variable;
+}
+
+hir::Value *HirEmitter::thisValue(Ty type) {
+    return selfSlot_ != nullptr ? builder_.optUnwrap(hirType(type), selfSlot_) : self_;
 }
 
 // `loop(box)`: receive until the channel is closed and drained, one call of the body per value.
@@ -158,7 +222,15 @@ void HirEmitter::emitCallbackLoops() {
         builder_.condBr(optionalHas(optional, next), body, end);
         startBlock(body);
         object = readBinding({held, loop.box});
-        builder_.call(loop.body, {object.value, optionalGet(optional, next)});
+        hir::Value *item = nullptr;
+        if (isReferenceTy(element)) { // the body takes over the loop's reference (K-125/4)
+            hir::Var *taken = aliasOf(optional, next, "received");
+            builder_.assignTo(builder_.copy(hirType(optional), optionalNone(optional)), next);
+            item = optionalGet(optional, taken);
+        } else {
+            item = optionalGet(optional, next);
+        }
+        builder_.call(loop.body, {object.value, item});
         emitSafepoint();
         builder_.br(condition);
         startBlock(end);

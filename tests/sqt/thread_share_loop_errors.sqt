@@ -1,0 +1,25 @@
+// A loop may share again, but it may not write the value it shared in an earlier round.
+// ERROR: 9:9: error: `box` is written after `share` [WriteAfterShare]
+// ERROR: 20:13: error: `box` is shared on some path only [WriteAfterShare]
+struct Box { n : int; }
+
+void rewrite(ch : channel<shared<Box>>) {
+    let box : Box = {n = 0};
+    for (const i : int in [1, 2]) {
+        box.n = i;
+        ch.send(share box);
+    }
+}
+
+void twoSites(ch : channel<shared<Box>>, flag : bool) {
+    let box : Box = {n = 0};
+    if (flag) {
+        ch.send(share box);
+    }
+    print(1);
+    ch.send(share box);
+}
+
+int main() {
+    return 0;
+}
