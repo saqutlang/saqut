@@ -156,12 +156,25 @@ std::string HirEmitter::uniqueName(const std::string &base) {
     return base + "." + std::to_string(++counter_);
 }
 
+// A call that is no call: one load emitted in place (std/ only).
+static bool isInlineRead(const TypedProgram &program, const SyntaxNode &call) {
+    auto target = program.callTargets.find(&call);
+    if (target == program.callTargets.end() ||
+        compilerMutation() == 244) // mutation 244: an inline read counts as a call
+        return false;
+    Intrinsic kind = target->second->intrinsic;
+    return kind == Intrinsic::StringByte || kind == Intrinsic::StringLetters;
+}
+
 // A leaf body makes no call, creates nothing with `new`, and has no loop: it ends in bounded time
 // by itself, so it needs no preemption poll at its entry (K-103 asks for the poll where a thread
 // can run for long).
-static bool isLeafBody(const SyntaxNode &node) {
+static bool isLeafBody(const TypedProgram &program, const SyntaxNode &node) {
     switch (node.kind) {
     case NodeKind::Call:
+        if (!isInlineRead(program, node))
+            return false;
+        break;
     case NodeKind::New:
     case NodeKind::Catch:
     case NodeKind::WhileStatement:
@@ -175,7 +188,7 @@ static bool isLeafBody(const SyntaxNode &node) {
         break;
     }
     for (const SyntaxNode *child : node.children)
-        if (child != nullptr && !isLeafBody(*child))
+        if (child != nullptr && !isLeafBody(program, *child))
             return false;
     return true;
 }
@@ -401,7 +414,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
-    if (!isLeafBody(*info.node))
+    if (!isLeafBody(program_, *info.node))
         emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs
                          // none
     parameterCopies_.clear();

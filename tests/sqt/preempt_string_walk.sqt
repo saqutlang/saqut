@@ -1,0 +1,9 @@
+// K-103: a std function that only reads a byte in place needs no poll of its own, so walking over a
+// text polls once per call of `at`, not once per byte.
+int main() {
+    let text : string = "ışığıışığı";
+    print(text.at(9));
+    return 0;
+}
+// OUTPUT: ı
+// POLLS: 4

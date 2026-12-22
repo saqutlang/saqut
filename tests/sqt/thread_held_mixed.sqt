@@ -1,0 +1,104 @@
+// Threads that die at every step of a function whose handles are replaced, optional, taken over,
+// returned or held by a generic body. A reference given up twice breaks `keep` for the others, one
+// forgotten is a leak (DECISIONS.md K-127).
+// NO_LEAK
+// OUTPUT: kept 1 2 680
+
+import { sleep } from "thread";
+
+struct Box {
+    n : int;
+    more : int[];
+}
+
+void step(at : int, now : int) {
+    let empty : int[] = [];
+    if (at == now) {
+        print(empty[now]);
+    }
+}
+
+channel<int> pick(a : channel<int>, b : channel<int>, first : bool, at : int) {
+    let chosen : channel<int> = a;
+    if (!first) {
+        chosen = b;
+    }
+    step(at, 1);
+    return chosen;
+}
+
+opt<channel<int>> maybe(c : channel<int>, some : bool) {
+    if (some) {
+        return c;
+    }
+    return null;
+}
+
+int through<T>(value : T, c : channel<int>, at : int) {
+    let copy_ : T = value;
+    let mine : channel<int> = c;
+    step(at, 2);
+    copy_ = value;
+    return mine.capacity;
+}
+
+void work(keep : channel<int>, frozen : shared<Box>, total : atomic<int>, at : int) {
+    let c : channel<int> = channel<int>(1);
+    c = pick(keep, c, at % 2 == 0, at);
+    c = c;
+    let size : int = through(c, keep, at) + through(frozen, c, at);
+    for (let i : int = 0; i < 3; i += 1) {
+        let inside : channel<int> = maybe(c, i % 2 == 0) ?? channel<int>(1);
+        let view : shared<Box> = frozen;
+        if (i == 1) {
+            c = inside;
+            continue;
+        }
+        step(at, 3 + i);
+        total.add(view.n);
+    }
+    let left : opt<channel<int>> = maybe(keep, true);
+    step(at, 6);
+    left = null;
+    step(at, 7);
+    if (at == 8) {
+        return;
+    }
+    let last : opt<shared<Box>> = frozen;
+    let sum : atomic<int> = total;
+    step(at, 9);
+    sum.add(size - size);
+}
+
+void run(keep : channel<int>, frozen : shared<Box>, total : atomic<int>, done : channel<bool>,
+         at : int) {
+    spawn work(keep, frozen, total, at);
+    done.send(true);
+}
+
+int main() {
+    let keep : channel<int> = channel<int>(4);
+    let done : channel<bool> = channel<bool>(8);
+    let total : atomic<int> = atomic<int>(0);
+    let box : Box = {n = 1, more = [1, 2]};
+    let kinds : channel<shared<Box>> = channel<shared<Box>>(1);
+    kinds.send(share box);
+    kinds.close();
+    for (const frozen : shared<Box> in kinds) {
+        for (let i : int = 0; i < 480; i += 1) {
+            spawn run(keep, frozen, total, done, i % 12);
+        }
+    }
+    for (let i : int = 0; i < 480; i += 1) {
+        done.receive();
+    }
+    keep.send(1);
+    keep.send(2);
+    let a : int = keep.receive() ?? 0;
+    let b : int = keep.receive() ?? 0;
+    while (total.get() < 680) {
+        sleep(1);
+    }
+    print("kept " + (a as string) + " " + (b as string) + " " + (total.get() as string));
+    return 0;
+}
