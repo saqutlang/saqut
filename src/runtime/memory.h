@@ -24,6 +24,12 @@ struct CollectorState {
     bool running = false;
 };
 
+// Scratch of the move check (transfer.cpp): a node of the graph and the colour bits to restore.
+struct TransferVisit {
+    void *node;
+    int64_t color;
+};
+
 struct Memory {
     int64_t epoch = 0; // first: generated code reads it (counts collections, K-109)
     Heap *heap = nullptr;
@@ -44,8 +50,11 @@ struct Memory {
     bool destroyingGroups = false;
     bool panicked = false;             // a thread on it died of a panic or never ran to its end
     std::vector<void *> deadArguments; // `spawn` argument boxes of threads that died of a panic
-    int users = 1;                     // green threads that run with it
-    size_t registry = 0;               // index in the isolate's list
+    // kept between calls: after they have grown to the size of a graph, a send allocates nothing
+    std::vector<TransferVisit> transferVisited;
+    std::vector<void *> transferSharedStrings; // slots (ObjHeader **) of strings held elsewhere
+    int users = 1;                             // green threads that run with it
+    size_t registry = 0;                       // index in the isolate's list
 };
 static_assert(offsetof(Memory, epoch) == 0, "generated code reads the epoch at offset 0");
 

@@ -341,11 +341,11 @@ static bool gPreemptDisabled = false;
 void setPreemptDisabled(bool disabled) { gPreemptDisabled = disabled; }
 bool preemptDisabled() { return gPreemptDisabled; }
 static bool gPollCounting = false;
-static int64_t gPollCount = 0;
+static std::atomic<int64_t> gPollCount{0};
 void setPreemptPollCounting(bool counting) { gPollCounting = counting; }
 bool preemptPollCounting() { return gPollCounting; }
-int64_t preemptPollCount() { return gPollCount; }
-void countPreemptPoll() { ++gPollCount; }
+int64_t preemptPollCount() { return gPollCount.load(); }
+void countPreemptPoll() { gPollCount.fetch_add(1, std::memory_order_relaxed); }
 static std::atomic<bool> gRuntimePreemption{true};
 void setRuntimePreemption(bool on) { gRuntimePreemption.store(on); }
 bool runtimePreemptionOn() { return gRuntimePreemption.load(); }

@@ -28,36 +28,37 @@ namespace {
 
 bool isNode(const ObjHeader *o) { return o->rc >= 0 && !isString(o) && !isHandle(o); }
 
-struct Visited {
-    ObjHeader *node;
-    int64_t color; // the colour bits to restore
-};
-
-// Kept between calls: after it has grown to the size of a graph, the check allocates nothing.
-std::vector<Visited> gVisited;
-std::vector<ObjHeader **> gSharedStrings;
+// Mutation 226: one scratch list for the whole process instead of one per thread.
+Memory &scratch() {
+    static Memory shared;
+    return compiler::compilerMutation() == 226 ? shared : *currentMemory();
+}
 
 // The graph is unique when every node's count equals the edges coming from inside the graph (the
 // root: one more, the sender's). The edges are subtracted from the counts themselves (as in trial
 // deletion) and given back.
 bool uniqueGraph(ObjHeader *root) {
     constexpr int64_t kVisited = static_cast<int64_t>(COLOR_GRAY) << RC_COLOR_SHIFT;
-    gVisited.clear();
-    gSharedStrings.clear();
-    auto enter = [](ObjHeader *node) {
-        gVisited.push_back({node, node->rc & RC_COLOR_MASK});
+    Memory &memory = scratch();
+    auto &visitedList = memory.transferVisited;
+    auto &sharedStrings = memory.transferSharedStrings;
+    visitedList.clear();
+    sharedStrings.clear();
+    auto nodeOf = [](const TransferVisit &visit) { return static_cast<ObjHeader *>(visit.node); };
+    auto enter = [&](ObjHeader *node) {
+        visitedList.push_back({node, node->rc & RC_COLOR_MASK});
         node->rc = (node->rc & ~RC_COLOR_MASK) | kVisited;
     };
     enter(root);
-    for (size_t i = 0; i < gVisited.size(); ++i) {
-        forEachSlot(gVisited[i].node, [&](ObjHeader **slot) {
+    for (size_t i = 0; i < visitedList.size(); ++i) {
+        forEachSlot(nodeOf(visitedList[i]), [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
             if (isString(child)) {
                 if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1 &&
                     compiler::compilerMutation() != 216)
                     child->rc |= RC_MOVED;
                 else if (child->rc >= 0)
-                    gSharedStrings.push_back(slot);
+                    sharedStrings.push_back(slot);
                 return;
             }
             if (!isNode(child))
@@ -68,18 +69,18 @@ bool uniqueGraph(ObjHeader *root) {
         });
     }
     bool unique = true;
-    for (const Visited &visited : gVisited) {
-        int64_t outside = visited.node->rc & RC_COUNT_MASK;
-        if (outside != (visited.node == root ? 1 : 0))
+    for (const TransferVisit &visited : visitedList) {
+        int64_t outside = nodeOf(visited)->rc & RC_COUNT_MASK;
+        if (outside != (nodeOf(visited) == root ? 1 : 0))
             unique = false;
     }
-    for (const Visited &visited : gVisited)
-        forEachSlot(visited.node, [&](ObjHeader **slot) {
+    for (const TransferVisit &visited : visitedList)
+        forEachSlot(nodeOf(visited), [&](ObjHeader **slot) {
             if (isNode(*slot))
                 (*slot)->rc += 1;
         });
-    for (const Visited &visited : gVisited) {
-        ObjHeader *node = visited.node;
+    for (const TransferVisit &visited : visitedList) {
+        ObjHeader *node = nodeOf(visited);
         if (!unique) {
             node->rc = (node->rc & ~RC_COLOR_MASK) | visited.color;
             continue;
@@ -97,7 +98,8 @@ bool uniqueGraph(ObjHeader *root) {
 
 // A moved graph takes its strings along: a string that someone else also holds is copied (K-121/5).
 void separateStrings() {
-    for (ObjHeader **slot : gSharedStrings) {
+    for (void *entry : scratch().transferSharedStrings) {
+        auto **slot = static_cast<ObjHeader **>(entry);
         ObjHeader *shared = *slot;
         if ((shared->rc & RC_COUNT_MASK) <= 1)
             continue; // the others were in this graph and are copied already

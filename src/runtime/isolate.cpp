@@ -85,11 +85,11 @@ void checkIsolateThread(const Isolate *isolate) {
 
 Isolate *isolateCreate() {
     auto *isolate = new Isolate();
-    isolate->id = gNextId++;
     isolate->mainMemory = memoryCreate();
     isolate->memories.push_back(isolate->mainMemory);
     schedulerCreate(isolate);
     std::lock_guard<std::mutex> lock(gIsolatesMutex);
+    isolate->id = gNextId++;
     gIsolates.push_back(isolate);
     return isolate;
 }
