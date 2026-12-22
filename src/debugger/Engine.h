@@ -4,8 +4,8 @@
 #pragma once
 
 #include "debugger/Breakpoints.h"
-#include "debugger/Debugger.h"
 #include "debugger/Debuggee.h"
+#include "debugger/Debugger.h"
 #include "debugger/NativeFrames.h"
 #include "debugger/RemoteRuntime.h"
 #include "debugger/SourceIndex.h"

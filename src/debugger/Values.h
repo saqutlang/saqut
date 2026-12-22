@@ -3,8 +3,8 @@
 // level for a summary (children are fetched on demand, so cycles cannot recurse).
 #pragma once
 
-#include "debugger/Debugger.h"
 #include "debugger/Debuggee.h"
+#include "debugger/Debugger.h"
 #include "debugger/SourceIndex.h"
 #include "debugger/Symbols.h"
 

@@ -56,8 +56,7 @@ void DebugTypes::fillStructure(unsigned object, DebugType &type, const llvm::DWA
     for (const llvm::DWARFDie &child : die.children()) {
         if (child.getTag() != dwarf::DW_TAG_member || child.find(dwarf::DW_AT_artificial))
             continue;
-        type.members.push_back({nameOf(child),
-                                unsignedOf(child, dwarf::DW_AT_data_member_location),
+        type.members.push_back({nameOf(child), unsignedOf(child, dwarf::DW_AT_data_member_location),
                                 of(object, referenced(child))});
     }
     named_.emplace(type.name, &type);

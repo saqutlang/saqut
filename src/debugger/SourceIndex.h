@@ -1,6 +1,6 @@
 // What the source says and DWARF does not: the written type of a variable or field (an enum is an
-// int at run time, a moved value is a null pointer) and where a variable's scope ends. The program's
-// files are parsed with the frontend's parser.
+// int at run time, a moved value is a null pointer) and where a variable's scope ends. The
+// program's files are parsed with the frontend's parser.
 #pragma once
 
 #include <cstdint>
@@ -13,8 +13,8 @@
 namespace saqut::debugger {
 
 struct Declaration {
-    std::string type;       // as written
-    unsigned scopeEnd = 0;  // the last line of the block that declares it
+    std::string type;      // as written
+    unsigned scopeEnd = 0; // the last line of the block that declares it
     bool parameter = false;
     bool initialized = true; // written with `= value` (or filled by a loop, a parameter)
 };
@@ -25,6 +25,8 @@ class SourceIndex {
     void load(const std::string &key, const std::string &file);
     const Declaration *variable(const std::string &key, unsigned line,
                                 const std::string &name) const;
+    // The first line of the innermost function or lambda that holds the lines; 0: none.
+    unsigned functionLine(const std::string &key, unsigned first, unsigned last) const;
     // Empty: unknown. Fields of base classes are included.
     std::string fieldType(const std::string &type, const std::string &field) const;
     bool isEnum(const std::string &type) const { return enums_.count(type) != 0; }
@@ -40,6 +42,7 @@ class SourceIndex {
 
     std::map<std::tuple<std::string, unsigned, std::string>, Declaration> variables_;
     std::map<std::string, Aggregate> aggregates_;
+    std::multimap<std::pair<std::string, unsigned>, unsigned> functions_; // start -> end line
     std::map<std::string, std::map<int64_t, std::string>> enums_;
 };
 

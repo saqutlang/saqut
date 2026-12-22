@@ -40,8 +40,11 @@ std::string validUtf8(const std::string &text) {
     std::string result;
     for (size_t i = 0; i < text.size();) {
         auto byte = static_cast<unsigned char>(text[i]);
-        size_t length = byte < 0x80 ? 1 : (byte >> 5) == 6 ? 2 : (byte >> 4) == 14 ? 3
-                        : (byte >> 3) == 30 ? 4 : 0;
+        size_t length = byte < 0x80         ? 1
+                        : (byte >> 5) == 6  ? 2
+                        : (byte >> 4) == 14 ? 3
+                        : (byte >> 3) == 30 ? 4
+                                            : 0;
         bool valid = length != 0 && i + length <= text.size();
         for (size_t k = 1; valid && k < length; ++k)
             valid = (static_cast<unsigned char>(text[i + k]) & 0xC0) == 0x80;
@@ -87,11 +90,10 @@ Values::Text Values::renderArray(uint64_t object, const DebugType &type,
     std::string name = written.empty() ? writtenTypeName(type.name) : written;
     if (name.size() > 2 && name.compare(name.size() - 2, 2, "[]") == 0)
         name = name.substr(0, name.size() - 2) + "[" + std::to_string(length) + "]";
-    uint64_t children =
-        length == 0 || element == nullptr
-            ? 0
-            : reference(Kind::Elements, object, element,
-                        written.empty() ? writtenTypeName(type.name) : written);
+    uint64_t children = length == 0 || element == nullptr
+                            ? 0
+                            : reference(Kind::Elements, object, element,
+                                        written.empty() ? writtenTypeName(type.name) : written);
     return {name, children, length};
 }
 
@@ -115,8 +117,7 @@ Values::Text Values::renderObject(uint64_t object, const DebugType *declared,
     if (type == nullptr)
         return {kInvalidObject};
     std::string name = type == declared && !written.empty() ? written : writtenTypeName(type->name);
-    uint64_t children =
-        type->members.empty() ? 0 : reference(Kind::Members, object, type, name);
+    uint64_t children = type->members.empty() ? 0 : reference(Kind::Members, object, type, name);
     return {summary(object, *type, name, depth), children};
 }
 
@@ -149,8 +150,8 @@ Values::Text Values::renderHandle(uint64_t object, uint64_t descriptor, const st
                             ? written.substr(open + 1, written.size() - open - 2)
                             : "";
     if (descriptor == reinterpret_cast<uint64_t>(information_.atomicDescriptor)) {
-        Text value = renderSlot(object + rt::kAtomicValueOffset, inner.empty() ? "long" : inner,
-                                depth);
+        Text value =
+            renderSlot(object + rt::kAtomicValueOffset, inner.empty() ? "long" : inner, depth);
         return {"atomic " + value.value};
     }
     if (descriptor == reinterpret_cast<uint64_t>(information_.mutexDescriptor)) {
@@ -160,9 +161,9 @@ Values::Text Values::renderHandle(uint64_t object, uint64_t descriptor, const st
             !process_.read(object + offsetof(rt::Mutex, poisoned), poisoned))
             return {kInvalid};
         owner &= ~rt::kWaiting;
-        std::string state = poisoned != 0  ? "poisoned"
-                            : owner == 0   ? "unlocked"
-                                           : "locked by thread " + std::to_string(owner);
+        std::string state = poisoned != 0 ? "poisoned"
+                            : owner == 0  ? "unlocked"
+                                          : "locked by thread " + std::to_string(owner);
         return {"mutex (" + state + ")",
                 reference(Kind::MutexValue, object + offsetof(rt::Mutex, value), nullptr, inner)};
     }

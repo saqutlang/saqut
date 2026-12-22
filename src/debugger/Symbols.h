@@ -4,6 +4,7 @@
 #pragma once
 
 #include "debugger/DebugTypes.h"
+#include "debugger/SourceIndex.h"
 #include "debugger/TracedProcess.h"
 
 #include <cstdint>
@@ -14,7 +15,7 @@
 namespace llvm {
 class DWARFDie;
 class DWARFContext;
-}
+} // namespace llvm
 
 namespace saqut::debugger {
 
@@ -57,6 +58,8 @@ class Symbols {
 
     // Reads every registered object; `descriptor` is __jit_debug_descriptor in the debuggee.
     bool load(const TracedProcess &process, uint64_t descriptor, std::string &error);
+    // Takes the declaration lines of the user's functions from the source.
+    void resolveDeclarations(const SourceIndex &sources);
     const Function *functionAt(uint64_t address) const;
     const std::vector<std::unique_ptr<Function>> &functions() const { return functions_; }
     const std::string &path(unsigned file) const { return paths_[file]; }

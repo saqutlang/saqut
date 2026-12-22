@@ -111,8 +111,7 @@ void Engine::handleBreakpoint(pid_t thread) {
     } else {
         auto green = session.runtime->threadOfStack(registers.stackPointer());
         bool entry = session.stepper.isEntry();
-        if (session.stepper.active() &&
-            session.stepper.hit(green ? green->record : 0, registers)) {
+        if (session.stepper.active() && session.stepper.hit(green ? green->record : 0, registers)) {
             stop.reason = entry ? StopReason::Entry : StopReason::Step;
             report(std::move(stop), thread);
         } else
@@ -194,8 +193,8 @@ void Engine::interrupt() {
         if (!readRegisters(thread, registers))
             continue;
         auto green = session_->runtime->threadOfStack(registers.stackPointer());
-        if (green && !walkStack(process, session_->symbols, session_->native, registers, 1)
-                          .frames.empty()) {
+        if (green &&
+            !walkStack(process, session_->symbols, session_->native, registers, 1).frames.empty()) {
             chosen = thread;
             break;
         }

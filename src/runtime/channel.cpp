@@ -120,8 +120,7 @@ bool rt_channel_send(void *handle, int64_t value) {
     // before any parking: the value of a sender that dies must already be on its way
     if (channel.references)
         value = reinterpret_cast<int64_t>(crossBoundary(reinterpret_cast<ObjHeader *>(value)));
-    if (saqut::compilerMutation() ==
-        233) { // mutation 233: a planted race, for the TSan build
+    if (saqut::compilerMutation() == 233) { // mutation 233: a planted race, for the TSan build
         static int64_t sends;
         ++sends;
     }

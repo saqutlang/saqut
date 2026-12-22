@@ -84,9 +84,8 @@ std::vector<Thread> Engine::listThreads() {
 }
 
 std::vector<Thread> Engine::threads() {
-    return call([this] {
-        return state_ == State::Stopped ? listThreads() : std::vector<Thread>();
-    });
+    return call(
+        [this] { return state_ == State::Stopped ? listThreads() : std::vector<Thread>(); });
 }
 
 std::vector<Frame> Engine::stackNow(uint64_t id) {
@@ -129,8 +128,7 @@ void Engine::addCaptures(std::vector<Variable> &result, const RawFrame &frame,
         if (member.type == nullptr || member.type->kind != DebugType::Kind::Pointer ||
             !session.process.read(object + member.offset, target))
             continue;
-        result.push_back(
-            session.values->describe(member.name, {target, member.type->target, ""}));
+        result.push_back(session.values->describe(member.name, {target, member.type->target, ""}));
     }
 }
 
@@ -141,9 +139,9 @@ void Engine::addLocal(std::vector<Variable> &result, const RawFrame &frame,
     const LineRow *row = function.rowAt(frame.codeAddress);
     unsigned line = row != nullptr ? row->line : function.line;
     const Declaration *declaration =
-        function.standard ? nullptr
-                          : session.sources.variable(session.symbols.path(function.file),
-                                                     local.line, local.name);
+        function.standard
+            ? nullptr
+            : session.sources.variable(session.symbols.path(function.file), local.line, local.name);
     if (!local.parameter && declaration != nullptr && line > declaration->scopeEnd)
         return;
     // generic instances: the written type names a type parameter

@@ -64,7 +64,7 @@ bool frameOffsetOf(const llvm::DWARFDie &die, int64_t &offset) {
 // Where the statements begin. Before them the prologue (line 0), the initial values of all
 // variables (their declaration lines, in order) and the safepoint of the function (its own line)
 // carry lines too: the first row that goes back to an earlier line ends the initial values.
-uint64_t bodyStart(const Function &function) {
+uint64_t bodyStart(const Function &function, bool lineIsDeclared) {
     std::vector<const LineRow *> rows;
     for (const LineRow &row : function.rows)
         if (row.line != 0)
@@ -80,9 +80,11 @@ uint64_t bodyStart(const Function &function) {
         }
         highest = rows[i]->line;
     }
-    while (start + 1 < rows.size() && rows[start]->line == function.line &&
-           rows[start + 1]->line != function.line)
-        ++start;
+    size_t header = start;
+    while (lineIsDeclared && header < rows.size() && rows[header]->line == function.line)
+        ++header;
+    if (header < rows.size()) // a function written on one line has nothing else
+        start = header;
     return rows[start]->address;
 }
 
@@ -94,9 +96,9 @@ struct Symbols::Object {
 };
 
 const LineRow *Function::rowAt(uint64_t address) const {
-    auto after = std::upper_bound(
-        rows.begin(), rows.end(), address,
-        [](uint64_t value, const LineRow &row) { return value < row.address; });
+    auto after =
+        std::upper_bound(rows.begin(), rows.end(), address,
+                         [](uint64_t value, const LineRow &row) { return value < row.address; });
     while (after != rows.begin()) {
         --after;
         if (after->line != 0)
@@ -196,9 +198,8 @@ void Symbols::loadUnit(unsigned object, llvm::DWARFContext &context, unsigned un
         auto found = files.find(row.File);
         if (found == files.end()) {
             std::string name;
-            table->getFileNameByIndex(row.File, "",
-                                      llvm::DILineInfoSpecifier::FileLineInfoKind::RelativeFilePath,
-                                      name);
+            table->getFileNameByIndex(
+                row.File, "", llvm::DILineInfoSpecifier::FileLineInfoKind::RelativeFilePath, name);
             found = files.emplace(row.File, fileNumber(name)).first;
         }
         rows.push_back({row.Address.Address, row.Line, row.Column, found->second, row.IsStmt != 0});
@@ -228,24 +229,31 @@ void Symbols::loadFunction(unsigned object, const llvm::DWARFDie &die,
     function->high = high;
     function->name = shownName(die, llvm::DINameKind::ShortName);
     function->linkage = shownName(die, llvm::DINameKind::LinkageName);
-    function->line = static_cast<unsigned>(die.getDeclLine());
-    auto first = std::lower_bound(
-        rows.begin(), rows.end(), low,
-        [](const LineRow &row, uint64_t value) { return row.address < value; });
+    auto first =
+        std::lower_bound(rows.begin(), rows.end(), low,
+                         [](const LineRow &row, uint64_t value) { return row.address < value; });
     for (auto it = first; it != rows.end() && it->address < high; ++it)
         function->rows.push_back(*it);
-    function->file = fileNumber(die.getDeclFile(llvm::DILineInfoSpecifier::FileLineInfoKind::
-                                                    RelativeFilePath));
+    // subprograms carry no declaration line: file and (until the source is read) line come from
+    // the code; a function without any line (the JIT's entry) is left out
+    for (const LineRow &row : function->rows)
+        if (row.line != 0 && (function->line == 0 || row.line < function->line)) {
+            function->file = row.file;
+            function->line = row.line;
+        }
+    if (function->line == 0)
+        return;
     function->standard = isStandardPath(paths_[function->file]);
-    function->body = bodyStart(*function);
+    function->body = bodyStart(*function, false);
     for (const llvm::DWARFDie &child : die.children()) {
         bool parameter = child.getTag() == dwarf::DW_TAG_formal_parameter;
         if (!parameter && child.getTag() != dwarf::DW_TAG_variable)
             continue;
         LocalVariable variable;
         variable.name = shownName(child, llvm::DINameKind::ShortName);
-        variable.type = types_.of(object, child.getAttributeValueAsReferencedDie(dwarf::DW_AT_type));
-        variable.line = parameter ? function->line : static_cast<unsigned>(child.getDeclLine());
+        variable.type =
+            types_.of(object, child.getAttributeValueAsReferencedDie(dwarf::DW_AT_type));
+        variable.line = static_cast<unsigned>(child.getDeclLine());
         variable.parameter = parameter;
         if (!variable.name.empty() && frameOffsetOf(child, variable.frameOffset))
             function->variables.push_back(std::move(variable));
@@ -269,6 +277,22 @@ void Symbols::loadSection(const TracedProcess &process, uint64_t address) {
         return;
     for (const Record &record : records)
         descriptors_.emplace_back(record.descriptor, process.readText(record.dwarfName));
+}
+
+void Symbols::resolveDeclarations(const SourceIndex &sources) {
+    for (const auto &function : functions_) {
+        if (function->standard)
+            continue;
+        unsigned declared =
+            sources.functionLine(paths_[function->file], function->line, function->lastLine());
+        if (declared == 0)
+            continue;
+        function->line = declared;
+        function->body = bodyStart(*function, true);
+        for (LocalVariable &variable : function->variables)
+            if (variable.parameter)
+                variable.line = declared;
+    }
 }
 
 std::string Symbols::typeNameOfDescriptor(uint64_t descriptor) const {

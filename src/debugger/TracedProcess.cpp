@@ -87,9 +87,8 @@ bool TracedProcess::start(const ProcessSpecification &specification, std::string
     std::vector<std::string> environment = environmentOfChild(specification.environment);
     std::vector<char *> argumentPointers = pointers(arguments);
     std::vector<char *> environmentPointers = pointers(environment);
-    const char *directory = specification.workingDirectory.empty()
-                                ? nullptr
-                                : specification.workingDirectory.c_str();
+    const char *directory =
+        specification.workingDirectory.empty() ? nullptr : specification.workingDirectory.c_str();
     // "/proc/self/exe" in the child is this executable until it changes directory or execs
     Pipes pipes;
     if (!pipes.open()) {
@@ -101,9 +100,9 @@ bool TracedProcess::start(const ProcessSpecification &specification, std::string
     if (child == 0)
         becomeDebuggee(pipes, directory, argumentPointers.data(), environmentPointers.data());
     int status = 0;
-    bool attached = child > 0 && waitpid(child, &status, WUNTRACED) == child && WIFSTOPPED(status) &&
-                    ptrace(PTRACE_SEIZE, child, nullptr,
-                           PTRACE_O_TRACECLONE | PTRACE_O_EXITKILL) == 0;
+    bool attached =
+        child > 0 && waitpid(child, &status, WUNTRACED) == child && WIFSTOPPED(status) &&
+        ptrace(PTRACE_SEIZE, child, nullptr, PTRACE_O_TRACECLONE | PTRACE_O_EXITKILL) == 0;
     if (!attached) {
         error = std::string("cannot trace the program: ") + std::strerror(errno);
         if (child > 0)

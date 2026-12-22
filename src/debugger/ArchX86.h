@@ -41,6 +41,8 @@ uint64_t argument(const Registers &registers, unsigned index);
 
 // Debuggee side: traps into the tracer with `information` in a register.
 void trapWithInformation(const void *information);
-inline uint64_t trapInformation(const Registers &registers) { return registers.value[Registers::kRax]; }
+inline uint64_t trapInformation(const Registers &registers) {
+    return registers.value[Registers::kRax];
+}
 
 } // namespace saqut::debugger

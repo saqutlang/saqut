@@ -54,11 +54,15 @@ add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saq
 add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The two compiler stages used as a library (no CLI)
 add_executable(saqut-compiler-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/main.cpp" $<TARGET_OBJECTS:saqut_core>)
-set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests)
-set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests)
+# The debugger engine used directly (src/debugger/Debugger.h); it starts itself as the debuggee
+add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-debugger-tests)
+set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-debugger-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME compiler COMMAND saqut-compiler-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME debugger COMMAND saqut-debugger-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+set_tests_properties(debugger PROPERTIES TIMEOUT 600)
 # Parser golden test: digests of the `saqut fmt` output for corrupted .hir variants (scripts/parser_golden.py)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
@@ -71,6 +75,7 @@ target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-compiler-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-debugger-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 #####################################
 # LLVM (shared for now: llvm-install-shared; a release can be made static with llvm-install)
@@ -122,11 +127,10 @@ llvm_config(${target}
     orcdebugging
     orctargetprocess
     instrumentation
+    debuginfodwarf
+    debuginfodwarflowlevel
+    object
 )
-# The object-file reader is only needed by the experiment-only --perf-map symbol dump (DECISIONS.md K-108).
-if(SAQUT_EXPERIMENT)
-    llvm_config(${target} object)
-endif()
 endforeach()
 
 #####################################
@@ -231,4 +235,5 @@ endif()
 target_link_libraries(saqut PRIVATE saqutfrontend)
 target_link_libraries(saqut-builder-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-compiler-tests PRIVATE saqutfrontend)
+target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)

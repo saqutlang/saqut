@@ -15,7 +15,7 @@ namespace saqut::debugger {
 struct RemoteThread {
     uint64_t record = 0; // address of its `GreenThread`
     uint64_t id = 0;
-    uint8_t state = 0; // rt::ThreadState
+    uint8_t state = 0;  // rt::ThreadState
     uint64_t entry = 0; // the spawned function; 0 for main
     uint64_t savedStackPointer = 0;
     uint64_t stackLow = 0, stackTop = 0;

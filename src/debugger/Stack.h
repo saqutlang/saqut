@@ -19,8 +19,8 @@ struct RawFrame {
 };
 
 struct StackWalk {
-    std::vector<RawFrame> frames;          // innermost first
-    std::vector<std::string> nativeCalls;  // symbols of the native frames inside the first frame
+    std::vector<RawFrame> frames;         // innermost first
+    std::vector<std::string> nativeCalls; // symbols of the native frames inside the first frame
 };
 
 StackWalk walkStack(const TracedProcess &process, const Symbols &symbols, NativeFrames &native,

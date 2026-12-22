@@ -9,9 +9,9 @@ inline constexpr const char *kDebuggeeCommand = "__debug-target";
 
 // What the debuggee hands to the engine at its first trap (addresses in the debuggee).
 struct DebuggeeInformation {
-    const void *jitDescriptor;   // __jit_debug_descriptor (the GDB JIT interface)
-    const void *panicFunction;   // rt_panic
-    const void *isolate;         // rt::Isolate
+    const void *jitDescriptor; // __jit_debug_descriptor (the GDB JIT interface)
+    const void *panicFunction; // rt_panic
+    const void *isolate;       // rt::Isolate
     const void *channelDescriptor;
     const void *mutexDescriptor;
     const void *atomicDescriptor;

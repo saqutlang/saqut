@@ -62,10 +62,11 @@ bool Engine::launchNow(const LaunchOptions &options, std::string &error) {
         return false;
     }
     session_ = std::make_unique<Session>(queue_);
-    session_->directory = std::filesystem::absolute(options.workingDirectory.empty()
-                                                        ? std::filesystem::current_path()
-                                                        : options.workingDirectory)
-                              .string();
+    session_->directory =
+        std::filesystem::absolute(options.workingDirectory.empty()
+                                      ? std::filesystem::current_path()
+                                      : std::filesystem::path(options.workingDirectory))
+            .string();
     ProcessSpecification specification;
     specification.arguments = {kDebuggeeCommand, "--trap", options.program};
     specification.arguments.insert(specification.arguments.end(), options.arguments.begin(),
@@ -144,6 +145,7 @@ bool Engine::loadProgram(uint64_t informationAddress, std::string &error) {
             const std::string &path = session.symbols.path(function->file);
             session.sources.load(path, absolutePath(path));
         }
+    session.symbols.resolveDeclarations(session.sources);
     Site *panic = session.breakpoints.insert(address(session.information.panicFunction));
     if (panic == nullptr) {
         error = "cannot set breakpoints in the program";

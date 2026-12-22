@@ -154,9 +154,8 @@ Values::Text Values::renderStructure(const ValueSource &source, int depth) {
         return {function->name + " (" + symbols_.path(function->file) + ":" +
                 std::to_string(function->line) + ")"};
     }
-    uint64_t children = type.members.empty()
-                            ? 0
-                            : reference(Kind::Members, source.address, &type, written);
+    uint64_t children =
+        type.members.empty() ? 0 : reference(Kind::Members, source.address, &type, written);
     return {summary(source.address, type, writtenTypeName(type.name), depth), children};
 }
 
@@ -201,13 +200,14 @@ std::vector<Variable> Values::children(uint64_t id, uint64_t first, uint64_t cou
             return result;
         uint64_t length = header[2], data = header[4];
         uint64_t size = source.type != nullptr ? source.type->size : 8;
-        std::string element = source.written.size() > 2 &&
-                                      source.written.compare(source.written.size() - 2, 2, "[]") == 0
-                                  ? source.written.substr(0, source.written.size() - 2)
-                                  : "";
+        std::string element =
+            source.written.size() > 2 &&
+                    source.written.compare(source.written.size() - 2, 2, "[]") == 0
+                ? source.written.substr(0, source.written.size() - 2)
+                : "";
         for (uint64_t i = first; i < length && result.size() < count; ++i)
-            result.push_back(describe("[" + std::to_string(i) + "]",
-                                      {data + i * size, source.type, element}));
+            result.push_back(
+                describe("[" + std::to_string(i) + "]", {data + i * size, source.type, element}));
     }
     return result;
 }

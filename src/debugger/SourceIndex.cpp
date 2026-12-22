@@ -4,6 +4,7 @@
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -25,6 +26,9 @@ class SourceWalker {
             Step step = pending.back();
             pending.pop_back();
             visit(step);
+            if (isFunction(*step.node))
+                index_.functions_.emplace(std::make_pair(key_, startLine(*step.node)),
+                                          endLine(*step.node));
             unsigned scope = opensScope(*step.node) ? endLine(*step.node) : step.scopeEnd;
             unsigned function = isFunction(*step.node) ? startLine(*step.node) : step.function;
             for (const SyntaxNode *child : step.node->children)
@@ -144,6 +148,14 @@ const Declaration *SourceIndex::variable(const std::string &key, unsigned line,
     return found == variables_.end() ? nullptr : &found->second;
 }
 
+unsigned SourceIndex::functionLine(const std::string &key, unsigned first, unsigned last) const {
+    unsigned result = 0;
+    for (const auto &[start, end] : functions_)
+        if (start.first == key && start.second <= first && end >= last)
+            result = std::max(result, start.second);
+    return result;
+}
+
 std::string SourceIndex::fieldType(const std::string &type, const std::string &field) const {
     std::string name = type.substr(0, type.find('<'));
     for (int depth = 0; depth < 64; ++depth) {
@@ -153,7 +165,8 @@ std::string SourceIndex::fieldType(const std::string &type, const std::string &f
         auto member = found->second.fields.find(field);
         if (member != found->second.fields.end()) {
             const std::string &written = member->second;
-            bool generic = found->second.parameters.count(written.substr(0, written.find_first_of("<[")));
+            bool generic =
+                found->second.parameters.count(written.substr(0, written.find_first_of("<[")));
             return generic ? std::string() : written;
         }
         name = found->second.base.substr(0, found->second.base.find('<'));
