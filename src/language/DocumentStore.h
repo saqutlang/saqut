@@ -46,6 +46,7 @@ class DocumentStore {
 
   private:
     std::map<std::string, Document> documents_;
+    size_t untitled_ = 0;
 };
 
 } // namespace saqut::language

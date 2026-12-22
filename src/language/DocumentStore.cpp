@@ -52,7 +52,7 @@ Document &DocumentStore::open(const std::string &uri, std::string text, int64_t 
     document.uri = uri;
     // an unsaved buffer has no path: it gets one that no import can name
     std::optional<std::string> path = pathFromUri(uri);
-    document.path = path ? *path : "/saqut-untitled/" + std::to_string(documents_.size()) + ".sqt";
+    document.path = path ? *path : "/saqut-untitled/" + std::to_string(++untitled_) + ".sqt";
     document.key = canonicalPath(document.path);
     document.text = std::move(text);
     document.version = version;
