@@ -163,12 +163,21 @@ void HirEmitter::declareClassTables(const StructInfo &type) {
     }
 }
 
+// An `atomic<T>` class the program never names is not compiled (it would cost every start).
+bool HirEmitter::isUnusedStandardClass(const StructInfo &type) const {
+    for (const auto &[name, info] : program_.syncStructs)
+        if (info == &type && type.typeParameters.empty())
+            return program_.usedAtomics.count(&type) == 0;
+    return false;
+}
+
 // Types, method functions, init functions and tables of every non-generic class, before any
 // body (a generic class is copied per type arguments when it is used).
 void HirEmitter::declareClasses() {
     for (const auto &method : program_.methods) {
         StructInfo &type = *method->methodOf;
-        if (type.classInfo->isInterface || !type.typeParameters.empty() || method->isConstructor)
+        if (type.classInfo->isInterface || !type.typeParameters.empty() || method->isConstructor ||
+            isUnusedStandardClass(type))
             continue;
         hir::TypeDef *definition = structDefinition(Ty::structOf(&type));
         std::vector<hir::Type *> parameters{definition->type};
@@ -188,7 +197,7 @@ void HirEmitter::declareClasses() {
     }
     for (const auto &info : program_.structs)
         if (info->classInfo != nullptr && !info->classInfo->isInterface &&
-            info->typeParameters.empty()) {
+            info->typeParameters.empty() && !isUnusedStandardClass(*info)) {
             classInit(Ty::structOf(info.get()));
             declareClassTables(*info);
         }

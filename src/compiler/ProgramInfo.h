@@ -191,6 +191,7 @@ enum class Transfer {
 struct TypedProgram {
     StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
     std::unordered_map<std::string, StructInfo *> syncStructs; // std/sync.sqt, by class name
+    std::unordered_set<const StructInfo *> usedAtomics; // only these classes are compiled
     // `mutex<T>(v)` and `lock` statements: the std methods the emitter calls
     struct MutexMethods {
         FunctionInfo *lock = nullptr, *get = nullptr, *unlock = nullptr;

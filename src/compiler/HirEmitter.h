@@ -306,6 +306,7 @@ class HirEmitter {
     Ty fieldType(Ty owner, size_t index) const; // a field's type in a (generic) struct/class type
     void declareClassTables(const StructInfo &type);
     void declareClasses();
+    bool isUnusedStandardClass(const StructInfo &type) const;
     void emitImplicitInit(const PendingBody &body);
     void beginConstructorBody(Ty classType, bool explicitSuper);
     void storeBaseFields(hir::Value *fields, const StructInfo &base);

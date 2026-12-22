@@ -26,7 +26,10 @@ Ty TypeChecker::resolveSyncType(const SyntaxNode &typeNode) {
             return Ty::Error;
         }
         auto found = program_.syncStructs.find("__Atomic_" + tyName(element));
-        return found == program_.syncStructs.end() ? Ty::Error : Ty::structOf(found->second);
+        if (found == program_.syncStructs.end())
+            return Ty::Error;
+        program_.usedAtomics.insert(found->second);
+        return Ty::structOf(found->second);
     }
     if (element == Ty::Void || element.is(TyKind::Optional) || isHandleTy(element)) {
         report(DiagnosticCode::TypeMismatch, typeNode,
