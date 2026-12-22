@@ -32,23 +32,25 @@ void localsAndShadowing() {
 void typesAndMembers() {
     Case c = load({{"main.sqt", "struct $1Point { $2x : int; }\n"
                                 "enum Color { $3Red, Green }\n"
-                                "class Base { public: int $4area() { return 1; } }\n"
+                                "class Base { public int $4area() { return 1; } }\n"
                                 "class Square extends Base {\n"
-                                "  private: $5side : int;\n"
-                                "  public: constructor(s : int) { this.$6side = s; }\n"
+                                "  private $5side : int;\n"
+                                "  public Square(s : int) { this.$6side = s; }\n"
                                 "}\n"
                                 "int main() {\n"
                                 "  let p : $7Point = {$8x = 1};\n"
                                 "  let c : Color = Color.$9Red;\n"
                                 "  return p.x;\n}\n"}});
+    CHECK(c.analysis->problems().empty());
     CHECK(jumps(c, 7, 1));
     CHECK(jumps(c, 8, 2));
     CHECK(jumps(c, 9, 3));
     CHECK(jumps(c, 6, 5));
-    Case methods = load({{"main.sqt", "class Base { public: int $1area() { return 1; } }\n"
+    Case methods = load({{"main.sqt", "class Base { public int $1area() { return 1; } }\n"
                                       "class Square extends Base { }\n"
                                       "int main() { let s : Square = new Square();\n"
                                       "  return s.$2area(); }\n"}});
+    CHECK(methods.analysis->problems().empty());
     CHECK(jumps(methods, 2, 1));
 }
 
@@ -89,7 +91,7 @@ void outline() {
     Case c = load({{"main.sqt", "struct P { x : int; }\n"
                                 "enum E { A, B }\n"
                                 "const limit : int = 3;\n"
-                                "class C { public: int f() { return 1; } }\n"
+                                "class C { public int f() { return 1; } }\n"
                                 "export int main() { return 0; }\n"}});
     auto symbols = c.analysis->symbols(c.file());
     CHECK_EQ(symbols.size(), 5u);

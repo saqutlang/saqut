@@ -32,5 +32,6 @@ int checks();
     saqut::language::testing::check((a) == (b), std::string(#a " == " #b), __FILE__, __LINE__)
 
 void testDefinitions();
+void testHover();
 
 } // namespace saqut::language::testing

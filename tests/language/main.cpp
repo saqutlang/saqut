@@ -19,6 +19,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     testDefinitions();
+    testHover();
     printf("language tests: %d checks, %d failed\n", checks(), failures());
     return failures() == 0 ? 0 : 1;
 }
