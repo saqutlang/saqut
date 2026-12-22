@@ -56,8 +56,13 @@ GreenThread *mapThread(size_t usableBytes) {
     // Before the first write: a write into a writable reservation may bring in a huge page, whose
     // pages would stay resident in the guard region.
     if (compiler::compilerMutation() != 179 && // mutation 179: no guard region below the stack
-        mprotect(guardLow, (size_t)(guardHigh - guardLow), PROT_NONE) != 0)
+        mprotect(guardLow, (size_t)(guardHigh - guardLow), PROT_NONE) != 0) {
+        // The guard splits the mapping, so this is the call that meets the kernel's limit.
+        std::fputs("panic: out of memory: cannot map a thread stack, too many live threads for "
+                   "vm.max_map_count at <unknown>:0:0\n",
+                   stderr);
         _exit(101);
+    }
     madvise(base, config::kStackRecordBytes, MADV_NOHUGEPAGE);
     auto *thread = new (base) GreenThread();
     thread->magic = kThreadMagic;

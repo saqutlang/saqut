@@ -36,7 +36,10 @@ jobs:
         include:
           - {name: release, dir: build, flags: ""}
           - {name: asan, dir: build-asan, flags: "-DSAQUT_ASAN=ON"}
-          - {name: mutasyon, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON"}
+          - {name: mutasyon-1, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 1}
+          - {name: mutasyon-2, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 2}
+          - {name: mutasyon-3, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 3}
+          - {name: mutasyon-4, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 4}
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
@@ -58,20 +61,39 @@ jobs:
           sudo apt-get install -y lldb-23
           sudo ln -sf /usr/bin/lldb-23 /usr/local/bin/lldb
           lldb --version
+      # Every green thread needs 3 mappings; tests/sqt/thread_14_worker_count.sqt keeps about
+      # 100,000 threads alive.
+      - name: Raise the mapping limit
+        run: |
+          sysctl vm.max_map_count
+          sudo sysctl -w vm.max_map_count=1048576
       - name: Derle
         run: |
           cmake -S . -B ${{ matrix.dir }} -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
           cmake --build ${{ matrix.dir }}
       - name: saqut test
-        if: matrix.name != 'mutasyon'
+        if: ${{ !matrix.shard }}
         run: ./${{ matrix.dir }}/saqut test
       - name: Builder testleri (ctest)
-        if: matrix.name != 'mutasyon'
+        if: ${{ !matrix.shard }}
         run: ctest --test-dir ${{ matrix.dir }} --output-on-failure
-      - name: Mutation sweep
-        if: matrix.name == 'mutasyon'
+      - name: ASan build with mutations
+        if: ${{ matrix.shard }}
         run: |
-          scripts/rcopt_mutation.sh ${{ matrix.dir }}/saqut
-          scripts/builder_mutation.sh ${{ matrix.dir }}/saqut-builder-tests
-          scripts/frontend_mutation.sh ${{ matrix.dir }}/frontendtest
-          scripts/compiler_mutation.sh ${{ matrix.dir }}/saqut
+          cmake -S . -B build-asan-mutation -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAQUT_MUTATION_TESTS=ON -DSAQUT_ASAN=ON
+          cmake --build build-asan-mutation --target saqut
+      - name: Mutation sweep (small sets)
+        if: ${{ matrix.shard == 1 }}
+        run: |
+          scripts/rcopt_mutation.sh build-mutation/saqut
+          scripts/builder_mutation.sh build-mutation/saqut-builder-tests
+          scripts/frontend_mutation.sh build-mutation/frontendtest
+      # A mutation can turn a loop into an endless allocation. The limit kills only that program;
+      # without it the whole runner dies.
+      - name: Mutation sweep (compiler)
+        if: ${{ matrix.shard }}
+        run: |
+          sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
+            -p MemoryMax=10G -p MemorySwapMax=0 -p OOMPolicy=continue \
+            env SHARD=${{ matrix.shard }}/4 PATH="$PATH" \
+            scripts/compiler_mutation.sh build-mutation/saqut build-asan-mutation/saqut
