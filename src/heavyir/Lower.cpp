@@ -257,7 +257,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,
-        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleRetain_, *rtHandleRelease_, *rtCandidate_,
+        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleRetain_, *rtHandleRelease_, *rtFrozenRetain_{}, *rtFrozenRelease_{}, *rtCandidate_,
         *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     const Var *stampVar_ = nullptr; // the stamp of the release being lowered
@@ -433,6 +433,10 @@ class Lowerer {
         rtDead_ = ext("rt_release_dead", v, {p});
         rtHandleRetain_ = ext("rt_handle_retain", v, {p});
         rtHandleRelease_ = ext("rt_handle_release", v, {p});
+        if (!hm_.shareable.empty()) { // no `share`: the module lowers as if frozen values did not exist
+            rtFrozenRetain_ = ext("rt_frozen_retain", v, {p});
+            rtFrozenRelease_ = ext("rt_frozen_release", v, {p});
+        }
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
         rtGlobalsInit_ = ext("rt_isolate_globals", v, {i64});
         rtYieldPreempted_ = ext("rt_yield_preempted", v,
@@ -880,6 +884,18 @@ class Lowerer {
             [[fallthrough]];
         case TypeKind::Array:
         case TypeKind::AnyObj: {
+            if (hm_.isShareable(t)) { // a frozen value is counted by its group (rc < 0)
+                x = carry(x);
+                auto *word = carry(b_.load(lt_.i64(), x, "rc"));
+                when(b_.icmp(L::Pred::SLT, word, b_.i64(0)), "frozen",
+                     [&] { b_.call(rtFrozenRetain_, {x}); });
+                when(b_.icmp(L::Pred::SGE, word, b_.i64(0)), "retain", [&] {
+                    b_.store(b_.add(word, b_.i64(1)), x);
+                    if (rtExpRetain_)
+                        b_.call(rtExpRetain_, {});
+                });
+                break;
+            }
             auto *rc = b_.load(lt_.i64(), x, "rc");
             auto *grown = b_.add(rc, b_.i64(1));
             b_.store(grown, x);
@@ -896,6 +912,8 @@ class Lowerer {
                 if (rtExpRetain_)
                     b_.call(rtExpRetain_, {});
             });
+            if (!hm_.shareable.empty()) // a string of a frozen graph
+                whenFrozenString(x, rtFrozenRetain_);
             break;
         }
         case TypeKind::Opt: {
@@ -913,6 +931,13 @@ class Lowerer {
         default:
             break;
         }
+    }
+
+    void whenFrozenString(L::Value *x, L::Function *call) {
+        auto *word = b_.load(lt_.i64(), x, "rc");
+        when(b_.and_(b_.icmp(L::Pred::SLT, word, b_.i64(0)),
+                     b_.icmp(L::Pred::NE, word, b_.i64(rt::RT_IMMORTAL))),
+             "frozen", [&] { b_.call(call, {x}); });
     }
 
     bool needsCandidate(const Type *t) {
@@ -974,10 +999,21 @@ class Lowerer {
                 if (candidate)
                     when(candidate, "candidate", [&] { b_.call(rtCandidate_, {x}); });
             };
-            if (t->isString()) // an immortal literal (rc < 0, read-only memory) is never written
-                when(b_.icmp(L::Pred::SGE, b_.load(lt_.i64(), x, "rc"), b_.i64(0)), "release", dec);
-            else
+            if (t->isString()) { // an immortal literal (rc < 0, read-only memory) is never written
+                auto *word = carry(b_.load(lt_.i64(), x, "rc"));
+                when(b_.icmp(L::Pred::SGE, word, b_.i64(0)), "release", dec);
+                if (!hm_.shareable.empty()) // a string of a frozen graph
+                    when(b_.and_(b_.icmp(L::Pred::SLT, word, b_.i64(0)),
+                                 b_.icmp(L::Pred::NE, word, b_.i64(rt::RT_IMMORTAL))),
+                         "frozen", [&] { b_.call(rtFrozenRelease_, {x}); });
+            } else if (hm_.isShareable(t)) {
+                auto *word = carry(b_.load(lt_.i64(), x, "rc"));
+                when(b_.icmp(L::Pred::SGE, word, b_.i64(0)), "release", dec);
+                when(b_.icmp(L::Pred::SLT, word, b_.i64(0)), "frozen",
+                     [&] { b_.call(rtFrozenRelease_, {x}); });
+            } else {
                 dec();
+            }
             break;
         }
         case TypeKind::Opt: {

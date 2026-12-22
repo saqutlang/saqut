@@ -8,6 +8,7 @@
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
+#include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 
@@ -22,7 +23,6 @@ extern "C" {
 void rt_free(void *p);
 void rt_release_dead(void *obj);
 void rt_cc_candidate(void *object);
-void rt_handle_release(void *object);
 }
 
 namespace saqut::rt {
@@ -169,19 +169,6 @@ void gatherWhite(ObjHeader *start, std::vector<ObjHeader *> &garbage) {
     }
 }
 
-// A string owned by a collected node is released normally. Graph children need nothing: trial
-// deletion already removed the collected node's edge from their counts (MarkGray), and a live child
-// keeps the rest.
-void releaseString(ObjHeader *child) {
-    if (child->desc->flags & TYPEDESC_HANDLE)
-        return rt_handle_release(child);
-    if (child->rc < 0)
-        return; // immortal literal
-    child->rc -= 1;
-    if (countOf(child) == 0)
-        rt_release_dead(child);
-}
-
 void freeGarbageNode(ObjHeader *node) {
     noteCollectedObject(node);
     if (node->desc->kind == KIND_ARRAY)
@@ -238,7 +225,7 @@ int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child) &&
                 compiler::compilerMutation() != 154) // mutation 154: strings of garbage leak
-                releaseString(child);
+                releaseReference(child); // a string, a handle or a frozen value
             else if (isGraphNode(child) &&
                      compiler::compilerMutation() ==
                          155) // mutation 155: collected children released again
@@ -297,9 +284,7 @@ __attribute__((noinline)) void bufferMovedCandidate(Memory &memory, void *object
 extern "C" void rt_cc_candidate(void *object) {
     auto *o = static_cast<ObjHeader *>(object);
     Memory &memory = *currentMemory();
-    if (__builtin_expect((o->rc & (RC_FROZEN | RC_MOVED)) != 0, 0)) {
-        if (o->rc & RC_FROZEN) // a frozen graph is held by several threads: never trial deleted
-            return;
+    if (__builtin_expect((o->rc & RC_MOVED) != 0, 0)) {
         bufferMovedCandidate(memory, o);
     } else if (__builtin_expect(gDebugChecks, 0)) {
         checkOwnObject(memory, o);

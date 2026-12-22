@@ -153,6 +153,8 @@ class HirEmitter {
     Val emitCallTo(const frontend::SyntaxNode &node, FunctionInfo &target,
                    const std::vector<const frontend::SyntaxNode *> &argumentNodes);
     // Handles (HirEmitterHandle.cpp)
+    // Every obj and array type reachable from a `share`d value of `type` (ADR-9/5)
+    void markShareable(hir::Type *type, int depth = 0);
     Val emitHandleCall(Intrinsic intrinsic, std::vector<Val> &arguments);
     Val emitNewHandle(Ty type, const std::vector<Val> &arguments);
     bool isReferenceSlot(Ty type);

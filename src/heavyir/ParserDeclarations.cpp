@@ -76,6 +76,21 @@ void HeavyIrParser::parseTableDirective(int pass) {
     expectPunctuation("}");
 }
 
+// shareable T  (pass 3: types exist)
+void HeavyIrParser::parseShareableDirective(int pass) {
+    if (pass != 3) {
+        skipLine();
+        return;
+    }
+    ++position_;
+    Token typeToken = current();
+    Type *type = parseType();
+    if (!type->isObj() && !type->isArray())
+        fail(typeToken, "shareable needs an obj or array type, not " + type->str());
+    if (!builder_.markShareable(type))
+        fail(typeToken, type->str() + " is marked shareable twice");
+}
+
 // global T @name  (pass 3: types exist, every function body comes later)
 void HeavyIrParser::parseGlobalDirective(int pass) {
     if (pass != 3) {

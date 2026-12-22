@@ -10,8 +10,8 @@
 // A debugger and a future heap explorer special-case no type: the desc in the header
 // describes everything.
 //
-// rc < 0 (bit 63, RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch
-// it.
+// rc == -1 (RT_IMMORTAL): static/immortal object (string_const). retain/release do not touch it.
+// Any other rc < 0: the object is part of a frozen graph, counted by its group.
 //
 // Iterative drop: an object whose count reaches 0 is handed to rt_release_dead. The rc field is
 // reused as the "next dead object" pointer (an intrusive list, no extra allocation). desc->drop
@@ -19,7 +19,7 @@
 // frees the memory (including an array's data block). Stack depth is independent of chain length.
 //
 // RC is NOT atomic: a writable object is reachable from one thread only. Handles (channel, mutex,
-// atomic) are the exception: their count is atomic.
+// atomic) and frozen graphs are the exception: their counts are atomic.
 #pragma once
 
 #include <cstddef>
@@ -34,19 +34,18 @@ inline constexpr int64_t RT_IMMORTAL = -1;
 
 // Layout of the counter word (docs/ADR.md ADR-5). Retain is a plain `+1`; release tests the count
 // bits only.
-//   bit 63      immortal (the sign bit: rc < 0)
+//   bit 63      the sign bit: -1 (RT_IMMORTAL) is immortal; any other negative word belongs to a
+//               frozen graph and holds the address of its group (runtime/frozen.h)
 //   bit 62      RC_BUFFERED  the object is a cycle candidate ("purple"); the collector finds
 //   candidates by
 //                            walking the heap, there is no buffer (K-113)
 //   bit 60-61   RC_COLOR     collector colour (black, gray, white, purple)
 //   bit 59      RC_HAS_WEAK  a weak box points at this object
 //   bit 58      RC_MOVED     the object crossed to another thread: its page's walk skips it
-//   bit 57      RC_FROZEN    part of a graph that `share` froze (K-125/6)
-//   bit 56      RC_PROTECTED  part of the value of a `mutex` (ADR-9/7)
-//   bit 0-55    RC_COUNT_MASK the reference count (56 bits: it cannot overflow, no check)
-inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 56) - 1;
-inline constexpr int64_t RC_PROTECTED = int64_t(1) << 56;
-inline constexpr int64_t RC_FROZEN = int64_t(1) << 57;
+//   bit 57      RC_PROTECTED  part of the value of a `mutex` (ADR-9/7)
+//   bit 0-56    RC_COUNT_MASK the reference count (57 bits: it cannot overflow, no check)
+inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 57) - 1;
+inline constexpr int64_t RC_PROTECTED = int64_t(1) << 57;
 inline constexpr int64_t RC_MOVED = int64_t(1) << 58;
 inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
 inline constexpr int RC_COLOR_SHIFT = 60;

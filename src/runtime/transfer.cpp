@@ -5,6 +5,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/frozen.h"
 #include "runtime/graph.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
@@ -130,19 +131,10 @@ void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
 // `share value`: the first time like a move, a later time (a loop) only another reference.
 void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
     auto *root = reinterpret_cast<ObjHeader *>(value);
-    if (!root || root->rc < 0 || (root->rc & RC_FROZEN))
+    if (!root || root->rc < 0)
         return;
     rt_transfer_check(value, file, line, col);
-    std::vector<ObjHeader *> work{root};
-    root->rc |= RC_FROZEN;
-    for (size_t i = 0; i < work.size(); ++i)
-        forEachSlot(work[i], [&](ObjHeader **slot) {
-            ObjHeader *child = *slot;
-            if (isNode(child) && !(child->rc & RC_FROZEN)) {
-                child->rc |= RC_FROZEN;
-                work.push_back(child);
-            }
-        });
+    freezeGraph(root);
 }
 
 // The `copy` of a struct or array: the same shape (sharing and cycles kept), no object in common.
@@ -151,11 +143,9 @@ int64_t rt_deep_copy(int64_t value) {
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!root)
         return 0;
-    if (!isNode(root)) { // an immortal object or a handle: the same one, counted once more
+    if (isHandle(root) || root->rc == RT_IMMORTAL) { // the same one, counted once more
         if (isHandle(root))
             rt_handle_retain(root);
-        else if (root->rc >= 0)
-            root->rc += 1;
         return value;
     }
     std::unordered_map<ObjHeader *, ObjHeader *> copies;
@@ -180,7 +170,6 @@ int64_t rt_deep_copy(int64_t value) {
                         static_cast<size_t>(original->desc->size - 16));
             work.push_back(copy);
         }
-        copy->rc |= RC_MOVED;
         copies.emplace(original, copy);
         return copy;
     };
@@ -188,8 +177,8 @@ int64_t rt_deep_copy(int64_t value) {
     for (size_t i = 0; i < work.size(); ++i) { // the slots still point to the originals
         forEachSlot(work[i], [&](ObjHeader **slot) {
             ObjHeader *original = *slot;
-            if (original->rc < 0)
-                return; // immortal
+            if (original->rc == RT_IMMORTAL)
+                return;
             if (isHandle(original)) {
                 rt_handle_retain(original);
                 return;

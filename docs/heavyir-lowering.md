@@ -331,6 +331,13 @@ nesnesidir (`channel<T>`, `mutex<T>`, `atomic<T>`; ADR-9/6). `retain`/`release` 
 `TYPEDESC_HANDLE = 2` bayrağı vardır: döngü toplayıcı ve gönderim denetimi içine bakmaz; kendisini taşıyan alınmamış
 mesajlı kanal program sonuna kadar kalır (K-126/4).
 
+**Donmuş değerler (`shareable`, ADR-9/5):** modül düzeyinde `shareable T` (obj ya da dizi tipi), bu tipin `share` ile
+dondurulmuş değerinin olabileceğini söyler; frontend her `share` noktasında tipten ulaşılan bütün obj ve dizi tiplerini
+yazar. Donmuş grafın her düğümünün ve string'inin sayaç kelimesi `işaret biti | grup adresi`dir (`-1` ölümsüz kalır).
+Yalnız `shareable` tiplerin `retain`/`release`'i işarete bakar (`rc < 0` → `rt_frozen_retain` / `rt_frozen_release`);
+modülde `shareable` varsa string'inkiler de `rc < 0 && rc != -1` dalını taşır. `shareable` içermeyen modülün üretilen
+kodu bu mekanizma yokmuş gibidir. Grup sayacı atomiktir; sıfırda graf döngüleriyle birlikte bırakılır.
+
 ## Bilinen sınırlar
 
 - **Döngüsel referanslar sızar.** RC döngülerinde ne yapılacağı açık soru (`PLAN.md`). Örn. `A.next = B`, `B.next = A`

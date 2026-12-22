@@ -40,6 +40,8 @@ struct Memory {
     std::vector<void *> heldMutexes; // innermost last
     std::vector<void *> deadHandles; // handles whose count reached 0, waiting to be destroyed
     bool destroyingHandles = false;
+    std::vector<void *> deadGroups; // frozen graphs whose count reached 0
+    bool destroyingGroups = false;
     int users = 1;                                // green threads that run with it
     size_t registry = 0;                          // index in the isolate's list
 };

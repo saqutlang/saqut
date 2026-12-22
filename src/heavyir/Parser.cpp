@@ -152,6 +152,8 @@ void HeavyIrParser::parseTopLevel(int pass) {
         parseTableDirective(pass);
     } else if (atIdentifier("global")) {
         parseGlobalDirective(pass);
+    } else if (atIdentifier("shareable")) {
+        parseShareableDirective(pass);
     } else if (atIdentifier("fntables")) {
         if (pass == 4) // after every function header (pass 3)
             parseTableImplementations();

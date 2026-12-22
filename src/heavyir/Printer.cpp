@@ -307,6 +307,8 @@ std::string print(const Module &m) {
             o += std::string(i ? ", " : " ") + t->slots[i].name + ": " + t->slots[i].type->str();
         o += " }\n";
     }
+    for (const Type *t : m.shareable)
+        o += "shareable " + t->str() + "\n";
     for (auto &d : m.types.defs()) {
         o += std::string(d->isObj ? "obj " : "struct ") + d->name +
              (d->prefix ? " : " + d->prefix->name : "") + (d->atomicRc ? " atomic_rc" : "") + " {";

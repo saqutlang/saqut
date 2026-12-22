@@ -529,6 +529,15 @@ class Module {
     std::string name;
     TypeContext types;
     std::vector<std::string> files; // 1-based: files[0] = #1
+    // obj and array types of which a `share`d (frozen) value can exist: only their retain and
+    // release look at the sign of the count (`shareable T` in the text form)
+    std::vector<Type *> shareable;
+    bool isShareable(const Type *t) const {
+        for (const Type *s : shareable)
+            if (s == t)
+                return true;
+        return false;
+    }
 
     explicit Module(std::string n) : name(std::move(n)) {}
     unsigned addFile(const std::string &path);

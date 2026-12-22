@@ -679,6 +679,8 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
         {"rt_handle_retain", (void *)&rt_handle_retain},
+        {"rt_frozen_retain", (void *)&rt_frozen_retain},
+        {"rt_frozen_release", (void *)&rt_frozen_release},
         {"rt_handle_release", (void *)&rt_handle_release},
         {"rt_channel_new", (void *)&rt_channel_new},
         {"rt_channel_send", (void *)&rt_channel_send},

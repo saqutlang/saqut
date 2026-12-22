@@ -111,6 +111,7 @@ class HeavyIrParser {
     void parseFields();
     void parseTableDirective(int pass);
     void parseGlobalDirective(int pass);
+    void parseShareableDirective(int pass);
     void parseTableImplementations();
     FnTable *tableReference();
     Instruction *buildTableOperation(Op op, const std::string &name);

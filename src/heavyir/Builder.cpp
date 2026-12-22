@@ -250,4 +250,11 @@ Var *Builder::findVariable(const std::string &name) const {
     return function_->getVar(name);
 }
 
+bool Builder::markShareable(Type *type) {
+    if (module_.isShareable(type))
+        return false;
+    module_.shareable.push_back(type);
+    return true;
+}
+
 } // namespace saqut::hir

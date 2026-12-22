@@ -1,0 +1,2 @@
+; ERROR: 2:11: shareable needs an obj or array type, not i64
+shareable i64

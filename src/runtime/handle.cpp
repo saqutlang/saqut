@@ -102,8 +102,11 @@ void releaseReference(ObjHeader *object) {
         return;
     if (isHandle(object))
         return rt_handle_release(object);
-    if (object->rc < 0)
-        return; // immortal
+    if (object->rc < 0) {
+        if (object->rc != RT_IMMORTAL)
+            rt_frozen_release(object);
+        return;
+    }
     object->rc -= 1;
     if ((object->rc & RC_COUNT_MASK) == 0)
         rt_release_dead(object);

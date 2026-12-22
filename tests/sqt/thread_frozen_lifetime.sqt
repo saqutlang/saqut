@@ -1,0 +1,90 @@
+// A frozen graph lives as long as anything holds any part of it: only an inner node, only a string; arrays in arrays;
+// a new graph that holds frozen values, shared and moved; the sender ends before the reader.
+// OUTPUT: inner 2 leaf
+// OUTPUT: string name-7
+// OUTPUT: nested 10 name-7
+// OUTPUT: wrapped 7 7 name-7
+// OUTPUT: copy 8 7
+// OUTPUT: late 6 late-name
+
+struct Leaf {
+    n : int;
+    name : string;
+}
+
+struct Tree {
+    left : Leaf;
+    name : string;
+    rows : int[][];
+    words : string[];
+}
+
+struct Wrap {
+    one : shared<Tree>;
+    two : shared<Leaf>;
+}
+
+Tree make(n : int) {
+    return {left = {n = n, name = "le" + "af"}, name = "name-" + (n as string), rows = [[1, 2], [3, 4]], words = ["a" + "b", "literal"]};
+}
+
+shared<Tree> frozen(n : int) {
+    let ch : channel<shared<Tree>> = channel<shared<Tree>>(1);
+    let t : Tree = make(n);
+    ch.send(share t);
+    return ch.receive() ?? frozen(n);
+}
+
+shared<Leaf> inner() {
+    let t : shared<Tree> = frozen(2);
+    return t.left;
+}
+
+string word() {
+    let t : shared<Tree> = frozen(7);
+    return t.name;
+}
+
+void produce(out : channel<shared<Tree>>) {
+    let t : Tree = {left = {n = 6, name = ""}, name = "late-" + "name", rows = [], words = []};
+    out.send(share t);
+}
+
+int main() {
+    let leaf : shared<Leaf> = inner();
+    print("inner " + (leaf.n as string) + " " + leaf.name);
+    let name : string = word();
+    print("string " + name);
+    let row : shared<int[]> = frozen(7).rows[1];
+    let tree : shared<Tree> = frozen(7);
+    print("nested " + ((row[0] + row[1] + tree.rows[0][0] + tree.rows[0][1]) as string) + " " + tree.name);
+
+    let wrap : Wrap = {one = tree, two = tree.left};
+    let wraps : channel<shared<Wrap>> = channel<shared<Wrap>>(1);
+    wraps.send(share wrap);
+    let got : shared<Wrap> = wraps.receive() ?? fail();
+    let plain : Wrap = {one = got.one, two = got.two};
+    let moved : channel<Wrap> = channel<Wrap>(1);
+    moved.send(plain);
+    let back : Wrap = moved.receive() ?? {one = tree, two = leaf};
+    print("wrapped " + (got.two.n as string) + " " + (back.two.n as string) + " " + back.one.name);
+
+    let mine : Tree = copy back.one;
+    mine.left.n = 8;
+    mine.rows[0].push(9);
+    mine.name = mine.name + "!";
+    print("copy " + (mine.left.n as string) + " " + (tree.left.n as string));
+
+    let late : channel<shared<Tree>> = channel<shared<Tree>>(1);
+    spawn produce(late);
+    let value : shared<Tree> = late.receive() ?? frozen(0);
+    print("late " + (value.left.n as string) + " " + value.name);
+    return 0;
+}
+
+shared<Wrap> fail() {
+    let ch : channel<shared<Wrap>> = channel<shared<Wrap>>(1);
+    let w : Wrap = {one = frozen(0), two = inner()};
+    ch.send(share w);
+    return ch.receive() ?? fail();
+}

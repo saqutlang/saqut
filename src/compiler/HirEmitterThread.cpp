@@ -32,6 +32,22 @@ HirEmitter::Val HirEmitter::emitCopy(const SyntaxNode &node) {
     return {result, Own::Owned, value.type};
 }
 
+void HirEmitter::markShareable(hir::Type *type, int depth) {
+    if (compilerMutation() == 215 && depth > 1) // mutation 215: the closure stops early
+        return;
+    if (type->isOpt()) {
+        markShareable(type->elem, depth);
+    } else if (type->isArray()) {
+        if (builder_.markShareable(type))
+            markShareable(type->elem, depth + 1);
+    } else if (type->isObj() || type->isStruct()) {
+        if (type->def->atomicRc || (type->isObj() && !builder_.markShareable(type)))
+            return;
+        for (const hir::Field &field : type->def->fields)
+            markShareable(field.type, depth + 1);
+    }
+}
+
 void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value) {
     if (program_.transfers.count(&argument) == 0 || !isMovableTy(concrete(value.type)))
         return;
@@ -41,6 +57,8 @@ void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value)
     frontend::LineColumn position = fileOf(argument).lineColumn(argument.span.begin);
     hir::Type *intT = hirType(Ty::Int);
     hir::Value *bits = builder_.refBits(hirType(value.type), value.value);
+    if (program_.transfers.at(&argument) == Transfer::Share)
+        markShareable(hirType(value.type));
     const char *check = program_.transfers.at(&argument) == Transfer::Share ? "rt_share_freeze"
                                                                             : "rt_transfer_check";
     builder_.callRuntime(builder_.voidType(), check,

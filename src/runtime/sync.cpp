@@ -155,6 +155,8 @@ int64_t rt_mutex_get(void *handle) {
         return reinterpret_cast<int64_t>(copyString(object));
     else if (object->rc >= 0)
         object->rc += 1;
+    else
+        rt_frozen_retain(object);
     return mutex.value;
 }
 

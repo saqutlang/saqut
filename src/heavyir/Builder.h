@@ -85,6 +85,8 @@ class Builder {
     // The prefix's fields must be added to `definition` first, in the same order (verify() checks).
     void setPrefix(TypeDef *definition, TypeDef *prefix) { definition->prefix = prefix; }
     void setAtomicRc(TypeDef *definition) { definition->atomicRc = true; }
+    // false: it was marked already
+    bool markShareable(Type *type);
     // nullptr if the name already exists
     FnTable *declareFunctionTable(const std::string &name);
     FnTable *findFunctionTable(const std::string &name) const {

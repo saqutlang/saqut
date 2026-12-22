@@ -1,0 +1,76 @@
+// Frozen cycles and long chains are released as one group: a ring, a ring of which only one node survives, a chain of
+// 100 000 nodes (no recursion), and the same type used frozen and writable in one loop.
+// OUTPUT: ring 1 2 2
+// OUTPUT: chain 100000
+// OUTPUT: mixed 4950 4950
+
+struct Node {
+    n : int;
+    next : opt<Node>;
+}
+
+shared<Node> freeze(head : channel<Node>) {
+    let out : channel<shared<Node>> = channel<shared<Node>>(1);
+    let value : Node = head.receive() ?? {n = 0, next = null};
+    out.send(share value);
+    return out.receive() ?? freeze(head);
+}
+
+Node ring() {
+    let a : Node = {n = 1, next = null};
+    let b : Node = {n = 2, next = a};
+    a.next = b;
+    return a;
+}
+
+Node chain(length : int) {
+    let head : Node = {n = 1, next = null};
+    for (let i : int = 1; i < length; i += 1) {
+        let node : Node = {n = 1, next = head};
+        head = node;
+    }
+    return head;
+}
+
+shared<Node> second(of : shared<Node>) {
+    let next : opt<shared<Node>> = of.next;
+    return next ?? of;
+}
+
+int length(of : shared<Node>) {
+    let count : int = 0;
+    let at : opt<shared<Node>> = of;
+    while (at != null) {
+        let node : shared<Node> = at ?? of;
+        count += node.n;
+        at = node.next;
+    }
+    return count;
+}
+
+int main() {
+    let input : channel<Node> = channel<Node>(1);
+    for (let i : int = 0; i < 100; i += 1) {
+        input.send(ring());
+        let kept : shared<Node> = second(freeze(input));
+        if (i == 99) {
+            print("ring " + (second(kept).n as string) + " " + (kept.n as string) + " " + (second(second(kept)).n as string));
+        }
+    }
+    input.send(chain(100000));
+    print("chain " + (length(freeze(input)) as string));
+
+    let frozenTotal : int = 0;
+    let writableTotal : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        input.send({n = i, next = null});
+        let f : shared<Node> = freeze(input);
+        frozenTotal += f.n;
+        let w : Node = {n = i, next = null};
+        let link : Node = {n = 0, next = w};
+        w.n = i;
+        writableTotal += w.n + link.n;
+    }
+    print("mixed " + (frozenTotal as string) + " " + (writableTotal as string));
+    return 0;
+}
