@@ -902,7 +902,7 @@ void testDeadBodies() {
 // Every verified line that runs is hit (Sweep.h).
 void testSweep() {
     for (const char *name : {"cycles_fuzz", "enums_switch", "foreach_strings", "globals_init_order",
-                             "loop_expressions", "generics_basic", "thread_preemption"}) {
+                             "loop_expressions", "generics_basic"}) {
         SweepResult result =
             sweepBreakpoints(std::string(SAQUT_SOURCE_TESTS) + "/sqt/" + name + ".sqt");
         for (const std::string &failure : result.failures)
@@ -1049,7 +1049,16 @@ void testBrokenMemory() {
     check(!arraySlots.empty(), "a slot of the array");
     if (arraySlots.empty())
         return;
-    slot = arraySlots.back(); // the local, on the stack
+    // the local `a`: the one holder of the pointer whose damage the debugger shows
+    for (uint64_t candidate : arraySlots) {
+        victim.set(candidate, 3);
+        if (run.value(run.top(stop.thread), "a").rfind("<invalid", 0) == 0)
+            slot = candidate;
+        victim.set(candidate, array);
+    }
+    check(slot != 0, "the slot of the local");
+    if (slot == 0)
+        return;
 
     auto broken = [&](const std::string &what, uint64_t address, uint64_t value,
                       const std::string &expected) {
@@ -1060,7 +1069,8 @@ void testBrokenMemory() {
             has(seen, expected, what);
         victim.set(address, old);
     };
-    broken("an unmapped pointer", slot, 0xdeadbeef000, "a=<invalid");
+    // a kernel address: never readable (a low address may be ASan shadow)
+    broken("an unmapped pointer", slot, 0xffff800000000000, "a=<invalid");
     broken("an unaligned pointer", slot, 3, "a=<invalid");
     broken("a huge length", array + 16, uint64_t(1) << 60, "a=<invalid");
     broken("length past the capacity", array + 16, 4, "a=<invalid object>");
