@@ -24,7 +24,9 @@ namespace saqut::rt {
 
 namespace {
 
-bool isProtected(const ObjHeader *o) { return o->rc >= 0 && (o->rc & RC_PROTECTED); }
+bool isProtected(const ObjHeader *o) {
+    return !isHandle(o) && o->rc >= 0 && (o->rc & RC_PROTECTED);
+}
 
 void markProtected(Memory &memory, ObjHeader *node) {
     if (node->rc & RC_BUFFERED) {
@@ -48,7 +50,7 @@ void takeString(ObjHeader **slot) {
 }
 
 // Handles, frozen graphs and literals need nothing; what is protected already is complete.
-bool isNew(const ObjHeader *o) { return o->rc >= 0 && !isHandle(o) && !(o->rc & RC_PROTECTED); }
+bool isNew(const ObjHeader *o) { return !isHandle(o) && o->rc >= 0 && !(o->rc & RC_PROTECTED); }
 
 [[noreturn]] void broken(const char *what) {
     std::fprintf(stderr, "saqut runtime: internal error: %s in the value of a mutex\n", what);
@@ -82,7 +84,7 @@ ObjHeader *enterProtected(Memory &memory, ObjHeader *value) {
 }
 
 void checkProtected(ObjHeader *root) {
-    if (!root || root->rc < 0 || isHandle(root))
+    if (!root || isHandle(root) || root->rc < 0)
         return;
     std::unordered_map<ObjHeader *, int64_t> edges{{root, 1}}; // the mutex holds the root
     std::vector<ObjHeader *> work{root};
@@ -104,7 +106,7 @@ void checkProtected(ObjHeader *root) {
 }
 
 void freeProtected(ObjHeader *root) {
-    if (!root || root->rc < 0 || isHandle(root)) {
+    if (!root || isHandle(root) || root->rc < 0) {
         releaseReference(root);
         return;
     }
@@ -115,7 +117,7 @@ void freeProtected(ObjHeader *root) {
             continue;
         forEachSlot(members[i], [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
-            if (child->rc < 0 || isHandle(child))
+            if (isHandle(child) || child->rc < 0)
                 outside.push_back(child); // one reference each
             else if (seen.insert(child).second)
                 members.push_back(child);

@@ -254,7 +254,8 @@ void walker() {
         heapFree(objects[i]);
     Counter counter;
     heapForEachObject(
-        heap, [](void *, void *context) { ++static_cast<Counter *>(context)->objects; }, &counter);
+        heap, [](void *, int64_t, void *context) { ++static_cast<Counter *>(context)->objects; },
+        &counter);
     check(counter.objects == 50,
           "the walker visits live objects only (no free blocks, no raw blocks)");
     heapDestroy(heap);

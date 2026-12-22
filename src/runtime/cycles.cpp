@@ -49,7 +49,7 @@ void setColor(ObjHeader *o, RcColor color) {
 // A heap child that takes part in the trial deletion: not an immortal literal, not a string
 // (strings have no edges; they are released normally when their owner is collected).
 bool isGraphNode(const ObjHeader *o) {
-    return o->rc >= 0 && o->desc->kind != KIND_STRING && !(o->desc->flags & TYPEDESC_HANDLE);
+    return o->desc->kind != KIND_STRING && !(o->desc->flags & TYPEDESC_HANDLE) && o->rc >= 0;
 }
 
 template <typename Visit>
@@ -182,9 +182,8 @@ std::vector<ObjHeader *> findCandidates(Memory &memory) {
     std::vector<ObjHeader *> found;
     heapForEachObject(
         memory.heap,
-        [](void *object, void *context) {
+        [](void *object, int64_t word, void *context) {
             auto *o = static_cast<ObjHeader *>(object);
-            int64_t word = __atomic_load_n(&o->rc, __ATOMIC_RELAXED);
             if ((word & (RC_BUFFERED | RC_MOVED)) == RC_BUFFERED)
                 static_cast<std::vector<ObjHeader *> *>(context)->push_back(o);
         },

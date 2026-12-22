@@ -382,19 +382,26 @@ void takeRemote(Heap *heap, void *list) {
     }
 }
 
-// Reads the count words of blocks another thread may own (moved values); they are only tested here.
-__attribute__((no_sanitize("thread"))) void walkPage(Page *page, void (*visit)(void *, void *),
-                                                     void *context) {
+// Reads the count words of blocks another thread may own (moved values) while that thread counts
+// them without atomics. Not a harmful race: the visitors only ask for a candidate (BUFFERED, not
+// MOVED) or a dead object (not negative, not MOVED), and every word stored in a block that has left
+// its thread fails both tests: its owner keeps MOVED in each store (counting, the dead list), a
+// frozen word is negative, the free marker has MOVED set. An aligned 8 byte word does not tear.
+// This read is the only one, so only this function is hidden from ThreadSanitizer.
+__attribute__((no_sanitize("thread"))) void walkPage(Page *page, HeapVisitor visit, void *context) {
     if (page->kind != BlockKind::Object)
         return;
     if (page->classIndex == kLargeClass) {
-        visit(reinterpret_cast<char *>(page) + kPageHeaderBytes, context);
+        char *block = reinterpret_cast<char *>(page) + kPageHeaderBytes;
+        visit(block, __atomic_load_n(reinterpret_cast<int64_t *>(block), __ATOMIC_RELAXED),
+              context);
         return;
     }
     for (uint32_t i = 0; i < page->bumped; ++i) {
         char *block = blockAt(page, i);
-        if (*reinterpret_cast<int64_t *>(block) != kFreeBlockMarker)
-            visit(block, context);
+        int64_t word = __atomic_load_n(reinterpret_cast<int64_t *>(block), __ATOMIC_RELAXED);
+        if (word != kFreeBlockMarker)
+            visit(block, word, context);
     }
 }
 
@@ -667,12 +674,15 @@ HeapStats heapStats(const Heap *heap) {
     return stats;
 }
 
-void heapForEachObject(Heap *heap, void (*visit)(void *, void *), void *context) {
+void heapForEachObject(Heap *heap, HeapVisitor visit, void *context) {
     if (gMallocMode) {
         std::lock_guard<std::recursive_mutex> guard(gSharedLists);
         for (MallocBlock *b = static_cast<MallocHeap *>(heap)->blocks; b; b = b->next)
-            if (b->kind == BlockKind::Object)
-                visit(reinterpret_cast<char *>(b) + kMallocHeaderBytes, context);
+            if (b->kind == BlockKind::Object) {
+                char *block = reinterpret_cast<char *>(b) + kMallocHeaderBytes;
+                visit(block, __atomic_load_n(reinterpret_cast<int64_t *>(block), __ATOMIC_RELAXED),
+                      context);
+            }
         return;
     }
     heapDrainRemote(heap);

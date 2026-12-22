@@ -36,7 +36,7 @@ void keepReachable(ObjHeader *root, Dead &dead, std::unordered_set<ObjHeader *> 
             continue;
         forEachSlot(node, [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
-            if (child->rc < 0 || isHandle(child) || !seen.insert(child).second)
+            if (isHandle(child) || child->rc < 0 || !seen.insert(child).second)
                 return;
             dead.erase(child);
             child->rc |= RC_MOVED;
@@ -123,9 +123,8 @@ void reclaimDeadMemory(Memory &memory) {
     Dead dead;
     heapForEachObject(
         memory.heap,
-        [](void *object, void *context) {
+        [](void *object, int64_t word, void *context) {
             auto *o = static_cast<ObjHeader *>(object);
-            int64_t word = __atomic_load_n(&o->rc, __ATOMIC_RELAXED);
             if (word >= 0 && !(word & RC_MOVED))
                 static_cast<Dead *>(context)->insert(o);
         },
@@ -141,7 +140,7 @@ void reclaimDeadMemory(Memory &memory) {
             continue;
         forEachSlot(object, [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
-            if (child->rc >= 0 && !isHandle(child) && (child->rc & RC_MOVED) &&
+            if (!isHandle(child) && child->rc >= 0 && (child->rc & RC_MOVED) &&
                 seen.insert(child).second)
                 keepReachable(child, dead, seen);
         });

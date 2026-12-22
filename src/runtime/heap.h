@@ -21,6 +21,8 @@ enum class BlockKind : uint8_t { Object, Raw };
 // A free block carries this value in its first word. No live object can: a count has 59 bits.
 inline constexpr int64_t kFreeBlockMarker = INT64_MAX;
 
+using HeapVisitor = void (*)(void *object, int64_t word, void *context);
+
 struct HeapStats {
     size_t pages = 0;     // pages in use (small-block pages and large objects)
     size_t idlePages = 0; // empty pages kept for reuse
@@ -137,7 +139,8 @@ void heapAdopt(Heap *destination,
 HeapStats heapStats(const Heap *heap);
 // Calls `visit` for every live block of kind Object (not for free blocks). `visit` must not
 // allocate or free in the heap it walks.
-void heapForEachObject(Heap *heap, void (*visit)(void *object, void *context), void *context);
+// `word` is the count word the walk read: the visitor must not read it from `object` again.
+void heapForEachObject(Heap *heap, HeapVisitor visit, void *context);
 
 // Size classes (exposed for the unit tests).
 // Pages and large mappings the process holds right now (tests: heapDestroy must give them all

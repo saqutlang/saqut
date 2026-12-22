@@ -81,7 +81,7 @@ void freezeGraph(ObjHeader *root) {
             ObjHeader *child = *slot;
             if (child->rc == tag) {
                 --references;
-            } else if (child->rc >= 0 && !isHandle(child)) {
+            } else if (!isHandle(child) && child->rc >= 0) {
                 join(child);
                 --references;
                 work.push_back(child);

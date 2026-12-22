@@ -1780,10 +1780,11 @@ class Lowerer {
                                                    // inliner see through it
             // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the
             // optimizer must treat as reading and writing everything, so fields read before it are
-            // loaded again after it.
+            // loaded again after it. Atomic (relaxed): the sysmon thread stores it meanwhile.
             auto *flagAddress = b_.gep(lt_.i8(), threadRecord(), {b_.i64(16)});
             auto *flag = b_.load(lt_.i8(), flagAddress, "preempt");
             flag->isVolatile = true;
+            flag->ordering = L::Ordering::Relaxed;
             when(
                 b_.icmp(L::Pred::NE, flag, b_.intConst(lt_.i8(), 0)), "preempt",
                 [&] { b_.call(rtYieldPreempted_, {}); }, L::BranchHint::Unlikely);

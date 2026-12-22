@@ -66,7 +66,9 @@ void markMoved(Memory &memory, ObjHeader *node) {
         node->rc |= RC_MOVED;
 }
 
-bool needsMark(const ObjHeader *o) { return o->rc >= 0 && !isHandle(o) && !(o->rc & RC_MOVED); }
+// Handles first: other threads count a handle atomically, so only `isHandle` (the descriptor, which
+// never changes) may be asked about it before its count word is read.
+bool needsMark(const ObjHeader *o) { return !isHandle(o) && o->rc >= 0 && !(o->rc & RC_MOVED); }
 
 } // namespace
 

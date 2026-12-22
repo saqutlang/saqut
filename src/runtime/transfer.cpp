@@ -26,7 +26,8 @@ void rt_release_dead(void *object);
 namespace saqut::rt {
 namespace {
 
-bool isNode(const ObjHeader *o) { return o->rc >= 0 && !isString(o) && !isHandle(o); }
+// The descriptor first: the count word of a handle is another threads' to change.
+bool isNode(const ObjHeader *o) { return !isString(o) && !isHandle(o) && o->rc >= 0; }
 
 // Mutation 226: one scratch list for the whole process instead of one per thread.
 Memory &scratch() {
@@ -157,12 +158,12 @@ template <int64_t Marks> int64_t deepCopy(int64_t value) {
     for (size_t i = 0; i < work.size(); ++i) { // the slots still point to the originals
         forEachSlot(work[i], [&](ObjHeader **slot) {
             ObjHeader *original = *slot;
-            if (original->rc == RT_IMMORTAL)
-                return;
             if (isHandle(original)) {
                 rt_handle_retain(original);
                 return;
             }
+            if (original->rc == RT_IMMORTAL)
+                return;
             auto found = copies.find(original);
             if (found == copies.end()) {
                 *slot = duplicate(original); // born with count 1: this edge
