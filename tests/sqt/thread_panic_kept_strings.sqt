@@ -1,0 +1,81 @@
+// A string crosses a thread boundary as a copy: the sender keeps its own and dies, the cleanup releases that one
+// and the receiver's stays. By `send`, inside a struct, into a mutex.
+// OUTPUT: 500
+// OUTPUT: 500 500 1
+
+struct Note {
+    text : string;
+}
+
+
+void sender(out : channel<string>, notes : channel<Note>, box : mutex<Note>, done : channel<bool>, i : int) {
+    let plain : string = "plain-" + (i as string);
+    let inside : string = "inside-" + (i as string);
+    let held : string = "held-" + (i as string);
+    out.send(plain);
+    notes.send({text = inside});
+    lock (box as b) {
+        b.text = held;
+    }
+    done.send(true);
+    print(empty(plain + inside + held));
+}
+
+// Nothing else it allocated survives it: the next thread gets the same memory.
+void plainSender(out : channel<string>, done : channel<bool>, i : int) {
+    let text : string = "only-" + (i as string);
+    out.send(text);
+    done.send(true);
+    print(empty(text));
+}
+
+int empty(all : string) {
+    let none : int[] = [];
+    return none[all.length];
+}
+
+int main() {
+    let out : channel<string> = channel<string>(500);
+    let notes : channel<Note> = channel<Note>(500);
+    let box : mutex<Note> = mutex<Note>({text = ""});
+    let done : channel<bool> = channel<bool>(1);
+    for (let i : int = 0; i < 500; i += 1) {
+        spawn sender(out, notes, box, done, i);
+        done.receive();
+    }
+    let only : channel<string> = channel<string>(500);
+    for (let i : int = 0; i < 500; i += 1) {
+        spawn plainSender(only, done, i);
+        done.receive();
+    }
+    let kept : int = 0;
+    for (let i : int = 0; i < 500; i += 1) {
+        if ((only.receive() ?? "") == "only-" + (i as string)) {
+            kept += 1;
+        }
+    }
+    print(kept);
+    let other : string[] = [];
+    for (let i : int = 0; i < 3000; i += 1) {
+        other.push("other-" + (i as string));
+    }
+    let plain : int = 0;
+    let inside : int = 0;
+    for (let i : int = 0; i < 500; i += 1) {
+        if ((out.receive() ?? "") == "plain-" + (i as string)) {
+            plain += 1;
+        }
+        let note : Note = notes.receive() ?? {text = ""};
+        if (note.text == "inside-" + (i as string)) {
+            inside += 1;
+        }
+    }
+    let last : int = 0;
+    lock (box as b) {
+        if (b.text == "held-499") {
+            last = 1;
+        }
+    }
+    print((plain as string) + " " + (inside as string) + " " + (last as string));
+    return 0;
+}

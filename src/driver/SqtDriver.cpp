@@ -21,6 +21,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -93,6 +94,7 @@ struct Expectations {
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
     long polls = -1; // `// POLLS: n`: safepoints run in counting mode; the program must take exactly n slow paths
+    long maxRssMb = 0; // `// MAX_RSS_MB: n`: peak resident set of the run (not under ASan, which has its own leak check)
     bool preemptOff = false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
     // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type (`--dump-cycles`).
     std::vector<std::string> mayCycle;
@@ -143,6 +145,8 @@ Expectations readExpectations(const std::string &text) {
             expected.cycles = value;
         else if (tag("// POLLS: ", value))
             expected.polls = std::stol(value);
+        else if (tag("// MAX_RSS_MB: ", value))
+            expected.maxRssMb = std::stol(value);
         else if (tag("// PREEMPT: ", value))
             expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
@@ -160,6 +164,7 @@ Expectations readExpectations(const std::string &text) {
 struct RunResult {
     int code = 0;
     std::string out, err;
+    long peakRssMb = 0;
 };
 
 // Each program runs in its own process: a panic ends the process and the leak counter starts clean.
@@ -183,7 +188,8 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         _exit(code);
     }
     int status = 0;
-    waitpid(child, &status, 0);
+    struct rusage usage {};
+    wait4(child, &status, 0, &usage);
     auto slurp = [](std::FILE *file) {
         std::string text;
         std::fseek(file, 0, SEEK_SET);
@@ -198,6 +204,7 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
     result.code = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     result.out = slurp(outFile);
     result.err = slurp(errFile);
+    result.peakRssMb = usage.ru_maxrss / 1024;
     return result;
 }
 
@@ -349,6 +356,12 @@ int sqtTests(const backend::JitOptions &options) {
         if (expected.polls >= 0)
             check(result.err.find("[polls] " + std::to_string(expected.polls) + "\n") != std::string::npos,
                   name + ": exactly " + std::to_string(expected.polls) + " preemption polls", "stderr: " + result.err.substr(0, 300));
+#ifndef SAQUT_ASAN_BUILD
+        if (expected.maxRssMb > 0)
+            check(result.peakRssMb <= expected.maxRssMb,
+                  name + ": peak memory at most " + std::to_string(expected.maxRssMb) + " MB",
+                  "got " + std::to_string(result.peakRssMb) + " MB");
+#endif
         for (const std::string &needle : expected.stderrHas)
             check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
                   "stderr: " + result.err.substr(0, 300));

@@ -160,6 +160,35 @@ void sharedPoolAcrossThreads() {
     heapTrimSharedPool();
 }
 
+void fullPages() {
+    Heap *heap = heapCreate();
+    std::vector<void *> held{heapAlloc(heap, 256, BlockKind::Raw)};
+    while (heapPageOf(held.back()) == heapPageOf(held.front())) // until the first page is full
+        held.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    held.pop_back();
+    heapFree(held[1]); // the full page has room again
+    bool found = false;
+    for (size_t i = 0; i < 2 * held.size() && !found; ++i)
+        found = heapAlloc(heap, 256, BlockKind::Raw) == held[1];
+    check(heapMallocMode() || found, "a block freed in a full page is served again");
+    heapDestroy(heap);
+}
+
+void orphanedPages() {
+    heapTrimSharedPool();
+    size_t before = heapMappedCount();
+    Heap *heap = heapCreate();
+    std::vector<void *> held;
+    for (int i = 0; i < 2000; ++i)
+        held.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    heapRetire(heap); // the pages are orphaned: their blocks are still out
+    for (void *block : held)
+        heapReleaseRemote(block);
+    heapTrimSharedPool();
+    check(heapMallocMode() || heapMappedCount() == before,
+          "the last block of an orphaned page gives the page back");
+}
+
 void largeObjects() {
     Heap *heap = heapCreate();
     size_t big = config::kLargeObjectBytes * 5 + 7;
@@ -396,6 +425,8 @@ int heapTests() {
     sharedPoolAcrossThreads();
     largeObjects();
     destroyCounters();
+    fullPages();
+    orphanedPages();
     adopt();
     walker();
     randomOperations();

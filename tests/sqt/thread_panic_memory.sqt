@@ -1,0 +1,30 @@
+// 1000 threads die of a panic, each holding about 1 MB: the memory they had is used again.
+// MAX_RSS_MB: 300
+// OUTPUT: 1000
+
+void die() {
+    let empty : int[] = [];
+    print(empty[0]);
+}
+
+void worker(done : channel<bool>) {
+    let big : int[] = [];
+    for (let i : int = 0; i < 200000; i += 1) {
+        big.push(i);
+    }
+    done.send(true);
+    die();
+    print(big.length); // still held when the thread dies
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(1);
+    let count : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        spawn worker(done);
+        done.receive();
+        count += 1;
+    }
+    print(count);
+    return 0;
+}
