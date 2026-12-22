@@ -84,7 +84,8 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
         program_.primitives.push_back(std::move(info));
         return program_.primitives.back().get();
     }
-    // Production primitives that call a runtime symbol (std only). T-B moves them to `call_runtime`.
+    // Production primitives that call a runtime symbol (std only). T-B moves them to
+    // `call_runtime`.
     struct RuntimePrimitive {
         const char *name;
         hir::RuntimeId symbol; // the signature comes with it (runtime/RuntimeFunctions.def)
@@ -166,10 +167,11 @@ bool TypeChecker::declareStandardMember(FunctionInfo &info, const SyntaxNode &no
     const SyntaxNode &parameter = *node.children[1]->children[0];
     if (!module_->isStandard && compilerMutation() != 125) { // mutation 125: any file may do it
         report(DiagnosticCode::NotSupportedYet, parameter,
-               info.typeMember ? "a first parameter named `type` defines a member of a type name, which "
-                                 "only the standard library (std/) may do"
-                               : "a first parameter named `self` defines a member of its type, which only the "
-                                 "standard library (std/) may do",
+               info.typeMember
+                   ? "a first parameter named `type` defines a member of a type name, which "
+                     "only the standard library (std/) may do"
+                   : "a first parameter named `self` defines a member of its type, which only the "
+                     "standard library (std/) may do",
                "methods outside a class are not supported yet");
         return false;
     }
@@ -211,10 +213,12 @@ FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &nam
     if (found == standardMembers_.end())
         return nullptr;
     for (FunctionInfo *member : found->second) {
-        if (member->typeMember != typeName && compilerMutation() != 145) // mutation 145: a value calls a type member
+        if (member->typeMember != typeName &&
+            compilerMutation() != 145) // mutation 145: a value calls a type member
             continue;
         // members of one name may differ in their parameter count (`toString()`, `toString(n)`)
-        if (callArguments_ >= 0 && static_cast<int>(member->parameters.size()) - 1 != callArguments_ &&
+        if (body_.callArguments >= 0 &&
+            static_cast<int>(member->parameters.size()) - 1 != body_.callArguments &&
             found->second.size() > 1 && sameNameDifferentArity(found->second))
             continue;
         if (member->typeParameters.empty()) {
@@ -222,7 +226,8 @@ FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &nam
                 return member;
             continue;
         }
-        // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the type
+        // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the
+        // type
         TypeBindings bindings;
         unify(member->parameters[0], receiver, *member, bindings);
         if (compilerMutation() == 130) // mutation 130: a generic member fits every receiver

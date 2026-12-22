@@ -2,8 +2,8 @@
 // Sendable is deep: primitives, strings, enums, channel handles and structs/arrays/opts made of
 // them. A class or a lambda is not. Spawned code may only use globals nobody can write: a `const`
 // number, bool, enum or string.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <set>
@@ -193,7 +193,7 @@ bool TypeChecker::rejectTransferKeywords(const SyntaxNode &call) {
         if (kind != NodeKind::MoveArgument && kind != NodeKind::CopyArgument &&
             kind != NodeKind::ShareArgument)
             continue;
-        if (kind == NodeKind::CopyArgument && lockDepth_ > 0)
+        if (kind == NodeKind::CopyArgument && body_.lockDepth > 0)
             continue;
         found = true;
         report(DiagnosticCode::MoveOutsideThreadBoundary, *call.children[i],
@@ -216,9 +216,9 @@ void TypeChecker::checkSpawn(const SyntaxNode &node) {
         checkExpression(call, Ty::Error);
         return;
     }
-    spawning_ = true;
+    body_.spawning = true;
     Ty result = checkExpression(call, Ty::Error);
-    spawning_ = false;
+    body_.spawning = false;
     if (result == Ty::Error)
         return;
     auto target = program_.callTargets.find(&call);

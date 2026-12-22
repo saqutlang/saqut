@@ -2,8 +2,8 @@
 // Names are declared first, fields resolved after, so a field may name a struct declared later.
 // A struct may refer to itself only through opt (an opt field can be null; an array can be
 // empty); containing itself directly could never be built.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <functional>
@@ -33,7 +33,7 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
 }
 
 void TypeChecker::resolveStructFields(StructInfo &info) {
-    typeParameters_ = info.typeParameters; // a generic struct's fields may use them
+    body_.typeParameters = info.typeParameters; // a generic struct's fields may use them
     for (const SyntaxNode *field : info.node->children) {
         if (field->kind != NodeKind::Field || field->children.empty())
             continue; // a method (reported by the parser) or a broken field
@@ -50,7 +50,7 @@ void TypeChecker::resolveStructFields(StructInfo &info) {
         }
         info.fields.push_back({name, type, field});
     }
-    typeParameters_.clear();
+    body_.typeParameters.clear();
 }
 
 // A struct that contains itself through struct-typed fields (not opt, not array) is an error.

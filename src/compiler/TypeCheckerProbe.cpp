@@ -15,8 +15,8 @@ void TypeChecker::probe(Probe::Kind kind, Ty subject) {
     result.kind = kind;
     result.subject = subject;
     result.module = module_;
-    result.currentClass = currentClass_;
-    for (const auto &scope : scopes_) // outer first: an inner declaration replaces it
+    result.currentClass = body_.currentClass;
+    for (const auto &scope : body_.scopes) // outer first: an inner declaration replaces it
         for (const auto &[name, symbol] : scope)
             if (compilerMutation() == 284) // mutation 284: the outermost declaration wins
                 result.locals.emplace(name, symbol.declaredAt);

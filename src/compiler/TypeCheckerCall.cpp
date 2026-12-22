@@ -1,7 +1,7 @@
 // Type checker: calls (issue #312, overloads #309 round 7). `print` is a builtin; a name with
 // several functions is resolved by exact parameter types.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -190,9 +190,9 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
                "only direct calls of named functions are supported yet");
         return Ty::Error;
     }
-    if (!spawning_ && rejectTransferKeywords(node))
+    if (!body_.spawning && rejectTransferKeywords(node))
         return Ty::Error;
-    spawning_ = false; // only for this call, not for calls inside its arguments
+    body_.spawning = false; // only for this call, not for calls inside its arguments
     std::string name(callee.text);
     // a function-typed parameter shadows a function of the same name (DECISIONS.md L-5.3)
     const Symbol *local = resolveName(callee, name, false);

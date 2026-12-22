@@ -1,8 +1,8 @@
 // Type checker: expressions (issue #312). Every expression node gets its type recorded; a bare
 // numeric literal takes the type of its context (the `hint`), an unconstrained one is int/double.
 #include "compiler/CastRules.h"
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdint>
 #include <utility>
@@ -72,8 +72,9 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
     hint = hint.is(TyKind::Optional) ? hint.element() : hint;
-    // a lambda or a function-typed name is a value only as a direct call argument (DECISIONS.md L-5.3)
-    bool functionAllowed = std::exchange(functionValueAllowed_, false);
+    // a lambda or a function-typed name is a value only as a direct call argument (DECISIONS.md
+    // L-5.3)
+    bool functionAllowed = std::exchange(body_.functionValueAllowed, false);
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -91,14 +92,14 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Paren:
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::ShareArgument: // send and spawn arguments are checked by checkArgumentValue
-        if (sharingGlobal_)
+        if (body_.sharingGlobal)
             return checkShare(node, hint);
         report(DiagnosticCode::MoveOutsideThreadBoundary, node,
                "`share` is only valid in `send`, `spawn` and a module `const`");
         checkExpression(*node.children[0], Ty::Error);
         return Ty::Error;
     case NodeKind::CopyArgument: // K-121/13: what leaves or enters a `lock` block is a copy
-        if (lockDepth_ > 0) {
+        if (body_.lockDepth > 0) {
             Ty type = checkExpression(*node.children[0], hint);
             if (type != Ty::Error)
                 requireSendable(node, type, "copy");
@@ -112,11 +113,13 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         const Symbol *symbol = resolveName(node, std::string(node.text), false);
         const ModuleValueInfo *constant =
             symbol == nullptr ? findModuleValue(std::string(node.text)) : nullptr;
-        if (symbol != nullptr && compilerMutation() == 104) { // mutation 104: a shadowed global counts
+        if (symbol != nullptr &&
+            compilerMutation() == 104) { // mutation 104: a shadowed global counts
             if (const ModuleValueInfo *shadowed = findModuleValue(std::string(node.text)))
                 noteRead(*shadowed, node, false);
         }
-        if (constant != nullptr) { // a module-level value: a literal const is inlined, else a global
+        if (constant !=
+            nullptr) { // a module-level value: a literal const is inlined, else a global
             program_.valueReads[&node] = constant;
             noteRead(*constant, node, false);
             return record(node, constant->type);
@@ -135,8 +138,8 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
             return record(node, Ty::Error);
         }
         if (symbol == nullptr) {
-            bool field =
-                currentClass_ != nullptr && currentClass_->fieldIndex(std::string(node.text)) >= 0;
+            bool field = body_.currentClass != nullptr &&
+                         body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
             report(DiagnosticCode::UndefinedName, node,
                    "unknown name `" + std::string(node.text) + "`",
                    field ? "a field is reached with `this." + std::string(node.text) +
@@ -186,8 +189,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Cast:
         return record(node, checkCast(node));
     case NodeKind::Call:
-        if (node.children[0]->kind == NodeKind::Member)
-        {
+        if (node.children[0]->kind == NodeKind::Member) {
             Ty result = checkMethodCall(node);
             if (node.children[0]->text == "onMessage" && result != Ty::Error) {
                 auto channel = program_.types.find(node.children[0]->children[0]);
@@ -300,7 +302,8 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
     if (op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>")
         return isIntegerTy(left) ? left : invalid();
     if (op == "<" || op == "<=" || op == ">" || op == ">=")
-        return (isNumericTy(left) || left == Ty::String) ? Ty::Bool : invalid(); // K-91: string by bytes
+        return (isNumericTy(left) || left == Ty::String) ? Ty::Bool
+                                                         : invalid(); // K-91: string by bytes
     if (op == "==" || op == "!=")
         return (isNumericTy(left) || left == Ty::Bool || left == Ty::String ||
                 left.is(TyKind::Enum))

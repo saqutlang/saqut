@@ -3,9 +3,9 @@
 #include "compiler/TypeChecker.h"
 #include "compiler/Ownership.h"
 
-#include "support/CompilerMutation.h"
 #include "compiler/InfiniteGenerics.h"
 #include "compiler/InitializationOrder.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 
@@ -99,7 +99,7 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
         return inner == Ty::Error ? Ty::Error : Ty::optionalOf(inner);
     }
     if (typeNode.kind == NodeKind::NamedType && typeNode.children.empty())
-        for (TypeParameterInfo *parameter : typeParameters_)
+        for (TypeParameterInfo *parameter : body_.typeParameters)
             if (parameter->name == typeNode.text)
                 return Ty::typeParameterOf(parameter);
     if (typeNode.kind == NodeKind::NamedType && !typeNode.children.empty())
@@ -141,8 +141,8 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
     return it->second;
 }
 
-const TypeChecker::Symbol *TypeChecker::lookup(const std::string &name) const {
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+const Symbol *TypeChecker::lookup(const std::string &name) const {
+    for (auto it = body_.scopes.rbegin(); it != body_.scopes.rend(); ++it) {
         auto found = it->find(name);
         if (found != it->end())
             return &found->second;
@@ -154,7 +154,7 @@ const TypeChecker::Symbol *TypeChecker::lookup(const std::string &name) const {
 // innermost declaration. The parameters and the top level of the body share one scope (C++ rule),
 // so redeclaring a parameter there stays an error; an inner block may shadow it.
 bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbol symbol) {
-    bool clash = scopes_.back().count(name) != 0;
+    bool clash = body_.scopes.back().count(name) != 0;
     if (compilerMutation() == 16) // mutation 16: the old rule, no shadowing at all
         clash = lookup(name) != nullptr;
     if (clash) {
@@ -170,7 +170,7 @@ bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbo
     }
     symbol.id = ++symbolCounter_;
     symbol.declaredAt = &node;
-    scopes_.back()[name] = symbol;
+    body_.scopes.back()[name] = symbol;
     if (program_.editor)
         program_.record.declaredTypes[&node] = symbol.type;
     return true;
@@ -182,14 +182,14 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     info->name = name;
     info->node = &node;
     info->typeParameters = declareTypeParameters(typeParameterList(node));
-    typeParameters_ = info->typeParameters;
+    body_.typeParameters = info->typeParameters;
     info->returnType = resolveType(*node.children[0]);
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(resolveParameterType(*parameter->children[0]));
     }
-    typeParameters_.clear();
+    body_.typeParameters.clear();
     if (!info->typeParameters.empty() && !parameters.children.empty() &&
         parameters.children.back()->variadic)
         report(DiagnosticCode::InvalidVariadic, *parameters.children.back(),
@@ -208,7 +208,8 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     info->exported = node.exported;
     bool typeForm = !info->parameterNames.empty() && info->parameterNames[0] == "type";
     info->typeMember = typeForm;
-    bool memberForm = !info->parameterNames.empty() && (info->parameterNames[0] == "self" || typeForm);
+    bool memberForm =
+        !info->parameterNames.empty() && (info->parameterNames[0] == "self" || typeForm);
     if (memberForm && !declareStandardMember(*info, node))
         return;
     if (memberForm) { // K-78: a member is kept out of the function table
@@ -256,7 +257,8 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
     auto it = module_->functions.find("main");
     if (it == module_->functions.end() || it->second.empty()) {
         if (!program_.editor || compilerMutation() == 282) // mutation 282: an editor needs main
-            report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
+            report(DiagnosticCode::MissingMain, unit,
+                   "no main function: define `int main() { ... }`");
         return;
     }
     FunctionInfo *main = it->second.front();
@@ -275,15 +277,13 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
 }
 
 void TypeChecker::checkFunctionBody(FunctionInfo &info) {
-    current_ = &info;
+    body_ = BodyState{};
+    body_.function.current = &info;
     beginUseNode(&info, functionDisplayName(info));
-    currentClass_ = info.methodOf;
-    typeParameters_ = info.typeParameters;
+    body_.currentClass = info.methodOf;
+    body_.typeParameters = info.typeParameters;
     if (info.methodOf != nullptr)
-        typeParameters_ = info.methodOf->typeParameters;
-    loopDepth_ = 0;
-    scopes_.clear();
-    lateLocals_.clear();
+        body_.typeParameters = info.methodOf->typeParameters;
     pushScope();
     const SyntaxNode &parameters = *info.node->children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {
@@ -306,10 +306,8 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
                    tyName(info.returnType) + " on every path",
                "add a `return` at the end of the function");
     popScope();
-    current_ = nullptr;
+    body_ = BodyState{};
     graphOwner_ = nullptr;
-    currentClass_ = nullptr;
-    typeParameters_.clear();
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a

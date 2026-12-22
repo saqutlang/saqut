@@ -1,8 +1,8 @@
-// Type checker: enums (DECISIONS.md L-7.8, DECISIONS.md K-49-K-50). `enum Color { Red, Green = 2 }`;
-// members are read as `Color.Red`; an enum becomes an int only with `as int`; an int becomes an
+// Type checker: enums (DECISIONS.md L-7.8, DECISIONS.md K-49-K-50). `enum Color { Red, Green = 2
+// }`; members are read as `Color.Red`; an enum becomes an int only with `as int`; an int becomes an
 // enum only through `Color.from(n) : Result<Color>`. No implicit conversion either way.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <set>
 

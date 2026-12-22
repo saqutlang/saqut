@@ -2,8 +2,10 @@
 // as a call argument (5.3); a function-typed parameter can only be called or passed on. The body
 // is checked in place, with the outer scopes visible: every outer name it uses becomes a capture
 // of this lambda and of every lambda between it and the name's scope (5.6, 5.8).
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
+
+#include <utility>
 
 namespace saqut::compiler {
 
@@ -46,17 +48,17 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
     }
     if (argument.kind == frontend::NodeKind::ShareArgument)
         return checkShare(argument, expected);
-    functionValueAllowed_ = argument.kind == NodeKind::Lambda || argument.kind == NodeKind::Name;
+    body_.functionValueAllowed =
+        argument.kind == NodeKind::Lambda || argument.kind == NodeKind::Name;
     return checkValue(argument, expected);
 }
 
-const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name,
-                                                    bool writes) {
+const Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name, bool writes) {
     if (isProbe(name))
         probe(Probe::Kind::Name);
-    for (size_t depth = scopes_.size(); depth-- > 0;) {
-        auto found = scopes_[depth].find(name);
-        if (found == scopes_[depth].end())
+    for (size_t depth = body_.scopes.size(); depth-- > 0;) {
+        auto found = body_.scopes[depth].find(name);
+        if (found == body_.scopes[depth].end())
             continue;
         captureName(at, name, found->second, depth, writes);
         if (!writes)
@@ -68,19 +70,19 @@ const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const 
     return nullptr;
 }
 
-// The name lives in scopes_[depth]: every lambda whose scopes start above it captures it.
+// The name lives in body_.scopes[depth]: every lambda whose scopes start above it captures it.
 void TypeChecker::captureName(const SyntaxNode &at, const std::string &name, const Symbol &symbol,
                               size_t depth, bool writes) {
     bool captured = false;
-    for (size_t i = lambdas_.size(); i-- > 0 && lambdas_[i].scopeBase > depth;) {
+    for (size_t i = body_.lambdas.size(); i-- > 0 && body_.lambdas[i].scopeBase > depth;) {
         captured = true;
-        FunctionInfo &lambda = *lambdas_[i].info;
+        FunctionInfo &lambda = *body_.lambdas[i].info;
         bool known = false;
         for (const auto &capture : lambda.captures)
             known = known || capture.name == name;
         if (!known)
             lambda.captures.push_back({name, symbol.type});
-        if (lambdas_[i].callback)
+        if (body_.lambdas[i].callback)
             boxCapture(at, name, symbol);
     }
     if (!captured)
@@ -102,7 +104,7 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     info.isLambda = true;
     info.node = &node;
     info.module = module_;
-    info.name = current_ != nullptr ? current_->name : "lambda";
+    info.name = body_.function.current != nullptr ? body_.function.current->name : "lambda";
     info.returnType = resolveType(*node.children[0]);
     bool broken = info.returnType == Ty::Error;
     for (const SyntaxNode *parameter : node.children[1]->children) {
@@ -116,15 +118,9 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     program_.lambdas.push_back(std::move(owned));
 
     // the body is a function of its own: no outer loop, yield target or return type reaches in
-    FunctionInfo *outer = current_;
-    size_t outerLoops = loopDepth_;
-    std::vector<bool> outerEach = std::move(eachLoops_);
-    eachLoops_.clear();
-    std::vector<YieldContext> outerYields = std::move(yields_);
-    yields_.clear();
-    current_ = &info;
-    loopDepth_ = 0;
-    lambdas_.push_back({&info, scopes_.size(), &node == callbackLambda_, outer});
+    FunctionFrame outer = std::exchange(body_.function, FunctionFrame{&info});
+    body_.lambdas.push_back(
+        {&info, body_.scopes.size(), &node == body_.callbackLambda, outer.current});
     pushScope();
     const SyntaxNode &parameters = *node.children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {
@@ -142,11 +138,8 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
                    " on every path",
                "add a `return` at the end of the lambda");
     popScope();
-    lambdas_.pop_back();
-    current_ = outer;
-    loopDepth_ = outerLoops;
-    eachLoops_ = std::move(outerEach);
-    yields_ = std::move(outerYields);
+    body_.lambdas.pop_back();
+    body_.function = std::move(outer);
     if (broken)
         return record(node, Ty::Error);
     return record(node, Ty::functionOf(info.returnType, info.parameters));

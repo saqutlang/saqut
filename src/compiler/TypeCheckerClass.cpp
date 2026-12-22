@@ -1,19 +1,19 @@
-// Type checker: class and interface declarations (DECISIONS.md L-7.5-7.9, DECISIONS.md K-42). A class
-// is a StructInfo with a ClassInfo: a reference type whose fields start with its base class's
+// Type checker: class and interface declarations (DECISIONS.md L-7.5-7.9, DECISIONS.md K-42). A
+// class is a StructInfo with a ClassInfo: a reference type whose fields start with its base class's
 // fields. Methods are non-virtual by default; `virtual` opens a slot in the class's function
 // table, `override` replaces a base slot; hiding a base method without them is an error. An
 // interface lists bodiless methods; a class that implements it must have each one, public, with
 // the same signature (its own or inherited).
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
 bool isWeakTarget(Ty type) {
-    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr && !isHandleTy(type) && // shared by threads
+    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr &&
+           !isHandleTy(type) && // shared by threads
            !type.structInfo()->classInfo->isInterface;
 }
-
 
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
@@ -95,11 +95,11 @@ void TypeChecker::resolveClass(StructInfo &info) {
     }
     details.state = 1;
     ModuleScope *outer = module_;
-    std::vector<TypeParameterInfo *> outerParameters = typeParameters_;
+    std::vector<TypeParameterInfo *> outerParameters = body_.typeParameters;
     module_ = info.module;
-    typeParameters_ = info.typeParameters;
+    body_.typeParameters = info.typeParameters;
     resolveClassHeader(info);
-    typeParameters_ = info.typeParameters; // resolving the base may have changed them
+    body_.typeParameters = info.typeParameters; // resolving the base may have changed them
     if (details.base != nullptr && details.base->classInfo->state == 2) {
         const StructInfo &base = *details.base;
         info.fields = base.fields;
@@ -119,7 +119,7 @@ void TypeChecker::resolveClass(StructInfo &info) {
         checkClassContracts(info);
     details.state = 2;
     module_ = outer;
-    typeParameters_ = outerParameters;
+    body_.typeParameters = outerParameters;
 }
 
 void TypeChecker::resolveClassHeader(StructInfo &info) {

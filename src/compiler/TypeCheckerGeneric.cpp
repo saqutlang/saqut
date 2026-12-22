@@ -2,8 +2,8 @@
 // body is checked once with `T` as an opaque type: only what its constraint allows works on it
 // (`==`/`!=` with Equatable, also `<`... with Comparable). At a call the type arguments are worked
 // out from the arguments; the emitter makes one copy per set of type arguments.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -213,8 +213,8 @@ Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         Ty expected = substitute(target.parameters[i], bindings);
         if (!accepts(expected, actual[i])) {
             report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
-                   "argument " + std::to_string(i - first + 1) + " of `" + target.name + "`: expected " +
-                       tyName(expected) + ", found " + tyName(actual[i]));
+                   "argument " + std::to_string(i - first + 1) + " of `" + target.name +
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]));
             ok = false;
         }
     }

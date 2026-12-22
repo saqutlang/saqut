@@ -1,8 +1,8 @@
 // Type checker: errors as values (DECISIONS.md L-8.5-8.7, DECISIONS.md K-14). A failing function
 // returns Result<T>; `return value` is the success, `return Error("...")` the failure. `x?` passes
 // a failure up, `x catch e { ... }` handles it, `x ?? y` replaces it. Panics are not Results.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -10,7 +10,8 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The built-in `Error { message : string }` (DECISIONS.md L-8.6), declared before the user's structs.
+// The built-in `Error { message : string }` (DECISIONS.md L-8.6), declared before the user's
+// structs.
 void TypeChecker::declareErrorType() {
     auto info = std::make_unique<StructInfo>();
     info->name = "Error";
@@ -42,8 +43,8 @@ Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
     return message == Ty::Error ? Ty::Error : errorType();
 }
 
-// `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value, not an
-// opt: unwrap it first, so the program decides what a missing object means.
+// `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value,
+// not an opt: unwrap it first, so the program decides what a missing object means.
 Ty TypeChecker::checkWeakCall(const SyntaxNode &node) {
     size_t count = node.children.size() - 1;
     if (count != 1) {
@@ -59,7 +60,8 @@ Ty TypeChecker::checkWeakCall(const SyntaxNode &node) {
     if (!isWeakTarget(target)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "`weak(x)` needs a class object, found " + tyName(target),
-               target.is(TyKind::Optional) ? "unwrap the opt first" : "only class objects can be weak targets");
+               target.is(TyKind::Optional) ? "unwrap the opt first"
+                                           : "only class objects can be weak targets");
         return Ty::Error;
     }
     program_.weakCalls.insert(&node);
@@ -76,10 +78,12 @@ Ty TypeChecker::checkPropagate(const SyntaxNode &node) {
                "only a Result can fail");
         return Ty::Error;
     }
-    if (!current_->returnType.is(TyKind::Result) && compilerMutation() != 60) { // mutation 60
+    if (!body_.function.current->returnType.is(TyKind::Result) &&
+        compilerMutation() != 60) { // mutation 60
         report(DiagnosticCode::ReturnTypeMismatch, node,
                "`?` passes the failure up, so " +
-                   (current_->isLambda ? "the lambda" : "`" + current_->name + "`") +
+                   (body_.function.current->isLambda ? "the lambda"
+                                                     : "`" + body_.function.current->name + "`") +
                    " must return a Result",
                "handle it here with `catch e { ... }` or `??`");
         return Ty::Error;
@@ -102,7 +106,7 @@ Ty TypeChecker::checkCatch(const SyntaxNode &node, Ty hint) {
         context.result = inner;
         context.seen = true;
     }
-    yields_.push_back(context);
+    body_.function.yields.push_back(context);
     pushScope();
     if (!node.text.empty())
         declare(node, std::string(node.text), {errorType(), true, false});
@@ -110,8 +114,8 @@ Ty TypeChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     checkValueBranch(*node.children[1]);
     restoreAssignments(before);
     popScope();
-    context = yields_.back();
-    yields_.pop_back();
+    context = body_.function.yields.back();
+    body_.function.yields.pop_back();
     if (inner == Ty::Error)
         return Ty::Error;
     return finishYield(context, node, true);

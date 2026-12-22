@@ -12,7 +12,8 @@ using frontend::SyntaxNode;
 // store does not release the old element).
 Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrinsic) {
     if (node.children.size() != 4) {
-        report(DiagnosticCode::WrongArgumentCount, node, "`__array_set_unchecked` takes 3 arguments");
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`__array_set_unchecked` takes 3 arguments");
         return Ty::Error;
     }
     Ty array = checkArgumentValue(*node.children[1], Ty::Error);
@@ -29,17 +30,20 @@ Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrin
     if (index == Ty::Error || value == Ty::Error)
         return Ty::Error;
     if (index != Ty::Int || !accepts(array.element(), value)) {
-        report(DiagnosticCode::TypeMismatch, node, "`__array_set_unchecked` argument types do not fit");
+        report(DiagnosticCode::TypeMismatch, node,
+               "`__array_set_unchecked` argument types do not fit");
         return Ty::Error;
     }
     recordCallTarget(node, intrinsic);
     return Ty::Void;
 }
 
-// `__array_push_reserved(a, v)`: `v` has the element type of `a` (any element, a reference is moved in).
+// `__array_push_reserved(a, v)`: `v` has the element type of `a` (any element, a reference is moved
+// in).
 Ty TypeChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsic) {
     if (node.children.size() != 3) {
-        report(DiagnosticCode::WrongArgumentCount, node, "`__array_push_reserved` takes 2 arguments");
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`__array_push_reserved` takes 2 arguments");
         return Ty::Error;
     }
     Ty array = checkArgumentValue(*node.children[1], Ty::Error);
@@ -91,8 +95,8 @@ Ty TypeChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
 // The operations of a handle. Only the std classes call them, on `this`, so the types of the other
 // arguments follow from the handle: a channel's or mutex's type argument, an atomic's one field.
 Ty TypeChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
-    Ty handle = node.children.size() > 1 ? checkArgumentValue(*node.children[1], Ty::Error)
-                                         : Ty::Error;
+    Ty handle =
+        node.children.size() > 1 ? checkArgumentValue(*node.children[1], Ty::Error) : Ty::Error;
     if (handle == Ty::Error || !isHandleTy(handle)) {
         report(DiagnosticCode::TypeMismatch, node, "`" + intrinsic.name + "` needs a handle");
         return Ty::Error;
@@ -178,7 +182,7 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         expected = {Ty::String, Ty::Int};
         break;
     case Intrinsic::ForeachIndex:
-        if (eachLoops_.empty() || !eachLoops_.back()) {
+        if (body_.function.eachLoops.empty() || !body_.function.eachLoops.back()) {
             report(DiagnosticCode::NotSupportedYet, node,
                    "`__foreach_index` is only valid inside the body of a for-each over an array");
             return Ty::Error;
@@ -227,7 +231,8 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         Ty actual = checkArgumentValue(*node.children[i + 1], expected[i]);
-        bool fits = expected[i] == Ty::Error ? actual.is(TyKind::Array) : accepts(expected[i], actual);
+        bool fits =
+            expected[i] == Ty::Error ? actual.is(TyKind::Array) : accepts(expected[i], actual);
         if (actual == Ty::Error) {
             ok = false;
         } else if (!fits) {

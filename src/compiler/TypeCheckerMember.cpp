@@ -1,8 +1,8 @@
 // Type checker: arrays and members (issue #333, DECISIONS.md L-9-L-10). Array literals take their
 // element type from the context; `a[i]` needs an int index; members come from BuiltinMembers.
 #include "compiler/BuiltinMembers.h"
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <utility>
 
@@ -73,7 +73,7 @@ Ty TypeChecker::typeNameOf(const SyntaxNode &node) const {
 }
 
 std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node, bool asCall) {
-    bool writes = std::exchange(assigningField_, false); // only this member, not its object
+    bool writes = std::exchange(body_.assigningField, false); // only this member, not its object
     const SyntaxNode &object = *node.children[0];
     std::string name(node.text);
     if (isProbe(name)) {
@@ -94,7 +94,8 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
             if (FunctionInfo *function = standardMemberFor(typeName, name, true)) {
                 program_.memberFunctions[&node] = function;
                 program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
-                std::vector<Ty> parameters(function->parameters.begin() + 1, function->parameters.end());
+                std::vector<Ty> parameters(function->parameters.begin() + 1,
+                                           function->parameters.end());
                 size_t required = parameters.size();
                 return MemberSignature{BuiltinMember::StandardFunction, true, function->returnType,
                                        std::move(parameters), required};
@@ -193,12 +194,12 @@ Ty TypeChecker::checkMember(const SyntaxNode &node) {
 // `a.push(v)`, `int.create(n, v)`: the arguments are checked against the member's parameters.
 Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
-    callArguments_ = static_cast<int>(node.children.size()) - 1;
+    body_.callArguments = static_cast<int>(node.children.size()) - 1;
     if (callee.text == "onMessage" && node.children.size() == 2 &&
         node.children[1]->kind == NodeKind::Lambda)
-        callbackLambda_ = node.children[1];
+        body_.callbackLambda = node.children[1];
     std::optional<MemberSignature> member = resolveMember(callee, true);
-    callArguments_ = -1;
+    body_.callArguments = -1;
     size_t count = node.children.size() - 1;
     if (!member) {
         for (size_t i = 1; i < node.children.size(); ++i)

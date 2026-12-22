@@ -3,8 +3,8 @@
 // constructor: inside a constructor `this` may only assign and read fields (each own field must
 // be assigned on every path before it is read and before the constructor ends; base fields count
 // after `super(...)`); a method call on `this` or `this` as a value is an error there.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 
@@ -17,14 +17,15 @@ using frontend::SyntaxNode;
 static std::string slotName(const std::string &field) { return "this." + field; }
 
 bool TypeChecker::inConstructor() const {
-    return current_ != nullptr && current_->isConstructor && lambdas_.empty();
+    return body_.function.current != nullptr && body_.function.current->isConstructor &&
+           body_.lambdas.empty();
 }
 
-TypeChecker::Symbol *TypeChecker::constructorSlot(const std::string &name) {
-    if (!inConstructor() || scopes_.empty())
+Symbol *TypeChecker::constructorSlot(const std::string &name) {
+    if (!inConstructor() || body_.scopes.empty())
         return nullptr;
-    auto found = scopes_.front().find(name);
-    return found == scopes_.front().end() ? nullptr : &found->second;
+    auto found = body_.scopes.front().find(name);
+    return found == body_.scopes.front().end() ? nullptr : &found->second;
 }
 
 // Own fields without a default (an opt field starts as null) and, with a base whose constructor
@@ -37,8 +38,8 @@ void TypeChecker::beginConstructor(FunctionInfo &info) {
         symbol.late = true;
         symbol.assigned = false;
         symbol.id = ++symbolCounter_;
-        scopes_.back()[name] = symbol;
-        lateLocals_.push_back(&scopes_.back()[name]);
+        body_.scopes.back()[name] = symbol;
+        body_.lateLocals.push_back(&body_.scopes.back()[name]);
     };
     for (size_t i = 0; i < type.fields.size(); ++i)
         if (details.fieldOwner[i] == &type && details.fieldDefaults[i] == nullptr &&
@@ -53,29 +54,29 @@ void TypeChecker::beginConstructor(FunctionInfo &info) {
 // At the end of a constructor and at each `return` in it.
 void TypeChecker::checkConstructorComplete(const SyntaxNode &at) {
     std::string missing;
-    for (const auto &[name, symbol] : scopes_.front())
+    for (const auto &[name, symbol] : body_.scopes.front())
         if (symbol.late && !symbol.assigned && (name == "super" || name.rfind("this.", 0) == 0))
             missing += (missing.empty() ? "" : ", ") + name;
     if (!missing.empty() && compilerMutation() != 85) // mutation 85: an unassigned field passes
         report(DiagnosticCode::UninitializedVariable, at,
-               "the constructor of `" + current_->methodOf->name +
+               "the constructor of `" + body_.function.current->methodOf->name +
                    "` can end without assigning: " + missing,
                "assign every field (and call `super(...)`) on every path");
 }
 
 Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
-    StructInfo *type = currentClass_;
+    StructInfo *type = body_.currentClass;
     // `this` reaches into `onMessage` callbacks (K-125/5), not into other lambdas or out of a
     // constructor, where the object is not built yet.
-    bool callbacks = !lambdas_.empty() && !lambdas_.front().outer->isConstructor &&
-                     std::all_of(lambdas_.begin(), lambdas_.end(),
+    bool callbacks = !body_.lambdas.empty() && !body_.lambdas.front().outer->isConstructor &&
+                     std::all_of(body_.lambdas.begin(), body_.lambdas.end(),
                                  [](const LambdaContext &lambda) { return lambda.callback; });
-    if (type == nullptr || (!lambdas_.empty() && !callbacks)) {
+    if (type == nullptr || (!body_.lambdas.empty() && !callbacks)) {
         report(DiagnosticCode::UndefinedName, node,
-               lambdas_.empty() || type == nullptr
+               body_.lambdas.empty() || type == nullptr
                    ? "`this` is only available in a method or a constructor"
                    : "`this` cannot be used in a lambda yet",
-               lambdas_.empty() ? "" : "copy the value you need into a local first");
+               body_.lambdas.empty() ? "" : "copy the value you need into a local first");
         return Ty::Error;
     }
     if (inConstructor() && !asObject) {
@@ -84,7 +85,7 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
                "call methods after `new`");
         return Ty::Error;
     }
-    for (LambdaContext &lambda : lambdas_)
+    for (LambdaContext &lambda : body_.lambdas)
         lambda.info->thisType = selfType(type);
     return selfType(type);
 }
@@ -93,11 +94,11 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
 bool TypeChecker::visible(const std::string &access, const StructInfo *owner) const {
     if (access == "public")
         return true;
-    if (currentClass_ == nullptr)
+    if (body_.currentClass == nullptr)
         return false;
     if (access == "private" || compilerMutation() == 86) // mutation 86: protected acts private
-        return currentClass_ == owner;
-    return isSubclassOf(currentClass_, owner);
+        return body_.currentClass == owner;
+    return isSubclassOf(body_.currentClass, owner);
 }
 
 // `x.f` on a class: visibility, and the constructor rule when x is `this`.
@@ -118,7 +119,7 @@ Ty TypeChecker::checkClassField(const SyntaxNode &node, Ty base, bool writes) {
     }
     if (node.children[0]->kind != NodeKind::This || !inConstructor())
         return type;
-    bool inherited = owner != current_->methodOf;
+    bool inherited = owner != body_.function.current->methodOf;
     Symbol *slot = constructorSlot(inherited ? "super" : slotName(std::string(node.text)));
     if (slot != nullptr && !slot->assigned && (!writes || inherited) &&
         compilerMutation() != 88) { // mutation 88: an unassigned field may be read
@@ -201,9 +202,9 @@ Ty TypeChecker::checkNew(const SyntaxNode &node) {
 
 // `super(...)`: the first statement of a constructor of a class with a base.
 Ty TypeChecker::checkSuperCall(const SyntaxNode &node) {
-    const StructInfo *type = inConstructor() ? current_->methodOf : nullptr;
+    const StructInfo *type = inConstructor() ? body_.function.current->methodOf : nullptr;
     StructInfo *base = type != nullptr ? type->classInfo->base : nullptr;
-    const SyntaxNode &body = type != nullptr ? *current_->node->children[2] : node;
+    const SyntaxNode &body = type != nullptr ? *body_.function.current->node->children[2] : node;
     bool first = type != nullptr && !body.children.empty() &&
                  body.children[0]->kind == NodeKind::ExpressionStatement &&
                  body.children[0]->children[0] == &node;
@@ -233,8 +234,8 @@ Ty TypeChecker::checkSuperCall(const SyntaxNode &node) {
 // The field defaults of a class, typed once (they run at the start of its constructor).
 void TypeChecker::checkFieldDefaults(StructInfo &info) {
     const ClassInfo &details = *info.classInfo;
-    currentClass_ = nullptr;
-    typeParameters_ = info.typeParameters;
+    body_ = BodyState{};
+    body_.typeParameters = info.typeParameters;
     for (size_t i = 0; i < info.fields.size(); ++i) {
         const SyntaxNode *value = details.fieldDefaults[i];
         if (value == nullptr || details.fieldOwner[i] != &info)
@@ -246,7 +247,7 @@ void TypeChecker::checkFieldDefaults(StructInfo &info) {
                    "field `" + info.fields[i].name + "`: expected " + tyName(expected) +
                        ", found " + tyName(actual));
     }
-    typeParameters_.clear();
+    body_ = BodyState{};
 }
 
 } // namespace saqut::compiler

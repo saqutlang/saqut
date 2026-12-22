@@ -1,8 +1,8 @@
 // Type checker: opt values and control flow used as a value (DECISIONS.md L-6, L-8). `null`,
 // `x ?? y`, `x else { ... }`, a value `if`, loop expressions and `yield`. "May it be null?" is
 // never a separate fact: it is the type (opt<T> or not), computed bottom-up.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -91,7 +91,8 @@ Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     Ty right = checkValue(*node.children[1], rightHint);
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
-    if (right != inner && isClassSubtype(inner, right)) // a subclass of T (DECISIONS.md L-7.6) is a T
+    if (right != inner &&
+        isClassSubtype(inner, right)) // a subclass of T (DECISIONS.md L-7.6) is a T
         right = inner;
     if (right != inner && right != Ty::optionalOf(inner)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
@@ -144,7 +145,7 @@ void TypeChecker::unifyYield(YieldContext &context, const SyntaxNode &at, Ty typ
 }
 
 bool TypeChecker::checkYield(const SyntaxNode &node) {
-    if (yields_.empty()) {
+    if (body_.function.yields.empty()) {
         report(DiagnosticCode::InvalidOperandType, node,
                "`yield` is only allowed inside a value if, else block or loop",
                "use `return` to leave the function");
@@ -153,8 +154,9 @@ bool TypeChecker::checkYield(const SyntaxNode &node) {
         return true;
     }
     if (node.children.empty())
-        return !yields_.back().isLoop; // a yield without a value: the parser reported it
-    YieldContext &context = yields_.back();
+        return !body_.function.yields.back()
+                    .isLoop; // a yield without a value: the parser reported it
+    YieldContext &context = body_.function.yields.back();
     Ty type = checkValue(*node.children[0], context.hint);
     unifyYield(context, node, type);
     return !context.isLoop; // in a loop `yield` adds an element and goes on
@@ -184,7 +186,7 @@ void TypeChecker::checkValueBranch(const SyntaxNode &block) {
 }
 
 Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
-    yields_.push_back({hint});
+    body_.function.yields.push_back({hint});
     const SyntaxNode *current = &node;
     bool complete = false;
     // Every branch ends with yield/return/break, so each one "reaches" the end through its yield;
@@ -222,8 +224,8 @@ Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
         current = &otherwise;
     }
     restoreAssignments(merged);
-    YieldContext context = yields_.back();
-    yields_.pop_back();
+    YieldContext context = body_.function.yields.back();
+    body_.function.yields.pop_back();
     return finishYield(context, node, complete);
 }
 
@@ -235,12 +237,12 @@ Ty TypeChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
         context.result = inner;
         context.seen = true;
     }
-    yields_.push_back(context);
+    body_.function.yields.push_back(context);
     std::vector<bool> before = assignmentState(); // the block may not run
     checkValueBranch(*node.children[1]);
     restoreAssignments(before);
-    context = yields_.back();
-    yields_.pop_back();
+    context = body_.function.yields.back();
+    body_.function.yields.pop_back();
     if (inner == Ty::Error)
         return Ty::Error;
     return finishYield(context, node, true);
@@ -251,15 +253,15 @@ Ty TypeChecker::checkLoopExpression(const SyntaxNode &node, Ty hint) {
     Ty elementHint = hint.is(TyKind::Array) ? hint.element() : Ty::Error;
     YieldContext context{elementHint};
     context.isLoop = true;
-    yields_.push_back(context);
+    body_.function.yields.push_back(context);
     if (node.kind == NodeKind::WhileExpression)
         checkWhile(node);
     else if (node.kind == NodeKind::ForExpression)
         checkFor(node);
     else
         checkForEach(node);
-    context = yields_.back();
-    yields_.pop_back();
+    context = body_.function.yields.back();
+    body_.function.yields.pop_back();
     if (context.failed)
         return Ty::Error;
     Ty element = context.seen ? context.result : elementHint;

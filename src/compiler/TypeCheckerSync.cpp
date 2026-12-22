@@ -94,16 +94,16 @@ bool TypeChecker::checkLock(const SyntaxNode &node) {
                "`lock` needs a `mutex<T>`, found " + tyName(mutex));
         mutex = Ty::Error;
     }
-    scopes_.emplace_back();
+    body_.scopes.emplace_back();
     Ty value = mutex == Ty::Error ? Ty::Error : mutex.parameters()[0];
     declare(node, std::string(node.text), {value, false, false});
     if (mutex != Ty::Error) {
         program_.mutexMethods[&node] = mutexMethodsOf(mutex);
         program_.locks.insert(&node);
     }
-    ++lockDepth_;
+    ++body_.lockDepth;
     bool ends = checkBlock(*node.children[1], false);
-    --lockDepth_;
+    --body_.lockDepth;
     popScope(); // also forgets the late locals of the block
     return ends;
 }
@@ -125,10 +125,11 @@ Ty TypeChecker::resolveSharedType(const SyntaxNode &typeNode) {
 Ty TypeChecker::checkShare(const SyntaxNode &node, Ty expected) {
     const SyntaxNode &operand = *node.children[0];
     Ty hint = expected == Ty::Error ? expected : expected.unshared();
-    Ty type = sharingGlobal_ ? checkExpression(operand, hint) : checkArgumentValue(operand, hint);
+    Ty type =
+        body_.sharingGlobal ? checkExpression(operand, hint) : checkArgumentValue(operand, hint);
     if (type == Ty::Error)
         return Ty::Error;
-    if (!sharingGlobal_ && operand.kind != NodeKind::Name) {
+    if (!body_.sharingGlobal && operand.kind != NodeKind::Name) {
         report(DiagnosticCode::ShareNotLocal, node,
                std::string("cannot `share` ") +
                    (operand.kind == NodeKind::Member ? "a field" : "this value") +

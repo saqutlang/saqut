@@ -1,6 +1,6 @@
-// Type checker: files as modules (DECISIONS.md L-11, DECISIONS.md K-45-K-47). Each file declares its own
-// names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file under the
-// local name. Module-level `const` is a literal constant, inlined where it is read.
+// Type checker: files as modules (DECISIONS.md L-11, DECISIONS.md K-45-K-47). Each file declares
+// its own names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file
+// under the local name. Module-level `const` is a literal constant, inlined where it is read.
 #include "compiler/TypeChecker.h"
 
 #include "support/CompilerMutation.h"
@@ -114,25 +114,21 @@ void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
                    "it is initialized before `main` runs, so give it its first value here");
         return;
     }
-    current_ = value.module->initializer.get();
+    body_ = BodyState{};
+    body_.function.current = value.module->initializer.get();
     beginUseNode(&value, value.name);
-    scopes_.clear();
-    lateLocals_.clear();
-    loopDepth_ = 0;
-    currentClass_ = nullptr;
-    typeParameters_.clear();
     pushScope();
-    sharingGlobal_ = value.isConst && value.value->kind == NodeKind::ShareArgument;
+    body_.sharingGlobal = value.isConst && value.value->kind == NodeKind::ShareArgument;
     Ty type = checkValue(*value.value, value.type);
-    sharingGlobal_ = false;
     popScope();
-    current_ = nullptr;
+    body_ = BodyState{};
     graphOwner_ = nullptr;
     record(*value.node, value.type);
     if (type != Ty::Error && !accepts(value.type, type))
         report(DiagnosticCode::TypeMismatch, *value.value,
-               "cannot initialize " + tyName(value.type) + (value.isConst ? " const `" : " variable `") +
-                   value.name + "` with " + tyName(type));
+               "cannot initialize " + tyName(value.type) +
+                   (value.isConst ? " const `" : " variable `") + value.name + "` with " +
+                   tyName(type));
 }
 
 const ModuleValueInfo *TypeChecker::findModuleValue(const std::string &name) const {

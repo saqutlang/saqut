@@ -1,7 +1,7 @@
 // Type checker: statements (issue #312, arrays #333). `checkStatement` returns true when control
 // never falls through the statement; that drives the "missing return" analysis.
-#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -65,7 +65,7 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
         symbol.assigned = !late;
         std::string name(declarator->text);
         if (declare(*declarator, name, symbol) && late)
-            lateLocals_.push_back(&scopes_.back()[name]);
+            body_.lateLocals.push_back(&body_.scopes.back()[name]);
     }
 }
 
@@ -129,9 +129,9 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
 
 void TypeChecker::checkAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
-    assigningField_ = node.text == "="; // `this.x += 1` in a constructor reads x first
+    body_.assigningField = node.text == "="; // `this.x += 1` in a constructor reads x first
     Ty targetType = checkAssignmentTarget(target);
-    assigningField_ = false;
+    body_.assigningField = false;
     Symbol *late = nullptr;
     if (target.kind == NodeKind::Name) {
         const Symbol *symbol = lookup(std::string(target.text));
@@ -193,9 +193,9 @@ bool TypeChecker::checkIf(const SyntaxNode &node) {
 void TypeChecker::checkWhile(const SyntaxNode &node) {
     checkCondition(*node.children[0]);
     std::vector<bool> before = assignmentState();
-    ++loopDepth_;
+    ++body_.function.loopDepth;
     checkBlock(*node.children[1], true);
-    --loopDepth_;
+    --body_.function.loopDepth;
     restoreAssignments(before);
 }
 
@@ -212,9 +212,9 @@ void TypeChecker::checkFor(const SyntaxNode &node) {
     const SyntaxNode &step = *node.children[2];
     if (step.kind != NodeKind::Missing)
         checkStatement(step);
-    ++loopDepth_;
+    ++body_.function.loopDepth;
     checkBlock(*node.children[3], true);
-    --loopDepth_;
+    --body_.function.loopDepth;
     restoreAssignments(before);
     popScope();
 }
@@ -222,8 +222,10 @@ void TypeChecker::checkFor(const SyntaxNode &node) {
 void TypeChecker::checkReturn(const SyntaxNode &node) {
     if (inConstructor())
         checkConstructorComplete(node);
-    Ty expected = current_->returnType;
-    std::string owner = current_->isLambda ? "the lambda" : "function `" + current_->name + "`";
+    Ty expected = body_.function.current->returnType;
+    std::string owner = body_.function.current->isLambda
+                            ? "the lambda"
+                            : "function `" + body_.function.current->name + "`";
     if (node.children.empty()) {
         if (expected != Ty::Void && expected != Ty::Error)
             report(DiagnosticCode::ReturnTypeMismatch, node,
@@ -278,7 +280,8 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
         Ty element = sequence.parameters()[0];
         if (declared != Ty::Error && declared != element)
             report(DiagnosticCode::TypeMismatch, node,
-                   "the loop variable has type " + tyName(declared) + " but the channel carries " + tyName(element));
+                   "the loop variable has type " + tyName(declared) + " but the channel carries " +
+                       tyName(element));
         MethodInfo *receive = findMethod(sequence.structInfo(), "receive");
         program_.channelLoops[&node] = receive->function;
         noteMethodCall(*receive);
@@ -288,8 +291,8 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "for-each needs an array, found " + tyName(sequence));
     } else if (sequence != Ty::Error && declared != Ty::Error &&
-               declared != (sequence.isShared() ? Ty::sharedOf(sequence.element())
-                                                : sequence.element()) &&
+               declared !=
+                   (sequence.isShared() ? Ty::sharedOf(sequence.element()) : sequence.element()) &&
                compilerMutation() != 38) { // mutation 38
         report(DiagnosticCode::TypeMismatch, node,
                "the loop variable has type " + tyName(declared) + " but the elements are " +
@@ -304,11 +307,11 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
 void TypeChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool overArray) {
     declare(node, std::string(node.text), {declared, node.isConst, false});
     std::vector<bool> before = assignmentState();
-    ++loopDepth_;
-    eachLoops_.push_back(overArray);
+    ++body_.function.loopDepth;
+    body_.function.eachLoops.push_back(overArray);
     checkBlock(*node.children[2], true);
-    eachLoops_.pop_back();
-    --loopDepth_;
+    body_.function.eachLoops.pop_back();
+    --body_.function.loopDepth;
     restoreAssignments(before);
     popScope();
 }
@@ -349,7 +352,7 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
         return checkSwitchStatement(node);
     case NodeKind::Break:
     case NodeKind::Continue:
-        if (loopDepth_ == 0)
+        if (body_.function.loopDepth == 0)
             report(DiagnosticCode::JumpOutsideLoop, node,
                    std::string("`") + (node.kind == NodeKind::Break ? "break" : "continue") +
                        "` is only allowed inside a loop");
