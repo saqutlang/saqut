@@ -118,8 +118,8 @@ void dropSpawnArgument(GreenThread *thread);
 // The last thread of `memory` died of a panic: everything it did not hand over is released, and one
 // reference of everything it held that others count (runtime/unwind.cpp).
 void reclaimDeadMemory(Memory &memory);
-// Marks the values of the mutexes a dead thread held (runtime/sync.cpp).
-void protectHeld(Memory &memory);
+// Lets go of the mutexes a dead thread was inside, and of their values (runtime/mutex.cpp).
+void releaseHeld(Memory &memory);
 
 // A thread stops using its memory; the last one retires it. `collect`: a last cycle collection, run
 // by the ending thread itself.

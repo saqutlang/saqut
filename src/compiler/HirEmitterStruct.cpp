@@ -87,6 +87,8 @@ void HirEmitter::emitFieldAssignment(const SyntaxNode &node) {
     if (value.own == Own::Borrowed)
         retainValue(value); // rule 6
     hir::Instruction *old = builder_.fieldGet(structT, base.value, index);
+    if (lockDepth_ > 0)
+        value = enterProtected(base, {value.value, Own::Owned, type});
     builder_.fieldSet(structT, base.value, index, value.value);
     if (compilerMutation() != 53) // mutation 53: rule 4 (field), the old value leaks
         releaseValue({old, Own::Owned, type});

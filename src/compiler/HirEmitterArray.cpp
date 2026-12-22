@@ -124,6 +124,8 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     Val value = convertTo(operands[1], element);
     if (value.own == Own::Borrowed && compilerMutation() != 43) // mutation 43: push borrows
         retainValue(value);
+    if (lockDepth_ > 0 && isReferenceTy(element))
+        value = enterProtected(array, {value.value, Own::Owned, element});
     builder_.arrayPush(hirType(element), array.value, value.value);
     releaseIfOwned(array);
     return {nullptr, Own::Plain, Ty::Void};
@@ -217,6 +219,8 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
     if (value.own == Own::Borrowed)
         retainValue(value); // rule 6
     hir::Instruction *old = builder_.arrayGet(elementT, array.value, index);
+    if (lockDepth_ > 0)
+        value = enterProtected(array, {value.value, Own::Owned, element});
     builder_.arraySet(elementT, array.value, index, value.value);
     if (compilerMutation() != 39) // mutation 39: rule 4, the old element leaks
         releaseValue({old, Own::Owned, element});

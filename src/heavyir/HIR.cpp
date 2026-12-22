@@ -324,7 +324,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_transfer_check", "void (i64, string, i32, i32)"},
         {"rt_share_freeze", "void (i64, string, i32, i32)"},
         {"rt_deep_copy", "i64 (i64)"},
-        // handles (docs/ADR.md ADR-9/6; src/runtime/channel.cpp, sync.cpp) and value slots
+        // handles (docs/ADR.md ADR-9/6; src/runtime/channel.cpp, mutex.cpp) and value slots
         {"rt_channel_new", "i64 (i64, i64)"},
         {"rt_channel_send", "bool (i64, i64)"},
         {"rt_channel_receive", "bool (i64)"},
@@ -334,7 +334,8 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_mutex_lock", "bool (i64)"},
         {"rt_mutex_get", "i64 (i64)"},
         {"rt_mutex_unlock", "void (i64, i64)"},
-        {"rt_mutex_untouched", "void (i64)"},
+        {"rt_mutex_enter", "i64 (i64, i64)"},
+        {"rt_mutex_leave", "i64 (i64)"},
         {"rt_atomic_new", "i64 (i64)"},
         {"rt_atomic_get", "i64 (i64)"},
         {"rt_atomic_set", "void (i64, i64)"},

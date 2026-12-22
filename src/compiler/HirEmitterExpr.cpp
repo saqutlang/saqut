@@ -32,8 +32,9 @@ bool HirEmitter::mayBranch(const SyntaxNode &node) {
         return false;
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;
-    // every value form that opens blocks of its own: `??`, `else`, `catch`, `x?`, value if/switch/loops
-    // (mutation 140: only the short-circuit operators split, the others leave an operand in a dead block)
+    // every value form that opens blocks of its own: `??`, `else`, `catch`, `x?`, value
+    // if/switch/loops (mutation 140: only the short-circuit operators split, the others leave an
+    // operand in a dead block)
     if (compilerMutation() != 140) {
         if (node.kind == NodeKind::Binary && node.text == "??")
             return true;
@@ -92,6 +93,11 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
 }
 
 HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
+    Val value = emitExpressionKind(node);
+    return lockDepth_ > 0 ? leaveProtected(node, value) : value;
+}
+
+HirEmitter::Val HirEmitter::emitExpressionKind(const SyntaxNode &node) {
     locate(node);
     Ty type = typeOf(node);
     switch (node.kind) {
@@ -247,11 +253,13 @@ HirEmitter::Val HirEmitter::applyBinary(const std::string &op, Ty operandType, c
             return {builder_.stringConcat(left.value, right.value), Own::Owned, Ty::String};
         if (op != "==" && op != "!=") { // K-91: byte order, std `compareStrings` gives <0, 0, >0
             hir::Type *intT = hirType(Ty::Int);
-            hir::Value *order = builder_.call(standardFunction("compareStrings"), {left.value, right.value});
+            hir::Value *order =
+                builder_.call(standardFunction("compareStrings"), {left.value, right.value});
             static const std::unordered_map<std::string, Op> ordering = {
                 {"<", Op::Lt}, {"<=", Op::Le}, {">", Op::Gt}, {">=", Op::Ge}};
             Op chosen = ordering.at(op);
-            if (compilerMutation() == 143 && chosen == Op::Lt) // mutation 143: `<` of strings is `<=`
+            if (compilerMutation() == 143 &&
+                chosen == Op::Lt) // mutation 143: `<` of strings is `<=`
                 chosen = Op::Le;
             return {builder_.compare(chosen, intT, order, builder_.constSigned(intT, 0)),
                     Own::Plain, Ty::Bool};
@@ -335,8 +343,8 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
     }
     std::vector<Val> arguments = emitOperands(argumentNodes);
     if (target->typeMember) // K-89: the first parameter names the type, its value is never read
-        arguments.insert(arguments.begin(), Val{zeroValue(target->parameters[0]), Own::Plain,
-                                                target->parameters[0]});
+        arguments.insert(arguments.begin(),
+                         Val{zeroValue(target->parameters[0]), Own::Plain, target->parameters[0]});
     if (target->variadic)
         packVariadic(*target, argumentNodes, arguments);
     for (size_t i = 0; i < arguments.size(); ++i) {
@@ -344,6 +352,10 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
         arguments[i] = retainIfFromContainer(arguments[i], 40, 58); // mutations 40/58: rule 1
         arguments[i] = convertTo(arguments[i], substitute(target->parameters[i], callBindings));
     }
+    // a method of an array that may be protected can store what it is given (`insert`, `fill`)
+    if (lockDepth_ > 0 && !arguments.empty() && concrete(arguments[0].type).is(TyKind::Array))
+        for (size_t i = 1; i < arguments.size(); ++i)
+            arguments[i] = enterProtected(arguments[0], arguments[i]);
     locate(node);
     Val result{nullptr, Own::Plain, target->returnType};
     if (target->builtin) {

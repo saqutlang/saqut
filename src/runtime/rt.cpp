@@ -17,6 +17,7 @@
 namespace saqut::rt {
 
 bool gDebugChecks = false;
+static bool gLockChecks = false;
 
 namespace {
 
@@ -96,6 +97,8 @@ int64_t liveAllocations() {
     return liveAllocationsOfAllIsolates() + liveHandles();
 }
 bool debugChecksEnabled() { return gDebugChecks; }
+bool lockChecksEnabled() { return gDebugChecks || gLockChecks; }
+void setLockChecks(bool on) { gLockChecks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 extern "C" void rt_free(void *p);
 void finishProgram(bool debugReport) {
@@ -129,7 +132,8 @@ int64_t rt_mutex_new(int64_t);
 bool rt_mutex_lock(void *);
 int64_t rt_mutex_get(void *);
 void rt_mutex_unlock(void *, int64_t);
-void rt_mutex_untouched(int64_t);
+int64_t rt_mutex_enter(int64_t, int64_t);
+int64_t rt_mutex_leave(int64_t);
 int64_t rt_atomic_new(int64_t);
 int64_t rt_atomic_get(void *);
 void rt_atomic_set(void *, int64_t);
@@ -709,7 +713,8 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_mutex_lock", (void *)&rt_mutex_lock},
         {"rt_mutex_get", (void *)&rt_mutex_get},
         {"rt_mutex_unlock", (void *)&rt_mutex_unlock},
-        {"rt_mutex_untouched", (void *)&rt_mutex_untouched},
+        {"rt_mutex_enter", (void *)&rt_mutex_enter},
+        {"rt_mutex_leave", (void *)&rt_mutex_leave},
         {"rt_atomic_new", (void *)&rt_atomic_new},
         {"rt_atomic_get", (void *)&rt_atomic_get},
         {"rt_atomic_set", (void *)&rt_atomic_set},

@@ -1,0 +1,37 @@
+// The cost of an operation on a protected table must not depend on how much is in it: N inserts, then N element
+// overwrites and N string overwrites in a table of N items, each under its own lock.
+struct Item {
+    id : int;
+    name : string;
+}
+
+struct Table {
+    items : Item[];
+}
+
+int main() {
+    let count : int = 40000;
+    let m : mutex<Table> = mutex<Table>({items = []});
+    let name : string = "item" + (1 as string);
+    for (let i : int = 0; i < count; i += 1) {
+        lock (m as table) {
+            table.items.push({id = i, name = name});
+        }
+    }
+    for (let i : int = 0; i < count; i += 1) {
+        lock (m as table) {
+            table.items[i] = {id = i + 1, name = name};
+        }
+    }
+    for (let i : int = 0; i < count; i += 1) {
+        lock (m as table) {
+            let item : Item = table.items[i];
+            item.name = name;
+        }
+    }
+    lock (m as table) {
+        print(table.items.length);
+        print(table.items[count - 1].id);
+    }
+    return 0;
+}

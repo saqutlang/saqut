@@ -1,0 +1,218 @@
+// What gets into and out of a protected value: every way in marks, every way out copies (checked at
+// each unlock under the sqt tests).
+// DEBUG: on
+// OUTPUT: s0 ab
+// OUTPUT: s0! s0
+// OUTPUT: q1 q1 q1
+// OUTPUT: z|q1|q1|k
+// OUTPUT: q1|z|k|k
+// OUTPUT: 3 q1 q1,q1,q1
+// OUTPUT: w1 w2
+// OUTPUT: new new-item new-item
+// OUTPUT: m1+ m1+x
+// OUTPUT: o1 o2 7 8
+// OUTPUT: r1 b1 c1
+// OUTPUT: lambda! 6
+// OUTPUT: in1 in2
+
+struct Item {
+    name : string;
+    tag : opt<string>;
+    count : opt<int>;
+}
+
+struct Table {
+    a : string;
+    b : string;
+    items : Item[];
+    words : string[];
+}
+
+struct Holder {
+    first : Item;
+}
+
+string make(prefix : string, n : int) {
+    return prefix + (n as string);
+}
+
+string early(m : mutex<Table>) {
+    lock (m as t) {
+        return t.a;
+    }
+    return "";
+}
+
+void apply(action : void()) {
+    action();
+}
+
+int main() {
+    let m : mutex<Table> = mutex<Table>({a = make("s", 0), b = "a" + "b", items = [], words = []});
+    let out : string = "";
+    lock (m as t) {
+        t.a = t.a;
+        out = t.a + " " + t.b;
+    }
+    print(out);
+
+    let kept : string = "";
+    lock (m as t) {
+        t.b = t.a;
+        kept = t.a;
+        t.a += "!";
+    }
+    lock (m as t) {
+        print(t.a + " " + kept);
+    }
+
+    let q : string = make("q", 1);
+    lock (m as t) {
+        t.items.push({name = q, tag = q, count = 1});
+        let alias : Item = t.items[0];
+        alias.name = q;
+        for (const item : Item in t.items) {
+            item.tag = q;
+        }
+        for (const item : Item in t.items) {
+            out = item.name;
+        }
+    }
+    print(out + " " + q + " " + q);
+
+    let z : string = make("z", 0);
+    z = "z";
+    lock (m as t) {
+        t.words.push(q);
+        t.words.push(z);
+        t.words.push(t.words[0]);
+        t.words.insert(3, make("k", 0) + "");
+        t.words[3] = "k" + "";
+        t.words.sort();
+        t.words.reverse();
+        out = t.words.join("|");
+    }
+    print(z + "|" + q + "|" + q + "|k");
+    lock (m as t) {
+        let popped : string = t.words.pop() else {
+            return 1;
+        };
+        t.words.removeAt(0);
+        t.words.insert(1, z);
+        t.words.push(popped);
+        t.words.removeAt(2);
+        out = t.words.join("|") + "|" + popped;
+    }
+    print(out);
+    lock (m as t) {
+        t.words.fill(q);
+        out = (t.words.length as string) + " " + q + " " + t.words.join(",");
+    }
+    print(out);
+
+    // a value that is only sometimes an alias of the protected one
+    let w1 : string = make("w", 1);
+    let w2 : string = make("w", 2);
+    for (let i : int = 0; i < 2; i += 1) {
+        lock (m as t) {
+            let n : Item = {name = "local", tag = null, count = null};
+            if (i == 1) {
+                n = t.items[0];
+            }
+            n.name = w1;
+            let h : Holder = {first = t.items[0]};
+            h.first.tag = w2;
+            t.items.push(h.first);
+        }
+    }
+    print(w1 + " " + w2);
+
+    let fresh : string = make("ne", 0);
+    fresh = "new";
+    lock (m as t) {
+        t = {a = fresh, b = fresh, items = [], words = []};
+        t.items.push({name = fresh + "-item", tag = null, count = null});
+        out = t.a + " " + t.items[0].name;
+    }
+    lock (m as t) {
+        out += " " + t.items[0].name;
+    }
+    print(out);
+
+    let single : mutex<string> = mutex<string>(make("m", 1));
+    let seen : string = "";
+    lock (single as s) {
+        s += "+";
+        seen = s;
+        s += "x";
+    }
+    lock (single as s) {
+        print(seen + " " + s);
+    }
+
+    let list : mutex<string[]> = mutex<string[]>([make("o", 1)]);
+    let number : mutex<int> = mutex<int>(7);
+    let first : string = "";
+    lock (list as l) {
+        l.push(make("o", 2));
+        first = l[0];
+        lock (number as n) {
+            let value : int = n;
+            out = l[0] + " " + l[1] + " " + (value as string);
+            n = value + 1;
+        }
+    }
+    lock (number as n) {
+        out += " " + (n as string);
+    }
+    print(out);
+
+    let r : string = make("r", 1);
+    let b : string = make("b", 1);
+    let c : string = make("c", 1);
+    lock (m as t) {
+        t.a = r;
+        for (let i : int = 0; i < 3; i += 1) {
+            t.b = b;
+            if (i == 1) {
+                break;
+            }
+        }
+        if (t.items.length > 0) {
+            t.items[0].name = c;
+        }
+    }
+    lock (m as t) {
+        print(t.a + " " + t.b + " " + t.items[0].name);
+    }
+    if (early(m) != r) {
+        return 2;
+    }
+
+    let counter : mutex<int> = mutex<int>(5);
+    let text : mutex<string> = mutex<string>("lambda");
+    lock (text as s) {
+        apply(void() {
+            s = s + "!";
+        });
+    }
+    lock (counter as k) {
+        apply(void() {
+            k = k + 1;
+        });
+    }
+    lock (text as s) {
+        lock (counter as k) {
+            print(s + " " + (k as string));
+        }
+    }
+
+    let in1 : string = make("in", 1);
+    lock (list as l) {
+        l = [in1];
+        l.push(make("in", 2));
+        out = l[0] + " " + l[1];
+    }
+    print(out);
+    return 0;
+}

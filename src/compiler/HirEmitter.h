@@ -62,8 +62,7 @@ class HirEmitter {
             hir::Var *mutex = nullptr;
             Ty type = Ty::Error;
             std::string name;
-            FunctionInfo *method = nullptr;
-            bool touches = true; // the block may read a reference out or put one in
+            bool direct = false; // the lock variable's reference goes back to the mutex
         } unlock;
     };
     struct Loop {
@@ -147,6 +146,7 @@ class HirEmitter {
 
     // ---- HirEmitterExpr.cpp
     Val emitExpression(const frontend::SyntaxNode &node);
+    Val emitExpressionKind(const frontend::SyntaxNode &node);
     Val emitBinary(const frontend::SyntaxNode &node);
     Val emitLogical(const frontend::SyntaxNode &node);
     Val emitUnary(const frontend::SyntaxNode &node);
@@ -286,8 +286,15 @@ class HirEmitter {
     // ---- HirEmitterSync.cpp
     void storeInNewMutex(const frontend::SyntaxNode &node, const Val &mutex);
     void emitLock(const frontend::SyntaxNode &node);
-    void emitUnlock(const Scope &scope);
-    bool lockTouchesReferences(const frontend::SyntaxNode &node, const std::string &locked) const;
+    hir::Value *unlockValue(const Scope &scope); // null: no `lock` scope
+    bool isDirectSlot(Ty type);
+    // ---- HirEmitterLockGuard.cpp: what gets into and out of a protected value (ADR-9/7)
+    void collectReadOnly(const frontend::SyntaxNode &node);
+    Val leaveProtected(const frontend::SyntaxNode &node, Val value);
+    Val enterProtected(const Val &container, Val value);
+    int lockDepth_ = 0; // inside the body of a `lock` block (also in the lambdas written there)
+    std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing
+    std::unordered_set<const FunctionInfo *> lockedLambdas_;
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);

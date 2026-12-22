@@ -142,7 +142,9 @@ add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${C
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/callback.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/transfer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/handle.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/channel.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/sync.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/atomic.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/mutex.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/lock_guard.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/frozen.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/unwind.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

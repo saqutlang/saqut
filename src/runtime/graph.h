@@ -1,5 +1,5 @@
 // Walks the references an object holds, over its TypeDesc field tables (transfer.cpp, handle.cpp,
-// sync.cpp). The cycle collector has its own read-only walk (cycles.cpp).
+// lock_guard.cpp). The cycle collector has its own read-only walk (cycles.cpp).
 #pragma once
 
 #include "runtime/rt.h"

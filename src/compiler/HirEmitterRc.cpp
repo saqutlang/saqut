@@ -93,9 +93,18 @@ void HirEmitter::keepReference(hir::Var *variable, Ty type) {
 // slot is never released.
 void HirEmitter::releaseScopes(size_t fromDepth) {
     for (size_t i = scopes_.size(); i-- > fromDepth;) {
-        emitUnlock(scopes_[i]);
-        auto &references = scopes_[i].references;
+        // a `lock` scope: its values are released while the lock is held, the mutex itself (the
+        // first reference of the scope) after the unlock
+        const Scope &scope = scopes_[i];
+        hir::Value *next = unlockValue(scope);
+        const auto &references = scope.references;
         for (size_t j = references.size(); j-- > 0;) {
+            if (j == 0 && next != nullptr)
+                builder_.callRuntime(
+                    builder_.voidType(), "rt_mutex_unlock",
+                    {builder_.refBits(hirType(scope.unlock.type),
+                                      readBinding({scope.unlock.mutex, scope.unlock.type}).value),
+                     next});
             auto stamp = localStamps_.find(references[j].variable);
             builder_.release(hirType(references[j].slotType), references[j].variable,
                              stamp == localStamps_.end() ? nullptr : stamp->second);

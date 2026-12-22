@@ -179,6 +179,7 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         dup2(fileno(errFile), 2);
         if (cycles == "off") rt::setCycleMode(rt::CycleMode::Off);
         else if (cycles == "manual") rt::setCycleMode(rt::CycleMode::Manual);
+        rt::setLockChecks(true);
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
         if (countPolls) rt::setPreemptPollCounting(true);
         int code = sqtRun(path.c_str(), options, false, false);

@@ -1,5 +1,5 @@
 // `mutex<T>` and `atomic<T>` (DECISIONS.md K-120/6, 22, K-121/13): the types behind the two keywords, loaded in every
-// program; users cannot name them. The objects are runtime handles (src/runtime/sync.cpp): these methods only give the
+// program; users cannot name them. The objects are runtime handles (src/runtime/mutex.cpp, atomic.cpp): these methods only give the
 // typed surface of their operations. `add` and `sub` retry a compare-and-exchange; an overflow panics as usual.
 
 export class __Mutex<T> {

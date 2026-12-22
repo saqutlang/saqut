@@ -111,7 +111,6 @@ void reclaimDeadMemory(Memory &memory) {
     rt_finish_drain(&memory);
     memory.destroyingHandles = false;
     memory.destroyingGroups = false;
-    protectHeld(memory);
     // the candidate sets may point at anything: they start over
     for (void *object : memory.movedCandidates)
         static_cast<ObjHeader *>(object)->rc &= ~(RC_BUFFERED | RC_COLOR_MASK);
@@ -159,8 +158,9 @@ void reclaimDeadMemory(Memory &memory) {
     for (ObjHeader *object : dead)
         freeObject(object);
     for (ObjHeader *object : cyclic) // a ring the dead objects were the last to hold
-        if (!(object->rc & RC_BUFFERED))
+        if (!(object->rc & (RC_BUFFERED | RC_PROTECTED)))
             rt_cc_candidate(object);
+    releaseHeld(memory); // after the sweep: dead objects may still point into these values
     collectCycles();
 }
 

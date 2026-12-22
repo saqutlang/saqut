@@ -208,6 +208,9 @@ int64_t liveAllocations();
 // Debug checking: every object's header (desc version and kind) is validated at birth and death.
 // An invalid header ends the process with exit code 102 and the message "desc validation failed".
 void setDebugChecks(bool on);
+// Every unlock of a mutex walks its value and checks it (on under `--debug` and in the sqt tests).
+bool lockChecksEnabled();
+void setLockChecks(bool on);
 // Read directly on hot paths (rt_cc_candidate), where a call would cost a stack frame.
 extern bool gDebugChecks;
 bool debugChecksEnabled();
