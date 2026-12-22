@@ -112,6 +112,8 @@ struct Expectations {
     // `// ANY_ORDER`: the language does not fix the order of the lines; with several workers they
     // are compared sorted (with one worker always exactly).
     bool anyOrder = false;
+    // `// PARALLEL`: the program can only finish with several workers, so it runs with 4 only.
+    bool parallel = false;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -159,6 +161,8 @@ Expectations readExpectations(const std::string &text) {
             expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
             expected.stderrHas.push_back(value);
+        else if (line == "// PARALLEL")
+            expected.parallel = true;
         else if (line == "// ANY_ORDER")
             expected.anyOrder = true;
         else if (tag("// DEBUG: ", value))
@@ -439,7 +443,8 @@ int sqtTests(const backend::JitOptions &options) {
         // a program that starts threads runs a second time with several workers
         bool threaded = expected.errors.empty() && (text.find("spawn ") != std::string::npos ||
                                                     text.find("onMessage(") != std::string::npos);
-        checkRun(path, expected, programOptions, name, 1, check);
+        if (!expected.parallel)
+            checkRun(path, expected, programOptions, name, 1, check);
         if (threaded)
             checkRun(path, expected, programOptions, name + " [4 workers]", 4, check);
         if (!expected.noRuntimeCall.empty() || !expected.runtimeCall.empty()) {

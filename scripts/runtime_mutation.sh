@@ -11,14 +11,17 @@
 #  203 a graph that is referenced elsewhere is moved anyway
 #  204 a stack overflow in a spawned thread ends the program
 #  209 callbacks run while their thread is busy    210 callbacks survive a panic of their thread (all sqttest)
+#  223 a parking thread does not check its wake-up token again   224 a yielding thread queues itself
+#      while it still runs   225 no sleeping worker is woken for new work
+#  226 all move checks share one set of work lists (223-226: the 4-worker runs of sqttest)
 # Exit code: 1 if the control is not clean or a mutation is not caught.
 SQ=${1:-build-mutation/saqut}
 status=0
-for n in 0 174 175 176 177 178 179 185 188 190 191 203 204 209 210; do
+for n in 0 174 175 176 177 178 179 185 188 190 191 203 204 209 210 223 224 225 226; do
   suite=test
   [ "$n" = 178 ] && suite=sqttest
   [ "$n" = 179 ] && suite=hirtest
-  case $n in 190|191|203|204|209|210) suite=sqttest ;; esac
+  case $n in 190|191|203|204|209|210|223|224|225|226) suite=sqttest ;; esac
   out=$(SAQUT_COMPILER_MUTATE=$n timeout 1500 "$SQ" $suite 2>&1)
   code=$?
   fails=$(echo "$out" | grep -c '\[FAIL\]')

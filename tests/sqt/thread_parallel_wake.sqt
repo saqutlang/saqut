@@ -1,0 +1,39 @@
+// A sleeping worker is woken for new work: a thread that never yields does not keep another one
+// from running (preemption is off, so only a second worker can run it).
+// PARALLEL
+// OUTPUT: done
+
+import { setPreemption, sleep } from "thread";
+
+void nothing(done : channel<bool>) {
+    done.send(true);
+}
+
+void spinner(flag : atomic<int>, done : channel<bool>) {
+    while (flag.get() == 0) {
+    }
+    done.send(true);
+}
+
+void setter(flag : atomic<int>) {
+    flag.set(1);
+}
+
+int main() {
+    setPreemption(false);
+    let done : channel<bool> = channel<bool>(2);
+    spawn nothing(done); // starts the workers
+    done.receive();
+    sleep(20);
+    // `main` computes for a while: the other workers, woken by the timer, go to sleep for good
+    let busy : atomic<int> = atomic<int>(0);
+    for (let i : int = 0; i < 10000000; i += 1) {
+        busy.add(1);
+    }
+    let flag : atomic<int> = atomic<int>(0);
+    spawn spinner(flag, done);
+    spawn setter(flag);
+    done.receive();
+    print("done");
+    return 0;
+}

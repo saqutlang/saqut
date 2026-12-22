@@ -244,6 +244,13 @@ void rt_yield() {
         !worker->next.load(std::memory_order_relaxed) && !scheduler.stop &&
         worker->index < usableWorkers(scheduler))
         return;
+    if (saqut::compiler::compilerMutation() == 224) {
+        // mutation 224: the thread queues itself while it still runs on its stack
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        self->readyStamp = ++scheduler.stamp;
+        queueReady(scheduler, self);
+        wakeWorker(scheduler);
+    }
     switchToScheduler(SwitchReason::Yield);
 }
 

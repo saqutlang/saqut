@@ -1,0 +1,32 @@
+// Many threads yield in a loop while several workers take them over from each other.
+// OUTPUT: 64 128000
+
+import { yieldNow } from "thread";
+
+struct Count {
+    n : long;
+}
+
+void work(out : channel<long>) {
+    let count : Count = {n = 0};
+    for (let i : int = 0; i < 2000; i += 1) {
+        count.n += 1 as long;
+        yieldNow();
+    }
+    out.send(count.n);
+}
+
+int main() {
+    let out : channel<long> = channel<long>(64);
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn work(out);
+    }
+    let total : long = 0;
+    let count : int = 0;
+    for (let i : int = 0; i < 64; i += 1) {
+        total += out.receive() ?? 0;
+        count += 1;
+    }
+    print((count as string) + " " + (total as string));
+    return 0;
+}

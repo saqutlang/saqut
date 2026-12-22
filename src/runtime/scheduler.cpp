@@ -167,6 +167,8 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     --scheduler.busy;
     switch (worker.reason) {
     case SwitchReason::Yield: // it keeps its baton and goes to the back of the queue
+        if (compiler::compilerMutation() == 224)
+            break; // mutation 224: it has queued itself already
         thread->state.store(ThreadState::Ready);
         thread->readyStamp = ++scheduler.stamp;
         queueReady(scheduler, thread);

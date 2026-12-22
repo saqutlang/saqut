@@ -1,0 +1,36 @@
+// Many threads move graphs at the same time: each move check works on its own lists.
+// OUTPUT: 16000 144000
+
+struct Leaf {
+    n : int;
+}
+
+struct Parcel {
+    leaves : Leaf[];
+}
+
+void sender(out : channel<Parcel>, count : int) {
+    for (let i : int = 0; i < count; i += 1) {
+        let parcel : Parcel = {leaves = []};
+        for (let k : int = 0; k < 10 - (i % 2) * 2; k += 1) {
+            parcel.leaves.push({n = 1});
+        }
+        out.send(parcel);
+    }
+}
+
+int main() {
+    let out : channel<Parcel> = channel<Parcel>(64);
+    for (let t : int = 0; t < 16; t += 1) {
+        spawn sender(out, 1000);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (let i : int = 0; i < 16000; i += 1) {
+        let parcel : Parcel = out.receive() ?? {leaves = []};
+        count += 1;
+        total += parcel.leaves.length as long;
+    }
+    print((count as string) + " " + (total as string));
+    return 0;
+}
