@@ -20,11 +20,8 @@ ADR-9/1, 2, 3, 4, 9, 10. Üretilen kod epoch'u thread kaydından okur (`preempt`
 ## S-2c
 `NEXT-MISSION-S2C.md` (bitti), sonra `NEXT-MISSION-S2C2.md` (düzeltmeler; bitmeden S-2d başlamaz).
 
-## S-2d: M:N zamanlayıcı
-ADR-9/8. `setMaxRunning` işçi sayısını değiştirir (ana thread hariç). `SAQUT_SCHED_SEED` tek işçiyle koşar.
-- Dikkat: park ile unpark yarışı; bağlamı saklanmadan başka işçide çalıştırma; işçi başına `sigaltstack`; bağlam değişimi boyunca saklanan `thread_local` adresi; `gStacks` ve yığın havuzu; geri çağrı batonu; sleeper'lar; kilitlenme tanısının yanlış alarm vermemesi; `print` satırlarının karışmaması; ASan fiber'ları.
-- Testler çekirdek sayısından bağımsız olmalı: çıktı sırası garanti olmayan mevcut test varsa **gevşetme**, raporda adıyla sor.
-- Bütün thread testleri işçi 1, 2 ve 8 ile, yük testleri (200 thread × 1000 mesaj, kapasite 0; 200 × 1000 mutex/atomic; 10 bin kısa thread) 50'şer kez.
+## S-2d
+`NEXT-MISSION-S2D.md` (ayrı görev).
 
 ## S-2e: yarış denetimi ve bench
 1. TSan derlemesi: runtime `-fsanitize=thread`, JIT modülüne LLVM `ThreadSanitizerPass`, geçişlerde `__tsan_switch_to_fiber`. Bütün `thread_*` testleri uyarısız. Bilerek konmuş yarış (mutasyon) yakalanıyor olmalı; yoksa araç bir şey denetlemiyordur.

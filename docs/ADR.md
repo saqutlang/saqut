@@ -258,8 +258,15 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
    denetiminden geçer: yalnız yeni gelen alt graf TAŞINDI ve KORUNAN (bit 57) olur, paylaşılan string'leri ayrılır. Dışarı çıkan string **çıktığı
    noktada** kopyalanır. Kilidi açmak veriyi gezmez: maliyeti içerideki verinin boyuna bağlı olamaz (ilk uygulama geziyordu; 40 bin elemanlı
    tabloya ekleme 0,05 s yerine 6,16 s sürdü). KORUNAN aday, tutulan mutex'in kümesine yazılır; iç içe kilitte içteki kilit açılmadan toplanır.
-8. **Zamanlayıcı.** İşçi sayısı = süreç afinitesindeki çekirdek; işçi başına kuyruk, ortak kuyruk, iş çalma. Ana thread (ve geri çağrı grubu) kendi OS
-   thread'inde kalır. Bağlamı henüz saklanmamış thread başka işçiye verilmez: kuyruğa koyma, geçişten sonra yeni yığında yapılır.
+8. **Zamanlayıcı (2026-12-22'de yenilendi).** İşçi sayısı = süreç afinitesindeki çekirdek. Bütün green thread'ler eşittir, `main` de göçer; işletim
+   sisteminin ana thread'i yalnızca ilk işçidir (ilk hâl `main`'i kendi OS thread'ine bağlıyordu: `main` ile her mesajlaşma futex uyandırması öderdi).
+   Diğer işçiler ilk `spawn`'da başlar; thread kullanmayan program bir şey ödemez. Tek işçi = bugünkü belirlenimli davranış.
+   - Her işçinin kendi OS yığınında bir **zamanlayıcı döngüsü** vardır. Green thread bırakırken döngüye geçer; "hazır kuyruğuna koy / park et / uyut /
+     yok et" işini döngü, bağlam saklandıktan **sonra** yapar. Böylece bağlamı saklanmamış thread hiçbir zaman görünür olmaz, biten thread'in yığını
+     hemen geri verilir.
+   - Thread kaydı ve yığını havuzlanır, bellekten hiç silinmez (tip kararlı): geç kalan bir unpark en kötü ihtimalle boş bir uyandırma verir;
+     bekleyenler koşullarına hep döngüde bakar.
+   - Geri çağrı grubunun üyeleri belleği paylaşır; batonu olmayan hazır üye çalıştırma kuyruğuna girmez, grubun kendi listesinde bekler.
 9. **Zayıf referans:** taşınan nesneyi gösteren weak kutular taşıma anında null olur.
 10. **Panic temizliği:** ölen thread'in yığınındaki TAŞINMAMIŞ nesneler toptan bırakılır, tuttukları taşınmış/donmuş/tutamaç referansları bir azaltılır.
     Yalnız yığında (stack) duran taşınmış nesne, donmuş değer ve tutamaç referansı sızabilir (çözme yok, K-86, K-127). Tutulan mutex'in kilit
