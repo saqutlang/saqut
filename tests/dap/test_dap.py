@@ -410,9 +410,9 @@ def test_output_flood(directory):
     assert adapter.close() == 0
 
 
-def main():
+def main(namespace):
     wanted = sys.argv[2:]
-    tests = [(n, f) for n, f in sorted(globals().items())
+    tests = [(n, f) for n, f in sorted(namespace.items())
              if n.startswith("test_") and (not wanted or n in wanted)]
     failed = 0
     for name, test in tests:
@@ -429,4 +429,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(globals()))
