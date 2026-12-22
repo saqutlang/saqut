@@ -1,0 +1,33 @@
+// A string that two fields of a sent struct share stays alive when the sender dies of a panic later:
+// every string that leaves is marked, also the last holder of one that had to be copied.
+// DEBUG: on
+// OUTPUT: hello world hello world
+// OUTPUT: done
+import { sleep } from "thread";
+
+struct Pair { left : string; right : string; }
+
+Pair make(part : string) {
+    let text : string = "hello " + part;
+    return {left = text, right = text};
+}
+
+void sender(out : channel<Pair>, part : string, zero : int) {
+    let pair : Pair = make(part);
+    out.send(pair);
+    let x : int = 1 / zero;
+}
+
+int main() {
+    let out : channel<Pair> = channel<Pair>(1);
+    spawn sender(out, "world", 0);
+    sleep(30);
+    let pair : Pair = out.receive() ?? {left = "", right = ""};
+    let filler : string[] = [];
+    for (let i : int = 0; i < 200; i += 1) {
+        filler.push("xxxxx " + (i as string));
+    }
+    print(pair.left + " " + pair.right);
+    print("done");
+    return 0;
+}

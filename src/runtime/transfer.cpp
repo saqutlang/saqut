@@ -101,8 +101,12 @@ void separateStrings() {
     for (void *entry : scratch().transferSharedStrings) {
         auto **slot = static_cast<ObjHeader **>(entry);
         ObjHeader *shared = *slot;
-        if ((shared->rc & RC_COUNT_MASK) <= 1)
-            continue; // the others were in this graph and are copied already
+        if ((shared->rc & RC_COUNT_MASK) <= 1) {
+            // the others were in this graph and are copied already: this one leaves as it is
+            if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+                shared->rc |= RC_MOVED;
+            continue;
+        }
         if (compiler::compilerMutation() == 211) // mutation 211: the string is not copied
             continue;
         *slot = copyString(shared);
