@@ -111,6 +111,10 @@ if kill -0 $hang 2>/dev/null; then kill -9 $hang; check "the second SIGINT ends 
 out="$(ASAN_OPTIONS=verify_asan_link_order=0 timeout 3 stdbuf -oL "$SAQUT" "$ROOT/tests/cli/thread_preemption_off.sqt" --preempt=off 2>&1)"; code=$?
 [ "$code" = 124 ] && [ "$out" = "spawned" ]; check "--preempt=off leaves a spinning thread running" $? "$code $out"
 
+# a thread whose stack overflows inside `print` does not keep the lock of stdout (mutation 234 hangs here)
+SAQUT_WORKERS=4 ASAN_OPTIONS=verify_asan_link_order=0 timeout 60 "$SAQUT" "$ROOT/tests/cli/print_overflow.sqt" >/dev/null 2>&1; code=$?
+[ "$code" = 0 ]; check "a stack overflow inside print does not block the other threads" $? "$code"
+
 # K-121/8: an open channel with a callback is a wake source: the program waits, no deadlock report
 out="$(ASAN_OPTIONS=verify_asan_link_order=0 timeout 3 stdbuf -oL "$SAQUT" "$ROOT/tests/cli/thread_callback_waits.sqt" 2>&1)"; code=$?
 [ "$code" = 124 ] && [ "$out" = "registered" ]; check "an open callback channel keeps the program waiting" $? "$code $out"

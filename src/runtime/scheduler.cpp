@@ -270,7 +270,7 @@ void retireThread(Scheduler &scheduler, GreenThread *thread) {
         --scheduler.callbackThreads;
     for (ThreadRef joiner : thread->joiners)
         unparkLocked(scheduler, joiner);
-    thread->joiners.clear();
+    std::vector<ThreadRef>().swap(thread->joiners); // the pooled record keeps no memory
     auto main = scheduler.live.find(1);
     if (scheduler.mainWaits && scheduler.liveThreads == 1 && main != scheduler.live.end())
         unparkLocked(scheduler, {main->second, 1});

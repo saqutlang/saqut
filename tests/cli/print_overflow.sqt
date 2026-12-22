@@ -1,0 +1,20 @@
+// A stack overflow while a thread prints must not leave the lock of stdout behind: the others would
+// wait for it forever. Run by tests/sqt_cli.sh with four workers and a time limit.
+
+int deep(n : int) {
+    print(n);
+    return deep(n + 1) + 1;
+}
+
+void overflow(done : channel<int>) {
+    done.send(1);
+    print(deep(0));
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn overflow(done);
+    }
+    return 0;
+}

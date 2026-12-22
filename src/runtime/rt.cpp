@@ -1,4 +1,5 @@
 #include "runtime/rt.h"
+#include "runtime/tsan.h"
 
 #include "compiler/CompilerMutation.h"
 #include "runtime/Experiment.h"
@@ -602,13 +603,39 @@ int32_t rt_aot_finish(int64_t ret) {
     return (int32_t)ret;
 }
 
+// The text and its newline under one lock of the stream: lines of two threads do not mix. A thread
+// must not die of a stack overflow while it holds that lock (every later print would wait forever),
+// so the room is checked before taking it; no `printf` to stdout for the same reason.
+static void printLine(const void *text, int64_t length) {
+    stackHeadroom();
+    flockfile(stdout);
+    saqut::rt::tsanLocked(stdout);
+    fwrite_unlocked(text, 1, (size_t)length, stdout);
+    fputc_unlocked('\n', stdout);
+    saqut::rt::tsanUnlocking(stdout);
+    funlockfile(stdout);
+}
+
 // ---- output functions of .hir programs (declared with extern)
-void print_i64(int64_t v) { std::printf("%lld\n", (long long)v); }
-void print_u64(uint64_t v) { std::printf("%llu\n", (unsigned long long)v); }
-void print_f64(double v) { std::printf("%.17g\n", v); }
-void print_bool(uint64_t v) {
-    std::printf("%s\n", (v & 1) ? "true" : "false");
-} // i1: only bit 0 is valid
+void print_i64(int64_t v) {
+    if (saqut::compiler::compilerMutation() == 234) { // mutation 234: `printf`, no room checked
+        std::printf("%lld\n", (long long)v);
+        return;
+    }
+    char text[32];
+    printLine(text, std::snprintf(text, sizeof text, "%lld", (long long)v));
+}
+void print_u64(uint64_t v) {
+    char text[32];
+    printLine(text, std::snprintf(text, sizeof text, "%llu", (unsigned long long)v));
+}
+void print_f64(double v) {
+    char text[64];
+    printLine(text, std::snprintf(text, sizeof text, "%.17g", v));
+}
+void print_bool(uint64_t v) { // i1: only bit 0 is valid
+    (v & 1) ? printLine("true", 4) : printLine("false", 5);
+}
 // ---- frontend (.sqt) builtins. All return an owned (+1) string when they produce one.
 static void *newString(const char *p, int64_t n) {
     StrHdr *s = allocString(n);
@@ -621,14 +648,9 @@ void rt_print(void *s) {
     auto *h = static_cast<StrHdr *>(s);
     std::fwrite(h->bytes, 1, (size_t)h->len, stdout);
 }
-// The text and its newline under one lock of the stream: lines of two threads do not mix.
 void rt_println(void *s) {
-    stackHeadroom();
     auto *h = static_cast<StrHdr *>(s);
-    flockfile(stdout);
-    fwrite_unlocked(h->bytes, 1, (size_t)h->len, stdout);
-    fputc_unlocked('\n', stdout);
-    funlockfile(stdout);
+    printLine(h->bytes, h->len);
 }
 void *rt_i64_to_string(int64_t v) {
     char b[32];
