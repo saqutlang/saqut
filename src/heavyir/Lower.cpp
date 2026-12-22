@@ -257,8 +257,9 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,
-        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleRetain_, *rtHandleRelease_, *rtFrozenRetain_{}, *rtFrozenRelease_{}, *rtCandidate_,
-        *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleRetain_,
+        *rtHandleRelease_, *rtFrozenRetain_{}, *rtFrozenRelease_{}, *rtCandidate_, *rtWeakNew_,
+        *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     const Var *stampVar_ = nullptr; // the stamp of the release being lowered
     L::Type *descTy_ = nullptr;
@@ -433,7 +434,8 @@ class Lowerer {
         rtDead_ = ext("rt_release_dead", v, {p});
         rtHandleRetain_ = ext("rt_handle_retain", v, {p});
         rtHandleRelease_ = ext("rt_handle_release", v, {p});
-        if (!hm_.shareable.empty()) { // no `share`: the module lowers as if frozen values did not exist
+        if (!hm_.shareable
+                 .empty()) { // no `share`: the module lowers as if frozen values did not exist
             rtFrozenRetain_ = ext("rt_frozen_retain", v, {p});
             rtFrozenRelease_ = ext("rt_frozen_release", v, {p});
         }

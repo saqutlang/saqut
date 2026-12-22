@@ -84,7 +84,8 @@ void HirEmitter::emitGlobalInitializers() {
         Val value = convertTo(emitExpression(*info->value), info->type);
         locate(*info->node);
         if (info->value->kind == frontend::NodeKind::ShareArgument) { // frozen like a local `share`
-            frontend::LineColumn position = fileOf(*info->value).lineColumn(info->value->span.begin);
+            frontend::LineColumn position =
+                fileOf(*info->value).lineColumn(info->value->span.begin);
             hir::Type *intT = hirType(Ty::Int);
             hir::Value *bits = builder_.refBits(hirType(value.type), value.value);
             markShareable(hirType(value.type));
@@ -96,9 +97,9 @@ void HirEmitter::emitGlobalInitializers() {
         }
         storeIntoGlobal(*info, value, true);
         if (info->isConst && info->type == Ty::String) // every thread may read it (K-126/3)
-            builder_.callRuntime(builder_.voidType(), "rt_string_immortalize",
-                                 {builder_.refBits(hirType(info->type),
-                                                   builder_.globalLoad(globals_.at(info)))});
+            builder_.callRuntime(
+                builder_.voidType(), "rt_string_immortalize",
+                {builder_.refBits(hirType(info->type), builder_.globalLoad(globals_.at(info)))});
         popScope();
     }
     builder_.retVoid();

@@ -42,10 +42,10 @@ struct Memory {
     bool destroyingHandles = false;
     std::vector<void *> deadGroups; // frozen graphs whose count reached 0
     bool destroyingGroups = false;
-    bool panicked = false; // a thread on it died of a panic or never ran to its end
+    bool panicked = false;             // a thread on it died of a panic or never ran to its end
     std::vector<void *> deadArguments; // `spawn` argument boxes of threads that died of a panic
-    int users = 1;                                // green threads that run with it
-    size_t registry = 0;                          // index in the isolate's list
+    int users = 1;                     // green threads that run with it
+    size_t registry = 0;               // index in the isolate's list
 };
 static_assert(offsetof(Memory, epoch) == 0, "generated code reads the epoch at offset 0");
 

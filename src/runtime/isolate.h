@@ -77,11 +77,11 @@ struct Isolate {
     char *globals =
         nullptr; // the module's global variables of this isolate (zeroed, allocated at @main start)
     uint32_t id = 0;
-    Memory *mainMemory = nullptr;   // of the thread @main starts on
-    std::vector<Memory *> memories; // every live one, `mainMemory` first
-    int64_t retiredLive = 0;        // leak counters of the threads that ended
+    Memory *mainMemory = nullptr;        // of the thread @main starts on
+    std::vector<Memory *> memories;      // every live one, `mainMemory` first
+    int64_t retiredLive = 0;             // leak counters of the threads that ended
     std::vector<void *> immortalStrings; // computed `const` strings, freed when the program ends
-    pthread_t ownerThread{};        // the OS thread that runs this isolate (C5.3)
+    pthread_t ownerThread{};             // the OS thread that runs this isolate (C5.3)
     bool ownerKnown = false;
     // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate
     std::vector<GreenThread *> threads; // by id; id 1 is the thread @main starts on

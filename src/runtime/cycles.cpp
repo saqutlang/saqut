@@ -225,7 +225,7 @@ int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child) &&
                 compiler::compilerMutation() != 154) // mutation 154: strings of garbage leak
-                releaseReference(child); // a string, a handle or a frozen value
+                releaseReference(child);             // a string, a handle or a frozen value
             else if (isGraphNode(child) &&
                      compiler::compilerMutation() ==
                          155) // mutation 155: collected children released again
