@@ -227,6 +227,16 @@ for n in $MUTATIONS; do
   fails=$(echo "$out" | grep -c '\[FAIL\]')
   summary=$(echo "$out" | grep "$label" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
+  race= # a data race: whether the suite meets it depends on timing, two workers meet it best
+  case $n in 228) race=tests/sqt/thread_move_cyclic_type.sqt ;; esac
+  if [ -n "$race" ] && [ "$fails" = 0 ]; then
+    for _ in $(seq 20); do
+      SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=2 timeout 60 "$binary" "$race" >/dev/null 2>&1 && continue
+      fails=1
+      summary="caught by $race with 2 workers"
+      break
+    done
+  fi
   echo "COMPILER-MUT $n: $fails failed | $summary"
   echo "$out" | grep '\[FAIL\] sqt:' | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
