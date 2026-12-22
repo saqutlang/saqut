@@ -236,7 +236,10 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
 2. **Uzak bırakma.** Taşınan blok gönderenin sayfasında kalır. `heapFree` sayfanın sahibini kendi yığınıyla karşılaştırır; farklıysa blok
    sayfanın atomik uzak listesine itilir, sahibi yavaş yolda toplar. Biten thread'in canlı bloklu sayfaları öksüz kalır: uzak liste başına
    ÖKSÜZ işareti konur, son bloğu bırakan sayfayı havuza verir.
-3. **Büyük bloklar (> 32 KiB) sahipsizdir:** hiçbir yığının listesinde durmaz, kim bırakırsa doğrudan geri verir.
+   Hızlı yol tek karşılaştırmadır: sayfanın `partialOwner` alanı, sayfa sahibinin "yeri var" listesindeyken sahibi, değilse null'dur; "küçük blok,
+   benim, sayfa listede" sorularını birlikte cevaplar.
+3. **Büyük bloklar (> 32 KiB)** sahibin ayrı bir listesinde, süreç kilidi altında durur (uygulamada değişti: sahipsiz olsalardı yığın gezintisi büyük
+   nesneleri bulamazdı). Kim bırakırsa listeden çıkarıp doğrudan geri verir.
 4. **TAŞINDI biti** (sayaç kelimesi, bit 58; sayaç 58 bit). Gönderim denetimi zaten her düğümü geziyor, biti o koyar. Sahip yığının gezintisi bu
    nesneleri atlar (başka thread kullanıyor olabilir). TAŞINDI ya da büyük bir nesne aday olursa bit yerine toplayan thread'in açık aday
    kümesine girer, ölünce kümeden çıkar. Bedel yalnız taşınmış nesnede.
@@ -258,6 +261,9 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
 bırakmada sahip karşılaştırması var: 13 thread'siz bench −%1,4 … +%1,7 (binary_trees +1,5, tree_build +1,4, tree_parse −1,4, string_build +1,7). En
 küçük süreler −%1,3 … +%1,2. sqttest 1502/0. Yalıtık ayırıcı denemesi (thread başına yığın, ağaç kur/yık): 2 thread 1,86×, 4 thread 4,05×; 4'ün
 üstü hızlandırmıyor (fiziksel çekirdek sayısı). Prototip epoch/toplayıcı taşınmasını, uzak listeyi ve zamanlayıcıyı **içermez**.
+
+**Ölçüm (S-2b uygulaması, aynı makine, `9436c45`'e göre, 22 thread'siz bench, 9 koşu medyanı, dönüşümlü).** İlk hâl kapıyı geçemedi (list_churn +%6,7;
+sınıf, "listede mi" ve sahip ayrı ayrı denetleniyordu). `partialOwner` ile −%3,3 … +%1,7 (en kötüsü integer_text; list_churn −0,4, tree_build −1,5).
 
 **Reddedilenler.** İşçi başına yığın (göç eden thread'in nesneleri birkaç yığına dağılır, toplayıcı dünyayı durdurmak ya da pahalı tamponlu aday
 listesine dönmek zorunda kalır); bütün sayaçları atomik yapmak (her retain/release pahalanır); gönderimde her zaman kopya (90 ns yerine 100 µs'ler).

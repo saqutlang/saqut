@@ -1057,3 +1057,8 @@ Sapmalar:
 Testler: sqttest 1536 denetim / 405 program / 0 hata (normal, ASan); `saqut test` "all tests passed" (normal, ASan); sqt_cli geçti (normal). ASan malloc kipinde koşar, uzak bırakma yolunu denetlemez. TSan koşulmadı.
 Mutasyonlar (`build-mutation`, `saqut test`, tek tek): 156, 173, 175, 176, 177 yakalandı. S-2a/S-2b için yeni numaralı mutasyon eklenmedi.
 Yeni testler: `thread_memory_{cross_free,sender_ends,sender_collects,moved_cycle}`.
+
+### S-2b eki: kapı geçildi
+Bırakma yolu tek karşılaştırmaya indi (`Page::partialOwner`); sayfa başlığı 96 → 112 bayt. `scripts/gate_bench.py <9436c45 Release> build-release/saqut 9`,
+i5-10200H, `taskset -c 2`: 22 bench −%3,3 … +%1,7; list_churn +%6,7 → −%0,4, tree_build +%2,5 → −%1,5, binary_trees_small +%2,4 → −%1,7.
+sqttest 1536/0 (Debug, Release, ASan), `saqut test` üçünde geçti, ctest (Release) 4/4, `scripts/tsan_heap_pool.sh` geçti. Mutasyonlar yeniden koşulmadı.

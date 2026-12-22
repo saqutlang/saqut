@@ -20,7 +20,12 @@ ADR-9/1, 2, 3, 4, 9, 10. Üretilen kod epoch'u thread kaydından okur (`preempt`
 ## S-2c: gerçek paylaşım ilkelleri (hâlâ tek OS thread)
 ADR-9/5, 6, 7. `isHandle` ad taraması kalkar, TypeDesc bayrağı gelir (sürüm artar). `std/channel.sqt` ve `std/sync.sqt` sınıfları C++'a taşınır; dil davranışı, iletiler ve mevcut testler aynen kalır.
 - `copy` donmuş grafı yazılabilir kopyalar. Donmuş graftan alınan string grubu yaşatır.
+- `share` koşullu dalda bir kez yapılmışsa sonraki `share` serbesttir (dondurma tekrarlanabilir): `if (c) { spawn w(share t); } spawn w(share t);` derlenir, sonrasında `t` kesin donmuştur. "Shared on some path only" hatası yalnız **yazmada** (ve `move`/sahiplik isteyen kullanımda) kalır.
+- Kanal/mutex/atomic runtime nesnesi olunca `rt_cc_candidate`'taki sayfa sahibi denetimi gereksizleşir; kaldır (başka thread'in TAŞINMAMIŞ nesnesi kalmıyor), bunu `gChecks` altında doğrula.
+- Panic temizliği (ADR-9/10) bu fazdadır. Bugün panic'le ölen thread'in nesneleri sızıyor (ASan: taşan yığında 4048 blok); 1000 spawn + panic testinde canlı sayacı 0 ve bellek sabit olmalı.
 - Kırma testleri: donmuş döngü; donmuş grafın yalnız iç düğümü ya da string'i kalır; kilit altında döngülü yapı, iç içe kilitte aday; kilitten çıkan string, sahibi değiştikten sonra okunur; döngüyle `share`.
+
+S-2c bitişinde S-2b kapısını yeniden koş (`scripts/gate_bench.py`, eski ikili `9436c45`): > %3 varsa önce `perf annotate` ile sıcak yolu kısalt, "tasarımın bedeli" deme; ancak denenmiş en az iki düzeltmeden sonra dur.
 
 ## S-2d: M:N zamanlayıcı
 ADR-9/8. `setMaxRunning` işçi sayısını değiştirir (ana thread hariç). `SAQUT_SCHED_SEED` tek işçiyle koşar.

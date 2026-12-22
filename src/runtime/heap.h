@@ -32,12 +32,15 @@ struct HeapStats {
 inline constexpr size_t kPage = config::kHeapPageBytes;
 inline constexpr size_t kClassCount = 32;
 inline constexpr uint32_t kLargeClass = 0xFFFF;
-inline constexpr size_t kPageHeaderBytes = 96;
+inline constexpr size_t kPageHeaderBytes = 112;
 
 // The header at the start of every page (small-block pages and the mapping of a large object).
 struct Heap;
 struct Page {
-    std::atomic<Heap *> owner;           // null: orphaned (its heap is gone)
+    std::atomic<Heap *> owner; // null: orphaned (its heap is gone)
+    // the owner while the page is in a partial list, else null: one compare answers "small block,
+    // mine, and the page stays listed" on the release path
+    std::atomic<Heap *> partialOwner;
     Page *next, *previous;               // the heap's list of pages in use
     Page *partialNext, *partialPrevious; // pages of one class that still have room
     void *freeList;                      // freed blocks: {kFreeBlockMarker, next}
@@ -102,34 +105,28 @@ inline Page *heapPageOf(const void *block) {
     return reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
 }
 
-// Only the owning thread calls this.
-inline void heapFree(void *block) {
-    auto *page =
-        reinterpret_cast<Page *>(reinterpret_cast<uintptr_t>(block) & ~(uintptr_t)(kPage - 1));
-    if (__builtin_expect(!gHeapSlowOnly && page->classIndex != kLargeClass && page->inPartial &&
-                             page->live > 1,
-                         1)) {
-        auto *words = static_cast<int64_t *>(block);
-        words[0] = kFreeBlockMarker;
-        *reinterpret_cast<void **>(&words[1]) = page->freeList;
-        page->freeList = block;
-        --page->live;
-        return;
-    }
-    heapFreeSlow(block);
-}
 Heap *heapOf(const void *block);
 
 // Releases `block` from the thread that runs on `current`.
+void heapReleaseSlow(Heap *current, void *block);
 inline void heapRelease(Heap *current, void *block) {
-    if (__builtin_expect(!gHeapSlowOnly &&
-                             heapPageOf(block)->owner.load(std::memory_order_relaxed) != current,
-                         0)) {
-        heapReleaseRemote(block);
-        return;
+    if (__builtin_expect(!gHeapSlowOnly, 1)) {
+        Page *page = heapPageOf(block);
+        if (__builtin_expect(page->partialOwner.load(std::memory_order_relaxed) == current &&
+                                 page->live > 1,
+                             1)) {
+            auto *words = static_cast<int64_t *>(block);
+            words[0] = kFreeBlockMarker;
+            *reinterpret_cast<void **>(&words[1]) = page->freeList;
+            page->freeList = block;
+            --page->live;
+            return;
+        }
     }
-    heapFree(block); // malloc mode: any thread may free (one lock guards the lists)
+    heapReleaseSlow(current, block);
 }
+// Only the owning thread calls this.
+inline void heapFree(void *block) { heapRelease(heapOf(block), block); }
 void heapAdopt(Heap *destination,
                Heap *source); // `source` pages and large objects become `destination`'s
 HeapStats heapStats(const Heap *heap);

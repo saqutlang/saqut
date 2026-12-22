@@ -135,6 +135,7 @@ void partialAdd(Heap *heap, Page *page) {
         head->partialPrevious = page;
     head = page;
     page->inPartial = true;
+    page->partialOwner.store(heap, std::memory_order_relaxed);
 }
 
 void partialRemove(Heap *heap, Page *page) {
@@ -146,6 +147,7 @@ void partialRemove(Heap *heap, Page *page) {
     if (page->partialNext)
         page->partialNext->partialPrevious = page->partialPrevious;
     page->inPartial = false;
+    page->partialOwner.store(nullptr, std::memory_order_relaxed);
 }
 
 // The process-wide pool of empty pages (K-117): one list behind one mutex. Several OS threads (one
@@ -248,6 +250,7 @@ void *allocLarge(Heap *heap, size_t bytes, BlockKind kind) {
     else
         mapBytes = page->mapBytes;
     page->classIndex = kLargeClass;
+    page->partialOwner.store(nullptr, std::memory_order_relaxed);
     page->blockBytes = 0;
     page->capacity = 1;
     page->bumped = 1;
@@ -478,6 +481,12 @@ void heapFreeSlow(void *block) {
     freeSmall(heap, page, block);
 }
 
+void heapReleaseSlow(Heap *current, void *block) {
+    if (!gMallocMode && pageOf(block)->owner.load(std::memory_order_relaxed) != current)
+        return heapReleaseRemote(block);
+    heapFreeSlow(block);
+}
+
 void heapReleaseRemote(void *block) {
     if (gMallocMode)
         return mallocFree(block);
@@ -526,6 +535,7 @@ void heapRetire(Heap *heap) {
         for (Page *page = heap->pages; page;) {
             Page *next = page->next;
             page->inPartial = false;
+            page->partialOwner.store(nullptr, std::memory_order_relaxed);
             int64_t live =
                 page->live; // blocks released remotely from now on are still counted here
             page->owner.store(nullptr, std::memory_order_release);
