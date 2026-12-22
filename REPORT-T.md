@@ -1395,3 +1395,10 @@ Aynı iki ikili, 9 koşu medyanı, dönüşümlü (`SAQUT_WORKERS`):
 
 ### Koşulmayanlar
 Tam mutasyon taraması, fuzz/fark testleri (K-63); TSan 2 ve 8 işçi; AOT çıktısında TSan; S-2f.
+
+### S-2e doğrulaması (mimar)
+- Kırma programları TSan altında (119 program × 2 ve 8 işçi): ilk koşuda 16 uyarı, hepsi `print`'in `flockfile` kilidi (TSan onu tanımıyor); kilit `tsan.h`'de bildirildi.
+- Bulunan hata: `print(int)` `printf` ile yazıyor ve yığın payını yoklamıyordu; taşma `printf` içinde olunca kilit sahipsiz kalıp program donuyordu (4 işçi, çıkış 124). Test `tests/cli/print_overflow.sqt`, mutasyon 234 (3/3 donuyor).
+- Bulunan hata: kurucusuz generic sınıfın alan varsayılanı derleyiciyi çökertiyordu. Test `class_default_call_site.sqt`, mutasyon 235.
+- Son kod: sqttest 447 program; Release ve Debug 1839, ASan 1829, TSan 2366 kontrol, 0 hata; `sqt_cli.sh` Release ve ASan geçti; ctest 4/4; yük testi Release 192, TSan 48 koşu, 0 hata.
+- Kapı (`gate_bench.py saqut-s2d build-release/saqut 7`, 25 bench): en kötü `list_churn` +%1,2. `rt_join` listesi düzeltmesinden önceki ikiliyle ölçüldü.
