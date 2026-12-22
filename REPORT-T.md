@@ -1528,3 +1528,7 @@ Tam mutasyon taraması, fark/fuzz testleri, TSan'da 2/8 işçi, TSan altında AO
 2. Genişliğe eşit/büyük kaydırma denetimi sürümde de kalıyor; `docs/LANGUAGE-SUMMARY.md` bunu debug panic'leri arasında sayıyor. Hangisi?
 3. `array_map` gerilemesi kabul mü, yoksa `map` döngüsü için ayrı iş mi (ör. indeksin negatif olmadığını LLVM'e bildirmek)?
 4. S-2f'nin kalanı olan donmuş string için tip düzeyinde işaret istenir mi?
+
+### S-2f ve taşma doğrulaması (mimar)
+Release/Debug 486 program 0 hata, ASan 0 hata, TSan 0 uyarı, `sqt_cli` geçti; ek kırma testi `thread_held_mixed` (480 thread, 280'i farklı adımlarda ölür, sızıntı 0; mutasyon 236, 237, 238 yakalanır).
+Hız: `string_at_ascii` ve `string_indexof` farkı çalışma değil derleme süresidir (`--time`: çalışma 1,8 → 1,5 ms, derleme 72 → 88 ms). `string_at_turkish`: LLVM IR'de sıcak döngü aynıydı; `isContinuation` her baytta safepoint yokluyordu, yaprak kuralı düzeltildi (mutasyon 244): çalışma 427 → 354 ms. `array_map`: gerçek gerileme, nedeni lambdanın döngüye açılmaması (`PLAN.md`).

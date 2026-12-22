@@ -21,7 +21,7 @@ Frontend → **HeavyIR** (HIR) → **LightIR** → LLVM (JIT). Backend'e *kavram
 
 ## 4. Güvenlik, taşma, sınır: debug ve release (K-13, K-80, L-2.6)
 - **Debug (`--debug`, LSP, DAP varsayılan):** aritmetik taşma, sıfıra bölme, dizi sınırı, kaydırma ≥ genişlik, null açma → **panic**, kapatılamaz (K-13).
-- **Release (`saqut app.sqt` bayraksız, varsayılan):** taşma kontrolü **kalkar, sayı sarar (tanımlı davranış)**; debug'a özgü ek kontroller kapanır. **Bellek güvenliğini koruyanlar release'te de kalır:** dizi/string sınır kontrolü (for-each zaten kontrolsüz), sıfıra bölme, null. Kipe bağlı ayarlar `config.h`'de toplanacak. Testler iki kipte koşar.
+- **Release (`saqut app.sqt` bayraksız, varsayılan):** taşma kontrolü **kalkar, sayı sarar (tanımlı davranış)**; debug'a özgü ek kontroller kapanır. **Bellek güvenliğini koruyanlar release'te de kalır:** dizi/string sınır kontrolü (for-each zaten kontrolsüz), sıfıra bölme (`MIN / -1` dahil), kaydırma ≥ genişlik, null. Kipe bağlı ayarlar `config.h`'de toplanacak. Testler iki kipte koşar.
 - **Panic kurtarılamaz** (unwind yok, try-catch yok, K-14, L-8.7). Panic yalnız kendi isolate'ini (OS thread) öldürür, isolate belleği toptan bırakılır; başlatan taraf join/kanaldan öğrenir (K-86). Beklenen hatalar `Result<T>` ile.
 - Panic kodları (rt.h): 1 sınır, … 7 geçersiz kapasite, 9 for-each'te boy değişti, 10 sayı biçimi (K-79), 11 sayı aralığı (K-79).
 - Panic konumu: std üyesi panikleri (sınır, K-79, for-each boy) **çağıranın** konumunu gösterir (üç gizli parametre, K-92). Std'in kendi HIR kontrolleri (`abs` taşması) hâlâ std konumunu gösterir (PLAN tanı fazı).
