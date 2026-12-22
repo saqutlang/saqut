@@ -48,7 +48,7 @@ export class __Channel<T> {
     // Room for one value: the sender that waited longest. (With 100 000 blocked senders, waking them all would make
     // every `receive` cost that much.)
     private void wakeSender() {
-        if (this.unblock.length == 0) {
+        if (this.unblock.length == 0 && this.blocked.length > 0) { // no allocation without senders
             this.unblock = this.blocked;
             this.blocked = [];
             this.unblock.reverse();

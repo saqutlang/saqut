@@ -7,6 +7,7 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
+#include <atomic>
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -23,12 +24,19 @@ namespace {
 
 bool isString(const ObjHeader *o) { return o->desc->kind == KIND_STRING; }
 // The classes behind `channel<T>`, `mutex<T>` and `atomic<T>` (std); no other class is sendable.
+// This runs for every node of a checked graph: the last plain type seen skips the name test.
 bool isHandle(const ObjHeader *o) {
-    if (o->desc->kind != KIND_OBJ)
+    static std::atomic<const void *> plain{nullptr};
+    if (o->desc->kind != KIND_OBJ || plain.load(std::memory_order_relaxed) == o->desc)
         return false;
-    for (const char *name : {"__Channel", "__Mutex", "__Atomic"})
-        if (std::strstr(o->desc->name, name) != nullptr)
+    const char *at = std::strstr(o->desc->name, ".__");
+    if (at != nullptr) {
+        at += 3;
+        if (std::strncmp(at, "Channel", 7) == 0 || std::strncmp(at, "Mutex", 5) == 0 ||
+            std::strncmp(at, "Atomic", 6) == 0)
             return true;
+    }
+    plain.store(o->desc, std::memory_order_relaxed);
     return false;
 }
 bool isNode(const ObjHeader *o) { return o->rc >= 0 && !isString(o) && !isHandle(o); }
