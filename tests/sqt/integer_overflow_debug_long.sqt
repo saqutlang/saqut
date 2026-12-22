@@ -1,0 +1,14 @@
+// Under `--debug` an integer overflow still panics (DECISIONS.md K-80): long.
+// DEBUG: on
+// OUTPUT: before
+// PANIC: panic: integer overflow
+int one(n : int) {
+    return n;
+}
+
+int main() {
+    print("before");
+    let value : long = (one(2147483647) as long) * (one(2147483647) as long) * (one(3) as long);
+    print(value as string);
+    return 0;
+}

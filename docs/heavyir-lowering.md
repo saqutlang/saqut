@@ -80,11 +80,11 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 
 | HeavyIR | LightIR açılımı | Panic |
 |---|---|---|
-| `add/sub/mul iN/uN a, b` | `call {T,i1} sadd.ov/uadd.ov…` + `extractvalue` + `br taşma ? panic : devam !unlikely` | taşma (2) |
+| `add/sub/mul iN/uN a, b` | `call {T,i1} sadd.ov/uadd.ov…` + `extractvalue` + `br taşma ? panic : devam !unlikely` (`--debug`); sürüm kipinde düz `add/sub/mul`, sarar (K-80) | taşma (2), yalnız `--debug` |
 | `add/sub/mul/div/rem fN` | `fadd/fsub/fmul/fdiv/frem` | — |
 | `div/rem iN a, b` | `eq b, 0` → panic; `a == MIN && b == -1` → panic; `sdiv/srem` | sıfıra bölme (3) |
 | `div/rem uN a, b` | `eq b, 0` → panic; `udiv/urem` | sıfıra bölme (3) |
-| `neg iN a` | `ssub.ov(0, a)` + kontrol | taşma (2) |
+| `neg iN a` | `--debug`: `ssub.ov(0, a)` + kontrol; sürüm: `sub 0, a` | taşma (2), yalnız `--debug` |
 | `neg fN a` | `fneg` | — |
 | `add_wrap/sub_wrap/mul_wrap` | `add/sub/mul` (kontrolsüz, açıkça taşmalı) | — |
 | `and/or/xor`, `not` | `and/or/xor`, `xor a, -1` (bool: `xor a, true`) | — |
@@ -248,7 +248,7 @@ taşınır). Testler: `tests/rcopt/c_*.hir` (pozitif), `tests/rcopt/n_c_*.hir` (
 
 | Durum | Davranış | Panic kodu |
 |---|---|---|
-| tamsayı taşması (`add/sub/mul/neg`) | panic; taşmalı davranış için `*_wrap` | 2 |
+| tamsayı taşması (`add/sub/mul/neg`) | `--debug`: panic; sürüm: sarar (K-80); her kipte sarması istenen yerde `*_wrap` | 2 |
 | sıfıra bölme, `INT_MIN / -1` | panic | 3 |
 | daraltan / işaret değiştiren / float→int dönüşüm sığmazsa | panic; kontrolsüz dönüşüm komutu yok | 5 |
 | dizi sınırı (negatif dahil) | panic; kontrolsüz erişim komutu yok | 1 |
@@ -347,7 +347,7 @@ kodu bu mekanizma yokmuş gibidir. Grup sayacı atomiktir; sıfırda graf döng�
 - **Referans içeren `struct` `$değişkenleri`** `zeroinit` ile başlayamaz; `struct_new` başlangıcı
   ya da `var T $x = uninit` + `init` kullanılır (aşağıda "Geç başlatılan değişkenler").
 - **Taşma kontrolü maliyeti:** `fib(40)` kontrolsüz LightIR'da ~250 ms, HeavyIR'da ~385 ms
-  (`*.with.overflow` bazı dönüşümleri engelliyor). Kontrol kapatılamaz; gerekiyorsa `*_wrap`.
+  (`*.with.overflow` bazı dönüşümleri engelliyor). Kontrol yalnız `--debug` kipindedir (K-80).
 
 ## Isolate globals (B4)
 

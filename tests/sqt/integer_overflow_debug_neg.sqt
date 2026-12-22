@@ -1,0 +1,14 @@
+// Under `--debug` an integer overflow still panics (DECISIONS.md K-80): neg.
+// DEBUG: on
+// OUTPUT: before
+// PANIC: panic: integer overflow
+int one(n : int) {
+    return n;
+}
+
+int main() {
+    print("before");
+    let value : int = -(-one(2147483647) - 1);
+    print(value as string);
+    return 0;
+}

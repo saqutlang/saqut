@@ -1,0 +1,23 @@
+; OUTPUT: -9223372036854775808
+; OUTPUT: -9223372036854775808
+
+extern void @print_i64(i64)
+
+func i64 @inc(i64 %x) {
+  %r = add i64 %x, 1
+  ret i64 %r
+}
+
+func i64 @negate(i64 %x) {
+  %r = neg i64 %x
+  ret i64 %r
+}
+
+func i64 @main() {
+  %a = call i64 @inc(i64 9223372036854775807)
+  call void @print_i64(i64 %a)
+  %b = call i64 @inc(i64 9223372036854775807)
+  %c = call i64 @negate(i64 %b)
+  call void @print_i64(i64 %c)
+  ret i64 0
+}

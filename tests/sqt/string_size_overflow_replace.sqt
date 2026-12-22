@@ -1,0 +1,14 @@
+// The size of a result is computed without wrapping although `int` arithmetic wraps in a release
+// build (DECISIONS.md K-80): `replace` here needs 2^32 + 65536 bytes, which would wrap to a
+// small buffer and write past it.
+// PANIC: panic: integer overflow
+int main() {
+    let piece : string = "x";
+    for (let i : int = 0; i < 16; i += 1) {
+        piece = piece + piece;
+    }
+    let many : string = piece + "x";
+    let huge : string = many.replace("x", piece);
+    print(huge.byteLength);
+    return 0;
+}

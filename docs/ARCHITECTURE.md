@@ -54,7 +54,7 @@ konumunu miras alır. Alan/eleman erişimi inline (çağrısız). Runtime çağr
 | Durum | Panic kodu |
 |---|---|
 | dizi/string sınırı | 1 |
-| tamsayı taşması (`*_wrap` hariç) | 2 |
+| tamsayı taşması (yalnız `--debug`; sürümde sarar, K-80) | 2 |
 | sıfıra bölme, `INT_MIN / -1` | 3 |
 | boş `opt_unwrap` | 4 |
 | sığmayan dönüşüm | 5 |

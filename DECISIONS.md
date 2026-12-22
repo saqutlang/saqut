@@ -260,7 +260,7 @@
 - **2.3** Örtük dönüşüm yok; işaretli/işaretsiz karışık işlem hata; iki taraf birebir aynı tip.
 - **2.4** Tam sayı sabitinin tipi bağlamdan; sığmıyorsa hata. Bağlam yoksa `int`; noktalı sabit her zaman `double`; kesirli sabit tam sayıya yazılamaz.
 - **2.5** `as` operandı bağlam almaz: `4294967295 as ulong` hata.
-- **2.6** Aritmetik taşma, sıfıra bölme, dizi sınır aşımı panic; kapatılamaz.
+- **2.6** Aritmetik taşma, sıfıra bölme, dizi sınır aşımı panic; kapatılamaz. — **değişti (K-80):** `+ - *` ve tekli `-` taşması yalnız `--debug` kipinde panic verir, sürümde sayı sarar.
 - **2.7** Kaydırma miktarı ≥ bit genişliği panic; işaretli `>>` aritmetik.
 - **2.8** Tekli `-` yalnız işaretli tam sayı ve `double`; `~` yalnız tam sayı; `!` yalnız `bool`.
 - **2.9** Öncelik (düşükten yükseğe): `??` · `||` · `&&` · `== !=` · `< <= > >=` · `|` · `^` · `&` · `<< >>` · `+ -` · `* / %` · `as` · tekli · sonek. Karşılaştırmalar zincirlenmez.

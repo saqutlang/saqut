@@ -327,7 +327,8 @@ class Var : public Value {
 // ---------------------------------------------------------------- Instructions
 
 enum class Op : uint8_t {
-    // arithmetic (integer overflow -> panic; IEEE for float)
+    // arithmetic (integer overflow: Add/Sub/Mul/Neg wrap in a release build and panic under
+    // `--debug`, K-80; IEEE for float)
     Add,
     Sub,
     Mul,

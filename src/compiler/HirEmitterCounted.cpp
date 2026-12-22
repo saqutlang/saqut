@@ -142,9 +142,19 @@ void HirEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNode &condi
     Val index = widen(emitExpression(*condition.children[0]));
     Val bound = widen(emitExpression(boundNode));
     int64_t size = rt::config::kPreemptChunkIterations;
-    hir::Value *wanted = builder_.add(longT, index.value, builder_.constSigned(longT, size));
+    // a `long` index near its maximum: the end of the chunk wraps below the index; then the chunk
+    // ends at the bound
+    hir::Value *wanted =
+        builder_.addWrap(longT, index.value, builder_.constSigned(longT, size));
     hir::Value *fits = builder_.compare(hir::Op::Lt, longT, wanted, bound.value);
-    builder_.assignTo(builder_.select(longT, fits, wanted, bound.value), limit);
+    hir::Var *end = builder_.declareVariable(longT, uniqueName("chunk.end"),
+                                             builder_.constSigned(longT, 0));
+    builder_.markVariableArtificial(end);
+    builder_.assignTo(builder_.select(longT, fits, wanted, bound.value), end);
+    hir::Value *whole = compilerMutation() == 243 // mutation 243: a wrapped chunk end is used
+                            ? builder_.constBool(false)
+                            : builder_.compare(hir::Op::Lt, longT, wanted, index.value);
+    builder_.assignTo(builder_.select(longT, whole, bound.value, end), limit);
     builder_.br(condBlock);
     startBlock(condBlock);
     Val current = widen(emitExpression(*condition.children[0]));

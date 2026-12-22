@@ -1,11 +1,13 @@
 ; PANIC: panic: stack overflow at <unknown>:0:0
 ; STACK_KB: 256
+; Multiply and add: a release build (where integers wrap, K-80) cannot turn this into a loop.
 ; Unbounded recursion on a 256 KB stack: the guard region below the usable stack turns the fault into a panic.
 
 func i64 @down(i64 %n) {
   %m = add i64 %n, 1
   %r = call i64 @down(i64 %m)
-  %s = add i64 %r, 1
+  %t = mul i64 %r, 3
+  %s = add i64 %t, 1
   ret i64 %s
 }
 

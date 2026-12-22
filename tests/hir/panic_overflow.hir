@@ -1,4 +1,5 @@
 ; PANIC: panic: integer overflow at tests/hir/panic_overflow.sqt:2:14
+; DEBUG: on
 
 file #1 "tests/hir/panic_overflow.sqt"
 

@@ -5,7 +5,7 @@
 // takes an index panics out of range, a member that searches returns null when it finds nothing.
 // `length` and `byteLength` are properties of the language and stay built in. The text is walked
 // with the unchecked byte read `__string_byte` and copied with `__string_slice` (K-77).
-// Panic codes of `__panic`: 1 = index out of bounds.
+// Panic codes of `__panic`: 1 = index out of bounds, 2 = integer overflow.
 
 // The byte at `offset` starts no new letter when it is a UTF-8 continuation byte (10xxxxxx).
 bool isContinuation(text : string, offset : int) {
@@ -212,7 +212,14 @@ export string replace(self : string, target : string, replacement : string) {
         matches = matches + 1;
         found = findBytes(self, target, found + target.byteLength);
     }
-    let result : string = __string_new(self.byteLength + matches * (replacement.byteLength - target.byteLength));
+    // in `long` and checked by hand: a release build wraps `int` arithmetic, a plain `as` keeps
+    // the low bits, and the copies below do not check the bound (K-80)
+    let size : long = self.byteLength as long +
+                      matches as long * (replacement.byteLength - target.byteLength) as long;
+    if (size > 2147483647) {
+        __panic(2);
+    }
+    let result : string = __string_new(size as int);
     let out : int = 0;
     let copied : int = 0;
     found = findBytes(self, target, 0);

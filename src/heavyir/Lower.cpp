@@ -817,16 +817,25 @@ class Lowerer {
         mapped_.insert(v);
     }
 
+    // `+`, `-`, `*` and unary `-` are checked only under `--debug` (K-80).
+    bool checksOverflow() const {
+        if (compiler::compilerMutation() == 241) // mutation 241: a release build checks too
+            return true;
+        return opts_.debug &&
+               compiler::compilerMutation() != 242; // mutation 242: `--debug` does not check
+    }
+
     // Can the expansion of this instruction split the block? (conservative; a wrong "yes" is
     // harmless)
-    static bool splits(const Instruction &I) {
+    bool splits(const Instruction &I) const {
         switch (I.op) {
         case Op::Add:
         case Op::Sub:
         case Op::Mul:
+        case Op::Neg: // the overflow check exists only under `--debug` (K-80)
+            return checksOverflow() && I.aux->isInt();
         case Op::Div:
         case Op::Rem:
-        case Op::Neg:
         case Op::Shl:
         case Op::Shr:
             return I.aux->isInt();
@@ -1411,6 +1420,12 @@ class Lowerer {
                                                   : b_.fmul(op(0), op(1)));
                 break;
             }
+            if (!checksOverflow()) { // K-80: a release build wraps (no nsw/nuw, so defined)
+                define(I, I.op == Op::Add   ? b_.add(op(0), op(1))
+                          : I.op == Op::Sub ? b_.sub(op(0), op(1))
+                                            : b_.mul(op(0), op(1)));
+                break;
+            }
             static const L::Intrin S[] = {L::Intrin::SAddOv, L::Intrin::SSubOv, L::Intrin::SMulOv};
             static const L::Intrin U[] = {L::Intrin::UAddOv, L::Intrin::USubOv, L::Intrin::UMulOv};
             int k = I.op == Op::Add ? 0 : I.op == Op::Sub ? 1 : 2;
@@ -1441,6 +1456,10 @@ class Lowerer {
         case Op::Neg: {
             if (T->isFloat()) {
                 define(I, b_.fneg(op(0)));
+                break;
+            }
+            if (!checksOverflow()) { // K-80: -MIN is MIN
+                define(I, b_.sub(intConstOf(ty(T), 0), op(0)));
                 break;
             }
             auto *r = b_.intrinsic(L::Intrin::SSubOv, {intConstOf(ty(T), 0), op(0)});

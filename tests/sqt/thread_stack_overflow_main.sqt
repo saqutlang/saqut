@@ -6,8 +6,9 @@ void idle() {
     sleep(1000);
 }
 
+// Multiply and add: a release build (where `int` wraps, K-80) cannot turn this into a loop.
 int down(n : int) {
-    return down(n + 1) + 1;
+    return down(n + 1) * 3 + 1;
 }
 
 int main() {

@@ -4,7 +4,7 @@
 // valid only in std/. Rules: a member that takes an index panics out of range, a member that
 // searches returns null when nothing is found, and the loops use for-each (no bounds check) where
 // they can. `length` and `push` are the core of the language and stay built in.
-// Panic codes of `__panic`: 1 = index out of bounds.
+// Panic codes of `__panic`: 1 = index out of bounds, 2 = integer overflow.
 
 // ---- reading
 
@@ -176,7 +176,13 @@ export T[] slice<T>(self : T[], start : int, stop : int) {
 // This array followed by `other`, as a new array.
 export T[] concat<T>(self : T[], other : T[]) {
     let result : T[] = [];
-    __array_reserve(result, self.length + other.length);
+    // checked by hand: a release build wraps `int` arithmetic, a plain `as` keeps the low bits,
+    // and `__array_fill` does not check the bound (K-80)
+    let size : long = self.length as long + other.length as long;
+    if (size > 2147483647) {
+        __panic(2);
+    }
+    __array_reserve(result, size as int);
     let at : int = 0;
     for (const item : T in self) {
         __array_fill(result, at, item);
@@ -333,18 +339,23 @@ void mergeSortBy<T, K : Comparable>(items : T[], keys : K[], scratchItems : T[],
 
 // ---- text
 
-// The strings joined with `separator` between them; one allocation.
+// The strings joined with `separator` between them; one allocation. The size is summed in `long`
+// and checked by hand: a release build wraps `int` arithmetic, a plain `as` keeps the low bits,
+// and the copies do not check the bound (K-80).
 export string join(self : string[], separator : string) {
-    let total : int = 0;
+    let total : long = 0;
     let first : bool = true;
     for (const part : string in self) {
         if (!first) {
-            total = total + separator.byteLength;
+            total = total + separator.byteLength as long;
         }
-        total = total + part.byteLength;
+        total = total + part.byteLength as long;
         first = false;
     }
-    let result : string = __string_new(total);
+    if (total > 2147483647) {
+        __panic(2);
+    }
+    let result : string = __string_new(total as int);
     let at : int = 0;
     first = true;
     for (const part : string in self) {

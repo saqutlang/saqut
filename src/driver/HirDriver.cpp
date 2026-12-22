@@ -276,6 +276,7 @@ struct Directives {
     std::string error;              // ; ERROR: substring (negative test)
     bool leakExpected = false;      // ; LEAK_EXPECTED (the detector's own test: exit 3)
     unsigned stackKB = 0;           // ; STACK_KB: N  (@main runs on a thread with an N KB stack)
+    bool debug = false;             // ; DEBUG: on  (run as with --debug: overflow checks, K-80)
 };
 
 Directives directives(const std::string &text) {
@@ -296,6 +297,7 @@ Directives directives(const std::string &text) {
         else if (tag("; ERROR: ", v)) d.error = v;
         else if (line == "; LEAK_EXPECTED") d.leakExpected = true;
         else if (tag("; STACK_KB: ", v)) d.stackKB = (unsigned)std::stoul(v);
+        else if (line == "; DEBUG: on") d.debug = true;
     }
     return d;
 }
@@ -419,7 +421,9 @@ int hirTests(const backend::JitOptions &opts) {
 
         // run
         ++runs;
-        auto r = runIsolated(*m, opts, d.stackKB);
+        backend::JitOptions run = opts;
+        run.debugger = opts.debugger || d.debug;
+        auto r = runIsolated(*m, run, d.stackKB);
 
         // rc-opt equivalence: when the same program runs with rc-opt on (-O3) and off, the output, exit code (3 = leak) and
         // (on panic) stderr must be identical. `r` (the run above) is without rc-opt.
@@ -430,7 +434,7 @@ int hirTests(const backend::JitOptions &opts) {
             auto vo = mo ? hir::verify(*mo) : std::vector<std::string>{};
             check(mo && vo.empty(), name + " HeavyIR verification after rc-opt", vo.empty() ? rerr : vo[0]);
             if (mo) {
-                auto ro = runIsolated(*mo, opts, d.stackKB);
+                auto ro = runIsolated(*mo, run, d.stackKB);
                 bool same = ro.code == r.code && ro.out == r.out && (d.panic.empty() || ro.err == r.err);
                 check(same, name + " rc-opt on/off equivalent (" + std::to_string(st.pairs()) + " pairs removed)",
                       "exit " + std::to_string(r.code) + " -> " + std::to_string(ro.code) + (ro.out != r.out ? ", stdout differs" : "") +
@@ -456,7 +460,7 @@ int hirTests(const backend::JitOptions &opts) {
                       name + " tags removed", "the printer still writes tags");
                 check(lms && lir::print(*lms) == lir::print(*lm), name + " without tags: lowered LightIR is the same",
                       lerr.empty() ? "LightIR text differs" : lerr);
-                auto rs = runIsolated(*ms, opts, d.stackKB);
+                auto rs = runIsolated(*ms, run, d.stackKB);
                 check(rs.code == r.code && rs.out == r.out, name + " without tags: output and exit code are the same",
                       "exit " + std::to_string(r.code) + " -> " + std::to_string(rs.code));
             }

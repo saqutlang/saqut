@@ -1,0 +1,84 @@
+// A release build wraps `+`, `-`, `*`, unary `-` and compound assignment on every integer type
+// (DECISIONS.md K-80); no panic, no undefined behaviour. The values come from a function so
+// that nothing is folded at compile time.
+// OUTPUT: -2147483648 2147483647 -2 -2147483648
+// OUTPUT: 4294967295 0 4294967294
+// OUTPUT: -9223372036854775808 9223372036854775807 -9223372036854775808
+// OUTPUT: 18446744073709551615 0
+// OUTPUT: 0 255 254
+// OUTPUT: -2147483648 -2147483648
+// OUTPUT: compound -2147483648 2147483647 0
+// OUTPUT: loop 5 sum -1294967296
+// OUTPUT: long loop 3 2
+// OUTPUT: while 3
+import { abs } from "math";
+
+int one(n : int) {
+    return n;
+}
+
+long oneLong(n : long) {
+    return n;
+}
+
+int main() {
+    let max : int = one(2147483647);
+    let min : int = -max - 1;
+    print(((max + 1) as string) + " " + ((min - 1) as string) + " " + ((max * 2) as string) + " " +
+          ((-min) as string));
+
+    let zero : uint = one(0) as uint;
+    let top : uint = zero - 1;
+    print((top as string) + " " + ((top + 1) as string) + " " + ((top * 2) as string));
+
+    let big : long = oneLong(9223372036854775807);
+    let small : long = -big - 1;
+    print(((big + 1) as string) + " " + ((small - 1) as string) + " " + ((-small) as string));
+
+    let none : ulong = oneLong(0) as ulong;
+    print(((none - 1) as string) + " " + (((none - 1) + 1) as string));
+
+    let b : byte = one(255) as byte;
+    let c : byte = b + 1;
+    let d : byte = c - 1;
+    let e : byte = b * b;
+    print((c as string) + " " + (d as string) + " " + ((e - 3) as string));
+
+    print((abs(min) as string) + " " + ((-min) as string));
+
+    let v : int = max;
+    v += 1;
+    let first : int = v;
+    v -= 1;
+    let second : int = v;
+    v *= 0;
+    print("compound " + (first as string) + " " + (second as string) + " " + (v as string));
+
+    let total : int = 0;
+    let rounds : int = 0;
+    for (let i : int = 0; i < 5; i += 1) {
+        total += 600000000;
+        rounds += 1;
+    }
+    print("loop " + (rounds as string) + " sum " + (total as string));
+
+    // a counted loop whose index is near the top of `long`: the end of its first chunk wraps
+    let seen : int = 0;
+    let end : long = oneLong(9223372036854775807);
+    for (let i : long = end - 3; i < end; i += 1) {
+        seen += 1;
+    }
+    let negative : int = 0;
+    for (let i : long = -end - 1; i < -end + 1; i += 1) {
+        negative += 1;
+    }
+    print("long loop " + (seen as string) + " " + (negative as string));
+    let k : long = end - 3;
+    let steps : int = 0;
+    while (k < end) {
+        steps += 1;
+        k += 1;
+    }
+    print("while " + (steps as string));
+    return 0;
+}

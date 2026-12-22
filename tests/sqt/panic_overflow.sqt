@@ -1,4 +1,5 @@
-// Integer overflow panics; it cannot be switched off.
+// Integer overflow panics under `--debug` (K-80); a release build wraps (integer_wrap_release.sqt).
+// DEBUG: on
 // OUTPUT: 2147483647
 // PANIC: panic
 int main() {

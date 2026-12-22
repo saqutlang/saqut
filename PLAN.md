@@ -128,7 +128,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - (cevaplandı 2026-12-22: ADR-9/2) SORU T-S2b, S-2b kapısı: fark tasarımın bedeli değildi; bırakma yolu tek karşılaştırmaya indi, en kötü bench +%1,7. S-2c başlayabilir.
 - (cevaplandı 2026-12-22: K-128, evet; iş `NEXT-MISSION-S2.md` S-2e/0) SORU T-PANIC: thread panic'i stderr'e yazsın mı.
 - (cevaplandı 2026-12-22: K-80) SORU S-2c-ATOMIC-TAŞMA: sürüm kipinde sarar, `--debug`'da panic; atomic kurala uyuyor.
-- **İş (K-80 eksiği, 2026-12-22):** düz tam sayı taşma denetimi sürüm kipinde hâlâ açık (`a + 1` panic veriyor); K-80'e göre kalkmalı, sayı sarmalı. Kaydırma ve `abs` gibi yerler de gözden geçirilir. Testler iki kipin ayrı beklentisini yazabilmeli. Thread fazından sonra, FFI'den önce; önce/sonra bench tablosuyla.
+- **İş (yapıldı, 2026-12-22, `REPORT-T.md` "Sürüm kipinde taşma"):** K-80: sürüm kipinde `+ - *` ve tekli `-` sarar, `--debug` panic verir. Açık sorular raporda.
 - **İş (yapıldı, 2026-12-22, S-2f, `REPORT-T.md`; kalanlar K-127'de):** K-127 sınırını kaldırma denemesi, yerel değişken yerlerinin thread'e kaydı (`NEXT-MISSION-S2.md` S-2f; S-2d ve S-2e'den sonra). Ölçüm iyi çıkarsa sınır kalkar.
 - (cevaplandı 2026-12-22: K-127, seçenek c) SORU S-2c-SIZINTI: panic'te yalnız yığında duran tutamaç ve donmuş referanslar.
 - **S-2 işi:** `atomic<T>`, `mutex<T>`, kanal ve `shared<T>` sayaçları bugün tek OS thread'e güveniyor; çok çekirdekte gerçek atomik işlemler ve atomik RC gerekir (K-121/10).

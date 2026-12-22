@@ -1,0 +1,17 @@
+// Under `--debug` a counted loop near the top of `long` runs like any other: the chunk
+// arithmetic of the compiler does not overflow (DECISIONS.md K-80, K-115).
+// DEBUG: on
+// OUTPUT: 3
+long one(n : long) {
+    return n;
+}
+
+int main() {
+    let end : long = one(9223372036854775807);
+    let seen : int = 0;
+    for (let i : long = end - 3; i < end; i += 1) {
+        seen += 1;
+    }
+    print(seen);
+    return 0;
+}

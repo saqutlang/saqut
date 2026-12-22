@@ -1,0 +1,14 @@
+// The same for `join` (DECISIONS.md K-80): 65537 pieces of 64 KiB are 2^32 + 65536 bytes.
+// PANIC: panic: integer overflow
+int main() {
+    let piece : string = "x";
+    for (let i : int = 0; i < 16; i += 1) {
+        piece = piece + piece;
+    }
+    let pieces : string[] = [];
+    for (let i : int = 0; i <= 65536; i += 1) {
+        pieces.push(piece);
+    }
+    print(pieces.join("").byteLength);
+    return 0;
+}

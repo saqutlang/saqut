@@ -28,7 +28,7 @@ int down(n : int) {
     if (n < 0) {
         return 0;
     }
-    return down(buffer) + buffer;
+    return down(buffer) * 3 + buffer;
 }
 
 void deep(done : channel<bool>) {
