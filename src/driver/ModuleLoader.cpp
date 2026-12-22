@@ -1,10 +1,10 @@
 // Module loading for the .sqt driver (DECISIONS.md L-11, DECISIONS.md K-46).
 #include "driver/ModuleLoader.h"
 
-#include "support/CompilerMutation.h"
 #include "driver/StandardLibrary.h"
 #include "frontend/Lexer.h"
 #include "frontend/Parser.h"
+#include "support/CompilerMutation.h"
 
 #include <cerrno>
 #include <cstring>
@@ -19,61 +19,71 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+std::optional<std::string> readSourceFromDisk(const std::string &path, std::string &error) {
+    std::error_code ignored;
+    if (fs::is_directory(path, ignored)) {
+        error = "it is a directory";
+        return std::nullopt;
+    }
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = std::strerror(errno);
+        return std::nullopt;
+    }
+    std::stringstream buffer;
+    buffer << input.rdbuf();
+    return buffer.str();
+}
+
 bool ModuleLoader::load(const std::string &entryPath) {
     if (fileIndex(entryPath, entryError_) < 0)
         return false;
     for (std::string_view name : implicitStandardModules())
         standardIndex(std::string(name));
     // fileIndex appends; the loop also visits the files that resolving the imports added
-    for (size_t index = 0; index < modules_.size(); ++index)
+    for (size_t index = 0; index < sources_.modules.size(); ++index)
         resolveImports(index);
-    // `channel<T>` (std/channel.sqt) comes after the user's files: their module numbers (the HIR symbol prefixes)
-    // stay what they were
+    // `channel<T>` (std/channel.sqt) comes after the user's files: their module numbers (the HIR
+    // symbol prefixes) stay what they were
     standardIndex("channel");
     standardIndex("sync"); // `mutex<T>`, `atomic<T>`
     return true;
-}
-
-const frontend::SourceFile *ModuleLoader::fileById(uint32_t id) const {
-    return id < files_.size() ? files_[id].file.get() : nullptr;
 }
 
 long ModuleLoader::fileIndex(const std::string &path, std::string &error) {
     std::error_code ignored;
     std::string key = fs::weakly_canonical(fs::path(path), ignored).string();
     if (compilerMutation() == 71) // mutation 71: no normalization, a file reached two
-        key = path;                         // ways loads twice
+        key = path;               // ways loads twice
     auto known = byCanonicalPath_.find(key);
     if (known != byCanonicalPath_.end())
         return static_cast<long>(known->second);
-    if (fs::is_directory(path, ignored)) {
-        error = "it is a directory";
+    auto failed = unreadable_.find(key);
+    if (failed != unreadable_.end()) {
+        error = failed->second;
         return -1;
     }
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        error = std::strerror(errno);
+    std::optional<std::string> text = reader_(path, error);
+    if (!text) {
+        unreadable_[key] = error;
         return -1;
     }
-    std::stringstream buffer;
-    buffer << input.rdbuf();
-    return static_cast<long>(addModule(key, path, buffer.str(), false));
+    return static_cast<long>(addModule(key, path, *text, false));
 }
 
 size_t ModuleLoader::addModule(const std::string &key, const std::string &path,
                                const std::string &text, bool isStandard) {
-    auto id = static_cast<uint32_t>(files_.size()); // a span's file id is the module index
-    LoadedFile loaded;
-    loaded.file =
+    auto id = static_cast<uint32_t>(sources_.files.size()); // a span's file id is the module index
+    auto file =
         std::make_unique<frontend::SourceFile>(frontend::SourceFile::load(path, text, sink_, id));
-    loaded.tree =
-        std::make_unique<frontend::SyntaxTree>(frontend::parseSourceUnit(*loaded.file, sink_));
+    auto tree = std::make_unique<frontend::SyntaxTree>(frontend::parseSourceUnit(*file, sink_));
     compiler::SourceModule module;
-    module.file = loaded.file.get();
-    module.unit = loaded.tree->root;
+    module.file = file.get();
+    module.unit = tree->root;
     module.isStandard = isStandard;
-    files_.push_back(std::move(loaded));
-    modules_.push_back(std::move(module));
+    sources_.files.push_back(std::move(file));
+    sources_.trees.push_back(std::move(tree));
+    sources_.modules.push_back(std::move(module));
     byCanonicalPath_[key] = id;
     return id;
 }
@@ -91,8 +101,8 @@ long ModuleLoader::standardIndex(const std::string &name) {
 }
 
 void ModuleLoader::resolveImports(size_t index) {
-    fs::path directory = fs::path(modules_[index].file->name()).parent_path();
-    for (const SyntaxNode *item : modules_[index].unit->children) {
+    fs::path directory = fs::path(sources_.modules[index].file->name()).parent_path();
+    for (const SyntaxNode *item : sources_.modules[index].unit->children) {
         if (item->kind != NodeKind::Import || item->children.empty() ||
             item->children.back()->kind != NodeKind::String)
             continue; // the parser reported a broken import
@@ -105,7 +115,7 @@ void ModuleLoader::resolveImports(size_t index) {
             continue;
         }
         if (findStandardSource(relative) != nullptr) { // `import { abs } from "math";` (K-78)
-            modules_[index].imports[item] = static_cast<size_t>(standardIndex(relative));
+            sources_.modules[index].imports[item] = static_cast<size_t>(standardIndex(relative));
             continue;
         }
         std::string error;
@@ -118,7 +128,7 @@ void ModuleLoader::resolveImports(size_t index) {
                         "cannot read `" + relative + "` (" + path + "): " + error);
             continue;
         }
-        modules_[index].imports[item] = static_cast<size_t>(target);
+        sources_.modules[index].imports[item] = static_cast<size_t>(target);
     }
 }
 

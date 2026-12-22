@@ -443,6 +443,10 @@ class HirEmitter {
     hir::Value *siteFile_ = nullptr, *siteLine_ = nullptr, *siteColumn_ = nullptr;
     bool isFunction(const void *target) const;
     mutable std::unordered_set<const void *> functionSet_;
+    // The std functions that take their call site (HirEmitterSite.cpp).
+    std::unordered_set<const FunctionInfo *> siteFunctions_;
+    bool needsSite(const FunctionInfo &info) const { return siteFunctions_.count(&info) != 0; }
+    bool callsPanic(const FunctionInfo &info) const;
     void markSiteFunctions();
     void addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
                            std::vector<std::string> &names);

@@ -3,7 +3,6 @@
 #include "compiler/HirEmitter.h"
 
 #include "support/CompilerMutation.h"
-#include <functional>
 
 namespace saqut::compiler {
 
@@ -257,81 +256,6 @@ bool HirEmitter::isFunction(const void *target) const {
     return functionSet_.count(target) != 0;
 }
 
-// The std functions that can reach `__panic` (directly or through what they call) take the call
-// site as three hidden trailing parameters: file (string), line, column.
-void HirEmitter::markSiteFunctions() {
-    if (compilerMutation() == 142) // mutation 142: a std panic keeps pointing into std/*.sqt
-        return;
-    // a std function with a for-each can panic too (the array changed length while it walked)
-    std::function<bool(const frontend::SyntaxNode &)> hasForEach =
-        [&](const frontend::SyntaxNode &node) {
-            if (node.kind == frontend::NodeKind::Lambda)
-                return false;
-            if ((node.kind == frontend::NodeKind::ForEachStatement ||
-                 node.kind == frontend::NodeKind::ForEachExpression) &&
-                node.children.size() > 1) { // only a walk over an array can find its length changed
-                auto type = program_.types.find(node.children[1]);
-                if (type != program_.types.end() && type->second.is(TyKind::Array))
-                    return true;
-            }
-            for (const frontend::SyntaxNode *child : node.children)
-                if (hasForEach(*child))
-                    return true;
-            return false;
-        };
-    for (auto &info : program_.functions)
-        if (info->module->isStandard && info->node != nullptr && !info->builtin &&
-            !info->primitive && info->intrinsic == Intrinsic::None && hasForEach(*info->node))
-            info->needsSite = true;
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (auto &info : program_.functions) {
-            if (!info->module->isStandard || info->needsSite || info->primitive ||
-                info->intrinsic != Intrinsic::None || info->builtin)
-                continue;
-            auto node = program_.useGraph.find(info.get());
-            if (node == program_.useGraph.end())
-                continue;
-            for (const auto &call : node->second.calls) {
-                if (!isFunction(call.target))
-                    continue; // a call graph target can also be a method or a class member
-                auto *target = static_cast<const FunctionInfo *>(call.target);
-                if (target->intrinsic == Intrinsic::Panic || target->needsSite) {
-                    info->needsSite = true;
-                    changed = true;
-                    break;
-                }
-            }
-        }
-    }
-}
-
-void HirEmitter::addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
-                                   std::vector<std::string> &names) {
-    if (!info.needsSite)
-        return;
-    parameters.push_back(builder_.stringType());
-    parameters.push_back(hirType(Ty::Int));
-    parameters.push_back(hirType(Ty::Int));
-    names.push_back("site.file");
-    names.push_back("site.line");
-    names.push_back("site.column");
-}
-
-// The call site handed to a function that needs one: the one this std function got itself, or the
-// position of `at` in the user's file.
-std::vector<hir::Value *> HirEmitter::siteArguments(const frontend::SyntaxNode &at) {
-    if (siteFile_ != nullptr)
-        return {siteFile_, siteLine_, siteColumn_};
-    const frontend::SourceFile &file = fileOf(at);
-    frontend::LineColumn position = file.lineColumn(at.span.begin);
-    hir::Type *intT = hirType(Ty::Int);
-    return {builder_.stringConst(file.name()),
-            builder_.constSigned(intT, static_cast<int64_t>(position.line)),
-            builder_.constSigned(intT, static_cast<int64_t>(position.column))};
-}
-
 void HirEmitter::declareOne(FunctionInfo &info) {
     if (!info.typeParameters.empty() || hirFunctions_.count(&info) != 0)
         return; // a generic function is copied per call (functionInstance)
@@ -448,7 +372,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     for (size_t i = 0; i < info.parameters.size(); ++i)
         bindParameter(info, i, function->params[i + first].get());
     siteFile_ = siteLine_ = siteColumn_ = nullptr;
-    if (info.needsSite) { // the three hidden parameters follow the declared ones
+    if (needsSite(info)) { // the three hidden parameters follow the declared ones
         size_t site = info.parameters.size() + first;
         siteFile_ = function->params[site].get();
         siteLine_ = function->params[site + 1].get();

@@ -1,9 +1,8 @@
-// Semantic types: interning and helpers (DECISIONS.md L-2, L-7). Composite type nodes live for the
-// whole process: a type is a few pointers and the compiler runs one program at a time.
+// Semantic types: constructors and helpers (DECISIONS.md L-2, L-7). Composite type nodes are owned
+// by the program's TypeTable.
 #include "compiler/Types.h"
 
-#include <map>
-#include <memory>
+#include "compiler/TypeTable.h"
 
 namespace saqut::compiler {
 
@@ -17,21 +16,10 @@ TyData kScalars[] = {
 
 const TyData *scalar(TyKind kind) { return &kScalars[static_cast<int>(kind)]; }
 
-// Every composite node is unique per (kind, element, struct, parameters).
-using Key = std::tuple<TyKind, const TyData *, StructInfo *, std::vector<const TyData *>, bool>;
-
 const TyData *intern(TyKind kind, const TyData *element, StructInfo *info,
                      std::vector<const TyData *> parameters = {}, bool shared = false) {
-    static std::map<Key, std::unique_ptr<TyData>> table;
-    Key key{kind, element, info, parameters, shared};
-    auto found = table.find(key);
-    if (found != table.end())
-        return found->second.get();
-    auto data = std::make_unique<TyData>(
+    return TypeTable::current().intern(
         TyData{kind, element, info, std::move(parameters), nullptr, nullptr, shared});
-    const TyData *result = data.get();
-    table.emplace(std::move(key), std::move(data));
-    return result;
 }
 
 } // namespace
@@ -96,13 +84,8 @@ Ty Ty::structOf(StructInfo *info, const std::vector<Ty> &arguments) {
 }
 
 Ty Ty::typeParameterOf(TypeParameterInfo *info) {
-    static std::map<TypeParameterInfo *, std::unique_ptr<TyData>> table;
-    auto &slot = table[info];
-    if (!slot) {
-        slot = std::make_unique<TyData>(TyData{TyKind::TypeParameter, nullptr, nullptr, {}});
-        slot->typeParameter = info;
-    }
-    return Ty(slot.get());
+    return Ty(TypeTable::current().intern(
+        TyData{TyKind::TypeParameter, nullptr, nullptr, {}, nullptr, info}));
 }
 
 Ty substitute(Ty type, const TypeBindings &bindings) {
@@ -164,11 +147,7 @@ TypeBindings bindingsOf(Ty structType) {
 }
 
 Ty Ty::enumOf(EnumInfo *info) {
-    static std::map<EnumInfo *, std::unique_ptr<TyData>> table;
-    auto &slot = table[info];
-    if (!slot)
-        slot = std::make_unique<TyData>(TyData{TyKind::Enum, nullptr, nullptr, {}, info});
-    return Ty(slot.get());
+    return Ty(TypeTable::current().intern(TyData{TyKind::Enum, nullptr, nullptr, {}, info}));
 }
 
 int EnumInfo::memberIndex(const std::string &memberName) const {

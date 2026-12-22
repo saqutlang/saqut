@@ -89,10 +89,6 @@ struct FunctionInfo {
     // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
     // may call by its `__name`. `externName` is the runtime symbol.
     bool primitive = false;
-    // A std function that can reach `__panic` takes three hidden trailing parameters (file, line,
-    // column of the user code that called it): a panic of std code then points at the caller, not
-    // at std/*.sqt. Set by HirEmitter::markSiteFunctions.
-    bool needsSite = false;
     // A std type member (K-89): the first parameter is named `type`; `int.parse(s)` calls it with a
     // dummy first argument.
     bool typeMember = false;

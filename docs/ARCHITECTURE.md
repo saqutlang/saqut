@@ -244,6 +244,14 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Dizin:** `src/compiler/` (saqut_core'a girer, `saqutfrontend`'e bağlanır). Akış: `.sqt` → `saqutfrontend` ayrıştırıcısı → `TypeChecker`
   (ad çözümleme + tip denetimi, `TypedProgram`) → `HirEmitter` (Builder ile HeavyIR) → `hir::verify` → rc-opt → JIT (`src/driver/SqtDriver.cpp`).
   Tip hatası varsa HIR hiç üretilmez; doğrulayıcı hatası iç hata sayılır.
+- **İki aşama (`Compiler.h`):** `checkProgram(SourceSet, DiagnosticSink)` (`Check.cpp`) kaynakları, sözdizimi ağaçlarını,
+  modülleri, `TypedProgram`'ı, tip tablosunu ve tanıları birlikte sahiplenen `CheckedProgram` döndürür (taşınabilir).
+  `emitProgram(const CheckedProgram &, DiagnosticSink &)` (`Emit.cpp`) yalnız hatasız sonucu alır, sonucu değiştirmez
+  (std panic konumu kümesi emitter'ındır: `HirEmitterSite.cpp`).
+- **Tipler (`TypeTable`):** bileşik tip düğümleri programa aittir ve onunla ölür; emitter kendi tiplerini denetimin
+  tablosunun üstüne ayrı bir tabloya yazar.
+- **Kaynak kancası:** `driver::ModuleLoader` içeriği bir `SourceReader`'dan alır (varsayılan disk); bir yol bir kez sorulur.
+- Birim testi: `tests/compiler/main.cpp` (`saqut-compiler-tests`, ctest adı `compiler`).
 - **Kapsam (M1):** fonksiyon, parametre, yerel `let`/`const`, `int uint long ulong byte double bool string`, aritmetik/karşılaştırma/mantık, `if`/`while`/`for`,
   `break`/`continue`/`return`, string `+ == !=`, `as` (tamsayı↔tamsayı, tamsayı→double), yerleşik `print(string)` ve `print(int)`.
   Örtük dönüşüm yok; bağlamsız sabit `int`/`double`, bağlam tipi veriyorsa bağlam kazanır (#309 tur 3). Kapsam dışı yapılar `NotSupportedYet` verir.

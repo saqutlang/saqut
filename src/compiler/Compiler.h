@@ -1,5 +1,5 @@
-// The compiler entry point (issue #312): syntax tree -> type check -> HeavyIR. Diagnostics go to
-// the sink; a null result means at least one error was reported (nothing is emitted then).
+// The compiler entry points (issue #312), two stages: checkProgram (syntax trees -> typed program
+// and diagnostics) and emitProgram (error free typed program -> HeavyIR).
 #pragma once
 
 #include "frontend/Diagnostic.h"
@@ -13,6 +13,9 @@
 
 namespace saqut::compiler {
 
+struct TypedProgram; // ProgramInfo.h
+class TypeTable;     // TypeTable.h
+
 // One parsed file (DECISIONS.md K-45: one file is one module).
 struct SourceModule {
     const frontend::SourceFile *file = nullptr;
@@ -25,8 +28,48 @@ struct SourceModule {
     std::unordered_map<const frontend::SyntaxNode *, size_t> imports;
 };
 
-// `modules[0]` is the entry file; the others are the files it imports, directly or not.
-std::unique_ptr<hir::Module> compileProgram(const std::vector<SourceModule> &modules,
-                                            frontend::DiagnosticSink &sink);
+// The parsed files of one program. Files and trees live behind pointers, so the modules stay valid
+// when the set is moved.
+struct SourceSet {
+    std::vector<std::unique_ptr<frontend::SourceFile>> files; // a span's file id is the index
+    std::vector<std::unique_ptr<frontend::SyntaxTree>> trees;
+    std::vector<SourceModule> modules; // [0] is the entry file
+    // The file a diagnostic points into (SourceSpan::file); null for an unknown id.
+    const frontend::SourceFile *fileById(uint32_t id) const {
+        return id < files.size() ? files[id].get() : nullptr;
+    }
+};
+
+// The result of a check: everything the typed program points into, and the diagnostics.
+class CheckedProgram {
+  public:
+    CheckedProgram(CheckedProgram &&) noexcept;
+    CheckedProgram &operator=(CheckedProgram &&) noexcept;
+    ~CheckedProgram();
+
+    const SourceSet &sources() const { return sources_; }
+    const TypedProgram &program() const { return *program_; }
+    const TypeTable &types() const { return *types_; }
+    const frontend::DiagnosticSink &diagnostics() const { return diagnostics_; }
+    bool hasErrors() const { return diagnostics_.errorCount() > 0; }
+
+  private:
+    CheckedProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
+    friend CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
+
+    SourceSet sources_;
+    std::unique_ptr<TypeTable> types_;
+    std::unique_ptr<TypedProgram> program_;
+    frontend::DiagnosticSink diagnostics_;
+};
+
+// Type checks the files. `diagnostics` holds what loading reported: with an error there (a file
+// that did not parse) nothing is type checked.
+CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics);
+
+// HeavyIR of a checked program without errors (std::logic_error otherwise). Null on an internal
+// compiler error, which is reported to `sink`.
+std::unique_ptr<hir::Module> emitProgram(const CheckedProgram &checked,
+                                         frontend::DiagnosticSink &sink);
 
 } // namespace saqut::compiler

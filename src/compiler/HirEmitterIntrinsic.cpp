@@ -167,7 +167,7 @@ HirEmitter::Val HirEmitter::emitElementText(const SyntaxNode &node, const Val &v
     if (callee == nullptr) { // no text function for this type (a struct): its type name
         return {builder_.stringConst(tyName(type)), Own::Borrowed, Ty::String};
     }
-    if (found != nullptr && found->needsSite)
+    if (found != nullptr && needsSite(*found))
         for (hir::Value *site : siteArguments(node))
             values.push_back(site);
     return {builder_.call(callee, values), Own::Owned, Ty::String};
