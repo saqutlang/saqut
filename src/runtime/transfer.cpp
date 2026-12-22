@@ -2,7 +2,7 @@
 // has no other owner, and the deep copy behind `copy`. Both walk the graph over the TypeDesc field
 // tables. Strings are immutable values, not graph nodes; a channel inside a struct is a handle that
 // both sides share.
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/frozen.h"
@@ -11,17 +11,11 @@
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
+#include "support/CompilerMutation.h"
 
 #include <cstring>
 #include <unordered_map>
 #include <vector>
-
-extern "C" {
-void *rt_new(const saqut::rt::TypeDesc *desc, int64_t size);
-void *rt_array_new(const saqut::rt::TypeDesc *desc, int64_t cap);
-void rt_release_dead(void *object);
-[[noreturn]] void rt_panic_at(void *file, int32_t code, int32_t line, int32_t col);
-}
 
 namespace saqut::rt {
 namespace {
@@ -177,7 +171,6 @@ template <int64_t Marks> int64_t deepCopy(int64_t value) {
 }
 
 } // namespace
-} // namespace saqut::rt
 
 extern "C" {
 
@@ -218,3 +211,4 @@ int64_t rt_deep_copy_crossing(int64_t value) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

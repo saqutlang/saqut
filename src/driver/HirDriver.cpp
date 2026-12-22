@@ -1,4 +1,6 @@
 #include "driver/HirDriver.h"
+#include "heavyir/RuntimeDeclarations.h"
+#include "runtime/RuntimeFunctions.h"
 
 #include "heavyir/CycleAnalysis.h"
 #include "heavyir/Lower.h"
@@ -205,9 +207,9 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
     auto *um = lm->getFunction("main");
     um->name = "saqut_main"; // linkage name; the visible name stays "main"
     if (opts.debugger && um->dbgName.empty()) um->dbgName = "main";
-    auto *init = lm->addFunction("rt_aot_init", t.voidTy(), {t.i32(), t.ptr()}, lir::Linkage::Extern);
-    auto *fin = lm->addFunction("rt_aot_finish", t.i32(), {t.i64()}, lir::Linkage::Extern);
-    auto *run = lm->addFunction("rt_aot_run", t.i64(), {}, lir::Linkage::Extern);
+    auto *init = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_init);
+    auto *fin = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_finish);
+    auto *run = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_run);
     lir::Builder b(*lm);
     // saqut_entry(): the program on the runtime's own stack (rt_aot_run switches to it)
     auto *entry = lm->addFunction("saqut_entry", t.i64(), {});
@@ -549,9 +551,10 @@ func void @use(Node %n, Item %i, Holder %h) {
             dup2(devnull, 2);
             rt::setDebugChecks(true);
             static const rt::TypeDesc bad = {99, rt::KIND_OBJ, "corrupt", 16, nullptr, nullptr, 0, 0, nullptr, 0};
-            void *(*rtNew)(const rt::TypeDesc *, int64_t) = nullptr;
+            decltype(&rt::rt_new) rtNew = nullptr;
             for (auto &[n, a] : rt::symbols())
-                if (!std::strcmp(n, "rt_new")) rtNew = reinterpret_cast<void *(*)(const rt::TypeDesc *, int64_t)>(a);
+                if (!std::strcmp(n, "rt_new"))
+                    rtNew = reinterpret_cast<decltype(&rt::rt_new)>(a);
             rtNew(&bad, 16);
             _exit(0);
         }

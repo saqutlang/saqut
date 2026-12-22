@@ -19,6 +19,7 @@
 #include "compiler/ProgramInfo.h"
 #include "frontend/SourceFile.h"
 #include "heavyir/Builder.h"
+#include "heavyir/RuntimeDeclarations.h"
 
 #include <map>
 #include <string>
@@ -122,6 +123,9 @@ class HirEmitter {
     hir::Function *externFunction(const std::string &name, hir::Type *parameter);
     hir::Function *externFunction(const std::string &name, hir::Type *returnType,
                                   const std::vector<hir::Type *> &parameters);
+    // The extern declaration of a runtime function, its signature from RuntimeFunctions.def.
+    hir::Function *runtimeExtern(hir::RuntimeId id);
+    hir::Type *runtimeType(hir::RuntimeType type);
     std::string uniqueName(const std::string &base);
     void locate(const frontend::SyntaxNode &node);
 

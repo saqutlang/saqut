@@ -339,8 +339,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
 // `atCaller`: inside a std function that got the call site of its caller: the panic points there.
 void HirEmitter::emitPanic(const SyntaxNode &at, int code, bool atCaller) {
     hir::Type *intT = hirType(Ty::Int);
-    hir::Function *panic = externFunction("rt_panic_at", builder_.voidType(),
-                                          {builder_.stringType(), intT, intT, intT});
+    hir::Function *panic = runtimeExtern(hir::RuntimeId::rt_panic_at);
     const frontend::SourceFile &file = fileOf(at);
     frontend::LineColumn position = file.lineColumn(at.span.begin);
     if (atCaller) {

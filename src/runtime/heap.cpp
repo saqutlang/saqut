@@ -1,4 +1,5 @@
 #include "runtime/heap.h"
+#include "runtime/RuntimeFunctions.h"
 
 #include "support/CompilerMutation.h"
 #include "runtime/config.h"
@@ -11,8 +12,6 @@
 #include <sys/mman.h>
 
 namespace saqut::rt {
-
-extern "C" [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col);
 
 // True in malloc mode and under mutation 175: heapAlloc/heapFree then take the out-of-line path
 // (heap.h).
