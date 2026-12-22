@@ -69,6 +69,10 @@ class Liveness {
                 live_ = node.kind == NodeKind::Break ? targets_.back().afterBreak
                                                      : targets_.back().afterContinue;
             return;
+        case NodeKind::Else:
+        case NodeKind::Catch:
+            skippable(node);
+            return;
         case NodeKind::Return:
             live_.clear();
             children(node);
@@ -136,6 +140,17 @@ class Liveness {
         else
             walk(target);
         walk(*node.children[1]);
+    }
+
+    // `x else { }` / `x catch (e) { }`: the block runs on one path only, so a `return` in it does
+    // not end what is live after the whole expression.
+    void skippable(const SyntaxNode &node) {
+        const Names after = live_;
+        for (size_t i = node.children.size(); i-- > 1;)
+            if (node.children[i] != nullptr)
+                walk(*node.children[i]);
+        live_.insert(after.begin(), after.end());
+        walk(*node.children[0]);
     }
 
     // `if` / `switch`: each branch starts from what is live after the statement. Without an `else`

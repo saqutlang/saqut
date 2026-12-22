@@ -1,0 +1,26 @@
+// A `return` inside `x else { }` leaves only that path: what is read after it is still alive at an earlier `send`.
+// OUTPUT: kept 2
+// OUTPUT: kept 2
+
+struct Item {
+    name : string;
+    n : int;
+}
+
+struct Pair {
+    left : Item;
+    right : Item;
+}
+
+int main() {
+    let item : Item = {name = "kept", n = 2};
+    let pair : Pair = {left = item, right = item};
+    let ch : channel<Pair> = channel<Pair>(2);
+    ch.send(copy pair);
+    let got : Pair = ch.receive() else {
+        return 1;
+    };
+    print(got.left.name + " " + (got.right.n as string));
+    print(pair.left.name + " " + (pair.right.n as string));
+    return 0;
+}
