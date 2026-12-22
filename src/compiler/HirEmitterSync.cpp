@@ -10,20 +10,25 @@ using frontend::SyntaxNode;
 
 // The empty mutex object exists; the value crosses into it like a `send`, and its reference is the
 // mutex's from here on.
-void HirEmitter::storeInNewMutex(const SyntaxNode &node, const Val &mutex) {
+void HirEmitter::storeInNewMutex(const SyntaxNode &node, Val &mutex) {
     const SyntaxNode &argument = *node.children[1];
     Ty mutexType = concrete(mutex.type);
+    bool splits = mayBranch(argument); // the new handle then waits in a $variable
+    Val handle = splits ? spill(mutex) : mutex;
     Val value = emitExpression(argument);
+    if (splits)
+        handle.value = builder_.optUnwrap(hirType(mutexType), handle.value);
     locate(node);
     holdOperand(argument, value);
     releaseDeadLocals(node, {&argument});
     locate(node);
     emitTransferCheck(argument, value);
     value = convertTo(value, mutexType.parameters()[0]);
-    hir::Value *bits = toSlot(value);
+    hir::Value *bits = ownSlot(value);
     builder_.callRuntime(builder_.voidType(), "rt_mutex_unlock",
-                         {builder_.refBits(hirType(mutexType), mutex.value), bits});
+                         {builder_.refBits(hirType(mutexType), handle.value), bits});
     emptyMovedLocal(argument);
+    mutex.value = handle.value;
 }
 
 // A value the slot of the mutex holds as it is, not in a box of its own.
@@ -130,7 +135,7 @@ hir::Value *HirEmitter::unlockValue(const Scope &scope) {
     Val value = readBinding(scope.names.at(scope.unlock.name));
     if (scope.unlock.direct)
         value.own = Own::Owned;
-    return toSlot(value);
+    return ownSlot(value);
 }
 
 } // namespace saqut::compiler

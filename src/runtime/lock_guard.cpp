@@ -18,7 +18,6 @@
 
 extern "C" {
 void rt_free(void *p);
-int64_t rt_deep_copy(int64_t value);
 }
 
 namespace saqut::rt {
@@ -148,24 +147,20 @@ int64_t rt_mutex_enter(int64_t container, int64_t value) {
         enterProtected(*currentMemory(), reinterpret_cast<ObjHeader *>(value)));
 }
 
-// `value` is read into a place that keeps it: a reference of the reader's own, to a copy when the
-// original belongs to a protected value.
+// A string (or null) is read into a place that keeps it: a reference of the reader's own, to a copy
+// when the original belongs to a protected value.
 int64_t rt_mutex_leave(int64_t value) {
-    auto *object = reinterpret_cast<ObjHeader *>(value);
-    if (!object)
+    auto *string = reinterpret_cast<ObjHeader *>(value);
+    if (!string)
         return value;
-    if (isHandle(object)) {
-        rt_handle_retain(object);
-    } else if (object->rc < 0) {
-        if (object->rc != RT_IMMORTAL)
-            rt_frozen_retain(object);
-    } else if (!(object->rc & RC_PROTECTED)) {
-        object->rc += 1;
+    if (string->rc < 0) {
+        if (string->rc != RT_IMMORTAL)
+            rt_frozen_retain(string);
+    } else if (!(string->rc & RC_PROTECTED)) {
+        string->rc += 1;
     } else {
         stackHeadroom();
-        if (isString(object))
-            return reinterpret_cast<int64_t>(copyString(object));
-        return rt_deep_copy(value);
+        return reinterpret_cast<int64_t>(copyString(string));
     }
     return value;
 }

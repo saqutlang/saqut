@@ -1,8 +1,8 @@
 // HIR generation: the two edges of a protected value (docs/ADR.md ADR-9/7; DECISIONS.md K-121/13).
 // Inside a `lock` block a reference that is stored goes through `rt_mutex_enter`, and a string (or
-// boxed value) that is read into a place that keeps it goes through `rt_mutex_leave`. Both are
-// emitted by the shape of the code; the runtime decides by the protected bit whether there is
-// anything to do (src/runtime/lock_guard.cpp).
+// a value carrying strings) that is read into a place that keeps it goes through `rt_mutex_leave`.
+// Both are emitted by the shape of the code; the runtime decides by the protected bit whether there
+// is anything to do (src/runtime/lock_guard.cpp).
 #include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
@@ -48,38 +48,57 @@ void HirEmitter::collectReadOnly(const SyntaxNode &node) {
             collectReadOnly(*child);
 }
 
-// Strings and boxed values are copied on the way out; structs and arrays cannot leave the block at
-// all (the ownership analysis), and handles are counted atomically.
+// Strings, and the values that carry references in place (`Result`, a nested opt: they travel in a
+// box), are copied on the way out. Structs and arrays cannot leave the block at all (the ownership
+// analysis), and handles are counted atomically.
 HirEmitter::Val HirEmitter::leaveProtected(const SyntaxNode &node, Val value) {
     if (node.kind != NodeKind::Name && node.kind != NodeKind::Member &&
         node.kind != NodeKind::Index && node.kind != NodeKind::Call)
         return value;
-    Ty type = value.type;
+    Ty type = concrete(value.type);
     if (value.value == nullptr || !isReferenceTy(type) || isMovableTy(type) || isHandleTy(type) ||
         readOnly_.count(&node) != 0 ||
         compilerMutation() == 220) // mutation 220: nothing is copied on the way out
         return value;
     hir::Type *longT = hirType(Ty::Long);
-    hir::Value *bits = builder_.callRuntime(longT, "rt_mutex_leave",
-                                            {builder_.refBits(hirType(type), value.value)});
-    hir::Value *kept = builder_.bitsRef(hirType(type), bits);
-    releaseIfOwned(value);
-    return {kept, Own::Owned, type};
+    if (isDirectSlot(type)) { // a string, or an opt of one
+        hir::Value *bits = builder_.callRuntime(longT, "rt_mutex_leave",
+                                                {builder_.refBits(hirType(type), value.value)});
+        hir::Value *kept = builder_.bitsRef(hirType(type), bits);
+        releaseIfOwned(value);
+        return {kept, Own::Owned, value.type};
+    }
+    Val kept = fromSlot(type, ownSlot(value)); // such values are a few words
+    kept.type = value.type;
+    return kept;
+}
+
+// The slot of a value that goes to the other side of a protected value's edge: one reference, and
+// for a value in a box a copy of everything in it, strings included. A `Result` is no reference of
+// its own for the ownership analysis, so its Error may be held elsewhere as well.
+hir::Value *HirEmitter::ownSlot(Val value) {
+    Ty type = concrete(value.type);
+    if (!isReferenceTy(type) || isDirectSlot(type))
+        return toSlot(value);
+    hir::Type *box = hirType(syntheticStruct({{"value", type}}));
+    hir::Value *original = toSlot(value);
+    hir::Value *copy = builder_.callRuntime(hirType(Ty::Long), "rt_deep_copy", {original});
+    builder_.release(box, builder_.bitsRef(box, original));
+    return copy;
 }
 
 // `value` is about to be stored into `container`. Returns what to store, owned by the caller.
 HirEmitter::Val HirEmitter::enterProtected(const Val &container, Val value) {
-    Ty type = value.type;
+    Ty type = concrete(value.type);
     if (value.value == nullptr || !isReferenceTy(type) || isHandleTy(type) ||
         compilerMutation() == 219) // mutation 219: what gets in is not marked
         return value;
-    value = makeOwned(value);
-    hir::Type *longT = hirType(Ty::Long);
-    hir::Value *bits =
-        builder_.callRuntime(longT, "rt_mutex_enter",
-                             {builder_.refBits(hirType(container.type), container.value),
-                              builder_.refBits(hirType(type), value.value)});
-    return {builder_.bitsRef(hirType(type), bits), Own::Owned, type};
+    hir::Value *bits = ownSlot(value);
+    bits = builder_.callRuntime(hirType(Ty::Long), "rt_mutex_enter",
+                                {builder_.refBits(hirType(container.type), container.value), bits});
+    Val entered = fromSlot(type, bits);
+    entered.type = value.type;
+    return entered;
 }
 
 } // namespace saqut::compiler

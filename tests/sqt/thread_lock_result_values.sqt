@@ -1,0 +1,72 @@
+// Values that carry references in place (`Result`, a nested opt) go into and out of a protected value: each side gets
+// its own copy, also of the Error a local `Result` still holds.
+// DEBUG: on
+// OUTPUT: 4
+// OUTPUT: boom
+// OUTPUT: boom
+// OUTPUT: boom boom
+// OUTPUT: 7
+// OUTPUT: boom 3
+// OUTPUT: boom
+
+struct Item {
+    r : Result<int>;
+    o : opt<opt<string>>;
+    n : opt<int>;
+}
+
+struct Tab {
+    items : Item[];
+    results : Result<int>[];
+}
+
+string why(r : Result<int>) {
+    let n : int = r catch e {
+        return e.message;
+    };
+    return n as string;
+}
+
+int main() {
+    let text : string = "bo" + "om";
+    let m : mutex<Tab> = mutex<Tab>({items = [], results = []});
+    let kept : Result<int> = 0;
+    let deep : opt<opt<string>> = null;
+    let inner : opt<string> = text;
+    let failed : Result<int> = Error(text);
+    lock (m as t) {
+        t.results.push(failed);
+        t.items.push({r = 1, o = null, n = 4});
+        t.items[0].r = failed;
+        t.items[0].o = inner;
+        t.results.insert(0, failed);
+        kept = t.items[0].r;
+        deep = t.items[0].o;
+        t.items[0].r = 7;
+        t.items[0].o = null;
+        let n : int = t.items[0].n ?? 0;
+        print(n);
+    }
+    print(why(kept));
+    let shown : opt<string> = deep ?? null;
+    print(shown ?? "-");
+    lock (m as t) {
+        let first : Result<int> = t.results[0];
+        let second : Result<int> = t.results[1];
+        print(why(failed) + " " + text);
+        t.results.pop();
+        kept = first;
+        print(t.items[0].r catch e { yield 0; });
+    }
+    let one : mutex<Result<int>> = mutex<Result<int>>(failed);
+    let out : Result<int> = 0;
+    lock (one as v) {
+        out = v;
+        v = 3;
+    }
+    lock (one as v) {
+        print(why(out) + " " + ((v catch e { yield 0; }) as string));
+    }
+    print(why(kept));
+    return 0;
+}
