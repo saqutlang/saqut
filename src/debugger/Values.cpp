@@ -133,8 +133,7 @@ Values::Text Values::renderStructure(const ValueSource &source, int depth) {
         if (!process_.read(source.address + type.member("error")->offset, error))
             return {kInvalid};
         if (error != 0) {
-            Text text = part(*type.member("error"), "Error");
-            return {"Error " + text.value, text.children};
+            return part(*type.member("error"), "Error");
         }
         const DebugMember &value = *type.member("value");
         if (value.type != nullptr && startsWith(value.type->name, "opt<")) {

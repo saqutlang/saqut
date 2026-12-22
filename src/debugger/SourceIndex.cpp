@@ -91,9 +91,29 @@ class SourceWalker {
         case NodeKind::Enum:
             enumeration(node);
             break;
+        case NodeKind::MoveArgument:
+            moved(node.children.empty() ? nullptr : node.children[0]);
+            break;
+        case NodeKind::Call:
+            if (!node.children.empty() && node.children[0]->kind == NodeKind::Member &&
+                node.children[0]->text == "send")
+                for (size_t i = 1; i < node.children.size(); ++i)
+                    moved(node.children[i]);
+            break;
+        case NodeKind::SpawnStatement:
+            if (!node.children.empty())
+                for (size_t i = 1; i < node.children[0]->children.size(); ++i)
+                    moved(node.children[0]->children[i]);
+            break;
         default:
             break;
         }
+    }
+
+    void moved(const SyntaxNode *value) {
+        if (value != nullptr && value->kind == NodeKind::Name)
+            index_.moves_.emplace(std::make_pair(key_, std::string(value->text)),
+                                  startLine(*value));
     }
 
     void aggregate(const SyntaxNode &node) {
@@ -146,6 +166,13 @@ const Declaration *SourceIndex::variable(const std::string &key, unsigned line,
                                          const std::string &name) const {
     auto found = variables_.find({key, line, name});
     return found == variables_.end() ? nullptr : &found->second;
+}
+
+bool SourceIndex::movedBetween(const std::string &key, const std::string &name, unsigned first,
+                               unsigned last) const {
+    auto [begin, end] = moves_.equal_range({key, name});
+    return std::any_of(
+        begin, end, [&](const auto &move) { return move.second >= first && move.second <= last; });
 }
 
 unsigned SourceIndex::functionLine(const std::string &key, unsigned first, unsigned last) const {

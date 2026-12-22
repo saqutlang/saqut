@@ -149,14 +149,20 @@ void Engine::addLocal(std::vector<Variable> &result, const RawFrame &frame,
     std::string written = declaration != nullptr && !generic ? declaration->type : "";
     ValueSource source{frame.framePointer + local.frameOffset, local.type, written};
     Variable variable = session.values->describe(local.name, source);
-    bool unassigned = !local.parameter && line <= local.line;
-    if (!unassigned && declaration != nullptr && written.rfind("opt<", 0) != 0 &&
-        session.values->isNullPointer(source)) {
-        variable.value = declaration->initialized ? "<moved>" : "<not initialized>";
-        variable.children = variable.indexedCount = 0;
-    }
-    if (unassigned) {
-        variable.value = "<not initialized>";
+    const char *replacement = nullptr;
+    if (!local.parameter && line <= local.line)
+        replacement = "<not initialized>";
+    else if (declaration != nullptr && written.rfind("opt<", 0) != 0 &&
+             session.values->isNullPointer(source))
+        // a null reference in a variable that cannot be null: given away, not yet assigned, or
+        // released by the compiler after its last use
+        replacement = session.sources.movedBetween(session.symbols.path(function.file), local.name,
+                                                   local.line, line)
+                          ? "<moved>"
+                      : declaration->initialized ? "<released>"
+                                                 : "<not initialized>";
+    if (replacement != nullptr) {
+        variable.value = replacement;
         variable.children = variable.indexedCount = 0;
     }
     auto same = std::find_if(result.begin(), result.end(),

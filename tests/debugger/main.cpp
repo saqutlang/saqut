@@ -3,6 +3,7 @@
 #include "debugger/Debuggee.h"
 #include "debugger/Debugger.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -200,6 +201,12 @@ void testCompileError() {
     check(error.find("missing") != std::string::npos, "compile error text: " + error);
 }
 
+int lineOf(const std::string &source, const std::string &text) {
+    size_t at = source.find(text);
+    check(at != std::string::npos, "test text not found: " + text);
+    return 1 + static_cast<int>(std::count(source.begin(), source.begin() + at, '\n'));
+}
+
 // The stop after a step: the line it is in.
 unsigned stepTo(Run &run, void (Debugger::*step)(uint64_t), uint64_t thread,
                 std::string *function = nullptr) {
@@ -367,6 +374,175 @@ void testTwoThreadsOneBreakpoint() {
     same(run.recorder.out, "1325\n", "output");
 }
 
+const char *const kValues = R"SQT(import { abs } from "math";
+
+struct Point {
+    x : int;
+    y : int;
+}
+enum Color { RED, GREEN, BLUE }
+class Base {
+    public name : string;
+    Base(name : string) {
+        this.name = name;
+    }
+    public virtual string hello() {
+        return this.name;
+    }
+}
+class Derived extends Base {
+    public extra : int;
+    Derived(name : string) {
+        super(name);
+        this.extra = 42;
+    }
+    public override string hello() {
+        return "d";
+    }
+}
+void each(values : int[], action : void(int)) {
+    for (const v : int in values) {
+        action(v);
+    }
+}
+T identity<T>(v : T) {
+    return v;
+}
+Result<int> half(v : int) {
+    if (v < 0) {
+        return Error("neg");
+    }
+    return v / 2;
+}
+void consume(b : Point) {
+    print(b.x as string);
+}
+int main() {
+    let i : int = 5;
+    let by : byte = 200;
+    let u : uint = 7;
+    let l : long = -9;
+    let ul : ulong = 10;
+    let d : double = 1.5;
+    let flag : bool = true;
+    let s : string = "héllo";
+    let arr : int[] = [1, 2, 3];
+    let p : Point = {x = 1, y = 2};
+    let c : Color = Color.BLUE;
+    let b : Base = new Derived("dd");
+    let o : opt<int> = null;
+    let o2 : opt<int> = 3;
+    let op : opt<Point> = null;
+    let os : opt<string> = "q";
+    let r : Result<int> = half(10);
+    let r2 : Result<int> = half(-1);
+    let ch : channel<int> = channel<int>(3);
+    ch.send(1);
+    let m : mutex<Point> = mutex<Point>({x = 3, y = 4});
+    let a : atomic<int> = atomic<int>(11);
+    let strs : string[] = ["a", "b"];
+    let pts : Point[] = [{x = 9, y = 8}];
+    let moved : Point = {x = 7, y = 7};
+    let cm : channel<Point> = channel<Point>(1);
+    cm.send(move moved);
+    let n : int = identity(3);
+    let text : string = identity("z");
+    each(arr, void(x : int) {
+        n = n + x;
+    });
+    let w : mutex<int> = mutex<int>(5);
+    let gone : Base = new Base("x");
+    let done : bool = true;
+    print(n as string);
+    print(arr.length + p.x + strs.length + pts.length + ch.length + cm.length);
+    print(b.hello() + gone.name + s + text);
+    print(a.get() + (by as int) + (u as int) + (l as int) + (ul as int) + (d as<truncate> int));
+    lock (m as held) {
+        print(held.x);
+    }
+    lock (w as number) {
+        print(number);
+    }
+    if (flag && done && c == Color.BLUE && o == null && op == null) {
+        print((o2 ?? 0) + (r ?? 0) + (r2 ?? 0) + i);
+        print(os ?? "");
+    }
+    return 0;
+}
+)SQT";
+
+void dump(Run &run, const std::vector<Variable> &variables, int depth) {
+    for (const Variable &variable : variables) {
+        std::printf("%*s%s : %s = %s\n", depth * 4, "", variable.name.c_str(),
+                    variable.type.c_str(), variable.value.c_str());
+        if (depth < 1 && variable.children != 0)
+            dump(run, run.debugger->children(variable.children, 0, 5), depth + 1);
+    }
+}
+
+void testValues() {
+    Run run(kValues);
+    if (!run.launch())
+        return;
+    run.at({unsigned(lineOf(kValues, "print(n as string);"))});
+    Stop stop = run.resumeToStop();
+    Frame frame = run.top(stop.thread);
+    if (std::getenv("SAQUT_SHOW"))
+        dump(run, run.debugger->locals(frame.id), 0);
+    const std::pair<const char *, const char *> wanted[] = {
+        {"i", "5"},
+        {"by", "200"},
+        {"u", "7"},
+        {"l", "-9"},
+        {"ul", "10"},
+        {"d", "1.5"},
+        {"flag", "true"},
+        {"s", "\"héllo\""},
+        {"arr", "int[3]"},
+        {"p", "Point {x = 1, y = 2}"},
+        {"c", "Color.BLUE"},
+        {"b", "Derived {name = \"dd\", extra = 42}"},
+        {"o", "null"},
+        {"o2", "3"},
+        {"op", "null"},
+        {"os", "\"q\""},
+        {"r", "5"},
+        {"r2", "Error {message = \"neg\"}"},
+        {"ch", "channel (length 1, capacity 3)"},
+        {"m", "mutex (unlocked)"},
+        {"a", "atomic 11"},
+        {"strs", "string[2]"},
+        {"pts", "Point[1]"},
+        {"moved", "<moved>"},
+        {"text", "\"z\""},
+        {"n", "9"}};
+    for (const auto &[name, value] : wanted)
+        same(run.value(frame, name), value, name);
+    std::string error;
+    auto evaluate = [&](const char *path) {
+        auto variable = run.debugger->evaluate(frame.id, path, error);
+        return variable ? variable->value : "error: " + error;
+    };
+    same(evaluate("arr[2]"), "3", "element");
+    same(evaluate("pts[0].y"), "8", "path");
+    same(evaluate("b.name"), "\"dd\"", "field of the real class");
+    same(evaluate("m.value.x"), "3", "inside a mutex");
+    same(evaluate("arr[3]"), "error: index 3 is out of range", "range");
+    same(evaluate("p.z"), "error: no member 'z' in p", "member");
+    same(evaluate("nothing"), "error: undefined variable 'nothing'", "name");
+    check(evaluate("p.x + 1").rfind("error: ", 0) == 0, "no operators");
+    auto array = run.debugger->evaluate(frame.id, "arr", error);
+    if (array) {
+        auto range = run.debugger->children(array->children, 1, 1);
+        check(range.size() == 1 && range[0].name == "[1]" && range[0].value == "2", "a range");
+    }
+    check(run.debugger->children(12345, 0, 0).empty(), "an unknown reference");
+    MemoryUse use = run.debugger->memoryUse();
+    check(use.liveObjects > 10 && use.liveBytes > 100 && use.residentBytes > 1000000,
+          "memory use " + std::to_string(use.liveObjects) + " " + std::to_string(use.liveBytes));
+    run.finish();
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -379,6 +555,7 @@ const Case kCases[] = {
     {"entry_and_step_over", testEntryAndStepOver},
     {"step_recursion", testStepRecursion},
     {"step_into_and_out", testStepIntoAndOut},
+    {"values", testValues},
     {"step_among_threads", testStepAmongThreads},
     {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };
