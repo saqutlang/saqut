@@ -55,6 +55,9 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
             operands[i] = convertTo(operands[i], substitute(function.parameters[i - 1], bindings));
     }
     locate(node);
+    if (send && isReferenceSlot(concrete(operands[0].type).parameters()[0]) &&
+        compilerMutation() != 227) // mutation 227: the sender lets go after the value is visible
+        return emitSend(*nodes[1], operands[0], operands[1]);
     Val receiver = operands[0];
     std::vector<hir::Value *> arguments;
     for (size_t i = 1; i < operands.size(); ++i)

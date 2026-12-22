@@ -91,6 +91,22 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
     releaseValue({old, Own::Owned, slot});
 }
 
+// `ch.send(x)` of a counted value goes to the runtime from the call site: the sender has to give
+// up every reference of its own before the value is visible, because the receiver may release it
+// on another processor at once and the count is not atomic. So the runtime gets exactly one.
+HirEmitter::Val HirEmitter::emitSend(const SyntaxNode &argument, const Val &channel, Val value) {
+    hir::Value *self = builder_.refBits(hirType(concrete(channel.type)), channel.value);
+    if (value.own != Own::Owned) {
+        retainValue(value);
+        value.own = Own::Owned;
+    }
+    emptyMovedLocal(argument);
+    hir::Value *taken =
+        builder_.callRuntime(builder_.boolType(), "rt_channel_send", {self, toSlot(value)});
+    releaseIfOwned(channel);
+    return {taken, Own::Plain, Ty::Bool};
+}
+
 // What the call still needs gets a reference of its own before dead locals let go of theirs. A
 // moved local is the exception: its reference is the one handed over.
 void HirEmitter::holdOperand(const SyntaxNode &argument, Val &value) {
