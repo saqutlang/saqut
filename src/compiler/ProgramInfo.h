@@ -208,11 +208,24 @@ enum class Transfer {
 
 // What the checker resolved that cannot be worked out from its other maps afterwards. Filled only
 // for editor checking (CheckOptions::editor).
+// What the checker saw at the placeholder an editor writes at the cursor (kProbeName).
+struct Probe {
+    enum class Kind { None, Member, TypeMember, Name, Type, Field };
+    Kind kind = Kind::None;
+    Ty subject = Ty::Error; // Member: the object's type; TypeMember: the type; Field: the struct
+    // Name: the variables in scope (inner declarations hide outer ones)
+    std::unordered_map<std::string, const frontend::SyntaxNode *> locals;
+    const ModuleScope *module = nullptr;
+    const StructInfo *currentClass = nullptr; // for private and protected members
+};
+inline constexpr std::string_view kProbeName = "__complete";
+
 struct EditorRecord {
     // Name node of a local, parameter or capture -> the node that declares it
     std::unordered_map<const frontend::SyntaxNode *, const frontend::SyntaxNode *> localUses;
     // declaring node -> the type of the variable
     std::unordered_map<const frontend::SyntaxNode *, Ty> declaredTypes;
+    Probe probe;
 };
 
 struct TypedProgram {

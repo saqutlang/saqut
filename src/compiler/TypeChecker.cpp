@@ -49,6 +49,8 @@ void TypeChecker::declareBuiltins() {
 Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
     if (typeNode.kind == NodeKind::Missing)
         return Ty::Error; // the parser already reported the missing type
+    if (isProbe(typeNode.text))
+        probe(Probe::Kind::Type);
     if (typeNode.kind == NodeKind::ArrayType) {
         Ty element = resolveType(*typeNode.children[0]);
         if (element == Ty::Void) {

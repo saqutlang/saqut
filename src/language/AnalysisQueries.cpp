@@ -84,8 +84,4 @@ std::vector<Location> Analysis::referencesAt(const frontend::SourceFile &file,
     return result;
 }
 
-std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &, size_t) const {
-    return {};
-}
-
 } // namespace saqut::language

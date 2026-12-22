@@ -76,6 +76,10 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     bool writes = std::exchange(assigningField_, false); // only this member, not its object
     const SyntaxNode &object = *node.children[0];
     std::string name(node.text);
+    if (isProbe(name)) {
+        probeMember(node);
+        return std::nullopt;
+    }
     Ty typeName = typeNameOf(object);
     std::optional<MemberSignature> member;
     std::string available;

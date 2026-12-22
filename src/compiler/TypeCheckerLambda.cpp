@@ -52,6 +52,8 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
 
 const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name,
                                                     bool writes) {
+    if (isProbe(name))
+        probe(Probe::Kind::Name);
     for (size_t depth = scopes_.size(); depth-- > 0;) {
         auto found = scopes_[depth].find(name);
         if (found == scopes_[depth].end())
