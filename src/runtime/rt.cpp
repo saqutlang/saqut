@@ -97,7 +97,7 @@ int64_t liveAllocations() {
     return liveAllocationsOfAllIsolates() + liveHandles();
 }
 bool debugChecksEnabled() { return gDebugChecks; }
-bool lockChecksEnabled() { return gDebugChecks || gLockChecks; }
+bool lockChecksEnabled() { return gLockChecks; }
 void setLockChecks(bool on) { gLockChecks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 extern "C" void rt_free(void *p);

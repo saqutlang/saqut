@@ -208,7 +208,8 @@ int64_t liveAllocations();
 // Debug checking: every object's header (desc version and kind) is validated at birth and death.
 // An invalid header ends the process with exit code 102 and the message "desc validation failed".
 void setDebugChecks(bool on);
-// Every unlock of a mutex walks its value and checks it (on under `--debug` and in the sqt tests).
+// Every unlock of a mutex walks its value and checks it. Only the sqt tests turn it on: it costs as
+// much as the value is big, so a user's program must not pay it, not even under `--debug`.
 bool lockChecksEnabled();
 void setLockChecks(bool on);
 // Where the word of an `atomic<T>` sits, for the generated code (checked in atomic.cpp).
