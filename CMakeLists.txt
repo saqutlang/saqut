@@ -139,6 +139,7 @@ add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${C
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/context.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/scheduler.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/blocking.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/sysmon.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/thread.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/callback.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/transfer.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
