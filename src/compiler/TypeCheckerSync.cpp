@@ -104,7 +104,7 @@ bool TypeChecker::checkLock(const SyntaxNode &node) {
     ++lockDepth_;
     bool ends = checkBlock(*node.children[1], false);
     --lockDepth_;
-    scopes_.pop_back();
+    popScope(); // also forgets the late locals of the block
     return ends;
 }
 

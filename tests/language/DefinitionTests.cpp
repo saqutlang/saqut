@@ -125,6 +125,14 @@ void realFiles() {
     }
 }
 
+// A late local of a `lock` block is forgotten with the block (it was read after it was freed).
+void lateLocalInLock() {
+    Case c = load({{"main.sqt", "int main() { let m : mutex<int> = mutex<int>(1);\n"
+                                "  lock (m as v) { let late : int; late = v; }\n"
+                                "  for (let i : int = 0; i < 2; i += 1) { }\n  return 0; }\n"}});
+    CHECK(c.analysis->problems().empty());
+}
+
 void outline() {
     Case c = load({{"main.sqt", "struct P { x : int; }\n"
                                 "enum E { A, B }\n"
@@ -152,6 +160,7 @@ void testDefinitions() {
     nothingThere();
     outline();
     realFiles();
+    lateLocalInLock();
 }
 
 } // namespace saqut::language::testing

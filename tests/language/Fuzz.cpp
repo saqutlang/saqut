@@ -4,6 +4,10 @@
 #include "frontend/Lexer.h"
 #include "language/Analysis.h"
 
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/common_interface_defs.h>
+#endif
+
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -40,7 +44,7 @@ void runQueries(const Analysis &analysis, const frontend::SourceFile &file, size
 }
 
 void runCase(const std::string &path, const std::string &text, size_t focus,
-             const std::string &label) {
+             const std::string &label, bool queries) {
     snprintf(currentCase, sizeof currentCase, "%s %s", path.c_str(), label.c_str());
     alarm(20);
     auto reader = [&](const std::string &asked, std::string &error) -> std::optional<std::string> {
@@ -48,7 +52,7 @@ void runCase(const std::string &path, const std::string &text, size_t focus,
                              : driver::readSourceFromDisk(asked, error);
     };
     auto analysis = Analysis::analyze(path, reader);
-    if (const frontend::SourceFile *file = analysis->file(path))
+    if (const frontend::SourceFile *file = analysis->file(path); file != nullptr && queries)
         runQueries(*analysis, *file, focus);
     alarm(0);
 }
@@ -76,15 +80,17 @@ void cutFile(const std::string &path, const std::string &text, const std::vector
     }
     for (size_t i = 0; i < tokens.size(); i += step) {
         size_t cut = tokens[i].end;
-        runCase(path, text.substr(0, cut), cut, "cut at " + std::to_string(cut));
+        bool queries = counts.cuts % options.queryEvery == 0;
+        runCase(path, text.substr(0, cut), cut, "cut at " + std::to_string(cut), queries);
+        counts.queried += queries;
         ++counts.cuts;
     }
 }
 
 void mutateFile(const std::string &path, const std::string &text, const std::vector<Piece> &tokens,
-                size_t count, FuzzCounts &counts) {
+                const FuzzOptions &options, FuzzCounts &counts) {
     std::mt19937 random(static_cast<unsigned>(text.size()));
-    for (size_t i = 0; i < count && !tokens.empty(); ++i) {
+    for (size_t i = 0; i < options.mutationsPerFile && !tokens.empty(); ++i) {
         const Piece &token = tokens[random() % tokens.size()];
         bool drop = i % 2 == 0;
         std::string changed = text;
@@ -92,8 +98,11 @@ void mutateFile(const std::string &path, const std::string &text, const std::vec
             changed.erase(token.begin, token.end - token.begin);
         else
             changed.insert(token.end, " " + text.substr(token.begin, token.end - token.begin));
+        bool queries = counts.mutations % options.queryEvery == 0;
         runCase(path, changed, token.begin,
-                (drop ? "without token at " : "doubled token at ") + std::to_string(token.begin));
+                (drop ? "without token at " : "doubled token at ") + std::to_string(token.begin),
+                queries);
+        counts.queried += queries;
         ++counts.mutations;
     }
 }
@@ -101,8 +110,14 @@ void mutateFile(const std::string &path, const std::string &text, const std::vec
 } // namespace
 
 FuzzCounts fuzzFiles(const std::vector<std::string> &paths, const FuzzOptions &options) {
+#ifdef __SANITIZE_ADDRESS__
+    // the sanitizer reports the crash itself; name the case after it
+    __sanitizer_set_death_callback([] { fprintf(stderr, "\nCRASH in %s\n", currentCase); });
+    std::signal(SIGALRM, onCrash);
+#else
     for (int signal : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGALRM})
         std::signal(signal, onCrash);
+#endif
     FuzzCounts counts;
     for (const std::string &path : paths) {
         std::ifstream input(path, std::ios::binary);
@@ -110,9 +125,9 @@ FuzzCounts fuzzFiles(const std::vector<std::string> &paths, const FuzzOptions &o
         buffer << input.rdbuf();
         std::string text = buffer.str();
         std::vector<Piece> tokens = tokensOf(path, text);
-        runCase(path, text, 0, "unchanged");
+        runCase(path, text, 0, "unchanged", true);
         cutFile(path, text, tokens, options, counts);
-        mutateFile(path, text, tokens, options.mutationsPerFile, counts);
+        mutateFile(path, text, tokens, options, counts);
         ++counts.files;
     }
     return counts;
