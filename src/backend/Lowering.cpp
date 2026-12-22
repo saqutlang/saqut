@@ -390,14 +390,27 @@ private:
         if (f.gcSlots) emitGcPrologue(f, F);
 
         // %temporaries are block-local, so the blocks can be processed in text order
+        std::unordered_set<const BasicBlock *> headers = loopHeaders(f);
+        SrcLoc previous; // of the last instruction of the block before this one
         for (auto &bb : f.blocks) {
             b_.SetInsertPoint(blocks_[bb.get()]);
+            // The code that joins branches or steps a loop (`if.end`, `each.step`) carries the location
+            // of the statement before it, which may never have run: no line for it, or a debugger stops
+            // on a body that is not executed. A loop header keeps it: it is where each turn stops.
+            bool glue = !headers.count(bb.get()) && previous.valid();
             for (auto &I : bb->insts) {
-                setLoc(I->loc);
+                glue = glue && I->loc.file == previous.file && I->loc.line == previous.line &&
+                       I->loc.col == previous.col;
+                if (glue && curSP_)
+                    b_.SetCurrentDebugLocation(llvm::DILocation::get(ctx_, 0, 0, curSP_));
+                else
+                    setLoc(I->loc);
                 auto *v = inst(*I);
                 if (I->dest) b_.CreateStore(v, vars_.at(I->dest));
                 else if (v) vals_[I.get()] = v;
             }
+            if (!bb->insts.empty())
+                previous = bb->insts.back()->loc;
         }
         // unreachable blocks: close them with unreachable to keep the LLVM verifier happy
         for (auto &bb : f.blocks) {
@@ -408,6 +421,19 @@ private:
             }
         }
         if (dib_) dib_->finalizeSubprogram(curSP_);
+    }
+
+    // The blocks that a later block (or the block itself) branches back to.
+    static std::unordered_set<const BasicBlock *> loopHeaders(const Function &f) {
+        std::unordered_set<const BasicBlock *> before, headers;
+        for (auto &bb : f.blocks) {
+            before.insert(bb.get());
+            for (auto &I : bb->insts)
+                for (const BasicBlock *target : I->blocks)
+                    if (before.count(target))
+                        headers.insert(target);
+        }
+        return headers;
     }
 
     // ------------------------------------------------------------ shadow stack

@@ -63,7 +63,8 @@ add_executable(saqut-protocol-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/proto
 # linker copy the variable into our executable, and gdb/lldb would look at the original.
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/debugger/Debuggee.cpp" PROPERTIES COMPILE_OPTIONS -fPIC)
 # The debugger engine used directly (src/debugger/Debugger.h); it starts itself as the debuggee
-add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp"
+               "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/sweep.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
     saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
@@ -73,7 +74,8 @@ add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CUR
 add_test(NAME language COMMAND saqut-language-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME protocol COMMAND saqut-protocol-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME compiler COMMAND saqut-compiler-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_definitions(saqut-debugger-tests PRIVATE SAQUT_BINARY="$<TARGET_FILE:saqut>")
+target_compile_definitions(saqut-debugger-tests PRIVATE SAQUT_BINARY="$<TARGET_FILE:saqut>"
+                           SAQUT_SOURCE_TESTS="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 add_dependencies(saqut-debugger-tests saqut)
 add_test(NAME debugger COMMAND saqut-debugger-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 set_tests_properties(debugger PROPERTIES TIMEOUT 600)

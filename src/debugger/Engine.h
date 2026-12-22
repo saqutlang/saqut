@@ -97,6 +97,7 @@ class Engine : public Debugger {
     std::vector<Breakpoint> placeBreakpoints(const std::string &path,
                                              const std::vector<unsigned> &lines);
     std::string absolutePath(const std::string &path) const;
+    long fileOf(const Symbols &symbols, const std::string &path) const;
 
     std::vector<RawFrame> framesOf(const RemoteThread &thread);
     uint64_t greenThreadOf(pid_t thread);

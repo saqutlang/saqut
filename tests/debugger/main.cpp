@@ -1,7 +1,10 @@
 // Tests of the debugger engine through Debugger.h only: each writes a small program, drives the
 // engine and checks what it reports. Every wait has a time limit.
+#include "Sweep.h"
 #include "debugger/Debuggee.h"
 #include "debugger/Debugger.h"
+#include "runtime/config.h"
+#include "runtime/heap.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,13 +16,16 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
+#include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
 
 using namespace saqut::debugger;
+namespace rt = saqut::rt;
 
 namespace {
 
@@ -859,6 +865,261 @@ void testAbsolutePaths() {
     run.finish();
 }
 
+// The code that joins branches and steps loops has no line: a body that does not run is never a
+// place to stop.
+void testDeadBodies() {
+    const std::string source = "int main() {\n"
+                               "    let n : int = 0;\n"
+                               "    for (let i : int = 0; i < 2; i += 1) {\n"
+                               "        if (i > 5) {\n"
+                               "            n += 100;\n"
+                               "        }\n"
+                               "    }\n"
+                               "    for (const c : uint in \"\") {\n"
+                               "        print(c as int);\n"
+                               "    }\n"
+                               "    print(n);\n"
+                               "    return 0;\n"
+                               "}\n";
+    Run run(source);
+    if (!run.launch(true))
+        return;
+    Stop stop = run.resumeToStop();
+    std::string lines;
+    while (stop.reason == StopReason::Entry || stop.reason == StopReason::Step) {
+        unsigned line = run.top(stop.thread).line;
+        lines += std::to_string(line) + " ";
+        if (line >= 12)
+            break;
+        run.debugger->stepOver(stop.thread);
+        stop = run.next();
+    }
+    same(lines, "2 3 4 3 4 3 8 11 12 ", "stepped lines");
+    run.finish();
+}
+
+// Every verified line that runs is hit (Sweep.h).
+void testSweep() {
+    for (const char *name : {"cycles_fuzz", "enums_switch", "foreach_strings", "globals_init_order",
+                             "loop_expressions", "generics_basic", "thread_preemption"}) {
+        SweepResult result =
+            sweepBreakpoints(std::string(SAQUT_SOURCE_TESTS) + "/sqt/" + name + ".sqt");
+        for (const std::string &failure : result.failures)
+            check(false, failure);
+        check(result.hit > 5 && result.out == result.oracleOut, std::string("sweep of ") + name);
+    }
+}
+
+// ---- broken memory: the test writes into the stopped program and then asks for everything
+
+struct Victim {
+    pid_t pid = 0;
+    std::vector<std::pair<uint64_t, uint64_t>> writable; // mappings
+
+    Victim() {
+        for (const auto &task : std::filesystem::directory_iterator("/proc/self/task")) {
+            std::ifstream children(task.path() / "children");
+            pid_t child = 0;
+            if (children >> child)
+                pid = child;
+        }
+        std::ifstream maps("/proc/" + std::to_string(pid) + "/maps");
+        std::string line;
+        while (std::getline(maps, line)) {
+            unsigned long long low = 0, high = 0;
+            char rights[8] = {};
+            if (std::sscanf(line.c_str(), "%llx-%llx %4s", &low, &high, rights) == 3 &&
+                rights[0] == 'r' && rights[1] == 'w' && high - low < (uint64_t(1) << 28))
+                writable.push_back({low, high});
+        }
+    }
+    bool read(uint64_t address, void *to, size_t size) const {
+        iovec local{to, size}, remote{reinterpret_cast<void *>(address), size};
+        return process_vm_readv(pid, &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+    }
+    bool write(uint64_t address, const void *from, size_t size) const {
+        iovec local{const_cast<void *>(from), size},
+            remote{reinterpret_cast<void *>(address), size};
+        return process_vm_writev(pid, &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+    }
+    uint64_t word(uint64_t address) const {
+        uint64_t value = 0;
+        read(address, &value, sizeof value);
+        return value;
+    }
+    void set(uint64_t address, uint64_t value) const { write(address, &value, sizeof value); }
+    // Every address (8 byte aligned) where `bytes` are.
+    std::vector<uint64_t> find(const void *bytes, size_t size) const {
+        std::vector<uint64_t> found;
+        for (auto [low, high] : writable) {
+            std::vector<char> data(high - low);
+            if (!read(low, data.data(), data.size()))
+                continue;
+            for (size_t i = 0; i + size <= data.size() && found.size() < 64; i += 8)
+                if (std::memcmp(data.data() + i, bytes, size) == 0)
+                    found.push_back(low + i);
+        }
+        return found;
+    }
+    std::vector<uint64_t> findWord(uint64_t value) const { return find(&value, sizeof value); }
+};
+
+const char *const kVictim = R"(class Node {
+    public next : opt<Node>;
+    public tag : int = 0;
+}
+int main() {
+    let x : int = 7;
+    let s : string = "VICTIM-" + (x as string);
+    let a : int[] = [1111111, 2222222, 3333333];
+    let n : Node = new Node();
+    n.tag = 7777777;
+    let ch : channel<int> = channel<int>(4);
+    ch.send(5);
+    let m : mutex<int> = mutex<int>(3);
+    let done : int = 1;
+    print(s.length + a.length + n.tag + ch.length + done);
+    lock (m as held) {
+        print(held);
+    }
+    return 0;
+}
+)";
+
+// Everything an editor may ask while stopped, with children down to some depth. Returns the lines
+// `name=value`.
+std::string askEverything(Run &run, uint64_t thread) {
+    std::string seen;
+    auto walk = [&](auto &self, const std::vector<Variable> &variables, int depth) -> void {
+        for (const Variable &variable : variables) {
+            seen += variable.name + "=" + variable.value + "\n";
+            if (depth < 4 && variable.children != 0)
+                self(self, run.debugger->children(variable.children, 0, 8), depth + 1);
+        }
+    };
+    auto start = std::chrono::steady_clock::now();
+    for (const Thread &one : run.debugger->threads())
+        run.debugger->stack(one.id);
+    for (const Frame &frame : run.debugger->stack(thread)) {
+        walk(walk, run.debugger->locals(frame.id), 0);
+        std::string error;
+        for (const char *path : {"s", "a[2]", "a[1000000000]", "n.next.next.next.tag", "m.value"})
+            run.debugger->evaluate(frame.id, path, error);
+    }
+    run.debugger->memoryUse();
+    auto took = std::chrono::steady_clock::now() - start;
+    check(took < std::chrono::seconds(20), "answered in time");
+    return seen;
+}
+
+void has(const std::string &seen, const std::string &text, const std::string &what) {
+    check(seen.find(text) != std::string::npos, what + ": no '" + text + "' in\n" + seen);
+}
+
+void testBrokenMemory() {
+    Run run(kVictim);
+    if (!run.launch())
+        return;
+    run.at({unsigned(lineOf(kVictim, "print(s.length"))});
+    Stop stop = run.resumeToStop();
+    Victim victim;
+    check(victim.pid > 0, "the debuggee");
+    std::string before = askEverything(run, stop.thread);
+    has(before, "s=\"VICTIM-7\"", "the string");
+    // the objects and the slots that point to them
+    int32_t numbers[3] = {1111111, 2222222, 3333333};
+    uint64_t data = 0, array = 0, text = 0, node = 0, slot = 0;
+    for (uint64_t at : victim.find(numbers, sizeof numbers))
+        for (uint64_t holder : victim.findWord(at))
+            if (victim.word(holder - 16) == 3)
+                data = at, array = holder - 32;
+    char letters[8] = {'V', 'I', 'C', 'T', 'I', 'M', '-', '7'};
+    for (uint64_t at : victim.find(letters, sizeof letters))
+        if (victim.word(at - 16) == 8)
+            text = at - 32;
+    int32_t tag = 7777777;
+    for (uint64_t at : victim.find(&tag, sizeof tag))
+        if (!victim.findWord(at - 24).empty())
+            node = at - 24;
+    check(array != 0 && text != 0 && node != 0, "found the objects");
+    if (array == 0 || text == 0 || node == 0)
+        return;
+    std::vector<uint64_t> arraySlots = victim.findWord(array);
+    check(!arraySlots.empty(), "a slot of the array");
+    if (arraySlots.empty())
+        return;
+    slot = arraySlots.back(); // the local, on the stack
+
+    auto broken = [&](const std::string &what, uint64_t address, uint64_t value,
+                      const std::string &expected) {
+        uint64_t old = victim.word(address);
+        victim.set(address, value);
+        std::string seen = askEverything(run, stop.thread);
+        if (!expected.empty())
+            has(seen, expected, what);
+        victim.set(address, old);
+    };
+    broken("an unmapped pointer", slot, 0xdeadbeef000, "a=<invalid");
+    broken("an unaligned pointer", slot, 3, "a=<invalid");
+    broken("a huge length", array + 16, uint64_t(1) << 60, "a=<invalid");
+    broken("length past the capacity", array + 16, 4, "a=<invalid object>");
+    victim.set(array + 24, uint64_t(1) << 62); // capacity
+    broken("a huge array", array + 16, uint64_t(1) << 61, "[0]=1111111");
+    victim.set(array + 24, 3);
+    broken("data nowhere", array + 32, 0x10, "[0]=<invalid memory>");
+    broken("a huge string", text + 16, uint64_t(1) << 50, "s=<invalid object>");
+    broken("a long string", text + 16, uint64_t(1) << 30, "(1073741824 bytes)");
+    broken("no descriptor", node + 8, 0x1234000, "n=<invalid object>");
+    broken("a descriptor that is data", node + 8, data, "n=<invalid object>");
+    broken("a cycle", node + 16, node, "next=Node");
+    // a freed block: the free list's marker and pointer in the header
+    uint64_t header[2] = {victim.word(node), victim.word(node + 8)};
+    victim.set(node, 0xF7EEF7EEF7EEF7EE);
+    broken("a freed object", node + 8, node + 64, "n=<invalid object>");
+    victim.set(node, header[0]);
+    victim.set(node + 8, header[1]);
+
+    // random damage all over the objects and the stack of the thread
+    std::vector<uint64_t> targets;
+    for (uint64_t object : {array, text, node})
+        for (int i = 0; i < 6; ++i)
+            targets.push_back(object + 8 * i);
+    for (int i = -64; i < 256; ++i)
+        targets.push_back(slot + 8 * i);
+    std::mt19937_64 random(1);
+    const uint64_t interesting[] = {0, 1, ~uint64_t(0), uint64_t(1) << 63, array, node, slot};
+    for (int round = 0; round < 150; ++round) {
+        std::vector<std::pair<uint64_t, uint64_t>> saved;
+        for (int i = 0; i < 8; ++i) {
+            uint64_t address = targets[random() % targets.size()];
+            saved.push_back({address, victim.word(address)});
+            victim.set(address, random() % 3 == 0 ? random()
+                                                  : interesting[random() % std::size(interesting)]);
+        }
+        askEverything(run, stop.thread);
+        for (auto it = saved.rbegin(); it != saved.rend(); ++it)
+            victim.set(it->first, it->second);
+    }
+    same(askEverything(run, stop.thread), before, "after the damage was undone");
+
+    // the runtime's own lists, looped: the page list and the live threads
+    uint64_t page = node & ~uint64_t(rt::kPage - 1);
+    broken("a looped page list", page + offsetof(rt::Page, next), page, "");
+    uint64_t record = slot & ~uint64_t(rt::config::kStackAlignBytes - 1);
+    int looped = 0;
+    for (uint64_t at : victim.findWord(record))
+        if (victim.word(at - 8) == 1) { // the node {next, id, record} of the live threads
+            uint64_t old = victim.word(at - 16);
+            victim.set(at - 16, at - 16);
+            size_t count = run.debugger->threads().size();
+            check(count == 1, "a looped thread list: " + std::to_string(count));
+            victim.set(at - 16, old);
+            ++looped;
+        }
+    check(looped > 0, "found the thread list");
+    run.finish();
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -880,9 +1141,25 @@ const Case kCases[] = {
     {"repeated_sessions", testRepeatedSessions},
     {"same_output", testSameOutput},
     {"absolute_paths", testAbsolutePaths},
+    {"dead_bodies", testDeadBodies},
+    {"sweep", testSweep},
+    {"broken_memory", testBrokenMemory},
     {"step_among_threads", testStepAmongThreads},
     {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };
+
+// `--sweep <file>`: a breakpoint on every line (Sweep.h); exit 1 when a line is missed.
+int sweep(const std::string &file) {
+    SweepResult result = sweepBreakpoints(file);
+    for (const std::string &failure : result.failures)
+        std::printf("SWEEP FAIL %s\n", failure.c_str());
+    if (result.out != result.oracleOut)
+        std::printf("SWEEP DIFF output of %s\n--- recorder\n%s--- engine\n%s", file.c_str(),
+                    result.oracleOut.c_str(), result.out.c_str());
+    std::printf("SWEEP %s: %zu lines ran, %zu set, %zu hit, exit %d\n", file.c_str(),
+                result.executed, result.verified, result.hit, result.code);
+    return result.failures.empty() && result.out == result.oracleOut ? 0 : 1;
+}
 
 // `--measure <file> [line]`: the time of a run under the engine (with a line: of every hit of a
 // breakpoint there). Compare with `<this> __debug-target <file>`, the same code without a tracer.
@@ -917,6 +1194,8 @@ int measure(const std::string &file, unsigned line) {
 int main(int argc, char **argv) {
     if (int code = 0; runDebuggeeIfRequested(argc, argv, code))
         return code;
+    if (argc > 2 && std::strcmp(argv[1], "--sweep") == 0)
+        return sweep(argv[2]);
     if (argc > 2 && std::strcmp(argv[1], "--measure") == 0)
         return measure(argv[2], argc > 3 ? std::atoi(argv[3]) : 0);
     char pattern[] = "/tmp/saqut-debugger-XXXXXX";

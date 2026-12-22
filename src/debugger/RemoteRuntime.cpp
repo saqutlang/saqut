@@ -6,6 +6,7 @@
 #include "runtime/scheduler.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
 
@@ -67,7 +68,8 @@ std::vector<RemoteThread> RemoteRuntime::threads() const {
     if (!process_.read(isolate_ + offsetof(rt::Isolate, scheduler), scheduler) ||
         !process_.read(scheduler + offsetof(rt::Scheduler, live) + 16, next))
         return result;
-    for (size_t count = 0; next != 0 && count < kThreadLimit; ++count) {
+    std::unordered_set<uint64_t> seen; // a broken list may loop
+    while (next != 0 && seen.size() < kThreadLimit && seen.insert(next).second) {
         uint64_t node[3] = {};
         if (!process_.read(next, node))
             break;
@@ -108,7 +110,8 @@ void RemoteRuntime::memoryUse(uint64_t &objects, uint64_t &bytes) const {
         for (size_t list : {offsetof(rt::Heap, pages), offsetof(rt::Heap, largePages)}) {
             uint64_t next = 0;
             process_.read(heap + list, next);
-            for (size_t seen = 0; next != 0 && seen < kPageLimit; ++seen) {
+            std::unordered_set<uint64_t> seen; // a broken list may loop
+            while (next != 0 && seen.size() < kPageLimit && seen.insert(next).second) {
                 alignas(rt::Page) unsigned char page[sizeof(rt::Page)];
                 if (!process_.read(next, page, sizeof page))
                     break;
