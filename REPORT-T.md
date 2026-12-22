@@ -1067,14 +1067,60 @@ sqttest 1536/0 (Debug, Release, ASan), `saqut test` üçünde geçti, ctest (Rel
 Kapı geçildi (ölçüm ve yöntem ADR-9 ve `a8d4239`; bu oturumda yeniden koşulmadı).
 
 ### S-2c: gerçek paylaşım ilkelleri
-SON DURUM: KISMEN. Yalnız "koşullu `share`'den sonra yeniden `share`" maddesi yapıldı. Başlanmayanlar: kanal/mutex/atomic'in C++ runtime nesnesine taşınması, TypeDesc tutamaç bayrağı, `shared<T>` grup sayacı, `copy`/string yaşatma kuralları, `rt_cc_candidate` sahip denetiminin kaldırılması, panic temizliği ve bunların kırma testleri. Durma koşulu oluşmadı; iş bu koşuya sığdırılmadı.
+Üç parça uygulandı; hâlâ tek OS thread. Commit'ler: `da4aecb`, `8a59d80` (parça 1), `f86beae` (parça 2), `0629ca1` (parça 3), `851e35f` (biçim), `3ddf688` (mutasyonlar), `189c08a` (parser-golden).
 
-- `shared on some path only` hatası artık `share` noktasında verilmez; yazma `written after share`, taşıma/ödünç kullanım `is shared` hatasını verir. `thread_share_loop_errors` içindeki iki `share` noktası hatası kaldırıldı; yeni test `thread_share_conditional`.
-- sqttest 1537 denetim / 406 program / 0 hata (normal, ASan); `saqut test` "all tests passed" (normal). TSan ve kapı koşulmadı (değişiklik yalnız derleyici analizinde).
+**Parça 1, tutamaçlar ve string sınırı.** SON DURUM: TAMAM. Kanal, mutex, atomic C++ runtime nesnesi (`channel.cpp`, `sync.cpp`, `handle.cpp`), TypeDesc sürüm 4 tutamaç bayrağı, atomik retain/release, sınırda string kopyası, `rt_cc_candidate` sahip denetimi kalktı.
+**Parça 2, `shared<T>` grup sayacı.** SON DURUM: TAMAM. HIR `shareable T`, `frozen.cpp`. Share geçmeyen 22 bench'in LLVM'i S-2c öncesiyle yalnız TypeDesc sürümü, sayaç maskesi ve ad numaraları normalize edilince aynı; parça 1 ile parça 2 arasında 26/26 aynı (tek fark maske sabiti).
+**Parça 3, panik temizliği.** SON DURUM: KISMEN (aşağıdaki "karşılanmayan"). `unwind.cpp`: son üye ölünce `TAŞINMAMIŞ` nesneler toptan bırakılır, tuttukları taşınmış/donmuş/tutamaç referansları azaltılır. RSS (aynı program, temizlik yok → var): 2000 thread × 20 000 int: 149 MB → 77 MB; 10 000 thread: 437 MB → 77 MB; 1500 yığın taşması: 510 MB → 78 MB.
 
-S-2c'yi alacak için koddan görülen iki nokta (denenmedi):
-- Üretilen kod nesne retain/release'inde işaret bitine bakmıyor (yalnız string'de). Grup sayacı ve global `mutex`/`atomic` tutamaçlarının birden çok thread'den sayılması için ya nesne yoluna bir dal girer (kapı riski) ya da Lower statik tipten (tutamaç, `shared<T>`) atomik yol üretir; ikincisinde `shared` bilgisinin HIR'a taşınması gerekir.
-- Kanala gönderilen ve spawn argümanı olan string'ler bugün taşınmıyor/kopyalanmıyor, iki thread aynı string'i atomik olmayan sayaçla tutabiliyor; S-2d'den önce gönderimde kopya gerekir.
+**Karşılanmayan.** Yalnız ölen thread'in yığınında duran **tutamaç ve donmuş** referanslar sızar (`PLAN.md` SORU S-2c-SIZINTI). ASan: yerel kanal kurup panikleyen thread 1448 B / 5 ayırma; yalnız yerelde donmuş değer tutan thread 16 B / 1 ayırma; `lock` içinde ölen thread bir mutex referansı (112 B). Görev metni yalnız taşınmış nesnenin sızmasına izin veriyor.
+
+**Testler** (`saqut test`, son kaynak): Debug: sqt 1572/0 (423 program), hir 801/801, heap 46/46, debug 160/160, lir 15/15. Release: aynı sayılar. ASan: sqt 1571/0 (RSS denetimi ASan'de yok), diğerleri aynı. ctest (Release) 4/4. `scripts/tsan_heap_pool.sh` geçti.
+Yeni testler: `thread_handle_{values,in_handle,close_values,many,dead_owner}`, `thread_string_boundary`, `thread_frozen_{lifetime,cycles,const_readers}`, `thread_lock_nested_candidates`, `thread_panic_{cleanup,overflow_cleanup,deep_cleanup,locked_insert,kept_strings,memory}`; neg-hir `obj_new_atomic_rc`, `shareable_not_heap`; heap testleri: dolu sayfa, öksüz sayfa.
+
+**Kapı** (i5-10200H, 4 çekirdek/8 thread, `taskset -c 2`, 9 koşu, eski = 9436c45, `scripts/gate_bench.py`, son ikili). En kötü: list_churn +%2,2 (0,245 → 0,250), binary_trees_small +%1,5, integer_text +%1,1, tree_parse +%1,1; en iyi graph_cycles −%2,1. +%3'ü aşan yok. Parça 1'de ilk koşuda list_churn +%4,2 idi; `gDebugChecks` tek okumaya indirildi (+%1,8).
+
+**Gönderim** (`scripts/send_bench.py`, önce = S-2c öncesi ikili). `move` her satırda hızlandı (ör. send_array_struct/10: 90 → 57 ns; send_tree/1e6: 21,05 → 18,23 ms). `copy`: betiğin `timeout=`'lu `subprocess` beklemesi süreyi ~50 ms basamağına yuvarladığı için kopya sütunu beklemesiz ayrıca ölçüldü:
+
+| bench / N | copy önce | copy sonra |
+|---|---|---|
+| send_array_struct 10 / 1000 / 1e5 / 1e6 | 217 ns / 254 ns / 11,5 us / 151,9 us | 216 ns / 255 ns / 11,6 us / 146,9 us |
+| send_list 10 / 1000 / 1e5 / 1e6 | 663 ns / 74,6 us / 9,47 ms / 96,6 ms | 710 ns / 80,0 us / 9,75 ms / 103,0 ms |
+| send_tree 10 / 1000 / 1e5 / 1e6 | 633 ns / 76,4 us / 9,64 ms / 102,5 ms | 711 ns / 83,5 us / 10,03 ms / 104,1 ms |
+| send_struct_array 10 / 1000 / 1e5 / 1e6 | 717 ns / 74,0 us / 9,72 ms / 98,1 ms | 803 ns / 80,8 us / 10,20 ms / 105,9 ms |
+
+İşaretçili grafikte kopya **%2–12 yavaş**. Neden: `rt_deep_copy` artık `TAŞINDI` koymuyor (yerel kopya panik temizliğinde sızmasın), gönderim kopyayı ikinci kez yürüyor (perf, send_tree N=1000: `crossBoundary` + slot yürüyüşü %8; komut 14,68 G → 15,92 G). Olası çare (yapılmadı): gönderim argümanı olan `copy` için ayrı runtime girişi.
+
+**Mutex/atomic** (5 koşunun en iyisi): `atomic.add` 20 M: 0,05 → 0,24 s (2,5 → 12 ns); `lock` 10 M: 0,21 → 0,37 s (21 → 37 ns); kanal send+receive 20 M: 1,09 → 0,67 s. Aynı makinede C++: düz toplama 1,4 ns, `lock xadd` 4,4 ns, ayrı çağrılı load+CAS 7,8 ns, `std::mutex` çifti 5,2 ns. Atomic'te eski kod atomik değildi; bizim yol iki runtime çağrısı + CAS. Mutex'te `lock` ve `unlock` iç kilidi birer kez alıyor (≈10 ns) ve runtime çağrıları eklendi; kalan fark ayrıştırılmadı. **Hız hedefi bu iki işlemde tutmadı.**
+
+**Mutasyonlar** (`build-mutation`, tek tek; kontrol 0 temiz):
+
+| no | bozulan | yakalayan |
+|---|---|---|
+| 211 | string kopyalanmaz | `thread_panic_kept_strings` |
+| 212 | tutamaç sayacı düşmez | 56 hata (`thread_01`…) |
+| 213 | grup sayacı düşmez | 11 hata (`thread_12`, `16c`, `23`…) |
+| 214 | panik temizliği yok | `thread_panic_memory` (RSS) |
+| 215 | paylaşılabilir kapanışı bir düzey eksik | `thread_frozen_lifetime` |
+| 216 | `TAŞINDI` konmaz | 12 hata (`thread_frozen_cycles`, `thread_panic_cleanup`…) |
+| 217 | öksüz sayfa bırakılmaz | heap testi "orphaned page" |
+| 218 | `partialOwner` sıfırlanmaz | heap testi "full page" |
+
+1–210 arası mutasyon taraması yeniden koşulmadı (K-63).
+
+**Sapmalar.**
+- `atomic<T>` işlemleri üretilen LLVM atomikleri değil, runtime çağrısı (`std::atomic`, seq_cst); tutamaç retain/release de runtime çağrısı.
+- Global `const x = share ...` artık gerçekten donduruluyor (önceden yalnız derleme denetimi vardı); değer başka yerde tutuluyorsa yerel `share` gibi panik.
+- Yığın payı yoklaması: runtime'ın paylaşılan yapı değiştiren girişleri çerçevenin 16 KB altını okur. Yoklamasız, taşma `rt_new` ortasında vurup nesne kaybettiriyordu (ASan: 100 thread'de 97 sızıntı). Bedeli: ayırma yapan özyinelemede thread derinliği 5417 → 5113 (−%5,6).
+- Panikleyen thread'in temizliği yığının tepesinden başlatılır (`callOnStack`).
+- Kilit bloğu referans alıp vermiyorsa `unlock` korunan grafiği yürümez (`rt_mutex_untouched`).
+- Ana thread'in belleği hiç süpürülmez (global'ler orada); ana thread'in geri çağrı grubunda panikleyenin çöpü program sonuna kadar kalır.
+- Yeni test yönergesi `// MAX_RSS_MB: n` (ASan derlemesinde denetlenmez).
+- Kendini taşıyan alınmamış mesajlı kanal artık `LEAK` bildirir (çıkış 3); K-126/4 gereği döngü toplayıcı kapsamında değil, eskiden toplanıyordu.
+
+**Önceden var olan, düzeltilmeyen hata** (S-2c öncesi ikiliyle doğrulandı): `ch.send({name = "a" + "b", reply = channel<int>(1)})` derleyici iç hatası verir ("%t19 is defined in block … cannot be used in block …").
+
+**Koşulmayanlar.** Fark/fuzz testleri, tam mutasyon taraması, TSan altında dil programları (yalnız heap havuzu testi), AOT ile bench.
 
 ### S-2d, S-2e
 SON DURUM: BAŞLANMADI.
