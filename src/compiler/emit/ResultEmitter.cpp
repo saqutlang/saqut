@@ -1,0 +1,147 @@
+// ResultEmitter: see ResultEmitter.h.
+#include "compiler/emit/ResultEmitter.h"
+#include "compiler/emit/ConversionEmitter.h"
+#include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ExpressionEmitter.h"
+#include "compiler/emit/FlowEmitter.h"
+#include "compiler/emit/LocalEmitter.h"
+#include "compiler/emit/OptionalEmitter.h"
+#include "compiler/emit/ScopeEmitter.h"
+#include "compiler/emit/StatementEmitter.h"
+#include "compiler/emit/TypeEmitter.h"
+#include "support/CompilerMutation.h"
+
+namespace saqut::compiler::emit {
+
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+hir::Value *ResultEmitter::resultFailed(Ty resultType, hir::Value *result) {
+    Ty errorSlot = Ty::optionalOf(types_.errorTy());
+    return optionals_.optionalHas(errorSlot,
+                                  builder_.fieldGet(types_.hirType(resultType), result, 1));
+}
+
+// Borrowed from the Result.
+hir::Value *ResultEmitter::resultValue(Ty resultType, hir::Value *result) {
+    Ty valueSlot = Ty::optionalOf(resultType.element());
+    return optionals_.optionalGet(valueSlot,
+                                  builder_.fieldGet(types_.hirType(resultType), result, 0));
+}
+
+hir::Value *ResultEmitter::resultError(Ty resultType, hir::Value *result) {
+    Ty errorSlot = Ty::optionalOf(types_.errorTy());
+    return optionals_.optionalGet(errorSlot,
+                                  builder_.fieldGet(types_.hirType(resultType), result, 1));
+}
+
+// `Error("message")`: a new Error object (+1).
+Val ResultEmitter::emitErrorCall(const SyntaxNode &node) {
+    Val message = counting_.makeOwned(expressions_.emitExpression(*node.children[1]));
+    context_.locate(node);
+    Ty type = types_.errorTy();
+    return {builder_.objNew(types_.hirType(type), {{0, message.value}}), Own::Owned, type};
+}
+
+// `weak(x)`: a new weak box for the class object (+1); the target's count does not change.
+Val ResultEmitter::emitWeakCall(const SyntaxNode &node) {
+    Val target = expressions_.emitExpression(*node.children[1]);
+    context_.locate(node);
+    Ty targetType = context_.typeOf(*node.children[1]);
+    hir::Value *box = builder_.weakNew(types_.hirType(targetType), target.value);
+    counting_.releaseIfOwned(target);
+    return {box, Own::Owned, Ty::weakOf(targetType)};
+}
+
+// `w.get()`: the target retained (+1) as an opt, null once the target died.
+Val ResultEmitter::emitWeakGet(const SyntaxNode &node) {
+    const SyntaxNode &callee = *node.children[0];
+    Val box = expressions_.emitExpression(*callee.children[0]);
+    context_.locate(node);
+    Ty target = context_.typeOf(*callee.children[0]).element();
+    hir::Value *value = builder_.weakGet(types_.hirType(target), box.value);
+    counting_.releaseIfOwned(box);
+    return {value, Own::Owned, Ty::optionalOf(target)};
+}
+
+// The success value out of a Result held in `left`: moved out when the Result was an owned
+// temporary (the value is retained, then the Result released), borrowed otherwise.
+Val ResultEmitter::takeResultValue(const Val &left) {
+    Ty inner = left.type.element();
+    Val value{resultValue(left.type, left.value), isReferenceTy(inner) ? Own::Borrowed : Own::Plain,
+              inner};
+    if (left.own == Own::Owned) {
+        value = counting_.makeOwned(value);
+        counting_.releaseValue(left);
+    }
+    return value;
+}
+
+// `x?`: on failure the function returns the same Error at once (its locals are released, rule 12).
+Val ResultEmitter::emitPropagate(const SyntaxNode &node) {
+    Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
+    context_.locate(node);
+    hir::Block *failed = builder_.declareBlock(context_.uniqueName("propagate.failed"));
+    hir::Block *ok = builder_.declareBlock(context_.uniqueName("propagate.ok"));
+    hir::Value *condition = resultFailed(left.type, left.value);
+    if (compilerMutation() == 61) // mutation 61: a failure is never passed up
+        condition = builder_.constBool(false);
+    builder_.condBr(condition, failed, ok);
+    flow_.startBlock(failed);
+    Val error{resultError(left.type, left.value), Own::Borrowed, types_.errorTy()};
+    Val returned = conversions_.resultFailure(context_.concrete(state_.info->returnType), error);
+    counting_.releaseIfOwned(left);
+    scopes_.releaseScopes(0);
+    builder_.ret(returned.value);
+    flow_.startBlock(ok);
+    return takeResultValue(left);
+}
+
+// `x catch e { ... }` and `x ?? y` on a Result. On the error path an owned Result is kept by a
+// hidden local of the block's scope, so `yield` / `return` / `break` release it with the locals.
+Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
+    Ty type = context_.typeOf(node);
+    Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
+    context_.locate(node);
+    hir::Var *slot = locals_.declareLocal(type, isCatch ? "catch.value" : "coalesce.value");
+    builder_.markVariableArtificial(slot);
+    hir::Block *failed = builder_.declareBlock(context_.uniqueName("result.failed"));
+    hir::Block *ok = builder_.declareBlock(context_.uniqueName("result.ok"));
+    LazyBlock end{context_.uniqueName("result.end"), nullptr};
+    builder_.condBr(resultFailed(left.type, left.value), failed, ok);
+    flow_.startBlock(ok);
+    counting_.storeRaw(slot,
+                       counting_.makeOwned(conversions_.convertTo(takeResultValue(left), type)));
+    builder_.br(flow_.useLazy(end));
+    flow_.startBlock(failed);
+    size_t depth = state_.scopes.size();
+    scopes_.pushScope();
+    if (left.own == Own::Owned && compilerMutation() != 62) { // mutation 62: the Result leaks
+        hir::Var *kept = locals_.declareLocal(left.type, "failed");
+        builder_.markVariableArtificial(kept);
+        counting_.storeRaw(kept, left);
+        locals_.keepReference(kept, left.type);
+    }
+    if (isCatch) {
+        if (!node.text.empty()) { // `e`: borrowed from the Result, which outlives the block
+            hir::Var *error = locals_.declareLocal(types_.errorTy(), std::string(node.text));
+            builder_.setVariableDebugName(error, std::string(node.text));
+            counting_.storeRaw(
+                error, {resultError(left.type, left.value), Own::Borrowed, types_.errorTy()});
+            state_.scopes.back().names[std::string(node.text)] = {error, types_.errorTy()};
+        }
+        state_.yieldTargets.push_back({slot, type, false, &end, depth});
+        statements_.emitBlock(*node.children[1], true);
+        state_.yieldTargets.pop_back();
+    } else {
+        Val fallback = expressions_.emitExpression(*node.children[1]);
+        counting_.storeRaw(slot, counting_.makeOwned(conversions_.convertTo(fallback, type)));
+    }
+    scopes_.popScope();
+    if (!state_.terminated)
+        builder_.br(flow_.useLazy(end));
+    flow_.finishValueForm(end);
+    return counting_.readSlot(slot, type);
+}
+
+} // namespace saqut::compiler::emit

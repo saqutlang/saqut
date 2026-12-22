@@ -28,13 +28,13 @@
 # 22 `&&` / `||` do not short-circuit             24 `x op= y` behaves like `x = y`
 # 25 `<` is compiled as `<=`                      26 print(int) does not widen to i64 (verifier must reject)
 # 27 main's return value is dropped (exit code 0) 28 the sign of a negative literal is lost
-# `as` modes (#332 step 3, src/compiler/CastRules.cpp and HirEmitterCast.cpp):
+# `as` modes (#332 step 3, src/compiler/CastRules.cpp and emit/CastEmitter.cpp):
 # 30 `as<floor>` and `as<ceil>` are swapped        31 a plain integer narrowing is checked (panics again)
 # 32 `as<clamp>` behaves like `as<wrap>`            33 `as<round>` rounds halves toward zero
 # 34 a plain double -> integer `as` rounds instead of truncating
 # 35 `as<wrap>` widening from a signed source zero-extends instead of sign-extending (int -> long)
 # 36 double -> integer does not saturate (out of range / NaN panics again)
-# Arrays (#333, src/compiler/HirEmitterArray.cpp, TypeCheckerMember.cpp):
+# Arrays (#333, src/compiler/emit/ArrayEmitter.cpp, ForEachEmitter.cpp, TypeCheckerMember.cpp):
 # 37 an array literal element of another type is accepted  38 a for-each variable of another type is accepted
 # 39 rule 4: an overwritten element is not released (leak)
 # 40 rule 1: an element passed to a call is not retained for the call (use-after-free, ASan)
@@ -42,34 +42,34 @@
 # 42 rule 10: an element of an owned temporary array is not retained before the array dies (ASan)
 # 43 push borrows: a pushed borrowed value is not retained (double free)
 # 44 a length change during for-each is not detected  45 a nested for-each does not restart at 0
-# opt and control flow as a value (TypeCheckerValue.cpp, HirEmitterValue.cpp):
+# opt and control flow as a value (TypeCheckerValue.cpp, emit/ChoiceEmitter.cpp):
 # 46 T is not accepted where opt<T> is expected       47 a value `if` without `else` is not opt
 # 48 `yield` leaves the branch locals alive (leak)
 # 49 `x ?? y` does not retain a borrowed x value (double free, ASan)
 # 50 a `return` inside a loop expression leaks the partial array
-# Late initialization (TypeCheckerFlow.cpp, HirEmitterStmt.cpp):
+# Late initialization (TypeCheckerFlow.cpp, emit/StatementEmitter.cpp):
 # 51 a late local read before it is assigned is accepted
 # 52 a late local's slot is not reset at its declaration (a loop frees the old string twice)
-# Structs (#315, TypeCheckerStruct.cpp, HirEmitterStruct.cpp), the field side of the RC rules:
+# Structs (#315, TypeCheckerStruct.cpp, emit/StructEmitter.cpp), the field side of the RC rules:
 # 53 rule 4: an overwritten field is not released (leak)
 # 54 rule 10: a field of an owned temporary struct is not retained before the struct dies (ASan)
 # 55 rule 6: a struct literal does not retain a borrowed field value (double free)
 # 56 a struct that contains itself is accepted         57 a missing field in a literal is accepted
 # 58 rule 1: a field passed to a call is not retained for the call (ASan)
 # 59 rule 2: a field read before an operand with a call is not retained (ASan)
-# Result (TypeCheckerResult.cpp, HirEmitterResult.cpp):
+# Result (TypeCheckerResult.cpp, emit/ResultEmitter.cpp):
 # 60 `?` is accepted in a function that does not return a Result
 # 61 `?` never passes a failure up                    62 a failed owned Result leaks in `catch` / `??`
 # 63 overloading: any candidate with the right argument count is taken (no exact match)
-# Enums and switch (TypeCheckerEnum.cpp, TypeCheckerSwitch.cpp, HirEmitterSwitch.cpp):
+# Enums and switch (TypeCheckerEnum.cpp, TypeCheckerSwitch.cpp, emit/SwitchEmitter.cpp):
 # 64 a switch over an enum may miss members           65 `Color.from(n)` accepts every int
 # 66 `case 2, 3:` tests only its first value
-# Modules (TypeCheckerModule.cpp, HirEmitter.cpp, driver/ModuleLoader.cpp):
+# Modules (TypeCheckerModule.cpp, emit/FunctionDeclarations.cpp, driver/ModuleLoader.cpp):
 # 67 a private function or const can be imported      68 other files' HIR symbols get no prefix
 # 69 every source location names the entry file            70 the same local name may be imported twice
 # 71 the loader keys files by the path as written, not normalized (a file reached two ways loads twice)
 # 72 a private struct or enum can be imported         73 a name a file imported itself is re-exported
-# Variadic parameters (TypeCheckerCall.cpp, HirEmitterExpr.cpp):
+# Variadic parameters (TypeCheckerCall.cpp, emit/CallEmitter.cpp):
 # 74 `...array` may be mixed with other arguments      75 extra arguments are not checked (one target)
 # 76 the packed argument array is never released       77 overloads: extra arguments match any type
 # Lambdas (DECISIONS.md L-5):
@@ -98,10 +98,10 @@
 # 110 the globals are never released after main (leak)   111 the initializer function is never called
 # 112 a global read is not retained before a call that may reassign it   113 top-level code is ignored silently
 # 114 a module-level `let` without a value is accepted   115 a write to a global is not a use
-# String for-each (DECISIONS.md K-76, src/compiler/HirEmitterArray.cpp emitStringForEach):
+# String for-each (DECISIONS.md K-76, src/compiler/emit/StringLoopEmitter.cpp):
 # 116 a 3-byte sequence is decoded with a 6-bit lead mask   117 a nested string for-each does not restart at 0
 # 118 the 4-byte branch is skipped (a 4-byte lead is decoded as 3 bytes)   119 `s.bytes()` is accepted outside a for-each
-# String conversions (DECISIONS.md L-3.10-3.13, K-76; src/runtime/rt.cpp, src/compiler/HirEmitterStringCast.cpp, std/string.sqt):
+# String conversions (DECISIONS.md L-3.10-3.13, K-76; src/runtime/rt.cpp, src/compiler/emit/StringEmitter.cpp, std/string.sqt):
 # 120 string allocation keeps the old 1 byte zero tail (an unchecked decoder reads past the block; ASan)
 # 121 `s as byte[]` makes the array one byte short   122 a hexadecimal/binary text is limited like a signed value (ffffffff as int panics)
 # 123 the one-letter string of a string for-each round is never released (leak)
@@ -110,7 +110,7 @@
 # 126 the conversion helpers are not marked always-inline (they stay calls once used often)
 # 128 array header fields and array elements share one alias class (an element store may change the header again, so
 #     the data pointer of an `as uint[]` fill loop is reloaded every round)
-# Std members written in saQut (P7; std/array.sqt, src/compiler/HirEmitterIntrinsic.cpp):
+# Std members written in saQut (P7; std/array.sqt, src/compiler/emit/IntrinsicEmitter.cpp):
 # 131 `array_pop` does not release the removed element (a string/struct array leaks)
 # 132 `__panic` never panics: insert/removeAt/slice accept an index out of range
 # 133 `__string_slice` copies one byte too few (split/trim/at/slice results are cut)
@@ -136,7 +136,7 @@
 # 155 the children of collected objects are released a second time   156 a dead buffered object is freed at once (dangling buffer entry)
 # 157 a dying target does not null its weak boxes   158 a dying weak box leaves the HAS_WEAK bit on its target
 # 159 no collection when the program ends
-# Owned constructor parameters (K-111, src/compiler/HirEmitterOwned.cpp, HirEmitterClass.cpp, HirEmitterRc.cpp):
+# Owned constructor parameters (K-111, src/compiler/emit/ParameterEmitter.cpp, emit/ObjectEmitter.cpp, emit/CountingEmitter.cpp):
 # 166 the caller releases an owned argument after the call again (double release; ASan)
 # 167 the callee never releases an owned parameter it did not store (leak)
 # 168 the caller hands a borrowed argument to an owned parameter without its +1 (the callee's count is stolen; ASan)
@@ -156,7 +156,7 @@
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
-# Thread boundary (K-120, K-121; TypeCheckerThread.cpp, Ownership.cpp, HirEmitterThread.cpp):
+# Thread boundary (K-120, K-121; TypeCheckerThread.cpp, Ownership.cpp, emit/TransferEmitter.cpp):
 # 192 a class is sendable                        193 struct fields are not looked into for sendability
 # 194 spawned code may use any global            195 a moved local may be used again
 # 196 every expression counts as owned           197 borrowed values may be moved
