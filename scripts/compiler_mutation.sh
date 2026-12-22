@@ -190,8 +190,9 @@
 # Early callback inlining (src/backend/CallbackInlining.cpp; tests/sqt/callback_inlin*.sqt):
 # 245 the pass does nothing                              246 the call of the callback is not forced
 # 247 a function that is given a callback is not forced  248 a recursive function is forced too
-#     (245 also by tests/sqt/callback_inlined_*.sqt; 248 only by tests/sqt_cli.sh, not by sqttest)
+#     (245 also by tests/sqt/callback_inlined_*.sqt; 248 by callback_inlining_recursion.sqt)
 # 249 a single round: a wrapped callback stays a call    250 no second round of simplification
+# 251 forcing has no size budget (callback_inlining_budget.sqt)
 # Ownership across paths (src/compiler/Ownership*) and endless generics (InfiniteGenerics.cpp):
 # 260 a join forgets the other path's lock          261 protected on one path counts as on both
 # 262 the step of a `for` does not see `continue`   263 the loop analysis gives up after 8 rounds

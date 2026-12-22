@@ -1,0 +1,22 @@
+// A recursive higher order function is never forced, mutual recursion included (mutation 248).
+// MAX_IR_LINES: 2000
+// OUTPUT: 6765
+
+int left(n : int, step : int(int)) {
+    if (n < 2) {
+        return step(n);
+    }
+    return right(n - 1, step) + right(n - 2, step);
+}
+
+int right(n : int, step : int(int)) {
+    if (n < 2) {
+        return step(n);
+    }
+    return left(n - 1, step) + left(n - 2, step);
+}
+
+int main() {
+    print(left(20, int(x : int) { return x; }) as string);
+    return 0;
+}

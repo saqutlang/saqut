@@ -3,10 +3,12 @@
 // caller simplified, which is after that visit; whether LLVM then visits again is a heuristic
 // (devirtualization counting). So the two steps are done here, before the pipeline, and the calls
 // are marked `alwaysinline` (DECISIONS.md K-83: a std member taking a lambda costs no call).
-// A recursive function is never forced. See backend/CallbackInlining.h.
+// A recursive function is never forced, and forcing has a size budget. See
+// backend/CallbackInlining.h.
 #include "backend/CallbackInlining.h"
 #include "support/CompilerMutation.h"
 
+#include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Analysis/ValueTracking.h>
 #include <llvm/IR/InstIterator.h>
@@ -25,6 +27,15 @@ constexpr const char *kCallbackTag = "saqut.callback";
 constexpr const char *kCallerAttribute = "saqut-callback-caller";
 // Each round opens one more level of callbacks wrapped in callbacks; deeper ones are left to LLVM.
 constexpr int kMaximumRounds = 8;
+// Forcing copies code, and copies nest: a function that takes a callback and passes two on doubles
+// at every level. Sizes are LLVM instructions of the callee with everything forced into it.
+// A callee this small costs about as much as its call; it is always forced.
+constexpr size_t kFreeSize = 48;
+// How much forced code one caller may receive.
+constexpr size_t kCallerBudget = 600;
+// How much the whole module may grow: a multiple of its size plus a floor for small programs.
+constexpr size_t kModuleGrowthFactor = 1;
+constexpr size_t kModuleGrowthFloor = 1200;
 
 // The function of a {function, environment} pair built in the caller, null when it is not known.
 llvm::Function *knownCallback(llvm::Value *value) {
@@ -84,11 +95,8 @@ void tagCallbackCalls(llvm::Module &module) {
                     call->setMetadata(kCallbackTag, empty);
 }
 
-bool forceInline(llvm::CallBase &call) {
-    llvm::Function *callee = call.getCalledFunction();
-    if (callee == nullptr || callee->isDeclaration() ||
-        call.hasFnAttr(llvm::Attribute::AlwaysInline))
-        return false;
+// Whether the call is one this pass forces, size aside.
+bool isCandidate(const llvm::CallBase &call, const llvm::Function &callee) {
     bool viaCallback = call.getMetadata(kCallbackTag) != nullptr &&
                        compilerMutation() != 246; // mutation 246: the callback itself is not forced
     bool givesCallback =
@@ -96,23 +104,74 @@ bool forceInline(llvm::CallBase &call) {
         compilerMutation() != 247; // mutation 247: the taking function is not forced
     if (!viaCallback && !givesCallback)
         return false;
-    if (compilerMutation() != 248 && isRecursive(*callee)) // mutation 248: recursion is forced too
-        return false;
-    call.addFnAttr(llvm::Attribute::AlwaysInline);
-    return true;
+    // mutation 248: recursion is forced too
+    return compilerMutation() == 248 || !isRecursive(callee);
 }
 
-bool markCalls(llvm::Module &module) {
-    bool marked = false;
-    for (llvm::Function &function : module)
-        for (llvm::Instruction &instruction : llvm::instructions(function))
-            if (auto *call = llvm::dyn_cast<llvm::CallBase>(&instruction))
-                if (forceInline(*call)) {
-                    function.addFnAttr(kCallerAttribute);
-                    marked = true;
-                }
-    return marked;
-}
+// Marks calls `alwaysinline` within the budgets. Callees are decided before their callers, in
+// module order, so the size charged for a call includes all that was forced into the callee and the
+// result is the same in every compilation.
+class CallMarker {
+  public:
+    explicit CallMarker(const llvm::Module &module)
+        : moduleBudget_(module.getInstructionCount() * kModuleGrowthFactor + kModuleGrowthFloor) {}
+
+    // One round over the module; true when a call was marked. What was spent stays spent.
+    bool mark(llvm::Module &module) {
+        marked_ = false;
+        expanded_.clear();
+        for (llvm::Function &function : module)
+            if (!function.isDeclaration())
+                visit(function);
+        return marked_;
+    }
+
+  private:
+    // The size of the function once the marked calls in it are inlined.
+    size_t visit(llvm::Function &function) {
+        // a function still being visited (a cycle) counts with its own size
+        auto [entry, added] = expanded_.try_emplace(&function, function.getInstructionCount());
+        if (!added)
+            return entry->second;
+        size_t size = function.getInstructionCount();
+        for (llvm::Instruction &instruction : llvm::instructions(function)) {
+            auto *call = llvm::dyn_cast<llvm::CallBase>(&instruction);
+            if (call == nullptr)
+                continue;
+            llvm::Function *callee = call->getCalledFunction();
+            if (callee == nullptr || callee->isDeclaration())
+                continue;
+            size_t calleeSize = visit(*callee);
+            if (call->hasFnAttr(llvm::Attribute::AlwaysInline)) {
+                size += calleeSize;
+            } else if (isCandidate(*call, *callee) && charge(function, calleeSize)) {
+                call->addFnAttr(llvm::Attribute::AlwaysInline);
+                function.addFnAttr(kCallerAttribute);
+                marked_ = true;
+                size += calleeSize;
+            }
+        }
+        expanded_[&function] = size;
+        return size;
+    }
+
+    bool charge(llvm::Function &caller, size_t size) {
+        if (size <= kFreeSize || compilerMutation() == 251) // mutation 251: no budget
+            return true;
+        size_t &spent = spentByCaller_[&caller];
+        if (spent + size > kCallerBudget || moduleSpent_ + size > moduleBudget_)
+            return false;
+        spent += size;
+        moduleSpent_ += size;
+        return true;
+    }
+
+    llvm::DenseMap<const llvm::Function *, size_t> expanded_;
+    llvm::DenseMap<const llvm::Function *, size_t> spentByCaller_;
+    size_t moduleSpent_ = 0;
+    size_t moduleBudget_;
+    bool marked_ = false;
+};
 
 // Makes a tagged call direct when the pair it reads is built in the same function. Only the callee
 // is rewritten: a general clean-up this early changes what the loop passes of the pipeline see.
@@ -169,13 +228,14 @@ llvm::PreservedAnalyses CallbackInliningPass::run(llvm::Module &module,
     auto &functionAnalyses =
         analyses.getResult<llvm::FunctionAnalysisManagerModuleProxy>(module).getManager();
     tagCallbackCalls(module);
-    markCalls(module);
+    CallMarker marker(module);
+    marker.mark(module);
     for (int round = 0; round < kMaximumRounds; ++round) {
         llvm::ModulePassManager inliner;
         inliner.addPass(llvm::AlwaysInlinerPass());
         inliner.run(module, analyses);
         makeCallbackCallsDirect(module, functionAnalyses);
-        if (!markCalls(module) || compilerMutation() == 249) // mutation 249: one round
+        if (!marker.mark(module) || compilerMutation() == 249) // mutation 249: one round
             break;
     }
     return llvm::PreservedAnalyses::none();

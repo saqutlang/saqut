@@ -298,9 +298,16 @@ Bu yüzden `-O2`/`-O3`'te (`--debug` hariç) boru hattının erken sadeleştirme
 2. Çiftten yapılan dolaylı çağrının hedefi doğrudan yazılır ve o da `alwaysinline` olur. Lambda içinde lambda
    varsa tur yinelenir (en çok 8).
 3. Özyinelemeli (çağrı ya da `fn_ref` ile kendine dönen) fonksiyon hiç zorlanmaz; oradaki açma LLVM'e kalır.
-4. Değişen çağıranlar, vektörleştiriciden önce ikinci bir fonksiyon sadeleştirmesinden geçer.
+4. Zorlama bütçelidir (boyut: çağrılanın, içine zorlananlarla birlikte LLVM komut sayısı). `kFreeSize` (48)
+   ve altı her zaman açılır. Üstü, çağıran başına `kCallerBudget` (600) ve modül toplamında başlangıç boyutu +
+   `kModuleGrowthFloor` (1200) ile sınırlıdır; aşan çağrı işaretlenmez, karar LLVM'indir. Çağrılanlar
+   çağıranlardan önce, modül sırasıyla işlenir (sonuç her derlemede aynı). Sabitlerin gerekçesi: bütçesiz
+   hâlde her katta iki lambda geçiren 9 katlı zincir 12,8 s derleniyordu (~108 bin IR satırı); bu değerlerle
+   ~3600 satır. std üyeleri (`map` vb.) K-83 gereği bütçe dışıdır.
+5. Değişen çağıranlar, vektörleştiriciden önce ikinci bir fonksiyon sadeleştirmesinden geçer.
 
-Çift geçmeyen modülün kodu değişmez. Test: `tests/sqt/callback_inlined.sqt` (`NO_CALLS`), `tests/sqt_cli.sh`.
+Çift geçmeyen modülün kodu değişmez. Test: `tests/sqt/callback_inlined*.sqt` (`NO_CALLS`),
+`callback_inlining_{budget,recursion}.sqt` (`MAX_IR_LINES`), `tests/sqt_cli.sh`.
 
 ## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; DECISIONS.md L-7.5–7.9)
 
