@@ -33,19 +33,18 @@ namespace fs = std::filesystem;
 namespace {
 
 // Each diagnostic is printed against the file its span points into.
-void printDiagnostics(const frontend::DiagnosticSink &sink, const ModuleLoader &loader) {
+void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources) {
     for (const frontend::Diagnostic &diagnostic : sink.diagnostics()) {
-        const frontend::SourceFile *file = loader.fileById(diagnostic.span.file);
+        const frontend::SourceFile *file = sources.fileById(diagnostic.span.file);
         if (file == nullptr)
-            file = loader.fileById(0);
+            file = sources.fileById(0);
         std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, *file).c_str());
     }
 }
 
-} // namespace
-
-int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
-           bool dumpHir) {
+// Load, check and emit; the trees and the typed program are gone when the program runs. 0 and a
+// module, or the exit code of a program that never runs.
+int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -53,12 +52,24 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
                      loader.entryError().c_str());
         return 2;
     }
+    compiler::CheckedProgram checked =
+        compiler::checkProgram(loader.takeSources(), std::move(sink));
+    printDiagnostics(checked.diagnostics(), checked.sources());
+    if (checked.hasErrors())
+        return 1;
+    frontend::DiagnosticSink internal;
+    module = compiler::emitProgram(checked, internal);
+    printDiagnostics(internal, checked.sources());
+    return module == nullptr ? 1 : 0;
+}
+
+} // namespace
+
+int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
+           bool dumpHir) {
     std::unique_ptr<hir::Module> module;
-    if (sink.errorCount() == 0)
-        module = compiler::compileProgram(loader.modules(), sink);
-    printDiagnostics(sink, loader);
-    if (module == nullptr || sink.errorCount() > 0)
-        return 1; // the program never runs when there is a compile error
+    if (int code = compileFile(path, module))
+        return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
@@ -69,6 +80,17 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fflush(stdout);
     }
     return runModule(*module, options, dumpLIR, timing, {});
+}
+
+int sqtDebugRun(const char *path, const std::vector<std::string> &arguments,
+                void (*beforeMain)()) {
+    std::unique_ptr<hir::Module> module;
+    if (int code = compileFile(path, module))
+        return code;
+    backend::JitOptions options;
+    options.optLevel = 0;
+    options.debugger = true;
+    return runModuleForDebugger(*module, options, arguments, beforeMain);
 }
 
 // ================================================================ tests
@@ -216,6 +238,8 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         setenv("SAQUT_WORKERS", std::to_string(workers).c_str(), 1);
 #ifdef SAQUT_TSAN_BUILD
         alarm(600); // ThreadSanitizer is many times slower
+#elif defined(SAQUT_ASAN_BUILD)
+        alarm(120); // 100000 threads take 25 s under AddressSanitizer
 #else
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
 #endif

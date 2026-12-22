@@ -52,6 +52,8 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
 
 const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name,
                                                     bool writes) {
+    if (isProbe(name))
+        probe(Probe::Kind::Name);
     for (size_t depth = scopes_.size(); depth-- > 0;) {
         auto found = scopes_[depth].find(name);
         if (found == scopes_[depth].end())
@@ -59,6 +61,8 @@ const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const 
         captureName(at, name, found->second, depth, writes);
         if (!writes)
             nameReads_[&at] = found->second.id;
+        if (program_.editor && compilerMutation() != 283) // mutation 283: uses are not recorded
+            program_.record.localUses[&at] = found->second.declaredAt;
         return &found->second;
     }
     return nullptr;

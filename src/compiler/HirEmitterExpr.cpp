@@ -1,8 +1,8 @@
 // HIR generation: expressions (issue #312). Every temporary is block-local: before control flow
 // splits (`&&`, `||`) the operands emitted so far are spilled into hidden variables.
-#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "frontend/Lexer.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdint>
 
@@ -408,7 +408,7 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
             callee = functionInstance(*target, types);
         }
         Ty returnType = substitute(target->returnType, callBindings);
-        if (target->needsSite) // the std function reports its panics at this call
+        if (needsSite(*target)) // the std function reports its panics at this call
             for (hir::Value *site : siteArguments(node))
                 values.push_back(site);
         // a temporary the callee borrows is listed for the length of the call

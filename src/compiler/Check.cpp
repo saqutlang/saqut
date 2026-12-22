@@ -1,0 +1,56 @@
+// checkProgram: builds the module scopes and runs the type checker (issue #312).
+#include "compiler/Compiler.h"
+#include "support/CompilerMutation.h"
+
+#include "compiler/EditorDiagnostics.h"
+
+#include "compiler/TypeChecker.h"
+#include "compiler/TypeTable.h"
+
+namespace saqut::compiler {
+
+namespace {
+
+void buildModuleScopes(const std::vector<SourceModule> &modules, TypedProgram &program) {
+    for (size_t i = 0; i < modules.size(); ++i) {
+        auto scope = std::make_unique<ModuleScope>();
+        scope->index = i;
+        scope->file = modules[i].file;
+        scope->unit = modules[i].unit;
+        scope->isStandard = modules[i].isStandard;
+        program.modules.push_back(std::move(scope));
+    }
+    for (size_t i = 0; i < modules.size(); ++i)
+        for (const auto &[node, target] : modules[i].imports)
+            program.modules[i]->importTargets[node] = program.modules[target].get();
+}
+
+} // namespace
+
+CheckedProgram::CheckedProgram(SourceSet sources, frontend::DiagnosticSink diagnostics)
+    : sources_(std::move(sources)), types_(std::make_unique<TypeTable>()),
+      program_(std::make_unique<TypedProgram>()), diagnostics_(std::move(diagnostics)) {}
+
+CheckedProgram::CheckedProgram(CheckedProgram &&) noexcept = default;
+CheckedProgram &CheckedProgram::operator=(CheckedProgram &&) noexcept = default;
+CheckedProgram::~CheckedProgram() = default;
+
+CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics,
+                            CheckOptions options) {
+    CheckedProgram checked(std::move(sources), std::move(diagnostics));
+    buildModuleScopes(checked.sources_.modules, *checked.program_);
+    if (checked.sources_.modules.empty() ||
+        (checked.hasErrors() &&
+         (!options.editor || compilerMutation() == 280))) // mutation 280: broken is not checked
+        return checked;
+    checked.program_->editor = options.editor;
+    size_t loading = checked.diagnostics_.diagnostics().size();
+    TypeTable::Use use(*checked.types_);
+    TypeChecker checker(checked.diagnostics_, *checked.program_);
+    checker.check();
+    if (options.editor)
+        checked.diagnostics_ = withoutFollowUps(checked.sources_, checked.diagnostics_, loading);
+    return checked;
+}
+
+} // namespace saqut::compiler

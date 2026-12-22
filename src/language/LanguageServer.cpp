@@ -1,0 +1,227 @@
+// The message loop, the lifecycle and the document notifications.
+#include "language/LanguageServer.h"
+
+#include <csignal>
+#include <cstdio>
+#include <exception>
+#include <unistd.h>
+
+namespace saqut::language {
+
+namespace json = llvm::json;
+
+namespace {
+
+// Edits closer together than this are checked once.
+constexpr std::chrono::milliseconds kQuiet{150};
+
+constexpr int kInvalidRequest = -32600;
+constexpr int kMethodNotFound = -32601;
+constexpr int kInternalError = -32603;
+constexpr int kServerNotInitialized = -32002;
+constexpr int kRequestCancelled = -32800;
+
+bool isQuery(llvm::StringRef method) {
+    return method == "textDocument/definition" || method == "textDocument/hover" ||
+           method == "textDocument/references" || method == "textDocument/documentSymbol" ||
+           method == "textDocument/completion";
+}
+
+} // namespace
+
+int runLanguageServer() {
+    std::signal(SIGPIPE, SIG_IGN);
+    int output = ::dup(STDOUT_FILENO);
+    if (output < 0 || ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
+        std::fprintf(stderr, "saqut lsp: cannot set up the output\n");
+        return 1;
+    }
+    MessageStream stream(STDIN_FILENO, output);
+    Inbox inbox;
+    inbox.start(stream);
+    int code = LanguageServer(stream, inbox).run();
+    inbox.join();
+    ::close(output);
+    return code;
+}
+
+LanguageServer::LanguageServer(MessageStream &stream, Inbox &inbox)
+    : stream_(stream), inbox_(inbox),
+      publisher_(documents_, [&stream](json::Value message) { stream.write(message); }) {}
+
+int LanguageServer::run() {
+    auto quietSince = std::chrono::steady_clock::now();
+    for (;;) {
+        std::optional<std::chrono::milliseconds> wait;
+        if (publisher_.pending()) {
+            auto passed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - quietSince);
+            wait = passed < kQuiet ? kQuiet - passed : std::chrono::milliseconds(0);
+        }
+        bool ended = false;
+        std::optional<json::Value> message = inbox_.take(wait, ended);
+        if (!message) {
+            if (ended)
+                break;
+            flush();
+            continue;
+        }
+        const json::Object *object = message->getAsObject();
+        if (!object) {
+            replyError(nullptr, kInvalidRequest, "a message must be an object");
+            continue;
+        }
+        llvm::StringRef method = object->getString("method").value_or("");
+        if (method == "exit")
+            break;
+        dispatch(*object);
+        if (method.starts_with("textDocument/did") || method.starts_with("workspace/did"))
+            quietSince = std::chrono::steady_clock::now();
+    }
+    return shutdown_ ? 0 : 1;
+}
+
+void LanguageServer::flush() {
+    publisher_.flush([this] { return inbox_.hasPendingEdit(); });
+}
+
+void LanguageServer::dispatch(const json::Object &message) {
+    const json::Value *id = message.get("id");
+    std::optional<llvm::StringRef> method = message.getString("method");
+    if (!method) {
+        // a response to a request of ours needs nothing; anything else is not a request
+        if (id && !message.get("result") && !message.get("error"))
+            replyError(*id, kInvalidRequest, "no method");
+        return;
+    }
+    static const json::Object kNoParams;
+    const json::Object *params = message.getObject("params");
+    if (!params)
+        params = &kNoParams;
+    try {
+        if (id)
+            handleRequest(*id, *method, *params);
+        else
+            handleNotification(*method, *params);
+    } catch (const std::exception &failure) {
+        std::fprintf(stderr, "saqut lsp: %s failed: %s\n", method->str().c_str(), failure.what());
+        if (id)
+            replyError(*id, kInternalError, "internal error");
+    }
+}
+
+void LanguageServer::handleRequest(const json::Value &id, llvm::StringRef method,
+                                   const json::Object &params) {
+    if (inbox_.takeCancelled(id))
+        return replyError(id, kRequestCancelled, "cancelled");
+    if (method == "initialize") {
+        if (initialized_)
+            return replyError(id, kInvalidRequest, "already initialized");
+        initialized_ = true;
+        return reply(id, initialize(params));
+    }
+    if (!initialized_)
+        return replyError(id, kServerNotInitialized, "not initialized");
+    if (shutdown_)
+        return replyError(id, kInvalidRequest, "shutting down");
+    if (method == "shutdown") {
+        shutdown_ = true;
+        return reply(id, nullptr);
+    }
+    if (method == "saqut/standardSource" || isQuery(method)) {
+        if (isQuery(method))
+            flush();
+        return reply(id, query(method, params));
+    }
+    replyError(id, kMethodNotFound, "unknown method");
+}
+
+void LanguageServer::handleNotification(llvm::StringRef method, const json::Object &params) {
+    if (!initialized_ || shutdown_)
+        return;
+    if (method == "textDocument/didOpen")
+        didOpen(params);
+    else if (method == "textDocument/didChange")
+        didChange(params);
+    else if (method == "textDocument/didClose")
+        didClose(params);
+    else if (method == "textDocument/didSave" || method == "workspace/didChangeWatchedFiles")
+        documents_.markAll(); // the disk changed
+}
+
+json::Value LanguageServer::initialize(const json::Object &params) {
+    if (const json::Object *capabilities = params.getObject("capabilities"))
+        if (const json::Object *text = capabilities->getObject("textDocument"))
+            if (const json::Object *definition = text->getObject("definition"))
+                linkSupport_ = definition->getBoolean("linkSupport").value_or(false);
+    json::Object sync{{"openClose", true}, {"change", 2}, {"save", true}};
+    json::Object capabilities{
+        {"positionEncoding", "utf-16"},
+        {"textDocumentSync", std::move(sync)},
+        {"definitionProvider", true},
+        {"hoverProvider", true},
+        {"referencesProvider", true},
+        {"documentSymbolProvider", true},
+        {"completionProvider", json::Object{{"triggerCharacters", json::Array{"."}}}}};
+    return json::Object{
+        {"capabilities", std::move(capabilities)},
+        {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};
+}
+
+void LanguageServer::didOpen(const json::Object &params) {
+    const json::Object *item = params.getObject("textDocument");
+    if (!item)
+        return;
+    std::optional<llvm::StringRef> uri = item->getString("uri");
+    std::optional<llvm::StringRef> text = item->getString("text");
+    // the standard library is read only and already part of every program
+    if (!uri || !text || uri->starts_with("saqut-std:"))
+        return;
+    Document &document =
+        documents_.open(uri->str(), text->str(), item->getInteger("version").value_or(0));
+    documents_.markDependents(document.key);
+    for (auto &[other, open] : documents_.all())
+        if (open.importFailed)
+            open.dirty = true;
+}
+
+void LanguageServer::didChange(const json::Object &params) {
+    const json::Object *item = params.getObject("textDocument");
+    const json::Array *changes = params.getArray("contentChanges");
+    if (!item || !changes)
+        return;
+    Document *document = documents_.find(item->getString("uri").value_or("").str());
+    if (!document)
+        return;
+    for (const json::Value &change : *changes)
+        if (!applyContentChange(document->text, change))
+            std::fprintf(stderr, "saqut lsp: ignored a malformed change\n");
+    document->version = item->getInteger("version").value_or(document->version);
+    document->dirty = true;
+    documents_.markDependents(document->key);
+}
+
+void LanguageServer::didClose(const json::Object &params) {
+    const json::Object *item = params.getObject("textDocument");
+    if (!item)
+        return;
+    std::string uri = item->getString("uri").value_or("").str();
+    Document *document = documents_.find(uri);
+    if (!document)
+        return;
+    std::string key = document->key;
+    documents_.close(uri);
+    documents_.markDependents(key); // they read the disk again
+    publisher_.publish();
+}
+
+void LanguageServer::reply(const json::Value &id, json::Value result) {
+    stream_.write(json::Object{{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}});
+}
+
+void LanguageServer::replyError(const json::Value &id, int code, llvm::StringRef message) {
+    json::Object error{{"code", code}, {"message", message.str()}};
+    stream_.write(json::Object{{"jsonrpc", "2.0"}, {"id", id}, {"error", std::move(error)}});
+}
+
+} // namespace saqut::language

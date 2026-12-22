@@ -1,0 +1,89 @@
+// What an editor asks about a program, answered from one check of it (compiler::checkProgram). The
+// language server (src/language/LanguageServer.*) speaks JSON-RPC and only calls this interface;
+// the answers know nothing about the protocol. Positions are byte offsets into the file's text; the
+// server converts to the editor's UTF-16 columns.
+//
+// An Analysis is immutable: an edit makes a new one. Pointers and spans it hands out live as long as
+// it does.
+#pragma once
+
+#include "compiler/Compiler.h"
+#include "driver/ModuleLoader.h"
+#include "frontend/SourceFile.h"
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace saqut::language {
+
+// A place in a file. `isStandard`: the file is an embedded std/*.sqt, it does not exist on disk.
+struct Location {
+    const frontend::SourceFile *file = nullptr;
+    frontend::SourceSpan span;
+    bool isStandard = false;
+};
+
+struct Definition {
+    Location name;        // the declared name itself
+    Location declaration; // the whole declaration (function with its body, variable, field, ...)
+};
+
+struct Hover {
+    frontend::SourceSpan span; // the name under the cursor
+    std::string signature;     // saQut source text, e.g. `int area(shape : Shape)`
+    std::string documentation; // the `//` lines directly above the declaration, without the slashes
+};
+
+enum class SymbolKind { Function, Method, Constructor, Struct, Class, Interface, Enum, EnumMember,
+                        Field, Constant, Variable, Parameter, TypeParameter, Module, Keyword };
+
+// One entry of a file's outline; members of a type are its children.
+struct Symbol {
+    std::string name;
+    std::string detail; // type or signature
+    SymbolKind kind = SymbolKind::Function;
+    frontend::SourceSpan nameSpan;
+    frontend::SourceSpan span;
+    std::vector<Symbol> children;
+};
+
+struct Completion {
+    std::string name; // the text to insert
+    std::string detail;
+    std::string documentation;
+    SymbolKind kind = SymbolKind::Function;
+};
+
+class Analysis {
+  public:
+    // Loads `entryPath` and its imports through `reader` (unsaved text first, then the disk) and
+    // checks them. Never fails: what is wrong is in problems(). The entry needs no `main`, and a
+    // file with syntax errors is still analyzed as far as its tree allows.
+    static std::unique_ptr<Analysis> analyze(const std::string &entryPath,
+                                             driver::SourceReader reader);
+
+    // Every diagnostic, of all files. A diagnostic's file is sources().fileById(span.file).
+    const std::vector<frontend::Diagnostic> &problems() const;
+    // The loaded file with this path (as the reader received it); null when it is not part of the
+    // program.
+    const frontend::SourceFile *file(const std::string &path) const;
+    const compiler::CheckedProgram &checked() const { return checked_; }
+
+    std::optional<Definition> definitionAt(const frontend::SourceFile &file, size_t offset) const;
+    std::optional<Hover> hoverAt(const frontend::SourceFile &file, size_t offset) const;
+    // Every use of the entity under the cursor in the loaded files, its declaration first.
+    std::vector<Location> referencesAt(const frontend::SourceFile &file, size_t offset) const;
+    std::vector<Symbol> symbols(const frontend::SourceFile &file) const;
+    // What can be written at `offset`: members after a `.`, otherwise the names in scope and
+    // keywords. The editor filters by the typed prefix.
+    std::vector<Completion> completionsAt(const frontend::SourceFile &file, size_t offset) const;
+
+  private:
+    explicit Analysis(compiler::CheckedProgram checked) : checked_(std::move(checked)) {}
+    compiler::CheckedProgram checked_;
+};
+
+} // namespace saqut::language

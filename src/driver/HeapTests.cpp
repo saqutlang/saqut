@@ -1,4 +1,5 @@
 #include "driver/HeapTests.h"
+#include "runtime/RuntimeFunctions.h"
 
 #include "runtime/config.h"
 #include "runtime/heap.h"
@@ -9,8 +10,6 @@
 #include <cstring>
 #include <thread>
 #include <vector>
-
-extern "C" void rt_array_grow(void *array);
 
 namespace saqut::driver {
 

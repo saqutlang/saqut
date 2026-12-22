@@ -99,6 +99,11 @@ class TypeChecker {
     void pushScope() { scopes_.emplace_back(); }
     void popScope(); // TypeCheckerFlow.cpp: also forgets the scope's late locals
 
+    // ---- TypeCheckerProbe.cpp: the editor's completion placeholder
+    bool isProbe(std::string_view name) const { return program_.editor && name == kProbeName; }
+    void probe(Probe::Kind kind, Ty subject = Ty::Error);
+    void probeMember(const frontend::SyntaxNode &node);
+
     // ---- TypeCheckerFlow.cpp: definite assignment of late locals
     std::vector<bool> assignmentState() const;
     void restoreAssignments(const std::vector<bool> &state);

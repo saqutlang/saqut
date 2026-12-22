@@ -8,34 +8,20 @@
 // Parking: a thread registers in a wait list under the channel's lock, unlocks and only then parks.
 // An unpark that arrives in between leaves a token and the park returns at once, so no wakeup is
 // lost; every waiter looks at its condition again in a loop.
-#include "support/CompilerMutation.h"
+#include "runtime/channel.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "support/CompilerMutation.h"
 
 #include <deque>
 #include <mutex>
 #include <vector>
 
-extern "C" void rt_park();
-
 namespace saqut::rt {
 
 namespace {
-
-struct Channel : Handle {
-    std::mutex lock;
-    std::deque<int64_t> items;      // the oldest first
-    std::vector<ThreadRef> waiting; // receivers, and rendezvous senders waiting to be taken
-    std::deque<ThreadRef> blocked;  // senders waiting for room, the oldest first
-    int64_t capacity = 0;
-    int64_t queued = 0;   // senders ever put into `blocked`
-    int64_t released = 0; // senders ever woken from it, in the same order
-    int64_t sent = 0;
-    int64_t taken = 0;
-    bool closed = false;
-    bool references = false;
-};
 
 using Lock = std::unique_lock<std::mutex>;
 
@@ -114,8 +100,6 @@ void drainChannel(Handle &handle) {
     releaseItems(channel, items);
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -136,8 +120,7 @@ bool rt_channel_send(void *handle, int64_t value) {
     // before any parking: the value of a sender that dies must already be on its way
     if (channel.references)
         value = reinterpret_cast<int64_t>(crossBoundary(reinterpret_cast<ObjHeader *>(value)));
-    if (saqut::compilerMutation() ==
-        233) { // mutation 233: a planted race, for the TSan build
+    if (saqut::compilerMutation() == 233) { // mutation 233: a planted race, for the TSan build
         static int64_t sends;
         ++sends;
     }
@@ -227,3 +210,4 @@ void rt_channel_close(void *handle) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

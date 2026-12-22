@@ -2,11 +2,10 @@
 // an ordinary counted runtime object whose target pointer is NOT counted; the target's RC_HAS_WEAK
 // bit tells its death to clear the box. Each thread's memory has its own table: a value that
 // crosses to another thread loses its boxes there (ADR-9/9).
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 #include "runtime/isolate.h"
-
-extern "C" void *rt_new(const saqut::rt::TypeDesc *desc, int64_t size);
+#include "support/CompilerMutation.h"
 
 namespace saqut::rt {
 
@@ -33,7 +32,6 @@ void dropWeakBox(void *box) {
 
 extern "C" {
 
-extern const TypeDesc rt_desc_weakbox;
 const TypeDesc rt_desc_weakbox = {TYPEDESC_VERSION, KIND_OBJ, "weak",    (int64_t)sizeof(WeakBox),
                                   dropWeakBox,      nullptr,  CODE_VOID, 0,
                                   nullptr,          0,        0,         0,

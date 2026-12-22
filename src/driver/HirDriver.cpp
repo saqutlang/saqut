@@ -1,4 +1,6 @@
 #include "driver/HirDriver.h"
+#include "heavyir/RuntimeDeclarations.h"
+#include "runtime/RuntimeFunctions.h"
 
 #include "heavyir/CycleAnalysis.h"
 #include "heavyir/Lower.h"
@@ -81,11 +83,13 @@ struct MainCall {
     void *fp;
     bool isVoid;
     bool debugReport;
+    void (*beforeMain)() = nullptr;
     int64_t ret = 0;
 };
 // Runs on the isolate's own aligned stack (B1): main, then the program-end collection.
 void mainThunk(void *p) {
     auto *c = static_cast<MainCall *>(p);
+    if (c->beforeMain) c->beforeMain();
     if (c->isVoid) reinterpret_cast<void (*)()>(c->fp)();
     else c->ret = reinterpret_cast<int64_t (*)()>(c->fp)();
     rt::finishProgram(c->debugReport);
@@ -93,7 +97,7 @@ void mainThunk(void *p) {
 
 // rtChecks: runtime debug checking (every heap object's desc version/kind is validated at birth and death)
 int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing, unsigned stackKB = 0,
-            bool rtChecks = false) {
+            bool rtChecks = false, void (*beforeMain)() = nullptr) {
     rt::setDebugChecks(rtChecks);
     auto t0 = std::chrono::steady_clock::now();
     std::string err;
@@ -116,7 +120,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     if (!fp) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     auto t1 = std::chrono::steady_clock::now();
     int64_t ret = 0;
-    MainCall mc{fp, mainFn->retType->isVoid(), rtChecks};
+    MainCall mc{fp, mainFn->retType->isVoid(), rtChecks, beforeMain};
     rt::Isolate *isolate = rt::isolateCreate();
     rt::runOnNewStack(isolate, (size_t)stackKB * 1024, mainThunk, &mc);
     ret = mc.ret;
@@ -163,9 +167,21 @@ int hirRun(const char *path, const backend::JitOptions &opts, bool dumpLIR, bool
 hir::RcOptStats applyRcOpt(hir::Module &m, const backend::JitOptions &opts) {
     if (opts.optLevel < 1 || !opts.rcOpt) return {};
     auto st = hir::rcOpt(m);
-    if (auto errs = hir::verify(m); !errs.empty())
-        std::fprintf(stderr, "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n", errs[0].c_str());
+    if (auto errs = hir::verify(m); !errs.empty()) {
+        // a broken module must not be compiled, let alone run
+        std::fflush(stdout);
+        std::fprintf(stderr,
+                     "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n",
+                     errs[0].c_str());
+        std::exit(1);
+    }
     return st;
+}
+
+int runModuleForDebugger(const hir::Module &m, const backend::JitOptions &opts,
+                         const std::vector<std::string> &args, void (*beforeMain)()) {
+    rt::setProgramArgs(args);
+    return execute(m, opts, false, false, 0, false, beforeMain);
 }
 
 int runModule(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing,
@@ -205,9 +221,9 @@ int buildModule(const hir::Module &mod, const backend::JitOptions &opts, const s
     auto *um = lm->getFunction("main");
     um->name = "saqut_main"; // linkage name; the visible name stays "main"
     if (opts.debugger && um->dbgName.empty()) um->dbgName = "main";
-    auto *init = lm->addFunction("rt_aot_init", t.voidTy(), {t.i32(), t.ptr()}, lir::Linkage::Extern);
-    auto *fin = lm->addFunction("rt_aot_finish", t.i32(), {t.i64()}, lir::Linkage::Extern);
-    auto *run = lm->addFunction("rt_aot_run", t.i64(), {}, lir::Linkage::Extern);
+    auto *init = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_init);
+    auto *fin = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_finish);
+    auto *run = hir::declareRuntimeFunction(*lm, hir::RuntimeId::rt_aot_run);
     lir::Builder b(*lm);
     // saqut_entry(): the program on the runtime's own stack (rt_aot_run switches to it)
     auto *entry = lm->addFunction("saqut_entry", t.i64(), {});
@@ -549,15 +565,40 @@ func void @use(Node %n, Item %i, Holder %h) {
             dup2(devnull, 2);
             rt::setDebugChecks(true);
             static const rt::TypeDesc bad = {99, rt::KIND_OBJ, "corrupt", 16, nullptr, nullptr, 0, 0, nullptr, 0};
-            void *(*rtNew)(const rt::TypeDesc *, int64_t) = nullptr;
+            decltype(&rt::rt_new) rtNew = nullptr;
             for (auto &[n, a] : rt::symbols())
-                if (!std::strcmp(n, "rt_new")) rtNew = reinterpret_cast<void *(*)(const rt::TypeDesc *, int64_t)>(a);
+                if (!std::strcmp(n, "rt_new"))
+                    rtNew = reinterpret_cast<decltype(&rt::rt_new)>(a);
             rtNew(&bad, 16);
             _exit(0);
         }
         int st = 0;
         waitpid(pid, &st, 0);
         check(WIFEXITED(st) && WEXITSTATUS(st) == 102, "desc detector catches a corrupt version",
+              "exit " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
+    }
+
+    // ---- a module that fails verification after rc-opt must stop the process before it can run
+    {
+        std::fflush(stdout);
+        pid_t pid = fork();
+        if (pid == 0) {
+            int devnull = open("/dev/null", O_WRONLY);
+            dup2(devnull, 2);
+            std::string parseError;
+            auto broken = hir::parse(
+                "func void @main() {\n  call_runtime void @rt_not_registered()\n  ret void\n}\n",
+                {}, parseError);
+            if (!broken)
+                _exit(2);
+            backend::JitOptions optimizing;
+            optimizing.optLevel = 2;
+            applyRcOpt(*broken, optimizing);
+            _exit(0); // applyRcOpt returned: the broken module would run
+        }
+        int st = 0;
+        waitpid(pid, &st, 0);
+        check(WIFEXITED(st) && WEXITSTATUS(st) == 1, "a failed verification after rc-opt stops",
               "exit " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
     }
 

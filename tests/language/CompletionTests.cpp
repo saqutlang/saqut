@@ -1,0 +1,109 @@
+// completionsAt: the text is broken while it is typed.
+#include "Cases.h"
+
+#include <cstdio>
+
+namespace saqut::language::testing {
+
+namespace {
+
+bool has(const std::vector<Completion> &list, const std::string &name) {
+    for (const Completion &item : list)
+        if (item.name == name)
+            return true;
+    return false;
+}
+
+std::vector<Completion> complete(const std::string &text,
+                                 const std::map<std::string, std::string> &others = {}) {
+    std::map<std::string, std::string> files = others;
+    files["main.sqt"] = text;
+    Case c = load(files);
+    return c.analysis->completionsAt(c.file(), c.at(1));
+}
+
+const std::string kShapes = "struct Point { x : int; y : int; }\n"
+                            "class Box { private secret : int; public size : int;\n"
+                            "  public int area() { return this.size; } }\n"
+                            "enum Color { Red, Green }\n";
+
+void members() {
+    const char *broken[] = {
+        "int main() { let p : Point = {x=1,y=2};\n p.$1\n return 0; }",
+        "int main() { let p : Point = {x=1,y=2};\n p.$1",
+        "int id(a : int) { return a; }\nint main() { let p : Point = {x=1,y=2}; id(p.$1",
+        "int main() { let p : Point = {x=1,y=2}; if (p.$1",
+        "int main() { let p : Point = {x=1,y=2}; let z : int = p.$1\n}",
+        "int main() { let p : Point = {x=1,y=2}; p.x$1 = 3; return 0; }",
+    };
+    for (const char *text : broken) {
+        auto list = complete(kShapes + text);
+        bool ok = has(list, "x") && has(list, "y") && !has(list, "main");
+        if (!ok)
+            fprintf(stderr, "no fields for: %s\n", text);
+        CHECK(ok);
+    }
+    auto box = complete(kShapes + "int main() { let b : Box = new Box();\n b.$1\n}");
+    CHECK(has(box, "size") && has(box, "area") && !has(box, "secret"));
+    auto inside = complete("class A { private hidden : int;\n public void f() { this.$1 } }\n");
+    CHECK(has(inside, "hidden") && has(inside, "f"));
+    auto color = complete(kShapes + "int main() { let c : Color = Color.$1");
+    CHECK(has(color, "Red") && has(color, "from"));
+}
+
+void builtinMembers() {
+    auto text = complete("int main() { let s : string = \"a\";\n s.$1\n}");
+    CHECK(has(text, "length") && has(text, "byteLength") && has(text, "split"));
+    CHECK(!has(text, "__string_slice"));
+    auto array = complete("int main() { let a : int[] = [1]; a.$1");
+    CHECK(has(array, "push") && has(array, "length"));
+    auto channel = complete("int main() { let c : channel<int> = new channel<int>(1); c.$1");
+    CHECK(has(channel, "send") && has(channel, "receive") && has(channel, "capacity"));
+    auto number = complete("int main() { let n : int = int.$1");
+    CHECK(has(number, "max") && has(number, "create"));
+}
+
+void scopes() {
+    auto list = complete("const top : int = 1;\n"
+                         "int helper(param : int) {\n"
+                         "  let before : int = 1;\n"
+                         "  { let inner : int = 2; }\n"
+                         "  $1\n"
+                         "  let after : int = 3;\n"
+                         "  return before; }\n");
+    CHECK(has(list, "before") && has(list, "param") && has(list, "top") && has(list, "helper"));
+    CHECK(has(list, "while") && !has(list, "after") && !has(list, "inner"));
+    auto shadow = complete("int main() { let v : int = 1; { let v : string = \"\"; print($1");
+    CHECK(has(shadow, "v"));
+    for (const Completion &item : shadow)
+        if (item.name == "v")
+            CHECK_EQ(item.detail, "let v : string");
+    auto types = complete("struct P { x : int; }\nint main() { let v : $1");
+    CHECK(has(types, "P") && has(types, "int") && !has(types, "main"));
+    CHECK(complete("int main() { // co$1\n return 0; }").empty());
+    CHECK(complete("int main() { print(\"a.$1\"); return 0; }").empty());
+    CHECK(has(complete("$1"), "int"));
+}
+
+void importNames() {
+    std::map<std::string, std::string> library = {
+        {"lib.sqt", "export int shown() { return 1; }\nint hidden() { return 2; }\n"
+                    "export struct S { x : int; }\n"}};
+    for (const char *text :
+         {"import { $1 } from \"lib.sqt\";\n", "import { sho$1 } from \"lib.sqt\";",
+          "import { shown, $1 } from \"lib.sqt\";"}) {
+        auto list = complete(text, library);
+        CHECK(has(list, "shown") && has(list, "S") && !has(list, "hidden"));
+    }
+}
+
+} // namespace
+
+void testCompletions() {
+    members();
+    builtinMembers();
+    scopes();
+    importNames();
+}
+
+} // namespace saqut::language::testing

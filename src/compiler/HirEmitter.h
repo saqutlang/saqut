@@ -19,6 +19,7 @@
 #include "compiler/ProgramInfo.h"
 #include "frontend/SourceFile.h"
 #include "heavyir/Builder.h"
+#include "heavyir/RuntimeDeclarations.h"
 
 #include <map>
 #include <string>
@@ -122,6 +123,9 @@ class HirEmitter {
     hir::Function *externFunction(const std::string &name, hir::Type *parameter);
     hir::Function *externFunction(const std::string &name, hir::Type *returnType,
                                   const std::vector<hir::Type *> &parameters);
+    // The extern declaration of a runtime function, its signature from RuntimeFunctions.def.
+    hir::Function *runtimeExtern(hir::RuntimeId id);
+    hir::Type *runtimeType(hir::RuntimeType type);
     std::string uniqueName(const std::string &base);
     void locate(const frontend::SyntaxNode &node);
 
@@ -443,6 +447,10 @@ class HirEmitter {
     hir::Value *siteFile_ = nullptr, *siteLine_ = nullptr, *siteColumn_ = nullptr;
     bool isFunction(const void *target) const;
     mutable std::unordered_set<const void *> functionSet_;
+    // The std functions that take their call site (HirEmitterSite.cpp).
+    std::unordered_set<const FunctionInfo *> siteFunctions_;
+    bool needsSite(const FunctionInfo &info) const { return siteFunctions_.count(&info) != 0; }
+    bool callsPanic(const FunctionInfo &info) const;
     void markSiteFunctions();
     void addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
                            std::vector<std::string> &names);

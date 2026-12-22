@@ -3,22 +3,19 @@
 // and `rt_mutex_leave` where a string (or a boxed value) is read into a place that keeps it. The
 // protected bit on the object answers whether there is anything to do, so no alias analysis is
 // needed, and both cost only as much as the value that moves.
-#include "support/CompilerMutation.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/mutex.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdio>
 #include <unistd.h>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-extern "C" {
-void rt_free(void *p);
-}
 
 namespace saqut::rt {
 
@@ -133,8 +130,6 @@ void freeProtected(ObjHeader *root) {
     }
 }
 
-} // namespace saqut::rt
-
 extern "C" {
 
 using namespace saqut::rt;
@@ -168,3 +163,4 @@ int64_t rt_mutex_leave(int64_t value) {
 }
 
 } // extern "C"
+} // namespace saqut::rt

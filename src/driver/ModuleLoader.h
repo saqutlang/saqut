@@ -1,7 +1,9 @@
-// Reads the entry .sqt file and every file it imports, directly or not, each exactly once (DECISIONS.md
-// K-46: one parse per file, circular imports allowed). An import path is relative to the directory
-// of the importing file; a bare name (`"math"`) is an embedded standard module (K-78), and `string`
-// and `array` are loaded into every program. Errors (unreadable file, parse errors) go to the shared sink.
+// Reads the entry .sqt file and every file it imports, directly or not, each exactly once
+// (DECISIONS.md K-46: one parse per file, circular imports allowed). An import path is relative to
+// the directory of the importing file; a bare name (`"math"`) is an embedded standard module
+// (K-78), and `string` and `array` are loaded into every program. Errors (unreadable file, parse
+// errors) go to the shared sink. File contents come from a SourceReader (the disk by default; an
+// editor hands in unsaved text).
 #pragma once
 
 #include "compiler/Compiler.h"
@@ -9,43 +11,51 @@
 #include "frontend/SourceFile.h"
 #include "frontend/SyntaxTree.h"
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace saqut::driver {
 
+// The text of the file at `path` (as written by the user or built from an import); nullopt with the
+// reason in `error`.
+using SourceReader =
+    std::function<std::optional<std::string>(const std::string &path, std::string &error)>;
+std::optional<std::string> readSourceFromDisk(const std::string &path, std::string &error);
+
 class ModuleLoader {
   public:
-    explicit ModuleLoader(frontend::DiagnosticSink &sink) : sink_(sink) {}
+    explicit ModuleLoader(frontend::DiagnosticSink &sink, SourceReader reader = readSourceFromDisk)
+        : sink_(sink), reader_(std::move(reader)) {}
 
     // False when the entry file itself cannot be read (nothing was loaded).
-    bool load(const std::string &entryPath);
-    // [0] is the entry file.
-    const std::vector<compiler::SourceModule> &modules() const { return modules_; }
-    // The file a diagnostic points into (SourceSpan::file); null for an unknown id.
-    const frontend::SourceFile *fileById(uint32_t id) const;
+    // `standardEntry`: an entry named std/<module>.sqt is that standard module (an editor opens
+    // the library itself).
+    bool load(const std::string &entryPath, bool standardEntry = false);
+    const compiler::SourceSet &sources() const { return sources_; }
+    // Hands the loaded files over (to checkProgram); the loader is done after this.
+    compiler::SourceSet takeSources() { return std::move(sources_); }
     const std::string &entryError() const { return entryError_; }
 
   private:
-    struct LoadedFile {
-        std::unique_ptr<frontend::SourceFile> file;
-        std::unique_ptr<frontend::SyntaxTree> tree;
-    };
-    // Index of the file in modules_, loading it on first use; -1 when it cannot be read.
+    // Index of the file in the module list, loading it on first use; -1 when it cannot be read.
     long fileIndex(const std::string &path, std::string &error);
     // Index of an embedded standard module (std/<name>.sqt), loading it on first use.
     long standardIndex(const std::string &name);
-    // Parses `text` as module number modules_.size() under the lookup key `key`.
+    // Parses `text` as the next module under the lookup key `key`.
     size_t addModule(const std::string &key, const std::string &path, const std::string &text,
                      bool isStandard);
     void resolveImports(size_t index);
+    bool loadStandardEntry(const std::string &path);
 
     frontend::DiagnosticSink &sink_;
-    std::vector<LoadedFile> files_;
-    std::vector<compiler::SourceModule> modules_;
+    SourceReader reader_;
+    compiler::SourceSet sources_;
     std::unordered_map<std::string, size_t> byCanonicalPath_;
+    std::unordered_map<std::string, std::string> unreadable_; // key -> why
     std::string entryError_;
 };
 

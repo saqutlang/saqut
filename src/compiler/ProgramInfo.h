@@ -89,10 +89,6 @@ struct FunctionInfo {
     // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
     // may call by its `__name`. `externName` is the runtime symbol.
     bool primitive = false;
-    // A std function that can reach `__panic` takes three hidden trailing parameters (file, line,
-    // column of the user code that called it): a panic of std code then points at the caller, not
-    // at std/*.sqt. Set by HirEmitter::markSiteFunctions.
-    bool needsSite = false;
     // A std type member (K-89): the first parameter is named `type`; `int.parse(s)` calls it with a
     // dummy first argument.
     bool typeMember = false;
@@ -210,6 +206,28 @@ enum class Transfer {
     Share,     // `share x`: checked to be unique, the sender keeps its reference and may only read
 };
 
+// What the checker resolved that cannot be worked out from its other maps afterwards. Filled only
+// for editor checking (CheckOptions::editor).
+// What the checker saw at the placeholder an editor writes at the cursor (kProbeName).
+struct Probe {
+    enum class Kind { None, Member, TypeMember, Name, Type, Field };
+    Kind kind = Kind::None;
+    Ty subject = Ty::Error; // Member: the object's type; TypeMember: the type; Field: the struct
+    // Name: the variables in scope (inner declarations hide outer ones)
+    std::unordered_map<std::string, const frontend::SyntaxNode *> locals;
+    const ModuleScope *module = nullptr;
+    const StructInfo *currentClass = nullptr; // for private and protected members
+};
+inline constexpr std::string_view kProbeName = "__complete";
+
+struct EditorRecord {
+    // Name node of a local, parameter or capture -> the node that declares it
+    std::unordered_map<const frontend::SyntaxNode *, const frontend::SyntaxNode *> localUses;
+    // declaring node -> the type of the variable
+    std::unordered_map<const frontend::SyntaxNode *, Ty> declaredTypes;
+    Probe probe;
+};
+
 struct TypedProgram {
     StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
     std::unordered_map<std::string, StructInfo *> syncStructs; // std/sync.sqt, by class name
@@ -286,6 +304,8 @@ struct TypedProgram {
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     std::unordered_set<const frontend::SyntaxNode *> weakCalls;  // `weak(x)` call nodes
     FunctionInfo *main = nullptr;
+    bool editor = false; // CheckOptions::editor
+    EditorRecord record;
 };
 
 } // namespace saqut::compiler

@@ -6,16 +6,20 @@
 //
 // options: -O0..-O3  --dump-lir  --dump-llvm  --debug  --time
 //
-// There is no frontend yet: tests use lir::Builder, and .lir files are written by hand.
+// `.sqt` programs go through the frontend (`saqut <file.sqt>`, `saqut run <file.sqt>`); the backend
+// tests use lir::Builder and hand-written .lir and .hir files.
 
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
 #include "runtime/heap.h"
 #include "backend/Jit.h"
+#include "debugger/DebugAdapter.h"
+#include "debugger/Debuggee.h"
 #include "driver/DebugTests.h"
 #include "driver/HeapTests.h"
 #include "driver/HirDriver.h"
 #include "driver/SqtDriver.h"
+#include "language/LanguageServer.h"
 #include "lightir/Builder.h"
 #include "lightir/Parser.h"
 
@@ -380,6 +384,10 @@ static int fmtLir(const char *path) {
 static int runTests(backend::JitOptions opts, bool dumpLIR);
 
 int main(int argc, char **argv) {
+    if (argc >= 2 && !std::strcmp(argv[1], "lsp")) return language::runLanguageServer();
+    if (argc >= 2 && !std::strcmp(argv[1], "dap")) return debugger::runDebugAdapter();
+    if (int code = 0; debugger::runDebuggeeIfRequested(argc, argv, code))
+        return code;
     backend::JitOptions opts;
     bool dumpLIR = false, timing = false, dumpHir = false;
     std::string cmd = "test";

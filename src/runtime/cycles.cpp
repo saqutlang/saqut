@@ -5,6 +5,7 @@
 // candidates by walking the pages of the heap (heapForEachObject), and `marked` counts them so the
 // trigger needs no walk.
 #include "runtime/cycles.h"
+#include "runtime/RuntimeFunctions.h"
 
 #include "support/CompilerMutation.h"
 #include "runtime/config.h"
@@ -18,12 +19,6 @@
 #include <cstdlib>
 #include <unistd.h>
 #include <vector>
-
-extern "C" {
-void rt_free(void *p);
-void rt_release_dead(void *obj);
-void rt_cc_candidate(void *object);
-}
 
 namespace saqut::rt {
 
@@ -401,8 +396,6 @@ void finishCycles(Memory *memory, bool debugReport) {
     }
 }
 
-} // namespace saqut::rt
-
 // Primitives of std/memory.sqt (docs/ADR.md ADR-1).
 extern "C" {
 int64_t rt_cc_collect() { return saqut::rt::collectCycles(); }
@@ -416,4 +409,5 @@ int64_t rt_cc_stat(int64_t which) {
     saqut::rt::CycleStats stats = saqut::rt::cycleStats();
     return which == 0 ? stats.candidates : which == 1 ? stats.collected : stats.runs;
 }
-}
+} // extern "C"
+} // namespace saqut::rt

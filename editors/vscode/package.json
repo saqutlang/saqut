@@ -1,13 +1,64 @@
 {
   "name": "saqut-lang",
   "displayName": "saQut",
-  "description": "saQut v2 (.sqt) syntax highlighting",
-  "version": "0.1.0",
+  "description": "saQut v2 (.sqt): highlighting, language server, debugging",
+  "version": "0.2.0",
   "publisher": "saqut",
   "license": "MIT",
-  "engines": { "vscode": "^1.60.0" },
-  "categories": ["Programming Languages"],
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages", "Debuggers"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:saqut", "onDebugResolve:saqut"],
+  "scripts": { "package": "vsce package --allow-missing-repository --skip-license" },
+  "dependencies": { "vscode-languageclient": "9.0.1" },
+  "devDependencies": { "@vscode/vsce": "4.1.1" },
   "contributes": {
+    "configuration": {
+      "title": "saQut",
+      "properties": {
+        "saqut.path": {
+          "type": "string",
+          "default": "saqut",
+          "scope": "machine-overridable",
+          "description": "The saqut executable: an absolute path, or a name looked up in PATH."
+        }
+      }
+    },
+    "commands": [
+      { "command": "saqut.runFile", "title": "Run File", "category": "saQut", "icon": "$(play)" },
+      { "command": "saqut.restartServer", "title": "Restart Language Server", "category": "saQut" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "saqut.runFile", "when": "resourceLangId == saqut && resourceScheme == file", "group": "navigation" }
+      ]
+    },
+    "breakpoints": [{ "language": "saqut" }],
+    "debuggers": [{
+      "type": "saqut",
+      "label": "saQut",
+      "languages": ["saqut"],
+      "configurationAttributes": {
+        "launch": {
+          "required": ["program"],
+          "properties": {
+            "program": { "type": "string", "description": "The .sqt file to debug.", "default": "${file}" },
+            "args": { "type": "array", "items": { "type": "string" }, "description": "Program arguments.", "default": [] },
+            "cwd": { "type": "string", "description": "Working directory.", "default": "${workspaceFolder}" },
+            "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Additional environment variables.", "default": {} },
+            "stopOnEntry": { "type": "boolean", "description": "Stop at the start of main.", "default": false }
+          }
+        }
+      },
+      "initialConfigurations": [
+        { "type": "saqut", "request": "launch", "name": "saQut: run file", "program": "${file}" }
+      ],
+      "configurationSnippets": [{
+        "label": "saQut: Launch",
+        "description": "Debug a saQut program",
+        "body": { "type": "saqut", "request": "launch", "name": "saQut: run file", "program": "^\"\\${file}\"" }
+      }]
+    }],
     "languages": [{
       "id": "saqut",
       "aliases": ["saQut", "saqut"],

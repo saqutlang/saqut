@@ -1,4 +1,5 @@
 #include "runtime/rt.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/tsan.h"
 
 #include "support/CompilerMutation.h"
@@ -108,7 +109,6 @@ static bool gStrictLeaks = false;
 bool strictLeaks() { return gStrictLeaks; }
 void setStrictLeaks(bool on) { gStrictLeaks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
-extern "C" void rt_free(void *p);
 void finishProgram(bool debugReport) {
     drainHandles(); // before the last collection: what it releases may be cyclic
     finishCycles(currentMemory(), debugReport);
@@ -131,58 +131,7 @@ DebugStats debugStats() { return gStats; }
 
 extern "C" {
 
-void rt_cc_candidate(void *object);
-int64_t rt_channel_new(int64_t, int64_t);
-bool rt_channel_send(void *, int64_t);
-bool rt_channel_receive(void *);
-int64_t rt_channel_received();
-void rt_channel_close(void *);
-int64_t rt_channel_length(void *);
-int64_t rt_channel_capacity(void *);
-int64_t rt_mutex_new(int64_t);
-bool rt_mutex_lock(void *, int64_t);
-int64_t rt_mutex_get(void *);
-void rt_mutex_unlock(void *, int64_t);
-int64_t rt_mutex_enter(int64_t, int64_t);
-int64_t rt_mutex_leave(int64_t);
-int64_t rt_atomic_new(int64_t);
-int64_t rt_held_enter();
-void rt_held_set(int64_t, int64_t, int64_t);
-void rt_held_leave(int64_t);
-int64_t rt_bits_of_f64(double);
-double rt_f64_of_bits(int64_t);
-void rt_isolate_globals(int64_t bytes);
-int64_t rt_spawn(void (*entry)());
-int64_t rt_spawn_with(void (*)(int64_t), int64_t, const void *);
-int64_t rt_callback_with(void (*)(int64_t), int64_t);
-void rt_wait_threads();
-void rt_transfer_check(int64_t, void *, int32_t, int32_t);
-void rt_share_freeze(int64_t, void *, int32_t, int32_t);
-int64_t rt_deep_copy(int64_t);
-int64_t rt_deep_copy_crossing(int64_t);
-int64_t rt_cpu_count();
-void rt_set_max_running(int64_t);
-int64_t rt_max_running();
-void rt_set_preemption(int64_t);
-void rt_yield();
-void rt_yield_preempted();
-void rt_park();
-void rt_unpark(int64_t id);
-void rt_join(int64_t id);
-void rt_sleep(int64_t milliseconds);
-int64_t rt_thread_self();
-bool rt_thread_alive(int64_t id);
-int64_t rt_thread_count();
-void rt_test_block(int64_t milliseconds);
-int64_t rt_cc_collect();
-void rt_cc_set_mode(int64_t mode);
-int64_t rt_cc_stat(int64_t which);
-void *rt_weak_new(void *object);
-void *rt_weak_get(void *box);
-extern const TypeDesc rt_desc_weakbox;
-
 // The single descriptor of the string type (here so the runtime can also create strings)
-extern const TypeDesc rt_desc_string;
 const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64_t)sizeof(StrHdr),
                                  nullptr,          nullptr,     CODE_U8,  0,
                                  nullptr,          1,           0,        0,
@@ -208,8 +157,6 @@ double rt_f64_of_bits(int64_t bits) {
     std::memcpy(&value, &bits, sizeof value);
     return value;
 }
-
-// A retain wrapped the 32-bit count (generated code, cold branch).
 
 // A panic raised by frontend code (HIR has no panic instruction): the file name comes as a saQut
 // string (its bytes are NUL-terminated), the code is a PanicCode.
@@ -734,95 +681,21 @@ void registerSymbol(const char *name, void *address) {
 }
 
 const std::vector<std::pair<const char *, void *>> &symbols() {
+// Every function and descriptor of RuntimeFunctions.def that the JIT resolves.
+#define SAQUT_SYMBOL(name) {#name, reinterpret_cast<void *>(&name)},
     static std::vector<std::pair<const char *, void *>> s = {
-        {"rt_panic", (void *)&rt_panic},
-        {"rt_panic_at", (void *)&rt_panic_at},
-        {"rt_new", (void *)&rt_new},
-        {"rt_release_dead", (void *)&rt_release_dead},
-        {"rt_cc_candidate", (void *)&rt_cc_candidate},
-        {"rt_handle_retain", (void *)&rt_handle_retain},
-        {"rt_frozen_retain", (void *)&rt_frozen_retain},
-        {"rt_frozen_release", (void *)&rt_frozen_release},
-        {"rt_handle_release", (void *)&rt_handle_release},
-        {"rt_handle_destroy", (void *)&rt_handle_destroy},
-        {"rt_channel_new", (void *)&rt_channel_new},
-        {"rt_channel_send", (void *)&rt_channel_send},
-        {"rt_channel_receive", (void *)&rt_channel_receive},
-        {"rt_channel_received", (void *)&rt_channel_received},
-        {"rt_channel_close", (void *)&rt_channel_close},
-        {"rt_channel_length", (void *)&rt_channel_length},
-        {"rt_channel_capacity", (void *)&rt_channel_capacity},
-        {"rt_mutex_new", (void *)&rt_mutex_new},
-        {"rt_mutex_lock", (void *)&rt_mutex_lock},
-        {"rt_mutex_get", (void *)&rt_mutex_get},
-        {"rt_mutex_unlock", (void *)&rt_mutex_unlock},
-        {"rt_mutex_enter", (void *)&rt_mutex_enter},
-        {"rt_mutex_leave", (void *)&rt_mutex_leave},
-        {"rt_atomic_new", (void *)&rt_atomic_new},
-        {"rt_held_enter", (void *)&rt_held_enter},
-        {"rt_held_set", (void *)&rt_held_set},
-        {"rt_held_leave", (void *)&rt_held_leave},
-        {"rt_bits_of_f64", (void *)&rt_bits_of_f64},
-        {"rt_f64_of_bits", (void *)&rt_f64_of_bits},
-        {"rt_string_immortalize", (void *)&rt_string_immortalize},
-        {"rt_isolate_globals", (void *)&rt_isolate_globals},
-        {"rt_spawn", (void *)&rt_spawn},
-        {"rt_spawn_with", (void *)&rt_spawn_with},
-        {"rt_callback_with", (void *)&rt_callback_with},
-        {"rt_wait_threads", (void *)&rt_wait_threads},
-        {"rt_transfer_check", (void *)&rt_transfer_check},
-        {"rt_share_freeze", (void *)&rt_share_freeze},
-        {"rt_deep_copy", (void *)&rt_deep_copy},
-        {"rt_deep_copy_crossing", (void *)&rt_deep_copy_crossing},
-        {"rt_cpu_count", (void *)&rt_cpu_count},
-        {"rt_set_max_running", (void *)&rt_set_max_running},
-        {"rt_max_running", (void *)&rt_max_running},
-        {"rt_set_preemption", (void *)&rt_set_preemption},
-        {"rt_yield", (void *)&rt_yield},
-        {"rt_yield_preempted", (void *)&rt_yield_preempted},
-        {"rt_park", (void *)&rt_park},
-        {"rt_unpark", (void *)&rt_unpark},
-        {"rt_join", (void *)&rt_join},
-        {"rt_sleep", (void *)&rt_sleep},
-        {"rt_thread_self", (void *)&rt_thread_self},
-        {"rt_thread_alive", (void *)&rt_thread_alive},
-        {"rt_thread_count", (void *)&rt_thread_count},
-        {"rt_test_block", (void *)&rt_test_block},
-        {"rt_cc_collect", (void *)&rt_cc_collect},
-        {"rt_cc_set_mode", (void *)&rt_cc_set_mode},
-        {"rt_cc_stat", (void *)&rt_cc_stat},
-        {"rt_weak_new", (void *)&rt_weak_new},
-        {"rt_weak_get", (void *)&rt_weak_get},
-        {"rt_desc_weakbox", (void *)&rt_desc_weakbox},
-        {"rt_string_concat", (void *)&rt_string_concat},
-        {"rt_string_eq", (void *)&rt_string_eq},
-        {"rt_array_new", (void *)&rt_array_new},
-        {"rt_array_new_zero", (void *)&rt_array_new_zero},
-        {"rt_array_new_uninit", (void *)&rt_array_new_uninit},
-        {"rt_array_grow", (void *)&rt_array_grow},
-        {"rt_array_reserve", (void *)&rt_array_reserve},
-        {"memchr", (void *)((void *(*)(void *, int, size_t))::memchr)},
-        {"rt_table_functions", (void *)&rt_table_functions},
-        {"rt_desc_string", (void *)&rt_desc_string},
-        {"print_i64", (void *)&print_i64},
-        {"print_u64", (void *)&print_u64},
-        {"print_f64", (void *)&print_f64},
-        {"print_bool", (void *)&print_bool},
-        {"print_str", (void *)&print_str},
-        {"rt_print", (void *)&rt_print},
-        {"rt_println", (void *)&rt_println},
-        {"rt_i64_to_string", (void *)&rt_i64_to_string},
-        {"rt_f64_to_string", (void *)&rt_f64_to_string},
-        {"rt_string_to_f64", (void *)&rt_string_to_f64},
-        {"rt_bool_to_string", (void *)&rt_bool_to_string},
-        {"sqrt", (void *)static_cast<double (*)(double)>(&std::sqrt)},
-        {"rt_argc", (void *)&rt_argc},
-        {"rt_arg", (void *)&rt_arg},
+#define SAQUT_CALL_RUNTIME(result, name, ...) SAQUT_SYMBOL(name)
+#define SAQUT_RUNTIME_FUNCTION(attributes, result, name, ...) SAQUT_SYMBOL(name)
 #ifdef SAQUT_EXPERIMENT
-        {"rt_exp_retain", (void *)&rt_exp_retain},
-        {"rt_exp_release", (void *)&rt_exp_release},
+#define SAQUT_EXPERIMENT_FUNCTION(result, name, ...) SAQUT_SYMBOL(name)
 #endif
+// the cast picks one of the C++ overloads of the library function
+#define SAQUT_LIBRARY_FUNCTION(cast, result, name, ...)                                            \
+    {#name, reinterpret_cast<void *>(cast::name)},
+#define SAQUT_RUNTIME_DATA(name) {#name, (void *)&name},
+#include "runtime/RuntimeFunctions.def"
     };
+#undef SAQUT_SYMBOL
     return s;
 }
 

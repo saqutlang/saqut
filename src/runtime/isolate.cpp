@@ -1,4 +1,5 @@
 #include "runtime/isolate.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 
 #include "support/CompilerMutation.h"
