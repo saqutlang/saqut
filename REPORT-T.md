@@ -1402,3 +1402,129 @@ Tam mutasyon taraması, fuzz/fark testleri (K-63); TSan 2 ve 8 işçi; AOT çık
 - Bulunan hata: kurucusuz generic sınıfın alan varsayılanı derleyiciyi çökertiyordu. Test `class_default_call_site.sqt`, mutasyon 235.
 - Son kod: sqttest 447 program; Release ve Debug 1839, ASan 1829, TSan 2366 kontrol, 0 hata; `sqt_cli.sh` Release ve ASan geçti; ctest 4/4; yük testi Release 192, TSan 48 koşu, 0 hata.
 - Kapı (`gate_bench.py saqut-s2d build-release/saqut 7`, 25 bench): en kötü `list_churn` +%1,2. `rt_join` listesi düzeltmesinden önceki ikiliyle ölçüldü.
+
+## FAZ S-2f: panic'te yerel değişkenlerin tuttukları (kabul edildi, commit `8945118`)
+
+Makine (`lscpu`): Intel i5-10200H, 4 çekirdek / 8 iş parçacığı.
+
+### Ne yapıldı
+- `compiler/PanicRoots.{h,cpp}`: tutamaç (kanal, mutex, atomic) ve `shared<>` struct/dizi tipli yerel, parametre kopyası, for-each değişkeni ve doğrudan çağrıya verilen sahipli geçici sonuç, thread kaydındaki listeye yazılır (`runtime/held.cpp`). Yazımdan hemen sonra ayarlanır, release'ten hemen önce sıfırlanır.
+- Yöntem sapması: yerin adresi değil **değeri** listeye yazılıyor (çerçeve başı `rt_held_enter`, yazımda `rt_held_set`, dönüşte `rt_held_leave`). Yeni HIR komutu ve backend işi gerekmedi. rc-opt bu çağrıların üstünden retain/release çifti silmez.
+- Panic temizliği listedeki yalnız tutamaç ve donmuş referansları bir azaltır. Diğerleri ölü yığındadır, süpürülür.
+- Yığın payı yoklaması `rt_held_enter`'da (ilk referanstan önce); `rt_held_set` içindeyken taşma retain ile kayıt arasına düşüyordu (kırma testi 1 sızıntı gösterdi).
+- Yeni test yönergesi `// NO_LEAK`: thread panic'lese de sızıntı sayacı sıfır olmalı.
+
+### LLVM kanıtı
+37 bench'in `--dump-llvm` çıktısı işe başlamadan alınanla karşılaştırıldı: 279 fonksiyonun 264'ü birebir aynı. Farklı 15 fonksiyonun hepsinde `rt_held_*` var (`sqt.main` ×14, `sqt.stage` ×1); listesiz hiçbir fonksiyon değişmedi (`#n` öznitelik numaraları yok sayıldı).
+
+### Ölçüm (`saqut-s2e` → S-2f; thread'siz: `gate_bench.py ... 9`, `taskset -c 2`; thread'li: 11 koşu medyan, tüm çekirdekler)
+- Thread'siz 25 bench: en kötü `mutex_insert` +%1,4, `string_build` +%1,2.
+- | bench | önce (s) | sonra (s) | fark |
+  |---|---|---|---|
+  | par_shared | 0,276 | 0,278 | +%0,6 |
+  | par_pipeline | 0,855 | 0,856 | +%0,2 |
+  | lock_pair | 0,349 | 0,351 | +%0,5 |
+  | atomic_add | 0,492 | 0,495 | +%0,6 |
+  | par_tree | 1,197 | 1,200 | +%0,3 |
+  | par_compute | 0,680 | 0,680 | +%0,0 |
+  | par_lock | 1,290 | 1,272 | −%1,4 |
+  | par_spawn | 0,307 | 0,312 | +%1,7 |
+  | par_pingpong | 0,407 | 0,399 | −%1,8 |
+- En kötü durum (bench'lerde yok): kanal yerelli, gövdesi boş bir fonksiyona 20 M çağrı 0,242 → 0,357 s (çağrı başına ≈6 ns).
+
+### Taşınmış struct/dizi yerelleri (ayrı ölçüm, **alınmadı**)
+Aynı düzeneğe bütün struct/dizi yerelleri de sokuldu (deneme derlemesi, sqttest 0 hata): 279 fonksiyonun 70'i değişti. `binary_trees` +%89, `binary_trees_small` +%133, `tree_build` +%73, `list_churn` +%59, `graph_cycles` +%29, `tree_parse` +%28. Öneri: açılmasın; K-127'nin bu parçası sınır olarak kalsın.
+
+### Testler (S-2f kodu)
+sqttest: Release 1849, Debug 1849, ASan 1837, TSan 2378 kontrol (449 program, 1 ve 4 işçi), 0 hata. `saqut test` dört derlemede "all tests passed". `sqt_cli.sh` Release ve ASan geçti. ctest (Release) 4/4. `thread_stress.sh build-release/saqut`: 2400 koşu, 0 hata.
+
+Kırma testleri: `thread_held_locals.sqt` (iç içe çağrı, erken `return`, döngüde yeniden atama/`continue`/`break`, `opt<channel>`, atanan parametre, `shared` yerel ve for-each; `MAX_RSS_MB: 200`), `thread_held_paths.sqt` (taşınan yerel, çağrı geçicisi, kanal for-each'i, `lock` içinde panic, yığın taşması, geri çağrı grubu).
+
+Mutasyon (tek tek, sqttest; 0 = temiz): 236 (`shared` yereller listelenmez) 2 hata `thread_held_locals`; 237 (yazım listelenmez) 4, iki test; 238 (release sonrası kayıt kalır) 8, iki test; 239 (geçici listelenmez) 2 `thread_held_paths`; 240 (geçici çağrıdan sonra kalır) 4 `thread_held_paths`.
+
+### Kalanlar (sızar; K-127'ye yazıldı)
+Donmuş **string** (tipinden anlaşılmıyor), taşınmış struct/dizi, lambda'nın yakaladığı (adresi alınan) yerel, sanal/arayüz/lambda çağrısının geçici argümanı ve diğer ara değerler, generic tip argümanıyla gelen `shared` (işaret düşüyor; denenmedi).
+
+## Sürüm kipinde taşma (K-80)
+
+### Ne yapıldı
+- `heavyir/Lower.cpp`: `+ - *` ve tekli `-` taşma denetimi yalnız `--debug`'da; sürümde düz `add/sub/mul`, `nsw`/`nuw` yok. Dizi sınırı, sıfıra bölme, null açma ve tip dönüşümü denetimlerine dokunulmadı.
+- `INT_MIN / -1`, `INT_MIN % -1`: DECISIONS'ta karar bulunamadı; bugünkü panic korundu (soru 1).
+- Denetim kalkınca sessizce bozulacak yerler: `std` `concat`/`join`/`replace` sonuç boyu artık `long` hesaplanıp `2147483647` üstünde `__panic(2)`; derleyicinin sayaçlı döngü dilim sonu, `long` indeks sınırında sararsa döngü sınırını alır (`HirEmitterCounted.cpp`).
+- `hirtest`'e `; DEBUG: on` yönergesi.
+
+### Beklentisi ya da programı değişen testler
+| test | değişiklik | neden |
+|---|---|---|
+| `sqt/panic_overflow.sqt`, `sqt/std_abs_overflow.sqt`, `hir/panic_overflow.hir` | debug kipinde koşuyor; beklenen panic aynı | sürümde artık sarar |
+| `sqt/thread_stack_overflow.sqt`, `..._main.sqt`, `sqt/thread_panic_line.sqt`, `hir/stack_overflow.hir`, `cli/print_overflow.sqt` | özyineleme `f(x)+1` → `f(x)*3+1` (ya da `+x`) | denetim kalkınca LLVM özyinelemeyi döngüye çevirdi: testler asıldı ya da panic vermedi |
+| `parser-golden/variants.txt` | yeniden üretildi | yeni/değişen `.hir` dosyaları; eski ikiliyle `--compare`: 16715 aynı, 0 farklı |
+
+`print_overflow.sqt` değişikliğinden sonra mutasyon 234 hâlâ yakalanıyor (zaman aşımı, 3/3).
+
+Yeni testler: `sqt/integer_wrap_release.sqt`, `integer_wrap_debug_loop.sqt`, `integer_overflow_debug_{sub,mul,neg,unsigned,long}.sqt`, `integer_divide_min_release.sqt`, `string_size_overflow_{replace,join}.sqt`, `hir/integer_wrap_release.hir`.
+
+### Testler
+sqttest (459 program): Release 1877, Debug 1877, ASan 1865, TSan 2416 kontrol, 0 hata. `saqut test` dört derlemede "all tests passed"; `hirtest` 812/812 (Release). `sqt_cli.sh` Release ve ASan geçti. ctest (Release): ilk koşuda `parser-golden` düştü (yukarıdaki), yeniden üretince 4/4. `thread_stress.sh`: 2400 koşu, 0 hata.
+
+Mutasyon (sqttest; 0 = temiz): 241 (sürüm de denetler) 2 hata; 242 (debug denetlemez) 21 hata; 243 (dilim sonu sarması kullanılır) 4 hata (`integer_wrap_debug_loop`, `integer_wrap_release`).
+
+### Ölçüm (i5-10200H; `taskset -c 2`, 9 koşu medyan; önce = S-2f commit'i)
+`fib(40)`:
+
+| ikili | süre (s) |
+|---|---|
+| saqut, önce | 0,442 |
+| saqut, sonra | 0,348 (−%21) |
+| saqut, sonra, `--debug` | 0,643 |
+| gcc 16.2.1 -O2 | 0,150 |
+| gcc -O2 -fwrapv | 0,149 |
+
+Hedef değil ama açık: sürümde `gcc -O2`'nin 2,3 katındayız.
+
+Kapı bench'leri:
+
+| bench | old (s) | new (s) | diff |
+|---|---|---|---|
+| array_join | 0.092 | 0.088 | -3.7% |
+| array_map | 0.107 | 0.127 | +18.9% |
+| array_sort | 0.420 | 0.412 | -2.0% |
+| atomic_add | 0.492 | 0.491 | -0.2% |
+| binary_trees | 1.066 | 1.067 | +0.2% |
+| binary_trees_small | 0.717 | 0.724 | +1.0% |
+| foreach_codepoints | 0.304 | 0.289 | -4.9% |
+| foreach_sum | 0.387 | 0.240 | -38.0% |
+| global_counter | 0.124 | 0.055 | -55.5% |
+| graph_cycles | 0.585 | 0.581 | -0.6% |
+| integer_text | 0.094 | 0.092 | -2.6% |
+| list_churn | 0.256 | 0.252 | -1.8% |
+| lock_pair | 0.351 | 0.351 | -0.0% |
+| mutex_insert | 0.066 | 0.066 | -0.6% |
+| parent_tree | 0.958 | 0.956 | -0.2% |
+| string_at_ascii | 0.087 | 0.094 | +7.3% |
+| string_at_turkish | 0.512 | 0.616 | +20.3% |
+| string_build | 0.164 | 0.167 | +2.0% |
+| string_indexof | 0.100 | 0.105 | +4.7% |
+| string_replace | 0.241 | 0.237 | -1.5% |
+| string_split | 0.252 | 0.256 | +1.8% |
+| string_to_bytes | 0.081 | 0.081 | -0.8% |
+| string_to_points | 0.281 | 0.258 | -8.2% |
+| tree_build | 0.891 | 0.882 | -1.0% |
+| tree_parse | 1.244 | 1.219 | -2.0% |
+
+**Gerileme: `array_map`.** `perf stat` (15 koşu): komut sayısı 681 M → 899 M (+%32), süre 0,107 → 0,131 s. Nedeni denetimin kalkması: `build-mutation`'da mutasyon 241 (denetim geri) 681 M veriyor, 243 (dilim sarması koruması yok) 899 M. LLVM IR'de önce `map`'in iç döngüsü 4'lü açılmış ve veri işaretçisi döngü dışına alınmış; sonra açılmıyor, her turda indeks alt sınır denetimi ve veri okuması var. Yorumum: taşma denetimi LLVM'e indeksin negatif olmadığını da öğretiyordu. Düzeltilmedi.
+
+`string_at_ascii` (+%7) ve `string_indexof` (+%5) için de IR'de denetimler kalkmış; 15 koşuluk tekrar +%11 / +%7 verdi ama o sırada makinede başka bir `sqttest` koşuyordu (bana ait değil), bu yüzden kesin sayı saymıyorum; nedenleri incelenmedi. `string_at_turkish` iki ölçümde +%20 ve −%5: kararsız, sonuç çıkarmıyorum.
+
+### Davranış sonuçları (karar gereği, bilinsin)
+- Sürümde sonlanmayan özyineleme, yığın taşması panic'i yerine sonsuz döngüye dönüşebilir (yukarıdaki testlerde oldu).
+- `std` `abs(INT_MIN)` sürümde `INT_MIN` döner.
+
+### Koşulmayanlar (iki iş)
+Tam mutasyon taraması, fark/fuzz testleri, TSan'da 2/8 işçi, TSan altında AOT; 37 bench'in B sonrası sızıntı/TSan koşusu.
+
+### Sorular
+1. Sürümde `INT_MIN / -1` ve `% -1`: panic kalsın mı, sarsın mı (`INT_MIN`, `0`)? Şu an panic; `docs/heavyir-lowering.md`'de yazılı, DECISIONS'ta karar yok.
+2. Genişliğe eşit/büyük kaydırma denetimi sürümde de kalıyor; `docs/LANGUAGE-SUMMARY.md` bunu debug panic'leri arasında sayıyor. Hangisi?
+3. `array_map` gerilemesi kabul mü, yoksa `map` döngüsü için ayrı iş mi (ör. indeksin negatif olmadığını LLVM'e bildirmek)?
+4. S-2f'nin kalanı olan donmuş string için tip düzeyinde işaret istenir mi?
