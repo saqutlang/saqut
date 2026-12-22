@@ -49,11 +49,7 @@ void ForEachEmitter::emitForEach(const SyntaxNode &node) {
     Ty element = arrayType.element();
     hir::Type *longT = types_.hirType(Ty::Long);
     hir::Type *elementT = types_.hirType(element);
-    Val sequence = expressions_.emitExpression(*node.children[1]);
-    hir::Var *array = locals_.declareLocal(arrayType, "each");
-    builder_.markVariableArtificial(array);
-    locals_.storeIntoVariable(array, sequence, true);
-    locals_.keepReference(array, arrayType, locals_.declaredType(*node.children[1]));
+    hir::Var *array = holdSequence(*node.children[1], arrayType);
     hir::Value *first = builder_.optUnwrap(types_.hirType(arrayType), array);
     hir::Var *length = builder_.declareVariable(longT, context_.uniqueName("each.length"),
                                                 builder_.constSigned(longT, 0));
@@ -82,6 +78,43 @@ void ForEachEmitter::emitForEach(const SyntaxNode &node) {
         builder_.assignTo(builder_.conv(intTy, builder_.conv(longT, chunks.limit, intTy), longT),
                           chunks.limit);
     }
+    checkRound(node, arrayType, array, length, index, chunks, body, end, condition, changed, check);
+    flow_.startBlock(body);
+    state_.loops.push_back({end, step, state_.scopes.size()});
+    state_.eachIndices.push_back(index);
+    emitRound(node, arrayType, array, index);
+    if (!state_.terminated)
+        builder_.br(step);
+    state_.eachIndices.pop_back();
+    state_.loops.pop_back();
+    flow_.startBlock(step);
+    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
+    if (!chunks.active)
+        flow_.emitSafepoint();
+    builder_.br(condition);
+    flow_.finishChunks(chunks, index, length, end);
+    flow_.startBlock(end);
+    scopes_.popScope();
+}
+
+// The array lives in a local of the loop's scope until the loop ends.
+hir::Var *ForEachEmitter::holdSequence(const SyntaxNode &source, Ty arrayType) {
+    Val sequence = expressions_.emitExpression(source);
+    hir::Var *array = locals_.declareLocal(arrayType, "each");
+    builder_.markVariableArtificial(array);
+    locals_.storeIntoVariable(array, sequence, true);
+    locals_.keepReference(array, arrayType, locals_.declaredType(source));
+    return array;
+}
+
+// The loop condition: the length is unchanged and the index is below the end of the chunk.
+void ForEachEmitter::checkRound(const SyntaxNode &node, Ty arrayType, hir::Var *array,
+                                hir::Var *length, hir::Var *index,
+                                const FlowEmitter::Chunks &chunks, hir::Block *body,
+                                hir::Block *end, hir::Block *condition, hir::Block *changed,
+                                hir::Block *check) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *elementT = types_.hirType(arrayType.element());
     builder_.br(condition);
     flow_.startBlock(condition);
     hir::Value *current =
@@ -96,9 +129,13 @@ void ForEachEmitter::emitForEach(const SyntaxNode &node) {
     flow_.startBlock(check);
     builder_.condBr(builder_.compare(Op::Lt, longT, index, flow_.chunkBound(chunks, length)), body,
                     chunks.active ? chunks.done : end);
-    flow_.startBlock(body);
-    state_.loops.push_back({end, step, state_.scopes.size()});
-    state_.eachIndices.push_back(index);
+}
+
+// One round: the loop variable in a scope of its own, then the body.
+void ForEachEmitter::emitRound(const SyntaxNode &node, Ty arrayType, hir::Var *array,
+                               hir::Var *index) {
+    Ty element = arrayType.element();
+    hir::Type *elementT = types_.hirType(element);
     scopes_.pushScope();
     hir::Value *item = builder_.arrayGetUnchecked(
         elementT, builder_.optUnwrap(types_.hirType(arrayType), array), index);
@@ -112,18 +149,6 @@ void ForEachEmitter::emitForEach(const SyntaxNode &node) {
                           whole.isShared() ? Ty::sharedOf(whole.element()) : whole.element());
     cells_.boxLoopVariable(node, element);
     statements_.emitBlock(*node.children[2], false);
-    scopes_.popScope();
-    if (!state_.terminated)
-        builder_.br(step);
-    state_.eachIndices.pop_back();
-    state_.loops.pop_back();
-    flow_.startBlock(step);
-    builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
-    if (!chunks.active)
-        flow_.emitSafepoint();
-    builder_.br(condition);
-    flow_.finishChunks(chunks, index, length, end);
-    flow_.startBlock(end);
     scopes_.popScope();
 }
 

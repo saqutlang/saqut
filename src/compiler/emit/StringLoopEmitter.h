@@ -32,6 +32,15 @@ class StringLoopEmitter {
   private:
     void emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *width, hir::Var *current);
 
+    void emitRound(const frontend::SyntaxNode &node, Ty element, hir::Value *item,
+                   Own itemOwnership);
+
+    void emitLongSequences(hir::Value *text, hir::Var *index, hir::Var *width, hir::Var *current,
+                           hir::Var *lead, hir::Block *three, hir::Block *four,
+                           hir::Block *decoded);
+
+    hir::Var *holdText(const frontend::SyntaxNode &source);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

@@ -60,7 +60,7 @@ class HirEmitter {
 
   private:
     emit::EmitterContext context_;
-    emit::TypeEmitter types_{context_, conversions_, optionals_};
+    emit::TypeEmitter types_{context_, optionals_};
     emit::OptionalEmitter optionals_{context_, types_};
     emit::ExternEmitter externs_{context_, types_};
     emit::ReachabilityAnalysis reachability_{context_};

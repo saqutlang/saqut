@@ -29,6 +29,9 @@ class HandleEmitter {
     Val emitHandleCall(Intrinsic intrinsic, std::vector<Val> &arguments);
 
   private:
+    Val receive(hir::Value *self, Ty element);
+    void atomicStep(Intrinsic intrinsic, Ty element, hir::Value *self, hir::Value *amount);
+
     EmitterContext &context_;
     hir::Builder &builder_;
     ConversionEmitter &conversions_;

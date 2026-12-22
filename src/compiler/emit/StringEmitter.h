@@ -24,7 +24,7 @@ class StringEmitter {
           types_(types) {}
     // The bodies are saQut code in std/string.sqt (`stringToCodePoints`, `formatInteger`,
     // `parseInteger`); this layer only chooses the arguments and calls them (always inlined). The
-    // byte copies are the memory instructions of HirEmitterIntrinsic.cpp; only the two double
+    // byte copies are the memory instructions of IntrinsicEmitter.cpp; only the two double
     // conversions call the C++ runtime.
     Val emitStringConversion(const frontend::SyntaxNode &node, CastAction action, const Val &value,
                              Ty from, Ty to);

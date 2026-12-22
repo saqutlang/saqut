@@ -1,5 +1,5 @@
 // Type checker: the std-only memory intrinsics (`__array_pop`, `__string_slice`, `__string_byte`).
-// Each lowers to HeavyIR instructions in HirEmitterIntrinsic.cpp; the checker only fixes the
+// Each lowers to HeavyIR instructions in emit/IntrinsicEmitter.cpp; the checker only fixes the
 // argument types and the result (DECISIONS.md K-73, K-78).
 #include "compiler/TypeChecker.h"
 

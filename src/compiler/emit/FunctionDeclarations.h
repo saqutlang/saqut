@@ -35,6 +35,8 @@ class FunctionDeclarations {
     hir::Function *methodFunction(FunctionInfo &method, Ty classType);
     hir::Function *classInit(Ty classType);
 
+    TypeBindings callBindings(const frontend::SyntaxNode &call, const FunctionInfo &target) const;
+
   private:
     EmitterContext &context_;
     const TypedProgram &program_;

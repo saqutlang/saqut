@@ -1,7 +1,9 @@
 // `for-each` over an array or a channel.
+// `for (x in channel)` calls `receive` until it gives null.
 #pragma once
 
 #include "compiler/emit/EmitterContext.h"
+#include "compiler/emit/FlowEmitter.h"
 
 namespace saqut::compiler::emit {
 
@@ -9,7 +11,6 @@ class CallSiteEmitter;
 class CellEmitter;
 class CountingEmitter;
 class ExpressionEmitter;
-class FlowEmitter;
 class FunctionDeclarations;
 class LocalEmitter;
 class OptionalEmitter;
@@ -34,6 +35,15 @@ class ForEachEmitter {
 
   private:
     void emitChannelForEach(const frontend::SyntaxNode &node);
+
+    void checkRound(const frontend::SyntaxNode &node, Ty arrayType, hir::Var *array,
+                    hir::Var *length, hir::Var *index, const FlowEmitter::Chunks &chunks,
+                    hir::Block *body, hir::Block *end, hir::Block *condition, hir::Block *changed,
+                    hir::Block *check);
+    void emitRound(const frontend::SyntaxNode &node, Ty arrayType, hir::Var *array,
+                   hir::Var *index);
+
+    hir::Var *holdSequence(const frontend::SyntaxNode &source, Ty arrayType);
 
     EmitterContext &context_;
     const TypedProgram &program_;

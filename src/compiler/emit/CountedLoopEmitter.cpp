@@ -187,6 +187,31 @@ void CountedLoopEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNod
     builder_.markVariableArtificial(limit);
     builder_.br(start);
     flow_.startBlock(start);
+    emitChunkStart(condition, boundNode, limit);
+    builder_.br(condBlock);
+    flow_.startBlock(condBlock);
+    Val current = widen(expressions_.emitExpression(*condition.children[0]));
+    builder_.condBr(builder_.compare(hir::Op::Lt, longT, current.value, limit), bodyBlock,
+                    doneBlock);
+    flow_.startBlock(bodyBlock);
+    state_.loops.push_back({endBlock, stepBlock, state_.scopes.size()});
+    emitRoundBody(body, stepIsLast);
+    if (!state_.terminated)
+        builder_.br(stepBlock);
+    state_.loops.pop_back();
+    flow_.startBlock(stepBlock);
+    statements_.emitStatement(step);
+    builder_.br(condBlock);
+    flow_.startBlock(doneBlock);
+    emitChunkDone(condition, boundNode, pollBlock, start, endBlock);
+    flow_.startBlock(endBlock);
+    scopes_.popScope();
+}
+
+// The end of the chunk that starts at the current index.
+void CountedLoopEmitter::emitChunkStart(const SyntaxNode &condition, const SyntaxNode &boundNode,
+                                        hir::Var *limit) {
+    hir::Type *longT = types_.hirType(Ty::Long);
     Val index = widen(expressions_.emitExpression(*condition.children[0]));
     Val bound = widen(expressions_.emitExpression(boundNode));
     int64_t size = rt::config::kPreemptChunkIterations;
@@ -202,13 +227,9 @@ void CountedLoopEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNod
                             ? builder_.constBool(false)
                             : builder_.compare(hir::Op::Lt, longT, wanted, index.value);
     builder_.assignTo(builder_.select(longT, whole, bound.value, end), limit);
-    builder_.br(condBlock);
-    flow_.startBlock(condBlock);
-    Val current = widen(expressions_.emitExpression(*condition.children[0]));
-    builder_.condBr(builder_.compare(hir::Op::Lt, longT, current.value, limit), bodyBlock,
-                    doneBlock);
-    flow_.startBlock(bodyBlock);
-    state_.loops.push_back({endBlock, stepBlock, state_.scopes.size()});
+}
+
+void CountedLoopEmitter::emitRoundBody(const SyntaxNode &body, bool stepIsLast) {
     if (stepIsLast) {
         scopes_.pushScope();
         for (size_t k = 0; k + 1 < body.children.size(); ++k)
@@ -217,13 +238,13 @@ void CountedLoopEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNod
     } else {
         statements_.emitBlock(body, true);
     }
-    if (!state_.terminated)
-        builder_.br(stepBlock);
-    state_.loops.pop_back();
-    flow_.startBlock(stepBlock);
-    statements_.emitStatement(step);
-    builder_.br(condBlock);
-    flow_.startBlock(doneBlock);
+}
+
+// The chunk is used up: poll and start the next one, or leave the loop.
+void CountedLoopEmitter::emitChunkDone(const SyntaxNode &condition, const SyntaxNode &boundNode,
+                                       hir::Block *pollBlock, hir::Block *start,
+                                       hir::Block *endBlock) {
+    hir::Type *longT = types_.hirType(Ty::Long);
     Val after = widen(expressions_.emitExpression(*condition.children[0]));
     Val again = widen(expressions_.emitExpression(boundNode));
     if (compilerMutation() == 183) // mutation 183: the last iteration of a split loop is dropped
@@ -236,8 +257,6 @@ void CountedLoopEmitter::emitCountedLoop(const SyntaxNode *init, const SyntaxNod
         184) // mutation 184: the outer loop of a split counted loop never polls
         builder_.safepoint();
     builder_.br(start);
-    flow_.startBlock(endBlock);
-    scopes_.popScope();
 }
 
 } // namespace saqut::compiler::emit

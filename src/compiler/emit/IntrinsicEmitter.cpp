@@ -23,8 +23,113 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     Val result{nullptr, Own::Plain, Ty::Void};
     switch (target.intrinsic) {
     case Intrinsic::ArrayPop:
+    case Intrinsic::ArraySetUnchecked:
+    case Intrinsic::ArrayFill:
+    case Intrinsic::ArraySetLen:
+    case Intrinsic::ArrayPushReserved:
+    case Intrinsic::ArrayReserve:
+        emitArrayIntrinsic(target.intrinsic, arguments);
+        break;
+    case Intrinsic::StringSlice:
+    case Intrinsic::StringByte:
+    case Intrinsic::StringNew:
+    case Intrinsic::StringSet:
+    case Intrinsic::StringToBytes:
+    case Intrinsic::BytesToString:
+    case Intrinsic::StringLetters:
+    case Intrinsic::StringSetLetters:
+    case Intrinsic::BytesFind:
+    case Intrinsic::StringCopy:
+        result = emitStringIntrinsic(target.intrinsic, arguments);
+        break;
+    case Intrinsic::Panic:
+        if (compilerMutation() != 132) // mutation 132: the std range checks never panic
+            callSites_.emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue),
+                                 state_.siteFile != nullptr);
+        break;
+    case Intrinsic::ForeachIndex: {
+        hir::Value *index = state_.eachIndices.back();
+        if (compilerMutation() == 189) // mutation 189: one too many
+            index = builder_.add(types_.hirType(Ty::Long), index,
+                                 builder_.constSigned(types_.hirType(Ty::Long), 1));
+        result = {builder_.conv(longT, index, intT), Own::Plain, Ty::Int};
+        break;
+    }
+    case Intrinsic::ChannelSend:
+    case Intrinsic::ChannelReceive:
+    case Intrinsic::ChannelClose:
+    case Intrinsic::MutexLock:
+    case Intrinsic::MutexGet:
+    case Intrinsic::MutexUnlock:
+    case Intrinsic::AtomicGet:
+    case Intrinsic::AtomicSet:
+    case Intrinsic::AtomicCas:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSub:
+        result = handles_.emitHandleCall(target.intrinsic, arguments);
+        break;
+    case Intrinsic::ElementText:
+        result = strings_.emitElementText(node, arguments[0]);
+        break;
+    case Intrinsic::None:
+        break;
+    }
+    for (const Val &argument : arguments)
+        counting_.releaseIfOwned(argument);
+    return result;
+}
+
+void IntrinsicEmitter::emitArrayIntrinsic(Intrinsic kind, std::vector<Val> &arguments) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *intT = types_.hirType(Ty::Int);
+    switch (kind) {
+    case Intrinsic::ArrayPop:
         builder_.arrayPop(types_.hirType(arguments[0].type.element()), arguments[0].value);
         break;
+    case Intrinsic::ArraySetUnchecked: {
+        Ty element = arguments[0].type.element();
+        hir::Value *index = builder_.conv(intT, arguments[1].value, longT);
+        builder_.arraySetUnchecked(types_.hirType(element), arguments[0].value, index,
+                                   conversions_.convertTo(arguments[2], element).value);
+        break;
+    }
+    case Intrinsic::ArrayFill: {
+        Ty element = arguments[0].type.element();
+        Val value = conversions_.convertTo(arguments[2], element);
+        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
+            counting_.retainValue(value);
+        builder_.arrayFill(types_.hirType(element), arguments[0].value,
+                           builder_.conv(intT, arguments[1].value, longT), value.value);
+        arguments[2].own = Own::Plain;
+        break;
+    }
+    case Intrinsic::ArraySetLen:
+        builder_.arraySetLen(types_.hirType(arguments[0].type.element()), arguments[0].value,
+                             builder_.conv(intT, arguments[1].value, longT));
+        break;
+    case Intrinsic::ArrayPushReserved: {
+        Ty element = arguments[0].type.element();
+        Val value = conversions_.convertTo(arguments[1], element);
+        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
+            counting_.retainValue(value);
+        builder_.arrayPushReserved(types_.hirType(element), arguments[0].value, value.value);
+        arguments[1].own = Own::Plain; // the array owns it now: nothing left to release here
+        break;
+    }
+    case Intrinsic::ArrayReserve:
+        builder_.arrayReserve(types_.hirType(arguments[0].type.element()), arguments[0].value,
+                              builder_.conv(intT, arguments[1].value, longT));
+        break;
+    default:
+        break;
+    }
+}
+
+Val IntrinsicEmitter::emitStringIntrinsic(Intrinsic kind, const std::vector<Val> &arguments) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *intT = types_.hirType(Ty::Int);
+    Val result{nullptr, Own::Plain, Ty::Void};
+    switch (kind) {
     case Intrinsic::StringSlice: {
         // one block: the allocation, then the full copy as its first use (string_new_uninit)
         hir::Value *from = builder_.conv(intT, arguments[1].value, longT);
@@ -50,11 +155,6 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
         builder_.stringSetUnchecked(arguments[0].value, index, arguments[2].value);
         break;
     }
-    case Intrinsic::Panic:
-        if (compilerMutation() != 132) // mutation 132: the std range checks never panic
-            callSites_.emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue),
-                                 state_.siteFile != nullptr);
-        break;
     case Intrinsic::StringToBytes: {
         result = {strings_.emitStringToBytes(arguments[0].value), Own::Owned,
                   Ty::arrayOf(Ty::Byte)};
@@ -62,13 +162,6 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     }
     case Intrinsic::BytesToString: {
         result = {strings_.emitBytesToString(arguments[0].value), Own::Owned, Ty::String};
-        break;
-    }
-    case Intrinsic::ArraySetUnchecked: {
-        Ty element = arguments[0].type.element();
-        hir::Value *index = builder_.conv(intT, arguments[1].value, longT);
-        builder_.arraySetUnchecked(types_.hirType(element), arguments[0].value, index,
-                                   conversions_.convertTo(arguments[2], element).value);
         break;
     }
     case Intrinsic::StringLetters:
@@ -79,41 +172,6 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
         builder_.stringSetLetters(arguments[0].value,
                                   builder_.conv(intT, arguments[1].value, longT));
         break;
-    case Intrinsic::ForeachIndex: {
-        hir::Value *index = state_.eachIndices.back();
-        if (compilerMutation() == 189) // mutation 189: one too many
-            index = builder_.add(types_.hirType(Ty::Long), index,
-                                 builder_.constSigned(types_.hirType(Ty::Long), 1));
-        result = {builder_.conv(longT, index, intT), Own::Plain, Ty::Int};
-        break;
-    }
-    case Intrinsic::ChannelSend:
-    case Intrinsic::ChannelReceive:
-    case Intrinsic::ChannelClose:
-    case Intrinsic::MutexLock:
-    case Intrinsic::MutexGet:
-    case Intrinsic::MutexUnlock:
-    case Intrinsic::AtomicGet:
-    case Intrinsic::AtomicSet:
-    case Intrinsic::AtomicCas:
-    case Intrinsic::AtomicAdd:
-    case Intrinsic::AtomicSub:
-        result = handles_.emitHandleCall(target.intrinsic, arguments);
-        break;
-    case Intrinsic::ArrayFill: {
-        Ty element = arguments[0].type.element();
-        Val value = conversions_.convertTo(arguments[2], element);
-        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
-            counting_.retainValue(value);
-        builder_.arrayFill(types_.hirType(element), arguments[0].value,
-                           builder_.conv(intT, arguments[1].value, longT), value.value);
-        arguments[2].own = Own::Plain;
-        break;
-    }
-    case Intrinsic::ArraySetLen:
-        builder_.arraySetLen(types_.hirType(arguments[0].type.element()), arguments[0].value,
-                             builder_.conv(intT, arguments[1].value, longT));
-        break;
     case Intrinsic::BytesFind:
         result = {builder_.conv(longT,
                                 builder_.bytesFind(arguments[0].value, arguments[1].value,
@@ -121,32 +179,14 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
                                 intT),
                   Own::Plain, Ty::Int};
         break;
-    case Intrinsic::ElementText:
-        result = strings_.emitElementText(node, arguments[0]);
-        break;
     case Intrinsic::StringCopy:
         builder_.bytesCopy(arguments[0].value, builder_.conv(intT, arguments[1].value, longT),
                            arguments[2].value, builder_.conv(intT, arguments[3].value, longT),
                            builder_.conv(intT, arguments[4].value, longT));
         break;
-    case Intrinsic::ArrayPushReserved: {
-        Ty element = arguments[0].type.element();
-        Val value = conversions_.convertTo(arguments[1], element);
-        if (value.own == Own::Borrowed) // moved into the array: a borrowed value is retained first
-            counting_.retainValue(value);
-        builder_.arrayPushReserved(types_.hirType(element), arguments[0].value, value.value);
-        arguments[1].own = Own::Plain; // the array owns it now: nothing left to release here
+    default:
         break;
     }
-    case Intrinsic::ArrayReserve:
-        builder_.arrayReserve(types_.hirType(arguments[0].type.element()), arguments[0].value,
-                              builder_.conv(intT, arguments[1].value, longT));
-        break;
-    case Intrinsic::None:
-        break;
-    }
-    for (const Val &argument : arguments)
-        counting_.releaseIfOwned(argument);
     return result;
 }
 

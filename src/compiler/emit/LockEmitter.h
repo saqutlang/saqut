@@ -42,6 +42,10 @@ class LockEmitter {
   private:
     bool canBorrowMutex(const frontend::SyntaxNode &node);
 
+    Val acquire(const frontend::SyntaxNode &node, hir::Var *mutex, Ty mutexType, bool borrowed);
+    void bindValue(const TypedProgram::MutexMethods &methods, hir::Var *variable, const Val &handle,
+                   Ty mutexType, bool direct);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

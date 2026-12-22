@@ -27,6 +27,9 @@ class IntrinsicEmitter {
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes);
 
   private:
+    void emitArrayIntrinsic(Intrinsic kind, std::vector<Val> &arguments);
+    Val emitStringIntrinsic(Intrinsic kind, const std::vector<Val> &arguments);
+
     EmitterContext &context_;
     hir::Builder &builder_;
     FunctionState &state_;

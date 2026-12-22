@@ -140,24 +140,8 @@ Val HandleEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val> &argumen
         return {optionals_.optionalWrap(optional, item.value),
                 isReferenceTy(optional) ? Own::Owned : Own::Plain, optional};
     }
-    case Intrinsic::ChannelReceive: {
-        Ty optional = Ty::optionalOf(element);
-        hir::Var *result = builder_.declareVariable(
-            types_.hirType(optional), context_.uniqueName("received"), types_.zeroValue(optional));
-        builder_.markVariableArtificial(result);
-        hir::Value *taken = builder_.callRuntime(boolT, "rt_channel_receive", {self});
-        hir::Block *some = builder_.declareBlock(context_.uniqueName("received.some"));
-        hir::Block *done = builder_.declareBlock(context_.uniqueName("received.done"));
-        builder_.condBr(taken, some, done);
-        flow_.startBlock(some);
-        Val item = fromSlot(element, builder_.callRuntime(longT, "rt_channel_received", {}));
-        builder_.assignTo(
-            builder_.copy(types_.hirType(optional), optionals_.optionalWrap(optional, item.value)),
-            result);
-        builder_.br(done);
-        flow_.startBlock(done);
-        return {result, isReferenceTy(optional) ? Own::Owned : Own::Plain, optional};
-    }
+    case Intrinsic::ChannelReceive:
+        return receive(self, element);
     case Intrinsic::AtomicGet:
         return fromSlot(
             element, builder_.callRuntime(longT, "rt_atomic_load" + atomicWidth(element), {self}));
@@ -172,16 +156,42 @@ Val HandleEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val> &argumen
                 Own::Plain, Ty::Bool};
     }
     case Intrinsic::AtomicAdd:
-    case Intrinsic::AtomicSub: {
-        std::string name = intrinsic == Intrinsic::AtomicAdd ? "rt_atomic_add_" : "rt_atomic_sub_";
-        name += (element == Ty::Uint ? "u" : "i") + atomicWidth(element);
-        builder_.callRuntime(voidT, name, {self, slot(1)});
+    case Intrinsic::AtomicSub:
+        atomicStep(intrinsic, element, self, slot(1));
         break;
-    }
     default:
         break;
     }
     return {nullptr, Own::Plain, Ty::Void};
+}
+
+// `ch.receive()`: null once the channel is closed and drained.
+Val HandleEmitter::receive(hir::Value *self, Ty element) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *boolT = builder_.boolType();
+    Ty optional = Ty::optionalOf(element);
+    hir::Var *result = builder_.declareVariable(
+        types_.hirType(optional), context_.uniqueName("received"), types_.zeroValue(optional));
+    builder_.markVariableArtificial(result);
+    hir::Value *taken = builder_.callRuntime(boolT, "rt_channel_receive", {self});
+    hir::Block *some = builder_.declareBlock(context_.uniqueName("received.some"));
+    hir::Block *done = builder_.declareBlock(context_.uniqueName("received.done"));
+    builder_.condBr(taken, some, done);
+    flow_.startBlock(some);
+    Val item = fromSlot(element, builder_.callRuntime(longT, "rt_channel_received", {}));
+    builder_.assignTo(
+        builder_.copy(types_.hirType(optional), optionals_.optionalWrap(optional, item.value)),
+        result);
+    builder_.br(done);
+    flow_.startBlock(done);
+    return {result, isReferenceTy(optional) ? Own::Owned : Own::Plain, optional};
+}
+
+void HandleEmitter::atomicStep(Intrinsic intrinsic, Ty element, hir::Value *self,
+                               hir::Value *amount) {
+    std::string name = intrinsic == Intrinsic::AtomicAdd ? "rt_atomic_add_" : "rt_atomic_sub_";
+    name += (element == Ty::Uint ? "u" : "i") + atomicWidth(element);
+    builder_.callRuntime(builder_.voidType(), name, {self, amount});
 }
 
 } // namespace saqut::compiler::emit

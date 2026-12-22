@@ -17,7 +17,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 hir::Value *ResultEmitter::resultFailed(Ty resultType, hir::Value *result) {
-    Ty errorSlot = Ty::optionalOf(conversions_.errorTy());
+    Ty errorSlot = Ty::optionalOf(types_.errorTy());
     return optionals_.optionalHas(errorSlot,
                                   builder_.fieldGet(types_.hirType(resultType), result, 1));
 }
@@ -30,7 +30,7 @@ hir::Value *ResultEmitter::resultValue(Ty resultType, hir::Value *result) {
 }
 
 hir::Value *ResultEmitter::resultError(Ty resultType, hir::Value *result) {
-    Ty errorSlot = Ty::optionalOf(conversions_.errorTy());
+    Ty errorSlot = Ty::optionalOf(types_.errorTy());
     return optionals_.optionalGet(errorSlot,
                                   builder_.fieldGet(types_.hirType(resultType), result, 1));
 }
@@ -39,7 +39,7 @@ hir::Value *ResultEmitter::resultError(Ty resultType, hir::Value *result) {
 Val ResultEmitter::emitErrorCall(const SyntaxNode &node) {
     Val message = counting_.makeOwned(expressions_.emitExpression(*node.children[1]));
     context_.locate(node);
-    Ty type = conversions_.errorTy();
+    Ty type = types_.errorTy();
     return {builder_.objNew(types_.hirType(type), {{0, message.value}}), Own::Owned, type};
 }
 
@@ -88,7 +88,7 @@ Val ResultEmitter::emitPropagate(const SyntaxNode &node) {
         condition = builder_.constBool(false);
     builder_.condBr(condition, failed, ok);
     flow_.startBlock(failed);
-    Val error{resultError(left.type, left.value), Own::Borrowed, conversions_.errorTy()};
+    Val error{resultError(left.type, left.value), Own::Borrowed, types_.errorTy()};
     Val returned = conversions_.resultFailure(context_.concrete(state_.info->returnType), error);
     counting_.releaseIfOwned(left);
     scopes_.releaseScopes(0);
@@ -124,11 +124,11 @@ Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     }
     if (isCatch) {
         if (!node.text.empty()) { // `e`: borrowed from the Result, which outlives the block
-            hir::Var *error = locals_.declareLocal(conversions_.errorTy(), std::string(node.text));
+            hir::Var *error = locals_.declareLocal(types_.errorTy(), std::string(node.text));
             builder_.setVariableDebugName(error, std::string(node.text));
             counting_.storeRaw(
-                error, {resultError(left.type, left.value), Own::Borrowed, conversions_.errorTy()});
-            state_.scopes.back().names[std::string(node.text)] = {error, conversions_.errorTy()};
+                error, {resultError(left.type, left.value), Own::Borrowed, types_.errorTy()});
+            state_.scopes.back().names[std::string(node.text)] = {error, types_.errorTy()};
         }
         state_.yieldTargets.push_back({slot, type, false, &end, depth});
         statements_.emitBlock(*node.children[1], true);

@@ -20,8 +20,7 @@ class FlowEmitter {
         hir::Block *start = nullptr, *done = nullptr;
         bool active = false;
     };
-    // K-115 addition: a loop in a std function whose body calls no user function value gets no
-    // loop poll.
+    // Suppresses the loop polls inside `body` while it is alive, where K-115 allows it.
     struct PollScope {
         FlowEmitter &emitter;
         bool saved;
@@ -39,6 +38,7 @@ class FlowEmitter {
     hir::Value *chunkBound(const Chunks &chunks,
                            hir::Var *length); // the value the inner condition compares with
     void finishChunks(const Chunks &chunks, hir::Var *index, hir::Var *length, hir::Block *end);
+    // the preemption poll (K-103); nothing under --preempt=off
     void emitSafepoint();
 
   private:

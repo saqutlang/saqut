@@ -16,15 +16,32 @@ using frontend::SyntaxNode;
 void SpawnEmitter::emitSpawn(const SyntaxNode &node) {
     const SyntaxNode &call = *node.children[0];
     FunctionInfo &target = *program_.spawns.at(&call);
-    TypeBindings callBindings;
-    if (!target.typeParameters.empty()) {
-        const std::vector<Ty> &written = program_.typeArguments.at(&call);
-        for (size_t i = 0; i < written.size(); ++i)
-            callBindings.push_back({target.typeParameters[i], context_.concrete(written[i])});
-    }
+    TypeBindings callBindings = functions_.callBindings(call, target);
     std::vector<const SyntaxNode *> nodes(call.children.begin() + 1, call.children.end());
     std::vector<Val> arguments = expressions_.emitOperands(nodes);
     context_.locate(node);
+    std::vector<Ty> types = crossBoundary(node, target, callBindings, nodes, arguments);
+    SpawnThunk thunk = declareThunk(target, callBindings);
+    std::string number = std::to_string(++counter_);
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Value *bits = packArguments(thunk, number, types, arguments);
+    thunk.function =
+        builder_.declareFunction("sqt.spawn." + number, builder_.voidType(), {longT}, {"argument"});
+    builder_.setFunctionDebugName(thunk.function, "spawn " + target.name);
+    std::string site = birthSite(node);
+    builder_.callRuntime(
+        longT, "rt_spawn_with",
+        {builder_.functionReference(thunk.function), bits, builder_.stringConst(site)});
+    thunks_.push_back(thunk);
+}
+
+// Every argument passes the thread boundary: held, checked, converted to the parameter and given a
+// reference of its own. Returns the parameter types.
+std::vector<Ty> SpawnEmitter::crossBoundary(const SyntaxNode &node, const FunctionInfo &target,
+                                            const TypeBindings &callBindings,
+                                            const std::vector<const SyntaxNode *> &nodes,
+                                            std::vector<Val> &arguments) {
+    const SyntaxNode &call = *node.children[0];
     for (size_t i = 0; i < nodes.size(); ++i)
         transfers_.holdOperand(*nodes[i], arguments[i]);
     transfers_.releaseDeadLocals(call, nodes);
@@ -45,7 +62,11 @@ void SpawnEmitter::emitSpawn(const SyntaxNode &node) {
     for (size_t i = 0; i < nodes.size(); ++i)
         if (!transfers_.isShareTransfer(*nodes[i]))
             transfers_.emitTransferCheck(*nodes[i], moved[i]);
+    return types;
+}
 
+SpawnEmitter::SpawnThunk SpawnEmitter::declareThunk(FunctionInfo &target,
+                                                    const TypeBindings &callBindings) {
     SpawnThunk thunk;
     if (!callBindings.empty()) {
         std::vector<Ty> bound;
@@ -55,7 +76,13 @@ void SpawnEmitter::emitSpawn(const SyntaxNode &node) {
     } else {
         thunk.callee = functions_.functionOf(&target);
     }
-    std::string number = std::to_string(++counter_);
+    return thunk;
+}
+
+// The arguments as one obj, passed to the new thread as an i64 (0 without arguments).
+hir::Value *SpawnEmitter::packArguments(SpawnThunk &thunk, const std::string &number,
+                                        const std::vector<Ty> &types,
+                                        const std::vector<Val> &arguments) {
     hir::Type *longT = types_.hirType(Ty::Long);
     hir::Value *bits = builder_.constSigned(longT, 0);
     if (!arguments.empty()) {
@@ -68,10 +95,11 @@ void SpawnEmitter::emitSpawn(const SyntaxNode &node) {
         hir::Value *box = builder_.objNew(thunk.arguments->type, fields);
         bits = builder_.refBits(thunk.arguments->type, box);
     }
-    thunk.function =
-        builder_.declareFunction("sqt.spawn." + number, builder_.voidType(), {longT}, {"argument"});
-    builder_.setFunctionDebugName(thunk.function, "spawn " + target.name);
-    // where the thread is born, for its panic line (K-128): a constant, one pointer per spawn
+    return bits;
+}
+
+// where the thread is born, for its panic line (K-128): a constant, one pointer per spawn
+std::string SpawnEmitter::birthSite(const SyntaxNode &node) {
     const SyntaxNode *born = &node;
     if (compilerMutation() == 230 && firstSpawn_ != nullptr)
         born = firstSpawn_; // mutation 230: every thread is born at the first `spawn`
@@ -81,10 +109,7 @@ void SpawnEmitter::emitSpawn(const SyntaxNode &node) {
     frontend::LineColumn position = file.lineColumn(born->span.begin);
     std::string site = std::string(file.name()) + ":" + std::to_string(position.line) + ":" +
                        std::to_string(position.column);
-    builder_.callRuntime(
-        longT, "rt_spawn_with",
-        {builder_.functionReference(thunk.function), bits, builder_.stringConst(site)});
-    thunks_.push_back(thunk);
+    return site;
 }
 
 void SpawnEmitter::emitSpawnThunks() {

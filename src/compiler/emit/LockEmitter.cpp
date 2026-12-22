@@ -91,7 +91,6 @@ void LockEmitter::emitLock(const SyntaxNode &node) {
     const TypedProgram::MutexMethods &methods = program_.mutexMethods.at(&node);
     Ty mutexType = context_.concrete(context_.typeOf(*node.children[0]));
     Ty valueType = mutexType.parameters()[0];
-    Ty optional = Ty::optionalOf(valueType);
     bool borrowed = canBorrowMutex(node);
     Val source = expressions_.emitExpression(*node.children[0]);
     hir::Var *mutex = locals_.declareLocal(mutexType, "lock.mutex");
@@ -102,6 +101,25 @@ void LockEmitter::emitLock(const SyntaxNode &node) {
         locals_.storeIntoVariable(mutex, source, true);
         locals_.keepReference(mutex, mutexType);
     }
+    Val handle = acquire(node, mutex, mutexType, borrowed);
+    hir::Var *variable = locals_.declareLocal(valueType, std::string(node.text));
+    builder_.setVariableDebugName(variable, std::string(node.text));
+    bool direct = !isReferenceTy(valueType) || isDirectSlot(valueType);
+    bindValue(methods, variable, handle, mutexType, direct);
+    state_.scopes.back().names[std::string(node.text)] = {variable, valueType};
+    state_.scopes.back().unlock = {mutex, mutexType, std::string(node.text), direct, !borrowed};
+    if (borrowed)
+        state_.scopes.back().unlock.borrowedFrom = std::string(node.children[0]->text);
+    state_.lockSetup = outer;
+    lockGuard_.collectReadOnly(*node.children[1]);
+    ++state_.lockDepth;
+    statements_.emitBlock(*node.children[1], true); // its locals die before the unlock
+    --state_.lockDepth;
+    scopes_.popScope();
+}
+
+// Takes the lock (a poisoned mutex panics) and returns the handle.
+Val LockEmitter::acquire(const SyntaxNode &node, hir::Var *mutex, Ty mutexType, bool borrowed) {
     context_.locate(node);
     Val handle = scopes_.readBinding({mutex, mutexType});
     hir::Value *locked =
@@ -115,9 +133,14 @@ void LockEmitter::emitLock(const SyntaxNode &node) {
     callSites_.emitPanic(node, 15); // PANIC_POISONED (src/runtime/rt.h)
     flow_.startBlock(fine);
     handle = scopes_.readBinding({mutex, mutexType});
-    hir::Var *variable = locals_.declareLocal(valueType, std::string(node.text));
-    builder_.setVariableDebugName(variable, std::string(node.text));
-    bool direct = !isReferenceTy(valueType) || isDirectSlot(valueType);
+    return handle;
+}
+
+// The `as` name of the block: the protected value itself, or what `get` gives.
+void LockEmitter::bindValue(const TypedProgram::MutexMethods &methods, hir::Var *variable,
+                            const Val &handle, Ty mutexType, bool direct) {
+    Ty valueType = mutexType.parameters()[0];
+    Ty optional = Ty::optionalOf(valueType);
     if (direct) { // the variable holds the reference `get` gives; `unlock` takes it back
         hir::Value *bits =
             builder_.callRuntime(types_.hirType(Ty::Long), "rt_mutex_get",
@@ -137,16 +160,6 @@ void LockEmitter::emitLock(const SyntaxNode &node) {
             true);
         locals_.keepReference(variable, valueType);
     }
-    state_.scopes.back().names[std::string(node.text)] = {variable, valueType};
-    state_.scopes.back().unlock = {mutex, mutexType, std::string(node.text), direct, !borrowed};
-    if (borrowed)
-        state_.scopes.back().unlock.borrowedFrom = std::string(node.children[0]->text);
-    state_.lockSetup = outer;
-    lockGuard_.collectReadOnly(*node.children[1]);
-    ++state_.lockDepth;
-    statements_.emitBlock(*node.children[1], true); // its locals die before the unlock
-    --state_.lockDepth;
-    scopes_.popScope();
 }
 
 // What goes back into the mutex at an exit of the lock block (`return`, `break`, the end).

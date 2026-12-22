@@ -30,6 +30,12 @@ class CountedLoopEmitter {
   private:
     Val widen(Val value);
 
+    void emitChunkStart(const frontend::SyntaxNode &condition,
+                        const frontend::SyntaxNode &boundNode, hir::Var *limit);
+    void emitRoundBody(const frontend::SyntaxNode &body, bool stepIsLast);
+    void emitChunkDone(const frontend::SyntaxNode &condition, const frontend::SyntaxNode &boundNode,
+                       hir::Block *pollBlock, hir::Block *start, hir::Block *endBlock);
+
     EmitterContext &context_;
     hir::Builder &builder_;
     FunctionState &state_;

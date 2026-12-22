@@ -161,4 +161,16 @@ hir::Function *FunctionDeclarations::classInit(Ty classType) {
     return function;
 }
 
+// A generic callee: its type arguments at this call, concrete here.
+TypeBindings FunctionDeclarations::callBindings(const SyntaxNode &call,
+                                                const FunctionInfo &target) const {
+    TypeBindings bindings;
+    if (!target.typeParameters.empty()) {
+        const std::vector<Ty> &written = context_.program.typeArguments.at(&call);
+        for (size_t i = 0; i < written.size(); ++i)
+            bindings.push_back({target.typeParameters[i], context_.concrete(written[i])});
+    }
+    return bindings;
+}
+
 } // namespace saqut::compiler::emit

@@ -42,12 +42,27 @@ Val CallEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &targetInfo,
     FunctionInfo *target = &targetInfo;
     if (target->intrinsic != Intrinsic::None)
         return intrinsics_.emitIntrinsic(node, *target, argumentNodes);
-    TypeBindings callBindings; // a generic callee: its type arguments, concrete here
-    if (!target->typeParameters.empty()) {
-        const std::vector<Ty> &written = program_.typeArguments.at(&node);
-        for (size_t i = 0; i < written.size(); ++i)
-            callBindings.push_back({target->typeParameters[i], context_.concrete(written[i])});
-    }
+    TypeBindings callBindings = functions_.callBindings(node, *target);
+    std::vector<Val> arguments = emitArguments(*target, argumentNodes, callBindings);
+    context_.locate(node);
+    Val result{nullptr, Own::Plain, target->returnType};
+    if (target->builtin)
+        callBuiltin(*target, arguments);
+    else if (target->primitive)
+        result = callPrimitive(*target, arguments);
+    else
+        result = callFunction(node, *target, callBindings, arguments);
+    if (compilerMutation() != 8) // mutation 8: owned argument temporaries leak
+        for (const Val &argument : arguments)
+            counting_.releaseIfOwned(argument);
+    return result;
+}
+
+// The operands of a call, in the form the callee takes them.
+std::vector<Val> CallEmitter::emitArguments(FunctionInfo &callee,
+                                            const std::vector<const SyntaxNode *> &argumentNodes,
+                                            const TypeBindings &callBindings) {
+    FunctionInfo *target = &callee;
     std::vector<Val> arguments = expressions_.emitOperands(argumentNodes);
     if (target->typeMember) // K-89: the first parameter names the type, its value is never read
         arguments.insert(arguments.begin(), Val{types_.zeroValue(target->parameters[0]), Own::Plain,
@@ -66,66 +81,68 @@ Val CallEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &targetInfo,
         context_.concrete(arguments[0].type).is(TyKind::Array))
         for (size_t i = 1; i < arguments.size(); ++i)
             arguments[i] = lockGuard_.enterProtected(arguments[0], arguments[i]);
-    context_.locate(node);
-    Val result{nullptr, Own::Plain, target->returnType};
-    if (target->builtin) {
-        // TEMPORARY binding (#320 moves it to the native-function registry): print(int) widens to
-        // i64.
-        hir::Value *argument = arguments[0].value;
-        hir::Type *parameter = types_.hirType(target->parameters[0]);
-        if (target->parameters[0] == Ty::Int) {
-            parameter = types_.hirType(Ty::Long);
-            if (compilerMutation() != 26) // mutation 26: no widening (the verifier must reject it)
-                argument = builder_.conv(types_.hirType(Ty::Int), argument, parameter);
-        }
-        builder_.call(externs_.externFunction(target->externName, parameter), {argument});
-    } else if (target->primitive) { // a hidden primitive: its C++ runtime function (K-73, K-78)
-        std::vector<hir::Type *> parameterTypes;
-        std::vector<hir::Value *> values;
-        for (size_t i = 0; i < arguments.size(); ++i) {
-            parameterTypes.push_back(types_.hirType(target->parameters[i]));
-            values.push_back(arguments[i].value);
-        }
-        hir::Instruction *call =
-            hir::runtimeSignature(target->externName) != nullptr
-                ? builder_.callRuntime(types_.hirType(target->returnType), target->externName,
-                                       values)
-                : builder_.call(externs_.externFunction(target->externName,
-                                                        types_.hirType(target->returnType),
-                                                        parameterTypes),
-                                values);
-        result = {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain,
-                  target->returnType};
-    } else {
-        std::vector<hir::Value *> values;
-        for (const Val &argument : arguments)
-            values.push_back(argument.value);
-        hir::Function *callee =
-            functions_.isDeclared(target) ? functions_.functionOf(target) : nullptr;
-        if (!callBindings.empty()) {
-            std::vector<Ty> types;
-            for (const auto &binding : callBindings)
-                types.push_back(binding.second);
-            callee = functions_.functionInstance(*target, types);
-        }
-        Ty returnType = substitute(target->returnType, callBindings);
-        if (callSites_.needsSite(*target)) // the std function reports its panics at this call
-            for (hir::Value *site : callSites_.siteArguments(node))
-                values.push_back(site);
-        // a temporary the callee borrows is listed for the length of the call
-        std::vector<int> held;
-        for (size_t i = 0; i < arguments.size(); ++i)
-            if (arguments[i].own == Own::Owned && !callee->params[i]->owned &&
-                locals_.outlivesSweep(substitute(target->parameters[i], callBindings)))
-                held.push_back(roots_.hold(arguments[i].value));
-        hir::Instruction *call = builder_.call(callee, values);
-        result = {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
-        for (int slot : held)
-            roots_.drop(slot);
+    return arguments;
+}
+
+void CallEmitter::callBuiltin(FunctionInfo &callee, const std::vector<Val> &arguments) {
+    FunctionInfo *target = &callee;
+    // TEMPORARY binding (#320 moves it to the native-function registry): print(int) widens to
+    // i64.
+    hir::Value *argument = arguments[0].value;
+    hir::Type *parameter = types_.hirType(target->parameters[0]);
+    if (target->parameters[0] == Ty::Int) {
+        parameter = types_.hirType(Ty::Long);
+        if (compilerMutation() != 26) // mutation 26: no widening (the verifier must reject it)
+            argument = builder_.conv(types_.hirType(Ty::Int), argument, parameter);
     }
-    if (compilerMutation() != 8) // mutation 8: owned argument temporaries leak
-        for (const Val &argument : arguments)
-            counting_.releaseIfOwned(argument);
+    builder_.call(externs_.externFunction(target->externName, parameter), {argument});
+}
+
+Val CallEmitter::callPrimitive(FunctionInfo &callee, const std::vector<Val> &arguments) {
+    FunctionInfo *target = &callee;
+    std::vector<hir::Type *> parameterTypes;
+    std::vector<hir::Value *> values;
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        parameterTypes.push_back(types_.hirType(target->parameters[i]));
+        values.push_back(arguments[i].value);
+    }
+    hir::Instruction *call =
+        hir::runtimeSignature(target->externName) != nullptr
+            ? builder_.callRuntime(types_.hirType(target->returnType), target->externName, values)
+            : builder_.call(externs_.externFunction(target->externName,
+                                                    types_.hirType(target->returnType),
+                                                    parameterTypes),
+                            values);
+    return {call, isReferenceTy(target->returnType) ? Own::Owned : Own::Plain, target->returnType};
+}
+
+Val CallEmitter::callFunction(const SyntaxNode &node, FunctionInfo &callee_,
+                              const TypeBindings &callBindings, const std::vector<Val> &arguments) {
+    FunctionInfo *target = &callee_;
+    std::vector<hir::Value *> values;
+    for (const Val &argument : arguments)
+        values.push_back(argument.value);
+    hir::Function *callee = functions_.isDeclared(target) ? functions_.functionOf(target) : nullptr;
+    if (!callBindings.empty()) {
+        std::vector<Ty> types;
+        for (const auto &binding : callBindings)
+            types.push_back(binding.second);
+        callee = functions_.functionInstance(*target, types);
+    }
+    Ty returnType = substitute(target->returnType, callBindings);
+    if (callSites_.needsSite(*target)) // the std function reports its panics at this call
+        for (hir::Value *site : callSites_.siteArguments(node))
+            values.push_back(site);
+    // a temporary the callee borrows is listed for the length of the call
+    std::vector<int> held;
+    for (size_t i = 0; i < arguments.size(); ++i)
+        if (arguments[i].own == Own::Owned && !callee->params[i]->owned &&
+            locals_.outlivesSweep(substitute(target->parameters[i], callBindings)))
+            held.push_back(roots_.hold(arguments[i].value));
+    hir::Instruction *call = builder_.call(callee, values);
+    Val result{call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+    for (int slot : held)
+        roots_.drop(slot);
     return result;
 }
 

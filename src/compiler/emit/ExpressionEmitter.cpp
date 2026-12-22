@@ -56,41 +56,13 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     case NodeKind::ShareArgument:
     case NodeKind::MoveArgument:
         return emitExpression(*node.children[0]);
-    case NodeKind::Integer: {
-        hir::Type *hirT = types_.hirType(type);
-        if (isSignedIntegerTy(type))
-            return {builder_.constSigned(hirT, static_cast<int64_t>(node.integerValue)), Own::Plain,
-                    type};
-        return {builder_.constInt(hirT, node.integerValue), Own::Plain, type};
-    }
+    case NodeKind::Integer:
     case NodeKind::Double:
-        return {builder_.constFloat(types_.hirType(Ty::Double), node.doubleValue), Own::Plain,
-                type};
     case NodeKind::Bool:
-        return {builder_.constBool(node.text == "true"), Own::Plain, type};
-    case NodeKind::String: {
-        hir::Instruction *literal = builder_.stringConst(frontend::decodeStringLiteral(node.text));
-        return {literal, Own::Borrowed,
-                type}; // an immortal literal: nobody owns it, retain/release are no-ops
-    }
-    case NodeKind::Name: {
-        auto constant = program_.valueReads.find(&node);
-        if (constant != program_.valueReads.end()) {
-            if (constant->second->inlined) // a literal const is its literal
-                return emitExpression(*constant->second->value);
-            return globals_.readGlobal(*constant->second);
-        }
-        Val value = scopes_.readBinding(*scopes_.findBinding(std::string(node.text)));
-        // A lambda may assign this variable during a later call of the same expression: the read
-        // is taken now (a $variable operand would be read only at its use), and a borrowed one
-        // follows rules 1 and 2 like a container element.
-        if (program_.sharedReads.count(&node) != 0) {
-            if (value.value->vkind == hir::ValueKind::Var && compilerMutation() != 83)
-                value.value = counting_.aliasOf(value.type, value.value, "read"); // mutation 83
-            value.fromContainer = value.own == Own::Borrowed;
-        }
-        return value;
-    }
+    case NodeKind::String:
+        return emitLiteral(node, type);
+    case NodeKind::Name:
+        return emitName(node);
     case NodeKind::Lambda:
         return lambdas_.emitLambda(node);
     case NodeKind::This:
@@ -103,15 +75,7 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     case NodeKind::Unary:
         return emitUnary(node);
     case NodeKind::Binary:
-        if (node.text == "&&" || node.text == "||")
-            return operators_.emitLogical(node);
-        if (node.text == "??" && context_.typeOf(*node.children[0]).is(TyKind::Result))
-            return results_.emitResultChoice(node, false);
-        if (node.text == "??")
-            return choices_.emitOptionalChoice(node, false);
-        if (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null)
-            return choices_.emitNullComparison(node);
-        return operators_.emitBinary(node);
+        return emitBinaryForm(node);
     case NodeKind::Null:
         return choices_.emitNull(node);
     case NodeKind::Else:
@@ -147,6 +111,62 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     default:
         throw std::logic_error("HirEmitter: unsupported expression reached the emitter");
     }
+}
+
+Val ExpressionEmitter::emitLiteral(const SyntaxNode &node, Ty type) {
+    switch (node.kind) {
+    case NodeKind::Integer: {
+        hir::Type *hirT = types_.hirType(type);
+        if (isSignedIntegerTy(type))
+            return {builder_.constSigned(hirT, static_cast<int64_t>(node.integerValue)), Own::Plain,
+                    type};
+        return {builder_.constInt(hirT, node.integerValue), Own::Plain, type};
+    }
+    case NodeKind::Double:
+        return {builder_.constFloat(types_.hirType(Ty::Double), node.doubleValue), Own::Plain,
+                type};
+    case NodeKind::Bool:
+        return {builder_.constBool(node.text == "true"), Own::Plain, type};
+    case NodeKind::String: {
+        hir::Instruction *literal = builder_.stringConst(frontend::decodeStringLiteral(node.text));
+        return {literal, Own::Borrowed,
+                type}; // an immortal literal: nobody owns it, retain/release are no-ops
+    }
+    default:
+        throw std::logic_error("HirEmitter: not a literal");
+    }
+}
+
+Val ExpressionEmitter::emitName(const SyntaxNode &node) {
+    auto constant = program_.valueReads.find(&node);
+    if (constant != program_.valueReads.end()) {
+        if (constant->second->inlined) // a literal const is its literal
+            return emitExpression(*constant->second->value);
+        return globals_.readGlobal(*constant->second);
+    }
+    Val value = scopes_.readBinding(*scopes_.findBinding(std::string(node.text)));
+    // A lambda may assign this variable during a later call of the same expression: the read
+    // is taken now (a $variable operand would be read only at its use), and a borrowed one
+    // follows rules 1 and 2 like a container element.
+    if (program_.sharedReads.count(&node) != 0) {
+        if (value.value->vkind == hir::ValueKind::Var && compilerMutation() != 83)
+            value.value = counting_.aliasOf(value.type, value.value, "read"); // mutation 83
+        value.fromContainer = value.own == Own::Borrowed;
+    }
+    return value;
+}
+
+// `&&`, `||`, `??` and comparisons with `null` have rules of their own.
+Val ExpressionEmitter::emitBinaryForm(const SyntaxNode &node) {
+    if (node.text == "&&" || node.text == "||")
+        return operators_.emitLogical(node);
+    if (node.text == "??" && context_.typeOf(*node.children[0]).is(TyKind::Result))
+        return results_.emitResultChoice(node, false);
+    if (node.text == "??")
+        return choices_.emitOptionalChoice(node, false);
+    if (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null)
+        return choices_.emitNullComparison(node);
+    return operators_.emitBinary(node);
 }
 
 Val ExpressionEmitter::emitUnary(const SyntaxNode &node) {

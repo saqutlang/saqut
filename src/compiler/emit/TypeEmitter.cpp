@@ -1,6 +1,5 @@
 // TypeEmitter: see TypeEmitter.h.
 #include "compiler/emit/TypeEmitter.h"
-#include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/OptionalEmitter.h"
 #include "support/CompilerMutation.h"
 
@@ -44,7 +43,7 @@ hir::Type *TypeEmitter::hirType(Ty type) {
             return builder_.anyObjectType(methodTable(*type.structInfo()));
         return structDefinition(type)->type;
     case TyKind::Result:
-        return conversions_.resultStruct(type)->type;
+        return resultStruct(type)->type;
     case TyKind::Weak: // the field-less obj that stands for the runtime's weak box
         return builder_.weakBoxType(hirType(type.element()));
     case TyKind::Function: { // a lambda value: function + environment (DECISIONS.md L-5.8)
@@ -154,5 +153,23 @@ Ty TypeEmitter::syntheticStruct(const std::vector<std::pair<std::string, Ty>> &f
     cellTypes_.emplace(std::move(key), type);
     return type;
 }
+
+hir::TypeDef *TypeEmitter::resultStruct(Ty resultType) {
+    auto found = resultStructs_.find(resultType);
+    if (found != resultStructs_.end())
+        return found->second;
+    std::string name = "sqt.result." + tyName(resultType.element());
+    for (char &c : name)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.')
+            c = '_';
+    hir::TypeDef *definition = builder_.declareStruct(name);
+    builder_.setTypeDebugName(definition, tyName(resultType));
+    resultStructs_[resultType] = definition;
+    builder_.addField(definition, "value", hirType(Ty::optionalOf(resultType.element())));
+    builder_.addField(definition, "error", hirType(Ty::optionalOf(errorTy())));
+    return definition;
+}
+
+Ty TypeEmitter::errorTy() const { return Ty::structOf(context_.program.errorStruct); }
 
 } // namespace saqut::compiler::emit

@@ -141,6 +141,20 @@ Val ObjectEmitter::emitClassMethodCall(const SyntaxNode &node) {
         arguments.push_back(operands[i].value);
     Ty returnType = context_.typeOf(node);
     hir::Type *returnT = types_.hirType(returnType);
+    hir::Instruction *call = dispatchCall(method, returnT, receiver, ownerType, arguments);
+    if (compilerMutation() != 8)
+        for (const Val &operand : operands)
+            counting_.releaseIfOwned(operand);
+    if (send)
+        transfers_.emptyMovedLocal(*nodes[1]);
+    return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+}
+
+// Through the table for a virtual or interface method, directly otherwise.
+hir::Instruction *ObjectEmitter::dispatchCall(const MethodInfo &method, hir::Type *returnT,
+                                              const Val &receiver, Ty ownerType,
+                                              const std::vector<hir::Value *> &arguments) {
+    FunctionInfo &function = *method.function;
     hir::Instruction *call = nullptr;
     bool dispatch = method.isVirtual && compilerMutation() != 91; // mutation 91: always direct
     if (isInterface(receiver.type) || (dispatch && !isInterface(Ty::structOf(method.owner)))) {
@@ -154,12 +168,7 @@ Val ObjectEmitter::emitClassMethodCall(const SyntaxNode &node) {
         values.insert(values.end(), arguments.begin(), arguments.end());
         call = builder_.call(functions_.methodFunction(function, ownerType), values);
     }
-    if (compilerMutation() != 8)
-        for (const Val &operand : operands)
-            counting_.releaseIfOwned(operand);
-    if (send)
-        transfers_.emptyMovedLocal(*nodes[1]);
-    return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+    return call;
 }
 
 } // namespace saqut::compiler::emit

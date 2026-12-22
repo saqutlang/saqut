@@ -43,6 +43,14 @@ class CallEmitter {
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes,
                       std::vector<Val> &arguments);
 
+    std::vector<Val> emitArguments(FunctionInfo &callee,
+                                   const std::vector<const frontend::SyntaxNode *> &argumentNodes,
+                                   const TypeBindings &callBindings);
+    void callBuiltin(FunctionInfo &callee, const std::vector<Val> &arguments);
+    Val callPrimitive(FunctionInfo &callee, const std::vector<Val> &arguments);
+    Val callFunction(const frontend::SyntaxNode &node, FunctionInfo &callee,
+                     const TypeBindings &callBindings, const std::vector<Val> &arguments);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

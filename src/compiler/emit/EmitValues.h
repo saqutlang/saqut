@@ -71,7 +71,7 @@ struct LazyBlock { // a block that is only created when some branch really reach
     hir::Block *block = nullptr;
 };
 
-struct YieldTarget { // the value form a `yield` gives its value to (EmitChoices.cpp)
+struct YieldTarget { // the value form a `yield` gives its value to (ChoiceEmitter.cpp)
     hir::Var *slot = nullptr;
     Ty type;             // the form's type (a loop: the array type)
     bool isLoop = false; // push into the array instead of leaving the branch

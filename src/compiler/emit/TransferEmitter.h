@@ -28,7 +28,6 @@ class TransferEmitter {
           expressions_(expressions), flow_(flow), handles_(handles), optionals_(optionals),
           scopes_(scopes), types_(types) {}
     Val emitCopy(const frontend::SyntaxNode &node);
-    // Handles (HirEmitterHandle.cpp)
     // Every obj and array type reachable from a `share`d value of `type` (ADR-9/5)
     void markShareable(hir::Type *type, int depth = 0);
     void emitTransferCheck(const frontend::SyntaxNode &argument, const Val &value);

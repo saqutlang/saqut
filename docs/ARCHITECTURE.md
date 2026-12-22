@@ -214,13 +214,13 @@ okunmaz, kurulum dizininden bağımsızdır.
   (`tests/std/probe.sqt`, `SqtDriver.cpp`); üretim ikilisinde ikisi de yoktur.
 - **`as` dönüşümleri ve harf sayısı** (L-3.10–3.13, K-73, K-79): gövdeler saQut'tır, `std/string.sqt`'de
   (`stringToCodePoints`, `formatInteger`, `parseInteger`, `letterCount`; dışa aktarılmaz). Derleyicide yalnız
-  ince bağlama kalır (`HirEmitterStringCast.cpp`, `HirEmitter::standardFunction`): `as` çağrısı doğru
+  ince bağlama kalır (`emit/StringEmitter.cpp`, `FunctionDeclarations::standardFunction`): `as` çağrısı doğru
   argümanlarla bu işlevi çağırır; işlev ilk kullanımda (ve çağırdıklarıyla) bildirilir ve `alwaysinline`
   işaretlenir. Bayt kopyaları gizli bellek ilkelleridir (`__string_to_bytes`, `__bytes_to_string`,
   `__string_slice`: `string_new_uninit`/`array_new_uninit` + tam `bytes_copy`); yalnız `double ↔ string`
   C++ runtime çağırır. `s as int` geçersiz metinde ve sığmayan değerde panic verir (K-79, kod 10/11).
   Test: sqt `// NO_CALLS: @sqt.main` (JIT sonrası LLVM IR'de `sqt.*` çağrısı yok), `inline_conversions.sqt`.
-- **Gizli bellek ilkelleri** (yalnız std; `TypeCheckerIntrinsic.cpp`, `HirEmitterIntrinsic.cpp`): her biri
+- **Gizli bellek ilkelleri** (yalnız std; `TypeCheckerIntrinsic.cpp`, `emit/IntrinsicEmitter.cpp`): her biri
   bir HIR komutu ya da doğrulayıcıyla bağlı bir çift: `__array_pop` (`array_pop`), `__array_set_unchecked`,
   `__string_new`/`__string_set`, `__string_byte`, `__string_slice`, `__string_to_bytes`,
   `__bytes_to_string`, `__panic(kod)`. Çalışma zamanı ilkeli yalnız `__sqrt` (C kütüphanesi `sqrt`).
@@ -266,10 +266,27 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Dizin:** `src/compiler/` (saqut_core'a girer, `saqutfrontend`'e bağlanır). Akış: `.sqt` → `saqutfrontend` ayrıştırıcısı → `TypeChecker`
   (ad çözümleme + tip denetimi, `TypedProgram`) → `HirEmitter` (Builder ile HeavyIR) → `hir::verify` → rc-opt → JIT (`src/driver/SqtDriver.cpp`).
   Tip hatası varsa HIR hiç üretilmez; doğrulayıcı hatası iç hata sayılır.
+- **HIR üretimi dosya haritası.** `HirEmitter.{h,cpp}` yalnız parçaları kurar ve sırayla çalıştırır. Parçalar
+  `src/compiler/emit/` altındadır; her sınıf yalnız kullandığı parçaların başvurusunu alır.
+
+| Dosyalar (`emit/`) | İçerik |
+|---|---|
+| `EmitValues.h`, `FunctionState.h`, `EmitterContext` | değer modeli; tek fonksiyona ait bütün durum; ortak bağlam (program, Builder, konum) |
+| `TypeEmitter`, `OptionalEmitter`, `ExternEmitter` | HIR tipleri, tip tanımları ve tabloları; `opt<T>` gösterimi; runtime bildirimleri |
+| `FunctionDeclarations`, `ClassDeclarations`, `ReachabilityAnalysis`, `CallSiteEmitter`, `OwnedParameterAnalysis` | fonksiyon bildirimleri/kuyruk, sınıf tabloları, erişilebilirlik, std panic konumu, sahipli kurucu parametreleri |
+| `CountingEmitter`, `LocalEmitter`, `ScopeEmitter`, `ParameterEmitter` | retain/release ve geçiciler; yereller; ad arama ve kapsam sonu; parametre bağlama |
+| `BodyEmitter`, `GlobalEmitter` | bir gövde ve `main` sarmalayıcısı; modül değişkenleri |
+| `ExpressionEmitter`, `OperatorEmitter`, `ConversionEmitter`, `CastEmitter`, `CallEmitter` | ifade yönlendirmesi, operatörler, örtük dönüşümler, `as`, çağrılar |
+| `ArrayEmitter`, `MemberEmitter`, `StructEmitter`, `ConstructorEmitter`, `ObjectEmitter` | dizi, yerleşik üye, struct, kurucu gövdesi, `new`/`super`/metot çağrısı |
+| `StringEmitter`, `IntrinsicEmitter`, `HandleEmitter` | string dönüşümleri, std ilkelleri, kanal/mutex/atomic |
+| `ResultEmitter`, `ChoiceEmitter`, `SwitchEmitter`, `LambdaEmitter` | `Result`/`weak`, değer olarak akış, enum/`switch`, lambda |
+| `StatementEmitter`, `FlowEmitter`, `LoopEmitter`, `CountedLoopEmitter`, `ForEachEmitter`, `StringLoopEmitter` | deyimler, bloklar ve yoklamalar, döngüler |
+| `CellEmitter`, `CallbackEmitter`, `TransferEmitter`, `SpawnEmitter`, `LockEmitter`, `LockGuardEmitter` | geri çağrı hücreleri, `onMessage`, thread sınırı, `spawn`, `lock` ve korumalı değer |
+
 - **İki aşama (`Compiler.h`):** `checkProgram(SourceSet, DiagnosticSink)` (`Check.cpp`) kaynakları, sözdizimi ağaçlarını,
   modülleri, `TypedProgram`'ı, tip tablosunu ve tanıları birlikte sahiplenen `CheckedProgram` döndürür (taşınabilir).
   `emitProgram(const CheckedProgram &, DiagnosticSink &)` (`Emit.cpp`) yalnız hatasız sonucu alır, sonucu değiştirmez
-  (std panic konumu kümesi emitter'ındır: `HirEmitterSite.cpp`).
+  (std panic konumu kümesi emitter'ındır: `emit/CallSiteEmitter.cpp`).
 - **Tipler (`TypeTable`):** bileşik tip düğümleri programa aittir ve onunla ölür; emitter kendi tiplerini denetimin
   tablosunun üstüne ayrı bir tabloya yazar.
 - **Kaynak kancası:** `driver::ModuleLoader` içeriği bir `SourceReader`'dan alır (varsayılan disk); bir yol bir kez sorulur.
@@ -278,7 +295,7 @@ okunmaz, kurulum dizininden bağımsızdır.
   `break`/`continue`/`return`, string `+ == !=`, `as` (tamsayı↔tamsayı, tamsayı→double), yerleşik `print(string)` ve `print(int)`.
   Örtük dönüşüm yok; bağlamsız sabit `int`/`double`, bağlam tipi veriyorsa bağlam kazanır (#309 tur 3). Kapsam dışı yapılar `NotSupportedYet` verir.
 - **Değer modeli (RC):** ifade sonucu `Plain` (sayı/bool), `Borrowed` (literal, parametre, yerel) ya da `Owned` (+1 geçici: birleştirme, çağrı sonucu) olur.
-  Kurallar `HirEmitterRc.cpp`'de: ödünç değer yerele yazılmadan önce retain (rule 6), atamada yeni al → yaz → eskiyi bırak (rule 11), kapsam sonu / `break` /
+  Kurallar `emit/CountingEmitter.cpp` ve `emit/LocalEmitter.cpp`'de: ödünç değer yerele yazılmadan önce retain (rule 6), atamada yeni al → yaz → eskiyi bırak (rule 11), kapsam sonu / `break` /
   `continue` / `return` o noktaya kadar bildirilmiş string yerelleri bırakır (rule 7, 8, 12), ödünç dönüş retain edilir (rule 9), sahipli geçici tüketildikten
   sonra bırakılır (rule 3, 5). `&&`/`||` bloğu böldüğünde önceki geçiciler gizli `$` değişkene taşınır (spill).
 - **Yerleşik `print`:** `print_str` / `print_i64`'e geçici elle bağlama (`int` → `i64` genişletilir); #320'de `native fn` kayıt sistemine taşınacak.

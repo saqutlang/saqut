@@ -23,8 +23,8 @@ Val ConversionEmitter::convertTo(Val value, Ty target) {
         value.type != target.element())
         value = upcast(value, target.element());
     if (target.is(TyKind::Result)) // T -> success, Error -> failure (DECISIONS.md L-8.5)
-        return value.type == errorTy() ? resultFailure(target, value)
-                                       : resultSuccess(target, value);
+        return value.type == types_.errorTy() ? resultFailure(target, value)
+                                              : resultSuccess(target, value);
     if (!target.is(TyKind::Optional))
         return value;
     value.value = optionals_.optionalWrap(target, value.value);
@@ -47,37 +47,20 @@ Val ConversionEmitter::upcast(Val value, Ty target) {
 Val ConversionEmitter::resultSuccess(Ty resultType, Val value) {
     Ty valueSlot = Ty::optionalOf(resultType.element());
     value = counting_.makeOwned(convertTo(value, resultType.element()));
-    hir::Value *fields = builder_.structNew(
-        types_.hirType(resultType), {{0, optionals_.optionalWrap(valueSlot, value.value)},
-                                     {1, optionals_.optionalNone(Ty::optionalOf(errorTy()))}});
+    hir::Value *fields =
+        builder_.structNew(types_.hirType(resultType),
+                           {{0, optionals_.optionalWrap(valueSlot, value.value)},
+                            {1, optionals_.optionalNone(Ty::optionalOf(types_.errorTy()))}});
     return {fields, Own::Owned, resultType};
 }
 
 Val ConversionEmitter::resultFailure(Ty resultType, Val error) {
     error = counting_.makeOwned(error);
-    hir::Value *fields =
-        builder_.structNew(types_.hirType(resultType),
-                           {{0, optionals_.optionalNone(Ty::optionalOf(resultType.element()))},
-                            {1, optionals_.optionalWrap(Ty::optionalOf(errorTy()), error.value)}});
+    hir::Value *fields = builder_.structNew(
+        types_.hirType(resultType),
+        {{0, optionals_.optionalNone(Ty::optionalOf(resultType.element()))},
+         {1, optionals_.optionalWrap(Ty::optionalOf(types_.errorTy()), error.value)}});
     return {fields, Own::Owned, resultType};
 }
-
-hir::TypeDef *ConversionEmitter::resultStruct(Ty resultType) {
-    auto found = resultStructs_.find(resultType);
-    if (found != resultStructs_.end())
-        return found->second;
-    std::string name = "sqt.result." + tyName(resultType.element());
-    for (char &c : name)
-        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.')
-            c = '_';
-    hir::TypeDef *definition = builder_.declareStruct(name);
-    builder_.setTypeDebugName(definition, tyName(resultType));
-    resultStructs_[resultType] = definition;
-    builder_.addField(definition, "value", types_.hirType(Ty::optionalOf(resultType.element())));
-    builder_.addField(definition, "error", types_.hirType(Ty::optionalOf(errorTy())));
-    return definition;
-}
-
-Ty ConversionEmitter::errorTy() const { return Ty::structOf(program_.errorStruct); }
 
 } // namespace saqut::compiler::emit

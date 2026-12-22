@@ -35,6 +35,8 @@ class BodyEmitter {
   private:
     void emitImplicitInit(const PendingBody &body);
 
+    void bindSignature(const PendingBody &body, FunctionInfo &info);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

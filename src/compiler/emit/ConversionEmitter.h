@@ -1,4 +1,7 @@
 // The implicit conversions of a value to the type that receives it.
+// A subclass where its base is expected is the same reference seen as the base (obj_view); a
+// class where an interface is expected becomes anyobj<I> (anyobj_from). Neither changes a count:
+// the value keeps its ownership.
 #pragma once
 
 #include "compiler/emit/EmitterContext.h"
@@ -19,8 +22,6 @@ class ConversionEmitter {
     Val upcast(Val value, Ty target);
     Val resultSuccess(Ty resultType, Val value);
     Val resultFailure(Ty resultType, Val error);
-    hir::TypeDef *resultStruct(Ty resultType);
-    Ty errorTy() const;
 
   private:
     EmitterContext &context_;
@@ -29,7 +30,6 @@ class ConversionEmitter {
     CountingEmitter &counting_;
     OptionalEmitter &optionals_;
     TypeEmitter &types_;
-    std::unordered_map<Ty, hir::TypeDef *> resultStructs_; // Result<T>
 };
 
 } // namespace saqut::compiler::emit

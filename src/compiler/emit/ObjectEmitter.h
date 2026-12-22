@@ -40,6 +40,10 @@ class ObjectEmitter {
     std::vector<Val> initArguments(const frontend::SyntaxNode &node, Ty classType);
     static std::vector<hir::Value *> valuesOf(const std::vector<Val> &values);
 
+    hir::Instruction *dispatchCall(const MethodInfo &method, hir::Type *returnT,
+                                   const Val &receiver, Ty ownerType,
+                                   const std::vector<hir::Value *> &arguments);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

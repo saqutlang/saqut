@@ -46,6 +46,10 @@ class ExpressionEmitter {
     Val emitExpressionKind(const frontend::SyntaxNode &node);
     Val emitUnary(const frontend::SyntaxNode &node);
 
+    Val emitLiteral(const frontend::SyntaxNode &node, Ty type);
+    Val emitName(const frontend::SyntaxNode &node);
+    Val emitBinaryForm(const frontend::SyntaxNode &node);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;

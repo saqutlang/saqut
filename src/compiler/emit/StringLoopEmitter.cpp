@@ -26,11 +26,7 @@ void StringLoopEmitter::emitStringForEach(const SyntaxNode &node) {
     scopes_.pushScope();
     hir::Type *longT = types_.hirType(Ty::Long);
     hir::Type *wideT = types_.hirType(Ty::Uint);
-    Val sequence = expressions_.emitExpression(bytes ? *bytesOf : *node.children[1]);
-    hir::Var *text = locals_.declareLocal(Ty::String, "each");
-    builder_.markVariableArtificial(text);
-    locals_.storeIntoVariable(text, sequence, true);
-    locals_.keepReference(text, Ty::String);
+    hir::Var *text = holdText(bytes ? *bytesOf : *node.children[1]);
     hir::Var *length = builder_.declareVariable(longT, context_.uniqueName("each.length"),
                                                 builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(length);
@@ -70,17 +66,7 @@ void StringLoopEmitter::emitStringForEach(const SyntaxNode &node) {
         }
     }
     state_.loops.push_back({end, step, state_.scopes.size()});
-    scopes_.pushScope();
-    hir::Var *variable = locals_.declareLocal(element, std::string(node.text));
-    builder_.setVariableDebugName(variable, std::string(node.text));
-    locals_.storeIntoVariable(variable, {item, itemOwnership, element}, true);
-    state_.scopes.back().names[std::string(node.text)] = {variable, element};
-    // mutation 123: the one-letter string of a round is never released (leaks)
-    if (compilerMutation() != 123)
-        locals_.keepReference(variable, element);
-    cells_.boxLoopVariable(node, element);
-    statements_.emitBlock(*node.children[2], false);
-    scopes_.popScope();
+    emitRound(node, element, item, itemOwnership);
     if (!state_.terminated)
         builder_.br(step);
     state_.loops.pop_back();
@@ -92,6 +78,32 @@ void StringLoopEmitter::emitStringForEach(const SyntaxNode &node) {
     builder_.br(condition);
     flow_.finishChunks(chunks, index, length, end);
     flow_.startBlock(end);
+    scopes_.popScope();
+}
+
+// The string lives in a local of the loop's scope until the loop ends.
+hir::Var *StringLoopEmitter::holdText(const SyntaxNode &source) {
+    Val sequence = expressions_.emitExpression(source);
+    hir::Var *text = locals_.declareLocal(Ty::String, "each");
+    builder_.markVariableArtificial(text);
+    locals_.storeIntoVariable(text, sequence, true);
+    locals_.keepReference(text, Ty::String);
+    return text;
+}
+
+// One round: the loop variable in a scope of its own, then the body.
+void StringLoopEmitter::emitRound(const SyntaxNode &node, Ty element, hir::Value *item,
+                                  Own itemOwnership) {
+    scopes_.pushScope();
+    hir::Var *variable = locals_.declareLocal(element, std::string(node.text));
+    builder_.setVariableDebugName(variable, std::string(node.text));
+    locals_.storeIntoVariable(variable, {item, itemOwnership, element}, true);
+    state_.scopes.back().names[std::string(node.text)] = {variable, element};
+    // mutation 123: the one-letter string of a round is never released (leaks)
+    if (compilerMutation() != 123)
+        locals_.keepReference(variable, element);
+    cells_.boxLoopVariable(node, element);
+    statements_.emitBlock(*node.children[2], false);
     scopes_.popScope();
 }
 
@@ -145,7 +157,29 @@ void StringLoopEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::V
     flow_.startBlock(notTwo);
     builder_.condBr(builder_.compare(Op::Lt, wideT, lead, constant(0xF0)), three,
                     compilerMutation() == 118 ? three : four); // mutation 118: no 4-byte branch
-    flow_.startBlock(three);                                   // 1110xxxx 10xxxxxx 10xxxxxx
+    emitLongSequences(text, index, width, current, lead, three, four, decoded);
+    flow_.startBlock(decoded);
+}
+
+// 3 bytes: 1110xxxx 10xxxxxx 10xxxxxx; 4 bytes: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx.
+void StringLoopEmitter::emitLongSequences(hir::Value *text, hir::Var *index, hir::Var *width,
+                                          hir::Var *current, hir::Var *lead, hir::Block *three,
+                                          hir::Block *four, hir::Block *decoded) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *byteT = types_.hirType(Ty::Byte);
+    hir::Type *wideT = types_.hirType(Ty::Uint);
+    auto byteAt = [&](hir::Value *offset) {
+        return builder_.stringGetUnchecked(text, builder_.addWrap(longT, index, offset));
+    };
+    auto widen = [&](hir::Value *byte) { return builder_.conv(byteT, byte, wideT); };
+    auto constant = [&](uint64_t value) { return builder_.constInt(wideT, value); };
+    auto longConstant = [&](int64_t value) { return builder_.constSigned(longT, value); };
+    auto continuation = [&](int64_t offset, uint64_t shift) {
+        hir::Value *low =
+            builder_.bitAnd(wideT, widen(byteAt(longConstant(offset))), constant(0x3F));
+        return builder_.shiftLeft(wideT, low, constant(shift));
+    };
+    flow_.startBlock(three); // 1110xxxx 10xxxxxx 10xxxxxx
     // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask 0x1F
     // would be the same here: bit 4 of a 3-byte lead is always 0)
     uint64_t threeMask = compilerMutation() == 116 ? 0x3F : 0x0F;
@@ -175,7 +209,6 @@ void StringLoopEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::V
         current);
     builder_.assignTo(builder_.copy(longT, longConstant(4)), width);
     builder_.br(decoded);
-    flow_.startBlock(decoded);
 }
 
 } // namespace saqut::compiler::emit

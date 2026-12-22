@@ -26,6 +26,21 @@ class SpawnEmitter {
     void emitSpawnThunks();
 
   private:
+    struct SpawnThunk {
+        hir::Function *function = nullptr; // (i64 argument) -> void
+        hir::TypeDef *arguments =
+            nullptr; // obj with one field per parameter, null without parameters
+        hir::Function *callee = nullptr;
+    };
+    std::vector<Ty> crossBoundary(const frontend::SyntaxNode &node, const FunctionInfo &target,
+                                  const TypeBindings &callBindings,
+                                  const std::vector<const frontend::SyntaxNode *> &nodes,
+                                  std::vector<Val> &arguments);
+    SpawnThunk declareThunk(FunctionInfo &target, const TypeBindings &callBindings);
+    hir::Value *packArguments(SpawnThunk &thunk, const std::string &number,
+                              const std::vector<Ty> &types, const std::vector<Val> &arguments);
+    std::string birthSite(const frontend::SyntaxNode &node);
+
     EmitterContext &context_;
     const TypedProgram &program_;
     hir::Builder &builder_;
@@ -37,12 +52,6 @@ class SpawnEmitter {
     FunctionDeclarations &functions_;
     TransferEmitter &transfers_;
     TypeEmitter &types_;
-    struct SpawnThunk {
-        hir::Function *function = nullptr; // (i64 argument) -> void
-        hir::TypeDef *arguments =
-            nullptr; // obj with one field per parameter, null without parameters
-        hir::Function *callee = nullptr;
-    };
     std::vector<SpawnThunk> thunks_;
     const frontend::SyntaxNode *firstSpawn_ = nullptr; // of mutation 230
 };

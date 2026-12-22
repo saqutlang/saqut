@@ -74,6 +74,35 @@ void BodyEmitter::emitFunction(const PendingBody &body) {
     state_.constructorOwned = info.isConstructor
                                   ? ownedAnalysis_.ownedConstructorParameters(&info, body.classType)
                                   : std::vector<OwnedParameter>{};
+    bindSignature(body, info);
+    if (info.isConstructor)
+        constructors_.beginConstructorBody(body.classType, constructors_.startsWithSuper(info));
+    statements_.emitBlock(*info.node->children[2],
+                          false); // the body's top level shares the parameters' scope
+    if (info.isConstructor && !state_.terminated)
+        constructors_.emitConstructorReturn();
+    // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
+    // function returns, a non-void one cannot reach here on a live path (the checker proved it).
+    scopes_.popScope();
+    if (info.isLambda && body.callbackBox != Ty::Error)
+        scopes_.popScope(); // the body's references to the cells
+    else if (info.isLambda)
+        state_.scopes.pop_back(); // the captures own nothing
+    if (!state_.terminated) {
+        if (info.returnType == Ty::Void)
+            builder_.retVoid();
+        else
+            builder_.unreachable();
+    }
+    state_.scopes.clear();
+    roots_.instrument(body.function);
+    builder_.endFunction();
+}
+
+// The hidden first parameter (`this`, the environment, the callback box), the declared ones and
+// the call site.
+void BodyEmitter::bindSignature(const PendingBody &body, FunctionInfo &info) {
+    hir::Function *function = body.function;
     size_t first = 0; // a lambda's first HIR parameter is its environment, a method's `this`
     if (info.methodOf != nullptr && !info.isConstructor) {
         state_.self = function->params[0].get();
@@ -102,28 +131,6 @@ void BodyEmitter::emitFunction(const PendingBody &body) {
         state_.siteLine = function->params[site + 1].get();
         state_.siteColumn = function->params[site + 2].get();
     }
-    if (info.isConstructor)
-        constructors_.beginConstructorBody(body.classType, constructors_.startsWithSuper(info));
-    statements_.emitBlock(*info.node->children[2],
-                          false); // the body's top level shares the parameters' scope
-    if (info.isConstructor && !state_.terminated)
-        constructors_.emitConstructorReturn();
-    // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
-    // function returns, a non-void one cannot reach here on a live path (the checker proved it).
-    scopes_.popScope();
-    if (info.isLambda && body.callbackBox != Ty::Error)
-        scopes_.popScope(); // the body's references to the cells
-    else if (info.isLambda)
-        state_.scopes.pop_back(); // the captures own nothing
-    if (!state_.terminated) {
-        if (info.returnType == Ty::Void)
-            builder_.retVoid();
-        else
-            builder_.unreachable();
-    }
-    state_.scopes.clear();
-    roots_.instrument(body.function);
-    builder_.endFunction();
 }
 
 // A class without a constructor: its init function only runs the base's and the defaults.
