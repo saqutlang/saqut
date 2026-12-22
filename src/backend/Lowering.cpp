@@ -379,9 +379,11 @@ private:
                 dib_->insertDeclare(A, dv, dib_->createExpression(), diLoc(v->loc), entry);
             }
         }
+        // The initial values belong to no statement (line 0): with the line of the declaration a
+        // debugger would take them for the body.
+        if (curSP_) b_.SetCurrentDebugLocation(llvm::DILocation::get(ctx_, 0, 0, curSP_));
         for (auto &v : f.vars)
             if (v->init) {
-                setLoc(v->loc);
                 b_.CreateStore(val(v->init), vars_[v.get()]);
             }
 

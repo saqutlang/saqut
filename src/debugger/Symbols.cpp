@@ -61,11 +61,10 @@ bool frameOffsetOf(const llvm::DWARFDie &die, int64_t &offset) {
     return false;
 }
 
-// Where the statements begin. Before them the prologue (line 0), the initial values of all
-// variables (their declaration lines, in no useful order) and the safepoint of the function (its
-// own line) carry lines too. `headerLine` is that line (0: not known): everything up to the
-// safepoint is skipped. A function without one (a small leaf): the initial values end where a line
-// goes back.
+// Where the statements begin. `headerLine` is the function's own line (0: not known), where its
+// safepoint is: everything up to it is compiler code (the prologue, the references that start as
+// null). A function without a safepoint, a small leaf, has only code without a line before its
+// first statement.
 uint64_t bodyStart(const Function &function, unsigned headerLine) {
     std::vector<const LineRow *> rows;
     for (const LineRow &row : function.rows)
@@ -80,11 +79,7 @@ uint64_t bodyStart(const Function &function, unsigned headerLine) {
             ++i;
         return rows[i < rows.size() ? i : 0]->address; // one line: nothing else
     }
-    size_t start = 0;
-    for (size_t i = 1; i < rows.size() && start == 0; ++i)
-        if (rows[i]->line < rows[i - 1]->line)
-            start = i;
-    return rows[start]->address;
+    return rows[0]->address;
 }
 
 } // namespace

@@ -268,6 +268,43 @@ void testEntryAndStepOver() {
     same(run.recorder.out, "126\n", "output");
 }
 
+// Leaves have no safepoint, and their panic code comes last with the line of an earlier statement.
+void testLeafFunctions() {
+    Run run(R"(int add(a : int, b : int) {
+    let sum : int = a + b;
+    return sum;
+}
+int pick(values : int[], at : int) {
+    let found : int = values[at];
+    let twice : int = found * 2;
+    if (twice > 4) {
+        twice -= found;
+    }
+    return twice;
+}
+int one() { return 1; }
+int main() {
+    let total : int = add(1, 2);
+    print(pick([1, 5], 1) + one() + total);
+    return 0;
+}
+)");
+    if (!run.launch())
+        return;
+    for (const Breakpoint &breakpoint : run.at({2, 3, 6, 7, 9, 11, 13}))
+        check(breakpoint.verified, "verified " + std::to_string(breakpoint.line));
+    for (unsigned line : {2u, 3u, 6u, 7u, 9u, 11u, 13u}) {
+        Stop stop = run.resumeToStop();
+        Frame frame = run.top(stop.thread);
+        expectLine(frame.line, line, "leaf");
+        if (line == 3)
+            same(run.value(frame, "sum"), "3", "sum");
+        if (line == 11)
+            same(run.value(frame, "twice"), "5", "twice");
+    }
+    run.finish();
+}
+
 void testStepRecursion() {
     Run run(kSteps);
     if (!run.launch())
@@ -539,8 +576,11 @@ void testValues() {
     }
     check(run.debugger->children(12345, 0, 0).empty(), "an unknown reference");
     MemoryUse use = run.debugger->memoryUse();
-    check(use.liveObjects > 10 && use.liveBytes > 100 && use.residentBytes > 1000000,
+    check(use.liveObjects > 10 && use.residentBytes > 1000000,
           "memory use " + std::to_string(use.liveObjects) + " " + std::to_string(use.liveBytes));
+#ifndef SAQUT_ASAN_BUILD // the ASan heap is malloc: the debugger counts the bytes of pool pages
+    check(use.liveBytes > 100, "live bytes " + std::to_string(use.liveBytes));
+#endif
     run.finish();
 }
 
@@ -647,7 +687,14 @@ void panics(const std::string &source, const std::string &text, const std::strin
     check(user < frames.size(), "a user frame");
     if (user < frames.size()) {
         same(frames[user].function, function, "function");
-        expectLine(frames[user].line, line, "panic");
+        unsigned got = frames[user].line;
+#ifdef SAQUT_ASAN_BUILD
+        // the overflow is a fault of the guard page: ASan's larger runtime frames move it from the
+        // header of the deepest function into its body
+        if (text == "stack overflow" && got == line + 1)
+            got = line;
+#endif
+        expectLine(got, line, "panic");
     }
     run.finish(code);
 }
@@ -819,6 +866,7 @@ struct Case {
 
 const Case kCases[] = {
     {"breakpoint_in_loop", testBreakpointInLoop},
+    {"leaf_functions", testLeafFunctions},
     {"stack_and_slid_line", testStackAndSlidLine},
     {"compile_error", testCompileError},
     {"entry_and_step_over", testEntryAndStepOver},
