@@ -1,0 +1,56 @@
+// A thread dies inside a lock block: a mutex it reached through a parameter, one it made itself and a global one.
+// What the dead block held is released, and the global mutex stays usable for those who do not lock it.
+// OUTPUT: 3 threads gone
+// OUTPUT: global still here
+// MAX_RSS_MB: 200
+
+struct Table {
+    names : string[];
+}
+
+const shared : mutex<Table> = mutex<Table>({names = []});
+
+void boom() {
+    let empty : int[] = [];
+    print(empty[0]);
+}
+
+void parameter(table : mutex<Table>, done : channel<bool>) {
+    lock (table as t) {
+        t.names.push("p" + "q");
+        done.send(true);
+        boom();
+    }
+}
+
+void local(done : channel<bool>) {
+    let table : mutex<Table> = mutex<Table>({names = ["a" + "b"]});
+    lock (table as t) {
+        t.names.push("l" + "m");
+        done.send(true);
+        boom();
+    }
+}
+
+void global(done : channel<bool>) {
+    lock (shared as t) {
+        t.names.push("g" + "h");
+        done.send(true);
+        boom();
+    }
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(3);
+    let table : mutex<Table> = mutex<Table>({names = []});
+    spawn parameter(table, done);
+    spawn local(done);
+    spawn global(done);
+    for (let i : int = 0; i < 3; i += 1) {
+        done.receive();
+    }
+    print("3 threads gone");
+    let again : mutex<Table> = shared;
+    print("global still here");
+    return 0;
+}

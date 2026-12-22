@@ -1,0 +1,59 @@
+// Many threads want one mutex and every owner gives up the processor inside its block: each waiter is woken. A lock
+// of a mutex parameter the block never names (borrowed), with a spawn inside the block after the last use of it.
+// OUTPUT: 4000 4000
+// OUTPUT: 1
+// MAX_RSS_MB: 200
+import { yieldNow } from "thread";
+
+void work(total : mutex<int>, other : mutex<int>, done : channel<bool>) {
+    for (let i : int = 0; i < 500; i += 1) {
+        lock (total as t) {
+            yieldNow();
+            t += 1;
+            lock (other as o) {
+                o += 1;
+                yieldNow();
+            }
+        }
+    }
+    done.send(true);
+}
+
+void report(done : channel<bool>) {
+    done.send(true);
+}
+
+void borrowed(done : channel<bool>, started : channel<bool>) {
+    let own : mutex<int> = mutex<int>(1);
+    lock (own as value) {
+        spawn report(started);
+        yieldNow();
+        value += 0;
+    }
+    done.send(true);
+}
+
+int main() {
+    let total : mutex<int> = mutex<int>(0);
+    let other : mutex<int> = mutex<int>(0);
+    let done : channel<bool> = channel<bool>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn work(total, other, done);
+    }
+    for (let i : int = 0; i < 8; i += 1) {
+        done.receive();
+    }
+    lock (total as t) {
+        lock (other as o) {
+            print((t as string) + " " + (o as string));
+        }
+    }
+    let started : channel<bool> = channel<bool>(1);
+    spawn borrowed(done, started);
+    done.receive();
+    started.receive();
+    lock (total as t) {
+        print(t - 3999);
+    }
+    return 0;
+}

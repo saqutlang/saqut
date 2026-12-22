@@ -129,15 +129,12 @@ bool rt_channel_receive(void *);
 int64_t rt_channel_received();
 void rt_channel_close(void *);
 int64_t rt_mutex_new(int64_t);
-bool rt_mutex_lock(void *);
+bool rt_mutex_lock(void *, int64_t);
 int64_t rt_mutex_get(void *);
 void rt_mutex_unlock(void *, int64_t);
 int64_t rt_mutex_enter(int64_t, int64_t);
 int64_t rt_mutex_leave(int64_t);
 int64_t rt_atomic_new(int64_t);
-int64_t rt_atomic_get(void *);
-void rt_atomic_set(void *, int64_t);
-bool rt_atomic_cas(void *, int64_t, int64_t);
 int64_t rt_bits_of_f64(double);
 double rt_f64_of_bits(int64_t);
 void rt_isolate_globals(int64_t bytes);
@@ -704,6 +701,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_frozen_retain", (void *)&rt_frozen_retain},
         {"rt_frozen_release", (void *)&rt_frozen_release},
         {"rt_handle_release", (void *)&rt_handle_release},
+        {"rt_handle_destroy", (void *)&rt_handle_destroy},
         {"rt_channel_new", (void *)&rt_channel_new},
         {"rt_channel_send", (void *)&rt_channel_send},
         {"rt_channel_receive", (void *)&rt_channel_receive},
@@ -716,9 +714,6 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_mutex_enter", (void *)&rt_mutex_enter},
         {"rt_mutex_leave", (void *)&rt_mutex_leave},
         {"rt_atomic_new", (void *)&rt_atomic_new},
-        {"rt_atomic_get", (void *)&rt_atomic_get},
-        {"rt_atomic_set", (void *)&rt_atomic_set},
-        {"rt_atomic_cas", (void *)&rt_atomic_cas},
         {"rt_bits_of_f64", (void *)&rt_bits_of_f64},
         {"rt_f64_of_bits", (void *)&rt_f64_of_bits},
         {"rt_string_immortalize", (void *)&rt_string_immortalize},

@@ -21,7 +21,10 @@ HirEmitter::Val HirEmitter::readGlobal(const ModuleValueInfo &info) {
     Val value{load, reference ? Own::Borrowed : Own::Plain, info.type};
     // Any call may assign the global and drop the value under a borrowed read: it is treated like
     // a container read (rules 1 and 2). Mutation 112: it is not.
-    value.fromContainer = reference && compilerMutation() != 112;
+    // A `const` handle keeps its object until every thread has ended (main releases the globals
+    // after it has waited): a read needs no count of its own, and no atomic pair per operation.
+    value.fromContainer =
+        reference && !(info.isConst && isHandleTy(info.type)) && compilerMutation() != 112;
     return value;
 }
 

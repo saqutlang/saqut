@@ -211,6 +211,8 @@ void setDebugChecks(bool on);
 // Every unlock of a mutex walks its value and checks it (on under `--debug` and in the sqt tests).
 bool lockChecksEnabled();
 void setLockChecks(bool on);
+// Where the word of an `atomic<T>` sits, for the generated code (checked in atomic.cpp).
+inline constexpr int64_t kAtomicValueOffset = 24;
 // Read directly on hot paths (rt_cc_candidate), where a call would cost a stack frame.
 extern bool gDebugChecks;
 bool debugChecksEnabled();

@@ -1,0 +1,69 @@
+// Every operation of `atomic<T>` at every width, in release: the values wrap, and compare-and-exchange still sees
+// the wrapped value.
+// OUTPUT: -2147483648 true 5
+// OUTPUT: 2147483647 false
+// OUTPUT: 4294967295 0 true 7
+// OUTPUT: 9223372036854775806 -9223372036854775807
+// OUTPUT: -1 true false
+// OUTPUT: 40000 40000 -40000
+// DEBUG: off
+
+struct Counters {
+    hits : atomic<int>;
+    total : atomic<long>;
+}
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+void bump(c : Counters, down : atomic<int>, done : channel<bool>) {
+    for (let i : int = 0; i < 10000; i += 1) {
+        c.hits.add(1);
+        c.total.add(1 as long);
+        down.sub(1);
+    }
+    done.send(true);
+}
+
+int main() {
+    let a : atomic<int> = atomic<int>(int.max);
+    a.add(1);
+    let wrapped : int = a.get();
+    print((wrapped as string) + " " + (yes(a.compareExchange(wrapped, 5))) + " " + (a.get() as string));
+    a.set(int.min);
+    a.sub(1);
+    print((a.get() as string) + " " + (yes(a.compareExchange(0, 1))));
+
+    let u : atomic<uint> = atomic<uint>(uint.min);
+    u.sub(1 as uint);
+    let high : uint = u.get();
+    u.add(1 as uint);
+    print((high as string) + " " + (u.get() as string) + " " + (yes(u.compareExchange(uint.min, 7 as uint))) + " " + (u.get() as string));
+
+    let l : atomic<long> = atomic<long>(long.max);
+    l.sub(1 as long);
+    let near : long = l.get();
+    l.add(3 as long);
+    print((near as string) + " " + (l.get() as string));
+
+    let n : atomic<int> = atomic<int>(-1);
+    let flag : atomic<bool> = atomic<bool>(false);
+    flag.set(true);
+    print((n.get() as string) + " " + (yes(flag.compareExchange(true, false))) + " " + (yes(flag.get())));
+
+    let c : Counters = {hits = atomic<int>(0), total = atomic<long>(0 as long)};
+    let down : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn bump(copy c, down, done);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        done.receive();
+    }
+    print((c.hits.get() as string) + " " + (c.total.get() as string) + " " + (down.get() as string));
+    return 0;
+}

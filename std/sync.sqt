@@ -1,6 +1,7 @@
 // `mutex<T>` and `atomic<T>` (DECISIONS.md K-120/6, 22, K-121/13): the types behind the two keywords, loaded in every
 // program; users cannot name them. The objects are runtime handles (src/runtime/mutex.cpp, atomic.cpp): these methods only give the
-// typed surface of their operations. `add` and `sub` retry a compare-and-exchange; an overflow panics as usual.
+// typed surface of their operations. They are LLVM atomics; `add` and `sub` wrap in release and panic on overflow
+// under `--debug`.
 
 export class __Mutex<T> {
     __Mutex() {
@@ -41,17 +42,11 @@ export class __Atomic_int {
     }
 
     public void add(amount : int) {
-        let old : int = __atomic_get(this);
-        while (!__atomic_cas(this, old, old + amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_add(this, amount);
     }
 
     public void sub(amount : int) {
-        let old : int = __atomic_get(this);
-        while (!__atomic_cas(this, old, old - amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_sub(this, amount);
     }
 }
 
@@ -75,17 +70,11 @@ export class __Atomic_long {
     }
 
     public void add(amount : long) {
-        let old : long = __atomic_get(this);
-        while (!__atomic_cas(this, old, old + amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_add(this, amount);
     }
 
     public void sub(amount : long) {
-        let old : long = __atomic_get(this);
-        while (!__atomic_cas(this, old, old - amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_sub(this, amount);
     }
 }
 
@@ -109,17 +98,11 @@ export class __Atomic_uint {
     }
 
     public void add(amount : uint) {
-        let old : uint = __atomic_get(this);
-        while (!__atomic_cas(this, old, old + amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_add(this, amount);
     }
 
     public void sub(amount : uint) {
-        let old : uint = __atomic_get(this);
-        while (!__atomic_cas(this, old, old - amount)) {
-            old = __atomic_get(this);
-        }
+        __atomic_sub(this, amount);
     }
 }
 

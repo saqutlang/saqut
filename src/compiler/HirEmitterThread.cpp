@@ -142,6 +142,9 @@ void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
             argument = argument->children[0];
         moved.insert(std::string(argument->text));
     }
+    for (const Scope &scope : scopes_) // a mutex an open `lock` block borrows stays alive
+        if (!scope.unlock.borrowedFrom.empty())
+            moved.insert(scope.unlock.borrowedFrom);
     for (Scope &scope : scopes_) {
         std::vector<std::string> names;
         for (const auto &entry : scope.names)

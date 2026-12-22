@@ -1,0 +1,9 @@
+// Uncontended `atomic.add` (ADR-9/6): one locked instruction per iteration.
+int main() {
+    let counter : atomic<long> = atomic<long>(0 as long);
+    for (let i : int = 0; i < 100000000; i += 1) {
+        counter.add(1 as long);
+    }
+    print(counter.get() as string);
+    return 0;
+}

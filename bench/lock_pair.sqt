@@ -1,0 +1,13 @@
+// Uncontended `lock` (ADR-9/7): one lock and unlock per iteration.
+int main() {
+    let counter : mutex<long> = mutex<long>(0 as long);
+    for (let i : int = 0; i < 20000000; i += 1) {
+        lock (counter as value) {
+            value += 1 as long;
+        }
+    }
+    lock (counter as value) {
+        print(value as string);
+    }
+    return 0;
+}

@@ -84,6 +84,8 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     case Intrinsic::AtomicGet:
     case Intrinsic::AtomicSet:
     case Intrinsic::AtomicCas:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSub:
         result = emitHandleCall(target.intrinsic, arguments);
         break;
     case Intrinsic::ArrayFill: {

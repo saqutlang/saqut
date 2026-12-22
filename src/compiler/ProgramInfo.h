@@ -70,6 +70,8 @@ enum class Intrinsic {
     AtomicGet,         // __atomic_get(a)
     AtomicSet,         // __atomic_set(a, value)
     AtomicCas,         // __atomic_cas(a, expected, desired)
+    AtomicAdd,         // __atomic_add(a, amount)
+    AtomicSub,         // __atomic_sub(a, amount)
     ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the
                        // elements hold no reference
 };

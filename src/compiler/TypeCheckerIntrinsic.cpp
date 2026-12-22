@@ -165,6 +165,8 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::AtomicGet:
     case Intrinsic::AtomicSet:
     case Intrinsic::AtomicCas:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSub:
         return checkHandleCall(node, intrinsic);
     case Intrinsic::ArraySetUnchecked:
         return checkUncheckedStore(node, intrinsic);

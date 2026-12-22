@@ -63,6 +63,8 @@ class HirEmitter {
             Ty type = Ty::Error;
             std::string name;
             bool direct = false; // the lock variable's reference goes back to the mutex
+            bool ownsMutex = false;
+            std::string borrowedFrom; // the local whose reference of the mutex the block uses
         } unlock;
     };
     struct Loop {
@@ -288,6 +290,7 @@ class HirEmitter {
     void emitLock(const frontend::SyntaxNode &node);
     hir::Value *unlockValue(const Scope &scope); // null: no `lock` scope
     bool isDirectSlot(Ty type);
+    bool canBorrowMutex(const frontend::SyntaxNode &node);
     // ---- HirEmitterLockGuard.cpp: what gets into and out of a protected value (ADR-9/7)
     void collectReadOnly(const frontend::SyntaxNode &node);
     Val leaveProtected(const frontend::SyntaxNode &node, Val value);

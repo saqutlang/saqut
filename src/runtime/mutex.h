@@ -4,6 +4,7 @@
 
 #include "runtime/handle.h"
 
+#include <atomic>
 #include <mutex>
 #include <vector>
 
@@ -11,10 +12,14 @@ namespace saqut::rt {
 
 struct Memory;
 
+inline constexpr uint64_t kWaiting = uint64_t(1) << 63;
+
 struct Mutex : Handle {
-    std::mutex lock; // guards `owner` and `waiting`; the value belongs to the owner
+    // The id of the green thread inside `lock` (0: free), with `kWaiting` set while others wait.
+    // Free to taken and back is one compare-and-swap each; only the waiting bit leads to `lock`.
+    std::atomic<uint64_t> owner{0};
+    std::mutex lock; // guards `waiting` and every change of the waiting bit
     std::vector<int64_t> waiting;
-    int64_t owner = 0; // the id of the green thread inside `lock`, 0: free
     int64_t value = 0;
     bool references = false;
 };

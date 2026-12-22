@@ -1,0 +1,12 @@
+// Under `--debug` an overflowing `add` panics.
+// DEBUG: on
+// OUTPUT: 2147483646
+// PANIC: integer overflow
+
+int main() {
+    let a : atomic<int> = atomic<int>(int.max - 1);
+    print(a.get());
+    a.add(2);
+    print(a.get());
+    return 0;
+}

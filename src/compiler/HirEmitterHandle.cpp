@@ -10,6 +10,8 @@ namespace {
 
 bool isIntegerSlot(Ty type) { return isIntegerTy(type) || type.is(TyKind::Enum); }
 
+std::string atomicWidth(Ty type) { return type == Ty::Int || type == Ty::Uint ? "32" : "64"; }
+
 } // namespace
 
 // The runtime owns what the slot points at.
@@ -105,7 +107,9 @@ HirEmitter::Val HirEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val>
         builder_.callRuntime(voidT, "rt_channel_close", {self});
         break;
     case Intrinsic::MutexLock:
-        return {builder_.callRuntime(boolT, "rt_mutex_lock", {self}), Own::Plain, Ty::Bool};
+        return {
+            builder_.callRuntime(boolT, "rt_mutex_lock", {self, builder_.constSigned(longT, 0)}),
+            Own::Plain, Ty::Bool};
     case Intrinsic::MutexUnlock:
         builder_.callRuntime(voidT, "rt_mutex_unlock", {self, slot(1)});
         break;
@@ -134,15 +138,24 @@ HirEmitter::Val HirEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val>
         return {result, isReferenceTy(optional) ? Own::Owned : Own::Plain, optional};
     }
     case Intrinsic::AtomicGet:
-        return fromSlot(element, builder_.callRuntime(longT, "rt_atomic_get", {self}));
+        return fromSlot(
+            element, builder_.callRuntime(longT, "rt_atomic_load" + atomicWidth(element), {self}));
     case Intrinsic::AtomicSet:
-        builder_.callRuntime(voidT, "rt_atomic_set", {self, slot(1)});
+        builder_.callRuntime(voidT, "rt_atomic_store" + atomicWidth(element), {self, slot(1)});
         break;
     case Intrinsic::AtomicCas: {
         hir::Value *expected = slot(1);
         hir::Value *desired = slot(2);
-        return {builder_.callRuntime(boolT, "rt_atomic_cas", {self, expected, desired}), Own::Plain,
-                Ty::Bool};
+        return {builder_.callRuntime(boolT, "rt_atomic_cas" + atomicWidth(element),
+                                     {self, expected, desired}),
+                Own::Plain, Ty::Bool};
+    }
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSub: {
+        std::string name = intrinsic == Intrinsic::AtomicAdd ? "rt_atomic_add_" : "rt_atomic_sub_";
+        name += (element == Ty::Uint ? "u" : "i") + atomicWidth(element);
+        builder_.callRuntime(voidT, name, {self, slot(1)});
+        break;
     }
     default:
         break;

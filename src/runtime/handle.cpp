@@ -160,8 +160,13 @@ void rt_handle_retain(void *handle) {
 void rt_handle_release(void *object) {
     stackHeadroom();
     auto *header = static_cast<ObjHeader *>(object);
-    if (__atomic_sub_fetch(&header->rc, 1, __ATOMIC_ACQ_REL) != 0)
-        return;
+    if (__atomic_sub_fetch(&header->rc, 1, __ATOMIC_ACQ_REL) == 0)
+        rt_handle_destroy(object);
+}
+
+// The last reference is gone (the generated code counts on its own and calls only then).
+void rt_handle_destroy(void *object) {
+    stackHeadroom();
     Memory *memory = currentMemory();
     memory->deadHandles.push_back(object);
     if (memory->destroyingHandles)

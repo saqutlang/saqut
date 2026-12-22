@@ -2,8 +2,10 @@
 // the handle's header.
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
+#include "runtime/rt.h"
 
 #include <atomic>
+#include <cstddef>
 
 namespace saqut::rt {
 
@@ -15,7 +17,7 @@ struct Atomic : Handle {
 
 void destroyAtomic(Handle *handle) { delete static_cast<Atomic *>(handle); }
 
-Atomic &asAtomic(void *handle) { return *static_cast<Atomic *>(static_cast<Handle *>(handle)); }
+static_assert(sizeof(Handle) == kAtomicValueOffset && sizeof(std::atomic<int64_t>) == 8);
 
 } // namespace
 } // namespace saqut::rt
@@ -31,10 +33,4 @@ int64_t rt_atomic_new(int64_t value) {
     atomic->value.store(value);
     return reinterpret_cast<int64_t>(static_cast<Handle *>(atomic));
 }
-int64_t rt_atomic_get(void *handle) { return asAtomic(handle).value.load(); }
-void rt_atomic_set(void *handle, int64_t value) { asAtomic(handle).value.store(value); }
-bool rt_atomic_cas(void *handle, int64_t expected, int64_t desired) {
-    return asAtomic(handle).value.compare_exchange_strong(expected, desired);
-}
-
 } // extern "C"

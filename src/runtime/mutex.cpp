@@ -20,6 +20,12 @@ namespace saqut::rt {
 
 namespace {
 
+// An entry of `Memory::heldMutexes`: the mutex, its low bit set when the block holds a reference.
+Mutex *mutexOf(void *entry) {
+    return reinterpret_cast<Mutex *>(reinterpret_cast<uintptr_t>(entry) & ~uintptr_t(1));
+}
+bool holdsReference(void *entry) { return reinterpret_cast<uintptr_t>(entry) & 1; }
+
 void destroyMutex(Handle *handle) {
     auto *mutex = static_cast<Mutex *>(handle);
     if (mutex->references)
@@ -49,6 +55,42 @@ void store(Mutex &mutex, int64_t next) {
     releaseReference(old);
 }
 
+// The slow way in. The waiting bit is set and the thread listed while `lock` is held, and the
+// owner clears a word with that bit only under `lock` too. So the owner's one compare-and-swap
+// either fails on the bit, and it wakes a thread that is listed already, or comes first, and then
+// setting the bit fails and the waiter sees the free mutex: no wake-up is lost, on any number of
+// processors.
+bool waitForOwner(Mutex &mutex, uint64_t self) {
+    std::unique_lock<std::mutex> guard(mutex.lock);
+    uint64_t seen = mutex.owner.load(std::memory_order_relaxed);
+    for (;;) {
+        if (seen == 0) {
+            if (mutex.owner.compare_exchange_weak(seen, self, std::memory_order_acquire,
+                                                  std::memory_order_relaxed))
+                return true;
+            continue;
+        }
+        if (!rt_thread_alive(static_cast<int64_t>(seen & ~kWaiting)))
+            return false;
+        if (compiler::compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
+            !mutex.owner.compare_exchange_weak(seen, seen | kWaiting, std::memory_order_relaxed))
+            continue;
+        mutex.waiting.push_back(static_cast<int64_t>(self));
+        guard.unlock();
+        rt_park(); // an unpark since the unlock above left a token
+        guard.lock();
+        seen = mutex.owner.load(std::memory_order_relaxed);
+    }
+}
+
+void wakeWaiting(Mutex &mutex) {
+    std::lock_guard<std::mutex> guard(mutex.lock);
+    mutex.owner.store(0, std::memory_order_release);
+    for (int64_t id : mutex.waiting)
+        rt_unpark(id);
+    mutex.waiting.clear();
+}
+
 } // namespace
 
 // The mutexes a thread that died of a panic was inside (K-127). Nobody can ever lock them again, so
@@ -57,13 +99,14 @@ void store(Mutex &mutex, int64_t next) {
 void releaseHeld(Memory &memory) {
     std::vector<void *> held;
     held.swap(memory.heldMutexes);
-    for (void *object : held) {
-        auto *mutex = static_cast<Mutex *>(object);
+    for (void *entry : held) {
+        Mutex *mutex = mutexOf(entry);
         if (mutex->references) {
             freeProtected(reinterpret_cast<ObjHeader *>(mutex->value));
             mutex->value = 0;
         }
-        rt_handle_release(static_cast<Handle *>(mutex));
+        if (holdsReference(entry))
+            rt_handle_release(static_cast<Handle *>(mutex));
     }
 }
 
@@ -79,24 +122,6 @@ int64_t rt_mutex_new(int64_t references) {
     handleBorn(*mutex, rt_desc_mutex, destroyMutex);
     mutex->references = references != 0;
     return reinterpret_cast<int64_t>(static_cast<Handle *>(mutex));
-}
-
-// False: the owner died holding the lock (poisoned); the lock statement panics.
-bool rt_mutex_lock(void *handle) {
-    stackHeadroom();
-    Mutex &mutex = asMutex(handle);
-    std::unique_lock<std::mutex> guard(mutex.lock);
-    while (mutex.owner != 0) {
-        if (!rt_thread_alive(mutex.owner))
-            return false;
-        mutex.waiting.push_back(rt_thread_self());
-        guard.unlock();
-        rt_park(); // an unpark since the unlock above left a token
-        guard.lock();
-    }
-    mutex.owner = rt_thread_self();
-    currentMemory()->heldMutexes.push_back(&mutex);
-    return true;
 }
 
 // The value with a reference for the lock variable; `unlock` takes it back.
@@ -126,14 +151,34 @@ void rt_mutex_unlock(void *handle, int64_t next) {
         if (__builtin_expect(lockChecksEnabled(), 0))
             checkProtected(reinterpret_cast<ObjHeader *>(mutex.value));
     }
-    auto held = std::find(memory.heldMutexes.rbegin(), memory.heldMutexes.rend(), &mutex);
-    if (held != memory.heldMutexes.rend())
-        memory.heldMutexes.erase(std::next(held).base());
-    std::lock_guard<std::mutex> guard(mutex.lock);
-    mutex.owner = 0;
-    for (int64_t id : mutex.waiting)
-        rt_unpark(id);
-    mutex.waiting.clear();
+    auto &held = memory.heldMutexes;
+    if (!held.empty() && mutexOf(held.back()) == &mutex) // the usual, nested order
+        held.pop_back();
+    else if (auto at = std::find_if(held.begin(), held.end(),
+                                    [&](void *entry) { return mutexOf(entry) == &mutex; });
+             at != held.end())
+        held.erase(at);
+    uint64_t mine = mutex.owner.load(std::memory_order_relaxed);
+    if (!(mine & kWaiting) && mutex.owner.compare_exchange_strong(
+                                  mine, 0, std::memory_order_release, std::memory_order_relaxed))
+        return;
+    wakeWaiting(mutex);
+}
+
+// False: the owner died holding the lock (poisoned); the lock statement panics. `holds`: the block
+// has a reference of the mutex of its own.
+bool rt_mutex_lock(void *handle, int64_t holds) {
+    stackHeadroom();
+    Mutex &mutex = asMutex(handle);
+    auto self = static_cast<uint64_t>(rt_thread_self());
+    uint64_t free = 0;
+    if (!mutex.owner.compare_exchange_strong(free, self, std::memory_order_acquire,
+                                             std::memory_order_relaxed) &&
+        !waitForOwner(mutex, self))
+        return false;
+    currentMemory()->heldMutexes.push_back(
+        reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(&mutex) | (holds != 0 ? 1 : 0)));
+    return true;
 }
 
 } // extern "C"

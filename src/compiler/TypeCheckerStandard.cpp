@@ -48,7 +48,9 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
                        {"__mutex_unlock", Intrinsic::MutexUnlock},
                        {"__atomic_get", Intrinsic::AtomicGet},
                        {"__atomic_set", Intrinsic::AtomicSet},
-                       {"__atomic_cas", Intrinsic::AtomicCas}};
+                       {"__atomic_cas", Intrinsic::AtomicCas},
+                       {"__atomic_add", Intrinsic::AtomicAdd},
+                       {"__atomic_sub", Intrinsic::AtomicSub}};
     for (const auto &entry : kIntrinsics) {
         if (name != entry.name)
             continue;
