@@ -1,0 +1,37 @@
+// for-each over arrays of strings, structs and class instances: 1000000 elements each, 20 passes;
+// the element itself is used, no copy.
+struct Point {
+    n : int;
+}
+
+class Node {
+    public n : int;
+    Node(n : int) {
+        this.n = n;
+    }
+}
+
+int main() {
+    let words : string[] = [];
+    let points : Point[] = [];
+    let nodes : Node[] = [];
+    for (let i : int = 0; i < 1000000; i += 1) {
+        words.push((i % 7) as string);
+        points.push({n = i % 7});
+        nodes.push(new Node(i % 7));
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 20; pass += 1) {
+        for (const word : string in words) {
+            total += word.byteLength as long;
+        }
+        for (const point : Point in points) {
+            total += point.n as long;
+        }
+        for (const node : Node in nodes) {
+            total += node.n as long;
+        }
+    }
+    print(total as string);
+    return 0;
+}

@@ -1,0 +1,18 @@
+// `for (const c : string in s)`: every letter as a one letter string (K-76), over 10240 two byte
+// letters, 200 passes. The same loop with `uint` (no allocation) is bench/foreach_codepoints.sqt.
+int main() {
+    let text : string = "ışığı";
+    for (let i : int = 0; i < 11; i += 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 200; pass += 1) {
+        for (const c : string in text) {
+            if (c == "ı") {
+                total += 1;
+            }
+        }
+    }
+    print(total as string);
+    return 0;
+}
