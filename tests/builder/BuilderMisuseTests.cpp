@@ -1,7 +1,7 @@
 // Builder breaking tests (1/2): names, state machine, instruction preconditions, location and
 // constant limits. Contract (Builder.h): a duplicate name -> nullptr; API misuse ->
 // std::logic_error.
-#include "driver/BuilderTests.h"
+#include "builder/BuilderTests.h"
 
 #include "heavyir/Parser.h"
 

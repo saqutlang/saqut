@@ -1,6 +1,6 @@
 // Checks of what HeavyIR promises the runtime: the layout of the generated type descriptors, the
 // detector of a corrupt one and the ownership table of the documentation.
-#include "driver/HirTests.h"
+#include "runner/HirTests.h"
 
 #include "driver/HirDriver.h"
 #include "driver/HirSource.h"

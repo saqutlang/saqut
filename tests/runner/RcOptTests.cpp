@@ -1,6 +1,6 @@
 // tests/rcopt/*.hir: the rc-opt pass removes exactly the stated pairs and does not run at -O0 or
 // with --no-rc-opt.
-#include "driver/HirTests.h"
+#include "runner/HirTests.h"
 
 #include "driver/HirDriver.h"
 #include "driver/HirSource.h"

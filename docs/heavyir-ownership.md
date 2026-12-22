@@ -113,7 +113,7 @@ tüketilir) ve *sonuç* (+1 sahipli, ödünç, değer = RC'siz).
 | `condbr` | — | — | |
 | `unreachable` | — | — | |
 
-Bu tablodaki her komutun satırı bulunmak zorundadır: `saqut test` HeavyIR komut enum'undaki her
+Bu tablodaki her komutun satırı bulunmak zorundadır: `saqut-tests` HeavyIR komut enum'undaki her
 komutun adını `| \`ad\` |` biçiminde bu tabloda arar; eksik satır testi başarısız kılar.
 
 Optimizasyon: `rc-opt` geçişi bu sözleşmeye dayanır (retain/release çiftlerini yalnızca bu tablodaki "sayaç değişmez/yazma yok"

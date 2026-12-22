@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builder mutation sweep: SAQUT_BUILDER_MUTATE=N deliberately injects a bug into the Builder (src/heavyir/Builder*.cpp/.h).
-# `saqut-builder-tests` (tests/builder, src/driver/BuilderTests*.cpp) must catch every one. The binary must be built with
+# `saqut-builder-tests` (tests/builder, tests/builder/Builder*Tests.cpp) must catch every one. The binary must be built with
 # -DSAQUT_MUTATION_TESTS=ON (the normal binary has no switch).   usage: scripts/builder_mutation.sh [saqut-builder-tests-path]
 #  0 control (no mutation, 0 failures expected)
 #  1 swap the compare operands                  2 do not write the struct_new/obj_new field order

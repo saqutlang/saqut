@@ -1,5 +1,5 @@
 // Searching the textual LLVM IR (driver/SqtIrChecks.h).
-#include "driver/SqtIrChecks.h"
+#include "runner/SqtIrChecks.h"
 
 #include <map>
 #include <set>
