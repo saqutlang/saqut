@@ -136,7 +136,8 @@ int debugTests(const backend::JitOptions &opts) {
     char tmpl[] = "/tmp/saqut-dbg-XXXXXX";
     std::string tmp = mkdtemp(tmpl) ? tmpl : "/tmp";
     std::string exe = SAQUT_BINARY; // the lldb scenarios of the JIT debug `saqut run`
-    check(access(exe.c_str(), X_OK) == 0, "the saqut binary is there", "not found: " + exe);
+    if (access(exe.c_str(), X_OK) != 0) // counted only when it fails: without it nothing below means anything
+        check(false, "the saqut binary is there", "not found: " + exe);
     backend::JitOptions bo = opts;
 
     // ---- AOT: every program is built with -g and its DWARF verified (-O0 and -O2)
