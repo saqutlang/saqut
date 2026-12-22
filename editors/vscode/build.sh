@@ -16,6 +16,8 @@ if [ "$test" = 1 ]; then
   node test/extension.js
 fi
 npm ci --no-audit --no-fund
+# inside the installed VS Code, headless; needs the dependencies above
+if [ "$test" = 1 ]; then node test/vscode.js; fi
 rm -f ./*.vsix
 npm run --silent package
 vsix=$(ls ./*.vsix)
