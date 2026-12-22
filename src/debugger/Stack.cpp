@@ -40,7 +40,7 @@ StackWalk walkStack(const TracedProcess &process, const Symbols &symbols, Native
                     Registers registers, size_t limit) {
     StackWalk walk;
     bool innermost = true;
-    for (size_t depth = 0; depth < limit * 2 && walk.frames.size() < limit; ++depth) {
+    for (size_t depth = 0; depth < limit * 2 + 64 && walk.frames.size() < limit; ++depth) {
         uint64_t pc = registers.pc();
         if (pc == 0)
             break;

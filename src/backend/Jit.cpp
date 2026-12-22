@@ -128,7 +128,8 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     (void)tsanInit;
 #endif
 #ifdef SAQUT_ASAN_BUILD
-    I.opts.asan = true; // ASan build of saqut: the JIT code is always instrumented too
+    // Not under the debugger: instrumented frames are not the ones the DWARF describes.
+    I.opts.asan = !I.opts.debugger; // ASan build of saqut: the JIT code is instrumented too
     static bool asanInit = [] {
         // we do not generate a registration ctor for globals; global instrumentation is off
         const char *args[] = {"saqut", "-asan-globals=0"};
