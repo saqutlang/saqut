@@ -1,7 +1,8 @@
 // Internal class of the .hir parser (Parser.h is the public interface). A "dumb" parser: it
 // reads what is written, does no type inference and only resolves names; it builds IR only through
 // Builder calls (issue #310, DECISIONS.md K-44). Implementation files: Parser.cpp (top level),
-// ParserDebug.cpp, ParserDeclarations.cpp, ParserInstructions.cpp.
+// ParserDebug.cpp, ParserDeclarations.cpp, ParserFunctions.cpp, ParserInstructions.cpp,
+// ParserDataInstructions.cpp, ParserCallInstructions.cpp.
 #pragma once
 
 #include "heavyir/Builder.h"
@@ -107,7 +108,7 @@ class HeavyIrParser {
     void parseDebugFunction(Function *function, const Token &functionToken);
     void rejectDuplicateDebug(bool alreadyTagged, const Token &where, const std::string &name);
 
-    // ---- types, constants, functions (ParserDeclarations.cpp)
+    // ---- types (ParserDeclarations.cpp), constants and functions (ParserFunctions.cpp)
     void parseFields();
     void parseTableDirective(int pass);
     void parseGlobalDirective(int pass);
@@ -132,7 +133,7 @@ class HeavyIrParser {
     bool parseBodyItem(const Token &open, Block *entry, BodyState &state);
     void resolveForwardOperands();
 
-    // ---- instructions (ParserInstructions.cpp)
+    // ---- instructions (Parser*Instructions.cpp)
     static bool lookupOpcode(const std::string &text, Op &op);
     int fieldReference(TypeDef *definition);
     TypeDef *definitionOf(Type *type, const Token &where);
@@ -141,6 +142,9 @@ class HeavyIrParser {
                            const std::string &name);
     Instruction *buildInstruction(Op op, const std::string &keyword, const Token &opToken,
                                   const std::string &name);
+    Instruction *buildWeak(Op op, const std::string &keyword, const Token &opToken,
+                           const std::string &name);
+    Instruction *buildRawReference(Op op, const std::string &name);
     Instruction *buildArithmetic(Op op, const std::string &name);
     Instruction *buildValueOperation(Op op, const std::string &name);
     Instruction *buildNew(Op op, const std::string &name);
