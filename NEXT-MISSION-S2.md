@@ -35,6 +35,18 @@ ADR-9/1, 2, 3, 4, 9, 10. Üretilen kod epoch'u thread kaydından okur (`preempt`
 3. S-2b kapısı ve `scripts/send_bench.py` yeniden.
 4. Yeni mutasyonlar (211'den) tek tek.
 
+## S-2f: panic'te yerel değişkenlerin tuttukları (deneme; S-2d ve S-2e'den sonra)
+Bugün ölen thread'in yalnız yerel değişkende tuttuğu kanal, mutex, atomic, `share` ve taşınmış değer referansları sızıyor (K-127). `share`'de verinin tamamı
+kalıyor: 400 KB'lık dizi 100 kez paylaşılıp alan thread'ler panic'letilince 78 MB yerine 117 MB. Kullanıcı şu yöntemin denenmesini onayladı (2026-12-22):
+- Derleyici, tipi bunlardan olan (ya da içinde taşıyan) yerellerin ve sahipli geçici sonuçların **yerini** thread kaydındaki bir zincire bağlar: fonksiyon
+  girişinde bir kez ekler, çıkışta çıkarır. Boşaltılan yer null'dur. Thread ölünce zincir gezilir, dolu yerler bırakılır. Ödünç (borrowed) değer bırakılmaz.
+- Sayaç işlemlerine yük binmez. Böyle yereli olmayan fonksiyonun üretilen kodu **aynı** kalır (LLVM `diff` ile kanıt).
+- Taşınmış struct/dizi yerellerinin de zincire girmesi tipten anlaşılamaz (aynı tip normal de kullanılır): bedelini ayrı ölç, ayrı karar ver.
+- Ölçüm: thread'siz bench'ler (en çok +%3), `par_shared`, `par_pipeline`, `lock_pair`, `atomic_add`, paylaşılan ağaçta özyinelemeli gezinme; önce/sonra.
+- Kırma: iç içe fonksiyon, erken `return`, döngüde yeniden atama, taşınan yerel (çift bırakma olmamalı), çağrı argümanındaki geçici, yığın taşması, `lock` içinde
+  panic, geri çağrı grubu. ASan ve 1/4 işçi.
+- Sonuç iyiyse K-127 sınırı kalkar; değilse kod alınmaz, sayılar rapora yazılır.
+
 ## Rapor kuralları
 - Makineyi `lscpu`'dan **al, elle yazma** (S-1 ve S-1b raporlarında yanlış işlemci yazılmıştı; makine i5-10200H, 4 fiziksel / 8 mantıksal çekirdek).
 - Her sayı koşulmuş komutun çıktısıdır. Koşulmayan şey "koşulmadı" diye yazılır. Test sayıları normal / ASan / TSan ayrı.
