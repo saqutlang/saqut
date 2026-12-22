@@ -206,12 +206,20 @@
 # 282 editor checking asks for `main`                  283 uses of locals are not recorded
 # 284 completion shows the outermost of two shadowed names  285 private members are completed
 # 286 a name is not found right behind its last letter  287 references do not start at the declaration
+# Debugger engine (src/debugger/; 295 is in src/backend/Lowering.cpp), caught by
+# saqut-debugger-tests (built next to the saqut binary):
+# 290 a removed breakpoint leaves its byte        291 another green thread ends a step
+# 292 step over stops in a deeper call            293 the temporary sites of a step stay
+# 294 the body of a function starts at its prologue  295 code joining branches keeps a line
+# 296 no step past the site a thread stands on    297 a file with only globals takes no breakpoint
+# 298 a looped thread list is followed            299 an ended session keeps its pipes
+# 300 an empty opt shows a value
 # ThreadSanitizer checks (third argument, a TSan build with the switches): 233, 276, and 194 on
 # tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 244) $(seq 260 275) $(seq 280 287)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 244) $(seq 260 275) $(seq 280 287) $(seq 290 300)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -242,6 +250,7 @@ for n in $MUTATIONS; do
   case $n in 28[0-7]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   # a missing binary would look like a crash, and a crash counts as caught
   if [ ! -x "$binary" ]; then echo "ERROR: mutation $n was not run: no $binary"; status=1; continue; fi
+  case $n in 29[0-9]|300) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 217|218) suite=test; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
   run_suite "$n" "$binary" "$suite"

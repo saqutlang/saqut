@@ -1,5 +1,6 @@
 // Loading the debug information of the JIT code (Symbols.h).
 #include "debugger/Symbols.h"
+#include "support/CompilerMutation.h"
 
 #include "driver/StandardLibrary.h"
 
@@ -70,7 +71,7 @@ uint64_t bodyStart(const Function &function, unsigned headerLine) {
     for (const LineRow &row : function.rows)
         if (row.line != 0)
             rows.push_back(&row);
-    if (rows.empty())
+    if (rows.empty() || compilerMutation() == 294) // mutation 294: breakpoints in the prologue
         return function.low;
     for (size_t i = 0; headerLine != 0 && i < rows.size(); ++i) {
         if (rows[i]->line != headerLine)

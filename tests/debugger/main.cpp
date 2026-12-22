@@ -352,7 +352,8 @@ void testStepIntoAndOut() {
     auto frames = run.debugger->stack(stop.thread);
     check(frames.size() == 3 && frames[1].isStandard && !frames[0].isStandard,
           "the std frame is marked: " + std::to_string(frames.size()));
-    same(run.value(frames[0], "sum"), "3", "a captured variable");
+    if (!frames.empty())
+        same(run.value(frames[0], "sum"), "3", "a captured variable");
     run.finish();
 }
 
@@ -1120,6 +1121,69 @@ void testBrokenMemory() {
     run.finish();
 }
 
+// Another thread reaches the next line of the step first: it does not end the step. Both ways
+// round, so that once the other thread's stack lies above the stepped one.
+void testStepIgnoresOtherThreads() {
+    const std::string source = R"(import { sleep } from "thread";
+
+void work(id : int, stepped : int, done : channel<int>) {
+    if (id != stepped) {
+        sleep(150);
+    }
+    if (id == stepped) {
+        sleep(600);
+    }
+    let after : int = id;
+    done.send(after);
+}
+int main() {
+    let done : channel<int> = channel<int>(2);
+    spawn work(1, STEPPED, done);
+    spawn work(2, STEPPED, done);
+    print((done.receive() ?? 0) + (done.receive() ?? 0));
+    return 0;
+}
+)";
+    for (const char *stepped : {"1", "2"}) {
+        std::string text = source;
+        for (size_t at; (at = text.find("STEPPED")) != std::string::npos;)
+            text.replace(at, 7, stepped);
+        Run run(text);
+        if (!run.launch())
+            return;
+        run.at({8});
+        Stop stop = run.resumeToStop();
+        run.at({});
+        expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 10, "over the sleep");
+        same(run.value(run.top(stop.thread), "id"), stepped, "the stepped thread");
+        run.finish();
+    }
+}
+
+// The temporary breakpoints of a step are gone after it: the program runs at full speed again.
+void testStepLeavesNothing() {
+    Run run("int main() {\n"
+            "    let total : long = 0;\n"
+            "    for (let i : int = 0; i < 300000; i += 1) {\n"
+            "        total += 1;\n"
+            "        total += 2;\n"
+            "    }\n"
+            "    print(total as string);\n"
+            "    return 0;\n"
+            "}\n");
+    if (!run.launch())
+        return;
+    run.at({4});
+    Stop stop = run.resumeToStop();
+    run.at({});
+    expectLine(stepTo(run, &Debugger::stepOver, stop.thread), 5, "one step");
+    auto start = std::chrono::steady_clock::now();
+    run.debugger->resume();
+    check(run.recorder.waitExit(120).has_value(), "ended");
+    check(std::chrono::steady_clock::now() - start < std::chrono::seconds(8), "at full speed");
+    same(run.recorder.out, "900000\n", "output");
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -1144,6 +1208,8 @@ const Case kCases[] = {
     {"dead_bodies", testDeadBodies},
     {"sweep", testSweep},
     {"broken_memory", testBrokenMemory},
+    {"step_ignores_other_threads", testStepIgnoresOtherThreads},
+    {"step_leaves_nothing", testStepLeavesNothing},
     {"step_among_threads", testStepAmongThreads},
     {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };

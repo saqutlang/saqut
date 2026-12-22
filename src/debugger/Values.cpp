@@ -1,5 +1,6 @@
 // Rendering values (Values.h): scalars, pointers, structures and children.
 #include "debugger/Values.h"
+#include "support/CompilerMutation.h"
 
 #include "runtime/rt.h"
 
@@ -126,7 +127,9 @@ Values::Text Values::renderStructure(const ValueSource &source, int depth) {
         uint8_t has = 0;
         if (!process_.read(source.address + type.member("has")->offset, has))
             return {kInvalid};
-        return has != 0 ? part(*type.member("value"), inner) : Text{"null"};
+        // mutation 300: an empty `opt` shows its slot
+        return has != 0 || compilerMutation() == 300 ? part(*type.member("value"), inner)
+                                                     : Text{"null"};
     }
     if (startsWith(type.name, "Result<") && type.member("value") && type.member("error")) {
         uint64_t error = 0;

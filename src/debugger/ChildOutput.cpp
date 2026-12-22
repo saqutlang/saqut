@@ -1,5 +1,6 @@
 // Reading the debuggee's pipes (ChildOutput.h).
 #include "debugger/ChildOutput.h"
+#include "support/CompilerMutation.h"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -27,6 +28,8 @@ size_t unfinishedTail(const std::string &text) {
 
 ChildOutput::~ChildOutput() {
     finish();
+    if (compilerMutation() == 299) // mutation 299: the pipes of an ended program stay open
+        return;
     for (Stream &stream : streams_)
         if (stream.descriptor >= 0)
             close(stream.descriptor);

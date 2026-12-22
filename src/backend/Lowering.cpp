@@ -397,7 +397,8 @@ private:
             // The code that joins branches or steps a loop (`if.end`, `each.step`) carries the location
             // of the statement before it, which may never have run: no line for it, or a debugger stops
             // on a body that is not executed. A loop header keeps it: it is where each turn stops.
-            bool glue = !headers.count(bb.get()) && previous.valid();
+            // mutation 295: joins keep the line of the statement before them
+            bool glue = !headers.count(bb.get()) && previous.valid() && compilerMutation() != 295;
             for (auto &I : bb->insts) {
                 glue = glue && I->loc.file == previous.file && I->loc.line == previous.line &&
                        I->loc.col == previous.col;

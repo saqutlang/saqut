@@ -1,5 +1,6 @@
 // The user's breakpoints (Engine.h): which addresses a source line means.
 #include "debugger/Engine.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <climits>
@@ -48,8 +49,9 @@ long Engine::fileOf(const Symbols &symbols, const std::string &path) const {
     std::set<unsigned> seen;
     for (const auto &function : symbols.functions())
         for (const LineRow &row : function->rows)
-            if (row.line != 0 && seen.insert(row.file).second &&
-                absolutePath(symbols.path(row.file)) == path)
+            // mutation 297: only the files that have functions
+            if (row.line != 0 && (compilerMutation() != 297 || row.file == function->file) &&
+                seen.insert(row.file).second && absolutePath(symbols.path(row.file)) == path)
                 return row.file;
     return -1;
 }

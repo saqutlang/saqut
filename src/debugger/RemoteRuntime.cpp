@@ -1,5 +1,6 @@
 // Remote reads of runtime structures (RemoteRuntime.h).
 #include "debugger/RemoteRuntime.h"
+#include "support/CompilerMutation.h"
 
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
@@ -69,7 +70,12 @@ std::vector<RemoteThread> RemoteRuntime::threads() const {
         !process_.read(scheduler + offsetof(rt::Scheduler, live) + 16, next))
         return result;
     std::unordered_set<uint64_t> seen; // a broken list may loop
-    while (next != 0 && seen.size() < kThreadLimit && seen.insert(next).second) {
+    int extra = 0;
+    // mutation 298: a looped thread list is followed
+    while (next != 0 && seen.size() < kThreadLimit &&
+           (seen.insert(next).second || compilerMutation() == 298)) {
+        if (compilerMutation() == 298 && ++extra > 100)
+            break;
         uint64_t node[3] = {};
         if (!process_.read(next, node))
             break;
