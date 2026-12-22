@@ -108,6 +108,16 @@ const SyntaxNode *Parser::parsePrimary() {
         if ((current().text == "channel" || current().text == "mutex" || current().text == "atomic") &&
             lookahead(1).kind == TokenKind::Less)
             return parseChannelCreation();
+        // `share x` / `share {...}`: `share` is not reserved either
+        if (current().text == "share" && (lookahead(1).kind == TokenKind::Identifier ||
+                                          lookahead(1).kind == TokenKind::LeftBrace ||
+                                          lookahead(1).kind == TokenKind::LeftBracket)) {
+            size_t begin = advance().span.begin;
+            const SyntaxNode *value = parseUnary();
+            SyntaxNode *node = makeNode(NodeKind::ShareArgument, begin);
+            node->children = {value};
+            return node;
+        }
         if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
             return parseLambda();
         // `int.create(n)`, `int.max`: a member of a type (DECISIONS.md L-10.2). The type keyword

@@ -100,7 +100,7 @@ class HirEmitter {
         Ty classType; // init functions
     };
     void emitFunction(const PendingBody &body);
-    Ty concrete(Ty type) const { return substitute(type, bindings_); }
+    Ty concrete(Ty type) const { return substitute(type, bindings_).unshared(); }
     using InstanceKey = std::pair<const void *, std::vector<const void *>>;
     static InstanceKey instanceKey(const void *owner, const std::vector<Ty> &types);
     hir::Function *functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments);

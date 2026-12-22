@@ -19,6 +19,8 @@ struct Variable {
     bool owned = false;
     bool parameter = false;
     const char *movedBy = nullptr; // "send" / "spawn" once it was moved on some path
+    bool frozen = false;           // shared on some path: read only from here
+    bool frozenAlways = false;     // shared on every path: already checked
     int lock = 0;                  // it refers into the value of this `lock` block (K-121/13)
 };
 
@@ -39,6 +41,9 @@ inline void merge(State &into, const State &other) {
     }
     for (size_t i = 0; i < into.variables.size() && i < other.variables.size(); ++i) {
         into.variables[i].owned = into.variables[i].owned && other.variables[i].owned;
+        into.variables[i].frozen = into.variables[i].frozen || other.variables[i].frozen;
+        into.variables[i].frozenAlways =
+            into.variables[i].frozenAlways && other.variables[i].frozenAlways;
         if (into.variables[i].movedBy == nullptr)
             into.variables[i].movedBy = other.variables[i].movedBy;
     }
@@ -49,6 +54,8 @@ inline bool same(const State &a, const State &b) {
         return false;
     for (size_t i = 0; i < a.variables.size(); ++i)
         if (a.variables[i].owned != b.variables[i].owned ||
+            a.variables[i].frozen != b.variables[i].frozen ||
+            a.variables[i].frozenAlways != b.variables[i].frozenAlways ||
             a.variables[i].movedBy != b.variables[i].movedBy)
             return false;
     return true;
@@ -155,6 +162,11 @@ class Walker {
     void branches(const SyntaxNode &node);
     void switchCases(const SyntaxNode &node);
     void walk(const SyntaxNode &node);
+    // ---- OwnershipShare.cpp
+    int frozenRoot(const SyntaxNode &node) const;
+    bool walkFrozenRead(const SyntaxNode &node);
+    void share(const SyntaxNode &argument);
+    void checkFrozenWrite(const SyntaxNode &target);
     // ---- OwnershipLock.cpp
     void lockBlock(const SyntaxNode &node);
     int derived(const SyntaxNode &node) const;

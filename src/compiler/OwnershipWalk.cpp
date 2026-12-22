@@ -38,6 +38,8 @@ void Walker::switchCases(const SyntaxNode &node) {
 }
 
 void Walker::walk(const SyntaxNode &node) {
+    if (walkFrozenRead(node))
+        return;
     switch (node.kind) {
     case NodeKind::Name:
         use(node);
@@ -136,9 +138,11 @@ void Walker::assignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     walk(*node.children[1]);
     checkLockStore(node);
+    checkFrozenWrite(target);
     int index = localOf(target);
     if (index >= 0 && node.text == "=") {
         state_.variables[index].movedBy = nullptr;
+        state_.variables[index].frozen = state_.variables[index].frozenAlways = false;
         state_.variables[index].owned = !isMovableTy(typeOf(target)) || isOwned(*node.children[1]);
     } else {
         walk(target);
@@ -192,7 +196,9 @@ void Walker::lambda(const SyntaxNode &node) {
 void Walker::call(const SyntaxNode &node) {
     bool send = program_.sendCalls.count(&node) != 0;
     bool spawn = program_.spawns.count(&node) != 0;
-    walk(*node.children[0]);
+    const SyntaxNode &callee = *node.children[0];
+    // a method's receiver is used as a whole (`x.items.push`), a plain read of `x.items` is not
+    walk(callee.kind == NodeKind::Member ? *callee.children[0] : callee);
     for (size_t i = 1; i < node.children.size(); ++i) {
         if (send || spawn)
             transfer(*node.children[i], send ? "send" : "spawn");

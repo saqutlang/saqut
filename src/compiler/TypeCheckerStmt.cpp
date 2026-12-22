@@ -72,11 +72,15 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
 // The type of an assignment target: a local, an array element (`a[i]`), and later a field. A
 // built-in member (`a.length`) is read only. Ty::Error when it cannot be assigned (reported).
 Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
-    if (target.kind == NodeKind::Index)
-        return record(target, checkIndex(target));
+    if (target.kind == NodeKind::Index) {
+        Ty element = checkIndex(target);
+        return rejectSharedWrite(target) ? Ty::Error : record(target, element);
+    }
     if (target.kind == NodeKind::Member) {
         std::optional<MemberSignature> member = resolveMember(target, false);
         if (!member)
+            return Ty::Error;
+        if (rejectSharedWrite(target))
             return Ty::Error;
         if (member->member == BuiltinMember::StructField) // `p.x = v` (also on a const p: 1.3)
             return record(target, member->result);
@@ -283,7 +287,9 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
                "for-each needs an array, found " + tyName(sequence));
-    } else if (sequence != Ty::Error && declared != Ty::Error && declared != sequence.element() &&
+    } else if (sequence != Ty::Error && declared != Ty::Error &&
+               declared != (sequence.isShared() ? Ty::sharedOf(sequence.element())
+                                                : sequence.element()) &&
                compilerMutation() != 38) { // mutation 38
         report(DiagnosticCode::TypeMismatch, node,
                "the loop variable has type " + tyName(declared) + " but the elements are " +

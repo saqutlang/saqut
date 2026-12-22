@@ -157,13 +157,16 @@ bool TypeChecker::rejectTransferKeywords(const SyntaxNode &call) {
     bool found = false;
     for (size_t i = 1; i < call.children.size(); ++i) {
         NodeKind kind = call.children[i]->kind;
-        if (kind != NodeKind::MoveArgument && kind != NodeKind::CopyArgument)
+        if (kind != NodeKind::MoveArgument && kind != NodeKind::CopyArgument &&
+            kind != NodeKind::ShareArgument)
             continue;
         if (kind == NodeKind::CopyArgument && lockDepth_ > 0)
             continue;
         found = true;
         report(DiagnosticCode::MoveOutsideThreadBoundary, *call.children[i],
-               std::string("`") + (kind == NodeKind::MoveArgument ? "move" : "copy") +
+               std::string("`") + (kind == NodeKind::MoveArgument   ? "move"
+                    : kind == NodeKind::ShareArgument ? "share"
+                                                      : "copy") +
                    "` is only valid in `send` and `spawn`");
     }
     return found;
@@ -231,7 +234,7 @@ void TypeChecker::checkThreadGlobals() {
             const ModuleValueInfo &value = *read.value;
             bool immutable =
                 value.isConst && (isNumericTy(value.type) || value.type == Ty::Bool ||
-                                  value.type == Ty::String || value.type.is(TyKind::Enum) ||
+                                  value.type == Ty::String || value.type.is(TyKind::Enum) || value.type.isShared() ||
                                   (isHandleTy(value.type) && !isChannelTy(value.type)));
             if (!immutable && reported.insert({read.node->span.file, read.node->span.begin}).second)
                 found.push_back({read.node, &value});
@@ -247,7 +250,7 @@ void TypeChecker::checkThreadGlobals() {
     for (const auto &use : found)
         report(DiagnosticCode::GlobalFromThread, *use.first,
                "global `" + use.second->name + "` cannot be used by spawned code",
-               "only a `const` number, bool, string, `atomic` or `mutex` is shared between "
+               "only a `const` number, bool, string, `atomic`, `mutex` or `shared<T>` is shared between "
                "threads; pass a value or a channel");
 }
 

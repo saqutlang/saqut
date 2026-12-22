@@ -51,6 +51,7 @@ struct TyData {
     std::vector<const TyData *> parameters;
     EnumInfo *enumInfo = nullptr;
     TypeParameterInfo *typeParameter = nullptr;
+    bool shared = false; // `shared<T>`: the same shape as `T`, read only (DECISIONS.md K-120/14)
 };
 
 class Ty {
@@ -69,6 +70,11 @@ class Ty {
     static Ty typeParameterOf(TypeParameterInfo *info);
     static Ty enumOf(EnumInfo *info);
     static Ty functionOf(Ty returnType, const std::vector<Ty> &parameters);
+
+    // `shared<T>` of a struct or array (or of the content of an opt); other types stay as they are
+    static Ty sharedOf(Ty type);
+    Ty unshared() const; // deep: what the value looks like at run time
+    bool isShared() const { return data_->shared; }
 
     TyKind kind() const { return data_->kind; }
     bool is(TyKind kind) const { return data_->kind == kind; }

@@ -105,4 +105,56 @@ bool TypeChecker::checkLock(const SyntaxNode &node) {
     return ends;
 }
 
+Ty TypeChecker::resolveSharedType(const SyntaxNode &typeNode) {
+    Ty element = resolveType(*typeNode.children[0]);
+    if (element == Ty::Error)
+        return Ty::Error;
+    Ty shared = Ty::sharedOf(element);
+    if (shared == element) {
+        report(DiagnosticCode::TypeMismatch, typeNode,
+               "`shared<T>` needs a struct or array, found " + tyName(element));
+        return Ty::Error;
+    }
+    return requireSendable(typeNode, element, "share") ? shared : Ty::Error;
+}
+
+// `share x` at a `send` / `spawn` argument (a local), or `share <value>` for a module `const`.
+Ty TypeChecker::checkShare(const SyntaxNode &node, Ty expected) {
+    const SyntaxNode &operand = *node.children[0];
+    Ty hint = expected == Ty::Error ? expected : expected.unshared();
+    Ty type = sharingGlobal_ ? checkExpression(operand, hint) : checkArgumentValue(operand, hint);
+    if (type == Ty::Error)
+        return Ty::Error;
+    if (!sharingGlobal_ && operand.kind != NodeKind::Name) {
+        report(DiagnosticCode::ShareNotLocal, node,
+               std::string("cannot `share` ") +
+                   (operand.kind == NodeKind::Member ? "a field" : "this value") +
+                   "; `copy` it into a local and `share` that");
+        return Ty::Error;
+    }
+    if (!requireSendable(node, type, "share"))
+        return Ty::Error;
+    Ty shared = Ty::sharedOf(type);
+    if (shared == type && !type.isShared()) {
+        report(DiagnosticCode::TypeMismatch, node,
+               "`share` needs a struct or array, found " + tyName(type));
+        return Ty::Error;
+    }
+    return record(node, shared);
+}
+
+Ty TypeChecker::throughShared(const SyntaxNode &object, Ty result) const {
+    auto base = program_.types.find(&object);
+    return base != program_.types.end() && base->second.isShared() ? Ty::sharedOf(result) : result;
+}
+
+bool TypeChecker::rejectSharedWrite(const SyntaxNode &target) {
+    auto base = program_.types.find(target.children[0]);
+    if (base == program_.types.end() || !base->second.isShared())
+        return false;
+    report(DiagnosticCode::WriteAfterShare, target, "a shared value is read only",
+           "`copy` it to get a value you can write");
+    return true;
+}
+
 } // namespace saqut::compiler

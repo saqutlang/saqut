@@ -97,6 +97,7 @@ HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     switch (node.kind) {
     case NodeKind::CopyArgument:
         return emitCopy(node);
+    case NodeKind::ShareArgument:
     case NodeKind::MoveArgument:
         return emitExpression(*node.children[0]);
     case NodeKind::Integer: {

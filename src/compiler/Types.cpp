@@ -18,17 +18,17 @@ TyData kScalars[] = {
 const TyData *scalar(TyKind kind) { return &kScalars[static_cast<int>(kind)]; }
 
 // Every composite node is unique per (kind, element, struct, parameters).
-using Key = std::tuple<TyKind, const TyData *, StructInfo *, std::vector<const TyData *>>;
+using Key = std::tuple<TyKind, const TyData *, StructInfo *, std::vector<const TyData *>, bool>;
 
 const TyData *intern(TyKind kind, const TyData *element, StructInfo *info,
-                     std::vector<const TyData *> parameters = {}) {
+                     std::vector<const TyData *> parameters = {}, bool shared = false) {
     static std::map<Key, std::unique_ptr<TyData>> table;
-    Key key{kind, element, info, parameters};
+    Key key{kind, element, info, parameters, shared};
     auto found = table.find(key);
     if (found != table.end())
         return found->second.get();
-    auto data =
-        std::make_unique<TyData>(TyData{kind, element, info, std::move(parameters), nullptr});
+    auto data = std::make_unique<TyData>(
+        TyData{kind, element, info, std::move(parameters), nullptr, nullptr, shared});
     const TyData *result = data.get();
     table.emplace(std::move(key), std::move(data));
     return result;
@@ -49,6 +49,35 @@ const Ty Ty::Ulong{scalar(TyKind::Ulong)};
 const Ty Ty::Double{scalar(TyKind::Double)};
 const Ty Ty::String{scalar(TyKind::String)};
 const Ty Ty::Null{scalar(TyKind::Null)};
+
+Ty Ty::sharedOf(Ty type) {
+    if (type.is(TyKind::Optional))
+        return optionalOf(sharedOf(type.element()));
+    if (type.isShared() || !isMovableTy(type))
+        return type;
+    const TyData &data = *type.data_;
+    return Ty(intern(data.kind, data.element, data.structInfo, data.parameters, true));
+}
+
+Ty Ty::unshared() const {
+    switch (kind()) {
+    case TyKind::Array:
+        return arrayOf(element().unshared());
+    case TyKind::Optional:
+        return optionalOf(element().unshared());
+    case TyKind::Struct:
+        if (parameters().empty())
+            return isShared() ? structOf(structInfo()) : *this;
+        {
+            std::vector<Ty> arguments;
+            for (Ty argument : parameters())
+                arguments.push_back(argument.unshared());
+            return structOf(structInfo(), arguments);
+        }
+    default:
+        return *this;
+    }
+}
 
 Ty Ty::arrayOf(Ty element) { return Ty(intern(TyKind::Array, element.data(), nullptr)); }
 
@@ -171,6 +200,8 @@ int StructInfo::fieldIndex(const std::string &fieldName) const {
 }
 
 std::string tyName(Ty type) {
+    if (type.isShared())
+        return "shared<" + tyName(type.unshared()) + ">";
     switch (type.kind()) {
     case TyKind::Error:
         return "<error>";
@@ -234,9 +265,7 @@ bool isChannelTy(Ty type) {
     return type.is(TyKind::Struct) && type.structInfo()->name == "__Channel";
 }
 
-bool isMutexTy(Ty type) {
-    return type.is(TyKind::Struct) && type.structInfo()->name == "__Mutex";
-}
+bool isMutexTy(Ty type) { return type.is(TyKind::Struct) && type.structInfo()->name == "__Mutex"; }
 
 bool isHandleTy(Ty type) {
     return isChannelTy(type) || isMutexTy(type) ||

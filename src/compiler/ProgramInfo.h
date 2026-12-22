@@ -185,6 +185,7 @@ struct ModuleScope {
 enum class Transfer {
     MoveLocal, // an owned local: checked to be unique, then the local is emptied
     Temporary, // a freshly made value (literal, `receive`): checked to be unique
+    Share,     // `share x`: checked to be unique, the sender keeps its reference and may only read
 };
 
 struct TypedProgram {

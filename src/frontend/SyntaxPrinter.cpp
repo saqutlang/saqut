@@ -70,6 +70,9 @@ bool printNode(const SyntaxNode &node, std::string &out) {
         out += ")";
         return true;
     case NodeKind::MoveArgument:
+    case NodeKind::ShareArgument:
+        out += "share ";
+        return printNode(*node.children[0], out);
     case NodeKind::CopyArgument:
         out += node.kind == NodeKind::MoveArgument ? "move " : "copy ";
         return printNode(*node.children[0], out);

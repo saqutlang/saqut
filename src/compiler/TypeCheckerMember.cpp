@@ -57,7 +57,9 @@ Ty TypeChecker::checkIndex(const SyntaxNode &node) {
                "only an array can be indexed, found " + tyName(base));
         return Ty::Error;
     }
-    return index == Ty::Int ? base.element() : Ty::Error;
+    if (index != Ty::Int)
+        return Ty::Error;
+    return base.isShared() ? Ty::sharedOf(base.element()) : base.element();
 }
 
 // A Name that is a type keyword and not a variable: `int` in `int.max`.
@@ -179,7 +181,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
 
 Ty TypeChecker::checkMember(const SyntaxNode &node) {
     std::optional<MemberSignature> member = resolveMember(node, false);
-    return member ? member->result : Ty::Error;
+    return member ? throughShared(*node.children[0], member->result) : Ty::Error;
 }
 
 // `a.push(v)`, `int.create(n, v)`: the arguments are checked against the member's parameters.
@@ -192,6 +194,13 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     if (!member) {
         for (size_t i = 1; i < node.children.size(); ++i)
             checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    auto base = program_.types.find(callee.children[0]);
+    if (base != program_.types.end() && base->second.isShared() && base->second.is(TyKind::Array)) {
+        report(DiagnosticCode::WriteAfterShare, node,
+               "a shared array has no methods: read it by index or with for-each",
+               "`copy` it to get a value you can write");
         return Ty::Error;
     }
     if (member->member == BuiltinMember::StandardFunction) {

@@ -122,7 +122,9 @@ void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
     currentClass_ = nullptr;
     typeParameters_.clear();
     pushScope();
+    sharingGlobal_ = value.isConst && value.value->kind == NodeKind::ShareArgument;
     Ty type = checkValue(*value.value, value.type);
+    sharingGlobal_ = false;
     popScope();
     current_ = nullptr;
     graphOwner_ = nullptr;

@@ -70,7 +70,7 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
 // moved local is the exception: its reference is the one handed over.
 void HirEmitter::holdOperand(const SyntaxNode &argument, Val &value) {
     auto transfer = program_.transfers.find(&argument);
-    bool moved = transfer != program_.transfers.end() && transfer->second == Transfer::MoveLocal;
+    bool moved = transfer != program_.transfers.end() && transfer->second != Transfer::Temporary;
     if (!isReferenceTy(value.type))
         return;
     // a value read from a local must be a snapshot: the local's slot is overwritten below
@@ -98,9 +98,10 @@ void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
     std::unordered_set<std::string> moved;
     for (const SyntaxNode *argument : arguments) {
         auto transfer = program_.transfers.find(argument);
-        if (transfer == program_.transfers.end() || transfer->second != Transfer::MoveLocal)
+        if (transfer == program_.transfers.end() || transfer->second == Transfer::Temporary)
             continue;
-        while (argument->kind == NodeKind::Paren || argument->kind == NodeKind::MoveArgument)
+        while (argument->kind == NodeKind::Paren || argument->kind == NodeKind::MoveArgument ||
+               argument->kind == NodeKind::ShareArgument)
             argument = argument->children[0];
         moved.insert(std::string(argument->text));
     }

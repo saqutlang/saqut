@@ -61,6 +61,9 @@ Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
     if (typeNode.kind == NodeKind::NamedType &&
         (typeNode.text == "mutex" || typeNode.text == "atomic") && !typeNode.children.empty())
         return resolveSyncType(typeNode);
+    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "shared" &&
+        typeNode.children.size() == 1)
+        return resolveSharedType(typeNode);
     if (typeNode.kind == NodeKind::NamedType && typeNode.text == "Result" &&
         typeNode.children.size() == 1) {
         Ty success = resolveType(*typeNode.children[0]);

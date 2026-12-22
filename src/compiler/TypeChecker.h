@@ -209,6 +209,12 @@ class TypeChecker {
     Ty resolveSyncType(const frontend::SyntaxNode &typeNode);
     Ty checkSyncCreation(const frontend::SyntaxNode &node);
     bool checkLock(const frontend::SyntaxNode &node);
+    Ty resolveSharedType(const frontend::SyntaxNode &typeNode);
+    Ty checkShare(const frontend::SyntaxNode &node, Ty expected);
+    // a read through a shared value is shared; `base` is the checked type of the object
+    Ty throughShared(const frontend::SyntaxNode &object, Ty result) const;
+    bool rejectSharedWrite(const frontend::SyntaxNode &target);
+    bool sharingGlobal_ = false; // in the initializer of a module `const`
     TypedProgram::MutexMethods mutexMethodsOf(Ty mutex);
     bool checkSendArgument(const frontend::SyntaxNode &call, Ty channel);
     void checkSpawn(const frontend::SyntaxNode &node);

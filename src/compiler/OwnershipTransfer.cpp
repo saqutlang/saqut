@@ -39,6 +39,10 @@ std::string Walker::sourceText(const SyntaxNode &node) {
 
 // One argument of `send` / `spawn`.
 void Walker::transfer(const SyntaxNode &argument, const char *by) {
+    if (argument.kind == NodeKind::ShareArgument) {
+        share(argument);
+        return;
+    }
     bool isCopy = argument.kind == NodeKind::CopyArgument;
     bool isMove = argument.kind == NodeKind::MoveArgument;
     const SyntaxNode *value = &argument;
@@ -46,7 +50,7 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
            value->kind == NodeKind::CopyArgument)
         value = value->children[0];
     walk(*value);
-    if (isCopy)
+    if (isCopy || typeOf(argument).isShared()) // a shared value is passed on as it is
         return;
     int index = localOf(*value);
     if (!isMovableTy(typeOf(argument))) {

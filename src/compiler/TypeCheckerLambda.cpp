@@ -39,8 +39,12 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
         Ty type = checkArgumentValue(*argument.children[0], expected);
         if (argument.kind == frontend::NodeKind::CopyArgument && type != Ty::Error)
             requireSendable(argument, type, "copy");
+        if (argument.kind == frontend::NodeKind::CopyArgument)
+            type = type.unshared();
         return record(argument, type);
     }
+    if (argument.kind == frontend::NodeKind::ShareArgument)
+        return checkShare(argument, expected);
     functionValueAllowed_ = argument.kind == NodeKind::Lambda || argument.kind == NodeKind::Name;
     return checkValue(argument, expected);
 }
