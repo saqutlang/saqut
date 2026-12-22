@@ -1,0 +1,39 @@
+// `share` on a branch, then `share` again: the value is frozen where the first one did not run (K-125/6).
+// OUTPUT: 3 6 3 3
+// OUTPUT: 5
+struct Box { n : int; }
+
+void worker(box : shared<Box>, done : channel<int>) {
+    done.send(box.n);
+}
+
+void maybe(flag : bool, done : channel<int>) {
+    let box : Box = {n = 3};
+    if (flag) {
+        spawn worker(share box, done);
+    }
+    spawn worker(share box, done);
+    done.send(box.n);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    maybe(true, done);
+    let line : string = ((done.receive() ?? 0) as string);
+    let sum : int = 0;
+    for (let i : int = 0; i < 2; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    maybe(false, done);
+    line = line + " " + (sum as string);
+    line = line + " " + ((done.receive() ?? 0) as string);
+    print(line + " " + ((done.receive() ?? 0) as string));
+    let other : Box = {n = 5};
+    let ch : channel<shared<Box>> = channel<shared<Box>>(2);
+    if (done.send(1)) {
+        ch.send(share other);
+    }
+    ch.send(share other);
+    print(other.n);
+    return 0;
+}

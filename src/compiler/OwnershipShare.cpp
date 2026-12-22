@@ -52,18 +52,10 @@ void Walker::share(const SyntaxNode &argument) {
     if (index < 0)
         return; // reported by the type checker (ShareNotLocal)
     Variable &variable = state_.variables[index];
+    // Frozen on every path: only another reference. Frozen on some (a branch, an earlier round of a loop):
+    // this `share` freezes where that one did not run, and the runtime freezes only once (K-125/6).
     if (variable.frozenAlways)
         return;
-    // Reaching the `share` that froze it again (a loop) takes another reference of the frozen value
-    // (K-125/6); the runtime freezes only once.
-    bool again = variable.frozen && std::find(variable.frozenBy.begin(), variable.frozenBy.end(),
-                                              &argument) != variable.frozenBy.end();
-    if (variable.frozen && !again) {
-        error(DiagnosticCode::WriteAfterShare, argument,
-              "`" + std::string(value.text) + "` is shared on some path only",
-              "`share` it once, where every path passes");
-        return;
-    }
     if (variable.movedBy != nullptr) {
         use(value);
         return;
@@ -82,8 +74,6 @@ void Walker::share(const SyntaxNode &argument) {
         return;
     }
     variable.frozen = variable.frozenAlways = true;
-    if (!again)
-        variable.frozenBy.push_back(&argument);
     if (quiet_ == 0)
         program_.transfers[&argument] = Transfer::Share;
 }

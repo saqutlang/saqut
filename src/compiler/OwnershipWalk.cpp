@@ -143,7 +143,6 @@ void Walker::assignment(const SyntaxNode &node) {
     if (index >= 0 && node.text == "=") {
         state_.variables[index].movedBy = nullptr;
         state_.variables[index].frozen = state_.variables[index].frozenAlways = false;
-        state_.variables[index].frozenBy.clear();
         state_.variables[index].owned = !isMovableTy(typeOf(target)) || isOwned(*node.children[1]);
     } else {
         walk(target);
