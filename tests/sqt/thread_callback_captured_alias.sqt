@@ -1,0 +1,16 @@
+// A callback that captured part of a value is a second reference to it (K-121/14: it is still used).
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Item { n : int; }
+struct Box { item : Item; }
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    let out : channel<Box> = channel<Box>(1);
+    let item : Item = {n = 1};
+    let box : Box = {item = item};
+    ch.onMessage(void(v : int) {
+        item.n += v;
+    });
+    out.send(box);
+    return 0;
+}

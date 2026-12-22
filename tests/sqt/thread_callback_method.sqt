@@ -1,0 +1,40 @@
+// Registration in a method, `return` inside a callback, a callback that sends into a full channel while the owner
+// reads, and a shared value.
+// OUTPUT: 2
+// OUTPUT: 4
+// OUTPUT: 6 done
+struct Item { n : int; }
+
+class Doubler {
+    Doubler() {
+    }
+    public void start(input : channel<shared<Item>>, output : channel<int>) {
+        let count : int = 0;
+        input.onMessage(void(item : shared<Item>) {
+            count += 1;
+            if (item.n == 0) {
+                return;
+            }
+            output.send(item.n * 2);
+            if (count == 4) {
+                output.close();
+            }
+        });
+    }
+}
+
+int main() {
+    let input : channel<shared<Item>> = channel<shared<Item>>(4);
+    let output : channel<int> = channel<int>(0);
+    let doubler : Doubler = new Doubler();
+    doubler.start(input, output);
+    for (const n : int in [1, 0, 2, 3]) {
+        let item : Item = {n = n};
+        input.send(share item);
+    }
+    input.close();
+    print(output.receive() ?? 0);
+    print(output.receive() ?? 0);
+    print(((output.receive() ?? 0) as string) + " done");
+    return 0;
+}

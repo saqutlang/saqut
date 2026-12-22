@@ -1,0 +1,9 @@
+// A callback channel nobody closes: the program waits (K-120/10, K-121/8), it does not report a deadlock.
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    ch.onMessage(void(v : int) {
+        print("got");
+    });
+    print("registered");
+    return 0;
+}

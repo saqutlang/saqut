@@ -1,0 +1,31 @@
+// `onMessage` takes a literal lambda; some captures are not supported yet.
+// ERROR: 14:18: error: `onMessage` takes a lambda written in place [InvalidOperandType]
+// ERROR: 20:9: error: `count` cannot be captured by both an `onMessage` callback and another lambda yet [NotSupportedYet]
+// ERROR: 24:19: error: an `onMessage` callback cannot capture `i` yet [NotSupportedYet]
+struct Box { n : int; }
+
+void call(f : void()) {
+    f();
+}
+
+void handler(ch : channel<int>, keep : void(int)) {
+    let box : Box = {n = 1};
+    let count : int = 0;
+    ch.onMessage(keep);
+    ch.onMessage(void(v : int) {
+        box.n += v;
+        count += 1;
+    });
+    call(void() {
+        count += 1;
+    });
+    for (const i : int in [1, 2]) {
+        ch.onMessage(void(v : int) {
+            print(i);
+        });
+    }
+}
+
+int main() {
+    return 0;
+}

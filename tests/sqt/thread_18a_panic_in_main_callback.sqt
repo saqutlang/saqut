@@ -1,0 +1,26 @@
+// A panic on `main`'s thread (its callbacks included) ends the program at once with the panic code,
+// even while other threads are still running.
+// Based on: K-120/17.
+// OUTPUT: in callback
+// PANIC: panic: array index out of bounds
+
+void forever() {
+    while (true) {
+    }
+}
+
+void producer(ch : channel<int>) {
+    ch.send(1);
+}
+
+int main() {
+    spawn forever();
+    let ch : channel<int> = channel<int>(1);
+    ch.onMessage(void(v : int) {
+        print("in callback");
+        let data : int[] = [];
+        print(data[v]);
+    });
+    spawn producer(ch);
+    return 0;
+}

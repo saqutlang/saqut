@@ -1,0 +1,62 @@
+// A spawned thread registers callbacks and returns: they still run on its group. A callback that itself receives
+// lets the registering thread go on meanwhile. Registration inside a callback and from a helper function.
+// OUTPUT: registered
+// OUTPUT: outer 1
+// OUTPUT: got 5
+// OUTPUT: inner 7 from 1
+// OUTPUT: total 3
+
+import { sleep } from "thread";
+
+void forward(input : channel<int>, output : channel<int>) {
+    input.onMessage(void(v : int) {
+        output.send(v);
+    });
+}
+
+void node(events : channel<int>, replies : channel<int>, later : channel<int>, ready : channel<bool>) {
+    events.onMessage(void(v : int) {
+        print("outer " + (v as string));
+        let reply : int = replies.receive() ?? 0;
+        print("got " + (reply as string));
+        later.onMessage(void(w : int) {
+            print("inner " + (w as string) + " from " + (v as string));
+        });
+    });
+    ready.send(true);
+}
+
+int main() {
+    let events : channel<int> = channel<int>(1);
+    let replies : channel<int> = channel<int>(1);
+    let later : channel<int> = channel<int>(1);
+    let ready : channel<bool> = channel<bool>(1);
+    spawn node(events, replies, later, ready);
+    let ok : opt<bool> = ready.receive();
+    print("registered");
+    events.send(1);
+    events.close();
+    sleep(10);
+    replies.send(5);
+    later.send(7);
+    later.close();
+    sleep(10);
+
+    let total : int = 0;
+    let numbers : channel<int> = channel<int>(4);
+    let sink : channel<int> = channel<int>(4);
+    for (let i : int = 0; i < 1; i += 1) {
+        forward(numbers, sink);
+    }
+    sink.onMessage(void(v : int) {
+        total += v;
+        if (total == 3) {
+            print("total " + (total as string));
+            numbers.close();
+            sink.close();
+        }
+    });
+    numbers.send(1);
+    numbers.send(2);
+    return 0;
+}

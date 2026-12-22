@@ -1,0 +1,40 @@
+// The captured locals outlive the registering function: a struct, an array, a string and a parameter, read and
+// written by both sides; an early return registers nothing.
+// OUTPUT: listening
+// OUTPUT: 1 1 a! 10
+// OUTPUT: 2 2 a!! 30
+// OUTPUT: 2 2 a!! 1000
+
+struct Stats { count : int; }
+
+void listen(ch : channel<int>, base : int, skip : bool) {
+    if (skip) {
+        return;
+    }
+    let stats : Stats = {count = 0};
+    let seen : int[] = [];
+    let label : string = "a";
+    ch.onMessage(void(v : int) {
+        stats.count += 1;
+        seen.push(v);
+        label = label + "!";
+        base += v;
+        print((stats.count as string) + " " + (seen.length as string) + " " + label + " " + (base as string));
+        if (v == 20) {
+            seen = [v, v];
+            base = 1000;
+            print((stats.count as string) + " " + (seen.length as string) + " " + label + " " + (base as string));
+        }
+    });
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(0);
+    listen(ch, 0, true);
+    listen(ch, 0, false);
+    print("listening");
+    ch.send(10);
+    ch.send(20);
+    ch.close();
+    return 0;
+}

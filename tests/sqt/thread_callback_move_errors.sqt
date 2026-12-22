@@ -1,0 +1,18 @@
+// What a callback captured can be copied to another thread but no longer moved: the callback still uses it.
+// ERROR: 12:16: error: `box` is borrowed; write `copy box` [SendNotOwned]
+// ERROR: 13:16: error: cannot `move` the borrowed value `box` [MoveNotOwned]
+struct Box { n : int; }
+
+void handler(ch : channel<int>, plain : channel<Box>) {
+    let box : Box = {n = 1};
+    ch.onMessage(void(v : int) {
+        box.n += v;
+    });
+    plain.send(copy box);
+    plain.send(box);
+    plain.send(move box);
+}
+
+int main() {
+    return 0;
+}
