@@ -16,9 +16,10 @@
 
 namespace saqut::rt {
 
+bool gDebugChecks = false;
+
 namespace {
 
-bool gChecks = false;
 DebugStats gStats{0, 0};
 std::vector<std::string> gArgs;
 
@@ -94,8 +95,8 @@ int64_t liveAllocations() {
 #endif
     return liveAllocationsOfAllIsolates() + liveHandles();
 }
-bool debugChecksEnabled() { return gChecks; }
-void setDebugChecks(bool on) { gChecks = on; }
+bool debugChecksEnabled() { return gDebugChecks; }
+void setDebugChecks(bool on) { gDebugChecks = on; }
 extern "C" void rt_free(void *p);
 void finishProgram(bool debugReport) {
     finishCycles(currentMemory(), debugReport);
@@ -105,11 +106,11 @@ void finishProgram(bool debugReport) {
     isolate->immortalStrings.clear();
 }
 void noteCreatedObject() {
-    if (gChecks)
+    if (gDebugChecks)
         __atomic_fetch_add(&gStats.created, 1, __ATOMIC_RELAXED);
 }
 void noteCollectedObject(const void *object) {
-    if (!gChecks)
+    if (!gDebugChecks)
         return;
     checkDesc(static_cast<const ObjHeader *>(object)->desc, object, "death");
     __atomic_fetch_add(&gStats.validated, 1, __ATOMIC_RELAXED);
@@ -280,7 +281,7 @@ void rt_free(void *p) {
 
 // New heap object: rc = 1 (owned), desc written. Every heap object is born here.
 void *rt_new(const TypeDesc *desc, int64_t size) {
-    if (__builtin_expect(gChecks, 0)) { // before anything that needs a runtime stack
+    if (__builtin_expect(gDebugChecks, 0)) { // before anything that needs a runtime stack
         checkDesc(desc, nullptr, "creation");
         checkIsolateThread(currentIsolate());
         __atomic_fetch_add(&gStats.created, 1, __ATOMIC_RELAXED);
@@ -326,7 +327,7 @@ static inline void dropOwnedBlocks(ObjHeader *o) {
 void rt_release_dead(void *obj) {
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
-    if (gChecks) { // validate while the object is still alive (count 0, desc intact)
+    if (gDebugChecks) { // validate while the object is still alive (count 0, desc intact)
         if ((word & RC_COUNT_MASK) != 0)
             badHeader(obj, "death: rc != 0");
         checkDesc(h->desc, obj, "death");
@@ -535,7 +536,7 @@ void rt_aot_init(int32_t argc, char **argv) {
     for (int i = 1; i < argc; ++i)
         gArgs.emplace_back(argv[i]);
     const char *e = std::getenv("SAQUT_RT_CHECKS");
-    gChecks = e && e[0] == '1';
+    gDebugChecks = e && e[0] == '1';
     gAotIsolate = isolateCreate();
 }
 
@@ -547,7 +548,7 @@ struct AotRun {
 };
 static void aotThunk(void *raw) {
     static_cast<AotRun *>(raw)->result = saqut_entry();
-    finishProgram(gChecks); // the program-end collection runs on the isolate's stack too
+    finishProgram(gDebugChecks); // the program-end collection runs on the isolate's stack too
 }
 // Runs the program on the isolate's own aligned stack (B1).
 int64_t rt_aot_run() {
@@ -562,7 +563,7 @@ int32_t rt_aot_finish(int64_t ret) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }
-    if (gChecks) {
+    if (gDebugChecks) {
         std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)gStats.created,
                      (long long)gStats.validated);
         if (gStats.created != gStats.validated && !anyThreadPanicked())

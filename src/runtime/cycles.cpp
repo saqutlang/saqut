@@ -275,6 +275,14 @@ void collectProtected(Memory &memory) {
 
 namespace {
 
+// Debug checking: every object that crossed to this thread carries RC_MOVED.
+__attribute__((noinline)) void checkOwnObject(const Memory &memory, const void *object) {
+    if (heapOf(object) == memory.heap)
+        return;
+    std::fputs("saqut runtime: a thread met another thread's object that was not moved\n", stderr);
+    _exit(102);
+}
+
 // The rare paths stay out of line: they would give every registration a stack frame.
 __attribute__((noinline)) void bufferMovedCandidate(Memory &memory, void *object) {
     // no walk of this thread finds it (ADR-9/4); inside a held mutex it must go before the unlock
@@ -293,11 +301,8 @@ extern "C" void rt_cc_candidate(void *object) {
         if (o->rc & RC_FROZEN) // a frozen graph is held by several threads: never trial deleted
             return;
         bufferMovedCandidate(memory, o);
-    } else if (__builtin_expect(debugChecksEnabled(), 0) && heapOf(o) != memory.heap) {
-        // every object that crossed to this thread carries RC_MOVED
-        std::fputs("saqut runtime: a thread met another thread's object that was not moved\n",
-                   stderr);
-        _exit(102);
+    } else if (__builtin_expect(gDebugChecks, 0)) {
+        checkOwnObject(memory, o);
     }
     o->rc |= RC_BUFFERED;
     setColor(o, COLOR_PURPLE);
