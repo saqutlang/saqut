@@ -166,6 +166,7 @@ bool TypeChecker::declare(const SyntaxNode &node, const std::string &name, Symbo
         return false;
     }
     symbol.id = ++symbolCounter_;
+    symbol.declaredAt = &node;
     scopes_.back()[name] = symbol;
     return true;
 }

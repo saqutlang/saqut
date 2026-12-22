@@ -152,6 +152,45 @@ bool TypeChecker::checkSendArgument(const SyntaxNode &call, Ty channel) {
     return true;
 }
 
+void TypeChecker::boxCapture(const SyntaxNode &at, const std::string &name, const Symbol &symbol,
+                             bool callback) {
+    const SyntaxNode *declaration = symbol.declaredAt;
+    bool boxed = program_.boxedDeclarations.count(declaration) != 0;
+    if (!callback) {
+        lambdaCaptured_.insert(declaration);
+        if (!boxed)
+            return;
+    } else if (lambdaCaptured_.count(declaration) == 0) {
+        bool plain = declaration != nullptr && !symbol.late && !symbol.type.is(TyKind::Function) &&
+                     (symbol.isParameter || declaration->kind == NodeKind::Declarator);
+        if (!plain) {
+            report(DiagnosticCode::NotSupportedYet, at,
+                   "an `onMessage` callback cannot capture `" + name + "` yet",
+                   "copy it into a `let` with a value and capture that");
+            return;
+        }
+        program_.boxedDeclarations.insert(declaration);
+        return;
+    }
+    report(DiagnosticCode::NotSupportedYet, at,
+           "`" + name + "` cannot be captured by both an `onMessage` callback and another lambda yet",
+           "copy it into a `let` for one of them");
+}
+
+void TypeChecker::checkCallback(const SyntaxNode &call) {
+    const SyntaxNode &callee = *call.children[0];
+    Ty channel = program_.types.at(callee.children[0]);
+    if (call.children[1]->kind != NodeKind::Lambda) {
+        report(DiagnosticCode::InvalidOperandType, *call.children[1],
+               "`onMessage` takes a lambda written in place",
+               "write `ch.onMessage(void(v : T) { ... })`");
+        return;
+    }
+    MethodInfo *receive = findMethod(channel.structInfo(), "receive");
+    program_.callbacks[&call] = {receive->function, program_.lambdaInfos.at(call.children[1])};
+    noteMethodCall(*receive);
+}
+
 // `move` / `copy` written where nothing crosses a thread boundary.
 bool TypeChecker::rejectTransferKeywords(const SyntaxNode &call) {
     bool found = false;

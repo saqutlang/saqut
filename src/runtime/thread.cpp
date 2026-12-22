@@ -51,6 +51,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     if (compiler::compilerMutation() == 190)
         return false; // mutation 190: a panic in a thread ends the program
     gThreadPanicked.store(true);
+    dropCallbackGroup(thread->isolate); // the thread and its callbacks end together (K-120/17)
     unparkAllThreads(thread->isolate);
     abandonCurrentThread(thread->isolate);
 }
@@ -68,6 +69,14 @@ int64_t rt_spawn_with(void (*entry)(int64_t), int64_t argument) {
     if (debugChecksEnabled())
         checkIsolateThread(isolate);
     return spawnThreadWithArgument(isolate, entry, argument);
+}
+
+// `onMessage`: like `spawn`, but the thread belongs to the registering one (callback.cpp).
+int64_t rt_callback_with(void (*entry)(int64_t), int64_t argument) {
+    Isolate *isolate = currentIsolate();
+    if (debugChecksEnabled())
+        checkIsolateThread(isolate);
+    return spawnCallbackThread(isolate, entry, argument);
 }
 
 // Called by `@main` after the user's `main` returned, before the globals are released.

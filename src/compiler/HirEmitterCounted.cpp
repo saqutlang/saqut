@@ -79,7 +79,8 @@ const SyntaxNode *HirEmitter::countedBound(const SyntaxNode &node) {
     const SyntaxNode &bound = *condition.children[1];
     if (bound.kind == NodeKind::Integer) return &bound;
     if (bound.kind != NodeKind::Name || bound.text == variable) return nullptr;
-    if (findBinding(std::string(bound.text)) == nullptr) return nullptr; // a global could change in any callee
+    if (findBinding(std::string(bound.text)) == nullptr ||
+        findBinding(std::string(bound.text))->cell) return nullptr; // a global could change in any callee
     if (assignsName(body, bound.text) || assignsName(step, bound.text)) return nullptr;
     if (info_ != nullptr && info_->node != nullptr && lambdaAssigns(*info_->node, bound.text)) return nullptr;
     return &bound;
@@ -108,13 +109,14 @@ const SyntaxNode *HirEmitter::countedWhileBound(const SyntaxNode &node) {
     const SyntaxNode &step = *body.children.back();
     if (!stepsByOne(step, variable)) return nullptr;
     const Binding *binding = findBinding(std::string(variable));
-    if (binding == nullptr || (binding->type != Ty::Int && binding->type != Ty::Long)) return nullptr;
+    if (binding == nullptr || binding->cell || (binding->type != Ty::Int && binding->type != Ty::Long)) return nullptr;
     for (size_t k = 0; k + 1 < body.children.size(); ++k)
         if (assignsName(*body.children[k], variable) || hasContinue(*body.children[k])) return nullptr;
     const SyntaxNode &bound = *condition.children[1];
     if (bound.kind == NodeKind::Integer) return &bound;
     if (bound.kind != NodeKind::Name || bound.text == variable) return nullptr;
-    if (findBinding(std::string(bound.text)) == nullptr) return nullptr;
+    if (findBinding(std::string(bound.text)) == nullptr ||
+        findBinding(std::string(bound.text))->cell) return nullptr;
     for (size_t k = 0; k + 1 < body.children.size(); ++k)
         if (assignsName(*body.children[k], bound.text)) return nullptr;
     if (info_ != nullptr && info_->node != nullptr && lambdaAssigns(*info_->node, bound.text)) return nullptr;

@@ -48,6 +48,7 @@ class HirEmitter {
         hir::Value *value = nullptr; // a %parameter or a $variable
         Ty type = Ty::Error;
         int capture = -1; // in a lambda body: the index of the captured outer name (value is null)
+        bool cell = false; // `value` holds the heap cell of a variable a callback captures
     };
     struct Local {
         hir::Var *variable = nullptr;
@@ -98,6 +99,7 @@ class HirEmitter {
         TypeBindings bindings;
         const LambdaShape *shape = nullptr;
         Ty classType; // init functions
+        Ty callbackBox; // a callback body: the obj with the channel and the captured cells
     };
     void emitFunction(const PendingBody &body);
     Ty concrete(Ty type) const { return substitute(type, bindings_).unshared(); }
@@ -274,6 +276,25 @@ class HirEmitter {
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);
     Val checkedCapacity(const frontend::SyntaxNode &node, const Val &capacity);
     void emitChannelForEach(const frontend::SyntaxNode &node);
+    // ---- HirEmitterCallback.cpp: `onMessage` and the heap cells of what it captures
+    struct CallbackLoop {
+        hir::Function *function = nullptr; // (i64 box) -> void
+        hir::Function *body = nullptr;     // (box, value) -> void
+        hir::Function *receive = nullptr;
+        Ty box;
+        Ty channel;
+        TypeBindings bindings;
+    };
+    Ty syntheticStruct(const std::vector<std::pair<std::string, Ty>> &fields);
+    Binding makeCell(Ty type, const Val &value, const std::string &name);
+    Val readCell(const Binding &binding);
+    void storeIntoCell(const Binding &binding, Val value);
+    void emitCallback(const frontend::SyntaxNode &node);
+    void bindCallbackCaptures(const FunctionInfo &info, Ty box, hir::Value *environment);
+    void emitCallbackLoops();
+    std::vector<CallbackLoop> callbackLoops_;
+    std::map<std::vector<const void *>, Ty> cellTypes_;
+    std::vector<std::unique_ptr<StructInfo>> syntheticStructs_;
     std::vector<SpawnThunk> thunks_;
 
     // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (DECISIONS.md L-7.5-7.9)

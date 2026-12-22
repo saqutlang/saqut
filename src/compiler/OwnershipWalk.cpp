@@ -205,6 +205,16 @@ void Walker::call(const SyntaxNode &node) {
         else
             walk(*node.children[i]);
     }
+    auto callback = program_.callbacks.find(&node);
+    if (callback == program_.callbacks.end())
+        return;
+    // the callback may run at any later idle point: what it captures can no longer be moved
+    for (const auto &capture : callback->second.lambda->captures)
+        for (size_t i = state_.variables.size(); i-- > 0;)
+            if (state_.variables[i].name == capture.name) {
+                state_.variables[i].owned = false;
+                break;
+            }
 }
 
 } // namespace saqut::compiler::ownership

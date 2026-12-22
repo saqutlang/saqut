@@ -115,7 +115,7 @@ void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
             const Binding &binding = scope.names.at(name);
             Ty type = concrete(binding.type);
             Ty value = type.is(TyKind::Optional) ? type.element() : type;
-            if (binding.capture >= 0 || !(value.is(TyKind::Array) || value.is(TyKind::Struct)))
+            if (binding.capture >= 0 || binding.cell || !(value.is(TyKind::Array) || value.is(TyKind::Struct)))
                 continue;
             for (const Local &local : scope.references)
                 if (local.variable == binding.value) {

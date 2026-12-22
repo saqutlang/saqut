@@ -53,9 +53,13 @@ export class __Channel<T> {
             this.blocked = [];
             this.unblock.reverse();
         }
-        if (this.unblock.length > 0) {
+        while (this.unblock.length > 0) {
             this.released = this.released + 1;
-            __thread_unpark(this.unblock.pop() ?? 0);
+            let sender : long = this.unblock.pop() ?? 0;
+            if (__thread_alive(sender)) { // a dropped callback thread may still be queued
+                __thread_unpark(sender);
+                return;
+            }
         }
     }
 
@@ -111,6 +115,10 @@ export class __Channel<T> {
         this.wake();
         this.wakeSender();
         return value;
+    }
+
+    // `ch.onMessage(lambda)`: the compiler emits the callback thread; this only gives the signature.
+    public void onMessage(callback : void(T)) {
     }
 
     public void close() {

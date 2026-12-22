@@ -393,7 +393,11 @@ void HirEmitter::emitFunction(const PendingBody &body) {
         self_ = function->params[0].get();
         first = 1;
     }
-    if (info.isLambda) {
+    if (info.isLambda && body.callbackBox != Ty::Error) {
+        first = 1;
+        pushScope();
+        bindCallbackCaptures(info, body.callbackBox, function->params[0].get());
+    } else if (info.isLambda) {
         shape_ = body.shape;
         environment_ = function->params[0].get();
         first = 1;
@@ -420,7 +424,9 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
     // function returns, a non-void one cannot reach here on a live path (the checker proved it).
     popScope();
-    if (info.isLambda)
+    if (info.isLambda && body.callbackBox != Ty::Error)
+        popScope(); // the body's references to the cells
+    else if (info.isLambda)
         scopes_.pop_back(); // the captures own nothing
     if (!terminated_) {
         if (info.returnType == Ty::Void)
@@ -443,7 +449,7 @@ void HirEmitter::emitMainWrapper() {
     if (initializer_ != nullptr && compilerMutation() != 111) // mutation 111: globals stay zero
         builder_.call(initializer_, {});
     hir::Instruction *result = builder_.call(user, {});
-    if (!program_.spawns.empty()) // K-120/10: the program waits for its threads
+    if (!program_.spawns.empty() || !program_.callbacks.empty()) // K-120/10: the program waits for its threads
         builder_.callRuntime(builder_.voidType(), "rt_wait_threads", {});
     releaseGlobals();
     if (program_.main->returnType == Ty::Int &&
@@ -480,6 +486,7 @@ void HirEmitter::emit() {
     }
     bindings_.clear();
     emitSpawnThunks();
+    emitCallbackLoops();
     emitMainWrapper();
     nameTemporaries(module_);
 }

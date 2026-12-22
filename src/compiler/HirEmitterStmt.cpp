@@ -144,6 +144,11 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
             continue;
         }
         Val value = convertTo(emitExpression(*declarator->children[1]), type);
+        if (program_.boxedDeclarations.count(declarator) != 0) {
+            locate(*declarator);
+            scopes_.back().names[name] = makeCell(type, value, name);
+            continue;
+        }
         hir::Var *variable = declareLocal(type, name);
         builder_.setVariableDebugName(variable, name);
         locate(*declarator);
@@ -182,10 +187,14 @@ void HirEmitter::emitAssignment(const SyntaxNode &node) {
             Val current = readBinding(*binding);
             Val combined = applyBinary(op, binding->type, current, value);
             releaseIfOwned(value);
+            if (binding->cell)
+                releaseIfOwned(current);
             value = combined;
         }
     }
-    if (binding->capture >= 0)
+    if (binding->cell)
+        storeIntoCell(*binding, value);
+    else if (binding->capture >= 0)
         storeIntoCapture(*binding, value);
     else
         storeIntoVariable(variable, value, false);

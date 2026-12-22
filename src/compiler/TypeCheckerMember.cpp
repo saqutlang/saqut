@@ -188,6 +188,9 @@ Ty TypeChecker::checkMember(const SyntaxNode &node) {
 Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
     callArguments_ = static_cast<int>(node.children.size()) - 1;
+    if (callee.text == "onMessage" && node.children.size() == 2 &&
+        node.children[1]->kind == NodeKind::Lambda)
+        callbackLambda_ = node.children[1];
     std::optional<MemberSignature> member = resolveMember(callee, true);
     callArguments_ = -1;
     size_t count = node.children.size() - 1;

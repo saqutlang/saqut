@@ -75,6 +75,7 @@ void TypeChecker::captureName(const SyntaxNode &at, const std::string &name, con
             known = known || capture.name == name;
         if (!known)
             lambda.captures.push_back({name, symbol.type});
+        boxCapture(at, name, symbol, lambdas_[i].callback);
     }
     if (!captured)
         return;
@@ -117,7 +118,7 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     yields_.clear();
     current_ = &info;
     loopDepth_ = 0;
-    lambdas_.push_back({&info, scopes_.size()});
+    lambdas_.push_back({&info, scopes_.size(), &node == callbackLambda_});
     pushScope();
     const SyntaxNode &parameters = *node.children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {

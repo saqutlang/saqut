@@ -319,6 +319,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_spawn", "i64 (fn() -> void)"},
         // language threads (K-120, K-121; src/runtime/thread.cpp)
         {"rt_spawn_with", "i64 (fn(i64) -> void, i64)"},
+        {"rt_callback_with", "i64 (fn(i64) -> void, i64)"},
         {"rt_wait_threads", "void ()"},
         {"rt_transfer_check", "void (i64, string, i32, i32)"},
         {"rt_deep_copy", "i64 (i64)"},

@@ -63,6 +63,8 @@ hir::Var *HirEmitter::declareLocal(Ty type, const std::string &name) {
 HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
     if (binding.capture >= 0)
         return readCapture(binding);
+    if (binding.cell)
+        return readCell(binding);
     Own own = isReferenceTy(binding.type) ? Own::Borrowed : Own::Plain;
     // K-111: the one use of a directly moved owned parameter takes its +1
     auto movable = movableParameters_.find(binding.value);
@@ -211,6 +213,11 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
 void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Value *parameter) {
     Ty type = concrete(info.parameters[index]);
     const std::string &name = info.parameterNames[index];
+    if (program_.boxedDeclarations.count(info.node->children[1]->children[index]) != 0) {
+        Val value{parameter, isReferenceTy(type) ? Own::Borrowed : Own::Plain, type};
+        scopes_.back().names[name] = makeCell(type, value, name);
+        return;
+    }
     if (static_cast<hir::Param *>(parameter)->owned) {
         bindOwnedParameter(info, index, static_cast<hir::Param *>(parameter));
         return;

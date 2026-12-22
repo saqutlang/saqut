@@ -45,12 +45,21 @@ bool seedFromEnvironment() {
 }
 
 GreenThread *takeReady(Isolate *isolate) {
-    size_t index = 0;
-    if (seedFromEnvironment() && isolate->ready.size() > 1) {
+    std::vector<size_t> runnable;
+    for (size_t i = 0; i < isolate->ready.size(); ++i)
+        if (mayRun(isolate->ready[i])) {
+            runnable.push_back(i);
+            if (!seedFromEnvironment())
+                break;
+        }
+    if (runnable.empty())
+        return nullptr;
+    size_t index = runnable[0];
+    if (seedFromEnvironment() && runnable.size() > 1) {
         gSeedState ^= gSeedState << 13;
         gSeedState ^= gSeedState >> 7;
         gSeedState ^= gSeedState << 17;
-        index = (size_t)(gSeedState % isolate->ready.size());
+        index = runnable[(size_t)(gSeedState % runnable.size())];
     }
     GreenThread *thread = isolate->ready[index];
     isolate->ready.erase(isolate->ready.begin() + (long)index);
@@ -88,15 +97,15 @@ GreenThread *pickNext(Isolate *isolate) {
     for (;;) {
         wakeSleepers(isolate, nowNanos());
         blockingDrainCompletions(isolate, [&](int64_t id) { unparkThread(isolate, id); });
-        if (!isolate->ready.empty())
-            return takeReady(isolate);
+        if (GreenThread *next = isolate->ready.empty() ? nullptr : takeReady(isolate))
+            return next;
         int timeoutMs = -1;
         if (!isolate->sleepers.empty()) {
             int64_t earliest = isolate->sleepers[0]->wakeAtNanos;
             for (GreenThread *s : isolate->sleepers) earliest = std::min(earliest, s->wakeAtNanos);
             int64_t waitNanos = earliest - nowNanos();
             timeoutMs = waitNanos <= 0 ? 0 : (int)((waitNanos + 999999) / 1000000);
-        } else if (isolate->pendingBlocking == 0) {
+        } else if (isolate->pendingBlocking == 0 && !anyCallbackThread(isolate)) {
             deadlock();
         }
         pollfd descriptor{isolate->wakeFd, POLLIN, 0};
@@ -110,6 +119,8 @@ void switchFromTo(Isolate *isolate, GreenThread *from, GreenThread *to) {
         return;
     }
     to->state = ThreadState::Running;
+    if (to->group)
+        to->group->holder = to;
     isolate->current = to;
     isolate->sliceStartNanos = nowNanos();
     contextSwitch(from, to);
@@ -130,6 +141,21 @@ void unparkThread(Isolate *isolate, int64_t id) {
         makeReady(isolate, thread);
     else
         thread->unparkToken = true; // it is not parked yet: its next park returns at once
+}
+
+void discardThread(Isolate *isolate, GreenThread *thread) {
+    auto drop = [&](auto &list) {
+        list.erase(std::remove(list.begin(), list.end(), thread), list.end());
+    };
+    drop(isolate->ready);
+    drop(isolate->sleepers);
+    isolate->readyCount.store(isolate->ready.size(), std::memory_order_relaxed);
+    thread->state = ThreadState::Done;
+    --isolate->liveThreads;
+    for (int64_t joiner : thread->joiners)
+        unparkThread(isolate, joiner);
+    isolate->threads[(size_t)thread->id] = nullptr;
+    threadDestroy(thread);
 }
 
 void unparkAllThreads(Isolate *isolate) {
@@ -185,6 +211,7 @@ void threadEntry(GreenThread *self) {
     for (int64_t joiner : self->joiners) unparkThread(isolate, joiner);
     self->joiners.clear();
     if (isolate->mainWaits && isolate->liveThreads == 1) unparkThread(isolate, 1);
+    releaseBaton(self);
     GreenThread *next = pickNext(isolate);
     isolate->threads[(size_t)self->id] = nullptr; // the record dies with the stack
     isolate->zombies.push_back(self);
@@ -257,6 +284,7 @@ void rt_park() {
         return;
     }
     self->state = ThreadState::Parked;
+    releaseBaton(self);
     GreenThread *next = pickNext(isolate);
     switchFromTo(isolate, self, next);
 }
@@ -279,6 +307,7 @@ void rt_sleep(int64_t milliseconds) {
     self->wakeAtNanos = nowNanos() + milliseconds * 1000000ll;
     self->state = ThreadState::Sleeping;
     isolate->sleepers.push_back(self);
+    releaseBaton(self);
     GreenThread *next = pickNext(isolate);
     switchFromTo(isolate, self, next);
 }

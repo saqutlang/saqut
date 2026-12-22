@@ -42,10 +42,12 @@ class TypeChecker {
         bool assigned = true;      // definite assignment state of a late local
         FunctionInfo *owner = nullptr; // parameters: the function (or lambda) they belong to
         uint32_t id = 0;               // unique per declaration (lambda captures)
+        const frontend::SyntaxNode *declaredAt = nullptr;
     };
     struct LambdaContext {
         FunctionInfo *info = nullptr;
         size_t scopeBase = 0; // scopes below this index belong to the enclosing functions
+        bool callback = false; // the lambda of `onMessage`: its captures move to the heap
     };
 
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
@@ -209,6 +211,12 @@ class TypeChecker {
     Ty resolveSyncType(const frontend::SyntaxNode &typeNode);
     Ty checkSyncCreation(const frontend::SyntaxNode &node);
     bool checkLock(const frontend::SyntaxNode &node);
+    // ---- TypeCheckerThread.cpp: `ch.onMessage` (K-120/2, K-121/7)
+    void checkCallback(const frontend::SyntaxNode &call);
+    void boxCapture(const frontend::SyntaxNode &at, const std::string &name, const Symbol &symbol,
+                    bool callback);
+    const frontend::SyntaxNode *callbackLambda_ = nullptr;
+    std::unordered_set<const frontend::SyntaxNode *> lambdaCaptured_; // by ordinary lambdas
     Ty resolveSharedType(const frontend::SyntaxNode &typeNode);
     Ty checkShare(const frontend::SyntaxNode &node, Ty expected);
     // a read through a shared value is shared; `base` is the checked type of the object

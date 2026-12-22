@@ -102,6 +102,7 @@ void rt_cc_candidate(void *object);
 void rt_isolate_globals(int64_t bytes);
 int64_t rt_spawn(void (*entry)());
 int64_t rt_spawn_with(void (*)(int64_t), int64_t);
+int64_t rt_callback_with(void (*)(int64_t), int64_t);
 void rt_wait_threads();
 void rt_transfer_check(int64_t, void *, int32_t, int32_t);
 int64_t rt_deep_copy(int64_t);
@@ -562,6 +563,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_isolate_globals", (void *)&rt_isolate_globals},
         {"rt_spawn", (void *)&rt_spawn},
         {"rt_spawn_with", (void *)&rt_spawn_with},
+        {"rt_callback_with", (void *)&rt_callback_with},
         {"rt_wait_threads", (void *)&rt_wait_threads},
         {"rt_transfer_check", (void *)&rt_transfer_check},
         {"rt_deep_copy", (void *)&rt_deep_copy},

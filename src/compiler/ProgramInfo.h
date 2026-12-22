@@ -203,6 +203,14 @@ struct TypedProgram {
     // send / spawn call nodes: the names some path still reads afterwards (compiler/Liveness.cpp)
     std::unordered_map<const frontend::SyntaxNode *, std::unordered_set<std::string>> liveAfter;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> channelLoops; // for-each: `receive`
+    // `ch.onMessage(lambda)` call nodes (K-121/7): the channel's `receive` and the lambda
+    struct Callback {
+        FunctionInfo *receive = nullptr;
+        FunctionInfo *lambda = nullptr;
+    };
+    std::unordered_map<const frontend::SyntaxNode *, Callback> callbacks;
+    // declarators and parameters a callback captures: each lives in a heap cell
+    std::unordered_set<const frontend::SyntaxNode *> boxedDeclarations;
     std::vector<std::unique_ptr<FunctionInfo>> functions; // user functions in source order
     std::vector<std::unique_ptr<FunctionInfo>> builtins;  // print(string), print(int)
     // The non-generic functions of the std files by name: the conversions of `as` and the letter

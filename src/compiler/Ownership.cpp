@@ -21,7 +21,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 void checkOwnership(TypedProgram &program, frontend::DiagnosticSink &sink) {
-    if (program.sendCalls.empty() && program.spawns.empty() && program.locks.empty())
+    if (program.sendCalls.empty() && program.spawns.empty() && program.locks.empty() && program.callbacks.empty())
         return; // a program without threads pays nothing
     ownership::Walker walker(program, sink);
     for (auto &info : program.functions)

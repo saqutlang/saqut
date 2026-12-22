@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <pthread.h>
 #include <vector>
 
@@ -27,6 +28,14 @@ inline constexpr bool kAsanFibers = false;
 #endif
 
 enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
+
+struct GreenThread;
+
+// A thread and the callback threads it registered: only the holder of the baton runs (callback.cpp).
+struct CallbackGroup {
+    GreenThread *holder = nullptr;
+    std::vector<int64_t> members; // thread ids, the registering thread first
+};
 
 // The first words are read by generated code and the context switch: the magic (0), the isolate (8) and the
 // preemption flag (16, read at safepoints) stay in place (static_asserts below).
@@ -50,6 +59,8 @@ struct GreenThread {
     void (*entryWithArgument)(int64_t) = nullptr; // `spawn`: used instead of `entry`
     int64_t argument = 0;
     bool panicEndsThread = false; // a language thread: a panic ends only it (runtime/thread.cpp)
+    std::shared_ptr<CallbackGroup> group; // null: no `onMessage` involved
+    bool isCallback = false;
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32,
@@ -115,6 +126,14 @@ void unparkAllThreads(Isolate *isolate);
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
 [[noreturn]] void abandonCurrentThread(Isolate *isolate);
+// Removes a thread that is not running: its stack and everything on it are dropped.
+void discardThread(Isolate *isolate, GreenThread *thread);
+// Callback threads (runtime/callback.cpp)
+bool mayRun(const GreenThread *thread);
+void releaseBaton(GreenThread *thread);
+int64_t spawnCallbackThread(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
+void dropCallbackGroup(Isolate *isolate);
+bool anyCallbackThread(const Isolate *isolate);
 // Language threads (runtime/thread.cpp)
 bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col); // true: never returns
 

@@ -187,7 +187,15 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkCast(node));
     case NodeKind::Call:
         if (node.children[0]->kind == NodeKind::Member)
-            return record(node, checkMethodCall(node));
+        {
+            Ty result = checkMethodCall(node);
+            if (node.children[0]->text == "onMessage" && result != Ty::Error) {
+                auto channel = program_.types.find(node.children[0]->children[0]);
+                if (channel != program_.types.end() && isChannelTy(channel->second))
+                    checkCallback(node);
+            }
+            return record(node, result);
+        }
         return record(node, checkCall(node));
     case NodeKind::ArrayLiteral:
         return record(node, checkArrayLiteral(node, hint));
