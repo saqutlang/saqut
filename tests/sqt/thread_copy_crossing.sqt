@@ -1,0 +1,49 @@
+// `copy x` as an argument of `send` and `spawn` (also inside a lock block): the copy is born as the other
+// side's own, rings and shared children keep their shape, the original stays usable.
+// DEBUG: on
+// OUTPUT: a1 a1 2
+// OUTPUT: a1 3
+// OUTPUT: a1! a1! a1
+
+struct Node {
+    name : string;
+    other : opt<Node>;
+    n : int;
+}
+
+struct Pair {
+    left : Node;
+    right : Node;
+}
+
+void look(p : Pair, done : channel<string>) {
+    p.left.n = 3;
+    done.send(p.left.name + " " + (p.right.n as string));
+}
+
+int main() {
+    let name : string = "a" + "1";
+    let a : Node = {name = name, other = null, n = 2};
+    a.other = a;
+    let pair : Pair = {left = a, right = a};
+
+    let ch : channel<Pair> = channel<Pair>(1);
+    ch.send(copy pair);
+    let got : Pair = ch.receive() else {
+        return 1;
+    };
+    got.right.n += 0;
+    print(got.left.name + " " + pair.left.name + " " + (got.right.n as string));
+
+    let done : channel<string> = channel<string>(1);
+    spawn look(copy pair, done);
+    print(done.receive() ?? "");
+
+    let m : mutex<string> = mutex<string>("a1");
+    lock (m as value) {
+        value += "!";
+        ch.send(copy pair);
+        print(value + " " + value + " " + pair.right.name);
+    }
+    return 0;
+}

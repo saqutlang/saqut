@@ -324,6 +324,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_transfer_check", "void (i64, string, i32, i32)"},
         {"rt_share_freeze", "void (i64, string, i32, i32)"},
         {"rt_deep_copy", "i64 (i64)"},
+        {"rt_deep_copy_crossing", "i64 (i64)"},
         // handles (docs/ADR.md ADR-9/6; src/runtime/channel.cpp, mutex.cpp) and value slots
         {"rt_channel_new", "i64 (i64, i64)"},
         {"rt_channel_send", "bool (i64, i64)"},

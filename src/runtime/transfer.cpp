@@ -109,40 +109,9 @@ void separateStrings() {
     }
 }
 
-} // namespace
-} // namespace saqut::rt
-
-extern "C" {
-
-using namespace saqut::rt;
-
-// `value` is about to be moved to another thread and the sender holds one reference of it.
-void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
-    stackHeadroom();
-    auto *root = reinterpret_cast<ObjHeader *>(value);
-    if (!config::kTransferUniquenessCheck || !root || !isNode(root))
-        return;
-    bool unique = uniqueGraph(root);
-    if (!unique &&
-        saqut::compiler::compilerMutation() != 203) // mutation 203: a shared graph is moved
-        rt_panic_at(file, PANIC_SHARED, line, col);
-    if (unique)
-        separateStrings();
-}
-
-// `share value`: the first time like a move, a later time (a loop) only another reference.
-void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
-    stackHeadroom();
-    auto *root = reinterpret_cast<ObjHeader *>(value);
-    if (!root || root->rc < 0)
-        return;
-    rt_transfer_check(value, file, line, col);
-    freezeGraph(root);
-}
-
 // The `copy` of a struct or array: the same shape (sharing and cycles kept), no object in common.
 // Returns +1.
-int64_t rt_deep_copy(int64_t value) {
+template <int64_t Marks> int64_t deepCopy(int64_t value) {
     stackHeadroom();
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!root)
@@ -174,6 +143,7 @@ int64_t rt_deep_copy(int64_t value) {
                         static_cast<size_t>(original->desc->size - 16));
             work.push_back(copy);
         }
+        copy->rc |= Marks;
         copies.emplace(original, copy);
         return copy;
     };
@@ -197,6 +167,47 @@ int64_t rt_deep_copy(int64_t value) {
         });
     }
     return reinterpret_cast<int64_t>(result);
+}
+
+} // namespace
+} // namespace saqut::rt
+
+extern "C" {
+
+using namespace saqut::rt;
+
+// `value` is about to be moved to another thread and the sender holds one reference of it.
+void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
+    stackHeadroom();
+    auto *root = reinterpret_cast<ObjHeader *>(value);
+    if (!config::kTransferUniquenessCheck || !root || !isNode(root))
+        return;
+    bool unique = uniqueGraph(root);
+    if (!unique &&
+        saqut::compiler::compilerMutation() != 203) // mutation 203: a shared graph is moved
+        rt_panic_at(file, PANIC_SHARED, line, col);
+    if (unique)
+        separateStrings();
+}
+
+// `share value`: the first time like a move, a later time (a loop) only another reference.
+void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
+    stackHeadroom();
+    auto *root = reinterpret_cast<ObjHeader *>(value);
+    if (!root || root->rc < 0)
+        return;
+    rt_transfer_check(value, file, line, col);
+    freezeGraph(root);
+}
+
+int64_t rt_deep_copy(int64_t value) { return deepCopy<0>(value); }
+
+// The same for a copy that leaves at once (`send(copy x)`, `spawn f(copy x)`): every object and
+// string of it is born moved, so the boundary does not walk it again.
+int64_t rt_deep_copy_crossing(int64_t value) {
+    if (saqut::compiler::compilerMutation() == 216) // mutation 216: no moved bit
+        return deepCopy<0>(value);
+    return deepCopy<RC_MOVED>(value);
 }
 
 } // extern "C"

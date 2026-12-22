@@ -145,6 +145,7 @@ void rt_wait_threads();
 void rt_transfer_check(int64_t, void *, int32_t, int32_t);
 void rt_share_freeze(int64_t, void *, int32_t, int32_t);
 int64_t rt_deep_copy(int64_t);
+int64_t rt_deep_copy_crossing(int64_t);
 int64_t rt_cpu_count();
 void rt_set_max_running(int64_t);
 int64_t rt_max_running();
@@ -725,6 +726,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_transfer_check", (void *)&rt_transfer_check},
         {"rt_share_freeze", (void *)&rt_share_freeze},
         {"rt_deep_copy", (void *)&rt_deep_copy},
+        {"rt_deep_copy_crossing", (void *)&rt_deep_copy_crossing},
         {"rt_cpu_count", (void *)&rt_cpu_count},
         {"rt_set_max_running", (void *)&rt_set_max_running},
         {"rt_max_running", (void *)&rt_max_running},

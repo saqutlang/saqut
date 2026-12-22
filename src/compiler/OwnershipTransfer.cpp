@@ -51,6 +51,8 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
            value->kind == NodeKind::CopyArgument)
         value = value->children[0];
     walk(*value);
+    if (isCopy && quiet_ == 0)
+        program_.crossingCopies.insert(&argument);
     if (isCopy || typeOf(argument).isShared()) // a shared value is passed on as it is
         return;
     int index = localOf(*value);

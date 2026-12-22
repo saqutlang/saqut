@@ -224,6 +224,8 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *>
         spawns; // Call node of `spawn f(...)`
     std::unordered_map<const frontend::SyntaxNode *, Transfer> transfers; // argument nodes
+    // `copy` nodes that are themselves such an argument: the copy is born as the other side's own.
+    std::unordered_set<const frontend::SyntaxNode *> crossingCopies;
     // send / spawn call nodes: the names some path still reads afterwards (compiler/Liveness.cpp)
     std::unordered_map<const frontend::SyntaxNode *, std::unordered_set<std::string>> liveAfter;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *>

@@ -26,7 +26,10 @@ HirEmitter::Val HirEmitter::emitCopy(const SyntaxNode &node) {
     locate(node);
     hir::Type *reference = hirType(type);
     hir::Value *bits = builder_.refBits(reference, value.value);
-    hir::Value *copied = builder_.callRuntime(hirType(Ty::Long), "rt_deep_copy", {bits});
+    // the argument of `send` or `spawn` is marked while it is copied: no second walk
+    const char *copier =
+        program_.crossingCopies.count(&node) != 0 ? "rt_deep_copy_crossing" : "rt_deep_copy";
+    hir::Value *copied = builder_.callRuntime(hirType(Ty::Long), copier, {bits});
     hir::Value *result = builder_.bitsRef(reference, copied);
     releaseIfOwned(value);
     return {result, Own::Owned, value.type};
