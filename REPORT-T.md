@@ -1122,5 +1122,82 @@ Yeni testler: `thread_handle_{values,in_handle,close_values,many,dead_owner}`, `
 
 **Koşulmayanlar.** Fark/fuzz testleri, tam mutasyon taraması, TSan altında dil programları (yalnız heap havuzu testi), AOT ile bench.
 
+### S-2c düzeltmeleri
+Altı madde uygulandı; hâlâ tek OS thread. Makine: i5-10200H (4 çekirdek / 8 thread), `taskset -c 2`. "Eski" = 9436c45 (S-2c öncesi), "s2c" = S-2c sonu ikilisi.
+
+**1, kilit açmak veriyi gezmiyor.** SON DURUM: TAMAM. Koruma girişte (`rt_mutex_enter`: yalnız gelen değer), çıkışta kopya (`rt_mutex_leave`: korunan string; `Result` ve iç içe opt kutusu derin kopya). `rt_mutex_untouched`, `protectHeld` ve grafiği yürüyen koruma silindi. `--debug` ve `sqttest` altında `unlock` grafiği denetler (`checkProtected`).
+
+| işlem (ns) | N | eski | s2c | yeni |
+|---|---|---|---|---|
+| `push` (amortize) | 1000 / 1e4 / 4e4 / 2e5 | 4240 / 776 / 253 / 88 | 8670 / 42432 / 168415 / koşulmadı | 2717 / 589 / 214 / 119 |
+| `items[i] = {..}` | aynı | 30 / 37 / 38 / 39 | 10404 / 86082 / 342698 / koşulmadı | 58 / 81 / 77 / 80 |
+| `item.name = name` | aynı | 21 / 21 / 21 / 21 | 10443 / 86451 / 342518 / koşulmadı | 36 / 43 / 42 / 44 |
+
+İşlem başı süre N ile doğrusal büyümüyor (1e4'ten 2e5'e sabit). **Eskiye göre yaklaşık iki kat** (39 → 80 ns, 21 → 44 ns) ve 2e5 `push` 88 → 119 ns; kalan farkın dağılımı ölçülmedi. `push` satırı program süresi farkı / N olduğu için küçük N'de JIT gürültüsü baskın.
+
+**2, atomic ve lock.** SON DURUM: TAMAM, iki hedef tuttu. `atomic<T>` LLVM atomikleri (`atomicrmw`, `cmpxchg`; `--debug`'da taşma denetimli CAS), tutamaç sayacı satır içi; çekişmesiz `lock` tek CAS, bekleyen biti sahip kelimesinde; bloğun adını anmadığı yerel/parametre ya da global `const` mutex ödünç alınır (retain/release yok).
+
+| bench | eski | s2c | yeni |
+|---|---|---|---|
+| `bench/atomic_add` (100M) | 0,053 s (atomik değildi) | 1,035 s | 0,491 s (≤ 4,9 ns; hedef ≤ 6) |
+| `bench/lock_pair` (20M) | 0,306 s | 0,644 s | 0,344 s (17 ns; hedef ≤ 21) |
+| `bench/mutex_insert` | 0,082 s | koşulmadı (karesel) | 0,066 s |
+
+**3, `send(copy x)` tek geçiş.** SON DURUM: TAMAM (`rt_deep_copy_crossing`). `mutex<T>(copy x)` dil tarafından reddedildiği için mutex başlangıç değerine uygulanacak yol yok.
+
+| copy | N = 10 / 1000 / 1e5 / 1e6, eski | s2c | yeni |
+|---|---|---|---|
+| send_array_struct | 226 ns / 256 ns / 11,6 us / 144,2 us | 217 / 258 / 11,5 us / 154,9 us | 190 / 227 / 11,6 us / 145,9 us |
+| send_list | 665 ns / 74,8 us / 9,45 ms / 96,7 ms | 710 ns / 80,0 us / 9,71 ms / 103,4 ms | 612 ns / 74,5 us / 9,17 ms / 94,3 ms |
+| send_tree | 646 ns / 77,8 us / 9,76 ms / 97,5 ms | 717 ns / 83,0 us / 10,09 ms / 104,0 ms | 593 ns / 78,2 us / 9,60 ms / 100,6 ms |
+| send_struct_array | 716 ns / 74,0 us / 9,63 ms / 98,6 ms | 808 ns / 81,2 us / 10,14 ms / 106,2 ms | 676 ns / 75,1 us / 9,58 ms / 98,4 ms |
+
+`send_tree` 1e6 eskiye göre +%3,1 (önceki koşuda +%1,2). `move` sütunu s2c ile aynı düzeyde (ör. send_array_struct 87 → 51 ns).
+
+**4, kendini taşıyan kanal.** SON DURUM: TAMAM. Program sonunda canlı kanalların alınmamış mesajları ve mutex içerikleri bırakılır (`drainHandles`); sayaç hatası yine `LEAK` verir (mutasyon 212: 64 hata).
+
+**5, derleyici iç hatası.** SON DURUM: TAMAM. `channel<T>(n)`, `T.create`, `E.from` blok açan ifade sayılmıyordu; `mutex<T>(v)` tutamacı `v` blok açınca taşınmıyordu. 12 blok açan ifade × 11 konum (132 program) `--debug`'da geçti.
+
+**6, panikte tutulan mutex.** SON DURUM: TAMAM (bir sınırla). Değer toptan bırakılır, bloğun referansı düşer (`thread_panic_lock_memory`: s2c ikilisi 171 MB, yeni 79 MB). Ölen thread'in **kendi kurup yerel değişkende tuttuğu** mutex'in kabuğu (112 B) sızar: K-127'nin "yalnız yığında duran tutamaç" sınırı (ASan `run` + LSan ile görülür).
+
+**Yol üstünde bulunup düzeltilenler.**
+- `x else { return ..; }` / `catch` içindeki `return`, canlılık analizinde her şeyi ölü sayıyordu: `send` edilen yerel sonradan okunurken bırakılıyordu ("unwrapped an empty opt"; eski ikilide de var).
+- `Result` / iç içe opt değerleri kilit sınırında paylaşılıyordu (yerel `Result`'ın `Error`'u korunan değerle ortak).
+- ASan'de use-after-free: ölü belleğin süpürmesi, `releaseHeld`'den önce tutulan mutex'i yok ediyordu (`thread_handle_dead_owner`, `thread_panic_lock_sources` yakaladı).
+
+**Testler** (son kaynak; `saqut test` içinde lir 15/15, heap 46/46, hir 801/801, debug 160/160): Debug sqt 1598/0 (434 program), Release 1598/0, ASan 1594/0 (RSS denetimi ASan'de yok). ctest (Release) 4/4. `scripts/tsan_heap_pool.sh` geçti. Hizalama commit'inden sonra yalnız Release `sqttest` yinelendi (1598/0).
+Kırma testleri: `thread_lock_guard`, `thread_lock_result_values`, `thread_atomic_ops`, `thread_atomic_overflow_debug`, `thread_lock_contention`, `thread_panic_lock_sources`, `thread_panic_lock_memory`, `thread_copy_crossing`, `thread_live_local_else_return`, `thread_channel_self_carried`, `thread_operand_blocks`.
+
+**Kapı** (`scripts/gate_bench.py`, eski = 9436c45, 9 koşu): thread dışı en kötü `list_churn` +%1,8, `integer_text` +%1,0; hepsi ≤ +%3. `atomic_add` (+%848) ve `lock_pair` (+%13) yeni thread bench'leri; eski ikilide işlemler atomik değildi.
+İlk koşuda `binary_trees_small` +%4,3 idi (S-2c'ye göre +%2,9). IR ve `rt_release_dead` makine kodu s2c ile aynıydı, komut sayısı eşit, fark çevrimdeydi: `rt_release_dead` 64 bayta hizalandı → −%0,1. Fark yerleşime duyarlı; yine oynayabilir.
+
+**Mutasyonlar** (`build-mutation`; kontrol 0 temiz):
+
+| no | bozulan | yakalayan |
+|---|---|---|
+| 211 | string kopyalanmaz | 6 hata (`thread_lock_guard`, `thread_panic_kept_strings`, `thread_string_boundary`) |
+| 212 | tutamaç sayacı düşmez | 64 hata (`thread_01`…) |
+| 213 | grup sayacı düşmez | 11 hata (`thread_12`, `16c`, `23`…) |
+| 214 | panik temizliği yok | `thread_panic_memory` |
+| 215 | paylaşılabilir kapanışı bir düzey eksik | `thread_frozen_lifetime` |
+| 216 | `TAŞINDI` konmaz | 48 hata (`thread_15_mutex`…) |
+| 217 | öksüz sayfa bırakılmaz | heap testi |
+| 218 | `partialOwner` sıfırlanmaz | heap testi |
+| 219 | giriş noktası atlanır | 20 hata (`thread_lock_guard`…) |
+| 220 | çıkış kopyası atlanır | 4 hata (`thread_lock_guard`, `thread_string_boundary`) |
+| 221 | program sonu boşaltması atlanır | `thread_channel_self_carried` |
+| 222 | bekleyen biti konmaz | `thread_lock_contention` |
+
+**Sapmalar.**
+- Giriş/çıkış derleyicide takma ad izlemeyle değil, çalışma anında `KORUNAN` bitiyle ayırt edilir (kilit bloğunda her referans yazımı runtime çağrısından geçer).
+- `unlock` denetimi "string sayacı 1" değil "sayaç = grafik içi kenar sayısı" arar (std `fill` bir string'i birçok yuvada paylaşır).
+- Yayın derlemesinde `atomic.add/sub` taşması artık sarar (`PLAN.md` SORU S-2c-ATOMIC-TAŞMA).
+- Yeni intrinsic'ler `__atomic_add` / `__atomic_sub` (std `sync` içi).
+- `HirEmitter.h` (483 satır), `HirEmitterExpr.cpp` (423) 400 satır hedefinin üstünde.
+
+**Görülüp dokunulmayan** (doğrulanmadı): sahiplik yürüyüşünün `merge()`'ü kilit değişkeni bilgisini `if`/döngü birleşiminde taşımıyor.
+
+**Koşulmayanlar.** Fark/fuzz testleri, 1–210 mutasyon taraması, TSan altında dil programları, AOT ile bench.
+
 ### S-2d, S-2e
 SON DURUM: BAŞLANMADI.

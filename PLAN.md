@@ -116,6 +116,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - (cevaplandı: K-125) SORU T-S1b.
 - (cevaplandı 2026-12-22: ADR-9/2) SORU T-S2b, S-2b kapısı: fark tasarımın bedeli değildi; bırakma yolu tek karşılaştırmaya indi, en kötü bench +%1,7. S-2c başlayabilir.
 - **SORU T-PANIC** (2026-12-22, kullanıcıya): spawn edilen thread'in panic'i bugün stderr'e hiçbir şey yazmaz (geri çekilen aktör modelinden kalan davranış, yalnız `--debug` yazar). Program sessizce eksik sonuçla ve 0 koduyla bitebilir. Öneri: her zaman tek satır `panic: <sebep> at <dosya:satır:sütun>` yazılsın; çıkış kodu ve diğer thread'ler etkilenmesin.
+- **SORU S-2c-ATOMIC-TAŞMA** (2026-12-22): `atomic.add/sub` artık tek atomik komut (ADR-9/6): yayın derlemesinde taşma sarar (önceden "integer overflow" paniği), `--debug`'da panik. Düz `int` toplama yayın derlemesinde hâlâ panikler. Böyle kalsın mı? Öneri: kalsın, dil belgesine yazılsın.
 - (cevaplandı 2026-12-22: K-127, seçenek c) SORU S-2c-SIZINTI: panic'te yalnız yığında duran tutamaç ve donmuş referanslar.
 - **S-2 işi:** `atomic<T>`, `mutex<T>`, kanal ve `shared<T>` sayaçları bugün tek OS thread'e güveniyor; çok çekirdekte gerçek atomik işlemler ve atomik RC gerekir (K-121/10).
 - (cevaplandı: K-120/24) **SORU T-K120e** (2026-12-22): K-120/24 yerel takma ad.
