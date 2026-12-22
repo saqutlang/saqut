@@ -1,0 +1,48 @@
+// What is reached through the value of a `lock` block stays in the block, and only new values go in (K-121/13).
+// ERROR: 27:17: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 28:20: error: a value of the lock block cannot be stored outside of it [LockEscape]
+// ERROR: 29:17: error: a value of the lock block cannot be assigned outside of it [LockEscape]
+// ERROR: 30:13: error: a value of the lock block cannot be passed on [LockEscape]
+// ERROR: 32:21: error: only a new value or a `copy` can be put into the protected value [LockEscape]
+// ERROR: 33:18: error: only a new value or a `copy` can be put into the protected value [LockEscape]
+// ERROR: 35:19: error: a lambda cannot capture a value of the lock block [LockEscape]
+// ERROR: 42:16: error: a value of the lock block cannot be returned [LockEscape]
+struct Job { id : int; }
+struct Stats { jobs : Job[]; last : Job; }
+struct Keep { job : Job; }
+
+void use(job : Job) {
+}
+
+void run(body : void()) {
+    body();
+}
+
+void outside(stats : mutex<Stats>, keep : Keep, mine : Job) {
+    let taken : Job = {id = 0};
+    let other : Job[] = [];
+    lock (stats as s) {
+        let local : Job = s.last;
+        let n : int = local.id;
+        taken = s.last;
+        keep.job = local;
+        taken = s.jobs[0];
+        use(s.last);
+        let inside : Job = {id = n};
+        s.jobs.push(mine);
+        s.last = taken;
+        run(void() {
+            print(local.id);
+        });
+    }
+}
+
+Job leak(stats : mutex<Stats>) {
+    lock (stats as s) {
+        return s.last;
+    }
+}
+
+int main() {
+    return 0;
+}

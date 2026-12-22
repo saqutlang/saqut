@@ -1,0 +1,30 @@
+// The same program shape with `--preempt=off`: the spinner never gives up its slot, so `ponger`
+// never runs and the program hangs. This is not reported as a deadlock: a thread is still running.
+// Run: saqut 20a-preemption-off.sqt --preempt=off
+// Based on: K-103 (preemption is optional, on by default), K-120/6 (a second Ctrl-C forces exit).
+// As in 20, the limit does not count `main` (K-121/9). A `yieldNow()` in the loop would let it finish.
+// OUTPUT: spawned
+// (then no further output)
+
+import { setMaxRunning } from "thread";
+
+void spinner(quit : atomic<int>) {
+    while (quit.get() == 0) {
+    }
+}
+
+void ponger(replies : channel<string>) {
+    replies.send("pong");
+}
+
+int main() {
+    setMaxRunning(1);
+    let quit : atomic<int> = atomic<int>(0);
+    let replies : channel<string> = channel<string>(1);
+    spawn spinner(quit);
+    spawn ponger(replies);
+    print("spawned");
+    print(replies.receive() ?? "closed"); // never returns
+    quit.set(1);
+    return 0;
+}

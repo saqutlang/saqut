@@ -1,0 +1,63 @@
+// Allowed in a lock block: reading, writing, new values and copies in, copies and primitives out, `return`, `break`
+// and `continue` (each unlocks), a primitive mutex, atomics, an element loop.
+// OUTPUT: 3
+// OUTPUT: 3
+// OUTPUT: 9
+// OUTPUT: 6
+// OUTPUT: 12 true
+struct Job { id : int; }
+struct Stats { jobs : Job[]; total : int; }
+
+int count(stats : mutex<Stats>) {
+    lock (stats as s) {
+        return s.jobs.length;
+    }
+}
+
+Job first(stats : mutex<Stats>) {
+    lock (stats as s) {
+        return copy s.jobs[0];
+    }
+}
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({jobs = [], total = 0});
+    let mine : Job = {id = 3};
+    for (let i : int = 0; i < 4; i += 1) {
+        lock (stats as s) {
+            if (i == 1) {
+                continue;
+            }
+            s.jobs.push(copy mine);
+            if (i == 2) {
+                break;
+            }
+        }
+    }
+    lock (stats as s) {
+        s.jobs.push({id = 3});
+        for (const job : Job in s.jobs) {
+            s.total += job.id;
+        }
+    }
+    print(count(stats));
+    print(first(stats).id);
+    lock (stats as s) {
+        print(s.total);
+    }
+    let number : mutex<int> = mutex<int>(5);
+    lock (number as n) {
+        n += 1;
+    }
+    lock (number as n) {
+        print(n);
+    }
+    let flag : atomic<bool> = atomic<bool>(false);
+    flag.set(true);
+    let wide : atomic<long> = atomic<long>(10);
+    wide.add(2);
+    if (flag.get()) {
+        print((wide.get() as string) + " true");
+    }
+    return 0;
+}

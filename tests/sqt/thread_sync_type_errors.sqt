@@ -1,0 +1,20 @@
+// ERROR: 10:16: error: `weak<T>` needs a class type, found channel<int> [TypeMismatch]
+// ERROR: 14:13: error: `atomic<T>` holds an int, long, uint or bool, not double [TypeMismatch]
+// ERROR: 14:30: error: `atomic<T>` holds an int, long, uint or bool, not double [TypeMismatch]
+// ERROR: 15:13: error: class `C` cannot be held by a mutex [NotSendable]
+// ERROR: 15:24: error: class `C` cannot be held by a mutex [NotSendable]
+// ERROR: 17:11: error: `lock` needs a `mutex<T>`, found int [TypeMismatch]
+class C {
+}
+
+void watch(w : weak<channel<int>>) {
+}
+
+int main() {
+    let a : atomic<double> = atomic<double>(1.0);
+    let m : mutex<C> = mutex<C>(new C());
+    let n : int = 0;
+    lock (n as x) {
+    }
+    return 0;
+}

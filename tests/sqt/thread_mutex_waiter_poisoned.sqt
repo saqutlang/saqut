@@ -1,0 +1,33 @@
+// A thread already waiting for the mutex when its owner dies panics too; the program goes on (K-120/6, 12).
+// OUTPUT: owner holds
+// OUTPUT: main goes on
+import { sleep } from "thread";
+
+struct Stats { jobs : int; }
+
+void broken(stats : mutex<Stats>, locked : channel<bool>) {
+    lock (stats as s) {
+        locked.send(true);
+        sleep(20);
+        let empty : int[] = [];
+        s.jobs = empty[0];
+    }
+}
+
+void waiter(stats : mutex<Stats>) {
+    lock (stats as s) {
+        print("never");
+    }
+}
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({jobs = 0});
+    let locked : channel<bool> = channel<bool>(1);
+    spawn broken(stats, locked);
+    let ok : opt<bool> = locked.receive();
+    print("owner holds");
+    spawn waiter(stats);
+    sleep(60);
+    print("main goes on");
+    return 0;
+}

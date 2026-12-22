@@ -1,0 +1,12 @@
+// The value given to a mutex crosses a boundary like a `send`: an alias that is still used panics.
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Job { id : int; }
+struct Box { job : Job; }
+
+int main() {
+    let job : Job = {id = 1};
+    let box : Box = {job = job};
+    let guarded : mutex<Box> = mutex<Box>(box);
+    print(job.id);
+    return 0;
+}

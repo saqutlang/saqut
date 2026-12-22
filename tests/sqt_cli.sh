@@ -107,6 +107,10 @@ kill -0 $hang 2>/dev/null; check "the first SIGINT does not end a hanging shutdo
 kill -INT $hang 2>/dev/null; sleep 0.5
 if kill -0 $hang 2>/dev/null; then kill -9 $hang; check "the second SIGINT ends the shutdown" 1 "still running"; else wait $hang; [ "$?" = 130 ]; check "the second SIGINT exits with 130" $? ""; fi
 
+# K-103: without preemption the spinning thread keeps the only processor: the program hangs, no deadlock report
+out="$(timeout 3 stdbuf -oL "$SAQUT" "$ROOT/tests/cli/thread_preemption_off.sqt" --preempt=off 2>&1)"; code=$?
+[ "$code" = 124 ] && [ "$out" = "spawned" ]; check "--preempt=off leaves a spinning thread running" $? "$code $out"
+
 # K-121/14: which dead locals are let go is decided by the frontend, so every level and mode gives the same result
 for program in "$ROOT"/tests/sqt/thread_{dead_locals,live_local_*,unique_*,call_result*}.sqt; do
     reference=""
