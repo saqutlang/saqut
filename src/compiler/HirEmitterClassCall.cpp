@@ -46,8 +46,10 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
         holdOperand(*nodes[1], operands[1]);
         releaseDeadLocals(node, {nodes[1]});
         locate(node);
-        emitTransferCheck(*nodes[1], operands[1]);
+        if (isShareTransfer(*nodes[1]))
+            emitTransferCheck(*nodes[1], operands[1]);
     }
+    const Val moved = send ? operands[1] : Val{};
     for (size_t i = 0; i < operands.size(); ++i) {
         // rule 1: a receiver or argument read out of a container lives through the call
         operands[i] = retainIfFromContainer(operands[i], 40, 58);
@@ -57,7 +59,9 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
     locate(node);
     if (send && isReferenceSlot(concrete(operands[0].type).parameters()[0]) &&
         compilerMutation() != 227) // mutation 227: the sender lets go after the value is visible
-        return emitSend(*nodes[1], operands[0], operands[1]);
+        return emitSend(*nodes[1], operands[0], moved, operands[1]);
+    if (send && !isShareTransfer(*nodes[1]))
+        emitTransferCheck(*nodes[1], moved);
     Val receiver = operands[0];
     std::vector<hir::Value *> arguments;
     for (size_t i = 1; i < operands.size(); ++i)

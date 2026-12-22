@@ -51,6 +51,10 @@ void HirEmitter::markShareable(hir::Type *type, int depth) {
     }
 }
 
+// For a move the check is the sender's last touch of the graph, after its local is emptied: it takes
+// the objects out of the sender's cycle candidates, and a later release would register the root
+// again, for a collection that runs when the receiver has long freed it. `share` leaves the sender
+// a reference, so there the check comes before the receiver's is taken.
 void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value) {
     if (program_.transfers.count(&argument) == 0 || !isMovableTy(concrete(value.type)))
         return;
@@ -68,6 +72,13 @@ void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value)
                          {bits, builder_.stringConst(fileOf(argument).name()),
                           builder_.constSigned(intT, static_cast<int64_t>(position.line)),
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});
+}
+
+bool HirEmitter::isShareTransfer(const SyntaxNode &argument) const {
+    auto transfer = program_.transfers.find(&argument);
+    return transfer != program_.transfers.end() &&
+           (transfer->second == Transfer::Share ||
+            compilerMutation() == 228); // mutation 228: a move too is checked before the release
 }
 
 // After a move the sender's slot holds null: it gives up its reference, and the scope end releases
@@ -94,13 +105,16 @@ void HirEmitter::emptyMovedLocal(const SyntaxNode &argument) {
 // `ch.send(x)` of a counted value goes to the runtime from the call site: the sender has to give
 // up every reference of its own before the value is visible, because the receiver may release it
 // on another processor at once and the count is not atomic. So the runtime gets exactly one.
-HirEmitter::Val HirEmitter::emitSend(const SyntaxNode &argument, const Val &channel, Val value) {
+HirEmitter::Val HirEmitter::emitSend(const SyntaxNode &argument, const Val &channel,
+                                     const Val &moved, Val value) {
     hir::Value *self = builder_.refBits(hirType(concrete(channel.type)), channel.value);
     if (value.own != Own::Owned) {
         retainValue(value);
         value.own = Own::Owned;
     }
     emptyMovedLocal(argument);
+    if (!isShareTransfer(argument))
+        emitTransferCheck(argument, moved);
     hir::Value *taken =
         builder_.callRuntime(builder_.boolType(), "rt_channel_send", {self, toSlot(value)});
     releaseIfOwned(channel);
@@ -224,7 +238,9 @@ void HirEmitter::emitSpawn(const SyntaxNode &node) {
     releaseDeadLocals(call, nodes);
     locate(node);
     for (size_t i = 0; i < nodes.size(); ++i)
-        emitTransferCheck(*nodes[i], arguments[i]);
+        if (isShareTransfer(*nodes[i]))
+            emitTransferCheck(*nodes[i], arguments[i]);
+    const std::vector<Val> moved = arguments;
     std::vector<Ty> types;
     for (size_t i = 0; i < arguments.size(); ++i) {
         types.push_back(substitute(target.parameters[i], callBindings));
@@ -234,6 +250,9 @@ void HirEmitter::emitSpawn(const SyntaxNode &node) {
     }
     for (size_t i = 0; i < nodes.size(); ++i)
         emptyMovedLocal(*nodes[i]);
+    for (size_t i = 0; i < nodes.size(); ++i)
+        if (!isShareTransfer(*nodes[i]))
+            emitTransferCheck(*nodes[i], moved[i]);
 
     SpawnThunk thunk;
     if (!callBindings.empty()) {

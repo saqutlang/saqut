@@ -282,6 +282,7 @@ class HirEmitter {
     };
     Val emitCopy(const frontend::SyntaxNode &node);
     void emitTransferCheck(const frontend::SyntaxNode &argument, const Val &value);
+    bool isShareTransfer(const frontend::SyntaxNode &argument) const;
     void emptyMovedLocal(const frontend::SyntaxNode &argument);
     void emitSpawn(const frontend::SyntaxNode &node);
     void emitSpawnThunks();
@@ -300,7 +301,8 @@ class HirEmitter {
     std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
-    Val emitSend(const frontend::SyntaxNode &argument, const Val &channel, Val value);
+    Val emitSend(const frontend::SyntaxNode &argument, const Val &channel, const Val &moved,
+                 Val value);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);
     Val checkedCapacity(const frontend::SyntaxNode &node, const Val &capacity);
     void emitChannelForEach(const frontend::SyntaxNode &node);

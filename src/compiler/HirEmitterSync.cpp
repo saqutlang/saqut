@@ -22,12 +22,17 @@ void HirEmitter::storeInNewMutex(const SyntaxNode &node, Val &mutex) {
     holdOperand(argument, value);
     releaseDeadLocals(node, {&argument});
     locate(node);
-    emitTransferCheck(argument, value);
+    bool shared = isShareTransfer(argument);
+    if (shared)
+        emitTransferCheck(argument, value);
+    const Val moved = value;
     value = convertTo(value, mutexType.parameters()[0]);
     hir::Value *bits = ownSlot(value);
+    emptyMovedLocal(argument);
+    if (!shared)
+        emitTransferCheck(argument, moved);
     builder_.callRuntime(builder_.voidType(), "rt_mutex_unlock",
                          {builder_.refBits(hirType(mutexType), handle.value), bits});
-    emptyMovedLocal(argument);
     mutex.value = handle.value;
 }
 
