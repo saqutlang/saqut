@@ -90,6 +90,8 @@ if(Python3_FOUND)
     # The debug adapter over its real stdin/stdout (tests/dap/)
     add_test(NAME dap COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/dap/test_dap.py" $<TARGET_FILE:saqut>)
     set_tests_properties(dap PROPERTIES TIMEOUT 600)
+    add_test(NAME dap-protocol COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/dap/test_protocol.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(dap-protocol PROPERTIES TIMEOUT 600)
 endif()
 
 

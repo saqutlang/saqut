@@ -47,6 +47,7 @@ Renkleri ezmek için kendi `editor.tokenColorCustomizations` ayarına aynı scop
 
 ## Test
 `cd test && npm install && node tokenize.js` (renklendirme), `node test/extension.js` (eklenti): seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
+`node test/vscode.js` (`build.sh --test` de koşar): kurulu `code` ile penceresiz ve geçici profilde tanı, tanım, tamamlama, Run File ve F5'i dener; `saqut` için `SAQUT_UNDER_TEST`, yoksa `build-release/saqut`.
 
 ## Bilinen eksikler
 - Anlamsal renk yok.

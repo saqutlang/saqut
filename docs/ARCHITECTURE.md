@@ -24,7 +24,9 @@ Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/run
 
 | Dosyalar | İçerik |
 |---|---|
-| `HIR.cpp` | IR modeli (tipler, modül), `runtimeSignature` tablosu, `opName`, `stripDebug` |
+| `HIRTypes.h`, `HIR.h`, `HIR.cpp` | IR modeli: tipler / değerler, komutlar, modül; `runtimeSignature`, `opName`, `stripDebug` |
+| `Parser.cpp`, `ParserDeclarations`, `ParserFunctions`, `ParserDebug`, `Parser*Instructions.cpp` | `.hir` ayrıştırıcısı: üst düzey, tipler ve tablolar, fonksiyon gövdesi ve sabitler, debug etiketleri, komutlar |
+| `Printer.cpp`, `PrinterFunction`, `PrinterInstruction`, `PrinterNames`, `PrinterText` | `.hir` yazıcısı: modül, fonksiyon gövdesi, komut, adlandırma, sabit metinleri |
 | `Verifier.cpp` | `hir::verify` giriş noktası |
 | `VerifierReport`, `VerifierTypeRules` | hata listesi ve konumu; tip ve sabit kuralları |
 | `VerifierDeclarations` | tipler, fonksiyon tabloları, globaller, extern fonksiyonlar |
@@ -41,6 +43,18 @@ Kod yerleri: `src/heavyir/` (HIR, Builder, Lexer/Parser, Lower, RcOpt), `src/run
 | `LowerInstruction` | opcode yönlendirmesi |
 | `LowerFamilies.h` + `LowerArithmetic/Objects/Strings/Arrays/CounterInstructions/Calls/References/Control.cpp` | komut aileleri (her biri ayrı sınıf) |
 | `LowerArrayAccess.h`, `LowerConversions`, `LowerAtomics` | dizi başlığı/eleman erişimi, sayı dönüşümleri, `atomic<T>` |
+
+**LightIR → LLVM (`src/backend/`).**
+
+| Dosyalar | İçerik |
+|---|---|
+| `Lowering.cpp` | giriş: modül çevirisi, parçaları sırayla çalıştırır |
+| `LoweringContext.h`, `LoweringTypes`, `LoweringValues`, `LoweringGlobals` | ortak bağlam, LLVM tipleri, operand değerleri, globaller |
+| `LoweringDeclarations` | fonksiyon bildirimleri ve öznitelikleri |
+| `LoweringDebug`, `LoweringDebugTypes` | DWARF: fonksiyon kapsamı / debug tipleri |
+| `LoweringFunction`, `LoweringShadowStack` | fonksiyon gövdesi, GC gölge yığını |
+| `LoweringInstruction` | opcode yönlendirmesi |
+| `LoweringFamilies.h` + `LoweringArithmetic/Conversions/Decimal/Memory/Calls/Control/Intrinsics.cpp` | komut aileleri (her biri ayrı sınıf) |
 
 ## 2. LightIR
 
@@ -211,7 +225,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Gizli ilkeller.** `__ad` biçiminde, C++ runtime fonksiyonuna bağlanan çağrılar
   (üretim tablosu boş; `compiler/TestPrimitives.h` kayıt defteri). Yalnız std dosyaları çağırabilir;
   diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut sqttest` sürerken kaydedilir
-  (`tests/std/probe.sqt`, `SqtDriver.cpp`); üretim ikilisinde ikisi de yoktur.
+  (`tests/std/probe.sqt`, `SqtTests.cpp`); üretim ikilisinde ikisi de yoktur.
 - **`as` dönüşümleri ve harf sayısı** (L-3.10–3.13, K-73, K-79): gövdeler saQut'tır, `std/string.sqt`'de
   (`stringToCodePoints`, `formatInteger`, `parseInteger`, `letterCount`; dışa aktarılmaz). Derleyicide yalnız
   ince bağlama kalır (`HirEmitterStringCast.cpp`, `HirEmitter::standardFunction`): `as` çağrısı doğru
@@ -296,6 +310,20 @@ okunmaz, kurulum dizininden bağımsızdır.
 - JIT: ORC + GDB JIT arayüzü; debug modunda büyük kod modeli (PLT stub'ı lldb `next`'i bozuyordu) + `uwtable`.
 - AOT: `saqut build x.hir [-g] [-O0..3]`; `-Wl,-O0` ile linkleme (GNU ld string birleştirmesi `.debug_str_offsets`'i bozuyor).
 - `.saqut_debug` v1: tip ve fonksiyon tabloları (görünen tür DWARF'a sığmadığı için).
+
+## 5b. Sürücü (`src/driver/`)
+
+| Dosya | İş |
+|---|---|
+| `HirSource.*` | `.hir` oku + doğrula, LightIR'a indir + doğrula, `@main` denetimi |
+| `Execute.*` | JIT: `compileForRun` → `runCompiled` → `checkOutcome` (sızıntı, desc, çıkış kodu); `executeModule` üçü birden, süre ölçümü |
+| `HirDriver.*` | `.hir` komutları (run, build, fmt, lower), `applyRcOpt` |
+| `AotBuild.cpp` | object + giriş köprüsü + lld ile bağlama |
+| `SqtDriver.*` | `.sqt`: yükle → denetle → üret → çalıştır |
+| `ModuleLoader.*` | dosya ve import yükleme (`SourceReader` kancası) |
+| `TestRunner.*` | koşucuların ortağı: alt süreç, satır/dosya yardımcıları, yönerge satırı, sayaç |
+| `HirTests.*`, `RcOptTests.cpp`, `RuntimeContractTests.cpp` | `tests/hir`, `neg-hir`, `rcopt`, desc ve sahiplik tablosu |
+| `SqtTests.cpp`, `SqtExpectations.*`, `SqtIrChecks.*` | `tests/sqt`: koşu, yönergeler, IR denetimleri |
 
 ## 6. Test altyapısı
 

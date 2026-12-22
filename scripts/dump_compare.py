@@ -8,6 +8,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FLAGS = [["--dump-hir"], ["--dump-lir"], ["--dump-llvm"], ["--dump-llvm", "--debug"]]
 
 
+def in_panic_order(text):
+    # threads that panic report in any order: sort only the panic lines, among their own places
+    lines = text.split(b"\n")
+    places = [i for i, line in enumerate(lines) if line.startswith(b"panic: ")]
+    for place, line in zip(places, sorted(lines[i] for i in places)):
+        lines[place] = line
+    return b"\n".join(lines)
+
+
 def dump(binary, flags, path):
     # the program runs too: its output is cut by the time limit only when it hangs on purpose
     environment = dict(os.environ, SAQUT_WORKERS="1")
@@ -16,7 +25,7 @@ def dump(binary, flags, path):
                                 env=environment, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return "timeout"
-    return result.stdout + result.stderr
+    return result.stdout + in_panic_order(result.stderr)
 
 
 def compare(job):
