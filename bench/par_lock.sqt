@@ -1,0 +1,28 @@
+// 64 threads that compute a little and then take the same mutex.
+void work(counter : mutex<long>, done : channel<bool>) {
+    let x : int = 1;
+    for (let i : int = 0; i < 20000; i += 1) {
+        for (let k : int = 0; k < 200; k += 1) {
+            x = (x * 7 + k) % 100003;
+        }
+        lock (counter as value) {
+            value += 1 as long;
+        }
+    }
+    done.send(x >= 0);
+}
+
+int main() {
+    let counter : mutex<long> = mutex<long>(0 as long);
+    let done : channel<bool> = channel<bool>(64);
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn work(counter, done);
+    }
+    for (let t : int = 0; t < 64; t += 1) {
+        done.receive();
+    }
+    lock (counter as value) {
+        print(value as string);
+    }
+    return 0;
+}

@@ -120,6 +120,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
+- **SORU S-2d-KAPI** (2026-12-22): kapı (9436c45'e göre en fazla +%3) tam geçmiyor. `atomic_add` +%830 ve `lock_pair` +%12 S-2c'den geliyor (görev başındaki ikili aynı); `list_churn` +%3,2, ölü listesinde TAŞINDI bitini koruyan maskeyle birlikte sınırı az aşıyor. Ayrıntı `REPORT-T.md` FAZ S-2d. Öneri: atomik işlemlerin bedeli beklenen olarak kabul edilsin (bu iki bench kapı dışı ya da yeni temel), `list_churn` farkı kabul edilsin.
 - (cevaplandı: K-125) SORU T-S1b.
 - (cevaplandı 2026-12-22: ADR-9/2) SORU T-S2b, S-2b kapısı: fark tasarımın bedeli değildi; bırakma yolu tek karşılaştırmaya indi, en kötü bench +%1,7. S-2c başlayabilir.
 - (cevaplandı 2026-12-22: K-128, evet; iş `NEXT-MISSION-S2.md` S-2e/0) SORU T-PANIC: thread panic'i stderr'e yazsın mı.

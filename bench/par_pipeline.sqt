@@ -1,0 +1,35 @@
+// A chain of 8 stages connected by channels; every stage computes a little per value.
+void stage(input : channel<int>, output : channel<int>) {
+    for (const v : int in input) {
+        let x : int = v;
+        for (let i : int = 0; i < 2000; i += 1) {
+            x = (x * 7 + i) % 100003;
+        }
+        output.send(x);
+    }
+    output.close();
+}
+
+void source(output : channel<int>) {
+    for (let i : int = 0; i < 100000; i += 1) {
+        output.send(i);
+    }
+    output.close();
+}
+
+int main() {
+    let chain : channel<int>[] = [];
+    for (let i : int = 0; i < 9; i += 1) {
+        chain.push(channel<int>(64));
+    }
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn stage(chain[i], chain[i + 1]);
+    }
+    spawn source(chain[0]);
+    let total : long = 0;
+    for (const v : int in chain[8]) {
+        total += v as long;
+    }
+    print(total as string);
+    return 0;
+}

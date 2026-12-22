@@ -1,0 +1,19 @@
+// 100 000 short threads.
+void work(n : int, out : channel<int>) {
+    out.send(n % 3);
+}
+
+int main() {
+    let out : channel<int> = channel<int>(1024);
+    let total : long = 0;
+    for (let round : int = 0; round < 100; round += 1) {
+        for (let t : int = 0; t < 1000; t += 1) {
+            spawn work(t, out);
+        }
+        for (let t : int = 0; t < 1000; t += 1) {
+            total += (out.receive() ?? 0) as long;
+        }
+    }
+    print(total as string);
+    return 0;
+}

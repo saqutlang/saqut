@@ -1,0 +1,21 @@
+// 64 threads of pure arithmetic, no allocation.
+void work(seed : int, out : channel<long>) {
+    let x : long = seed as long;
+    for (let i : int = 0; i < 20000000; i += 1) {
+        x = (x * (31 as long) + (i as long)) % (1000003 as long);
+    }
+    out.send(x);
+}
+
+int main() {
+    let out : channel<long> = channel<long>(64);
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn work(t, out);
+    }
+    let total : long = 0;
+    for (let t : int = 0; t < 64; t += 1) {
+        total += out.receive() ?? 0;
+    }
+    print(total as string);
+    return 0;
+}

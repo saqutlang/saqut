@@ -1201,3 +1201,119 @@ Kırma testleri: `thread_lock_guard`, `thread_lock_result_values`, `thread_atomi
 
 ### S-2d, S-2e
 SON DURUM: BAŞLANMADI.
+
+## FAZ S-2d: thread'ler çekirdeklere dağıldı
+
+Görev `NEXT-MISSION-S2D.md`. Makine: i5-10200H, 4 çekirdek / 8 thread, `powersave` yöneticisi (`lscpu`).
+
+### Maddeler
+1. **Yeni yapı, tek işçi.** SON DURUM: bitti. Her işçinin kendi OS yığınında döngüsü var, geçiş yalnız thread↔döngü; park belirteci, türü sabit kayıt havuzu.
+2. **Süreç geneli durum.** SON DURUM: bitti (liste aşağıda).
+3. **Çok işçi.** SON DURUM: bitti, tek kilitli ortak kuyruk + işçi başına "sıradaki" yuvası + bir dönen işçi. İşçi başına kuyruk ve çalma YAPILMADI: ölçekleme hedefleri onsuz tuttu (6).
+4. **Testler.** SON DURUM: bitti. `sqttest` `spawn`/`onMessage` içeren programı 1 ve 4 işçiyle koşar; `tests/stress` + `scripts/thread_stress.sh`.
+5. **Mutasyonlar.** SON DURUM: bitti, hepsi yakalanıyor.
+6. **Ölçüm.** SON DURUM: ölçekleme hedefi tuttu; ping-pong tek işçide sınırda; kapı TAM GEÇMEDİ (aşağıda).
+
+### Süreç geneli durum
+| durum | koruma |
+|---|---|
+| heap: `gHeapSlowOnly`, `gMallocMode` | thread başlamadan yazılır, sonra salt okunur |
+| heap: `gRetiredHeaps` / `gMappedBlocks` / ortak sayfa havuzu | `gSharedLists` / atomik / havuz kilidi; `Page` alanları atomik |
+| handle: `gLiveHandles` / `gHandles` | atomik / `gHandleLock` |
+| cycles: `gMode`, sayaçlar, `gPollCount`, `gRuntimePreemption` | atomik |
+| cycles: `gPreemptDisabled`, `gPollCounting`, `gCyclesDisabled` | koşudan önce yazılır |
+| isolate: `gIsolates`, `gNextId` | `gIsolatesMutex` |
+| isolate: bellek listesi, `retiredLive`, ölümsüz stringler | `memoryLock` |
+| thread: `gInterrupts`, `gThreadPanicked` | atomik |
+| rt: `gDebugChecks`, `gLockChecks`, `gArgs`, `gAotIsolate` | koşudan önce yazılır |
+| rt: `gStats` | atomik ekleme |
+| transfer: geçiş denetiminin çalışma listeleri | thread'in `Memory`'sinde |
+| engelleyen havuz / yığın havuzu / zamanlayıcı kaydı | kendi kilidi |
+| sysmon `started`, tohum | atomik / zamanlayıcı kilidi |
+| `Experiment` globalleri | yalnız deney derlemesi; özel kipte tek işçi |
+
+TLS yalnız `tlsWorker`, `tlsPreviousStack` ve sinyal yığını; hiçbirinin adresi geçiş boyunca tutulmaz. Park ederken `std::mutex` tutulmaz. Engelleyen havuz thread'i zamanlayıcı kilidi altında doğrudan uyandırır (eventfd yok).
+
+### Bulunan yarışlar ve hatalar
+| belirti | çakışan iki erişim / neden | düzeltme |
+|---|---|---|
+| `thread_handle_many` 4 işçide nesne sızdırıyor (kapasite 0) | gönderenin `channel.send` döndükten sonraki `release`'i (atomik olmayan sayaç) ile alıcının başka çekirdekteki `release`'i | derleyici: tutamaç dışı referans öğede `rt_channel_send` çağrı yerinde, gönderen değer görünmeden önce bırakır (`6c38a1f`) |
+| `thread_panic_cleanup` yalancı kilitlenme | bekleyen sahibi okurken sahibi kilitsiz bırakıp bitiyor, `rt_thread_alive` yanlış "zehirli" diyor | yalnız `poisoned` bayrağı |
+| ölü listesindeki nesne sayfa sahibinin yürüyüşünde canlı görünür | rc alanına yazılan bağ TAŞINDI bitini siliyor | bit korunur |
+| (eski, tek işçide de) gönderen panic'leyince alıcının string'i bırakılıyor (ASan UAF) | son tutan olarak kalan paylaşılan string işaretsiz | `40c3dac` |
+| (eski) 10 bin thread ≈1,9 GB RSS | kayıt, koruma bölgesi kapanmadan yazılıyor, huge page koruma bölgesinde kalıyor | önce `mprotect` + `MADV_NOHUGEPAGE`; sonra canlıyken 163 MB |
+| ASan: işçi çıkışında `munmap` hatası | ASan bizim sinyal yığınımızı serbest bırakmaya çalışıyor | çıkışta eski `stack_t` geri yüklenir |
+
+### ANY_ORDER ve test değişiklikleri
+- `thread_dropped_sender_passes_room.sqt`: `// ANY_ORDER` (iki thread'in satırlarının sırası dilde belirsiz). Başka işaret yok.
+- `thread_panic_cleanup.sqt`: `entries[999]` yerine `n == 999` girdisi aranır (yazarların sırası belirsiz); beklenen çıktı aynı.
+- Yeni yönerge `// PARALLEL`: program yalnız çok işçiyle biter (`thread_parallel_wake.sqt`).
+
+### Test sayıları
+| derleme | sqttest (1 ve 4 işçi birlikte) | `saqut test` |
+|---|---|---|
+| Release | 1783 kontrol / 441 program / 0 hata | tamamı geçti |
+| Debug | 1783 / 441 / 0 | tamamı geçti |
+| ASan | 1773 / 441 / 0 (RSS kontrolleri ASan'de yok) | tamamı geçti |
+
+`adv*` kırma programları 2/4/8 işçide tek işçiyle aynı çıkış kodu ve (sırasız) çıktı.
+
+### Yük testi (program × işçi 1/2/4/8 × 50)
+Programlar: `messages` (200×1000, kapasite 0/1/64), `mutex_atomic`, `short_threads`, `panics`, `graphs` (halka), `frozen`, `callbacks`, `sleep_close`, `closed_senders`, `nested_lock`, `deadlock_full`, `deadlock_empty`.
+- Release: 2400 koşu, 0 hata.
+- ASan: 2400 koşu, 0 hata.
+
+### Mutasyonlar (`SAQUT_COMPILER_MUTATE`, `build-mutation`, `sqttest tests/sqt`; kontrol 0 hata)
+| no | bozulan | düşen kontrol | yakalayan (örnek) |
+|---|---|---|---|
+| 223 | park belirteci yeniden denetlenmez | 26 | `thread_15_mutex`, `thread_lock_contention` [4] |
+| 224 | yield eden thread kendini geçişten önce kuyruğa koyar | 4 | `thread_yield_many`, `thread_lock_contention` [4] |
+| 225 | uyuyan işçi uyandırılmaz | 2 | `thread_parallel_wake` [4] |
+| 226 | ortak geçiş çalışma listeleri (`gVisited`) | 4 | `thread_parallel_graphs`, `thread_handle_many` [4] |
+| 227 | `send` değer görünür olduktan sonra bırakır | 2 | `thread_handle_many`, `thread_memory_moved_cycle` [4] |
+| 209 | baton denetimi yok (var olan) | 5 | `thread_callback_not_on_yield` |
+
+### Ölçekleme (`scripts/scale_bench.py build-release/saqut 5`, duvar süresi ortancası, derleme dahil)
+| bench | 1 (s) | 2 (s) | 4 (s) | 8 (s) | 4× hızlanma |
+|---|---|---|---|---|---|
+| par_compute | 4,571 | 2,349 | 1,224 | 0,699 | 3,73 |
+| par_tree | 4,539 | 2,386 | 1,299 | 1,252 | 3,50 (sınırda) |
+| par_pipeline | 5,815 | 2,968 | 1,530 | 0,879 | 3,80 |
+| par_shared | 0,631 | 0,366 | 0,231 | 0,279 | 2,73 |
+| par_lock | 0,944 | 0,509 | 0,330 | 1,235 | 2,86 |
+| par_spawn | 0,400 | 0,263 | 0,258 | 0,316 | 1,55 |
+
+`par_lock` 8 işçide tek işçiden yavaş: `perf`'te ilk sıra `pthread_mutex_lock` (%8,9, zamanlayıcı kilidi), ardından `workerLoop`/`unparkThread`; `perf stat`'te sys 3,1 s. Ortak kuyruk darboğazı; işçi başına kuyruk bir sonraki aday.
+
+### Mesajlaşma
+Ping-pong (`bench/par_pingpong.sqt`, 1 M tur, kapasite 0, 9 koşu ortancası, süre derleme dahil):
+| ikili | 1 işçi, tek çekirdeğe bağlı | 1 işçi serbest | 4 işçi serbest |
+|---|---|---|---|
+| görev başı | 0,348 s | 0,346 s | 0,346 s (tek thread) |
+| yeni | 0,412 s (+%18) | 0,419 s (+%21) | 0,405 s (+%17) |
+
+Tek işçide +%20 sınırında (bağlı tutuyor, serbest tutmuyor). 4 işçide tur başına ≤0,41 µs (hedef ≤1 µs tuttu).
+
+`scripts/send_bench.py` (move, denetimli; önce → sonra):
+| bench | N=10 | N=1000 | N=100000 | N=1000000 |
+|---|---|---|---|---|
+| send_array_struct | 55 → 55 ns | 52 → 62 ns | 54 → 58 ns | 60 → 57 ns |
+| send_list | 145 → 167 ns | 12,3 → 15,0 µs | 1,50 → 1,67 ms | 18,2 → 19,5 ms |
+| send_tree | 138 → 166 ns | 13,4 → 13,7 µs | 1,84 → 1,66 ms | 20,0 → 20,0 ms |
+| send_struct_array | 150 → 146 ns | 11,0 → 11,0 µs | 1,34 → 1,50 ms | 20,0 → 22,1 ms |
+
+`send_list`/`send_tree` N=10'da +%15–20 ölçüldü; nedeni ayrıştırılmadı (tek koşu dizisi).
+
+### Kapı (`scripts/gate_bench.py <9436c45> build-release/saqut 9`, sınır +%3)
+**Tam geçmedi.** 25 bench'ten 3'ü sınır üstünde: `atomic_add` +%830, `lock_pair` +%12,3, `list_churn` +%3,2. En yakın: `binary_trees_small` +%2,7, `tree_build` +%2,6.
+- `atomic_add`, `lock_pair`: görev başındaki ikili de aynı (0,506 / 0,356 s; yeni 0,506 / 0,360 s; eski 0,055 / 0,321 s). Bu görevden gelmiyor.
+- `list_churn`, `tree_build`: 31 koşuda eskiye göre +%3,4–3,6 ve +%2,7–3,8 arası oynuyor. `perf stat` (kullanıcı alanı komut sayısı) bu görevle `list_churn` +%2, `tree_build` +%1,7: ölü listesinde TAŞINDI bitini koruyan maske. İki düzeltme denendi (bayrak testlerini birleştirmek; biti yalnız gerektiğinde eklemek), ikisi de net kazanç vermedi ve geri alındı. Soru `PLAN.md`'de.
+
+### Sapmalar
+- 1. adımın commit'inde dokunulan runtime dosyalarının `clang-format` biçimi davranışla aynı commit'te.
+- `maxRunning()` varsayılanı artık çekirdek sayısı (eskiden 1); `setMaxRunning` koşarken daraltıp genişletir.
+- HIR testlerinin doğrudan `rt_spawn`'ı tek işçide kalır (yalnız dilin `spawn`'ı işçileri başlatır).
+- 400 satır üstü: `rt.cpp` 790, `heap.cpp` 687, `cycles.cpp` 420 (önceden de üstündeydi), `SqtDriver.cpp` 466 → 516.
+
+### Koşulmayanlar
+TSan (S-2e); tam mutasyon taraması ve fuzz/fark testleri (K-63, toplu koşulacak); taşınmış nesnelere zayıf kutu (ADR-9/9) ayrıca sınanmadı.

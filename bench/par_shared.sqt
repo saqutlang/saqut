@@ -1,0 +1,31 @@
+// 64 threads read one frozen table; every read takes a reference of an element.
+struct Item { n : int; name : string; }
+struct Table { items : Item[]; }
+
+void work(table : shared<Table>, out : channel<long>) {
+    let total : long = 0;
+    for (let i : int = 0; i < 4000000; i += 1) {
+        total += (table.items[i % 100].n + table.items[i % 100].name.length) as long;
+    }
+    out.send(total);
+}
+
+int main() {
+    let built : Table = {items = []};
+    for (let i : int = 0; i < 100; i += 1) {
+        built.items.push({n = i, name = "item " + (i as string)});
+    }
+    let ch : channel<shared<Table>> = channel<shared<Table>>(1);
+    ch.send(share built);
+    let out : channel<long> = channel<long>(64);
+    let table : shared<Table> = ch.receive() else { return 1; };
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn work(table, out);
+    }
+    let total : long = 0;
+    for (let t : int = 0; t < 64; t += 1) {
+        total += out.receive() ?? 0;
+    }
+    print(total as string);
+    return 0;
+}

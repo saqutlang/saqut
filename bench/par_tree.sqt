@@ -1,0 +1,36 @@
+// 64 threads that each build and drop binary trees in their own heap.
+struct Node { left : opt<Node>; right : opt<Node>; n : int; }
+
+opt<Node> grow(depth : int) {
+    if (depth <= 0) {
+        return null;
+    }
+    let node : Node = {left = grow(depth - 1), right = grow(depth - 1), n = depth};
+    return node;
+}
+
+int count(node : opt<Node>) {
+    let here : Node = node else { return 0; };
+    return 1 + count(here.left) + count(here.right);
+}
+
+void work(out : channel<long>) {
+    let total : long = 0;
+    for (let i : int = 0; i < 400; i += 1) {
+        total += count(grow(13)) as long;
+    }
+    out.send(total);
+}
+
+int main() {
+    let out : channel<long> = channel<long>(64);
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn work(out);
+    }
+    let total : long = 0;
+    for (let t : int = 0; t < 64; t += 1) {
+        total += out.receive() ?? 0;
+    }
+    print(total as string);
+    return 0;
+}
