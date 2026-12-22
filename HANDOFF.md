@@ -10,20 +10,14 @@ Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISI
 
 ## Neredeyiz
 - **Bitti:** referans sayımı + döngü toplayıcı, bellek ayırıcı, green thread altyapısı (zamanlayıcı, kesme, sysmon).
-- **Thread'ler, tek OS thread (S-1):** `channel<T>`, `spawn`, sahiplik kuralları, taşıma/`copy` bitti ve doğrulandı (sqttest 1351 kontrol / 348 program / 0 hata, normal ve ASan; Release ve ASan `saqut test` 0 hata).
-- **Şu an çalışan (S-1b):** `NEXT-MISSION-THREADS.md` sonundaki bölüm: `onMessage`, `share`/`shared<T>`, `mutex`, `atomic`, `lock`, ölü yerelin taşımayı engellememesi, thread'de yığın taşmasının yalnız o thread'i bitirmesi, fonksiyon sonucunun sahipli sayılması, Debug derlemesindeki 114 dwarfdump hatası. Rapor `REPORT-T.md` "FAZ S-1b"ye yazılır. Çalışma ağacındaki commit edilmemiş `src/`, `std/`, `tests/` değişiklikleri bu işindir.
+- **Thread'ler, tek OS thread (S-1, S-1b):** dilin thread özelliklerinin hepsi (`spawn`, `channel`, `onMessage`, `share`, `mutex`, `atomic`, `lock`) bitti ve mimarca doğrulandı: sqttest 1502 kontrol / 393 program / 0 hata (Debug, Release, ASan), `saqut test` üçünde de 0 hata.
+- **Şu an çalışan (S-2):** `NEXT-MISSION-S2.md`, thread'leri çekirdeklere dağıtma; tasarım `docs/ADR.md` ADR-9. Rapor `REPORT-T.md` "FAZ S-2"ye. Çalışma ağacındaki commit edilmemiş `src/`, `std/`, `tests/` değişiklikleri bu işindir.
+- **Kullanıcı cevabı bekleyen:** spawn edilen thread'in panic'i stderr'e yazsın mı (`PLAN.md`, SORU T-PANIC; öneri: evet).
 
 ## Sıradaki işler
-1. S-1b'yi doğrula: testleri kendin koş, bozma denemeleri yaz, seçili bench'leri yinele, push et.
-2. **ADR-8, thread'leri çekirdeklere dağıtma (Go gibi), henüz yazılmadı.** Bilinen zorluklar:
-   - Döngü toplayıcı bugün isolate'in bütün yığınını geziyor (K-113). Thread'ler OS thread değiştirince başka thread'in nesnelerine dokunur, yarış olur. Aday: thread başına aday listesi. Tamponsuz tasarım hız için seçilmişti; `binary_trees` ve `tree_parse` gerilemesi ölçülmeli.
-   - Ayırıcı: başka OS thread'inin sayfasındaki nesnenin bırakılması (uzak bırakma listesi).
-   - Taşınan düğümler gönderenin aday listesinde kalmamalı.
-   - Ana thread diğerlerinden etkilenmemeli (K-120/7, K-121/9). `shared<T>` sayacı atomik; diğer sayaçlar atomik olmadan kalmalı.
-   - Önce prototip ve ölçüm. Thread kullanmayan programlar belirgin yavaşlarsa kullanıcıya seçenekle git.
-3. S-2: çok çekirdek uygulaması, veri yarışı denetimi (TSan), çekirdek sayısına göre hızlanma bench'i.
-4. FFI (yön: K-122): bildirimler gömülü `.sqt`, C sembolü doğrudan çağrılır, host kodu tek klasörde. Birlikte bağımsız kurulum: LLVM'i statik bağlama, LLD'yi gömme.
-5. LSP, DAP, CLI.
+1. S-2 raporunu doğrula: testler (Debug, Release, ASan, TSan), bozma denemeleri, thread'siz bench'ler (gerileme ≤ %3), ölçekleme bench'leri; sonra push.
+2. FFI (yön: K-122): bildirimler gömülü `.sqt`, C sembolü doğrudan çağrılır, host kodu tek klasörde. Birlikte bağımsız kurulum: LLVM'i statik bağlama, LLD'yi gömme.
+3. LSP, DAP, CLI.
 
 ## Kullanıcının istekleri (karar kaydı değil, sırası gelince ele alınacak)
 - **Bağımsız kurulum:** indir, vsix'i yükle, kodla. Python, devel paketi ya da derleyici kurdurma yok. Tek dosya olması şart değil. Bugünkü durum: LLVM paylaşımlı bağlı, `saqut build` sistemdeki `c++`'ı çağırıyor, ikili glibc 2.38+ istiyor.

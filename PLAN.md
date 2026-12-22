@@ -113,12 +113,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 ## 4. Açık sorular
 
 ### Şimdi karar gerekenler
-- **SORU T-S1b** (2026-12-22, S-1b uygulamasında çıkanlar; bugün uygulanan davranış parantezde):
-  1. `lock` kaçış kuralı K-121/13'ten katı: korunan veriye konan değer yeni ya da `copy` olmalı; bloktan türeyen değer fonksiyona verilemez, lambda yakalayamaz. Böyle kalsın mı? (uygulanan: katı)
-  2. K-120/18 iletisi "`copy` ya da `share` yaz" diyor, ama ödünç değeri `share` etmek de derleme hatası (K-121/10). İletiden `share` çıksın mı? (uygulanan: öneri iletide var)
-  3. K-121/8: açık kanalda bekleyen geri çağrı varsa kilitlenme tanısı verilmez; gerçek bir kilitlenme de sessizce bekler. Kabul mü? (uygulanan: bekler)
-  4. Geri çağrının parametresi `move` edilemiyor (lambda parametresi ödünç sayılıyor); alınan değer sahipli sayılsın mı? (uygulanan: `copy` gerekir)
-  5. `onMessage` yakalaması için eksikler: for-each/`lock` değişkeni, geç başlatılan yerel, `this`, ve hem geri çağrının hem başka bir lambdanın yakaladığı değişken derleme hatası veriyor. Kapatılsın mı?
+- (cevaplandı: K-125) SORU T-S1b.
+- **SORU T-PANIC** (2026-12-22, kullanıcıya): spawn edilen thread'in panic'i bugün stderr'e hiçbir şey yazmaz (geri çekilen aktör modelinden kalan davranış, yalnız `--debug` yazar). Program sessizce eksik sonuçla ve 0 koduyla bitebilir. Öneri: her zaman tek satır `panic: <sebep> at <dosya:satır:sütun>` yazılsın; çıkış kodu ve diğer thread'ler etkilenmesin.
 - **S-2 işi:** `atomic<T>`, `mutex<T>`, kanal ve `shared<T>` sayaçları bugün tek OS thread'e güveniyor; çok çekirdekte gerçek atomik işlemler ve atomik RC gerekir (K-121/10).
 - (cevaplandı: K-120/24) **SORU T-K120e** (2026-12-22): K-120/24 yerel takma ad.
   (a) `let d = b.boxData` / `cursor = current.next` her zaman `copy` isterse struct bağlı liste/ağaç gezintisi bozulur (her adımda derin kopya; tests/sqt/structs.sqt, pseudo/syntax/07). Öneri: böyle bir yerel "ödünç yerel" olur: okunur, yazılır, gezilir; ama `move`/anahtar sözcüksüz `send` derleme hatası ("copy ya da share yaz"). Sahipli yalnız literal, kurucu, `copy`, `receive` sonucu.

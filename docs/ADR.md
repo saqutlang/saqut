@@ -220,3 +220,46 @@ sayılı döngüyü N'lik parçalara bölüp yoklamayı dış döngüye koymak (
 
 **Reddedilen seçenekler.** Her alan okumasında retain (gereksiz maliyet); alanları da salt-okunur saymak (konforu boşuna bozar);
 sinyalle asenkron kesme (Go 1.14 modeli; ödünç güvenliğini ve RC kurallarını bozar).
+
+## ADR-9: Green thread'ler çekirdeklere dağılır; yığın thread'e aittir (2026-12-22)
+
+**Durum:** kabul (K-124). Değiştirdikleri: ADR-6 ve K-84/K-18'in "nesneler isolate'e ait, isolate = OS thread" kısmı.
+
+**Bağlam.** K-120/7 Go gibi M:N zamanlama ister: green thread'ler OS thread'ler arasında göçer. Bugünkü yığın, ölü nesne listesi, döngü
+toplayıcı durumu ve `rt_cc_epoch` bütün green thread'lerde ortaktır; iki çekirdekte yarış olur. Dil ise yazılabilir nesnenin iki
+thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Yığını da aynı sınırdan bölmek doğal.
+
+**Karar.**
+1. **Yığın green thread'e aittir** (geri çağrı grubu tek yığın paylaşır; aynı anda yalnız batonu tutan koşar). Yığınla birlikte gidenler:
+   canlı sayacı, ölü nesne listesi, toplayıcı durumu, epoch, "toplama bekliyor" bayrağı. Thread göçerken yığını onunla gider. Ayırma,
+   bırakma ve toplama kilitsizdir; toplama yalnız o thread'i durdurur. K-113'ün "yığını gez" yöntemi aynen kalır.
+2. **Uzak bırakma.** Taşınan blok gönderenin sayfasında kalır. `heapFree` sayfanın sahibini kendi yığınıyla karşılaştırır; farklıysa blok
+   sayfanın atomik uzak listesine itilir, sahibi yavaş yolda toplar. Biten thread'in canlı bloklu sayfaları öksüz kalır: uzak liste başına
+   ÖKSÜZ işareti konur, son bloğu bırakan sayfayı havuza verir.
+3. **Büyük bloklar (> 32 KiB) sahipsizdir:** hiçbir yığının listesinde durmaz, kim bırakırsa doğrudan geri verir.
+4. **TAŞINDI biti** (sayaç kelimesi, bit 58; sayaç 58 bit). Gönderim denetimi zaten her düğümü geziyor, biti o koyar. Sahip yığının gezintisi bu
+   nesneleri atlar (başka thread kullanıyor olabilir). TAŞINDI ya da büyük bir nesne aday olursa bit yerine toplayan thread'in açık aday
+   kümesine girer, ölünce kümeden çıkar. Bedel yalnız taşınmış nesnede.
+5. **`shared<T>` grup sayaçlıdır.** Dondurma grafiğin düğümlerini bir gruba yazar; her düğümün sayaç kelimesi `işaret biti | grup adresi` olur.
+   Retain/release grubun tek atomik sayacını değiştirir, sıfırda grup toptan bırakılır (donmuş döngüler de sızmaz). String'in retain/release'i
+   bugün de `rc < 0` dalını taşıyor; soğuk dal ölümsüz (-1) ile grubu ayırır, normal string'e ek maliyet yok.
+6. **Kanal, mutex, atomic** C++ runtime nesneleridir: süreç yığınında, atomik sayaçlı, TypeDesc'te tutamaç bayrağıyla. `atomic<T>` işlemleri LLVM
+   atomik komutlarıdır.
+7. **`mutex<T>` içi.** Korunan veriye giren her değer yeni ya da kopyadır (K-121/13 katı kuralı bu yüzden kalır), girişte gönderim denetiminden geçer:
+   TAŞINDI ve KORUNAN (bit 57) olur. KORUNAN aday, tutulan mutex'in kümesine yazılır; iç içe kilitte içteki kilit açılmadan toplanır. Dışarı
+   çıkan string kopyalanır.
+8. **Zamanlayıcı.** İşçi sayısı = süreç afinitesindeki çekirdek; işçi başına kuyruk, ortak kuyruk, iş çalma. Ana thread (ve geri çağrı grubu) kendi OS
+   thread'inde kalır. Bağlamı henüz saklanmamış thread başka işçiye verilmez: kuyruğa koyma, geçişten sonra yeni yığında yapılır.
+9. **Zayıf referans:** taşınan nesneyi gösteren weak kutular taşıma anında null olur.
+10. **Panic temizliği:** ölen thread'in yığınındaki TAŞINMAMIŞ nesneler toptan bırakılır, tuttukları taşınmış/donmuş/tutamaç referansları bir azaltılır.
+    Yalnız yığında (stack) duran taşınmış nesne sızabilir (çözme yok, K-86).
+
+**Ölçüm (prototip, i5-10200H, 4 fiziksel çekirdek, Release, `taskset -c 2`, 9 koşu medyanı).** Yığın işaretçisi ve canlı sayacı thread kaydında, her
+bırakmada sahip karşılaştırması var: 13 thread'siz bench −%1,4 … +%1,7 (binary_trees +1,5, tree_build +1,4, tree_parse −1,4, string_build +1,7). En
+küçük süreler −%1,3 … +%1,2. sqttest 1502/0. Yalıtık ayırıcı denemesi (thread başına yığın, ağaç kur/yık): 2 thread 1,86×, 4 thread 4,05×; 4'ün
+üstü hızlandırmıyor (fiziksel çekirdek sayısı). Prototip epoch/toplayıcı taşınmasını, uzak listeyi ve zamanlayıcıyı **içermez**.
+
+**Reddedilenler.** İşçi başına yığın (göç eden thread'in nesneleri birkaç yığına dağılır, toplayıcı dünyayı durdurmak ya da pahalı tamponlu aday
+listesine dönmek zorunda kalır); bütün sayaçları atomik yapmak (her retain/release pahalanır); gönderimde her zaman kopya (90 ns yerine 100 µs'ler).
+
+**Bedel.** Thread başına en az birkaç sayfa bellek; çok sayıda küçük thread'de bellek artar (100 bin thread için ayar şimdilik yok, K-120/20).

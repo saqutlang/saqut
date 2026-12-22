@@ -827,7 +827,7 @@ Mutasyonlar (sqttest; kontrol 0 hata):
 | 202 | spawn argüman kutusu sızar | 11 | thread_01, 02, 03 |
 | 203 | paylaşılan graf yine taşınır | 18 | thread_unique_* |
 
-Gönderim maliyeti (send + receive, tek thread, `taskset -c 2`, 5 koşu medyanı, (T(K)-T(0))/K; komut `scripts/send_bench.py <release> <release, denetim kapalı>`; Intel Core i5-12400F, Release -O3):
+Gönderim maliyeti (send + receive, tek thread, `taskset -c 2`, 5 koşu medyanı, (T(K)-T(0))/K; komut `scripts/send_bench.py <release> <release, denetim kapalı>`; Intel Core i5-10200H, Release -O3):
 | bench | N | move, denetimli | move, denetimsiz | copy |
 |---|---|---|---|---|
 | send_array_struct | 10 | 100 ns | 64 ns | 225 ns |
@@ -868,3 +868,117 @@ Sorular:
 1. Fonksiyondan dönen taze değer (`ch.send(build())`) sahipli sayılsın mı? Şu an `copy` istiyor; sahipli sayılırsa güvenlik çalışma zamanı tekillik denetimine kalır.
 2. Spawn edilen thread'de stack overflow yalnız o thread'i mi bitirmeli? Evet ise sinyal işleyicisinden thread bırakmak gerekiyor.
 3. Büyük grafta tekillik denetimi düğüm başına maliyetli (10^6 düğümde 25-29 ms; copy'nin yaklaşık 1/4'ü). Kabul mü?
+
+## FAZ S-1b — TAMAM (7 maddenin hepsi; push yok)
+
+SON DURUM:
+- 1 ölü yerel (K-121/14): TAMAM. `send`/`spawn` sonrasında okunmayan yerel tekillik denetiminden önce referansını bırakır; -O0..-O2, --no-rc-opt, --debug aynı sonuç (sqt-cli).
+- 2 kalan özellikler: TAMAM. `onMessage`, `share`/`shared<T>`/`channel<shared<T>>`, paylaşılan global, `mutex<T>`, `atomic<T>`, `lock` + kaçış kuralı, 11g/23e önerileri. Kalan sözde kod örnekleri testte. Sınırlar "Sapmalar"da.
+- 3 stack overflow: TAMAM (spawn edilen thread'de yalnız o thread biter; ana thread'de program).
+- 4 `weak<channel<T>>` (ve `mutex`/`atomic`): derleme hatası.
+- 5 Debug'daki dwarfdump hataları: `saqutrt` `-g0`; debug tests 160/160. Test ve `--verify` gevşetilmedi.
+- 6 fonksiyon/metot sonucu sahipli: TAMAM; getter'ın döndürdüğü tutulan alan yine tekillik panic'i.
+- 7 tekillik denetimi kaldı.
+
+Değişen ana dosyalar: yeni `compiler/{Liveness,TypeCheckerSync,HirEmitterSync,HirEmitterCallback,OwnershipLock,OwnershipShare}.cpp`, `runtime/callback.cpp`, `std/sync.sqt`; değişen `std/channel.sqt`, `runtime/{scheduler,thread,transfer,isolate}.cpp`, tip denetleyici, emitter, sahiplik geçişi, ayrıştırıcı.
+
+Test (HEAD 9436c45; son commit yalnız PLAN.md):
+| koşu | normal | ASan |
+|---|---|---|
+| sqttest | 1502 denetim / 393 program, 0 hata | aynı |
+| saqut test | lir 15/15, heap 44/44, hir 799/799, debug 160/160 | aynı (heap malloc kipi) |
+| sqt_cli | hepsi geçti | hepsi geçti |
+| ctest (builder, parser-golden, frontend, sqt-cli) | 4/4 | - |
+
+Ara kontrollerde bulunup düzeltilen hatalar: `share` eklerken `move` yazdırımı "share" oluyordu (frontend golden 2 hata); `callback.cpp` AOT kitaplık listesinde yoktu (debug 16/131); kullanılmayan atomic sınıfları her programa derlenip başlangıcı 20,7 -> 33,4 ms yapıyordu; gönderim yolu S-1'e göre ~1,7-2 kat yavaşlamıştı.
+
+Mutasyonlar (`build-mutation`, sqttest; kontrol 0 = 0 hata). Tam derleyici/runtime taraması koşulmadı (K-63); thread ile ilgili olanlar:
+| no | bozulan kural | düşen | yakalayan |
+|---|---|---|---|
+| 190 | thread panic'i programı bitirir | 12 | thread_15b, 18, callback_panic_drops_group |
+| 191 | main beklemez | 14 | thread_04, 09, 18a |
+| 192 | class gönderilebilir | 15 | thread_13a, 13e, sync_type_errors |
+| 193 | struct alanlarına bakılmaz | 3 | thread_13a |
+| 194 | her global kullanılır | 5 | thread_23e |
+| 195 | taşınan yerel kullanılır | 8 | thread_11e, move_flow_errors |
+| 196 | her ifade sahipli | 7 | thread_16e, borrowed_send_errors |
+| 197 | ödünç taşınır | 14 | thread_11f, 11g, 16e |
+| 198 | döngü geri kenarı unutulur | 4 | thread_move_flow_errors, shared_flow_errors |
+| 199 | copy aslını verir | 6 | thread_12, 16a, 16c |
+| 200 | tekillik denetlenmez | 43 | thread_call_result_*, callback_captured_alias |
+| 201 | gönderen referansı tutar | 2 | thread_11a |
+| 202 | spawn kutusu sızar | 24 | thread_01, 02 |
+| 203 | paylaşılan graf taşınır | 43 | thread_call_result_*, unique_* |
+| 204 | overflow programı bitirir | 2 | thread_stack_overflow |
+| 205 | ölü yerel tutar | 2 | thread_dead_locals |
+| 206 | lock açılmaz | 6 | thread_15, 23, lock_ok |
+| 207 | değer lock'tan kaçar | 10 | thread_lock_escape_errors |
+| 208 | shared yazılabilir | 9 | thread_12s, shared_flow_errors |
+| 209 | geri çağrı meşgul thread'i keser | 1 | thread_callback_not_on_yield (ilk denemede yakalanmadı, test eklendi) |
+| 210 | panic'te geri çağrılar kalır | 4 | thread_18, callback_panic_drops_group |
+190-191, 193-196, 201-202, 206-208 son üç commit'ten önceki ikiliyle; 0, 200, 203, 204, 205, 209, 210 son ikiliyle koşuldu (192, 197-199 de ilk turda).
+
+Kırma testleri (tests/sqt/thread_*): dead_locals, live_local_{after,branch,back_edge,lambda}, call_result{,_getter,_element}, stack_overflow{,_main}, lock_{ok,escape_errors}, mutex_{initial_alias,waiter_poisoned}, sync_type_errors, shared_{ok,receiver_errors,flow_errors,send_errors}, share_alias, callback_{captures,owner_waits,errors,move_errors,panic_drops_group,captured_alias,method,not_on_yield}; tests/cli/thread_{preemption_off,callback_waits}.
+
+Karar 6 ve K-121/14 yüzünden güncellenen test: thread_unique_literal_alias (gönderimden sonra `inner` yazdırır), thread_unique_method_keeps (`holder.holds()` kullanır). Yeni: thread_call_result*.
+
+Gerileme (thread kullanmayan bench'ler; eski = c506c10 Release, yeni = bbba1c1 öncesi çalışma ağacı Release; i5-10200H, `taskset -c 2`, 7 koşu medyanı, saniye; sonraki commit yalnız kanal/transfer yolunu değiştirdi):
+| bench | eski | yeni | fark |
+|---|---|---|---|
+| array_join | 0.092 | 0.092 | +0.3% |
+| array_map | 0.106 | 0.106 | +0.7% |
+| array_sort | 0.423 | 0.424 | +0.3% |
+| binary_trees | 1.061 | 1.060 | -0.0% |
+| binary_trees_small | 0.712 | 0.700 | -1.7% |
+| foreach_codepoints | 0.302 | 0.303 | +0.4% |
+| foreach_sum | 0.384 | 0.384 | -0.1% |
+| global_counter | 0.123 | 0.123 | +0.0% |
+| graph_cycles | 0.594 | 0.595 | +0.2% |
+| integer_text | 0.092 | 0.092 | +0.1% |
+| list_churn | 0.245 | 0.244 | -0.1% |
+| parent_tree | 0.967 | 0.968 | +0.1% |
+| string_at_ascii | 0.087 | 0.088 | +0.6% |
+| string_at_turkish | 0.511 | 0.511 | +0.1% |
+| string_build | 0.161 | 0.161 | -0.1% |
+| string_indexof | 0.098 | 0.099 | +0.9% |
+| string_replace | 0.240 | 0.240 | -0.1% |
+| string_split | 0.251 | 0.252 | +0.5% |
+| string_to_bytes | 0.081 | 0.081 | +0.6% |
+| string_to_points | 0.282 | 0.282 | +0.2% |
+| tree_build | 0.873 | 0.863 | -1.1% |
+| tree_parse | 1.224 | 1.218 | -0.5% |
+
+Gönderim maliyeti (`scripts/send_bench.py build-release/saqut`, 9a2bbce; aynı makine, tek başına, 5 koşu medyanı; denetimsiz sütun bu fazda ölçülmedi):
+| bench | N | move | copy |
+|---|---|---|---|
+| send_array_struct | 10 | 90 ns | 223 ns |
+| send_array_struct | 1000 | 80 ns | 251 ns |
+| send_array_struct | 100000 | 80 ns | 11.0 us |
+| send_array_struct | 1000000 | 90 ns | 145.3 us |
+| send_list | 10 | 225 ns | 651 ns |
+| send_list | 1000 | 15.0 us | 75.1 us |
+| send_list | 100000 | 1670.1 us | 9517.9 us |
+| send_list | 1000000 | 19.55 ms | 90.21 ms |
+| send_tree | 10 | 200 ns | 651 ns |
+| send_tree | 1000 | 15.0 us | 75.1 us |
+| send_tree | 100000 | 1669.8 us | 9523.1 us |
+| send_tree | 1000000 | 20.51 ms | 100.24 ms |
+| send_struct_array | 10 | 200 ns | 701 ns |
+| send_struct_array | 1000 | 11.7 us | 72.9 us |
+| send_struct_array | 100000 | 1336.2 us | 9522.2 us |
+| send_struct_array | 1000000 | 19.05 ms | 100.22 ms |
+
+S-1 raporundaki sayılardan düşük (ör. send_list 1000: 17,5 -> 15,0 us; send_array_struct 1000: 90 -> 80 ns). Nedeni: `transfer.cpp` son görülen düz türde ad taramasını atlıyor, `std/channel.sqt` bekleyen gönderen yokken alımda dizi ayırmıyor. Aynı oturumda e50a0ea (S-1 sonu, Release) ile karşılaştırma, düzeltmeden önce: send_list 1000 19,2 -> 35,5 us; sonra 19,4 -> 15,9 us.
+
+Sapmalar / sınırlar:
+- `lock` kaçış kuralı K-121/13'ten katı: korunan veriye konan değer yeni ya da `copy`; bloktan türeyen değer fonksiyona verilemez, lambda yakalayamaz. `lock` içinde `copy` ifade olarak yazılabiliyor.
+- `onMessage` yalnız yerinde yazılmış lambda alır. Yakalanamayanlar (derleme hatası): for-each/`lock` değişkeni, geç başlatılan yerel, fonksiyon tipli parametre, başka lambdanın da yakaladığı değişken. `this` yakalaması denenmedi (sınıf metodunda `this` kullanmayan kayıt testte).
+- Geri çağrının yakaladığı değişken artık taşınamaz (`copy` gerekir); geri çağrı parametresi de ödünç sayılır.
+- Açık kanalda bekleyen geri çağrı varken kilitlenme tanısı yok (K-121/8'in harfi); program bekler.
+- `atomic`, `mutex`, kanal tek OS thread'e güvenen std kodu; `shared<T>` için atomik RC yok. S-2 işi (PLAN.md).
+- Mutex zehirlenme iletisi "panic: mutex is poisoned" (sözde koddaki "fatal:" değil).
+- `share`, `lock`, `mutex`, `atomic`, `channel` ayrılmış sözcük değil.
+- Ölü yerel bırakma lambda içindeki gönderimleri ve `Result` yerellerini kapsamıyor; erken bırakma `weak` referansın daha erken `null` görmesine yol açabilir.
+- Gerçek tip adı `__Channel`/`__Mutex`/`__Atomic` ile başlayan kullanıcı struct'ı çalışma zamanında tutamaç sanılır (denenmedi; S-1'de de `__Channel` için böyleydi).
+
+Sorular: PLAN.md "SORU T-S1b" (5 madde).
