@@ -45,6 +45,7 @@
             "program": { "type": "string", "description": "The .sqt file to debug.", "default": "${file}" },
             "args": { "type": "array", "items": { "type": "string" }, "description": "Program arguments.", "default": [] },
             "cwd": { "type": "string", "description": "Working directory.", "default": "${workspaceFolder}" },
+            "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Additional environment variables.", "default": {} },
             "stopOnEntry": { "type": "boolean", "description": "Stop at the start of main.", "default": false }
           }
         }
