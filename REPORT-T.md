@@ -1415,7 +1415,7 @@ Makine (`lscpu`): Intel i5-10200H, 4 çekirdek / 8 iş parçacığı.
 - Yeni test yönergesi `// NO_LEAK`: thread panic'lese de sızıntı sayacı sıfır olmalı.
 
 ### LLVM kanıtı
-37 bench'in `--dump-llvm` çıktısı işe başlamadan alınanla karşılaştırıldı: 279 fonksiyonun 264'ü birebir aynı. Farklı 15 fonksiyonun hepsinde `rt_held_*` var (`sqt.main` ×14, `sqt.stage` ×1); listesiz hiçbir fonksiyon değişmedi (`#n` öznitelik numaraları yok sayıldı).
+36 bench'in `--dump-llvm` çıktısı işe başlamadan alınanla karşılaştırıldı: 279 fonksiyonun 264'ü birebir aynı. Farklı 15 fonksiyonun hepsinde `rt_held_*` var (`sqt.main` ×14, `sqt.stage` ×1); listesiz hiçbir fonksiyon değişmedi (`#n` öznitelik numaraları yok sayıldı).
 
 ### Ölçüm (`saqut-s2e` → S-2f; thread'siz: `gate_bench.py ... 9`, `taskset -c 2`; thread'li: 11 koşu medyan, tüm çekirdekler)
 - Thread'siz 25 bench: en kötü `mutex_insert` +%1,4, `string_build` +%1,2.
@@ -1521,7 +1521,7 @@ Kapı bench'leri:
 - `std` `abs(INT_MIN)` sürümde `INT_MIN` döner.
 
 ### Koşulmayanlar (iki iş)
-Tam mutasyon taraması, fark/fuzz testleri, TSan'da 2/8 işçi, TSan altında AOT; 37 bench'in B sonrası sızıntı/TSan koşusu.
+Tam mutasyon taraması, fark/fuzz testleri, TSan'da 2/8 işçi, TSan altında AOT; 36 bench'in B sonrası sızıntı/TSan koşusu.
 
 ### Sorular
 1. Sürümde `INT_MIN / -1` ve `% -1`: panic kalsın mı, sarsın mı (`INT_MIN`, `0`)? Şu an panic; `docs/heavyir-lowering.md`'de yazılı, DECISIONS'ta karar yok.
