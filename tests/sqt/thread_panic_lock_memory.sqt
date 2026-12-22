@@ -1,0 +1,50 @@
+// 1000 threads die inside a lock block, each with a protected value of its own, reached through a field (the block
+// holds a reference of the mutex) or a local (it borrows one): the values go with the threads.
+// OUTPUT: 1000
+// MAX_RSS_MB: 200
+
+struct Table {
+    numbers : int[];
+    names : string[];
+}
+
+struct Holder {
+    table : mutex<Table>;
+}
+
+void die(done : channel<int>, i : int) {
+    done.send(1);
+    let empty : int[] = [];
+    print(empty[i]);
+}
+
+void field(done : channel<int>, i : int) {
+    let holder : Holder = {table = mutex<Table>({numbers = int.create(20000), names = []})};
+    lock (holder.table as t) {
+        t.names.push("n" + (i as string));
+        die(done, i);
+    }
+}
+
+void local(done : channel<int>, i : int) {
+    let table : mutex<Table> = mutex<Table>({numbers = int.create(20000), names = []});
+    lock (table as t) {
+        t.names.push("n" + (i as string));
+        die(done, i);
+    }
+}
+
+int main() {
+    let done : channel<int> = channel<int>(1);
+    let count : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        if (i % 2 == 0) {
+            spawn field(done, i);
+        } else {
+            spawn local(done, i);
+        }
+        count += done.receive() ?? 0;
+    }
+    print(count);
+    return 0;
+}
