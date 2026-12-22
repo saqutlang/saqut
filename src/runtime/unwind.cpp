@@ -104,6 +104,7 @@ void reclaimDeadMemory(Memory &memory) {
         ~Borrow() { thread->memory = own; }
     } borrow;
     borrow.thread->memory = &memory;
+    pinHeld(memory);
     for (auto &[target, box] : memory.weakBoxes) // boxes and targets die together
         static_cast<ObjHeader *>(target)->rc &= ~RC_HAS_WEAK;
     memory.weakBoxes.clear();

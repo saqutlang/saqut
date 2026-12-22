@@ -102,6 +102,13 @@ void drainMutex(Handle &handle) {
     releaseReference(value);
 }
 
+// The sweep drops the handle references the dead objects held, and a held mutex must outlive it:
+// its value is let go afterwards, by `releaseHeld`.
+void pinHeld(const Memory &memory) {
+    for (void *entry : memory.heldMutexes)
+        rt_handle_retain(static_cast<Handle *>(mutexOf(entry)));
+}
+
 // The mutexes a thread that died of a panic was inside (K-127). Nobody can ever lock them again, so
 // their values go as a whole, whatever the dead frames held of them; then the block's reference to
 // the mutex itself.
@@ -116,6 +123,7 @@ void releaseHeld(Memory &memory) {
         }
         if (holdsReference(entry))
             rt_handle_release(static_cast<Handle *>(mutex));
+        rt_handle_release(static_cast<Handle *>(mutex)); // the pin
     }
 }
 

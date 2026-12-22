@@ -119,6 +119,8 @@ void dropSpawnArgument(GreenThread *thread);
 // reference of everything it held that others count (runtime/unwind.cpp).
 void reclaimDeadMemory(Memory &memory);
 // Lets go of the mutexes a dead thread was inside, and of their values (runtime/mutex.cpp).
+// `pinHeld` comes before the sweep of the dead memory, `releaseHeld` after it.
+void pinHeld(const Memory &memory);
 void releaseHeld(Memory &memory);
 
 // A thread stops using its memory; the last one retires it. `collect`: a last cycle collection, run
