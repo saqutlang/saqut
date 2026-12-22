@@ -340,7 +340,9 @@ void rt_finish_drain(void *owner) {
 // during draining (the field releases of drop functions) only append to the list.
 // Objects that carry a flag (weak target, candidate buffer entry) are rare: they take a cold
 // branch.
-void rt_release_dead(void *obj) {
+// The hottest function of allocation-bound programs: aligned, so that its speed does not depend on
+// what the linker puts before it.
+__attribute__((aligned(64))) void rt_release_dead(void *obj) {
     stackHeadroom();
     auto *h = static_cast<ObjHeader *>(obj);
     const int64_t word = h->rc;
