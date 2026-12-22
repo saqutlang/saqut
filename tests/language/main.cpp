@@ -1,0 +1,21 @@
+// Tests of the language server's language side (src/language/Analysis.h).
+//   saqut-language-tests                      the ctest run
+//   saqut-language-tests --fuzz C M FILE...   C cuts (0: all) and M token edits per file
+#include "Fuzz.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+using namespace saqut::language::testing;
+
+int main(int argc, char **argv) {
+    if (argc > 4 && strcmp(argv[1], "--fuzz") == 0) {
+        FuzzOptions options{strtoul(argv[2], nullptr, 10), strtoul(argv[3], nullptr, 10)};
+        FuzzCounts counts = fuzzFiles({argv + 4, argv + argc}, options);
+        printf("files %zu (sampled %zu), cuts %zu, token edits %zu\n", counts.files,
+               counts.sampledFiles, counts.cuts, counts.mutations);
+        return 0;
+    }
+    return 0;
+}

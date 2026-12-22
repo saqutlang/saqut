@@ -282,6 +282,7 @@ struct TypedProgram {
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     std::unordered_set<const frontend::SyntaxNode *> weakCalls;  // `weak(x)` call nodes
     FunctionInfo *main = nullptr;
+    bool editor = false; // CheckOptions::editor
 };
 
 } // namespace saqut::compiler

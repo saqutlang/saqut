@@ -1,6 +1,8 @@
 // checkProgram: builds the module scopes and runs the type checker (issue #312).
 #include "compiler/Compiler.h"
 
+#include "compiler/EditorDiagnostics.h"
+
 #include "compiler/TypeChecker.h"
 #include "compiler/TypeTable.h"
 
@@ -32,14 +34,20 @@ CheckedProgram::CheckedProgram(CheckedProgram &&) noexcept = default;
 CheckedProgram &CheckedProgram::operator=(CheckedProgram &&) noexcept = default;
 CheckedProgram::~CheckedProgram() = default;
 
-CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics) {
+CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnostics,
+                            CheckOptions options) {
     CheckedProgram checked(std::move(sources), std::move(diagnostics));
     buildModuleScopes(checked.sources_.modules, *checked.program_);
-    if (checked.hasErrors())
+    if (checked.sources_.modules.empty() || (checked.hasErrors() && !options.editor))
         return checked;
+    checked.program_->editor = options.editor;
+    size_t loading = checked.diagnostics_.diagnostics().size();
     TypeTable::Use use(*checked.types_);
     TypeChecker checker(checked.diagnostics_, *checked.program_);
     checker.check();
+    if (options.editor)
+        checked.diagnostics_ =
+            withoutFollowUps(checked.sources_, checked.diagnostics_, loading);
     return checked;
 }
 

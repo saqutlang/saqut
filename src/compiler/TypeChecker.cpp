@@ -251,7 +251,8 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
 void TypeChecker::checkMain(const SyntaxNode &unit) {
     auto it = module_->functions.find("main");
     if (it == module_->functions.end() || it->second.empty()) {
-        report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
+        if (!program_.editor)
+            report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
         return;
     }
     FunctionInfo *main = it->second.front();

@@ -8,9 +8,13 @@ std::unique_ptr<Analysis> Analysis::analyze(const std::string &entryPath,
                                             driver::SourceReader reader) {
     frontend::DiagnosticSink sink;
     driver::ModuleLoader loader(sink, std::move(reader));
-    loader.load(entryPath);
-    return std::unique_ptr<Analysis>(
-        new Analysis(compiler::checkProgram(loader.takeSources(), std::move(sink))));
+    if (!loader.load(entryPath, true))
+        sink.error(frontend::DiagnosticCode::InvalidImport, {},
+                   "cannot read " + entryPath + ": " + loader.entryError());
+    compiler::CheckOptions options;
+    options.editor = true;
+    return std::unique_ptr<Analysis>(new Analysis(
+        compiler::checkProgram(loader.takeSources(), std::move(sink), options)));
 }
 
 const std::vector<frontend::Diagnostic> &Analysis::problems() const {
