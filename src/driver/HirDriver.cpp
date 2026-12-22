@@ -165,8 +165,14 @@ int hirRun(const char *path, const backend::JitOptions &opts, bool dumpLIR, bool
 hir::RcOptStats applyRcOpt(hir::Module &m, const backend::JitOptions &opts) {
     if (opts.optLevel < 1 || !opts.rcOpt) return {};
     auto st = hir::rcOpt(m);
-    if (auto errs = hir::verify(m); !errs.empty())
-        std::fprintf(stderr, "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n", errs[0].c_str());
+    if (auto errs = hir::verify(m); !errs.empty()) {
+        // a broken module must not be compiled, let alone run
+        std::fflush(stdout);
+        std::fprintf(stderr,
+                     "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n",
+                     errs[0].c_str());
+        std::exit(1);
+    }
     return st;
 }
 
@@ -561,6 +567,30 @@ func void @use(Node %n, Item %i, Holder %h) {
         int st = 0;
         waitpid(pid, &st, 0);
         check(WIFEXITED(st) && WEXITSTATUS(st) == 102, "desc detector catches a corrupt version",
+              "exit " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
+    }
+
+    // ---- a module that fails verification after rc-opt must stop the process before it can run
+    {
+        std::fflush(stdout);
+        pid_t pid = fork();
+        if (pid == 0) {
+            int devnull = open("/dev/null", O_WRONLY);
+            dup2(devnull, 2);
+            std::string parseError;
+            auto broken = hir::parse(
+                "func void @main() {\n  call_runtime void @rt_not_registered()\n  ret void\n}\n",
+                {}, parseError);
+            if (!broken)
+                _exit(2);
+            backend::JitOptions optimizing;
+            optimizing.optLevel = 2;
+            applyRcOpt(*broken, optimizing);
+            _exit(0); // applyRcOpt returned: the broken module would run
+        }
+        int st = 0;
+        waitpid(pid, &st, 0);
+        check(WIFEXITED(st) && WEXITSTATUS(st) == 1, "a failed verification after rc-opt stops",
               "exit " + std::to_string(WIFEXITED(st) ? WEXITSTATUS(st) : -1));
     }
 
