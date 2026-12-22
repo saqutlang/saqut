@@ -410,9 +410,106 @@ def test_output_flood(directory):
     assert adapter.close() == 0
 
 
-def main():
+def test_breakpoint_through_other_names(directory):
+    """A symbolic link, a relative path and `..` name the same file as the program's own path."""
+    link = os.path.join(directory, "link.sqt")
+    os.mkdir(os.path.join(directory, "sub"))
+    adapter = start(directory, LOOP)
+    breakpoints(adapter, [])
+    adapter.ok("disconnect")
+    assert adapter.close() == 0
+    os.symlink(adapter.path, link)
+    for other in (link, "program.sqt", os.path.join(directory, "sub", "..", "program.sqt")):
+        for program in (adapter.path, link):
+            session = Adapter(BINARY)
+            session.ok("launch", {"program": program, "cwd": directory})
+            session.event("initialized")
+            placed = breakpoints(session, [12], other)
+            assert placed[0]["verified"], (other, program, placed)
+            session.ok("configurationDone")
+            stop = session.event("stopped")
+            assert stop["hitBreakpointIds"] == [placed[0]["id"]], (other, program, stop)
+            # replaced, not added, when the file is named differently
+            breakpoints(session, [], adapter.path)
+            session.ok("continue", {"threadId": stop["threadId"]})
+            finish(session)
+
+
+def test_two_breakpoints_on_one_line(directory):
+    adapter = start(directory, LOOP, [5, 7, 7])  # the comment line slides to line 7 too
+    ids = [b["id"] for b in adapter.breakpoints]
+    assert [b["line"] for b in adapter.breakpoints] == [7, 7, 7] and len(set(ids)) == 3, ids
+    stop = adapter.event("stopped")
+    assert sorted(stop["hitBreakpointIds"]) == sorted(ids), stop
+    adapter.ok("continue", {"threadId": stop["threadId"]})
+    finish(adapter)  # one stop, not three
+
+
+def test_breakpoint_in_standard_source(directory):
+    source = """int main() {
+    let items : int[] = [1, 2, 3];
+    print(items.removeAt(1));
+    print(items.removeAt(9));
+    return 0;
+}
+"""
+    adapter = start(directory, source)
+    stack = frames(adapter, adapter.event("stopped")["threadId"])["stackFrames"]
+    inside = stack[0]
+    adapter.ok("disconnect")
+    assert adapter.close() == 0
+    # the first line of the function that panicked: reached by the first call
+    with open(os.path.join(os.path.dirname(__file__), "..", "..", "std", "array.sqt")) as file:
+        lines = file.read().splitlines()
+    head = next(i for i in range(inside["line"] - 1, -1, -1) if lines[i].startswith("export"))
+    session = Adapter(BINARY)
+    session.ok("launch", {"program": adapter.path, "cwd": directory})
+    session.event("initialized")
+    placed = breakpoints(session, [head + 2], inside["source"]["path"])
+    assert placed[0]["verified"], placed
+    session.ok("configurationDone")
+    stop = session.event("stopped")
+    assert stop["reason"] == "breakpoint", stop
+    top = frames(session, stop["threadId"])["stackFrames"][0]
+    assert top["source"]["path"] == "saqut-std:/array.sqt" and top["line"] == placed[0]["line"], top
+    session.ok("next", {"threadId": stop["threadId"]})
+    assert session.event("stopped")["reason"] == "step"
+    session.ok("disconnect")
+    assert session.close() == 0
+
+
+def test_restart_is_a_new_session(directory):
+    """There is no `restart` request: the editor ends the session and starts another one."""
+    for _ in range(3):
+        adapter = start(directory, LOOP, [12])
+        assert "supportsRestartRequest" not in adapter.capabilities
+        adapter.fails("restart", {})
+        assert adapter.event("stopped")["reason"] == "breakpoint"
+        adapter.ok("terminate")
+        adapter.event("exited")
+        adapter.event("terminated")
+        adapter.ok("disconnect", {"restart": True})
+        assert adapter.close() == 0
+
+
+def test_bad_thread_and_line_numbers(directory):
+    adapter = start(directory, LOOP, [7], linesStartAt1=False)
+    stop = adapter.event("stopped") if adapter.breakpoints[0]["verified"] else None
+    assert stop
+    for command in ("next", "stepIn", "stepOut"):
+        assert "thread" in adapter.fails(command, {"threadId": 99}), command
+    # still stopped where it was
+    assert frames(adapter, stop["threadId"])["stackFrames"][0]["name"] == "main"
+    for line in (2 ** 63 - 1, -2 ** 63, 2 ** 32 + 7):
+        assert not breakpoints(adapter, [line])[0]["verified"], line
+    breakpoints(adapter, [])
+    adapter.ok("continue", {"threadId": stop["threadId"]})
+    finish(adapter)
+
+
+def main(namespace):
     wanted = sys.argv[2:]
-    tests = [(n, f) for n, f in sorted(globals().items())
+    tests = [(n, f) for n, f in sorted(namespace.items())
              if n.startswith("test_") and (not wanted or n in wanted)]
     failed = 0
     for name, test in tests:
@@ -429,4 +526,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(globals()))
