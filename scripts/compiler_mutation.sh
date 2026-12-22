@@ -210,6 +210,16 @@ MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128
 SHARD=${SHARD:-1/1}
 status=0
 position=0
+# The suite's output goes to a file of limited size, and the suite is the first to die when memory
+# runs out: mutation 24 eats all of it, and the kernel must not choose this script.
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+run_suite() { # mutation, binary, suite
+  (
+    echo 1000 >/proc/self/oom_score_adj
+    SAQUT_COMPILER_MUTATE=$1 exec timeout 900 "$2" "$3"
+  ) 2>&1 | head -c 67108864 >"$out"
+}
 for n in $MUTATIONS; do
   if [ "$n" != 0 ]; then
     position=$((position + 1))
@@ -223,9 +233,9 @@ for n in $MUTATIONS; do
   label='sqt tests'
   case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 217|218) suite=test; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
-  out=$(SAQUT_COMPILER_MUTATE=$n timeout 900 "$binary" $suite 2>&1)
-  fails=$(echo "$out" | grep -c '\[FAIL\]')
-  summary=$(echo "$out" | grep "$label" | cut -c1-60)
+  run_suite "$n" "$binary" "$suite"
+  fails=$(grep -a -c '\[FAIL\]' "$out")
+  summary=$(grep -a -m1 "$label" "$out" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
   race= # a data race: whether the suite meets it depends on timing, two workers meet it best
   case $n in 228) race=tests/sqt/thread_move_cyclic_type.sqt ;; esac
@@ -238,7 +248,7 @@ for n in $MUTATIONS; do
     done
   fi
   echo "COMPILER-MUT $n: $fails failed | $summary"
-  echo "$out" | grep '\[FAIL\] sqt:' | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
+  grep -a '\[FAIL\] sqt:' "$out" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
   if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
 done
