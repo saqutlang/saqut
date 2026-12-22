@@ -1,5 +1,6 @@
 // A callback that waits for room in a full channel is dropped by the panic of its thread: the other
 // senders still get the room.
+// ANY_ORDER
 // OUTPUT: 1
 // OUTPUT: 2
 // OUTPUT: 3

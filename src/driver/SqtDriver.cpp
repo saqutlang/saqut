@@ -7,17 +7,18 @@
 #include "driver/HirDriver.h"
 #include "driver/ModuleLoader.h"
 #include "driver/StandardLibrary.h"
-#include "runtime/cycles.h"
-#include "runtime/rt.h"
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
+#include "runtime/cycles.h"
+#include "runtime/rt.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <filesystem>
 #include <deque>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -93,17 +94,24 @@ struct Expectations {
     std::vector<std::string> noFunctions;
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
-    long polls = -1; // `// POLLS: n`: safepoints run in counting mode; the program must take exactly n slow paths
-    long maxRssMb = 0; // `// MAX_RSS_MB: n`: peak resident set of the run (not under ASan, which has its own leak check)
-    bool preemptOff = false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
-    // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type (`--dump-cycles`).
+    long polls = -1;   // `// POLLS: n`: safepoints run in counting mode; the program must take
+                       // exactly n slow paths
+    long maxRssMb = 0; // `// MAX_RSS_MB: n`: peak resident set of the run (not under ASan, which
+                       // has its own leak check)
+    bool preemptOff =
+        false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
+    // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type
+    // (`--dump-cycles`).
     std::vector<std::string> mayCycle;
-    // `// NO_RUNTIME_CALL: rt_name` / `// RUNTIME_CALL: rt_name`: the optimized LLVM IR of the whole
-    // program has (or has no) `call` of that runtime function.
+    // `// NO_RUNTIME_CALL: rt_name` / `// RUNTIME_CALL: rt_name`: the optimized LLVM IR of the
+    // whole program has (or has no) `call` of that runtime function.
     std::vector<std::string> noRuntimeCall, runtimeCall;
     // `// STDERR: text`: stderr contains the text. `// DEBUG: on`: run with runtime debug checking.
     std::vector<std::string> stderrHas;
     bool debug = false;
+    // `// ANY_ORDER`: the language does not fix the order of the lines; with several workers they
+    // are compared sorted (with one worker always exactly).
+    bool anyOrder = false;
 };
 
 Expectations readExpectations(const std::string &text) {
@@ -151,6 +159,8 @@ Expectations readExpectations(const std::string &text) {
             expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
             expected.stderrHas.push_back(value);
+        else if (line == "// ANY_ORDER")
+            expected.anyOrder = true;
         else if (tag("// DEBUG: ", value))
             expected.debug = value == "on";
         else if (tag("// EXIT: ", value)) {
@@ -169,7 +179,7 @@ struct RunResult {
 
 // Each program runs in its own process: a panic ends the process and the leak counter starts clean.
 RunResult runIsolated(const std::string &path, const backend::JitOptions &options,
-                      const std::string &cycles = "", bool countPolls = false) {
+                      const std::string &cycles = "", bool countPolls = false, int workers = 1) {
     std::FILE *outFile = std::tmpfile(), *errFile = std::tmpfile();
     std::fflush(stdout);
     std::fflush(stderr);
@@ -177,19 +187,24 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
     if (child == 0) {
         dup2(fileno(outFile), 1);
         dup2(fileno(errFile), 2);
-        if (cycles == "off") rt::setCycleMode(rt::CycleMode::Off);
-        else if (cycles == "manual") rt::setCycleMode(rt::CycleMode::Manual);
+        if (cycles == "off")
+            rt::setCycleMode(rt::CycleMode::Off);
+        else if (cycles == "manual")
+            rt::setCycleMode(rt::CycleMode::Manual);
         rt::setLockChecks(true);
+        setenv("SAQUT_WORKERS", std::to_string(workers).c_str(), 1);
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
-        if (countPolls) rt::setPreemptPollCounting(true);
+        if (countPolls)
+            rt::setPreemptPollCounting(true);
         int code = sqtRun(path.c_str(), options, false, false);
-        if (countPolls) std::fprintf(stderr, "[polls] %ld\n", (long)rt::preemptPollCount());
+        if (countPolls)
+            std::fprintf(stderr, "[polls] %ld\n", (long)rt::preemptPollCount());
         std::fflush(stdout);
         std::fflush(stderr);
         _exit(code);
     }
     int status = 0;
-    struct rusage usage {};
+    struct rusage usage{};
     wait4(child, &status, 0, &usage);
     auto slurp = [](std::FILE *file) {
         std::string text;
@@ -234,7 +249,8 @@ std::vector<std::string> sqtCallLines(const std::string &ir, const std::string &
         if (ir.substr(at, lineEnd - at).find(header) != std::string::npos) {
             found = true;
             for (const std::string &line : splitLines(ir.substr(lineEnd, bodyEnd - lineEnd)))
-                if (line.find(" call ") != std::string::npos && line.find(" @sqt.") != std::string::npos)
+                if (line.find(" call ") != std::string::npos &&
+                    line.find(" @sqt.") != std::string::npos)
                     calls.push_back(line);
             return calls;
         }
@@ -243,9 +259,9 @@ std::vector<std::string> sqtCallLines(const std::string &ir, const std::string &
     return calls;
 }
 
-// The `load ptr` / `load i64` lines that lie inside an innermost loop of one function of the textual LLVM IR.
-// A loop is the text between a block label and a later branch back to it (LLVM keeps the layout
-// of a loop contiguous), which is enough for the loops of the generated code.
+// The `load ptr` / `load i64` lines that lie inside an innermost loop of one function of the
+// textual LLVM IR. A loop is the text between a block label and a later branch back to it (LLVM
+// keeps the layout of a loop contiguous), which is enough for the loops of the generated code.
 std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::string &function,
                                           bool &found) {
     std::vector<std::string> loads;
@@ -267,8 +283,8 @@ std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::stri
     for (size_t i = 0; i < lines.size(); ++i)
         if (!lines[i].empty() && lines[i][0] != ' ' && lines[i].find(':') != std::string::npos)
             labels[lines[i].substr(0, lines[i].find(':'))] = i;
-    // the loops (label line .. back-edge line); only the innermost ones count: the outer loop of a split
-    // loop (K-115) may load a header once per chunk, the element loop inside it may not
+    // the loops (label line .. back-edge line); only the innermost ones count: the outer loop of a
+    // split loop (K-115) may load a header once per chunk, the element loop inside it may not
     std::vector<std::pair<size_t, size_t>> loops;
     for (size_t i = 0; i < lines.size(); ++i) {
         if (lines[i].find(" br ") == std::string::npos)
@@ -276,9 +292,8 @@ std::vector<std::string> sqtLoopLoadLines(const std::string &ir, const std::stri
         for (size_t at2 = lines[i].find("label %"); at2 != std::string::npos;
              at2 = lines[i].find("label %", at2 + 1)) {
             size_t end = lines[i].find_first_of(",", at2);
-            auto target = labels.find(lines[i].substr(at2 + 7, end == std::string::npos
-                                                                   ? std::string::npos
-                                                                   : end - at2 - 7));
+            auto target = labels.find(lines[i].substr(
+                at2 + 7, end == std::string::npos ? std::string::npos : end - at2 - 7));
             if (target != labels.end() && target->second <= i)
                 loops.push_back({target->second, i});
         }
@@ -309,7 +324,8 @@ void registerProbePrimitive() {
     static std::deque<std::string> sources;
     static std::deque<std::string> names;
     for (const auto &entry : fs::directory_iterator(fs::path(SAQUT_SOURCE_DIR) / "tests" / "std")) {
-        if (entry.path().extension() != ".sqt") continue;
+        if (entry.path().extension() != ".sqt")
+            continue;
         std::ifstream input(entry.path(), std::ios::binary);
         std::stringstream buffer;
         buffer << input.rdbuf();
@@ -321,12 +337,78 @@ void registerProbePrimitive() {
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
 }
 
+using Check = std::function<void(bool, const std::string &, const std::string &)>;
+
+bool sameOutput(const std::string &out, const Expectations &expected, bool several) {
+    std::vector<std::string> got = splitLines(out), wanted = expected.output;
+    if (several && expected.anyOrder) {
+        std::sort(got.begin(), got.end());
+        std::sort(wanted.begin(), wanted.end());
+    }
+    return got == wanted;
+}
+
+// One run of a program and everything expected of what it does.
+void checkRun(const fs::path &path, const Expectations &expected,
+              const backend::JitOptions &programOptions, const std::string &name, int workers,
+              const Check &check) {
+    RunResult result =
+        runIsolated(path.string(), programOptions, expected.cycles, expected.polls >= 0, workers);
+    if (expected.polls >= 0)
+        check(result.err.find("[polls] " + std::to_string(expected.polls) + "\n") !=
+                  std::string::npos,
+              name + ": exactly " + std::to_string(expected.polls) + " preemption polls",
+              "stderr: " + result.err.substr(0, 300));
+#ifndef SAQUT_ASAN_BUILD
+    if (expected.maxRssMb > 0)
+        check(result.peakRssMb <= expected.maxRssMb,
+              name + ": peak memory at most " + std::to_string(expected.maxRssMb) + " MB",
+              "got " + std::to_string(result.peakRssMb) + " MB");
+#endif
+    for (const std::string &needle : expected.stderrHas)
+        check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
+              "stderr: " + result.err.substr(0, 300));
+    int expectedCode = expected.exitGiven         ? expected.exitCode
+                       : !expected.errors.empty() ? 1
+                       : !expected.panic.empty()  ? 101
+                                                  : 0;
+    check(result.code == expectedCode, name + ": exit code",
+          "expected " + std::to_string(expectedCode) + ", got " + std::to_string(result.code) +
+              "; stderr: " + result.err.substr(0, 300));
+    // a panic ends the program, but what it printed before must match too
+    if (expected.errors.empty())
+        check(sameOutput(result.out, expected, workers > 1), name + ": output",
+              "got: " + result.out.substr(0, 300));
+    for (const std::string &error : expected.errors)
+        check(result.err.find(error) != std::string::npos, name + ": diagnostic `" + error + "`",
+              "stderr: " + result.err.substr(0, 400));
+    if (!expected.panic.empty())
+        check(result.err.find(expected.panic) != std::string::npos, name + ": panic message",
+              "stderr: " + result.err.substr(0, 300));
+    if (!expected.panicAt.empty())
+        check(result.err.find(expected.panicAt) != std::string::npos, name + ": panic position",
+              "stderr: " + result.err.substr(0, 300));
+    if (!expected.errors.empty()) {
+        size_t reported = 0;
+        for (size_t at = result.err.find(": error: "); at != std::string::npos;
+             at = result.err.find(": error: ", at + 1))
+            ++reported;
+        check(reported == expected.errors.size(), name + ": exactly the expected diagnostics",
+              std::to_string(reported) + " errors reported, " +
+                  std::to_string(expected.errors.size()) +
+                  " expected; stderr: " + result.err.substr(0, 600));
+    }
+    if (!expected.errors.empty())
+        check(result.out.empty(), name + ": a program with compile errors prints nothing",
+              "stdout: " + result.out.substr(0, 200));
+}
+
 } // namespace
 
 int sqtTests(const backend::JitOptions &options) {
     int failures = 0, checks = 0, programs = 0;
     registerProbePrimitive();
-    auto check = [&](bool ok, const std::string &what, const std::string &detail) {
+    const Check check = [&](bool ok, const std::string &what, const std::string &detail) {
         ++checks;
         if (!ok) {
             ++failures;
@@ -352,60 +434,22 @@ int sqtTests(const backend::JitOptions &options) {
         rt::setPreemptDisabled(expected.preemptOff); // before any compilation of this program
         ++programs;
         backend::JitOptions programOptions = options;
-        if (expected.debug) programOptions.debugger = true;
-        RunResult result = runIsolated(path.string(), programOptions, expected.cycles, expected.polls >= 0);
-        if (expected.polls >= 0)
-            check(result.err.find("[polls] " + std::to_string(expected.polls) + "\n") != std::string::npos,
-                  name + ": exactly " + std::to_string(expected.polls) + " preemption polls", "stderr: " + result.err.substr(0, 300));
-#ifndef SAQUT_ASAN_BUILD
-        if (expected.maxRssMb > 0)
-            check(result.peakRssMb <= expected.maxRssMb,
-                  name + ": peak memory at most " + std::to_string(expected.maxRssMb) + " MB",
-                  "got " + std::to_string(result.peakRssMb) + " MB");
-#endif
-        for (const std::string &needle : expected.stderrHas)
-            check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
-                  "stderr: " + result.err.substr(0, 300));
-        int expectedCode = expected.exitGiven         ? expected.exitCode
-                           : !expected.errors.empty() ? 1
-                           : !expected.panic.empty()  ? 101
-                                                      : 0;
-        check(result.code == expectedCode, name + ": exit code",
-              "expected " + std::to_string(expectedCode) + ", got " + std::to_string(result.code) +
-                  "; stderr: " + result.err.substr(0, 300));
-        // a panic ends the program, but what it printed before must match too
-        if (expected.errors.empty())
-            check(splitLines(result.out) == expected.output, name + ": output",
-                  "got: " + result.out.substr(0, 300));
-        for (const std::string &error : expected.errors)
-            check(result.err.find(error) != std::string::npos,
-                  name + ": diagnostic `" + error + "`", "stderr: " + result.err.substr(0, 400));
-        if (!expected.panic.empty())
-            check(result.err.find(expected.panic) != std::string::npos, name + ": panic message",
-                  "stderr: " + result.err.substr(0, 300));
-        if (!expected.panicAt.empty())
-            check(result.err.find(expected.panicAt) != std::string::npos, name + ": panic position",
-                  "stderr: " + result.err.substr(0, 300));
-        if (!expected.errors.empty()) {
-            size_t reported = 0;
-            for (size_t at = result.err.find(": error: "); at != std::string::npos;
-                 at = result.err.find(": error: ", at + 1))
-                ++reported;
-            check(reported == expected.errors.size(), name + ": exactly the expected diagnostics",
-                  std::to_string(reported) + " errors reported, " +
-                      std::to_string(expected.errors.size()) +
-                      " expected; stderr: " + result.err.substr(0, 600));
-        }
-        if (!expected.errors.empty())
-            check(result.out.empty(), name + ": a program with compile errors prints nothing",
-                  "stdout: " + result.out.substr(0, 200));
+        if (expected.debug)
+            programOptions.debugger = true;
+        // a program that starts threads runs a second time with several workers
+        bool threaded = expected.errors.empty() && (text.find("spawn ") != std::string::npos ||
+                                                    text.find("onMessage(") != std::string::npos);
+        checkRun(path, expected, programOptions, name, 1, check);
+        if (threaded)
+            checkRun(path, expected, programOptions, name + " [4 workers]", 4, check);
         if (!expected.noRuntimeCall.empty() || !expected.runtimeCall.empty()) {
             backend::JitOptions dumping = options;
             dumping.dumpLLVM = true;
             RunResult dumped = runIsolated(path.string(), dumping);
             auto called = [&](const std::string &symbol) {
                 for (const std::string &line : splitLines(dumped.err))
-                    if (line.find("call ") != std::string::npos && line.find("@" + symbol + "(") != std::string::npos)
+                    if (line.find("call ") != std::string::npos &&
+                        line.find("@" + symbol + "(") != std::string::npos)
                         return true;
                 return false;
             };
@@ -420,7 +464,8 @@ int sqtTests(const backend::JitOptions &options) {
             RunResult dumped = runIsolated(path.string(), dumping);
             for (const std::string &entry : expected.mayCycle) { // "Name yes"
                 size_t space = entry.rfind(' ');
-                std::string line = "may_cycle " + entry.substr(0, space) + ": " + entry.substr(space + 1);
+                std::string line =
+                    "may_cycle " + entry.substr(0, space) + ": " + entry.substr(space + 1);
                 bool found = false;
                 for (const std::string &actual : splitLines(dumped.err))
                     found = found || actual == line;
@@ -445,8 +490,8 @@ int sqtTests(const backend::JitOptions &options) {
                 std::string detail = found ? "" : "no such function in the optimized LLVM IR";
                 for (const std::string &line : loads)
                     detail += line.substr(0, 160) + " | ";
-                check(found && loads.empty(), name + ": @" + function + " loads no array header in a loop",
-                      detail);
+                check(found && loads.empty(),
+                      name + ": @" + function + " loads no array header in a loop", detail);
             }
             for (const std::string &function : expected.noCalls) {
                 bool found = false;

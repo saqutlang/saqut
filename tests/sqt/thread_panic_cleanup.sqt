@@ -110,7 +110,14 @@ int main() {
     print("sent " + (count as string) + " " + (total as string) + " " + last);
     print("frozen " + (table.n as string) + " " + table.name);
     lock (log as l) {
-        print("mutex " + (l.entries.length as string) + " " + l.entries[999].name);
+        // which writer comes last is not fixed: find the entry of the writer 999
+        let entry : string = "";
+        for (const e : Item in l.entries) {
+            if (e.n == 999) {
+                entry = e.name;
+            }
+        }
+        print("mutex " + (l.entries.length as string) + " " + entry);
     }
     print("held 2 mine given");
     return 0;
