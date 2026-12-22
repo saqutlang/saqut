@@ -121,7 +121,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ### Şimdi karar gerekenler
 - (cevaplandı 2026-12-22, mimar) SORU S-2d-KAPI: `atomic_add` ve `lock_pair` farkı beklenen bedeldir (gerçek atomik işlem), bu ikisinin yeni temeli S-2d sonudur. Thread'siz kodun farkı **kabul edilmedi**.
-- **İş (S-2e'den önce, 2026-12-22):** thread'siz kodda kalan yavaşlama %3'ün altına iner. Ölçüm (`scripts/gate_bench.py`, 15 koşu, i5-10200H): 9436c45'e göre `list_churn` +%3,8, `tree_build` +%3,6; S-2d başına göre +%1,0 ve +%2,5. Şüpheli: ölü nesne listesinde TAŞINDI bitini koruyan maske (`rt_release_dead`, `src/runtime/rt.cpp`).
+- **İş (ertelendi, kullanıcı, 2026-12-22: önce FFI, LSP, DAP gibi işler ilerlesin):** thread'siz kodda kalan yavaşlama %3'ün altına iner. Dönülünce önce farkın hangi commit'lerde girdiği ölçülür; şüphe doğruysa taşınmış nesneler ayrı, nadir bir yola alınır. O zamana kadar yeni işlerin kapısı S-2d sonuna (0920632) göre ölçülür ki fark büyümesin. Ölçüm (`scripts/gate_bench.py`, 15 koşu, i5-10200H): 9436c45'e göre `list_churn` +%3,8, `tree_build` +%3,6; S-2d başına göre +%1,0 ve +%2,5. Şüpheli: ölü nesne listesinde TAŞINDI bitini koruyan maske (`rt_release_dead`, `src/runtime/rt.cpp`).
 - **İş (sonra, 2026-12-22):** 8 işçide `par_lock` tek işçiden yavaş (0,919 → 1,243 s) ve `par_spawn` 2 işçiden sonra hızlanmıyor; neden zamanlayıcının tek ortak kilidi (ajanın `perf` ölçümü). İşçi başına kuyruk değerlendirilir.
 - (cevaplandı: K-125) SORU T-S1b.
 - (cevaplandı 2026-12-22: ADR-9/2) SORU T-S2b, S-2b kapısı: fark tasarımın bedeli değildi; bırakma yolu tek karşılaştırmaya indi, en kötü bench +%1,7. S-2c başlayabilir.
