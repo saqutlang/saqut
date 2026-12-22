@@ -70,7 +70,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] T-D: isolate'ler: başlatma/join, isolate'ler arası kanal (kopya/devir), `shared<T>`, `mutex<T>`, `atomic<T>`, ölüm temizliği, çalışan isolate sınırı (#322).
 - [ ] T-E: host sınırı ve FFI (#320, `call_foreign`), I/O havuzu: **en son**.
   - Karar K-129 (v1 sistemi; kullanıcıya ve dış kütüphaneye kapalı). Faz başında mimar şunları karara bağlar:
-    - Parametre yazımı: v1 `double x`, v2'nin kendi fonksiyonları `x : double`. v1'in `int?`, `longint` tipleri v2'de `opt<int>`, `long`; `date` tipi yok.
+    - Yazım v2'ye uyar (K-129: `ffi` sözcüğü yok, parametre `x : double`, `opt<int>`, `long`). Açık kalan: `from`'dan sonra yerleşik gövdeler için hangi ad yazılır; `date` tipi yok.
     - Hata: v1 gövdeleri hata fırlatıyordu, v2'de `Result` var (K-35). Gövdeden `Result`'a geçiş biçimi.
     - Bloklayan gövdeler: yalnız işaretli olanlar (`readFile`, `readLine` gibi) havuza gider, gerisi doğrudan çağrılır mı (K-107 bugün her bloklayan çağrıyı havuza yolluyor; "thread OS thread değiştirmez" kısmı ADR-9/8 ile eskidi).
     - İmza denetimi: bitcode gövdenin LLVM tipi ile `.sqt` imzası derleyici derlenirken karşılaştırılır; `int`/`uint` farkı ve sahiplik LLVM tipinden görünmez, ayrıca denetlenmeli.
