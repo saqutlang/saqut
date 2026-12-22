@@ -2,19 +2,10 @@
 // Builder (#310). RC follows docs/heavyir-ownership.md: reference values (string, array, struct)
 // are counted; every owned (+1) value is either moved into a variable/container/return value or
 // released.
-//
-// Value model: an expression yields a Val {value, ownership}. Plain = no RC (numbers, bool);
-// Borrowed = a reference somebody else owns (literal, parameter, local variable); Owned = a +1
-// temporary (concat result, call result) that the consumer must release or move. `fromContainer`:
-// a borrowed value read out of an array element or a field; its owner can change it under us, so
-// the rules 1 and 2 retain it around calls.
-//
-// Array/struct locals live in an `opt<T>` slot that starts as null (HIR demands an initial value
-// and has no "empty array" constant; `uninit` cannot be declared in a branch or a loop, open
-// question Q1). A declaration stores `opt_some` (the same pointer), a read is `opt_unwrap`.
 #pragma once
 
 #include "compiler/CastRules.h"
+#include "compiler/emit/FunctionState.h"
 #include "compiler/PanicRoots.h"
 #include "compiler/ProgramInfo.h"
 #include "frontend/SourceFile.h"
@@ -37,55 +28,19 @@ class HirEmitter {
     void emit();
 
   private:
-    enum class Own { Plain, Borrowed, Owned };
-    struct Val {
-        hir::Value *value = nullptr;
-        Own own = Own::Plain;
-        Ty type = Ty::Error;
-        bool fromContainer = false;
-        bool fromField = false; // the container is a struct (separate mutation hooks)
-        hir::Var *stamp =
-            nullptr; // a temporary borrow: the epoch stamp its release compares (K-109)
-    };
-    struct Binding {
-        hir::Value *value = nullptr; // a %parameter or a $variable
-        Ty type = Ty::Error;
-        int capture = -1;  // in a lambda body: the index of the captured outer name (value is null)
-        bool cell = false; // `value` holds the heap cell of a variable a callback captures
-    };
-    struct Local {
-        hir::Var *variable = nullptr;
-        Ty slotType; // the variable's type: T, or opt<T> for a boxed array/struct local
-    };
-    struct Scope {
-        std::unordered_map<std::string, Binding> names;
-        std::vector<Local> references; // reference locals declared here, in declaration order
-        struct Unlock {                // the scope of a `lock` block
-            hir::Var *mutex = nullptr;
-            Ty type = Ty::Error;
-            std::string name;
-            bool direct = false; // the lock variable's reference goes back to the mutex
-            bool ownsMutex = false;
-            std::string borrowedFrom; // the local whose reference of the mutex the block uses
-        } unlock;
-    };
-    struct Loop {
-        hir::Block *breakTarget = nullptr;
-        hir::Block *continueTarget = nullptr;
-        size_t scopeDepth = 0;           // scopes at or above this index die when the loop is left
-        bool continueIsBackEdge = false; // `continue` jumps straight back to the condition (while)
-    };
-    struct LazyBlock { // a block that is only created when some branch really reaches it
-        std::string name;
-        hir::Block *block = nullptr;
-    };
-    struct YieldTarget { // the value form a `yield` gives its value to (HirEmitterValue.cpp)
-        hir::Var *slot = nullptr;
-        Ty type;             // the form's type (a loop: the array type)
-        bool isLoop = false; // push into the array instead of leaving the branch
-        LazyBlock *end = nullptr;
-        size_t scopeDepth = 0; // scopes at or above this index die when the branch is left
-    };
+    using Own = emit::Own;
+    using Val = emit::Val;
+    using Binding = emit::Binding;
+    using Local = emit::Local;
+    using Scope = emit::Scope;
+    using Loop = emit::Loop;
+    using LazyBlock = emit::LazyBlock;
+    using YieldTarget = emit::YieldTarget;
+    using OwnedParameter = emit::OwnedParameter;
+    using MovableParameter = emit::MovableParameter;
+    using LambdaShape = emit::LambdaShape;
+    using PendingBody = emit::PendingBody;
+    using InstanceKey = emit::InstanceKey;
 
     // ---- HirEmitter.cpp: module level
     hir::Type *hirType(Ty type);
@@ -95,21 +50,8 @@ class HirEmitter {
     void declareOne(FunctionInfo &info);
     hir::Function *standardFunction(const std::string &name);
     std::unordered_set<const void *> reachableFunctions() const;
-    // A body to emit: a function, method, lambda or init function with its type bindings
-    // (generics: one copy per set of type arguments, DECISIONS.md K-41).
-    struct LambdaShape;
-    struct PendingBody {
-        FunctionInfo *info = nullptr; // null: the implicit init of `classType`
-        hir::Function *function = nullptr;
-        TypeBindings bindings;
-        const LambdaShape *shape = nullptr;
-        Ty classType;   // init functions
-        Ty callbackBox; // a callback body: the obj with the channel and the captured cells
-    };
     void emitFunction(const PendingBody &body);
-    Ty concrete(Ty type) const { return substitute(type, bindings_).unshared(); }
-    using InstanceKey = std::pair<const void *, std::vector<const void *>>;
-    static InstanceKey instanceKey(const void *owner, const std::vector<Ty> &types);
+    Ty concrete(Ty type) const { return substitute(type, state_.bindings).unshared(); }
     hir::Function *functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments);
     hir::Function *methodFunction(FunctionInfo &method, Ty classType);
     void emitMainWrapper();
@@ -148,7 +90,6 @@ class HirEmitter {
     void keepReference(hir::Var *variable, Ty type, Ty declared = Ty::Error);
     Ty declaredType(const frontend::SyntaxNode &node) const;
     static bool outlivesSweep(Ty declared); // a panic cleanup cannot find it in the dead heap
-    bool lockSetup_ = false;                // the values `lock` takes belong to its mutex block
     Val retainIfFromContainer(Val value, int elementMutation, int fieldMutation); // rules 1, 2
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
@@ -269,11 +210,6 @@ class HirEmitter {
     Val emitSwitchExpression(const frontend::SyntaxNode &node);
 
     // ---- HirEmitterLambda.cpp: lambdas (DECISIONS.md L-5, heavyir-lowering "Stack references")
-    struct LambdaShape {
-        hir::TypeDef *environment = nullptr; // one field per capture
-        hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
-        std::vector<bool> cells;             // capture i is the variable that holds a heap cell
-    };
     LambdaShape &lambdaShape(FunctionInfo &info);
     Val emitLambda(const frontend::SyntaxNode &node);
     Val emitLocalCall(const frontend::SyntaxNode &node);
@@ -306,8 +242,6 @@ class HirEmitter {
     Val leaveProtected(const frontend::SyntaxNode &node, Val value);
     hir::Value *ownSlot(Val value); // the slot of a value that crosses that edge
     Val enterProtected(const Val &container, Val value);
-    int lockDepth_ = 0;                                         // inside the body of a `lock` block
-    std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
     Val emitChannelMember(BuiltinMember member, const Val &channel);
@@ -358,10 +292,6 @@ class HirEmitter {
     void emitFieldDefaults(const StructInfo &type);
     void emitConstructorReturn();
     // ---- HirEmitterOwned.cpp: owned constructor parameters (DECISIONS.md K-111)
-    struct OwnedParameter {
-        bool owned = false;  // the init function takes this parameter with a +1
-        bool direct = false; // moved at its one top-level use; false: a local copy owns it
-    };
     std::vector<OwnedParameter> ownedConstructorParameters(const FunctionInfo *constructor,
                                                            Ty classType);
     bool isOwnedSuperArgument(const frontend::SyntaxNode &statement, std::string_view name);
@@ -415,13 +345,10 @@ class HirEmitter {
         HirEmitter &emitter;
         bool saved;
         PollScope(HirEmitter &owner, const frontend::SyntaxNode &body);
-        ~PollScope() { emitter.pollSuppressed_ = saved; }
+        ~PollScope() { emitter.state_.pollSuppressed = saved; }
     };
-    bool pollSuppressed_ = false;
-    std::vector<hir::Value *>
-        eachIndices_; // the index variable of each array for-each being emitted // preemption poll
-                      // (K-103); nothing under --preempt=off
-    void pushScope() { scopes_.emplace_back(); }
+                      // preemption poll (K-103); nothing under --preempt=off
+    void pushScope() { state_.scopes.emplace_back(); }
     void popScope(); // releases the scope's string locals when control can still reach its end
     void startBlock(hir::Block *block);
     // Creates the block on first use (an unreferenced declared block would stay empty and fail
@@ -442,9 +369,7 @@ class HirEmitter {
     // function of another file)
     std::unordered_map<uint32_t, FileEntry> files_;
     const frontend::SourceFile &fileOf(const frontend::SyntaxNode &node) const;
-    FunctionInfo *info_ = nullptr;
-    // The hidden call-site parameters of the std function being emitted (null elsewhere).
-    hir::Value *siteFile_ = nullptr, *siteLine_ = nullptr, *siteColumn_ = nullptr;
+    emit::FunctionState state_; // valid for the body being emitted
     bool isFunction(const void *target) const;
     mutable std::unordered_set<const void *> functionSet_;
     // The std functions that take their call site (HirEmitterSite.cpp).
@@ -461,41 +386,13 @@ class HirEmitter {
     std::map<InstanceKey, LambdaShape> lambdaShapes_;  // per lambda and type bindings
     std::map<InstanceKey, hir::Function *> instances_; // generic functions and methods
     std::vector<PendingBody> pending_;                 // bodies still to emit, in order
-    TypeBindings bindings_;                            // the body being emitted
-    hir::Value *environment_ = nullptr;                // a lambda body: its stackref<environment>
-    hir::Var *selfSlot_ = nullptr;                     // a callback body: `this`, from its box
-    hir::Value *self_ = nullptr;                       // a method body: the receiver (`this`)
-    const StructInfo *constructing_ = nullptr;         // an init function: its class
-    Ty constructingType_;                              // ... with its type arguments
-    std::vector<hir::Var *> fieldLocals_;              // an init function: one local per field
-    std::vector<bool> fieldWritten_; // ... which of them already hold a stored value
-    std::unordered_set<const frontend::SyntaxNode *>
-        topLevelAssignments_;                      // ... assignments at the body's top level
-    std::vector<OwnedParameter> constructorOwned_; // ... the verdict for its parameters
-    struct MovableParameter {
-        Ty type;
-        bool moved = false;
-    };
-    std::unordered_map<hir::Value *, MovableParameter>
-        movableParameters_; // owned %parameters of the init being emitted
     std::unordered_map<const StructInfo *, hir::FnTable *> tables_;
     std::unordered_map<const hir::FnTable *, const StructInfo *> tableOwners_;
     std::unordered_map<Ty, hir::TypeDef *> fieldStructs_;
     std::unordered_map<Ty, hir::Function *> classInits_;
-    const LambdaShape *shape_ = nullptr; // a lambda body: its shape
     std::unordered_map<Ty, hir::TypeDef *> structDefinitions_;
-    std::unordered_set<const hir::Var *> boxed_;             // $variables that are opt<T> slots
     std::unordered_map<Ty, hir::TypeDef *> optionalStructs_; // opt<T> of a non-reference T
     std::unordered_map<Ty, hir::TypeDef *> resultStructs_;   // Result<T>
-    hir::Value *fileName_ = nullptr; // per function: the panic location's file
-    std::vector<Scope> scopes_;
-    std::vector<Loop> loops_;
-    std::vector<YieldTarget> yieldTargets_;
-    // owned copy of an assigned parameter -> its borrowed %parameter (only mutation 14 reads it)
-    std::unordered_map<hir::Var *, hir::Value *> parameterCopies_;
-    std::unordered_map<hir::Var *, hir::Var *>
-        localStamps_;         // reference local -> its epoch stamp variable
-    bool terminated_ = false; // the current block already has its terminator
     unsigned counter_ = 0;
 };
 

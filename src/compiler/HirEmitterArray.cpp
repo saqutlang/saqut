@@ -126,7 +126,7 @@ HirEmitter::Val HirEmitter::emitMethodCall(const SyntaxNode &node) {
     Val value = convertTo(operands[1], element);
     if (value.own == Own::Borrowed && compilerMutation() != 43) // mutation 43: push borrows
         retainValue(value);
-    if (lockDepth_ > 0 && isReferenceTy(element))
+    if (state_.lockDepth > 0 && isReferenceTy(element))
         value = enterProtected(array, {value.value, Own::Owned, element});
     builder_.arrayPush(hirType(element), array.value, value.value);
     releaseIfOwned(array);
@@ -172,7 +172,7 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
                     chunks.active ? chunks.done : end);
     startBlock(body);
     hir::Value *value = kept.value;
-    if (value->vkind == hir::ValueKind::Var && boxed_.count(static_cast<hir::Var *>(value)))
+    if (value->vkind == hir::ValueKind::Var && state_.boxed.count(static_cast<hir::Var *>(value)))
         value = builder_.optUnwrap(elementT, value);
     retainValue({value, Own::Borrowed, element}); // every element keeps its own count
     builder_.arrayPush(elementT, builder_.optUnwrap(hirType(type), array), value);
@@ -186,7 +186,7 @@ HirEmitter::Val HirEmitter::emitTypeCreate(const SyntaxNode &node) {
     if (kept.own == Own::Owned) {
         hir::Value *fillValue = kept.value;
         if (fillValue->vkind == hir::ValueKind::Var &&
-            boxed_.count(static_cast<hir::Var *>(fillValue)))
+            state_.boxed.count(static_cast<hir::Var *>(fillValue)))
             fillValue = builder_.optUnwrap(elementT, fillValue);
         releaseValue({fillValue, Own::Owned, element});
     }
@@ -221,7 +221,7 @@ void HirEmitter::emitIndexAssignment(const SyntaxNode &node) {
     if (value.own == Own::Borrowed)
         retainValue(value); // rule 6
     hir::Instruction *old = builder_.arrayGet(elementT, array.value, index);
-    if (lockDepth_ > 0)
+    if (state_.lockDepth > 0)
         value = enterProtected(array, {value.value, Own::Owned, element});
     builder_.arraySet(elementT, array.value, index, value.value);
     if (compilerMutation() != 39) // mutation 39: rule 4, the old element leaks
@@ -300,13 +300,13 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
         same = builder_.constBool(true);
     builder_.condBr(same, check, changed);
     startBlock(changed);
-    emitPanic(node, 9, siteFile_ != nullptr); // PANIC_LENGTH_CHANGED (src/runtime/rt.h)
+    emitPanic(node, 9, state_.siteFile != nullptr); // PANIC_LENGTH_CHANGED (src/runtime/rt.h)
     startBlock(check);
     builder_.condBr(builder_.compare(Op::Lt, longT, index, chunkBound(chunks, length)), body,
                     chunks.active ? chunks.done : end);
     startBlock(body);
-    loops_.push_back({end, step, scopes_.size()});
-    eachIndices_.push_back(index);
+    state_.loops.push_back({end, step, state_.scopes.size()});
+    state_.eachIndices.push_back(index);
     pushScope();
     hir::Value *item =
         builder_.arrayGetUnchecked(elementT, builder_.optUnwrap(hirType(arrayType), array), index);
@@ -314,17 +314,17 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     builder_.setVariableDebugName(variable, std::string(node.text));
     storeIntoVariable(variable,
                       {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
-    scopes_.back().names[std::string(node.text)] = {variable, element};
+    state_.scopes.back().names[std::string(node.text)] = {variable, element};
     Ty whole = declaredType(*node.children[1]);
     keepReference(variable, element,
                   whole.isShared() ? Ty::sharedOf(whole.element()) : whole.element());
     boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(step);
-    eachIndices_.pop_back();
-    loops_.pop_back();
+    state_.eachIndices.pop_back();
+    state_.loops.pop_back();
     startBlock(step);
     builder_.assignTo(builder_.add(longT, index, builder_.constSigned(longT, 1)), index);
     if (!chunks.active)
@@ -343,16 +343,16 @@ void HirEmitter::emitPanic(const SyntaxNode &at, int code, bool atCaller) {
     const frontend::SourceFile &file = fileOf(at);
     frontend::LineColumn position = file.lineColumn(at.span.begin);
     if (atCaller) {
-        builder_.call(panic, {siteFile_, builder_.constSigned(intT, code), siteLine_, siteColumn_});
+        builder_.call(panic, {state_.siteFile, builder_.constSigned(intT, code), state_.siteLine, state_.siteColumn});
         builder_.unreachable();
-        terminated_ = true;
+        state_.terminated = true;
         return;
     }
     builder_.call(panic, {builder_.stringConst(file.name()), builder_.constSigned(intT, code),
                           builder_.constSigned(intT, static_cast<int64_t>(position.line)),
                           builder_.constSigned(intT, static_cast<int64_t>(position.column))});
     builder_.unreachable();
-    terminated_ = true;
+    state_.terminated = true;
 }
 
 } // namespace saqut::compiler

@@ -79,8 +79,8 @@ void HirEmitter::addSiteParameters(const FunctionInfo &info, std::vector<hir::Ty
 // The call site handed to a function that needs one: the one this std function got itself, or the
 // position of `at` in the user's file.
 std::vector<hir::Value *> HirEmitter::siteArguments(const frontend::SyntaxNode &at) {
-    if (siteFile_ != nullptr)
-        return {siteFile_, siteLine_, siteColumn_};
+    if (state_.siteFile != nullptr)
+        return {state_.siteFile, state_.siteLine, state_.siteColumn};
     const frontend::SourceFile &file = fileOf(at);
     frontend::LineColumn position = file.lineColumn(at.span.begin);
     hir::Type *intT = hirType(Ty::Int);

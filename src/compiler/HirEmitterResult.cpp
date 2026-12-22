@@ -117,7 +117,7 @@ HirEmitter::Val HirEmitter::emitPropagate(const SyntaxNode &node) {
     builder_.condBr(condition, failed, ok);
     startBlock(failed);
     Val error{resultError(left.type, left.value), Own::Borrowed, errorTy()};
-    Val returned = resultFailure(concrete(info_->returnType), error);
+    Val returned = resultFailure(concrete(state_.info->returnType), error);
     releaseIfOwned(left);
     releaseScopes(0);
     builder_.ret(returned.value);
@@ -141,7 +141,7 @@ HirEmitter::Val HirEmitter::emitResultChoice(const SyntaxNode &node, bool isCatc
     storeRaw(slot, makeOwned(convertTo(takeResultValue(left), type)));
     builder_.br(useLazy(end));
     startBlock(failed);
-    size_t depth = scopes_.size();
+    size_t depth = state_.scopes.size();
     pushScope();
     if (left.own == Own::Owned && compilerMutation() != 62) { // mutation 62: the Result leaks
         hir::Var *kept = declareLocal(left.type, "failed");
@@ -154,17 +154,17 @@ HirEmitter::Val HirEmitter::emitResultChoice(const SyntaxNode &node, bool isCatc
             hir::Var *error = declareLocal(errorTy(), std::string(node.text));
             builder_.setVariableDebugName(error, std::string(node.text));
             storeRaw(error, {resultError(left.type, left.value), Own::Borrowed, errorTy()});
-            scopes_.back().names[std::string(node.text)] = {error, errorTy()};
+            state_.scopes.back().names[std::string(node.text)] = {error, errorTy()};
         }
-        yieldTargets_.push_back({slot, type, false, &end, depth});
+        state_.yieldTargets.push_back({slot, type, false, &end, depth});
         emitBlock(*node.children[1], true);
-        yieldTargets_.pop_back();
+        state_.yieldTargets.pop_back();
     } else {
         Val fallback = emitExpression(*node.children[1]);
         storeRaw(slot, makeOwned(convertTo(fallback, type)));
     }
     popScope();
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(useLazy(end));
     finishValueForm(end);
     return readSlot(slot, type);

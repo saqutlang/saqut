@@ -45,7 +45,7 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
     }
     case Intrinsic::Panic:
         if (compilerMutation() != 132) // mutation 132: the std range checks never panic
-            emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue), siteFile_ != nullptr);
+            emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue), state_.siteFile != nullptr);
         break;
     case Intrinsic::StringToBytes: {
         result = {emitStringToBytes(arguments[0].value), Own::Owned, Ty::arrayOf(Ty::Byte)};
@@ -69,7 +69,7 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
         builder_.stringSetLetters(arguments[0].value, builder_.conv(intT, arguments[1].value, longT));
         break;
     case Intrinsic::ForeachIndex: {
-        hir::Value *index = eachIndices_.back();
+        hir::Value *index = state_.eachIndices.back();
         if (compilerMutation() == 189) // mutation 189: one too many
             index = builder_.add(hirType(Ty::Long), index, builder_.constSigned(hirType(Ty::Long), 1));
         result = {builder_.conv(longT, index, intT), Own::Plain, Ty::Int};

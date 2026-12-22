@@ -69,20 +69,10 @@ void HirEmitter::emitGlobalInitializers() {
     if (program_.globals.empty())
         return;
     initializer_ = builder_.declareFunction("sqt.init_globals", builder_.voidType(), {});
-    scopes_.clear();
-    loops_.clear();
-    terminated_ = false;
-    parameterCopies_.clear();
-    environment_ = nullptr;
-    shape_ = nullptr;
-    self_ = nullptr;
-    constructing_ = nullptr;
-    bindings_.clear();
-    fileName_ = nullptr;
-    siteFile_ = siteLine_ = siteColumn_ = nullptr;
+    state_ = {};
     builder_.beginFunction(initializer_);
     for (const ModuleValueInfo *info : program_.globals) {
-        info_ = info->module->initializer.get();
+        state_.info = info->module->initializer.get();
         locate(*info->node);
         pushScope();
         Val value = convertTo(emitExpression(*info->value), info->type);
@@ -109,7 +99,6 @@ void HirEmitter::emitGlobalInitializers() {
     builder_.retVoid();
     roots_.instrument(initializer_);
     builder_.endFunction();
-    scopes_.clear();
 }
 
 // After `main`: the reference globals, last initialized first.

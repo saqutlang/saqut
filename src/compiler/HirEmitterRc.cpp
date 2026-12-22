@@ -27,7 +27,7 @@ hir::Var *HirEmitter::newStamp() {
 }
 
 hir::Var *HirEmitter::stampOf(hir::Var *local) {
-    hir::Var *&stamp = localStamps_[local];
+    hir::Var *&stamp = state_.localStamps[local];
     if (stamp == nullptr)
         stamp = newStamp();
     return stamp;
@@ -55,7 +55,7 @@ hir::Var *HirEmitter::declareLocal(Ty type, const std::string &name) {
     Ty slot = slotTypeOf(type);
     hir::Var *variable = builder_.declareVariable(hirType(slot), uniqueName(name), zeroValue(slot));
     if (isBoxed(type))
-        boxed_.insert(variable);
+        state_.boxed.insert(variable);
     return variable;
 }
 
@@ -68,8 +68,8 @@ HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
         return readCapture(binding);
     Own own = isReferenceTy(binding.type) ? Own::Borrowed : Own::Plain;
     // K-111: the one use of a directly moved owned parameter takes its +1
-    auto movable = movableParameters_.find(binding.value);
-    if (movable != movableParameters_.end() && !movable->second.moved && own == Own::Borrowed) {
+    auto movable = state_.movableParameters.find(binding.value);
+    if (movable != state_.movableParameters.end() && !movable->second.moved && own == Own::Borrowed) {
         if (compilerMutation() !=
             169) // mutation 169: the move is not recorded (the parameter is released again)
             movable->second.moved = true;
@@ -78,7 +78,7 @@ HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
     auto *variable = binding.value->vkind == hir::ValueKind::Var
                          ? static_cast<hir::Var *>(binding.value)
                          : nullptr;
-    if (variable != nullptr && boxed_.count(variable) != 0)
+    if (variable != nullptr && state_.boxed.count(variable) != 0)
         return {builder_.optUnwrap(hirType(binding.type), variable), own, binding.type};
     return {binding.value, own, binding.type};
 }
@@ -92,14 +92,14 @@ bool HirEmitter::outlivesSweep(Ty declared) {
 }
 
 Ty HirEmitter::declaredType(const frontend::SyntaxNode &node) const {
-    return substitute(program_.types.at(&node), bindings_);
+    return substitute(program_.types.at(&node), state_.bindings);
 }
 
 void HirEmitter::keepReference(hir::Var *variable, Ty type, Ty declared) {
     if (!isReferenceTy(type))
         return;
-    scopes_.back().references.push_back({variable, slotTypeOf(type)});
-    if (!lockSetup_ && outlivesSweep(declared == Ty::Error ? type : declared))
+    state_.scopes.back().references.push_back({variable, slotTypeOf(type)});
+    if (!state_.lockSetup && outlivesSweep(declared == Ty::Error ? type : declared))
         roots_.keep(variable);
 }
 
@@ -107,17 +107,17 @@ void HirEmitter::keepReference(hir::Var *variable, Ty type, Ty declared) {
 // declaration first. Only locals that were already declared are in the lists, so a not-yet-declared
 // slot is never released.
 void HirEmitter::releaseScopes(size_t fromDepth) {
-    for (size_t i = scopes_.size(); i-- > fromDepth;) {
+    for (size_t i = state_.scopes.size(); i-- > fromDepth;) {
         // a `lock` scope: its values are released while the lock is held; the mutex itself, when
         // the block holds a reference of it (the first of the scope), after the unlock
-        const Scope &scope = scopes_[i];
+        const Scope &scope = state_.scopes[i];
         hir::Value *next = unlockValue(scope);
         const auto &references = scope.references;
         size_t after = next != nullptr && scope.unlock.ownsMutex ? 1 : 0;
         auto release = [&](const Local &local) {
-            auto stamp = localStamps_.find(local.variable);
+            auto stamp = state_.localStamps.find(local.variable);
             builder_.release(hirType(local.slotType), local.variable,
-                             stamp == localStamps_.end() ? nullptr : stamp->second);
+                             stamp == state_.localStamps.end() ? nullptr : stamp->second);
         };
         for (size_t j = references.size(); j-- > after;)
             release(references[j]);
@@ -159,7 +159,7 @@ HirEmitter::Val HirEmitter::spill(const Val &value) {
         builder_.declareVariable(hirType(slot), uniqueName("spill"), zeroValue(slot));
     builder_.markVariableArtificial(variable);
     if (isBoxed(value.type)) {
-        boxed_.insert(variable);
+        state_.boxed.insert(variable);
         builder_.assignTo(builder_.optSome(hirType(value.type), value.value), variable);
     } else {
         builder_.assignTo(builder_.copy(hirType(slot), value.value), variable);
@@ -180,7 +180,7 @@ hir::Var *HirEmitter::aliasOf(Ty type, hir::Value *value, const std::string &nam
 // the order is "take the new value, store it, release the old one", so `x = x` stays correct.
 // A declaration has no old value (the slot only holds the immortal placeholder or null).
 void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclaration) {
-    bool boxed = boxed_.count(variable) != 0;
+    bool boxed = state_.boxed.count(variable) != 0;
     Ty slot = boxed ? Ty::optionalOf(value.type) : value.type;
     auto write = [&]() {
         if (boxed)
@@ -228,8 +228,8 @@ void HirEmitter::storeIntoVariable(hir::Var *variable, Val value, bool isDeclara
         clearStamp(variable);
     hir::Var *old = aliasOf(slot, variable, "old"); // alias of the old value
     write();
-    auto copy = parameterCopies_.find(variable);
-    if (compilerMutation() == 14 && copy != parameterCopies_.end()) { // mutation 14
+    auto copy = state_.parameterCopies.find(variable);
+    if (compilerMutation() == 14 && copy != state_.parameterCopies.end()) { // mutation 14
         // the caller's borrowed argument is released instead of the copy's old value
         releaseValue({copy->second, Own::Owned, value.type});
         return;
@@ -251,7 +251,7 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
     bool received = info.isCallback && isReferenceTy(type);
     if (program_.boxedDeclarations.count(info.node->children[1]->children[index]) != 0) {
         Own own = received ? Own::Owned : isReferenceTy(type) ? Own::Borrowed : Own::Plain;
-        scopes_.back().names[name] = makeCell(type, {parameter, own, type}, name);
+        state_.scopes.back().names[name] = makeCell(type, {parameter, own, type}, name);
         return;
     }
     if (static_cast<hir::Param *>(parameter)->owned) {
@@ -262,12 +262,12 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
         hir::Var *local = declareLocal(type, name);
         builder_.setVariableDebugName(local, name);
         storeIntoVariable(local, {parameter, Own::Owned, type}, true);
-        scopes_.back().names[name] = {local, type};
-        keepReference(local, type, substitute(info.parameters[index], bindings_));
+        state_.scopes.back().names[name] = {local, type};
+        keepReference(local, type, substitute(info.parameters[index], state_.bindings));
         return;
     }
     if (!info.assignedParameters[index] && !info.capturedParameters[index]) {
-        scopes_.back().names[name] = {parameter, type};
+        state_.scopes.back().names[name] = {parameter, type};
         return;
     }
     hir::Var *copy = declareLocal(type, name);
@@ -276,10 +276,10 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
     if (compilerMutation() == 13) // mutation 13: the copy does not own its value
         value.own = Own::Owned;
     storeIntoVariable(copy, value, true);
-    scopes_.back().names[name] = {copy, type};
-    parameterCopies_[copy] = parameter;
+    state_.scopes.back().names[name] = {copy, type};
+    state_.parameterCopies[copy] = parameter;
     if (compilerMutation() != 15) // mutation 15: the copy is never released
-        keepReference(copy, type, substitute(info.parameters[index], bindings_));
+        keepReference(copy, type, substitute(info.parameters[index], state_.bindings));
 }
 
 } // namespace saqut::compiler

@@ -16,7 +16,7 @@ using frontend::SyntaxNode;
 void HirEmitter::collectReadOnly(const SyntaxNode &node) {
     auto mark = [&](const SyntaxNode *read) {
         for (; read != nullptr; read = read->children[0]) {
-            readOnly_.insert(read);
+            state_.readOnly.insert(read);
             if (read->kind != NodeKind::Paren)
                 break;
         }
@@ -57,7 +57,7 @@ HirEmitter::Val HirEmitter::leaveProtected(const SyntaxNode &node, Val value) {
         return value;
     Ty type = concrete(value.type);
     if (value.value == nullptr || !isReferenceTy(type) || isMovableTy(type) || isHandleTy(type) ||
-        readOnly_.count(&node) != 0 ||
+        state_.readOnly.count(&node) != 0 ||
         compilerMutation() == 220) // mutation 220: nothing is copied on the way out
         return value;
     hir::Type *longT = hirType(Ty::Long);

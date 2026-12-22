@@ -73,14 +73,14 @@ void HirEmitter::emitSwitchCases(const SyntaxNode &node, hir::Var *slot, Ty type
     storeIntoVariable(kept, subject, true);
     keepReference(kept, subjectType);
     const SyntaxNode *defaultCase = nullptr;
-    size_t depth = scopes_.size();
+    size_t depth = state_.scopes.size();
     auto body = [&](const SyntaxNode &item) {
         if (slot != nullptr)
-            yieldTargets_.push_back({slot, type, false, &end, depth});
+            state_.yieldTargets.push_back({slot, type, false, &end, depth});
         emitBlock(*item.children.back(), true);
         if (slot != nullptr)
-            yieldTargets_.pop_back();
-        if (!terminated_) {
+            state_.yieldTargets.pop_back();
+        if (!state_.terminated) {
             releaseScopes(depth - 1); // the subject's scope
             builder_.br(useLazy(end));
         }
@@ -113,9 +113,9 @@ void HirEmitter::emitSwitchCases(const SyntaxNode &node, hir::Var *slot, Ty type
             storeRaw(slot, {zeroValue(type), Own::Plain, type}); // no case matched: null
         releaseScopes(depth - 1);
         builder_.br(useLazy(end));
-        terminated_ = true;
+        state_.terminated = true;
     }
-    scopes_.pop_back(); // every path above released the subject itself
+    state_.scopes.pop_back(); // every path above released the subject itself
 }
 
 void HirEmitter::emitSwitchStatement(const SyntaxNode &node) {
@@ -124,7 +124,7 @@ void HirEmitter::emitSwitchStatement(const SyntaxNode &node) {
     if (end.block != nullptr)
         startBlock(end.block);
     else
-        terminated_ = true;
+        state_.terminated = true;
 }
 
 HirEmitter::Val HirEmitter::emitSwitchExpression(const SyntaxNode &node) {

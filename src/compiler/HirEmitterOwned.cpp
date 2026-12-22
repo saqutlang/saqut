@@ -121,23 +121,23 @@ HirEmitter::ownedConstructorParameters(const FunctionInfo *constructor, Ty class
 void HirEmitter::bindOwnedParameter(const FunctionInfo &info, size_t index, hir::Param *parameter) {
     Ty type = concrete(info.parameters[index]);
     const std::string &name = info.parameterNames[index];
-    if (index < constructorOwned_.size() && constructorOwned_[index].direct) {
-        movableParameters_[parameter] = {type, false};
-        scopes_.back().names[name] = {parameter, type};
+    if (index < state_.constructorOwned.size() && state_.constructorOwned[index].direct) {
+        state_.movableParameters[parameter] = {type, false};
+        state_.scopes.back().names[name] = {parameter, type};
         return;
     }
     hir::Var *copy = declareLocal(type, name);
     builder_.setVariableDebugName(copy, name);
     storeIntoVariable(copy, {parameter, Own::Owned, type}, true);
-    scopes_.back().names[name] = {copy, type};
+    state_.scopes.back().names[name] = {copy, type};
     if (compilerMutation() != 167) // mutation 167: the owned parameter is never released (leak)
-        keepReference(copy, type, substitute(info.parameters[index], bindings_));
+        keepReference(copy, type, substitute(info.parameters[index], state_.bindings));
 }
 
 // A directly moved parameter whose use never ran (the checker's name resolution found another
 // binding there, or the constructor ends first) still owns its +1: release it.
 void HirEmitter::releaseUnmovedParameters() {
-    for (auto &entry : movableParameters_)
+    for (auto &entry : state_.movableParameters)
         if (!entry.second.moved && compilerMutation() != 167)
             releaseValue({entry.first, Own::Owned, entry.second.type});
 }

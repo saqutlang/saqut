@@ -15,9 +15,9 @@ using frontend::SyntaxNode;
 // Inside a generic copy the lambda is copied too: the shape is per lambda and type bindings.
 HirEmitter::LambdaShape &HirEmitter::lambdaShape(FunctionInfo &info) {
     std::vector<Ty> bound;
-    for (const auto &binding : bindings_)
+    for (const auto &binding : state_.bindings)
         bound.push_back(binding.second);
-    InstanceKey key = instanceKey(&info, bound);
+    InstanceKey key = emit::instanceKey(&info, bound);
     auto found = lambdaShapes_.find(key);
     if (found != lambdaShapes_.end())
         return found->second;
@@ -46,14 +46,14 @@ HirEmitter::LambdaShape &HirEmitter::lambdaShape(FunctionInfo &info) {
     shape.function = builder_.declareFunction(base, hirType(info.returnType), parameters, names);
     builder_.setFunctionDebugName(shape.function, "lambda");
     builder_.setFunctionDebugKind(shape.function, "lambda");
-    pending_.push_back({&info, shape.function, bindings_, &shape});
+    pending_.push_back({&info, shape.function, state_.bindings, &shape});
     return shape;
 }
 
 // A field of the current lambda's own environment: a stackref, or a bound value.
 hir::Value *HirEmitter::captureField(int index) {
-    hir::Value *environment = builder_.refLoad(shape_->environment->type, environment_);
-    return builder_.fieldGet(shape_->environment->type, environment, index);
+    hir::Value *environment = builder_.refLoad(state_.shape->environment->type, state_.environment);
+    return builder_.fieldGet(state_.shape->environment->type, environment, index);
 }
 
 // The environment holds a reference to every captured variable; nothing is copied, so the lambda

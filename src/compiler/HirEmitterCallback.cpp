@@ -53,7 +53,7 @@ void HirEmitter::boxLoopVariable(const SyntaxNode &loop, Ty element) {
         return;
     std::string name(loop.text);
     Val current = readBinding(*findBinding(name));
-    scopes_.back().names[name] = makeCell(element, current, name);
+    state_.scopes.back().names[name] = makeCell(element, current, name);
 }
 
 // The cell object itself: held by a variable, or reached through a lambda's environment.
@@ -135,7 +135,7 @@ void HirEmitter::emitCallback(const SyntaxNode &node) {
     CallbackLoop loop;
     loop.box = syntheticStruct(fields);
     loop.channel = channelType;
-    loop.bindings = bindings_;
+    loop.bindings = state_.bindings;
     std::vector<hir::FieldValue> stored;
     for (size_t i = 0; i < values.size(); ++i) {
         if (values[i].own != Own::Owned) // the box owns a reference of its own
@@ -155,7 +155,7 @@ void HirEmitter::emitCallback(const SyntaxNode &node) {
                                              {longT}, {"argument"});
     builder_.setFunctionDebugName(loop.function, "onMessage loop");
     loop.receive = methodFunction(*callback.receive, channelType);
-    PendingBody body{&lambda, loop.body, bindings_};
+    PendingBody body{&lambda, loop.body, state_.bindings};
     body.callbackBox = loop.box;
     pending_.push_back(body);
     builder_.callRuntime(longT, "rt_callback_with",
@@ -172,7 +172,7 @@ void HirEmitter::bindCallbackCaptures(const FunctionInfo &info, Ty box, hir::Val
         hir::Var *variable = declareLocal(cell, name);
         storeIntoVariable(variable, {object, Own::Borrowed, cell}, true);
         keepReference(variable, cell);
-        scopes_.back().names[name] = {variable, type, -1, true};
+        state_.scopes.back().names[name] = {variable, type, -1, true};
     }
     if (info.thisType == Ty::Error)
         return;
@@ -182,24 +182,20 @@ void HirEmitter::bindCallbackCaptures(const FunctionInfo &info, Ty box, hir::Val
     hir::Var *variable = declareLocal(self, "self");
     storeIntoVariable(variable, {object, Own::Borrowed, self}, true);
     keepReference(variable, self);
-    selfSlot_ = variable;
+    state_.selfSlot = variable;
 }
 
 hir::Value *HirEmitter::thisValue(Ty type) {
-    return selfSlot_ != nullptr ? builder_.optUnwrap(hirType(type), selfSlot_) : self_;
+    return state_.selfSlot != nullptr ? builder_.optUnwrap(hirType(type), state_.selfSlot) : state_.self;
 }
 
 // `loop(box)`: receive until the channel is closed and drained, one call of the body per value.
 void HirEmitter::emitCallbackLoops() {
     for (const CallbackLoop &loop : callbackLoops_) {
-        bindings_ = loop.bindings;
+        state_ = {};
+        state_.bindings = loop.bindings;
         Ty element = loop.channel.parameters()[0];
         Ty optional = Ty::optionalOf(element);
-        scopes_.clear();
-        loops_.clear();
-        terminated_ = false;
-        info_ = nullptr;
-        siteFile_ = siteLine_ = siteColumn_ = nullptr;
         builder_.beginFunction(loop.function);
         builder_.clearCurrentLocation();
         pushScope();

@@ -36,7 +36,7 @@ HirEmitter::Val HirEmitter::emitStructLiteral(const SyntaxNode &node) {
 }
 
 HirEmitter::Val HirEmitter::emitFieldRead(const SyntaxNode &node) {
-    if (constructing_ != nullptr && node.children[0]->kind == NodeKind::This)
+    if (state_.constructing != nullptr && node.children[0]->kind == NodeKind::This)
         return readConstructorField(node);
     int index = program_.fieldIndices.at(&node);
     Ty type = typeOf(node);
@@ -60,7 +60,7 @@ HirEmitter::Val HirEmitter::emitFieldRead(const SyntaxNode &node) {
 // `p.x = v` and `p.x op= v`: rule 4 for fields (read old -> write -> release old).
 void HirEmitter::emitFieldAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
-    if (constructing_ != nullptr && target.children[0]->kind == NodeKind::This) {
+    if (state_.constructing != nullptr && target.children[0]->kind == NodeKind::This) {
         assignConstructorField(node);
         return;
     }
@@ -87,7 +87,7 @@ void HirEmitter::emitFieldAssignment(const SyntaxNode &node) {
     if (value.own == Own::Borrowed)
         retainValue(value); // rule 6
     hir::Instruction *old = builder_.fieldGet(structT, base.value, index);
-    if (lockDepth_ > 0)
+    if (state_.lockDepth > 0)
         value = enterProtected(base, {value.value, Own::Owned, type});
     builder_.fieldSet(structT, base.value, index, value.value);
     if (compilerMutation() != 53) // mutation 53: rule 4 (field), the old value leaks

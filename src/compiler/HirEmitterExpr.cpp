@@ -95,7 +95,7 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     if (spilled) // a boxed spill slot is read back in the block where the operands are used
         for (Val &value : values)
             if (value.value != nullptr && value.value->vkind == hir::ValueKind::Var &&
-                boxed_.count(static_cast<hir::Var *>(value.value)) != 0)
+                state_.boxed.count(static_cast<hir::Var *>(value.value)) != 0)
                 value.value = builder_.optUnwrap(hirType(value.type), value.value);
     for (size_t i = 0; i < nodes.size(); ++i)
         if (typeOf(*nodes[i]).is(TyKind::Function))
@@ -105,7 +105,7 @@ HirEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
 
 HirEmitter::Val HirEmitter::emitExpression(const SyntaxNode &node) {
     Val value = emitExpressionKind(node);
-    return lockDepth_ > 0 ? leaveProtected(node, value) : value;
+    return state_.lockDepth > 0 ? leaveProtected(node, value) : value;
 }
 
 HirEmitter::Val HirEmitter::emitExpressionKind(const SyntaxNode &node) {
@@ -364,7 +364,7 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
         arguments[i] = convertTo(arguments[i], substitute(target->parameters[i], callBindings));
     }
     // a method of an array that may be protected can store what it is given (`insert`, `fill`)
-    if (lockDepth_ > 0 && !arguments.empty() && concrete(arguments[0].type).is(TyKind::Array))
+    if (state_.lockDepth > 0 && !arguments.empty() && concrete(arguments[0].type).is(TyKind::Array))
         for (size_t i = 1; i < arguments.size(); ++i)
             arguments[i] = enterProtected(arguments[0], arguments[i]);
     locate(node);

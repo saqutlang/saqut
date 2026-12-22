@@ -57,7 +57,7 @@ void HirEmitter::storeSlotBorrow(hir::Var *slot, const Val &value) {
 // Writes an owned value into a result slot without releasing what was there: the previous value
 // already moved out to its consumer.
 void HirEmitter::storeRaw(hir::Var *slot, const Val &value) {
-    if (boxed_.count(slot) != 0)
+    if (state_.boxed.count(slot) != 0)
         builder_.assignTo(builder_.optSome(hirType(value.type), value.value), slot);
     else
         builder_.assignTo(builder_.copy(hirType(value.type), value.value), slot);
@@ -65,7 +65,7 @@ void HirEmitter::storeRaw(hir::Var *slot, const Val &value) {
 
 HirEmitter::Val HirEmitter::readSlot(hir::Var *slot, Ty type) {
     hir::Value *value = slot;
-    if (boxed_.count(slot) != 0)
+    if (state_.boxed.count(slot) != 0)
         value = builder_.optUnwrap(hirType(type), slot);
     return {value, isReferenceTy(type) ? Own::Owned : Own::Plain, type};
 }
@@ -120,22 +120,22 @@ HirEmitter::Val HirEmitter::emitOptionalChoice(const SyntaxNode &node, bool isEl
     storeSlotBorrow(slot, convertTo(value, type));
     builder_.br(useLazy(end));
     startBlock(absent);
-    if (localStamps_.count(slot) != 0)
+    if (state_.localStamps.count(slot) != 0)
         clearStamp(slot); // this path holds an owned value, not a temporary borrow
     if (isElseBlock) {
-        yieldTargets_.push_back({slot, type, false, &end, scopes_.size()});
+        state_.yieldTargets.push_back({slot, type, false, &end, state_.scopes.size()});
         emitBlock(*node.children[1], true);
-        yieldTargets_.pop_back();
+        state_.yieldTargets.pop_back();
     } else {
         Val fallback = emitExpression(*node.children[1]);
         storeRaw(slot, makeOwned(convertTo(fallback, type)));
     }
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(useLazy(end));
     finishValueForm(end);
     Val result = readSlot(slot, type);
-    auto stamp = localStamps_.find(slot);
-    if (stamp != localStamps_.end())
+    auto stamp = state_.localStamps.find(slot);
+    if (stamp != state_.localStamps.end())
         result.stamp = stamp->second;
     return result;
 }
@@ -146,7 +146,7 @@ HirEmitter::Val HirEmitter::emitIfExpression(const SyntaxNode &node) {
     hir::Var *slot = declareLocal(type, "if.value");
     builder_.markVariableArtificial(slot);
     LazyBlock end{uniqueName("if.value.end"), nullptr};
-    yieldTargets_.push_back({slot, type, false, &end, scopes_.size()});
+    state_.yieldTargets.push_back({slot, type, false, &end, state_.scopes.size()});
     const SyntaxNode *current = &node;
     for (;;) {
         Val condition = emitExpression(*current->children[0]);
@@ -155,7 +155,7 @@ HirEmitter::Val HirEmitter::emitIfExpression(const SyntaxNode &node) {
         builder_.condBr(condition.value, thenBlock, elseBlock);
         startBlock(thenBlock);
         emitBlock(*current->children[1], true);
-        if (!terminated_)
+        if (!state_.terminated)
             builder_.br(useLazy(end));
         startBlock(elseBlock);
         if (current->children.size() < 3) {
@@ -169,11 +169,11 @@ HirEmitter::Val HirEmitter::emitIfExpression(const SyntaxNode &node) {
             continue;
         }
         emitBlock(otherwise, true);
-        if (!terminated_)
+        if (!state_.terminated)
             builder_.br(useLazy(end));
         break;
     }
-    yieldTargets_.pop_back();
+    state_.yieldTargets.pop_back();
     finishValueForm(end);
     return readSlot(slot, type);
 }
@@ -189,22 +189,22 @@ HirEmitter::Val HirEmitter::emitLoopExpression(const SyntaxNode &node) {
     storeRaw(slot, {empty, Own::Owned, type});
     if (compilerMutation() != 50) // mutation 50: a return inside leaks the partial array
         keepReference(slot, type);
-    yieldTargets_.push_back({slot, type, true, nullptr, scopes_.size()});
+    state_.yieldTargets.push_back({slot, type, true, nullptr, state_.scopes.size()});
     if (node.kind == NodeKind::WhileExpression)
         emitWhile(node);
     else if (node.kind == NodeKind::ForExpression)
         emitFor(node);
     else
         emitForEach(node);
-    yieldTargets_.pop_back();
-    auto &references = scopes_.back().references;
+    state_.yieldTargets.pop_back();
+    auto &references = state_.scopes.back().references;
     if (!references.empty() && references.back().variable == slot)
         references.pop_back(); // the result moves to the consumer
     return readSlot(slot, type);
 }
 
 void HirEmitter::emitYield(const SyntaxNode &node) {
-    const YieldTarget &target = yieldTargets_.back();
+    const YieldTarget &target = state_.yieldTargets.back();
     Val value = emitExpression(*node.children[0]);
     locate(node);
     Ty wanted = target.isLoop ? target.type.element() : target.type;
@@ -218,7 +218,7 @@ void HirEmitter::emitYield(const SyntaxNode &node) {
     if (compilerMutation() != 48) // mutation 48: yield leaves the branch locals alive (leak)
         releaseScopes(target.scopeDepth);
     builder_.br(useLazy(*target.end));
-    terminated_ = true;
+    state_.terminated = true;
 }
 
 } // namespace saqut::compiler

@@ -92,14 +92,14 @@ HirEmitter::Val HirEmitter::emitClassMethodCall(const SyntaxNode &node) {
 // Inside a constructor `this.f` is the field's local (the object does not exist yet).
 HirEmitter::Val HirEmitter::readConstructorField(const SyntaxNode &node) {
     int index = program_.fieldIndices.at(&node);
-    return readBinding({fieldLocals_[index], fieldType(constructingType_, index)});
+    return readBinding({state_.fieldLocals[index], fieldType(state_.constructingType, index)});
 }
 
 void HirEmitter::assignConstructorField(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     int index = program_.fieldIndices.at(&target);
-    Ty type = fieldType(constructingType_, index);
-    hir::Var *local = fieldLocals_[index];
+    Ty type = fieldType(state_.constructingType, index);
+    hir::Var *local = state_.fieldLocals[index];
     Val value = convertTo(emitExpression(*node.children[1]), type);
     locate(node);
     if (node.text != "=") {
@@ -112,8 +112,8 @@ void HirEmitter::assignConstructorField(const SyntaxNode &node) {
     // K-111: the first store of a field nothing has written yet, at the body's top level, finds
     // only the placeholder: it is a declaration (no old value to release).
     bool first =
-        node.text == "=" && !fieldWritten_[index] && topLevelAssignments_.count(&node) != 0;
-    fieldWritten_[index] = true;
+        node.text == "=" && !state_.fieldWritten[index] && state_.topLevelAssignments.count(&node) != 0;
+    state_.fieldWritten[index] = true;
     storeIntoVariable(local, value, first);
 }
 

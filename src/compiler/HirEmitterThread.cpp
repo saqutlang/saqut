@@ -175,10 +175,10 @@ void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
             argument = argument->children[0];
         moved.insert(std::string(argument->text));
     }
-    for (const Scope &scope : scopes_) // a mutex an open `lock` block borrows stays alive
+    for (const Scope &scope : state_.scopes) // a mutex an open `lock` block borrows stays alive
         if (!scope.unlock.borrowedFrom.empty())
             moved.insert(scope.unlock.borrowedFrom);
-    for (Scope &scope : scopes_) {
+    for (Scope &scope : state_.scopes) {
         std::vector<std::string> names;
         for (const auto &entry : scope.names)
             if (live->second.count(entry.first) == 0 && moved.count(entry.first) == 0)
@@ -193,9 +193,9 @@ void HirEmitter::releaseDeadLocals(const SyntaxNode &call,
                 continue;
             for (const Local &local : scope.references)
                 if (local.variable == binding.value) {
-                    auto stamp = localStamps_.find(local.variable);
+                    auto stamp = state_.localStamps.find(local.variable);
                     builder_.release(hirType(local.slotType), local.variable,
-                                     stamp == localStamps_.end() ? nullptr : stamp->second);
+                                     stamp == state_.localStamps.end() ? nullptr : stamp->second);
                     builder_.assignTo(
                         builder_.copy(hirType(local.slotType), zeroValue(local.slotType)),
                         local.variable);
@@ -345,14 +345,14 @@ void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
                       false);
     builder_.condBr(optionalHas(optional, next), body, end);
     startBlock(body);
-    loops_.push_back({end, step, scopes_.size()});
+    state_.loops.push_back({end, step, state_.scopes.size()});
     pushScope();
     hir::Value *item = optionalGet(optional, next);
     hir::Var *variable = declareLocal(element, std::string(node.text));
     builder_.setVariableDebugName(variable, std::string(node.text));
     storeIntoVariable(variable,
                       {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
-    scopes_.back().names[std::string(node.text)] = {variable, element};
+    state_.scopes.back().names[std::string(node.text)] = {variable, element};
     keepReference(variable, element, carried);
     if (isReferenceTy(optional)) { // the loop variable is the only owner, so the body may move it
         hir::Var *old = aliasOf(optional, next, "received");
@@ -362,9 +362,9 @@ void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
     boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(step);
-    loops_.pop_back();
+    state_.loops.pop_back();
     startBlock(step);
     emitSafepoint();
     builder_.br(condition);

@@ -100,7 +100,7 @@ hir::Function *HirEmitter::classInit(Ty classType) {
 hir::Function *HirEmitter::methodFunction(FunctionInfo &method, Ty classType) {
     if (classType.parameters().empty())
         return hirFunctions_.at(&method);
-    InstanceKey key = instanceKey(&method, {classType});
+    InstanceKey key = emit::instanceKey(&method, {classType});
     auto found = instances_.find(key);
     if (found != instances_.end())
         return found->second;
@@ -206,24 +206,21 @@ void HirEmitter::declareClasses() {
 // A class without a constructor: its init function only runs the base's and the defaults.
 void HirEmitter::emitImplicitInit(const PendingBody &body) {
     const StructInfo &type = *body.classType.structInfo();
-    scopes_.clear();
-    loops_.clear();
-    terminated_ = false;
-    info_ = nullptr;
-    if (compilerMutation() != 235) // mutation 235: the call site of the previous body is kept
-        siteFile_ = siteLine_ = siteColumn_ = nullptr;
+    emit::FunctionState previous = std::move(state_);
+    state_ = {};
+    state_.bindings = body.bindings;
+    if (compilerMutation() == 235) { // mutation 235: the call site of the previous body is kept
+        state_.siteFile = previous.siteFile;
+        state_.siteLine = previous.siteLine;
+        state_.siteColumn = previous.siteColumn;
+    }
     builder_.beginFunction(body.function);
-    fileName_ = nullptr;
     locate(*type.node);
     builder_.setLocation(body.function, {fileId_, 0, 0});
-    parameterCopies_.clear();
-    environment_ = nullptr;
-    shape_ = nullptr;
-    self_ = nullptr;
     pushScope();
     beginConstructorBody(body.classType, false);
     emitConstructorReturn();
-    scopes_.clear();
+    state_.scopes.clear();
     roots_.instrument(body.function);
     builder_.endFunction();
 }
@@ -232,21 +229,21 @@ void HirEmitter::emitImplicitInit(const PendingBody &body) {
 // the body starts with `super(...)` (they run right after it then).
 void HirEmitter::beginConstructorBody(Ty classType, bool explicitSuper) {
     const StructInfo &type = *classType.structInfo();
-    constructing_ = &type;
-    constructingType_ = classType;
-    fieldLocals_.clear();
-    fieldWritten_.assign(type.fields.size(), false);
-    topLevelAssignments_.clear();
-    if (info_ != nullptr && info_->node != nullptr)
-        for (const SyntaxNode *statement : info_->node->children[2]->children)
+    state_.constructing = &type;
+    state_.constructingType = classType;
+    state_.fieldLocals.clear();
+    state_.fieldWritten.assign(type.fields.size(), false);
+    state_.topLevelAssignments.clear();
+    if (state_.info != nullptr && state_.info->node != nullptr)
+        for (const SyntaxNode *statement : state_.info->node->children[2]->children)
             if (statement->kind == NodeKind::Assignment)
-                topLevelAssignments_.insert(statement);
+                state_.topLevelAssignments.insert(statement);
     for (size_t i = 0; i < type.fields.size(); ++i) {
         Ty field = fieldType(classType, i);
         hir::Var *local = declareLocal(field, "this." + type.fields[i].name);
         builder_.markVariableArtificial(local);
         keepReference(local, field);
-        fieldLocals_.push_back(local);
+        state_.fieldLocals.push_back(local);
     }
     const StructInfo *base = type.classInfo->base;
     if (explicitSuper)
@@ -264,8 +261,8 @@ void HirEmitter::storeBaseFields(hir::Value *fields, const StructInfo &base) {
         Ty type = base.fields[i].type;
         Val value{builder_.fieldGet(structT, fields, static_cast<int>(i)),
                   isReferenceTy(type) ? Own::Owned : Own::Plain, type};
-        storeIntoVariable(fieldLocals_[i], value, true);
-        fieldWritten_[i] = true;
+        storeIntoVariable(state_.fieldLocals[i], value, true);
+        state_.fieldWritten[i] = true;
     }
 }
 
@@ -275,27 +272,27 @@ void HirEmitter::emitFieldDefaults(const StructInfo &type) {
         const SyntaxNode *value = details.fieldDefaults[i];
         if (value == nullptr || details.fieldOwner[i] != &type)
             continue;
-        Val result = convertTo(emitExpression(*value), fieldType(constructingType_, i));
-        storeIntoVariable(fieldLocals_[i], result, true);
-        fieldWritten_[i] = true;
+        Val result = convertTo(emitExpression(*value), fieldType(state_.constructingType, i));
+        storeIntoVariable(state_.fieldLocals[i], result, true);
+        state_.fieldWritten[i] = true;
     }
 }
 
 // The end of a constructor (or `return;` in it): the locals become the result struct.
 void HirEmitter::emitConstructorReturn() {
-    const StructInfo &type = *constructing_;
+    const StructInfo &type = *state_.constructing;
     std::vector<hir::FieldValue> fields;
     for (size_t i = 0; i < type.fields.size(); ++i) {
-        Val value = readBinding({fieldLocals_[i], fieldType(constructingType_, i)});
+        Val value = readBinding({state_.fieldLocals[i], fieldType(state_.constructingType, i)});
         if (compilerMutation() != 90) // mutation 90: the result borrows from the dying locals
             value = makeOwned(value);
         fields.push_back({static_cast<int>(i), value.value});
     }
-    hir::Instruction *result = builder_.structNew(fieldsStruct(constructingType_)->type, fields);
+    hir::Instruction *result = builder_.structNew(fieldsStruct(state_.constructingType)->type, fields);
     releaseUnmovedParameters();
     releaseScopes(0);
     builder_.ret(result);
-    terminated_ = true;
+    state_.terminated = true;
 }
 
 bool HirEmitter::startsWithSuper(const FunctionInfo &constructor) {
@@ -314,7 +311,7 @@ HirEmitter::Val HirEmitter::emitSuperCall(const SyntaxNode &node) {
     hir::Instruction *fields = builder_.call(init, valuesOf(arguments));
     releaseArgumentsAfterInit(init, arguments);
     storeBaseFields(fields, base);
-    emitFieldDefaults(*constructing_);
+    emitFieldDefaults(*state_.constructing);
     return {nullptr, Own::Plain, Ty::Void};
 }
 

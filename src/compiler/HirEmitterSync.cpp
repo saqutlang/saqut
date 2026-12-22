@@ -73,8 +73,8 @@ bool HirEmitter::canBorrowMutex(const SyntaxNode &node) {
 
 void HirEmitter::emitLock(const SyntaxNode &node) {
     pushScope();
-    bool outer = lockSetup_;
-    lockSetup_ = true;
+    bool outer = state_.lockSetup;
+    state_.lockSetup = true;
     const TypedProgram::MutexMethods &methods = program_.mutexMethods.at(&node);
     Ty mutexType = concrete(typeOf(*node.children[0]));
     Ty valueType = mutexType.parameters()[0];
@@ -123,15 +123,15 @@ void HirEmitter::emitLock(const SyntaxNode &node) {
                           true);
         keepReference(variable, valueType);
     }
-    scopes_.back().names[std::string(node.text)] = {variable, valueType};
-    scopes_.back().unlock = {mutex, mutexType, std::string(node.text), direct, !borrowed};
+    state_.scopes.back().names[std::string(node.text)] = {variable, valueType};
+    state_.scopes.back().unlock = {mutex, mutexType, std::string(node.text), direct, !borrowed};
     if (borrowed)
-        scopes_.back().unlock.borrowedFrom = std::string(node.children[0]->text);
-    lockSetup_ = outer;
+        state_.scopes.back().unlock.borrowedFrom = std::string(node.children[0]->text);
+    state_.lockSetup = outer;
     collectReadOnly(*node.children[1]);
-    ++lockDepth_;
+    ++state_.lockDepth;
     emitBlock(*node.children[1], true); // its locals die before the unlock
-    --lockDepth_;
+    --state_.lockDepth;
     popScope();
 }
 

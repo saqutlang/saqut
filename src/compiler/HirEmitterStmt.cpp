@@ -13,14 +13,14 @@ using frontend::SyntaxNode;
 // Innermost declaration first: a shadowing local hides the outer one (#332).
 const HirEmitter::Binding *HirEmitter::findBinding(const std::string &name) const {
     if (compilerMutation() == 17) { // mutation 17: the outermost declaration wins
-        for (const Scope &scope : scopes_) {
+        for (const Scope &scope : state_.scopes) {
             auto found = scope.names.find(name);
             if (found != scope.names.end())
                 return &found->second;
         }
         return nullptr;
     }
-    for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+    for (auto it = state_.scopes.rbegin(); it != state_.scopes.rend(); ++it) {
         auto found = it->names.find(name);
         if (found != it->names.end())
             return &found->second;
@@ -31,7 +31,7 @@ const HirEmitter::Binding *HirEmitter::findBinding(const std::string &name) cons
 void HirEmitter::startBlock(hir::Block *block) {
     builder_.placeBlock(block);
     builder_.setInsertionBlock(block);
-    terminated_ = false;
+    state_.terminated = false;
 }
 
 hir::Block *HirEmitter::useLazy(LazyBlock &lazy) {
@@ -43,9 +43,9 @@ hir::Block *HirEmitter::useLazy(LazyBlock &lazy) {
 // Rule 7: the end of a scope releases its string locals, unless control already left through a
 // return/break/continue (those released them on their own way out).
 void HirEmitter::popScope() {
-    if (!terminated_ && compilerMutation() != 4) // mutation 4: scope end releases nothing
-        releaseScopes(scopes_.size() - 1);
-    scopes_.pop_back();
+    if (!state_.terminated && compilerMutation() != 4) // mutation 4: scope end releases nothing
+        releaseScopes(state_.scopes.size() - 1);
+    state_.scopes.pop_back();
 }
 
 void HirEmitter::emitBlock(const SyntaxNode &node, bool newScope) {
@@ -58,11 +58,11 @@ void HirEmitter::emitBlock(const SyntaxNode &node, bool newScope) {
 }
 
 void HirEmitter::emitStatement(const SyntaxNode &node) {
-    if (terminated_) {
+    if (state_.terminated) {
         // Code after return/break/continue is unreachable but still has to live in a block.
         hir::Block *dead = builder_.appendBlock(uniqueName("dead"));
         builder_.setInsertionBlock(dead);
-        terminated_ = false;
+        state_.terminated = false;
     }
     locate(node);
     switch (node.kind) {
@@ -126,7 +126,7 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         std::string name(declarator->text);
         if (declarator->children.size() < 2 && program_.boxedDeclarations.count(declarator) != 0) {
             locate(*declarator);
-            scopes_.back().names[name] = makeCell(type, {nullptr, Own::Plain, type}, name);
+            state_.scopes.back().names[name] = makeCell(type, {nullptr, Own::Plain, type}, name);
             continue;
         }
         if (declarator->children.size() < 2) {
@@ -145,14 +145,14 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
             } else {
                 builder_.assignTo(builder_.copy(hirType(slot), zeroValue(slot)), variable);
             }
-            scopes_.back().names[name] = {variable, type};
+            state_.scopes.back().names[name] = {variable, type};
             keepReference(variable, type, declaredType(*declarator));
             continue;
         }
         Val value = convertTo(emitExpression(*declarator->children[1]), type);
         if (program_.boxedDeclarations.count(declarator) != 0) {
             locate(*declarator);
-            scopes_.back().names[name] = makeCell(type, value, name);
+            state_.scopes.back().names[name] = makeCell(type, value, name);
             continue;
         }
         hir::Var *variable = declareLocal(type, name);
@@ -161,7 +161,7 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         storeIntoVariable(variable, value, true);
         // mutation 18: a local that shadows an outer name is never released
         bool skipRelease = compilerMutation() == 18 && findBinding(name) != nullptr;
-        scopes_.back().names[name] = {variable, type};
+        state_.scopes.back().names[name] = {variable, type};
         if (!skipRelease)
             keepReference(variable, type, declaredType(*declarator));
     }
@@ -215,7 +215,7 @@ void HirEmitter::emitIf(const SyntaxNode &node) {
     builder_.condBr(condition.value, thenBlock, elseBlock);
     startBlock(thenBlock);
     emitBlock(*node.children[1], true);
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(useLazy(end));
     if (hasElse) {
         startBlock(elseBlock);
@@ -224,13 +224,13 @@ void HirEmitter::emitIf(const SyntaxNode &node) {
             emitBlock(otherwise, true);
         else
             emitIf(otherwise);
-        if (!terminated_)
+        if (!state_.terminated)
             builder_.br(useLazy(end));
     }
     if (end.block != nullptr)
         startBlock(end.block);
     else
-        terminated_ = true; // both branches left the function or the loop
+        state_.terminated = true; // both branches left the function or the loop
 }
 
 void HirEmitter::emitWhile(const SyntaxNode &node) {
@@ -248,13 +248,13 @@ void HirEmitter::emitWhile(const SyntaxNode &node) {
     Val condition = emitExpression(*node.children[0]);
     builder_.condBr(condition.value, bodyBlock, endBlock);
     startBlock(bodyBlock);
-    loops_.push_back({endBlock, condBlock, scopes_.size(), true});
+    state_.loops.push_back({endBlock, condBlock, state_.scopes.size(), true});
     emitBlock(*node.children[1], true);
-    if (!terminated_) {
+    if (!state_.terminated) {
         emitSafepoint();
         builder_.br(condBlock);
     }
-    loops_.pop_back();
+    state_.loops.pop_back();
     startBlock(endBlock);
 }
 
@@ -282,11 +282,11 @@ void HirEmitter::emitFor(const SyntaxNode &node) {
         builder_.condBr(condition.value, bodyBlock, endBlock);
     }
     startBlock(bodyBlock);
-    loops_.push_back({endBlock, stepBlock, scopes_.size()});
+    state_.loops.push_back({endBlock, stepBlock, state_.scopes.size()});
     emitBlock(*node.children[3], true);
-    if (!terminated_)
+    if (!state_.terminated)
         builder_.br(stepBlock);
-    loops_.pop_back();
+    state_.loops.pop_back();
     startBlock(stepBlock);
     if (node.children[2]->kind != NodeKind::Missing)
         emitStatement(*node.children[2]);
@@ -299,7 +299,7 @@ void HirEmitter::emitFor(const SyntaxNode &node) {
 // Rule 9: a borrowed value is retained so the caller receives +1. Rule 12: return releases every
 // string local declared so far (all enclosing scopes), after the result has been secured.
 void HirEmitter::emitReturn(const SyntaxNode &node) {
-    if (constructing_ != nullptr) { // `return;` in a constructor: the fields so far are complete
+    if (state_.constructing != nullptr) { // `return;` in a constructor: the fields so far are complete
         emitConstructorReturn();
         return;
     }
@@ -307,10 +307,10 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
         if (compilerMutation() != 7)
             releaseScopes(0);
         builder_.retVoid();
-        terminated_ = true;
+        state_.terminated = true;
         return;
     }
-    Val value = convertTo(emitExpression(*node.children[0]), concrete(info_->returnType));
+    Val value = convertTo(emitExpression(*node.children[0]), concrete(state_.info->returnType));
     locate(node);
     hir::Value *result = value.value;
     if (isReferenceTy(value.type)) {
@@ -323,13 +323,13 @@ void HirEmitter::emitReturn(const SyntaxNode &node) {
     if (compilerMutation() != 7) // mutation 7: return leaks the locals
         releaseScopes(0);
     builder_.ret(result);
-    terminated_ = true;
+    state_.terminated = true;
 }
 
 // Rule 8: break/continue release the locals of the scopes they leave (not the loop's own
 // for-scope).
 void HirEmitter::emitJump(bool isBreak) {
-    const Loop &loop = loops_.back();
+    const Loop &loop = state_.loops.back();
     bool skipRelease =
         (isBreak && compilerMutation() == 5) || (!isBreak && compilerMutation() == 11);
     if (!skipRelease)
@@ -337,13 +337,13 @@ void HirEmitter::emitJump(bool isBreak) {
     if (!isBreak && loop.continueIsBackEdge)
         emitSafepoint();
     builder_.br(isBreak ? loop.breakTarget : loop.continueTarget);
-    terminated_ = true;
+    state_.terminated = true;
 }
 
 // Emitted before the loop's condition block: the block that picks the end of the first chunk.
 HirEmitter::Chunks HirEmitter::beginChunks(hir::Var *index, hir::Var *length, hir::Block *) {
     Chunks chunks;
-    if (rt::preemptDisabled() || pollSuppressed_)
+    if (rt::preemptDisabled() || state_.pollSuppressed)
         return chunks;
     chunks.active = true;
     hir::Type *longT = hirType(Ty::Long);
@@ -399,17 +399,17 @@ bool HirEmitter::callsFunctionValue(const SyntaxNode &node) {
 }
 
 HirEmitter::PollScope::PollScope(HirEmitter &owner, const SyntaxNode &body)
-    : emitter(owner), saved(owner.pollSuppressed_) {
+    : emitter(owner), saved(owner.state_.pollSuppressed) {
     bool inStandard =
-        owner.info_ != nullptr && owner.info_->module != nullptr && owner.info_->module->isStandard;
+        owner.state_.info != nullptr && owner.state_.info->module != nullptr && owner.state_.info->module->isStandard;
     // mutation 186: the exemption also applies to loops that call a lambda
     bool exempt = inStandard && compilerMutation() != 187 && // mutation 187: no loop is exempt
                   (compilerMutation() == 186 || !owner.callsFunctionValue(body));
-    owner.pollSuppressed_ = exempt;
+    owner.state_.pollSuppressed = exempt;
 }
 
 void HirEmitter::emitSafepoint() {
-    if (!rt::preemptDisabled() && !pollSuppressed_)
+    if (!rt::preemptDisabled() && !state_.pollSuppressed)
         builder_.safepoint();
 }
 

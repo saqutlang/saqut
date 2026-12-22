@@ -95,16 +95,9 @@ Ty HirEmitter::fieldType(Ty owner, size_t index) const {
     return substitute(owner.structInfo()->fields[index].type, bindingsOf(owner));
 }
 
-HirEmitter::InstanceKey HirEmitter::instanceKey(const void *owner, const std::vector<Ty> &types) {
-    std::vector<const void *> data;
-    for (Ty type : types)
-        data.push_back(type.data());
-    return {owner, data};
-}
-
 // One copy of a generic function per set of (concrete) type arguments.
 hir::Function *HirEmitter::functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments) {
-    InstanceKey key = instanceKey(&info, arguments);
+    InstanceKey key = emit::instanceKey(&info, arguments);
     auto found = instances_.find(key);
     if (found != instances_.end())
         return found->second;
@@ -346,37 +339,26 @@ hir::Function *HirEmitter::runtimeExtern(hir::RuntimeId id) {
 }
 
 void HirEmitter::emitFunction(const PendingBody &body) {
-    bindings_ = body.bindings;
     if (body.info == nullptr) {
         emitImplicitInit(body);
         return;
     }
+    state_ = {};
+    state_.bindings = body.bindings;
     FunctionInfo &info = *body.info;
-    info_ = &info;
+    state_.info = &info;
     hir::Function *function = body.function;
-    scopes_.clear();
-    loops_.clear();
-    eachIndices_.clear();
-    terminated_ = false;
     builder_.beginFunction(function);
-    fileName_ = nullptr;
     locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
     if (!isLeafBody(program_, *info.node))
         emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function needs
                          // none
-    parameterCopies_.clear();
-    movableParameters_.clear();
-    constructorOwned_ = info.isConstructor ? ownedConstructorParameters(&info, body.classType)
+    state_.constructorOwned = info.isConstructor ? ownedConstructorParameters(&info, body.classType)
                                            : std::vector<OwnedParameter>{};
-    environment_ = nullptr;
-    shape_ = nullptr;
     size_t first = 0; // a lambda's first HIR parameter is its environment, a method's `this`
-    self_ = nullptr;
-    selfSlot_ = nullptr;
-    constructing_ = nullptr;
     if (info.methodOf != nullptr && !info.isConstructor) {
-        self_ = function->params[0].get();
+        state_.self = function->params[0].get();
         first = 1;
     }
     if (info.isLambda && body.callbackBox != Ty::Error) {
@@ -384,28 +366,27 @@ void HirEmitter::emitFunction(const PendingBody &body) {
         pushScope();
         bindCallbackCaptures(info, body.callbackBox, function->params[0].get());
     } else if (info.isLambda) {
-        shape_ = body.shape;
-        environment_ = function->params[0].get();
+        state_.shape = body.shape;
+        state_.environment = function->params[0].get();
         first = 1;
         pushScope(); // the captured names, outside the parameters' scope
         for (size_t i = 0; i < info.captures.size(); ++i)
-            scopes_.back().names[info.captures[i].name] = {nullptr, concrete(info.captures[i].type),
-                                                           static_cast<int>(i), shape_->cells[i]};
+            state_.scopes.back().names[info.captures[i].name] = {nullptr, concrete(info.captures[i].type),
+                                                           static_cast<int>(i), state_.shape->cells[i]};
     }
     pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)
         bindParameter(info, i, function->params[i + first].get());
-    siteFile_ = siteLine_ = siteColumn_ = nullptr;
     if (needsSite(info)) { // the three hidden parameters follow the declared ones
         size_t site = info.parameters.size() + first;
-        siteFile_ = function->params[site].get();
-        siteLine_ = function->params[site + 1].get();
-        siteColumn_ = function->params[site + 2].get();
+        state_.siteFile = function->params[site].get();
+        state_.siteLine = function->params[site + 1].get();
+        state_.siteColumn = function->params[site + 2].get();
     }
     if (info.isConstructor)
         beginConstructorBody(body.classType, startsWithSuper(info));
     emitBlock(*info.node->children[2], false); // the body's top level shares the parameters' scope
-    if (info.isConstructor && !terminated_)
+    if (info.isConstructor && !state_.terminated)
         emitConstructorReturn();
     // Falling off the end releases the top-level locals and the parameter copies (scope 0). A void
     // function returns, a non-void one cannot reach here on a live path (the checker proved it).
@@ -413,14 +394,14 @@ void HirEmitter::emitFunction(const PendingBody &body) {
     if (info.isLambda && body.callbackBox != Ty::Error)
         popScope(); // the body's references to the cells
     else if (info.isLambda)
-        scopes_.pop_back(); // the captures own nothing
-    if (!terminated_) {
+        state_.scopes.pop_back(); // the captures own nothing
+    if (!state_.terminated) {
         if (info.returnType == Ty::Void)
             builder_.retVoid();
         else
             builder_.unreachable();
     }
-    scopes_.clear();
+    state_.scopes.clear();
     roots_.instrument(body.function);
     builder_.endFunction();
 }
@@ -472,7 +453,7 @@ void HirEmitter::emit() {
         PendingBody body = pending_[i];
         emitFunction(body);
     }
-    bindings_.clear();
+    state_.bindings.clear();
     emitSpawnThunks();
     emitCallbackLoops();
     emitMainWrapper();
