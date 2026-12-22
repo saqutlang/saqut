@@ -211,7 +211,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Gizli ilkeller.** `__ad` biçiminde, C++ runtime fonksiyonuna bağlanan çağrılar
   (üretim tablosu boş; `compiler/TestPrimitives.h` kayıt defteri). Yalnız std dosyaları çağırabilir;
   diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut sqttest` sürerken kaydedilir
-  (`tests/std/probe.sqt`, `SqtDriver.cpp`); üretim ikilisinde ikisi de yoktur.
+  (`tests/std/probe.sqt`, `SqtTests.cpp`); üretim ikilisinde ikisi de yoktur.
 - **`as` dönüşümleri ve harf sayısı** (L-3.10–3.13, K-73, K-79): gövdeler saQut'tır, `std/string.sqt`'de
   (`stringToCodePoints`, `formatInteger`, `parseInteger`, `letterCount`; dışa aktarılmaz). Derleyicide yalnız
   ince bağlama kalır (`HirEmitterStringCast.cpp`, `HirEmitter::standardFunction`): `as` çağrısı doğru
@@ -296,6 +296,20 @@ okunmaz, kurulum dizininden bağımsızdır.
 - JIT: ORC + GDB JIT arayüzü; debug modunda büyük kod modeli (PLT stub'ı lldb `next`'i bozuyordu) + `uwtable`.
 - AOT: `saqut build x.hir [-g] [-O0..3]`; `-Wl,-O0` ile linkleme (GNU ld string birleştirmesi `.debug_str_offsets`'i bozuyor).
 - `.saqut_debug` v1: tip ve fonksiyon tabloları (görünen tür DWARF'a sığmadığı için).
+
+## 5b. Sürücü (`src/driver/`)
+
+| Dosya | İş |
+|---|---|
+| `HirSource.*` | `.hir` oku + doğrula, LightIR'a indir + doğrula, `@main` denetimi |
+| `Execute.*` | JIT: `compileForRun` → `runCompiled` → `checkOutcome` (sızıntı, desc, çıkış kodu); `executeModule` üçü birden, süre ölçümü |
+| `HirDriver.*` | `.hir` komutları (run, build, fmt, lower), `applyRcOpt` |
+| `AotBuild.cpp` | object + giriş köprüsü + lld ile bağlama |
+| `SqtDriver.*` | `.sqt`: yükle → denetle → üret → çalıştır |
+| `ModuleLoader.*` | dosya ve import yükleme (`SourceReader` kancası) |
+| `TestRunner.*` | koşucuların ortağı: alt süreç, satır/dosya yardımcıları, yönerge satırı, sayaç |
+| `HirTests.*`, `RcOptTests.cpp`, `RuntimeContractTests.cpp` | `tests/hir`, `neg-hir`, `rcopt`, desc ve sahiplik tablosu |
+| `SqtTests.cpp`, `SqtExpectations.*`, `SqtIrChecks.*` | `tests/sqt`: koşu, yönergeler, IR denetimleri |
 
 ## 6. Test altyapısı
 

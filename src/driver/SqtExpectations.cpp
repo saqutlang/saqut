@@ -1,0 +1,84 @@
+// Reading the directives (driver/SqtExpectations.h).
+#include "driver/SqtExpectations.h"
+
+#include "driver/TestRunner.h"
+
+namespace saqut::driver {
+
+namespace {
+
+// Directives that may be written many times: one list entry per line.
+bool readListed(const std::string &line, SqtExpectations &expected) {
+    struct Listed {
+        const char *tag;
+        std::vector<std::string> SqtExpectations::*list;
+    };
+    static const Listed kListed[] = {
+        {"// OUTPUT: ", &SqtExpectations::output},
+        {"// ERROR: ", &SqtExpectations::errors},
+        {"// NO_CALLS: @", &SqtExpectations::noCalls},
+        {"// NO_FUNCTION: ", &SqtExpectations::noFunctions},
+        {"// NO_LOOP_LOADS: @", &SqtExpectations::noLoopLoads},
+        {"// NO_RUNTIME_CALL: ", &SqtExpectations::noRuntimeCall},
+        {"// RUNTIME_CALL: ", &SqtExpectations::runtimeCall},
+        {"// MAY_CYCLE: ", &SqtExpectations::mayCycle},
+        {"// STDERR: ", &SqtExpectations::stderrHas},
+        {"// PANIC_LINE: ", &SqtExpectations::panicLines},
+    };
+    std::string value;
+    for (const Listed &listed : kListed)
+        if (takeDirective(line, listed.tag, value)) {
+            (expected.*listed.list).push_back(value);
+            return true;
+        }
+    if (takeDirective(line, "// PANIC_LINE*", value)) {
+        size_t colon = value.find(": ");
+        for (int i = 0; i < std::stoi(value); ++i)
+            expected.panicLines.push_back(value.substr(colon + 2));
+        return true;
+    }
+    return false;
+}
+
+// Directives that hold one value.
+void readSingle(const std::string &line, SqtExpectations &expected) {
+    std::string value;
+    if (line == "// OUTPUT:")
+        expected.output.push_back("");
+    else if (takeDirective(line, "// PANIC: ", value))
+        expected.panic = value;
+    else if (takeDirective(line, "// PANIC_AT: ", value))
+        expected.panicAt = value;
+    else if (takeDirective(line, "// CYCLES: ", value))
+        expected.cycles = value;
+    else if (takeDirective(line, "// POLLS: ", value))
+        expected.polls = std::stol(value);
+    else if (takeDirective(line, "// MAX_RSS_MB: ", value))
+        expected.maxRssMb = std::stol(value);
+    else if (takeDirective(line, "// PREEMPT: ", value))
+        expected.preemptOff = value == "off";
+    else if (line == "// PARALLEL")
+        expected.parallel = true;
+    else if (line == "// NO_LEAK")
+        expected.noLeak = true;
+    else if (line == "// ANY_ORDER")
+        expected.anyOrder = true;
+    else if (takeDirective(line, "// DEBUG: ", value))
+        expected.debug = value == "on";
+    else if (takeDirective(line, "// EXIT: ", value)) {
+        expected.exitCode = std::stoi(value);
+        expected.exitGiven = true;
+    }
+}
+
+} // namespace
+
+SqtExpectations readSqtExpectations(const std::string &text) {
+    SqtExpectations expected;
+    for (const std::string &line : splitLines(text))
+        if (!readListed(line, expected))
+            readSingle(line, expected);
+    return expected;
+}
+
+} // namespace saqut::driver
