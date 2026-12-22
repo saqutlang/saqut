@@ -1,0 +1,110 @@
+// Every kind of value through a channel, a mutex and an atomic: the slot of a handle is one word.
+// OUTPUT: 2.5 -0.25 true false 255 -7 4000000000 -9000000000
+// OUTPUT: not a digit
+// OUTPUT: 7 null 41 
+// OUTPUT: 3 none
+// OUTPUT: true false 4000000000 -5 8
+
+enum Color {
+    Red,
+    Green
+}
+
+string text(b : bool) {
+    if (b) {
+        return "true";
+    }
+    return "false";
+}
+
+Result<int> parse(ok : bool) {
+    if (ok) {
+        return 41;
+    }
+    return Error("not a" + " digit");
+}
+
+void produce(doubles : channel<double>, flags : channel<bool>, bytes : channel<byte>, ints : channel<int>,
+             uints : channel<uint>, longs : channel<long>, maybes : channel<opt<int>>,
+             results : channel<Result<int>>) {
+    doubles.send(2.5);
+    doubles.send(-0.25);
+    flags.send(true);
+    flags.send(false);
+    bytes.send(255 as byte);
+    ints.send(-7);
+    uints.send((2000000000 as uint) * (2 as uint));
+    longs.send((-9000 as long) * (1000000 as long));
+    maybes.send(7);
+    maybes.send(null);
+    results.send(parse(true));
+    results.send(parse(false));
+}
+
+int main() {
+    let doubles : channel<double> = channel<double>(8);
+    let flags : channel<bool> = channel<bool>(8);
+    let bytes : channel<byte> = channel<byte>(8);
+    let ints : channel<int> = channel<int>(8);
+    let uints : channel<uint> = channel<uint>(8);
+    let longs : channel<long> = channel<long>(8);
+    let maybes : channel<opt<int>> = channel<opt<int>>(8);
+    let results : channel<Result<int>> = channel<Result<int>>(8);
+    spawn produce(doubles, flags, bytes, ints, uints, longs, maybes, results);
+    let a : double = doubles.receive() ?? 0.0;
+    let b : double = doubles.receive() ?? 0.0;
+    let c : bool = flags.receive() ?? false;
+    let d : bool = flags.receive() ?? true;
+    let e : byte = bytes.receive() ?? (0 as byte);
+    let f : int = ints.receive() ?? 0;
+    let g : uint = uints.receive() ?? (0 as uint);
+    let h : long = longs.receive() ?? (0 as long);
+    print((a as string) + " " + (b as string) + " " + text(c) + " " + text(d) + " " + (e as string) + " "
+          + (f as string) + " " + (g as string) + " " + (h as string));
+
+    let line : string = "";
+    for (let i : int = 0; i < 2; i += 1) {
+        let outer : opt<opt<int>> = maybes.receive();
+        let inner : opt<int> = outer ?? null;
+        if (inner == null) {
+            line += "null ";
+        } else {
+            line += ((inner ?? 0) as string) + " ";
+        }
+    }
+    for (let i : int = 0; i < 2; i += 1) {
+        let got : Result<int> = results.receive() ?? parse(true);
+        let value : int = got catch problem {
+            print(problem.message);
+            yield 0;
+        };
+        if (value != 0) {
+            line += (value as string) + " ";
+        }
+    }
+    print(line);
+
+    let colors : mutex<int[]> = mutex<int[]>([1, 2, 3]);
+    maybes.close();
+    let end : opt<opt<int>> = maybes.receive();
+    lock (colors as list) {
+        line = (list.length as string);
+    }
+    if (end == null) {
+        line += " none";
+    }
+    print(line);
+
+    let flag : atomic<bool> = atomic<bool>(false);
+    let swapped : bool = flag.compareExchange(false, true);
+    let again : bool = flag.compareExchange(false, true);
+    let big : atomic<uint> = atomic<uint>((2000000000 as uint) * (2 as uint) - (1 as uint));
+    big.add(1 as uint);
+    let low : atomic<long> = atomic<long>(0 as long);
+    low.sub(5 as long);
+    let small : atomic<int> = atomic<int>(10);
+    small.sub(2);
+    print(text(swapped) + " " + text(again) + " " + (big.get() as string) + " " + (low.get() as string)
+          + " " + (small.get() as string));
+    return 0;
+}

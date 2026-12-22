@@ -148,6 +148,9 @@ struct TypeDef {
     // obj only: the layout prefix. Its fields are exactly the first fields of this type, so a
     // reference to this type may be viewed as the prefix type (obj_view).
     TypeDef *prefix = nullptr;
+    // obj only: the object is reached from several threads and manages itself; retain and release
+    // are the runtime's atomic rt_handle_retain / rt_handle_release, and obj_new cannot make one
+    bool atomicRc = false;
     // obj only: the function tables this type carries, in order; a prefix's tables come first,
     // in the same order. functions[k] implements slot k; its first parameter is the receiver.
     struct TableImpl {

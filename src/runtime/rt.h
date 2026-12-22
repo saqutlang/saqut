@@ -18,7 +18,8 @@
 // only releases reference fields/elements (they are appended to the list too); the runtime
 // frees the memory (including an array's data block). Stack depth is independent of chain length.
 //
-// RC is NOT atomic: objects are local to an isolate.
+// RC is NOT atomic: a writable object is reachable from one thread only. Handles (channel, mutex,
+// atomic) are the exception: their count is atomic.
 #pragma once
 
 #include <cstddef>
@@ -41,8 +42,10 @@ inline constexpr int64_t RT_IMMORTAL = -1;
 //   bit 59      RC_HAS_WEAK  a weak box points at this object
 //   bit 58      RC_MOVED     the object crossed to another thread: its page's walk skips it
 //   bit 57      RC_FROZEN    part of a graph that `share` froze (K-125/6)
-//   bit 0-56    RC_COUNT_MASK the reference count (57 bits: it cannot overflow, no check)
-inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 57) - 1;
+//   bit 56      RC_PROTECTED  part of the value of a `mutex` (ADR-9/7)
+//   bit 0-55    RC_COUNT_MASK the reference count (56 bits: it cannot overflow, no check)
+inline constexpr int64_t RC_COUNT_MASK = (int64_t(1) << 56) - 1;
+inline constexpr int64_t RC_PROTECTED = int64_t(1) << 56;
 inline constexpr int64_t RC_FROZEN = int64_t(1) << 57;
 inline constexpr int64_t RC_MOVED = int64_t(1) << 58;
 inline constexpr int64_t RC_HAS_WEAK = int64_t(1) << 59;
@@ -59,11 +62,13 @@ inline constexpr int64_t kStringTailBytes = 4;
 // The format is VERSIONED: `version` is always the first field (offset 0). Adding or changing
 // a field bumps the version. Independent of DWARF; the runtime needs it (drop, element size).
 inline constexpr uint32_t TYPEDESC_VERSION =
-    3; // 2: function tables (tableCount, tables); 3: `flags` (was reserved)
+    4; // 2: function tables (tableCount, tables); 3: `flags` (was reserved); 4: TYPEDESC_HANDLE
 
 // TypeDesc::flags bits
 inline constexpr uint32_t TYPEDESC_MAY_CYCLE =
     1; // an object of this type can be on a reference cycle (CycleAnalysis)
+inline constexpr uint32_t TYPEDESC_HANDLE =
+    2; // a channel, mutex or atomic: in the process heap, counted atomically, never walked into
 
 enum DescKind : uint32_t {
     KIND_OBJ = 1,    // heap, reference counted
@@ -189,6 +194,8 @@ void setProgramArgs(std::vector<std::string> args);
 // Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before
 // liveAllocations().
 void finishProgram(bool debugReport);
+// A runtime object that does not come from rt_new (a handle): counted like the others.
+void noteCreatedObject();
 // The cycle collector frees `object` without rt_release_dead: debug checking validates it here, at
 // its death.
 void noteCollectedObject(const void *object);

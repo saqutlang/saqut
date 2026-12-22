@@ -15,12 +15,14 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
 #include <vector>
 
 extern "C" {
 void rt_free(void *p);
 void rt_release_dead(void *obj);
 void rt_cc_candidate(void *object);
+void rt_handle_release(void *object);
 }
 
 namespace saqut::rt {
@@ -46,7 +48,9 @@ void setColor(ObjHeader *o, RcColor color) {
 
 // A heap child that takes part in the trial deletion: not an immortal literal, not a string
 // (strings have no edges; they are released normally when their owner is collected).
-bool isGraphNode(const ObjHeader *o) { return o->rc >= 0 && o->desc->kind != KIND_STRING; }
+bool isGraphNode(const ObjHeader *o) {
+    return o->rc >= 0 && o->desc->kind != KIND_STRING && !(o->desc->flags & TYPEDESC_HANDLE);
+}
 
 template <typename Visit>
 void walkFields(const FieldDesc *fields, uint32_t count, const char *base, Visit &visit) {
@@ -169,6 +173,8 @@ void gatherWhite(ObjHeader *start, std::vector<ObjHeader *> &garbage) {
 // deletion already removed the collected node's edge from their counts (MarkGray), and a live child
 // keeps the rest.
 void releaseString(ObjHeader *child) {
+    if (child->desc->flags & TYPEDESC_HANDLE)
+        return rt_handle_release(child);
     if (child->rc < 0)
         return; // immortal literal
     child->rc -= 1;
@@ -201,12 +207,10 @@ std::vector<ObjHeader *> findCandidates(Memory &memory) {
     return found;
 }
 
-int64_t collectOnce(Memory &memory) {
+// Trial deletion from the roots in `work`, which are all candidates.
+int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
     if (compiler::compilerMutation() != 173) // mutation 173: the epoch never advances
         ++memory.epoch;
-    std::vector<ObjHeader *> work = findCandidates(memory);
-    memory.movedCandidates.clear();
-    memory.collector.marked = 0;
     // MarkRoots
     std::vector<ObjHeader *> kept;
     for (ObjHeader *root : work) {
@@ -245,13 +249,39 @@ int64_t collectOnce(Memory &memory) {
     return (int64_t)garbage.size();
 }
 
+int64_t collectOnce(Memory &memory) {
+    std::vector<ObjHeader *> work = findCandidates(memory);
+    memory.movedCandidates.clear();
+    memory.collector.marked = 0;
+    return collectFrom(memory, work);
+}
+
 } // namespace
+
+void collectProtected(Memory &memory) {
+    if (memory.protectedCandidates.empty() || memory.collector.running ||
+        cycleMode() != CycleMode::Auto)
+        return;
+    std::vector<ObjHeader *> work;
+    for (void *object : memory.protectedCandidates)
+        work.push_back(static_cast<ObjHeader *>(object));
+    memory.protectedCandidates.clear();
+    memory.collector.marked -= std::min(memory.collector.marked, work.size());
+    memory.collector.running = true;
+    gRuns.fetch_add(1, std::memory_order_relaxed);
+    gCollected.fetch_add(collectFrom(memory, work), std::memory_order_relaxed);
+    memory.collector.running = false;
+}
 
 namespace {
 
 // The rare paths stay out of line: they would give every registration a stack frame.
 __attribute__((noinline)) void bufferMovedCandidate(Memory &memory, void *object) {
-    memory.movedCandidates.insert(object); // no walk of this thread finds it (ADR-9/4)
+    // no walk of this thread finds it (ADR-9/4); inside a held mutex it must go before the unlock
+    if ((static_cast<ObjHeader *>(object)->rc & RC_PROTECTED) && !memory.heldMutexes.empty())
+        memory.protectedCandidates.insert(object);
+    else
+        memory.movedCandidates.insert(object);
 }
 
 } // namespace
@@ -263,11 +293,11 @@ extern "C" void rt_cc_candidate(void *object) {
         if (o->rc & RC_FROZEN) // a frozen graph is held by several threads: never trial deleted
             return;
         bufferMovedCandidate(memory, o);
-    } else if (__builtin_expect((gHeapSlowOnly ? heapOf(o)
-                                               : heapPageOf(o)->owner.load(
-                                                     std::memory_order_relaxed)) != memory.heap,
-                                0)) {
-        return; // a handle another thread made: its owner's walk and count
+    } else if (__builtin_expect(debugChecksEnabled(), 0) && heapOf(o) != memory.heap) {
+        // every object that crossed to this thread carries RC_MOVED
+        std::fputs("saqut runtime: a thread met another thread's object that was not moved\n",
+                   stderr);
+        _exit(102);
     }
     o->rc |= RC_BUFFERED;
     setColor(o, COLOR_PURPLE);

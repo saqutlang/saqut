@@ -65,6 +65,7 @@ struct GreenThread {
     bool panicEndsThread = false; // a language thread: a panic ends only it (runtime/thread.cpp)
     std::shared_ptr<CallbackGroup> group; // null: no `onMessage` involved
     bool isCallback = false;
+    int64_t received = 0; // the value `rt_channel_receive` took (read right after it)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&
@@ -79,6 +80,7 @@ struct Isolate {
     Memory *mainMemory = nullptr;   // of the thread @main starts on
     std::vector<Memory *> memories; // every live one, `mainMemory` first
     int64_t retiredLive = 0;        // leak counters of the threads that ended
+    std::vector<void *> immortalStrings; // computed `const` strings, freed when the program ends
     pthread_t ownerThread{};        // the OS thread that runs this isolate (C5.3)
     bool ownerKnown = false;
     // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate

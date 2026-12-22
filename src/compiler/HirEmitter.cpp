@@ -80,6 +80,8 @@ hir::TypeDef *HirEmitter::structDefinition(Ty type) {
     if (!type.parameters().empty())
         symbol += ".of." + std::to_string(++counter_);
     hir::TypeDef *definition = builder_.declareObject(symbol);
+    if (isHandleTy(type))
+        builder_.setAtomicRc(definition);
     builder_.setTypeDebugName(definition, tyName(type));
     builder_.setTypeDebugKind(definition, info->classInfo != nullptr ? "class" : "struct");
     structDefinitions_[type] = definition;

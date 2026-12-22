@@ -1,0 +1,69 @@
+// `close` with parked senders and receivers of reference values: a parked sender gets false and its value is
+// released, buffered values are still received.
+// OUTPUT: buffered b0 b1
+// OUTPUT: refused 3
+// OUTPUT: empty 3
+// OUTPUT: rendezvous refused
+
+import { yieldNow } from "thread";
+
+struct Note {
+    text : string;
+}
+
+void push(ch : channel<Note>, name : string, result : channel<bool>) {
+    result.send(ch.send({text = name + ""}));
+}
+
+void pull(ch : channel<Note>, result : channel<bool>) {
+    result.send(ch.receive() == null);
+}
+
+int main() {
+    let ch : channel<Note> = channel<Note>(2);
+    let result : channel<bool> = channel<bool>(8);
+    ch.send({text = "b" + "0"});
+    ch.send({text = "b" + "1"});
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn push(ch, "parked", result);
+    }
+    yieldNow();
+    yieldNow();
+    ch.close();
+    let line : string = "buffered";
+    for (const note : Note in ch) {
+        line += " " + note.text;
+    }
+    print(line);
+    let refused : int = 0;
+    for (let i : int = 0; i < 3; i += 1) {
+        if (!(result.receive() ?? true)) {
+            refused += 1;
+        }
+    }
+    print("refused " + (refused as string));
+
+    let idle : channel<Note> = channel<Note>(1);
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn pull(idle, result);
+    }
+    yieldNow();
+    idle.close();
+    let empty : int = 0;
+    for (let i : int = 0; i < 3; i += 1) {
+        if (result.receive() ?? false) {
+            empty += 1;
+        }
+    }
+    print("empty " + (empty as string));
+
+    let meet : channel<Note> = channel<Note>(0);
+    spawn push(meet, "lost", result);
+    yieldNow();
+    yieldNow();
+    meet.close();
+    if (!(result.receive() ?? true)) {
+        print("rendezvous refused");
+    }
+    return 0;
+}

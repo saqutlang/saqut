@@ -1,0 +1,80 @@
+// Handles inside handles: a channel in a channel, a channel in a mutex, an atomic in a struct. Channels die with
+// values nobody received; the leak counter sees every one of them.
+// OUTPUT: 5 inner 1
+// OUTPUT: 30 2
+// OUTPUT: done
+
+struct Job {
+    name : string;
+    reply : channel<int>;
+}
+
+struct Hub {
+    out : channel<string>;
+    count : atomic<int>;
+}
+
+struct Counted {
+    hits : atomic<int>;
+    values : int[];
+}
+
+void serve(jobs : channel<Job>) {
+    for (const job : Job in jobs) {
+        job.reply.send(job.name.length);
+    }
+}
+
+void touch(c : Counted, done : channel<bool>) {
+    c.hits.add(1);
+    done.send(true);
+}
+
+// Nothing here is ever received.
+void abandon() {
+    let inner : channel<string> = channel<string>(4);
+    inner.send("left " + "behind");
+    let outer : channel<channel<string>> = channel<channel<string>>(4);
+    outer.send(inner);
+    let structs : channel<Job> = channel<Job>(4);
+    let answer : channel<int> = channel<int>(1);
+    structs.send({name = "never " + "read", reply = answer});
+    let lists : channel<int[]> = channel<int[]>(4);
+    lists.send([1, 2, 3]);
+}
+
+int main() {
+    let jobs : channel<Job> = channel<Job>(2);
+    spawn serve(jobs);
+    let reply : channel<int> = channel<int>(1);
+    jobs.send({name = "he" + "llo", reply = reply});
+    let text : string = (reply.receive() ?? 0) as string;
+
+    let carrier : channel<channel<string>> = channel<channel<string>>(1);
+    let payload : channel<string> = channel<string>(1);
+    payload.send("in" + "ner");
+    carrier.send(payload);
+    let got : channel<string> = carrier.receive() ?? channel<string>(1);
+    let hub : mutex<Hub> = mutex<Hub>({out = got, count = atomic<int>(0)});
+    lock (hub as h) {
+        h.count.add(1);
+        text += " " + (h.out.receive() ?? "") + " " + (h.count.get() as string);
+    }
+    print(text);
+
+    let hits : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(2);
+    let c : Counted = {hits = hits, values = [10, 20]};
+    spawn touch(copy c, done);
+    spawn touch(copy c, done);
+    done.receive();
+    done.receive();
+    print(((c.values[0] + c.values[1]) as string) + " " + (hits.get() as string));
+
+    for (let i : int = 0; i < 200; i += 1) {
+        abandon();
+    }
+    jobs.close();
+    print("done");
+    return 0;
+}

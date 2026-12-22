@@ -1,120 +1,18 @@
 // `channel<T>` (DECISIONS.md K-120, K-121): the type behind the `channel` keyword, loaded in every program; users
-// cannot name it. A typed queue between green threads: `capacity` messages fit, a `send` into a full channel parks
-// the sender, a `receive` from an empty one parks the receiver. Capacity 0 is a rendezvous: `send` returns when the
-// value was taken. `close` (K-121/12): `send` returns false, also for a sender that is parked right then; buffered
-// values are still received, then `receive` gives null; a second `close` does nothing.
+// cannot name it. The object is a runtime handle (src/runtime/channel.cpp): these methods only give the typed surface
+// of its operations. `capacity` values fit, capacity 0 is a rendezvous; `close` makes `send` return false, buffered
+// values are still received, then `receive` gives null.
 
 export class __Channel<T> {
-    private incoming : T[];  // sent, newest last
-    private outgoing : T[];  // taken over from `incoming` in one go and reversed: the oldest is last
-    private capacity : int;
-    private closed : bool;
-    private waiting : long[];  // receivers, and rendezvous senders waiting for their value to be taken
-    private blocked : long[];  // senders waiting for room, newest last
-    private unblock : long[];  // taken over from `blocked` and reversed: the oldest is last
-    private queued : long;     // senders ever put into the queue
-    private released : long;   // senders ever woken from it, in the same order
-    private sent : long;
-    private taken : long;
-
     __Channel(capacity : int) {
-        this.incoming = [];
-        this.outgoing = [];
-        this.capacity = capacity;
-        this.closed = false;
-        this.waiting = [];
-        this.blocked = [];
-        this.unblock = [];
-        this.queued = 0;
-        this.released = 0;
-        this.sent = 0;
-        this.taken = 0;
-    }
-
-    // Wakes every green thread that waits on this channel; each one looks at the state again.
-    private void wake() {
-        let ids : long[] = this.waiting;
-        this.waiting = [];
-        for (const id : long in ids) {
-            __thread_unpark(id);
-        }
-    }
-
-    private void wait() {
-        this.waiting.push(__thread_self());
-        __thread_park();
-    }
-
-    // Room for one value: the sender that waited longest. (With 100 000 blocked senders, waking them all would make
-    // every `receive` cost that much.)
-    private void wakeSender() {
-        if (this.unblock.length == 0 && this.blocked.length > 0) { // no allocation without senders
-            this.unblock = this.blocked;
-            this.blocked = [];
-            this.unblock.reverse();
-        }
-        while (this.unblock.length > 0) {
-            this.released = this.released + 1;
-            let sender : long = this.unblock.pop() ?? 0;
-            if (__thread_alive(sender)) { // a dropped callback thread may still be queued
-                __thread_unpark(sender);
-                return;
-            }
-        }
-    }
-
-    // Waits in the sender queue until a `receive` or `close` picks this thread: a spurious wakeup parks again without
-    // queueing twice, so one wakeup of the queue always reaches a sender that is waiting.
-    private void waitForRoom() {
-        let place : long = this.queued;
-        this.queued = this.queued + 1;
-        this.blocked.push(__thread_self());
-        while (this.released <= place) {
-            __thread_park();
-        }
     }
 
     public bool send(value : T) {
-        let limit : int = this.capacity;
-        if (limit < 1) {
-            limit = 1;
-        }
-        while (!this.closed && this.incoming.length + this.outgoing.length >= limit) {
-            this.waitForRoom();
-        }
-        if (this.closed) {
-            return false;
-        }
-        this.incoming.push(value);
-        this.sent = this.sent + 1;
-        let ticket : long = this.sent;
-        this.wake();
-        if (this.capacity == 0) { // rendezvous: wait until this value was taken
-            while (!this.closed && this.taken < ticket) {
-                this.wait();
-            }
-            return this.taken >= ticket;
-        }
-        return true;
+        return __channel_send(this, value);
     }
 
     public opt<T> receive() {
-        while (this.incoming.length + this.outgoing.length == 0) {
-            if (this.closed) {
-                return null;
-            }
-            this.wait();
-        }
-        if (this.outgoing.length == 0) {
-            this.outgoing = this.incoming;
-            this.incoming = [];
-            this.outgoing.reverse();
-        }
-        let value : opt<T> = this.outgoing.pop();
-        this.taken = this.taken + 1;
-        this.wake();
-        this.wakeSender();
-        return value;
+        return __channel_receive(this);
     }
 
     // `ch.onMessage(lambda)`: the compiler emits the callback thread; this only gives the signature.
@@ -122,14 +20,6 @@ export class __Channel<T> {
     }
 
     public void close() {
-        this.closed = true;
-        if (this.capacity == 0) { // a value of a parked sender is not delivered: its `send` returns false
-            this.incoming = [];
-            this.outgoing = [];
-        }
-        this.wake();
-        while (this.blocked.length + this.unblock.length > 0) {
-            this.wakeSender();
-        }
+        __channel_close(this);
     }
 }

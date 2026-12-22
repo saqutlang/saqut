@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace saqut::rt {
 
@@ -34,6 +35,11 @@ struct Memory {
     // candidates the heap walk cannot find: moved objects (another thread's pages)
     std::unordered_set<void *> movedCandidates;
     std::unordered_map<void *, void *> weakBoxes; // target -> box
+    // candidates inside the value of a mutex this thread holds: collected before it unlocks
+    std::unordered_set<void *> protectedCandidates;
+    std::vector<void *> heldMutexes; // innermost last
+    std::vector<void *> deadHandles; // handles whose count reached 0, waiting to be destroyed
+    bool destroyingHandles = false;
     int users = 1;                                // green threads that run with it
     size_t registry = 0;                          // index in the isolate's list
 };

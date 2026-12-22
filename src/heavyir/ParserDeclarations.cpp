@@ -20,6 +20,10 @@ void HeavyIrParser::parseFields() {
             fail(prefixToken, "undefined type '" + prefixName + "'");
         builder_.setPrefix(definition, prefix);
     }
+    if (current().text == "atomic_rc") { // counted atomically by the runtime
+        ++position_;
+        definition->atomicRc = true;
+    }
     expectPunctuation("{");
     skipNewlines();
     if (!atPunctuation("}"))

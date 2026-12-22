@@ -309,7 +309,7 @@ std::string print(const Module &m) {
     }
     for (auto &d : m.types.defs()) {
         o += std::string(d->isObj ? "obj " : "struct ") + d->name +
-             (d->prefix ? " : " + d->prefix->name : "") + " {";
+             (d->prefix ? " : " + d->prefix->name : "") + (d->atomicRc ? " atomic_rc" : "") + " {";
         for (size_t i = 0; i < d->fields.size(); ++i)
             o += std::string(i ? ", " : " ") + d->fields[i].name + ": " + d->fields[i].type->str();
         o += " }\n";

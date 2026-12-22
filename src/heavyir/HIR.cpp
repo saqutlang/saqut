@@ -324,6 +324,23 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_transfer_check", "void (i64, string, i32, i32)"},
         {"rt_share_freeze", "void (i64, string, i32, i32)"},
         {"rt_deep_copy", "i64 (i64)"},
+        // handles (docs/ADR.md ADR-9/6; src/runtime/channel.cpp, sync.cpp) and value slots
+        {"rt_channel_new", "i64 (i64, i64)"},
+        {"rt_channel_send", "bool (i64, i64)"},
+        {"rt_channel_receive", "bool (i64)"},
+        {"rt_channel_received", "i64 ()"},
+        {"rt_channel_close", "void (i64)"},
+        {"rt_mutex_new", "i64 (i64)"},
+        {"rt_mutex_lock", "bool (i64)"},
+        {"rt_mutex_get", "i64 (i64)"},
+        {"rt_mutex_unlock", "void (i64, i64)"},
+        {"rt_atomic_new", "i64 (i64)"},
+        {"rt_atomic_get", "i64 (i64)"},
+        {"rt_atomic_set", "void (i64, i64)"},
+        {"rt_atomic_cas", "bool (i64, i64, i64)"},
+        {"rt_bits_of_f64", "i64 (f64)"},
+        {"rt_f64_of_bits", "f64 (i64)"},
+        {"rt_string_immortalize", "void (i64)"},
         {"rt_cpu_count", "i64 ()"},
         {"rt_set_max_running", "void (i64)"},
         {"rt_max_running", "i64 ()"},
@@ -1158,6 +1175,10 @@ class Verifier {
             bool obj = I.op == Op::ObjNew;
             if (!T->def || T->def->isObj != obj) {
                 E(on + ": " + T->str() + (obj ? " is not an obj" : " is not a struct"));
+                break;
+            }
+            if (obj && T->def->atomicRc) {
+                E(on + ": " + T->str() + " is atomic_rc; only the runtime creates it");
                 break;
             }
             std::vector<int> count(T->def->fields.size(), 0);

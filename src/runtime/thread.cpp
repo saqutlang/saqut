@@ -9,6 +9,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/handle.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
@@ -69,7 +70,7 @@ int64_t rt_spawn_with(void (*entry)(int64_t), int64_t argument) {
     if (debugChecksEnabled())
         checkIsolateThread(isolate);
     if (argument != 0) // the box of the arguments crosses to the new thread
-        reinterpret_cast<ObjHeader *>(argument)->rc |= RC_MOVED;
+        crossArguments(reinterpret_cast<ObjHeader *>(argument));
     return spawnThreadWithArgument(isolate, entry, argument);
 }
 

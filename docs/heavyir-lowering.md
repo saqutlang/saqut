@@ -324,6 +324,13 @@ tipleri denetler (operand/sonuç `i64`, tip bir referans tipi). Test: `tests/hir
 `tests/neg-hir/ref_bits_*`, `bits_ref_*`.
 Test: `tests/hir/fn_tables.hir`, ihlaller `tests/neg-hir/table_*`, `obj_view_down`, `anyobj_from_missing`, `call_table_*`.
 
+**Tutamaçlar (`atomic_rc`, TypeDesc sürüm 4):** `obj Ad atomic_rc { … }` birden çok thread'den sayılan bir runtime
+nesnesidir (`channel<T>`, `mutex<T>`, `atomic<T>`; ADR-9/6). `retain`/`release` dalsız `rt_handle_retain` /
+`rt_handle_release` çağrısıdır; `obj_new` ile kurulamaz (doğrulayıcı). Nesneyi ve işlemleri runtime verir
+(`call_runtime @rt_channel_*`, `@rt_mutex_*`, `@rt_atomic_*`, tutamaç ve değer `ref_bits` ile `i64`). Desc'inde
+`TYPEDESC_HANDLE = 2` bayrağı vardır: döngü toplayıcı ve gönderim denetimi içine bakmaz; kendisini taşıyan alınmamış
+mesajlı kanal program sonuna kadar kalır (K-126/4).
+
 ## Bilinen sınırlar
 
 - **Döngüsel referanslar sızar.** RC döngülerinde ne yapılacağı açık soru (`PLAN.md`). Örn. `A.next = B`, `B.next = A`

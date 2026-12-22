@@ -88,6 +88,36 @@ Ty TypeChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
     return Ty::Void;
 }
 
+// The operations of a handle. Only the std classes call them, on `this`, so the types of the other
+// arguments follow from the handle: a channel's or mutex's type argument, an atomic's one field.
+Ty TypeChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    Ty handle = node.children.size() > 1 ? checkArgumentValue(*node.children[1], Ty::Error)
+                                         : Ty::Error;
+    if (handle == Ty::Error || !isHandleTy(handle)) {
+        report(DiagnosticCode::TypeMismatch, node, "`" + intrinsic.name + "` needs a handle");
+        return Ty::Error;
+    }
+    Ty value = isChannelTy(handle) || isMutexTy(handle) ? handle.parameters()[0]
+                                                        : handle.structInfo()->fields[0].type;
+    for (size_t i = 2; i < node.children.size(); ++i)
+        if (checkArgumentValue(*node.children[i], value) == Ty::Error)
+            return Ty::Error;
+    recordCallTarget(node, intrinsic);
+    switch (intrinsic.intrinsic) {
+    case Intrinsic::ChannelSend:
+    case Intrinsic::MutexLock:
+    case Intrinsic::AtomicCas:
+        return Ty::Bool;
+    case Intrinsic::ChannelReceive:
+    case Intrinsic::MutexGet:
+        return Ty::optionalOf(value);
+    case Intrinsic::AtomicGet:
+        return value;
+    default:
+        return Ty::Void;
+    }
+}
+
 Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     std::vector<Ty> expected;
     Ty result = Ty::Void;
@@ -126,6 +156,16 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         expected = {Ty::arrayOf(Ty::Byte)};
         result = Ty::String;
         break;
+    case Intrinsic::ChannelSend:
+    case Intrinsic::ChannelReceive:
+    case Intrinsic::ChannelClose:
+    case Intrinsic::MutexLock:
+    case Intrinsic::MutexGet:
+    case Intrinsic::MutexUnlock:
+    case Intrinsic::AtomicGet:
+    case Intrinsic::AtomicSet:
+    case Intrinsic::AtomicCas:
+        return checkHandleCall(node, intrinsic);
     case Intrinsic::ArraySetUnchecked:
         return checkUncheckedStore(node, intrinsic);
     case Intrinsic::StringLetters:

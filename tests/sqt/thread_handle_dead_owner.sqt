@@ -1,0 +1,44 @@
+// A thread dies holding a lock after it put new values into the protected list: the mutex and its value outlive the
+// thread and are released by their last holder.
+// OUTPUT: died
+// OUTPUT: done
+
+import { yieldNow } from "thread";
+
+struct Entry {
+    name : string;
+}
+
+struct Log {
+    entries : Entry[];
+}
+
+void broken(log : mutex<Log>, locked : channel<bool>) {
+    let empty : int[] = [];
+    lock (log as l) {
+        for (let i : int = 0; i < 100; i += 1) {
+            l.entries.push({name = "entry " + (i as string)});
+        }
+        locked.send(true);
+        l.entries.push({name = "never " + (empty[0] as string)});
+    }
+}
+
+void run() {
+    let log : mutex<Log> = mutex<Log>({entries = []});
+    let locked : channel<bool> = channel<bool>(1);
+    spawn broken(log, locked);
+    locked.receive();
+}
+
+int main() {
+    run();
+    yieldNow();
+    print("died");
+    let filler : string[] = [];
+    for (let i : int = 0; i < 1000; i += 1) {
+        filler.push("filler " + (i as string));
+    }
+    print("done");
+    return 0;
+}

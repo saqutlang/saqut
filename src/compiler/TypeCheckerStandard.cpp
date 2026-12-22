@@ -39,7 +39,16 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
                        {"__array_fill", Intrinsic::ArrayFill},
                        {"__array_set_len", Intrinsic::ArraySetLen},
                        {"__string_letters", Intrinsic::StringLetters},
-                       {"__string_set_letters", Intrinsic::StringSetLetters}};
+                       {"__string_set_letters", Intrinsic::StringSetLetters},
+                       {"__channel_send", Intrinsic::ChannelSend},
+                       {"__channel_receive", Intrinsic::ChannelReceive},
+                       {"__channel_close", Intrinsic::ChannelClose},
+                       {"__mutex_lock", Intrinsic::MutexLock},
+                       {"__mutex_get", Intrinsic::MutexGet},
+                       {"__mutex_unlock", Intrinsic::MutexUnlock},
+                       {"__atomic_get", Intrinsic::AtomicGet},
+                       {"__atomic_set", Intrinsic::AtomicSet},
+                       {"__atomic_cas", Intrinsic::AtomicCas}};
     for (const auto &entry : kIntrinsics) {
         if (name != entry.name)
             continue;

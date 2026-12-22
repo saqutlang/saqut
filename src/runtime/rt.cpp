@@ -3,6 +3,7 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
+#include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 
@@ -91,11 +92,22 @@ int64_t liveAllocations() {
     if (experiment::noRc())
         return 0; // NORC never frees: the leak check is off in this mode
 #endif
-    return liveAllocationsOfAllIsolates();
+    return liveAllocationsOfAllIsolates() + liveHandles();
 }
 bool debugChecksEnabled() { return gChecks; }
 void setDebugChecks(bool on) { gChecks = on; }
-void finishProgram(bool debugReport) { finishCycles(currentMemory(), debugReport); }
+extern "C" void rt_free(void *p);
+void finishProgram(bool debugReport) {
+    finishCycles(currentMemory(), debugReport);
+    Isolate *isolate = currentIsolate();
+    for (void *string : isolate->immortalStrings) // after the last thing that could read them
+        rt_free(string);
+    isolate->immortalStrings.clear();
+}
+void noteCreatedObject() {
+    if (gChecks)
+        __atomic_fetch_add(&gStats.created, 1, __ATOMIC_RELAXED);
+}
 void noteCollectedObject(const void *object) {
     if (!gChecks)
         return;
@@ -107,6 +119,21 @@ DebugStats debugStats() { return gStats; }
 extern "C" {
 
 void rt_cc_candidate(void *object);
+int64_t rt_channel_new(int64_t, int64_t);
+bool rt_channel_send(void *, int64_t);
+bool rt_channel_receive(void *);
+int64_t rt_channel_received();
+void rt_channel_close(void *);
+int64_t rt_mutex_new(int64_t);
+bool rt_mutex_lock(void *);
+int64_t rt_mutex_get(void *);
+void rt_mutex_unlock(void *, int64_t);
+int64_t rt_atomic_new(int64_t);
+int64_t rt_atomic_get(void *);
+void rt_atomic_set(void *, int64_t);
+bool rt_atomic_cas(void *, int64_t, int64_t);
+int64_t rt_bits_of_f64(double);
+double rt_f64_of_bits(int64_t);
 void rt_isolate_globals(int64_t bytes);
 int64_t rt_spawn(void (*entry)());
 int64_t rt_spawn_with(void (*)(int64_t), int64_t);
@@ -151,6 +178,17 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
                  line, col);
     std::fflush(stderr);
     _exit(101);
+}
+
+int64_t rt_bits_of_f64(double value) {
+    int64_t bits;
+    std::memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+double rt_f64_of_bits(int64_t bits) {
+    double value;
+    std::memcpy(&value, &bits, sizeof value);
+    return value;
 }
 
 // A retain wrapped the 32-bit count (generated code, cold branch).
@@ -321,6 +359,17 @@ void rt_release_dead(void *obj) {
             freePlain(memory, o);
     }
     memory->draining = false;
+}
+
+// A computed `const` string global (K-126/3): from now on its count never changes, so every thread
+// may read it. The program's end frees it.
+void rt_string_immortalize(void *string) {
+    auto *header = static_cast<ObjHeader *>(string);
+    if (header->rc < 0)
+        return; // a literal
+    countLetters(header);
+    header->rc = RT_IMMORTAL;
+    currentIsolate()->immortalStrings.push_back(string);
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus
@@ -628,6 +677,24 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_new", (void *)&rt_new},
         {"rt_release_dead", (void *)&rt_release_dead},
         {"rt_cc_candidate", (void *)&rt_cc_candidate},
+        {"rt_handle_retain", (void *)&rt_handle_retain},
+        {"rt_handle_release", (void *)&rt_handle_release},
+        {"rt_channel_new", (void *)&rt_channel_new},
+        {"rt_channel_send", (void *)&rt_channel_send},
+        {"rt_channel_receive", (void *)&rt_channel_receive},
+        {"rt_channel_received", (void *)&rt_channel_received},
+        {"rt_channel_close", (void *)&rt_channel_close},
+        {"rt_mutex_new", (void *)&rt_mutex_new},
+        {"rt_mutex_lock", (void *)&rt_mutex_lock},
+        {"rt_mutex_get", (void *)&rt_mutex_get},
+        {"rt_mutex_unlock", (void *)&rt_mutex_unlock},
+        {"rt_atomic_new", (void *)&rt_atomic_new},
+        {"rt_atomic_get", (void *)&rt_atomic_get},
+        {"rt_atomic_set", (void *)&rt_atomic_set},
+        {"rt_atomic_cas", (void *)&rt_atomic_cas},
+        {"rt_bits_of_f64", (void *)&rt_bits_of_f64},
+        {"rt_f64_of_bits", (void *)&rt_f64_of_bits},
+        {"rt_string_immortalize", (void *)&rt_string_immortalize},
         {"rt_isolate_globals", (void *)&rt_isolate_globals},
         {"rt_spawn", (void *)&rt_spawn},
         {"rt_spawn_with", (void *)&rt_spawn_with},

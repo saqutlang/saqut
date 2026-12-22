@@ -80,6 +80,7 @@ class TypeChecker {
     Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkUncheckedStore(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkHandleCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkIntrinsicCall(const frontend::SyntaxNode &node,
                           FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);

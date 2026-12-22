@@ -5,10 +5,11 @@
 #include "compiler/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/graph.h"
+#include "runtime/handle.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
-#include <atomic>
 #include <cstring>
 #include <unordered_map>
 #include <vector>
@@ -23,70 +24,7 @@ void rt_release_dead(void *object);
 namespace saqut::rt {
 namespace {
 
-bool isString(const ObjHeader *o) { return o->desc->kind == KIND_STRING; }
-// The classes behind `channel<T>`, `mutex<T>` and `atomic<T>` (std); no other class is sendable.
-// This runs for every node of a checked graph: the last plain type seen skips the name test.
-bool isHandle(const ObjHeader *o) {
-    static std::atomic<const void *> plain{nullptr};
-    if (o->desc->kind != KIND_OBJ || plain.load(std::memory_order_relaxed) == o->desc)
-        return false;
-    const char *at = std::strstr(o->desc->name, ".__");
-    if (at != nullptr) {
-        at += 3;
-        if (std::strncmp(at, "Channel", 7) == 0 || std::strncmp(at, "Mutex", 5) == 0 ||
-            std::strncmp(at, "Atomic", 6) == 0)
-            return true;
-    }
-    plain.store(o->desc, std::memory_order_relaxed);
-    return false;
-}
 bool isNode(const ObjHeader *o) { return o->rc >= 0 && !isString(o) && !isHandle(o); }
-
-template <typename Visit>
-void walkFields(const FieldDesc *fields, uint32_t count, char *base, Visit &visit) {
-    for (uint32_t i = 0; i < count; ++i) {
-        const FieldDesc &field = fields[i];
-        if (field.code == CODE_REF || field.code == CODE_OPT) {
-            auto **slot = reinterpret_cast<ObjHeader **>(base + field.offset);
-            if (*slot)
-                visit(slot);
-        } else if (field.code == CODE_STRUCT && (field.flags & FIELD_HAS_REFS)) {
-            walkFields(field.type->fields, field.type->fieldCount, base + field.offset, visit);
-        }
-    }
-}
-
-// visit(ObjHeader **slot) for every non-null reference `o` holds.
-template <typename Visit> void forEachSlot(ObjHeader *o, Visit visit) {
-    const TypeDesc *desc = o->desc;
-    if (desc->kind == KIND_OBJ) {
-        walkFields(desc->fields, desc->fieldCount, reinterpret_cast<char *>(o), visit);
-    } else if (desc->kind == KIND_ARRAY) {
-        auto *array = reinterpret_cast<ArrayHeader *>(o);
-        char *data = static_cast<char *>(array->data);
-        if (desc->elemCode == CODE_REF || desc->elemCode == CODE_OPT) {
-            for (int64_t i = 0; i < array->len; ++i) {
-                auto **slot = reinterpret_cast<ObjHeader **>(data + i * desc->elemSize);
-                if (*slot)
-                    visit(slot);
-            }
-        } else if (desc->elemCode == CODE_STRUCT && desc->elem && desc->elem->fieldCount) {
-            for (int64_t i = 0; i < array->len; ++i)
-                walkFields(desc->elem->fields, desc->elem->fieldCount, data + i * desc->elemSize,
-                           visit);
-        }
-    }
-}
-
-ObjHeader *copyString(const ObjHeader *string) {
-    // {rc, desc, len, letters, bytes, tail}
-    int64_t length = reinterpret_cast<const int64_t *>(string)[2];
-    size_t size = 32 + static_cast<size_t>(length + kStringTailBytes);
-    auto *copy = static_cast<ObjHeader *>(rt_new(string->desc, static_cast<int64_t>(size)));
-    std::memcpy(reinterpret_cast<char *>(copy) + 16, reinterpret_cast<const char *>(string) + 16,
-                size - 16);
-    return copy;
-}
 
 struct Visited {
     ObjHeader *node;
@@ -113,7 +51,8 @@ bool uniqueGraph(ObjHeader *root) {
         forEachSlot(gVisited[i].node, [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
             if (isString(child)) {
-                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1)
+                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1 &&
+                    compiler::compilerMutation() != 216)
                     child->rc |= RC_MOVED;
                 else if (child->rc >= 0)
                     gSharedStrings.push_back(slot);
@@ -148,7 +87,8 @@ bool uniqueGraph(ObjHeader *root) {
             candidateDied(*currentMemory(), node, (node->rc & RC_MOVED) != 0);
             node->rc &= ~RC_BUFFERED;
         }
-        node->rc |= RC_MOVED;
+        if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+            node->rc |= RC_MOVED;
     }
     return unique;
 }
@@ -159,6 +99,8 @@ void separateStrings() {
         ObjHeader *shared = *slot;
         if ((shared->rc & RC_COUNT_MASK) <= 1)
             continue; // the others were in this graph and are copied already
+        if (compiler::compilerMutation() == 211) // mutation 211: the string is not copied
+            continue;
         *slot = copyString(shared);
         (*slot)->rc |= RC_MOVED;
         shared->rc -= 1;
@@ -210,7 +152,9 @@ int64_t rt_deep_copy(int64_t value) {
     if (!root)
         return 0;
     if (!isNode(root)) { // an immortal object or a handle: the same one, counted once more
-        if (root->rc >= 0)
+        if (isHandle(root))
+            rt_handle_retain(root);
+        else if (root->rc >= 0)
             root->rc += 1;
         return value;
     }
@@ -247,7 +191,7 @@ int64_t rt_deep_copy(int64_t value) {
             if (original->rc < 0)
                 return; // immortal
             if (isHandle(original)) {
-                original->rc += 1;
+                rt_handle_retain(original);
                 return;
             }
             auto found = copies.find(original);

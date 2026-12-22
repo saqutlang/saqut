@@ -1,0 +1,40 @@
+// 200 threads send 1000 messages each, into channels of capacity 0, 1 and 64.
+// OUTPUT: 0 200000 100100000
+// OUTPUT: 1 200000 100100000
+// OUTPUT: 64 200000 100100000
+
+struct Message {
+    n : int;
+}
+
+void send(out : channel<Message>, done : atomic<int>) {
+    for (let i : int = 1; i <= 1000; i += 1) {
+        out.send({n = i});
+    }
+    done.add(1);
+    if (done.get() == 200) {
+        out.close();
+    }
+}
+
+void run(capacity : int) {
+    let ch : channel<Message> = channel<Message>(capacity);
+    let done : atomic<int> = atomic<int>(0);
+    for (let t : int = 0; t < 200; t += 1) {
+        spawn send(ch, done);
+    }
+    let count : int = 0;
+    let total : long = 0;
+    for (const m : Message in ch) {
+        count += 1;
+        total += m.n as long;
+    }
+    print((capacity as string) + " " + (count as string) + " " + (total as string));
+}
+
+int main() {
+    run(0);
+    run(1);
+    run(64);
+    return 0;
+}

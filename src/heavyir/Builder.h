@@ -84,6 +84,7 @@ class Builder {
     // ---- layout prefixes and function tables (docs/heavyir-lowering.md "Function tables")
     // The prefix's fields must be added to `definition` first, in the same order (verify() checks).
     void setPrefix(TypeDef *definition, TypeDef *prefix) { definition->prefix = prefix; }
+    void setAtomicRc(TypeDef *definition) { definition->atomicRc = true; }
     // nullptr if the name already exists
     FnTable *declareFunctionTable(const std::string &name);
     FnTable *findFunctionTable(const std::string &name) const {

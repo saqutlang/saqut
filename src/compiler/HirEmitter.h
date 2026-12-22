@@ -152,6 +152,12 @@ class HirEmitter {
     Val emitCall(const frontend::SyntaxNode &node);
     Val emitCallTo(const frontend::SyntaxNode &node, FunctionInfo &target,
                    const std::vector<const frontend::SyntaxNode *> &argumentNodes);
+    // Handles (HirEmitterHandle.cpp)
+    Val emitHandleCall(Intrinsic intrinsic, std::vector<Val> &arguments);
+    Val emitNewHandle(Ty type, const std::vector<Val> &arguments);
+    bool isReferenceSlot(Ty type);
+    hir::Value *toSlot(Val value); // takes over one reference of `value`
+    Val fromSlot(Ty type, hir::Value *bits);
     Val emitIntrinsic(const frontend::SyntaxNode &node, const FunctionInfo &target,
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes);
     void packVariadic(const FunctionInfo &target,

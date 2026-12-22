@@ -59,6 +59,17 @@ enum class Intrinsic {
                        // __array_reserve)
     ArrayReserve, // __array_reserve(a, n)           room for n elements (a runtime call, no new HIR
                   // instruction)
+    // The operations of the handles (std/channel.sqt, std/sync.sqt): runtime calls, with the value
+    // passed as a 64 bit slot
+    ChannelSend,    // __channel_send(ch, value)
+    ChannelReceive, // __channel_receive(ch)        opt<T>
+    ChannelClose,   // __channel_close(ch)
+    MutexLock,      // __mutex_lock(m)
+    MutexGet,       // __mutex_get(m)               opt<T>
+    MutexUnlock,    // __mutex_unlock(m, value)
+    AtomicGet,      // __atomic_get(a)
+    AtomicSet,      // __atomic_set(a, value)
+    AtomicCas,      // __atomic_cas(a, expected, desired)
     ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the
                        // elements hold no reference
 };

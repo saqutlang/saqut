@@ -84,6 +84,10 @@ void HirEmitter::emitGlobalInitializers() {
         Val value = convertTo(emitExpression(*info->value), info->type);
         locate(*info->node);
         storeIntoGlobal(*info, value, true);
+        if (info->isConst && info->type == Ty::String) // every thread may read it (K-126/3)
+            builder_.callRuntime(builder_.voidType(), "rt_string_immortalize",
+                                 {builder_.refBits(hirType(info->type),
+                                                   builder_.globalLoad(globals_.at(info)))});
         popScope();
     }
     builder_.retVoid();

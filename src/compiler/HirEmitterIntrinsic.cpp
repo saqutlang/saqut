@@ -75,6 +75,17 @@ HirEmitter::Val HirEmitter::emitIntrinsic(const SyntaxNode &node, const Function
         result = {builder_.conv(longT, index, intT), Own::Plain, Ty::Int};
         break;
     }
+    case Intrinsic::ChannelSend:
+    case Intrinsic::ChannelReceive:
+    case Intrinsic::ChannelClose:
+    case Intrinsic::MutexLock:
+    case Intrinsic::MutexGet:
+    case Intrinsic::MutexUnlock:
+    case Intrinsic::AtomicGet:
+    case Intrinsic::AtomicSet:
+    case Intrinsic::AtomicCas:
+        result = emitHandleCall(target.intrinsic, arguments);
+        break;
     case Intrinsic::ArrayFill: {
         Ty element = arguments[0].type.element();
         Val value = convertTo(arguments[2], element);

@@ -357,6 +357,14 @@ HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
     locate(node);
     if (isChannelTy(classType))
         arguments[0] = checkedCapacity(node, arguments[0]);
+    if (isHandleTy(classType)) { // a runtime object, not an obj of the program's heap
+        Val handle = emitNewHandle(classType, arguments);
+        for (const Val &argument : arguments)
+            releaseIfOwned(argument);
+        if (node.text == "mutex")
+            storeInNewMutex(node, handle);
+        return handle;
+    }
     hir::Function *init = classInit(classType);
     hir::Instruction *fields = builder_.call(init, valuesOf(arguments));
     if (compilerMutation() != 8)
@@ -367,8 +375,6 @@ HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
         values.push_back(
             {static_cast<int>(i), builder_.fieldGet(structT, fields, static_cast<int>(i))});
     Val object{builder_.objNew(hirType(classType), values), Own::Owned, classType};
-    if (node.text == "mutex")
-        storeInNewMutex(node, object);
     return object;
 }
 

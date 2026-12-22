@@ -257,7 +257,7 @@ class Lowerer {
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
     L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,
-        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtCandidate_,
+        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtHandleRetain_, *rtHandleRelease_, *rtCandidate_,
         *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
     const Var *stampVar_ = nullptr; // the stamp of the release being lowered
@@ -431,6 +431,8 @@ class Lowerer {
         rtArrGrow_ = ext("rt_array_grow", v, {p});
         rtTableFunctions_ = ext("rt_table_functions", p, {p, p});
         rtDead_ = ext("rt_release_dead", v, {p});
+        rtHandleRetain_ = ext("rt_handle_retain", v, {p});
+        rtHandleRelease_ = ext("rt_handle_release", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
         rtGlobalsInit_ = ext("rt_isolate_globals", v, {i64});
         rtYieldPreempted_ = ext("rt_yield_preempted", v,
@@ -720,7 +722,8 @@ class Lowerer {
                     fields,
                     elemSize,
                     i32k(tableCount),
-                    i32k(cycles_.mayCycle(t) ? rt::TYPEDESC_MAY_CYCLE : 0),
+                    i32k((cycles_.mayCycle(t) ? rt::TYPEDESC_MAY_CYCLE : 0) |
+                         (t->isObj() && t->def->atomicRc ? rt::TYPEDESC_HANDLE : 0)),
                     tables};
         return g;
     }
@@ -870,6 +873,11 @@ class Lowerer {
             return; // T-0 NORC mode: no counter operations at all
         switch (t->kind) {
         case TypeKind::Obj:
+            if (t->def->atomicRc) { // a handle: several threads count it
+                b_.call(rtHandleRetain_, {x});
+                break;
+            }
+            [[fallthrough]];
         case TypeKind::Array:
         case TypeKind::AnyObj: {
             auto *rc = b_.load(lt_.i64(), x, "rc");
@@ -922,6 +930,12 @@ class Lowerer {
             return; // T-0 NORC mode: nothing is released
         switch (t->kind) {
         case TypeKind::Obj:
+            if (t->def->atomicRc) {
+                if (compiler::compilerMutation() != 212) // mutation 212: a handle is never let go
+                    b_.call(rtHandleRelease_, {x});
+                break;
+            }
+            [[fallthrough]];
         case TypeKind::Array:
         case TypeKind::String:
         case TypeKind::AnyObj: {

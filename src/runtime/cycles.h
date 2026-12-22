@@ -57,12 +57,17 @@ void runPendingCollection();
 // leave). `moved`: the object crossed threads and is also in the memory's own set. Inline: it is on
 // the death path.
 inline void candidateDied(Memory &memory, void *object, bool moved) {
-    if (__builtin_expect(moved, 0))
+    if (__builtin_expect(moved, 0)) {
         memory.movedCandidates.erase(object);
+        memory.protectedCandidates.erase(object);
+    }
     if (compiler::compilerMutation() == 156)
         return; // mutation 156: the count keeps dead candidates (triggers drift)
     --memory.collector.marked;
 }
+
+// The candidates inside the values of the held mutexes, collected while the lock is still held.
+void collectProtected(Memory &memory);
 
 // Weak reference bookkeeping used by rt_release_dead and the collector.
 void weakTargetDied(void *target);

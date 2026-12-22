@@ -1,0 +1,110 @@
+// Strings on a thread boundary (K-126): a string two threads could hold is copied, so each counts its own.
+// OUTPUT: keep-me keep-me keep-me
+// OUTPUT: first first second
+// OUTPUT: 100 computed text 13
+// OUTPUT: [] null []
+// OUTPUT: tag tag tag alias
+
+import { yieldNow } from "thread";
+
+struct Pair {
+    left : string;
+    right : string;
+}
+
+struct Name {
+    text : string;
+    other : string;
+}
+
+const banner : string = "computed " + "text";
+
+void echo(inbox : channel<string>, out : channel<string>, argument : string) {
+    let s : string = inbox.receive() ?? "";
+    for (let i : int = 0; i < 100; i += 1) {
+        let held : string = s;
+        yieldNow();
+    }
+    out.send(s);
+    out.send(argument);
+}
+
+void reader(out : channel<int>) {
+    let local : string = banner;
+    yieldNow();
+    out.send(local.length + banner.length - local.length);
+}
+
+int main() {
+    let inbox : channel<string> = channel<string>(1);
+    let out : channel<string> = channel<string>(2);
+    let mine : string = "keep" + "-me";
+    spawn echo(inbox, out, mine);
+    inbox.send(mine);
+    for (let i : int = 0; i < 100; i += 1) {
+        let held : string = mine;
+        yieldNow();
+    }
+    let a : string = out.receive() ?? "";
+    let b : string = out.receive() ?? "";
+    print(mine + " " + a + " " + b);
+
+    // a string read inside the lock and kept, while the protected value changes owner
+    let box : mutex<Name> = mutex<Name>({text = "fir" + "st", other = ""});
+    let kept : string = "";
+    lock (box as n) {
+        kept = n.text;
+        n.other = n.text;
+    }
+    let seen : string = "";
+    lock (box as n) {
+        seen = n.other;
+        n.text = "sec" + "ond";
+    }
+    lock (box as n) {
+        print(kept + " " + seen + " " + n.text);
+    }
+
+    let lengths : channel<int> = channel<int>(100);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn reader(lengths);
+    }
+    let count : int = 0;
+    let length : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        length = lengths.receive() ?? 0;
+        count += 1;
+    }
+    print((count as string) + " " + banner + " " + (length as string));
+
+    let empties : channel<string> = channel<string>(1);
+    let maybes : channel<opt<string>> = channel<opt<string>>(2);
+    empties.send("");
+    maybes.send(null);
+    maybes.send("" + "");
+    let first : opt<opt<string>> = maybes.receive();
+    let none : opt<string> = first ?? null;
+    let second : opt<opt<string>> = maybes.receive();
+    let blank : opt<string> = second ?? null;
+    let line : string = "[" + (empties.receive() ?? "z") + "]";
+    if (none == null) {
+        line += " null";
+    }
+    print(line + " [" + (blank ?? "w") + "]");
+
+    let shared : string = "ta" + "g";
+    let pairs : channel<Pair> = channel<Pair>(1);
+    let p : Pair = {left = shared, right = shared};
+    pairs.send(p);
+    let q : Pair = pairs.receive() ?? {left = "", right = ""};
+    let texts : mutex<string> = mutex<string>(shared);
+    let alias : string = "";
+    lock (texts as t) {
+        alias = t;
+        t = "ali" + "as";
+    }
+    lock (texts as t) {
+        print(q.left + " " + q.right + " " + alias + " " + t);
+    }
+    return 0;
+}

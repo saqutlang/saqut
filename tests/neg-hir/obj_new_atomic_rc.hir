@@ -1,0 +1,7 @@
+; ERROR: 5:3: obj_new: H is atomic_rc; only the runtime creates it
+obj H atomic_rc { n: i64 }
+
+func void @f() {
+  %h = obj_new H { n: i64 1 }
+  ret void
+}
