@@ -330,6 +330,8 @@ nesnesidir (`channel<T>`, `mutex<T>`, `atomic<T>`; ADR-9/6). `retain`/`release` 
 (`call_runtime @rt_channel_*`, `@rt_mutex_*`, `@rt_atomic_*`, tutamaç ve değer `ref_bits` ile `i64`). Desc'inde
 `TYPEDESC_HANDLE = 2` bayrağı vardır: döngü toplayıcı ve gönderim denetimi içine bakmaz; kendisini taşıyan alınmamış
 mesajlı kanal program sonuna kadar kalır (K-126/4).
+`ch.length` / `ch.capacity` de `call_runtime @rt_channel_length` / `@rt_channel_capacity` olur (ilki kanal kilidi altında,
+kapasiteyle sınırlı okur; ikincisi değişmeyen alanı okur). `length` yalnız okunduğu anda doğrudur.
 
 **Donmuş değerler (`shareable`, ADR-9/5):** modül düzeyinde `shareable T` (obj ya da dizi tipi), bu tipin `share` ile
 dondurulmuş değerinin olabileceğini söyler; frontend her `share` noktasında tipten ulaşılan bütün obj ve dizi tiplerini

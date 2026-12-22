@@ -1,0 +1,52 @@
+// A producer that looks at `length`: while the main queue is above its high water mark a job goes to a second
+// channel, later it slows down instead. The first ten jobs are sent before a worker runs, so their split is fixed.
+// OUTPUT: queued 6 redirected 4
+// OUTPUT: done 100 sum 4950
+// OUTPUT: left 0 0
+
+import { sleep } from "thread";
+
+void worker(jobs : channel<int>, results : channel<int>) {
+    for (const job : int in jobs) {
+        results.send(job);
+    }
+}
+
+void producer(jobs : channel<int>, overflow : channel<int>, high : int) {
+    for (let job : int = 10; job < 100; job += 1) {
+        while (jobs.length >= high) {
+            sleep(1);
+        }
+        jobs.send(job);
+    }
+    jobs.close();
+    overflow.close();
+}
+
+int main() {
+    let jobs : channel<int> = channel<int>(8);
+    let overflow : channel<int> = channel<int>(16);
+    let results : channel<int> = channel<int>(4);
+    let high : int = 6;
+    for (let job : int = 0; job < 10; job += 1) {
+        if (jobs.length < high) {
+            jobs.send(job);
+        } else {
+            overflow.send(job);
+        }
+    }
+    print("queued " + (jobs.length as string) + " redirected " + (overflow.length as string));
+
+    spawn worker(jobs, results);
+    spawn worker(overflow, results);
+    spawn producer(jobs, overflow, high);
+    let done : int = 0;
+    let sum : int = 0;
+    while (done < 100) {
+        sum += results.receive() ?? 0;
+        done += 1;
+    }
+    print("done " + (done as string) + " sum " + (sum as string));
+    print("left " + (jobs.length as string) + " " + (overflow.length as string));
+    return 0;
+}

@@ -1,0 +1,73 @@
+// Several threads send, receive and read at once: every `length` that is read lies in 0 .. capacity, also on a
+// rendezvous channel.
+// OUTPUT: received 12000
+// OUTPUT: rendezvous 2000
+// OUTPUT: outside 0
+
+import { setMaxRunning, yieldNow } from "thread";
+
+void check(ch : channel<int>, outside : atomic<int>) {
+    let n : int = ch.length;
+    if (n < 0 || n > ch.capacity) {
+        outside.add(1);
+    }
+}
+
+void producer(ch : channel<int>, count : int, outside : atomic<int>) {
+    for (let i : int = 0; i < count; i += 1) {
+        ch.send(i);
+        check(ch, outside);
+    }
+}
+
+void consumer(ch : channel<int>, count : int, outside : atomic<int>, done : channel<int>) {
+    let got : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        check(ch, outside);
+        if (ch.receive() != null) {
+            got += 1;
+        }
+    }
+    done.send(got);
+}
+
+void watcher(ch : channel<int>, meet : channel<int>, stop : atomic<int>, outside : atomic<int>) {
+    while (stop.get() == 0) {
+        check(ch, outside);
+        check(meet, outside);
+        yieldNow();
+    }
+}
+
+int main() {
+    setMaxRunning(4);
+    let ch : channel<int> = channel<int>(3);
+    let meet : channel<int> = channel<int>(0);
+    let done : channel<int> = channel<int>(8);
+    let meetDone : channel<int> = channel<int>(4);
+    let stop : atomic<int> = atomic<int>(0);
+    let outside : atomic<int> = atomic<int>(0);
+    spawn watcher(ch, meet, stop, outside);
+    spawn watcher(ch, meet, stop, outside);
+    for (let t : int = 0; t < 4; t += 1) {
+        spawn producer(ch, 3000, outside);
+        spawn consumer(ch, 3000, outside, done);
+    }
+    for (let t : int = 0; t < 2; t += 1) {
+        spawn producer(meet, 1000, outside);
+        spawn consumer(meet, 1000, outside, meetDone);
+    }
+    let total : int = 0;
+    for (let t : int = 0; t < 4; t += 1) {
+        total += done.receive() ?? 0;
+    }
+    let met : int = 0;
+    for (let t : int = 0; t < 2; t += 1) {
+        met += meetDone.receive() ?? 0;
+    }
+    stop.set(1);
+    print("received " + (total as string));
+    print("rendezvous " + (met as string));
+    print("outside " + (outside.get() as string));
+    return 0;
+}

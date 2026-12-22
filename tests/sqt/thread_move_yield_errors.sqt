@@ -1,0 +1,37 @@
+// A `yield` inside a nested block leaves the value expression: what was moved on that way is moved,
+// also when a later statement of the branch gives the variable a new value.
+// ERROR: 19:12: error: `job` is used after it was moved by `send` [UseAfterMove]
+// ERROR: 32:12: error: `job` is used after it was moved by `send` [UseAfterMove]
+struct Job { id : int; }
+
+int inIf(out : channel<Job>, flag : bool) {
+    let job : Job = {id = 1};
+    let v : int = if (flag) {
+        if (flag) {
+            out.send(job);
+            yield 1;
+        }
+        job = {id = 2};
+        yield 2;
+    } else {
+        yield 3;
+    };
+    return job.id + v;
+}
+
+int inElse(out : channel<Job>, o : opt<int>, flag : bool) {
+    let job : Job = {id = 1};
+    let v : int = o else {
+        if (flag) {
+            out.send(job);
+            yield 1;
+        }
+        job = {id = 2};
+        yield 2;
+    };
+    return job.id + v;
+}
+
+int main() {
+    return 0;
+}

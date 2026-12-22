@@ -1,0 +1,53 @@
+// Still valid: a value of one lock moves inside it over branches and loops, numbers and copies leave.
+// OUTPUT: 5
+// OUTPUT: 5
+// OUTPUT: 1
+// OUTPUT: 7
+struct Job { id : int; }
+struct Stats { last : Job; other : Job; jobs : Job[]; }
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({last = {id = 5}, other = {id = 6}, jobs = []});
+    let second : mutex<Stats> = mutex<Stats>({last = {id = 7}, other = {id = 8}, jobs = []});
+    let kept : Job = {id = 0};
+    let number : int = 0;
+    let flag : bool = true;
+    lock (stats as s) {
+        let local : Job = s.other;
+        if (flag) {
+            local = s.last;
+        }
+        s.other = local;
+        local.id = s.other.id;
+        let i : int = 0;
+        while (i < 2) {
+            let next : Job = s.last;
+            local = next;
+            s.other = local;
+            i += 1;
+        }
+        number = local.id;
+        kept = copy local;
+    }
+    print(number);
+    print(kept.id);
+    lock (stats as s) {
+        // a local that only may be protected can still be pointed at an ordinary value
+        let local : Job = {id = 1};
+        if (number == 0) {
+            local = s.last;
+        }
+        local = kept;
+        number = 1;
+    }
+    print(number);
+    lock (stats as a) {
+        lock (second as b) {
+            let fromSecond : Job = b.last;
+            b.other = fromSecond;
+            a.last = copy fromSecond;
+        }
+        print(a.last.id);
+    }
+    return 0;
+}

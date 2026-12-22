@@ -1,0 +1,82 @@
+// The members on a channel that comes from a global, a parameter, a struct or class field, an array element, an
+// opt, a shared struct, a lambda capture and a temporary; a temporary channel is released with its values, not
+// before the read.
+// OUTPUT: global 1 2
+// OUTPUT: parameter 1 2
+// OUTPUT: field 1 1 2 2
+// OUTPUT: element 1 2
+// OUTPUT: opt 1 2
+// OUTPUT: shared 1 2
+// OUTPUT: lambda 1 2
+// OUTPUT: temporary 2 5
+// OUTPUT: temporaries 4000 10000
+// OUTPUT: still 2 one
+
+struct Box {
+    ch : channel<string>;
+}
+
+class Owner {
+    public inbox : channel<string>;
+
+    Owner(ch : channel<string>) {
+        this.inbox = ch;
+    }
+
+    public string state() {
+        return (this.inbox.length as string) + " " + (this.inbox.capacity as string);
+    }
+}
+
+const global_ : channel<string> = channel<string>(2);
+
+channel<string> filled(n : int) {
+    let ch : channel<string> = channel<string>(5);
+    for (let i : int = 0; i < n; i += 1) {
+        ch.send("v" + (i as string));
+    }
+    return ch;
+}
+
+string state(ch : channel<string>) {
+    return (ch.length as string) + " " + (ch.capacity as string);
+}
+
+int apply(f : int()) {
+    return f();
+}
+
+int main() {
+    global_.send("g");
+    print("global " + (global_.length as string) + " " + (global_.capacity as string));
+    let ch : channel<string> = channel<string>(2);
+    ch.send("one");
+    print("parameter " + state(ch));
+    let box : Box = {ch = ch};
+    let owner : Owner = new Owner(ch);
+    print("field " + (box.ch.length as string) + " " + (owner.inbox.length as string) + " "
+        + (box.ch.capacity as string) + " " + (owner.inbox.capacity as string));
+    let all : channel<string>[] = [ch];
+    print("element " + (all[0].length as string) + " " + (all[0].capacity as string));
+    let maybe : opt<channel<string>> = ch;
+    print("opt " + state(maybe ?? filled(0)));
+    let data : Box = {ch = ch};
+    let boxes : channel<shared<Box>> = channel<shared<Box>>(1);
+    boxes.send(share data);
+    boxes.close();
+    for (const frozen : shared<Box> in boxes) {
+        print("shared " + (frozen.ch.length as string) + " " + (frozen.ch.capacity as string));
+    }
+    let read : int = apply(int() { return ch.length; });
+    print("lambda " + (read as string) + " " + (ch.capacity as string));
+    print("temporary " + (filled(2).length as string) + " " + (filled(3).capacity as string));
+    let lengths : int = 0;
+    let capacities : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        lengths += filled(4).length;
+        capacities += filled(1).capacity + channel<int>(5).capacity + channel<int>(i % 2).length;
+    }
+    print("temporaries " + (lengths as string) + " " + (capacities as string));
+    print("still " + (ch.capacity as string) + " " + (ch.receive() ?? "none"));
+    return 0;
+}

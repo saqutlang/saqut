@@ -1,0 +1,66 @@
+// A sender that waits is not counted: a rendezvous channel stays at 0, a full one at its capacity. After `close`
+// the buffered values are still counted until they are received.
+// OUTPUT: rendezvous 0/0
+// OUTPUT: took 7
+// OUTPUT: rendezvous 0/0
+// OUTPUT: full 2/2
+// OUTPUT: full again 2/2
+// OUTPUT: closed 2/2
+// OUTPUT: 1/2
+// OUTPUT: 0/2
+// OUTPUT: sent 3
+// OUTPUT: two parked 0/0
+// OUTPUT: two parked closed 0/0
+
+import { sleep } from "thread";
+
+void one(ch : channel<int>) {
+    ch.send(7);
+}
+
+void many(ch : channel<int>, sent : atomic<int>) {
+    for (let i : int = 0; i < 6; i += 1) {
+        if (ch.send(i)) {
+            sent.add(1);
+        }
+    }
+}
+
+string state(ch : channel<int>) {
+    return (ch.length as string) + "/" + (ch.capacity as string);
+}
+
+int main() {
+    let meet : channel<int> = channel<int>(0);
+    spawn one(meet);
+    sleep(30);
+    print("rendezvous " + state(meet));
+    print("took " + ((meet.receive() ?? 0) as string));
+    print("rendezvous " + state(meet));
+
+    let ch : channel<int> = channel<int>(2);
+    let sent : atomic<int> = atomic<int>(0);
+    spawn many(ch, sent);
+    sleep(30);
+    print("full " + state(ch));
+    ch.receive();
+    sleep(30);
+    print("full again " + state(ch));
+    ch.close();
+    sleep(30);
+    print("closed " + state(ch));
+    ch.receive();
+    print(state(ch));
+    ch.receive();
+    print(state(ch));
+    print("sent " + (sent.get() as string));
+
+    let two : channel<int> = channel<int>(0);
+    spawn one(two);
+    spawn one(two);
+    sleep(30);
+    print("two parked " + state(two));
+    two.close();
+    print("two parked closed " + state(two));
+    return 0;
+}

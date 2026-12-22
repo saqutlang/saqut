@@ -1,0 +1,83 @@
+// Recursion that needs finitely many copies still compiles: a type through opt and arrays, swapped
+// type arguments, mutual structs and functions, an argument that does not come back.
+struct Node<T> { value : T; next : opt<Node<T>>; }
+struct Pair<A, B> { first : A; swapped : opt<Pair<B, A>>; }
+struct Left<T> { right : opt<Right<T>>; v : T; }
+struct Right<U> { left : opt<Left<U>>; }
+struct Phantom<U> { n : int; }
+struct Tree<T> { kids : Tree<T>[]; tag : opt<Phantom<Tree<T>>>; fixed : opt<Tree<int[]>>; }
+
+class Cell<T> {
+    public value : T;
+    public next : opt<Cell<T>> = null;
+    Cell(value : T) {
+        this.value = value;
+    }
+}
+
+int count<T>(node : Node<T>) {
+    let n : opt<Node<T>> = node.next;
+    if (n != null) {
+        return 1 + count(n ?? node);
+    }
+    return 1;
+}
+
+void ping<A, B>(a : A, b : B, n : int) {
+    if (n > 0) {
+        ping(b, a, n - 1);
+    }
+    print(n);
+}
+
+void even<T>(x : T, n : int) {
+    if (n > 0) {
+        odd(x, n - 1);
+    }
+}
+
+void odd<T>(x : T, n : int) {
+    if (n > 0) {
+        even(x, n - 1);
+    }
+}
+
+// wraps once on the way into a cycle it is not part of
+void wrapOnce<T>(x : T) {
+    let a : T[] = [x];
+    even(a, 2);
+}
+
+// a fixed type argument inside a generic body
+void restart<T>(x : T, n : int) {
+    if (n > 0) {
+        restart(1, n - 1);
+    }
+}
+
+int main() {
+    let tail : Node<int> = {value = 2, next = null};
+    let head : Node<int> = {value = 1, next = tail};
+    print(count(head));
+    let p : Pair<int, string> = {first = 1, swapped = {first = "s", swapped = null}};
+    let l : Left<int> = {right = null, v = 3};
+    let t : Tree<int> = {kids = [], tag = null, fixed = null};
+    ping(1, "a", 2);
+    wrapOnce(1);
+    restart("s", 2);
+    print(p.first + l.v + t.kids.length);
+    let cells : Cell<Cell<int>> = new Cell<Cell<int>>(new Cell<int>(4));
+    print(cells.value.value);
+    let c : channel<Node<int>> = channel<Node<int>>(1);
+    c.send({value = 9, next = null});
+    let got : Node<int> = c.receive() ?? {value = 0, next = null};
+    print(got.value);
+    return 0;
+}
+// OUTPUT: 2
+// OUTPUT: 0
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 4
+// OUTPUT: 4
+// OUTPUT: 9

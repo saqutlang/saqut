@@ -1,0 +1,18 @@
+// `length` and `capacity` are read only properties of type `int`.
+// ERROR: 11:5: error: `length` cannot be assigned [AssignToConst]
+// ERROR: 12:5: error: `capacity` cannot be assigned [AssignToConst]
+// ERROR: 13:5: error: `length` cannot be assigned [AssignToConst]
+// ERROR: 14:19: error: `length` is not a method: remove the `(...)` [InvalidOperandType]
+// ERROR: 15:19: error: `capacity` is not a method: remove the `(...)` [InvalidOperandType]
+// ERROR: 16:22: error: cannot initialize string variable `s` with int [TypeMismatch]
+
+int main() {
+    let ch : channel<int> = channel<int>(1);
+    ch.length = 1;
+    ch.capacity = 2;
+    ch.length += 1;
+    let n : int = ch.length();
+    let m : int = ch.capacity();
+    let s : string = ch.length;
+    return 0;
+}

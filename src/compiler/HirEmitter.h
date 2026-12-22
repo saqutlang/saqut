@@ -306,6 +306,7 @@ class HirEmitter {
     std::unordered_set<const frontend::SyntaxNode *> readOnly_; // reads that keep nothing
     void releaseDeadLocals(const frontend::SyntaxNode &call,
                            const std::vector<const frontend::SyntaxNode *> &arguments);
+    Val emitChannelMember(BuiltinMember member, const Val &channel);
     Val emitSend(const frontend::SyntaxNode &argument, const Val &channel, const Val &moved,
                  Val value);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);

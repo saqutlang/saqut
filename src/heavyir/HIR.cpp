@@ -331,6 +331,8 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_channel_receive", "bool (i64)"},
         {"rt_channel_received", "i64 ()"},
         {"rt_channel_close", "void (i64)"},
+        {"rt_channel_length", "i64 (i64)"},
+        {"rt_channel_capacity", "i64 (i64)"},
         {"rt_mutex_new", "i64 (i64)"},
         {"rt_mutex_lock", "bool (i64, i64)"},
         {"rt_mutex_get", "i64 (i64)"},

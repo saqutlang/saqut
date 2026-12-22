@@ -1,0 +1,21 @@
+// A channel with a callback: the values sent while the thread is busy wait in the channel and are counted; inside
+// the callback the value being handled is already taken.
+// OUTPUT: waiting 3/4
+// OUTPUT: 1 left 2
+// OUTPUT: 2 left 1
+// OUTPUT: 3 left 0
+
+int main() {
+    let ch : channel<int> = channel<int>(4);
+    ch.onMessage(void(v : int) {
+        print((v as string) + " left " + (ch.length as string));
+        if (v == 3) {
+            ch.close();
+        }
+    });
+    ch.send(1);
+    ch.send(2);
+    ch.send(3);
+    print("waiting " + (ch.length as string) + "/" + (ch.capacity as string));
+    return 0;
+}

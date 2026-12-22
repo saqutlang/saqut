@@ -81,6 +81,8 @@ HirEmitter::Val HirEmitter::emitMember(const SyntaxNode &node) {
     }
     Val base = emitExpression(*node.children[0]);
     locate(node);
+    if (member == BuiltinMember::ChannelLength || member == BuiltinMember::ChannelCapacity)
+        return emitChannelMember(member, base);
     hir::Value *length = nullptr;
     Ty baseType = typeOf(*node.children[0]);
     if (member == BuiltinMember::ArrayLength)

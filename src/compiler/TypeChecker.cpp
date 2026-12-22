@@ -4,6 +4,7 @@
 #include "compiler/Ownership.h"
 
 #include "compiler/CompilerMutation.h"
+#include "compiler/InfiniteGenerics.h"
 #include "compiler/InitializationOrder.h"
 
 #include <algorithm>
@@ -319,6 +320,9 @@ void TypeChecker::check() {
     }
     for (auto &module : program_.modules)
         importNames(*module, true);
+    // before anything walks the fields of an instance: that walk would not end
+    if (rejectInfiniteGenerics(program_, sink_))
+        return;
     for (auto &info : program_.structs)
         if (info.get() != program_.errorStruct) {
             module_ = info->module;
@@ -357,6 +361,7 @@ void TypeChecker::check() {
     }
     finishSharedReads();
     checkThreadGlobals();
+    rejectInfiniteGenerics(program_, sink_); // calls: their type arguments are known now
     if (sink_.errorCount() == 0)
         checkOwnership(program_, sink_);
     analyzeInitialization(program_, sink_);

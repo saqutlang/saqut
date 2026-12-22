@@ -1,0 +1,77 @@
+// What a callback captured stays held after a new value is assigned to it: no send, spawn, mutex or
+// share of it, on any path, also when the callback is registered inside a lambda.
+// ERROR: 26:14: error: `a` is borrowed; write `copy a` [SendNotOwned]
+// ERROR: 27:14: error: cannot `move` the borrowed value `a` [MoveNotOwned]
+// ERROR: 28:17: error: `a` is borrowed; write `copy a` [MoveNotOwned]
+// ERROR: 38:18: error: `box` is borrowed; write `copy box` [SendNotOwned]
+// ERROR: 39:43: error: `box` is borrowed; write `copy box` [SendNotOwned]
+// ERROR: 50:14: error: `a` is borrowed; write `copy a` [SendNotOwned]
+// ERROR: 57:18: error: `a` is borrowed; write `copy a` [SendNotOwned]
+// ERROR: 72:14: error: `a` is borrowed; write `copy a` [SendNotOwned]
+struct Box { n : int; }
+
+void run(body : void()) {
+    body();
+}
+
+void worker(box : Box) {
+}
+
+void sends(input : channel<int>, out : channel<int[]>, frozen : channel<shared<int[]>>) {
+    let a : int[] = [1];
+    input.onMessage(void(v : int) {
+        a.push(v);
+    });
+    a = [1, 2];
+    out.send(a);
+    out.send(move a);
+    frozen.send(share a);
+    out.send(copy a);
+}
+
+void others(input : channel<int>) {
+    let box : Box = {n = 1};
+    input.onMessage(void(v : int) {
+        box.n += v;
+    });
+    box = {n = 2};
+    spawn worker(box);
+    let guarded : mutex<Box> = mutex<Box>(box);
+}
+
+void oneBranch(input : channel<int>, out : channel<int[]>, flag : bool) {
+    let a : int[] = [1];
+    if (flag) {
+        input.onMessage(void(v : int) {
+            a.push(v);
+        });
+    }
+    a = [2];
+    out.send(a);
+}
+
+void laterRound(input : channel<int>, out : channel<int[]>) {
+    let a : int[] = [1];
+    for (let i : int = 0; i < 2; i += 1) {
+        a = [2];
+        out.send(a);
+        input.onMessage(void(v : int) {
+            a.push(v);
+        });
+    }
+}
+
+void insideLambda(input : channel<int>, out : channel<int[]>) {
+    let a : int[] = [1];
+    run(void() {
+        input.onMessage(void(v : int) {
+            a.push(v);
+        });
+    });
+    a = [2];
+    out.send(a);
+}
+
+int main() {
+    return 0;
+}

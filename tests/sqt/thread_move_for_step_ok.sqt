@@ -1,0 +1,19 @@
+// The step gives the moved variable a new value on the `continue` path too: nothing is used after
+// the move.
+// OUTPUT: 3
+int main() {
+    let out : channel<int[]> = channel<int[]>(3);
+    let a : int[] = [1];
+    for (let i : int = 0; i < 3; a = [i]) {
+        i += 1;
+        out.send(a);
+        continue;
+    }
+    let total : int = a.length;
+    for (let i : int = 0; i < 2; i += 1) {
+        let got : int[] = out.receive() ?? [];
+        total += got.length;
+    }
+    print(total);
+    return 0;
+}

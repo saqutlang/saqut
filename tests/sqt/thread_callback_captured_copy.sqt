@@ -1,0 +1,27 @@
+// A captured variable may still be copied to another thread; variables the callback does not use
+// are moved as before.
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 7
+int main() {
+    let input : channel<int> = channel<int>(1);
+    let out : channel<int[]> = channel<int[]>(2);
+    let done : channel<int> = channel<int>(1);
+    let a : int[] = [1];
+    let free : int[] = [7];
+    input.onMessage(void(v : int) {
+        a.push(v);
+        done.send(a.length);
+    });
+    a = [1, 2];
+    out.send(copy a);
+    out.send(free);
+    input.send(100);
+    print(done.receive() ?? 0);
+    let first : int[] = out.receive() ?? [];
+    let second : int[] = out.receive() ?? [];
+    print(first.length);
+    print(second[0]);
+    input.close();
+    return 0;
+}

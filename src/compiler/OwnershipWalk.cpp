@@ -26,6 +26,15 @@ void Walker::branches(const SyntaxNode &node) {
     merge(state_, after);
 }
 
+// `maybe` runs on some paths only: the block of `else` / `catch`, the right side of `??` `&&` `||`.
+void Walker::conditional(const SyntaxNode &first, const SyntaxNode &maybe) {
+    walk(first);
+    State before = state_;
+    scoped(maybe);
+    if (compilerMutation() != 264) // mutation 264: the skipped path is forgotten
+        merge(state_, before);
+}
+
 void Walker::switchCases(const SyntaxNode &node) {
     walk(*node.children[0]);
     State before = state_, result = state_;
@@ -35,6 +44,19 @@ void Walker::switchCases(const SyntaxNode &node) {
         merge(result, state_);
     }
     state_ = result;
+}
+
+void Walker::loopStatement(const SyntaxNode &node) {
+    if (node.kind == NodeKind::ForStatement || node.kind == NodeKind::ForExpression)
+        forLoop(node);
+    else if (node.kind == NodeKind::ForEachStatement || node.kind == NodeKind::ForEachExpression)
+        forEachLoop(node);
+    else
+        loop([&] {
+            walk(*node.children[0]);
+            merge(loops_.back().breaks, state_);
+            scoped(*node.children[1]);
+        });
 }
 
 void Walker::walk(const SyntaxNode &node) {
@@ -58,28 +80,26 @@ void Walker::walk(const SyntaxNode &node) {
         assignment(node);
         return;
     case NodeKind::IfStatement:
-    case NodeKind::IfExpression:
         branches(node);
         return;
+    case NodeKind::IfExpression:
+        leftByYield([&] { branches(node); });
+        return;
     case NodeKind::SwitchStatement:
-    case NodeKind::SwitchExpression:
         switchCases(node);
         return;
+    case NodeKind::SwitchExpression:
+        leftByYield([&] { switchCases(node); });
+        return;
     case NodeKind::WhileStatement:
-    case NodeKind::WhileExpression:
-        loop([&] {
-            walk(*node.children[0]);
-            merge(loops_.back().breaks, state_);
-            scoped(*node.children[1]);
-        });
-        return;
     case NodeKind::ForStatement:
-    case NodeKind::ForExpression:
-        forLoop(node);
-        return;
     case NodeKind::ForEachStatement:
+        loopStatement(node);
+        return;
+    case NodeKind::WhileExpression:
+    case NodeKind::ForExpression:
     case NodeKind::ForEachExpression:
-        forEachLoop(node);
+        yieldingLoop([&] { loopStatement(node); });
         return;
     case NodeKind::Break:
     case NodeKind::Continue:
@@ -93,8 +113,14 @@ void Walker::walk(const SyntaxNode &node) {
         checkLockResult(node);
         for (const SyntaxNode *child : node.children)
             walk(*child);
-        if (node.kind == NodeKind::Yield)
-            return;
+        if (node.kind == NodeKind::Yield) {
+            if (values_.empty() || values_.back().loop)
+                return;
+            if (compilerMutation() != 270) // mutation 270: a nested `yield` falls through
+                merge(values_.back().exits, state_);
+            else
+                return;
+        }
         state_.reachable = false;
         return;
     case NodeKind::Lambda:
@@ -115,6 +141,18 @@ void Walker::walk(const SyntaxNode &node) {
     case NodeKind::LockStatement:
         lockBlock(node);
         return;
+    case NodeKind::Else:
+    case NodeKind::Catch:
+        leftByYield([&] { conditional(*node.children[0], *node.children[1]); });
+        return;
+    case NodeKind::Binary:
+        if (node.text == "??" || node.text == "&&" || node.text == "||") {
+            conditional(*node.children[0], *node.children[1]);
+            return;
+        }
+        for (const SyntaxNode *child : node.children)
+            walk(*child);
+        return;
     default:
         for (const SyntaxNode *child : node.children)
             if (child != nullptr)
@@ -129,9 +167,14 @@ void Walker::declaratorNode(const SyntaxNode &node) {
         walk(*node.children[1]);
         owned = owned || isOwned(*node.children[1]);
     }
-    int lock = node.children.size() > 1 ? derived(*node.children[1]) : 0;
+    Locks locks = 0, sure = 0;
+    if (node.children.size() > 1) {
+        locks = derived(*node.children[1]);
+        sure = surely(*node.children[1]);
+    }
     declare(std::string(node.text), owned);
-    state_.variables.back().lock = lock;
+    state_.variables.back().locks = locks;
+    state_.variables.back().sureLocks = sure;
 }
 
 void Walker::assignment(const SyntaxNode &node) {
@@ -144,6 +187,8 @@ void Walker::assignment(const SyntaxNode &node) {
         state_.variables[index].movedBy = nullptr;
         state_.variables[index].frozen = state_.variables[index].frozenAlways = false;
         state_.variables[index].owned = !isMovableTy(typeOf(target)) || isOwned(*node.children[1]);
+        if (static_cast<size_t>(index) < lambdaBase_ && !state_.variables[index].owned)
+            changedByLambda(index, false);
     } else {
         walk(target);
     }
@@ -156,6 +201,11 @@ void Walker::forLoop(const SyntaxNode &node) {
         walk(*node.children[1]);
         merge(loops_.back().breaks, state_);
         scoped(*node.children[3]);
+        // `continue` also reaches the step
+        State &continues = loops_.back().continues;
+        if (compilerMutation() != 262) // mutation 262: the step does not see `continue`
+            merge(state_, continues);
+        continues.reachable = false;
         walk(*node.children[2]);
     });
     state_.variables.resize(mark);
@@ -170,8 +220,10 @@ void Walker::forEachLoop(const SyntaxNode &node) {
         merge(loops_.back().breaks, state_);
         size_t mark = state_.variables.size();
         declare(std::string(node.text), owned);
-        if (sequence.is(TyKind::Array) && isMovableTy(sequence.element()))
-            state_.variables.back().lock = derived(*node.children[1]);
+        if (sequence.is(TyKind::Array) && isMovableTy(sequence.element())) {
+            state_.variables.back().locks = derived(*node.children[1]);
+            state_.variables.back().sureLocks = surely(*node.children[1]);
+        }
         walk(*node.children[2]);
         state_.variables.resize(mark);
     });
@@ -193,6 +245,17 @@ void Walker::lambda(const SyntaxNode &node) {
     }
     lambdaBase_ = base;
     state_ = before;
+    for (const auto &[index, captured] : lambdaEffects_)
+        if (index < state_.variables.size() && compilerMutation() != 266) { // mutation 266
+            state_.variables[index].owned = false;
+            state_.variables[index].captured = state_.variables[index].captured || captured;
+        }
+    if (base == 0)
+        lambdaEffects_.clear();
+}
+
+void Walker::changedByLambda(size_t index, bool captured) {
+    lambdaEffects_.push_back({index, captured});
 }
 
 void Walker::call(const SyntaxNode &node) {
@@ -215,6 +278,9 @@ void Walker::call(const SyntaxNode &node) {
         for (size_t i = state_.variables.size(); i-- > 0;)
             if (state_.variables[i].name == capture.name) {
                 state_.variables[i].owned = false;
+                state_.variables[i].captured = true;
+                if (i < lambdaBase_)
+                    changedByLambda(i, true);
                 break;
             }
 }

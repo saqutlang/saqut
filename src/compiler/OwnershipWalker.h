@@ -5,6 +5,7 @@
 #include "compiler/CompilerMutation.h"
 #include "compiler/Ownership.h"
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,14 +15,26 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+// A set of `lock` blocks: bit d-1 is the block at nesting depth d. Every depth from 64 on shares
+// the last bit, which never counts as one certain lock (strict).
+using Locks = uint64_t;
+constexpr Locks kDeepLocks = Locks{1} << 63;
+
+inline Locks lockBit(size_t depth) { return depth >= 64 ? kDeepLocks : Locks{1} << (depth - 1); }
+inline bool isOneLock(Locks locks) {
+    return locks != 0 && (locks & (locks - 1)) == 0 && locks != kDeepLocks;
+}
+
 struct Variable {
     std::string name;
     bool owned = false;
     bool parameter = false;
-    const char *movedBy = nullptr;            // "send" / "spawn" once it was moved on some path
-    bool frozen = false;                      // shared on some path: read only from here
-    bool frozenAlways = false;                // shared on every path: already checked
-    int lock = 0; // it refers into the value of this `lock` block (K-121/13)
+    const char *movedBy = nullptr; // "send" / "spawn" once it was moved on some path
+    bool frozen = false;           // shared on some path: read only from here
+    bool frozenAlways = false;     // shared on every path: already checked
+    Locks locks = 0;               // it may refer into the value of these `lock` blocks (K-121/13)
+    Locks sureLocks = 0;   // it refers into them on every path: what may be stored through it
+    bool captured = false; // a callback holds it: never moved or shared again, on no path
 };
 
 struct State {
@@ -44,6 +57,11 @@ inline void merge(State &into, const State &other) {
         into.variables[i].frozen = into.variables[i].frozen || other.variables[i].frozen;
         into.variables[i].frozenAlways =
             into.variables[i].frozenAlways && other.variables[i].frozenAlways;
+        if (compilerMutation() != 260) // mutation 260: a join forgets the other path's lock
+            into.variables[i].locks |= other.variables[i].locks;
+        if (compilerMutation() != 261) // mutation 261: protected on one path counts as on both
+            into.variables[i].sureLocks &= other.variables[i].sureLocks;
+        into.variables[i].captured = into.variables[i].captured || other.variables[i].captured;
         if (into.variables[i].movedBy == nullptr)
             into.variables[i].movedBy = other.variables[i].movedBy;
     }
@@ -56,13 +74,23 @@ inline bool same(const State &a, const State &b) {
         if (a.variables[i].owned != b.variables[i].owned ||
             a.variables[i].frozen != b.variables[i].frozen ||
             a.variables[i].frozenAlways != b.variables[i].frozenAlways ||
-            a.variables[i].movedBy != b.variables[i].movedBy)
+            a.variables[i].movedBy != b.variables[i].movedBy ||
+            a.variables[i].locks != b.variables[i].locks ||
+            a.variables[i].sureLocks != b.variables[i].sureLocks ||
+            a.variables[i].captured != b.variables[i].captured)
             return false;
     return true;
 }
 
 struct Loop {
     State breaks, continues;
+};
+
+// Where the `yield`s of the innermost value expression go. In a loop a `yield` goes on in the body;
+// elsewhere it leaves the expression, like a `break`.
+struct ValueExpression {
+    State exits;
+    bool loop = false;
 };
 
 class Walker {
@@ -73,6 +101,7 @@ class Walker {
     void function(const FunctionInfo &info) {
         state_ = State{};
         loops_.clear();
+        values_.clear();
         lambdaBase_ = 0;
         for (size_t i = 0; i < info.parameters.size(); ++i)
             declare(info.parameterNames[i], !isMovableTy(info.parameters[i]), true);
@@ -134,7 +163,12 @@ class Walker {
     template <typename Body> void loop(Body body) {
         State head = state_;
         ++quiet_;
-        for (int round = 0; round < 8; ++round) {
+        // Ends: a round only moves the head one way (bits of `locks`, `frozen`, `captured`,
+        // `movedBy` appear; `owned`, `frozenAlways`, `sureLocks` disappear), and there are finitely
+        // many of them.
+        for (int round = 0;; ++round) {
+            if (compilerMutation() == 263 && round == 8) // mutation 263: give up after 8 rounds
+                break;
             State before = head;
             openLoop(head);
             state_ = head;
@@ -159,9 +193,26 @@ class Walker {
 
     void scoped(const SyntaxNode &node);
     void openLoop(const State &head);
+    // An `if` / `switch` / `else` / `catch` whose blocks may `yield`: the paths meet after it.
+    template <typename Body> void leftByYield(Body body) {
+        values_.push_back({state_, false});
+        values_.back().exits.reachable = false;
+        body();
+        State exits = std::move(values_.back().exits);
+        values_.pop_back();
+        merge(state_, exits);
+    }
+    template <typename Body> void yieldingLoop(Body body) {
+        values_.push_back({{}, true});
+        body();
+        values_.pop_back();
+    }
     void branches(const SyntaxNode &node);
+    void conditional(const SyntaxNode &first, const SyntaxNode &maybe);
+    void changedByLambda(size_t index, bool captured);
     void switchCases(const SyntaxNode &node);
     void walk(const SyntaxNode &node);
+    void loopStatement(const SyntaxNode &node);
     // ---- OwnershipShare.cpp
     int frozenRoot(const SyntaxNode &node) const;
     bool walkFrozenRead(const SyntaxNode &node);
@@ -169,10 +220,16 @@ class Walker {
     void checkFrozenWrite(const SyntaxNode &target);
     // ---- OwnershipLock.cpp
     void lockBlock(const SyntaxNode &node);
-    int derived(const SyntaxNode &node) const;
+    Locks derived(const SyntaxNode &node) const;
+    Locks surely(const SyntaxNode &node) const;
+    Locks surelyPart(const SyntaxNode &node) const;
+    Locks floorLocks(size_t index) const;
+    size_t lockFloor(Locks locks) const;
     bool isFresh(const SyntaxNode &node) const;
-    int rootLock(const SyntaxNode &node) const;
+    int rootLocal(const SyntaxNode &node) const;
     void checkLockStore(const SyntaxNode &node);
+    void checkLockRebind(const SyntaxNode &node);
+    void rebindLocks(int index, const SyntaxNode &value);
     void checkLockCall(const SyntaxNode &node);
     void checkLockResult(const SyntaxNode &node);
     void checkLockLambda(const SyntaxNode &node);
@@ -188,9 +245,13 @@ class Walker {
     frontend::DiagnosticSink &sink_;
     State state_;
     std::vector<Loop> loops_;
+    std::vector<ValueExpression> values_;
     size_t lambdaBase_ = 0; // variables below this index belong to the functions around a lambda
     int quiet_ = 0;
     std::vector<size_t> lockFloors_; // per open `lock` block: the variables declared outside it
+    // Outer variables a lambda body gave away: (index, held for good by a callback). Applied when
+    // the walk leaves the lambda, whatever path inside it did it.
+    std::vector<std::pair<size_t, bool>> lambdaEffects_;
 };
 
 } // namespace saqut::compiler::ownership

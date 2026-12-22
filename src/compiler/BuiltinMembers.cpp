@@ -39,6 +39,12 @@ std::optional<MemberSignature> valueMember(Ty base, const std::string &name) {
         if (name == "push")
             return MemberSignature{BuiltinMember::ArrayPush, true, Ty::Void, {base.element()}, 1};
     }
+    if (isChannelTy(base)) {
+        if (name == "length")
+            return MemberSignature{BuiltinMember::ChannelLength, false, Ty::Int, {}, 0};
+        if (name == "capacity")
+            return MemberSignature{BuiltinMember::ChannelCapacity, false, Ty::Int, {}, 0};
+    }
     if (base.is(TyKind::Weak) && name == "get")
         return MemberSignature{BuiltinMember::WeakGet, true, Ty::optionalOf(base.element()), {}, 0};
     if (base == Ty::String) {

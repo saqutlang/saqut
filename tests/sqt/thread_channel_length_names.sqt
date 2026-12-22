@@ -1,0 +1,37 @@
+// `length` and `capacity` of a class, a struct, an array and a string are what they were.
+// OUTPUT: 10 20 30
+// OUTPUT: 11 40 50
+// OUTPUT: 3 4
+// OUTPUT: 0 1
+
+class Queue {
+    public length : int;
+
+    Queue() {
+        this.length = 10;
+    }
+
+    public int capacity() {
+        return 20;
+    }
+}
+
+struct Ring {
+    length : int;
+    capacity : int;
+}
+
+int main() {
+    let q : Queue = new Queue();
+    let r : Ring = {length = 30, capacity = 50};
+    print((q.length as string) + " " + (q.capacity() as string) + " " + (r.length as string));
+    q.length += 1;
+    r.length = 40;
+    print((q.length as string) + " " + (r.length as string) + " " + (r.capacity as string));
+    let a : int[] = [1, 2, 3];
+    let s : string = "abcd";
+    print((a.length as string) + " " + (s.length as string));
+    let ch : channel<Ring> = channel<Ring>(1);
+    print((ch.length as string) + " " + (ch.capacity as string));
+    return 0;
+}

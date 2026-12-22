@@ -1,0 +1,28 @@
+// A nested `yield` leaves the value expression, so a local read after it is still alive at the send
+// before it: it keeps its reference and the send panics instead of emptying the local under it.
+// PANIC: panic: value is still referenced elsewhere; use copy
+struct Job { id : int; }
+
+void worker(c : channel<Job>) {
+    let got : Job = c.receive() ?? {id = 0};
+}
+
+int main() {
+    let c : channel<Job> = channel<Job>(1);
+    spawn worker(c);
+    let job : Job = {id = 1};
+    let other : Job = job;
+    let flag : bool = true;
+    let v : int = if (flag) {
+        if (flag) {
+            c.send(job);
+            yield 1;
+        }
+        other = {id = 2};
+        yield 2;
+    } else {
+        yield 3;
+    };
+    print(other.id + v);
+    return 0;
+}
