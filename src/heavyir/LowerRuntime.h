@@ -8,7 +8,7 @@ namespace saqut::hir::lowering {
 
 struct RuntimeDeclarations {
     RuntimeDeclarations(const LowerContext &context, TypeLayout &layout)
-        : hm_(context.source), out_(context.out), lt_(context.types), layout_(layout) {}
+        : hm_(context.source), out_(context.out), layout_(layout) {}
 
     L::Function *ext(RuntimeId id);
     void declareRuntime();
@@ -27,7 +27,6 @@ struct RuntimeDeclarations {
 
     const Module &hm_;
     L::Module &out_;
-    L::TypeContext &lt_;
     TypeLayout &layout_;
 };
 
