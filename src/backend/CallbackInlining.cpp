@@ -35,7 +35,7 @@ constexpr size_t kFreeSize = 48;
 constexpr size_t kCallerBudget = 600;
 // How much the whole module may grow: a multiple of its size plus a floor for small programs.
 constexpr size_t kModuleGrowthFactor = 1;
-constexpr size_t kModuleGrowthFloor = 1200;
+constexpr size_t kModuleGrowthFloor = 200;
 
 // The function of a {function, environment} pair built in the caller, null when it is not known.
 llvm::Function *knownCallback(llvm::Value *value) {
