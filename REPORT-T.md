@@ -1062,3 +1062,19 @@ Yeni testler: `thread_memory_{cross_free,sender_ends,sender_collects,moved_cycle
 Bırakma yolu tek karşılaştırmaya indi (`Page::partialOwner`); sayfa başlığı 96 → 112 bayt. `scripts/gate_bench.py <9436c45 Release> build-release/saqut 9`,
 i5-10200H, `taskset -c 2`: 22 bench −%3,3 … +%1,7; list_churn +%6,7 → −%0,4, tree_build +%2,5 → −%1,5, binary_trees_small +%2,4 → −%1,7.
 sqttest 1536/0 (Debug, Release, ASan), `saqut test` üçünde geçti, ctest (Release) 4/4, `scripts/tsan_heap_pool.sh` geçti. Mutasyonlar yeniden koşulmadı.
+
+### S-2b kapısı (koordinatör düzeltmesi, `a8d4239`)
+Kapı geçildi (ölçüm ve yöntem ADR-9 ve `a8d4239`; bu oturumda yeniden koşulmadı).
+
+### S-2c: gerçek paylaşım ilkelleri
+SON DURUM: KISMEN. Yalnız "koşullu `share`'den sonra yeniden `share`" maddesi yapıldı. Başlanmayanlar: kanal/mutex/atomic'in C++ runtime nesnesine taşınması, TypeDesc tutamaç bayrağı, `shared<T>` grup sayacı, `copy`/string yaşatma kuralları, `rt_cc_candidate` sahip denetiminin kaldırılması, panic temizliği ve bunların kırma testleri. Durma koşulu oluşmadı; iş bu koşuya sığdırılmadı.
+
+- `shared on some path only` hatası artık `share` noktasında verilmez; yazma `written after share`, taşıma/ödünç kullanım `is shared` hatasını verir. `thread_share_loop_errors` içindeki iki `share` noktası hatası kaldırıldı; yeni test `thread_share_conditional`.
+- sqttest 1537 denetim / 406 program / 0 hata (normal, ASan); `saqut test` "all tests passed" (normal). TSan ve kapı koşulmadı (değişiklik yalnız derleyici analizinde).
+
+S-2c'yi alacak için koddan görülen iki nokta (denenmedi):
+- Üretilen kod nesne retain/release'inde işaret bitine bakmıyor (yalnız string'de). Grup sayacı ve global `mutex`/`atomic` tutamaçlarının birden çok thread'den sayılması için ya nesne yoluna bir dal girer (kapı riski) ya da Lower statik tipten (tutamaç, `shared<T>`) atomik yol üretir; ikincisinde `shared` bilgisinin HIR'a taşınması gerekir.
+- Kanala gönderilen ve spawn argümanı olan string'ler bugün taşınmıyor/kopyalanmıyor, iki thread aynı string'i atomik olmayan sayaçla tutabiliyor; S-2d'den önce gönderimde kopya gerekir.
+
+### S-2d, S-2e
+SON DURUM: BAŞLANMADI.
