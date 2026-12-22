@@ -1,13 +1,26 @@
-# saQut VS Code eklentisi (sözdizimi renklendirme)
+# saQut VS Code eklentisi
 
-`.sqt` dosyaları için yalnız TextMate dilbilgisi. LSP yok.
+`.sqt` için renklendirme, dil sunucusu (`saqut lsp`: tanılar, tanıma git, üstüne gelince bilgi,
+kullanımlar, anahat, tamamlama), "Run File" ve hata ayıklama (`saqut dap`).
 
 ## Kurulum
+1. `saqut`'u derleyin ve PATH'e koyun (ya da `saqut.path` ayarına mutlak yolunu yazın).
+2. Paketi üretip kurun (yalnız paketlerken `npm` ve ağ gerekir; kurulan `.vsix` kendi başına çalışır):
 ```
-editors/vscode/build.sh          # paketle (vsce, olmazsa elle zip) + code'a kur + doğrula
-editors/vscode/build.sh --test   # önce dilbilgisi testini koşar
+editors/vscode/build.sh --install   # .vsix üretir ve code'a kurar
+editors/vscode/build.sh             # yalnız .vsix üretir
+editors/vscode/build.sh --test      # önce testler
 ```
-Güncelleme için aynı betik (`--force` ile üzerine kurar). `.vsix`, `node_modules` commit edilmez.
+3. VS Code'da bir `.sqt` dosyası açın.
+
+## Komutlar ve ayar
+- `saQut: Run File` (başlık çubuğundaki ▷): dosyayı kaydeder ve terminalde `saqut <dosya>` koşar.
+- `saQut: Restart Language Server`: `saqut`'u yeniden derledikten sonra.
+- `saqut.path`: çalıştırılacak ikili (varsayılan: PATH'teki `saqut`).
+- F5: `launch.json` yoksa açık dosyayı hata ayıklayıcıda çalıştırır (`program`, `args`, `cwd`,
+  `stopOnEntry`). `saqut dap` içeren bir `saqut` ikilisi gerekir.
+
+Standart kütüphane dosyaları diskte yoktur; `saqut-std:/array.sqt` gibi salt okunur açılır.
 
 ## Scope tablosu (hepsi `.saqut` ile biter; varsayılan renkler `package.json` → `configurationDefaults`)
 | Öğe | Scope |
@@ -33,10 +46,10 @@ Güncelleme için aynı betik (`--force` ile üzerine kurar). `.vsix`, `node_mod
 Renkleri ezmek için kendi `editor.tokenColorCustomizations` ayarına aynı scope'lar yazılır.
 
 ## Test
-`cd test && npm install && node tokenize.js`: seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
+`cd test && npm install && node tokenize.js` (renklendirme), `node test/extension.js` (eklenti): seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
 
 ## Bilinen eksikler
-- LSP, tanıma git, tanı yok; anlamsal renk yok.
+- Anlamsal renk yok.
 - Tip/değişken ayrımı yalnız büyük harf sezgisiyle (küçük harfli tip adı ya da büyük harfli sabit yanlış renklenir).
 - Fonksiyon rengi `ad(` sezgisi; değişken/alan/parametre renklenmez (düz metin).
 - Blok yorum yok (dilde yok). Kapsam/`spawn`/`detached` yalnız öneri belgelerinde geçer.
