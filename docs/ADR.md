@@ -246,8 +246,14 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
 5. **`shared<T>` grup sayaçlıdır.** Dondurma grafiğin düğümlerini bir gruba yazar; her düğümün sayaç kelimesi `işaret biti | grup adresi` olur.
    Retain/release grubun tek atomik sayacını değiştirir, sıfırda grup toptan bırakılır (donmuş döngüler de sızmaz). String'in retain/release'i
    bugün de `rc < 0` dalını taşıyor; soğuk dal ölümsüz (-1) ile grubu ayırır, normal string'e ek maliyet yok.
-6. **Kanal, mutex, atomic** C++ runtime nesneleridir: süreç yığınında, atomik sayaçlı, TypeDesc'te tutamaç bayrağıyla. `atomic<T>` işlemleri LLVM
-   atomik komutlarıdır.
+   Obj ve dizide `rc < 0` dalı yalnız programda `share` edilebilen tiplere üretilir: frontend her `shared<T>` için T'den ulaşılan heap tiplerini
+   HIR modülünde "paylaşılabilir" diye işaretler, Lower yalnız onların retain/release'ine string'deki dalı koyar. `share` geçmeyen program bir
+   komut bile ödemez; `shared` bilgisinin HIR tiplerine ve jeneriklere taşınması gerekmez.
+6. **Kanal, mutex, atomic** C++ runtime nesneleridir: süreç yığınında, TypeDesc'te tutamaç bayrağıyla. Tipleri derlemede bellidir, bu yüzden
+   retain/release'leri dalsız atomiktir. `atomic<T>` işlemleri LLVM atomik komutlarıdır. Döngü toplayıcı tutamacın içine bakmaz: kendisini
+   taşıyan alınmamış mesajlı bir kanal program sonuna kadar kalır (bilinen sınır).
+   **String sınırda** (K-126): gönderilen, spawn'a verilen, mutex'e giren ya da çıkan string'in sayacı 1 ise taşınır, değilse kopyalanır; ölümsüz
+   ve donmuş string olduğu gibi geçer. Hesaplanmış `const` string global, başlatıcısı bitince ölümsüz olur, program sonunda bırakılır.
 7. **`mutex<T>` içi.** Korunan veriye giren her değer yeni ya da kopyadır (K-121/13 katı kuralı bu yüzden kalır), girişte gönderim denetiminden geçer:
    TAŞINDI ve KORUNAN (bit 57) olur. KORUNAN aday, tutulan mutex'in kümesine yazılır; iç içe kilitte içteki kilit açılmadan toplanır. Dışarı
    çıkan string kopyalanır.
