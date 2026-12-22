@@ -78,6 +78,15 @@ void importsLambdasAndBrokenFiles() {
     CHECK(!sawFollowUp); // and no `main` is asked for
 }
 
+void noFollowUps() {
+    // the broken line swallows the declaration of `kept`: its uses are not reported as unknown
+    Case c = load({{"main.sqt", "int main() {\n  let = 1 let kept : int = 2\n  ) ( kept\n"
+                                "  return missing;\n}\n"}});
+    CHECK(!c.analysis->problems().empty());
+    for (const auto &problem : c.analysis->problems())
+        CHECK(problem.message.find("unknown name") == std::string::npos);
+}
+
 void nothingThere() {
     Case c = load({{"main.sqt", "// $1word\nint main() { print(\"te$2xt\"); return 0; }$3"}});
     for (int mark = 1; mark <= 3; ++mark)
@@ -110,6 +119,7 @@ void testDefinitions() {
     localsAndShadowing();
     typesAndMembers();
     importsLambdasAndBrokenFiles();
+    noFollowUps();
     nothingThere();
     outline();
 }

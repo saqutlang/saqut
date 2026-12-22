@@ -5,6 +5,7 @@
 #include "language/HoverText.h"
 #include "language/Index.h"
 #include "language/Signature.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -73,8 +74,9 @@ std::vector<Location> Analysis::referencesAt(const frontend::SourceFile &file,
         if (occurrence.declaration == entity || occurrence.definition == entity)
             uses.push_back(&occurrence);
     auto order = [](const Occurrence *a, const Occurrence *b) { // the declaration first
-        return std::make_tuple(!a->isDeclaration, a->name.file, a->name.begin) <
-               std::make_tuple(!b->isDeclaration, b->name.file, b->name.begin);
+        bool mixed = compilerMutation() == 287; // mutation 287: the declaration is not first
+        return std::make_tuple(mixed || !a->isDeclaration, a->name.file, a->name.begin) <
+               std::make_tuple(mixed || !b->isDeclaration, b->name.file, b->name.begin);
     };
     std::sort(uses.begin(), uses.end(), order);
     std::vector<Location> result;

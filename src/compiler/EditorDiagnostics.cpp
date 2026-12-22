@@ -2,6 +2,7 @@
 // (a broken spot can swallow declarations) and in files that import it; any other error only in
 // the broken top-level declaration.
 #include "compiler/EditorDiagnostics.h"
+#include "support/CompilerMutation.h"
 
 #include <unordered_set>
 
@@ -68,7 +69,7 @@ frontend::DiagnosticSink withoutFollowUps(const SourceSet &sources,
         bool followUp = i >= loading && !errors.empty() &&
                         ((isNameError(d.code) && unreliable.count(d.span.file) != 0) ||
                          inBrokenItem(sources, d.span, errors));
-        if (!followUp)
+        if (!followUp || compilerMutation() == 281) // mutation 281: follow-ups stay
             result.report(d);
     }
     return result;

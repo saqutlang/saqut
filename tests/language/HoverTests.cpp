@@ -47,6 +47,12 @@ void signatures() {
     CHECK(!references.empty() && references[0].span.begin == c.at(1));
 }
 
+void declarationFirst() {
+    Case c = load({{"main.sqt", "int main() { return $1later(); }\nint $2later() { return 1; }\n"}});
+    auto references = c.analysis->referencesAt(c.file(), c.at(1));
+    CHECK(references.size() == 2 && references[0].span.begin == c.at(2));
+}
+
 void generics() {
     Case c = load({{"main.sqt", "T first<T>(items : T[]) { return items[0]; }\n"
                                 "struct Box<T> { value : T; }\n"
@@ -110,6 +116,7 @@ void constructors() {
 
 void testHover() {
     signatures();
+    declarationFirst();
     generics();
     sameNames();
     recursionCyclesAndCaptures();

@@ -255,7 +255,7 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
 void TypeChecker::checkMain(const SyntaxNode &unit) {
     auto it = module_->functions.find("main");
     if (it == module_->functions.end() || it->second.empty()) {
-        if (!program_.editor)
+        if (!program_.editor || compilerMutation() == 282) // mutation 282: an editor needs main
             report(DiagnosticCode::MissingMain, unit, "no main function: define `int main() { ... }`");
         return;
     }

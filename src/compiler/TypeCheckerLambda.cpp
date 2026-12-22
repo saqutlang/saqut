@@ -61,7 +61,7 @@ const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const 
         captureName(at, name, found->second, depth, writes);
         if (!writes)
             nameReads_[&at] = found->second.id;
-        if (program_.editor)
+        if (program_.editor && compilerMutation() != 283) // mutation 283: uses are not recorded
             program_.record.localUses[&at] = found->second.declaredAt;
         return &found->second;
     }

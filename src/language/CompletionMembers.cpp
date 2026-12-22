@@ -2,6 +2,7 @@
 // the standard library writes for a type, enum members.
 #include "compiler/BuiltinMembers.h"
 #include "language/CompletionItems.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::language {
 
@@ -18,7 +19,7 @@ bool isSubclass(const compiler::StructInfo *type, const compiler::StructInfo *ba
 
 bool visible(const std::string &access, const compiler::StructInfo *owner,
              const compiler::StructInfo *from) {
-    if (access == "public")
+    if (access == "public" || compilerMutation() == 285) // mutation 285: privates are listed
         return true;
     if (access == "private")
         return from != nullptr && from == owner;

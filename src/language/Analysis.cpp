@@ -13,8 +13,8 @@ std::unique_ptr<Analysis> Analysis::analyze(const std::string &entryPath,
                    "cannot read " + entryPath + ": " + loader.entryError());
     compiler::CheckOptions options;
     options.editor = true;
-    return std::unique_ptr<Analysis>(new Analysis(
-        compiler::checkProgram(loader.takeSources(), std::move(sink), options)));
+    return std::unique_ptr<Analysis>(
+        new Analysis(compiler::checkProgram(loader.takeSources(), std::move(sink), options)));
 }
 
 const std::vector<frontend::Diagnostic> &Analysis::problems() const {

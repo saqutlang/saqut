@@ -1,6 +1,7 @@
 // Walks every tree and records the declarations and the uses of names; member names are resolved in
 // IndexMembers.cpp.
 #include "language/IndexWalker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::language {
 
@@ -44,7 +45,8 @@ const Occurrence *occurrenceAt(const std::vector<Occurrence> &index, uint32_t fi
             continue;
         if (offset < occurrence.name.end)
             return &occurrence;
-        touching = &occurrence;
+        if (compilerMutation() != 286) // mutation 286: not found right behind the name
+            touching = &occurrence;
     }
     return touching;
 }

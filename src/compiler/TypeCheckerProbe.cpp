@@ -1,6 +1,7 @@
 // Completion support (DECISIONS.md K-136): an editor checks the file with a placeholder name at the
 // cursor; where the checker meets it, it notes what could be written there.
 #include "compiler/TypeChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
@@ -17,7 +18,10 @@ void TypeChecker::probe(Probe::Kind kind, Ty subject) {
     result.currentClass = currentClass_;
     for (const auto &scope : scopes_) // outer first: an inner declaration replaces it
         for (const auto &[name, symbol] : scope)
-            result.locals[name] = symbol.declaredAt;
+            if (compilerMutation() == 284) // mutation 284: the outermost declaration wins
+                result.locals.emplace(name, symbol.declaredAt);
+            else
+                result.locals[name] = symbol.declaredAt;
 }
 
 // `object.<cursor>`
