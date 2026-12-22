@@ -190,12 +190,16 @@
 # 267 a captured variable can be given away after a new value
 # 268 endless generics pass                         269 calls give no edges to that check
 # 270 a `yield` nested in a value `if` falls through (ownership)   271 the same in the liveness walk
-# ThreadSanitizer checks (third argument, a TSan build with the switches): 233, and 194 on
+# `ch.length` / `ch.capacity`:
+# 272 `length` is not capped at the capacity        273 `capacity` gives the length
+# 274 `length` of a closed channel is 0              275 a temporary channel read by a member leaks
+# 276 `length` is read without the lock: not in the list below, only ThreadSanitizer sees it
+# ThreadSanitizer checks (third argument, a TSan build with the switches): 233, 276, and 194 on
 # tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) 235 $(seq 260 271)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) 235 $(seq 260 275)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -224,7 +228,7 @@ for n in $MUTATIONS; do
 done
 if [ -x "$SQ_TSAN" ]; then
   # mutation, program; 0 is the control: the same program without a report
-  for check in "0 tests/stress/messages.sqt" "233 tests/stress/messages.sqt" "194 tests/tsan/jit_race.sqt"; do
+  for check in "0 tests/stress/messages.sqt" "233 tests/stress/messages.sqt" "0 tests/sqt/thread_channel_length_many.sqt" "276 tests/sqt/thread_channel_length_many.sqt" "194 tests/tsan/jit_race.sqt"; do
     read -r n program <<< "$check"
     reports=$(SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 timeout 900 "$SQ_TSAN" "$program" 2>&1 | grep -c 'WARNING: ThreadSanitizer')
     echo "TSAN-MUT $n: $reports reports ($program)"

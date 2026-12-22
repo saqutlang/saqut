@@ -186,6 +186,30 @@ bool rt_channel_receive(void *handle) {
 
 int64_t rt_channel_received() { return currentThread()->received; }
 
+// `ch.length`: the values waiting to be received. A sender parked for room has not put its value in
+// yet; the value of a parked rendezvous sender is in `items` but above the capacity of 0.
+int64_t rt_channel_length(void *handle) {
+    stackHeadroom();
+    auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
+    int mutation = saqut::compiler::compilerMutation();
+    Lock guard(channel.lock, std::defer_lock);
+    if (mutation != 276) // mutation 276: read without the lock, for the TSan build
+        guard.lock();
+    int64_t waiting = static_cast<int64_t>(channel.items.size());
+    if (mutation == 274 && channel.closed) // mutation 274: a closed channel reports nothing
+        waiting = 0;
+    if (mutation == 272) // mutation 272: not capped at the capacity
+        return waiting;
+    return waiting < channel.capacity ? waiting : channel.capacity;
+}
+
+// Never changes after creation, so it needs no lock.
+int64_t rt_channel_capacity(void *handle) {
+    if (saqut::compiler::compilerMutation() == 273) // mutation 273: gives the length
+        return rt_channel_length(handle);
+    return static_cast<Channel *>(static_cast<Handle *>(handle))->capacity;
+}
+
 void rt_channel_close(void *handle) {
     stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));

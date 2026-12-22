@@ -1,0 +1,57 @@
+// `length` in loop conditions is read again each round, also while a for-each takes from the channel.
+// OUTPUT: drained 5 15
+// OUTPUT: half 3 3
+// OUTPUT: filled 6
+// OUTPUT: 1 3
+// OUTPUT: 2 2
+// OUTPUT: 3 1
+// OUTPUT: 4 0
+// OUTPUT: end 0
+// OUTPUT: 200000
+
+int fill(ch : channel<int>) {
+    while (ch.length < ch.capacity) {
+        ch.send(ch.length + 1);
+    }
+    return ch.length;
+}
+
+int main() {
+    let ch : channel<int> = channel<int>(5);
+    fill(ch);
+    let total : int = 0;
+    let count : int = 0;
+    while (ch.length > 0) {
+        total += ch.receive() ?? 0;
+        count += 1;
+    }
+    print("drained " + (count as string) + " " + (total as string));
+
+    let six : channel<int> = channel<int>(6);
+    fill(six);
+    let taken : int = 0;
+    for (let i : int = 0; i < six.length; i += 1) {
+        six.receive();
+        taken += 1;
+    }
+    print("half " + (taken as string) + " " + (six.length as string));
+
+    let four : channel<int> = channel<int>(4);
+    print("filled " + ((fill(four) + 2) as string));
+    four.close();
+    for (const v : int in four) {
+        print((v as string) + " " + (four.length as string));
+    }
+    print("end " + (four.length as string));
+
+    let long_ : channel<int> = channel<int>(1);
+    long_.send(1);
+    let sum : int = 0;
+    let j : int = 0;
+    while (j < 100000) {
+        sum += long_.length + long_.capacity;
+        j += 1;
+    }
+    print(sum);
+    return 0;
+}

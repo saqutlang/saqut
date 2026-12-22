@@ -134,6 +134,8 @@ bool rt_channel_send(void *, int64_t);
 bool rt_channel_receive(void *);
 int64_t rt_channel_received();
 void rt_channel_close(void *);
+int64_t rt_channel_length(void *);
+int64_t rt_channel_capacity(void *);
 int64_t rt_mutex_new(int64_t);
 bool rt_mutex_lock(void *, int64_t);
 int64_t rt_mutex_get(void *);
@@ -742,6 +744,8 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_channel_receive", (void *)&rt_channel_receive},
         {"rt_channel_received", (void *)&rt_channel_received},
         {"rt_channel_close", (void *)&rt_channel_close},
+        {"rt_channel_length", (void *)&rt_channel_length},
+        {"rt_channel_capacity", (void *)&rt_channel_capacity},
         {"rt_mutex_new", (void *)&rt_mutex_new},
         {"rt_mutex_lock", (void *)&rt_mutex_lock},
         {"rt_mutex_get", (void *)&rt_mutex_get},

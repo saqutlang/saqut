@@ -2,6 +2,11 @@
 // cannot name it. The object is a runtime handle (src/runtime/channel.cpp): these methods only give the typed surface
 // of its operations. `capacity` values fit, capacity 0 is a rendezvous; `close` makes `send` return false, buffered
 // values are still received, then `receive` gives null.
+//
+// Two read only members, built into the compiler: `ch.capacity` is the number given at creation,
+// `ch.length` the number of values waiting to be received (0 .. capacity; a sender parked for room
+// is not counted). `length` is true at the moment it is read and may have changed right after: it
+// can be used to decide, it is not a guarantee.
 
 export class __Channel<T> {
     __Channel(capacity : int) {

@@ -2,6 +2,7 @@
 // the typed methods of the std classes become runtime calls, and a value travels as a 64 bit slot:
 // a reference as its bits, an integer widened, a double by its bits, and a value of more than one
 // word (an opt or Result of a number) in a box of its own.
+#include "compiler/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {
@@ -82,6 +83,18 @@ HirEmitter::Val HirEmitter::emitNewHandle(Ty type, const std::vector<Val> &argum
         bits = builder_.callRuntime(longT, "rt_atomic_new", {toSlot(arguments[0])});
     }
     return {builder_.bitsRef(hirType(type), bits), Own::Owned, type};
+}
+
+// `ch.length`, `ch.capacity`: reads of the handle; a temporary channel is released afterwards.
+HirEmitter::Val HirEmitter::emitChannelMember(BuiltinMember member, const Val &channel) {
+    hir::Value *self = builder_.refBits(hirType(concrete(channel.type)), channel.value);
+    const char *symbol =
+        member == BuiltinMember::ChannelLength ? "rt_channel_length" : "rt_channel_capacity";
+    Val count{builder_.callRuntime(hirType(Ty::Long), symbol, {self}), Own::Plain, Ty::Long};
+    Val result{toInt(count.value), Own::Plain, Ty::Int};
+    if (compilerMutation() != 275) // mutation 275: a temporary channel leaks
+        releaseIfOwned(channel);
+    return result;
 }
 
 HirEmitter::Val HirEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val> &arguments) {

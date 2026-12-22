@@ -107,7 +107,9 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
                                                 : checkValue(object, Ty::Error);
         if (base == Ty::Error)
             return std::nullopt;
-        if (base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {
+        // built in members of `channel<T>`, though the type behind it is a std class
+        bool channelMember = isChannelTy(base) && valueMember(base, name).has_value();
+        if (!channelMember && base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {
             if (asCall)
                 return classMethod(node, base);
             Ty field = checkClassField(node, base, writes);
@@ -115,7 +117,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
                 return std::nullopt;
             return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
         }
-        if (base.is(TyKind::Struct)) {
+        if (!channelMember && base.is(TyKind::Struct)) {
             if (asCall) {
                 report(DiagnosticCode::InvalidOperandType, node,
                        "`" + tyName(base) + "` has no methods: a struct holds only fields",
