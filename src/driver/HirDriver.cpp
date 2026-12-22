@@ -83,11 +83,13 @@ struct MainCall {
     void *fp;
     bool isVoid;
     bool debugReport;
+    void (*beforeMain)() = nullptr;
     int64_t ret = 0;
 };
 // Runs on the isolate's own aligned stack (B1): main, then the program-end collection.
 void mainThunk(void *p) {
     auto *c = static_cast<MainCall *>(p);
+    if (c->beforeMain) c->beforeMain();
     if (c->isVoid) reinterpret_cast<void (*)()>(c->fp)();
     else c->ret = reinterpret_cast<int64_t (*)()>(c->fp)();
     rt::finishProgram(c->debugReport);
@@ -95,7 +97,7 @@ void mainThunk(void *p) {
 
 // rtChecks: runtime debug checking (every heap object's desc version/kind is validated at birth and death)
 int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing, unsigned stackKB = 0,
-            bool rtChecks = false) {
+            bool rtChecks = false, void (*beforeMain)() = nullptr) {
     rt::setDebugChecks(rtChecks);
     auto t0 = std::chrono::steady_clock::now();
     std::string err;
@@ -118,7 +120,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     if (!fp) { std::fprintf(stderr, "saqut: %s\n", err.c_str()); return 1; }
     auto t1 = std::chrono::steady_clock::now();
     int64_t ret = 0;
-    MainCall mc{fp, mainFn->retType->isVoid(), rtChecks};
+    MainCall mc{fp, mainFn->retType->isVoid(), rtChecks, beforeMain};
     rt::Isolate *isolate = rt::isolateCreate();
     rt::runOnNewStack(isolate, (size_t)stackKB * 1024, mainThunk, &mc);
     ret = mc.ret;
@@ -168,6 +170,12 @@ hir::RcOptStats applyRcOpt(hir::Module &m, const backend::JitOptions &opts) {
     if (auto errs = hir::verify(m); !errs.empty())
         std::fprintf(stderr, "saqut: internal error: HeavyIR failed verification after rc-opt: %s\n", errs[0].c_str());
     return st;
+}
+
+int runModuleForDebugger(const hir::Module &m, const backend::JitOptions &opts,
+                         const std::vector<std::string> &args, void (*beforeMain)()) {
+    rt::setProgramArgs(args);
+    return execute(m, opts, false, false, 0, false, beforeMain);
 }
 
 int runModule(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR, bool timing,

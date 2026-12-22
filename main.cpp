@@ -13,6 +13,7 @@
 #include "runtime/cycles.h"
 #include "runtime/heap.h"
 #include "backend/Jit.h"
+#include "debugger/Debuggee.h"
 #include "driver/DebugTests.h"
 #include "driver/HeapTests.h"
 #include "driver/HirDriver.h"
@@ -381,6 +382,8 @@ static int fmtLir(const char *path) {
 static int runTests(backend::JitOptions opts, bool dumpLIR);
 
 int main(int argc, char **argv) {
+    if (int code = 0; debugger::runDebuggeeIfRequested(argc, argv, code))
+        return code;
     backend::JitOptions opts;
     bool dumpLIR = false, timing = false, dumpHir = false;
     std::string cmd = "test";
