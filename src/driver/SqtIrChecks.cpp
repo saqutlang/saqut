@@ -176,13 +176,15 @@ void checkCompiledCode(const SqtExpectations &expected, const std::string &name,
         checkCycleVerdicts(expected, name, run(cycles).err, report);
     if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() || !expected.noFunctions.empty())
         checkFunctions(expected, name, run(llvm).err, report);
-    if (expected.maxIrLines != 0 && !options.asan && !options.tsan) {
+#if !defined(SAQUT_ASAN_BUILD) && !defined(SAQUT_TSAN_BUILD)
+    if (expected.maxIrLines != 0) {
         size_t lines = splitLines(run(llvm).err).size();
         report.check(lines <= static_cast<size_t>(expected.maxIrLines),
                      name + ": the compiled code stays within " +
                          std::to_string(expected.maxIrLines) + " IR lines",
                      std::to_string(lines) + " lines");
     }
+#endif
 }
 
 } // namespace saqut::driver
