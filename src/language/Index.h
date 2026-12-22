@@ -4,6 +4,7 @@
 
 #include "compiler/Compiler.h"
 #include "compiler/ProgramInfo.h"
+#include "compiler/TypeTable.h"
 
 #include <string>
 #include <vector>
@@ -20,6 +21,17 @@ struct Occurrence {
     const frontend::SyntaxNode *definition = nullptr;
     const frontend::SyntaxNode *call = nullptr; // the call this name is the callee of
     bool isDeclaration = false;
+};
+
+// Lets a query name and build types (tyName, substitute) on top of the checker's table.
+class QueryTypes {
+  public:
+    explicit QueryTypes(const compiler::CheckedProgram &checked)
+        : table_(&checked.types()), use_(table_) {}
+
+  private:
+    compiler::TypeTable table_;
+    compiler::TypeTable::Use use_;
 };
 
 std::vector<Occurrence> buildIndex(const compiler::CheckedProgram &checked);

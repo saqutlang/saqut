@@ -28,6 +28,7 @@ Location locationOf(const compiler::CheckedProgram &checked, const frontend::Sou
 
 std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &file,
                                                  size_t offset) const {
+    QueryTypes types(checked_);
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);
     if (found == nullptr)

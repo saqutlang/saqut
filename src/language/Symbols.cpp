@@ -95,6 +95,7 @@ std::vector<Symbol> Analysis::symbols(const frontend::SourceFile &file) const {
     const auto &modules = checked_.sources().modules;
     if (file.id() >= modules.size())
         return result;
+    QueryTypes types(checked_);
     Outline outline(checked_);
     for (const SyntaxNode *item : modules[file.id()].unit->children)
         outline.add(*item, result);
