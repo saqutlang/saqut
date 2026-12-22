@@ -26,6 +26,7 @@ struct Worker {
     std::atomic<int64_t> sliceStartNanos{0}; // when `current` was switched in
     SwitchReason reason = SwitchReason::Yield;
     void *asanFakeStack = nullptr; // AddressSanitizer: the loop's fiber, and its stack
+    void *tsanFiber = nullptr;     // ThreadSanitizer: the loop's (tsan.h)
     const void *stackBottom = nullptr;
     size_t stackSize = 0;
     // The thread this worker runs next: who was woken by the running one waits here, so that two

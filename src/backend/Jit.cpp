@@ -1,4 +1,5 @@
 #include "backend/Jit.h"
+#include "compiler/CompilerMutation.h"
 #include "backend/Lowering.h"
 
 #include "runtime/Experiment.h"
@@ -27,6 +28,7 @@
 #include <llvm/Support/FileSystem.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Transforms/Instrumentation/AddressSanitizer.h>
+#include <llvm/Transforms/Instrumentation/ThreadSanitizer.h>
 #include <llvm/Support/CommandLine.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/raw_ostream.h>
@@ -113,6 +115,18 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     std::unique_ptr<Jit> self(new Jit());
     auto &I = *self->impl_;
     I.opts = opts;
+#ifdef SAQUT_TSAN_BUILD
+    I.opts.tsan = true; // TSan build of saqut: the JIT code is always instrumented too
+    static bool tsanInit = [] {
+        // no function entry/exit notes in the generated code: ThreadSanitizer keeps a shadow stack
+        // of 64 Ki frames without a bounds check, which saQut recursion overflows (the frames of
+        // JIT code are not symbolized anyway)
+        const char *args[] = {"saqut", "-tsan-instrument-func-entry-exit=0"};
+        llvm::cl::ParseCommandLineOptions(2, args);
+        return true;
+    }();
+    (void)tsanInit;
+#endif
 #ifdef SAQUT_ASAN_BUILD
     I.opts.asan = true; // ASan build of saqut: the JIT code is always instrumented too
     static bool asanInit = [] {
@@ -250,9 +264,13 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
         for (auto &F : *mod)
             if (!F.isDeclaration()) F.addFnAttr(llvm::Attribute::SanitizeAddress);
 
-    if (opts.optLevel > 0 && !opts.asan)
+    if (opts.tsan)
+        for (auto &F : *mod)
+            if (!F.isDeclaration()) F.addFnAttr(llvm::Attribute::SanitizeThread);
+
+    if (opts.optLevel > 0 && !opts.asan && !opts.tsan)
         linkRuntimeBitcode(*mod);
-    if (opts.optLevel > 0 || opts.asan) {
+    if (opts.optLevel > 0 || opts.asan || opts.tsan) {
         llvm::LoopAnalysisManager lam;
         llvm::FunctionAnalysisManager fam;
         llvm::CGSCCAnalysisManager cgam;
@@ -276,6 +294,13 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
                     ao.UseAfterReturn = llvm::AsanDetectStackUseAfterReturnMode::Never;
                     mpm.addPass(llvm::AddressSanitizerPass(ao, false, false, llvm::AsanDtorKind::None,
                                                            llvm::AsanCtorKind::None));
+                });
+        // The accesses of the generated code are reported to the libtsan of this binary. No module
+        // constructor: the process has initialized it already.
+        if (opts.tsan)
+            pb.registerOptimizerLastEPCallback(
+                [](llvm::ModulePassManager &mpm, llvm::OptimizationLevel, llvm::ThinOrFullLTOPhase) {
+                    mpm.addPass(llvm::createModuleToFunctionPassAdaptor(llvm::ThreadSanitizerPass()));
                 });
         if (opts.optLevel == 0) {
             pb.buildO0DefaultPipeline(llvm::OptimizationLevel::O0).run(*mod, mam);
@@ -334,6 +359,7 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
     llvm::LLVMContext ctx;
     JitOptions o = opts;
     o.asan = false;
+    o.tsan = false;
     auto mod = buildModule(m, ctx, target, tm->get(), o, error);
     if (!mod) return false;
     std::error_code ec;

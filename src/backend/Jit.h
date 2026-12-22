@@ -17,6 +17,7 @@ struct JitOptions {
     bool debugger = false;  // register the JIT code with gdb/lldb (together with DWARF)
     bool rcOpt = true;      // HeavyIR rc-opt pass (only -O1 and above; --no-rc-opt turns it off)
     bool asan = false;      // instrument the JIT code with AddressSanitizer (needs an ASan build of saqut)
+    bool tsan = false;      // the same with ThreadSanitizer (needs a TSan build of saqut)
 };
 
 class Jit {

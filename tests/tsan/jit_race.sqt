@@ -1,0 +1,22 @@
+// Four threads write one global without a lock. The type checker refuses it; mutation 194 lets it
+// through, and ThreadSanitizer must then report the race in the JIT code (scripts/compiler_mutation.sh).
+let total : int = 0;
+
+void worker(done : channel<bool>) {
+    for (let i : int = 0; i < 20000000; i += 1) {
+        total += 1;
+    }
+    done.send(true);
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(8);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn worker(done);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        let d : opt<bool> = done.receive();
+    }
+    print("end");
+    return 0;
+}

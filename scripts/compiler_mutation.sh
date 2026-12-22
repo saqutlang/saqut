@@ -177,8 +177,12 @@
 # 229 a callback thread does not inherit its birthplace         230 every thread is born at the first `spawn`
 # 231 the panic line of a thread only with debug checking
 # 232 the panic line is written in two pieces (4-worker runs)
+# 233 an unsynchronized counter in `send` (a race in the runtime; only ThreadSanitizer sees it)
+# ThreadSanitizer checks (third argument, a TSan build with the switches): 233, and 194 on
+# tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
+SQ_TSAN=${3:-build-tsan-mutation/saqut}
 MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232)" # 129 was never defined
 status=0
 for n in $MUTATIONS; do
@@ -197,4 +201,16 @@ for n in $MUTATIONS; do
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
   if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
 done
+if [ -x "$SQ_TSAN" ]; then
+  # mutation, program; 0 is the control: the same program without a report
+  for check in "0 tests/stress/messages.sqt" "233 tests/stress/messages.sqt" "194 tests/tsan/jit_race.sqt"; do
+    read -r n program <<< "$check"
+    reports=$(SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 timeout 900 "$SQ_TSAN" "$program" 2>&1 | grep -c 'WARNING: ThreadSanitizer')
+    echo "TSAN-MUT $n: $reports reports ($program)"
+    if [ "$n" = 0 ] && [ "$reports" != 0 ]; then echo "ERROR: the control has reports"; status=1; fi
+    if [ "$n" != 0 ] && [ "$reports" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
+  done
+else
+  echo "TSan checks skipped: no $SQ_TSAN"
+fi
 exit $status

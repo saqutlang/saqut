@@ -87,6 +87,7 @@ struct GreenThread {
     // `file:line:column` of the `spawn` that started this thread (a callback thread: of the thread
     // that registered it), a constant string of the program; printed when it panics (K-128).
     const void *spawnSite = nullptr;
+    void *tsanFiber = nullptr; // ThreadSanitizer builds only (tsan.h)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&

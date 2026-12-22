@@ -136,6 +136,11 @@ bool rt_channel_send(void *handle, int64_t value) {
     // before any parking: the value of a sender that dies must already be on its way
     if (channel.references)
         value = reinterpret_cast<int64_t>(crossBoundary(reinterpret_cast<ObjHeader *>(value)));
+    if (saqut::compiler::compilerMutation() ==
+        233) { // mutation 233: a planted race, for the TSan build
+        static int64_t sends;
+        ++sends;
+    }
     Lock guard(channel.lock);
     int64_t limit = channel.capacity < 1 ? 1 : channel.capacity;
     while (!channel.closed && static_cast<int64_t>(channel.items.size()) >= limit)

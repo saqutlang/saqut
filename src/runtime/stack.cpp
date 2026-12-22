@@ -6,6 +6,7 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "runtime/tsan.h"
 
 #include <algorithm>
 #include <csignal>
@@ -147,11 +148,13 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     else
         thread = mapThread(usableBytes);
     thread->isolate = isolate;
+    thread->tsanFiber = tsanNewFiber();
     thread->preempt = rt::preemptPollCounting() ? 1 : 0;
     return thread;
 }
 
 void threadDestroy(GreenThread *thread) {
+    tsanDeleteFiber(thread->tsanFiber);                     // never the running one
     if (thread->usableBytes != config::kThreadStackBytes) { // only thread 1: no unpark is late
         thread->~GreenThread();
         munmap(thread, config::kStackAlignBytes);

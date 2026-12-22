@@ -97,7 +97,7 @@ struct Expectations {
     long polls = -1;   // `// POLLS: n`: safepoints run in counting mode; the program must take
                        // exactly n slow paths
     long maxRssMb = 0; // `// MAX_RSS_MB: n`: peak resident set of the run (not under ASan, which
-                       // has its own leak check)
+                       // has its own leak check, or TSan, whose shadow memory counts)
     bool preemptOff =
         false; // `// PREEMPT: off`: no safepoints (tests of the optimizer's alias classes)
     // `// MAY_CYCLE: Name yes|no`: the cycle analysis verdict for a concrete heap type
@@ -207,7 +207,11 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
             rt::setCycleMode(rt::CycleMode::Manual);
         rt::setLockChecks(true);
         setenv("SAQUT_WORKERS", std::to_string(workers).c_str(), 1);
+#ifdef SAQUT_TSAN_BUILD
+        alarm(600); // ThreadSanitizer is many times slower
+#else
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
+#endif
         if (countPolls)
             rt::setPreemptPollCounting(true);
         int code = sqtRun(path.c_str(), options, false, false);
@@ -373,7 +377,7 @@ void checkRun(const fs::path &path, const Expectations &expected,
                   std::string::npos,
               name + ": exactly " + std::to_string(expected.polls) + " preemption polls",
               "stderr: " + result.err.substr(0, 300));
-#ifndef SAQUT_ASAN_BUILD
+#if !defined(SAQUT_ASAN_BUILD) && !defined(SAQUT_TSAN_BUILD)
     if (expected.maxRssMb > 0)
         check(result.peakRssMb <= expected.maxRssMb,
               name + ": peak memory at most " + std::to_string(expected.maxRssMb) + " MB",
@@ -382,6 +386,11 @@ void checkRun(const fs::path &path, const Expectations &expected,
     for (const std::string &needle : expected.stderrHas)
         check(result.err.find(needle) != std::string::npos, name + ": stderr has `" + needle + "`",
               "stderr: " + result.err.substr(0, 300));
+#ifdef SAQUT_TSAN_BUILD
+    size_t report = result.err.find("WARNING: ThreadSanitizer");
+    check(report == std::string::npos, name + ": no ThreadSanitizer report",
+          report == std::string::npos ? "" : result.err.substr(report, 3000));
+#endif
     int expectedCode = expected.exitGiven         ? expected.exitCode
                        : !expected.errors.empty() ? 1
                        : !expected.panic.empty()  ? 101

@@ -7,6 +7,7 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "runtime/tsan.h"
 
 #include <cstdlib>
 
@@ -127,6 +128,7 @@ void switchToScheduler(SwitchReason reason) {
     __sanitizer_start_switch_fiber(reason == SwitchReason::Finish ? nullptr : &self->asanFakeStack,
                                    worker->stackBottom, worker->stackSize);
 #endif
+    tsanSwitchTo(worker->tsanFiber);
     contextSwitch(&self->savedStackPointer, &worker->savedStackPointer);
     arrived(self);
 }

@@ -3,6 +3,7 @@
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
 #include "runtime/scheduler.h"
 #include "compiler/CompilerMutation.h"
+#include "runtime/tsan.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -130,6 +131,7 @@ void run(Worker &worker, GreenThread *thread) {
 #ifdef SAQUT_ASAN_BUILD
     __sanitizer_start_switch_fiber(&worker.asanFakeStack, thread->guardHigh, thread->usableBytes);
 #endif
+    tsanSwitchTo(thread->tsanFiber);
     contextSwitch(&worker.savedStackPointer, &thread->savedStackPointer);
 #ifdef SAQUT_ASAN_BUILD
     __sanitizer_finish_switch_fiber(worker.asanFakeStack, nullptr, nullptr);
@@ -278,6 +280,7 @@ void workerLoop(Worker *worker) {
     Scheduler &scheduler = *worker->isolate->scheduler;
     Worker *outer = workerOfThisOsThread(); // a test may run a program from a green thread
     setWorkerOfThisOsThread(worker);
+    worker->tsanFiber = tsanThisFiber();
     std::unique_lock<std::mutex> lock(scheduler.lock);
     while (GreenThread *next = pick(scheduler, lock, *worker)) {
         lock.unlock();

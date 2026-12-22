@@ -3,6 +3,8 @@
 /build-asan/
 /build-mutation/
 /build-release/
+/build-tsan/
+/build-tsan-mutation/
 /dist/
 *.o
 *.a
