@@ -1,5 +1,5 @@
-// Driver for .sqt source files: `saqut main.sqt` (compile + JIT + run) and the end-to-end tests in
-// tests/sqt (issue #312).
+// Driver for .sqt source files: `saqut main.sqt` (compile + JIT + run, SqtDriver.cpp) and the
+// end-to-end tests in tests/sqt (SqtTests.cpp) (issue #312).
 #pragma once
 
 #include "backend/Jit.h"
