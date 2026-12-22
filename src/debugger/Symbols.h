@@ -8,6 +8,7 @@
 #include "debugger/TracedProcess.h"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -61,6 +62,9 @@ class Symbols {
     // Takes the declaration lines of the user's functions from the source.
     void resolveDeclarations(const SourceIndex &sources);
     const Function *functionAt(uint64_t address) const;
+    // The name of the function that starts at `address`, also of one without source lines (the
+    // entry of a `spawn`).
+    std::string nameAt(uint64_t address) const;
     const std::vector<std::unique_ptr<Function>> &functions() const { return functions_; }
     const std::string &path(unsigned file) const { return paths_[file]; }
     const DebugTypes &types() const { return types_; }
@@ -79,6 +83,7 @@ class Symbols {
     std::vector<std::unique_ptr<Object>> objects_;
     std::vector<std::unique_ptr<Function>> functions_; // by `low`
     std::vector<std::string> paths_;
+    std::map<uint64_t, std::string> names_; // functions without lines
     std::vector<std::pair<uint64_t, std::string>> descriptors_;
     DebugTypes types_;
 };

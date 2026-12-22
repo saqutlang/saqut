@@ -240,8 +240,10 @@ void Symbols::loadFunction(unsigned object, const llvm::DWARFDie &die,
             function->file = row.file;
             function->line = row.line;
         }
-    if (function->line == 0)
+    if (function->line == 0) {
+        names_.emplace(low, function->name);
         return;
+    }
     function->standard = isStandardPath(paths_[function->file]);
     function->body = bodyStart(*function, 0);
     for (const llvm::DWARFDie &child : die.children()) {
@@ -292,6 +294,13 @@ void Symbols::resolveDeclarations(const SourceIndex &sources) {
             if (variable.parameter)
                 variable.line = declared;
     }
+}
+
+std::string Symbols::nameAt(uint64_t address) const {
+    if (const Function *function = functionAt(address))
+        return function->name;
+    auto found = names_.find(address);
+    return found == names_.end() ? std::string() : found->second;
 }
 
 std::string Symbols::typeNameOfDescriptor(uint64_t descriptor) const {

@@ -80,8 +80,14 @@ void Engine::handleBreakpoint(pid_t thread) {
         return;
     uint64_t address = breakpointAddress(registers.pc());
     const Site *site = session.breakpoints.find(address);
-    if (site == nullptr) { // an `int3` that is not ours
-        session.process.threads()[thread].pendingSignal = SIGTRAP;
+    if (site == nullptr) {
+        // Either a removed breakpoint of ours whose trap was still pending when the thread was
+        // interrupted (the byte is back: run it), or an `int3` of the program
+        uint8_t instruction = 0;
+        if (session.process.read(address, instruction) && instruction != kBreakpointByte)
+            writeProgramCounter(thread, address);
+        else
+            session.process.threads()[thread].pendingSignal = SIGTRAP;
         session.process.continueThread(thread);
         return;
     }

@@ -74,8 +74,8 @@ std::vector<Thread> Engine::listThreads() {
         thread.state = stateText(remote.state);
         if (static_cast<rt::ThreadState>(remote.state) == rt::ThreadState::Parked)
             thread.state = waitingState(remote);
-        const Function *entry = session.symbols.functionAt(remote.entry);
-        thread.name = remote.id == 1 ? "main" : entry != nullptr ? entry->name : "thread";
+        std::string entry = session.symbols.nameAt(remote.entry);
+        thread.name = remote.id == 1 ? "main" : !entry.empty() ? entry : "thread";
         if (thread.name.rfind("spawn ", 0) == 0)
             thread.name = thread.name.substr(6);
         result.push_back(std::move(thread));

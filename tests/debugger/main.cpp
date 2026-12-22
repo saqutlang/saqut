@@ -543,6 +543,137 @@ void testValues() {
     run.finish();
 }
 
+const char *const kWaiting = R"(import { sleep } from "thread";
+
+void receiver(ch : channel<int>, out : channel<int>) {
+    let value : int = ch.receive() ?? 0;
+    out.send(value);
+}
+void locker(m : mutex<int>, out : channel<int>) {
+    lock (m as held) {
+        out.send(held);
+    }
+}
+void sleeper(out : channel<int>) {
+    sleep(600000);
+    out.send(1);
+}
+void spin(turns : atomic<int>) {
+    while (turns.get() >= 0) {
+        turns.add(1);
+    }
+}
+int main() {
+    let ch : channel<int> = channel<int>(0);
+    let out : channel<int> = channel<int>(1);
+    let m : mutex<int> = mutex<int>(1);
+    let turns : atomic<int> = atomic<int>(0);
+    spawn receiver(ch, out);
+    lock (m as held) {
+        spawn locker(m, out);
+        spawn sleeper(out);
+        spawn spin(turns);
+        let never : int = out.receive() ?? 0;
+        print(never);
+    }
+    return 0;
+}
+)";
+
+void testThreadsAndPause() {
+    Run run(kWaiting);
+    if (!run.launch())
+        return;
+    run.debugger->resume();
+    usleep(300000);
+    run.debugger->pause();
+    Stop stop = run.next();
+    check(stop.reason == StopReason::Pause, "a pause stop");
+    std::string seen;
+    for (const Thread &thread : run.debugger->threads()) {
+        seen += thread.name + "=" + thread.state + "; ";
+        auto frames = run.debugger->stack(thread.id);
+        check(!frames.empty(), "a stack for " + thread.name);
+    }
+    for (const char *wanted : {"main=waiting: receive", "receiver=waiting: receive",
+                               "locker=waiting: mutex", "sleeper=sleeping", "spin="})
+        check(seen.find(wanted) != std::string::npos, std::string(wanted) + " in " + seen);
+    run.debugger->pause(); // while stopped: nothing
+    run.debugger->terminate();
+    check(run.recorder.waitExit().value_or(-1) == 137, "killed");
+    run.debugger->resume();
+    run.debugger->pause();
+    check(run.debugger->threads().empty(), "nothing after the end");
+    same(std::to_string(run.debugger->memoryUse().residentBytes), "0", "no process");
+}
+
+void testBreakpointsWhileRunning() {
+    Run run("int main() {\n"
+            "    let turns : long = 0;\n"
+            "    while (turns >= 0) {\n"
+            "        turns += 1;\n"
+            "    }\n"
+            "    return 0;\n"
+            "}\n");
+    if (!run.launch())
+        return;
+    run.debugger->resume();
+    for (int i = 0; i < 20; ++i) {
+        auto set = run.at({4});
+        check(set.size() == 1 && set[0].verified, "added while running");
+        Stop stop = run.next();
+        check(stop.reason == StopReason::Breakpoint, "hit");
+        run.at({});
+        run.debugger->resume();
+        usleep(1000);
+    }
+    run.debugger->terminate();
+    check(run.recorder.waitExit().has_value(), "ended");
+}
+
+void panics(const std::string &source, const std::string &text, const std::string &function,
+            unsigned line, int code) {
+    Run run(source);
+    if (!run.launch())
+        return;
+    Stop stop = run.resumeToStop();
+    check(stop.reason == StopReason::Panic, "a panic stop");
+    check(stop.text.find(text) != std::string::npos, "panic text: " + stop.text);
+    auto frames = run.debugger->stack(stop.thread);
+    size_t user = 0;
+    while (user < frames.size() && frames[user].isStandard)
+        ++user;
+    check(user < frames.size(), "a user frame");
+    if (user < frames.size()) {
+        same(frames[user].function, function, "function");
+        expectLine(frames[user].line, line, "panic");
+    }
+    run.finish(code);
+}
+
+void testPanics() {
+    panics("int main() {\n    let a : int[] = [1];\n    let i : int = 3;\n"
+           "    print(a[i]);\n    return 0;\n}\n",
+           "out of bounds at program.sqt:4", "main", 4, 101);
+    panics("int main() {\n    let a : int = 2147483647;\n    print(a + 1);\n    return 0;\n}\n",
+           "integer overflow", "main", 3, 101);
+    panics("int main() {\n    let a : int[] = [1];\n"
+           "    a.forEach(void(x : int) {\n        print(1 / (x - 1));\n    });\n"
+           "    return 0;\n}\n",
+           "division by zero", "lambda", 4, 101);
+    // in a spawned thread: only that thread dies and the program ends normally
+    panics("void bad(done : channel<int>) {\n    let a : int[] = [1];\n    print(a[5]);\n}\n"
+           "int main() {\n    let done : channel<int> = channel<int>(1);\n"
+           "    spawn bad(done);\n    return 0;\n}\n",
+           "out of bounds", "bad", 3, 0);
+    const char *const deep = "int deep(n : int) {\n    return deep(n + 1) + 1;\n}\n";
+    panics(std::string(deep) + "int main() {\n    return deep(0);\n}\n", "stack overflow", "deep",
+           1, 101); // the frame that did not fit is still at its header
+    panics(std::string(deep) + "void go() {\n    print(deep(0));\n}\n"
+                               "int main() {\n    spawn go();\n    return 0;\n}\n",
+           "stack overflow", "deep", 1, 0);
+}
+
 struct Case {
     const char *name;
     void (*run)();
@@ -556,6 +687,9 @@ const Case kCases[] = {
     {"step_recursion", testStepRecursion},
     {"step_into_and_out", testStepIntoAndOut},
     {"values", testValues},
+    {"threads_and_pause", testThreadsAndPause},
+    {"breakpoints_while_running", testBreakpointsWhileRunning},
+    {"panics", testPanics},
     {"step_among_threads", testStepAmongThreads},
     {"two_threads_one_breakpoint", testTwoThreadsOneBreakpoint},
 };

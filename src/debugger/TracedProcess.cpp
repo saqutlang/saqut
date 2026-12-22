@@ -233,8 +233,13 @@ bool TracedProcess::stepThread(pid_t thread) {
         } while (alive_ && trace.thread != thread);
         if (!alive_ || trace.kind == Trace::Kind::ThreadExit)
             return false;
-        if (trace.kind == Trace::Kind::Stepped || trace.kind == Trace::Kind::Breakpoint)
+        if (trace.kind == Trace::Kind::Stepped)
             return true;
+        if (trace.kind == Trace::Kind::Breakpoint) { // a trap that was still pending: not a step
+            Registers registers;
+            if (readRegisters(thread, registers))
+                writeProgramCounter(thread, breakpointAddress(registers.pc()));
+        }
         if (trace.kind == Trace::Kind::Signal && trace.signal != SIGCONT)
             return true; // the instruction faulted: it will report when the thread goes on
     }
