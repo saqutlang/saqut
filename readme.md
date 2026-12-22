@@ -1,5 +1,7 @@
 # saQut
 
+> **V1 is complete and frozen at 1.0.1.** Development continues in V2, on the `v2` branch.
+
 > **A compiler built as a toolbox, not a black box —**
 > every internal phase is a first-class, inspectable output.
 
@@ -192,7 +194,6 @@ Architectural decisions live in `docs/`:
 | [`docs/fikirler.md`](docs/fikirler.md) | ADR-001–005: backend strategy, parser, header-only, token, IR |
 | [`docs/adr-frontend-analiz.md`](docs/adr-frontend-analiz.md) | ADR-006–028: analysis, optimization, execution model, FFI, memory, semantics |
 | [`docs/adr/`](docs/adr/) | ADR-029+: nested structs, heavyIR/lightIR, module cycles, MIR JIT + embedded-runtime AOT, JIT value ABI, determinism & versioning |
-| [`docs/roadmap-frontend.md`](docs/roadmap-frontend.md) | Phase-by-phase implementation plan |
 | [`docs/architecture.md`](docs/architecture.md) | Full architecture reference (Turkish) |
 
 ---

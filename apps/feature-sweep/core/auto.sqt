@@ -1,5 +1,0 @@
-int main() {
-    auto x = 5;
-    print("auto="); print(x); print("\n");
-    return 0;
-}
