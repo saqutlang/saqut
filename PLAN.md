@@ -69,6 +69,13 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - [ ] T-C: green thread: zamanlayıcı, stack'ler, safepoint/kesme (K-103), scope/spawn/task (K-106), yerel kanal, ayrı thread'de sahte bloklayan çağrı (K-107) (#321).
 - [ ] T-D: isolate'ler: başlatma/join, isolate'ler arası kanal (kopya/devir), `shared<T>`, `mutex<T>`, `atomic<T>`, ölüm temizliği, çalışan isolate sınırı (#322).
 - [ ] T-E: host sınırı ve FFI (#320, `call_foreign`), I/O havuzu: **en son**.
+  - Karar K-129 (v1 sistemi; kullanıcıya ve dış kütüphaneye kapalı). Faz başında mimar şunları karara bağlar:
+    - Parametre yazımı: v1 `double x`, v2'nin kendi fonksiyonları `x : double`. v1'in `int?`, `longint` tipleri v2'de `opt<int>`, `long`; `date` tipi yok.
+    - Hata: v1 gövdeleri hata fırlatıyordu, v2'de `Result` var (K-35). Gövdeden `Result`'a geçiş biçimi.
+    - Bloklayan gövdeler: yalnız işaretli olanlar (`readFile`, `readLine` gibi) havuza gider, gerisi doğrudan çağrılır mı (K-107 bugün her bloklayan çağrıyı havuza yolluyor; "thread OS thread değiştirmez" kısmı ADR-9/8 ile eskidi).
+    - İmza denetimi: bitcode gövdenin LLVM tipi ile `.sqt` imzası derleyici derlenirken karşılaştırılır; `int`/`uint` farkı ve sahiplik LLVM tipinden görünmez, ayrıca denetlenmeli.
+    - K-36/K-73 (stdlib saQut'ta) ile C++ gövdelerin sınırı.
+    - SDL (K-54) pencere ve olayları sürecin ana OS thread'inde ister, `main` ise artık göç ediyor (ADR-9/8): böyle bir modül kullanılınca `main`'in ilk OS thread'ine sabitlenmesi.
 - Her aşamanın sonunda: tam test (normal + ASan), aşamanın tüm mutasyonları, stres/fuzz, bench; sonra push.
 
 ### Aşama 3: gelişmiş
