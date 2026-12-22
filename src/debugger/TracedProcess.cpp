@@ -42,6 +42,11 @@ std::vector<std::string> environmentOfChild(const std::vector<std::string> &addi
     // LeakSanitizer attaches with ptrace itself and cannot under a tracer
     result.push_back("ASAN_OPTIONS=detect_leaks=0");
 #endif
+#ifdef SAQUT_TSAN_BUILD
+    // the generated code is not instrumented under the debugger, so ThreadSanitizer cannot see
+    // its reference counting and would report the runtime's frees as races
+    result.push_back("TSAN_OPTIONS=report_bugs=0");
+#endif
     return result;
 }
 

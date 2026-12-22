@@ -695,9 +695,9 @@ void panics(const std::string &source, const std::string &text, const std::strin
     if (user < frames.size()) {
         same(frames[user].function, function, "function");
         unsigned got = frames[user].line;
-#ifdef SAQUT_ASAN_BUILD
-        // the overflow is a fault of the guard page: ASan's larger runtime frames move it from the
-        // header of the deepest function into its body
+#if defined(SAQUT_ASAN_BUILD) || defined(SAQUT_TSAN_BUILD)
+        // the overflow is a fault of the guard page: the sanitizer's larger runtime frames move it
+        // from the header of the deepest function into its body
         if (text == "stack overflow" && got == line + 1)
             got = line;
 #endif
