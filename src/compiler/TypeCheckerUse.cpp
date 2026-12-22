@@ -1,7 +1,7 @@
 // Type checker: what each body reads and calls, for the use-before-initialization analysis
 // (DECISIONS.md L-11.5; the analysis itself is in InitializationOrder.cpp). A lambda counts for the
 // body it is written in (graphOwner_ does not change inside a lambda).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

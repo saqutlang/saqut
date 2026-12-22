@@ -1,7 +1,7 @@
 // Type checker: arrays and members (issue #333, DECISIONS.md L-9-L-10). Array literals take their
 // element type from the context; `a[i]` needs an int index; members come from BuiltinMembers.
 #include "compiler/BuiltinMembers.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <utility>

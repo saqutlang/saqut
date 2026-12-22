@@ -1,6 +1,6 @@
 #include "runtime/heap.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/rt.h"
 
@@ -62,7 +62,7 @@ bool gMallocMode =
 // ---- size classes: 16..256 step 16; four steps per power of two up to 2 KiB; powers of two to 32
 // KiB
 size_t classBytes(size_t index) {
-    if (compiler::compilerMutation() == 174 && index > 0)
+    if (compilerMutation() == 174 && index > 0)
         --index; // mutation 174: a class one step too small
     if (index < 16)
         return (index + 1) * 16;
@@ -147,7 +147,7 @@ void partialRemove(Heap *heap, Page *page) {
     if (page->partialNext)
         page->partialNext->partialPrevious = page->partialPrevious;
     page->inPartial = false;
-    if (compiler::compilerMutation() != 218) // mutation 218: the page keeps its old partial owner
+    if (compilerMutation() != 218) // mutation 218: the page keeps its old partial owner
         page->partialOwner.store(nullptr, std::memory_order_relaxed);
 }
 
@@ -181,7 +181,7 @@ bool sharedGive(Page *page) {
     SharedPool &pool = sharedPool();
     std::lock_guard<std::mutex> guard(pool.lock);
     if (pool.count >= config::kSharedIdlePages ||
-        compiler::compilerMutation() == 188) // mutation 188: no shared pool
+        compilerMutation() == 188) // mutation 188: no shared pool
         return false;
     page->next = pool.head;
     pool.head = page;
@@ -288,7 +288,7 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
 void releasePage(Heap *heap, Page *page) {
     unlinkPage(heap->pages, page);
     if (heap->idleCount < config::kLocalIdlePages &&
-        compiler::compilerMutation() != 185) { // mutation 185: no idle pool
+        compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
         ++heap->idleCount;
@@ -303,7 +303,7 @@ void freeSmall(Heap *heap, Page *page, void *block) {
     words[0] = kFreeBlockMarker;
     *reinterpret_cast<void **>(&words[1]) = page->freeList;
     page->freeList = block;
-    if (compiler::compilerMutation() != 175) // mutation 175: the live count of the page never drops
+    if (compilerMutation() != 175) // mutation 175: the live count of the page never drops
         --page->live;
     if (page->live == 0) {
         if (page->inPartial)
@@ -365,7 +365,7 @@ void dropPage(Page *page) {
 // One block of an orphaned small page came back.
 void orphanFree(Page *page) {
     if (page->orphanLive.fetch_sub(1, std::memory_order_acq_rel) == 1 &&
-        compiler::compilerMutation() != 217) // mutation 217: an orphaned page is never let go
+        compilerMutation() != 217) // mutation 217: an orphaned page is never let go
         dropPage(page);
 }
 
@@ -424,14 +424,14 @@ size_t heapClassOf(size_t bytes) { return classOf(bytes); }
 size_t heapClassBytes(size_t classIndex) { return classBytes(classIndex); }
 void heapSetMallocMode(bool on) {
     gMallocMode = on;
-    gHeapSlowOnly = on || compiler::compilerMutation() == 175;
+    gHeapSlowOnly = on || compilerMutation() == 175;
 }
 bool heapMallocMode() { return gMallocMode; }
 
 Heap *heapCreate() {
     // mutation 175: the live count never drops. Written only when it changes (the first heap of the
     // process), so heaps created by several OS threads at once only read it.
-    bool slowOnly = gMallocMode || compiler::compilerMutation() == 175;
+    bool slowOnly = gMallocMode || compilerMutation() == 175;
     if (gHeapSlowOnly != slowOnly)
         gHeapSlowOnly = slowOnly;
     std::lock_guard<std::recursive_mutex> guard(gSharedLists);
@@ -593,7 +593,7 @@ void heapDestroy(Heap *heap) {
     }
     for (Page *page = heap->largePages; page;) {
         Page *next = page->next;
-        if (compiler::compilerMutation() != 176) // mutation 176: large objects are skipped
+        if (compilerMutation() != 176) // mutation 176: large objects are skipped
             unmapPage(page, page->mapBytes);
         page = next;
     }

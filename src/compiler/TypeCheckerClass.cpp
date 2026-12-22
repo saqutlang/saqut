@@ -4,7 +4,7 @@
 // table, `override` replaces a base slot; hiding a base method without them is an error. An
 // interface lists bodiless methods; a class that implements it must have each one, public, with
 // the same signature (its own or inherited).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

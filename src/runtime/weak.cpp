@@ -2,7 +2,7 @@
 // an ordinary counted runtime object whose target pointer is NOT counted; the target's RC_HAS_WEAK
 // bit tells its death to clear the box. Each thread's memory has its own table: a value that
 // crosses to another thread loses its boxes there (ADR-9/9).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/isolate.h"
 
@@ -25,7 +25,7 @@ void dropWeakBox(void *box) {
     if (!target)
         return;
     currentMemory()->weakBoxes.erase(target);
-    if (compiler::compilerMutation() != 158) // mutation 158: the target keeps a stale weak bit
+    if (compilerMutation() != 158) // mutation 158: the target keeps a stale weak bit
         target->rc &= ~RC_HAS_WEAK;
 }
 
@@ -70,7 +70,7 @@ void weakTargetDied(void *object) {
     auto it = boxes.find(target);
     if (it == boxes.end())
         return;
-    if (compiler::compilerMutation() !=
+    if (compilerMutation() !=
         157) // mutation 157: the box keeps pointing at the dead target
         static_cast<WeakBox *>(it->second)->target = nullptr;
     boxes.erase(it);

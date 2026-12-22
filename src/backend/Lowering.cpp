@@ -1,6 +1,6 @@
 #include "backend/Lowering.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <llvm/BinaryFormat/Dwarf.h>
 #include <llvm/IR/Constants.h>
@@ -662,7 +662,7 @@ private:
         llvm::MDBuilder md(ctx_);
         llvm::MDNode *root = md.createTBAARoot("saqut tbaa");
         // mutation 128: both classes share one type node, so they may alias again
-        const char *name = memoryClass == MemoryClass::ArrayHeader || compiler::compilerMutation() == 128
+        const char *name = memoryClass == MemoryClass::ArrayHeader || compilerMutation() == 128
                                ? "array.header"
                            : memoryClass == MemoryClass::IsolateRecord ? "isolate.record"
                            : memoryClass == MemoryClass::IsolateGlobal ? "isolate.global"

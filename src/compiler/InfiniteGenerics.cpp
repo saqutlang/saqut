@@ -4,7 +4,7 @@
 // means every round asks for a bigger type, so the copies never end.
 #include "compiler/InfiniteGenerics.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <string>
 #include <unordered_map>

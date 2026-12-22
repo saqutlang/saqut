@@ -3,7 +3,7 @@
 // call (always inlined, HirEmitter::standardFunction). The byte copies are memory instructions
 // (HirEmitterIntrinsic.cpp); the two double conversions are the one C++ runtime call (L-3.13).
 // The operand is only borrowed, so an owned operand is released after the call.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

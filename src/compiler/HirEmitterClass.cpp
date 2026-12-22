@@ -6,7 +6,7 @@
 //    anyobj<I>;
 //  - the constructor is an init function that returns the field values as a value struct
 //    (`C.fields`); `new` makes the object from it in one obj_new, so no half-built object exists.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 #include <algorithm>

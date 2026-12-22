@@ -2,7 +2,7 @@
 // the per-function frame. Expressions, statements and RC helpers are in the HirEmitter*.cpp files.
 #include "compiler/HirEmitter.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include <functional>
 
 namespace saqut::compiler {

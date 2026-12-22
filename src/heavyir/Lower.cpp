@@ -1,6 +1,6 @@
 #include "heavyir/Lower.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "heavyir/CycleAnalysis.h"
 #include "runtime/Experiment.h"
 
@@ -41,7 +41,7 @@ class Lowerer {
         std::vector<L::Type *> globalTypes;
         for (auto &g : hm_.globals()) {
             globalIndex_[g.get()] =
-                compiler::compilerMutation() == 178
+                compilerMutation() == 178
                     ? 0
                     : (unsigned)globalTypes.size(); // mutation 178: one offset for all globals
             globalTypes.push_back(ty(g->type));
@@ -819,10 +819,10 @@ class Lowerer {
 
     // `+`, `-`, `*` and unary `-` are checked only under `--debug` (K-80).
     bool checksOverflow() const {
-        if (compiler::compilerMutation() == 241) // mutation 241: a release build checks too
+        if (compilerMutation() == 241) // mutation 241: a release build checks too
             return true;
         return opts_.debug &&
-               compiler::compilerMutation() != 242; // mutation 242: `--debug` does not check
+               compilerMutation() != 242; // mutation 242: `--debug` does not check
     }
 
     // Can the expansion of this instruction split the block? (conservative; a wrong "yes" is
@@ -1020,7 +1020,7 @@ class Lowerer {
 
     bool needsCandidate(const Type *t) {
         auto it = candidateCache_.find(t);
-        if (compiler::compilerMutation() == 149 ||
+        if (compilerMutation() == 149 ||
             rt::cyclesDisabled()) // mutation 149 / --cycles=none-exp
             return false;
         if (it == candidateCache_.end())
@@ -1034,7 +1034,7 @@ class Lowerer {
         switch (t->kind) {
         case TypeKind::Obj:
             if (t->def->atomicRc) {
-                if (compiler::compilerMutation() != 212) // mutation 212: a handle is never let go
+                if (compilerMutation() != 212) // mutation 212: a handle is never let go
                     releaseHandle(x);
                 break;
             }
@@ -1053,7 +1053,7 @@ class Lowerer {
                 // only the count bits decide death: the flag bits (ADR-5) may be set on a live
                 // count of 0
                 auto *count = b_.and_(nrc, b_.i64(rt::RC_COUNT_MASK));
-                if (compiler::compilerMutation() ==
+                if (compilerMutation() ==
                     148) // mutation 148: death is tested on the whole word (flag bits count)
                     count = nrc;
                 L::Value *candidate = nullptr;
@@ -1066,7 +1066,7 @@ class Lowerer {
                     if (stampVar_) // a temporary borrow undone in the same epoch is no candidate
                                    // (K-109)
                         candidate =
-                            compiler::compilerMutation() ==
+                            compilerMutation() ==
                                     163 // mutation 163: the epoch is not compared
                                 ? b_.icmp(L::Pred::NE, count, count)
                                 : b_.and_(candidate, b_.icmp(L::Pred::NE, epoch(), val(stampVar_)));
@@ -1587,7 +1587,7 @@ class Lowerer {
             auto *found = b_.icmp(L::Pred::NE, hit, b_.null());
             auto *offset = b_.sub(b_.ptrToInt(hit), b_.ptrToInt(base));
             define(I, b_.select(found,
-                                compiler::compilerMutation() == 146 ? b_.add(offset, b_.i64(1))
+                                compilerMutation() == 146 ? b_.add(offset, b_.i64(1))
                                                                     : offset,
                                 b_.i64(-1))); // mutation 146: the offset is one too large
             break;
@@ -1596,7 +1596,7 @@ class Lowerer {
             define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(3)})));
             break;
         case Op::StringSetLetters:
-            b_.store(compiler::compilerMutation() == 139 ? b_.sub(op(1), b_.i64(1))
+            b_.store(compilerMutation() == 139 ? b_.sub(op(1), b_.i64(1))
                                                          : op(1), // mutation 139
                      b_.gep(strHdr(), op(0), {i32c(0), i32c(3)}));
             break;
@@ -1646,7 +1646,7 @@ class Lowerer {
             };
             b_.intrinsic(
                 L::Intrin::Memcpy,
-                {pointer(I.ops[0], to, compiler::compilerMutation() == 137 ? b_.i64(0) : toStart),
+                {pointer(I.ops[0], to, compilerMutation() == 137 ? b_.i64(0) : toStart),
                  pointer(I.ops[2], from, start), n});
             break;
         }
@@ -1719,7 +1719,7 @@ class Lowerer {
             break;
         }
         case Op::ArraySetLen: // the one header write of a filled array
-            b_.store(compiler::compilerMutation() == 147 ? b_.i64(0) : op(1),
+            b_.store(compilerMutation() == 147 ? b_.i64(0) : op(1),
                      arrField(carry(op(0)), ARR_LEN), L::Ordering::NotAtomic,
                      L::MemoryClass::ArrayHeader); // mutation 147: length stays 0
             break;
@@ -1731,7 +1731,7 @@ class Lowerer {
             auto *len = carry(arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len"));
             check(b_.icmp(L::Pred::EQ, len, b_.i64(0)), rt::PANIC_BOUNDS);
             auto *last = carry(b_.sub(len, b_.i64(1)));
-            if (T->hasRefs() && compiler::compilerMutation() != 131) // mutation 131: no release
+            if (T->hasRefs() && compilerMutation() != 131) // mutation 131: no release
                 release(T, b_.load(ty(T), elemPtr(T, a, last)));
             b_.store(last, arrField(a, ARR_LEN), L::Ordering::NotAtomic,
                      L::MemoryClass::ArrayHeader);
@@ -1750,7 +1750,7 @@ class Lowerer {
             auto *n = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
             b_.store(v, elemPtr(T, a, n), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             if (!(I.op == Op::ArrayPushReserved &&
-                  compiler::compilerMutation() == 141)) // mutation 141
+                  compilerMutation() == 141)) // mutation 141
                 b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN), L::Ordering::NotAtomic,
                          L::MemoryClass::ArrayHeader);
             break;

@@ -2,7 +2,7 @@
 // Sendable is deep: primitives, strings, enums, channel handles and structs/arrays/opts made of
 // them. A class or a lambda is not. Spawned code may only use globals nobody can write: a `const`
 // number, bool, enum or string.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <algorithm>

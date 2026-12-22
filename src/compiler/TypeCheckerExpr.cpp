@@ -1,7 +1,7 @@
 // Type checker: expressions (issue #312). Every expression node gets its type recorded; a bare
 // numeric literal takes the type of its context (the `hint`), an unconstrained one is int/double.
 #include "compiler/CastRules.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <cstdint>

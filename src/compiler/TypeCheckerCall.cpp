@@ -1,6 +1,6 @@
 // Type checker: calls (issue #312, overloads #309 round 7). `print` is a builtin; a name with
 // several functions is resolved by exact parameter types.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

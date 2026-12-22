@@ -3,7 +3,7 @@
 // backend change). `conv` panics when the value does not fit (docs/heavyir-lowering.md), so every
 // `conv` below is applied to a value proven to fit: an `as` never panics.
 #include "compiler/CastRules.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 #include <cstdint>

@@ -2,7 +2,7 @@
 // a case value is a constant of the same type (a literal or an enum member) and appears once.
 // Over an enum every member must be handled (or `default` given). As a value, a complete switch
 // (default, or every member) has type T, otherwise opt<T>.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <set>

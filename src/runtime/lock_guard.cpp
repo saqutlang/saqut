@@ -3,7 +3,7 @@
 // and `rt_mutex_leave` where a string (or a boxed value) is read into a place that keeps it. The
 // protected bit on the object answers whether there is anything to do, so no alias analysis is
 // needed, and both cost only as much as the value that moves.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/heap.h"
@@ -34,7 +34,7 @@ void markProtected(Memory &memory, ObjHeader *node) {
         node->rc &= ~RC_BUFFERED;
     }
     node->rc = (node->rc & ~RC_COLOR_MASK) | RC_PROTECTED;
-    if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+    if (compilerMutation() != 216) // mutation 216: no moved bit
         node->rc |= RC_MOVED;
 }
 
@@ -42,7 +42,7 @@ void markProtected(Memory &memory, ObjHeader *node) {
 void takeString(ObjHeader **slot) {
     ObjHeader *string = *slot;
     if ((string->rc & RC_COUNT_MASK) > 1 &&
-        compiler::compilerMutation() != 211) { // mutation 211: the string is not copied
+        compilerMutation() != 211) { // mutation 211: the string is not copied
         *slot = copyString(string);
         string->rc -= 1;
     }

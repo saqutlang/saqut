@@ -3,7 +3,7 @@
 // the initializers (modules by import dependency, then source order) and `main`'s wrapper calls it
 // first. When `main` returns, the reference globals are released in reverse order. The backend
 // knows no order and checks nothing: the checker proved no global is read before it is set.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

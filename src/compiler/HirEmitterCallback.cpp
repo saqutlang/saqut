@@ -2,7 +2,7 @@
 // the registering function live in heap cells (objects with one field). The lambda body is a
 // function `(box, value)`; a loop on a callback thread receives from the channel and calls it. The
 // runtime runs that thread only while the registering thread is idle (runtime/callback.cpp).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

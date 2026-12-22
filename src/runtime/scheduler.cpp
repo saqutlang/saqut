@@ -2,7 +2,7 @@
 // the thread asked for when it switched back. Sleeping threads wait in a heap; a callback group
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
 #include "runtime/scheduler.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/tsan.h"
 
 #include <algorithm>
@@ -145,7 +145,7 @@ void park(Scheduler &scheduler, GreenThread *thread) {
     // sees the other's write, and the compare-and-swap lets only one of them queue the thread.
     thread->state.store(ThreadState::Parked);
     ThreadState parked = ThreadState::Parked;
-    if (compiler::compilerMutation() != 223 && // mutation 223: the token is not looked at again
+    if (compilerMutation() != 223 && // mutation 223: the token is not looked at again
         thread->unparkToken.load() &&
         thread->state.compare_exchange_strong(parked, ThreadState::Ready))
         makeReady(scheduler, thread);
@@ -169,7 +169,7 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     --scheduler.busy;
     switch (worker.reason) {
     case SwitchReason::Yield: // it keeps its baton and goes to the back of the queue
-        if (compiler::compilerMutation() == 224)
+        if (compilerMutation() == 224)
             break; // mutation 224: it has queued itself already
         thread->state.store(ThreadState::Ready);
         thread->readyStamp = ++scheduler.stamp;
@@ -205,7 +205,7 @@ void makeReady(Scheduler &scheduler, GreenThread *thread, Worker *waker) {
     CallbackGroup *group = thread->group.get();
     if (group) {
         if (group->holder && group->holder != thread &&
-            compiler::compilerMutation() != 209) { // mutation 209: callbacks interrupt their thread
+            compilerMutation() != 209) { // mutation 209: callbacks interrupt their thread
             group->waiting.push_back(thread);
             return;
         }

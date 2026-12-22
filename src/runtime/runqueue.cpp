@@ -1,7 +1,7 @@
 // The ready threads (docs/ADR.md ADR-9/8): one queue for all workers, plus one slot per worker for
 // the thread its running one has just woken. An idle worker watches the slots for a moment before
 // it sleeps.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/scheduler.h"
 
 #include <cstdlib>
@@ -67,7 +67,7 @@ bool anyNext(const Scheduler &scheduler) {
 
 void wakeWorker(Scheduler &scheduler) {
     if (scheduler.sleeping > 0 && scheduler.spinning == 0 &&
-        compiler::compilerMutation() != 225) // mutation 225: no worker is woken
+        compilerMutation() != 225) // mutation 225: no worker is woken
         scheduler.idle.notify_one();
 }
 

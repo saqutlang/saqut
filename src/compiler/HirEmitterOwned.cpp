@@ -3,7 +3,7 @@
 // (`this.f = p`) or hands to `super(...)` is `owned`: the caller passes a +1 and the init function
 // moves it. This file decides which parameters qualify; the emitter acts on the verdict (the
 // callee in bindParameter / emitConstructorReturn, the caller in initArguments).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

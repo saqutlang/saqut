@@ -1,7 +1,7 @@
 #include "runtime/rt.h"
 #include "runtime/tsan.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
 #include "runtime/handle.h"
@@ -414,7 +414,7 @@ void rt_string_immortalize(void *string) {
 static StrHdr *allocString(int64_t n) {
     // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the
     // block
-    int64_t tail = compiler::compilerMutation() == 120 ? 1 : kStringTailBytes;
+    int64_t tail = compilerMutation() == 120 ? 1 : kStringTailBytes;
     if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail)
         rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
     auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail));
@@ -523,7 +523,7 @@ static void *allocFor(const void *owner, int64_t bytes) {
         return rt_alloc(bytes); // the owner may live in an experiment region
 #endif
     Memory *memory = currentMemory();
-    Heap *heap = compiler::compilerMutation() == 177
+    Heap *heap = compilerMutation() == 177
                      ? heapOf(owner)
                      : memory->heap; // mutation 177: the owner's heap
     void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
@@ -626,7 +626,7 @@ static void printLine(const void *text, int64_t length) {
 
 // ---- output functions of .hir programs (declared with extern)
 void print_i64(int64_t v) {
-    if (saqut::compiler::compilerMutation() == 234) { // mutation 234: `printf`, no room checked
+    if (saqut::compilerMutation() == 234) { // mutation 234: `printf`, no room checked
         std::printf("%lld\n", (long long)v);
         return;
     }

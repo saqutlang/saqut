@@ -2,7 +2,7 @@
 // Every cell lives in castRule; tests: tests/sqt/cast_*.sqt and tests/sqt/error_cast_modes.sqt.
 #include "compiler/CastRules.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 

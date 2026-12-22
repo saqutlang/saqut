@@ -1,7 +1,7 @@
 // Module loading for the .sqt driver (DECISIONS.md L-11, DECISIONS.md K-46).
 #include "driver/ModuleLoader.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "driver/StandardLibrary.h"
 #include "frontend/Lexer.h"
 #include "frontend/Parser.h"
@@ -41,7 +41,7 @@ const frontend::SourceFile *ModuleLoader::fileById(uint32_t id) const {
 long ModuleLoader::fileIndex(const std::string &path, std::string &error) {
     std::error_code ignored;
     std::string key = fs::weakly_canonical(fs::path(path), ignored).string();
-    if (compiler::compilerMutation() == 71) // mutation 71: no normalization, a file reached two
+    if (compilerMutation() == 71) // mutation 71: no normalization, a file reached two
         key = path;                         // ways loads twice
     auto known = byCanonicalPath_.find(key);
     if (known != byCanonicalPath_.end())
@@ -110,7 +110,7 @@ void ModuleLoader::resolveImports(size_t index) {
         }
         std::string error;
         std::string path = (directory / relative).lexically_normal().string();
-        if (compiler::compilerMutation() == 71)
+        if (compilerMutation() == 71)
             path = (directory / relative).string();
         long target = fileIndex(path, error);
         if (target < 0) {

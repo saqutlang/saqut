@@ -1,6 +1,6 @@
 // `share x` freezes a local (DECISIONS.md K-120/14, K-121/10): from there on, on every path, only
 // numbers, strings and the like may be read out of it, and copies taken.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/OwnershipWalker.h"
 
 namespace saqut::compiler::ownership {

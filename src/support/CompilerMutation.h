@@ -8,7 +8,7 @@
 #include <cstdlib>
 #endif
 
-namespace saqut::compiler {
+namespace saqut {
 
 #ifdef SAQUT_MUTATION_TESTS
 inline int compilerMutation() {
@@ -22,4 +22,4 @@ inline int compilerMutation() {
 constexpr int compilerMutation() { return 0; }
 #endif
 
-} // namespace saqut::compiler
+} // namespace saqut

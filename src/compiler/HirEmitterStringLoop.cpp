@@ -5,7 +5,7 @@
 // < byteLength, and a lead byte that is not followed by all of its continuation bytes (a string may
 // hold invalid UTF-8, L-3.11) still reads inside the block because every string carries a zero tail
 // (docs/heavyir-lowering.md "String padding").
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "frontend/SyntaxTree.h"
 

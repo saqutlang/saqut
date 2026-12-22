@@ -1,7 +1,7 @@
 // Counted `for` loops split into chunks (DECISIONS.md K-115): `for (let i = a; i < bound; i += 1)` whose bound
 // cannot change inside the loop runs at most kPreemptChunkIterations iterations between two preemption polls.
 // The inner loop has no poll, so LLVM can still vectorize it.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "frontend/SyntaxTree.h"
 #include "runtime/config.h"

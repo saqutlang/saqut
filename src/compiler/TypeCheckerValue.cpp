@@ -1,7 +1,7 @@
 // Type checker: opt values and control flow used as a value (DECISIONS.md L-6, L-8). `null`,
 // `x ?? y`, `x else { ... }`, a value `if`, loop expressions and `yield`. "May it be null?" is
 // never a separate fact: it is the type (opt<T> or not), computed bottom-up.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

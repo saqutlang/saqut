@@ -3,7 +3,7 @@
 // a value carrying strings) that is read into a place that keeps it goes through `rt_mutex_leave`.
 // Both are emitted by the shape of the code; the runtime decides by the protected bit whether there
 // is anything to do (src/runtime/lock_guard.cpp).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

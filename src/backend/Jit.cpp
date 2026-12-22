@@ -1,5 +1,5 @@
 #include "backend/Jit.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
 
 #include "runtime/Experiment.h"

@@ -6,7 +6,7 @@
 // ever walked.
 #pragma once
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/memory.h"
 #include "runtime/rt.h"
 
@@ -61,7 +61,7 @@ inline void candidateDied(Memory &memory, void *object, bool moved) {
         memory.movedCandidates.erase(object);
         memory.protectedCandidates.erase(object);
     }
-    if (compiler::compilerMutation() == 156)
+    if (compilerMutation() == 156)
         return; // mutation 156: the count keeps dead candidates (triggers drift)
     --memory.collector.marked;
 }

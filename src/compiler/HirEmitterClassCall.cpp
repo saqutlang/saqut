@@ -3,7 +3,7 @@
 // (call_table), an interface call through anyobj<I>. A subclass where its base is expected is the
 // same reference seen as the base (obj_view); a class where an interface is expected becomes
 // anyobj<I> (anyobj_from). Neither changes a count: the value keeps its ownership.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

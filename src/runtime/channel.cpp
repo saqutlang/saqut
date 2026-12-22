@@ -8,7 +8,7 @@
 // Parking: a thread registers in a wait list under the channel's lock, unlocks and only then parks.
 // An unpark that arrives in between leaves a token and the park returns at once, so no wakeup is
 // lost; every waiter looks at its condition again in a loop.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
@@ -136,7 +136,7 @@ bool rt_channel_send(void *handle, int64_t value) {
     // before any parking: the value of a sender that dies must already be on its way
     if (channel.references)
         value = reinterpret_cast<int64_t>(crossBoundary(reinterpret_cast<ObjHeader *>(value)));
-    if (saqut::compiler::compilerMutation() ==
+    if (saqut::compilerMutation() ==
         233) { // mutation 233: a planted race, for the TSan build
         static int64_t sends;
         ++sends;
@@ -191,7 +191,7 @@ int64_t rt_channel_received() { return currentThread()->received; }
 int64_t rt_channel_length(void *handle) {
     stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
-    int mutation = saqut::compiler::compilerMutation();
+    int mutation = saqut::compilerMutation();
     Lock guard(channel.lock, std::defer_lock);
     if (mutation != 276) // mutation 276: read without the lock, for the TSan build
         guard.lock();
@@ -205,7 +205,7 @@ int64_t rt_channel_length(void *handle) {
 
 // Never changes after creation, so it needs no lock.
 int64_t rt_channel_capacity(void *handle) {
-    if (saqut::compiler::compilerMutation() == 273) // mutation 273: gives the length
+    if (saqut::compilerMutation() == 273) // mutation 273: gives the length
         return rt_channel_length(handle);
     return static_cast<Channel *>(static_cast<Handle *>(handle))->capacity;
 }

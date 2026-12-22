@@ -6,7 +6,7 @@
 // only; aliases it cannot see are caught at run time (rt_transfer_check).
 #include "compiler/Ownership.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/Liveness.h"
 #include "compiler/OwnershipWalker.h"
 

@@ -2,7 +2,7 @@
 // `if` / `else` block / `??` writes its result into a hidden slot: every path stores an owned value
 // (a borrowed one is retained) and jumps to the end, where the slot is read once as an owned
 // temporary. A loop expression pushes every `yield` into a new array instead.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

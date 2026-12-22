@@ -7,7 +7,7 @@
 //  i64
 //    (ref_bits) and a thunk there calls `f` and releases it;
 //  - `for (x in channel)` calls `receive` until it gives null.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 #include <algorithm>

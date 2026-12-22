@@ -6,7 +6,7 @@
 // trigger needs no walk.
 #include "runtime/cycles.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
@@ -101,7 +101,7 @@ void markGray(ObjHeader *start, size_t &visited) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child))
                 return;
-            if (compiler::compilerMutation() !=
+            if (compilerMutation() !=
                 152) // mutation 152: trial deletion removes no count
                 child->rc -= 1;
             stack.push_back(child);
@@ -119,7 +119,7 @@ void scanBlack(ObjHeader *start) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child))
                 return;
-            if (compiler::compilerMutation() !=
+            if (compilerMutation() !=
                 153) // mutation 153: ScanBlack gives the counts back to nobody
                 child->rc += 1;
             if (colorOf(child) != COLOR_BLACK) {
@@ -195,7 +195,7 @@ std::vector<ObjHeader *> findCandidates(Memory &memory) {
 
 // Trial deletion from the roots in `work`, which are all candidates.
 int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
-    if (compiler::compilerMutation() != 173) // mutation 173: the epoch never advances
+    if (compilerMutation() != 173) // mutation 173: the epoch never advances
         ++memory.epoch;
     // MarkRoots
     std::vector<ObjHeader *> kept;
@@ -223,10 +223,10 @@ int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
     for (ObjHeader *node : garbage)
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child) &&
-                compiler::compilerMutation() != 154) // mutation 154: strings of garbage leak
+                compilerMutation() != 154) // mutation 154: strings of garbage leak
                 releaseReference(child);             // a string, a handle or a frozen value
             else if (isGraphNode(child) &&
-                     compiler::compilerMutation() ==
+                     compilerMutation() ==
                          155) // mutation 155: collected children released again
                 child->rc -= 1;
         });
@@ -374,7 +374,7 @@ void finishCycles(Memory *memory, bool debugReport) {
             (long long)gCandidates.load(), (long long)gRuns.load(), (long long)gCollected.load(),
             memory->collector.marked, memory->collector.collectAt);
     if (cycleMode() == CycleMode::Auto) {
-        if (compiler::compilerMutation() ==
+        if (compilerMutation() ==
             159) // mutation 159: no collection when the program ends
             return;
         collectCycles();

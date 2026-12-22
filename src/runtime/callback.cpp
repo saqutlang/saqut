@@ -3,7 +3,7 @@
 // finishing give the baton up, preemption and `yieldNow` keep it, so a callback runs only while the
 // registering thread is idle and never in the middle of a computation. The baton itself lives in
 // the scheduler (makeReady, releaseBaton).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/scheduler.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ int64_t spawnCallbackThread(Isolate *isolate, void (*entry)(int64_t), int64_t ar
 // None of them runs now, the baton is the caller's.
 void dropCallbackGroup(Isolate *isolate) {
     GreenThread *current = currentThread();
-    if (!current->group || compiler::compilerMutation() == 210) // mutation 210: callbacks survive
+    if (!current->group || compilerMutation() == 210) // mutation 210: callbacks survive
         return;
     Scheduler &scheduler = *isolate->scheduler;
     std::vector<GreenThread *> dropped;

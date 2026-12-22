@@ -2,7 +2,7 @@
 // and only values nobody else holds are put into it: otherwise two threads would share a writable
 // object. Both directions are compile errors; the rule is strict where the body of a called
 // function would have to be trusted.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/OwnershipWalker.h"
 
 namespace saqut::compiler::ownership {

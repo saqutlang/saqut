@@ -3,7 +3,7 @@
 // read is borrowed from its struct (`field_get`): rules 1 and 2 retain it around calls, rule 10
 // before an owned temporary struct dies. A field write releases the old value after the new one
 // is stored (rule 4).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

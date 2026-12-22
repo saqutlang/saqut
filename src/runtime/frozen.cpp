@@ -2,7 +2,7 @@
 #include "runtime/frozen.h"
 #include "runtime/heap.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/graph.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
@@ -111,7 +111,7 @@ void rt_frozen_release(void *object) {
     if (word == RT_IMMORTAL || word == kGone)
         return;
     Group *group = groupOf(word);
-    if (saqut::compiler::compilerMutation() == 213) // mutation 213: the group is never let go
+    if (saqut::compilerMutation() == 213) // mutation 213: the group is never let go
         return;
     if (group->references.fetch_sub(1, std::memory_order_acq_rel) != 1)
         return;

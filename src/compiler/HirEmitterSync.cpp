@@ -1,7 +1,7 @@
 // HIR generation: `mutex<T>(v)` and `lock (m as x) { }` (DECISIONS.md K-120/6, K-121/13). The
 // backend knows no locks: both are calls of the std class __Mutex (std/sync.sqt); every way out of
 // the block runs `unlock`.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

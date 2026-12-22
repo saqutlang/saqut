@@ -1,7 +1,7 @@
 // What a green thread does with the scheduler: spawn, yield, park, unpark, join, sleep and finish
 // (docs/ADR.md ADR-9/8). Runs on green stacks; anything that has to happen after the thread's
 // context is saved is left to the loop (scheduler.cpp).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/blocking.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
@@ -90,7 +90,7 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     if (owner) { // a callback joins the group of the thread that registered it
         thread->group = owner->group;
         thread->isCallback = true;
-        if (saqut::compiler::compilerMutation() !=
+        if (saqut::compilerMutation() !=
             229) // mutation 229: callbacks have no birthplace
             thread->spawnSite = owner->spawnSite;
         thread->panicEndsThread = owner->panicEndsThread; // `main`'s callbacks end the program
@@ -250,7 +250,7 @@ void rt_yield() {
         !worker->next.load(std::memory_order_relaxed) && !scheduler.stop &&
         worker->index < usableWorkers(scheduler))
         return;
-    if (saqut::compiler::compilerMutation() == 224) {
+    if (saqut::compilerMutation() == 224) {
         // mutation 224: the thread queues itself while it still runs on its stack
         std::lock_guard<std::mutex> lock(scheduler.lock);
         self->readyStamp = ++scheduler.stamp;

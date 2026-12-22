@@ -2,7 +2,7 @@
 // body is checked once with `T` as an opaque type: only what its constraint allows works on it
 // (`==`/`!=` with Equatable, also `<`... with Comparable). At a call the type arguments are worked
 // out from the arguments; the emitter makes one copy per set of type arguments.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

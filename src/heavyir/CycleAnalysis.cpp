@@ -1,6 +1,6 @@
 #include "heavyir/CycleAnalysis.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 
@@ -22,7 +22,7 @@ namespace {
 
 // Concrete obj types a value of static type `def` may hold: the type and every type that has it as a prefix.
 bool assignableObj(const TypeDef &actual, const TypeDef *declared) {
-    if (compiler::compilerMutation() == 150) // mutation 150: only the declared type, never its subtypes
+    if (compilerMutation() == 150) // mutation 150: only the declared type, never its subtypes
         return &actual == declared;
     return actual.hasPrefix(declared);
 }
@@ -49,7 +49,7 @@ bool CycleAnalysis::fieldIsWritten(const TypeDef *owner, int fieldIndex) const {
 }
 
 void CycleAnalysis::collectFieldWrites() {
-    int mutation = compiler::compilerMutation();
+    int mutation = compilerMutation();
     if (mutation == 170) // mutation 170: no field_set counts as a write (every field edge is construction)
         return;
     for (auto &function : module_.functions()) {
@@ -105,9 +105,9 @@ CycleAnalysis::CycleAnalysis(const Module &module) : module_(module) {
         if (type->isObj()) {
             for (size_t f = 0; f < type->def->fields.size(); ++f)
                 addTargets(type->def->fields[f].type, fieldIsWritten(type->def, (int)f), targets);
-        } else if (compiler::compilerMutation() != 151) { // mutation 151: array elements give no edge
+        } else if (compilerMutation() != 151) { // mutation 151: array elements give no edge
             // mutation 171: array element edges count as construction edges
-            addTargets(type->elem, compiler::compilerMutation() != 171, targets);
+            addTargets(type->elem, compilerMutation() != 171, targets);
         }
         std::sort(targets.begin(), targets.end(), [](const Edge &a, const Edge &b) {
             return a.target != b.target ? a.target < b.target : a.mutableEdge > b.mutableEdge;

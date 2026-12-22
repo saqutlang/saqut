@@ -2,7 +2,7 @@
 // b). Reference values are strings, arrays and structs (and opt of those). Every mutation hook
 // below breaks exactly one rule on purpose (scripts/compiler_mutation.sh); the sqt tests must
 // notice each of them.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

@@ -3,7 +3,7 @@
 #include "compiler/TypeChecker.h"
 #include "compiler/Ownership.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/InfiniteGenerics.h"
 #include "compiler/InitializationOrder.h"
 

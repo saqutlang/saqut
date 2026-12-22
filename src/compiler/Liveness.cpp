@@ -2,7 +2,7 @@
 // holder of the moved value. Too many live names only keeps the panic, never hides a use.
 #include "compiler/Liveness.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include <optional>
 
 #include <string>

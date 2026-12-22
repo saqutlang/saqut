@@ -5,7 +5,7 @@
 //    on the main thread ends the program as usual.
 //  - `main` returning waits until every other thread is done (K-120/10); a second Ctrl-C forces the
 //  exit.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/handle.h"
@@ -44,7 +44,7 @@ void reportThreadPanic(int32_t code, const char *file, int32_t line, int32_t col
         length = std::min(length, (int)sizeof text - 2);
     }
     text[length++] = '\n';
-    if (compiler::compilerMutation() == 232) { // mutation 232: the line goes out in two pieces
+    if (compilerMutation() == 232) { // mutation 232: the line goes out in two pieces
         ssize_t half = write(STDERR_FILENO, text, (size_t)length / 2);
         usleep(100);
         ssize_t rest = write(STDERR_FILENO, text + length / 2, (size_t)(length - length / 2));
@@ -68,10 +68,10 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     GreenThread *thread = currentThread();
     if (!thread->panicEndsThread)
         return false;
-    if (compiler::compilerMutation() == 190)
+    if (compilerMutation() == 190)
         return false; // mutation 190: a panic in a thread ends the program
     // mutation 231: only debug checking prints the line (as before K-128)
-    if (compiler::compilerMutation() != 231 || debugChecksEnabled())
+    if (compilerMutation() != 231 || debugChecksEnabled())
         reportThreadPanic(code, file, line, col, thread->spawnSite);
     gThreadPanicked.store(true);
     dropCallbackGroup(thread->isolate); // the thread and its callbacks end together (K-120/17)
@@ -106,7 +106,7 @@ int64_t rt_callback_with(void (*entry)(int64_t), int64_t argument) {
 // Called by `@main` after the user's `main` returned, before the globals are released.
 void rt_wait_threads() {
     Isolate *isolate = currentIsolate();
-    if (saqut::compiler::compilerMutation() == 191)
+    if (saqut::compilerMutation() == 191)
         return; // mutation 191: `main` does not wait for the threads
     Scheduler &scheduler = *isolate->scheduler;
     if (scheduler.liveThreads <= 1)

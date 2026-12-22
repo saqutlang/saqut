@@ -3,7 +3,7 @@
 //    `s.trim()` calls `trim(s)`. Such a member is looked up before the built-in table.
 //    In any other file the form is an error (methods outside a class are parked).
 //  - A hidden primitive `__name` is a C++ runtime function; calling it outside std/ is an error.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TestPrimitives.h"
 #include "compiler/TypeChecker.h"
 

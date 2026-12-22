@@ -3,7 +3,7 @@
 // local name. Module-level `const` is a literal constant, inlined where it is read.
 #include "compiler/TypeChecker.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 

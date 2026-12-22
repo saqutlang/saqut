@@ -2,7 +2,7 @@
 // the typed methods of the std classes become runtime calls, and a value travels as a 64 bit slot:
 // a reference as its bits, an integer widened, a double by its bits, and a value of more than one
 // word (an opt or Result of a number) in a box of its own.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

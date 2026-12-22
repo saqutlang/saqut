@@ -2,7 +2,7 @@
 // aligned to its own size with the record at its lowest address. Records of spawned threads are
 // pooled and never unmapped, so a late unpark can always read one; a returned stack gives its
 // pages back. A fault in the guard region below the usable part is a stack overflow.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
@@ -55,7 +55,7 @@ GreenThread *mapThread(size_t usableBytes) {
     char *guardHigh = base + config::kStackAlignBytes - usableBytes;
     // Before the first write: a write into a writable reservation may bring in a huge page, whose
     // pages would stay resident in the guard region.
-    if (compiler::compilerMutation() != 179 && // mutation 179: no guard region below the stack
+    if (compilerMutation() != 179 && // mutation 179: no guard region below the stack
         mprotect(guardLow, (size_t)(guardHigh - guardLow), PROT_NONE) != 0) {
         // The guard splits the mapping, so this is the call that meets the kernel's limit.
         std::fputs("panic: out of memory: cannot map a thread stack, too many live threads for "
@@ -125,7 +125,7 @@ void overflowHandler(int, siginfo_t *info, void *context) {
     GreenThread *thread = tlsWorker ? tlsWorker->current.load(std::memory_order_relaxed) : nullptr;
     char *fault = static_cast<char *>(info->si_addr);
     if (thread && fault >= thread->guardLow && fault < thread->guardHigh) {
-        if (thread->panicEndsThread && compiler::compilerMutation() != 204) { // mutation 204
+        if (thread->panicEndsThread && compilerMutation() != 204) { // mutation 204
             uintptr_t top = (reinterpret_cast<uintptr_t>(thread->stackTop) - 256) & ~(uintptr_t)15;
             uc->uc_mcontext.gregs[REG_RSP] = static_cast<greg_t>(top - 8);
             uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(&overflowEndsThread);

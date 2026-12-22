@@ -1,6 +1,6 @@
 // HIR generation: expressions (issue #312). Every temporary is block-local: before control flow
 // splits (`&&`, `||`) the operands emitted so far are spilled into hidden variables.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "frontend/Lexer.h"
 

@@ -1,6 +1,6 @@
 #include "heavyir/HIR.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <functional>
@@ -876,10 +876,10 @@ class Verifier {
                             continue;
                         if (other.get() != bb.get())
                             continue; // a %temporary never leaves its block (checked elsewhere)
-                        if (j > i && !filled && compiler::compilerMutation() != 127) { // mutation 127
+                        if (j > i && !filled && compilerMutation() != 127) { // mutation 127
                             filled = true;
                             bool fullCopy = use.op == Op::BytesCopy && use.ops.size() == 5 && use.ops[0] == &made &&
-                                            (isZeroConstant(use.ops[1]) || compiler::compilerMutation() == 138) && use.ops[2] != &made &&
+                                            (isZeroConstant(use.ops[1]) || compilerMutation() == 138) && use.ops[2] != &made &&
                                             use.ops[4] == made.ops[0];
                             if (!fullCopy)
                                 at(&use, bb.get(),

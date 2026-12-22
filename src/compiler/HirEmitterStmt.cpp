@@ -1,6 +1,6 @@
 // HIR generation: statements (issue #312, #333). Scopes, loops and early exits carry the RC rules
 // 7, 8 and 12: whoever leaves a scope releases the reference locals declared in it.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"

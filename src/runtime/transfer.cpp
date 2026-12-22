@@ -2,7 +2,7 @@
 // has no other owner, and the deep copy behind `copy`. Both walk the graph over the TypeDesc field
 // tables. Strings are immutable values, not graph nodes; a channel inside a struct is a handle that
 // both sides share.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/frozen.h"
@@ -32,7 +32,7 @@ bool isNode(const ObjHeader *o) { return !isString(o) && !isHandle(o) && o->rc >
 // Mutation 226: one scratch list for the whole process instead of one per thread.
 Memory &scratch() {
     static Memory shared;
-    return compiler::compilerMutation() == 226 ? shared : *currentMemory();
+    return compilerMutation() == 226 ? shared : *currentMemory();
 }
 
 // The graph is unique when every node's count equals the edges coming from inside the graph (the
@@ -56,7 +56,7 @@ bool uniqueGraph(ObjHeader *root) {
             ObjHeader *child = *slot;
             if (isString(child)) {
                 if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1 &&
-                    compiler::compilerMutation() != 216)
+                    compilerMutation() != 216)
                     child->rc |= RC_MOVED;
                 else if (child->rc >= 0)
                     sharedStrings.push_back(slot);
@@ -91,7 +91,7 @@ bool uniqueGraph(ObjHeader *root) {
             candidateDied(*currentMemory(), node, (node->rc & RC_MOVED) != 0);
             node->rc &= ~RC_BUFFERED;
         }
-        if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+        if (compilerMutation() != 216) // mutation 216: no moved bit
             node->rc |= RC_MOVED;
     }
     return unique;
@@ -104,11 +104,11 @@ void separateStrings() {
         ObjHeader *shared = *slot;
         if ((shared->rc & RC_COUNT_MASK) <= 1) {
             // the others were in this graph and are copied already: this one leaves as it is
-            if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+            if (compilerMutation() != 216) // mutation 216: no moved bit
                 shared->rc |= RC_MOVED;
             continue;
         }
-        if (compiler::compilerMutation() == 211) // mutation 211: the string is not copied
+        if (compilerMutation() == 211) // mutation 211: the string is not copied
             continue;
         *slot = copyString(shared);
         (*slot)->rc |= RC_MOVED;
@@ -191,7 +191,7 @@ void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
         return;
     bool unique = uniqueGraph(root);
     if (!unique &&
-        saqut::compiler::compilerMutation() != 203) // mutation 203: a shared graph is moved
+        saqut::compilerMutation() != 203) // mutation 203: a shared graph is moved
         rt_panic_at(file, PANIC_SHARED, line, col);
     if (unique)
         separateStrings();
@@ -212,7 +212,7 @@ int64_t rt_deep_copy(int64_t value) { return deepCopy<0>(value); }
 // The same for a copy that leaves at once (`send(copy x)`, `spawn f(copy x)`): every object and
 // string of it is born moved, so the boundary does not walk it again.
 int64_t rt_deep_copy_crossing(int64_t value) {
-    if (saqut::compiler::compilerMutation() == 216) // mutation 216: no moved bit
+    if (saqut::compilerMutation() == 216) // mutation 216: no moved bit
         return deepCopy<0>(value);
     return deepCopy<RC_MOVED>(value);
 }

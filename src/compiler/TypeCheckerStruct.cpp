@@ -2,7 +2,7 @@
 // Names are declared first, fields resolved after, so a field may name a struct declared later.
 // A struct may refer to itself only through opt (an opt field can be null; an array can be
 // empty); containing itself directly could never be built.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <algorithm>

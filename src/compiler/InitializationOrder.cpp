@@ -6,7 +6,7 @@
 // conservative: a call that may reach several bodies (a virtual method) counts them all.
 #include "compiler/InitializationOrder.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <deque>
 #include <unordered_set>

@@ -2,7 +2,7 @@
 // that need a container live here: an element read is borrowed (`array_get`); rule 10 retains it
 // before an owned temporary base is released; rule 4 releases an overwritten element after the
 // write; storing into an array takes a count of its own (rule 6).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 #include "frontend/SyntaxTree.h"
 

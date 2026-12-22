@@ -3,7 +3,7 @@
 // constructor: inside a constructor `this` may only assign and read fields (each own field must
 // be assigned on every path before it is read and before the constructor ends; base fields count
 // after `super(...)`); a method call on `this` or `this` as a value is an error there.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 #include <algorithm>

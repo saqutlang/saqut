@@ -4,7 +4,7 @@
 // around such a call (rc-opt stops at any instruction it does not know).
 #include "compiler/PanicRoots.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 
 #include <unordered_set>
 

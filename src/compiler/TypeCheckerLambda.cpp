@@ -2,7 +2,7 @@
 // as a call argument (5.3); a function-typed parameter can only be called or passed on. The body
 // is checked in place, with the outer scopes visible: every outer name it uses becomes a capture
 // of this lambda and of every lambda between it and the name's scope (5.6, 5.8).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

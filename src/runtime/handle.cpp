@@ -2,7 +2,7 @@
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/isolate.h"
@@ -46,14 +46,14 @@ bool privateString(const ObjHeader *string) {
 // The slot's string becomes one nobody else holds.
 void separate(ObjHeader **slot) {
     ObjHeader *string = *slot;
-    if (compiler::compilerMutation() == 211) // mutation 211: the string is not copied
+    if (compilerMutation() == 211) // mutation 211: the string is not copied
         return;
     if (!privateString(string)) {
         *slot = copyString(string);
         string->rc -= 1;
         string = *slot;
     }
-    if (string->rc >= 0 && compiler::compilerMutation() != 216) // mutation 216: no moved bit
+    if (string->rc >= 0 && compilerMutation() != 216) // mutation 216: no moved bit
         string->rc |= RC_MOVED;
 }
 
@@ -62,7 +62,7 @@ void markMoved(Memory &memory, ObjHeader *node) {
     if (node->rc & RC_BUFFERED)
         candidateDied(memory, node, false);
     node->rc &= ~(RC_BUFFERED | RC_COLOR_MASK);
-    if (compiler::compilerMutation() != 216) // mutation 216: no moved bit
+    if (compilerMutation() != 216) // mutation 216: no moved bit
         node->rc |= RC_MOVED;
 }
 
@@ -88,7 +88,7 @@ void handleBorn(Handle &handle, const TypeDesc &desc, void (*destroy)(Handle *))
 int64_t liveHandles() { return gLiveHandles.load(); }
 
 void drainHandles() {
-    if (compiler::compilerMutation() == 221) // mutation 221: nothing is drained
+    if (compilerMutation() == 221) // mutation 221: nothing is drained
         return;
     std::vector<Handle *> alive;
     {

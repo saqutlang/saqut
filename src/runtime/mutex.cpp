@@ -1,7 +1,7 @@
 // Locking of `mutex<T>` (docs/ADR.md ADR-9/6, 7; DECISIONS.md K-120/6, K-126, K-127). The value of
 // a mutex travels as a 64 bit slot; nothing here depends on its size.
 #include "runtime/mutex.h"
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/heap.h"
@@ -72,7 +72,7 @@ bool waitForOwner(Mutex &mutex, uint64_t self) {
         // lives would be wrong: an owner unlocks without `lock` and may have ended since.
         if (mutex.poisoned)
             return false;
-        if (compiler::compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
+        if (compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
             !mutex.owner.compare_exchange_weak(seen, seen | kWaiting, std::memory_order_relaxed))
             continue;
         mutex.waiting.push_back(currentRef());

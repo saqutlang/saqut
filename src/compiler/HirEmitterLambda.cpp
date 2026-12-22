@@ -4,7 +4,7 @@
 // in place); a captured function value is the bound value itself. At the call site the
 // environment is built and `bind` makes the bound value (docs/heavyir-lowering.md "Stack
 // references"). Nothing here allocates or counts: the stack-bound values cannot escape (verifier).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

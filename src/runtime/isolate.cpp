@@ -1,7 +1,7 @@
 #include "runtime/isolate.h"
 #include "runtime/cycles.h"
 
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 
@@ -109,7 +109,7 @@ void releaseMemory(Isolate *isolate, Memory *memory, bool collect) {
     if (!memory->panicked)
         finishCycles(memory, debugChecksEnabled());
     else if (memory != isolate->mainMemory &&
-             compiler::compilerMutation() != 214) // mutation 214: no panic cleanup
+             compilerMutation() != 214) // mutation 214: no panic cleanup
         reclaimDeadMemory(*memory);
     std::lock_guard<std::mutex> lock(isolate->memoryLock);
     isolate->retiredLive += memory->live;

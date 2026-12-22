@@ -1,7 +1,7 @@
 // HIR generation: the std-only memory intrinsics (TypeCheckerIntrinsic.cpp). Each is a short run of
 // HeavyIR instructions, never a call: the std source stays ordinary saQut and the memory work is
 // what the backend does anyway (DECISIONS.md K-73, K-74, K-78).
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/HirEmitter.h"
 
 namespace saqut::compiler {

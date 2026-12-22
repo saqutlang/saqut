@@ -1,7 +1,7 @@
 // Type checker: errors as values (DECISIONS.md L-8.5-8.7, DECISIONS.md K-14). A failing function
 // returns Result<T>; `return value` is the success, `return Error("...")` the failure. `x?` passes
 // a failure up, `x catch e { ... }` handles it, `x ?? y` replaces it. Panics are not Results.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {

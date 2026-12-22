@@ -1,6 +1,6 @@
 // Type checker: statements (issue #312, arrays #333). `checkStatement` returns true when control
 // never falls through the statement; that drives the "missing return" analysis.
-#include "compiler/CompilerMutation.h"
+#include "support/CompilerMutation.h"
 #include "compiler/TypeChecker.h"
 
 namespace saqut::compiler {
