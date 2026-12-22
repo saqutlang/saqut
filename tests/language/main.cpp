@@ -1,6 +1,7 @@
 // Tests of the language server's language side (src/language/Analysis.h).
 //   saqut-language-tests                      the ctest run
 //   saqut-language-tests --fuzz C M FILE...   C cuts (0: all) and M token edits per file
+#include "Cases.h"
 #include "Fuzz.h"
 
 #include <cstdio>
@@ -17,5 +18,7 @@ int main(int argc, char **argv) {
                counts.sampledFiles, counts.cuts, counts.mutations);
         return 0;
     }
-    return 0;
+    testDefinitions();
+    printf("language tests: %d checks, %d failed\n", checks(), failures());
+    return failures() == 0 ? 0 : 1;
 }

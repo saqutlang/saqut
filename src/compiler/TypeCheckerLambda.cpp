@@ -59,6 +59,8 @@ const TypeChecker::Symbol *TypeChecker::resolveName(const SyntaxNode &at, const 
         captureName(at, name, found->second, depth, writes);
         if (!writes)
             nameReads_[&at] = found->second.id;
+        if (program_.editor)
+            program_.record.localUses[&at] = found->second.declaredAt;
         return &found->second;
     }
     return nullptr;
