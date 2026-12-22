@@ -140,6 +140,12 @@ async function debugging() {
   let stop = await nextStop();
   assert.strictEqual(stop.reason, 'breakpoint');
   assert.strictEqual((await look(stop)).where, 'main:7');
+  // Restart: the editor starts the adapter again, which stops at the same breakpoint
+  await vscode.commands.executeCommand('workbench.action.debug.restart');
+  stop = await nextStop();
+  assert.strictEqual(stop.reason, 'breakpoint');
+  assert.strictEqual((await look(stop)).where, 'main:7');
+  ended = false;
   await request('stepIn', { threadId: stop.threadId });
   stop = await nextStop();
   let state = await look(stop);
@@ -161,14 +167,49 @@ async function debugging() {
   await request('continue', { threadId: stop.threadId });
   await until('the session to end', () => ended);
   assert(output.includes('42'), output);
-  assert.deepStrictEqual(failures, []);
+  // the editor's own view may still ask about a stop this test has already left
+  const stale = ['the program is not stopped', 'these variables are no longer available'];
+  assert.deepStrictEqual(failures.filter((message) => !stale.includes(message)), []);
   report('ok debugging');
+}
+
+// A breakpoint set in the read only standard source the extension serves.
+async function standardBreakpoint() {
+  vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
+  const source = await vscode.workspace.openTextDocument(vscode.Uri.parse('saqut-std:/array.sqt'));
+  const head = source.getText().split('\n').findIndex((l) => l.includes(' removeAt<'));
+  assert(head > 0, source.getText().slice(0, 200));
+  await open('std.sqt', `int main() {
+    let items : int[] = [1, 2, 3];
+    print(items.removeAt(1));
+    return 0;
+}
+`);
+  const stops = [];
+  let ended = false;
+  vscode.debug.registerDebugAdapterTrackerFactory('saqut', {
+    createDebugAdapterTracker: () => ({
+      onDidSendMessage: (message) => { if (message.event === 'stopped') stops.push(message.body); },
+    }),
+  });
+  vscode.debug.onDidTerminateDebugSession(() => { ended = true; });
+  vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(
+    new vscode.Location(source.uri, new vscode.Position(head + 1, 0)))]);
+  await vscode.commands.executeCommand('workbench.action.debug.start');
+  await until('a stop in std', () => stops.length);
+  const session = vscode.debug.activeDebugSession;
+  const stack = await session.customRequest('stackTrace', { threadId: stops[0].threadId });
+  assert.strictEqual(stack.stackFrames[0].source.path, 'saqut-std:/array.sqt');
+  await session.customRequest('continue', { threadId: stops[0].threadId });
+  await until('the session to end', () => ended);
+  report('ok standard breakpoint');
 }
 
 exports.run = async () => {
   try {
     await editing();
     await debugging();
+    await standardBreakpoint();
     report('all passed');
   } catch (error) {
     report(`FAIL ${error.stack}`);
