@@ -132,6 +132,11 @@ void unparkThread(Isolate *isolate, int64_t id) {
         thread->unparkToken = true; // it is not parked yet: its next park returns at once
 }
 
+void unparkAllThreads(Isolate *isolate) {
+    for (size_t id = 1; id < isolate->threads.size(); ++id)
+        unparkThread(isolate, (int64_t)id);
+}
+
 void registerMainThread(Isolate *isolate, GreenThread *main) {
     if (isolate->wakeFd < 0) isolate->wakeFd = blockingMakeWakeFd();
     isolate->threads.assign(1, nullptr);
@@ -276,6 +281,13 @@ void rt_sleep(int64_t milliseconds) {
     isolate->sleepers.push_back(self);
     GreenThread *next = pickNext(isolate);
     switchFromTo(isolate, self, next);
+}
+
+bool rt_thread_alive(int64_t id) {
+    Isolate *isolate = currentIsolate();
+    if (id <= 0 || (size_t)id >= isolate->threads.size()) return false;
+    GreenThread *thread = isolate->threads[(size_t)id];
+    return thread && thread->state != ThreadState::Done;
 }
 
 int64_t rt_thread_self() { return currentIsolate()->current->id; }

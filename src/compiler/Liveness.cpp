@@ -27,6 +27,10 @@ class Liveness {
         case NodeKind::Name:
             live_.insert(std::string(node.text));
             return;
+        case NodeKind::LockStatement:
+            scoped({std::string(node.text)}, [&] { walk(*node.children[1]); });
+            walk(*node.children[0]);
+            return;
         case NodeKind::Declarator:
             live_.erase(std::string(node.text));
             children(node);
@@ -72,6 +76,7 @@ class Liveness {
         case NodeKind::Lambda: // it may run at any point of the call it is written in
             mentioned(node);
             return;
+        case NodeKind::New: // `mutex<T>(v)` sends its value
         case NodeKind::Call:
             if (program_.sendCalls.count(&node) != 0 || program_.spawns.count(&node) != 0)
                 program_.liveAfter[&node].insert(live_.begin(), live_.end());

@@ -65,6 +65,7 @@ FunctionInfo *TypeChecker::findPrimitive(const std::string &name) {
         {"__thread_park", "rt_park", Ty::Void, {}},
         {"__thread_unpark", "rt_unpark", Ty::Void, {Ty::Long}},
         {"__thread_self", "rt_thread_self", Ty::Long, {}},
+        {"__thread_alive", "rt_thread_alive", Ty::Bool, {Ty::Long}},
         {"__thread_yield", "rt_yield", Ty::Void, {}},
         {"__thread_sleep", "rt_sleep", Ty::Void, {Ty::Long}},
         {"__sched_cpu_count", "rt_cpu_count", Ty::Long, {}},

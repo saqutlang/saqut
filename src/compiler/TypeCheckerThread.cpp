@@ -32,11 +32,11 @@ std::string TypeChecker::notSendableReason(Ty type,
             return "a nested opt of a struct or array cannot be sent yet";
         return notSendableReason(type.element(), visiting);
     case TyKind::Result:
-        if (isReferenceTy(type.element()) && !isChannelTy(type.element()))
+        if (isReferenceTy(type.element()) && !isHandleTy(type.element()))
             return "a `Result` holding a struct, array or string cannot be sent yet";
         return notSendableReason(type.element(), visiting);
     case TyKind::Struct: {
-        if (isChannelTy(type))
+        if (isHandleTy(type))
             return "";
         StructInfo *info = type.structInfo();
         if (info->classInfo != nullptr)
@@ -85,6 +85,8 @@ bool TypeChecker::requireSendable(const SyntaxNode &at, Ty type, const std::stri
         message = "a lambda cannot be sent";
     else if (use == "channel type")
         message = subject + " cannot be a channel type" + detail;
+    else if (use == "mutex type")
+        message = subject + " cannot be held by a mutex" + detail;
     else if (use == "copy" && isClass)
         message = "`copy` cannot be applied to " + subject;
     else if (use == "spawn")
@@ -157,6 +159,8 @@ bool TypeChecker::rejectTransferKeywords(const SyntaxNode &call) {
         NodeKind kind = call.children[i]->kind;
         if (kind != NodeKind::MoveArgument && kind != NodeKind::CopyArgument)
             continue;
+        if (kind == NodeKind::CopyArgument && lockDepth_ > 0)
+            continue;
         found = true;
         report(DiagnosticCode::MoveOutsideThreadBoundary, *call.children[i],
                std::string("`") + (kind == NodeKind::MoveArgument ? "move" : "copy") +
@@ -227,7 +231,8 @@ void TypeChecker::checkThreadGlobals() {
             const ModuleValueInfo &value = *read.value;
             bool immutable =
                 value.isConst && (isNumericTy(value.type) || value.type == Ty::Bool ||
-                                  value.type == Ty::String || value.type.is(TyKind::Enum));
+                                  value.type == Ty::String || value.type.is(TyKind::Enum) ||
+                                  (isHandleTy(value.type) && !isChannelTy(value.type)));
             if (!immutable && reported.insert({read.node->span.file, read.node->span.begin}).second)
                 found.push_back({read.node, &value});
         }
@@ -242,8 +247,8 @@ void TypeChecker::checkThreadGlobals() {
     for (const auto &use : found)
         report(DiagnosticCode::GlobalFromThread, *use.first,
                "global `" + use.second->name + "` cannot be used by spawned code",
-               "only a `const` number, bool or string is shared between threads; pass a value or a "
-               "channel");
+               "only a `const` number, bool, string, `atomic` or `mutex` is shared between "
+               "threads; pass a value or a channel");
 }
 
 } // namespace saqut::compiler

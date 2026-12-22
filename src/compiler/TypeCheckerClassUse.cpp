@@ -155,6 +155,8 @@ std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, 
 Ty TypeChecker::checkNew(const SyntaxNode &node) {
     if (node.text == "channel")
         return checkChannelCreation(node);
+    if (node.text == "mutex" || node.text == "atomic")
+        return checkSyncCreation(node);
     if (node.children[0]->kind == NodeKind::NamedType && node.children[0]->text == "channel") {
         report(DiagnosticCode::TypeMismatch, node, "a channel is created without `new`: `channel<T>(capacity)`");
         return Ty::Error;

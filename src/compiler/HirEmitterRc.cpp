@@ -89,6 +89,7 @@ void HirEmitter::keepReference(hir::Var *variable, Ty type) {
 // slot is never released.
 void HirEmitter::releaseScopes(size_t fromDepth) {
     for (size_t i = scopes_.size(); i-- > fromDepth;) {
+        emitUnlock(scopes_[i]);
         auto &references = scopes_[i].references;
         for (size_t j = references.size(); j-- > 0;) {
             auto stamp = localStamps_.find(references[j].variable);

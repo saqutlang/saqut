@@ -71,6 +71,39 @@ void Parser::skipToStatementBoundary() {
     }
 }
 
+// `lock` is not reserved: `lock (...) {` is the statement, anything else a call of a function `lock`.
+bool Parser::isLockStart() const {
+    if (current().kind != TokenKind::Identifier || current().text != "lock" ||
+        lookahead(1).kind != TokenKind::LeftParen)
+        return false;
+    int depth = 0;
+    for (size_t i = 1; lookahead(i).kind != TokenKind::EndOfFile; ++i) {
+        if (lookahead(i).kind == TokenKind::LeftParen)
+            ++depth;
+        else if (lookahead(i).kind == TokenKind::RightParen && --depth == 0)
+            return lookahead(i + 1).kind == TokenKind::LeftBrace;
+    }
+    return false;
+}
+
+// `lock (mutex as name) { ... }` (DECISIONS.md K-120/6): the node text is the name.
+const SyntaxNode *Parser::parseLock() {
+    size_t begin = current().span.begin;
+    advance(); // lock
+    advance(); // (
+    const SyntaxNode *mutex = parseUnary(); // not parseExpression: `as` is not a cast here
+    std::string_view name;
+    if (expect(TokenKind::As, "`lock (mutex as name)`") && at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        expect(TokenKind::Identifier, "`lock (mutex as name)`");
+    expect(TokenKind::RightParen, "`lock (mutex as name)`");
+    SyntaxNode *node = makeNode(NodeKind::LockStatement, begin, name);
+    node->children = {mutex, parseBlockOrRecover()};
+    node->span = spanFrom(begin);
+    return node;
+}
+
 const SyntaxNode *Parser::parseBlock() {
     DepthScope depth(*this);
     size_t begin = current().span.begin;
@@ -139,6 +172,8 @@ const SyntaxNode *Parser::parseStatement() {
         at(TokenKind::Super) || at(TokenKind::Interface); // super(...); a misplaced interface
     if (isReservedKeyword(current().kind) && !usable)
         return parseUnsupported("`" + std::string(current().text) + "` is reserved and");
+    if (isLockStart())
+        return parseLock();
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {

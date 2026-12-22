@@ -86,16 +86,32 @@ void Walker::walk(const SyntaxNode &node) {
                   state_);
         state_.reachable = false;
         return;
+    case NodeKind::Yield:
     case NodeKind::Return:
+        checkLockResult(node);
         for (const SyntaxNode *child : node.children)
             walk(*child);
+        if (node.kind == NodeKind::Yield)
+            return;
         state_.reachable = false;
         return;
     case NodeKind::Lambda:
         lambda(node);
         return;
     case NodeKind::Call:
+        checkLockCall(node);
         call(node);
+        return;
+    case NodeKind::New:
+        checkLockCall(node);
+        if (program_.sendCalls.count(&node) != 0) // `mutex<T>(v)`
+            transfer(*node.children[1], "mutex");
+        else
+            for (size_t i = 1; i < node.children.size(); ++i)
+                walk(*node.children[i]);
+        return;
+    case NodeKind::LockStatement:
+        lockBlock(node);
         return;
     default:
         for (const SyntaxNode *child : node.children)
@@ -111,12 +127,15 @@ void Walker::declaratorNode(const SyntaxNode &node) {
         walk(*node.children[1]);
         owned = owned || isOwned(*node.children[1]);
     }
+    int lock = node.children.size() > 1 ? derived(*node.children[1]) : 0;
     declare(std::string(node.text), owned);
+    state_.variables.back().lock = lock;
 }
 
 void Walker::assignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     walk(*node.children[1]);
+    checkLockStore(node);
     int index = localOf(target);
     if (index >= 0 && node.text == "=") {
         state_.variables[index].movedBy = nullptr;
@@ -147,12 +166,15 @@ void Walker::forEachLoop(const SyntaxNode &node) {
         merge(loops_.back().breaks, state_);
         size_t mark = state_.variables.size();
         declare(std::string(node.text), owned);
+        if (sequence.is(TyKind::Array) && isMovableTy(sequence.element()))
+            state_.variables.back().lock = derived(*node.children[1]);
         walk(*node.children[2]);
         state_.variables.resize(mark);
     });
 }
 
 void Walker::lambda(const SyntaxNode &node) {
+    checkLockLambda(node);
     State before = state_;
     size_t base = lambdaBase_;
     lambdaBase_ = state_.variables.size();

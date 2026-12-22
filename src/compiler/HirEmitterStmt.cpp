@@ -97,6 +97,9 @@ void HirEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::SwitchStatement:
         emitSwitchStatement(node);
         break;
+    case NodeKind::LockStatement:
+        emitLock(node);
+        break;
     case NodeKind::SpawnStatement:
         emitSpawn(node);
         break;

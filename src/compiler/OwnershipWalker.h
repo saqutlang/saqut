@@ -19,6 +19,7 @@ struct Variable {
     bool owned = false;
     bool parameter = false;
     const char *movedBy = nullptr; // "send" / "spawn" once it was moved on some path
+    int lock = 0;                  // it refers into the value of this `lock` block (K-121/13)
 };
 
 struct State {
@@ -154,6 +155,16 @@ class Walker {
     void branches(const SyntaxNode &node);
     void switchCases(const SyntaxNode &node);
     void walk(const SyntaxNode &node);
+    // ---- OwnershipLock.cpp
+    void lockBlock(const SyntaxNode &node);
+    int derived(const SyntaxNode &node) const;
+    bool isFresh(const SyntaxNode &node) const;
+    int rootLock(const SyntaxNode &node) const;
+    void checkLockStore(const SyntaxNode &node);
+    void checkLockCall(const SyntaxNode &node);
+    void checkLockResult(const SyntaxNode &node);
+    void checkLockLambda(const SyntaxNode &node);
+    void escape(const SyntaxNode &node, const std::string &what);
     void declaratorNode(const SyntaxNode &node);
     void assignment(const SyntaxNode &node);
     void forLoop(const SyntaxNode &node);
@@ -167,6 +178,7 @@ class Walker {
     std::vector<Loop> loops_;
     size_t lambdaBase_ = 0; // variables below this index belong to the functions around a lambda
     int quiet_ = 0;
+    std::vector<size_t> lockFloors_; // per open `lock` block: the variables declared outside it
 };
 
 } // namespace saqut::compiler::ownership

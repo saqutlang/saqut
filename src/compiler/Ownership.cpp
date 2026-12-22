@@ -1,9 +1,9 @@
 // The ownership rule of the thread boundary (DECISIONS.md K-120/18, 24): "you cannot give away what
 // you do not own". A function owns a primitive, and a struct or array that it made itself (a
-// literal, `T.create`, `copy`) or took from a channel. A struct or array that came from a
-// parameter, a field, an element, a call or another variable is borrowed. `send` / `spawn` of an
-// owned local moves it: any later use on any path is an error. The analysis looks at one function
-// body only; aliases it cannot see are caught at run time (rt_transfer_check).
+// literal, `copy`), took from a channel or got back from a call. A struct or array that came from
+// a parameter, a field, an element or another variable is borrowed. `send` / `spawn` of an owned
+// local moves it: any later use on any path is an error. The analysis looks at one function body
+// only; aliases it cannot see are caught at run time (rt_transfer_check).
 #include "compiler/Ownership.h"
 
 #include "compiler/CompilerMutation.h"
@@ -21,7 +21,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 void checkOwnership(TypedProgram &program, frontend::DiagnosticSink &sink) {
-    if (program.sendCalls.empty() && program.spawns.empty())
+    if (program.sendCalls.empty() && program.spawns.empty() && program.locks.empty())
         return; // a program without threads pays nothing
     ownership::Walker walker(program, sink);
     for (auto &info : program.functions)

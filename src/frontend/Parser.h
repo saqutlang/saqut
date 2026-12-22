@@ -110,6 +110,8 @@ class Parser {
 
     // ---- ParserStatement.cpp ----
     const SyntaxNode *parseStatement();
+    bool isLockStart() const;
+    const SyntaxNode *parseLock();
     const SyntaxNode *parseBlock();
     const SyntaxNode *parseBlockOrRecover();
     SyntaxNode *parseLetOrConst(bool requireSemicolon);

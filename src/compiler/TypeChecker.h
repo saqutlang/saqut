@@ -205,10 +205,16 @@ class TypeChecker {
     std::string notSendableReason(Ty type, std::unordered_set<const void *> &visiting) const;
     bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
     Ty checkChannelCreation(const frontend::SyntaxNode &node);
+    // ---- TypeCheckerSync.cpp
+    Ty resolveSyncType(const frontend::SyntaxNode &typeNode);
+    Ty checkSyncCreation(const frontend::SyntaxNode &node);
+    bool checkLock(const frontend::SyntaxNode &node);
+    TypedProgram::MutexMethods mutexMethodsOf(Ty mutex);
     bool checkSendArgument(const frontend::SyntaxNode &call, Ty channel);
     void checkSpawn(const frontend::SyntaxNode &node);
     void checkThreadGlobals();
     bool rejectTransferKeywords(const frontend::SyntaxNode &call);
+    int lockDepth_ = 0; // inside `lock` blocks `copy` is a value (K-121/13)
 
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
     bool accepts(Ty target, Ty actual) const;

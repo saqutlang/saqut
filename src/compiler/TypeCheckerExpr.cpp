@@ -90,6 +90,17 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, Ty::Bool);
     case NodeKind::Paren:
         return record(node, checkExpression(*node.children[0], hint));
+    case NodeKind::CopyArgument: // K-121/13: what leaves or enters a `lock` block is a copy
+        if (lockDepth_ > 0) {
+            Ty type = checkExpression(*node.children[0], hint);
+            if (type != Ty::Error)
+                requireSendable(node, type, "copy");
+            return record(node, type);
+        }
+        report(DiagnosticCode::MoveOutsideThreadBoundary, node,
+               "`copy` is only valid in `send`, `spawn`, `lock` and `let x : T = copy ...`");
+        checkExpression(*node.children[0], hint);
+        return Ty::Error;
     case NodeKind::Name: {
         const Symbol *symbol = resolveName(node, std::string(node.text), false);
         const ModuleValueInfo *constant =

@@ -109,6 +109,8 @@ void threadDestroy(GreenThread *thread);
 void registerMainThread(Isolate *isolate, GreenThread *main);
 void unparkThread(Isolate *isolate, int64_t id); // wake `id`, or leave it a token if it is not parked yet
 void destroyAllThreads(Isolate *isolate);
+// Every waiter looks at its condition again (they all wait in loops): a dead thread may have held a lock.
+void unparkAllThreads(Isolate *isolate);
 // A green thread that runs `entry(argument)` and is ended alone by a panic.
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).

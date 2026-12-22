@@ -105,7 +105,8 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::Double:
     case TokenKind::String:
         // `channel` is a keyword only as `channel<T>(...)`; elsewhere it stays a name
-        if (current().text == "channel" && lookahead(1).kind == TokenKind::Less)
+        if ((current().text == "channel" || current().text == "mutex" || current().text == "atomic") &&
+            lookahead(1).kind == TokenKind::Less)
             return parseChannelCreation();
         if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
             return parseLambda();

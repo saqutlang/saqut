@@ -13,6 +13,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 #include <mutex>
+#include <unordered_set>
 #include <vector>
 
 #ifdef SAQUT_ASAN_BUILD
@@ -62,7 +63,7 @@ void asanUnpoisonStack([[maybe_unused]] void *low, [[maybe_unused]] size_t size)
 
 std::vector<Isolate *> gIsolates;
 std::mutex gIsolatesMutex;
-std::vector<uintptr_t> gStacks; // bases of the live reservations (the signal handler reads it)
+std::unordered_set<uintptr_t> gStacks; // bases of the live reservations (the signal handler reads it)
 std::vector<GreenThread *> gIdleStacks;
 uint32_t gNextId = 1;
 
@@ -93,7 +94,7 @@ void overflowHandler(int, siginfo_t *info, void *context) {
     auto *uc = static_cast<ucontext_t *>(context);
     auto sp = (uintptr_t)uc->uc_mcontext.gregs[REG_RSP];
     uintptr_t base = sp & ~(uintptr_t)(config::kStackAlignBytes - 1);
-    if (std::find(gStacks.begin(), gStacks.end(), base) != gStacks.end()) {
+    if (gStacks.count(base) != 0) {
         auto *thread = reinterpret_cast<GreenThread *>(base);
         char *fault = static_cast<char *>(info->si_addr);
         if (thread->magic == kThreadMagic && fault >= thread->guardLow && fault < thread->guardHigh) {
@@ -181,14 +182,14 @@ GreenThread *threadCreate(Isolate *isolate, size_t usableBytes) {
     if (compiler::compilerMutation() != 179 && // mutation 179: no guard region below the stack
         mprotect(thread->guardLow, (size_t)(thread->guardHigh - thread->guardLow), PROT_NONE) != 0)
         _exit(101);
-    gStacks.push_back(reinterpret_cast<uintptr_t>(base));
+    gStacks.insert(reinterpret_cast<uintptr_t>(base));
     return thread;
 }
 
 void threadDestroy(GreenThread *thread) {
     auto base = reinterpret_cast<uintptr_t>(thread);
     thread->~GreenThread();
-    gStacks.erase(std::remove(gStacks.begin(), gStacks.end(), base), gStacks.end());
+    gStacks.erase(base);
     munmap(thread, config::kStackAlignBytes);
 }
 

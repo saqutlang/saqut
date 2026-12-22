@@ -22,9 +22,14 @@ namespace saqut::rt {
 namespace {
 
 bool isString(const ObjHeader *o) { return o->desc->kind == KIND_STRING; }
-bool isHandle(const ObjHeader *o) { // the class behind `channel<T>` (std/channel.sqt); no other
-                                    // class is sendable
-    return o->desc->kind == KIND_OBJ && std::strstr(o->desc->name, "__Channel") != nullptr;
+// The classes behind `channel<T>`, `mutex<T>` and `atomic<T>` (std); no other class is sendable.
+bool isHandle(const ObjHeader *o) {
+    if (o->desc->kind != KIND_OBJ)
+        return false;
+    for (const char *name : {"__Channel", "__Mutex", "__Atomic"})
+        if (std::strstr(o->desc->name, name) != nullptr)
+            return true;
+    return false;
 }
 bool isNode(const ObjHeader *o) { return o->rc >= 0 && !isString(o) && !isHandle(o); }
 

@@ -140,6 +140,9 @@ unsigned bitsOf(Ty type); // integer/double width
 bool isWeakTarget(Ty type);
 // `channel<T>` (std/channel.sqt)
 bool isChannelTy(Ty type);
+// `channel<T>`, `mutex<T>`, `atomic<T>`: a handle both sides of a thread boundary share
+bool isHandleTy(Ty type);
+bool isMutexTy(Ty type);
 // A struct or array (or opt of one): a mutable heap value that `send` moves; false for strings and channels.
 bool isMovableTy(Ty type);
 // Values that are references counted by RC: string, array, struct, opt of those.

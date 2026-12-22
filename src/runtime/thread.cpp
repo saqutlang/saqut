@@ -51,6 +51,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     if (compiler::compilerMutation() == 190)
         return false; // mutation 190: a panic in a thread ends the program
     gThreadPanicked.store(true);
+    unparkAllThreads(thread->isolate);
     abandonCurrentThread(thread->isolate);
 }
 

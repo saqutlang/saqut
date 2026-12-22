@@ -10,7 +10,7 @@
 namespace saqut::compiler {
 
 bool isWeakTarget(Ty type) {
-    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr &&
+    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr && !isHandleTy(type) && // shared by threads
            !type.structInfo()->classInfo->isInterface;
 }
 

@@ -332,6 +332,7 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_join", "void (i64)"},
         {"rt_sleep", "void (i64)"},
         {"rt_thread_self", "i64 ()"},
+        {"rt_thread_alive", "bool (i64)"},
         {"rt_thread_count", "i64 ()"},
         {"rt_test_block", "void (i64)"},
     };

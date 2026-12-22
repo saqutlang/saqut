@@ -342,7 +342,9 @@ std::vector<hir::Value *> HirEmitter::valuesOf(const std::vector<Val> &values) {
 HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
     Ty classType = typeOf(node);
     const StructInfo &type = *classType.structInfo();
-    std::vector<Val> arguments = initArguments(node, classType);
+    // the value of `mutex<T>(v)` is not a constructor argument: it is stored once the object exists
+    std::vector<Val> arguments =
+        node.text == "mutex" ? std::vector<Val>{} : initArguments(node, classType);
     locate(node);
     if (isChannelTy(classType))
         arguments[0] = checkedCapacity(node, arguments[0]);
@@ -355,7 +357,10 @@ HirEmitter::Val HirEmitter::emitNew(const SyntaxNode &node) {
     for (size_t i = 0; i < type.fields.size(); ++i)
         values.push_back(
             {static_cast<int>(i), builder_.fieldGet(structT, fields, static_cast<int>(i))});
-    return {builder_.objNew(hirType(classType), values), Own::Owned, classType};
+    Val object{builder_.objNew(hirType(classType), values), Own::Owned, classType};
+    if (node.text == "mutex")
+        storeInNewMutex(node, object);
+    return object;
 }
 
 } // namespace saqut::compiler

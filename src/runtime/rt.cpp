@@ -116,6 +116,7 @@ void rt_unpark(int64_t id);
 void rt_join(int64_t id);
 void rt_sleep(int64_t milliseconds);
 int64_t rt_thread_self();
+bool rt_thread_alive(int64_t id);
 int64_t rt_thread_count();
 void rt_test_block(int64_t milliseconds);
 int64_t rt_cc_collect();
@@ -575,6 +576,7 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_join", (void *)&rt_join},
         {"rt_sleep", (void *)&rt_sleep},
         {"rt_thread_self", (void *)&rt_thread_self},
+        {"rt_thread_alive", (void *)&rt_thread_alive},
         {"rt_thread_count", (void *)&rt_thread_count},
         {"rt_test_block", (void *)&rt_test_block},
         {"rt_cc_collect", (void *)&rt_cc_collect},

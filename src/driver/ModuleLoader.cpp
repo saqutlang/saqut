@@ -30,6 +30,7 @@ bool ModuleLoader::load(const std::string &entryPath) {
     // `channel<T>` (std/channel.sqt) comes after the user's files: their module numbers (the HIR symbol prefixes)
     // stay what they were
     standardIndex("channel");
+    standardIndex("sync"); // `mutex<T>`, `atomic<T>`
     return true;
 }
 

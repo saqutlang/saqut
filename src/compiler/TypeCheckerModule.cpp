@@ -28,6 +28,9 @@ void TypeChecker::declareModuleTypes(ModuleScope &module) {
     }
     if (module.isStandard && module.structs.count("__Channel") != 0)
         program_.channelStruct = module.structs.at("__Channel");
+    if (module.isStandard && module.structs.count("__Mutex") != 0)
+        for (const auto &entry : module.structs)
+            program_.syncStructs[entry.first] = entry.second;
 }
 
 void TypeChecker::declareModuleValues(ModuleScope &module) {

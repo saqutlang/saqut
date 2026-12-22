@@ -56,6 +56,12 @@ class HirEmitter {
     struct Scope {
         std::unordered_map<std::string, Binding> names;
         std::vector<Local> references; // reference locals declared here, in declaration order
+        struct Unlock {                // the scope of a `lock` block
+            hir::Var *mutex = nullptr;
+            Ty type = Ty::Error;
+            std::string name;
+            FunctionInfo *method = nullptr;
+        } unlock;
     };
     struct Loop {
         hir::Block *breakTarget = nullptr;
@@ -260,6 +266,10 @@ class HirEmitter {
     void emptyMovedLocal(const frontend::SyntaxNode &argument);
     void emitSpawn(const frontend::SyntaxNode &node);
     void emitSpawnThunks();
+    // ---- HirEmitterSync.cpp
+    void storeInNewMutex(const frontend::SyntaxNode &node, const Val &mutex);
+    void emitLock(const frontend::SyntaxNode &node);
+    void emitUnlock(const Scope &scope);
     void releaseDeadLocals(const frontend::SyntaxNode &call, const std::vector<const frontend::SyntaxNode *> &arguments);
     void holdOperand(const frontend::SyntaxNode &argument, Val &value);
     Val checkedCapacity(const frontend::SyntaxNode &node, const Val &capacity);

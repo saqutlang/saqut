@@ -1,0 +1,164 @@
+// `mutex<T>` and `atomic<T>` (DECISIONS.md K-120/6, 22, K-121/13): the types behind the two keywords, loaded in every
+// program; users cannot name them. All green threads run on one OS thread and are only preempted at function entries
+// and loop edges, so the straight-line bodies below are atomic. Running threads on several OS threads needs real
+// atomic instructions here.
+
+export class __Mutex<T> {
+    private value : opt<T>; // filled right after creation, never empty afterwards
+    private owner : long;   // the id of the green thread inside `lock`, 0: free
+    private waiting : long[];
+
+    __Mutex() {
+        this.value = null;
+        this.owner = 0;
+        this.waiting = [];
+    }
+
+    // false: the owner died holding the lock (poisoned); the lock statement panics.
+    public bool lock() {
+        while (this.owner != 0) {
+            if (!__thread_alive(this.owner)) {
+                return false;
+            }
+            this.waiting.push(__thread_self());
+            __thread_park();
+        }
+        this.owner = __thread_self();
+        return true;
+    }
+
+    public opt<T> get() {
+        return this.value;
+    }
+
+    // Stores the value (the block may have replaced it) and lets the waiting threads try again.
+    public void unlock(next : T) {
+        this.value = next;
+        this.owner = 0;
+        let ids : long[] = this.waiting;
+        this.waiting = [];
+        for (const id : long in ids) {
+            __thread_unpark(id);
+        }
+    }
+}
+
+export class __Atomic_int {
+    private value : int;
+
+    __Atomic_int(value : int) {
+        this.value = value;
+    }
+
+    public int get() {
+        return this.value;
+    }
+
+    public void set(next : int) {
+        this.value = next;
+    }
+
+    public bool compareExchange(expected : int, desired : int) {
+        if (this.value != expected) {
+            return false;
+        }
+        this.value = desired;
+        return true;
+    }
+
+    public void add(amount : int) {
+        this.value = this.value + amount;
+    }
+
+    public void sub(amount : int) {
+        this.value = this.value - amount;
+    }
+}
+
+export class __Atomic_long {
+    private value : long;
+
+    __Atomic_long(value : long) {
+        this.value = value;
+    }
+
+    public long get() {
+        return this.value;
+    }
+
+    public void set(next : long) {
+        this.value = next;
+    }
+
+    public bool compareExchange(expected : long, desired : long) {
+        if (this.value != expected) {
+            return false;
+        }
+        this.value = desired;
+        return true;
+    }
+
+    public void add(amount : long) {
+        this.value = this.value + amount;
+    }
+
+    public void sub(amount : long) {
+        this.value = this.value - amount;
+    }
+}
+
+export class __Atomic_uint {
+    private value : uint;
+
+    __Atomic_uint(value : uint) {
+        this.value = value;
+    }
+
+    public uint get() {
+        return this.value;
+    }
+
+    public void set(next : uint) {
+        this.value = next;
+    }
+
+    public bool compareExchange(expected : uint, desired : uint) {
+        if (this.value != expected) {
+            return false;
+        }
+        this.value = desired;
+        return true;
+    }
+
+    public void add(amount : uint) {
+        this.value = this.value + amount;
+    }
+
+    public void sub(amount : uint) {
+        this.value = this.value - amount;
+    }
+}
+
+export class __Atomic_bool {
+    private value : bool;
+
+    __Atomic_bool(value : bool) {
+        this.value = value;
+    }
+
+    public bool get() {
+        return this.value;
+    }
+
+    public void set(next : bool) {
+        this.value = next;
+    }
+
+    public bool compareExchange(expected : bool, desired : bool) {
+        if (this.value != expected) {
+            return false;
+        }
+        this.value = desired;
+        return true;
+    }
+}

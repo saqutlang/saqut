@@ -203,7 +203,13 @@ std::string tyName(Ty type) {
     case TyKind::Weak:
         return "weak<" + tyName(type.element()) + ">";
     case TyKind::Struct: {
-        std::string text = isChannelTy(type) ? "channel" : type.structInfo()->name;
+        std::string text = type.structInfo()->name;
+        if (text == "__Channel")
+            text = "channel";
+        else if (text == "__Mutex")
+            text = "mutex";
+        else if (text.rfind("__Atomic_", 0) == 0)
+            return "atomic<" + text.substr(9) + ">";
         std::vector<Ty> arguments = type.parameters();
         for (size_t i = 0; i < arguments.size(); ++i)
             text += (i == 0 ? "<" : ", ") + tyName(arguments[i]);
@@ -228,10 +234,19 @@ bool isChannelTy(Ty type) {
     return type.is(TyKind::Struct) && type.structInfo()->name == "__Channel";
 }
 
+bool isMutexTy(Ty type) {
+    return type.is(TyKind::Struct) && type.structInfo()->name == "__Mutex";
+}
+
+bool isHandleTy(Ty type) {
+    return isChannelTy(type) || isMutexTy(type) ||
+           (type.is(TyKind::Struct) && type.structInfo()->name.rfind("__Atomic_", 0) == 0);
+}
+
 bool isMovableTy(Ty type) {
     if (type.is(TyKind::Optional))
         return isMovableTy(type.element());
-    return type.is(TyKind::Array) || (type.is(TyKind::Struct) && !isChannelTy(type));
+    return type.is(TyKind::Array) || (type.is(TyKind::Struct) && !isHandleTy(type));
 }
 
 bool isIntegerTy(Ty type) {

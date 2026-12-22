@@ -332,6 +332,8 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
     case NodeKind::SpawnStatement:
         checkSpawn(node);
         return false;
+    case NodeKind::LockStatement:
+        return checkLock(node);
     case NodeKind::Return:
         checkReturn(node);
         return true;
