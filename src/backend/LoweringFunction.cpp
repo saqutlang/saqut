@@ -1,8 +1,32 @@
 #include "backend/LoweringFunction.h"
+#include "support/CompilerMutation.h"
+
+#include <unordered_set>
 
 namespace saqut::backend::lowering {
 
 using namespace saqut::lir;
+
+namespace {
+
+// The blocks that a later block (or the block itself) branches back to.
+std::unordered_set<const BasicBlock *> loopHeaders(const Function &f) {
+    std::unordered_set<const BasicBlock *> before, headers;
+    for (auto &bb : f.blocks) {
+        before.insert(bb.get());
+        for (auto &I : bb->insts)
+            for (const BasicBlock *target : I->blocks)
+                if (before.count(target))
+                    headers.insert(target);
+    }
+    return headers;
+}
+
+bool sameLocation(const SrcLoc &a, const SrcLoc &b) {
+    return a.file == b.file && a.line == b.line && a.col == b.col;
+}
+
+} // namespace
 
 void FunctionBodyLowering::define(const Function &f) {
     auto *F = maps_.functions[&f];
@@ -48,16 +72,29 @@ void FunctionBodyLowering::initializeVariables(const Function &f) {
 
 // %temporaries are block-local, so the blocks can be processed in text order
 void FunctionBodyLowering::lowerBlocks(const Function &f) {
+    std::unordered_set<const BasicBlock *> headers = loopHeaders(f);
+    SrcLoc previous; // of the last instruction of the block before this one
     for (auto &bb : f.blocks) {
         b_.SetInsertPoint(maps_.blocks[bb.get()]);
+        // The code that joins branches or steps a loop (`if.end`, `each.step`) carries the location
+        // of the statement before it, which may never have run: no line for it, or a debugger stops
+        // on a body that is not executed. A loop header keeps it: it is where each turn stops.
+        // mutation 295: joins keep the line of the statement before them
+        bool joins = !headers.count(bb.get()) && previous.valid() && compilerMutation() != 295;
         for (auto &I : bb->insts) {
-            setLoc(I->loc);
+            joins = joins && sameLocation(I->loc, previous);
+            if (joins && debug_)
+                debug_->setNoStatement();
+            else
+                setLoc(I->loc);
             auto *v = instructions_.inst(*I);
             if (I->dest)
                 b_.CreateStore(v, maps_.variables.at(I->dest));
             else if (v)
                 maps_.values[I.get()] = v;
         }
+        if (!bb->insts.empty())
+            previous = bb->insts.back()->loc;
     }
 }
 

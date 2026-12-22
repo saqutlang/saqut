@@ -116,7 +116,7 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     auto &I = *self->impl_;
     I.opts = opts;
 #ifdef SAQUT_TSAN_BUILD
-    I.opts.tsan = true; // TSan build of saqut: the JIT code is always instrumented too
+    I.opts.tsan = !I.opts.debugger; // TSan build of saqut: the JIT code is instrumented too
     static bool tsanInit = [] {
         // no function entry/exit notes in the generated code: ThreadSanitizer keeps a shadow stack
         // of 64 Ki frames without a bounds check, which saQut recursion overflows (the frames of

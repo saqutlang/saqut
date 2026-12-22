@@ -1,5 +1,6 @@
 // Stepping (Stepper.h).
 #include "debugger/Stepper.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::debugger {
 
@@ -90,7 +91,7 @@ bool Stepper::hit(uint64_t record, const Registers &registers) {
     uint64_t address = registers.pc();
     if (kind_ == Kind::Entry)
         return true;
-    if (record != record_)
+    if (record != record_ && compilerMutation() != 291) // mutation 291: any thread ends a step
         return false;
     if (skipSite_ != 0 && address == skipSite_ && registers.stackPointer() == skipStack_) {
         skipSite_ = 0;
@@ -108,7 +109,9 @@ bool Stepper::hit(uint64_t record, const Registers &registers) {
     if (base == frameBase_)
         return atNewLine(address);
     if (base > frameBase_)
-        return true; // the stepped frame is gone
+        return true;               // the stepped frame is gone
+    if (compilerMutation() == 292) // mutation 292: a step over ends in a deeper frame
+        return true;
     if (skipSite_ == 0)
         skipDeeperFrame(base);
     return false;

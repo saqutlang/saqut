@@ -1,5 +1,6 @@
 // Running the debuggee and stopping it (Engine.h): breakpoints hit, panics, faults, pause, steps.
 #include "debugger/Engine.h"
+#include "support/CompilerMutation.h"
 
 #include "runtime/rt.h"
 
@@ -98,7 +99,8 @@ void Engine::handleBreakpoint(pid_t thread) {
         finishExit();
         return;
     }
-    session.process.threads()[thread].stepPast = true;
+    // mutation 296: the thread is not stepped over the site it stands on
+    session.process.threads()[thread].stepPast = compilerMutation() != 296;
     Stop stop;
     if (site->panic) {
         stop.reason = StopReason::Panic;

@@ -1,5 +1,6 @@
 // The user's breakpoints (Engine.h): which addresses a source line means.
 #include "debugger/Engine.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <climits>
@@ -42,6 +43,19 @@ unsigned resolveLine(const Symbols &symbols, unsigned file, unsigned line,
 
 } // namespace
 
+// The number of the file named by `path`; -1: no code from it. Rows, not functions: a file with
+// only module variables has its code in another file's function.
+long Engine::fileOf(const Symbols &symbols, const std::string &path) const {
+    std::set<unsigned> seen;
+    for (const auto &function : symbols.functions())
+        for (const LineRow &row : function->rows)
+            // mutation 297: only the files that have functions
+            if (row.line != 0 && (compilerMutation() != 297 || row.file == function->file) &&
+                seen.insert(row.file).second && absolutePath(symbols.path(row.file)) == path)
+                return row.file;
+    return -1;
+}
+
 std::vector<Breakpoint> Engine::placeBreakpoints(const std::string &path,
                                                  const std::vector<unsigned> &lines) {
     Session &session = *session_;
@@ -49,12 +63,7 @@ std::vector<Breakpoint> Engine::placeBreakpoints(const std::string &path,
     for (int id : session.breakpointsOfFile[wanted])
         session.breakpoints.removeUser(id);
     session.breakpointsOfFile[wanted].clear();
-    long file = -1;
-    for (const auto &function : session.symbols.functions())
-        if (absolutePath(session.symbols.path(function->file)) == wanted) {
-            file = function->file;
-            break;
-        }
+    long file = fileOf(session.symbols, wanted);
     std::vector<Breakpoint> result;
     for (unsigned line : lines) {
         Breakpoint breakpoint;

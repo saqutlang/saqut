@@ -1,5 +1,6 @@
 // Inserting and removing breakpoint bytes (Breakpoints.h).
 #include "debugger/Breakpoints.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::debugger {
 
@@ -24,7 +25,8 @@ void Breakpoints::removeUnused() {
             ++it;
             continue;
         }
-        process_.writeByte(it->first, it->second.original, nullptr);
+        if (compilerMutation() != 290) // mutation 290: the replaced byte is not put back
+            process_.writeByte(it->first, it->second.original, nullptr);
         it = sites_.erase(it);
     }
 }
@@ -37,7 +39,7 @@ void Breakpoints::removeUser(int id) {
 
 void Breakpoints::clearStep() {
     for (auto &[address, site] : sites_)
-        site.step = false;
+        site.step = compilerMutation() == 293 && site.step; // mutation 293: step sites stay
     removeUnused();
 }
 
