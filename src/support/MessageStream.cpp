@@ -8,6 +8,33 @@
 
 namespace saqut {
 
+namespace {
+
+// True when the brackets outside strings nest deeper than `limit`.
+bool nestsDeeperThan(llvm::StringRef body, size_t limit) {
+    size_t depth = 0;
+    bool inString = false;
+    for (size_t i = 0; i < body.size(); ++i) {
+        char c = body[i];
+        if (inString) {
+            if (c == '\\')
+                ++i;
+            else if (c == '"')
+                inString = false;
+        } else if (c == '"') {
+            inString = true;
+        } else if (c == '[' || c == '{') {
+            if (++depth > limit)
+                return true;
+        } else if ((c == ']' || c == '}') && depth > 0) {
+            --depth;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 bool MessageStream::fill() {
     char chunk[65536];
     ssize_t count;
@@ -23,8 +50,10 @@ bool MessageStream::fill() {
 std::optional<size_t> MessageStream::readHeader() {
     size_t end;
     while ((end = buffer_.find("\r\n\r\n")) == std::string::npos)
-        if (!fill())
+        if (buffer_.size() > kMaxHeader || !fill())
             return std::nullopt;
+    if (end > kMaxHeader)
+        return std::nullopt;
     std::optional<size_t> length;
     constexpr std::string_view kName = "content-length:";
     for (size_t at = 0; at < end;) {
@@ -54,8 +83,13 @@ std::optional<llvm::json::Value> MessageStream::read() {
         while (buffer_.size() < *length)
             if (!fill())
                 return std::nullopt;
-        llvm::Expected<llvm::json::Value> message =
-            llvm::json::parse(llvm::StringRef(buffer_).take_front(*length));
+        llvm::StringRef body = llvm::StringRef(buffer_).take_front(*length);
+        if (nestsDeeperThan(body, kMaxDepth)) {
+            buffer_.erase(0, *length);
+            badMessages_++;
+            continue;
+        }
+        llvm::Expected<llvm::json::Value> message = llvm::json::parse(body);
         buffer_.erase(0, *length);
         if (message)
             return std::move(*message);

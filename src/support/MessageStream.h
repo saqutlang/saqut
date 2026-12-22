@@ -15,7 +15,8 @@ class MessageStream {
     MessageStream(int input, int output) : input_(input), output_(output) {}
 
     // The next message; nullopt at the end of input or when the stream is broken (a header without
-    // a usable length). A body that is not JSON is skipped and counted in badMessages().
+    // a usable length, or one that does not end). A body that is not JSON, or nested too deeply,
+    // is skipped and counted in badMessages().
     std::optional<llvm::json::Value> read();
     // False when the other side is gone.
     bool write(const llvm::json::Value &message);
@@ -28,6 +29,9 @@ class MessageStream {
     std::optional<size_t> readHeader();
 
     static constexpr size_t kMaxBody = size_t{256} << 20;
+    static constexpr size_t kMaxHeader = size_t{64} << 10;
+    // The JSON parser recurses once per level: a body of brackets would overflow the stack.
+    static constexpr size_t kMaxDepth = 512;
 
     int input_;
     int output_;
