@@ -238,6 +238,8 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         setenv("SAQUT_WORKERS", std::to_string(workers).c_str(), 1);
 #ifdef SAQUT_TSAN_BUILD
         alarm(600); // ThreadSanitizer is many times slower
+#elif defined(SAQUT_ASAN_BUILD)
+        alarm(120); // 100000 threads take 25 s under AddressSanitizer
 #else
         alarm(30); // a program that hangs fails on its own instead of stalling the whole suite
 #endif
