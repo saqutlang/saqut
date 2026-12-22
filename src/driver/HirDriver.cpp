@@ -128,7 +128,7 @@ int execute(const hir::Module &m, const backend::JitOptions &opts, bool dumpLIR,
     }
     int64_t live = rt::liveAllocations();
     rt::isolateDestroy(isolate);
-    if (live != 0 && !rt::anyThreadPanicked()) {
+    if (live != 0 && (rt::strictLeaks() || !rt::anyThreadPanicked())) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
     }

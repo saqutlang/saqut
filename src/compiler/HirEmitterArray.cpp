@@ -260,7 +260,7 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     hir::Var *array = declareLocal(arrayType, "each");
     builder_.markVariableArtificial(array);
     storeIntoVariable(array, sequence, true);
-    keepReference(array, arrayType);
+    keepReference(array, arrayType, declaredType(*node.children[1]));
     hir::Value *first = builder_.optUnwrap(hirType(arrayType), array);
     hir::Var *length =
         builder_.declareVariable(longT, uniqueName("each.length"), builder_.constSigned(longT, 0));
@@ -313,7 +313,9 @@ void HirEmitter::emitForEach(const SyntaxNode &node) {
     storeIntoVariable(variable,
                       {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
     scopes_.back().names[std::string(node.text)] = {variable, element};
-    keepReference(variable, element);
+    Ty whole = declaredType(*node.children[1]);
+    keepReference(variable, element,
+                  whole.isShared() ? Ty::sharedOf(whole.element()) : whole.element());
     boxLoopVariable(node, element);
     emitBlock(*node.children[2], false);
     popScope();

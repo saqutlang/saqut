@@ -131,7 +131,7 @@ void HirEmitter::bindOwnedParameter(const FunctionInfo &info, size_t index, hir:
     storeIntoVariable(copy, {parameter, Own::Owned, type}, true);
     scopes_.back().names[name] = {copy, type};
     if (compilerMutation() != 167) // mutation 167: the owned parameter is never released (leak)
-        keepReference(copy, type);
+        keepReference(copy, type, substitute(info.parameters[index], bindings_));
 }
 
 // A directly moved parameter whose use never ran (the checker's name resolution found another

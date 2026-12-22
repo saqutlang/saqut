@@ -146,7 +146,7 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
                 builder_.assignTo(builder_.copy(hirType(slot), zeroValue(slot)), variable);
             }
             scopes_.back().names[name] = {variable, type};
-            keepReference(variable, type);
+            keepReference(variable, type, declaredType(*declarator));
             continue;
         }
         Val value = convertTo(emitExpression(*declarator->children[1]), type);
@@ -163,7 +163,7 @@ void HirEmitter::emitDeclaration(const SyntaxNode &node) {
         bool skipRelease = compilerMutation() == 18 && findBinding(name) != nullptr;
         scopes_.back().names[name] = {variable, type};
         if (!skipRelease)
-            keepReference(variable, type);
+            keepReference(variable, type, declaredType(*declarator));
     }
 }
 

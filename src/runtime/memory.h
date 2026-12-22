@@ -50,6 +50,7 @@ struct Memory {
     bool destroyingGroups = false;
     bool panicked = false;             // a thread on it died of a panic or never ran to its end
     std::vector<void *> deadArguments; // `spawn` argument boxes of threads that died of a panic
+    std::vector<void *> deadHeld;      // one reference each that their frames owned (held.cpp)
     // kept between calls: after they have grown to the size of a graph, a send allocates nothing
     std::vector<TransferVisit> transferVisited;
     std::vector<void *> transferSharedStrings; // slots (ObjHeader **) of strings held elsewhere

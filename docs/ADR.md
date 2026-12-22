@@ -269,6 +269,7 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
    - Geri çağrı grubunun üyeleri belleği paylaşır; batonu olmayan hazır üye çalıştırma kuyruğuna girmez, grubun kendi listesinde bekler.
 9. **Zayıf referans:** taşınan nesneyi gösteren weak kutular taşıma anında null olur.
 10. **Panic temizliği:** ölen thread'in yığınındaki TAŞINMAMIŞ nesneler toptan bırakılır, tuttukları taşınmış/donmuş/tutamaç referansları bir azaltılır.
+    (S-2f: kanal/mutex/atomic ve `shared<>` struct/dizi yerelleri thread kaydındaki listede izlenir, `runtime/held.cpp`; kalanlar K-127.)
     Yalnız yığında (stack) duran taşınmış nesne, donmuş değer ve tutamaç referansı sızabilir (çözme yok, K-86, K-127). Tutulan mutex'in kilit
     bloğundaki referansı bilinir ve bırakılır.
 

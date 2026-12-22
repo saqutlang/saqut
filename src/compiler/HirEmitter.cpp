@@ -460,6 +460,7 @@ void HirEmitter::emitFunction(const PendingBody &body) {
             builder_.unreachable();
     }
     scopes_.clear();
+    roots_.instrument(body.function);
     builder_.endFunction();
 }
 

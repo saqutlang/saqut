@@ -237,6 +237,7 @@ void HirEmitter::emitCallbackLoops() {
         startBlock(end);
         popScope();
         builder_.retVoid();
+        roots_.instrument(loop.function);
         builder_.endFunction();
     }
 }

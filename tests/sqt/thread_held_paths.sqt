@@ -1,0 +1,119 @@
+// The other ways a dying thread can own a reference (DECISIONS.md K-127): a local that was sent
+// away (nothing left to give up), call temporaries, a for-each over a channel, a `lock` block, a
+// stack overflow and a callback group. Every handle `main` still holds works afterwards.
+// NO_LEAK
+// OUTPUT: sent 100
+// OUTPUT: alive 1 2 3
+
+void die(i : int) {
+    let empty : int[] = [];
+    print(empty[i]);
+}
+
+channel<int> fresh() {
+    let c : channel<int> = channel<int>(1);
+    c.send(1);
+    return c;
+}
+
+// The temporaries are borrowed by the callee and listed for the length of the call.
+void uses(c : channel<int>, d : channel<int>, i : int) {
+    die(i);
+}
+
+void temporaries(i : int) {
+    uses(fresh(), fresh(), i);
+}
+
+// A temporary that was listed for one call is not listed any more for the next.
+void quiet(c : channel<int>) {
+}
+
+void twice(c : channel<int>, i : int) {
+    quiet(fresh());
+    quiet(c);
+    die(i);
+}
+
+// The receiver got the moved value: the sender holds nothing of it when it dies.
+void mover(out : channel<int[]>, shared_ : channel<channel<int>>, keep : channel<int>, i : int) {
+    let data : int[] = [i, 2, 3];
+    out.send(data);
+    let c : channel<int> = keep;
+    shared_.send(c);
+    die(i);
+}
+
+void reader(in_ : channel<channel<int>>, done : channel<int>, i : int) {
+    for (const c : channel<int> in in_) {
+        c.send(i);
+        die(i);
+    }
+    done.send(0);
+}
+
+void locked(m : mutex<int[]>, c : channel<int>, i : int) {
+    let own : channel<int> = channel<int>(1);
+    lock (m as data) {
+        let inside : channel<int> = c;
+        data.push(i);
+        die(i);
+    }
+}
+
+int down(c : channel<int>, n : int) {
+    let own : channel<int> = c;
+    if (n < 0) {
+        return 0;
+    }
+    return down(own, n + 1) + 1;
+}
+
+void overflow(c : channel<int>) {
+    print(down(c, 0));
+}
+
+void callback(events : channel<int>, c : channel<int>, ready : channel<int>) {
+    let kept : channel<int> = channel<int>(1);
+    events.onMessage(void(v : int) {
+        let mine : channel<int> = c;
+        die(v);
+    });
+    ready.send(1);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(200);
+    let keep : channel<int> = channel<int>(200);
+    let out : channel<int[]> = channel<int[]>(200);
+    let carried : channel<channel<int>> = channel<channel<int>>(200);
+    let ready : channel<int> = channel<int>(1);
+    let m : mutex<int[]> = mutex<int[]>([]);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn temporaries(i);
+        spawn twice(keep, i);
+        spawn mover(out, carried, keep, i + 10);
+        spawn overflow(keep);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        let d : int[] = out.receive() ?? [];
+        total += d.length / 3;
+    }
+    print("sent " + (total as string));
+    for (let i : int = 0; i < 20; i += 1) {
+        spawn reader(carried, done, i + 1000);
+    }
+    spawn locked(m, keep, 5);
+    let events : channel<int> = channel<int>(1);
+    spawn callback(events, keep, ready);
+    ready.receive();
+    events.send(9);
+    let probe : channel<int> = channel<int>(3);
+    probe.send(1);
+    probe.send(2);
+    probe.send(3);
+    print("alive " + ((probe.receive() ?? 0) as string) + " " + ((probe.receive() ?? 0) as string)
+          + " " + ((probe.receive() ?? 0) as string));
+    return 0;
+}

@@ -149,7 +149,8 @@ add_library(saqutrt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/rt.cpp" "${C
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/mutex.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/lock_guard.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/frozen.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/unwind.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/unwind.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/held.cpp")
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
 # address 0 in the linked executable, which `llvm-dwarfdump --verify` rejects in Debug builds.

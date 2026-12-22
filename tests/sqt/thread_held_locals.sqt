@@ -1,0 +1,109 @@
+// What only the dying thread's own variables held is given up (DECISIONS.md K-127): channels,
+// mutexes, atomics and `shared` values in locals, parameters, nested frames, loops and early
+// returns. `main` keeps its own references and uses them afterwards: a second release would
+// free them under its feet.
+// NO_LEAK
+// MAX_RSS_MB: 200
+// OUTPUT: 300 300
+// OUTPUT: 7 8 500
+
+struct Box {
+    channel : channel<int>;
+    n : int;
+}
+
+void die(i : int) {
+    let empty : int[] = [];
+    print(empty[i]);
+}
+
+// A nested frame below a frame with its own locals.
+void deeper(out : channel<int>, i : int) {
+    let inner : channel<string> = channel<string>(1);
+    inner.send("unread " + (i as string));
+    let a : atomic<int> = atomic<int>(i);
+    die(i);
+    print(a.get());
+}
+
+// The early return leaves the list as it found it; the frame after it takes the same places.
+int early(i : int) {
+    let c : channel<int> = channel<int>(1);
+    if (i >= 0) {
+        return 1;
+    }
+    let d : channel<int> = channel<int>(1);
+    return 2;
+}
+
+// A variable that is assigned again and again holds one reference at a time.
+void loops(out : channel<int>, i : int) {
+    let c : channel<int> = channel<int>(1);
+    for (let k : int = 0; k < 20; k += 1) {
+        c = channel<int>(1);
+        c.send(k);
+        let m : mutex<int> = mutex<int>(k);
+        if (k == 17) {
+            continue;
+        }
+        if (k == 19) {
+            break;
+        }
+    }
+    let n : int = early(i);
+    deeper(out, i);
+}
+
+void optional(i : int) {
+    let maybe : opt<channel<int>> = null;
+    maybe = channel<int>(1);
+    let other : opt<channel<int>> = null;
+    die(i);
+}
+
+// A parameter that is assigned owns its copy.
+void assigned(c : channel<int>, i : int) {
+    c = channel<int>(1);
+    die(i);
+}
+
+void sharedLocals(table : shared<int[]>, i : int) {
+    let mine : shared<int[]> = table;
+    let again : shared<int[]> = mine;
+    for (const x : int in table) {
+        if (x == 1) {
+            die(i);
+        }
+    }
+}
+
+shared<int[]> freeze(n : int) {
+    let ch : channel<shared<int[]>> = channel<shared<int[]>>(1);
+    let data : int[] = int.create(n);
+    data[1] = 1;
+    ch.send(share data);
+    return ch.receive() ?? freeze(n);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(400);
+    let shared_ : shared<int[]> = freeze(100000);
+    let count : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn loops(done, i);
+        spawn optional(i);
+        spawn assigned(done, i);
+    }
+    // each round a new 400 KB table that only the dead thread held in the end
+    for (let i : int = 0; i < 300; i += 1) {
+        let t : shared<int[]> = freeze(100000);
+        spawn sharedLocals(t, i);
+        count += 1;
+    }
+    print((count as string) + " 300");
+    done.send(7);
+    done.send(8);
+    print((done.receive() ?? 0) as string + " " + (done.receive() ?? 0) as string + " " +
+          ((shared_.length + 500 - 100000) as string));
+    return 0;
+}

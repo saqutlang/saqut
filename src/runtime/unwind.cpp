@@ -52,6 +52,18 @@ void freeObject(ObjHeader *object) {
     rt_free(object);
 }
 
+// The references the dead frames owned (held.cpp): handles and frozen graphs, which the sweep
+// does not reach. Anything else a listed variable points at is in the dead heap and is swept (or
+// is a protected value, which goes with its mutex).
+void addFrameReferences(Memory &memory, std::vector<ObjHeader *> &held) {
+    for (void *entry : memory.deadHeld) {
+        auto *object = static_cast<ObjHeader *>(entry);
+        if (isHandle(object) || object->rc < 0)
+            held.push_back(object);
+    }
+    memory.deadHeld.clear();
+}
+
 // Gives up the references in `work` (one per entry) that dead objects held of survivors. `cyclic`
 // gets the survivors that may now be the garbage of a ring.
 void dropReferences(std::vector<ObjHeader *> work, const Dead &dead,
@@ -90,6 +102,7 @@ void dropReferences(std::vector<ObjHeader *> work, const Dead &dead,
 } // namespace
 
 void dropSpawnArgument(GreenThread *thread) {
+    keepDeadHeld(thread);
     if (thread->isCallback || !thread->entryWithArgument || thread->argument == 0)
         return; // a callback's box is in the group's heap: swept with it
     thread->memory->deadArguments.push_back(reinterpret_cast<void *>(thread->argument));
@@ -153,6 +166,7 @@ void reclaimDeadMemory(Memory &memory) {
                 held.push_back(*slot);
         });
     }
+    addFrameReferences(memory, held);
     std::vector<ObjHeader *> cyclic;
     dropReferences(std::move(held), dead, cyclic);
     for (ObjHeader *object : dead)

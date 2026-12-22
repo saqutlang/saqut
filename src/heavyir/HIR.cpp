@@ -338,6 +338,9 @@ const char *runtimeSignature(const std::string &symbol) {
         {"rt_mutex_enter", "i64 (i64, i64)"},
         {"rt_mutex_leave", "i64 (i64)"},
         {"rt_atomic_new", "i64 (i64)"},
+        {"rt_held_enter", "i64 ()"},
+        {"rt_held_set", "void (i64, i64, i64)"},
+        {"rt_held_leave", "void (i64)"},
         // lowered to LLVM atomics (Lower.cpp); 32 / 64: the width of T
         {"rt_atomic_load32", "i64 (i64)"},
         {"rt_atomic_load64", "i64 (i64)"},

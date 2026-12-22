@@ -73,6 +73,8 @@ bool HirEmitter::canBorrowMutex(const SyntaxNode &node) {
 
 void HirEmitter::emitLock(const SyntaxNode &node) {
     pushScope();
+    bool outer = lockSetup_;
+    lockSetup_ = true;
     const TypedProgram::MutexMethods &methods = program_.mutexMethods.at(&node);
     Ty mutexType = concrete(typeOf(*node.children[0]));
     Ty valueType = mutexType.parameters()[0];
@@ -125,6 +127,7 @@ void HirEmitter::emitLock(const SyntaxNode &node) {
     scopes_.back().unlock = {mutex, mutexType, std::string(node.text), direct, !borrowed};
     if (borrowed)
         scopes_.back().unlock.borrowedFrom = std::string(node.children[0]->text);
+    lockSetup_ = outer;
     collectReadOnly(*node.children[1]);
     ++lockDepth_;
     emitBlock(*node.children[1], true); // its locals die before the unlock

@@ -214,6 +214,9 @@ void setDebugChecks(bool on);
 // much as the value is big, so a user's program must not pay it, not even under `--debug`.
 bool lockChecksEnabled();
 void setLockChecks(bool on);
+// Tests (`// NO_LEAK`): the leak counter is checked although threads panicked.
+bool strictLeaks();
+void setStrictLeaks(bool on);
 // Where the word of an `atomic<T>` sits, for the generated code (checked in atomic.cpp).
 inline constexpr int64_t kAtomicValueOffset = 24;
 // Read directly on hot paths (rt_cc_candidate), where a call would cost a stack frame.

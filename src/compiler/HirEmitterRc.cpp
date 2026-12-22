@@ -83,9 +83,24 @@ HirEmitter::Val HirEmitter::readBinding(const Binding &binding) {
     return {binding.value, own, binding.type};
 }
 
-void HirEmitter::keepReference(hir::Var *variable, Ty type) {
-    if (isReferenceTy(type))
-        scopes_.back().references.push_back({variable, slotTypeOf(type)});
+bool HirEmitter::outlivesSweep(Ty declared) {
+    if (declared.is(TyKind::Optional))
+        return outlivesSweep(declared.element());
+    if (compilerMutation() == 236) // mutation 236: `shared` locals are not listed
+        return isHandleTy(declared);
+    return isHandleTy(declared) || declared.isShared();
+}
+
+Ty HirEmitter::declaredType(const frontend::SyntaxNode &node) const {
+    return substitute(program_.types.at(&node), bindings_);
+}
+
+void HirEmitter::keepReference(hir::Var *variable, Ty type, Ty declared) {
+    if (!isReferenceTy(type))
+        return;
+    scopes_.back().references.push_back({variable, slotTypeOf(type)});
+    if (!lockSetup_ && outlivesSweep(declared == Ty::Error ? type : declared))
+        roots_.keep(variable);
 }
 
 // Rules 7, 8, 12: release the reference locals of scopes[fromDepth..], innermost scope and latest
@@ -248,7 +263,7 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
         builder_.setVariableDebugName(local, name);
         storeIntoVariable(local, {parameter, Own::Owned, type}, true);
         scopes_.back().names[name] = {local, type};
-        keepReference(local, type);
+        keepReference(local, type, substitute(info.parameters[index], bindings_));
         return;
     }
     if (!info.assignedParameters[index] && !info.capturedParameters[index]) {
@@ -264,7 +279,7 @@ void HirEmitter::bindParameter(const FunctionInfo &info, size_t index, hir::Valu
     scopes_.back().names[name] = {copy, type};
     parameterCopies_[copy] = parameter;
     if (compilerMutation() != 15) // mutation 15: the copy is never released
-        keepReference(copy, type);
+        keepReference(copy, type, substitute(info.parameters[index], bindings_));
 }
 
 } // namespace saqut::compiler

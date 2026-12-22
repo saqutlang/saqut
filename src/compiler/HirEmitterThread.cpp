@@ -311,6 +311,7 @@ void HirEmitter::emitSpawnThunks() {
         if (box != nullptr && compilerMutation() != 202) // mutation 202: the argument box leaks
             builder_.release(thunk.arguments->type, box);
         builder_.retVoid();
+        roots_.instrument(thunk.function);
         builder_.endFunction();
     }
 }
@@ -326,9 +327,11 @@ void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
     builder_.markVariableArtificial(channel);
     storeIntoVariable(channel, sequence, true);
     keepReference(channel, channelType);
+    // the elements keep their `shared` marks only in the declared type of the channel
+    Ty carried = declaredType(*node.children[1]).parameters()[0];
     hir::Var *next = declareLocal(optional, "each.next");
     builder_.markVariableArtificial(next);
-    keepReference(next, optional);
+    keepReference(next, optional, Ty::optionalOf(carried));
     hir::Block *condition = builder_.declareBlock(uniqueName("each.cond"));
     hir::Block *body = builder_.declareBlock(uniqueName("each.body"));
     hir::Block *step = builder_.declareBlock(uniqueName("each.step"));
@@ -350,7 +353,7 @@ void HirEmitter::emitChannelForEach(const SyntaxNode &node) {
     storeIntoVariable(variable,
                       {item, isReferenceTy(element) ? Own::Borrowed : Own::Plain, element}, true);
     scopes_.back().names[std::string(node.text)] = {variable, element};
-    keepReference(variable, element);
+    keepReference(variable, element, carried);
     if (isReferenceTy(optional)) { // the loop variable is the only owner, so the body may move it
         hir::Var *old = aliasOf(optional, next, "received");
         builder_.assignTo(builder_.copy(hirType(optional), optionalNone(optional)), next);

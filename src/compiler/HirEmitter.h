@@ -15,6 +15,7 @@
 #pragma once
 
 #include "compiler/CastRules.h"
+#include "compiler/PanicRoots.h"
 #include "compiler/ProgramInfo.h"
 #include "frontend/SourceFile.h"
 #include "heavyir/Builder.h"
@@ -139,7 +140,11 @@ class HirEmitter {
     static Ty slotTypeOf(Ty type);
     hir::Var *declareLocal(Ty type, const std::string &name);
     Val readBinding(const Binding &binding);
-    void keepReference(hir::Var *variable, Ty type); // the scope releases it at its end
+    // The scope releases it at its end. `declared`: the type as written, with its `shared` marks.
+    void keepReference(hir::Var *variable, Ty type, Ty declared = Ty::Error);
+    Ty declaredType(const frontend::SyntaxNode &node) const;
+    static bool outlivesSweep(Ty declared); // a panic cleanup cannot find it in the dead heap
+    bool lockSetup_ = false;                // the values `lock` takes belong to its mutex block
     Val retainIfFromContainer(Val value, int elementMutation, int fieldMutation); // rules 1, 2
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
@@ -422,6 +427,7 @@ class HirEmitter {
     const TypedProgram &program_;
     hir::Module &module_;
     hir::Builder builder_;
+    PanicRoots roots_{builder_};
     unsigned fileId_ = 0; // the HIR file of the last located node
     struct FileEntry {
         const frontend::SourceFile *file = nullptr;

@@ -224,6 +224,7 @@ void HirEmitter::emitImplicitInit(const PendingBody &body) {
     beginConstructorBody(body.classType, false);
     emitConstructorReturn();
     scopes_.clear();
+    roots_.instrument(body.function);
     builder_.endFunction();
 }
 

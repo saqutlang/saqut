@@ -88,6 +88,7 @@ struct GreenThread {
     // that registered it), a constant string of the program; printed when it panics (K-128).
     const void *spawnSite = nullptr;
     void *tsanFiber = nullptr; // ThreadSanitizer builds only (tsan.h)
+    std::vector<void *> held;  // what the running frames own (held.cpp)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&
@@ -124,6 +125,8 @@ inline Memory *currentMemory() { return currentThread()->memory; }
 // The reference `spawn` gave a thread that did not run to its end: reclaimed with its memory
 // (runtime/unwind.cpp).
 void dropSpawnArgument(GreenThread *thread);
+// The thread will not run its frames to their end: what they own goes to its memory (held.cpp).
+void keepDeadHeld(GreenThread *thread);
 // The last thread of `memory` died of a panic: everything it did not hand over is released, and one
 // reference of everything it held that others count (runtime/unwind.cpp).
 void reclaimDeadMemory(Memory &memory);

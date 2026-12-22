@@ -116,6 +116,9 @@ struct Expectations {
     // `// ANY_ORDER`: the language does not fix the order of the lines; with several workers they
     // are compared sorted (with one worker always exactly).
     bool anyOrder = false;
+    // `// NO_LEAK`: the leak counter must be zero although threads died of a panic (in the other
+    // programs it is not checked then: a dead thread may leak what only its frames held, K-127).
+    bool noLeak = false;
     // `// PARALLEL`: the program can only finish with several workers, so it runs with 4 only.
     bool parallel = false;
 };
@@ -173,6 +176,8 @@ Expectations readExpectations(const std::string &text) {
                 expected.panicLines.push_back(value.substr(colon + 2));
         } else if (line == "// PARALLEL")
             expected.parallel = true;
+        else if (line == "// NO_LEAK")
+            expected.noLeak = true;
         else if (line == "// ANY_ORDER")
             expected.anyOrder = true;
         else if (tag("// DEBUG: ", value))
@@ -193,7 +198,8 @@ struct RunResult {
 
 // Each program runs in its own process: a panic ends the process and the leak counter starts clean.
 RunResult runIsolated(const std::string &path, const backend::JitOptions &options,
-                      const std::string &cycles = "", bool countPolls = false, int workers = 1) {
+                      const std::string &cycles = "", bool countPolls = false, int workers = 1,
+                      bool noLeak = false) {
     std::FILE *outFile = std::tmpfile(), *errFile = std::tmpfile();
     std::fflush(stdout);
     std::fflush(stderr);
@@ -206,6 +212,7 @@ RunResult runIsolated(const std::string &path, const backend::JitOptions &option
         else if (cycles == "manual")
             rt::setCycleMode(rt::CycleMode::Manual);
         rt::setLockChecks(true);
+        rt::setStrictLeaks(noLeak);
         setenv("SAQUT_WORKERS", std::to_string(workers).c_str(), 1);
 #ifdef SAQUT_TSAN_BUILD
         alarm(600); // ThreadSanitizer is many times slower
@@ -370,8 +377,8 @@ bool sameOutput(const std::string &out, const Expectations &expected, bool sever
 void checkRun(const fs::path &path, const Expectations &expected,
               const backend::JitOptions &programOptions, const std::string &name, int workers,
               const Check &check) {
-    RunResult result =
-        runIsolated(path.string(), programOptions, expected.cycles, expected.polls >= 0, workers);
+    RunResult result = runIsolated(path.string(), programOptions, expected.cycles,
+                                   expected.polls >= 0, workers, expected.noLeak);
     if (expected.polls >= 0)
         check(result.err.find("[polls] " + std::to_string(expected.polls) + "\n") !=
                   std::string::npos,

@@ -411,8 +411,16 @@ HirEmitter::Val HirEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &tar
         if (target->needsSite) // the std function reports its panics at this call
             for (hir::Value *site : siteArguments(node))
                 values.push_back(site);
+        // a temporary the callee borrows is listed for the length of the call
+        std::vector<int> held;
+        for (size_t i = 0; i < arguments.size(); ++i)
+            if (arguments[i].own == Own::Owned && !callee->params[i]->owned &&
+                outlivesSweep(substitute(target->parameters[i], callBindings)))
+                held.push_back(roots_.hold(arguments[i].value));
         hir::Instruction *call = builder_.call(callee, values);
         result = {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+        for (int slot : held)
+            roots_.drop(slot);
     }
     if (compilerMutation() != 8) // mutation 8: owned argument temporaries leak
         for (const Val &argument : arguments)

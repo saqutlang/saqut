@@ -107,6 +107,7 @@ void HirEmitter::emitGlobalInitializers() {
         popScope();
     }
     builder_.retVoid();
+    roots_.instrument(initializer_);
     builder_.endFunction();
     scopes_.clear();
 }

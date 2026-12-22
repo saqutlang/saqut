@@ -92,6 +92,7 @@ void resetRecord(GreenThread *thread) {
     thread->entryWithArgument = nullptr;
     thread->argument = 0;
     thread->joiners.clear();
+    thread->held.clear();
     thread->group.reset();
     thread->panicEndsThread = thread->isCallback = thread->blockingDone = false;
     thread->blockedOn = nullptr;

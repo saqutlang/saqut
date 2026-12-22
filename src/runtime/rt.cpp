@@ -104,6 +104,9 @@ int64_t liveAllocations() {
 bool debugChecksEnabled() { return gDebugChecks; }
 bool lockChecksEnabled() { return gLockChecks; }
 void setLockChecks(bool on) { gLockChecks = on; }
+static bool gStrictLeaks = false;
+bool strictLeaks() { return gStrictLeaks; }
+void setStrictLeaks(bool on) { gStrictLeaks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 extern "C" void rt_free(void *p);
 void finishProgram(bool debugReport) {
@@ -141,6 +144,9 @@ void rt_mutex_unlock(void *, int64_t);
 int64_t rt_mutex_enter(int64_t, int64_t);
 int64_t rt_mutex_leave(int64_t);
 int64_t rt_atomic_new(int64_t);
+int64_t rt_held_enter();
+void rt_held_set(int64_t, int64_t, int64_t);
+void rt_held_leave(int64_t);
 int64_t rt_bits_of_f64(double);
 double rt_f64_of_bits(int64_t);
 void rt_isolate_globals(int64_t bytes);
@@ -749,6 +755,9 @@ const std::vector<std::pair<const char *, void *>> &symbols() {
         {"rt_mutex_enter", (void *)&rt_mutex_enter},
         {"rt_mutex_leave", (void *)&rt_mutex_leave},
         {"rt_atomic_new", (void *)&rt_atomic_new},
+        {"rt_held_enter", (void *)&rt_held_enter},
+        {"rt_held_set", (void *)&rt_held_set},
+        {"rt_held_leave", (void *)&rt_held_leave},
         {"rt_bits_of_f64", (void *)&rt_bits_of_f64},
         {"rt_f64_of_bits", (void *)&rt_f64_of_bits},
         {"rt_string_immortalize", (void *)&rt_string_immortalize},
