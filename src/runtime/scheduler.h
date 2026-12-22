@@ -1,0 +1,75 @@
+// Internals of the green thread scheduler (docs/ADR.md ADR-9/8). Every worker OS thread runs a loop
+// on its own stack; a green thread only ever switches to that loop, which queues, parks, puts to
+// sleep or buries it after its context has been saved. So a thread is never visible to another
+// worker while it still runs on its stack. `Scheduler::lock` guards everything here that is not
+// atomic; it is never held across a context switch.
+#pragma once
+
+#include "runtime/isolate.h"
+
+#include <condition_variable>
+#include <unordered_map>
+
+namespace saqut::rt {
+
+// Why a green thread switched to the loop: what the loop does with it.
+enum class SwitchReason : uint8_t { Yield, Park, Sleep, Finish, ProgramEnd };
+
+struct Worker {
+    Isolate *isolate = nullptr;
+    int index = 0;
+    void *savedStackPointer = nullptr; // of the loop, while a green thread runs
+    std::atomic<GreenThread *> current{nullptr};
+    std::atomic<int64_t> sliceStartNanos{0}; // when `current` was switched in
+    SwitchReason reason = SwitchReason::Yield;
+    void *asanFakeStack = nullptr; // AddressSanitizer: the loop's fiber, and its stack
+    const void *stackBottom = nullptr;
+    size_t stackSize = 0;
+};
+
+struct Scheduler {
+    Isolate *isolate = nullptr;
+    std::mutex lock;
+    std::condition_variable idle; // a worker without work waits here
+    std::deque<GreenThread *> ready;
+    std::atomic<size_t> readyCount{0};   // mirror of ready.size()
+    std::vector<GreenThread *> sleepers; // a heap, the earliest first
+    std::atomic<int64_t> earliestWake{INT64_MAX};
+    std::unordered_map<int64_t, GreenThread *> live; // the threads that have not ended, by number
+    int64_t nextId = 1;
+    std::atomic<int64_t> liveThreads{0};
+    int64_t callbackThreads = 0; // live ones: a program that waits for one is not deadlocked
+    int64_t pendingBlocking = 0; // blocking calls handed to the pool and not yet completed
+    int busy = 0;                // workers that run a thread
+    int sleeping = 0;            // workers that wait on `idle`
+    uint64_t stamp = 0;          // source of GreenThread::readyStamp
+    bool stop = false;           // the first thread returned
+    bool mainWaits = false;      // `main` returned and is parked until the other threads are done
+    std::vector<std::unique_ptr<Worker>> workers;
+};
+
+int64_t nowNanos();
+// The worker whose loop runs on the calling OS thread (null: none). Not to be kept across a switch.
+void setWorkerOfThisOsThread(Worker *worker);
+Worker *workerOfThisOsThread();
+void startSysmon();
+
+// Context switch (context.cpp): saves the registers on the running stack and its pointer in
+// `*save`, then continues on the stack `*load` points to.
+void contextSwitch(void **save, void **load);
+void contextPrepare(GreenThread *thread, void (*entry)(GreenThread *));
+
+// The running green thread switches to its worker's loop; returns when it is picked again,
+// possibly on another worker.
+void switchToScheduler(SwitchReason reason);
+void workerLoop(Worker *worker);
+
+// The rest needs `scheduler.lock`.
+void makeReady(Scheduler &scheduler, GreenThread *thread);
+void releaseBaton(Scheduler &scheduler, GreenThread *thread);
+void forgetSleeper(Scheduler &scheduler, GreenThread *thread);
+void unparkLocked(Scheduler &scheduler, ThreadRef thread);
+// Removes `thread` from the live ones: joiners and a waiting `main` wake up.
+void retireThread(Scheduler &scheduler, GreenThread *thread);
+
+} // namespace saqut::rt

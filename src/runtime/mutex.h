@@ -3,6 +3,7 @@
 #pragma once
 
 #include "runtime/handle.h"
+#include "runtime/isolate.h"
 
 #include <atomic>
 #include <mutex>
@@ -19,7 +20,8 @@ struct Mutex : Handle {
     // Free to taken and back is one compare-and-swap each; only the waiting bit leads to `lock`.
     std::atomic<uint64_t> owner{0};
     std::mutex lock; // guards `waiting` and every change of the waiting bit
-    std::vector<int64_t> waiting;
+    std::vector<ThreadRef> waiting;
+    bool poisoned = false; // the owner died inside (guarded by `lock`)
     int64_t value = 0;
     bool references = false;
 };

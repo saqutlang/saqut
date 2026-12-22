@@ -1,0 +1,24 @@
+// Ten thousand threads alive at once take a few pages each: nothing is committed in the guard
+// region below a stack (ADR-9/8).
+// MAX_RSS_MB: 500
+// OUTPUT: 10000
+
+void waiter(gate : channel<int>, done : channel<int>) {
+    let v : opt<int> = gate.receive();
+    done.send(1);
+}
+
+int main() {
+    let gate : channel<int> = channel<int>(0);
+    let done : channel<int> = channel<int>(64);
+    for (let i : int = 0; i < 10000; i += 1) {
+        spawn waiter(gate, done);
+    }
+    gate.close();
+    let total : int = 0;
+    for (let i : int = 0; i < 10000; i += 1) {
+        total += done.receive() ?? 0;
+    }
+    print(total);
+    return 0;
+}

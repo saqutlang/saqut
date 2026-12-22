@@ -1,0 +1,44 @@
+// A panic wakes who waits for the dead thread's mutex, not everybody: the others stay parked and go
+// on when their own condition comes (K-127, ADR-9/8).
+// OUTPUT: poisoned
+// OUTPUT: 7
+// PANIC: panic: mutex is poisoned
+import { sleep } from "thread";
+
+void holder(box : mutex<int>, inside : channel<int>, zero : int) {
+    lock (box as value) {
+        inside.send(1);
+        sleep(20);
+        value = 1 / zero;
+    }
+}
+
+void waiter(box : mutex<int>, out : channel<string>) {
+    lock (box as value) {
+        out.send("locked");
+    }
+}
+
+void bystander(numbers : channel<int>, result : channel<int>) {
+    result.send(numbers.receive() ?? 0);
+}
+
+int main() {
+    let box : mutex<int> = mutex<int>(0);
+    let inside : channel<int> = channel<int>(1);
+    let out : channel<string> = channel<string>(1);
+    let numbers : channel<int> = channel<int>(1);
+    let result : channel<int> = channel<int>(1);
+    spawn bystander(numbers, result);
+    spawn holder(box, inside, 0);
+    let v : opt<int> = inside.receive();
+    spawn waiter(box, out);
+    sleep(60);
+    print("poisoned");
+    numbers.send(7);
+    print(result.receive() ?? 0);
+    lock (box as value) {
+        print(value);
+    }
+    return 0;
+}

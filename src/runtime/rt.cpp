@@ -389,7 +389,9 @@ void rt_string_immortalize(void *string) {
         return; // a literal
     countLetters(header);
     header->rc = RT_IMMORTAL;
-    currentIsolate()->immortalStrings.push_back(string);
+    Isolate *isolate = currentIsolate();
+    std::lock_guard<std::mutex> lock(isolate->memoryLock);
+    isolate->immortalStrings.push_back(string);
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus

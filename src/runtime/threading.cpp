@@ -1,0 +1,321 @@
+// What a green thread does with the scheduler: spawn, yield, park, unpark, join, sleep and finish
+// (docs/ADR.md ADR-9/8). Runs on green stacks; anything that has to happen after the thread's
+// context is saved is left to the loop (scheduler.cpp).
+#include "compiler/CompilerMutation.h"
+#include "runtime/blocking.h"
+#include "runtime/config.h"
+#include "runtime/cycles.h"
+#include "runtime/rt.h"
+#include "runtime/scheduler.h"
+
+#include <cstdlib>
+
+#ifdef SAQUT_ASAN_BUILD
+#include <sanitizer/common_interface_defs.h>
+#endif
+
+namespace saqut::rt {
+
+namespace {
+
+// ASan: the first thing on a thread's stack after a switch into it.
+void arrived([[maybe_unused]] GreenThread *thread) {
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_finish_switch_fiber(thread->asanFakeStack, &thread->worker->stackBottom,
+                                    &thread->worker->stackSize);
+#endif
+}
+
+void threadEntry(GreenThread *self) {
+    arrived(self);
+    if (self->entryWithArgument)
+        self->entryWithArgument(self->argument);
+    else
+        self->entry();
+    abandonCurrentThread(false);
+}
+
+// Thread 1: the program ends when its function returns.
+struct MainCall {
+    void (*function)(void *);
+    void *argument;
+};
+
+void mainEntry(GreenThread *self) {
+    arrived(self);
+    auto *call = reinterpret_cast<MainCall *>(self->argument);
+    call->function(call->argument);
+    switchToScheduler(SwitchReason::ProgramEnd);
+    std::abort();
+}
+
+// Needs the scheduler lock.
+GreenThread *newThread(Isolate *isolate, size_t usableBytes, Memory *memory,
+                       void (*entry)(GreenThread *)) {
+    Scheduler &scheduler = *isolate->scheduler;
+    GreenThread *thread = threadCreate(isolate, usableBytes);
+    thread->memory = memory;
+    int64_t id = scheduler.nextId++;
+    thread->id.store(id);
+    scheduler.live.emplace(id, thread);
+    ++scheduler.liveThreads;
+    contextPrepare(thread, entry);
+    return thread;
+}
+
+Memory *newMemory(Isolate *isolate) {
+    Memory *memory = memoryCreate();
+    std::lock_guard<std::mutex> lock(isolate->memoryLock);
+    memory->registry = isolate->memories.size();
+    isolate->memories.push_back(memory);
+    return memory;
+}
+
+int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), int64_t argument,
+              Memory *shared, GreenThread *owner) {
+    stackHeadroom();
+    if (shared)
+        ++shared->users; // the group's memory: only the holder of the baton touches it
+    Memory *memory = shared ? shared : newMemory(isolate);
+    startSysmon();
+    Scheduler &scheduler = *isolate->scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    GreenThread *thread = newThread(isolate, config::kThreadStackBytes, memory, threadEntry);
+    thread->entry = entry;
+    thread->entryWithArgument = withArgument;
+    thread->argument = argument;
+    thread->panicEndsThread = withArgument != nullptr;
+    if (owner) { // a callback joins the group of the thread that registered it
+        thread->group = owner->group;
+        thread->isCallback = true;
+        thread->panicEndsThread = owner->panicEndsThread; // `main`'s callbacks end the program
+        thread->group->members.push_back({thread, thread->id.load()});
+        ++scheduler.callbackThreads;
+    }
+    int64_t id = thread->id.load();
+    makeReady(scheduler, thread);
+    return id;
+}
+
+// Finished (or abandoned after a panic): give the memory back, then leave the stack for good. The
+// loop wakes the joiners and takes the stack.
+[[noreturn]] void finishThread(bool panicked) {
+    GreenThread *self = currentThread();
+    // after a panic the frames were never unwound: the heap is reclaimed as a whole (ADR-9/10)
+    if (panicked)
+        dropSpawnArgument(self);
+    releaseMemory(self->isolate, self->memory, !panicked);
+    switchToScheduler(SwitchReason::Finish);
+    std::abort();
+}
+
+void finishPanicked(void *) { finishThread(true); }
+
+} // namespace
+
+void switchToScheduler(SwitchReason reason) {
+    GreenThread *self = currentThread();
+    Worker *worker = self->worker;
+    worker->reason = reason;
+#ifdef SAQUT_ASAN_BUILD
+    __sanitizer_start_switch_fiber(reason == SwitchReason::Finish ? nullptr : &self->asanFakeStack,
+                                   worker->stackBottom, worker->stackSize);
+#endif
+    contextSwitch(&self->savedStackPointer, &worker->savedStackPointer);
+    arrived(self);
+}
+
+void schedulerCreate(Isolate *isolate) {
+    // kept for good (and reachable, for the leak checker): a blocking call may finish after its
+    // isolate is gone
+    static std::mutex registryLock;
+    static std::vector<Scheduler *> &registry = *new std::vector<Scheduler *>();
+    isolate->scheduler = new Scheduler();
+    std::lock_guard<std::mutex> lock(registryLock);
+    registry.push_back(isolate->scheduler);
+    isolate->scheduler->isolate = isolate;
+}
+
+void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), void *argument) {
+    Scheduler &scheduler = *isolate->scheduler;
+    MainCall call{entry, argument};
+    auto first = std::make_unique<Worker>();
+    first->isolate = isolate;
+    Worker *worker = first.get();
+    {
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        scheduler.stop = false;
+        scheduler.nextId = 1;
+        scheduler.workers.push_back(std::move(first));
+        GreenThread *main = newThread(isolate, usableBytes, isolate->mainMemory, mainEntry);
+        main->argument = reinterpret_cast<int64_t>(&call);
+        makeReady(scheduler, main);
+    }
+    workerLoop(worker);
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    for (auto &[id, thread] : scheduler.live) { // main, and whatever was abandoned
+        thread->id.store(0);
+        thread->state.store(ThreadState::Done);
+        threadDestroy(thread);
+    }
+    scheduler.live.clear();
+    scheduler.ready.clear();
+    scheduler.readyCount.store(0);
+    scheduler.sleepers.clear();
+    scheduler.earliestWake.store(INT64_MAX);
+    scheduler.liveThreads = 0;
+    scheduler.callbackThreads = 0;
+    scheduler.busy = 0;
+    scheduler.mainWaits = false;
+    scheduler.workers.clear();
+}
+
+ThreadRef currentRef() {
+    GreenThread *self = currentThread();
+    return {self, self->id.load(std::memory_order_relaxed)};
+}
+
+void unparkThread(ThreadRef ref) {
+    GreenThread *thread = ref.thread;
+    if (thread->id.load() != ref.id)
+        return;
+    thread->unparkToken.store(true);
+    if (thread->state.load() != ThreadState::Parked)
+        return; // its next park, or the loop that is parking it, sees the token
+    stackHeadroom();
+    Scheduler &scheduler = *thread->isolate->scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    unparkLocked(scheduler, ref);
+}
+
+int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
+                                Memory *shared, GreenThread *owner) {
+    return spawn(isolate, nullptr, entry, argument, shared, owner);
+}
+
+// After a panic the frames are dead and may have used up the stack, while the cleanup needs some:
+// it starts again at the top.
+[[noreturn]] void abandonCurrentThread(bool panicked) {
+    GreenThread *self = currentThread();
+    char *here = static_cast<char *>(__builtin_frame_address(0));
+    char *top = static_cast<char *>(self->stackTop);
+    if (panicked && here >= self->guardHigh && here < top) {
+        if (kAsanFibers)
+            asanUnpoisonStack(top - 64 * 1024, 64 * 1024);
+        uintptr_t stack = (reinterpret_cast<uintptr_t>(top) - 256) & ~(uintptr_t)15;
+        callOnStack(reinterpret_cast<void *>(stack), finishPanicked, nullptr);
+        __builtin_unreachable();
+    }
+    finishThread(panicked);
+}
+
+} // namespace saqut::rt
+
+extern "C" {
+
+using namespace saqut::rt;
+
+int64_t rt_spawn(void (*entry)()) {
+    Isolate *isolate = currentIsolate();
+    if (debugChecksEnabled())
+        checkIsolateThread(isolate);
+    return spawn(isolate, entry, nullptr, 0, nullptr, nullptr);
+}
+
+void rt_yield() {
+    GreenThread *self = currentThread();
+    if (debugChecksEnabled())
+        checkIsolateThread(self->isolate);
+    self->preempt = 0;
+    if (self->isolate->scheduler->readyCount.load(std::memory_order_relaxed) == 0)
+        return;
+    switchToScheduler(SwitchReason::Yield);
+}
+
+// Preemption safepoint slow path (K-103): clears the flag and yields. A plain external function:
+// the optimizer must assume it reads and writes any memory.
+void rt_yield_preempted() {
+    if (preemptPollCounting()) { // test mode: count the poll, keep the flag set, do not yield
+        countPreemptPoll();
+        return;
+    }
+    rt_yield();
+}
+
+// Returns after an unpark, possibly for no reason the caller knows of: callers wait in a loop.
+void rt_park() {
+    GreenThread *self = currentThread();
+    if (debugChecksEnabled())
+        checkIsolateThread(self->isolate);
+    if (self->unparkToken.exchange(false))
+        return;
+    switchToScheduler(SwitchReason::Park);
+    // Whatever the unpark announced was published before its token, so it is visible from here on.
+    self->unparkToken.exchange(false);
+}
+
+void rt_unpark(int64_t id) {
+    stackHeadroom();
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    auto found = scheduler.live.find(id);
+    if (found != scheduler.live.end())
+        unparkLocked(scheduler, {found->second, id});
+}
+
+void rt_join(int64_t id) {
+    stackHeadroom();
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    GreenThread *target = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        auto found = scheduler.live.find(id);
+        if (found == scheduler.live.end())
+            return; // finished long ago
+        target = found->second;
+        target->joiners.push_back(currentRef());
+    }
+    while (target->id.load() == id)
+        rt_park();
+}
+
+void rt_sleep(int64_t milliseconds) {
+    if (milliseconds <= 0)
+        return rt_yield();
+    currentThread()->wakeAtNanos = nowNanos() + milliseconds * 1000000ll;
+    switchToScheduler(SwitchReason::Sleep);
+}
+
+bool rt_thread_alive(int64_t id) {
+    stackHeadroom();
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    return scheduler.live.count(id) != 0;
+}
+
+int64_t rt_thread_self() { return currentThread()->id.load(std::memory_order_relaxed); }
+int64_t rt_thread_count() { return currentIsolate()->scheduler->liveThreads.load(); }
+
+// Test primitive (K-107): a "blocking call" of `milliseconds` runs on a pool thread; the green
+// thread parks until the call completes.
+void rt_test_block(int64_t milliseconds) {
+    stackHeadroom();
+    GreenThread *self = currentThread();
+    Scheduler &scheduler = *self->isolate->scheduler;
+    {
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        ++scheduler.pendingBlocking;
+        self->blockingDone = false;
+    }
+    blockingSubmit(currentRef(), milliseconds);
+    for (;;) {
+        {
+            std::lock_guard<std::mutex> lock(scheduler.lock);
+            if (self->blockingDone)
+                return;
+        }
+        rt_park();
+    }
+}
+
+} // extern "C"

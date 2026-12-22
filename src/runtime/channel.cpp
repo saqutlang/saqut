@@ -17,12 +17,7 @@
 #include <mutex>
 #include <vector>
 
-extern "C" {
-void rt_park();
-void rt_unpark(int64_t id);
-int64_t rt_thread_self();
-bool rt_thread_alive(int64_t id);
-}
+extern "C" void rt_park();
 
 namespace saqut::rt {
 
@@ -30,9 +25,9 @@ namespace {
 
 struct Channel : Handle {
     std::mutex lock;
-    std::deque<int64_t> items;    // the oldest first
-    std::vector<int64_t> waiting; // receivers, and rendezvous senders waiting to be taken
-    std::deque<int64_t> blocked;  // senders waiting for room, the oldest first
+    std::deque<int64_t> items;      // the oldest first
+    std::vector<ThreadRef> waiting; // receivers, and rendezvous senders waiting to be taken
+    std::deque<ThreadRef> blocked;  // senders waiting for room, the oldest first
     int64_t capacity = 0;
     int64_t queued = 0;   // senders ever put into `blocked`
     int64_t released = 0; // senders ever woken from it, in the same order
@@ -58,13 +53,13 @@ void destroyChannel(Handle *handle) {
 
 // Wakes every green thread that waits on this channel; each one looks at the state again.
 void wake(Channel &channel) {
-    for (int64_t id : channel.waiting)
-        rt_unpark(id);
+    for (ThreadRef waiter : channel.waiting)
+        unparkThread(waiter);
     channel.waiting.clear();
 }
 
 void wait(Channel &channel, Lock &guard) {
-    channel.waiting.push_back(rt_thread_self());
+    channel.waiting.push_back(currentRef());
     guard.unlock();
     rt_park();
     guard.lock();
@@ -75,10 +70,10 @@ void wait(Channel &channel, Lock &guard) {
 void wakeSender(Channel &channel) {
     while (!channel.blocked.empty()) {
         ++channel.released;
-        int64_t sender = channel.blocked.front();
+        ThreadRef sender = channel.blocked.front();
         channel.blocked.pop_front();
-        if (rt_thread_alive(sender)) { // a dropped callback thread may still be queued
-            rt_unpark(sender);
+        if (sender.thread->id.load() == sender.id) { // a dropped callback may still be queued
+            unparkThread(sender);
             return;
         }
     }
@@ -88,15 +83,26 @@ void wakeSender(Channel &channel) {
 // again without queueing twice, so one wakeup of the queue always reaches a sender that waits.
 void waitForRoom(Channel &channel, Lock &guard) {
     int64_t place = channel.queued++;
-    channel.blocked.push_back(rt_thread_self());
+    channel.blocked.push_back(currentRef());
+    GreenThread *self = currentThread();
+    self->blockedOn = &channel;
+    self->blockedPlace = place;
     while (channel.released <= place) {
         guard.unlock();
         rt_park();
         guard.lock();
     }
+    self->blockedOn = nullptr;
 }
 
 } // namespace
+
+void channelAbandon(Handle &handle, int64_t place) {
+    auto &channel = static_cast<Channel &>(handle);
+    Lock guard(channel.lock);
+    if (channel.released > place) // it was picked for the room and will never take it
+        wakeSender(channel);
+}
 
 void drainChannel(Handle &handle) {
     auto &channel = static_cast<Channel &>(handle);
@@ -156,7 +162,7 @@ bool rt_channel_send(void *handle, int64_t value) {
 bool rt_channel_receive(void *handle) {
     stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
-    GreenThread *self = currentIsolate()->current;
+    GreenThread *self = currentThread();
     Lock guard(channel.lock);
     while (channel.items.empty()) {
         if (channel.closed) {
@@ -173,7 +179,7 @@ bool rt_channel_receive(void *handle) {
     return true;
 }
 
-int64_t rt_channel_received() { return currentIsolate()->current->received; }
+int64_t rt_channel_received() { return currentThread()->received; }
 
 void rt_channel_close(void *handle) {
     stackHeadroom();

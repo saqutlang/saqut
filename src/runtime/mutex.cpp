@@ -11,7 +11,6 @@
 
 extern "C" {
 void rt_park();
-void rt_unpark(int64_t id);
 int64_t rt_thread_self();
 bool rt_thread_alive(int64_t id);
 }
@@ -70,12 +69,12 @@ bool waitForOwner(Mutex &mutex, uint64_t self) {
                 return true;
             continue;
         }
-        if (!rt_thread_alive(static_cast<int64_t>(seen & ~kWaiting)))
+        if (mutex.poisoned || !rt_thread_alive(static_cast<int64_t>(seen & ~kWaiting)))
             return false;
         if (compiler::compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
             !mutex.owner.compare_exchange_weak(seen, seen | kWaiting, std::memory_order_relaxed))
             continue;
-        mutex.waiting.push_back(static_cast<int64_t>(self));
+        mutex.waiting.push_back(currentRef());
         guard.unlock();
         rt_park(); // an unpark since the unlock above left a token
         guard.lock();
@@ -86,8 +85,8 @@ bool waitForOwner(Mutex &mutex, uint64_t self) {
 void wakeWaiting(Mutex &mutex) {
     std::lock_guard<std::mutex> guard(mutex.lock);
     mutex.owner.store(0, std::memory_order_release);
-    for (int64_t id : mutex.waiting)
-        rt_unpark(id);
+    for (ThreadRef waiter : mutex.waiting)
+        unparkThread(waiter);
     mutex.waiting.clear();
 }
 
@@ -117,6 +116,13 @@ void releaseHeld(Memory &memory) {
     held.swap(memory.heldMutexes);
     for (void *entry : held) {
         Mutex *mutex = mutexOf(entry);
+        { // only the threads that wait for this mutex have to look again
+            std::lock_guard<std::mutex> guard(mutex->lock);
+            mutex->poisoned = true;
+            for (ThreadRef waiter : mutex->waiting)
+                unparkThread(waiter);
+            mutex->waiting.clear();
+        }
         if (mutex->references) {
             freeProtected(reinterpret_cast<ObjHeader *>(mutex->value));
             mutex->value = 0;

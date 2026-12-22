@@ -13,7 +13,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <pthread.h>
 #include <vector>
 
@@ -32,39 +34,55 @@ inline constexpr bool kAsanFibers = false;
 enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
 
 struct GreenThread;
+struct Handle;
+struct Scheduler; // runtime/scheduler.h
+struct Worker;
+
+// A thread record with the number of the thread that was meant. Records are pooled and never
+// unmapped (stack.cpp), so a stale reference can always be read: its number no longer matches.
+struct ThreadRef {
+    GreenThread *thread;
+    int64_t id;
+};
 
 // A thread and the callback threads it registered: only the holder of the baton runs
-// (callback.cpp).
+// (callback.cpp). Guarded by the scheduler's lock.
 struct CallbackGroup {
-    GreenThread *holder = nullptr;
-    std::vector<int64_t> members; // thread ids, the registering thread first
+    GreenThread *holder = nullptr;     // the member that runs or sits in the run queue
+    std::deque<GreenThread *> waiting; // ready members without the baton
+    std::vector<ThreadRef> members;    // the registering thread first
 };
 
 // The first words are read by generated code and the context switch: the magic (0), the isolate (8)
 // and the preemption flag (16, read at safepoints) stay in place (static_asserts below).
 struct GreenThread {
-    uint64_t magic;
-    Isolate *isolate;
-    uint8_t preempt; // set by the sysmon thread, read at safepoints (K-103)
-    ThreadState state;
-    bool unparkToken; // an unpark that arrived before the park
-    int64_t id;
-    void *savedStackPointer; // context switch state: where the stack pointer was saved
-    Memory *memory;          // heap and collector of this thread (shared by a callback group)
-    char *stackLow;          // the reservation (== this record)
-    char *stackTop;          // highest usable address
-    size_t usableBytes;
-    char *guardLow; // PROT_NONE range [guardLow, guardHigh): a fault in it is a stack overflow
-    char *guardHigh;
-    void (*entry)();               // a spawned thread runs this, then finishes
-    int64_t wakeAtNanos;           // Sleeping: the monotonic time to wake at
-    std::vector<int64_t> joiners;  // threads parked until this one is Done
-    void *asanFakeStack = nullptr; // AddressSanitizer fiber bookkeeping (ASan builds only)
+    uint64_t magic = 0;
+    Isolate *isolate = nullptr;
+    uint8_t preempt = 0; // set by the sysmon thread, read at safepoints (K-103)
+    std::atomic<ThreadState> state{ThreadState::Done};
+    std::atomic<bool> unparkToken{false}; // an unpark that the park has not seen yet
+    std::atomic<int64_t> id{0};           // 0: the record is free
+    void *savedStackPointer = nullptr;    // context switch state: where the stack pointer was saved
+    Memory *memory = nullptr; // heap and collector of this thread (shared by a callback group)
+    Worker *worker = nullptr; // the worker that runs it, written by its scheduler loop
+    char *stackLow = nullptr; // the reservation (== this record)
+    char *stackTop = nullptr; // highest usable address
+    size_t usableBytes = 0;
+    char *guardLow = nullptr;  // PROT_NONE range [guardLow, guardHigh): a fault in it is a stack
+    char *guardHigh = nullptr; // overflow
+    void (*entry)() = nullptr; // a spawned thread runs this, then finishes
+    int64_t wakeAtNanos = 0;   // Sleeping: the monotonic time to wake at
+    uint64_t readyStamp = 0;   // order in which threads became ready
+    std::vector<ThreadRef> joiners; // threads parked until this one is Done
+    void *asanFakeStack = nullptr;  // AddressSanitizer fiber bookkeeping (ASan builds only)
     void (*entryWithArgument)(int64_t) = nullptr; // `spawn`: used instead of `entry`
     int64_t argument = 0;
     bool panicEndsThread = false; // a language thread: a panic ends only it (runtime/thread.cpp)
     std::shared_ptr<CallbackGroup> group; // null: no `onMessage` involved
     bool isCallback = false;
+    bool blockingDone = false;   // the blocking call handed to the pool has completed
+    Handle *blockedOn = nullptr; // the channel whose sender queue it waits in (channel.cpp)
+    int64_t blockedPlace = 0;
     int64_t received = 0; // the value `rt_channel_receive` took (read right after it)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
@@ -78,28 +96,15 @@ struct Isolate {
         nullptr; // the module's global variables of this isolate (zeroed, allocated at @main start)
     uint32_t id = 0;
     Memory *mainMemory = nullptr;        // of the thread @main starts on
+    std::mutex memoryLock;               // guards the three fields below
     std::vector<Memory *> memories;      // every live one, `mainMemory` first
     int64_t retiredLive = 0;             // leak counters of the threads that ended
     std::vector<void *> immortalStrings; // computed `const` strings, freed when the program ends
-    pthread_t ownerThread{};             // the OS thread that runs this isolate (C5.3)
+    pthread_t ownerThread{};             // the OS thread that started this isolate (C5.3)
     bool ownerKnown = false;
-    // scheduler (runtime/scheduler.cpp): one OS thread runs all the green threads of an isolate
-    std::vector<GreenThread *> threads; // by id; id 1 is the thread @main starts on
-    GreenThread *current = nullptr;
-    std::deque<GreenThread *> ready;
-    std::atomic<size_t> readyCount{0}; // mirror of ready.size() for the sysmon thread
-    std::vector<GreenThread *> sleepers;
-    int64_t sliceStartNanos = 0; // when the current thread was switched in (sysmon reads it)
-    int64_t liveThreads = 0;
-    int pendingBlocking = 0; // blocking calls handed to the pool and not yet completed
-    int wakeFd = -1;         // eventfd the blocking pool writes to
-    std::vector<GreenThread *>
-        zombies;            // finished threads whose stacks are freed from another stack
-    bool mainWaits = false; // `main` returned and is parked until the other threads are done
+    Scheduler *scheduler = nullptr; // never deleted: a late blocking call may still look at it
 };
 
-static_assert(sizeof(void *) == 8,
-              "generated code reads the isolate at offset 8 of the thread record");
 inline constexpr uint64_t kThreadMagic = 0x5351545F54485244ull; // "SQT_THRD"
 
 // The thread record found from the current stack pointer; only valid on a runtime stack.
@@ -136,50 +141,45 @@ void checkIsolateThread(const Isolate *isolate);
 Isolate *isolateCreate();
 void isolateDestroy(Isolate *isolate); // frees the heap and the stacks of the isolate
 int64_t liveAllocationsOfAllIsolates();
-std::vector<Isolate *>
-isolatesSnapshot(); // a copy of the registry, safe to read from the sysmon thread
+void forEachIsolate(const std::function<void(Isolate &)> &visit); // none dies meanwhile
 
-// A new stack with a thread record, a guard region and `usableBytes` of usable stack (0: the
-// default).
+// A thread record with a stack: a guard region and `usableBytes` of usable stack (0: the
+// default). Stacks of the spawned size are pooled; a returned one gives its pages back.
 GreenThread *threadCreate(Isolate *isolate, size_t usableBytes);
 void threadDestroy(GreenThread *thread);
 
-// Scheduler (runtime/scheduler.cpp): the thread @main starts on becomes thread 1; at the end every
-// thread's stack is given back (a thread still alive then is abandoned).
-void registerMainThread(Isolate *isolate, GreenThread *main);
-void unparkThread(Isolate *isolate,
-                  int64_t id); // wake `id`, or leave it a token if it is not parked yet
-void destroyAllThreads(Isolate *isolate);
-// Every waiter looks at its condition again (they all wait in loops): a dead thread may have held a
-// lock.
-void unparkAllThreads(Isolate *isolate);
+// Scheduler (runtime/scheduler.cpp, threading.cpp).
+void schedulerCreate(Isolate *isolate);
+// Runs `entry(argument)` as thread 1 and schedules until it returns; then every other thread's
+// stack is given back (a thread still alive then is abandoned).
+void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), void *argument);
+ThreadRef currentRef();
+void unparkThread(ThreadRef thread); // wake it, or leave it a token if it is not parked yet
 // A green thread that runs `entry(argument)` and is ended alone by a panic.
-// `shared`: the memory of the registering thread (a callback); null: a memory of its own.
+// `shared`, `owner`: the memory and the registering thread of a callback; null: a thread of its
+// own.
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
-                                Memory *shared = nullptr);
+                                Memory *shared = nullptr, GreenThread *owner = nullptr);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
-[[noreturn]] void abandonCurrentThread(Isolate *isolate, bool panicked);
+[[noreturn]] void abandonCurrentThread(bool panicked);
 void asanUnpoisonStack(void *low, size_t size);
 // Runs `function(argument)` with the stack pointer at `top` (16-byte aligned).
 void callOnStack(void *top, void (*function)(void *), void *argument);
-// Removes a thread that is not running: its stack and everything on it are dropped.
-void discardThread(Isolate *isolate, GreenThread *thread);
 // Callback threads (runtime/callback.cpp)
-bool mayRun(const GreenThread *thread);
-void releaseBaton(GreenThread *thread);
 int64_t spawnCallbackThread(Isolate *isolate, void (*entry)(int64_t), int64_t argument);
 void dropCallbackGroup(Isolate *isolate);
-bool anyCallbackThread(const Isolate *isolate);
+// A thread that waited for room in `channel` will never run: the room goes to the next one.
+void channelAbandon(Handle &channel, int64_t place);
 // Language threads (runtime/thread.cpp)
 bool threadHandlePanic(int32_t code, const char *file, int32_t line,
                        int32_t col); // true: never returns
 
-// Runs `function(argument)` on a fresh stack of `isolate` and returns when it returns; the host
-// stack waits.
+// Runs `function(argument)` as the first thread of `isolate` and returns when it returns.
 void runOnNewStack(Isolate *isolate, size_t usableBytes, void (*function)(void *), void *argument);
 
-// Installs the SIGSEGV handler (on an alternate stack) that turns a guard-region fault into
-// `panic: stack overflow`. Idempotent.
+// Installs the SIGSEGV handler that turns a guard-region fault into `panic: stack overflow`
+// (idempotent), and gives the calling OS thread its alternate signal stack.
 void installStackOverflowHandler();
+void installAlternateStack();
 
 } // namespace saqut::rt

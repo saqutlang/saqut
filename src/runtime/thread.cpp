@@ -12,6 +12,7 @@
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 
 #include <algorithm>
 #include <atomic>
@@ -53,8 +54,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
         return false; // mutation 190: a panic in a thread ends the program
     gThreadPanicked.store(true);
     dropCallbackGroup(thread->isolate); // the thread and its callbacks end together (K-120/17)
-    unparkAllThreads(thread->isolate);
-    abandonCurrentThread(thread->isolate, true);
+    abandonCurrentThread(true);
 }
 
 } // namespace saqut::rt
@@ -87,13 +87,18 @@ void rt_wait_threads() {
     Isolate *isolate = currentIsolate();
     if (saqut::compiler::compilerMutation() == 191)
         return; // mutation 191: `main` does not wait for the threads
-    if (isolate->liveThreads <= 1)
+    Scheduler &scheduler = *isolate->scheduler;
+    if (scheduler.liveThreads <= 1)
         return;
     std::signal(SIGINT, interrupted);
-    isolate->mainWaits = true;
-    while (isolate->liveThreads > 1)
+    {
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        scheduler.mainWaits = true;
+    }
+    while (scheduler.liveThreads > 1)
         rt_park();
-    isolate->mainWaits = false;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    scheduler.mainWaits = false;
 }
 
 // Scheduler settings (std/thread.sqt). One OS thread runs all green threads, so the limit is stored
