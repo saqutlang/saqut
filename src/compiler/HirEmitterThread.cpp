@@ -51,10 +51,10 @@ void HirEmitter::markShareable(hir::Type *type, int depth) {
     }
 }
 
-// For a move the check is the sender's last touch of the graph, after its local is emptied: it takes
-// the objects out of the sender's cycle candidates, and a later release would register the root
-// again, for a collection that runs when the receiver has long freed it. `share` leaves the sender
-// a reference, so there the check comes before the receiver's is taken.
+// For a move the check is the sender's last touch of the graph, after its local is emptied: it
+// takes the objects out of the sender's cycle candidates, and a later release would register the
+// root again, for a collection that runs when the receiver has long freed it. `share` leaves the
+// sender a reference, so there the check comes before the receiver's is taken.
 void HirEmitter::emitTransferCheck(const SyntaxNode &argument, const Val &value) {
     if (program_.transfers.count(&argument) == 0 || !isMovableTy(concrete(value.type)))
         return;
@@ -279,8 +279,19 @@ void HirEmitter::emitSpawn(const SyntaxNode &node) {
     thunk.function =
         builder_.declareFunction("sqt.spawn." + number, builder_.voidType(), {longT}, {"argument"});
     builder_.setFunctionDebugName(thunk.function, "spawn " + target.name);
-    builder_.callRuntime(longT, "rt_spawn_with",
-                         {builder_.functionReference(thunk.function), bits});
+    // where the thread is born, for its panic line (K-128): a constant, one pointer per spawn
+    const SyntaxNode *born = &node;
+    if (compilerMutation() == 230 && firstSpawn_ != nullptr)
+        born = firstSpawn_; // mutation 230: every thread is born at the first `spawn`
+    else
+        firstSpawn_ = &node;
+    const frontend::SourceFile &file = fileOf(*born);
+    frontend::LineColumn position = file.lineColumn(born->span.begin);
+    std::string site = std::string(file.name()) + ":" + std::to_string(position.line) + ":" +
+                       std::to_string(position.column);
+    builder_.callRuntime(
+        longT, "rt_spawn_with",
+        {builder_.functionReference(thunk.function), bits, builder_.stringConst(site)});
     thunks_.push_back(thunk);
 }
 

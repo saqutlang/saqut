@@ -84,6 +84,9 @@ struct GreenThread {
     Handle *blockedOn = nullptr; // the channel whose sender queue it waits in (channel.cpp)
     int64_t blockedPlace = 0;
     int64_t received = 0; // the value `rt_channel_receive` took (read right after it)
+    // `file:line:column` of the `spawn` that started this thread (a callback thread: of the thread
+    // that registered it), a constant string of the program; printed when it panics (K-128).
+    const void *spawnSite = nullptr;
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&
@@ -159,7 +162,8 @@ void unparkThread(ThreadRef thread); // wake it, or leave it a token if it is no
 // `shared`, `owner`: the memory and the registering thread of a callback; null: a thread of its
 // own.
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
-                                Memory *shared = nullptr, GreenThread *owner = nullptr);
+                                Memory *shared = nullptr, GreenThread *owner = nullptr,
+                                const void *spawnSite = nullptr);
 // The current thread ends here without returning (its stack is abandoned, frames are not unwound).
 [[noreturn]] void abandonCurrentThread(bool panicked);
 void asanUnpoisonStack(void *low, size_t size);

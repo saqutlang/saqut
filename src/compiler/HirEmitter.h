@@ -330,6 +330,7 @@ class HirEmitter {
     std::map<std::vector<const void *>, Ty> cellTypes_;
     std::vector<std::unique_ptr<StructInfo>> syntheticStructs_;
     std::vector<SpawnThunk> thunks_;
+    const frontend::SyntaxNode *firstSpawn_ = nullptr; // of mutation 230
 
     // ---- HirEmitterClass.cpp / HirEmitterClassCall.cpp: classes (DECISIONS.md L-7.5-7.9)
     static bool isClass(Ty type);

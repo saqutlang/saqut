@@ -1,0 +1,53 @@
+// Every panic of a thread writes one line: reason, place and the `spawn` that started the thread
+// (DECISIONS.md K-128). Two `spawn` statements of one function, a nested spawn (the line names the
+// statement that started the thread itself) and a stack overflow (place unknown, birth known).
+// The program goes on and exits with 0.
+// OUTPUT: done
+// PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:44:5)
+// PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:46:5)
+// PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:23:5)
+// PANIC_LINE: panic: stack overflow at <unknown>:0:0 (thread spawned at thread_panic_line.sqt:49:5)
+
+void fail(index : int, done : channel<bool>) {
+    let data : int[] = [1];
+    done.send(true);
+    print(data[index]);
+}
+
+// Waits for nothing: the outer thread ends before the inner one fails or after, both are fine.
+void outer(done : channel<bool>) {
+    done.send(true);
+}
+
+void parent(done : channel<bool>) {
+    spawn fail(3, done);
+}
+
+int down(n : int) {
+    let buffer : int = n + 1;
+    if (n < 0) {
+        return 0;
+    }
+    return down(buffer) + buffer;
+}
+
+void deep(done : channel<bool>) {
+    done.send(true);
+    print(down(0));
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(8);
+    spawn parent(done);
+    let a : opt<bool> = done.receive();
+
+    spawn fail(1, done);
+    let b : opt<bool> = done.receive();
+    spawn fail(2, done);
+    let c : opt<bool> = done.receive();
+
+    spawn deep(done);
+    let d : opt<bool> = done.receive();
+    print("done");
+    return 0;
+}

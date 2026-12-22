@@ -72,7 +72,7 @@ Memory *newMemory(Isolate *isolate) {
 }
 
 int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), int64_t argument,
-              Memory *shared, GreenThread *owner) {
+              Memory *shared, GreenThread *owner, const void *spawnSite) {
     stackHeadroom();
     if (shared)
         ++shared->users; // the group's memory: only the holder of the baton touches it
@@ -85,9 +85,13 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     thread->entryWithArgument = withArgument;
     thread->argument = argument;
     thread->panicEndsThread = withArgument != nullptr;
+    thread->spawnSite = spawnSite;
     if (owner) { // a callback joins the group of the thread that registered it
         thread->group = owner->group;
         thread->isCallback = true;
+        if (saqut::compiler::compilerMutation() !=
+            229) // mutation 229: callbacks have no birthplace
+            thread->spawnSite = owner->spawnSite;
         thread->panicEndsThread = owner->panicEndsThread; // `main`'s callbacks end the program
         thread->group->members.push_back({thread, thread->id.load()});
         ++scheduler.callbackThreads;
@@ -199,8 +203,8 @@ void unparkThread(ThreadRef ref) {
 }
 
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
-                                Memory *shared, GreenThread *owner) {
-    return spawn(isolate, nullptr, entry, argument, shared, owner);
+                                Memory *shared, GreenThread *owner, const void *spawnSite) {
+    return spawn(isolate, nullptr, entry, argument, shared, owner, spawnSite);
 }
 
 // After a panic the frames are dead and may have used up the stack, while the cleanup needs some:
@@ -229,7 +233,7 @@ int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
     if (debugChecksEnabled())
         checkIsolateThread(isolate);
-    return spawn(isolate, entry, nullptr, 0, nullptr, nullptr);
+    return spawn(isolate, entry, nullptr, 0, nullptr, nullptr, nullptr);
 }
 
 void rt_yield() {

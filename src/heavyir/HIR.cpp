@@ -318,7 +318,7 @@ const char *runtimeSignature(const std::string &symbol) {
         // green threads (K-103, K-106, K-107; src/runtime/scheduler.cpp)
         {"rt_spawn", "i64 (fn() -> void)"},
         // language threads (K-120, K-121; src/runtime/thread.cpp)
-        {"rt_spawn_with", "i64 (fn(i64) -> void, i64)"},
+        {"rt_spawn_with", "i64 (fn(i64) -> void, i64, string)"},
         {"rt_callback_with", "i64 (fn(i64) -> void, i64)"},
         {"rt_wait_threads", "void ()"},
         {"rt_transfer_check", "void (i64, string, i32, i32)"},

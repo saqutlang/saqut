@@ -109,6 +109,10 @@ struct Expectations {
     // `// STDERR: text`: stderr contains the text. `// DEBUG: on`: run with runtime debug checking.
     std::vector<std::string> stderrHas;
     bool debug = false;
+    // `// PANIC_LINE: text` / `// PANIC_LINE*n: text`: the lines of stderr that contain `panic: `
+    // are exactly these (in any order), each written n times. Such a program also runs with debug
+    // checking: the line of a thread panic does not depend on the mode (K-128).
+    std::vector<std::string> panicLines;
     // `// ANY_ORDER`: the language does not fix the order of the lines; with several workers they
     // are compared sorted (with one worker always exactly).
     bool anyOrder = false;
@@ -161,7 +165,13 @@ Expectations readExpectations(const std::string &text) {
             expected.preemptOff = value == "off";
         else if (tag("// STDERR: ", value))
             expected.stderrHas.push_back(value);
-        else if (line == "// PARALLEL")
+        else if (tag("// PANIC_LINE: ", value))
+            expected.panicLines.push_back(value);
+        else if (tag("// PANIC_LINE*", value)) {
+            size_t colon = value.find(": ");
+            for (int i = 0; i < std::stoi(value); ++i)
+                expected.panicLines.push_back(value.substr(colon + 2));
+        } else if (line == "// PARALLEL")
             expected.parallel = true;
         else if (line == "// ANY_ORDER")
             expected.anyOrder = true;
@@ -383,6 +393,21 @@ void checkRun(const fs::path &path, const Expectations &expected,
     if (expected.errors.empty())
         check(sameOutput(result.out, expected, workers > 1), name + ": output",
               "got: " + result.out.substr(0, 300));
+    if (!expected.panicLines.empty()) {
+        std::vector<std::string> got, wanted = expected.panicLines;
+        const std::string directory = path.parent_path().string() + "/";
+        for (std::string line : splitLines(result.err)) {
+            if (line.find("panic: ") == std::string::npos)
+                continue;
+            for (size_t at; (at = line.find(directory)) != std::string::npos;)
+                line.erase(at, directory.size()); // files are named without the test directory
+            got.push_back(line);
+        }
+        std::sort(got.begin(), got.end());
+        std::sort(wanted.begin(), wanted.end());
+        check(got == wanted, name + ": exactly the expected panic lines",
+              std::to_string(got.size()) + " lines; stderr: " + result.err.substr(0, 600));
+    }
     for (const std::string &error : expected.errors)
         check(result.err.find(error) != std::string::npos, name + ": diagnostic `" + error + "`",
               "stderr: " + result.err.substr(0, 400));
@@ -447,6 +472,12 @@ int sqtTests(const backend::JitOptions &options) {
             checkRun(path, expected, programOptions, name, 1, check);
         if (threaded)
             checkRun(path, expected, programOptions, name + " [4 workers]", 4, check);
+        if (!expected.panicLines.empty() && !programOptions.debugger) {
+            backend::JitOptions debugging = programOptions;
+            debugging.debugger = true;
+            checkRun(path, expected, debugging, name + " [debug]", 1, check);
+            checkRun(path, expected, debugging, name + " [debug, 4 workers]", 4, check);
+        }
         if (!expected.noRuntimeCall.empty() || !expected.runtimeCall.empty()) {
             backend::JitOptions dumping = options;
             dumping.dumpLLVM = true;

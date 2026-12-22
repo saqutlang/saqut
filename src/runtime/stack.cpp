@@ -94,6 +94,7 @@ void resetRecord(GreenThread *thread) {
     thread->group.reset();
     thread->panicEndsThread = thread->isCallback = thread->blockingDone = false;
     thread->blockedOn = nullptr;
+    thread->spawnSite = nullptr;
     thread->received = 0;
     thread->asanFakeStack = nullptr;
     if (kAsanFibers)

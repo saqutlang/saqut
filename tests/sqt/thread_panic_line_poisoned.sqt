@@ -1,0 +1,33 @@
+// The panic of a poisoned mutex is a thread panic like the others: both threads write their line
+// (DECISIONS.md K-128).
+// OUTPUT: done
+// PANIC_LINE: panic: array index out of bounds at thread_panic_line_poisoned.sqt:15:18 (thread spawned at thread_panic_line_poisoned.sqt:28:5)
+// PANIC_LINE: panic: mutex is poisoned at thread_panic_line_poisoned.sqt:20:5 (thread spawned at thread_panic_line_poisoned.sqt:30:5)
+
+struct Stats {
+    jobs : int;
+}
+
+void broken(stats : mutex<Stats>, locked : channel<bool>) {
+    let empty : int[] = [];
+    lock (stats as s) {
+        locked.send(true);
+        s.jobs = empty[0];
+    }
+}
+
+void second(stats : mutex<Stats>) {
+    lock (stats as s) {
+        print(s.jobs);
+    }
+}
+
+int main() {
+    let stats : mutex<Stats> = mutex<Stats>({jobs = 0});
+    let locked : channel<bool> = channel<bool>(1);
+    spawn broken(stats, locked);
+    let ok : opt<bool> = locked.receive();
+    spawn second(stats);
+    print("done");
+    return 0;
+}

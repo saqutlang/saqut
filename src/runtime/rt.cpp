@@ -51,6 +51,10 @@ void checkDesc(const TypeDesc *d, const void *obj, const char *when) {
 
 } // namespace
 
+const char *stringText(const void *string) {
+    return reinterpret_cast<const char *>(static_cast<const StrHdr *>(string)->bytes);
+}
+
 const char *panicMessage(int32_t code) {
     switch (code) {
     case PANIC_BOUNDS:
@@ -140,7 +144,7 @@ int64_t rt_bits_of_f64(double);
 double rt_f64_of_bits(int64_t);
 void rt_isolate_globals(int64_t bytes);
 int64_t rt_spawn(void (*entry)());
-int64_t rt_spawn_with(void (*)(int64_t), int64_t);
+int64_t rt_spawn_with(void (*)(int64_t), int64_t, const void *);
 int64_t rt_callback_with(void (*)(int64_t), int64_t);
 void rt_wait_threads();
 void rt_transfer_check(int64_t, void *, int32_t, int32_t);

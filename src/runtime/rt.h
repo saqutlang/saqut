@@ -184,6 +184,8 @@ enum PanicCode : int32_t {
 };
 
 const char *panicMessage(int32_t code);
+// The NUL-terminated bytes of a saQut string.
+const char *stringText(const void *string);
 
 // Program arguments (the frontend's `main(string[] args)` bridge reads them with rt_argc/rt_arg).
 // The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program

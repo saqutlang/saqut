@@ -1,0 +1,24 @@
+// A hundred threads that die at the same time write a hundred whole lines: one `write` per line
+// (DECISIONS.md K-128).
+// OUTPUT: released 100
+// PANIC_LINE*100: panic: array index out of bounds at thread_panic_line_many.sqt:9:11 (thread spawned at thread_panic_line_many.sqt:16:9)
+
+void worker(gate : channel<int>) {
+    let value : opt<int> = gate.receive();
+    let data : int[] = [];
+    print(data[0]);
+}
+
+int main() {
+    let gate : channel<int> = channel<int>(100);
+    let count : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn worker(gate);
+    }
+    for (let i : int = 0; i < 100; i += 1) {
+        gate.send(i);
+        count += 1;
+    }
+    print("released " + (count as string));
+    return 0;
+}
