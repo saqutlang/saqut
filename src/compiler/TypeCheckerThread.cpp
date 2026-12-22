@@ -288,7 +288,9 @@ void TypeChecker::checkThreadGlobals() {
     });
     for (const auto &use : found)
         report(DiagnosticCode::GlobalFromThread, *use.first,
-               "global `" + use.second->name + "` cannot be used by spawned code",
+               "global `" + use.second->name + "` cannot be used by spawned code; " +
+                   (isMovableTy(use.second->type) ? "`share` it or use `mutex`"
+                                                  : "use `atomic` or `mutex`"),
                "only a `const` number, bool, string, `atomic`, `mutex` or `shared<T>` is shared between "
                "threads; pass a value or a channel");
 }

@@ -70,7 +70,8 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
                       "write `copy " + text + "`");
             else
                 error(DiagnosticCode::SendNotOwned, argument,
-                      "`" + text + "` is borrowed; write `copy " + text + "`");
+                      "`" + text + "` is borrowed; write `copy " + text + "`" +
+                          (isMovableTy(typeOf(*value)) ? " or `share " + text + "`" : ""));
             return;
         }
         if (moveLocal(*value, index, by) && quiet_ == 0)

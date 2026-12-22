@@ -1,8 +1,8 @@
 // Compile errors: a `let` global or a struct global accessed from spawned code, even for reading.
 // Based on: K-120/15, K-121/11 (the check follows the call graph from the spawned function).
 // PROPOSED: message texts and the code name `GlobalFromThread`.
-// ERROR: 15:5: error: global `total` cannot be used by spawned code [GlobalFromThread]
-// ERROR: 20:11: error: global `limits` cannot be used by spawned code [GlobalFromThread]
+// ERROR: 15:5: error: global `total` cannot be used by spawned code; use `atomic` or `mutex` [GlobalFromThread]
+// ERROR: 20:11: error: global `limits` cannot be used by spawned code; `share` it or use `mutex` [GlobalFromThread]
 
 struct Limits {
     max : int;
