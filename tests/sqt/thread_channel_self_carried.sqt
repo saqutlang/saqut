@@ -1,0 +1,47 @@
+// Channels that carry themselves, each other or a mutex and are never received from: at the end of the program the
+// messages are released and the rings come apart, no leak. Also a ring of objects in a mutex and a channel inside a
+// mutex that holds a message with that mutex.
+// DEBUG: on
+// OUTPUT: done
+
+struct Msg {
+    n : int;
+    reply : channel<Msg>;
+    text : string;
+}
+
+struct Node {
+    other : opt<Node>;
+    name : string;
+}
+
+struct Box {
+    inbox : channel<Letter>;
+    ring : Node;
+}
+
+struct Letter {
+    box : mutex<Box>;
+}
+
+Node ring() {
+    let node : Node = {other = null, name = "n" + "1"};
+    node.other = node;
+    return node;
+}
+
+int main() {
+    let own : channel<Msg> = channel<Msg>(4);
+    own.send({n = 1, reply = own, text = "a" + "b"});
+    let first : channel<Msg> = channel<Msg>(1);
+    let second : channel<Msg> = channel<Msg>(1);
+    first.send({n = 2, reply = second, text = "c" + "d"});
+    second.send({n = 3, reply = first, text = "e" + "f"});
+    let inbox : channel<Letter> = channel<Letter>(1);
+    let box : mutex<Box> = mutex<Box>({inbox = inbox, ring = ring()});
+    lock (box as b) {
+        b.inbox.send({box = box});
+    }
+    print("done");
+    return 0;
+}

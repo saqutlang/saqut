@@ -97,6 +97,17 @@ void waitForRoom(Channel &channel, Lock &guard) {
 }
 
 } // namespace
+
+void drainChannel(Handle &handle) {
+    auto &channel = static_cast<Channel &>(handle);
+    std::deque<int64_t> items;
+    {
+        Lock guard(channel.lock);
+        items.swap(channel.items);
+    }
+    releaseItems(channel, items);
+}
+
 } // namespace saqut::rt
 
 extern "C" {

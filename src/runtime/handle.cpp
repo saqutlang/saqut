@@ -9,6 +9,8 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
+#include <unordered_set>
 #include <vector>
 
 extern "C" {
@@ -23,6 +25,8 @@ namespace saqut::rt {
 namespace {
 
 std::atomic<int64_t> gLiveHandles{0};
+std::mutex gHandleLock; // guards `gHandles`; taken at the birth and death of a handle only
+std::unordered_set<Handle *> gHandles;
 
 // {rc, desc, len, letters, bytes, tail}
 int64_t stringLength(const ObjHeader *string) {
@@ -75,9 +79,31 @@ void handleBorn(Handle &handle, const TypeDesc &desc, void (*destroy)(Handle *))
     handle.destroy = destroy;
     gLiveHandles.fetch_add(1, std::memory_order_relaxed);
     noteCreatedObject();
+    std::lock_guard<std::mutex> guard(gHandleLock);
+    gHandles.insert(&handle);
 }
 
 int64_t liveHandles() { return gLiveHandles.load(); }
+
+void drainHandles() {
+    if (compiler::compilerMutation() == 221) // mutation 221: nothing is drained
+        return;
+    std::vector<Handle *> alive;
+    {
+        std::lock_guard<std::mutex> guard(gHandleLock);
+        alive.assign(gHandles.begin(), gHandles.end());
+    }
+    for (Handle *handle : alive) // none of them may die while the others are being drained
+        rt_handle_retain(handle);
+    for (Handle *handle : alive) {
+        if (handle->header.desc == &rt_desc_channel)
+            drainChannel(*handle);
+        else if (handle->header.desc == &rt_desc_mutex)
+            drainMutex(*handle);
+    }
+    for (Handle *handle : alive)
+        rt_handle_release(handle);
+}
 
 ObjHeader *copyString(const ObjHeader *string) {
     size_t size = 32 + static_cast<size_t>(stringLength(string) + kStringTailBytes);
@@ -177,6 +203,10 @@ void rt_handle_destroy(void *object) {
         memory->deadHandles.pop_back();
         noteCollectedObject(handle);
         gLiveHandles.fetch_sub(1, std::memory_order_relaxed);
+        {
+            std::lock_guard<std::mutex> guard(gHandleLock);
+            gHandles.erase(handle);
+        }
         handle->destroy(handle);
     }
     memory->destroyingHandles = false;

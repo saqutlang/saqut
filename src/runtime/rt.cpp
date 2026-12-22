@@ -102,6 +102,7 @@ void setLockChecks(bool on) { gLockChecks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 extern "C" void rt_free(void *p);
 void finishProgram(bool debugReport) {
+    drainHandles(); // before the last collection: what it releases may be cyclic
     finishCycles(currentMemory(), debugReport);
     Isolate *isolate = currentIsolate();
     for (void *string : isolate->immortalStrings) // after the last thing that could read them

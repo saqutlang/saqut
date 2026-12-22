@@ -93,6 +93,15 @@ void wakeWaiting(Mutex &mutex) {
 
 } // namespace
 
+void drainMutex(Handle &handle) {
+    auto &mutex = static_cast<Mutex &>(handle);
+    if (!mutex.references)
+        return;
+    auto *value = reinterpret_cast<ObjHeader *>(mutex.value);
+    mutex.value = 0;
+    releaseReference(value);
+}
+
 // The mutexes a thread that died of a panic was inside (K-127). Nobody can ever lock them again, so
 // their values go as a whole, whatever the dead frames held of them; then the block's reference to
 // the mutex itself.

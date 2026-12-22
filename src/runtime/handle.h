@@ -19,6 +19,13 @@ extern const TypeDesc rt_desc_channel, rt_desc_mutex, rt_desc_atomic;
 void handleBorn(Handle &handle, const TypeDesc &desc, void (*destroy)(Handle *));
 int64_t liveHandles(); // of the whole process: part of the leak counter
 
+// At the end of the program (globals released, threads done): every channel and mutex that is still
+// alive lets go of what it holds. A channel that carries itself has no other way out; the handles
+// that are alive only through such a ring die here, any other one stays and counts as leaked.
+void drainHandles();
+void drainChannel(Handle &handle); // channel.cpp: the messages nobody received
+void drainMutex(Handle &handle);   // mutex.cpp: the value
+
 // Gives up one reference of any heap value: a handle, a string, or an object.
 void releaseReference(ObjHeader *object);
 
