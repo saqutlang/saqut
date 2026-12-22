@@ -1,6 +1,7 @@
-// Green thread scheduler of one isolate (NEXT-MISSION C2): a FIFO run queue, park/unpark, sleeping threads
-// and the idle wait. One OS thread runs every green thread of the isolate; switching is cooperative (yield,
-// park, sleep, a preemption safepoint). Deadlock (nobody can ever run again) ends the program.
+// Green thread scheduler of one isolate (NEXT-MISSION C2): a FIFO run queue, park/unpark, sleeping
+// threads and the idle wait. One OS thread runs every green thread of the isolate; switching is
+// cooperative (yield, park, sleep, a preemption safepoint). Deadlock (nobody can ever run again)
+// ends the program.
 #include "compiler/CompilerMutation.h"
 #include "runtime/blocking.h"
 #include "runtime/cycles.h"
@@ -102,7 +103,8 @@ GreenThread *pickNext(Isolate *isolate) {
         int timeoutMs = -1;
         if (!isolate->sleepers.empty()) {
             int64_t earliest = isolate->sleepers[0]->wakeAtNanos;
-            for (GreenThread *s : isolate->sleepers) earliest = std::min(earliest, s->wakeAtNanos);
+            for (GreenThread *s : isolate->sleepers)
+                earliest = std::min(earliest, s->wakeAtNanos);
             int64_t waitNanos = earliest - nowNanos();
             timeoutMs = waitNanos <= 0 ? 0 : (int)((waitNanos + 999999) / 1000000);
         } else if (isolate->pendingBlocking == 0 && !anyCallbackThread(isolate)) {
@@ -125,7 +127,8 @@ void switchFromTo(Isolate *isolate, GreenThread *from, GreenThread *to) {
     isolate->sliceStartNanos = nowNanos();
     contextSwitch(from, to);
     // back on `from`: free the stacks of threads that finished while we were away
-    for (GreenThread *dead : isolate->zombies) threadDestroy(dead);
+    for (GreenThread *dead : isolate->zombies)
+        threadDestroy(dead);
     isolate->zombies.clear();
 }
 
@@ -134,9 +137,11 @@ void threadEntry(GreenThread *self);
 } // namespace
 
 void unparkThread(Isolate *isolate, int64_t id) {
-    if (id <= 0 || (size_t)id >= isolate->threads.size()) return;
+    if (id <= 0 || (size_t)id >= isolate->threads.size())
+        return;
     GreenThread *thread = isolate->threads[(size_t)id];
-    if (!thread || thread->state == ThreadState::Done) return;
+    if (!thread || thread->state == ThreadState::Done)
+        return;
     if (thread->state == ThreadState::Parked)
         makeReady(isolate, thread);
     else
@@ -164,7 +169,8 @@ void unparkAllThreads(Isolate *isolate) {
 }
 
 void registerMainThread(Isolate *isolate, GreenThread *main) {
-    if (isolate->wakeFd < 0) isolate->wakeFd = blockingMakeWakeFd();
+    if (isolate->wakeFd < 0)
+        isolate->wakeFd = blockingMakeWakeFd();
     isolate->threads.assign(1, nullptr);
     main->id = 1;
     isolate->threads.push_back(main);
@@ -176,13 +182,16 @@ void registerMainThread(Isolate *isolate, GreenThread *main) {
 
 void destroyAllThreads(Isolate *isolate) {
     for (GreenThread *thread : isolate->threads)
-        if (thread) threadDestroy(thread);
-    for (GreenThread *dead : isolate->zombies) threadDestroy(dead);
+        if (thread)
+            threadDestroy(thread);
+    for (GreenThread *dead : isolate->zombies)
+        threadDestroy(dead);
     isolate->threads.clear();
     isolate->zombies.clear();
     isolate->ready.clear();
     isolate->sleepers.clear();
-    if (isolate->wakeFd >= 0) close(isolate->wakeFd);
+    if (isolate->wakeFd >= 0)
+        close(isolate->wakeFd);
     isolate->wakeFd = -1;
     isolate->current = nullptr;
 }
@@ -192,7 +201,8 @@ namespace {
 void threadEntry(GreenThread *self) {
     contextArrived();
     Isolate *isolate = self->isolate;
-    for (GreenThread *dead : isolate->zombies) threadDestroy(dead); // we arrive through a switch
+    for (GreenThread *dead : isolate->zombies)
+        threadDestroy(dead); // we arrive through a switch
     isolate->zombies.clear();
     if (self->entryWithArgument)
         self->entryWithArgument(self->argument);
@@ -203,14 +213,17 @@ void threadEntry(GreenThread *self) {
 
 } // namespace
 
-// Finished (or abandoned after a panic): wake the joiners, give the stack back from the next thread, never return.
+// Finished (or abandoned after a panic): wake the joiners, give the stack back from the next
+// thread, never return.
 [[noreturn]] void abandonCurrentThread(Isolate *isolate) {
     GreenThread *self = isolate->current;
     self->state = ThreadState::Done;
     --isolate->liveThreads;
-    for (int64_t joiner : self->joiners) unparkThread(isolate, joiner);
+    for (int64_t joiner : self->joiners)
+        unparkThread(isolate, joiner);
     self->joiners.clear();
-    if (isolate->mainWaits && isolate->liveThreads == 1) unparkThread(isolate, 1);
+    if (isolate->mainWaits && isolate->liveThreads == 1)
+        unparkThread(isolate, 1);
     releaseBaton(self);
     GreenThread *next = pickNext(isolate);
     isolate->threads[(size_t)self->id] = nullptr; // the record dies with the stack
@@ -246,7 +259,8 @@ extern "C" {
 
 int64_t rt_spawn(void (*entry)()) {
     Isolate *isolate = currentIsolate();
-    if (debugChecksEnabled()) checkIsolateThread(isolate);
+    if (debugChecksEnabled())
+        checkIsolateThread(isolate);
     GreenThread *thread = newThread(isolate);
     thread->entry = entry;
     makeReady(isolate, thread);
@@ -256,17 +270,19 @@ int64_t rt_spawn(void (*entry)()) {
 
 void rt_yield() {
     Isolate *isolate = currentIsolate();
-    if (debugChecksEnabled()) checkIsolateThread(isolate);
+    if (debugChecksEnabled())
+        checkIsolateThread(isolate);
     GreenThread *self = isolate->current;
     self->preempt = 0;
-    if (isolate->ready.empty()) return;
+    if (isolate->ready.empty())
+        return;
     makeReady(isolate, self);
     GreenThread *next = takeReady(isolate);
     switchFromTo(isolate, self, next);
 }
 
-// Preemption safepoint slow path (K-103): clears the flag and yields. A plain external function: the optimizer
-// must assume it reads and writes any memory.
+// Preemption safepoint slow path (K-103): clears the flag and yields. A plain external function:
+// the optimizer must assume it reads and writes any memory.
 void rt_yield_preempted() {
     if (rt::preemptPollCounting()) { // test mode: count the poll, keep the flag set, do not yield
         rt::countPreemptPoll();
@@ -277,7 +293,8 @@ void rt_yield_preempted() {
 
 void rt_park() {
     Isolate *isolate = currentIsolate();
-    if (debugChecksEnabled()) checkIsolateThread(isolate);
+    if (debugChecksEnabled())
+        checkIsolateThread(isolate);
     GreenThread *self = isolate->current;
     if (self->unparkToken) {
         self->unparkToken = false;
@@ -293,17 +310,21 @@ void rt_unpark(int64_t id) { unparkThread(currentIsolate(), id); }
 
 void rt_join(int64_t id) {
     Isolate *isolate = currentIsolate();
-    if (id <= 0 || (size_t)id >= isolate->threads.size()) return; // finished long ago (its record is gone)
+    if (id <= 0 || (size_t)id >= isolate->threads.size())
+        return; // finished long ago (its record is gone)
     GreenThread *target = isolate->threads[(size_t)id];
-    if (!target || target->state == ThreadState::Done) return;
+    if (!target || target->state == ThreadState::Done)
+        return;
     target->joiners.push_back(isolate->current->id);
-    while (isolate->threads[(size_t)id] && isolate->threads[(size_t)id]->state != ThreadState::Done) rt_park();
+    while (isolate->threads[(size_t)id] && isolate->threads[(size_t)id]->state != ThreadState::Done)
+        rt_park();
 }
 
 void rt_sleep(int64_t milliseconds) {
     Isolate *isolate = currentIsolate();
     GreenThread *self = isolate->current;
-    if (milliseconds <= 0) return rt_yield();
+    if (milliseconds <= 0)
+        return rt_yield();
     self->wakeAtNanos = nowNanos() + milliseconds * 1000000ll;
     self->state = ThreadState::Sleeping;
     isolate->sleepers.push_back(self);
@@ -314,7 +335,8 @@ void rt_sleep(int64_t milliseconds) {
 
 bool rt_thread_alive(int64_t id) {
     Isolate *isolate = currentIsolate();
-    if (id <= 0 || (size_t)id >= isolate->threads.size()) return false;
+    if (id <= 0 || (size_t)id >= isolate->threads.size())
+        return false;
     GreenThread *thread = isolate->threads[(size_t)id];
     return thread && thread->state != ThreadState::Done;
 }
@@ -322,8 +344,8 @@ bool rt_thread_alive(int64_t id) {
 int64_t rt_thread_self() { return currentIsolate()->current->id; }
 int64_t rt_thread_count() { return currentIsolate()->liveThreads; }
 
-// Test primitive (K-107): a "blocking call" of `milliseconds` runs on a pool thread; the green thread parks and
-// continues on its own isolate's OS thread when the call completes.
+// Test primitive (K-107): a "blocking call" of `milliseconds` runs on a pool thread; the green
+// thread parks and continues on its own isolate's OS thread when the call completes.
 void rt_test_block(int64_t milliseconds) {
     Isolate *isolate = currentIsolate();
     ++isolate->pendingBlocking;

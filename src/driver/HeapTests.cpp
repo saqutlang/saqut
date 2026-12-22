@@ -37,7 +37,8 @@ void sizeClasses() {
     bool monotone = true;
     for (size_t bytes = 1; bytes <= config::kLargeObjectBytes; ++bytes) {
         size_t index = heapClassOf(bytes);
-        if (heapClassBytes(index) < bytes || (index > 0 && heapClassBytes(index - 1) >= bytes)) monotone = false;
+        if (heapClassBytes(index) < bytes || (index > 0 && heapClassBytes(index - 1) >= bytes))
+            monotone = false;
     }
     check(monotone, "every request size maps to the smallest class that fits");
 }
@@ -58,66 +59,86 @@ void pageFillsAndEmpties() {
     Heap *heap = heapCreate();
     std::vector<void *> blocks;
     size_t perPage = (config::kHeapPageBytes - 96) / 256;
-    for (size_t i = 0; i < perPage * 3; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    for (size_t i = 0; i < perPage * 3; ++i)
+        blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
     HeapStats full = heapStats(heap);
     check(heapMallocMode() || full.pages == 3, "three pages hold three pages of blocks");
     check(full.liveBlocks == perPage * 3, "live block count");
-    for (void *block : blocks) heapFree(block);
+    for (void *block : blocks)
+        heapFree(block);
     HeapStats empty = heapStats(heap);
     check(empty.liveBlocks == 0 && empty.pages == 0, "a page with no live block leaves the heap");
     check(heapMallocMode() || empty.idlePages == 3, "empty pages are kept for reuse");
     heapDestroy(heap);
 }
 
-// K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool (at most
-// kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first, then the pool.
+// K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool
+// (at most kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first,
+// then the pool.
 void idlePagesAreBounded() {
     heapTrimSharedPool();
     Heap *heap = heapCreate();
     size_t perPage = (config::kHeapPageBytes - 96) / 256;
     size_t pages = config::kLocalIdlePages + config::kSharedIdlePages + 40;
     std::vector<void *> blocks;
-    for (size_t i = 0; i < perPage * pages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    for (size_t i = 0; i < perPage * pages; ++i)
+        blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
     size_t mappedFull = heapMappedCount();
-    for (void *block : blocks) heapFree(block);
+    for (void *block : blocks)
+        heapFree(block);
     HeapStats empty = heapStats(heap);
-    check(heapMallocMode() || empty.idlePages == config::kLocalIdlePages, "local idle pages stop at kLocalIdlePages");
-    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages, "the shared pool fills up to kSharedIdlePages");
-    check(heapMallocMode() || mappedFull - heapMappedCount() == 40, "pages beyond both limits are unmapped");
+    check(heapMallocMode() || empty.idlePages == config::kLocalIdlePages,
+          "local idle pages stop at kLocalIdlePages");
+    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages,
+          "the shared pool fills up to kSharedIdlePages");
+    check(heapMallocMode() || mappedFull - heapMappedCount() == 40,
+          "pages beyond both limits are unmapped");
     blocks.clear();
-    for (size_t i = 0; i < perPage * config::kLocalIdlePages; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
-    check(heapMallocMode() || (heapStats(heap).idlePages == 0 && heapSharedPoolPages() == config::kSharedIdlePages),
+    for (size_t i = 0; i < perPage * config::kLocalIdlePages; ++i)
+        blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    check(heapMallocMode() ||
+              (heapStats(heap).idlePages == 0 && heapSharedPoolPages() == config::kSharedIdlePages),
           "local pages are reused before the pool is touched");
-    for (size_t i = 0; i < perPage * 10; ++i) blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
-    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages - 10, "then the pool gives its pages");
-    for (void *block : blocks) heapFree(block);
+    for (size_t i = 0; i < perPage * 10; ++i)
+        blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    check(heapMallocMode() || heapSharedPoolPages() == config::kSharedIdlePages - 10,
+          "then the pool gives its pages");
+    for (void *block : blocks)
+        heapFree(block);
     heapDestroy(heap);
     heapTrimSharedPool();
 }
 
-// Another isolate (another OS thread) reuses the pages the first one released through the shared pool.
+// Another isolate (another OS thread) reuses the pages the first one released through the shared
+// pool.
 void sharedPoolAcrossThreads() {
     heapTrimSharedPool();
     size_t perPage = (config::kHeapPageBytes - 96) / 256;
     Heap *first = heapCreate();
     std::vector<void *> blocks;
-    for (size_t i = 0; i < perPage * 200; ++i) blocks.push_back(heapAlloc(first, 256, BlockKind::Raw));
-    for (void *block : blocks) heapFree(block);
+    for (size_t i = 0; i < perPage * 200; ++i)
+        blocks.push_back(heapAlloc(first, 256, BlockKind::Raw));
+    for (void *block : blocks)
+        heapFree(block);
     heapDestroy(first); // its idle pages and its remaining pages go to the pool
     size_t pooled = heapSharedPoolPages();
-    check(heapMallocMode() || pooled >= 200 - config::kLocalIdlePages, "a destroyed heap hands its pages to the pool");
+    check(heapMallocMode() || pooled >= 200 - config::kLocalIdlePages,
+          "a destroyed heap hands its pages to the pool");
     size_t mapped = heapMappedCount();
     size_t reused = 0;
     std::thread other([&] {
         Heap *second = heapCreate();
         std::vector<void *> held;
-        for (size_t i = 0; i < perPage * 100; ++i) held.push_back(heapAlloc(second, 256, BlockKind::Raw));
+        for (size_t i = 0; i < perPage * 100; ++i)
+            held.push_back(heapAlloc(second, 256, BlockKind::Raw));
         reused = heapMappedCount();
-        for (void *block : held) heapFree(block);
+        for (void *block : held)
+            heapFree(block);
         heapDestroy(second);
     });
     other.join();
-    check(heapMallocMode() || reused == mapped, "a heap of another thread takes its pages from the pool, no new mapping");
+    check(heapMallocMode() || reused == mapped,
+          "a heap of another thread takes its pages from the pool, no new mapping");
     // four threads cycle pages through the pool at the same time
     std::vector<std::thread> threads;
     for (int t = 0; t < 4; ++t)
@@ -125,13 +146,17 @@ void sharedPoolAcrossThreads() {
             for (int round = 0; round < 20; ++round) {
                 Heap *heap = heapCreate();
                 std::vector<void *> held;
-                for (size_t i = 0; i < perPage * 20; ++i) held.push_back(heapAlloc(heap, 256, BlockKind::Raw));
-                for (void *block : held) heapFree(block);
+                for (size_t i = 0; i < perPage * 20; ++i)
+                    held.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+                for (void *block : held)
+                    heapFree(block);
                 heapDestroy(heap);
             }
         });
-    for (std::thread &thread : threads) thread.join();
-    check(heapMallocMode() || heapSharedPoolPages() <= config::kSharedIdlePages, "the pool never exceeds its limit");
+    for (std::thread &thread : threads)
+        thread.join();
+    check(heapMallocMode() || heapSharedPoolPages() <= config::kSharedIdlePages,
+          "the pool never exceeds its limit");
     heapTrimSharedPool();
 }
 
@@ -144,9 +169,11 @@ void largeObjects() {
     check(heapMallocMode() || heapStats(heap).largeObjects == 1, "one large object counted");
     check(heapStats(heap).liveBytes >= big, "large object bytes are counted");
     heapFree(p);
-    check(heapStats(heap).liveBlocks == 0 && heapStats(heap).largeObjects == 0, "freeing a large object empties the stats");
+    check(heapStats(heap).liveBlocks == 0 && heapStats(heap).largeObjects == 0,
+          "freeing a large object empties the stats");
     void *q = heapAlloc(heap, big, BlockKind::Raw);
-    check(heapMallocMode() || q == p, "a freed large mapping is reused for the next request of its size");
+    check(heapMallocMode() || q == p,
+          "a freed large mapping is reused for the next request of its size");
     heapDestroy(heap); // takes q with it
 }
 
@@ -154,13 +181,15 @@ void destroyCounters() {
     heapTrimSharedPool();
     size_t before = heapMappedCount();
     Heap *heap = heapCreate();
-    for (int i = 0; i < 1000; ++i) heapAlloc(heap, 40 + (size_t)i, BlockKind::Raw);
+    for (int i = 0; i < 1000; ++i)
+        heapAlloc(heap, 40 + (size_t)i, BlockKind::Raw);
     heapAlloc(heap, config::kLargeObjectBytes + 1, BlockKind::Raw);
     check(heapStats(heap).liveBlocks == 1001, "1001 live blocks before destroy");
     check(heapMallocMode() || heapMappedCount() > before, "the heap holds mappings before destroy");
     heapDestroy(heap);
     heapTrimSharedPool(); // the pages of a destroyed heap wait in the pool (K-117)
-    check(heapMallocMode() || heapMappedCount() == before, "heapDestroy gives back every page and every large object");
+    check(heapMallocMode() || heapMappedCount() == before,
+          "heapDestroy gives back every page and every large object");
 }
 
 void adopt() {
@@ -168,8 +197,10 @@ void adopt() {
     void *small = heapAlloc(from, 64, BlockKind::Object);
     void *large = heapAlloc(from, config::kLargeObjectBytes * 2, BlockKind::Raw);
     heapAdopt(to, from);
-    check(heapOf(small) == to && heapOf(large) == to, "heapOf returns the new owner after heapAdopt");
-    check(heapStats(from).liveBlocks == 0 && heapStats(to).liveBlocks == 2, "the stats move with the pages");
+    check(heapOf(small) == to && heapOf(large) == to,
+          "heapOf returns the new owner after heapAdopt");
+    check(heapStats(from).liveBlocks == 0 && heapStats(to).liveBlocks == 2,
+          "the stats move with the pages");
     heapFree(small); // the adopted heap serves the freed block again
     void *again = heapAlloc(to, 64, BlockKind::Object);
     check(heapOf(again) == to, "an adopted heap keeps allocating");
@@ -190,10 +221,13 @@ void walker() {
         objects.push_back(o);
         heapAlloc(heap, 48, BlockKind::Raw); // raw data is never visited
     }
-    for (size_t i = 0; i < objects.size(); i += 2) heapFree(objects[i]);
+    for (size_t i = 0; i < objects.size(); i += 2)
+        heapFree(objects[i]);
     Counter counter;
-    heapForEachObject(heap, [](void *, void *context) { ++static_cast<Counter *>(context)->objects; }, &counter);
-    check(counter.objects == 50, "the walker visits live objects only (no free blocks, no raw blocks)");
+    heapForEachObject(
+        heap, [](void *, void *context) { ++static_cast<Counter *>(context)->objects; }, &counter);
+    check(counter.objects == 50,
+          "the walker visits live objects only (no free blocks, no raw blocks)");
     heapDestroy(heap);
 }
 
@@ -217,7 +251,8 @@ void randomOperations() {
     for (int step = 0; step < 1000000; ++step) {
         if (live.size() < 2000 && (live.empty() || next() % 5 < 3)) {
             size_t bytes = 1 + next() % (next() % 50 == 0 ? 70000 : 3000);
-            auto *p = static_cast<unsigned char *>(heapAlloc(heap, bytes, next() % 2 ? BlockKind::Object : BlockKind::Raw));
+            auto *p = static_cast<unsigned char *>(
+                heapAlloc(heap, bytes, next() % 2 ? BlockKind::Object : BlockKind::Raw));
             unsigned char pattern = (unsigned char)next();
             std::memset(p, pattern, bytes);
             live.push_back({p, bytes, pattern});
@@ -225,7 +260,8 @@ void randomOperations() {
             size_t index = next() % live.size();
             Live entry = live[index];
             for (size_t i = 0; i < entry.bytes; i += 97)
-                if (entry.pointer[i] != entry.pattern) intact = false;
+                if (entry.pointer[i] != entry.pattern)
+                    intact = false;
             heapFree(entry.pointer);
             live[index] = live.back();
             live.pop_back();
@@ -233,13 +269,17 @@ void randomOperations() {
     }
     check(intact, "no block was overwritten by another during 1 million operations");
     check(heapStats(heap).liveBlocks == live.size(), "the live block count matches after the run");
-    for (auto &entry : live) heapFree(entry.pointer);
+    for (auto &entry : live)
+        heapFree(entry.pointer);
     check(heapStats(heap).liveBlocks == 0, "everything freed");
     heapDestroy(heap);
 }
 
-const TypeDesc kIntArrayDesc = {TYPEDESC_VERSION, KIND_ARRAY, "int[]", (int64_t)sizeof(ArrayHeader), nullptr, nullptr,
-                                CODE_I64, 0, nullptr, 8, 0, 0, nullptr};
+const TypeDesc kIntArrayDesc = {
+    TYPEDESC_VERSION, KIND_ARRAY, "int[]",  (int64_t)sizeof(ArrayHeader),
+    nullptr,          nullptr,    CODE_I64, 0,
+    nullptr,          8,          0,        0,
+    nullptr};
 
 struct GrowProbe {
     Heap *owner = nullptr;
@@ -251,7 +291,8 @@ struct GrowProbe {
 void growForeignArray(void *raw) {
     auto *probe = static_cast<GrowProbe *>(raw);
     probe->running = currentIsolate()->heap;
-    auto *array = static_cast<ArrayHeader *>(heapAlloc(probe->owner, sizeof(ArrayHeader), BlockKind::Object));
+    auto *array =
+        static_cast<ArrayHeader *>(heapAlloc(probe->owner, sizeof(ArrayHeader), BlockKind::Object));
     array->rc = 1;
     array->desc = &kIntArrayDesc;
     array->len = array->cap = 0;
@@ -289,13 +330,16 @@ void probeOwner(void *raw) {
     probe->foreignThread = foreign;
 }
 
-// C5.3: isolate code belongs to the OS thread that started the isolate; another thread is told apart.
+// C5.3: isolate code belongs to the OS thread that started the isolate; another thread is told
+// apart.
 void ownerThreadCheck() {
     Isolate *isolate = isolateCreate();
     OwnerProbe probe;
     runOnNewStack(isolate, 0, probeOwner, &probe);
     check(probe.ownThread, "the isolate's own OS thread passes the owner check");
-    check(!probe.foreignThread, "another OS thread fails the owner check (debug checking ends the process with exit 102)");
+    check(
+        !probe.foreignThread,
+        "another OS thread fails the owner check (debug checking ends the process with exit 102)");
     isolateDestroy(isolate);
 }
 
@@ -317,19 +361,22 @@ void probeStack(void *raw) {
     probe->usable = thread->usableBytes;
     probe->top = thread->stackTop;
     probe->guardHigh = thread->guardHigh;
-    uintptr_t stackPointer; // not the address of a local: AddressSanitizer may move locals to a fake stack
+    uintptr_t stackPointer; // not the address of a local: AddressSanitizer may move locals to a
+                            // fake stack
     asm("movq %%rsp, %0" : "=r"(stackPointer));
     probe->localAddress = reinterpret_cast<char *>(stackPointer);
 }
 
-// The thread record is found from the stack pointer; the stack lies between the guard region and the top.
+// The thread record is found from the stack pointer; the stack lies between the guard region and
+// the top.
 void isolateStacks() {
     Isolate *isolate = isolateCreate();
     StackProbe probe;
     runOnNewStack(isolate, 128 * 1024, probeStack, &probe);
     check(probe.isolate == isolate, "currentIsolate() finds the isolate from the stack pointer");
     check(probe.magic == kThreadMagic, "the thread record is at the aligned base of the stack");
-    check((probe.record & (config::kStackAlignBytes - 1)) == 0, "the stack reservation is aligned to its size");
+    check((probe.record & (config::kStackAlignBytes - 1)) == 0,
+          "the stack reservation is aligned to its size");
     check(probe.usable == 128 * 1024, "the usable stack size is the requested one");
     check(probe.localAddress < probe.top && probe.localAddress >= probe.guardHigh,
           "locals live in the usable part, above the guard region");
@@ -353,7 +400,8 @@ int heapTests() {
     isolateStacks();
     arrayGrowsInOwnerHeap();
     ownerThreadCheck();
-    std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks, heapMallocMode() ? " (malloc mode)" : "");
+    std::printf("heap tests: %d/%d passed%s\n", gChecks - gFails, gChecks,
+                heapMallocMode() ? " (malloc mode)" : "");
     return gFails;
 }
 

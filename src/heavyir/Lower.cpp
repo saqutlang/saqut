@@ -1,7 +1,7 @@
 #include "heavyir/Lower.h"
 
-#include "heavyir/CycleAnalysis.h"
 #include "compiler/CompilerMutation.h"
+#include "heavyir/CycleAnalysis.h"
 #include "runtime/Experiment.h"
 
 #include "lightir/Builder.h"
@@ -26,8 +26,7 @@ class Lowerer {
   public:
     Lowerer(const Module &m, const LowerOptions &o)
         : hm_(m), opts_(o), cycles_(m), out_(std::make_unique<L::Module>(m.name)), b_(*out_),
-          lt_(out_->types) {
-    }
+          lt_(out_->types) {}
 
     std::unique_ptr<L::Module> run() {
         if (opts_.debug)
@@ -36,11 +35,15 @@ class Lowerer {
         declareRuntime();
         // module-level variables: one zero-initialized static each; the prefix keeps them apart
         // from functions with the same name
-        // (B4) the globals of an isolate live in a block of its own: one struct, a field per global, so the
-        // offsets are compile-time constants; the runtime allocates the block when @main starts
+        // (B4) the globals of an isolate live in a block of its own: one struct, a field per
+        // global, so the offsets are compile-time constants; the runtime allocates the block when
+        // @main starts
         std::vector<L::Type *> globalTypes;
         for (auto &g : hm_.globals()) {
-            globalIndex_[g.get()] = compiler::compilerMutation() == 178 ? 0 : (unsigned)globalTypes.size(); // mutation 178: one offset for all globals
+            globalIndex_[g.get()] =
+                compiler::compilerMutation() == 178
+                    ? 0
+                    : (unsigned)globalTypes.size(); // mutation 178: one offset for all globals
             globalTypes.push_back(ty(g->type));
         }
         if (!globalTypes.empty())
@@ -253,11 +256,12 @@ class Lowerer {
     std::unordered_map<const TypeDef *, L::Type *> objLayout_;
     L::Type *strHdr_ = nullptr, *arrHdr_ = nullptr;
     std::unordered_map<const Function *, L::Function *> funcs_;
-    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_, *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_,
-        *rtDead_, *rtCandidate_, *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
+    L::Function *rtNew_, *rtPanic_, *rtConcat_, *rtStrEq_, *rtArrNew_, *rtArrNewZero_,
+        *rtArrNewUninit_, *rtArrReserve_, *memchr_, *rtArrGrow_, *rtDead_, *rtCandidate_,
+        *rtWeakNew_, *rtWeakGet_, *rtExpRetain_ = nullptr, *rtExpRelease_ = nullptr;
     L::Global *rtDescString_ = nullptr;
-    L::Global *rtEpoch_ = nullptr;      // the collector's epoch counter (runtime data, K-109)
-    const Var *stampVar_ = nullptr;     // the stamp of the release being lowered
+    L::Global *rtEpoch_ = nullptr;  // the collector's epoch counter (runtime data, K-109)
+    const Var *stampVar_ = nullptr; // the stamp of the release being lowered
     L::Type *descTy_ = nullptr;
     std::unordered_map<const Type *, L::Global *> descs_;
     std::unordered_map<unsigned, L::Global *> fileStr_;
@@ -281,7 +285,8 @@ class Lowerer {
     // holds the slot's address and every read/write goes through load/store
     std::unordered_map<const Var *, L::Variable *> slots_;
     std::unordered_map<const FnTable *, L::Global *> shapes_;
-    std::unordered_map<const GlobalVariable *, unsigned> globalIndex_; // field of the isolate globals struct
+    std::unordered_map<const GlobalVariable *, unsigned>
+        globalIndex_; // field of the isolate globals struct
     L::Type *globalsTy_ = nullptr;
     L::Function *rtGlobalsInit_ = nullptr;
     L::Function *rtYieldPreempted_ = nullptr;
@@ -343,10 +348,10 @@ class Lowerer {
     // string: { i64 rc, ptr desc, i64 len, i64 letters, [0 x i8] bytes }: NUL after the bytes (not
     // counted in len); `letters` is the code point count, -1 while not known (rt.h)
     L::Type *strHdr() {
-        return strHdr_
-                   ? strHdr_
-                   : strHdr_ = lt_.structTy(
-                         {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)}, "rt.string");
+        return strHdr_ ? strHdr_
+                       : strHdr_ = lt_.structTy(
+                             {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(), lt_.arrayTy(lt_.i8(), 0)},
+                             "rt.string");
     }
     L::Type *arrHdr() {
         return arrHdr_ ? arrHdr_
@@ -357,16 +362,19 @@ class Lowerer {
     // sizeof(T): a LightIR constant; its value is computed by LLVM's DataLayout
     L::Value *sizeOf(L::Type *t) { return out_->sizeOf(t); }
 
-    // The address of a global in the running isolate's block: sp & ~(stack alignment) is the thread record,
-    // whose second word is the isolate, whose first word is the globals block (runtime/isolate.h).
-    // The block pointer is read once per function, at its entry (a green thread never changes isolate), so the
-    // optimizer sees an ordinary invariant pointer and keeps a hot global in a register.
+    // The address of a global in the running isolate's block: sp & ~(stack alignment) is the thread
+    // record, whose second word is the isolate, whose first word is the globals block
+    // (runtime/isolate.h). The block pointer is read once per function, at its entry (a green
+    // thread never changes isolate), so the optimizer sees an ordinary invariant pointer and keeps
+    // a hot global in a register.
     L::Value *globalsBlock() {
         auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
-        auto *thread = b_.intToPtr(b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
-        auto *isolate = b_.load(lt_.ptr(), b_.gep(lt_.i8(), thread, {b_.i64(8)}), "isolate", L::Ordering::NotAtomic,
-                                L::MemoryClass::IsolateRecord);
-        return b_.load(lt_.ptr(), isolate, "globals", L::Ordering::NotAtomic, L::MemoryClass::IsolateRecord);
+        auto *thread = b_.intToPtr(
+            b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
+        auto *isolate = b_.load(lt_.ptr(), b_.gep(lt_.i8(), thread, {b_.i64(8)}), "isolate",
+                                L::Ordering::NotAtomic, L::MemoryClass::IsolateRecord);
+        return b_.load(lt_.ptr(), isolate, "globals", L::Ordering::NotAtomic,
+                       L::MemoryClass::IsolateRecord);
     }
     L::Value *globalAddress(const GlobalVariable *g) {
         return b_.gep(globalsTy_, globalsBlock_, {b_.i64(0), b_.i32((int32_t)globalIndex_.at(g))});
@@ -377,7 +385,8 @@ class Lowerer {
                 if (I->op == Op::GlobalLoad || I->op == Op::GlobalStore)
                     return true;
         for (auto &v : f.vars)
-            if (v->initInst && (v->initInst->op == Op::GlobalLoad || v->initInst->op == Op::GlobalStore))
+            if (v->initInst &&
+                (v->initInst->op == Op::GlobalLoad || v->initInst->op == Op::GlobalStore))
                 return true;
         return false;
     }
@@ -413,10 +422,12 @@ class Lowerer {
         rtDead_ = ext("rt_release_dead", v, {p});
         rtCandidate_ = ext("rt_cc_candidate", v, {p});
         rtGlobalsInit_ = ext("rt_isolate_globals", v, {i64});
-        rtYieldPreempted_ = ext("rt_yield_preempted", v, {}); // no attributes: the optimizer assumes it touches anything
+        rtYieldPreempted_ = ext("rt_yield_preempted", v,
+                                {}); // no attributes: the optimizer assumes it touches anything
         rtWeakNew_ = ext("rt_weak_new", p, {p});
         rtWeakGet_ = ext("rt_weak_get", p, {p});
-        if (experiment::countRc()) { // T-0 experiment: counters called from every real counter write
+        if (experiment::countRc()) { // T-0 experiment: counters called from every real counter
+                                     // write
             rtExpRetain_ = ext("rt_exp_retain", v, {});
             rtExpRelease_ = ext("rt_exp_release", v, {});
         }
@@ -561,7 +572,8 @@ class Lowerer {
         return count;
     }
 
-    // Immortal string literal: { rc = -1, desc = rt_desc_string, len, letters, bytes } a read-only global
+    // Immortal string literal: { rc = -1, desc = rt_desc_string, len, letters, bytes } a read-only
+    // global
     L::Value *stringConst(const std::string &s) {
         auto *t = lt_.structTy(
             {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(),
@@ -845,7 +857,8 @@ class Lowerer {
 
     // ============================================================ RC
     void retain(const Type *t, L::Value *x) {
-        if (experiment::noRc()) return; // T-0 NORC mode: no counter operations at all
+        if (experiment::noRc())
+            return; // T-0 NORC mode: no counter operations at all
         switch (t->kind) {
         case TypeKind::Obj:
         case TypeKind::Array:
@@ -853,18 +866,19 @@ class Lowerer {
             auto *rc = b_.load(lt_.i64(), x, "rc");
             auto *grown = b_.add(rc, b_.i64(1));
             b_.store(grown, x);
-            if (rtExpRetain_) b_.call(rtExpRetain_, {});
+            if (rtExpRetain_)
+                b_.call(rtExpRetain_, {});
             break;
         }
         case TypeKind::String: { // an immortal literal (rc < 0, read-only memory) is never written
             x = carry(x);
             auto *rc = b_.load(lt_.i64(), x, "rc");
-            when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain",
-                 [&] {
-                     auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
-                     b_.store(grown, x);
-                              if (rtExpRetain_) b_.call(rtExpRetain_, {});
-                 });
+            when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain", [&] {
+                auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
+                b_.store(grown, x);
+                if (rtExpRetain_)
+                    b_.call(rtExpRetain_, {});
+            });
             break;
         }
         case TypeKind::Opt: {
@@ -886,7 +900,8 @@ class Lowerer {
 
     bool needsCandidate(const Type *t) {
         auto it = candidateCache_.find(t);
-        if (compiler::compilerMutation() == 149 || rt::cyclesDisabled()) // mutation 149 / --cycles=none-exp
+        if (compiler::compilerMutation() == 149 ||
+            rt::cyclesDisabled()) // mutation 149 / --cycles=none-exp
             return false;
         if (it == candidateCache_.end())
             it = candidateCache_.emplace(t, cycles_.needsCandidate(t)).first;
@@ -894,7 +909,8 @@ class Lowerer {
     }
 
     void release(const Type *t, L::Value *x) {
-        if (experiment::noRc()) return; // T-0 NORC mode: nothing is released
+        if (experiment::noRc())
+            return; // T-0 NORC mode: nothing is released
         switch (t->kind) {
         case TypeKind::Obj:
         case TypeKind::Array:
@@ -904,27 +920,36 @@ class Lowerer {
             auto dec = [&] {
                 auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
                 b_.store(nrc, x);
-                if (rtExpRelease_) b_.call(rtExpRelease_, {});
+                if (rtExpRelease_)
+                    b_.call(rtExpRelease_, {});
                 // dead: obj/array go to the iterative drop queue; a string has no sub-objects,
                 // freed directly dead: all heap kinds take the same path (the iterative drop queue)
-                // only the count bits decide death: the flag bits (ADR-5) may be set on a live count of 0
+                // only the count bits decide death: the flag bits (ADR-5) may be set on a live
+                // count of 0
                 auto *count = b_.and_(nrc, b_.i64(rt::RC_COUNT_MASK));
-                if (compiler::compilerMutation() == 148) // mutation 148: death is tested on the whole word (flag bits count)
+                if (compiler::compilerMutation() ==
+                    148) // mutation 148: death is tested on the whole word (flag bits count)
                     count = nrc;
                 L::Value *candidate = nullptr;
                 if (needsCandidate(t)) {
-                    // a live object of a type that may cycle: remember it as a possible cycle root (ADR-5)
+                    // a live object of a type that may cycle: remember it as a possible cycle root
+                    // (ADR-5)
                     auto *buffered = b_.and_(nrc, b_.i64(rt::RC_BUFFERED));
                     candidate = b_.and_(b_.icmp(L::Pred::NE, count, b_.i64(0)),
                                         b_.icmp(L::Pred::EQ, buffered, b_.i64(0)));
-                    if (stampVar_) // a temporary borrow undone in the same epoch is no candidate (K-109)
-                        candidate = compiler::compilerMutation() == 163 // mutation 163: the epoch is not compared
-                                        ? b_.icmp(L::Pred::NE, count, count)
-                                        : b_.and_(candidate, b_.icmp(L::Pred::NE, b_.load(lt_.i64(), rtEpoch_, "epoch"),
-                                                                     val(stampVar_)));
+                    if (stampVar_) // a temporary borrow undone in the same epoch is no candidate
+                                   // (K-109)
+                        candidate =
+                            compiler::compilerMutation() ==
+                                    163 // mutation 163: the epoch is not compared
+                                ? b_.icmp(L::Pred::NE, count, count)
+                                : b_.and_(candidate, b_.icmp(L::Pred::NE,
+                                                             b_.load(lt_.i64(), rtEpoch_, "epoch"),
+                                                             val(stampVar_)));
                     candidate = carry(candidate); // used after the dead branch splits the block
                 }
-                when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead", [&] { b_.call(rtDead_, {x}); });
+                when(b_.icmp(L::Pred::EQ, count, b_.i64(0)), "dead",
+                     [&] { b_.call(rtDead_, {x}); });
                 if (candidate)
                     when(candidate, "candidate", [&] { b_.call(rtCandidate_, {x}); });
             };
@@ -1030,7 +1055,8 @@ class Lowerer {
         }
         enter(blocks_[f.blocks[0].get()]);
         if (globalsTy_ && f.name == "main")
-            b_.call(rtGlobalsInit_, {sizeOf(globalsTy_)}); // the isolate's globals block, zeroed, once
+            b_.call(rtGlobalsInit_,
+                    {sizeOf(globalsTy_)}); // the isolate's globals block, zeroed, once
         if (globalsTy_ && usesGlobals(f))
             globalsBlock_ = carry(globalsBlock());
         // $variables in declaration order; the initial instructions run at the start of entry
@@ -1384,10 +1410,12 @@ class Lowerer {
 
         // ---- module-level variable (no check, no RC: the frontend orders and releases)
         case Op::GlobalLoad:
-            define(I, b_.load(ty(I.type), globalAddress(I.global), "", L::Ordering::NotAtomic, L::MemoryClass::IsolateGlobal));
+            define(I, b_.load(ty(I.type), globalAddress(I.global), "", L::Ordering::NotAtomic,
+                              L::MemoryClass::IsolateGlobal));
             break;
         case Op::GlobalStore:
-            b_.store(op(0), globalAddress(I.global), L::Ordering::NotAtomic, L::MemoryClass::IsolateGlobal);
+            b_.store(op(0), globalAddress(I.global), L::Ordering::NotAtomic,
+                     L::MemoryClass::IsolateGlobal);
             break;
 
         // ---- string
@@ -1400,17 +1428,21 @@ class Lowerer {
         case Op::BytesFind: { // one memchr over [from, length); the offset of the hit, or -1
             auto *object = carry(op(0)), *byteValue = op(1), *from = carry(op(2));
             bool isString = I.ops[0]->type->isString();
-            auto *length = isString ? b_.load(lt_.i64(), b_.gep(strHdr(), object, {i32c(0), i32c(2)}))
-                                    : arrayHeaderLoad(lt_.i64(), object, ARR_LEN);
+            auto *length = isString
+                               ? b_.load(lt_.i64(), b_.gep(strHdr(), object, {i32c(0), i32c(2)}))
+                               : arrayHeaderLoad(lt_.i64(), object, ARR_LEN);
             auto *base = isString ? b_.gep(strHdr(), object, {i32c(0), i32c(4), b_.i64(0)})
                                   : arrayHeaderLoad(lt_.ptr(), object, ARR_DATA);
-            auto *inside = b_.icmp(L::Pred::ULT, from, length); // a negative `from` is huge: outside
+            auto *inside =
+                b_.icmp(L::Pred::ULT, from, length); // a negative `from` is huge: outside
             auto *count = b_.select(inside, b_.sub(length, from), b_.i64(0));
             auto *start = b_.gep(lt_.i8(), base, {b_.select(inside, from, b_.i64(0))});
             auto *hit = b_.call(memchr_, {start, b_.zext(byteValue, lt_.i32()), count});
             auto *found = b_.icmp(L::Pred::NE, hit, b_.null());
             auto *offset = b_.sub(b_.ptrToInt(hit), b_.ptrToInt(base));
-            define(I, b_.select(found, compiler::compilerMutation() == 146 ? b_.add(offset, b_.i64(1)) : offset,
+            define(I, b_.select(found,
+                                compiler::compilerMutation() == 146 ? b_.add(offset, b_.i64(1))
+                                                                    : offset,
                                 b_.i64(-1))); // mutation 146: the offset is one too large
             break;
         }
@@ -1418,7 +1450,8 @@ class Lowerer {
             define(I, b_.load(lt_.i64(), b_.gep(strHdr(), op(0), {i32c(0), i32c(3)})));
             break;
         case Op::StringSetLetters:
-            b_.store(compiler::compilerMutation() == 139 ? b_.sub(op(1), b_.i64(1)) : op(1), // mutation 139
+            b_.store(compiler::compilerMutation() == 139 ? b_.sub(op(1), b_.i64(1))
+                                                         : op(1), // mutation 139
                      b_.gep(strHdr(), op(0), {i32c(0), i32c(3)}));
             break;
         case Op::StringGet: { // byte read, bounds checked (a negative index is caught too)
@@ -1442,13 +1475,13 @@ class Lowerer {
             auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 4 + rt::kStringTailBytes));
             auto *s = carry(b_.call(rtNew_, {rtDescString_, total}));
             b_.store(n, b_.gep(strHdr(), s, {i32c(0), i32c(2)}));
-            b_.store(b_.i64(-1), b_.gep(strHdr(), s, {i32c(0), i32c(3)})); // letter count: not known yet
+            b_.store(b_.i64(-1),
+                     b_.gep(strHdr(), s, {i32c(0), i32c(3)})); // letter count: not known yet
             bool zeroBody = I.op == Op::StringNew;
             auto *bytes = b_.gep(strHdr(), s, {i32c(0), i32c(4), zeroBody ? b_.i64(0) : n});
-            b_.intrinsic(L::Intrin::Memset,
-                         {bytes, b_.intConst(lt_.i8(), 0),
-                          zeroBody ? b_.add(n, b_.i64(rt::kStringTailBytes))
-                                   : b_.i64(rt::kStringTailBytes)});
+            b_.intrinsic(L::Intrin::Memset, {bytes, b_.intConst(lt_.i8(), 0),
+                                             zeroBody ? b_.add(n, b_.i64(rt::kStringTailBytes))
+                                                      : b_.i64(rt::kStringTailBytes)});
             define(I, s);
             break;
         }
@@ -1465,8 +1498,10 @@ class Lowerer {
                     return b_.gep(strHdr(), object, {i32c(0), i32c(4), offset});
                 return b_.gep(lt_.i8(), arrayHeaderLoad(lt_.ptr(), object, ARR_DATA), {offset});
             };
-            b_.intrinsic(L::Intrin::Memcpy,
-                         {pointer(I.ops[0], to, compiler::compilerMutation() == 137 ? b_.i64(0) : toStart), pointer(I.ops[2], from, start), n});
+            b_.intrinsic(
+                L::Intrin::Memcpy,
+                {pointer(I.ops[0], to, compiler::compilerMutation() == 137 ? b_.i64(0) : toStart),
+                 pointer(I.ops[2], from, start), n});
             break;
         }
         case Op::StringConcat:
@@ -1531,14 +1566,16 @@ class Lowerer {
             b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
-        case Op::ArrayFill: { // a plain store into a slot beyond the length: no header access at all
+        case Op::ArrayFill: { // a plain store into a slot beyond the length: no header access at
+                              // all
             auto *a = carry(op(0)), *i = carry(op(1)), *v = carry(op(2));
             b_.store(v, elemPtr(T, a, i), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
             break;
         }
         case Op::ArraySetLen: // the one header write of a filled array
-            b_.store(compiler::compilerMutation() == 147 ? b_.i64(0) : op(1), arrField(carry(op(0)), ARR_LEN),
-                     L::Ordering::NotAtomic, L::MemoryClass::ArrayHeader); // mutation 147: length stays 0
+            b_.store(compiler::compilerMutation() == 147 ? b_.i64(0) : op(1),
+                     arrField(carry(op(0)), ARR_LEN), L::Ordering::NotAtomic,
+                     L::MemoryClass::ArrayHeader); // mutation 147: length stays 0
             break;
         case Op::ArrayReserve:
             b_.call(rtArrReserve_, {carry(op(0)), op(1)});
@@ -1566,7 +1603,8 @@ class Lowerer {
             }
             auto *n = arrayHeaderLoad(lt_.i64(), a, ARR_LEN, "len");
             b_.store(v, elemPtr(T, a, n), L::Ordering::NotAtomic, L::MemoryClass::ArrayElement);
-            if (!(I.op == Op::ArrayPushReserved && compiler::compilerMutation() == 141)) // mutation 141
+            if (!(I.op == Op::ArrayPushReserved &&
+                  compiler::compilerMutation() == 141)) // mutation 141
                 b_.store(b_.add(n, b_.i64(1)), arrField(a, ARR_LEN), L::Ordering::NotAtomic,
                          L::MemoryClass::ArrayHeader);
             break;
@@ -1611,16 +1649,20 @@ class Lowerer {
         case Op::Safepoint: {
             if (rt::preemptDisabled()) // --preempt=off: nothing is emitted
                 break;
-            c_.lf->attrs |= L::FnAttr::InlineHint; // a poll makes a small function bigger: let the inliner see through it
-            // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the optimizer must
-            // treat as reading and writing everything, so fields read before it are loaded again after it.
+            c_.lf->attrs |= L::FnAttr::InlineHint; // a poll makes a small function bigger: let the
+                                                   // inliner see through it
+            // K-103, ADR-8: a volatile load of the flag in the thread record, a cold call that the
+            // optimizer must treat as reading and writing everything, so fields read before it are
+            // loaded again after it.
             auto *sp = b_.intrinsic(L::Intrin::StackPointer, {});
-            auto *thread = b_.intToPtr(b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
+            auto *thread = b_.intToPtr(
+                b_.and_(b_.ptrToInt(sp), b_.i64(~(int64_t)(rt::config::kStackAlignBytes - 1))));
             auto *flagAddress = b_.gep(lt_.i8(), thread, {b_.i64(16)});
             auto *flag = b_.load(lt_.i8(), flagAddress, "preempt");
             flag->isVolatile = true;
-            when(b_.icmp(L::Pred::NE, flag, b_.intConst(lt_.i8(), 0)), "preempt",
-                 [&] { b_.call(rtYieldPreempted_, {}); }, L::BranchHint::Unlikely);
+            when(
+                b_.icmp(L::Pred::NE, flag, b_.intConst(lt_.i8(), 0)), "preempt",
+                [&] { b_.call(rtYieldPreempted_, {}); }, L::BranchHint::Unlikely);
             break;
         }
         case Op::CallRuntime: {

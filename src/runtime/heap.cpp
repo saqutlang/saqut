@@ -14,7 +14,8 @@ namespace saqut::rt {
 
 extern "C" [[noreturn]] void rt_panic(int32_t code, const char *file, int32_t line, int32_t col);
 
-// True in malloc mode and under mutation 175: heapAlloc/heapFree then take the out-of-line path (heap.h).
+// True in malloc mode and under mutation 175: heapAlloc/heapFree then take the out-of-line path
+// (heap.h).
 bool gHeapSlowOnly =
 #ifdef SAQUT_ASAN_BUILD
     true;
@@ -40,7 +41,8 @@ struct MallocHeap : Heap {
     MallocBlock *blocks = nullptr;
 };
 
-std::atomic<size_t> gMappedBlocks{0}; // pages and large mappings the process holds right now (heapMappedCount)
+std::atomic<size_t> gMappedBlocks{
+    0}; // pages and large mappings the process holds right now (heapMappedCount)
 
 bool gMallocMode =
 #ifdef SAQUT_ASAN_BUILD
@@ -51,10 +53,13 @@ bool gMallocMode =
 
 [[noreturn]] void outOfMemory() { rt_panic(PANIC_OOM, nullptr, 0, 0); }
 
-// ---- size classes: 16..256 step 16; four steps per power of two up to 2 KiB; powers of two to 32 KiB
+// ---- size classes: 16..256 step 16; four steps per power of two up to 2 KiB; powers of two to 32
+// KiB
 size_t classBytes(size_t index) {
-    if (compiler::compilerMutation() == 174 && index > 0) --index; // mutation 174: a class one step too small
-    if (index < 16) return (index + 1) * 16;
+    if (compiler::compilerMutation() == 174 && index > 0)
+        --index; // mutation 174: a class one step too small
+    if (index < 16)
+        return (index + 1) * 16;
     if (index < 28) {
         size_t power = 8 + (index - 16) / 4, step = size_t(1) << (power - 2);
         return (size_t(1) << power) + ((index - 16) % 4 + 1) * step;
@@ -63,8 +68,10 @@ size_t classBytes(size_t index) {
 }
 
 size_t classOf(size_t bytes) {
-    if (bytes <= 16) return 0;
-    if (bytes <= 256) return (bytes + 15) / 16 - 1;
+    if (bytes <= 16)
+        return 0;
+    if (bytes <= 256)
+        return (bytes + 15) / 16 - 1;
     if (bytes <= 2048) {
         unsigned power = 63 - (unsigned)__builtin_clzl(bytes - 1);
         size_t step = size_t(1) << (power - 2);
@@ -77,12 +84,15 @@ size_t classOf(size_t bytes) {
 Page *mapAligned(size_t bytes) {
     size_t total = bytes + kPage;
     void *raw = mmap(nullptr, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (raw == MAP_FAILED) outOfMemory();
+    if (raw == MAP_FAILED)
+        outOfMemory();
     auto start = reinterpret_cast<uintptr_t>(raw);
     uintptr_t aligned = (start + kPage - 1) & ~(uintptr_t)(kPage - 1);
-    if (aligned > start) munmap(raw, aligned - start);
+    if (aligned > start)
+        munmap(raw, aligned - start);
     uintptr_t end = start + total, wanted = aligned + bytes;
-    if (end > wanted) munmap(reinterpret_cast<void *>(wanted), end - wanted);
+    if (end > wanted)
+        munmap(reinterpret_cast<void *>(wanted), end - wanted);
     ++gMappedBlocks;
     return reinterpret_cast<Page *>(aligned);
 }
@@ -96,42 +106,52 @@ void linkPage(Heap *heap, Page *page) {
     page->owner = heap;
     page->previous = nullptr;
     page->next = heap->pages;
-    if (heap->pages) heap->pages->previous = page;
+    if (heap->pages)
+        heap->pages->previous = page;
     heap->pages = page;
 }
 
 void unlinkPage(Heap *heap, Page *page) {
-    if (page->previous) page->previous->next = page->next;
-    else heap->pages = page->next;
-    if (page->next) page->next->previous = page->previous;
+    if (page->previous)
+        page->previous->next = page->next;
+    else
+        heap->pages = page->next;
+    if (page->next)
+        page->next->previous = page->previous;
 }
 
 void partialAdd(Heap *heap, Page *page) {
     Page *&head = heap->partial[(int)page->kind][page->classIndex];
     page->partialPrevious = nullptr;
     page->partialNext = head;
-    if (head) head->partialPrevious = page;
+    if (head)
+        head->partialPrevious = page;
     head = page;
     page->inPartial = true;
 }
 
 void partialRemove(Heap *heap, Page *page) {
     Page *&head = heap->partial[(int)page->kind][page->classIndex];
-    if (page->partialPrevious) page->partialPrevious->partialNext = page->partialNext;
-    else head = page->partialNext;
-    if (page->partialNext) page->partialNext->partialPrevious = page->partialPrevious;
+    if (page->partialPrevious)
+        page->partialPrevious->partialNext = page->partialNext;
+    else
+        head = page->partialNext;
+    if (page->partialNext)
+        page->partialNext->partialPrevious = page->partialPrevious;
     page->inPartial = false;
 }
 
-// The process-wide pool of empty pages (K-117): one list behind one mutex. Several OS threads (one per isolate
-// thread) take from and give to it; every other part of the heap belongs to a single isolate.
+// The process-wide pool of empty pages (K-117): one list behind one mutex. Several OS threads (one
+// per isolate thread) take from and give to it; every other part of the heap belongs to a single
+// isolate.
 struct SharedPool {
     std::mutex lock;
     Page *head = nullptr;
     size_t count = 0;
 };
 SharedPool &sharedPool() {
-    static SharedPool *pool = new SharedPool(); // never destroyed: threads may still run at process exit
+    static SharedPool *pool =
+        new SharedPool(); // never destroyed: threads may still run at process exit
     return *pool;
 }
 
@@ -150,7 +170,8 @@ Page *sharedTake() {
 bool sharedGive(Page *page) {
     SharedPool &pool = sharedPool();
     std::lock_guard<std::mutex> guard(pool.lock);
-    if (pool.count >= config::kSharedIdlePages || compiler::compilerMutation() == 188) // mutation 188: no shared pool
+    if (pool.count >= config::kSharedIdlePages ||
+        compiler::compilerMutation() == 188) // mutation 188: no shared pool
         return false;
     page->next = pool.head;
     pool.head = page;
@@ -185,7 +206,8 @@ char *blockAt(Page *page, uint32_t index) {
 Page *takeCachedLarge(Heap *heap, size_t mapBytes) {
     for (Page **link = &heap->largeCache; *link; link = &(*link)->next) {
         Page *page = *link;
-        if (page->mapBytes < mapBytes || page->mapBytes > mapBytes * config::kLargeReuseSlack) continue;
+        if (page->mapBytes < mapBytes || page->mapBytes > mapBytes * config::kLargeReuseSlack)
+            continue;
         *link = page->next;
         heap->largeCacheBytes -= page->mapBytes;
         return page;
@@ -210,11 +232,14 @@ void cacheLarge(Heap *heap, Page *page) {
 }
 
 void *allocLarge(Heap *heap, size_t bytes, BlockKind kind) {
-    if (bytes > SIZE_MAX - kPage - kPageHeaderBytes - 4096) outOfMemory();
+    if (bytes > SIZE_MAX - kPage - kPageHeaderBytes - 4096)
+        outOfMemory();
     size_t mapBytes = (kPageHeaderBytes + bytes + 4095) & ~size_t(4095);
     Page *page = takeCachedLarge(heap, mapBytes);
-    if (!page) page = mapAligned(mapBytes);
-    else mapBytes = page->mapBytes;
+    if (!page)
+        page = mapAligned(mapBytes);
+    else
+        mapBytes = page->mapBytes;
     page->classIndex = kLargeClass;
     page->blockBytes = 0;
     page->capacity = 1;
@@ -231,7 +256,8 @@ void *allocLarge(Heap *heap, size_t bytes, BlockKind kind) {
 void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
     size_t classIndex = classOf(bytes);
     Page *page = heap->partial[(int)kind][classIndex];
-    if (!page) page = newSmallPage(heap, classIndex, kind);
+    if (!page)
+        page = newSmallPage(heap, classIndex, kind);
     void *block;
     if (page->freeList) {
         block = page->freeList;
@@ -240,19 +266,22 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
         block = blockAt(page, page->bumped++);
     }
     ++page->live;
-    if (!page->freeList && page->bumped == page->capacity && page->inPartial) partialRemove(heap, page);
+    if (!page->freeList && page->bumped == page->capacity && page->inPartial)
+        partialRemove(heap, page);
     return block;
 }
 
 void releasePage(Heap *heap, Page *page) {
     unlinkPage(heap, page);
-    if (heap->idleCount < config::kLocalIdlePages && compiler::compilerMutation() != 185) { // mutation 185: no idle pool
+    if (heap->idleCount < config::kLocalIdlePages &&
+        compiler::compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
         ++heap->idleCount;
         return;
     }
-    if (!sharedGive(page)) unmapPage(page, kPage);
+    if (!sharedGive(page))
+        unmapPage(page, kPage);
 }
 
 void freeSmall(Heap *heap, Page *page, void *block) {
@@ -263,38 +292,46 @@ void freeSmall(Heap *heap, Page *page, void *block) {
     if (compiler::compilerMutation() != 175) // mutation 175: the live count of the page never drops
         --page->live;
     if (page->live == 0) {
-        if (page->inPartial) partialRemove(heap, page);
+        if (page->inPartial)
+            partialRemove(heap, page);
         releasePage(heap, page);
         return;
     }
-    if (!page->inPartial) partialAdd(heap, page);
+    if (!page->inPartial)
+        partialAdd(heap, page);
 }
 
 // ---- malloc mode
 void *mallocAlloc(Heap *heap, size_t bytes, BlockKind kind) {
     auto *block = static_cast<MallocBlock *>(std::malloc(kMallocHeaderBytes + bytes));
-    if (!block) outOfMemory();
+    if (!block)
+        outOfMemory();
     auto *owner = static_cast<MallocHeap *>(heap);
     block->owner = heap;
     block->bytes = bytes;
     block->kind = kind;
     block->previous = nullptr;
     block->next = owner->blocks;
-    if (owner->blocks) owner->blocks->previous = block;
+    if (owner->blocks)
+        owner->blocks->previous = block;
     owner->blocks = block;
     return reinterpret_cast<char *>(block) + kMallocHeaderBytes;
 }
 
 MallocBlock *mallocHeaderOf(const void *block) {
-    return reinterpret_cast<MallocBlock *>(const_cast<char *>(static_cast<const char *>(block)) - kMallocHeaderBytes);
+    return reinterpret_cast<MallocBlock *>(const_cast<char *>(static_cast<const char *>(block)) -
+                                           kMallocHeaderBytes);
 }
 
 void mallocFree(void *block) {
     MallocBlock *header = mallocHeaderOf(block);
     auto *owner = static_cast<MallocHeap *>(header->owner);
-    if (header->previous) header->previous->next = header->next;
-    else owner->blocks = header->next;
-    if (header->next) header->next->previous = header->previous;
+    if (header->previous)
+        header->previous->next = header->next;
+    else
+        owner->blocks = header->next;
+    if (header->next)
+        header->next->previous = header->previous;
     std::free(header);
 }
 
@@ -303,14 +340,16 @@ Page *pageOf(const void *block) {
 }
 
 void walkPage(Page *page, void (*visit)(void *, void *), void *context) {
-    if (page->kind != BlockKind::Object) return;
+    if (page->kind != BlockKind::Object)
+        return;
     if (page->classIndex == kLargeClass) {
         visit(reinterpret_cast<char *>(page) + kPageHeaderBytes, context);
         return;
     }
     for (uint32_t i = 0; i < page->bumped; ++i) {
         char *block = blockAt(page, i);
-        if (*reinterpret_cast<int64_t *>(block) != kFreeBlockMarker) visit(block, context);
+        if (*reinterpret_cast<int64_t *>(block) != kFreeBlockMarker)
+            visit(block, context);
     }
 }
 
@@ -338,10 +377,11 @@ void heapSetMallocMode(bool on) {
 bool heapMallocMode() { return gMallocMode; }
 
 Heap *heapCreate() {
-    // mutation 175: the live count never drops. Written only when it changes (the first heap of the process), so
-    // heaps created by several OS threads at once only read it.
+    // mutation 175: the live count never drops. Written only when it changes (the first heap of the
+    // process), so heaps created by several OS threads at once only read it.
     bool slowOnly = gMallocMode || compiler::compilerMutation() == 175;
-    if (gHeapSlowOnly != slowOnly) gHeapSlowOnly = slowOnly;
+    if (gHeapSlowOnly != slowOnly)
+        gHeapSlowOnly = slowOnly;
     return gMallocMode ? new MallocHeap() : new Heap();
 }
 
@@ -354,13 +394,16 @@ void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
             void *block = page->freeList;
             page->freeList = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
             ++page->live;
-            if (__builtin_expect(!page->freeList && page->bumped == page->capacity, 0)) partialRemove(heap, page);
+            if (__builtin_expect(!page->freeList && page->bumped == page->capacity, 0))
+                partialRemove(heap, page);
             return block;
         }
         return allocSmall(heap, bytes, kind);
     }
-    if (bytes == 0) bytes = 1;
-    if (gMallocMode) return mallocAlloc(heap, bytes, kind);
+    if (bytes == 0)
+        bytes = 1;
+    if (gMallocMode)
+        return mallocAlloc(heap, bytes, kind);
     return allocLarge(heap, bytes, kind);
 }
 
@@ -369,7 +412,8 @@ Heap *heapOf(const void *block) {
 }
 
 void heapFreeSlow(void *block) {
-    if (__builtin_expect(gMallocMode, 0)) return mallocFree(block);
+    if (__builtin_expect(gMallocMode, 0))
+        return mallocFree(block);
     Page *page = pageOf(block);
     Heap *heap = page->owner;
     if (__builtin_expect(page->classIndex == kLargeClass, 0)) {
@@ -394,15 +438,19 @@ void heapDestroy(Heap *heap) {
     }
     for (Page *page = heap->pages; page;) {
         Page *next = page->next;
-        if (page->classIndex != kLargeClass || compiler::compilerMutation() != 176) { // mutation 176: large objects are skipped
-            if (page->classIndex == kLargeClass) unmapPage(page, page->mapBytes);
-            else if (!sharedGive(page)) unmapPage(page, kPage);
+        if (page->classIndex != kLargeClass ||
+            compiler::compilerMutation() != 176) { // mutation 176: large objects are skipped
+            if (page->classIndex == kLargeClass)
+                unmapPage(page, page->mapBytes);
+            else if (!sharedGive(page))
+                unmapPage(page, kPage);
         }
         page = next;
     }
     for (Page *page = heap->idle; page;) {
         Page *next = page->next;
-        if (!sharedGive(page)) unmapPage(page, kPage);
+        if (!sharedGive(page))
+            unmapPage(page, kPage);
         page = next;
     }
     for (Page *page = heap->largeCache; page;) {
@@ -415,7 +463,8 @@ void heapDestroy(Heap *heap) {
 
 void heapAdopt(Heap *destination, Heap *source) {
     if (gMallocMode) {
-        auto *from = static_cast<MallocHeap *>(source), *to = static_cast<MallocHeap *>(destination);
+        auto *from = static_cast<MallocHeap *>(source),
+             *to = static_cast<MallocHeap *>(destination);
         MallocBlock *tail = nullptr;
         for (MallocBlock *b = from->blocks; b; b = b->next) {
             b->owner = destination;
@@ -423,7 +472,8 @@ void heapAdopt(Heap *destination, Heap *source) {
         }
         if (tail) {
             tail->next = to->blocks;
-            if (to->blocks) to->blocks->previous = tail;
+            if (to->blocks)
+                to->blocks->previous = tail;
             to->blocks = from->blocks;
             from->blocks = nullptr;
         }
@@ -432,7 +482,8 @@ void heapAdopt(Heap *destination, Heap *source) {
     for (Page *page = source->pages; page;) {
         Page *next = page->next;
         page->owner = destination;
-        if (page->inPartial) partialRemove(source, page);
+        if (page->inPartial)
+            partialRemove(source, page);
         page->partialNext = page->partialPrevious = nullptr;
         page->inPartial = false;
         unlinkPage(source, page);
@@ -458,7 +509,8 @@ HeapStats heapStats(const Heap *heap) {
     for (const Page *page = heap->pages; page; page = page->next) {
         ++stats.pages;
         stats.liveBlocks += page->live;
-        stats.liveBytes += page->classIndex == kLargeClass ? page->requested : (size_t)page->live * page->blockBytes;
+        stats.liveBytes += page->classIndex == kLargeClass ? page->requested
+                                                           : (size_t)page->live * page->blockBytes;
     }
     stats.idlePages = heap->idleCount;
     stats.largeObjects = heap->largeCount;
@@ -468,10 +520,12 @@ HeapStats heapStats(const Heap *heap) {
 void heapForEachObject(Heap *heap, void (*visit)(void *, void *), void *context) {
     if (gMallocMode) {
         for (MallocBlock *b = static_cast<MallocHeap *>(heap)->blocks; b; b = b->next)
-            if (b->kind == BlockKind::Object) visit(reinterpret_cast<char *>(b) + kMallocHeaderBytes, context);
+            if (b->kind == BlockKind::Object)
+                visit(reinterpret_cast<char *>(b) + kMallocHeaderBytes, context);
         return;
     }
-    for (Page *page = heap->pages; page; page = page->next) walkPage(page, visit, context);
+    for (Page *page = heap->pages; page; page = page->next)
+        walkPage(page, visit, context);
 }
 
 } // namespace saqut::rt
