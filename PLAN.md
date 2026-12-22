@@ -115,7 +115,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - P9 `HIR.h` / `namespace hir` adlarının STYLE'a göre yeniden adlandırılması.
 - Dil: `Ref<T>`, toplu `new { }`/`export { }`, sınıf dışı metot, `===`, string içine değer gömme, `decimal`.
 - `clone` (derin değer kopyası; döngülü grafikte ne olacağı o zaman karara bağlanır).
-- Not: lisansı MIT'e çevirmek düşünülüyor (karar değil); README sonra düzeltilecek.
 
 ## 4. Açık sorular
 

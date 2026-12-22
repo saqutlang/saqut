@@ -1,0 +1,25 @@
+void square(jobs : channel<int>, results : channel<int>) {
+    for (const n : int in jobs) {
+        results.send(n * n);
+    }
+}
+
+int main() {
+    let jobs : channel<int> = channel<int>(8);
+    let results : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn square(jobs, results);
+    }
+
+    for (let n : int = 1; n <= 8; n += 1) {
+        jobs.send(n);
+    }
+    jobs.close();
+
+    let total : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        total += results.receive() ?? 0;
+    }
+    print(total); // 204
+    return 0;
+}
