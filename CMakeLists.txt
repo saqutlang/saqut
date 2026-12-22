@@ -54,6 +54,9 @@ add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saq
 add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The two compiler stages used as a library (no CLI)
 add_executable(saqut-compiler-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+# __jit_debug_descriptor of the LLVM library must be read through the GOT: a direct access makes the
+# linker copy the variable into our executable, and gdb/lldb would look at the original.
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/debugger/Debuggee.cpp" PROPERTIES COMPILE_OPTIONS -fPIC)
 # The debugger engine used directly (src/debugger/Debugger.h); it starts itself as the debuggee
 add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-debugger-tests)
