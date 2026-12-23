@@ -293,7 +293,8 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 486 a list item declares only its first name   487 names are case sensitive
 # 488 `fs.` in `fs.readFile` is ignored    489 a long answer is printed in full
 # 490 `docs` drops a flag silently         491 a table that does not fit is not stacked
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 491)" # 129 was never defined
+# 492 `docs struct` does not find the page `structs`
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -371,7 +372,7 @@ for n in $MUTATIONS; do
     374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;;
     380|381|384) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
     46[0-9]|47[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    48[0-9]|49[01]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
+    48[0-9]|49[0-2]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
   esac
   # a missing binary would look like a crash, and a crash counts as caught

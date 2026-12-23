@@ -72,4 +72,10 @@ bbb
 7
 ```
 
-`join` is a member of `string[]`. Numbers are read with `int.parse(text)` (also `byte`, `uint`, `long`, `ulong`), which returns a `Result`.
+`join` is a member of `string[]`.
+
+## Reading a number
+
+- `Result<int> parse(text : string)`
+
+It is written on the type: `int.parse("7")`. `byte`, `uint`, `long`, `ulong` and [`decimal`](/decimal/) have it too, each giving its own type. It fails when the text is not such a number.

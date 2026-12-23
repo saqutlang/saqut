@@ -21,12 +21,20 @@ for argument in "$@"; do
     esac
 done
 site=${site:-$root/../saqut-docs}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# of a git repository only what is committed: a half-written page of the site stays out
+if [ -e "$site/.git" ]; then
+    mkdir "$work/site"
+    git -C "$site" archive HEAD src/content/docs astro.config.mjs | tar -x -C "$work/site"
+    site="$work/site"
+fi
 pages="$site/src/content/docs"
 config="$site/astro.config.mjs"
 [ -d "$pages" ] && [ -f "$config" ] || { echo "update-docs: the site repository was not found" >&2; exit 2; }
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+copy="$work/copy"
+mkdir "$copy"
 
 excluded() { [[ " $EXCLUDED " == *" $1 "* ]]; }
 
@@ -42,7 +50,7 @@ sidebar() {
     ' "$config"
 }
 
-: >"$work/index.txt"
+: >"$copy/index.txt"
 section=
 listed=" "
 while IFS= read -r line; do
@@ -51,9 +59,9 @@ while IFS= read -r line; do
         *)
             excluded "$line" && continue
             [ -f "$pages/$line.md" ] || { echo "update-docs: the sidebar names $line, which has no .md page" >&2; exit 2; }
-            if [ -n "$section" ]; then echo "$section" >>"$work/index.txt"; section=; fi
-            echo "$line" >>"$work/index.txt"
-            cp "$pages/$line.md" "$work/$line.md"
+            if [ -n "$section" ]; then echo "$section" >>"$copy/index.txt"; section=; fi
+            echo "$line" >>"$copy/index.txt"
+            cp "$pages/$line.md" "$copy/$line.md"
             listed="$listed$line "
             ;;
     esac
@@ -68,7 +76,7 @@ for page in "$pages"/*.md; do
     fi
 done
 
-cat >"$work/README" <<'END'
+cat >"$copy/README" <<'END'
 These files come from the documentation site (src/content/docs/*.md and the sidebar of
 astro.config.mjs). Do not edit them by hand: change the site, then run scripts/update-docs.sh.
 The build embeds them in the binary for `saqut docs`.
@@ -76,12 +84,12 @@ END
 
 # names that are new, changed or gone
 differences() {
-    for file in "$work"/*; do
+    for file in "$copy"/*; do
         name=$(basename "$file")
         cmp -s "$file" "$target/$name" || echo "$name"
     done
     for file in "$target"/*; do
-        if [ -e "$file" ] && [ ! -e "$work/$(basename "$file")" ]; then basename "$file"; fi
+        if [ -e "$file" ] && [ ! -e "$copy/$(basename "$file")" ]; then basename "$file"; fi
     done
 }
 
@@ -94,6 +102,6 @@ if [ -n "$check" ]; then
 fi
 mkdir -p "$target"
 for name in $changed; do
-    if [ -e "$work/$name" ]; then cp "$work/$name" "$target/$name"; else rm "$target/$name"; fi
+    if [ -e "$copy/$name" ]; then cp "$copy/$name" "$target/$name"; else rm "$target/$name"; fi
     echo "updated: $name"
 done

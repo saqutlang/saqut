@@ -32,6 +32,10 @@ struct Place {
 // Where a signature names `word` (`readFile`, or `fs.readFile`), one place per part of a page.
 std::vector<Place> findMember(const Library &library, std::string_view word);
 
+// The pages about a word that names neither a page nor a member (`struct`, `mutex`): by title, else
+// five at most: those that write it as code most often, then those with it in a heading.
+std::vector<const Page *> pagesAbout(const Library &library, std::string_view word);
+
 // At most five page and member names close to `word`.
 std::vector<std::string> similarNames(const Library &library, std::string_view word);
 

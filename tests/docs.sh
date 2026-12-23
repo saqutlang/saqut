@@ -113,8 +113,15 @@ else
   check "script(1) is needed for the terminal tests" 1 "not installed"
 fi
 
-# every name the standard library exports is found; the site does not name these yet
-EXPECTED_MISSING="ProcessInput parse"
+# the words of the language lead somewhere
+run docs struct; [ "$code" = 0 ] && [[ "$out" == Structs* ]]; check "a word finds the plural page" $? "$code $out"
+for word in if for while switch enum interface class struct let const opt null shared copy mutex atomic \
+  channel lock spawn yield lambda import export break continue as return catch print; do
+  run docs $word; [ "$code" = 0 ]; check "docs $word" $? "$code $out"
+done
+
+# every name the standard library exports is found
+EXPECTED_MISSING=""
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)
@@ -143,6 +150,10 @@ copy; [ ! -e repo/docs/site/old.md ] && grep -q changed repo/docs/site/a.md; che
 echo c >site/src/content/docs/c.md
 copy; [ "$code" = 2 ] && [[ "$out" == *"c.md is not in the sidebar"* ]]; check "a page outside the sidebar" $? "$code $out"
 [[ "$out" != *"$WORK"* ]]; check "no local path in messages" $? "$out"
+rm site/src/content/docs/c.md
+git -C site init -q && git -C site add . && git -C site -c user.name=t -c user.email=t@t commit -qm x
+echo unfinished >>site/src/content/docs/b.md
+copy; [ "$code" = 0 ] && [ -z "$out" ]; check "what the site has not committed stays out" $? "$code $out"
 grep -rq -e "$HOME" "$REPO/docs/site"; [ $? = 1 ]; check "no local path in the copy" $? "found"
 
 # the parts over made-up pages

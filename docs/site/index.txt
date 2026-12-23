@@ -47,6 +47,7 @@ cli
 = Standard Library
 string-members
 array-members
+thread-members
 math
 thread-module
 memory-module

@@ -121,6 +121,12 @@ It returns while the other program is still running. A `Process` has:
 | `wait()` | `Result<int>`: the exit code; 128 plus the signal number if a signal ended it |
 | `kill()` | ends it for certain (`SIGKILL`) |
 
+The input is a `ProcessInput`, the type to write when you pass it to a function:
+
+- `struct ProcessInput`
+
+What to know:
+
 - The output arrives in **pieces**, not in lines. A piece can hold several lines or half of one, so join the pieces before splitting into lines.
 - Call `input.close()` when you have written everything. A program such as `sort` waits for the end of its input.
 - If you do not read the output, the other program waits; memory does not grow.

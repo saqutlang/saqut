@@ -72,6 +72,20 @@ std::string memberText(const std::vector<Place> &places, bool qualified, bool co
     return out + sections;
 }
 
+// One page is shown, several are listed.
+std::string aboutText(const std::vector<const Page *> &pages, std::string_view word, bool color) {
+    if (pages.size() == 1)
+        return pageText(*pages[0], color);
+    std::string out = "Pages about `" + std::string(word) + "`:\n";
+    size_t widest = 0;
+    for (const Page *page : pages)
+        widest = std::max(widest, columns(page->name));
+    for (const Page *page : pages)
+        out += "  saqut docs " + page->name + std::string(widest - columns(page->name) + 2, ' ') +
+               page->title + "\n";
+    return out;
+}
+
 Answer notFound(const Library &library, std::string_view word) {
     Answer result;
     result.error = "saqut: no topic or function named '" + std::string(word) + "'";
@@ -101,8 +115,10 @@ Answer answer(const Library &library, const char *word, bool color) {
         }
         return {out, "", 0};
     }
-    if (places.empty())
-        return notFound(library, word);
+    if (places.empty()) {
+        std::vector<const Page *> pages = pagesAbout(library, word);
+        return pages.empty() ? notFound(library, word) : Answer{aboutText(pages, word, color), "", 0};
+    }
     bool qualified = std::string_view(word).find('.') != std::string_view::npos;
     return {memberText(places, qualified, color), "", 0};
 }

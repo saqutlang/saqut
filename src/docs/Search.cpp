@@ -35,6 +35,22 @@ bool hasWord(std::string_view text, const std::string &word) {
     return false;
 }
 
+// `struct` is the page `structs`, `class` is `classes`.
+bool hasWordOrPlural(std::string_view text, const std::string &word) {
+    // mutation 492: only the word itself
+    bool plural = compilerMutation() != 492;
+    return hasWord(text, word) || (plural && (hasWord(text, word + "s") || hasWord(text, word + "es")));
+}
+
+// How often the page writes `word` between backquotes.
+long timesAsCode(std::string_view markdown, const std::string &word) {
+    std::string text = lower(markdown), quoted = "`" + word + "`";
+    long count = 0;
+    for (size_t at = text.find(quoted); at != std::string::npos; at = text.find(quoted, at + 1))
+        ++count;
+    return count;
+}
+
 // `fs` of `fs.readFile`: the page name, `array` of `array-members`, or a word of its title.
 bool pageIsCalled(const Page &page, const std::string &qualifier) {
     std::string name = lower(page.name);
@@ -119,6 +135,38 @@ std::vector<Place> findMember(const Library &library, std::string_view word) {
     if (compilerMutation() == 488) // mutation 488: the qualifier is ignored
         return places;
     return narrowed(places, wanted.substr(0, dot));
+}
+
+std::vector<const Page *> pagesAbout(const Library &library, std::string_view word) {
+    std::string wanted = lower(word);
+    if (wanted.empty())
+        return {};
+    std::vector<const Page *> named, byHeading;
+    std::vector<std::pair<long, const Page *>> byCode;
+    for (const Page &page : library.pages()) {
+        std::vector<Part> all = parts(page);
+        if (hasWordOrPlural(page.name, wanted) || hasWordOrPlural(page.title, wanted))
+            named.push_back(&page);
+        else if (std::any_of(all.begin(), all.end(), [&](const Part &part) {
+                     return hasWordOrPlural(part.heading, wanted);
+                 }))
+            byHeading.push_back(&page);
+        if (long count = timesAsCode(page.body, wanted))
+            byCode.emplace_back(-count, &page);
+    }
+    if (!named.empty()) { // the title says it; the headings are further reading
+        named.insert(named.end(), byHeading.begin(), byHeading.end());
+        return named;
+    }
+    std::stable_sort(byCode.begin(), byCode.end(),
+                     [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (const auto &[count, page] : byCode)
+        if (named.size() < 5)
+            named.push_back(page);
+    for (const Page *page : byHeading)
+        if (named.size() < 5 && std::find(named.begin(), named.end(), page) == named.end())
+            named.push_back(page);
+    return named;
 }
 
 std::vector<std::string> similarNames(const Library &library, std::string_view word) {
