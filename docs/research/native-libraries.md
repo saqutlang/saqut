@@ -272,15 +272,13 @@ Result<void> serve() {
     let server : Listener = tlsListen("0.0.0.0", 8443, certificate)?;
     while (true) {
         let c : Connection = server.accept()?;
-        spawn echo(copy c);
+        spawn echo(c);
     }
     return;
 }
 ```
 
 `accept` yalnız TCP bağlantısını alır; el sıkışma ilk `read`/`write`'ta, bağlantının kendi thread'inde yapılır. Yoksa el sıkışmayı ağırdan alan tek istemci bütün sunucuyu durdururdu.
-
-`copy c` bugün zorunlu: `?` ile açılan çağrı sonucu ödünç sayılıyor ve `spawn echo(c)` `SendNotOwned` veriyor (§9).
 
 ### HTTP
 
@@ -324,7 +322,7 @@ Result<void> run() {
     let server : HttpServer = httpListen("0.0.0.0", 8443, certificate)?;
     while (true) {
         let exchange : HttpExchange = server.accept()?;
-        spawn answer(copy exchange);
+        spawn answer(exchange);
     }
     return;
 }
@@ -350,7 +348,7 @@ Kullanıcı kütüphanesinin ne kadar yığın isteyeceği bilinmez; o çağrıl
 2. **io_uring** kararlarda ve devir notunda var, kodda yok.
 3. **`call_foreign`** K-35'te var, `src/` içinde geçmiyor; bugünkü gövdeler çalışma zamanı fonksiyonu gibi çağrılıyor. Bu tasarım için yeterli.
 4. **`--bundle`** K-55'te var, uygulanmamış. Önermiyorum (1c).
-5. **`spawn handle(c)`:** taslaktaki `net` örneği bugün derlenmez. K-120/24b çağrı sonucunun sahipli olduğunu söylüyor, derleyici ise `f()?` ve `f() catch …` sonucunu ödünç sayıyor. Hata mı bilinçli mi, bakılmalı; düzelirse örneklerdeki `copy` kalkar.
+5. **`spawn handle(c)`:** tasarım yazılırken `f()?` sonucu gönderilemiyordu; derleyici hatasıydı, aynı gün düzeltildi. Örneklerde `copy` gerekmez.
 6. **`tlsConnect` hep denetler** (taslak) ile kapatma seçeneği: Soru 4.
 7. **Adlar:** taslak `tcpRead(c, max)`, `process` ise `p.wait()` biçiminde: Soru 3.
 

@@ -10,11 +10,15 @@
 |---|---|---|---|
 | Profiler: süre nereye gidiyor | `saqut bench app.sqt --profile` | `profile` dalında | bekliyor: komut satırı sayfası |
 | Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | `literal-type` dalında | bekliyor: değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
-| Otomatik import | `readF` + Enter, import satırı eklenir | `auto-import` dalında | bekliyor: editör kurulumu |
-| "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | `auto-import` dalında | bekliyor: editör kurulumu, modüller |
-| Parametre gösterme | `readFile(` yazınca imza | `auto-import` dalında | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
+| Otomatik import | `readF` + Enter, import satırı eklenir | birleşti, denetlendi | bekliyor: editör kurulumu |
+| "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | birleşti, denetlendi | bekliyor: editör kurulumu, modüller |
+| Parametre gösterme | `readFile(` yazınca imza | birleşti, denetlendi | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
 | `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | `small-diagnostics` dalında | bekliyor: sınıflar |
 | Yok sayılan `Result` uyarısı | `work();` | `small-diagnostics` dalında | bekliyor: hatalar sayfası |
+| Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | bekliyor: thread sayfası (gereksiz `copy` varsa silinir) |
+
+**Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
+- Değer veren bir bloğun (`else`, `catch`, `if`, `switch`) içinde bir tane daha olunca derleyici çöküyordu; alpha.1'de de var.
 
 Sitede ayrıca düzeltilecek: `bytes as string` UTF-8'dir ve denetlemez (tip dönüşümü sayfasında bir cümle).
 
