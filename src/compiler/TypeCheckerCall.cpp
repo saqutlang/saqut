@@ -213,7 +213,8 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
         return Ty::Error;
     }
     if (it == module_->functions.end()) {
-        if (FunctionInfo *primitive = findPrimitive(name)) // hidden primitive (DECISIONS.md K-78)
+        if (FunctionInfo *primitive =
+                standard_.findPrimitive(name)) // hidden primitive (DECISIONS.md K-78)
             return checkPrimitiveCall(node, *primitive);
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
         for (size_t i = 1; i < node.children.size(); ++i)

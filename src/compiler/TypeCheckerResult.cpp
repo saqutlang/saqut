@@ -10,17 +10,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The built-in `Error { message : string }` (DECISIONS.md L-8.6), declared before the user's
-// structs.
-void TypeChecker::declareErrorType() {
-    auto info = std::make_unique<StructInfo>();
-    info->name = "Error";
-    info->fields.push_back({"message", Ty::String, nullptr});
-    program_.errorStruct = info.get();
-    module_->structs["Error"] = info.get();
-    program_.structs.push_back(std::move(info));
-}
-
 // `Error("message")`: a value of the built-in Error struct.
 Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
     size_t count = node.children.size() - 1;

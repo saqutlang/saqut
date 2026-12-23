@@ -1,25 +1,34 @@
-// Type checker: class and interface declarations (DECISIONS.md L-7.5-7.9, DECISIONS.md K-42). A
-// class is a StructInfo with a ClassInfo: a reference type whose fields start with its base class's
-// fields. Methods are non-virtual by default; `virtual` opens a slot in the class's function
-// table, `override` replaces a base slot; hiding a base method without them is an error. An
-// interface lists bodiless methods; a class that implements it must have each one, public, with
-// the same signature (its own or inherited).
-#include "compiler/TypeChecker.h"
+// TypeDeclarer: classes and interfaces (DECISIONS.md L-7.5-7.9, K-42). A class is a StructInfo
+// with a ClassInfo: a reference type whose fields start with its base class's fields. Methods are
+// non-virtual by default; `virtual` opens a slot in the class's function table, `override`
+// replaces a base slot; hiding a base method without them is an error. An interface lists
+// bodiless methods; a class that implements it must have each one, public, with the same
+// signature (its own or inherited).
+#include "compiler/check/TypeDeclarer.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
-
-bool isWeakTarget(Ty type) {
-    return type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr &&
-           !isHandleTy(type) && // shared by threads
-           !type.structInfo()->classInfo->isInterface;
-}
 
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-void TypeChecker::declareClass(const SyntaxNode &node) {
+// The members of a class in source order, a group's members with the group's access level.
+static void collectMembers(const SyntaxNode &node, std::string_view access,
+                           std::vector<std::pair<const SyntaxNode *, std::string>> &out) {
+    for (const SyntaxNode *child : node.children) {
+        if (child->kind == NodeKind::MemberGroup) {
+            collectMembers(*child, child->access, out);
+            continue;
+        }
+        if (child->kind != NodeKind::Field && child->kind != NodeKind::Method)
+            continue;
+        std::string level(access.empty() ? child->access : access);
+        out.push_back({child, level.empty() ? "private" : level});
+    }
+}
+
+void TypeDeclarer::declareClass(const SyntaxNode &node) {
     std::string name(node.text);
     if (name.empty())
         return; // the parser reported the missing name
@@ -42,23 +51,8 @@ void TypeChecker::declareClass(const SyntaxNode &node) {
     program_.classes.push_back(std::move(details));
 }
 
-// The members of a class in source order, a group's members with the group's access level.
-static void collectMembers(const SyntaxNode &node, std::string_view access,
-                           std::vector<std::pair<const SyntaxNode *, std::string>> &out) {
-    for (const SyntaxNode *child : node.children) {
-        if (child->kind == NodeKind::MemberGroup) {
-            collectMembers(*child, child->access, out);
-            continue;
-        }
-        if (child->kind != NodeKind::Field && child->kind != NodeKind::Method)
-            continue;
-        std::string level(access.empty() ? child->access : access);
-        out.push_back({child, level.empty() ? "private" : level});
-    }
-}
-
 // Base first (fields and methods depend on it); a class that reaches itself is an error.
-void TypeChecker::resolveClass(StructInfo &info) {
+void TypeDeclarer::resolveClass(StructInfo &info) {
     ClassInfo &details = *info.classInfo;
     if (details.state == 2)
         return;
@@ -96,7 +90,7 @@ void TypeChecker::resolveClass(StructInfo &info) {
     body_.typeParameters = outerParameters;
 }
 
-void TypeChecker::resolveClassHeader(StructInfo &info) {
+void TypeDeclarer::resolveClassHeader(StructInfo &info) {
     ClassInfo &details = *info.classInfo;
     for (const SyntaxNode *child : info.node->children) {
         bool header =
@@ -155,8 +149,8 @@ void TypeChecker::resolveClassHeader(StructInfo &info) {
     }
 }
 
-void TypeChecker::declareClassField(StructInfo &info, const SyntaxNode &field,
-                                    const std::string &access) {
+void TypeDeclarer::declareClassField(StructInfo &info, const SyntaxNode &field,
+                                     const std::string &access) {
     if (field.children.empty())
         return; // broken (the parser reported it)
     std::string name(field.text);
@@ -180,7 +174,7 @@ void TypeChecker::declareClassField(StructInfo &info, const SyntaxNode &field,
                                                                       : nullptr);
 }
 
-FunctionInfo *TypeChecker::methodFunction(StructInfo &info, const SyntaxNode &member) {
+FunctionInfo *TypeDeclarer::methodFunction(StructInfo &info, const SyntaxNode &member) {
     auto function = std::make_unique<FunctionInfo>();
     function->name = std::string(member.text);
     function->node = &member;
@@ -203,8 +197,8 @@ FunctionInfo *TypeChecker::methodFunction(StructInfo &info, const SyntaxNode &me
     return result;
 }
 
-void TypeChecker::declareMethod(StructInfo &info, const SyntaxNode &member,
-                                const std::string &access) {
+void TypeDeclarer::declareMethod(StructInfo &info, const SyntaxNode &member,
+                                 const std::string &access) {
     ClassInfo &details = *info.classInfo;
     std::string name(member.text);
     bool hasBody = member.children[2]->kind != NodeKind::Missing;
@@ -261,7 +255,7 @@ void TypeChecker::declareMethod(StructInfo &info, const SyntaxNode &member,
 
 // DECISIONS.md L-7.6: non-virtual by default; `virtual` opens a slot, `override` reuses the
 // base's slot with the same signature; a same-named base method without them is an error.
-void TypeChecker::placeMethodSlot(StructInfo &info, MethodInfo &method) {
+void TypeDeclarer::placeMethodSlot(StructInfo &info, MethodInfo &method) {
     const SyntaxNode &member = *method.node;
     MethodInfo *inherited = info.classInfo->base != nullptr
                                 ? TypeResolver::findMethod(info.classInfo->base, method.name)
@@ -322,7 +316,7 @@ void TypeChecker::placeMethodSlot(StructInfo &info, MethodInfo &method) {
 // Every interface method (also of the base's interfaces) has a public implementation with the
 // same signature; without a constructor every own field needs a default and the base
 // constructor must take no arguments.
-void TypeChecker::checkClassContracts(StructInfo &info) {
+void TypeDeclarer::checkClassContracts(StructInfo &info) {
     ClassInfo &details = *info.classInfo;
     for (StructInfo *interface : details.interfaces)
         for (const auto &required : interface->classInfo->methods) {

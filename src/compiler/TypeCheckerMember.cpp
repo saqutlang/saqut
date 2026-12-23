@@ -91,7 +91,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     if (typeName != Ty::Error) {
         record(object, typeName);
         if (asCall) // K-89: a type member written in std/ (`int.parse(s)`)
-            if (FunctionInfo *function = standardMemberFor(typeName, name, true)) {
+            if (FunctionInfo *function = standard_.standardMemberFor(typeName, name, true)) {
                 program_.memberFunctions[&node] = function;
                 program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
                 std::vector<Ty> parameters(function->parameters.begin() + 1,
@@ -102,7 +102,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
             }
         member = typeMember(typeName, name);
         available = availableTypeMembers(typeName);
-        for (const auto &[memberName, functions] : standardMembers_) // K-89: listed too
+        for (const auto &[memberName, functions] : standard_.members()) // K-89: listed too
             for (const FunctionInfo *function : functions)
                 if (function->typeMember && function->parameters[0] == typeName)
                     available += (available.empty() ? "" : ", ") + memberName;
@@ -136,7 +136,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         }
         // a member written in std/ (DECISIONS.md K-78) is looked up before the built-in table
         if (asCall) {
-            if (FunctionInfo *function = standardMemberFor(base, name)) {
+            if (FunctionInfo *function = standard_.standardMemberFor(base, name)) {
                 program_.memberFunctions[&node] = function;
                 program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
                 if (!function->typeParameters.empty()) // checked by checkMethodCall
@@ -148,14 +148,14 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
                                        std::move(parameters), required};
             }
         }
-        if (!asCall && standardMemberFor(base, name) != nullptr) {
+        if (!asCall && standard_.standardMemberFor(base, name) != nullptr) {
             report(DiagnosticCode::InvalidOperandType, node,
                    "`" + name + "` is a method: call it with `(...)`");
             return std::nullopt;
         }
         member = valueMember(base, name);
         available = availableValueMembers(base);
-        for (const auto &[memberName, functions] : standardMembers_) // K-78: listed too
+        for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
             for (const FunctionInfo *function : functions)
                 if (!function->typeMember && function->parameters[0] == base)
                     available += (available.empty() ? "" : ", ") + memberName;

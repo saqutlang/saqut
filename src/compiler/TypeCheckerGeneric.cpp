@@ -38,7 +38,7 @@ Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
     for (int round = 0; round < 2; ++round)
         for (size_t i = first; i < count; ++i) {
             const SyntaxNode &argument = *node.children[i - first + 1];
-            bool late = isLiteralLike(argument) || argument.kind == NodeKind::Null;
+            bool late = TypeResolver::isLiteralLike(argument) || argument.kind == NodeKind::Null;
             if (late != (round == 1))
                 continue;
             Ty hint = substitute(target.parameters[i], bindings);

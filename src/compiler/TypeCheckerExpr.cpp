@@ -13,20 +13,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-bool TypeChecker::isLiteralLike(const SyntaxNode &node) {
-    switch (node.kind) {
-    case NodeKind::Integer:
-    case NodeKind::Double:
-        return true;
-    case NodeKind::Paren:
-        return isLiteralLike(*node.children[0]);
-    case NodeKind::Unary:
-        return node.text == "-" && isLiteralLike(*node.children[0]);
-    default:
-        return false;
-    }
-}
-
 Ty TypeChecker::checkValue(const SyntaxNode &node, Ty hint) {
     Ty type = checkExpression(node, hint);
     if (type == Ty::Void) {
@@ -320,7 +306,7 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     // Context for literals: arithmetic passes the outer hint, comparisons and logic none/bool.
     Ty operandHint = logical ? Ty::Bool : comparison ? Ty::Error : hint;
     Ty leftType = Ty::Error, rightType = Ty::Error;
-    if (isLiteralLike(left) && !isLiteralLike(right)) {
+    if (TypeResolver::isLiteralLike(left) && !TypeResolver::isLiteralLike(right)) {
         rightType = checkValue(right, operandHint);
         leftType = checkValue(left, rightType == Ty::Error ? operandHint : rightType);
     } else {

@@ -12,44 +12,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-void TypeChecker::declareEnum(const SyntaxNode &node) {
-    std::string name(node.text);
-    if (name.empty())
-        return;
-    if (module_->structs.count(name) != 0 || module_->enums.count(name) != 0 ||
-        typeKeyword(name) != Ty::Error) {
-        report(DiagnosticCode::DuplicateDeclaration, node,
-               "type `" + name + "` is already defined");
-        return;
-    }
-    auto info = std::make_unique<EnumInfo>();
-    info->name = name;
-    info->node = &node;
-    int64_t next = 0;
-    std::set<int64_t> values;
-    for (const SyntaxNode *member : node.children) {
-        std::string memberName(member->text);
-        if (info->memberIndex(memberName) >= 0) {
-            report(DiagnosticCode::DuplicateDeclaration, *member,
-                   "`" + name + "." + memberName + "` is defined twice");
-            continue;
-        }
-        int64_t value = member->hasValue ? static_cast<int64_t>(member->integerValue) : next;
-        if (value > INT32_MAX) {
-            report(DiagnosticCode::LiteralOutOfRange, *member,
-                   "an enum value must fit int, found " + std::to_string(value));
-            value = 0;
-        }
-        if (!values.insert(value).second)
-            report(DiagnosticCode::DuplicateDeclaration, *member,
-                   "the value " + std::to_string(value) + " is used twice in `" + name + "`");
-        info->members.push_back({memberName, value});
-        next = value + 1;
-    }
-    module_->enums[name] = info.get();
-    program_.enums.push_back(std::move(info));
-}
-
 // `Color.Red` and `Color.from(n)`.
 std::optional<MemberSignature> TypeChecker::enumMember(const SyntaxNode &node, Ty type,
                                                        bool asCall) {

@@ -6,6 +6,9 @@
 
 #include "compiler/ProgramInfo.h"
 #include "compiler/check/CheckContext.h"
+#include "compiler/check/ModuleDeclarer.h"
+#include "compiler/check/StandardLibrary.h"
+#include "compiler/check/TypeDeclarer.h"
 #include "compiler/check/TypeResolver.h"
 #include "compiler/check/UseGraphRecorder.h"
 
@@ -28,6 +31,12 @@ class TypeChecker {
     void check();
 
   private:
+    // The passes of check(), in order. False: nothing after it may run.
+    bool declareTypes();
+    void declareValues();
+    void checkBodies();
+    void checkWholeProgram();
+
     void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
                 std::string message, std::string hint = {}) {
         context_.report(code, node, std::move(message), std::move(hint));
@@ -35,23 +44,12 @@ class TypeChecker {
     Ty record(const frontend::SyntaxNode &node, Ty type) { return context_.record(node, type); }
 
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
-    void declareModuleTypes(ModuleScope &module);
-    void declareModuleValues(ModuleScope &module);
-    void declareModuleValue(const frontend::SyntaxNode &declarator, bool exported, bool isConst);
     void checkModuleValue(ModuleValueInfo &value);
-    void importNames(ModuleScope &module, bool types);
-    bool importType(const frontend::SyntaxNode &specifier, const ModuleScope &from,
-                    const std::string &name, const std::string &alias);
-    void importValue(const frontend::SyntaxNode &specifier, const ModuleScope &from,
-                     const std::string &name, const std::string &alias);
     const ModuleValueInfo *findModuleValue(const std::string &name) const;
 
     // ---- TypeCheckerUse.cpp: reads and calls per body (DECISIONS.md L-11.5)
 
     // ---- TypeChecker.cpp: declarations
-    void declareBuiltins();
-    // Hidden primitives and std members (DECISIONS.md K-73, K-78; TypeCheckerStandard.cpp)
-    FunctionInfo *findPrimitive(const std::string &name);
     Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
     Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
@@ -59,10 +57,6 @@ class TypeChecker {
     Ty checkHandleCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkIntrinsicCall(const frontend::SyntaxNode &node,
                           FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
-    bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
-    FunctionInfo *standardMemberFor(Ty receiver, const std::string &name, bool typeName = false);
-    void declareFunction(const frontend::SyntaxNode &node);
-    void checkMain(const frontend::SyntaxNode &unit);
     void checkFunctionBody(FunctionInfo &info);
 
     // ---- scopes
@@ -104,7 +98,6 @@ class TypeChecker {
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkCast(const frontend::SyntaxNode &node);
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
-    static bool isLiteralLike(const frontend::SyntaxNode &node);
 
     // ---- TypeCheckerCall.cpp
     Ty checkCall(const frontend::SyntaxNode &node);
@@ -119,16 +112,6 @@ class TypeChecker {
     static std::string signatureOf(const FunctionInfo &function);
 
     // ---- TypeCheckerClass.cpp: class and interface declarations (DECISIONS.md L-7.5-7.9)
-    void declareClass(const frontend::SyntaxNode &node);
-    void resolveClass(StructInfo &info);
-    void resolveClassHeader(StructInfo &info);
-    void declareClassField(StructInfo &info, const frontend::SyntaxNode &field,
-                           const std::string &access);
-    FunctionInfo *methodFunction(StructInfo &info, const frontend::SyntaxNode &member);
-    void declareMethod(StructInfo &info, const frontend::SyntaxNode &member,
-                       const std::string &access);
-    void placeMethodSlot(StructInfo &info, MethodInfo &method);
-    void checkClassContracts(StructInfo &info);
 
     // ---- TypeCheckerClassUse.cpp: this, new, super, methods, access, constructors
     bool inConstructor() const;
@@ -191,7 +174,6 @@ class TypeChecker {
     Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
 
     // ---- TypeCheckerResult.cpp: Result, Error, `?`, `catch`
-    void declareErrorType();
     Ty checkErrorCall(const frontend::SyntaxNode &node);
     Ty checkWeakCall(const frontend::SyntaxNode &node);
     Ty checkPropagate(const frontend::SyntaxNode &node);
@@ -202,7 +184,6 @@ class TypeChecker {
         bool complete = false;   // default, or every enum member
         bool terminates = false; // every case leaves (statement form)
     };
-    void declareEnum(const frontend::SyntaxNode &node);
     std::optional<MemberSignature> enumMember(const frontend::SyntaxNode &node, Ty type,
                                               bool asCall);
     std::string caseConstant(const frontend::SyntaxNode &value, Ty subject);
@@ -211,9 +192,6 @@ class TypeChecker {
     Ty checkSwitchExpression(const frontend::SyntaxNode &node, Ty hint);
 
     // ---- TypeCheckerStruct.cpp: structs (#315)
-    void declareStruct(const frontend::SyntaxNode &node);
-    void resolveStructFields(StructInfo &info);
-    void checkStructCycles();
     Ty checkStructLiteral(const frontend::SyntaxNode &node, Ty hint);
     Ty checkFieldAccess(const frontend::SyntaxNode &node, Ty base);
     static std::string fieldList(const StructInfo &info);
@@ -232,10 +210,9 @@ class TypeChecker {
     BodyState &body_ = context_.body;
     UseGraphRecorder uses_{context_};
     TypeResolver types_{context_};
-    // ImportSpecifier nodes already handled (the type pass runs before the value pass)
-    std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
-    // std/ functions with a `self` parameter, by member name (DECISIONS.md K-78)
-    std::unordered_map<std::string, std::vector<FunctionInfo *>> standardMembers_;
+    StandardLibrary standard_{context_, types_};
+    TypeDeclarer declarer_{context_, types_};
+    ModuleDeclarer modules_{context_, types_, declarer_, standard_};
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id
     std::unordered_set<uint32_t> lambdaWrites_; // symbols a lambda assigns
