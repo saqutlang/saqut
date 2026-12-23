@@ -23,6 +23,10 @@
 - **K-134** Sürüm kipinde kalan denetimler (2026-12-22, mimar; K-80'i tamamlar): `MIN / -1` ve `MIN % -1` iki kipte de panic verir (donanım tuzağı, sıfıra bölme gibi); kaydırma miktarı ≥ genişlik iki kipte de panic (2.7). Sürümde sonsuz özyineleme, LLVM döngüye çevirirse yığın taşması yerine bitmeyebilir; kabul.
 - **K-135** Hata ayıklayıcının tekniği (2026-12-22, mimar; hedef kullanıcının: kesme noktası programı yavaşlatmaz, LLDB'ye bağımlılık yok): `saqut dap` programı ayrı süreçte, iyileştirmesiz derleyip `ptrace` ile izler. Kesme noktası tek baytlık `int3`; satır, değişken ve tip bilgisi JIT'in verdiği DWARF'tan LLVM'in okuyucusuyla alınır. Runtime'a hata ayıklama kodu girmez. Adım, OS thread'ini değil green thread'i izler. Bir thread durunca hepsi durur. x86-64'e özgü kısım tek dosyada kalır.
 - **K-136** Editör araçlarının sınırı (2026-12-22, mimar): dil sunucusu yalnız `src/language/Analysis.h`'yi, hata ayıklama bağdaştırıcısı yalnız `src/debugger/Debugger.h`'yi bilir; ikisi `src/support/MessageStream.*` ileti katmanını paylaşır. Protokol bilgisi bu arayüzlerin altına inmez.
+- **K-137** alpha.1 kapsamı (2026-12-23, kullanıcı): sıra kalan temizlik (`array_map`, testlerin `saqut` ikilisinden ayrılması, `TypeChecker` bölünmesi), `decimal`, FFI 1–3, CLI. Bunlar bitince durulur, yeni işe başlanmaz. Sonraya: ağ, kripto, TLS, sıkıştırma, IPC, `dlopen`; HTTP yalnız kullanıcı isteyince. JSON ve XML ayrıştırıcılarını kullanıcı yazar, ajanlar yazmaz.
+- **K-138** `decimal` tipi gelir (2026-12-23, kullanıcı; 2.1'deki "yok" değişti): LightIR'deki `dec` (i128, 18 kesir hanesi) HeavyIR'ye, tip denetimine ve std'ye bağlanır. **Mimar (geri alınabilir):** (1) noktalı sabitin tipi bağlamdan gelir, bağlam yoksa `double`; bağlam `decimal` ise sabit metinden birebir okunur, `double`'dan geçmez; `19.90 as decimal` de sabiti birebir okur (2.5'in tek istisnası, yoksa sessizce hassasiyet kaybederdi); 18 haneden uzun kesir ve sığmayan sabit derleme hatası; (2) başka sayı tipiyle karışık işlem yok, dönüşüm `as` ile (2.3); (3) taşma ve sıfıra bölme sürüm kipinde de panic (K-80'in istisnası: para hesabında saran sayı sessiz yanlış sonuçtur). **Kullanıcı (2026-12-23):** çarpma ve bölmede 18. haneden sonrası kesilir (ölçüt hız: yuvarlama aynı işe ek adım koyar).
+- **K-139** FFI aşamaları ve adları (2026-12-23, kullanıcı; K-132'yi tamamlar): FFI 1 `fs`, `path`, stdin/stdout/stderr, `utf8`, `latin1`; FFI 2 `os`, `sys`, `terminal`, `time`, `math` eksikleri; FFI 3 `process`. V1 adları kalır; farklar: `run` yerine `exec`, `createDirectory` yerine `mkdir`, ayrıca `rmdir` (K-132'deki `removeDirectory`'nin adı; yalnız boş dizin). Süreç çıktısı `for..in` ile okunur. Sıfırdan farklı çıkış kodu hata değildir. Çocuk süreç bizim program bitince de yaşar; durdurmak için `kill`. Tutamaçlar içinde sayı taşıyan sade struct'tır, açan kapatır, kendiliğinden kapanma yoktur. Yazım: `ffi` sözcüğü yok, gövdesiz imza ve `from`; kullanıcı şimdilik kendi FFI'sini ekleyemez. `exec` kabuk açmaz, argümanlar olduğu gibi gider. `date` ertelendi. İmzalar: `docs/research/alpha1-cli-ffi-taslagi.md`. **Süreç yüzeyi (kullanıcı onayı 2026-12-23):** `exec` ve `startProcess` taslaktaki gibi; `Process`'in `output` ve `errorOutput`'u `channel<byte[]>`'tır; okunmayan çıktı çocuğu bekletir (bellek büyümez); `kill()` kesin durdurur (SIGKILL); `wait()` çıkış kodunu verir, sinyalle ölmüşse 128 + sinyal numarası. **Mimar:** içinde sıfır baytı olan yol açılmaz, `Result` hatası döner (sessizce kesilen yol başka dosyayı açardı).
+- **K-140** CLI biçimi (2026-12-23, kullanıcı): `saqut [komut] [dosya] [bayraklar]`, bayraklar en sonda. `build` için `-o` zorunlu. `--` öncesi derleyicinin, sonrası programın; yalnız ilk `--` yutulur. `test` komutu yok. Komut listesi: `run`, `build`, `check`, `bench`, `ir`, `exec`, `docs`, `lsp`, `dap`.
 - **K-56** Ajan dostu iç gözlem: `saqut tokens`, `saqut ast`, `saqut ir`, açık uyarılar, yerleşik `saqut docs`; ajan dili komuttan öğrenir. MCP sunucusu düşük öncelik, CLI yüzeyinin ince sarmalayıcısı. (#306, #325–#327)
 
 ## 2. Mimari ve IR
@@ -261,10 +265,10 @@
 - **1.11** Kaçışlar: `\n \t \r \\ \" \xHH`; `{{`/`}}` düz parantez. String içine değer gömme PARKING'de.
 
 ### L-2 Tipler ve sayılar
-- **2.1** `byte` (u8), `int` (i32), `uint` (u32), `long` (i64), `ulong` (u64), `double` (f64). `float`, `decimal` yok.
+- **2.1** `byte` (u8), `int` (i32), `uint` (u32), `long` (i64), `ulong` (u64), `double` (f64), `decimal` (K-138). `float` yok.
 - **2.2** `bool`, `string` (değiştirilemez UTF-8), `void` (yalnız dönüş).
 - **2.3** Örtük dönüşüm yok; işaretli/işaretsiz karışık işlem hata; iki taraf birebir aynı tip.
-- **2.4** Tam sayı sabitinin tipi bağlamdan; sığmıyorsa hata. Bağlam yoksa `int`; noktalı sabit her zaman `double`; kesirli sabit tam sayıya yazılamaz.
+- **2.4** Tam sayı sabitinin tipi bağlamdan; sığmıyorsa hata. Bağlam yoksa `int`; noktalı sabit `double`, bağlam `decimal` ise `decimal` (K-138); kesirli sabit tam sayıya yazılamaz.
 - **2.5** `as` operandı bağlam almaz: `4294967295 as ulong` hata.
 - **2.6** Aritmetik taşma, sıfıra bölme, dizi sınır aşımı panic; kapatılamaz. — **değişti (K-80):** `+ - *` ve tekli `-` taşması yalnız `--debug` kipinde panic verir, sürümde sayı sarar.
 - **2.7** Kaydırma miktarı ≥ bit genişliği panic; işaretli `>>` aritmetik.
@@ -366,7 +370,7 @@
 - **11.5** Başlatılmadan kullanım analizi frontend'dedir ve derleme hatasıdır; kod backend'e ulaşmaz. Bir global başlatıcı, başlatma sırasında henüz başlatılmamış bir globali (kendisi dahil) okursa hata. Okuma dolaylı da sayılır: başlatıcının çağırdığı fonksiyonların (geçişli; özyineleme, modüller arası, lambda gövdesi ve metot dahil) okuduğu globaller. Sembol tablosu + çağrı grafiği üzerinde tek analiz, muhafazakâr (emin değilse hata). Mesaj zinciri gösterir: "`a` reads `b` before it is initialized (a -> f -> b)". `main` ve `main`'den çağrılan kod analiz dışıdır.
 
 ### L-12 PARKING'e alınan dil fikirleri (v2.0'a girmez)
-`Ref<T>` (gerekirse yalnız parametrede `ref`), `new { }` / `export { }` toplu blokları, sınıf dışı metot (`Array::Set`), `===`, string içine değer gömme, `decimal`, tuple (iptal; PARKING'de de değil).
+`Ref<T>` (gerekirse yalnız parametrede `ref`), `new { }` / `export { }` toplu blokları, sınıf dışı metot (`Array::Set`), `===`, string içine değer gömme, tuple (iptal; PARKING'de de değil).
 
 ## 10. Süreç
 
