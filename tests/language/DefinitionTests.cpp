@@ -114,9 +114,10 @@ void realFiles() {
         if (entry.path().extension() != ".sqt" || !text ||
             text->find("ERROR:") != std::string::npos)
             continue;
-        // these two need the harness of the sqt runner (test modules and primitives)
+        // these need the harness of the sqt runner (test modules and primitives)
         std::string stem = entry.path().stem().string();
-        if (stem == "foreach_index_std" || stem == "std_primitive_probe")
+        if (stem == "foreach_index_std" || stem == "std_primitive_probe" ||
+            stem.rfind("thread_watch", 0) == 0)
             continue;
         auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
         for (const auto &problem : analysis->problems())
