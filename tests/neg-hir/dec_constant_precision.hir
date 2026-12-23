@@ -1,0 +1,6 @@
+; ERROR: has more than 18 fraction digits for dec
+; 19 fraction digits
+func void @f() {
+  %a = add dec 0.0000000000000000001, 1
+  ret void
+}

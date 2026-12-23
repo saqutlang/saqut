@@ -1,0 +1,6 @@
+; ERROR: f32 -> dec conversion does not exist
+; only f64
+func void @f(f32 %x) {
+  %a = conv f32 %x to dec
+  ret void
+}

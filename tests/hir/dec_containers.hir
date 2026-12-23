@@ -1,0 +1,124 @@
+; `dec` inside every container: struct and obj fields after a one-byte field (16-byte alignment),
+; arrays that grow, zeroed arrays, globals, a captured $variable, parameters and returns, `opt` of
+; an obj holding a dec, select, many live values across a call (K-138).
+; OUTPUT: 1.5
+; OUTPUT: -2.25
+; OUTPUT: 50000.5
+; OUTPUT: 0
+; OUTPUT: 7.000000000000000007
+; OUTPUT: 3.5
+; OUTPUT: 3.5
+; OUTPUT: 42.000000000000000001
+; OUTPUT: 0
+; OUTPUT: 19.9
+; OUTPUT: 20.9
+; OUTPUT: 1.25
+; OUTPUT: 210
+
+struct Pair { flag: u8, price: dec, more: u8, total: dec }
+obj Box { tag: u8, value: dec, other: i32, second: dec }
+
+global dec @total
+global u8 @pad
+global dec @afterPad
+
+extern void @print_str(string)
+
+func void @show(dec %v) {
+  %s = call_runtime string @rt_dec_to_string(dec %v)
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func dec @identity(dec %a) {
+  ret dec %a
+}
+
+func dec @six(dec %a, dec %b, dec %c, dec %d, dec %e, dec %f) {
+  %ab = add dec %a, %b
+  %cd = add dec %c, %d
+  %ef = add dec %e, %f
+  %x = add dec %ab, %cd
+  %y = add dec %x, %ef
+  ret dec %y
+}
+
+func void @bump(stackref<dec> %r) {
+  %v = ref_load dec %r
+  %n = add dec %v, 1
+  ref_store dec %r, %n
+  ret void
+}
+
+func i64 @main() {
+  var Pair $p = zeroinit
+  var array<Pair> $pairs = array_new Pair 0
+  var array<dec> $many = array_new dec 0
+  var array<dec> $zeros = array_new dec 0
+  var Box $box = obj_new Box { tag: u8 1, value: dec 7.000000000000000007, other: i32 3, second: dec 3.5 }
+  var opt<Box> $maybe = null
+  var dec $cell = 19.9
+  var i64 $i = 0
+  var dec $sum = 0
+  field_set Pair $p, price, dec 1.5
+  field_set Pair $p, total, dec -2.25
+  release array<dec> $zeros
+  $zeros = array_new_zero dec 100
+  br fill
+  fill {
+    %more = lt i64 $i, 100001
+    br %more ? body : check
+  }
+  body {
+    %d = conv i64 $i to dec
+    %half = div dec %d, 2
+    array_push dec $many, %half
+    array_push Pair $pairs, $p
+    $i = add i64 $i, 1
+    br fill
+  }
+  check {
+    %first = array_get Pair $pairs, 100000
+    %price = field_get Pair %first, price
+    call void @show(dec %price)
+    %total = field_get Pair %first, total
+    call void @show(dec %total)
+    %last = array_get dec $many, 100000
+    %lastPlus = add dec %last, 0.5
+    call void @show(dec %lastPlus)
+    %z = array_get dec $zeros, 99
+    call void @show(dec %z)
+    %v = field_get Box $box, value
+    call void @show(dec %v)
+    %w = field_get Box $box, second
+    call void @show(dec %w)
+    retain Box $box
+    $maybe = opt_some Box $box
+    %got = opt_unwrap Box $maybe
+    %second = field_get Box %got, second
+    call void @show(dec %second)
+    global_store dec @total, 42.000000000000000001
+    %t = global_load dec @total
+    call void @show(dec %t)
+    %after = global_load dec @afterPad
+    call void @show(dec %after)
+    %r = var_ref dec $cell
+    %before = ref_load dec %r
+    call void @show(dec %before)
+    call void @bump(stackref<dec> %r)
+    call void @show(dec $cell)
+    %kept = call dec @identity(dec 1.25)
+    %yes = eq dec %kept, 1.25
+    %chosen = select dec %yes, %kept, 0
+    call void @show(dec %chosen)
+    %all = call dec @six(dec 10, dec 20, dec 30, dec 40, dec 50, dec 60)
+    call void @show(dec %all)
+    release Box $box
+    release opt<Box> $maybe
+    release array<Pair> $pairs
+    release array<dec> $many
+    release array<dec> $zeros
+    ret i64 0
+  }
+}

@@ -1,0 +1,6 @@
+; ERROR: wrapping arithmetic is only for integers
+; no wrapping arithmetic
+func void @f(dec %x) {
+  %a = add_wrap dec %x, %x
+  ret void
+}

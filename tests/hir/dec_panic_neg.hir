@@ -1,0 +1,17 @@
+; -MIN does not exist
+; PANIC: panic: decimal overflow at tests/hir/dec.sqt:2:12
+
+file #1 "tests/hir/dec.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %x = call dec @f(dec -170141183460469231731.687303715884105728)
+  call void @print_i64(i64 0)
+  ret i64 0
+}
+
+func dec @f(dec %p0) {
+  %r = neg dec %p0                      @1:2:12
+  ret dec %r
+}

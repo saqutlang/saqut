@@ -1,0 +1,6 @@
+; ERROR: opt wraps only obj, string or array
+; opt wraps only references
+func void @f() {
+  %a = opt_none dec
+  ret void
+}

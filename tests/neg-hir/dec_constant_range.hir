@@ -1,0 +1,6 @@
+; ERROR: does not fit the range of dec
+; one unit above the largest value
+func void @f() {
+  %a = add dec 170141183460469231731.687303715884105728, 1
+  ret void
+}

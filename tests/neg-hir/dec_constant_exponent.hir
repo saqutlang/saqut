@@ -1,0 +1,6 @@
+; ERROR: invalid dec constant
+; no exponent form
+func void @f() {
+  %a = add dec 1e5, 1
+  ret void
+}

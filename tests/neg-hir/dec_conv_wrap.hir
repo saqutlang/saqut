@@ -1,0 +1,6 @@
+; ERROR: conv_wrap needs integer types
+; conv_wrap is for integers
+func void @f(dec %x) {
+  %a = conv_wrap dec %x to i64
+  ret void
+}
