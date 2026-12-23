@@ -95,7 +95,7 @@ void TypeChecker::checkBodies() {
 
 void TypeChecker::checkWholeProgram() {
     bodies_.scopes.finishSharedReads();
-    bodies_.expressions.checkThreadGlobals();
+    bodies_.threads.checkThreadGlobals();
     rejectInfiniteGenerics(program_, context_.sink); // calls: their type arguments are known now
     if (context_.sink.errorCount() == 0)
         checkOwnership(program_, context_.sink);

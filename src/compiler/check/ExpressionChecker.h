@@ -20,22 +20,9 @@ class ExpressionChecker : private CheckerPart {
                   Ty hint); // like checkExpression, but void is an error
     void checkCondition(const frontend::SyntaxNode &node);
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
-    Ty checkChannelCreation(const frontend::SyntaxNode &node);
-    Ty checkSyncCreation(const frontend::SyntaxNode &node);
-    bool checkLock(const frontend::SyntaxNode &node);
-    Ty checkShare(const frontend::SyntaxNode &node, Ty expected);
-    // a read through a shared value is shared; `base` is the checked type of the object
-    Ty throughShared(const frontend::SyntaxNode &object, Ty result) const;
-    bool rejectSharedWrite(const frontend::SyntaxNode &target);
-    bool checkSendArgument(const frontend::SyntaxNode &call, Ty channel);
-    void checkSpawn(const frontend::SyntaxNode &node);
-    void checkThreadGlobals();
-    bool rejectTransferKeywords(const frontend::SyntaxNode &call);
     Ty checkIndex(const frontend::SyntaxNode &node);
 
   private:
-    void checkCallback(const frontend::SyntaxNode &call);
-    TypedProgram::MutexMethods mutexMethodsOf(Ty mutex);
     Ty checkIntegerLiteral(const frontend::SyntaxNode &node, Ty hint, bool negated);
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);

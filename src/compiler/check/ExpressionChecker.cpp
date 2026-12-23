@@ -41,7 +41,7 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::ShareArgument: // send and spawn arguments are checked by checkArgumentValue
         if (body_.sharingGlobal)
-            return checkShare(node, hint);
+            return check_.threads.checkShare(node, hint);
         report(DiagnosticCode::MoveOutsideThreadBoundary, node,
                "`share` is only valid in `send`, `spawn` and a module `const`");
         checkExpression(*node.children[0], Ty::Error);
@@ -143,7 +143,7 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
             if (node.children[0]->text == "onMessage" && result != Ty::Error) {
                 auto channel = program_.types.find(node.children[0]->children[0]);
                 if (channel != program_.types.end() && isChannelTy(channel->second))
-                    checkCallback(node);
+                    check_.threads.checkCallback(node);
             }
             return record(node, result);
         }

@@ -130,7 +130,7 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
 
 Ty MemberChecker::checkMember(const SyntaxNode &node) {
     std::optional<MemberSignature> member = resolveMember(node, false);
-    return member ? check_.expressions.throughShared(*node.children[0], member->result) : Ty::Error;
+    return member ? check_.threads.throughShared(*node.children[0], member->result) : Ty::Error;
 }
 
 // `a.push(v)`, `int.create(n, v)`: the arguments are checked against the member's parameters.
@@ -183,8 +183,8 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
             receiver = found->second;
     }
     if (isChannelTy(receiver) && callee.text == "send")
-        return check_.expressions.checkSendArgument(node, receiver) ? member->result : Ty::Error;
-    if (check_.expressions.rejectTransferKeywords(node))
+        return check_.threads.checkSendArgument(node, receiver) ? member->result : Ty::Error;
+    if (check_.threads.rejectTransferKeywords(node))
         return Ty::Error;
     for (size_t i = 0; i < count; ++i) {
         Ty expected = member->parameters[i];

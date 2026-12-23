@@ -9,6 +9,7 @@
 #include "compiler/check/FlowChecker.h"
 #include "compiler/check/LocalScopes.h"
 #include "compiler/check/MemberChecker.h"
+#include "compiler/check/ThreadChecker.h"
 
 namespace saqut::compiler {
 
@@ -31,6 +32,7 @@ class BodyChecker : private CheckerPart {
     FlowChecker flow{*this};
     CallChecker calls{*this};
     MemberChecker members{*this};
+    ThreadChecker threads{*this};
 };
 
 } // namespace saqut::compiler

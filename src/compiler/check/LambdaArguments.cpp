@@ -24,7 +24,7 @@ Ty CallChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
         return record(argument, type);
     }
     if (argument.kind == frontend::NodeKind::ShareArgument)
-        return check_.expressions.checkShare(argument, expected);
+        return check_.threads.checkShare(argument, expected);
     body_.functionValueAllowed =
         argument.kind == NodeKind::Lambda || argument.kind == NodeKind::Name;
     return check_.expressions.checkValue(argument, expected);

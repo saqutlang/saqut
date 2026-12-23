@@ -21,7 +21,7 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
                "only direct calls of named functions are supported yet");
         return Ty::Error;
     }
-    if (!body_.spawning && check_.expressions.rejectTransferKeywords(node))
+    if (!body_.spawning && check_.threads.rejectTransferKeywords(node))
         return Ty::Error;
     body_.spawning = false; // only for this call, not for calls inside its arguments
     std::string name(callee.text);

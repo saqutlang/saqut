@@ -114,9 +114,9 @@ std::optional<MemberSignature> MemberChecker::classMethod(const SyntaxNode &node
 // `new C(...)`: classes only; the constructor's parameters (the implicit one takes none).
 Ty MemberChecker::checkNew(const SyntaxNode &node) {
     if (node.text == "channel")
-        return check_.expressions.checkChannelCreation(node);
+        return check_.threads.checkChannelCreation(node);
     if (node.text == "mutex" || node.text == "atomic")
-        return check_.expressions.checkSyncCreation(node);
+        return check_.threads.checkSyncCreation(node);
     if (node.children[0]->kind == NodeKind::NamedType && node.children[0]->text == "channel") {
         report(DiagnosticCode::TypeMismatch, node,
                "a channel is created without `new`: `channel<T>(capacity)`");

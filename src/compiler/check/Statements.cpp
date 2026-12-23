@@ -70,13 +70,13 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
 Ty FlowChecker::checkAssignmentTarget(const SyntaxNode &target) {
     if (target.kind == NodeKind::Index) {
         Ty element = check_.expressions.checkIndex(target);
-        return check_.expressions.rejectSharedWrite(target) ? Ty::Error : record(target, element);
+        return check_.threads.rejectSharedWrite(target) ? Ty::Error : record(target, element);
     }
     if (target.kind == NodeKind::Member) {
         std::optional<MemberSignature> member = check_.members.resolveMember(target, false);
         if (!member)
             return Ty::Error;
-        if (check_.expressions.rejectSharedWrite(target))
+        if (check_.threads.rejectSharedWrite(target))
             return Ty::Error;
         if (member->member == BuiltinMember::StructField) // `p.x = v` (also on a const p: 1.3)
             return record(target, member->result);
@@ -335,10 +335,10 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
         checkFor(node);
         return false;
     case NodeKind::SpawnStatement:
-        check_.expressions.checkSpawn(node);
+        check_.threads.checkSpawn(node);
         return false;
     case NodeKind::LockStatement:
-        return check_.expressions.checkLock(node);
+        return check_.threads.checkLock(node);
     case NodeKind::Return:
         checkReturn(node);
         return true;
