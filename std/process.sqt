@@ -1,4 +1,4 @@
-// `import { exit, pid, cwd, chdir, exec } from "process";` (DECISIONS.md K-132, K-139). The bodies are
+// `import { exit, pid, cwd, chdir, exec, startProcess, Process } from "process";` (DECISIONS.md K-132, K-139). The bodies are
 // C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
@@ -60,4 +60,70 @@ export Result<ExecResult> exec(program : string, args : string[]) {
 
 export Result<ExecResult> exec(program : string, args : string[], input : byte[]) {
     return run(program, args, input, true);
+}
+
+// The standard input of a started process.
+export struct ProcessInput {
+    id : long;
+}
+
+// A started process. `output` and `errorOutput` give what it writes, piece by piece
+// (`for (const part : byte[] in p.output)`), and are closed when the process closes them. What is
+// not received stays in the pipe and makes the process wait. It goes on living when this program
+// ends; `kill` stops it.
+export struct Process {
+    id : long;
+    input : ProcessInput;
+    output : channel<byte[]>;
+    errorOutput : channel<byte[]>;
+}
+
+long processStart(program : string, args : string[]) : rt_process_start from "runtime";
+void processAttach(id : long, output : channel<byte[]>, errorOutput : channel<byte[]>,
+                   sample : byte[]) : rt_process_attach from "runtime";
+bool processWrite(id : long, data : byte[]) : rt_process_write from "runtime";
+void processCloseInput(id : long) : rt_process_close_input from "runtime";
+void processKill(id : long) : rt_process_kill from "runtime";
+int processWait(id : long) : rt_process_wait from "runtime";
+
+// Starts a program like `exec` does, and returns while it runs.
+export Result<Process> startProcess(program : string, args : string[]) {
+    let id : long = processStart(program, args);
+    if (id < 0) {
+        return Error("startProcess \"" + program + "\": " + processReason());
+    }
+    let output : channel<byte[]> = channel<byte[]>(1);
+    let errorOutput : channel<byte[]> = channel<byte[]>(1);
+    let sample : byte[] = [];
+    processAttach(id, output, errorOutput, sample);
+    let process : Process = {id = id, input = {id = id}, output = output,
+                             errorOutput = errorOutput};
+    return process;
+}
+
+// All of `data`; waits while the process does not read.
+export Result<void> write(self : ProcessInput, data : byte[]) {
+    if (!processWrite(self.id, data)) {
+        return Error("write: " + processReason());
+    }
+    return;
+}
+
+// The process reads the end of its input.
+export void close(self : ProcessInput) {
+    processCloseInput(self.id);
+}
+
+// Stops it at once (SIGKILL); nothing happens when it has ended.
+export void kill(self : Process) {
+    processKill(self.id);
+}
+
+// Waits until it ends: its exit code, 128 + the number of the signal when one killed it.
+export Result<int> wait(self : Process) {
+    let code : int = processWait(self.id);
+    if (code < 0) {
+        return Error("wait: " + processReason());
+    }
+    return code;
 }

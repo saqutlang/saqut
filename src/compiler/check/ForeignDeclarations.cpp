@@ -11,11 +11,11 @@ using frontend::SyntaxNode;
 
 namespace {
 
-// What C++ sees: scalars and pointers to heap objects. tools/GenerateForeign.cpp has the same list.
+// What C++ sees: scalars and pointers to heap objects (a channel is one, borrowed). tools/GenerateForeign.cpp has the same list.
 bool crossesToCpp(Ty type) {
     return type == Ty::Bool || type == Ty::Byte || type == Ty::Int || type == Ty::Uint ||
            type == Ty::Long || type == Ty::Ulong || type == Ty::Double || type == Ty::String ||
-           type.is(TyKind::Array);
+           type.is(TyKind::Array) || isChannelTy(type);
 }
 
 } // namespace

@@ -36,6 +36,8 @@ std::string cType(const SyntaxNode &type, bool isReturn) {
         {"double", {"double", "double"}},
         {"string", {"void *", "void *"}},
         {"void", {"", "void"}}};
+    if (type.text == "channel" && !isReturn)
+        return "void *";
     auto found = types.find(type.text);
     if (found == types.end() || !type.children.empty())
         return "";

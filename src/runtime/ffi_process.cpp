@@ -20,6 +20,7 @@
 #include <new>
 #include <spawn.h>
 #include <string>
+#include <unordered_map>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
@@ -275,6 +276,131 @@ class Exec {
     int failure_ = 0;
 };
 
+// A process started by `startProcess`; the number in `Process` finds it. Entries stay: `wait` and
+// `kill` work for as long as the program runs.
+struct Running {
+    pid_t pid = -1;
+    int pidfd = -1; // closed when the child was reaped
+    int in = -1;    // -1: closed by `input.close()`
+    int out = -1, err = -1; // until their channels take them
+    int code = 0;
+    bool reaped = false;
+};
+
+struct Processes {
+    std::mutex lock;
+    std::unordered_map<int64_t, Running> byId;
+    int64_t last = 0;
+};
+Processes &processes() { // never destroyed: the watcher thread may reap while the program ends
+    static Processes *instance = new Processes();
+    return *instance;
+}
+
+// Under the lock: takes the exit code of an ended child, so that no zombie stays, and wakes those
+// who wait for it.
+void tryReap(Running &process) {
+    if (process.reaped)
+        return;
+    siginfo_t info{};
+    if (waitid(P_PID, static_cast<id_t>(process.pid), &info, WEXITED | WNOHANG | WNOWAIT) != 0 ||
+        info.si_pid == 0)
+        return;
+    process.code = reapChild(process.pid);
+    process.reaped = true;
+    closeDescriptor(process.pidfd);
+    process.pidfd = -1;
+}
+
+// On the watcher's thread: the child ended, whether or not somebody calls `wait`.
+void childEnded(int64_t ticket) {
+    int own = static_cast<int>(ticket >> 32);
+    int64_t id = ticket & 0xffffffff;
+    {
+        std::lock_guard<std::mutex> lock(processes().lock);
+        auto found = processes().byId.find(id);
+        if (found != processes().byId.end())
+            tryReap(found->second);
+    }
+    close(own);
+}
+
+int64_t startProcess(std::vector<std::string> &arguments, int &error) {
+    Child child;
+    error = spawnChild(arguments, true, child);
+    if (error != 0)
+        return -1;
+    int64_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(processes().lock);
+        id = ++processes().last;
+        processes().byId[id] = {child.pid, child.pidfd, child.in, child.out, child.err, 0, false};
+    }
+    // a second descriptor of the same process: the first one is watched by the threads that wait
+    int own = fcntl(child.pidfd, F_DUPFD_CLOEXEC, 3);
+    // mutation 408: nobody reaps a child that is not waited for
+    if (own >= 0 && compilerMutation() != 408 &&
+        !watchOnce(own, childEnded, (static_cast<int64_t>(own) << 32) | id))
+        close(own);
+    return id;
+}
+
+// Under the lock.
+Running *find(int64_t id) {
+    auto found = processes().byId.find(id);
+    return found == processes().byId.end() ? nullptr : &found->second;
+}
+
+// All of `data` into the input of the child, parking while the pipe is full. 0 or the error.
+int writeInput(int64_t id, const std::string &data) {
+    size_t written = 0;
+    while (written < data.size()) {
+        {
+            std::lock_guard<std::mutex> lock(processes().lock);
+            Running *process = find(id);
+            if (process == nullptr)
+                return ESRCH;
+            if (process->in < 0)
+                return kErrorInputClosed;
+            HoldSigpipe hold;
+            ssize_t count = write(process->in, data.data() + written, data.size() - written);
+            if (count >= 0) {
+                written += static_cast<size_t>(count);
+                continue;
+            }
+            if (errno != EAGAIN && errno != EINTR)
+                return errno;
+            if (armDescriptor(process->in, IoDirection::Write) != WaitResult::Ready)
+                return EBADF;
+        }
+        awaitDescriptor();
+    }
+    return 0;
+}
+
+// The exit code; -1 with the error.
+int waitFor(int64_t id, int &error) {
+    for (;;) {
+        {
+            std::lock_guard<std::mutex> lock(processes().lock);
+            Running *process = find(id);
+            if (process == nullptr) {
+                error = ESRCH;
+                return -1;
+            }
+            tryReap(*process);
+            if (process->reaped)
+                return process->code;
+            WaitResult armed = armDescriptor(process->pidfd, IoDirection::Read);
+            if (armed != WaitResult::Ready) {
+                error = EBADF;
+                return -1;
+            }
+        }
+        awaitDescriptor();
+    }
+}
+
 // The program and its arguments as C++ strings, copied before anything parks. 0 or the error.
 int argumentsOf(void *program, void *args, std::vector<std::string> &into) {
     auto *array = static_cast<ArrayHeader *>(args);
@@ -340,6 +466,76 @@ int32_t rt_process_exec(void *program, void *args, void *input, int32_t hasInput
         return -1;
     fillBytes(output, results[0]); // every descriptor is closed: the allocation may end the thread
     fillBytes(errorOutput, results[1]);
+    return code;
+}
+
+// The number of the process, -1 when it could not be started.
+int64_t rt_process_start(void *program, void *args) {
+    stackHeadroom();
+    int error = 0;
+    int64_t id = -1;
+    try {
+        std::vector<std::string> arguments;
+        error = argumentsOf(program, args, arguments);
+        if (error == 0)
+            id = startProcess(arguments, error);
+    } catch (const std::bad_alloc &) {
+        error = ENOMEM;
+    }
+    setForeignError(error);
+    return id;
+}
+
+// Hands the two output pipes to the channels of the new `Process`.
+void rt_process_attach(int64_t id, void *output, void *errorOutput, void *sample) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    if (process == nullptr || process->out < 0)
+        return;
+    readChannelFrom(output, process->out, sample);
+    readChannelFrom(errorOutput, process->err, sample);
+    process->out = process->err = -1;
+}
+
+bool rt_process_write(int64_t id, void *data) {
+    stackHeadroom();
+    int error = 0;
+    try {
+        auto *array = static_cast<ArrayHeader *>(data);
+        std::string bytes(static_cast<const char *>(array->data), static_cast<size_t>(array->len));
+        error = writeInput(id, bytes);
+    } catch (const std::bad_alloc &) {
+        error = ENOMEM;
+    }
+    setForeignError(error);
+    return error == 0;
+}
+
+void rt_process_close_input(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    if (process == nullptr || process->in < 0)
+        return;
+    closeDescriptor(process->in); // wakes a `write` that waits for room
+    process->in = -1;
+}
+
+// Through the pidfd: once the child is reaped its number may belong to another process.
+void rt_process_kill(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    if (process != nullptr && !process->reaped && compilerMutation() != 407) // mutation 407: nothing
+        syscall(SYS_pidfd_send_signal, process->pidfd, SIGKILL, nullptr, 0);
+}
+
+int32_t rt_process_wait(int64_t id) {
+    stackHeadroom();
+    int error = 0;
+    int code = waitFor(id, error);
+    setForeignError(error);
     return code;
 }
 

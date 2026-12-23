@@ -80,6 +80,8 @@ void *rt_ffi_error_reason() {
         return makeString("the program or an argument contains a zero byte");
     case kErrorOutputTooLarge:
         return makeString("the output is too large for an array; use startProcess");
+    case kErrorInputClosed:
+        return makeString("the input is closed");
     default:
         break;
     }

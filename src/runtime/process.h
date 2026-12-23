@@ -23,4 +23,8 @@ int reapChild(pid_t pid);
 
 void closeAndForget(int &descriptor);
 
+// A `channel<byte[]>` (made by std, not used yet) that gives what `descriptor` has to read; it
+// owns the descriptor. `sample` is an empty `byte[]`, for its descriptor of the type.
+void readChannelFrom(void *channel, int descriptor, const void *sample);
+
 } // namespace saqut::rt
