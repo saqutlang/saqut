@@ -13,6 +13,7 @@ namespace {
 using frontend::Diagnostic;
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
+using frontend::Severity;
 using frontend::SourceSpan;
 
 bool isNameError(DiagnosticCode code) {
@@ -57,16 +58,24 @@ frontend::DiagnosticSink withoutFollowUps(const SourceSet &sources,
     const std::vector<Diagnostic> &list = all.diagnostics();
     std::unordered_set<uint32_t> broken;
     std::vector<SourceSpan> errors;
-    for (size_t i = 0; i < loading && i < list.size(); ++i)
+    std::vector<bool> fromLoading(list.size(), false);
+    size_t seen = 0;
+    for (size_t i = 0; i < list.size() && seen < loading; ++i) {
+        // mutation 623: a warning of loading counts as a syntax error
+        if (list[i].severity != Severity::Error && compilerMutation() != 623)
+            continue;
+        ++seen;
+        fromLoading[i] = true;
         if (list[i].code != DiagnosticCode::InvalidImport) {
             broken.insert(list[i].span.file);
             errors.push_back(list[i].span);
         }
+    }
     std::unordered_set<uint32_t> unreliable = unreliableFiles(sources, broken);
     frontend::DiagnosticSink result(all.limit());
     for (size_t i = 0; i < list.size(); ++i) {
         const Diagnostic &d = list[i];
-        bool followUp = i >= loading && !errors.empty() &&
+        bool followUp = d.severity == Severity::Error && !fromLoading[i] && !errors.empty() &&
                         ((isNameError(d.code) && unreliable.count(d.span.file) != 0) ||
                          inBrokenItem(sources, d.span, errors));
         if (!followUp || compilerMutation() == 281) // mutation 281: follow-ups stay

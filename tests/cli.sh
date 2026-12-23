@@ -405,5 +405,22 @@ run check hint_unknown.sqt; expect "missing type: no invented type" 1 'write `a 
 printf 'int main() {\n    let a = 3000000000;\n    return 0;\n}\n' >hint_wide.sqt
 run check hint_wide.sqt; expect "wide literal: the hint writes the type" 1 'write the type: `let a : long = ...`'
 
+# the diagnostic limit: warnings never hide an error
+{ echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'let a : int = "x"; return a; }'; } > many.sqt
+for command in check run build; do
+  if [ $command = build ]; then run build many.sqt -o many.elf; else run $command many.sqt; fi
+  [ "$code" = 1 ] && [[ "$err" == *"error: cannot initialize"* && "$err" != *"internal compiler error"* ]]
+  check "$command: an error after 110 warnings is shown" $? "$code $(tail -3 .err)"
+done
+{ echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'print("ran"); return 3; }'; } > warned.sqt
+run run warned.sqt; [ "$code" = 3 ] && [ "$out" = ran ] && [ "$(grep -c warning: .err)" = 100 ] && [[ "$err" != *"too many"* ]]
+check "110 warnings: the program runs" $? "$code $out $(tail -3 .err)"
+{ echo 'int main() {'; for _ in $(seq 110); do echo 'x = 1;'; done; echo 'let b : int = "y"; return 0; }'; } > errors.sqt
+run run errors.sqt; [ "$code" = 1 ] && [ "$(grep -c ' error: ' .err)" = 100 ] && [[ "$err" == *"too many errors"* ]]
+check "110 errors and one more: stops with 100 and the note" $? "$code $(tail -3 .err)"
+{ echo 'int main() {'; for _ in $(seq 100); do echo 'x = 1;'; done; echo 'return 0; }'; } > exact.sqt
+run check exact.sqt; [ "$code" = 1 ] && [ "$(grep -c ' error: ' .err)" = 100 ] && [[ "$err" != *"too many"* ]]
+check "exactly 100 errors: no note" $? "$code $(tail -3 .err)"
+
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))

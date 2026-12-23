@@ -46,7 +46,8 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
         return checked;
     checked.program_->editor = options.editor;
     checked.program_->wantsWarnings = options.editor || options.warnings;
-    size_t loading = checked.diagnostics_.diagnostics().size();
+    // the errors so far come from loading; warnings are not counted, the sink may drop them
+    size_t loading = checked.diagnostics_.errorCount();
     TypeTable::Use use(*checked.types_);
     TypeChecker checker(checked.diagnostics_, *checked.program_);
     checker.check();

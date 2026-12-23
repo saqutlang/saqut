@@ -1,5 +1,5 @@
-// Warnings are collected apart from the errors (Warnings.h): reported straight into the sink they
-// would count towards its limit and could push a later error out.
+// Warnings are collected apart from the errors (Warnings.h): the checker reports out of source
+// order, and they are placed among the errors afterwards.
 #include "compiler/Warnings.h"
 #include "support/CompilerMutation.h"
 
@@ -11,8 +11,6 @@ using frontend::Diagnostic;
 
 frontend::DiagnosticSink withWarnings(const frontend::DiagnosticSink &diagnostics,
                                       std::vector<Diagnostic> warnings) {
-    if (diagnostics.full())
-        return diagnostics;
     auto before = [](const Diagnostic &a, const Diagnostic &b) {
         return a.span.begin < b.span.begin;
     };
@@ -22,10 +20,8 @@ frontend::DiagnosticSink withWarnings(const frontend::DiagnosticSink &diagnostic
     // a body may be checked more than once
     std::stable_sort(warnings.begin(), warnings.end(), before);
     warnings.erase(std::unique(warnings.begin(), warnings.end(), same), warnings.end());
-    size_t room = diagnostics.limit() - diagnostics.diagnostics().size();
-    if (warnings.size() > room && compilerMutation() != 575) // mutation 575: the limit is overrun
-        warnings.erase(warnings.begin() + static_cast<std::ptrdiff_t>(room), warnings.end());
 
+    // the sink's limit never gives a warning the place of an error
     frontend::DiagnosticSink result(diagnostics.limit());
     auto next = warnings.begin();
     for (const Diagnostic &diagnostic : diagnostics.diagnostics()) {

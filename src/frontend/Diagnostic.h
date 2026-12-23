@@ -39,7 +39,8 @@ class DiagnosticSink {
 
     explicit DiagnosticSink(size_t limit = kDefaultLimit) : limit_(limit) {}
 
-    // When the limit is reached one "too many errors" note is added; everything after it is
+    // At the limit a warning is left out and an error replaces the last warning shown. When the
+    // limit is full of errors one "too many errors" note is added; everything after it is
     // dropped.
     void report(Diagnostic diagnostic);
     void error(DiagnosticCode code, SourceSpan span, std::string message,
@@ -48,6 +49,7 @@ class DiagnosticSink {
                  std::string suggestion = {});
 
     const std::vector<Diagnostic> &diagnostics() const { return diagnostics_; }
+    // Every reported error, shown or not.
     size_t errorCount() const { return errorCount_; }
     bool full() const { return full_; }
     size_t limit() const { return limit_; }

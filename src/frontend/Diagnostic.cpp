@@ -3,6 +3,9 @@
 
 #include "frontend/FrontendMutation.h"
 #include "frontend/SourceFile.h"
+#include "support/CompilerMutation.h"
+
+#include <algorithm>
 
 namespace saqut::frontend {
 
@@ -30,24 +33,44 @@ std::string_view severityName(Severity severity) {
 }
 
 void DiagnosticSink::report(Diagnostic diagnostic) {
+    bool isError = diagnostic.severity == Severity::Error;
+    // every error counts, whether or not there is room to show it
+    if (isError && (!full_ || compilerMutation() != 621)) // mutation 621: stops at the limit
+        ++errorCount_;
     if (full_)
         return;
     // Mutation 8: the limit allows one diagnostic too many.
     size_t effectiveLimit = frontendMutation() == 8 ? limit_ + 1 : limit_;
-    if (diagnostics_.size() >= effectiveLimit) {
-        full_ = true;
-        Diagnostic note;
-        note.severity = Severity::Note;
-        note.code = DiagnosticCode::TooManyErrors;
-        note.span = diagnostic.span;
-        note.message = "too many errors; further diagnostics are not shown (limit " +
-                       std::to_string(limit_) + ")";
-        diagnostics_.push_back(std::move(note));
+    // mutation 575: a warning over the limit is kept
+    bool isWarning = diagnostic.severity == Severity::Warning && compilerMutation() != 575;
+    if (diagnostics_.size() < effectiveLimit ||
+        (diagnostic.severity == Severity::Warning && compilerMutation() == 575)) {
+        diagnostics_.push_back(std::move(diagnostic));
         return;
     }
-    if (diagnostic.severity == Severity::Error)
-        ++errorCount_;
-    diagnostics_.push_back(std::move(diagnostic));
+    // A warning never takes the place of an error: at the limit it is left out, and an error
+    // pushes the last warning out.
+    if (isWarning && compilerMutation() != 622) // mutation 622: a warning fills the sink
+        return;
+    if (isError && compilerMutation() != 620) { // mutation 620: warnings keep their places
+        auto warning =
+            std::find_if(diagnostics_.rbegin(), diagnostics_.rend(), [](const Diagnostic &shown) {
+                return shown.severity == Severity::Warning;
+            });
+        if (warning != diagnostics_.rend()) {
+            diagnostics_.erase(std::next(warning).base());
+            diagnostics_.push_back(std::move(diagnostic));
+            return;
+        }
+    }
+    full_ = true;
+    Diagnostic note;
+    note.severity = Severity::Note;
+    note.code = DiagnosticCode::TooManyErrors;
+    note.span = diagnostic.span;
+    note.message =
+        "too many errors; further diagnostics are not shown (limit " + std::to_string(limit_) + ")";
+    diagnostics_.push_back(std::move(note));
 }
 
 void DiagnosticSink::error(DiagnosticCode code, SourceSpan span, std::string message,

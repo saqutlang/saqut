@@ -8,7 +8,7 @@
 
 namespace saqut::compiler {
 
-// `all`: the first `loading` diagnostics come from loading (read and syntax errors) and are kept.
+// `all`: the first `loading` errors come from loading (read and syntax errors) and are kept.
 frontend::DiagnosticSink withoutFollowUps(const SourceSet &sources,
                                           const frontend::DiagnosticSink &all, size_t loading);
 
