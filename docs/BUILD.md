@@ -37,4 +37,4 @@ cmake -S . -B build-asan -G Ninja -DSAQUT_ASAN=ON
 cmake --build build-asan
 ./build-asan/saqut-tests all
 ```
-Test paketi 120 sn'yi aşabilir. Kararlar: [DECISIONS.md](../DECISIONS.md).
+Test paketi 120 sn'yi aşabilir. Kararlar: [DECISIONS.md](DECISIONS.md).

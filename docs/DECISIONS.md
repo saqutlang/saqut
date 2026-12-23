@@ -381,7 +381,7 @@
 ## 10. Süreç
 
 - **K-23** Bir özellik ancak hedef programlardan biri onsuz yazılamıyorsa eklenir; fikirler `PLAN.md` PARKING bölümüne.
-- **K-71** Kararların tek kaynağı `DECISIONS.md`, planların ve açık soruların tek kaynağı `PLAN.md` (repo kökü). `docs/` altındaki teknik belgeler (ARCHITECTURE, heavyir-*, STYLE, BUILD) ayrıntıdır. (2026-12-18)
+- **K-71** Kararların tek kaynağı `DECISIONS.md`, planların ve açık soruların tek kaynağı `PLAN.md`; ikisi de `docs/` altında (kullanıcı, 2026-12-23: kökte yalnız README ve CLAUDE.md kalır). `docs/` altındaki teknik belgeler (ARCHITECTURE, heavyir-*, STYLE, BUILD) ayrıntıdır. (2026-12-18)
 - **K-24 / K-26** frontend0 silindi (#307); geri dönüş etiketi `v2.0.0-alpha`.
 - **K-25** Tek performans referansı `bench/sort5000.*`; iddia bench dosyası + makine + komutla.
 - **K-28** Kod stili `docs/STYLE.md` zorunlu.

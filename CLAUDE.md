@@ -3,7 +3,7 @@
 Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 
 ## İş akışı
-- Her işe başlamadan kökteki `DECISIONS.md`, `PLAN.md` ve `docs/STYLE.md` dosyalarını oku.
+- Her işe başlamadan `docs/DECISIONS.md`, `docs/PLAN.md` ve `docs/STYLE.md` dosyalarını oku.
 - İş **GitHub issue**'sundadır. Issue gövdesi senin promptundur; başlamadan `git pull` yap, sonra gövdeyi sonuna kadar oku.
 - Rapor **issue yorumu** olarak yazılır (`gh issue comment <no> --body-file ...`). Rapor için repoya .md dosyası commit etme.
 - Genel durum pinli takip issue'sunda (#306). İş bitince oradaki ilgili kutuyu tikle ve "Şu an" bölümünü güncelle.
@@ -12,7 +12,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Adımları sırayla yap; her alt adımda durma. Soruları raporun sonunda topla.
 
 ## Kurallar
-- Kararların tek kaynağı kökteki `DECISIONS.md`, planların ve açık soruların tek kaynağı `PLAN.md`; kapanmış kararı yeniden açma. Yeni karar `DECISIONS.md`'ye, yeni soru ya da ertelenen iş `PLAN.md`'ye yazılır. Diğer belgeler `docs/` altında.
+- Kararların tek kaynağı `docs/DECISIONS.md`, planların ve açık soruların tek kaynağı `docs/PLAN.md`; kapanmış kararı yeniden açma. Yeni karar `DECISIONS.md`'ye, yeni soru ya da ertelenen iş `PLAN.md`'ye yazılır. Kökte yalnız `README.md` ve `CLAUDE.md` durur; diğer bütün belgeler `docs/` altındadır.
 - Kod stili `docs/STYLE.md` zorunlu.
 - Test atlama yok, stub yok, mevcut testi gevşetme yok.
 - İş sırasında yalnız normal derleme + o adımın testleri koşulur; yeni eklenen mutasyonlar tek tek denenir. Tam mutasyon taramaları + ASan + fark/fuzz testleri birkaç iş biriktikten sonra toplu koşulur (DECISIONS.md K-63); kanıtı (hangi test düştü, sayılar) ilgili her issue'nin raporunda yazılır.

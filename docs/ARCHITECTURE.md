@@ -2,7 +2,7 @@
 
 > Kaynaklar: `heavyir-lowering.md`, `heavyir-ownership.md`, `debug-work.md`, `Handoff.txt`, frontend raporları.
 > Bu dosya özettir; komut komut tablolar kaynak dosyalarda (repoda `docs/heavyir-lowering.md`,
-> `docs/heavyir-ownership.md`) kalır ve onlar esastır. Kararlar: `DECISIONS.md`, planlar ve açık sorular: `PLAN.md` (repo kökü).
+> `docs/heavyir-ownership.md`) kalır ve onlar esastır. Kararlar: `DECISIONS.md`, planlar ve açık sorular: `PLAN.md`.
 
 ## 1. Katmanlar
 

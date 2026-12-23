@@ -27,6 +27,5 @@ Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISI
 ## Bilinmesi gerekenler
 - `pseudo/threads/16-send-field.sqt`'deki commit edilmemiş değişiklik kullanıcınındır; dokunma.
 - `git stash` içinde "AK-1.2 aktör frontend yarım" var; aktör modeli bırakıldı, kullanma.
-- `NEXT-MISSION-ACTOR.md` ve `NEXT-MISSION-AK12.md` geçersizdir (aktör modeli).
 - "Eskiden de vardı" iddiasını aynı derleme tipiyle karşılaştırarak doğrula; Debug ile Release bir kez karıştı.
 - Bench'ler tek başına koşulur: `taskset -c 2`, 5 koşu medyan, Release ikili.

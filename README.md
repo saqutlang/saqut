@@ -183,7 +183,7 @@ Median run time against the same program in C (`gcc -O2`), on an Intel Core i5-1
 
 Speedup of a CPU-bound program (`par_compute`) on the same machine, which has 4 physical and 8 logical cores: **3.8×** with 4 workers and **6.6×** with 8. Programs that fight over a single `mutex` do not scale that far yet.
 
-The sources are in [`bench/`](bench) and the raw results in [`REPORT-T.md`](REPORT-T.md). The C comparison was measured during development, shortly before threads were added; single-threaded benchmarks have since stayed within about 4%.
+The sources are in [`bench/`](bench) and the raw results in [`REPORT-T.md`](docs/reports/REPORT-T.md). The C comparison was measured during development, shortly before threads were added; single-threaded benchmarks have since stayed within about 4%.
 
 ## How it works
 
@@ -197,8 +197,8 @@ Further reading (mostly in Turkish for now):
 
 - [How saQut works, and why](https://github.com/saqutlang/saqut/issues/350): memory, threads, performance and the bugs we met
 - [Architecture](docs/ARCHITECTURE.md)
-- [Design decisions](DECISIONS.md) and [their reasons](docs/ADR.md)
-- [Roadmap](PLAN.md)
+- [Design decisions](docs/DECISIONS.md) and [their reasons](docs/ADR.md)
+- [Roadmap](docs/PLAN.md)
 
 ## Testing
 
