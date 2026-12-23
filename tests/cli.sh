@@ -57,7 +57,7 @@ for word in .hir .lir fmt lower --dump-hir --dump-lir --cycles --no-rc-opt --tim
   [[ "$out" == *"$word"* ]]; check "developer help names $word" $? "$out"
 done
 run help nothing; expect "unknown help topic" 2 "saqut help dev"
-run --version; [ "$code" = 0 ] && [[ "$out" =~ ^saqut\ [0-9]+\.[0-9]+\.[0-9]+-alpha$ ]]; check "--version" $? "$code $out"
+run --version; [ "$code" = 0 ] && [[ "$out" =~ ^saqut\ [0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]; check "--version" $? "$code $out"
 
 # run
 run run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "run" $? "$code $out $err"
