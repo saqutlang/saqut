@@ -197,6 +197,10 @@
 # 370 a wait for the outside does not count: deadlock     371 a second waiter is not armed
 # 372 a close leaves the waiters parked
 # 374 a last input line without `\n` is lost (std/stdin.sqt; tests/stdin.sh)
+# std os, sys, terminal, time, math (tests/sqt_cli.sh; tests/sqt/system_info, math_rounding):
+# 380 env takes a name with `=`                 381 isTTY is always true
+# 382 monotonicNanos reads the wall clock       383 round takes halves up
+# 384 a later `--` is swallowed too
 # Ownership across paths (src/compiler/Ownership*) and endless generics (InfiniteGenerics.cpp):
 # 260 a join forgets the other path's lock          261 protected on one path counts as on both
 # 262 the step of a `for` does not see `continue`   263 the loop analysis gives up after 8 rounds
@@ -250,7 +254,7 @@
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 $(seq 380 384)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -325,6 +329,7 @@ for n in $MUTATIONS; do
   [ -z "$suite" ] || binary="$(dirname "$saqut")/saqut-tests"
   # input over a real descriptor: the shell tests, run with the same saqut
   case $n in 374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;; esac
+  case $n in 380|381|384) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;; esac
   # a missing binary would look like a crash, and a crash counts as caught
   missing=
   for needed in "$saqut" "$binary"; do [ -x "$needed" ] || missing=$needed; done
