@@ -1,0 +1,58 @@
+(SourceUnit 1:1
+  (Const 2:1 export
+    (Declarator 2:14 "limit"
+      (Missing 2:19)
+      (Integer 2:22 "7"))
+    (Declarator 2:25 "name"
+      (Missing 2:29)
+      (String 2:32 "\"x\"")))
+  (Let 3:1
+    (Declarator 3:5 "ratio"
+      (Missing 3:10)
+      (Unary 3:13 "-"
+        (Double 3:14 "2.5"))))
+  (Function 5:1 "main"
+    (NamedType 5:1 "void")
+    (ParameterList 5:10)
+    (Block 5:13
+      (Let 6:5
+        (Declarator 6:9 "flag"
+          (Missing 6:13)
+          (Bool 6:16 "true"))
+        (Declarator 6:22 "box"
+          (Missing 6:25)
+          (New 6:28
+            (NamedType 6:32 "Box"
+              (NamedType 6:36 "int"))
+            (Name 6:41 "limit"))))
+      (Const 7:5
+        (Declarator 7:11 "mask"
+          (Missing 7:15)
+          (Integer 7:18 "0xff")))
+      (ForStatement 8:5
+        (Let 8:10
+          (Declarator 8:14 "i"
+            (Missing 8:15)
+            (Integer 8:18 "0")))
+        (Binary 8:21 "<"
+          (Name 8:21 "i")
+          (Name 8:25 "limit"))
+        (Assignment 8:32 "+="
+          (Name 8:32 "i")
+          (Integer 8:37 "1"))
+        (Block 8:40
+          (Let 9:9
+            (Declarator 9:13 "inner"
+              (Missing 9:18)
+              (New 9:21
+                (NamedType 9:25 "List"
+                  (NamedType 9:30 "Box"
+                    (NamedType 9:34 "int"))))))))
+      (Let 11:5
+        (Declarator 11:9 "n"
+          (NamedType 11:13 "long")
+          (Integer 11:20 "2"))
+        (Declarator 11:23 "m"
+          (Missing 11:24)
+          (Unary 11:27 "-"
+            (Integer 11:28 "1")))))))

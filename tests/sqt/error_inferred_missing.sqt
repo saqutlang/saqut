@@ -1,0 +1,89 @@
+// Initializers that do not show their type: the type stays required (L-1.1). The hint names the
+// type when it is known.
+import { Color, make } from "modules/inferred_values.sqt";
+
+class Item {
+    public count : int = 0;
+    Item() {}
+}
+
+struct Point {
+    x : int;
+}
+
+int five() {
+    return 5;
+}
+
+void nothing() {}
+
+Result<int> risky() {
+    return 1;
+}
+
+let fromCall = five();
+export const fromOperation = 1 + 2;
+
+int main() {
+    let a = five();
+    let b = a;
+    let c = 1 + 2;
+    let d = "a" + "b";
+    let e = !true;
+    let f = (5);
+    let g = null;
+    let h = [1, 2];
+    let i = {x = 1};
+    let j = a as long;
+    let k = int(x : int) { return x; };
+    let l = Color.Red;
+    let m = if (a > 0) { yield 1; } else { yield 2; };
+    let n = -(5);
+    let o = - -5;
+    let p = 1e5;
+    let q = copy a;
+    let r = new Item().count;
+    let s = channel<int>(1);
+    let t = five;
+    let u = nothing();
+    let v = 1, w = five();
+    const x = make();
+    for (let y = a; y < 1; y += 1) {}
+    let z = switch (a) { case 1: yield 2; default: yield 3; };
+    let aa = -a;
+    let ab = -true;
+    let ac = -"x";
+    let ad = undefinedName;
+    return 0;
+}
+// ERROR: 24:5: error: `fromCall` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 25:14: error: `fromOperation` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 28:9: error: `a` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 29:9: error: `b` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 30:9: error: `c` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 31:9: error: `d` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 32:9: error: `e` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 33:9: error: `f` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 34:9: error: `g` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 35:9: error: `h` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 36:9: error: `i` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 37:9: error: `j` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 38:9: error: `k` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 39:9: error: `l` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 40:9: error: `m` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 41:9: error: `n` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 42:9: error: `o` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 43:9: error: `p` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 44:9: error: `q` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 45:9: error: `r` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 46:9: error: `s` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 47:13: error: a named function is not a value: `five` [InvalidFunctionValue]
+// ERROR: 48:13: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 49:16: error: `w` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 50:11: error: `x` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 51:14: error: `y` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 52:9: error: `z` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 53:9: error: `aa` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 54:14: error: operator `-` cannot be applied to bool [InvalidOperandType]
+// ERROR: 55:14: error: operator `-` cannot be applied to string [InvalidOperandType]
+// ERROR: 56:14: error: unknown name `undefinedName` [UndefinedName]

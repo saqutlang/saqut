@@ -1,2 +1,2 @@
-2:5 error MissingTypeAnnotation `n` has no type (there is no type inference)
-  hint: `n : type`
+2:5 error MissingTypeAnnotation `n` has no type: only a literal or `new T(...)` lets you leave it out
+  hint: write `n : type`

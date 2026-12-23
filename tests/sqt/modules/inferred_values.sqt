@@ -1,0 +1,11 @@
+// Helper of tests/sqt/error_inferred_missing.sqt and error_inferred_rules.sqt.
+export enum Color {
+    Red,
+    Green
+}
+
+export const size = 3;
+
+export int[] make() {
+    return [1];
+}

@@ -1,6 +1,6 @@
 int main() {
-    let a = 5;
+    let a;
     return 0
 }
-// ERROR: 2:9: error: `a` has no type (there is no type inference) [MissingTypeAnnotation]
+// ERROR: 2:9: error: `a` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
 // ERROR: 3:13: error: `;` expected (end of statement), found: `}` [ExpectedSemicolon]

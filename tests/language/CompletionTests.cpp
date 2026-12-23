@@ -101,7 +101,33 @@ void importNames() {
 
 } // namespace
 
+// DECISIONS.md L-1.1: members come from the type the value gave; half written `let`s are harmless.
+void inferredMembers() {
+    const std::string classes = "class Box<T> { public value : T; private secret : int = 0;\n"
+                                "  Box(value : T) { this.value = value; } }\n";
+    auto object = complete(classes + "int main() { let b = new Box(1);\n b.$1\n}");
+    CHECK(has(object, "value") && !has(object, "secret"));
+    auto global = complete(classes + "let b = new Box<int>(1);\nint main() { b.$1");
+    CHECK(has(global, "value"));
+    auto text = complete("int main() { let s = \"a\";\n s.$1\n}");
+    CHECK(has(text, "length") && has(text, "split"));
+    auto nested = complete(classes + "int main() { let b = new Box(new Box(\"a\"));\n b.value.$1");
+    CHECK(has(nested, "value"));
+    for (const char *broken :
+         {"int main() { let p = new $1", "int main() { let p = new $1\n return 0; }",
+          "let p = new $1", "int main() { let a = $1", "int main() { let a = -$1",
+          "int main() { let a = $1\n return 0; }", "let a = $1\nint main() {}",
+          "int main() { let a$1 = ; }", "int main() { let a = new Box<$1",
+          "let a = new Box(a$1);\nint main() {}"})
+        complete(classes + broken); // the server answers: no crash, no hang
+    auto after = complete(classes + "int main() { let p = new \n let b = new Box(1); b.$1");
+    CHECK(has(after, "value"));
+    auto offered = complete(classes + "int main() { let p = new $1");
+    CHECK(has(offered, "Box"));
+}
+
 void testCompletions() {
+    inferredMembers();
     members();
     builtinMembers();
     scopes();

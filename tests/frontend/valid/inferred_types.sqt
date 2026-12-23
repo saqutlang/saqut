@@ -1,0 +1,12 @@
+// `let`/`const` without a written type (DECISIONS.md L-1.1).
+export const limit = 7, name = "x";
+let ratio = -2.5;
+
+void main() {
+    let flag = true, box = new Box<int>(limit);
+    const mask = 0xff;
+    for (let i = 0; i < limit; i += 1) {
+        let inner = new List<Box<int>>();
+    }
+    let n : long = 2, m = -1;
+}

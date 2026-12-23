@@ -1,0 +1,13 @@
+// Globals without a written type obey the initialization order and cycles are reported.
+class Box<T> {
+    public value : T;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+let first = new Box(second);
+let second = new Box(first);
+
+void main() {}
+// ERROR: 10:5: error: `second` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
