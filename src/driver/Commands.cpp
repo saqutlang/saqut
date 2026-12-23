@@ -18,9 +18,9 @@ namespace saqut::driver {
 
 namespace {
 
-// What a command is run with: the file may come from the shorthand.
+// The command and its file.
 struct Request {
-    std::string command;
+    const std::string &command;
     const char *file = nullptr;
     const CommandLine &line;
 
@@ -137,11 +137,6 @@ int runFileCommand(const Request &request) {
 
 int runCommand(const CommandLine &line) {
     Request request{line.command, line.file, line};
-    // `saqut main.sqt` is shorthand for `saqut run main.sqt`
-    if (!request.file && request.command.size() > 4 && request.command.ends_with(".sqt")) {
-        request.file = line.command.c_str();
-        request.command = "run";
-    }
 #ifdef SAQUT_EXPERIMENT
     if (request.command == "fastalloctest")
         return experiment::fastAllocatorSelfTest() ? 1 : 0;

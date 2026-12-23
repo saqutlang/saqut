@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 namespace saqut::driver {
 
@@ -151,8 +152,19 @@ std::optional<int> parseOutput(int argc, char **argv, int &i, CommandLine &line)
     return std::nullopt;
 }
 
+// The first word is a command, or the file of `saqut main.sqt`, short for `saqut run main.sqt`.
+void takeFirstWord(const char *word, CommandLine &line) {
+    std::string_view name = word;
+    if (name.size() > 4 && name.ends_with(".sqt")) {
+        line.command = "run";
+        line.file = word;
+    } else {
+        line.command = word;
+    }
+}
+
 int reportExtraArgument(const CommandLine &line, const char *argument) {
-    if (line.command == "run" || line.command.ends_with(".sqt"))
+    if (line.command == "run")
         std::fprintf(stderr,
                      "saqut: extra argument '%s' (program arguments go after `--`: saqut run "
                      "<file.sqt> -- %s)\n",
@@ -176,7 +188,7 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
         else if (argv[i][0] == '-')
             code = parseFlag(argv[i], line);
         else if (i == 1)
-            line.command = argv[i];
+            takeFirstWord(argv[i], line);
         else if (!line.file)
             line.file = argv[i];
         else // mutation 463: a second file is dropped silently
