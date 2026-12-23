@@ -141,6 +141,7 @@ class Parser {
     // function/type/import, the tree is still built.
     SyntaxNode *parseDeclaration(bool topLevel);
     SyntaxNode *parseExport(bool topLevel);
+    const SyntaxNode *parseForeignBody();
     SyntaxNode *parseFunction(size_t begin, bool legacy);
     SyntaxNode *parseStruct();
     SyntaxNode *parseClass();

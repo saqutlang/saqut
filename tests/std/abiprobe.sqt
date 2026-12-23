@@ -1,0 +1,9 @@
+// Test-only std module: foreign declarations over the probes of tests/runner/SqtTests.cpp, which
+// hand back the whole register they received (DECISIONS.md K-129).
+export int rawBool(value : bool) : sqt_abi_raw from "runtime";
+export int rawByte(value : byte) : sqt_abi_raw_byte from "runtime";
+export bool negate(value : bool) : sqt_abi_not from "runtime";
+export byte plusOne(value : byte) : sqt_abi_plus_one from "runtime";
+export long mixed(a : bool, b : long, c : byte, d : int, e : bool, f : ulong, g : byte, h : bool) : sqt_abi_mixed from "runtime";
+export double half(value : double, on : bool) : sqt_abi_half from "runtime";
+export uint keep(value : uint) : sqt_abi_keep from "runtime";

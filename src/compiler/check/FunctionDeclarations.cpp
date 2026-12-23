@@ -27,6 +27,8 @@ void ModuleDeclarer::declareBuiltins() {
 
 void ModuleDeclarer::declareFunction(const SyntaxNode &node) {
     std::unique_ptr<FunctionInfo> info = resolveSignature(node);
+    if (node.children[2]->kind == NodeKind::ForeignBody)
+        declareForeignBody(*info, node);
     bool typeForm = !info->parameterNames.empty() && info->parameterNames[0] == "type";
     info->typeMember = typeForm;
     bool memberForm =

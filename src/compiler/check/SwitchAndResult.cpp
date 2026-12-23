@@ -52,6 +52,7 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     else if (operand != Ty::Error)
         inner = operand.element();
     YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
+    context.isVoid = inner == Ty::Void;
     if (inner != Ty::Error) {
         context.result = inner;
         context.seen = true;
@@ -61,13 +62,16 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     if (!node.text.empty())
         check_.scopes.declare(node, std::string(node.text), {types_.errorType(), true, false});
     std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
-    checkValueBranch(*node.children[1]);
+    if (inner == Ty::Void)
+        checkBlock(*node.children[1], true); // the block may simply end
+    else
+        checkValueBranch(*node.children[1]);
     check_.scopes.restoreAssignments(before);
     check_.scopes.popScope();
     context = body_.function.yields.back();
     body_.function.yields.pop_back();
-    if (inner == Ty::Error)
-        return Ty::Error;
+    if (inner == Ty::Error || inner == Ty::Void)
+        return inner;
     return finishYield(context, node, true);
 }
 

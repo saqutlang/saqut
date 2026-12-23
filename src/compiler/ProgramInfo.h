@@ -94,6 +94,7 @@ struct FunctionInfo {
     bool typeMember = false;
     Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
     std::string externName;   // builtins and primitives: the runtime function that implements it
+    bool foreign = false;     // std: declared without a body, `externName` is its C++ symbol
     size_t overloadIndex = 0; // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;

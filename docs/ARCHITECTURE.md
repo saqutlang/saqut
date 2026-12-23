@@ -213,6 +213,13 @@ Kaynaklar repoda `std/*.sqt`; derlemede `cmake/EmbedStandardLibrary.cmake` onlar
 (ham string sabitleri) çevirir ve ikiliye gömer (`src/driver/StandardLibrary.h`). Çalışma anında dosya
 okunmaz, kurulum dizininden bağımsızdır.
 
+- **Gövdesiz imza** (K-129): `int ad(...) : sembol from "runtime";` yalnız std dosyalarında yazılır; gövde
+  `src/runtime/ffi_*.cpp`'dedir. Derlemede `tools/GenerateForeign.cpp` (`saqut-ffigen`) bu bildirimlerden
+  `generated/ForeignPrototypes.h` (gövdelerin içerdiği C prototipleri: imza uyuşmazlığı C++ derleme hatası) ve
+  `generated/ForeignSymbols.cpp` (JIT'in {sembol, adres} tablosu, `runtime/Foreign.h`: eksik gövde link
+  hatası) dosyalarını yazar; AOT sembole adıyla bağlanır. C++ yalnız sayı, `bool`, `string` ve dizi görür;
+  argüman ödünçtür, dönen referans +1'dir; `bool`/`byte` argümanları 32 bite genişletilir
+  (`check/ForeignDeclarations.cpp`, `emit/CallEmitter.cpp`).
 - **Örtük yükleme.** `ModuleLoader` her programa `std/string.sqt` ve `std/array.sqt` dosyalarını
   (`SourceModule::isStandard`) ekler; kullanıcı import yazmaz.
 - **Açık import.** `import { abs } from "math";` gibi yalın adlar (`.sqt` yok, `/` yok) gömülü
@@ -309,7 +316,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 | `TypeResolver` (`TypeResolver.cpp`, `TypeRules.cpp`) | yazılan tipin anlamı; atanabilirlik, sınıf soyu, generic bağlama, thread sınırından geçebilme |
 | `UseGraphRecorder` | gövde başına okunan modül değerleri ve çağrılar |
 | `TypeDeclarer` (`TypeDeclarer.cpp`, `ClassDeclarations.cpp`) | struct, enum, sınıf ve arayüz bildirimleri |
-| `ModuleDeclarer` (`ModuleDeclarer.cpp`, `FunctionDeclarations.cpp`) | modül adları, `import`, fonksiyonlar, `main` |
+| `ModuleDeclarer` (`ModuleDeclarer.cpp`, `FunctionDeclarations.cpp`, `ForeignDeclarations.cpp`) | modül adları, `import`, fonksiyonlar, gövdesiz imzalar, `main` |
 | `StandardLibrary` | std ilkelleri ve tip üyeleri |
 | `LocalScopes` | kapsamlar, kesin atama, lambda yakalamaları, kurucu yuvaları |
 | `BodyChecker` | gövde giriş noktaları; alttaki denetleyicilerin sahibi |

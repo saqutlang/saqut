@@ -68,6 +68,11 @@ Val ResultEmitter::emitWeakGet(const SyntaxNode &node) {
 // temporary (the value is retained, then the Result released), borrowed otherwise.
 Val ResultEmitter::takeResultValue(const Val &left) {
     Ty inner = left.type.element();
+    if (inner == Ty::Void) { // there is no value to take, only the Result to drop
+        if (left.own == Own::Owned)
+            counting_.releaseValue(left);
+        return {nullptr, Own::Plain, inner};
+    }
     Val value{resultValue(left.type, left.value), isReferenceTy(inner) ? Own::Borrowed : Own::Plain,
               inner};
     if (left.own == Own::Owned) {
@@ -103,15 +108,23 @@ Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     Ty type = context_.typeOf(node);
     Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
     context_.locate(node);
-    hir::Var *slot = locals_.declareLocal(type, isCatch ? "catch.value" : "coalesce.value");
-    builder_.markVariableArtificial(slot);
+    // a `Result<void>` gives no value: no slot
+    hir::Var *slot = nullptr;
+    if (type != Ty::Void) {
+        slot = locals_.declareLocal(type, isCatch ? "catch.value" : "coalesce.value");
+        builder_.markVariableArtificial(slot);
+    }
     hir::Block *failed = builder_.declareBlock(context_.uniqueName("result.failed"));
     hir::Block *ok = builder_.declareBlock(context_.uniqueName("result.ok"));
     LazyBlock end{context_.uniqueName("result.end"), nullptr};
-    builder_.condBr(resultFailed(left.type, left.value), failed, ok);
+    hir::Value *condition = resultFailed(left.type, left.value);
+    if (slot == nullptr && compilerMutation() == 340) // mutation 340: the failure is not seen
+        condition = builder_.constBool(false);
+    builder_.condBr(condition, failed, ok);
     flow_.startBlock(ok);
-    counting_.storeRaw(slot,
-                       counting_.makeOwned(conversions_.convertTo(takeResultValue(left), type)));
+    Val success = takeResultValue(left);
+    if (slot != nullptr)
+        counting_.storeRaw(slot, counting_.makeOwned(conversions_.convertTo(success, type)));
     builder_.br(flow_.useLazy(end));
     flow_.startBlock(failed);
     size_t depth = state_.scopes.size();
@@ -141,6 +154,8 @@ Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     if (!state_.terminated)
         builder_.br(flow_.useLazy(end));
     flow_.finishValueForm(end);
+    if (slot == nullptr)
+        return {nullptr, Own::Plain, type};
     return counting_.readSlot(slot, type);
 }
 

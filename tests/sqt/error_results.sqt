@@ -28,4 +28,4 @@ int main() {
 // ERROR: 17:36: error: the fallback of `??` must be int, found string [TypeMismatch]
 // ERROR: 18:19: error: `?` needs a Result, found int [TypeMismatch]
 // ERROR: 19:46: error: `Error` has no field `code` [UndefinedName]
-// ERROR: 20:13: error: `Result<void>` does not exist yet [TypeMismatch]
+// ERROR: 20:28: error: cannot initialize Result<void> variable `h` with Result<int> [TypeMismatch]

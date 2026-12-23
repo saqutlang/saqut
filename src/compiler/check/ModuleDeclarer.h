@@ -20,6 +20,8 @@ class ModuleDeclarer : private CheckerPart {
     void declareModuleTypes(ModuleScope &module);
     void declareModuleValues(ModuleScope &module);
     void importNames(ModuleScope &module, bool types);
+    // A declaration without a body (ForeignDeclarations.cpp).
+    void declareForeignBody(FunctionInfo &info, const frontend::SyntaxNode &node);
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
 

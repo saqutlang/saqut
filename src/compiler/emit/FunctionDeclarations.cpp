@@ -22,7 +22,7 @@ void FunctionDeclarations::declareFunctions() {
 }
 
 void FunctionDeclarations::declareOne(FunctionInfo &info) {
-    if (!info.typeParameters.empty() || hirFunctions_.count(&info) != 0)
+    if (!info.typeParameters.empty() || hirFunctions_.count(&info) != 0 || info.foreign)
         return; // a generic function is copied per call (functionInstance)
     std::vector<hir::Type *> parameters;
     std::vector<std::string> parameterNames = info.parameterNames;

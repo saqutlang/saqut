@@ -1,0 +1,52 @@
+// `bool` and `byte` cross to C++ and back with every bit of the register defined (DECISIONS.md
+// K-129). The values come out of arithmetic and comparisons, so no narrow register is clean by
+// accident.
+import { rawBool, rawByte, negate, plusOne, mixed, half, keep } from "abiprobe";
+
+int twice(value : int) {
+    return value * 2;
+}
+
+void show(value : bool) {
+    if (value) {
+        print("true");
+    } else {
+        print("false");
+    }
+}
+
+void main() {
+    let big : int = twice(2147483000 / 2);
+    let even : bool = big % 2 == 0;
+    let narrow : byte = big as byte;
+    let top : byte = (twice(127) + 1) as byte;
+    print(rawBool(even));
+    print(rawBool(!even));
+    print(rawByte(narrow));
+    print(rawByte(top));
+    show(negate(even));
+    show(negate(!even));
+    print(plusOne(top) as int);
+    print(plusOne(narrow) as int);
+    print(mixed(even, 1000000000000, top, -big, !even, 7, narrow, even) as string);
+    print(half(5.0, even) as string);
+    print(keep(4000000000) as string);
+    let flags : bool[] = [negate(true), negate(false)];
+    for (const flag : bool in flags) {
+        print(rawBool(flag));
+    }
+}
+
+// OUTPUT: 1
+// OUTPUT: 0
+// OUTPUT: 120
+// OUTPUT: 255
+// OUTPUT: false
+// OUTPUT: true
+// OUTPUT: 0
+// OUTPUT: 121
+// OUTPUT: 997852552637
+// OUTPUT: 2.5
+// OUTPUT: 4000000000
+// OUTPUT: 0
+// OUTPUT: 1

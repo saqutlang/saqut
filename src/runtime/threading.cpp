@@ -91,8 +91,7 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     if (owner) { // a callback joins the group of the thread that registered it
         thread->group = owner->group;
         thread->isCallback = true;
-        if (saqut::compilerMutation() !=
-            229) // mutation 229: callbacks have no birthplace
+        if (saqut::compilerMutation() != 229) // mutation 229: callbacks have no birthplace
             thread->spawnSite = owner->spawnSite;
         thread->panicEndsThread = owner->panicEndsThread; // `main`'s callbacks end the program
         thread->group->members.push_back({thread, thread->id.load()});
@@ -327,23 +326,18 @@ int64_t rt_thread_count() { return currentIsolate()->scheduler->liveThreads.load
 // Test primitive (K-107): a "blocking call" of `milliseconds` runs on a pool thread; the green
 // thread parks until the call completes.
 void rt_test_block(int64_t milliseconds) {
-    stackHeadroom();
-    GreenThread *self = currentThread();
-    Scheduler &scheduler = *self->isolate->scheduler;
-    {
-        std::lock_guard<std::mutex> lock(scheduler.lock);
-        ++scheduler.pendingBlocking;
-        self->blockingDone = false;
-    }
-    blockingSubmit(currentRef(), milliseconds);
-    for (;;) {
-        {
-            std::lock_guard<std::mutex> lock(scheduler.lock);
-            if (self->blockingDone)
-                return;
+    struct Sleep : BlockingJob {
+        int64_t milliseconds;
+        void run() override {
+            timespec duration{(time_t)(milliseconds / 1000),
+                              (long)(milliseconds % 1000) * 1000000L};
+            nanosleep(&duration, nullptr);
         }
-        rt_park();
-    }
+    };
+    stackHeadroom();
+    auto job = std::make_shared<Sleep>();
+    job->milliseconds = milliseconds;
+    runBlocking(job);
 }
 
 } // extern "C"

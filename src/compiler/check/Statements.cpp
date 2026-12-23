@@ -223,7 +223,8 @@ void FlowChecker::checkReturn(const SyntaxNode &node) {
                             ? "the lambda"
                             : "function `" + body_.function.current->name + "`";
     if (node.children.empty()) {
-        if (expected != Ty::Void && expected != Ty::Error)
+        bool voidResult = expected.is(TyKind::Result) && expected.element() == Ty::Void;
+        if (expected != Ty::Void && expected != Ty::Error && !voidResult)
             report(DiagnosticCode::ReturnTypeMismatch, node,
                    owner + " must return " + tyName(expected));
         return;

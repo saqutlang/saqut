@@ -165,7 +165,9 @@ hir::TypeDef *TypeEmitter::resultStruct(Ty resultType) {
     hir::TypeDef *definition = builder_.declareStruct(name);
     builder_.setTypeDebugName(definition, tyName(resultType));
     resultStructs_[resultType] = definition;
-    builder_.addField(definition, "value", hirType(Ty::optionalOf(resultType.element())));
+    // `Result<void>` keeps the two-field layout; its `value` stays empty
+    Ty value = resultType.element() == Ty::Void ? Ty::Bool : resultType.element();
+    builder_.addField(definition, "value", hirType(Ty::optionalOf(value)));
     builder_.addField(definition, "error", hirType(Ty::optionalOf(errorTy())));
     return definition;
 }
