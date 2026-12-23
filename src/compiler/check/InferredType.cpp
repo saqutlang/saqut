@@ -15,7 +15,7 @@ Ty numberTypeOf(const SyntaxNode &node) {
     if (node.kind == NodeKind::Integer)
         return Ty::Int;
     bool pointed = node.text.find('.') != std::string_view::npos ||
-                   compilerMutation() == 550; // mutation 550: `1e5` needs no type
+                   compilerMutation() == 600; // mutation 600: `1e5` needs no type
     return node.kind == NodeKind::Double && pointed ? Ty::Double : Ty::Error;
 }
 
@@ -32,8 +32,8 @@ Ty literalTypeOf(const SyntaxNode &initializer) {
         return numberTypeOf(initializer);
     case NodeKind::Unary:
         return initializer.text == "-" ? numberTypeOf(*initializer.children[0]) : Ty(Ty::Error);
-    case NodeKind::Paren: // mutation 551: a parenthesized literal needs no type
-        return compilerMutation() == 551 ? literalTypeOf(*initializer.children[0]) : Ty(Ty::Error);
+    case NodeKind::Paren: // mutation 601: a parenthesized literal needs no type
+        return compilerMutation() == 601 ? literalTypeOf(*initializer.children[0]) : Ty(Ty::Error);
     default:
         return Ty::Error;
     }
@@ -42,7 +42,7 @@ Ty literalTypeOf(const SyntaxNode &initializer) {
 bool isPlainNew(const SyntaxNode &initializer) {
     // `channel<T>(n)`, `mutex<T>(v)` and `atomic<T>(v)` carry their keyword as the node's text
     return initializer.kind == NodeKind::New &&
-           (initializer.text.empty() || compilerMutation() == 552); // mutation 552
+           (initializer.text.empty() || compilerMutation() == 602); // mutation 602
 }
 
 bool isUntypedDeclarator(const SyntaxNode &declarator) {

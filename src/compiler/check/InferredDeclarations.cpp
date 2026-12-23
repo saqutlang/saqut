@@ -47,7 +47,7 @@ bool BodyChecker::reportWideLiteral(const SyntaxNode &declarator, bool isConst) 
     if (literal->kind != NodeKind::Integer)
         return false;
     bool fits = !literal->wide && literalFits(Ty::Int, literal->integerValue, negated);
-    if (fits || compilerMutation() == 553) // mutation 553: no range check without a type
+    if (fits || compilerMutation() == 603) // mutation 603: no range check without a type
         return false;
     const char *wider = "decimal";
     if (!literal->wide && literalFits(Ty::Long, literal->integerValue, negated))
@@ -73,23 +73,25 @@ InferredType BodyChecker::inferDeclaredType(const SyntaxNode &declarator, bool i
     size_t before = context_.sink.errorCount();
     bool plainNew = isPlainNew(initializer);
     Ty actual = Ty::Error;
-    bool unchecked = needsContext(initializer);
+    // mutation 608: a form that needs a context is checked without one
+    bool unchecked = needsContext(initializer) && compilerMutation() != 608;
     if (!unchecked)
         actual = expressions.checkValue(initializer, Ty::Error);
     bool reported = context_.sink.errorCount() != before;
     if (plainNew && actual != Ty::Error)
         return {actual, true};
     // an initializer with an error of its own stays with that one; a silent failure never does
-    if (!reported && (unchecked || actual != Ty::Error || before == 0))
+    if (!reported && (unchecked || actual != Ty::Error ||
+                      (before == 0 && compilerMutation() != 607))) // mutation 607: silent cycle
         reportMissingType(declarator, actual);
     return {canBeWritten(actual) ? actual : Ty(Ty::Error), true};
 }
 
 void BodyChecker::reportMissingType(const SyntaxNode &declarator, Ty actual) {
-    if (compilerMutation() == 554) // mutation 554: any initializer gives the type
+    if (compilerMutation() == 604) // mutation 604: any initializer gives the type
         return;
     std::string name(declarator.text);
-    bool known = canBeWritten(actual) && compilerMutation() != 555; // mutation 555: no real type
+    bool known = canBeWritten(actual) && compilerMutation() != 605; // mutation 605: no real type
     context_.report(
         DiagnosticCode::MissingTypeAnnotation, declarator,
         "`" + name + "` has no type: only a literal or `new T(...)` lets you leave it out",
@@ -118,7 +120,7 @@ void BodyChecker::checkAfterDependencies(ModuleValueInfo &value, const SyntaxNod
     bool root = &node == value.value;
     if (root && !visited.insert(&value).second)
         return;
-    if (node.kind == NodeKind::Name && compilerMutation() != 556) { // mutation 556: source order
+    if (node.kind == NodeKind::Name && compilerMutation() != 606) { // mutation 606: source order
         auto found = value.module->values.find(std::string(node.text));
         if (found != value.module->values.end() && needsCheckedType(*found->second))
             checkAfterDependencies(*found->second, *found->second->value, visited);
