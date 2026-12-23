@@ -1,0 +1,26 @@
+// A user written generic higher order function that forwards a lambda: no call is left.
+// NO_CALLS: @sqt.main
+// OUTPUT: 50000000000
+
+A fold<T, A>(items : T[], start : A, step : A(A, T)) {
+    let total : A = start;
+    for (const item : T in items) {
+        let next : A = step(total, item);
+        total = next;
+    }
+    return total;
+}
+long outer(values : int[], f : int(int)) {
+    let zero : long = 0;
+    return fold(values, zero, long(a : long, v : int) { return a + f(v) as long; });
+}
+int main() {
+    let values : int[] = [];
+    for (let i : int = 0; i < 5000000; i = i + 1) { values.push(i % 1000); }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 10; pass = pass + 1) {
+        total = total + outer(values, int(v : int) { return v * 2 + 1; });
+    }
+    print(total as string);
+    return 0;
+}

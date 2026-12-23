@@ -142,6 +142,13 @@ endless "function" 'struct W<T> { v : opt<T>; } void f<T>(x : T, n : int) { let 
 endless "method" 'class A<T> { A() {} public void m(n : int) { if (n > 0) { let a : A<T[]> = new A<T[]>(); a.m(n - 1); } } } int main() { let a : A<int> = new A<int>(); a.m(2); return 0; }'
 endless "channel element" 'struct N<T> { next : opt<N<T[]>>; } int main() { let c : channel<N<int>> = channel<N<int>>(1); return 0; }'
 
+# early callback inlining never forces a recursive function, mutual recursion included: the calls
+# do not multiply in the caller (backend/CallbackInlining.cpp)
+printf 'int left(n : int, step : int(int)) { if (n < 2) { return step(n); } return right(n - 1, step) + right(n - 2, step); }\nint right(n : int, step : int(int)) { if (n < 2) { return step(n); } return left(n - 1, step) + left(n - 2, step); }\nint main() { print(left(20, int(x : int) { return x; }) as string); return 0; }\n' > "$WORK/tree.sqt"
+[ "$("$SAQUT" "$WORK/tree.sqt")" = 6765 ]; check "mutually recursive higher order functions: result" $? ""
+calls=$("$SAQUT" "$WORK/tree.sqt" --dump-llvm 2>&1 | sed -n '/^define.*@sqt.main()/,/^}/p' | grep -cE 'call .*@sqt\.(left|right)\(')
+[ "$calls" -le 4 ]; check "recursive higher order functions are not forced into their caller" $? "calls in main: $calls"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

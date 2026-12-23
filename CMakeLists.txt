@@ -152,6 +152,8 @@ llvm_config(${target}
     bitreader
     linker
     transformutils
+    ipo
+    scalaropts
     target
     targetparser
     orcdebugging
