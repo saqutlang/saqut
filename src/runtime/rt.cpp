@@ -552,6 +552,9 @@ int64_t rt_aot_run() {
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
     int64_t live = liveAllocations();
+    // As under `run`: the runtime's own threads still walk the isolates while the process exits,
+    // and would walk into a list that the exit has destroyed.
+    isolateDestroy(gAotIsolate);
     if (live != 0 && !anyThreadPanicked()) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n", (long long)live);
         return 3;
