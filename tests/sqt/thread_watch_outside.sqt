@@ -1,0 +1,13 @@
+// A wait for an event from outside the program is not a deadlock, even when every green thread is
+// parked (mutation 370 says `deadlock`).
+// OUTPUT: waiting
+// OUTPUT: 0
+import { Ends, newPipe, waitRead, writeLater } from "watch";
+
+int main() {
+    let pipe : Ends = newPipe();
+    writeLater(pipe.writer);
+    print("waiting");
+    print(waitRead(pipe.reader) as string);
+    return 0;
+}

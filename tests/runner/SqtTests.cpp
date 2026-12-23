@@ -80,6 +80,7 @@ void registerProbePrimitive() {
     }
     compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
+    driver::registerWatcherProbes();
 }
 
 // What one finished run is compared with.

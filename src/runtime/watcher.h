@@ -1,0 +1,28 @@
+// The descriptor watcher (DECISIONS.md K-132): one OS thread on `epoll` for everything that has to
+// wait until a descriptor is ready (pipes, terminal, sockets, pidfd). The waiting green thread
+// parks, so no worker is busy. Regular files cannot be watched: they belong to the blocking pool.
+#pragma once
+
+#include <cstdint>
+
+namespace saqut::rt {
+
+enum class IoDirection : uint8_t { Read, Write };
+
+enum class WaitResult : uint8_t {
+    Ready,       // the operation may be tried (end of input and errors count as ready)
+    NotPollable, // epoll refuses the descriptor: a regular file, /dev/null
+    Invalid,     // not an open descriptor
+    Closed,      // `closeDescriptor` ran while this thread waited
+};
+
+// Parks the running green thread until `descriptor` is ready. Every waiter of a ready descriptor
+// wakes: with a blocking descriptor the caller makes sure that only one thread reads (or writes)
+// it. The watcher never changes the flags of a descriptor.
+WaitResult waitForDescriptor(int descriptor, IoDirection direction);
+
+// Wakes the waiters with `Closed` and closes the descriptor. A watched descriptor is closed this
+// way only: epoll forgets a closed descriptor silently.
+void closeDescriptor(int descriptor);
+
+} // namespace saqut::rt

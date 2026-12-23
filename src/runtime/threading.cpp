@@ -182,6 +182,7 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
     scheduler.earliestWake.store(INT64_MAX);
     scheduler.liveThreads = 0;
     scheduler.callbackThreads = 0;
+    scheduler.pendingIo = 0;
     scheduler.busy = 0;
     scheduler.mainWaits = false;
     scheduler.workers.clear();

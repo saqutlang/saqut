@@ -51,6 +51,7 @@ struct Scheduler {
     std::atomic<int64_t> liveThreads{0};
     int64_t callbackThreads = 0;   // live ones: a program that waits for one is not deadlocked
     int64_t pendingBlocking = 0;   // blocking calls handed to the pool and not yet completed
+    int64_t pendingIo = 0;         // threads that wait for a descriptor (watcher.cpp)
     int busy = 0;                  // workers that run a thread
     int sleeping = 0;              // workers that wait on `idle`
     uint64_t stamp = 0;            // source of GreenThread::readyStamp

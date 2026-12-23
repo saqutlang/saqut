@@ -1,0 +1,14 @@
+// After the waits for the outside are over, a real deadlock is still diagnosed.
+// OUTPUT: 0
+// EXIT: 101
+// STDERR: all green threads are asleep (deadlock)
+import { Ends, newPipe, waitRead, writeLater } from "watch";
+
+int main() {
+    let pipe : Ends = newPipe();
+    writeLater(pipe.writer);
+    print(waitRead(pipe.reader) as string);
+    let never : channel<int> = channel<int>(1);
+    print(never.receive() ?? 0);
+    return 0;
+}

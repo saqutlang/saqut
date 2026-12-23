@@ -1,0 +1,44 @@
+// Two threads wait for one descriptor: both wake when two wait to read; a reader and a writer of
+// one socket each wake for their own direction (mutation 371: the writer is never armed).
+// OUTPUT: 0 0
+// OUTPUT: full
+// OUTPUT: writer 0
+// OUTPUT: reader 0
+import { Ends, newPipe, newSocketPair, waitRead, waitWrite, writeByte, fill, drain } from "watch";
+import { sleep } from "thread";
+
+void awaitRead(end : long, done : channel<string>) {
+    done.send(waitRead(end) as string);
+}
+
+void awaitNamedRead(end : long, done : channel<string>) {
+    done.send("reader " + (waitRead(end) as string));
+}
+
+void awaitNamedWrite(end : long, done : channel<string>) {
+    done.send("writer " + (waitWrite(end) as string));
+}
+
+int main() {
+    let done : channel<string> = channel<string>(2);
+    let pipe : Ends = newPipe();
+    spawn awaitRead(pipe.reader, done);
+    spawn awaitRead(pipe.reader, done);
+    sleep(20);
+    writeByte(pipe.writer);
+    let first : string = done.receive() ?? "lost";
+    print(first + " " + (done.receive() ?? "lost"));
+
+    let both : Ends = newSocketPair();
+    fill(both.reader);
+    print("full");
+    spawn awaitNamedRead(both.reader, done);
+    sleep(20);
+    spawn awaitNamedWrite(both.reader, done);
+    sleep(20);
+    drain(both.writer);
+    print(done.receive() ?? "lost");
+    writeByte(both.writer);
+    print(done.receive() ?? "lost");
+    return 0;
+}

@@ -1,0 +1,23 @@
+// Closing a watched descriptor wakes its waiters with `closed` (mutation 372 leaves them parked);
+// a closed number is not a descriptor; a regular file cannot be watched.
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 1
+import { Ends, newPipe, regularFile, waitRead, closeEnd } from "watch";
+import { sleep } from "thread";
+
+void reader(end : long, done : channel<long>) {
+    done.send(waitRead(end));
+}
+
+int main() {
+    let done : channel<long> = channel<long>(1);
+    let pipe : Ends = newPipe();
+    spawn reader(pipe.reader, done);
+    sleep(20);
+    closeEnd(pipe.reader);
+    print((done.receive() ?? -1) as string);
+    print(waitRead(pipe.reader) as string);
+    print(waitRead(regularFile()) as string);
+    return 0;
+}

@@ -1,0 +1,52 @@
+// TEST ONLY: pipes and socket pairs and the descriptor watcher (tests/runner/WatcherProbes.cpp).
+// `waitRead` / `waitWrite` answer 0 ready, 1 not pollable, 2 not a descriptor, 3 closed.
+export struct Ends {
+    reader : long;
+    writer : long;
+}
+
+export Ends newPipe() {
+    let pair : long = __watch_pipe(0);
+    return {reader = pair % 4294967296, writer = pair / 4294967296};
+}
+
+export Ends newSocketPair() {
+    let pair : long = __watch_pipe(1);
+    return {reader = pair % 4294967296, writer = pair / 4294967296};
+}
+
+export long regularFile() {
+    return __watch_file(0);
+}
+
+export long waitRead(descriptor : long) {
+    return __watch_wait_read(descriptor);
+}
+
+export long waitWrite(descriptor : long) {
+    return __watch_wait_write(descriptor);
+}
+
+export long writeByte(descriptor : long) {
+    return __watch_write(descriptor);
+}
+
+export long readBytes(descriptor : long) {
+    return __watch_read(descriptor);
+}
+
+export long fill(descriptor : long) {
+    return __watch_fill(descriptor);
+}
+
+export long drain(descriptor : long) {
+    return __watch_drain(descriptor);
+}
+
+export long closeEnd(descriptor : long) {
+    return __watch_close(descriptor);
+}
+
+export long writeLater(descriptor : long) {
+    return __watch_write_later(descriptor);
+}

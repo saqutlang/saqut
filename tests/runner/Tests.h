@@ -12,5 +12,7 @@ int sqtTests(const backend::JitOptions &options); // tests/sqt
 
 // Every suite and the built-in LightIR programs; the exit code of `saqut-tests all`.
 int runAllTests(const backend::JitOptions &options, bool dumpLIR);
+// The pipe primitives of the watcher tests (runner/WatcherProbes.cpp).
+void registerWatcherProbes();
 
 } // namespace saqut::driver

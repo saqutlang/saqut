@@ -81,6 +81,8 @@ struct GreenThread {
     std::shared_ptr<CallbackGroup> group; // null: no `onMessage` involved
     bool isCallback = false;
     bool blockingDone = false;   // the blocking call handed to the pool has completed
+    bool waitingIo = false;      // registered with the descriptor watcher (watcher.cpp)
+    bool ioClosed = false;       // the descriptor was closed while it waited
     Handle *blockedOn = nullptr; // the channel whose sender queue it waits in (channel.cpp)
     int64_t blockedPlace = 0;
     int64_t received = 0; // the value `rt_channel_receive` took (read right after it)

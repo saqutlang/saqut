@@ -1,0 +1,33 @@
+// A thread dies by the panic of its callback group while the registering thread is parked in the
+// watcher: the wait no longer counts, so the deadlock that follows is diagnosed, and the event
+// that comes later is ignored.
+// OUTPUT: written
+// EXIT: 101
+// STDERR: all green threads are asleep (deadlock)
+import { Ends, newPipe, waitRead, writeByte } from "watch";
+import { sleep } from "thread";
+
+void owner(end : long, input : channel<int>, ready : channel<int>) {
+    let zero : int = 0;
+    input.onMessage(void(v : int) {
+        print((v / zero) as string);
+    });
+    ready.send(1);
+    waitRead(end);
+}
+
+int main() {
+    let pipe : Ends = newPipe();
+    let input : channel<int> = channel<int>(1);
+    let ready : channel<int> = channel<int>(1);
+    spawn owner(pipe.reader, input, ready);
+    let started : int = ready.receive() ?? 0;
+    sleep(20);
+    input.send(started);
+    sleep(20);
+    writeByte(pipe.writer);
+    print("written");
+    let never : channel<int> = channel<int>(1);
+    print(never.receive() ?? 0);
+    return 0;
+}

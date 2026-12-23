@@ -1,0 +1,35 @@
+// The descriptor watcher: a thread parks until a pipe is ready while the others go on; a byte that
+// was there before the wait is seen at once; the end of the input counts as ready.
+// OUTPUT: 0
+// OUTPUT: 1
+// OUTPUT: working
+// OUTPUT: 0 1
+// OUTPUT: 0 0
+import { Ends, newPipe, waitRead, writeByte, readBytes, closeEnd } from "watch";
+import { sleep } from "thread";
+
+void reader(end : long, done : channel<string>) {
+    let status : long = waitRead(end);
+    done.send((status as string) + " " + (readBytes(end) as string));
+}
+
+int main() {
+    let early : Ends = newPipe();
+    writeByte(early.writer);
+    print(waitRead(early.reader) as string);
+    print(readBytes(early.reader) as string);
+
+    let pipe : Ends = newPipe();
+    let done : channel<string> = channel<string>(1);
+    spawn reader(pipe.reader, done);
+    sleep(20);
+    print("working");
+    writeByte(pipe.writer);
+    print(done.receive() ?? "lost");
+
+    spawn reader(pipe.reader, done);
+    sleep(20);
+    closeEnd(pipe.writer);
+    print(done.receive() ?? "lost");
+    return 0;
+}

@@ -1,0 +1,33 @@
+// A thousand threads wait for a thousand pipes (mutation 371 does not reach here: every descriptor
+// has one waiter). They are written in reverse order.
+// OUTPUT: 500500
+import { Ends, newPipe, waitRead, writeByte, readBytes } from "watch";
+import { sleep } from "thread";
+
+void reader(end : long, number : long, done : channel<long>) {
+    if (waitRead(end) == 0 && readBytes(end) == 1) {
+        done.send(number);
+    } else {
+        done.send(0);
+    }
+}
+
+int main() {
+    let done : channel<long> = channel<long>(16);
+    let writers : long[] = [];
+    for (let i : long = 1; i <= 1000; i += 1) {
+        let pipe : Ends = newPipe();
+        writers.push(pipe.writer);
+        spawn reader(pipe.reader, i, done);
+    }
+    sleep(50);
+    for (let i : int = writers.length - 1; i >= 0; i -= 1) {
+        writeByte(writers[i]);
+    }
+    let sum : long = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum as string);
+    return 0;
+}

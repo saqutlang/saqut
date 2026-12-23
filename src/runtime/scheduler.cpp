@@ -112,7 +112,7 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
         }
         // nothing runs, nothing is ready and nothing from outside can come
         if (scheduler.busy == 0 && scheduler.sleepers.empty() && scheduler.pendingBlocking == 0 &&
-            scheduler.callbackThreads == 0 && !anyNext(scheduler))
+            scheduler.callbackThreads == 0 && scheduler.pendingIo == 0 && !anyNext(scheduler))
             deadlock();
         if (spun && scheduler.spinning == 0 && anyNext(scheduler)) {
             spun = false; // a filled slot needs a watcher
@@ -268,6 +268,11 @@ void retireThread(Scheduler &scheduler, GreenThread *thread) {
     --scheduler.liveThreads;
     if (thread->isCallback)
         --scheduler.callbackThreads;
+    if (thread->waitingIo) { // it died while it waited (its callback group panicked)
+        thread->waitingIo = false;
+        if (compilerMutation() != 370)
+            --scheduler.pendingIo;
+    }
     for (ThreadRef joiner : thread->joiners)
         unparkLocked(scheduler, joiner);
     std::vector<ThreadRef>().swap(thread->joiners); // the pooled record keeps no memory
