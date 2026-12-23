@@ -4,6 +4,7 @@
 
 #include "compiler/Compiler.h"
 #include "driver/HirDriver.h"
+#include "driver/ImportHint.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
 #include "frontend/Diagnostic.h"
@@ -13,13 +14,32 @@
 
 namespace saqut::driver {
 
+namespace {
+
+// Says where an undefined name comes from when a standard module has it (driver/ImportHint.h).
+frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
+                                    const compiler::SourceSet &sources) {
+    std::optional<MissingName> missing = missingName(diagnostic);
+    uint32_t id = diagnostic.span.file;
+    if (missing && diagnostic.suggestion.empty() && id < sources.modules.size() &&
+        !sources.modules[id].isStandard &&
+        !declaresOrImports(*sources.modules[id].unit, missing->name) &&
+        compilerMutation() != 533) // mutation 533: the command line gives no hint
+        diagnostic.suggestion = importHint(missing->name, standardImportSources(*missing));
+    return diagnostic;
+}
+
+} // namespace
+
 // Each diagnostic is printed against the file its span points into.
 void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources) {
     for (const frontend::Diagnostic &diagnostic : sink.diagnostics()) {
         const frontend::SourceFile *file = sources.fileById(diagnostic.span.file);
         if (file == nullptr)
             file = sources.fileById(0);
-        std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, *file).c_str());
+        std::fprintf(
+            stderr, "%s\n",
+            frontend::formatDiagnostic(withImportHint(diagnostic, sources), *file).c_str());
     }
 }
 
