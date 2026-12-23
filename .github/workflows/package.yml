@@ -1,5 +1,6 @@
 # The release package, built where glibc is old (Ubuntu 22.04: 2.35) so that it runs on newer
-# systems too, and tried in clean images. Nothing is uploaded or published.
+# systems too, and tried in clean images. The tried files are kept with the run for 14 days, so that a
+# release holds exactly the bytes that were tested. Nothing is published here.
 name: package
 on:
   push:
@@ -13,6 +14,7 @@ on:
       - cmake/CollectKit.cmake
       - src/driver/Installation.*
       - src/driver/Linker.*
+      - CMakeLists.txt
 
 permissions:
   contents: read
@@ -58,6 +60,7 @@ jobs:
           scripts/package.sh
           tar -xzf dist/saqut-*.tar.gz -C "$RUNNER_TEMP"
           mv "$RUNNER_TEMP"/saqut-*-linux-x86_64 "$RUNNER_TEMP/package"
+          cp "$RUNNER_TEMP"/package/saqut-lang-*.vsix dist/   # fails when the extension was not built
           ls -la dist "$RUNNER_TEMP/package/lib/saqut"
       - name: Tests of the package
         run: |
@@ -75,3 +78,13 @@ jobs:
             if [ "$(tail -2 <<<"$out")" = $'4\n4' ]; then echo "$image: ok"; else echo "$image: FAILED: $out"; failed=1; fi
           done
           exit $failed
+      - name: Keep the tested package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: |
+            dist/saqut-*.tar.gz
+            dist/saqut-lang-*.vsix
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

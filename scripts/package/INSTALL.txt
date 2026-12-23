@@ -23,3 +23,5 @@ Uninstall
 
 Licences
   saQut: LICENSE. Third-party libraries in lib/saqut: licenses/.
+  The parts under the GPL (with the GCC Runtime Library Exception) and the LGPL come unmodified
+  from the build system. Their sources: https://gcc.gnu.org and https://sourceware.org/glibc
