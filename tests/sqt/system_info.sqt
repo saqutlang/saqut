@@ -1,0 +1,71 @@
+// os, sys, terminal, time: what can be checked without knowing the machine.
+// OUTPUT: linux
+// OUTPUT: arch ok
+// OUTPUT: host ok
+// OUTPUT: memory ok
+// OUTPUT: process ok
+// OUTPUT: no variable
+// OUTPUT: no variable
+// OUTPUT: no variable
+// OUTPUT: 0
+// OUTPUT: not a tty
+// OUTPUT: clock ok
+// OUTPUT: monotonic ok
+import { osName, osArch, osHostname, osUser, memoryTotal, memoryAvailable, processMemory } from "os";
+import { env, args } from "sys";
+import { isTTY } from "terminal";
+import { nowMillis, monotonicNanos } from "time";
+
+void missing(name : string) {
+    if (env(name) == null) {
+        print("no variable");
+    }
+}
+
+int main() {
+    print(osName());
+    if (osArch().length > 0) {
+        print("arch ok");
+    }
+    if (osHostname().length > 0) {
+        print("host ok");
+    }
+    let total : long = memoryTotal();
+    let free : long = memoryAvailable();
+    if (total > 16000000 && free > 0 && free <= total) {
+        print("memory ok");
+    }
+    let before : long = processMemory();
+    let block : byte[] = [];
+    for (let i : int = 0; i < 8000000; i += 1) {
+        block.push(1 as byte);
+    }
+    if (before > 0 && processMemory() > before + 4000000 && processMemory() < total) {
+        print("process ok");
+    }
+    missing("SAQUT_SURELY_NOT_SET");
+    missing("");
+    missing("PATH=/");
+    print(args().length);
+    if (!isTTY()) {
+        print("not a tty");
+    }
+    // 2026-01-01
+    if (nowMillis() > 1767225600000) {
+        print("clock ok");
+    }
+    let last : long = monotonicNanos();
+    let back : int = 0;
+    for (let i : int = 0; i < 100000; i += 1) {
+        let now : long = monotonicNanos();
+        if (now < last) {
+            back += 1;
+        }
+        last = now;
+    }
+    // a start that is not 1970: far below the wall clock
+    if (back == 0 && last < 1000000000000000000) {
+        print("monotonic ok");
+    }
+    return 0;
+}

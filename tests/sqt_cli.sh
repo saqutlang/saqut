@@ -149,6 +149,61 @@ printf 'int left(n : int, step : int(int)) { if (n < 2) { return step(n); } retu
 calls=$("$SAQUT" "$WORK/tree.sqt" --dump-llvm 2>&1 | sed -n '/^define.*@sqt.main()/,/^}/p' | grep -cE 'call .*@sqt\.(left|right)\(')
 [ "$calls" -le 4 ]; check "recursive higher order functions are not forced into their caller" $? "calls in main: $calls"
 
+# sys, terminal and os as the command line and the environment decide them (K-139, K-140)
+cat > "$WORK/args.sqt" <<'SQT'
+import { args, env } from "sys";
+int main() {
+    for (const arg : string in args()) { print("<" + arg + ">"); }
+    let value : opt<string> = env("SAQUT_CLI_VALUE");
+    print("=" + (value ?? "-unset-") + "=");
+    return 0;
+}
+SQT
+got=$(env -u SAQUT_CLI_VALUE "$SAQUT" run "$WORK/args.sqt" -- a 'b c' '' -- --debug -- )
+[ "$got" = $'<a>\n<b c>\n<>\n<-->\n<--debug>\n<-->\n=-unset-=' ]; check "program arguments after the first --" $? "$got"
+got=$(env -u SAQUT_CLI_VALUE "$SAQUT" "$WORK/args.sqt" -- -O9 x.sqt)
+[ "$got" = $'<-O9>\n<x.sqt>\n=-unset-=' ]; check "program arguments without run" $? "$got"
+got=$(env -u SAQUT_CLI_VALUE "$SAQUT" "$WORK/args.sqt" --)
+[ "$got" = "=-unset-=" ]; check "nothing after --" $? "$got"
+got=$(SAQUT_CLI_VALUE='a=b=' "$SAQUT" "$WORK/args.sqt")
+[ "$got" = '=a=b==' ]; check "environment value with =" $? "$got"
+# `NAME=a` is not a variable, though getenv would find one in `NAME=a=b`
+printf 'import { env } from "sys";\nint main() { print(env("SAQUT_CLI_VALUE=a") ?? "none"); return 0; }\n' > "$WORK/name.sqt"
+got=$(SAQUT_CLI_VALUE='a=b' "$SAQUT" "$WORK/name.sqt")
+[ "$got" = none ]; check "environment name with =" $? "$got"
+got=$(SAQUT_CLI_VALUE= "$SAQUT" "$WORK/args.sqt")
+[ "$got" = '==' ]; check "empty environment value is not null" $? "$got"
+got=$(SAQUT_CLI_VALUE=$'\xff\xfe' "$SAQUT" "$WORK/args.sqt" -- $'\x80z' | od -An -tx1 | tr -d ' \n')
+[ "$got" = 3c807a3e0a3dfffe3d0a ]; check "bytes that are not UTF-8" $? "$got"
+
+printf 'import { isTTY } from "terminal";\nint main() { if (isTTY()) { return 5; } return 6; }\n' > "$WORK/tty.sqt"
+"$SAQUT" "$WORK/tty.sqt" | cat; [ "${PIPESTATUS[0]}" = 6 ]; check "isTTY on a pipe" $? ""
+"$SAQUT" "$WORK/tty.sqt" > "$WORK/tty.out"; [ "$?" = 6 ]; check "isTTY on a file" $? ""
+script -qec "'$SAQUT' '$WORK/tty.sqt'" /dev/null >/dev/null < /dev/null; [ "$?" = 5 ]; check "isTTY on a terminal" $? ""
+
+# the user comes from the user database, not from HOME or USER
+cat > "$WORK/user.sqt" <<'SQT'
+import { osUser } from "os";
+int main() {
+    print(osUser() ?? "(none)");
+    return 0;
+}
+SQT
+got=$(env -u HOME -u LOGNAME USER=somebody-else "$SAQUT" "$WORK/user.sqt")
+[ "$got" = "$(id -un)" ]; check "osUser without HOME" $? "$got"
+if unshare --user --map-user=54321 --map-group=54321 true 2>/dev/null; then
+    got=$(unshare --user --map-user=54321 --map-group=54321 "$SAQUT" "$WORK/user.sqt")
+    [ "$got" = "(none)" ]; check "osUser without a user record" $? "$got"
+else
+    echo "sqt-cli: osUser without a user record NOT RUN (no user namespaces here)"
+fi
+
+# an ahead-of-time binary gets its real argv, `--` included
+printf 'import { args } from "sys";\nint main() { for (const arg : string in args()) { print("<" + arg + ">"); } return 0; }\n' > "$WORK/aot.sqt"
+"$SAQUT" "$WORK/aot.sqt" --dump-hir > "$WORK/aot.hir" && "$SAQUT" build "$WORK/aot.hir" -o "$WORK/aot" >/dev/null 2>&1
+got=$("$WORK/aot" x -- y)
+[ "$got" = $'<x>\n<-->\n<y>' ]; check "arguments of an AOT binary" $? "$got"
+
 # `.hir` files keep working
 "$SAQUT" run "$ROOT/tests/hir/fib.hir" >/dev/null 2>&1; [ "$?" = 0 ]; check "hir files still run" $? ""
 

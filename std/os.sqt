@@ -1,0 +1,30 @@
+// `import { osName, osArch, osHostname, osUser } from "os";` The machine and this process
+// (DECISIONS.md K-139). The bodies are C++ (src/runtime/ffi_system.cpp).
+
+// "linux".
+export string osName() : rt_os_name from "runtime";
+
+// The machine as the kernel names it, for example "x86_64".
+export string osArch() : rt_os_arch from "runtime";
+
+export string osHostname() : rt_os_hostname from "runtime";
+
+bool userInto(into : string[]) : rt_os_user from "runtime";
+
+// The name of the user who runs the program, null when the user database has none.
+export opt<string> osUser() {
+    let name : string[] = [];
+    if (!userInto(name)) {
+        return null;
+    }
+    return name[0];
+}
+
+// In bytes; 0 when the system does not say.
+export long memoryTotal() : rt_os_memory_total from "runtime";
+
+// What a new program could use without swapping (Linux `MemAvailable`).
+export long memoryAvailable() : rt_os_memory_available from "runtime";
+
+// The memory of this program that is in RAM (resident set).
+export long processMemory() : rt_os_process_memory from "runtime";
