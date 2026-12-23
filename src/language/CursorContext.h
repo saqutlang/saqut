@@ -21,6 +21,10 @@ ImportPlace importPlace(const frontend::SourceFile &file, size_t offset);
 // The word at `offset` follows `new`: only what `new` can create belongs there.
 bool afterNew(const frontend::SourceFile &file, size_t offset);
 
+// The word at `offset` is being declared (`let x`, `int x`, `class X`): no existing name belongs
+// there.
+bool namesSomethingNew(const frontend::SourceFile &file, size_t offset);
+
 // True inside a comment or a string literal; the end of an unterminated one is inside it.
 bool inCommentOrString(const frontend::SourceFile &file, size_t offset);
 

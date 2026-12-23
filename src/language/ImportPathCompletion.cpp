@@ -1,9 +1,9 @@
 // importPathCompletions: what can be written inside the quotes of `import ... from "..."`
 // (DECISIONS.md L-11, K-78): the standard modules, and the `.sqt` files and directories next to the
 // importing file. One directory level is read for each request.
+#include "driver/ModuleExports.h"
 #include "driver/StandardLibrary.h"
 #include "frontend/Lexer.h"
-#include "frontend/Parser.h"
 #include "language/Completion.h"
 #include "language/CursorContext.h"
 #include "support/CompilerMutation.h"
@@ -22,51 +22,17 @@ namespace {
 // A directory this large is cut off: the server answers one request at a time.
 constexpr size_t kMaxEntries = 5000;
 
-// Whether `import { name }` can name this top level declaration of a standard module.
-bool isImportable(const SyntaxNode &node) {
-    if (!node.exported || node.text.substr(0, 2) == "__")
-        return false;
-    if (node.kind != NodeKind::Function)
-        return true;
-    for (const SyntaxNode *child : node.children)
-        if (child->kind == NodeKind::ParameterList && !child->children.empty()) {
-            std::string_view first = child->children.front()->text;
-            return first != "self" && first != "type"; // a member, written `value.name()`
-        }
-    return true;
-}
-
-// The standard modules with something to import, read from their embedded sources once. `string`
-// and `array` only hold members, `channel` and `sync` only hidden types.
-const std::vector<std::string> &importableStandardModules() {
-    static const std::vector<std::string> modules = [] {
-        std::vector<std::string> names;
-        for (const driver::StandardSource &source : driver::standardSources()) {
-            frontend::DiagnosticSink sink;
-            frontend::SourceFile file(source.name, source.text);
-            frontend::SyntaxTree tree = frontend::parseSourceUnit(file, sink);
-            const auto &items = tree.root->children;
-            if (compilerMutation() == 420 || // mutation 420: every embedded file is listed
-                std::any_of(items.begin(), items.end(),
-                            [](const SyntaxNode *item) { return isImportable(*item); }))
-                names.push_back(source.name);
-        }
-        return names;
-    }();
-    return modules;
-}
-
-// The text between the quotes for `name`; nullopt when it cannot be written there.
-std::optional<std::string> writtenName(const std::string &name) {
-    std::string result;
-    for (char c : name) {
-        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < ' ')
-            return std::nullopt;
-        result += c;
-        if (c == '{' || c == '}')
-            result += c; // `{{` is a literal brace
-    }
-    return result;
+// The standard modules with something to import. `string` and `array` only hold members,
+// `channel` and `sync` only hidden types.
+std::vector<std::string> importableStandardModules() {
+    std::vector<std::string> names;
+    if (compilerMutation() == 420) // mutation 420: every embedded file is listed
+        for (const driver::StandardSource &source : driver::standardSources())
+            names.push_back(source.name);
+    else
+        for (const driver::StandardModule &module : driver::standardModules())
+            names.push_back(module.name);
+    return names;
 }
 
 Completion entry(std::string text, SymbolKind kind, const char *detail,
@@ -93,7 +59,7 @@ void addDirectory(std::vector<Completion> &result, const fs::path &directory,
     for (; !error && it != fs::directory_iterator() && seen < kMaxEntries;
          it.increment(error), ++seen) {
         std::string raw = it->path().filename().string();
-        std::optional<std::string> name = writtenName(raw);
+        std::optional<std::string> name = writtenImportPath(raw);
         if (!name || (raw.front() == '.' && compilerMutation() != 421)) // mutation 421: hidden
             continue;
         std::error_code ignored; // a looping or dangling link is neither
@@ -117,6 +83,18 @@ void addDirectory(std::vector<Completion> &result, const fs::path &directory,
 }
 
 } // namespace
+
+std::optional<std::string> writtenImportPath(const std::string &name) {
+    std::string result;
+    for (char c : name) {
+        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < ' ')
+            return std::nullopt;
+        result += c;
+        if (c == '{' || c == '}')
+            result += c; // `{{` is a literal brace
+    }
+    return result;
+}
 
 std::optional<std::vector<Completion>> importPathCompletions(const frontend::SourceFile &file,
                                                              size_t offset) {

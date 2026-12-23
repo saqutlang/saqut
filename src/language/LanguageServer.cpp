@@ -1,6 +1,9 @@
 // The message loop, the lifecycle and the document notifications.
 #include "language/LanguageServer.h"
 
+#include "language/Uri.h"
+#include "support/CompilerMutation.h"
+
 #include <csignal>
 #include <cstdio>
 #include <exception>
@@ -24,7 +27,8 @@ constexpr int kRequestCancelled = -32800;
 bool isQuery(llvm::StringRef method) {
     return method == "textDocument/definition" || method == "textDocument/hover" ||
            method == "textDocument/references" || method == "textDocument/documentSymbol" ||
-           method == "textDocument/completion";
+           method == "textDocument/completion" || method == "textDocument/codeAction" ||
+           method == "textDocument/signatureHelp";
 }
 
 } // namespace
@@ -47,7 +51,7 @@ int runLanguageServer() {
 
 LanguageServer::LanguageServer(MessageStream &stream, Inbox &inbox)
     : stream_(stream), inbox_(inbox),
-      publisher_(documents_, [&stream](json::Value message) { stream.write(message); }) {}
+      publisher_(documents_, project_, [&stream](json::Value message) { stream.write(message); }) {}
 
 int LanguageServer::run() {
     auto quietSince = std::chrono::steady_clock::now();
@@ -154,6 +158,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         if (const json::Object *text = capabilities->getObject("textDocument"))
             if (const json::Object *definition = text->getObject("definition"))
                 linkSupport_ = definition->getBoolean("linkSupport").value_or(false);
+    readRoots(params);
     json::Object sync{{"openClose", true}, {"change", 2}, {"save", true}};
     json::Object capabilities{
         {"positionEncoding", "utf-16"},
@@ -162,10 +167,30 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"hoverProvider", true},
         {"referencesProvider", true},
         {"documentSymbolProvider", true},
+        {"signatureHelpProvider", json::Object{{"triggerCharacters", json::Array{"(", ","}},
+                                               {"retriggerCharacters", json::Array{")"}}}},
+        {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
     return json::Object{
         {"capabilities", std::move(capabilities)},
         {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};
+}
+
+void LanguageServer::readRoots(const json::Object &params) {
+    std::vector<std::string> roots;
+    auto add = [&](std::optional<llvm::StringRef> uri) {
+        if (uri)
+            if (std::optional<std::string> path = pathFromUri(*uri))
+                roots.push_back(*path);
+    };
+    if (const json::Array *folders = params.getArray("workspaceFolders"))
+        for (const json::Value &folder : *folders)
+            if (const json::Object *object = folder.getAsObject())
+                add(object->getString("uri"));
+    if (roots.empty())
+        add(params.getString("rootUri"));
+    if (compilerMutation() != 547) // mutation 547: the workspace is ignored
+        project_.setRoots(std::move(roots));
 }
 
 void LanguageServer::didOpen(const json::Object &params) {

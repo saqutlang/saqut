@@ -4,6 +4,7 @@
 #include "frontend/Lexer.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <string_view>
 #include <vector>
 
@@ -93,6 +94,29 @@ bool afterNew(const frontend::SourceFile &file, size_t offset) {
     std::vector<Token> tokens = tokensOf(file);
     std::vector<Token> before = significantBefore(tokens, wordBegin(file.text(), offset));
     return !before.empty() && before.back().kind == TokenKind::New;
+}
+
+bool namesSomethingNew(const frontend::SourceFile &file, size_t offset) {
+    std::vector<Token> tokens = tokensOf(file);
+    size_t begin = wordBegin(file.text(), offset);
+    std::vector<Token> before = significantBefore(tokens, begin);
+    if (before.empty())
+        return false;
+    std::string_view last = before.back().text;
+    // another line: the word starts something of its own
+    if (file.text().substr(before.back().span.end, begin - before.back().span.end).find('\n') !=
+        std::string_view::npos)
+        return false;
+    if (last == "]") // `int[] name`
+        return true;
+    if (last.empty() || !isWordByte(last.front()) || (last.front() >= '0' && last.front() <= '9'))
+        return false;
+    // the words after which a name is used, not declared
+    static constexpr std::string_view kUsing[] = {
+        "return", "yield",   "new",     "as",        "else",       "spawn",
+        "case",   "in",      "extends", "export",    "implements", "copy",
+        "share",  "private", "public",  "protected", "virtual",    "override"};
+    return std::find(std::begin(kUsing), std::end(kUsing), last) == std::end(kUsing);
 }
 
 bool inCommentOrString(const frontend::SourceFile &file, size_t offset) {

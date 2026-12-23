@@ -67,6 +67,15 @@ struct Symbol {
     std::vector<Symbol> children;
 };
 
+// A replacement of `span` with `text` (an empty span inserts).
+struct TextChange {
+    frontend::SourceSpan span;
+    std::string text;
+};
+
+// What may stand at the cursor, for names that are not in scope yet (language/AutoImport.h).
+enum class CompletionSlot { None, Value, Type, NewType };
+
 struct Completion {
     std::string name; // the text to insert
     std::string detail;
@@ -75,6 +84,25 @@ struct Completion {
     // what it replaces; absent: the word at the cursor
     std::optional<frontend::SourceSpan> replace = std::nullopt;
     bool retrigger = false; // ask again once it is inserted (a directory)
+    // An automatic import: the module it comes from, the edits that import it and its place
+    // behind the names in scope.
+    std::string origin = {};
+    std::string sortText = {};
+    std::vector<TextChange> additionalEdits = {};
+};
+
+// One way to call what the cursor is in the arguments of.
+struct CallSignature {
+    std::string label; // `int area(shape : Shape)`
+    std::string documentation;
+    std::vector<std::pair<size_t, size_t>> parameters; // [begin, end) of each in `label`
+    bool variadic = false;                             // the last one takes any number
+};
+
+struct SignatureHelp {
+    std::vector<CallSignature> signatures; // every overload
+    size_t signature = 0;                  // the one that fits the arguments written so far
+    size_t argument = 0;                   // the argument the cursor is in
 };
 
 class Analysis {
@@ -101,8 +129,13 @@ class Analysis {
     // keywords; inside the quotes of an import path the modules, files and directories. The editor
     // filters by the typed prefix. `typed`: the character that opened the list, 0 when it was asked
     // for; `"` and `/` open one in an import path only.
+    // `slot`, when given, receives what else may stand there.
     std::vector<Completion> completionsAt(const frontend::SourceFile &file, size_t offset,
-                                          char typed = 0) const;
+                                          char typed = 0, CompletionSlot *slot = nullptr) const;
+
+    // The signatures of the innermost call whose arguments hold `offset`.
+    std::optional<SignatureHelp> signaturesAt(const frontend::SourceFile &file,
+                                              size_t offset) const;
 
   private:
     explicit Analysis(compiler::CheckedProgram checked) : checked_(std::move(checked)) {}
