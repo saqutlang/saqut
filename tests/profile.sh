@@ -313,6 +313,26 @@ SQT
 profile deep.sqt
 at_least "deep recursion: the function" "$(part down)" 80
 
+# ---- a recursion inside the standard library: the function that asked for the sort is far up
+cat > sorting.sqt <<'SQT'
+void sorting(items : int[]) {
+    items.sort();
+}
+int main() {
+    let items : int[] = [];
+    let seed : long = 1;
+    for (let i : int = 0; i < 1000000; i += 1) {
+        seed = (seed * (48271 as long)) % (2147483647 as long);
+        items.push(seed as int);
+    }
+    sorting(items);
+    print(items[0] as string);
+    return 0;
+}
+SQT
+profile sorting.sqt
+at_least "deep library recursion: the caller" "$(part sorting)" 70
+
 # ---- threads: every OS thread is sampled. `main` keeps its worker (no preemption), so what the
 # other workers do is only seen when they are sampled too.
 for workers in 4 8; do
