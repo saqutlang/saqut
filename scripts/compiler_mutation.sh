@@ -34,7 +34,7 @@
 # 34 a plain double -> integer `as` rounds instead of truncating
 # 35 `as<wrap>` widening from a signed source zero-extends instead of sign-extending (int -> long)
 # 36 double -> integer does not saturate (out of range / NaN panics again)
-# Arrays (#333, src/compiler/emit/ArrayEmitter.cpp, ForEachEmitter.cpp, TypeCheckerMember.cpp):
+# Arrays (#333, src/compiler/emit/ArrayEmitter.cpp, ForEachEmitter.cpp, check/LiteralExpressions.cpp, check/MemberChecker.cpp):
 # 37 an array literal element of another type is accepted  38 a for-each variable of another type is accepted
 # 39 rule 4: an overwritten element is not released (leak)
 # 40 rule 1: an element passed to a call is not retained for the call (use-after-free, ASan)
@@ -42,34 +42,34 @@
 # 42 rule 10: an element of an owned temporary array is not retained before the array dies (ASan)
 # 43 push borrows: a pushed borrowed value is not retained (double free)
 # 44 a length change during for-each is not detected  45 a nested for-each does not restart at 0
-# opt and control flow as a value (TypeCheckerValue.cpp, emit/ChoiceEmitter.cpp):
+# opt and control flow as a value (check/ValueFlow.cpp, emit/ChoiceEmitter.cpp):
 # 46 T is not accepted where opt<T> is expected       47 a value `if` without `else` is not opt
 # 48 `yield` leaves the branch locals alive (leak)
 # 49 `x ?? y` does not retain a borrowed x value (double free, ASan)
 # 50 a `return` inside a loop expression leaks the partial array
-# Late initialization (TypeCheckerFlow.cpp, emit/StatementEmitter.cpp):
+# Late initialization (check/LocalScopes.cpp, emit/StatementEmitter.cpp):
 # 51 a late local read before it is assigned is accepted
 # 52 a late local's slot is not reset at its declaration (a loop frees the old string twice)
-# Structs (#315, TypeCheckerStruct.cpp, emit/StructEmitter.cpp), the field side of the RC rules:
+# Structs (#315, check/TypeDeclarer.cpp, check/LiteralExpressions.cpp, emit/StructEmitter.cpp), the field side of the RC rules:
 # 53 rule 4: an overwritten field is not released (leak)
 # 54 rule 10: a field of an owned temporary struct is not retained before the struct dies (ASan)
 # 55 rule 6: a struct literal does not retain a borrowed field value (double free)
 # 56 a struct that contains itself is accepted         57 a missing field in a literal is accepted
 # 58 rule 1: a field passed to a call is not retained for the call (ASan)
 # 59 rule 2: a field read before an operand with a call is not retained (ASan)
-# Result (TypeCheckerResult.cpp, emit/ResultEmitter.cpp):
+# Result (check/SwitchAndResult.cpp, emit/ResultEmitter.cpp):
 # 60 `?` is accepted in a function that does not return a Result
 # 61 `?` never passes a failure up                    62 a failed owned Result leaks in `catch` / `??`
 # 63 overloading: any candidate with the right argument count is taken (no exact match)
-# Enums and switch (TypeCheckerEnum.cpp, TypeCheckerSwitch.cpp, emit/SwitchEmitter.cpp):
+# Enums and switch (check/TypeDeclarer.cpp, check/SwitchAndResult.cpp, emit/SwitchEmitter.cpp):
 # 64 a switch over an enum may miss members           65 `Color.from(n)` accepts every int
 # 66 `case 2, 3:` tests only its first value
-# Modules (TypeCheckerModule.cpp, emit/FunctionDeclarations.cpp, driver/ModuleLoader.cpp):
+# Modules (check/ModuleDeclarer.cpp, emit/FunctionDeclarations.cpp, driver/ModuleLoader.cpp):
 # 67 a private function or const can be imported      68 other files' HIR symbols get no prefix
 # 69 every source location names the entry file            70 the same local name may be imported twice
 # 71 the loader keys files by the path as written, not normalized (a file reached two ways loads twice)
 # 72 a private struct or enum can be imported         73 a name a file imported itself is re-exported
-# Variadic parameters (TypeCheckerCall.cpp, emit/CallEmitter.cpp):
+# Variadic parameters (check/CallChecker.cpp, emit/CallEmitter.cpp):
 # 74 `...array` may be mixed with other arguments      75 extra arguments are not checked (one target)
 # 76 the packed argument array is never released       77 overloads: extra arguments match any type
 # Lambdas (DECISIONS.md L-5):
@@ -105,7 +105,7 @@
 # 120 string allocation keeps the old 1 byte zero tail (an unchecked decoder reads past the block; ASan)
 # 121 `s as byte[]` makes the array one byte short   122 a hexadecimal/binary text is limited like a signed value (ffffffff as int panics)
 # 123 the one-letter string of a string for-each round is never released (leak)
-# Standard library (DECISIONS.md K-78; src/compiler/TypeCheckerStandard.cpp):
+# Standard library (DECISIONS.md K-78; src/compiler/check/StandardLibrary.cpp):
 # 124 a hidden primitive can be called from any file   125 the `self` member form is accepted in any file
 # 126 the conversion helpers are not marked always-inline (they stay calls once used often)
 # 128 array header fields and array elements share one alias class (an element store may change the header again, so
@@ -156,7 +156,7 @@
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
 # Exit code: 1 if the control is not clean or any mutation is not caught.
-# Thread boundary (K-120, K-121; TypeCheckerThread.cpp, Ownership.cpp, emit/TransferEmitter.cpp):
+# Thread boundary (K-120, K-121; check/ThreadChecker.cpp, Ownership.cpp, emit/TransferEmitter.cpp):
 # 192 a class is sendable                        193 struct fields are not looked into for sendability
 # 194 spawned code may use any global            195 a moved local may be used again
 # 196 every expression counts as owned           197 borrowed values may be moved

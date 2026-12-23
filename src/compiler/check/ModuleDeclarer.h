@@ -1,0 +1,42 @@
+// The declarations of a file as a module (DECISIONS.md L-11): its types, functions and values,
+// its imports, and `main`.
+#pragma once
+
+#include "compiler/check/StandardLibrary.h"
+#include "compiler/check/TypeDeclarer.h"
+#include <memory>
+#include <string>
+#include <unordered_set>
+
+namespace saqut::compiler {
+
+class ModuleDeclarer : private CheckerPart {
+  public:
+    ModuleDeclarer(CheckContext &context, TypeResolver &types, TypeDeclarer &declarer,
+                   StandardLibrary &standard)
+        : CheckerPart(context), types_(types), declarer_(declarer), standard_(standard) {}
+
+    void declareBuiltins();
+    void declareModuleTypes(ModuleScope &module);
+    void declareModuleValues(ModuleScope &module);
+    void importNames(ModuleScope &module, bool types);
+    void declareFunction(const frontend::SyntaxNode &node);
+    void checkMain(const frontend::SyntaxNode &unit);
+
+  private:
+    void declareModuleValue(const frontend::SyntaxNode &declarator, bool exported, bool isConst);
+    bool importType(const frontend::SyntaxNode &specifier, const ModuleScope &from,
+                    const std::string &name, const std::string &alias);
+    void importValue(const frontend::SyntaxNode &specifier, const ModuleScope &from,
+                     const std::string &name, const std::string &alias);
+    std::unique_ptr<FunctionInfo> resolveSignature(const frontend::SyntaxNode &node);
+    void registerOverload(std::unique_ptr<FunctionInfo> info, const frontend::SyntaxNode &node);
+
+    TypeResolver &types_;
+    TypeDeclarer &declarer_;
+    StandardLibrary &standard_;
+    // ImportSpecifier nodes already handled (the type pass runs before the value pass)
+    std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
+};
+
+} // namespace saqut::compiler

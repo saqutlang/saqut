@@ -1,0 +1,99 @@
+// See BodyChecker.h: the entry points of checking a body.
+#include "compiler/check/BodyChecker.h"
+#include "support/CompilerMutation.h"
+
+namespace saqut::compiler {
+
+using frontend::DiagnosticCode;
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+void BodyChecker::checkFunctionBody(FunctionInfo &info) {
+    body_ = BodyState{};
+    body_.function.current = &info;
+    uses.beginUseNode(&info, UseGraphRecorder::functionDisplayName(info));
+    body_.currentClass = info.methodOf;
+    body_.typeParameters = info.typeParameters;
+    if (info.methodOf != nullptr)
+        body_.typeParameters = info.methodOf->typeParameters;
+    scopes.pushScope();
+    const SyntaxNode &parameters = *info.node->children[1];
+    for (size_t i = 0; i < parameters.children.size(); ++i) {
+        const SyntaxNode &parameter = *parameters.children[i];
+        if (info.parameters[i] == Ty::Void)
+            report(DiagnosticCode::TypeMismatch, parameter, "a parameter cannot have type void");
+        Symbol symbol{info.parameters[i], false, true, i};
+        symbol.owner = &info;
+        scopes.declare(parameter, info.parameterNames[i], symbol);
+    }
+    if (info.isConstructor)
+        scopes.beginConstructor(info);
+    // same scope as the parameters (mutation 19: the body gets a scope of its own)
+    bool terminates = flow.checkBlock(*info.node->children[2], compilerMutation() == 19);
+    if (info.isConstructor && !terminates)
+        scopes.checkConstructorComplete(*info.node);
+    if (!terminates && info.returnType != Ty::Void && info.returnType != Ty::Error)
+        report(DiagnosticCode::MissingReturn, *info.node,
+               "function `" + info.name + "` must return a value of type " +
+                   tyName(info.returnType) + " on every path",
+               "add a `return` at the end of the function");
+    scopes.popScope();
+    body_ = BodyState{};
+    uses.endUseNode();
+}
+
+// A literal const is typed like before. Any other initializer is an expression of the module's
+// initializer context: calls, operators and so on (DECISIONS.md L-11.3). Its reads and calls are
+// noted under the value itself for the initialization analysis (L-11.5).
+void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
+    module_ = value.module;
+    if (value.type == Ty::Void) {
+        report(DiagnosticCode::TypeMismatch, *value.node, "a variable cannot have type void");
+        value.type = Ty::Error;
+    }
+    if (value.type == Ty::Error)
+        return;
+    if (value.value == nullptr) {
+        if (!value.isConst && compilerMutation() != 114) // mutation 114; a const: the parser
+            report(DiagnosticCode::UninitializedVariable, *value.node,
+                   "module-level `let " + value.name + "` needs a value",
+                   "it is initialized before `main` runs, so give it its first value here");
+        return;
+    }
+    body_ = BodyState{};
+    body_.function.current = value.module->initializer.get();
+    uses.beginUseNode(&value, value.name);
+    scopes.pushScope();
+    body_.sharingGlobal = value.isConst && value.value->kind == NodeKind::ShareArgument;
+    Ty type = expressions.checkValue(*value.value, value.type);
+    scopes.popScope();
+    body_ = BodyState{};
+    uses.endUseNode();
+    record(*value.node, value.type);
+    if (type != Ty::Error && !types.accepts(value.type, type))
+        report(DiagnosticCode::TypeMismatch, *value.value,
+               "cannot initialize " + tyName(value.type) +
+                   (value.isConst ? " const `" : " variable `") + value.name + "` with " +
+                   tyName(type));
+}
+
+// The field defaults of a class, typed once (they run at the start of its constructor).
+void BodyChecker::checkFieldDefaults(StructInfo &info) {
+    const ClassInfo &details = *info.classInfo;
+    body_ = BodyState{};
+    body_.typeParameters = info.typeParameters;
+    for (size_t i = 0; i < info.fields.size(); ++i) {
+        const SyntaxNode *value = details.fieldDefaults[i];
+        if (value == nullptr || details.fieldOwner[i] != &info)
+            continue;
+        Ty expected = info.fields[i].type;
+        Ty actual = expressions.checkValue(*value, expected);
+        if (actual != Ty::Error && expected != Ty::Error && !types.accepts(expected, actual))
+            report(DiagnosticCode::TypeMismatch, *value,
+                   "field `" + info.fields[i].name + "`: expected " + tyName(expected) +
+                       ", found " + tyName(actual));
+    }
+    body_ = BodyState{};
+}
+
+} // namespace saqut::compiler

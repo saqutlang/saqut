@@ -32,7 +32,7 @@ struct ModuleScope;
 
 // A std-only memory mechanism: a hidden `__name` that lowers to one HeavyIR instruction (or a pair
 // the verifier ties together) instead of a runtime call. It is typed by its kind, not by a
-// signature (DECISIONS.md K-73, K-78; TypeCheckerIntrinsic.cpp).
+// signature (DECISIONS.md K-73, K-78; check/IntrinsicCalls.cpp).
 enum class Intrinsic {
     None,
     ArrayPop,      // __array_pop(a : T[])           array_pop: drop the last element
@@ -199,7 +199,7 @@ struct ModuleScope {
     std::string symbolPrefix() const;
 };
 
-// How a struct or array argument of `send` / `spawn` leaves the sender (TypeCheckerOwnership.cpp).
+// How a struct or array argument of `send` / `spawn` leaves the sender (Ownership.cpp).
 enum class Transfer {
     MoveLocal, // an owned local: checked to be unique, then the local is emptied
     Temporary, // a freshly made value (literal, `receive`): checked to be unique

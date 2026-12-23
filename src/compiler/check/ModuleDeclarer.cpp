@@ -1,8 +1,8 @@
-// Type checker: files as modules (DECISIONS.md L-11, DECISIONS.md K-45-K-47). Each file declares its own
+// ModuleDeclarer: files as modules (DECISIONS.md L-11, K-45-K-47). Each file declares its own
 // names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file under the
 // local name. Module-level `const` is a literal constant, inlined where it is read.
-#include "compiler/TypeChecker.h"
-
+#include "compiler/check/ModuleDeclarer.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -11,15 +11,15 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-void TypeChecker::declareModuleTypes(ModuleScope &module) {
+void ModuleDeclarer::declareModuleTypes(ModuleScope &module) {
     module_ = &module;
     for (const SyntaxNode *item : module.unit->children) {
         if (item->kind == NodeKind::Struct)
-            declareStruct(*item);
+            declarer_.declareStruct(*item);
         else if (item->kind == NodeKind::Class || item->kind == NodeKind::Interface)
-            declareClass(*item);
+            declarer_.declareClass(*item);
         else if (item->kind == NodeKind::Enum)
-            declareEnum(*item);
+            declarer_.declareEnum(*item);
         else
             continue;
         module.ownNames.insert(std::string(item->text));
@@ -33,7 +33,7 @@ void TypeChecker::declareModuleTypes(ModuleScope &module) {
             program_.syncStructs[entry.first] = entry.second;
 }
 
-void TypeChecker::declareModuleValues(ModuleScope &module) {
+void ModuleDeclarer::declareModuleValues(ModuleScope &module) {
     module_ = &module;
     module.initializer = std::make_unique<FunctionInfo>();
     module.initializer->name = "initializer";
@@ -71,7 +71,7 @@ void TypeChecker::declareModuleValues(ModuleScope &module) {
     }
 }
 
-void TypeChecker::declareModuleValue(const SyntaxNode &declarator, bool exported, bool isConst) {
+void ModuleDeclarer::declareModuleValue(const SyntaxNode &declarator, bool exported, bool isConst) {
     std::string name(declarator.text);
     if (name.empty() || declarator.children.empty())
         return; // the parser reported it
@@ -82,7 +82,7 @@ void TypeChecker::declareModuleValue(const SyntaxNode &declarator, bool exported
     }
     auto info = std::make_unique<ModuleValueInfo>();
     info->name = name;
-    info->type = resolveType(*declarator.children[0]);
+    info->type = types_.resolveType(*declarator.children[0]);
     info->value = declarator.children.size() > 1 ? declarator.children[1] : nullptr;
     info->node = &declarator;
     info->module = module_;
@@ -96,53 +96,9 @@ void TypeChecker::declareModuleValue(const SyntaxNode &declarator, bool exported
     program_.values.push_back(std::move(info));
 }
 
-// A literal const is typed like before. Any other initializer is an expression of the module's
-// initializer context: calls, operators and so on (DECISIONS.md L-11.3). Its reads and calls are
-// noted under the value itself for the initialization analysis (L-11.5).
-void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
-    module_ = value.module;
-    if (value.type == Ty::Void) {
-        report(DiagnosticCode::TypeMismatch, *value.node, "a variable cannot have type void");
-        value.type = Ty::Error;
-    }
-    if (value.type == Ty::Error)
-        return;
-    if (value.value == nullptr) {
-        if (!value.isConst && compilerMutation() != 114) // mutation 114; a const: the parser
-            report(DiagnosticCode::UninitializedVariable, *value.node,
-                   "module-level `let " + value.name + "` needs a value",
-                   "it is initialized before `main` runs, so give it its first value here");
-        return;
-    }
-    current_ = value.module->initializer.get();
-    beginUseNode(&value, value.name);
-    scopes_.clear();
-    lateLocals_.clear();
-    loopDepth_ = 0;
-    currentClass_ = nullptr;
-    typeParameters_.clear();
-    pushScope();
-    sharingGlobal_ = value.isConst && value.value->kind == NodeKind::ShareArgument;
-    Ty type = checkValue(*value.value, value.type);
-    sharingGlobal_ = false;
-    popScope();
-    current_ = nullptr;
-    graphOwner_ = nullptr;
-    record(*value.node, value.type);
-    if (type != Ty::Error && !accepts(value.type, type))
-        report(DiagnosticCode::TypeMismatch, *value.value,
-               "cannot initialize " + tyName(value.type) + (value.isConst ? " const `" : " variable `") +
-                   value.name + "` with " + tyName(type));
-}
-
-const ModuleValueInfo *TypeChecker::findModuleValue(const std::string &name) const {
-    auto found = module_->values.find(name);
-    return found == module_->values.end() ? nullptr : found->second;
-}
-
 // Runs twice: `types` imports structs and enums (before field types are resolved), the second pass
 // functions and values and reports the names that are neither.
-void TypeChecker::importNames(ModuleScope &module, bool types) {
+void ModuleDeclarer::importNames(ModuleScope &module, bool types) {
     module_ = &module;
     std::unordered_set<std::string> localNames;
     for (const SyntaxNode *item : module.unit->children) {
@@ -172,8 +128,8 @@ void TypeChecker::importNames(ModuleScope &module, bool types) {
     }
 }
 
-bool TypeChecker::importType(const SyntaxNode &specifier, const ModuleScope &from,
-                             const std::string &name, const std::string &alias) {
+bool ModuleDeclarer::importType(const SyntaxNode &specifier, const ModuleScope &from,
+                                const std::string &name, const std::string &alias) {
     bool visible = from.exportedTypes.count(name) != 0;
     if (compilerMutation() == 72) // mutation 72: a private struct or enum can be imported
         visible = visible || (from.ownNames.count(name) != 0 &&
@@ -195,8 +151,8 @@ bool TypeChecker::importType(const SyntaxNode &specifier, const ModuleScope &fro
     return true;
 }
 
-void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &from,
-                              const std::string &name, const std::string &alias) {
+void ModuleDeclarer::importValue(const SyntaxNode &specifier, const ModuleScope &from,
+                                 const std::string &name, const std::string &alias) {
     // Only the file's own declarations count: a name it imported itself is not re-exported.
     std::vector<FunctionInfo *> functions;
     auto overloads = from.functions.find(name);
@@ -212,7 +168,7 @@ void TypeChecker::importValue(const SyntaxNode &specifier, const ModuleScope &fr
         (constant->second->exported || compilerMutation() == 67))
         exportedConstant = constant->second;
     if (functions.empty() && exportedConstant == nullptr) {
-        if (from.isStandard && standardMembers_.count(name) != 0)
+        if (from.isStandard && standard_.members().count(name) != 0)
             report(DiagnosticCode::InvalidImport, specifier,
                    "`" + name + "` is a member of a type, not a function you can import",
                    "call it on a value: `value." + name + "(...)`");
