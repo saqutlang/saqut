@@ -20,7 +20,7 @@ namespace saqut::rt {
 
 namespace {
 
-constexpr int kSlots = 64;   // subscribers at one time
+constexpr int kSlots = 64;   // subscribers at one time, a bit each in `deliver`
 constexpr int kSignals = 64; // signal numbers are 1 to 64
 
 struct Slot {
@@ -35,13 +35,19 @@ struct sigaction gBefore[kSignals + 1];
 
 uint64_t bit(int number) { return uint64_t{1} << (number - 1); }
 
+// The receivers are chosen before the first of them is woken: a program that subscribes again once it
+// has the signal would otherwise get the same signal a second time.
 void deliver(int number) {
     int saved = errno;
-    for (Slot &slot : gSlots)
-        if (slot.mask.load() & bit(number)) {
+    uint64_t receivers = 0;
+    for (int i = 0; i < kSlots; ++i)
+        if (gSlots[i].mask.load() & bit(number))
+            receivers |= uint64_t{1} << i;
+    for (int i = 0; i < kSlots; ++i)
+        if ((receivers >> i & 1) != 0 && (gSlots[i].mask.load() & bit(number)) != 0) {
             char byte = static_cast<char>(number);
             // a full pipe already tells that there are signals
-            [[maybe_unused]] ssize_t written = write(slot.write.load(), &byte, 1);
+            [[maybe_unused]] ssize_t written = write(gSlots[i].write.load(), &byte, 1);
         }
     errno = saved;
 }
