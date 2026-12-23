@@ -1,0 +1,32 @@
+// The system modules from many green threads at once; the user database is asked on the blocking
+// pool, with more askers than it has threads.
+// OUTPUT: 50
+import { osUser, processMemory } from "os";
+import { env, args } from "sys";
+import { monotonicNanos } from "time";
+
+void worker(done : channel<int>) {
+    let user : string = osUser() ?? "(none)";
+    let good : int = 0;
+    for (let i : int = 0; i < 20; i += 1) {
+        let before : long = monotonicNanos();
+        if ((osUser() ?? "(none)") == user && args().length == 0 && processMemory() > 0 &&
+            env("SAQUT_SURELY_NOT_SET") == null && monotonicNanos() >= before) {
+            good += 1;
+        }
+    }
+    done.send(good / 20);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(50);
+    for (let i : int = 0; i < 50; i += 1) {
+        spawn worker(done);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 50; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum);
+    return 0;
+}
