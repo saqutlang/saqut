@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace saqut::backend {
 
@@ -52,5 +53,10 @@ private:
 // AOT: optimize the LightIR module for the host and write it as an ELF object file
 // (DWARF included, if the module has debug information). Linking is the driver's job.
 bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string &path, std::string &error);
+
+// The same module as text for a reader: the optimized LLVM IR of the functions `names`, or their
+// assembly. The names must be functions the module defines.
+bool emitListing(const lir::Module &m, const JitOptions &opts, bool assembly,
+                 const std::vector<std::string> &names, std::string &out, std::string &error);
 
 } // namespace saqut::backend

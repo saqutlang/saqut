@@ -346,7 +346,16 @@ bool Jit::add(const lir::Module &m, std::string &error) {
     return true;
 }
 
-bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string &path, std::string &error) {
+namespace {
+
+// What an ahead-of-time compilation works on: the optimized module and the host's target machine.
+struct HostCode {
+    llvm::LLVMContext context;
+    std::unique_ptr<llvm::TargetMachine> machine;
+    std::unique_ptr<llvm::Module> module;
+};
+
+bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error) {
     static bool inited = [] {
         llvm::InitializeNativeTarget();
         llvm::InitializeNativeTargetAsmPrinter();
@@ -375,22 +384,78 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
     if (!tm) { error = errStr(tm.takeError()); return false; }
     target.dataLayout = (*tm)->createDataLayout().getStringRepresentation();
 
-    llvm::LLVMContext ctx;
     JitOptions o = opts;
     o.asan = false;
     o.tsan = false;
-    auto mod = buildModule(m, ctx, target, tm->get(), o, error);
-    if (!mod) return false;
+    code.module = buildModule(m, code.context, target, tm->get(), o, error);
+    if (!code.module) return false;
+    code.machine = std::move(*tm);
+    return true;
+}
+
+bool writeMachineCode(HostCode &code, llvm::raw_pwrite_stream &out, llvm::CodeGenFileType type,
+                      std::string &error) {
+    llvm::legacy::PassManager pm;
+    if (code.machine->addPassesToEmitFile(pm, out, nullptr, type)) {
+        error = "the target cannot produce this kind of file";
+        return false;
+    }
+    pm.run(*code.module);
+    return true;
+}
+
+// The lines of one function in the assembly of a module: from its label to its `.size`.
+std::string assemblyOf(llvm::StringRef text, const std::string &name) {
+    std::string label = name + ":", size = "\t.size\t" + name + ",", found;
+    bool inside = false;
+    while (!text.empty()) {
+        auto [line, rest] = text.split('\n');
+        text = rest;
+        inside = inside || line.starts_with(label);
+        if (inside)
+            found += line.str() + "\n";
+        if (inside && line.starts_with(size))
+            break;
+    }
+    return found;
+}
+
+} // namespace
+
+bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string &path,
+                std::string &error) {
+    HostCode code;
+    if (!buildHostCode(m, opts, code, error))
+        return false;
     std::error_code ec;
     llvm::raw_fd_ostream out(path, ec, llvm::sys::fs::OF_None);
     if (ec) { error = path + ": " + ec.message(); return false; }
-    llvm::legacy::PassManager pm;
-    if ((*tm)->addPassesToEmitFile(pm, out, nullptr, llvm::CodeGenFileType::ObjectFile)) {
-        error = "the target cannot produce an object file";
+    if (!writeMachineCode(code, out, llvm::CodeGenFileType::ObjectFile, error))
         return false;
-    }
-    pm.run(*mod);
     out.flush();
+    return true;
+}
+
+bool emitListing(const lir::Module &m, const JitOptions &opts, bool assembly,
+                 const std::vector<std::string> &names, std::string &out, std::string &error) {
+    HostCode code;
+    if (!buildHostCode(m, opts, code, error))
+        return false;
+    llvm::SmallString<0> text;
+    llvm::raw_svector_ostream stream(text);
+    if (assembly) {
+        if (!writeMachineCode(code, stream, llvm::CodeGenFileType::AssemblyFile, error))
+            return false;
+        for (const std::string &name : names)
+            out += assemblyOf(text.str(), name) + "\n";
+        return true;
+    }
+    for (const std::string &name : names)
+        if (const llvm::Function *function = code.module->getFunction(name)) {
+            function->print(stream);
+            stream << "\n";
+        }
+    out += text.str().str();
     return true;
 }
 
