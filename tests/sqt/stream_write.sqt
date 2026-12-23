@@ -1,0 +1,246 @@
+// `write` and `writeBytes` of "stdout" and "stderr": no newline added, in order with `print`,
+// bytes as they are, from several threads at once.
+import { write, writeBytes } from "stdout";
+import { write as writeError, writeBytes as writeErrorBytes } from "stderr";
+
+void out(result : Result<void>) {
+    result catch e {
+        print(e.message);
+    };
+}
+
+void worker(done : channel<int>) {
+    for (let i : int = 0; i < 50; i = i + 1) {
+        out(write("line\n"));
+    }
+    done.send(1);
+}
+
+int main() {
+    print("one");
+    out(write("tw"));
+    out(write("o\n"));
+    print("three");
+    out(write(""));
+    let none : byte[] = [];
+    out(writeBytes(none));
+    out(writeBytes([102, 111, 117, 114, 10]));
+    out(writeError("to the "));
+    out(writeErrorBytes([101, 114, 114, 111, 114, 32, 115, 116, 114, 101, 97, 109]));
+    let done : channel<int> = channel<int>(4);
+    for (let i : int = 0; i < 4; i = i + 1) {
+        spawn worker(done);
+    }
+    for (let i : int = 0; i < 4; i = i + 1) {
+        done.receive() ?? 0;
+    }
+    print("end");
+    return 0;
+}
+
+// STDERR_HAS: to the error stream
+// OUTPUT: one
+// OUTPUT: two
+// OUTPUT: three
+// OUTPUT: four
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: line
+// OUTPUT: end

@@ -1,0 +1,5 @@
+// `import { exit } from "process";` (DECISIONS.md K-132).
+
+// Writes out what is buffered and ends the program at once with this exit code; other threads are
+// not waited for.
+export void exit(code : int) : rt_process_exit from "runtime";

@@ -1,0 +1,21 @@
+// `import { write, writeBytes } from "stdout";` The standard output as a stream (DECISIONS.md K-139). The
+// bytes go out as they are, without a newline; a write that fails (a closed pipe, a full disk) is
+// the `Result`'s error. The order with `print` is kept.
+
+bool streamWrite(stream : int, text : string) : rt_stream_write from "runtime";
+bool streamWriteBytes(stream : int, data : byte[]) : rt_stream_write_bytes from "runtime";
+string streamReason() : rt_ffi_error_reason from "runtime";
+
+export Result<void> write(text : string) {
+    if (!streamWrite(1, text)) {
+        return Error("write to stdout: " + streamReason());
+    }
+    return;
+}
+
+export Result<void> writeBytes(data : byte[]) {
+    if (!streamWriteBytes(1, data)) {
+        return Error("writeBytes to stdout: " + streamReason());
+    }
+    return;
+}

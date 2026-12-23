@@ -1,0 +1,47 @@
+// `exit(n)` (DECISIONS.md K-132): what was printed goes out, the exit code is n, and neither the
+// rest of the program nor a thread that still runs or waits for a file is waited for.
+// TEMP_DIR
+import { exit } from "process";
+import { write } from "stdout";
+import { readFile, writeFile } from "fs";
+import { sleep } from "thread";
+
+void forever() {
+    while (true) {
+        sleep(1000);
+    }
+}
+
+void reader() {
+    while (true) {
+        let data : byte[] = [];
+        let found : byte[] = readFile("big") catch e {
+            yield data;
+        };
+    }
+}
+
+void main() {
+    let data : byte[] = [];
+    for (let i : int = 0; i < 1000000; i = i + 1) {
+        data.push(1);
+    }
+    writeFile("big", data) catch e {
+        print(e.message);
+    };
+    spawn forever();
+    for (let i : int = 0; i < 6; i = i + 1) {
+        spawn reader();
+    }
+    sleep(20);
+    print("printed");
+    write("written, no newline") catch e {
+    };
+    print("buffered");
+    exit(7);
+    print("never");
+}
+
+// EXIT: 7
+// OUTPUT: printed
+// OUTPUT: written, no newlinebuffered
