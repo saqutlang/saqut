@@ -191,6 +191,8 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
             code = parseValue(argc, argv, i, line.outPath, "a file name: -o <output>");
         else if (is(argv[i], "--fn"))
             code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
+        else if (line.command == "exec" && !line.file && std::strncmp(argv[i], "--", 2) != 0)
+            line.file = argv[i]; // the program text, which may start with `-`
         else if (argv[i][0] == '-')
             code = parseFlag(argv[i], line);
         else if (i == 1)

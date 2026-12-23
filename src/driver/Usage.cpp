@@ -23,7 +23,7 @@ void printUsage() {
         "  --fn <name>   only this function (ir)\n"
         "  --asm         assembly instead of LLVM IR (ir)\n"
         "  --debug       debug information and runtime checks\n"
-        "  --            what follows goes to the program (run, bench)\n"
+        "  --            what follows goes to the program (run, bench, exec)\n"
         "  --help        this text\n"
         "  --version     the version");
 }

@@ -13,8 +13,6 @@
 
 namespace saqut::driver {
 
-namespace {
-
 // Each diagnostic is printed against the file its span points into.
 void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources) {
     for (const frontend::Diagnostic &diagnostic : sink.diagnostics()) {
@@ -24,8 +22,6 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
         std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, *file).c_str());
     }
 }
-
-} // namespace
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files) {

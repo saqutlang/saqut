@@ -2,6 +2,7 @@
 #include "driver/Commands.h"
 
 #include "driver/BenchCommand.h"
+#include "driver/ExecCommand.h"
 #include "driver/HirDriver.h"
 #include "driver/IrCommand.h"
 #include "driver/LirDriver.h"
@@ -54,9 +55,10 @@ int checkFlags(const Request &request) {
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
     if ((line.function || line.assembly) && request.command != "ir")
         return mistake("--fn and --asm belong to ir: saqut ir <file.sqt> [--fn <name>] [--asm]");
-    if (!line.programArgs.empty() && request.command != "run" && request.command != "bench")
+    if (!line.programArgs.empty() && request.command != "run" && request.command != "bench" &&
+        request.command != "exec")
         return mistake("arguments after `--` are for a program: saqut run <file.sqt> -- ...");
-    if (line.runtimeFlag && request.command != "run")
+    if (line.runtimeFlag && request.command != "run" && request.command != "exec")
         return mistake("--cycles only works with run: an executable has its own settings");
     return 0;
 }
@@ -124,21 +126,26 @@ int inspect(const Request &request) {
 int runFileCommand(const Request &request) {
     const std::string &command = request.command;
     bool known = command == "run" || command == "build" || command == "check" || command == "ir" ||
-                 command == "bench" || command == "fmt" || command == "lower";
+                 command == "bench" || command == "exec" || command == "fmt" || command == "lower";
     if (!known) {
-        std::fprintf(
-            stderr,
-            "saqut: unknown command '%s' (run, build, check, ir, bench, lsp, dap, help; %s)\n",
-            command.c_str(), kUsageLine);
+        std::fprintf(stderr,
+                     "saqut: unknown command '%s' (run, build, check, ir, bench, exec, lsp, dap, "
+                     "help; %s)\n",
+                     command.c_str(), kUsageLine);
         return 2;
     }
     if (!request.file) {
+        if (command == "exec")
+            return mistake("exec needs a program text: saqut exec \"<text>\"");
         std::fprintf(stderr, "saqut: %s needs a file: saqut %s <file.sqt>%s\n", command.c_str(),
                      command.c_str(), command == "build" ? " -o <output>" : "");
         return 2;
     }
     if (int code = checkFlags(request))
         return code;
+    if (command == "exec")
+        return execCommand(request.file, request.line.options, request.line.dumpLIR,
+                           request.line.timing, request.line.programArgs);
     if (command == "run")
         return run(request);
     if (command == "build")

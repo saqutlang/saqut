@@ -2,6 +2,7 @@
 #pragma once
 
 #include "backend/Jit.h"
+#include "compiler/Compiler.h"
 #include "heavyir/HIR.h"
 
 #include <memory>
@@ -10,6 +11,9 @@
 #include <vector>
 
 namespace saqut::driver {
+
+// Each diagnostic on stderr, against the file its span points into.
+void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources);
 
 // Loads, checks and emits the HeavyIR; every diagnostic is printed. 0 and a module, or the exit
 // code of a program that never runs (1: errors, 2: unreadable). `files` receives the paths of the
