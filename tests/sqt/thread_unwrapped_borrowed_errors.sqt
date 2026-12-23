@@ -1,0 +1,56 @@
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// ERROR: SendNotOwned
+// Opening a `Result` or an `opt` does not make a borrowed value owned (DECISIONS.md K-120/24b).
+struct Item { id : int; }
+
+Item make() { return {id = 1}; }
+Result<Item> tryMake() { return {id = 1}; }
+opt<Item> maybe() { return null; }
+
+void yieldParameter(ch : channel<Item>, kept : Item) {
+    let item : Item = tryMake() catch e { yield kept; };
+    ch.send(item);
+}
+
+void yieldOnOnePath(ch : channel<Item>, kept : Item, flag : bool) {
+    let item : Item = maybe() else {
+        if (flag) { yield make(); }
+        yield kept;
+    };
+    ch.send(item);
+}
+
+void yieldInElseIf(ch : channel<Item>, items : Item[], n : int) {
+    let item : Item = if (n == 0) { yield make(); } else if (n == 1) { yield items[0]; } else { yield make(); };
+    ch.send(item);
+}
+
+void yieldInSwitch(ch : channel<Item>, kept : Item, n : int) {
+    let item : Item = switch (n) { case 1: { yield make(); } default: { yield kept; } };
+    ch.send(item);
+}
+
+void openLocal(ch : channel<Item>, kept : opt<Item>) {
+    let item : Item = kept else { return; };
+    ch.send(item);
+}
+
+void nested(ch : channel<Item>, kept : Item) {
+    let item : Item = tryMake() catch e { yield maybe() else { yield kept; }; };
+    ch.send(item);
+}
+
+Result<void> openResultLocal(ch : channel<Item>, kept : Result<Item>) {
+    let item : Item = kept?;
+    ch.send(item);
+    return;
+}
+
+int main() {
+    return 0;
+}

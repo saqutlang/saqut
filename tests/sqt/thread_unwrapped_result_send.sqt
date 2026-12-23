@@ -1,0 +1,77 @@
+// OUTPUT: 1 a
+// OUTPUT: 2 b
+// OUTPUT: 3 c
+// OUTPUT: 4 d
+// OUTPUT: 5 e
+// OUTPUT: 6 f
+// OUTPUT: 7 g
+// OUTPUT: 8 h
+// OUTPUT: 9 i
+// OUTPUT: done
+// A call result stays owned when its `Result` or `opt` is opened (DECISIONS.md K-120/24b).
+struct Item { id : int; name : string; }
+
+Item make(id : int, name : string) { return {id = id, name = name}; }
+Result<Item> tryMake(id : int, name : string) {
+    if (id < 0) { return Error("negative"); }
+    return {id = id, name = name};
+}
+opt<Item> maybe(id : int, name : string) {
+    if (id < 0) { return null; }
+    return {id = id, name = name};
+}
+
+void show(item : Item, done : channel<int>) {
+    print(item.id as string + " " + item.name);
+    done.send(item.id);
+}
+
+Result<void> propagate(done : channel<int>) {
+    let item : Item = tryMake(1, "a")?;
+    spawn show(item, done);
+    done.receive();
+    spawn show(tryMake(2, "b")?, done);
+    done.receive();
+    return;
+}
+
+void unwrap(done : channel<int>) {
+    let third : Item = tryMake(3, "c") catch e { return; };
+    spawn show(third, done);
+    done.receive();
+    let fourth : Item = tryMake(-1, "x") catch e { yield make(4, "d"); };
+    spawn show(fourth, done);
+    done.receive();
+    let fifth : Item = maybe(5, "e") else { return; };
+    spawn show(fifth, done);
+    done.receive();
+    let sixth : Item = maybe(-1, "x") else {
+        if (done.length == 0) { yield make(6, "f"); }
+        yield {id = 0, name = "none"};
+    };
+    spawn show(sixth, done);
+    done.receive();
+}
+
+void choose(n : int, done : channel<int>) {
+    let seventh : Item = if (n == 0) { yield make(0, "x"); } else if (n == 1) { yield make(7, "g"); } else { yield make(1, "y"); };
+    spawn show(seventh, done);
+    done.receive();
+    let eighth : Item = switch (n) { case 1: { yield make(8, "h"); } default: { yield make(0, "z"); } };
+    spawn show(eighth, done);
+    done.receive();
+}
+
+int main() {
+    let done : channel<int> = channel<int>(4);
+    propagate(done) catch e { print(e.message); };
+    unwrap(done);
+    choose(1, done);
+    let queue : channel<Item> = channel<Item>(1);
+    queue.send(make(9, "i"));
+    let ninth : Item = queue.receive() else { return 1; };
+    spawn show(ninth, done);
+    done.receive();
+    print("done");
+    return 0;
+}

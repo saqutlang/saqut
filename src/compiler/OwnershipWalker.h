@@ -152,6 +152,8 @@ class Walker {
 
     // Is the value of this expression one nobody else holds, as far as this function can tell?
     bool isOwned(const SyntaxNode &node) const;
+    bool yieldsOwned(const SyntaxNode &node) const;
+    static bool isValueExpression(NodeKind kind);
     static std::string sourceText(const SyntaxNode &node);
     // One argument of `send` / `spawn`.
     void transfer(const SyntaxNode &argument, const char *by);

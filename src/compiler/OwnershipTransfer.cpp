@@ -4,6 +4,36 @@
 
 namespace saqut::compiler::ownership {
 
+// Does every `yield` that leaves the value expression around `node` give an owned value? A block
+// without a `yield` returns or panics, so it gives no value at all.
+bool Walker::yieldsOwned(const SyntaxNode &node) const {
+    if (compilerMutation() == 590) // mutation 590: what a block yields is not looked at
+        return true;
+    if (node.kind == NodeKind::Yield)
+        return isOwned(*node.children[0]);
+    if (isValueExpression(node.kind) || node.kind == NodeKind::Lambda) // its `yield`s are its own
+        return true;
+    for (const SyntaxNode *child : node.children)
+        if (child != nullptr && !yieldsOwned(*child))
+            return false;
+    return true;
+}
+
+bool Walker::isValueExpression(NodeKind kind) {
+    switch (kind) {
+    case NodeKind::Catch:
+    case NodeKind::Else:
+    case NodeKind::IfExpression:
+    case NodeKind::SwitchExpression:
+    case NodeKind::WhileExpression:
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
+        return true;
+    default:
+        return false;
+    }
+}
+
 // Is the value of this expression one nobody else holds, as far as this function can tell?
 bool Walker::isOwned(const SyntaxNode &node) const {
     if (compilerMutation() == 196) // mutation 196: every expression counts as owned
@@ -17,6 +47,20 @@ bool Walker::isOwned(const SyntaxNode &node) const {
     case NodeKind::Paren:
     case NodeKind::MoveArgument:
         return isOwned(*node.children[0]);
+    case NodeKind::Propagate: // `f()?` is as owned as the `Result` it opens
+        return isOwned(*node.children[0]) && compilerMutation() != 591; // mutation 591: never
+    case NodeKind::Catch:
+    case NodeKind::Else:
+        return isOwned(*node.children[0]) && yieldsOwned(*node.children[1]);
+    case NodeKind::IfExpression:
+    case NodeKind::SwitchExpression:
+        for (size_t i = 1; i < node.children.size(); ++i) {
+            const SyntaxNode &branch = *node.children[i];
+            bool isElseIf = branch.kind == NodeKind::IfExpression;
+            if (!(isElseIf ? isOwned(branch) : yieldsOwned(branch)))
+                return false;
+        }
+        return true;
     case NodeKind::Binary:
         return node.text == "??" && isOwned(*node.children[0]) && isOwned(*node.children[1]);
     case NodeKind::Call: // a function or method result (K-120/24b); a getter's alias panics at run

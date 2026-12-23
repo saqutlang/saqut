@@ -1,0 +1,20 @@
+// PANIC: panic: value is still referenced elsewhere; use copy
+// A getter behind a `Result` gives a value that is still held: the send finds out while running.
+struct Item { id : int; }
+class Store {
+    item : Item = {id = 1};
+    public Result<Item> get() { return this.item; }
+}
+
+Result<void> give(store : Store, ch : channel<Item>) {
+    let item : Item = store.get()?;
+    ch.send(item);
+    return;
+}
+
+int main() {
+    let store : Store = new Store();
+    let ch : channel<Item> = channel<Item>(1);
+    give(store, ch) catch e { print(e.message); };
+    return 0;
+}
