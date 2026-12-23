@@ -3,6 +3,8 @@
 #include "compiler/ProgramInfo.h"
 #include "frontend/Lexer.h"
 #include "language/Completion.h"
+#include "language/CursorContext.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -10,7 +12,6 @@
 namespace saqut::language {
 
 using frontend::Token;
-using frontend::TokenKind;
 
 namespace {
 
@@ -42,21 +43,6 @@ std::string closers(const std::string &text, bool braces) {
             result += open[i] == '(' ? ")" : "]";
     }
     return result;
-}
-
-// True inside a comment or a string literal.
-bool inCommentOrString(const frontend::SourceFile &file, size_t offset) {
-    frontend::DiagnosticSink sink;
-    for (const Token &token : frontend::lexAll(file, sink)) {
-        bool comment = token.kind == TokenKind::LineComment;
-        bool inside = offset > token.span.begin &&
-                      (offset < token.span.end || (comment && offset == token.span.end));
-        if (!inside)
-            continue;
-        if (comment || token.kind == TokenKind::BlockComment || token.text.substr(0, 1) == "\"")
-            return true;
-    }
-    return false;
 }
 
 // The cursor's word follows a `.`: only members belong there.
@@ -112,20 +98,40 @@ compiler::CheckedProgram checkWith(const compiler::CheckedProgram &original,
 
 } // namespace
 
-std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file,
-                                                size_t offset) const {
+std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file, size_t offset,
+                                                char typed) const {
     offset = std::min(offset, file.size());
+    if (auto paths = importPathCompletions(file, offset))
+        return std::move(*paths);
+    // elsewhere these open a string, a comment or a division
+    if ((typed == '"' || typed == '/') &&
+        compilerMutation() != 430) // mutation 430: they list names
+        return {};
     if (checked_.sources().files.empty() || inCommentOrString(file, offset))
         return {};
+    ImportPlace place = importPlace(file, offset);
+    if (compilerMutation() == 427) // mutation 427: an import statement is like any other
+        place = ImportPlace::None;
+    if (place == ImportPlace::Nothing)
+        return {};
+    if (place == ImportPlace::From)
+        return {{"from", "keyword", {}, SymbolKind::Keyword, {}, false}};
     std::vector<std::string> candidates = repairedTexts(file.text(), offset);
     for (const std::string &candidate : candidates) {
         compiler::CheckedProgram patched = checkWith(checked_, file.name(), candidate);
         std::vector<Completion> result = listCompletions(patched);
+        if (afterNew(file, offset) &&
+            compilerMutation() != 429) // mutation 429: any type after `new`
+            std::erase_if(result, [](const Completion &item) {
+                return item.kind != SymbolKind::Class && item.name != "channel";
+            });
         if (!result.empty())
             return result;
     }
-    return afterDot(file.text(), offset) ? std::vector<Completion>()
-                                         : topLevelCompletions(checked_, file.id());
+    // no list of names is better than a wrong one
+    if (place == ImportPlace::Names || afterDot(file.text(), offset))
+        return {};
+    return topLevelCompletions(checked_, file.id());
 }
 
 } // namespace saqut::language

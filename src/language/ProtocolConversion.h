@@ -28,6 +28,7 @@ llvm::json::Value definitionJson(const Definition &definition, const UriOf &uriO
 llvm::json::Value locationsJson(const std::vector<Location> &locations, const UriOf &uriOf);
 llvm::json::Value hoverJson(const LineIndex &lines, const Hover &hover);
 llvm::json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbols);
-llvm::json::Value completionsJson(const std::vector<Completion> &completions);
+llvm::json::Value completionsJson(const LineIndex &lines,
+                                  const std::vector<Completion> &completions);
 
 } // namespace saqut::language

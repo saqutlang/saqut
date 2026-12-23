@@ -42,6 +42,10 @@ int symbolNumber(SymbolKind kind) {
         return 2;
     case SymbolKind::Keyword:
         return 13;
+    case SymbolKind::File:
+        return 1;
+    case SymbolKind::Folder:
+        return 13; // not in the outline
     }
     return 13;
 }
@@ -78,6 +82,10 @@ int completionNumber(SymbolKind kind) {
         return 9;
     case SymbolKind::Keyword:
         return 14;
+    case SymbolKind::File:
+        return 17;
+    case SymbolKind::Folder:
+        return 19;
     }
     return 1;
 }
@@ -189,7 +197,7 @@ json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbo
     return array;
 }
 
-json::Value completionsJson(const std::vector<Completion> &completions) {
+json::Value completionsJson(const LineIndex &lines, const std::vector<Completion> &completions) {
     json::Array array;
     for (const Completion &completion : completions) {
         json::Object item{{"label", jsonText(completion.name)},
@@ -198,6 +206,12 @@ json::Value completionsJson(const std::vector<Completion> &completions) {
             item["detail"] = jsonText(completion.detail);
         if (!completion.documentation.empty())
             item["documentation"] = jsonText(completion.documentation);
+        if (completion.replace)
+            item["textEdit"] = json::Object{{"range", rangeJson(lines, *completion.replace)},
+                                            {"newText", jsonText(completion.name)}};
+        if (completion.retrigger)
+            item["command"] =
+                json::Object{{"title", "Suggest"}, {"command", "editor.action.triggerSuggest"}};
         array.push_back(std::move(item));
     }
     return array;

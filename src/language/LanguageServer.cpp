@@ -162,7 +162,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"hoverProvider", true},
         {"referencesProvider", true},
         {"documentSymbolProvider", true},
-        {"completionProvider", json::Object{{"triggerCharacters", json::Array{"."}}}}};
+        {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
     return json::Object{
         {"capabilities", std::move(capabilities)},
         {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};

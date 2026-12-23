@@ -185,8 +185,8 @@ void testConversion() {
                       "selectionRange":{"start":{"line":0,"character":0},
                                         "end":{"line":0,"character":3}}}]}])"));
 
-    CHECK(same(completionsJson({{"len", "int", "", SymbolKind::Field},
-                                {"while", "", "loop", SymbolKind::Keyword}}),
+    CHECK(same(completionsJson(lines, {{"len", "int", "", SymbolKind::Field},
+                                       {"while", "", "loop", SymbolKind::Keyword}}),
                R"([{"label":"len","kind":5,"detail":"int"},
                    {"label":"while","kind":14,"documentation":"loop"}])"));
 }
