@@ -15,6 +15,11 @@ if [ ! -f "$llvm/LLVMConfig.cmake" ]; then
   exit 1
 fi
 
+# CMake refuses a build/ whose folder was moved or copied: configure it from scratch
+if [ -f build/CMakeCache.txt ] && ! grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$PWD" build/CMakeCache.txt; then
+  rm -rf build/CMakeCache.txt build/CMakeFiles
+fi
+
 # every switch is written out: a build/ that was made for debugging or testing becomes a release too
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLVM_DIR="$(cd "$llvm" && pwd)" \
   -DSAQUT_ASAN=OFF -DSAQUT_TSAN=OFF -DSAQUT_MUTATION_TESTS=OFF -DSAQUT_EXPERIMENT=OFF >/dev/null
