@@ -68,6 +68,9 @@ void BodyEmitter::emitFunction(const PendingBody &body) {
     builder_.beginFunction(function);
     context_.locate(*info.node);
     builder_.setLocation(function, {fileId_, 0, 0});
+    builder_.setFunctionDefinitionLine(
+        function,
+        static_cast<unsigned>(context_.fileOf(*info.node).lineColumn(info.node->span.begin).line));
     if (!isLeafBody(program_, *info.node))
         flow_.emitSafepoint(); // the poll at the start of the entry block (K-103); a leaf function
                                // needs none

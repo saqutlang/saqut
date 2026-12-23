@@ -23,7 +23,10 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
     auto &types = module.types;
     auto *userMain = module.getFunction("main");
     userMain->name = "saqut_main"; // linkage name; the visible name stays "main"
-    if (options.debugger && userMain->dbgName.empty())
+    bool profile = !options.profileOutput.empty();
+    if (profile) // inlined into the bridge, which has no line information, it would lose its own
+        userMain->attrs |= lir::FnAttr::NoInline;
+    if ((options.debugger || profile) && userMain->dbgName.empty())
         userMain->dbgName = "main";
     auto *init = hir::declareRuntimeFunction(module, hir::RuntimeId::rt_aot_init);
     auto *finish = hir::declareRuntimeFunction(module, hir::RuntimeId::rt_aot_finish);
@@ -40,6 +43,9 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
     builder.ret(result);
     auto *main = module.addFunction("main", types.i32(), {types.i32(), types.ptr()});
     builder.setInsertPoint(main->addBlock("entry"));
+    if (profile) // the sampler starts before the runtime has any thread
+        builder.call(hir::declareRuntimeFunction(module, hir::RuntimeId::rt_profile_start),
+                     {module.addString("saqut.profile.output", options.profileOutput, true)});
     builder.call(init, {main->arg(0), main->arg(1)});
     builder.ret(builder.call(finish, {builder.call(run, {})}));
 }
@@ -48,7 +54,8 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
 // `out`, so a failure leaves whatever was there.
 int writeExecutable(const lir::Module &module, const backend::JitOptions &options,
                     const std::string &out) {
-    if (!checkLinkerFiles())
+    bool profile = !options.profileOutput.empty();
+    if (!checkLinkerFiles(profile))
         return 1;
     BuildDirectory directory;
     if (!directory.create(out))
@@ -64,7 +71,7 @@ int writeExecutable(const lir::Module &module, const backend::JitOptions &option
     if (std::getenv("SAQUT_KEEP_OBJ"))
         std::filesystem::copy_file(object, out + ".o",
                                    std::filesystem::copy_options::overwrite_existing, failed);
-    if (!linkExecutable(object, linked))
+    if (!linkExecutable(object, linked, profile))
         return 1;
     if (std::rename(linked.c_str(), out.c_str()) != 0) {
         std::fprintf(stderr, "saqut: cannot write '%s': %s\n", out.c_str(), std::strerror(errno));
@@ -80,7 +87,7 @@ int buildModule(const hir::Module &module, const backend::JitOptions &options,
     if (!checkEntryPoint(module))
         return 1;
     std::string error;
-    auto lowered = lowerChecked(module, error, options.debugger);
+    auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty());
     if (!lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return 1;

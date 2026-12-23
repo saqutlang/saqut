@@ -26,6 +26,29 @@ bool sameLocation(const SrcLoc &a, const SrcLoc &b) {
     return a.file == b.file && a.line == b.line && a.col == b.col;
 }
 
+// Decimal arithmetic is expanded inline: no runtime function shows that the time was spent in it.
+bool isDecimalArithmetic(const Instruction &I) {
+    switch (I.op) {
+    case Opcode::DAdd:
+    case Opcode::DSub:
+    case Opcode::DMul:
+    case Opcode::DDiv:
+    case Opcode::DNeg:
+    case Opcode::IntToDec:
+    case Opcode::DecToInt:
+        return true;
+    case Opcode::Intrinsic:
+        // mutation 514: checked decimal arithmetic is not marked
+        if (compilerMutation() == 514)
+            return false;
+        return I.intrin == Intrin::DMulOv || I.intrin == Intrin::DDivOv ||
+               ((I.intrin == Intrin::SAddOv || I.intrin == Intrin::SSubOv) && !I.ops.empty() &&
+                I.ops[0]->type->isDec());
+    default:
+        return false;
+    }
+}
+
 } // namespace
 
 void FunctionBodyLowering::define(const Function &f) {
@@ -85,6 +108,8 @@ void FunctionBodyLowering::lowerBlocks(const Function &f) {
             joins = joins && sameLocation(I->loc, previous);
             if (joins && debug_)
                 debug_->setNoStatement();
+            else if (debug_ && debug_->marksDecimal() && isDecimalArithmetic(*I))
+                debug_->setDecimalLoc(I->loc);
             else
                 setLoc(I->loc);
             auto *v = instructions_.inst(*I);

@@ -52,6 +52,10 @@ class DebugInfo {
     void declareLocal(const lir::Variable &v, llvm::AllocaInst *slot, llvm::BasicBlock *entry);
     void setLoc(const lir::SrcLoc &loc);
     void setNoStatement();
+    // `bench --profile`: the instructions that follow are decimal arithmetic. They are shown to
+    // the profiler as inlined from a function of that name; the code does not change.
+    bool marksDecimal() const { return profile_; }
+    void setDecimalLoc(const lir::SrcLoc &loc);
     void declareInstruction(const lir::Instruction &I, llvm::Value *address);
     void endFunction() { dib_->finalizeSubprogram(subprogram_); }
     void finalize() { dib_->finalize(); }
@@ -75,6 +79,9 @@ class DebugInfo {
     llvm::DIFile *functionFile_ = nullptr;   // the function's file
     std::unordered_map<unsigned, llvm::DILexicalBlockFile *> lexFiles_; // other files' locations
     llvm::DISubprogram *subprogram_ = nullptr;
+    llvm::DISubprogram *decimalSubprogram_ = nullptr;
+    const bool lineTablesOnly_; // names and lines, no types and no variables
+    const bool profile_;
     const lir::Function *current_ = nullptr;
 };
 

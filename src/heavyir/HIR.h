@@ -309,6 +309,9 @@ class Function {
     // "free"...), index of the self parameter (-1 = none). The IR name (linkage name) stays
     // separate.
     std::string dbgName, dbgKind;
+    // where the user wrote the function (`bench --profile`, K-146); 0: the compiler made it. Not
+    // part of the text form.
+    unsigned definitionLine = 0;
     TypeDef *dbgOwner = nullptr;
     int dbgSelf = -1;
     bool hasDebug() const {

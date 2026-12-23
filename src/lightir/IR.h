@@ -442,6 +442,10 @@ public:
     // Source file table (1-based: files[0] = #1). DWARF is produced if it is non-empty.
     std::vector<std::string> files;
     unsigned addFile(const std::string &path); // returns the existing index if present
+    // `bench --profile` (K-146): frame pointers are kept, and decimal arithmetic is marked so a
+    // sample in it can be told from the code around it. `lineTablesOnly`: no types, no variables.
+    bool profile = false;
+    bool lineTablesOnly = false;
 
     explicit Module(std::string n) : name(std::move(n)) {}
 
