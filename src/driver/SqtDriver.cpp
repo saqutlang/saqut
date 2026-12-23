@@ -9,6 +9,7 @@
 #include "frontend/Diagnostic.h"
 #include "support/CompilerMutation.h"
 
+#include <chrono>
 #include <cstdio>
 
 namespace saqut::driver {
@@ -81,6 +82,23 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
         return 2;
     applyRcOpt(*module, options);
     return buildModule(*module, options, outPath);
+}
+
+int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
+                     const char *profilePath, std::vector<std::string> &files,
+                     double &compileMilliseconds) {
+    auto begin = std::chrono::steady_clock::now();
+    std::unique_ptr<hir::Module> module;
+    if (int code = sqtCompile(path, module, &files))
+        return code;
+    applyRcOpt(*module, options);
+    backend::JitOptions plain = options;
+    plain.profileOutput.clear();
+    if (int code = buildModule(*module, plain, outPath))
+        return code;
+    compileMilliseconds =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+    return buildModule(*module, options, profilePath);
 }
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {

@@ -56,6 +56,9 @@ int checkFlags(const Request &request) {
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
     if ((line.function || line.assembly) && request.command != "ir")
         return mistake("--fn and --asm belong to ir: saqut ir <file.sqt> [--fn <name>] [--asm]");
+    // mutation 510: the flag is silently dropped
+    if (line.profile && request.command != "bench" && compilerMutation() != 510)
+        return mistake("--profile belongs to bench: saqut bench <file.sqt> --profile");
     if (!line.programArgs.empty() && request.command != "run" && request.command != "bench" &&
         request.command != "exec")
         return mistake("arguments after `--` are for a program: saqut run <file.sqt> -- ...");
@@ -130,7 +133,7 @@ int inspect(const Request &request) {
     if (request.command == "ir")
         return irCommand(request.file, line.options, line.function, line.assembly);
     openStandardDescriptors();
-    return benchCommand(request.file, line.options, line.programArgs);
+    return benchCommand(request.file, line.options, line.programArgs, line.profile);
 }
 
 // The commands that work on one file.

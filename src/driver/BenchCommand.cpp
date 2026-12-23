@@ -1,19 +1,17 @@
 // The runs and their times (driver/BenchCommand.h).
 #include "driver/BenchCommand.h"
 
+#include "driver/BenchProfile.h"
+#include "driver/BenchRun.h"
 #include "driver/SqtDriver.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fcntl.h>
 #include <filesystem>
-#include <fstream>
-#include <sys/wait.h>
 #include <unistd.h>
 
 namespace saqut::driver {
@@ -45,57 +43,10 @@ class Workspace {
     std::string path_;
 };
 
-// Runs in the child: the standard streams, then the program.
-[[noreturn]] void becomeProgram(const std::string &errors, std::vector<char *> &argv) {
-    int empty = open("/dev/null", O_RDWR);
-    int log = open(errors.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    // mutation 469: what the program prints is shown
-    bool shown = compilerMutation() == 469;
-    if (empty < 0 || log < 0 || dup2(empty, 0) != 0 || (!shown && dup2(empty, 1) != 1) ||
-        dup2(log, 2) != 2)
-        _exit(126);
-    execv(argv[0], argv.data());
-    _exit(127);
-}
-
-// One timed run: the exit code of the program (128 + the signal that ended it).
-int runOnce(const std::string &errors, std::vector<char *> &argv, double &milliseconds) {
-    std::fflush(stdout);
-    auto begin = std::chrono::steady_clock::now();
-    pid_t child = fork();
-    if (child == 0)
-        becomeProgram(errors, argv);
-    int status = 0;
-    if (child < 0 || waitpid(child, &status, 0) != child) {
-        std::fprintf(stderr, "saqut: cannot start the program: %s\n", std::strerror(errno));
-        return 1;
-    }
-    milliseconds =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
-    return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : WEXITSTATUS(status);
-}
-
-void printTime(const char *label, double milliseconds) {
-    if (milliseconds < 1)
-        std::printf("  %-7s %.0f us\n", label, milliseconds * 1000);
-    else if (milliseconds < 1000)
-        std::printf("  %-7s %.1f ms\n", label, milliseconds);
-    else
-        std::printf("  %-7s %.2f s\n", label, milliseconds / 1000);
-}
-
-int reportFailure(const std::string &errors, int code) {
-    std::ifstream log(errors, std::ios::binary);
-    for (char c; log.get(c);)
-        std::fputc(c, stderr);
-    std::fprintf(stderr, "saqut: the program ended with exit code %d; nothing is measured\n", code);
-    return code;
-}
-
 } // namespace
 
 int benchCommand(const char *path, const backend::JitOptions &options,
-                 const std::vector<std::string> &arguments) {
+                 const std::vector<std::string> &arguments, bool profile) {
     Workspace workspace;
     if (!workspace.made()) {
         std::fprintf(stderr, "saqut: cannot make a temporary directory: %s\n",
@@ -103,12 +54,17 @@ int benchCommand(const char *path, const backend::JitOptions &options,
         return 2;
     }
     std::string program = workspace.file("program"), errors = workspace.file("stderr");
-    if (int code = sqtBuild(path, options, program.c_str()))
+    ProfileBuild sampled{workspace.file("profiled"), workspace.file("samples"), {}, 0};
+    backend::JitOptions build = options;
+    if (profile) {
+        build.profileOutput = sampled.samples;
+        if (int code = sqtBuildProfiled(path, build, program.c_str(), sampled.program.c_str(),
+                                        sampled.files, sampled.compileMilliseconds))
+            return code;
+    } else if (int code = sqtBuild(path, build, program.c_str())) {
         return code;
-    std::vector<char *> argv{program.data()};
-    for (const std::string &argument : arguments)
-        argv.push_back(const_cast<char *>(argument.c_str()));
-    argv.push_back(nullptr);
+    }
+    std::vector<char *> argv = programArguments(program, arguments);
     std::vector<double> times;
     for (int run = 0; run < kRuns; ++run) {
         double milliseconds = 0;
@@ -122,7 +78,7 @@ int benchCommand(const char *path, const backend::JitOptions &options,
     printTime("min", times.front());
     printTime("median", (times[(kRuns - 1) / 2] + times[kRuns / 2]) / 2);
     printTime("max", times.back());
-    return 0;
+    return profile ? reportProfile(path, sampled, errors, arguments) : 0;
 }
 
 } // namespace saqut::driver

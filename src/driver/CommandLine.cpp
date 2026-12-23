@@ -38,6 +38,8 @@ bool parseSwitch(const char *argument, CommandLine &line) {
         options.dumpCycles = true;
     else if (is(argument, "--asm"))
         line.assembly = true;
+    else if (is(argument, "--profile"))
+        line.profile = true;
     else if (is(argument, "--time"))
         line.timing = true;
     else if (argument[0] == '-' && argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3')
