@@ -49,6 +49,10 @@ void readSingle(const std::string &line, SqtExpectations &expected) {
         expected.panic = value;
     else if (takeDirective(line, "// PANIC_AT: ", value))
         expected.panicAt = value;
+    else if (line == "// TEMP_DIR")
+        expected.tempDirectory = true;
+    else if (takeDirective(line, "// STDOUT: ", value))
+        expected.standardOutput = value;
     else if (takeDirective(line, "// CYCLES: ", value))
         expected.cycles = value;
     else if (takeDirective(line, "// POLLS: ", value))

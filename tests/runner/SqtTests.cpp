@@ -7,15 +7,19 @@
 #include "driver/StandardLibrary.h"
 #include "runner/SqtExpectations.h"
 #include "runner/SqtIrChecks.h"
+#include "runner/TempDirectory.h"
 #include "runner/TestRunner.h"
 #include "runner/Tests.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
 #include <algorithm>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <fcntl.h>
+#include <optional>
 #include <unistd.h>
 
 namespace saqut::driver {
@@ -30,7 +34,23 @@ struct RunSetup {
     bool countPolls = false;
     int workers = 1;
     bool noLeak = false;
+    std::string directory;      // where the program runs; empty: here
+    std::string standardOutput; // empty: captured; see SqtExpectations.h
 };
+
+// Puts what `// STDOUT:` names in the place of standard output; false when it cannot.
+bool replaceStandardOutput(const std::string &target) {
+    int ends[2] = {-1, -1};
+    if (target == "closed-pipe") {
+        if (pipe(ends) != 0)
+            return false;
+        close(ends[0]);
+        std::signal(SIGPIPE, SIG_DFL);
+    } else {
+        ends[1] = open(target.c_str(), O_WRONLY);
+    }
+    return ends[1] >= 0 && dup2(ends[1], 1) == 1;
+}
 
 int runInThisProcess(const std::string &path, const backend::JitOptions &options,
                      const RunSetup &setup) {
@@ -38,6 +58,10 @@ int runInThisProcess(const std::string &path, const backend::JitOptions &options
         rt::setCycleMode(rt::CycleMode::Off);
     else if (setup.cycles == "manual")
         rt::setCycleMode(rt::CycleMode::Manual);
+    if (!setup.directory.empty() && chdir(setup.directory.c_str()) != 0)
+        return 125;
+    if (!setup.standardOutput.empty() && !replaceStandardOutput(setup.standardOutput))
+        return 125;
     rt::setLockChecks(true);
     rt::setStrictLeaks(setup.noLeak);
     setenv("SAQUT_WORKERS", std::to_string(setup.workers).c_str(), 1);
@@ -220,7 +244,15 @@ void checkDiagnostics(const Run &run, TestReport &report) {
 void checkRun(const fs::path &path, const SqtExpectations &expected,
               const backend::JitOptions &options, const std::string &name, int workers,
               TestReport &report) {
-    RunSetup setup{expected.cycles, expected.polls >= 0, workers, expected.noLeak};
+    std::optional<TempDirectory> directory;
+    if (expected.tempDirectory)
+        directory.emplace();
+    RunSetup setup{expected.cycles,
+                   expected.polls >= 0,
+                   workers,
+                   expected.noLeak,
+                   directory ? directory->work() : "",
+                   expected.standardOutput};
     Run run{path, expected, name, workers, runIsolated(path.string(), options, setup)};
     checkMeasurements(run, report);
     checkExitAndOutput(run, report);

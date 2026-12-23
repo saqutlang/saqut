@@ -220,6 +220,13 @@ okunmaz, kurulum dizininden bağımsızdır.
   hatası) dosyalarını yazar; AOT sembole adıyla bağlanır. C++ yalnız sayı, `bool`, `string` ve dizi görür;
   argüman ödünçtür, dönen referans +1'dir; `bool`/`byte` argümanları 32 bite genişletilir
   (`check/ForeignDeclarations.cpp`, `emit/CallEmitter.cpp`).
+- **Foreign gövdeler** (`src/runtime/ffi.h`): argümanlar park etmeden önce kopyalanır; dosya çağrıları bloklayan
+  havuzda (`runtime/blocking.h`) C++ belleğiyle çalışan bir iştir; saQut nesneleri iş bittikten ve dosyalar
+  kapandıktan sonra green thread'de doldurulur; hata nedeni thread kaydında durur, `.sqt` sarmalayıcısı
+  `Result` hatasını kurar. `ffi_common.cpp` ortak parçalar, `ffi_fs*.cpp` + `std/fs.sqt` dosya sistemi.
+  `ffi_output.cpp` + `std/{stdout,stderr,process}.sqt`: `print` ile aynı C akışları; `write` SIGPIPE'ı yazı süresince
+  engeller.
+  Test programı `// TEMP_DIR` ile kendi geçici dizininde koşar (`tests/runner/TempDirectory.h`).
 - **Örtük yükleme.** `ModuleLoader` her programa `std/string.sqt` ve `std/array.sqt` dosyalarını
   (`SourceModule::isStandard`) ekler; kullanıcı import yazmaz.
 - **Açık import.** `import { abs } from "math";` gibi yalın adlar (`.sqt` yok, `/` yok) gömülü

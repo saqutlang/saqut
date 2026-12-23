@@ -1,0 +1,26 @@
+// A closed pipe: `write` returns the error and SIGPIPE does not kill the process. Standard output is
+// a pipe without a reader (the runner's `// STDOUT:` directive).
+// STDOUT: closed-pipe
+import { write, writeBytes } from "stdout";
+import { write as writeError } from "stderr";
+
+void say(text : string) {
+    writeError(text + "\n") catch e {
+    };
+}
+
+void main() {
+    for (let i : int = 0; i < 3; i = i + 1) {
+        write("nobody reads this") catch e {
+            say(e.message);
+        };
+    }
+    writeBytes([1, 2, 3]) catch e {
+        say(e.message);
+    };
+    say("alive");
+}
+
+// STDERR_HAS: write to stdout: Broken pipe
+// STDERR_HAS: writeBytes to stdout: Broken pipe
+// STDERR_HAS: alive

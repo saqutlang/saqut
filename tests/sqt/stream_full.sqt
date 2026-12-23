@@ -1,0 +1,17 @@
+// A write to a full disk fails with a `Result` error and the program goes on. The file is `/dev/full`
+// in place of standard output (the runner's `// STDOUT:` directive).
+// STDOUT: /dev/full
+import { write } from "stdout";
+import { write as writeError } from "stderr";
+
+void main() {
+    write("lost") catch e {
+        writeError(e.message + "\n") catch other {
+        };
+    };
+    writeError("still running\n") catch e {
+    };
+}
+
+// STDERR_HAS: write to stdout: No space left on device
+// STDERR_HAS: still running
