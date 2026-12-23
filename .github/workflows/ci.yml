@@ -3,7 +3,7 @@ name: ci
 on:
   push:
     branches: [v2, "ci-deneme-*"]
-    paths-ignore: ["*.md", "docs/**"] # a push that only changes documents runs nothing
+    paths-ignore: ["*.md", "docs/**", "benchmark/**"] # documents and the language comparison run nothing
   pull_request:
 
 jobs:
