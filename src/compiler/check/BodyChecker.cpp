@@ -95,6 +95,8 @@ void BodyChecker::checkFieldDefaults(StructInfo &info) {
         const SyntaxNode *value = details.fieldDefaults[i];
         if (value == nullptr || details.fieldOwner[i] != &info)
             continue;
+        // a default is part of the class's body: it reaches the class's private members
+        body_.currentClass = compilerMutation() == 616 ? nullptr : &info; // mutation 616
         Ty expected = info.fields[i].type;
         Ty actual = expressions.checkValue(*value, expected);
         if (actual != Ty::Error && expected != Ty::Error && !types.accepts(expected, actual))

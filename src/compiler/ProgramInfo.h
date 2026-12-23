@@ -142,9 +142,10 @@ struct ClassInfo {
     std::vector<StructInfo *> fieldOwner;                    // the declaring class
     std::vector<const frontend::SyntaxNode *> fieldDefaults; // `= value` or null
     std::vector<std::unique_ptr<MethodInfo>> methods;        // own methods, not inherited
-    std::vector<MethodInfo *> newSlots;  // virtual methods introduced here (interface: all)
-    FunctionInfo *constructor = nullptr; // own constructor; null: the implicit one
-    int state = 0;                       // 0 new, 1 resolving, 2 done (base cycles)
+    std::vector<MethodInfo *> newSlots;       // virtual methods introduced here (interface: all)
+    FunctionInfo *constructor = nullptr;      // own constructor; null: the implicit one
+    std::string constructorAccess = "public"; // unlike a member: nothing written means public
+    int state = 0;                            // 0 new, 1 resolving, 2 done (base cycles)
 };
 
 // A module-level `const` or `let` (DECISIONS.md L-11.1, 11.3). A `const` with a literal value is

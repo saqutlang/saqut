@@ -5,6 +5,7 @@
 // bodiless methods; a class that implements it must have each one, public, with the same
 // signature (its own or inherited).
 #include "compiler/check/TypeDeclarer.h"
+#include "compiler/emit/ConstructorEmitter.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -23,8 +24,8 @@ static void collectMembers(const SyntaxNode &node, std::string_view access,
         }
         if (child->kind != NodeKind::Field && child->kind != NodeKind::Method)
             continue;
-        std::string level(access.empty() ? child->access : access);
-        out.push_back({child, level.empty() ? "private" : level});
+        // the written level: what "nothing written" means differs between members and constructors
+        out.push_back({child, std::string(access.empty() ? child->access : access)});
     }
 }
 
@@ -79,7 +80,7 @@ void TypeDeclarer::resolveClass(StructInfo &info) {
     collectMembers(*info.node, "", members);
     for (const auto &[member, access] : members)
         if (member->kind == NodeKind::Field)
-            declareClassField(info, *member, access);
+            declareClassField(info, *member, access.empty() ? "private" : access);
     for (const auto &[member, access] : members)
         if (member->kind == NodeKind::Method)
             declareMethod(info, *member, access);
@@ -220,6 +221,11 @@ void TypeDeclarer::declareMethod(StructInfo &info, const SyntaxNode &member,
             return;
         }
         details.constructor = methodFunction(info, member);
+        // mutation 613: an unwritten constructor level means private, like a member
+        if (!access.empty())
+            details.constructorAccess = access;
+        else if (compilerMutation() == 613)
+            details.constructorAccess = "private";
         return;
     }
     if (!details.isInterface && !hasBody) {
@@ -238,7 +244,7 @@ void TypeDeclarer::declareMethod(StructInfo &info, const SyntaxNode &member,
                "`" + name + "` is already a field of `" + info.name + "`");
     auto method = std::make_unique<MethodInfo>();
     method->name = name;
-    method->access = details.isInterface ? "public" : access;
+    method->access = details.isInterface ? "public" : access.empty() ? "private" : access;
     method->owner = &info;
     method->node = &member;
     method->function = methodFunction(info, member);
@@ -332,6 +338,15 @@ void TypeDeclarer::checkClassContracts(StructInfo &info) {
                        : !same          ? "the signature must be the same"
                                         : "the method must be public");
         }
+    const StructInfo *base = details.base;
+    // the base constructor runs without a `super(...)` written by anyone
+    bool callsImplicitly = details.constructor == nullptr;
+    if (details.constructor != nullptr && compilerMutation() != 614) // mutation 614
+        callsImplicitly = !emit::ConstructorEmitter::startsWithSuper(*details.constructor);
+    if (base != nullptr && callsImplicitly && base->classInfo->constructorAccess == "private" &&
+        compilerMutation() != 615) // mutation 615: the implicit call is not checked
+        report(DiagnosticCode::InvalidOperandType, *info.node,
+               "the constructor of `" + base->name + "` is private");
     if (details.constructor != nullptr)
         return;
     for (size_t i = 0; i < info.fields.size(); ++i)
@@ -342,7 +357,6 @@ void TypeDeclarer::checkClassContracts(StructInfo &info) {
                        "` needs a default value",
                    "write a constructor or `" + info.fields[i].name + " : " +
                        tyName(info.fields[i].type) + " = ...;`");
-    const StructInfo *base = details.base;
     if (base != nullptr && base->classInfo->constructor != nullptr &&
         !base->classInfo->constructor->parameters.empty())
         report(DiagnosticCode::TypeMismatch, *info.node,

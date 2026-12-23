@@ -1,0 +1,103 @@
+// Where a constructor's access level closes it (L-7.9).
+import { Vault, Seed } from "modules/private_constructors.sqt";
+
+class Secret {
+    private Secret() {}
+}
+
+class Grouped {
+    private {
+        Grouped() {}
+    }
+}
+
+class Guarded {
+    protected Guarded() {}
+}
+
+class GuardedGroup {
+    protected {
+        GuardedGroup() {}
+    }
+}
+
+class Cell<T> {
+    public value : T;
+    private Cell(value : T) {
+        this.value = value;
+    }
+}
+
+class Explicit extends Secret {
+    Explicit() {
+        super();
+    }
+}
+
+class Implicit extends Secret {}
+
+class Silent extends Secret {
+    public value : int;
+    Silent() {
+        this.value = 1;
+    }
+}
+
+class Stranger {
+    public held : opt<Secret> = new Secret();
+    public void make() {
+        let secret = new Secret();
+        let guarded = new Guarded();
+    }
+}
+
+class Sibling extends Guarded {
+    public void make() {
+        let secret = new Secret();
+    }
+}
+
+class Narrow {
+    private Narrow(value : int) {}
+}
+
+let global = new Secret();
+
+int main() {
+    let a = new Secret();
+    let b : Secret = new Secret();
+    let c = new Grouped();
+    let d = new Guarded();
+    let e = new GuardedGroup();
+    let f = new Cell(1);
+    let g = new Cell<int>(1);
+    let h = new Vault();
+    let i = new Seed(1);
+    let values : int[] = [1];
+    values.forEach(void(value : int) {
+        let inLambda = new Secret();
+    });
+    let j = new Narrow("wrong");
+    return 0;
+}
+
+// ERROR: 37:1: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 39:1: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 64:14: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 67:13: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 68:22: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 69:13: error: the constructor of `Grouped` is private [InvalidOperandType]
+// ERROR: 70:13: error: the constructor of `Guarded` is protected [InvalidOperandType]
+// ERROR: 71:13: error: the constructor of `GuardedGroup` is protected [InvalidOperandType]
+// ERROR: 72:13: error: the constructor of `Cell` is private [InvalidOperandType]
+// ERROR: 73:13: error: the constructor of `Cell` is private [InvalidOperandType]
+// ERROR: 74:13: error: the constructor of `Vault` is private [InvalidOperandType]
+// ERROR: 75:13: error: the constructor of `Seed` is protected [InvalidOperandType]
+// ERROR: 78:24: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 80:13: error: the constructor of `Narrow` is private [InvalidOperandType]
+// ERROR: 80:24: error: argument 1 of `Narrow`: expected int, found string [TypeMismatch]
+// ERROR: 47:33: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 33:9: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 49:22: error: the constructor of `Secret` is private [InvalidOperandType]
+// ERROR: 50:23: error: the constructor of `Guarded` is protected [InvalidOperandType]
+// ERROR: 56:22: error: the constructor of `Secret` is private [InvalidOperandType]

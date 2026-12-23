@@ -126,7 +126,24 @@ void inferredMembers() {
     CHECK(has(offered, "Box"));
 }
 
+// DECISIONS.md L-7.9: after `new` a class is offered only where its constructor is reachable, as
+// private members are only listed where they are.
+void constructorsAfterNew() {
+    const std::string classes = "class Open { Open() {} }\n"
+                                "class Hidden { private Hidden() {} public void f() { } }\n"
+                                "class Guarded { protected Guarded() {} }\n";
+    auto outside = complete(classes + "int main() { let a = new $1");
+    CHECK(has(outside, "Open") && !has(outside, "Hidden") && !has(outside, "Guarded"));
+    auto inside = complete(classes + "class Own { private Own() {} public void f() { new $1 } }");
+    CHECK(has(inside, "Own") && has(inside, "Open") && !has(inside, "Hidden"));
+    auto child = complete(classes + "class Child extends Guarded { public void f() { new $1 } }");
+    CHECK(has(child, "Guarded") && !has(child, "Hidden"));
+    auto typed = complete(classes + "int main() { let a : $1");
+    CHECK(has(typed, "Hidden")); // as a type name it stays
+}
+
 void testCompletions() {
+    constructorsAfterNew();
     inferredMembers();
     members();
     builtinMembers();
