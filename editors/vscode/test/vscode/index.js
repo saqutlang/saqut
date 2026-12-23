@@ -116,6 +116,42 @@ async function importPaths() {
   report('ok import paths');
 }
 
+// Accepting a name that is not imported adds the import; the quick fix does the same.
+async function automaticImports() {
+  const { document, editor } = await open('oto.sqt', `int main() {
+    let data : Result<byte[]> = readF("a");
+    return 0;
+}
+`);
+  const errors = () => vscode.languages.getDiagnostics(document.uri)
+    .filter((d) => d.severity === vscode.DiagnosticSeverity.Error);
+  const place = at(document, 'readF', 5);
+  editor.selection = new vscode.Selection(place, place);
+  await until('the automatic import to be accepted', async () => {
+    await vscode.commands.executeCommand('editor.action.triggerSuggest');
+    await sleep(1000);
+    await vscode.commands.executeCommand('acceptSelectedSuggestion');
+    await sleep(300);
+    return document.getText().includes('readFile(');
+  });
+  assert(document.getText().startsWith('import { readFile } from "fs";\n\nint main()'),
+    document.getText());
+  await until('the program to be right', () => errors().length === 0);
+  report('ok automatic import');
+
+  await editor.edit((edit) => edit.delete(new vscode.Range(0, 0, 2, 0)));
+  const missing = await until('the undefined name', () => errors()[0]);
+  assert(missing.message.includes('import it: import { readFile } from "fs";'), missing.message);
+  const actions = await vscode.commands.executeCommand(
+    'vscode.executeCodeActionProvider', document.uri, missing.range);
+  const fix = actions.find((action) => action.title === 'Import `readFile` from "fs"');
+  assert(fix, actions.map((action) => action.title).join(' '));
+  await vscode.workspace.applyEdit(fix.edit);
+  await until('the quick fix to work', () => errors().length === 0);
+  await document.save();
+  report('ok quick fix');
+}
+
 const PROGRAM = `int add(a : int, b : int) {
     let sum : int = a + b;
     return sum;
@@ -238,6 +274,7 @@ exports.run = async () => {
   try {
     await editing();
     await importPaths();
+    await automaticImports();
     await debugging();
     await standardBreakpoint();
     report('all passed');
