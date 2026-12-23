@@ -307,7 +307,12 @@ add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARG
 # every tests/sqt program built ahead of time behaves as under `run`
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
-    add_test(NAME aot COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_compare.py" $<TARGET_FILE:saqut>)
+    # a sanitizer build is many times slower: the representative subset is enough there
+    set(AOT_SUBSET "")
+    if(SAQUT_ASAN OR SAQUT_TSAN)
+        set(AOT_SUBSET "--subset")
+    endif()
+    add_test(NAME aot COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_compare.py" $<TARGET_FILE:saqut> ${AOT_SUBSET})
     set_tests_properties(aot PROPERTIES TIMEOUT 900)
 endif()
 # `std/stdin.sqt` over real descriptors
