@@ -147,8 +147,11 @@ bool linkWithCompiler(const Installation &installation, const std::string &objec
                                                   : installation.runtimeLibrary,
                                           "-o",
                                           out};
+    // --wrap reaches only what is linked in: with a shared libstdc++ the pthread_create of
+    // std::thread (the workers) would pass the profiler by
     if (profile)
-        arguments.insert(arguments.end(), {"-Wl,--wrap=pthread_create", "-Wl,--wrap=sigaction"});
+        arguments.insert(arguments.end(), {"-static-libstdc++", "-Wl,--wrap=pthread_create",
+                                           "-Wl,--wrap=sigaction"});
     // the runtime library of a sanitizer build needs its sanitizer
 #ifdef SAQUT_ASAN_BUILD
     arguments.push_back("-fsanitize=address");

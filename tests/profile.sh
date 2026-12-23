@@ -494,11 +494,20 @@ check "build: no sampler in the executable" $? "$code $err"
 library=$(dirname "$SAQUT")/libsaqutrt-profile.a
 [ -f "$library" ] || library=$(dirname "$SAQUT")/../lib/saqut/libsaqutrt-profile.a
 libgcc=$(dirname "$library")/kit/libgcc.a
+# a sanitizer build has no kit: it links with the system compiler, so with that one's libgcc
+[ -f "$libgcc" ] || libgcc=$(c++ -print-libgcc-file-name)
 nm -C "$library" "$libgcc" 2>/dev/null | sed 's/(anonymous namespace):://g' > symbols.txt
 table=$ROOT/src/profile/Categories.def
 for name in $(sed -n 's/^SAQUT_PROFILE_RUNTIME([A-Za-z]*, "\([^"]*\)")$/\1/p' "$table"); do
-  grep -qE " [tTwW] $name(\(|$| )" symbols.txt
+  # GCC may keep only a part of a function, under a C name like "allocString.part.0"
+  grep -qE " [tTwW] $name(\(|$| |\.(part|isra|constprop|cold))" symbols.txt
   check "table: the runtime has $name" $? "no such symbol"
+done
+# a function that may be inlined away altogether: a symbol, or else its definition in the sources
+for name in $(sed -n 's/^SAQUT_PROFILE_INLINABLE([A-Za-z]*, "\([^"]*\)")$/\1/p' "$table"); do
+  grep -qE " [tTwW] $name(\(|$| |\.(part|isra|constprop|cold))" symbols.txt ||
+    grep -qE "^[A-Za-z].*[ *&]${name##*::}\(" "$ROOT"/src/runtime/*.cpp
+  check "table: the runtime has $name" $? "no such symbol and no such definition"
 done
 for name in $(sed -n 's/^SAQUT_PROFILE_STANDARD([A-Za-z]*, "\([^"]*\)")$/\1/p' "$table"); do
   plain=${name%<>}
