@@ -2,6 +2,8 @@
 #include "language/LanguageServer.h"
 
 #include "driver/StandardLibrary.h"
+#include "language/AutoImport.h"
+#include "language/ImportActions.h"
 #include "language/ProtocolConversion.h"
 #include "language/Uri.h"
 
@@ -67,6 +69,8 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
     LineIndex lines(target.file->text());
     if (method == "textDocument/documentSymbol")
         return symbolsJson(lines, target.analysis->symbols(*target.file));
+    if (method == "textDocument/codeAction")
+        return codeActions(params, *target.analysis, *target.file, uri);
     const json::Object *position = params.getObject("position");
     if (!position)
         return nullptr;
@@ -87,13 +91,55 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
         return hover ? hoverJson(lines, *hover) : json::Value(nullptr);
     }
     if (method == "textDocument/completion")
-        return completionsJson(
-            lines, target.analysis->completionsAt(*target.file, offset, triggerOf(params)));
+        return completion(*target.analysis, *target.file, uri, offset, triggerOf(params));
     std::vector<Location> uses = target.analysis->referencesAt(*target.file, offset);
     const json::Object *context = params.getObject("context");
     if (context && !context->getBoolean("includeDeclaration").value_or(true) && !uses.empty())
         uses.erase(uses.begin()); // the declaration comes first
     return locationsJson(uses, uriOf);
+}
+
+} // namespace saqut::language
+
+namespace saqut::language {
+
+// The names in scope, then the ones an import would bring (only into a document of the editor's
+// own: the standard library is read only).
+llvm::json::Value LanguageServer::completion(const Analysis &analysis,
+                                             const frontend::SourceFile &file,
+                                             const std::string &uri, size_t offset, char typed) {
+    CompletionSlot slot = CompletionSlot::None;
+    std::vector<Completion> list = analysis.completionsAt(file, offset, typed, &slot);
+    bool incomplete = false;
+    Document *document = documents_.find(uri);
+    if (document != nullptr && slot != CompletionSlot::None)
+        incomplete = addAutoImports(list, file, offset, slot,
+                                    importCandidates(project_, documents_, document->path));
+    return completionsJson(LineIndex(file.text()), list, incomplete);
+}
+
+llvm::json::Value LanguageServer::codeActions(const llvm::json::Object &params,
+                                              const Analysis &analysis,
+                                              const frontend::SourceFile &file,
+                                              const std::string &uri) {
+    const llvm::json::Object *range = params.getObject("range");
+    if (range == nullptr || documents_.find(uri) == nullptr)
+        return llvm::json::Array();
+    LineIndex lines(file.text());
+    auto offsetOf = [&](llvm::StringRef name) -> std::optional<size_t> {
+        const llvm::json::Object *position = range->getObject(name);
+        if (position == nullptr)
+            return std::nullopt;
+        int64_t line = position->getInteger("line").value_or(-1);
+        int64_t character = position->getInteger("character").value_or(-1);
+        if (line < 0 || character < 0 || line > UINT32_MAX || character > UINT32_MAX)
+            return std::nullopt;
+        return lines.offsetAt({static_cast<uint32_t>(line), static_cast<uint32_t>(character)});
+    };
+    std::optional<size_t> begin = offsetOf("start"), end = offsetOf("end");
+    if (!begin || !end)
+        return llvm::json::Array();
+    return importActionsJson(analysis, file, *begin, *end, uri, project_, documents_);
 }
 
 } // namespace saqut::language

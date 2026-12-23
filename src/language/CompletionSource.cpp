@@ -96,10 +96,21 @@ compiler::CheckedProgram checkWith(const compiler::CheckedProgram &original,
     return compiler::checkProgram(loader.takeSources(), std::move(sink), options);
 }
 
+CompletionSlot slotOf(compiler::Probe::Kind kind) {
+    if (kind == compiler::Probe::Kind::Name)
+        return CompletionSlot::Value;
+    if (kind == compiler::Probe::Kind::Type)
+        return CompletionSlot::Type;
+    return CompletionSlot::None;
+}
+
 } // namespace
 
 std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file, size_t offset,
-                                                char typed) const {
+                                                char typed, CompletionSlot *slot) const {
+    CompletionSlot ignored;
+    CompletionSlot &found = slot != nullptr ? *slot : ignored;
+    found = CompletionSlot::None;
     offset = std::min(offset, file.size());
     if (auto paths = importPathCompletions(file, offset))
         return std::move(*paths);
@@ -120,6 +131,11 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
     for (const std::string &candidate : candidates) {
         compiler::CheckedProgram patched = checkWith(checked_, file.name(), candidate);
         std::vector<Completion> result = listCompletions(patched);
+        CompletionSlot here = slotOf(patched.program().record.probe.kind);
+        if (afterNew(file, offset) && here != CompletionSlot::None)
+            here = CompletionSlot::NewType;
+        if (here != CompletionSlot::None)
+            found = here;
         if (afterNew(file, offset) &&
             compilerMutation() != 429) // mutation 429: any type after `new`
             std::erase_if(result, [](const Completion &item) {
@@ -129,8 +145,12 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
             return result;
     }
     // no list of names is better than a wrong one
-    if (place == ImportPlace::Names || afterDot(file.text(), offset))
+    if (place == ImportPlace::Names || afterDot(file.text(), offset)) {
+        found = CompletionSlot::None;
         return {};
+    }
+    if (found == CompletionSlot::None) // no placeholder was reached
+        found = afterNew(file, offset) ? CompletionSlot::NewType : CompletionSlot::Value;
     return topLevelCompletions(checked_, file.id());
 }
 

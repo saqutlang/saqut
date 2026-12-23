@@ -14,7 +14,7 @@ def uri_of(path):
 
 
 class Server:
-    def __init__(self, binary, initialize=True):
+    def __init__(self, binary, initialize=True, params=None):
         self.stderr = tempfile.TemporaryFile()
         self.process = subprocess.Popen([binary, "lsp"], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=self.stderr)
@@ -24,7 +24,7 @@ class Server:
         self.next_id = 0
         threading.Thread(target=self._read, daemon=True).start()
         if initialize:
-            self.capabilities = self.request("initialize", {"capabilities": {}})["result"]["capabilities"]
+            self.capabilities = self.request("initialize", dict({"capabilities": {}}, **(params or {})))["result"]["capabilities"]
             self.notify("initialized", {})
 
     def _read(self):

@@ -5,6 +5,7 @@
 
 #include "language/DiagnosticPublisher.h"
 #include "language/Inbox.h"
+#include "language/ProjectIndex.h"
 #include "support/MessageStream.h"
 
 namespace saqut::language {
@@ -27,6 +28,13 @@ class LanguageServer {
     // The answer of a textDocument/* query.
     llvm::json::Value query(llvm::StringRef method, const llvm::json::Object &params);
 
+    llvm::json::Value completion(const Analysis &analysis, const frontend::SourceFile &file,
+                                 const std::string &uri, size_t offset, char typed);
+    llvm::json::Value codeActions(const llvm::json::Object &params, const Analysis &analysis,
+                                  const frontend::SourceFile &file, const std::string &uri);
+    // The workspace folders of `initialize`.
+    void readRoots(const llvm::json::Object &params);
+
     void didOpen(const llvm::json::Object &params);
     void didChange(const llvm::json::Object &params);
     void didClose(const llvm::json::Object &params);
@@ -38,6 +46,7 @@ class LanguageServer {
     MessageStream &stream_;
     Inbox &inbox_;
     DocumentStore documents_;
+    ProjectIndex project_;
     DiagnosticPublisher publisher_;
     bool initialized_ = false;
     bool shutdown_ = false;

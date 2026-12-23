@@ -1,6 +1,7 @@
 #include "language/DiagnosticPublisher.h"
 
 #include "driver/StandardLibrary.h"
+#include "language/AutoImport.h"
 #include "language/Positions.h"
 #include "language/ProtocolConversion.h"
 #include "language/Uri.h"
@@ -23,6 +24,17 @@ std::string serialize(const json::Value &value) {
 }
 
 bool isStandardName(const std::string &name) { return name.starts_with("std/"); }
+
+} // namespace
+
+namespace {
+
+frontend::Diagnostic hinted(frontend::Diagnostic problem, const frontend::SourceFile &file,
+                            ImportHints &hints) {
+    if (problem.suggestion.empty() && !isStandardName(file.name()))
+        problem.suggestion = hints.hint(problem, file);
+    return problem;
+}
 
 } // namespace
 
@@ -63,6 +75,7 @@ void DiagnosticPublisher::check(Document &document) {
         if (!isStandardName(file->name()))
             document.dependencies.insert(canonicalPath(file->name()));
     std::map<uint32_t, LineIndex> indexes;
+    ImportHints hints(project_, documents_);
     for (const frontend::Diagnostic &problem : document.analysis->problems()) {
         const frontend::SourceFile *file = sources.fileById(problem.span.file);
         if (!file)
@@ -71,7 +84,7 @@ void DiagnosticPublisher::check(Document &document) {
             document.importFailed = true;
         const LineIndex &lines = indexes.try_emplace(file->id(), file->text()).first->second;
         document.reported[uriOf(*file, isStandardName(file->name()))].push_back(
-            diagnosticJson(lines, problem));
+            diagnosticJson(lines, hinted(problem, *file, hints)));
     }
 }
 

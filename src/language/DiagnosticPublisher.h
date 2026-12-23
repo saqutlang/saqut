@@ -4,6 +4,7 @@
 #pragma once
 
 #include "language/DocumentStore.h"
+#include "language/ProjectIndex.h"
 
 #include <functional>
 #include <set>
@@ -16,8 +17,8 @@ class DiagnosticPublisher {
     // True when newer text is already waiting: what was just computed is stale.
     using Outdated = std::function<bool()>;
 
-    DiagnosticPublisher(DocumentStore &documents, Send send)
-        : documents_(documents), send_(std::move(send)) {}
+    DiagnosticPublisher(DocumentStore &documents, ProjectIndex &project, Send send)
+        : documents_(documents), project_(project), send_(std::move(send)) {}
 
     // Checks every dirty document and publishes, unless outdated (then they are published by a
     // later call).
@@ -33,6 +34,7 @@ class DiagnosticPublisher {
     void check(Document &document);
 
     DocumentStore &documents_;
+    ProjectIndex &project_; // an undefined name may be in a file that is not imported
     Send send_;
     std::map<std::string, std::string> published_; // uri -> the list last sent, serialized
     std::set<std::string> checked_;                // uris checked since the last publish

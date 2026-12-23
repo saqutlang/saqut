@@ -197,7 +197,16 @@ json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbo
     return array;
 }
 
-json::Value completionsJson(const LineIndex &lines, const std::vector<Completion> &completions) {
+json::Value changesJson(const LineIndex &lines, const std::vector<TextChange> &changes) {
+    json::Array array;
+    for (const TextChange &change : changes)
+        array.push_back(json::Object{{"range", rangeJson(lines, change.span)},
+                                     {"newText", jsonText(change.text)}});
+    return array;
+}
+
+json::Value completionsJson(const LineIndex &lines, const std::vector<Completion> &completions,
+                            bool incomplete) {
     json::Array array;
     for (const Completion &completion : completions) {
         json::Object item{{"label", jsonText(completion.name)},
@@ -212,8 +221,16 @@ json::Value completionsJson(const LineIndex &lines, const std::vector<Completion
         if (completion.retrigger)
             item["command"] =
                 json::Object{{"title", "Suggest"}, {"command", "editor.action.triggerSuggest"}};
+        if (!completion.origin.empty())
+            item["labelDetails"] = json::Object{{"description", jsonText(completion.origin)}};
+        if (!completion.sortText.empty())
+            item["sortText"] = jsonText(completion.sortText);
+        if (!completion.additionalEdits.empty())
+            item["additionalTextEdits"] = changesJson(lines, completion.additionalEdits);
         array.push_back(std::move(item));
     }
+    if (incomplete)
+        return json::Object{{"isIncomplete", true}, {"items", std::move(array)}};
     return array;
 }
 
