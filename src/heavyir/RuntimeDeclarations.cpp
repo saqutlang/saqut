@@ -57,6 +57,10 @@ const char *heavyIrText(RuntimeType type) {
         return "fn() -> void";
     case RuntimeType::ENTRY_WITH_ARGUMENT:
         return "fn(i64) -> void";
+    case RuntimeType::DEC:
+        return "dec";
+    case RuntimeType::DEC_REF:
+        return "stackref<dec>";
     default:
         return nullptr;
     }
@@ -75,6 +79,8 @@ lir::Type *lightIrType(lir::TypeContext &types, RuntimeType type) {
         return types.i64();
     case RuntimeType::F64:
         return types.f64();
+    case RuntimeType::DEC:
+        return types.dec();
     default: // every other word is a pointer
         return types.ptr();
     }

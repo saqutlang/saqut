@@ -22,6 +22,9 @@ L::Type *TypeLayout::ty(const Type *t) {
     case TypeKind::Float:
         r = t->bits == 32 ? lt_.f32() : lt_.f64();
         break;
+    case TypeKind::Dec:
+        r = lt_.dec(); // i128, 16 bytes, 16-byte aligned
+        break;
     case TypeKind::Struct: {
         std::vector<L::Type *> fs;
         for (auto &f : t->def->fields)

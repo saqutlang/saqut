@@ -119,6 +119,7 @@ class HeavyIrParser {
     Type *parseType();
     bool atValue() const;
     Value *constant(const Token &token, Type *type);
+    Value *decimalConstant(const Token &token);
     Value *integerConstant(const Token &token, Type *type);
     Var *variableReference(const Token &token);
     void operand(Type *type);

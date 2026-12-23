@@ -5,6 +5,7 @@
 #include "heavyir/LowerAtomics.h"
 #include "heavyir/LowerConversions.h"
 #include "heavyir/LowerCounters.h"
+#include "heavyir/LowerDecimal.h"
 #include "heavyir/LowerDescriptors.h"
 
 namespace saqut::hir::lowering {
@@ -25,7 +26,8 @@ class ArithmeticLowering : private InstructionFamily {
     ArithmeticLowering(const LowerContext &context, ValueBindings &values, TypeLayout &layout,
                        BlockFlow &flow)
         : InstructionFamily(values), b_(context.builder), out_(context.out), opts_(context.options),
-          layout_(layout), flow_(flow), conversions_(context, layout, flow) {}
+          layout_(layout), flow_(flow), conversions_(context, layout, flow),
+          decimal_(context, flow) {}
 
     void addSubMul(const Instruction &I);
     void divRem(const Instruction &I);
@@ -52,6 +54,7 @@ class ArithmeticLowering : private InstructionFamily {
     TypeLayout &layout_;
     BlockFlow &flow_;
     Conversions conversions_;
+    DecimalLowering decimal_;
 };
 
 class ObjectLowering : private InstructionFamily {

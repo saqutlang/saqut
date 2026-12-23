@@ -1,5 +1,6 @@
 #include "heavyir/PrinterNames.h"
 #include "heavyir/PrinterText.h"
+#include "support/DecimalText.h"
 
 namespace saqut::hir::printing {
 
@@ -9,6 +10,8 @@ std::string ValueNames::name(const Value *v) {
         return fmtInt(static_cast<const ConstInt *>(v));
     case ValueKind::ConstFloat:
         return fmtFloat(static_cast<const ConstFloat *>(v)->value);
+    case ValueKind::ConstDec:
+        return decimal::format(static_cast<const ConstDec *>(v)->raw);
     case ValueKind::ConstBool:
         return static_cast<const ConstBool *>(v)->value ? "true" : "false";
     case ValueKind::ConstNull:

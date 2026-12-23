@@ -1,6 +1,8 @@
 // The .hir parser: constants, operands, function header/body, blocks and $variables. Forward
 // references (block, %temporary) are resolved with the Builder's forward-reference functions.
 #include "heavyir/HeavyIrParser.h"
+#include "support/CompilerMutation.h"
+#include "support/DecimalText.h"
 
 #include <cstdlib>
 
@@ -36,10 +38,27 @@ Value *HeavyIrParser::integerConstant(const Token &token, Type *type) {
     return builder_.constInt(type, negative ? (u128)(-(__int128)value) : value);
 }
 
+// Read from the text digit by digit, never through a double
+Value *HeavyIrParser::decimalConstant(const Token &token) {
+    __int128 raw = 0;
+    decimal::Parse result = decimal::parse(token.text, raw, true);
+    if (compilerMutation() == 321 && result == decimal::Parse::Precision) // mutation 321
+        return builder_.constDec(raw);
+    if (result == decimal::Parse::Precision)
+        fail(token, token.text + " has more than 18 fraction digits for dec");
+    if (result == decimal::Parse::Range)
+        fail(token, token.text + " does not fit the range of dec");
+    if (result != decimal::Parse::Ok)
+        fail(token, "invalid dec constant '" + token.text + "'");
+    return builder_.constDec(raw);
+}
+
 Value *HeavyIrParser::constant(const Token &token, Type *type) {
     if (token.kind == TokenKind::Number) {
         if (type->isFloat())
             return builder_.constFloat(type, std::strtod(token.text.c_str(), nullptr));
+        if (type->isDec())
+            return decimalConstant(token);
         return integerConstant(token, type);
     }
     if (token.text == "true" || token.text == "false") {

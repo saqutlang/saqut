@@ -16,6 +16,8 @@
 #define SAQUT_C_I64 int64_t
 #define SAQUT_C_U64 uint64_t
 #define SAQUT_C_F64 double
+#define SAQUT_C_DEC __int128
+#define SAQUT_C_DEC_REF __int128 *
 #define SAQUT_C_STRING void *
 #define SAQUT_C_CONST_STRING const void *
 #define SAQUT_C_OBJECT void *

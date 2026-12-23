@@ -55,6 +55,7 @@ class Builder {
     Type *boolType() { return module_.types.boolTy(); }
     Type *intType(unsigned bits, bool isSigned) { return module_.types.intTy(bits, isSigned); }
     Type *floatType(unsigned bits) { return module_.types.floatTy(bits); }
+    Type *decimalType() { return module_.types.decTy(); }
     Type *stringType() { return module_.types.stringTy(); }
     Type *arrayType(Type *element) { return module_.types.arrayTy(element); }
     Type *optType(Type *inner) { return module_.types.optTy(inner); }
@@ -180,6 +181,8 @@ class Builder {
     }
     Value *constFloat(Type *type, double value) { return module_.constFloat(type, value); }
     Value *constBool(bool value) { return module_.constBool(value); }
+    // `dec` constant: the value times 10^18 (support/DecimalText.h reads the text)
+    Value *constDec(__int128 raw) { return module_.constDec(raw); }
     Value *constNull(Type *optionalType) { return module_.constNull(optionalType); }
     Value *constZero(Type *type) { return module_.constZero(type); }
     // "..." literal: valid only as a $variable initializer

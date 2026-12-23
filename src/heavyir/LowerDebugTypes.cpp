@@ -70,6 +70,9 @@ L::DIType *DebugTypes::diOf(const Type *t) {
     case TypeKind::Bool:
         r = diBasic("bool", 8, L::DIType::Enc::Bool);
         break;
+    case TypeKind::Dec: // the debugger reads the 16 bytes and formats them by this name
+        r = diBasic("dec", 128, L::DIType::Enc::Signed);
+        break;
     case TypeKind::Int:
         r = diBasic(t->str(), t->bits,
                     t->isSigned ? L::DIType::Enc::Signed : L::DIType::Enc::Unsigned);

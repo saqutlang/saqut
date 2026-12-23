@@ -16,6 +16,8 @@ static uint32_t typeCode(const Type *t) {
     }
     case TypeKind::Float:
         return t->bits == 32 ? rt::CODE_F32 : rt::CODE_F64;
+    case TypeKind::Dec:
+        return rt::CODE_DEC;
     case TypeKind::Obj:
     case TypeKind::String:
     case TypeKind::Array:
