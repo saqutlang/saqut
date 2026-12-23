@@ -61,7 +61,6 @@ frontend::DiagnosticSink withoutFollowUps(const SourceSet &sources,
     std::vector<bool> fromLoading(list.size(), false);
     size_t seen = 0;
     for (size_t i = 0; i < list.size() && seen < loading; ++i) {
-        // mutation 623: a warning of loading counts as a syntax error
         if (list[i].severity != Severity::Error && compilerMutation() != 623)
             continue;
         ++seen;

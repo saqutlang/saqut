@@ -47,7 +47,9 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
     checked.program_->editor = options.editor;
     checked.program_->wantsWarnings = options.editor || options.warnings;
     // the errors so far come from loading; warnings are not counted, the sink may drop them
-    size_t loading = checked.diagnostics_.errorCount();
+    // mutation 623: a warning of loading counts as a syntax error
+    size_t loading = compilerMutation() == 623 ? checked.diagnostics_.diagnostics().size()
+                                               : checked.diagnostics_.errorCount();
     TypeTable::Use use(*checked.types_);
     TypeChecker checker(checked.diagnostics_, *checked.program_);
     checker.check();
