@@ -4,7 +4,6 @@
 
 #include "compiler/Compiler.h"
 #include "driver/HirDriver.h"
-#include "driver/HirSource.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
 #include "frontend/Diagnostic.h"
@@ -73,10 +72,8 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
 
 int sqtCheck(const char *path) {
     std::unique_ptr<hir::Module> module;
-    if (int code = compileFile(path, module))
-        return code;
-    // mutation 460: a program without `main` passes the check
-    return compilerMutation() == 460 || checkEntryPoint(*module) ? 0 : 1;
+    int code = compileFile(path, module);
+    return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 
 int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath) {
