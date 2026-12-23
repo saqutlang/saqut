@@ -1,0 +1,34 @@
+// `latin1` (DECISIONS.md K-132): a byte is the code point of the same number; all 256 go both ways.
+// OUTPUT: 256 384 256
+// OUTPUT: true
+// OUTPUT: é ÿ
+// OUTPUT: 0 0
+import { encode, decode } from "latin1";
+
+int main() {
+    let all : byte[] = [];
+    for (let i : int = 0; i < 256; i += 1) {
+        all.push(i as byte);
+    }
+    let text : string = decode(all) catch e {
+        yield "";
+    };
+    let back : byte[] = encode(text);
+    print((text.length as string) + " " + (text.byteLength as string) + " " + (back.length as string));
+    let same : bool = back.length == all.length;
+    for (let i : int = 0; i < back.length; i += 1) {
+        same = same && back[i] == all[i];
+    }
+    if (same) {
+        print("true");
+    }
+    let word : string = decode([233, 32, 255]) catch e {
+        yield "";
+    };
+    print(word);
+    let none : string = decode([]) catch e {
+        yield "error";
+    };
+    print((none.byteLength as string) + " " + (encode("").length as string));
+    return 0;
+}

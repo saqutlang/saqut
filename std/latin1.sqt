@@ -1,0 +1,30 @@
+// `import { encode, decode } from "latin1";` (DECISIONS.md K-132 (4), K-139). ISO 8859-1: a byte
+// is the code point of the same number (U+0000..U+00FF).
+// Panic codes of `__panic`: 17 = a letter has no Latin-1 byte.
+
+// A letter above U+00FF panics: `encode` has no error value.
+export byte[] encode(text : string) {
+    let data : byte[] = [];
+    for (const point : uint in text) {
+        if (point > 255) {
+            __panic(17);
+        }
+        data.push(point as byte);
+    }
+    return data;
+}
+
+// Every byte is a letter, so this never fails; the result is UTF-8 text like every string.
+export Result<string> decode(data : byte[]) {
+    let text : byte[] = [];
+    for (const value : byte in data) {
+        let code : int = value as int;
+        if (code < 128) {
+            text.push(value);
+        } else {
+            text.push((192 + code / 64) as byte);
+            text.push((128 + code % 64) as byte);
+        }
+    }
+    return text as string;
+}

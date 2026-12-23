@@ -1,0 +1,101 @@
+// `path` (DECISIONS.md K-139): the rules of v1 (std::filesystem), pure text work.
+// normalize: `.`, `..`, repeated `/`, above the root, the empty path, a final `/`
+// OUTPUT: []
+// OUTPUT: [.]
+// OUTPUT: [/]
+// OUTPUT: [a/b]
+// OUTPUT: [a/b/]
+// OUTPUT: [a/]
+// OUTPUT: [.]
+// OUTPUT: [/]
+// OUTPUT: [/x]
+// OUTPUT: [../../x]
+// OUTPUT: [..]
+// OUTPUT: [/]
+// OUTPUT: [a/.../b]
+// extension
+// OUTPUT: []
+// OUTPUT: [.gz]
+// OUTPUT: [.]
+// OUTPUT: []
+// OUTPUT: []
+// OUTPUT: [.txt]
+// OUTPUT: []
+// OUTPUT: []
+// OUTPUT: [.ü]
+// dirname, basename
+// OUTPUT: [a/b][c]
+// OUTPUT: [/][a]
+// OUTPUT: [.][a]
+// OUTPUT: [a][]
+// OUTPUT: [/][]
+// OUTPUT: [.][]
+// OUTPUT: [a][b]
+// join, isAbsolute, separator
+// OUTPUT: [a/b/c]
+// OUTPUT: [/x]
+// OUTPUT: []
+// OUTPUT: [a]
+// OUTPUT: [a/b]
+// OUTPUT: true false false
+// OUTPUT: /
+import { join, normalize, dirname, basename, extension, isAbsolute, separator } from "path";
+
+void show(text : string) {
+    print("[" + text + "]");
+}
+
+void split(path : string) {
+    print("[" + dirname(path) + "][" + basename(path) + "]");
+}
+
+string flag(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+int main() {
+    show(normalize(""));
+    show(normalize("./"));
+    show(normalize("///"));
+    show(normalize("a//./b"));
+    show(normalize("a/b/."));
+    show(normalize("a/b/.."));
+    show(normalize("a/.."));
+    show(normalize("/.."));
+    show(normalize("/../../x"));
+    show(normalize("../a/../../x"));
+    show(normalize("../"));
+    show(normalize("/a/b/../.."));
+    show(normalize("a/.../b"));
+
+    show(extension(".bashrc"));
+    show(extension("a.tar.gz"));
+    show(extension("a."));
+    show(extension(".."));
+    show(extension("."));
+    show(extension("/x.y/b.txt"));
+    show(extension("/x.y/b"));
+    show(extension("x.y/"));
+    show(extension("ü.ü"));
+
+    split("a/b/c");
+    split("/a");
+    split("a");
+    split("a/");
+    split("/");
+    split("");
+    split("a//b");
+
+    show(join(["a", "b", "c"]));
+    show(join(["a", "/x"]));
+    show(join([]));
+    show(join(["", "a", ""]));
+    show(join(["a/", "b"]));
+
+    print(flag(isAbsolute("/")) + " " + flag(isAbsolute("a/")) + " " + flag(isAbsolute("")));
+    print(separator());
+    return 0;
+}

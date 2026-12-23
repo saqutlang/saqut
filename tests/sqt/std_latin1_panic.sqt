@@ -1,0 +1,11 @@
+// A letter above U+00FF has no Latin-1 byte: `encode` panics at the caller's line.
+// OUTPUT: 1
+// PANIC: character does not fit in Latin-1
+// PANIC_AT: std_latin1_panic.sqt:9:25
+import { encode } from "latin1";
+
+int main() {
+    print(encode("ÿ").length);
+    let data : byte[] = encode("aĀ");
+    return data.length;
+}

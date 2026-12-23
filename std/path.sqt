@@ -1,0 +1,140 @@
+// `import { join, normalize } from "path";` (DECISIONS.md K-132, K-139). Pure text work: nothing
+// here looks at the file system, `/` is the only separator. The rules are those of v1
+// (std::filesystem of Linux: lexically_normal, parent_path, filename, extension).
+// Panic codes: none.
+
+bool isSlashAt(path : string, offset : int) {
+    return (__string_byte(path, offset) as int) == 47;
+}
+
+export string separator() {
+    return "/";
+}
+
+export bool isAbsolute(path : string) {
+    return path.byteLength > 0 && isSlashAt(path, 0);
+}
+
+// Repeated `/` and `.` names go away, `name/..` cancels, nothing is above the root. A path that
+// named a directory with its end (`a/`, `a/.`, `a/b/..`) keeps the final `/`. The empty path
+// stays empty; a path that cancels out completely is `.`.
+export string normalize(path : string) {
+    let size : int = path.byteLength;
+    if (size == 0) {
+        return "";
+    }
+    let rooted : bool = isAbsolute(path);
+    let names : string[] = [];
+    let directory : bool = false;
+    let at : int = 0;
+    while (at < size) {
+        let stop : int = at;
+        while (stop < size && !isSlashAt(path, stop)) {
+            stop = stop + 1;
+        }
+        if (stop > at) {
+            let name : string = __string_slice(path, at, stop - at);
+            directory = false;
+            if (name == ".") {
+                directory = true;
+            } else if (name == "..") {
+                if (!names.isEmpty() && names[names.length - 1] != "..") {
+                    __array_pop(names);
+                    directory = true;
+                } else if (!rooted) {
+                    names.push(name);
+                }
+            } else {
+                names.push(name);
+            }
+        }
+        if (stop < size) {
+            directory = true; // ends in `/` unless another name follows
+        }
+        at = stop + 1;
+    }
+    let result : string = names.join("/");
+    if (rooted) {
+        result = "/" + result;
+    }
+    if (directory && !names.isEmpty() && names[names.length - 1] != "..") {
+        result = result + "/";
+    }
+    if (result.byteLength == 0) {
+        return ".";
+    }
+    return result;
+}
+
+// The parts put together with `/` and normalized; empty parts are skipped and an absolute part
+// drops what came before it.
+export string join(parts : string[]) {
+    let result : string = "";
+    for (const part : string in parts) {
+        if (part.byteLength == 0) {
+            continue;
+        }
+        if (isAbsolute(part) || result.byteLength == 0) {
+            result = part;
+        } else if (isSlashAt(result, result.byteLength - 1)) {
+            result = result + part;
+        } else {
+            result = result + "/" + part;
+        }
+    }
+    return normalize(result);
+}
+
+// Where the last name starts (the length of the path when it ends in `/`).
+int nameStart(path : string) {
+    let at : int = path.byteLength;
+    while (at > 0 && !isSlashAt(path, at - 1)) {
+        at = at - 1;
+    }
+    return at;
+}
+
+export string basename(path : string) {
+    let start : int = nameStart(path);
+    return __string_slice(path, start, path.byteLength - start);
+}
+
+// Everything before the last name, `.` when there is nothing; a path of only `/` is its own.
+export string dirname(path : string) {
+    let size : int = path.byteLength;
+    let slashes : int = 0;
+    while (slashes < size && isSlashAt(path, slashes)) {
+        slashes = slashes + 1;
+    }
+    if (size > 0 && slashes == size) {
+        return path;
+    }
+    let stop : int = nameStart(path);
+    while (stop > 0 && isSlashAt(path, stop - 1)) {
+        stop = stop - 1;
+    }
+    if (stop > 0) {
+        return __string_slice(path, 0, stop);
+    }
+    if (slashes > 0) {
+        return "/";
+    }
+    return ".";
+}
+
+// The end of the last name from its last `.`, the dot included; empty when there is none or the
+// name only starts with it (`.bashrc`), and for `.` and `..`.
+export string extension(path : string) {
+    let name : string = basename(path);
+    if (name == "..") {
+        return "";
+    }
+    let at : int = name.byteLength - 1;
+    while (at > 0) {
+        if ((__string_byte(name, at) as int) == 46) {
+            return __string_slice(name, at, name.byteLength - at);
+        }
+        at = at - 1;
+    }
+    return "";
+}

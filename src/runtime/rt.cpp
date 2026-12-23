@@ -64,6 +64,8 @@ const char *panicMessage(int32_t code) {
         return "array index out of bounds";
     case PANIC_OVERFLOW:
         return "integer overflow";
+    case PANIC_LATIN1:
+        return "character does not fit in Latin-1";
     case PANIC_DECIMAL_OVERFLOW:
         return "decimal overflow";
     case PANIC_DIV_ZERO:

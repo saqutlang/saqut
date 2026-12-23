@@ -1,0 +1,119 @@
+// `utf8` (DECISIONS.md K-132): `decode` is strict. Every boundary code point goes through, every
+// kind of bad sequence is an error that names where it starts.
+// OUTPUT: 1 1 0
+// OUTPUT: 1 1 127
+// OUTPUT: 2 1 128
+// OUTPUT: 2 1 2047
+// OUTPUT: 3 1 2048
+// OUTPUT: 3 1 4095
+// OUTPUT: 3 1 4096
+// OUTPUT: 3 1 53247
+// OUTPUT: 3 1 53248
+// OUTPUT: 3 1 55295
+// OUTPUT: 3 1 57344
+// OUTPUT: 3 1 65533
+// OUTPUT: 3 1 65535
+// OUTPUT: 4 1 65536
+// OUTPUT: 4 1 262143
+// OUTPUT: 4 1 262144
+// OUTPUT: 4 1 1048575
+// OUTPUT: 4 1 1048576
+// OUTPUT: 4 1 1114111
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 0
+// OUTPUT: invalid UTF-8 at byte 2
+// OUTPUT: invalid UTF-8 at byte 5
+// OUTPUT: empty 0 0
+// OUTPUT: true
+import { encode, decode } from "utf8";
+
+// the length of the bytes, the letters and the code point after a round trip
+void check(data : byte[]) {
+    let text : string = decode(data) catch e {
+        print(e.message);
+        yield "";
+    };
+    if (text.byteLength > 0) {
+        let points : uint[] = text as uint[];
+        print((encode(text).length as string) + " " + (points.length as string) + " " + (points[0] as string));
+    }
+}
+
+int main() {
+    check([0]);
+    check([127]);
+    check([194, 128]);
+    check([223, 191]);
+    check([224, 160, 128]);
+    check([224, 191, 191]);
+    check([225, 128, 128]);
+    check([236, 191, 191]);
+    check([237, 128, 128]);
+    check([237, 159, 191]);
+    check([238, 128, 128]);
+    check([239, 191, 189]);
+    check([239, 191, 191]);
+    check([240, 144, 128, 128]);
+    check([240, 191, 191, 191]);
+    check([241, 128, 128, 128]);
+    check([243, 191, 191, 191]);
+    check([244, 128, 128, 128]);
+    check([244, 143, 191, 191]);
+    check([128]);
+    check([191]);
+    check([192, 128]);
+    check([193, 191]);
+    check([194]);
+    check([194, 127]);
+    check([194, 192]);
+    check([223]);
+    check([224, 159, 191]);
+    check([224, 160]);
+    check([225, 128, 127]);
+    check([225, 128, 192]);
+    check([237, 160, 128]);
+    check([237, 191, 191]);
+    check([239, 191]);
+    check([240, 143, 191, 191]);
+    check([240, 144, 128]);
+    check([241, 128, 128, 127]);
+    check([244, 144, 128, 128]);
+    check([245, 128, 128, 128]);
+    check([255]);
+    check([254]);
+    check([65, 66, 128, 67]);
+    check([195, 169, 226, 130, 172, 240, 159]);
+    let none : string = decode([]) catch e {
+        yield "error";
+    };
+    print("empty " + (none.byteLength as string) + " " + (encode(none).length as string));
+    let data : byte[] = [65];
+    let kept : string = decode(data) catch e {
+        yield "error";
+    };
+    data[0] = 66; // the string is a copy
+    if (kept == "A") {
+        print("true");
+    }
+    return 0;
+}

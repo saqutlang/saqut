@@ -1,0 +1,69 @@
+// `import { encode, decode } from "utf8";` (DECISIONS.md K-132 (4), K-139). Text crosses the
+// boundary of the program as bytes; these are the explicit conversions. `decode` is strict
+// (RFC 3629): overlong forms, surrogates, values above U+10FFFF and cut or stray sequences are
+// errors that name the byte position where the bad sequence starts (from 0).
+
+export byte[] encode(text : string) {
+    return text as byte[];
+}
+
+// The offset of the first sequence that is not UTF-8, -1 when there is none.
+int firstInvalid(data : byte[]) {
+    let size : int = data.length;
+    let at : int = 0;
+    while (at < size) {
+        let lead : int = data[at] as int;
+        if (lead < 128) {
+            at = at + 1;
+            continue;
+        }
+        // the length of the sequence and the range of its second byte
+        let width : int = 0;
+        let low : int = 128;
+        let high : int = 191;
+        if (lead >= 194 && lead <= 223) {
+            width = 2;
+        } else if (lead >= 224 && lead <= 239) {
+            width = 3;
+            if (lead == 224) {
+                low = 160; // below: overlong
+            }
+            if (lead == 237) {
+                high = 159; // above: a surrogate
+            }
+        } else if (lead >= 240 && lead <= 244) {
+            width = 4;
+            if (lead == 240) {
+                low = 144; // below: overlong
+            }
+            if (lead == 244) {
+                high = 143; // above: over U+10FFFF
+            }
+        } else {
+            return at; // a continuation byte, C0, C1 or F5..FF
+        }
+        if (at + width > size) {
+            return at;
+        }
+        let second : int = data[at + 1] as int;
+        if (second < low || second > high) {
+            return at;
+        }
+        for (let next : int = 2; next < width; next += 1) {
+            let value : int = data[at + next] as int;
+            if (value < 128 || value > 191) {
+                return at;
+            }
+        }
+        at = at + width;
+    }
+    return -1;
+}
+
+export Result<string> decode(data : byte[]) {
+    let bad : int = firstInvalid(data);
+    if (bad >= 0) {
+        return Error("invalid UTF-8 at byte " + (bad as string));
+    }
+    return data as string;
+}
