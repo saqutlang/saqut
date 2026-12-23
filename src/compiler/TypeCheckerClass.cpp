@@ -36,7 +36,7 @@ void TypeChecker::declareClass(const SyntaxNode &node) {
     info->node = &node;
     info->module = module_;
     info->classInfo = details.get();
-    info->typeParameters = declareTypeParameters(typeParameterList(node));
+    info->typeParameters = types_.declareTypeParameters(TypeResolver::typeParameterList(node));
     module_->structs[name] = info.get();
     program_.structs.push_back(std::move(info));
     program_.classes.push_back(std::move(details));
@@ -55,32 +55,6 @@ static void collectMembers(const SyntaxNode &node, std::string_view access,
         std::string level(access.empty() ? child->access : access);
         out.push_back({child, level.empty() ? "private" : level});
     }
-}
-
-bool TypeChecker::isSubclassOf(const StructInfo *type, const StructInfo *base) {
-    for (const StructInfo *x = type; x != nullptr;
-         x = x->classInfo != nullptr ? x->classInfo->base : nullptr)
-        if (x == base)
-            return true;
-    return false;
-}
-
-bool TypeChecker::implementsInterface(const StructInfo *type, const StructInfo *interface) {
-    for (const StructInfo *x = type; x != nullptr && x->classInfo != nullptr;
-         x = x->classInfo->base)
-        for (const StructInfo *declared : x->classInfo->interfaces)
-            if (declared == interface)
-                return true;
-    return false;
-}
-
-MethodInfo *TypeChecker::findMethod(const StructInfo *type, const std::string &name) {
-    for (const StructInfo *x = type; x != nullptr && x->classInfo != nullptr;
-         x = x->classInfo->base)
-        for (const auto &method : x->classInfo->methods)
-            if (method->name == name)
-                return method.get();
-    return nullptr;
 }
 
 // Base first (fields and methods depend on it); a class that reaches itself is an error.
@@ -133,7 +107,7 @@ void TypeChecker::resolveClassHeader(StructInfo &info) {
             continue;
         }
         if (child->kind == NodeKind::ClassBase) {
-            Ty base = resolveType(*child->children[0]);
+            Ty base = types_.resolveType(*child->children[0]);
             if (base == Ty::Error)
                 continue;
             StructInfo *baseInfo = base.is(TyKind::Struct) ? base.structInfo() : nullptr;
@@ -156,7 +130,7 @@ void TypeChecker::resolveClassHeader(StructInfo &info) {
                 details.base = baseInfo;
         } else if (child->kind == NodeKind::ClassInterfaces) {
             for (const SyntaxNode *typeNode : child->children) {
-                Ty type = resolveType(*typeNode);
+                Ty type = types_.resolveType(*typeNode);
                 StructInfo *target = type.is(TyKind::Struct) ? type.structInfo() : nullptr;
                 if (type == Ty::Error)
                     continue;
@@ -186,7 +160,7 @@ void TypeChecker::declareClassField(StructInfo &info, const SyntaxNode &field,
     if (field.children.empty())
         return; // broken (the parser reported it)
     std::string name(field.text);
-    Ty type = resolveType(*field.children[0]);
+    Ty type = types_.resolveType(*field.children[0]);
     if (type == Ty::Void) {
         report(DiagnosticCode::TypeMismatch, field, "a field cannot have type void");
         type = Ty::Error;
@@ -213,10 +187,11 @@ FunctionInfo *TypeChecker::methodFunction(StructInfo &info, const SyntaxNode &me
     function->module = module_;
     function->methodOf = &info;
     function->isConstructor = member.children[0]->kind == NodeKind::Missing;
-    function->returnType = function->isConstructor ? Ty::Void : resolveType(*member.children[0]);
+    function->returnType =
+        function->isConstructor ? Ty::Void : types_.resolveType(*member.children[0]);
     for (const SyntaxNode *parameter : member.children[1]->children) {
         function->parameterNames.push_back(std::string(parameter->text));
-        function->parameters.push_back(resolveParameterType(*parameter->children[0]));
+        function->parameters.push_back(types_.resolveParameterType(*parameter->children[0]));
         if (parameter->variadic)
             report(DiagnosticCode::InvalidVariadic, *parameter,
                    "a method cannot have a variadic parameter yet");
@@ -288,8 +263,9 @@ void TypeChecker::declareMethod(StructInfo &info, const SyntaxNode &member,
 // base's slot with the same signature; a same-named base method without them is an error.
 void TypeChecker::placeMethodSlot(StructInfo &info, MethodInfo &method) {
     const SyntaxNode &member = *method.node;
-    MethodInfo *inherited =
-        info.classInfo->base != nullptr ? findMethod(info.classInfo->base, method.name) : nullptr;
+    MethodInfo *inherited = info.classInfo->base != nullptr
+                                ? TypeResolver::findMethod(info.classInfo->base, method.name)
+                                : nullptr;
     std::string modifier(member.modifier);
     if (modifier == "override") {
         if (inherited == nullptr || !inherited->isVirtual) {
@@ -350,7 +326,7 @@ void TypeChecker::checkClassContracts(StructInfo &info) {
     ClassInfo &details = *info.classInfo;
     for (StructInfo *interface : details.interfaces)
         for (const auto &required : interface->classInfo->methods) {
-            MethodInfo *found = findMethod(&info, required->name);
+            MethodInfo *found = TypeResolver::findMethod(&info, required->name);
             bool same = found != nullptr &&
                         found->function->parameters == required->function->parameters &&
                         found->function->returnType == required->function->returnType;

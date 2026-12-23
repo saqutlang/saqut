@@ -13,11 +13,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-Ty TypeChecker::record(const SyntaxNode &node, Ty type) {
-    program_.types[&node] = type;
-    return type;
-}
-
 bool TypeChecker::isLiteralLike(const SyntaxNode &node) {
     switch (node.kind) {
     case NodeKind::Integer:
@@ -102,7 +97,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         if (body_.lockDepth > 0) {
             Ty type = checkExpression(*node.children[0], hint);
             if (type != Ty::Error)
-                requireSendable(node, type, "copy");
+                types_.requireSendable(node, type, "copy");
             return record(node, type.unshared());
         }
         report(DiagnosticCode::MoveOutsideThreadBoundary, node,
@@ -116,12 +111,12 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         if (symbol != nullptr &&
             compilerMutation() == 104) { // mutation 104: a shadowed global counts
             if (const ModuleValueInfo *shadowed = findModuleValue(std::string(node.text)))
-                noteRead(*shadowed, node, false);
+                uses_.noteRead(*shadowed, node, false);
         }
         if (constant !=
             nullptr) { // a module-level value: a literal const is inlined, else a global
             program_.valueReads[&node] = constant;
-            noteRead(*constant, node, false);
+            uses_.noteRead(*constant, node, false);
             return record(node, constant->type);
         }
         if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {
@@ -286,7 +281,8 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
         bool equality = op == "==" || op == "!=";
         auto needed = ordering ? TypeParameterInfo::Constraint::Comparable
                                : TypeParameterInfo::Constraint::Equatable;
-        if ((ordering || equality) && (satisfies(left, needed) || compilerMutation() == 94))
+        if ((ordering || equality) &&
+            (TypeResolver::satisfies(left, needed) || compilerMutation() == 94))
             return Ty::Bool; // mutation 94: no constraint needed
         report(DiagnosticCode::InvalidOperandType, node,
                "operator `" + op + "` cannot be applied to " + tyName(left),
@@ -337,7 +333,7 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
 // Every source x target x mode cell is decided by castRule (CastRules.cpp, #332 step 3).
 Ty TypeChecker::checkCast(const SyntaxNode &node) {
     Ty source = checkValue(*node.children[0], Ty::Error);
-    Ty target = resolveType(*node.children[1]);
+    Ty target = types_.resolveType(*node.children[1]);
     if (source == Ty::Error || target == Ty::Error)
         return Ty::Error;
     CastRule rule = castRule(source, target, node.text);

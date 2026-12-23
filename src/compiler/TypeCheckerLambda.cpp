@@ -13,27 +13,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// A parameter type may be a function type (5.2); its own parameters are parameter types again,
-// its return type is not.
-Ty TypeChecker::resolveParameterType(const SyntaxNode &typeNode) {
-    if (typeNode.kind != NodeKind::FunctionType)
-        return resolveType(typeNode);
-    Ty returnType = resolveType(*typeNode.children[0]);
-    std::vector<Ty> parameters;
-    bool broken = returnType == Ty::Error;
-    for (size_t i = 1; i < typeNode.children.size(); ++i) {
-        Ty parameter = resolveParameterType(*typeNode.children[i]);
-        if (parameter == Ty::Void) {
-            report(DiagnosticCode::TypeMismatch, *typeNode.children[i],
-                   "a parameter cannot have type void");
-            parameter = Ty::Error;
-        }
-        broken = broken || parameter == Ty::Error;
-        parameters.push_back(parameter);
-    }
-    return broken ? Ty::Error : Ty::functionOf(returnType, parameters);
-}
-
 // A direct call argument: the only place where a lambda or a function-typed name is a value.
 Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
     if (argument.kind == frontend::NodeKind::MoveArgument ||
@@ -41,7 +20,7 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
         // the callers already decided that the keyword is allowed here
         Ty type = checkArgumentValue(*argument.children[0], expected);
         if (argument.kind == frontend::NodeKind::CopyArgument && type != Ty::Error)
-            requireSendable(argument, type, "copy");
+            types_.requireSendable(argument, type, "copy");
         if (argument.kind == frontend::NodeKind::CopyArgument)
             type = type.unshared();
         return record(argument, type);
@@ -54,8 +33,8 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
 }
 
 const Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name, bool writes) {
-    if (isProbe(name))
-        probe(Probe::Kind::Name);
+    if (context_.isProbe(name))
+        context_.probe(Probe::Kind::Name);
     for (size_t depth = body_.scopes.size(); depth-- > 0;) {
         auto found = body_.scopes[depth].find(name);
         if (found == body_.scopes[depth].end())
@@ -105,11 +84,11 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     info.node = &node;
     info.module = module_;
     info.name = body_.function.current != nullptr ? body_.function.current->name : "lambda";
-    info.returnType = resolveType(*node.children[0]);
+    info.returnType = types_.resolveType(*node.children[0]);
     bool broken = info.returnType == Ty::Error;
     for (const SyntaxNode *parameter : node.children[1]->children) {
         info.parameterNames.push_back(std::string(parameter->text));
-        info.parameters.push_back(resolveParameterType(*parameter->children[0]));
+        info.parameters.push_back(types_.resolveParameterType(*parameter->children[0]));
         broken = broken || info.parameters.back() == Ty::Error;
     }
     info.assignedParameters.assign(info.parameters.size(), false);

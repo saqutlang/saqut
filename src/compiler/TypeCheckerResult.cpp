@@ -21,8 +21,6 @@ void TypeChecker::declareErrorType() {
     program_.structs.push_back(std::move(info));
 }
 
-Ty TypeChecker::errorType() const { return Ty::structOf(program_.errorStruct); }
-
 // `Error("message")`: a value of the built-in Error struct.
 Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
     size_t count = node.children.size() - 1;
@@ -40,7 +38,7 @@ Ty TypeChecker::checkErrorCall(const SyntaxNode &node) {
         return Ty::Error;
     }
     program_.errorCalls.insert(&node);
-    return message == Ty::Error ? Ty::Error : errorType();
+    return message == Ty::Error ? Ty::Error : types_.errorType();
 }
 
 // `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value,
@@ -109,7 +107,7 @@ Ty TypeChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     body_.function.yields.push_back(context);
     pushScope();
     if (!node.text.empty())
-        declare(node, std::string(node.text), {errorType(), true, false});
+        declare(node, std::string(node.text), {types_.errorType(), true, false});
     std::vector<bool> before = assignmentState(); // the block may not run
     checkValueBranch(*node.children[1]);
     restoreAssignments(before);

@@ -27,7 +27,7 @@ void TypeChecker::declareStruct(const SyntaxNode &node) {
     info->name = name;
     info->node = &node;
     info->module = module_;
-    info->typeParameters = declareTypeParameters(typeParameterList(node));
+    info->typeParameters = types_.declareTypeParameters(TypeResolver::typeParameterList(node));
     module_->structs[name] = info.get();
     program_.structs.push_back(std::move(info));
 }
@@ -38,7 +38,7 @@ void TypeChecker::resolveStructFields(StructInfo &info) {
         if (field->kind != NodeKind::Field || field->children.empty())
             continue; // a method (reported by the parser) or a broken field
         std::string name(field->text);
-        Ty type = resolveType(*field->children[0]);
+        Ty type = types_.resolveType(*field->children[0]);
         if (type == Ty::Void) {
             report(DiagnosticCode::TypeMismatch, *field, "a field cannot have type void");
             type = Ty::Error;
@@ -105,8 +105,8 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     bool ok = true;
     for (const SyntaxNode *initializer : node.children) {
         std::string name(initializer->text);
-        if (isProbe(name))
-            probe(Probe::Kind::Field, hint);
+        if (context_.isProbe(name))
+            context_.probe(Probe::Kind::Field, hint);
         int index = info.fieldIndex(name);
         if (index < 0) {
             report(DiagnosticCode::UndefinedName, *initializer,
@@ -127,7 +127,7 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
             continue;
         Ty expected = substitute(info.fields[index].type, bindingsOf(hint));
         Ty actual = checkValue(*initializer->children[0], expected);
-        if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual)) {
+        if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *initializer->children[0],
                    "field `" + name + "`: expected " + tyName(expected) + ", found " +
                        tyName(actual));

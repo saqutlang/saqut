@@ -33,7 +33,7 @@ Ty TypeChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
         Ty actual = checkValue(*item, element);
         if (actual == Ty::Error) {
             ok = false;
-        } else if (!accepts(element, actual) && compilerMutation() != 37) { // mutation 37
+        } else if (!types_.accepts(element, actual) && compilerMutation() != 37) { // mutation 37
             report(DiagnosticCode::TypeMismatch, *item,
                    "array element: expected " + tyName(element) + ", found " + tyName(actual));
             ok = false;
@@ -76,7 +76,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     bool writes = std::exchange(body_.assigningField, false); // only this member, not its object
     const SyntaxNode &object = *node.children[0];
     std::string name(node.text);
-    if (isProbe(name)) {
+    if (context_.isProbe(name)) {
         probeMember(node);
         return std::nullopt;
     }
@@ -219,7 +219,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
             Ty receiver = program_.types.at(callee.children[0]);
             Ty result = checkGenericCall(node, function, &receiver);
             if (result != Ty::Error)
-                recordCallTarget(node, function);
+                uses_.recordCallTarget(node, function);
             return result;
         }
     }
@@ -249,7 +249,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         Ty actual = checkArgumentValue(*node.children[i + 1], expected);
         if (actual == Ty::Error) {
             ok = false;
-        } else if (!accepts(expected, actual)) {
+        } else if (!types_.accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + std::string(callee.text) +
                        "`: expected " + tyName(expected) + ", found " + tyName(actual));
@@ -257,7 +257,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         }
     }
     if (ok && member->member == BuiltinMember::StandardFunction)
-        recordCallTarget(node, *program_.memberFunctions.at(&callee));
+        uses_.recordCallTarget(node, *program_.memberFunctions.at(&callee));
     return ok ? member->result : Ty::Error;
 }
 

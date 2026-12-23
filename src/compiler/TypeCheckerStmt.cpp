@@ -34,7 +34,7 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
         if (declarator->children.empty())
             continue; // the parser reported the broken declarator
-        Ty declared = resolveType(*declarator->children[0]);
+        Ty declared = types_.resolveType(*declarator->children[0]);
         if (declared == Ty::Void) {
             report(DiagnosticCode::TypeMismatch, *declarator, "a variable cannot have type void");
             declared = Ty::Error;
@@ -52,7 +52,7 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
             Ty actual = initializer.kind == NodeKind::CopyArgument
                             ? checkArgumentValue(initializer, declared)
                             : checkValue(initializer, declared);
-            if (actual != Ty::Error && declared != Ty::Error && !accepts(declared, actual))
+            if (actual != Ty::Error && declared != Ty::Error && !types_.accepts(declared, actual))
                 report(DiagnosticCode::TypeMismatch, *declarator->children[1],
                        "cannot initialize " + std::string(tyName(declared)) + " variable `" +
                            std::string(declarator->text) + "` with " + tyName(actual),
@@ -104,7 +104,7 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
     }
     if (global != nullptr) { // a global `let` (K-72): any file that can name it may write it
         program_.valueReads[&target] = global;
-        noteRead(*global, target, true);
+        uses_.noteRead(*global, target, true);
         return record(target, global->type);
     }
     if (symbol == nullptr) {
@@ -154,7 +154,7 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         std::string what = target.kind == NodeKind::Name
                                ? " variable `" + std::string(target.text) + "`"
                                : " element";
-        if (!accepts(targetType, value))
+        if (!types_.accepts(targetType, value))
             report(DiagnosticCode::TypeMismatch, *node.children[1],
                    "cannot assign " + tyName(value) + " to " + tyName(targetType) + what,
                    "convert explicitly with `as`");
@@ -236,7 +236,7 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
     if (expected == Ty::Void) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                owner + " returns void and cannot return a value");
-    } else if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual)) {
+    } else if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                owner + " returns " + tyName(expected) + ", found " + tyName(actual),
                "convert explicitly with `as`");
@@ -247,7 +247,7 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
 // `const e` cannot be assigned, `let e` is a local copy. The emitter lowers it to an index loop.
 void TypeChecker::checkForEach(const SyntaxNode &node) {
     pushScope();
-    Ty declared = resolveType(*node.children[0]);
+    Ty declared = types_.resolveType(*node.children[0]);
     if (const SyntaxNode *subject = bytesSubject(*node.children[1])) {
         // `s.bytes()` (DECISIONS.md K-76): the bytes of a string, the loop variable is a `byte`
         Ty text = checkValue(*subject, Ty::Error);
@@ -282,9 +282,9 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
             report(DiagnosticCode::TypeMismatch, node,
                    "the loop variable has type " + tyName(declared) + " but the channel carries " +
                        tyName(element));
-        MethodInfo *receive = findMethod(sequence.structInfo(), "receive");
+        MethodInfo *receive = TypeResolver::findMethod(sequence.structInfo(), "receive");
         program_.channelLoops[&node] = receive->function;
-        noteMethodCall(*receive);
+        uses_.noteMethodCall(*receive);
         return checkForEachBody(node, declared, false);
     }
     if (sequence != Ty::Error && !sequence.is(TyKind::Array)) {

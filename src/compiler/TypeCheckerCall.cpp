@@ -119,7 +119,7 @@ Ty TypeChecker::checkOverloadedCall(const SyntaxNode &node,
                "ambiguous call " + called + "; candidates: " + available);
         return Ty::Error;
     }
-    recordCallTarget(node, *matches.front());
+    uses_.recordCallTarget(node, *matches.front());
     return matches.front()->returnType;
 }
 
@@ -139,7 +139,7 @@ void TypeChecker::checkSpread(const SyntaxNode &spread, const FunctionInfo &targ
                "a spread argument `...array` must be the only argument of the call");
         return;
     }
-    if (actual != Ty::Error && !accepts(expected, actual)) {
+    if (actual != Ty::Error && !types_.accepts(expected, actual)) {
         report(DiagnosticCode::TypeMismatch, spread,
                "cannot spread " + tyName(actual) + " into `..." + target.parameterNames.back() +
                    " : " + tyName(expected) + "`");
@@ -170,7 +170,7 @@ bool TypeChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &tar
         if (compilerMutation() == 75 && i >= fixed) // mutation 75: extra arguments are not checked
             expected = Ty::Error;
         Ty actual = checkArgumentValue(argument, expected);
-        if (actual == Ty::Error || expected == Ty::Error || accepts(expected, actual))
+        if (actual == Ty::Error || expected == Ty::Error || types_.accepts(expected, actual))
             continue;
         bool wholeArray = i >= fixed && actual == target.parameters.back();
         report(DiagnosticCode::TypeMismatch, argument,
@@ -226,12 +226,12 @@ Ty TypeChecker::checkCall(const SyntaxNode &node) {
     if (!target.typeParameters.empty()) { // DECISIONS.md L-7.7
         Ty result = checkGenericCall(node, target);
         if (result != Ty::Error)
-            recordCallTarget(node, target);
+            uses_.recordCallTarget(node, target);
         return result;
     }
     if (!checkArguments(node, target))
         return Ty::Error;
-    recordCallTarget(node, target);
+    uses_.recordCallTarget(node, target);
     return target.returnType;
 }
 

@@ -5,7 +5,9 @@
 #pragma once
 
 #include "compiler/ProgramInfo.h"
-#include "compiler/check/BodyState.h"
+#include "compiler/check/CheckContext.h"
+#include "compiler/check/TypeResolver.h"
+#include "compiler/check/UseGraphRecorder.h"
 
 #include "frontend/Diagnostic.h"
 #include "frontend/SourceFile.h"
@@ -26,6 +28,12 @@ class TypeChecker {
     void check();
 
   private:
+    void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
+                std::string message, std::string hint = {}) {
+        context_.report(code, node, std::move(message), std::move(hint));
+    }
+    Ty record(const frontend::SyntaxNode &node, Ty type) { return context_.record(node, type); }
+
     // ---- TypeCheckerModule.cpp: files, imports and module-level const (DECISIONS.md L-11)
     void declareModuleTypes(ModuleScope &module);
     void declareModuleValues(ModuleScope &module);
@@ -39,13 +47,6 @@ class TypeChecker {
     const ModuleValueInfo *findModuleValue(const std::string &name) const;
 
     // ---- TypeCheckerUse.cpp: reads and calls per body (DECISIONS.md L-11.5)
-    static std::string functionDisplayName(const FunctionInfo &function);
-    void beginUseNode(const void *key, const std::string &name);
-    void noteRead(const ModuleValueInfo &value, const frontend::SyntaxNode &node, bool isWrite);
-    void noteCall(const void *target, const std::string &name);
-    void recordCallTarget(const frontend::SyntaxNode &node, FunctionInfo &target);
-    void noteMethodCall(const MethodInfo &method);
-    void noteConstructorCall(const StructInfo &type);
 
     // ---- TypeChecker.cpp: declarations
     void declareBuiltins();
@@ -62,19 +63,13 @@ class TypeChecker {
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name, bool typeName = false);
     void declareFunction(const frontend::SyntaxNode &node);
     void checkMain(const frontend::SyntaxNode &unit);
-    Ty resolveType(const frontend::SyntaxNode &typeNode);
-    Ty resolveParameterType(const frontend::SyntaxNode &typeNode); // a function type is allowed
     void checkFunctionBody(FunctionInfo &info);
-    void report(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
-                std::string message, std::string hint = {});
 
     // ---- scopes
     void pushScope() { body_.scopes.emplace_back(); }
     void popScope(); // TypeCheckerFlow.cpp: also forgets the scope's late locals
 
     // ---- TypeCheckerProbe.cpp: the editor's completion placeholder
-    bool isProbe(std::string_view name) const { return program_.editor && name == kProbeName; }
-    void probe(Probe::Kind kind, Ty subject = Ty::Error);
     void probeMember(const frontend::SyntaxNode &node);
 
     // ---- TypeCheckerFlow.cpp: definite assignment of late locals
@@ -104,7 +99,6 @@ class TypeChecker {
     Ty checkExpression(const frontend::SyntaxNode &node, Ty hint);
     Ty checkValue(const frontend::SyntaxNode &node,
                   Ty hint); // like checkExpression, but void is an error
-    Ty record(const frontend::SyntaxNode &node, Ty type);
     Ty checkIntegerLiteral(const frontend::SyntaxNode &node, Ty hint, bool negated);
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);
@@ -135,19 +129,6 @@ class TypeChecker {
                        const std::string &access);
     void placeMethodSlot(StructInfo &info, MethodInfo &method);
     void checkClassContracts(StructInfo &info);
-    static bool isSubclassOf(const StructInfo *type, const StructInfo *base);
-
-  public: // for the subtype rule in TypeCheckerValue.cpp
-    static bool subclassOf(const StructInfo *type, const StructInfo *base) {
-        return isSubclassOf(type, base);
-    }
-    static bool implementsInterfaceOf(const StructInfo *type, const StructInfo *interface) {
-        return implementsInterface(type, interface);
-    }
-
-  private:
-    static bool implementsInterface(const StructInfo *type, const StructInfo *interface);
-    static MethodInfo *findMethod(const StructInfo *type, const std::string &name);
 
     // ---- TypeCheckerClassUse.cpp: this, new, super, methods, access, constructors
     bool inConstructor() const;
@@ -163,17 +144,10 @@ class TypeChecker {
     void checkFieldDefaults(StructInfo &info);
 
     // ---- TypeCheckerGeneric.cpp: generics (DECISIONS.md L-7.7, 7.10)
-    std::vector<TypeParameterInfo *> declareTypeParameters(const frontend::SyntaxNode *list);
-    static const frontend::SyntaxNode *typeParameterList(const frontend::SyntaxNode &declaration);
-    static bool satisfies(Ty type, TypeParameterInfo::Constraint constraint);
-    static Ty selfType(StructInfo *info);
-    Ty resolveGenericType(const frontend::SyntaxNode &typeNode);
-    void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
     // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std
     // member)
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
                         const Ty *receiver = nullptr);
-    static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
 
     // ---- TypeCheckerLambda.cpp: lambdas and function-typed parameters (DECISIONS.md L-5)
     Ty checkLambda(const frontend::SyntaxNode &node);
@@ -186,19 +160,13 @@ class TypeChecker {
     void finishSharedReads();
 
     // ---- TypeCheckerThread.cpp: channels, `spawn`, what may cross a thread boundary (K-120,
-    // K-121)
-    Ty resolveChannelType(const frontend::SyntaxNode &typeNode);
-    std::string notSendableReason(Ty type, std::unordered_set<const void *> &visiting) const;
-    bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
     Ty checkChannelCreation(const frontend::SyntaxNode &node);
     // ---- TypeCheckerSync.cpp
-    Ty resolveSyncType(const frontend::SyntaxNode &typeNode);
     Ty checkSyncCreation(const frontend::SyntaxNode &node);
     bool checkLock(const frontend::SyntaxNode &node);
     // ---- TypeCheckerThread.cpp: `ch.onMessage` (K-120/2, K-121/7)
     void checkCallback(const frontend::SyntaxNode &call);
     void boxCapture(const frontend::SyntaxNode &at, const std::string &name, const Symbol &symbol);
-    Ty resolveSharedType(const frontend::SyntaxNode &typeNode);
     Ty checkShare(const frontend::SyntaxNode &node, Ty expected);
     // a read through a shared value is shared; `base` is the checked type of the object
     Ty throughShared(const frontend::SyntaxNode &object, Ty result) const;
@@ -210,7 +178,6 @@ class TypeChecker {
     bool rejectTransferKeywords(const frontend::SyntaxNode &call);
 
     // ---- TypeCheckerValue.cpp: opt values and control flow as a value
-    bool accepts(Ty target, Ty actual) const;
     Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
     Ty checkOptionalOperand(const frontend::SyntaxNode &node, Ty hint, const char *what);
     Ty checkCoalesce(const frontend::SyntaxNode &node, Ty hint);
@@ -225,7 +192,6 @@ class TypeChecker {
 
     // ---- TypeCheckerResult.cpp: Result, Error, `?`, `catch`
     void declareErrorType();
-    Ty errorType() const;
     Ty checkErrorCall(const frontend::SyntaxNode &node);
     Ty checkWeakCall(const frontend::SyntaxNode &node);
     Ty checkPropagate(const frontend::SyntaxNode &node);
@@ -260,15 +226,16 @@ class TypeChecker {
     Ty typeNameOf(const frontend::SyntaxNode &node) const;
     std::optional<MemberSignature> resolveMember(const frontend::SyntaxNode &node, bool asCall);
 
-    frontend::DiagnosticSink &sink_;
-    TypedProgram &program_;
-    ModuleScope *module_ = nullptr; // the file whose names are in scope
+    CheckContext context_;
+    TypedProgram &program_ = context_.program;
+    ModuleScope *&module_ = context_.module;
+    BodyState &body_ = context_.body;
+    UseGraphRecorder uses_{context_};
+    TypeResolver types_{context_};
     // ImportSpecifier nodes already handled (the type pass runs before the value pass)
     std::unordered_set<const frontend::SyntaxNode *> resolvedImports_;
     // std/ functions with a `self` parameter, by member name (DECISIONS.md K-78)
     std::unordered_map<std::string, std::vector<FunctionInfo *>> standardMembers_;
-    BodyState body_;
-    const void *graphOwner_ = nullptr; // the body whose reads and calls are being noted
     uint32_t symbolCounter_ = 0;
     std::unordered_map<const frontend::SyntaxNode *, uint32_t> nameReads_; // Name node -> symbol id
     std::unordered_set<uint32_t> lambdaWrites_; // symbols a lambda assigns

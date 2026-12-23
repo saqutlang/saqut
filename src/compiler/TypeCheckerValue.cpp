@@ -10,35 +10,6 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The one implicit step: a T may be written where an opt<T> is expected (DECISIONS.md L-6.8).
-// A Result<T> also takes a T (success) and an Error (failure), DECISIONS.md L-8.5.
-// A subclass where its base class is expected, a class where an interface it implements is
-// expected (DECISIONS.md L-7.6); no other implicit conversion.
-static bool isClassSubtype(Ty target, Ty actual) {
-    if (!target.is(TyKind::Struct) || !actual.is(TyKind::Struct))
-        return false;
-    const StructInfo *wanted = target.structInfo();
-    const StructInfo *given = actual.structInfo();
-    if (wanted->classInfo == nullptr || given->classInfo == nullptr)
-        return false;
-    if (wanted == given) // the same generic class with other type arguments (`Stack<string>`)
-        return compilerMutation() == 95; // mutation 95: type arguments are ignored
-    if (wanted->classInfo->isInterface)
-        return !given->classInfo->isInterface && compilerMutation() != 89 && // mutation 89
-               TypeChecker::implementsInterfaceOf(given, wanted);
-    return TypeChecker::subclassOf(given, wanted);
-}
-
-bool TypeChecker::accepts(Ty target, Ty actual) const {
-    if (target == actual || isClassSubtype(target, actual))
-        return true;
-    if (target.is(TyKind::Result))
-        return actual == errorType() || accepts(target.element(), actual);
-    return target.is(TyKind::Optional) &&
-           (target.element() == actual || isClassSubtype(target.element(), actual)) &&
-           compilerMutation() != 46; // mutation 46: no T -> opt<T>
-}
-
 Ty TypeChecker::checkNull(const SyntaxNode &node, Ty hint) {
     if (hint.is(TyKind::Optional))
         return hint;
@@ -92,7 +63,7 @@ Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
     if (right != inner &&
-        isClassSubtype(inner, right)) // a subclass of T (DECISIONS.md L-7.6) is a T
+        TypeResolver::isClassSubtype(inner, right)) // a subclass of T (DECISIONS.md L-7.6) is a T
         right = inner;
     if (right != inner && right != Ty::optionalOf(inner)) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],

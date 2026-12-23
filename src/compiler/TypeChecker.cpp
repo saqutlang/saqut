@@ -22,12 +22,7 @@ std::string ModuleScope::symbolPrefix() const {
 }
 
 TypeChecker::TypeChecker(frontend::DiagnosticSink &sink, TypedProgram &program)
-    : sink_(sink), program_(program) {}
-
-void TypeChecker::report(DiagnosticCode code, const SyntaxNode &node, std::string message,
-                         std::string hint) {
-    sink_.error(code, node.span, std::move(message), std::move(hint));
-}
+    : context_{sink, program, nullptr, {}} {}
 
 // print(string) and print(int) are hand-written builtins bound to the runtime (#312 extra step A).
 // TEMPORARY: they move into the `native fn` registry when #320 (host boundary) lands.
@@ -44,101 +39,6 @@ void TypeChecker::declareBuiltins() {
     };
     add(Ty::String, "print_str");
     add(Ty::Int, "print_i64");
-}
-
-Ty TypeChecker::resolveType(const SyntaxNode &typeNode) {
-    if (typeNode.kind == NodeKind::Missing)
-        return Ty::Error; // the parser already reported the missing type
-    if (isProbe(typeNode.text))
-        probe(Probe::Kind::Type);
-    if (typeNode.kind == NodeKind::ArrayType) {
-        Ty element = resolveType(*typeNode.children[0]);
-        if (element == Ty::Void) {
-            report(DiagnosticCode::TypeMismatch, typeNode, "an array of void does not exist");
-            return Ty::Error;
-        }
-        return element == Ty::Error ? Ty::Error : Ty::arrayOf(element);
-    }
-    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "channel")
-        return resolveChannelType(typeNode);
-    if (typeNode.kind == NodeKind::NamedType &&
-        (typeNode.text == "mutex" || typeNode.text == "atomic") && !typeNode.children.empty())
-        return resolveSyncType(typeNode);
-    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "shared" &&
-        typeNode.children.size() == 1)
-        return resolveSharedType(typeNode);
-    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "Result" &&
-        typeNode.children.size() == 1) {
-        Ty success = resolveType(*typeNode.children[0]);
-        if (success == Ty::Void) {
-            report(DiagnosticCode::TypeMismatch, typeNode, "`Result<void>` does not exist yet");
-            return Ty::Error;
-        }
-        return success == Ty::Error ? Ty::Error : Ty::resultOf(success);
-    }
-    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "weak" &&
-        typeNode.children.size() == 1) {
-        Ty target = resolveType(*typeNode.children[0]);
-        if (target == Ty::Error)
-            return Ty::Error;
-        if (!isWeakTarget(target)) {
-            report(DiagnosticCode::TypeMismatch, typeNode,
-                   "`weak<T>` needs a class type, found " + tyName(target),
-                   "numbers, strings, arrays, structs and interfaces cannot be weak targets");
-            return Ty::Error;
-        }
-        return Ty::weakOf(target);
-    }
-    if (typeNode.kind == NodeKind::NamedType && typeNode.text == "opt" &&
-        typeNode.children.size() == 1) {
-        Ty inner = resolveType(*typeNode.children[0]);
-        if (inner == Ty::Void) {
-            report(DiagnosticCode::TypeMismatch, typeNode, "`opt<void>` does not exist");
-            return Ty::Error;
-        }
-        return inner == Ty::Error ? Ty::Error : Ty::optionalOf(inner);
-    }
-    if (typeNode.kind == NodeKind::NamedType && typeNode.children.empty())
-        for (TypeParameterInfo *parameter : body_.typeParameters)
-            if (parameter->name == typeNode.text)
-                return Ty::typeParameterOf(parameter);
-    if (typeNode.kind == NodeKind::NamedType && !typeNode.children.empty())
-        return resolveGenericType(typeNode);       // DECISIONS.md L-7.7
-    if (typeNode.kind == NodeKind::FunctionType) { // DECISIONS.md L-5.2, 5.4
-        report(DiagnosticCode::InvalidFunctionValue, typeNode,
-               "a function type can only be the type of a parameter",
-               "a function cannot be stored, returned or kept in a field; pass a lambda as an "
-               "argument instead");
-        return Ty::Error;
-    }
-    if (typeNode.kind != NodeKind::NamedType || !typeNode.children.empty()) {
-        report(DiagnosticCode::NotSupportedYet, typeNode, "this type form is not supported yet");
-        return Ty::Error;
-    }
-    static const std::unordered_map<std::string, Ty> names = {
-        {"void", Ty::Void},   {"bool", Ty::Bool},     {"byte", Ty::Byte},
-        {"int", Ty::Int},     {"uint", Ty::Uint},     {"long", Ty::Long},
-        {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
-    auto it = names.find(std::string(typeNode.text));
-    auto userStruct = module_->structs.find(std::string(typeNode.text));
-    if (it == names.end() && userStruct != module_->structs.end()) {
-        if (!userStruct->second->typeParameters.empty()) {
-            report(DiagnosticCode::TypeMismatch, typeNode,
-                   "`" + userStruct->second->name + "` is generic: write its type arguments",
-                   "for example `" + userStruct->second->name + "<int>`");
-            return Ty::Error;
-        }
-        return Ty::structOf(userStruct->second);
-    }
-    auto userEnum = module_->enums.find(std::string(typeNode.text));
-    if (it == names.end() && userEnum != module_->enums.end())
-        return Ty::enumOf(userEnum->second);
-    if (it == names.end()) {
-        report(DiagnosticCode::NotSupportedYet, typeNode,
-               "unknown or unsupported type `" + std::string(typeNode.text) + "`");
-        return Ty::Error;
-    }
-    return it->second;
 }
 
 const Symbol *TypeChecker::lookup(const std::string &name) const {
@@ -181,13 +81,13 @@ void TypeChecker::declareFunction(const SyntaxNode &node) {
     auto info = std::make_unique<FunctionInfo>();
     info->name = name;
     info->node = &node;
-    info->typeParameters = declareTypeParameters(typeParameterList(node));
+    info->typeParameters = types_.declareTypeParameters(TypeResolver::typeParameterList(node));
     body_.typeParameters = info->typeParameters;
-    info->returnType = resolveType(*node.children[0]);
+    info->returnType = types_.resolveType(*node.children[0]);
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         info->parameterNames.push_back(std::string(parameter->text));
-        info->parameters.push_back(resolveParameterType(*parameter->children[0]));
+        info->parameters.push_back(types_.resolveParameterType(*parameter->children[0]));
     }
     body_.typeParameters.clear();
     if (!info->typeParameters.empty() && !parameters.children.empty() &&
@@ -279,7 +179,7 @@ void TypeChecker::checkMain(const SyntaxNode &unit) {
 void TypeChecker::checkFunctionBody(FunctionInfo &info) {
     body_ = BodyState{};
     body_.function.current = &info;
-    beginUseNode(&info, functionDisplayName(info));
+    uses_.beginUseNode(&info, UseGraphRecorder::functionDisplayName(info));
     body_.currentClass = info.methodOf;
     body_.typeParameters = info.typeParameters;
     if (info.methodOf != nullptr)
@@ -307,7 +207,7 @@ void TypeChecker::checkFunctionBody(FunctionInfo &info) {
                "add a `return` at the end of the function");
     popScope();
     body_ = BodyState{};
-    graphOwner_ = nullptr;
+    uses_.endUseNode();
 }
 
 // Every stage runs over all files before the next one starts: a signature or a field may name a
@@ -324,7 +224,7 @@ void TypeChecker::check() {
     for (auto &module : program_.modules)
         importNames(*module, true);
     // before anything walks the fields of an instance: that walk would not end
-    if (rejectInfiniteGenerics(program_, sink_))
+    if (rejectInfiniteGenerics(program_, context_.sink))
         return;
     for (auto &info : program_.structs)
         if (info.get() != program_.errorStruct) {
@@ -351,9 +251,9 @@ void TypeChecker::check() {
         if (info->classInfo != nullptr && !info->classInfo->isInterface &&
             info->classInfo->state == 2) {
             module_ = info->module;
-            beginUseNode(info.get(), info->name + " field defaults");
+            uses_.beginUseNode(info.get(), info->name + " field defaults");
             checkFieldDefaults(*info);
-            graphOwner_ = nullptr;
+            uses_.endUseNode();
         }
     for (size_t i = 0; i < program_.methods.size(); ++i) {
         FunctionInfo &method = *program_.methods[i];
@@ -364,10 +264,10 @@ void TypeChecker::check() {
     }
     finishSharedReads();
     checkThreadGlobals();
-    rejectInfiniteGenerics(program_, sink_); // calls: their type arguments are known now
-    if (sink_.errorCount() == 0)
-        checkOwnership(program_, sink_);
-    analyzeInitialization(program_, sink_);
+    rejectInfiniteGenerics(program_, context_.sink); // calls: their type arguments are known now
+    if (context_.sink.errorCount() == 0)
+        checkOwnership(program_, context_.sink);
+    analyzeInitialization(program_, context_.sink);
 }
 
 } // namespace saqut::compiler

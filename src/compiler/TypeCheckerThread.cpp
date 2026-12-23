@@ -14,106 +14,9 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// Empty: sendable. Otherwise why not, to be written after "`T` cannot be sent: ".
-std::string TypeChecker::notSendableReason(Ty type,
-                                           std::unordered_set<const void *> &visiting) const {
-    switch (type.kind()) {
-    case TyKind::Array: {
-        Ty element = type.element();
-        std::string inner = notSendableReason(element, visiting);
-        if (inner.empty())
-            return "";
-        if (element.is(TyKind::Struct) && element.structInfo()->classInfo != nullptr)
-            return "its element is class `" + tyName(element) + "`";
-        return "its element is not sendable (" + inner + ")";
-    }
-    case TyKind::Optional:
-        if (type.element().is(TyKind::Optional) && isMovableTy(type.element()))
-            return "a nested opt of a struct or array cannot be sent yet";
-        return notSendableReason(type.element(), visiting);
-    case TyKind::Result:
-        if (isReferenceTy(type.element()) && !isHandleTy(type.element()))
-            return "a `Result` holding a struct, array or string cannot be sent yet";
-        return notSendableReason(type.element(), visiting);
-    case TyKind::Struct: {
-        if (isHandleTy(type))
-            return "";
-        StructInfo *info = type.structInfo();
-        if (info->classInfo != nullptr)
-            return compilerMutation() == 192 ? "" : "class `" + tyName(type) + "`"; // mutation 192
-        if (!visiting.insert(type.data()).second)
-            return "";
-        TypeBindings bindings = bindingsOf(type);
-        for (const FieldInfo &field : info->fields) {
-            if (compilerMutation() ==
-                193) // mutation 193: the fields of a struct are not looked into
-                break;
-            Ty fieldType = substitute(field.type, bindings);
-            std::string inner = notSendableReason(fieldType, visiting);
-            if (inner.empty())
-                continue;
-            if (fieldType.is(TyKind::Struct) && fieldType.structInfo()->classInfo != nullptr)
-                return "field `" + field.name + "` is class `" + tyName(fieldType) + "`";
-            return "field `" + field.name + "` is not sendable (" + inner + ")";
-        }
-        return "";
-    }
-    case TyKind::Function:
-        return "a lambda";
-    case TyKind::Weak:
-        return "a weak reference";
-    case TyKind::TypeParameter:
-        return "a type parameter";
-    default:
-        return "";
-    }
-}
-
-// `use`: "channel type", "send", "copy", "spawn".
-bool TypeChecker::requireSendable(const SyntaxNode &at, Ty type, const std::string &use) {
-    if (type == Ty::Error)
-        return false;
-    std::unordered_set<const void *> visiting;
-    std::string reason = notSendableReason(type, visiting);
-    if (reason.empty())
-        return true;
-    bool isClass = type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr;
-    std::string subject = isClass ? "class `" + tyName(type) + "`" : "`" + tyName(type) + "`";
-    std::string detail = isClass ? "" : ": " + reason;
-    std::string message = subject + " cannot be sent" + detail;
-    if (type.is(TyKind::Function))
-        message = "a lambda cannot be sent";
-    else if (use == "channel type")
-        message = subject + " cannot be a channel type" + detail;
-    else if (use == "mutex type")
-        message = subject + " cannot be held by a mutex" + detail;
-    else if (use == "copy" && isClass)
-        message = "`copy` cannot be applied to " + subject;
-    else if (use == "spawn")
-        message = subject + " cannot be a spawn argument" + detail;
-    report(DiagnosticCode::NotSendable, at, message, "only plain data crosses a thread boundary");
-    return false;
-}
-
-Ty TypeChecker::resolveChannelType(const SyntaxNode &typeNode) {
-    if (typeNode.children.size() != 1 || program_.channelStruct == nullptr) {
-        report(DiagnosticCode::TypeMismatch, typeNode,
-               "`channel` takes one type argument: `channel<T>`");
-        return Ty::Error;
-    }
-    Ty element = resolveType(*typeNode.children[0]);
-    if (element == Ty::Void) {
-        report(DiagnosticCode::TypeMismatch, typeNode, "`channel<void>` does not exist");
-        return Ty::Error;
-    }
-    if (element == Ty::Error || !requireSendable(typeNode, element, "channel type"))
-        return Ty::Error;
-    return Ty::structOf(program_.channelStruct, {element});
-}
-
 // `channel<T>(capacity)`: the capacity is mandatory (K-120/23).
 Ty TypeChecker::checkChannelCreation(const SyntaxNode &node) {
-    Ty type = resolveType(*node.children[0]);
+    Ty type = types_.resolveType(*node.children[0]);
     if (node.children.size() != 2) {
         report(DiagnosticCode::WrongArgumentCount, node,
                "`channel<T>(capacity)` takes exactly the capacity, found " +
@@ -130,7 +33,7 @@ Ty TypeChecker::checkChannelCreation(const SyntaxNode &node) {
     if (type == Ty::Error)
         return Ty::Error;
     program_.constructorCalls[&node] = program_.channelStruct;
-    noteConstructorCall(*program_.channelStruct);
+    uses_.noteConstructorCall(*program_.channelStruct);
     return type;
 }
 
@@ -139,11 +42,12 @@ bool TypeChecker::checkSendArgument(const SyntaxNode &call, Ty channel) {
     Ty expected = channel.parameters()[0];
     Ty actual = checkArgumentValue(argument, expected);
     std::unordered_set<const void *> visiting;
-    if (argument.kind == NodeKind::CopyArgument && !notSendableReason(actual, visiting).empty())
+    if (argument.kind == NodeKind::CopyArgument &&
+        !types_.notSendableReason(actual, visiting).empty())
         return false; // already reported as a `copy` error
-    if (actual == Ty::Error || !requireSendable(argument, actual, "send"))
+    if (actual == Ty::Error || !types_.requireSendable(argument, actual, "send"))
         return false;
-    if (!accepts(expected, actual)) {
+    if (!types_.accepts(expected, actual)) {
         report(DiagnosticCode::TypeMismatch, argument,
                "argument 1 of `send`: expected " + tyName(expected) + ", found " + tyName(actual));
         return false;
@@ -178,11 +82,11 @@ void TypeChecker::checkCallback(const SyntaxNode &call) {
                "write `ch.onMessage(void(v : T) { ... })`");
         return;
     }
-    MethodInfo *receive = findMethod(channel.structInfo(), "receive");
+    MethodInfo *receive = TypeResolver::findMethod(channel.structInfo(), "receive");
     FunctionInfo *lambda = program_.lambdaInfos.at(call.children[1]);
     lambda->isCallback = true;
     program_.callbacks[&call] = {receive->function, lambda};
-    noteMethodCall(*receive);
+    uses_.noteMethodCall(*receive);
 }
 
 // `move` / `copy` written where nothing crosses a thread boundary.
@@ -240,7 +144,7 @@ void TypeChecker::checkSpawn(const SyntaxNode &node) {
     for (size_t i = 1; i < call.children.size(); ++i) {
         auto type = program_.types.find(call.children[i]);
         if (type != program_.types.end())
-            ok = requireSendable(*call.children[i], type->second, "spawn") && ok;
+            ok = types_.requireSendable(*call.children[i], type->second, "spawn") && ok;
     }
     if (ok)
         program_.spawns[&call] = target->second;

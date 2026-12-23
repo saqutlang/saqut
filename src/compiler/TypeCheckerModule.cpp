@@ -82,7 +82,7 @@ void TypeChecker::declareModuleValue(const SyntaxNode &declarator, bool exported
     }
     auto info = std::make_unique<ModuleValueInfo>();
     info->name = name;
-    info->type = resolveType(*declarator.children[0]);
+    info->type = types_.resolveType(*declarator.children[0]);
     info->value = declarator.children.size() > 1 ? declarator.children[1] : nullptr;
     info->node = &declarator;
     info->module = module_;
@@ -116,15 +116,15 @@ void TypeChecker::checkModuleValue(ModuleValueInfo &value) {
     }
     body_ = BodyState{};
     body_.function.current = value.module->initializer.get();
-    beginUseNode(&value, value.name);
+    uses_.beginUseNode(&value, value.name);
     pushScope();
     body_.sharingGlobal = value.isConst && value.value->kind == NodeKind::ShareArgument;
     Ty type = checkValue(*value.value, value.type);
     popScope();
     body_ = BodyState{};
-    graphOwner_ = nullptr;
+    uses_.endUseNode();
     record(*value.node, value.type);
-    if (type != Ty::Error && !accepts(value.type, type))
+    if (type != Ty::Error && !types_.accepts(value.type, type))
         report(DiagnosticCode::TypeMismatch, *value.value,
                "cannot initialize " + tyName(value.type) +
                    (value.isConst ? " const `" : " variable `") + value.name + "` with " +

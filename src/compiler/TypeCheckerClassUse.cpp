@@ -86,8 +86,8 @@ Ty TypeChecker::checkThis(const SyntaxNode &node, bool asObject) {
         return Ty::Error;
     }
     for (LambdaContext &lambda : body_.lambdas)
-        lambda.info->thisType = selfType(type);
-    return selfType(type);
+        lambda.info->thisType = TypeResolver::selfType(type);
+    return TypeResolver::selfType(type);
 }
 
 // DECISIONS.md L-7.9: private = the declaring class, protected = it and its subclasses.
@@ -98,7 +98,7 @@ bool TypeChecker::visible(const std::string &access, const StructInfo *owner) co
         return false;
     if (access == "private" || compilerMutation() == 86) // mutation 86: protected acts private
         return body_.currentClass == owner;
-    return isSubclassOf(body_.currentClass, owner);
+    return TypeResolver::isSubclassOf(body_.currentClass, owner);
 }
 
 // `x.f` on a class: visibility, and the constructor rule when x is `this`.
@@ -137,7 +137,7 @@ Ty TypeChecker::checkClassField(const SyntaxNode &node, Ty base, bool writes) {
 std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, Ty base) {
     StructInfo &info = *base.structInfo();
     std::string name(node.text);
-    MethodInfo *method = findMethod(&info, name);
+    MethodInfo *method = TypeResolver::findMethod(&info, name);
     if (method == nullptr) {
         report(DiagnosticCode::UndefinedName, node,
                "`" + info.name + "` has no method `" + name + "`");
@@ -155,8 +155,9 @@ std::optional<MemberSignature> TypeChecker::classMethod(const SyntaxNode &node, 
         return std::nullopt;
     }
     program_.methodCalls[&node] = method;
-    noteMethodCall(*method);
-    FunctionInfo function = boundSignature(*method->function, base); // `Stack<int>.push(int)`
+    uses_.noteMethodCall(*method);
+    FunctionInfo function =
+        TypeResolver::boundSignature(*method->function, base); // `Stack<int>.push(int)`
     return MemberSignature{BuiltinMember::ClassMethod, true, function.returnType,
                            function.parameters, function.parameters.size()};
 }
@@ -172,7 +173,7 @@ Ty TypeChecker::checkNew(const SyntaxNode &node) {
                "a channel is created without `new`: `channel<T>(capacity)`");
         return Ty::Error;
     }
-    Ty type = resolveType(*node.children[0]);
+    Ty type = types_.resolveType(*node.children[0]);
     if (type == Ty::Error) {
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);
@@ -193,10 +194,10 @@ Ty TypeChecker::checkNew(const SyntaxNode &node) {
     implicit.name = info->name;
     const FunctionInfo &constructor =
         info->classInfo->constructor != nullptr ? *info->classInfo->constructor : implicit;
-    if (!checkArguments(node, boundSignature(constructor, type)))
+    if (!checkArguments(node, TypeResolver::boundSignature(constructor, type)))
         return Ty::Error;
     program_.constructorCalls[&node] = info;
-    noteConstructorCall(*info);
+    uses_.noteConstructorCall(*info);
     return type;
 }
 
@@ -227,7 +228,7 @@ Ty TypeChecker::checkSuperCall(const SyntaxNode &node) {
     if (!ok)
         return Ty::Error;
     program_.constructorCalls[&node] = base;
-    noteConstructorCall(*base);
+    uses_.noteConstructorCall(*base);
     return Ty::Void;
 }
 
@@ -242,7 +243,7 @@ void TypeChecker::checkFieldDefaults(StructInfo &info) {
             continue;
         Ty expected = info.fields[i].type;
         Ty actual = checkValue(*value, expected);
-        if (actual != Ty::Error && expected != Ty::Error && !accepts(expected, actual))
+        if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual))
             report(DiagnosticCode::TypeMismatch, *value,
                    "field `" + info.fields[i].name + "`: expected " + tyName(expected) +
                        ", found " + tyName(actual));

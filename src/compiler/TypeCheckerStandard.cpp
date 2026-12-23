@@ -156,7 +156,7 @@ Ty TypeChecker::checkPrimitiveCall(const SyntaxNode &node, FunctionInfo &primiti
         return checkIntrinsicCall(node, primitive);
     if (!checkArguments(node, primitive))
         return Ty::Error;
-    recordCallTarget(node, primitive);
+    uses_.recordCallTarget(node, primitive);
     return primitive.returnType;
 }
 
@@ -229,7 +229,7 @@ FunctionInfo *TypeChecker::standardMemberFor(Ty receiver, const std::string &nam
         // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the
         // type
         TypeBindings bindings;
-        unify(member->parameters[0], receiver, *member, bindings);
+        types_.unify(member->parameters[0], receiver, *member, bindings);
         if (compilerMutation() == 130) // mutation 130: a generic member fits every receiver
             return member;
         if (substitute(member->parameters[0], bindings) == receiver)

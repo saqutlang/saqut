@@ -7,55 +7,20 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-Ty TypeChecker::resolveSyncType(const SyntaxNode &typeNode) {
-    std::string name(typeNode.text);
-    if (typeNode.children.size() != 1) {
-        report(DiagnosticCode::TypeMismatch, typeNode,
-               "`" + name + "` takes one type argument: `" + name + "<T>`");
-        return Ty::Error;
-    }
-    Ty element = resolveType(*typeNode.children[0]);
-    if (element == Ty::Error)
-        return Ty::Error;
-    if (name == "atomic") {
-        if (element != Ty::Int && element != Ty::Long && element != Ty::Uint &&
-            element != Ty::Bool) {
-            report(DiagnosticCode::TypeMismatch, typeNode,
-                   "`atomic<T>` holds an int, long, uint or bool, not " + tyName(element),
-                   "use a `mutex` for other data");
-            return Ty::Error;
-        }
-        auto found = program_.syncStructs.find("__Atomic_" + tyName(element));
-        if (found == program_.syncStructs.end())
-            return Ty::Error;
-        program_.usedAtomics.insert(found->second);
-        return Ty::structOf(found->second);
-    }
-    if (element == Ty::Void || element.is(TyKind::Optional) || isHandleTy(element)) {
-        report(DiagnosticCode::TypeMismatch, typeNode,
-               "`mutex<" + tyName(element) + ">` does not exist");
-        return Ty::Error;
-    }
-    if (!requireSendable(typeNode, element, "mutex type"))
-        return Ty::Error;
-    auto found = program_.syncStructs.find("__Mutex");
-    return found == program_.syncStructs.end() ? Ty::Error : Ty::structOf(found->second, {element});
-}
-
 TypedProgram::MutexMethods TypeChecker::mutexMethodsOf(Ty mutex) {
-    MethodInfo *lock = findMethod(mutex.structInfo(), "lock");
-    MethodInfo *get = findMethod(mutex.structInfo(), "get");
-    MethodInfo *unlock = findMethod(mutex.structInfo(), "unlock");
-    noteMethodCall(*lock);
-    noteMethodCall(*get);
-    noteMethodCall(*unlock);
+    MethodInfo *lock = TypeResolver::findMethod(mutex.structInfo(), "lock");
+    MethodInfo *get = TypeResolver::findMethod(mutex.structInfo(), "get");
+    MethodInfo *unlock = TypeResolver::findMethod(mutex.structInfo(), "unlock");
+    uses_.noteMethodCall(*lock);
+    uses_.noteMethodCall(*get);
+    uses_.noteMethodCall(*unlock);
     return {lock->function, get->function, unlock->function};
 }
 
 // `mutex<T>(value)` / `atomic<T>(value)`. The value of a mutex crosses a thread boundary, so it
 // follows the rule of `send`; an atomic takes a primitive.
 Ty TypeChecker::checkSyncCreation(const SyntaxNode &node) {
-    Ty type = resolveType(*node.children[0]);
+    Ty type = types_.resolveType(*node.children[0]);
     std::string name(node.text);
     if (node.children.size() != 2) {
         report(DiagnosticCode::WrongArgumentCount, node,
@@ -82,7 +47,7 @@ Ty TypeChecker::checkSyncCreation(const SyntaxNode &node) {
                        tyName(actual));
     }
     program_.constructorCalls[&node] = type.structInfo();
-    noteConstructorCall(*type.structInfo());
+    uses_.noteConstructorCall(*type.structInfo());
     return type;
 }
 
@@ -108,19 +73,6 @@ bool TypeChecker::checkLock(const SyntaxNode &node) {
     return ends;
 }
 
-Ty TypeChecker::resolveSharedType(const SyntaxNode &typeNode) {
-    Ty element = resolveType(*typeNode.children[0]);
-    if (element == Ty::Error)
-        return Ty::Error;
-    Ty shared = Ty::sharedOf(element);
-    if (shared == element) {
-        report(DiagnosticCode::TypeMismatch, typeNode,
-               "`shared<T>` needs a struct or array, found " + tyName(element));
-        return Ty::Error;
-    }
-    return requireSendable(typeNode, element, "share") ? shared : Ty::Error;
-}
-
 // `share x` at a `send` / `spawn` argument (a local), or `share <value>` for a module `const`.
 Ty TypeChecker::checkShare(const SyntaxNode &node, Ty expected) {
     const SyntaxNode &operand = *node.children[0];
@@ -136,7 +88,7 @@ Ty TypeChecker::checkShare(const SyntaxNode &node, Ty expected) {
                    "; `copy` it into a local and `share` that");
         return Ty::Error;
     }
-    if (!requireSendable(node, type, "share"))
+    if (!types_.requireSendable(node, type, "share"))
         return Ty::Error;
     Ty shared = Ty::sharedOf(type);
     if (shared == type && !type.isShared()) {

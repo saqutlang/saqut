@@ -29,12 +29,12 @@ Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrin
     Ty value = checkArgumentValue(*node.children[3], array.element());
     if (index == Ty::Error || value == Ty::Error)
         return Ty::Error;
-    if (index != Ty::Int || !accepts(array.element(), value)) {
+    if (index != Ty::Int || !types_.accepts(array.element(), value)) {
         report(DiagnosticCode::TypeMismatch, node,
                "`__array_set_unchecked` argument types do not fit");
         return Ty::Error;
     }
-    recordCallTarget(node, intrinsic);
+    uses_.recordCallTarget(node, intrinsic);
     return Ty::Void;
 }
 
@@ -57,12 +57,12 @@ Ty TypeChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsi
     Ty value = checkArgumentValue(*node.children[2], array.element());
     if (value == Ty::Error)
         return Ty::Error;
-    if (!accepts(array.element(), value)) {
+    if (!types_.accepts(array.element(), value)) {
         report(DiagnosticCode::TypeMismatch, *node.children[2],
                "`__array_push_reserved` value does not fit the element type");
         return Ty::Error;
     }
-    recordCallTarget(node, intrinsic);
+    uses_.recordCallTarget(node, intrinsic);
     return Ty::Void;
 }
 
@@ -84,11 +84,11 @@ Ty TypeChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
     Ty value = checkArgumentValue(*node.children[3], array.element());
     if (index == Ty::Error || value == Ty::Error)
         return Ty::Error;
-    if (index != Ty::Int || !accepts(array.element(), value)) {
+    if (index != Ty::Int || !types_.accepts(array.element(), value)) {
         report(DiagnosticCode::TypeMismatch, node, "`__array_fill` argument types do not fit");
         return Ty::Error;
     }
-    recordCallTarget(node, intrinsic);
+    uses_.recordCallTarget(node, intrinsic);
     return Ty::Void;
 }
 
@@ -106,7 +106,7 @@ Ty TypeChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic)
     for (size_t i = 2; i < node.children.size(); ++i)
         if (checkArgumentValue(*node.children[i], value) == Ty::Error)
             return Ty::Error;
-    recordCallTarget(node, intrinsic);
+    uses_.recordCallTarget(node, intrinsic);
     switch (intrinsic.intrinsic) {
     case Intrinsic::ChannelSend:
     case Intrinsic::MutexLock:
@@ -205,7 +205,7 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         }
         if (checkArgumentValue(*node.children[1], Ty::Error) == Ty::Error)
             return Ty::Error;
-        recordCallTarget(node, intrinsic);
+        uses_.recordCallTarget(node, intrinsic);
         return Ty::String;
     }
     case Intrinsic::StringCopy:
@@ -231,8 +231,8 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
         Ty actual = checkArgumentValue(*node.children[i + 1], expected[i]);
-        bool fits =
-            expected[i] == Ty::Error ? actual.is(TyKind::Array) : accepts(expected[i], actual);
+        bool fits = expected[i] == Ty::Error ? actual.is(TyKind::Array)
+                                             : types_.accepts(expected[i], actual);
         if (actual == Ty::Error) {
             ok = false;
         } else if (!fits) {
@@ -244,7 +244,7 @@ Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     }
     if (!ok)
         return Ty::Error;
-    recordCallTarget(node, intrinsic);
+    uses_.recordCallTarget(node, intrinsic);
     return result;
 }
 
