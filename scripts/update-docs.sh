@@ -7,7 +7,7 @@ set -eu
 export LC_ALL=C
 
 # pages of no use in a terminal (index.mdx is not a .md page and is never taken)
-EXCLUDED="404 index editor-setup roadmap"
+EXCLUDED="404 index editor-setup roadmap benchmarks"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 target="$root/docs/site"
