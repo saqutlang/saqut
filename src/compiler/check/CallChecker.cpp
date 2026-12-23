@@ -110,6 +110,24 @@ Ty CallChecker::argumentType(const SyntaxNode &argument) {
     return record(argument, check_.expressions.checkValue(*argument.children[0], Ty::Error));
 }
 
+// The type of parameter `index` when every overload that has one gives the same; else error.
+Ty CallChecker::sharedParameter(const std::vector<FunctionInfo *> &overloads, size_t index) {
+    Ty shared = Ty::Error;
+    for (const FunctionInfo *candidate : overloads) {
+        if (candidate->variadic)
+            return Ty::Error;
+        if (index >= candidate->parameters.size())
+            continue;
+        // mutation 410: the first candidate decides
+        if (shared != Ty::Error && shared != candidate->parameters[index] &&
+            compilerMutation() != 410)
+            return Ty::Error;
+        if (shared == Ty::Error)
+            shared = candidate->parameters[index];
+    }
+    return shared;
+}
+
 // A call of an overloaded name (#309 round 7): the arguments are typed without context (a bare
 // literal is int / double), then exactly one candidate must accept exactly these types.
 Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
@@ -118,7 +136,11 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
     std::vector<Ty> arguments;
     bool spread = false;
     for (size_t i = 1; i < node.children.size(); ++i) {
-        arguments.push_back(argumentType(*node.children[i]));
+        // an array literal has no type of its own: it takes the one all candidates agree on
+        arguments.push_back(node.children[i]->kind == NodeKind::ArrayLiteral
+                                ? checkArgumentValue(*node.children[i],
+                                                     sharedParameter(overloads, i - 1))
+                                : argumentType(*node.children[i]));
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
     }
     for (Ty argument : arguments)
