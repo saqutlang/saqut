@@ -1,0 +1,33 @@
+// Sieve of Eratosthenes: strided writes to an array larger than the cache.
+import { monotonicNanos } from "time";
+
+int sieve(limit : int) {
+    let prime : bool[] = bool.create(limit + 1, true);
+    for (let i : int = 2; i * i <= limit; i += 1) {
+        if (prime[i]) {
+            for (let j : int = i * i; j <= limit; j += i) {
+                prime[j] = false;
+            }
+        }
+    }
+    let count : int = 0;
+    let last : int = 0;
+    for (let i : int = 2; i <= limit; i += 1) {
+        if (prime[i]) {
+            count = count + 1;
+            last = i;
+        }
+    }
+    return count * 31 + last;
+}
+
+int main() {
+    let acc : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        let start : long = monotonicNanos();
+        acc = sieve(10000000 + r);
+        let nanos : long = monotonicNanos() - start;
+        print("round " + r.toString() + " " + acc.toString() + " " + nanos.toString());
+    }
+    return 0;
+}

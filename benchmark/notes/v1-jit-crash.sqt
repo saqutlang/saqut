@@ -1,0 +1,24 @@
+// saQut v1 --jit: "stack smashing detected" (MIR rewrite_insn). The VM runs it.
+import { sqrt } from math;
+
+struct Body {
+    double x;
+    double y;
+    double z;
+}
+
+double distance(Body a, Body b) {
+    double dx = a.x - b.x;
+    double dy = a.y - b.y;
+    double dz = a.z - b.z;
+    return sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+int main() {
+    Body a;
+    Body b;
+    b.x = 3.0;
+    b.y = 4.0;
+    print(distance(a, b));
+    return 0;
+}

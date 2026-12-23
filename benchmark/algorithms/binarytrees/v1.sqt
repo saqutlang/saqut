@@ -1,0 +1,47 @@
+// Binary trees: allocating and releasing many small objects.
+import { now, diffMillis } from date;
+
+struct Node {
+    Node? left;
+    Node? right;
+}
+
+Node build(int depth) {
+    Node node;
+    if (depth > 0) {
+        node.left = build(depth - 1);
+        node.right = build(depth - 1);
+    }
+    return node;
+}
+
+int count(Node node) {
+    Node? left = node.left;
+    Node? right = node.right;
+    if (left != null) {
+        if (right != null) {
+            return 1 + count(left) + count(right);
+        }
+    }
+    return 1;
+}
+
+int run(int depth, int trees) {
+    int total = 0;
+    for (int i = 0; i < trees; i++) {
+        Node tree = build(depth);
+        total = total + count(tree);
+    }
+    return total;
+}
+
+int main() {
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        date start = now();
+        acc = run(16, 20 + acc / 2000000000);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

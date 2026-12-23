@@ -1,0 +1,27 @@
+// N queens with bit masks: recursion over a few local values.
+import { monotonicNanos } from "time";
+
+int solve(all : int, columns : int, left : int, right : int) {
+    if (columns == all) {
+        return 1;
+    }
+    let count : int = 0;
+    let free : int = all & ~(columns | left | right);
+    while (free != 0) {
+        let bit : int = free & (-free);
+        free = free - bit;
+        count = count + solve(all, columns | bit, (left | bit) << 1, (right | bit) >> 1);
+    }
+    return count;
+}
+
+int main() {
+    let acc : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        let start : long = monotonicNanos();
+        acc = solve((1 << (13 + acc / 2000000000)) - 1, 0, 0, 0);
+        let nanos : long = monotonicNanos() - start;
+        print("round " + r.toString() + " " + acc.toString() + " " + nanos.toString());
+    }
+    return 0;
+}

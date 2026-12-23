@@ -1,0 +1,20 @@
+// Recursive Fibonacci: the cost of a function call.
+import { now, diffMillis } from date;
+
+int fib(int n) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+int main() {
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        date start = now();
+        acc = fib(35 + acc / 2000000000);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

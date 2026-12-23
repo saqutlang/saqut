@@ -1,0 +1,27 @@
+// N queens with bit masks: recursion over a few local values.
+import { now, diffMillis } from date;
+
+int solve(int all, int columns, int left, int right) {
+    if (columns == all) {
+        return 1;
+    }
+    int count = 0;
+    int free = all & ~(columns | left | right);
+    while (free != 0) {
+        int bit = free & (-free);
+        free = free - bit;
+        count = count + solve(all, columns | bit, (left | bit) << 1, (right | bit) >> 1);
+    }
+    return count;
+}
+
+int main() {
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        date start = now();
+        acc = solve((1 << (13 + acc / 2000000000)) - 1, 0, 0, 0);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

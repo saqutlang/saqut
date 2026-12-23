@@ -1,0 +1,35 @@
+// The longest Collatz chain: 64 bit integer arithmetic and branches.
+import { monotonicNanos } from "time";
+
+int collatz(first : int, count : int) {
+    let best : int = 0;
+    let bestLength : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        let n : long = (first + i) as long;
+        let length : int = 1;
+        while (n != 1) {
+            if (n % 2 == 0) {
+                n = n / 2;
+            } else {
+                n = 3 * n + 1;
+            }
+            length = length + 1;
+        }
+        if (length > bestLength) {
+            bestLength = length;
+            best = first + i;
+        }
+    }
+    return best * 31 + bestLength;
+}
+
+int main() {
+    let acc : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        let start : long = monotonicNanos();
+        acc = collatz(r * 300000 + 1, 300000);
+        let nanos : long = monotonicNanos() - start;
+        print("round " + r.toString() + " " + acc.toString() + " " + nanos.toString());
+    }
+    return 0;
+}

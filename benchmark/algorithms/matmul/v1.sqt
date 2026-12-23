@@ -1,0 +1,45 @@
+// Matrix multiplication: sequential array access, a loop that suits SIMD.
+import { now, diffMillis } from date;
+
+double[] matrix(int n, int step) {
+    double[] m = [];
+    for (int i = 0; i < n * n; i++) {
+        m.push(((i * step % 10) as double) * 0.5);
+    }
+    return m;
+}
+
+int multiply(double[] a, double[] b, int n) {
+    double[] c = [];
+    for (int i = 0; i < n * n; i++) {
+        c.push(0.0);
+    }
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < n; k++) {
+            double factor = a[i * n + k];
+            for (int j = 0; j < n; j++) {
+                c[i * n + j] = c[i * n + j] + factor * b[k * n + j];
+            }
+        }
+    }
+    double sum = 0.0;
+    for (int i = 0; i < n * n; i++) {
+        sum = sum + c[i];
+    }
+    return sum as int;
+}
+
+int main() {
+    int n = 400;
+    double[] a = matrix(n, 7);
+    double[] b = matrix(n, 3);
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        a[r] = r as double;
+        date start = now();
+        acc = multiply(a, b, n);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Sieve of Eratosthenes: strided writes to an array larger than the cache.
+import { now, diffMillis } from date;
+
+int sieve(int limit) {
+    bool[] prime = [];
+    for (int i = 0; i <= limit; i++) {
+        prime.push(true);
+    }
+    for (int i = 2; i * i <= limit; i++) {
+        if (prime[i]) {
+            for (int j = i * i; j <= limit; j += i) {
+                prime[j] = false;
+            }
+        }
+    }
+    int count = 0;
+    int last = 0;
+    for (int i = 2; i <= limit; i++) {
+        if (prime[i]) {
+            count = count + 1;
+            last = i;
+        }
+    }
+    return count * 31 + last;
+}
+
+int main() {
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        date start = now();
+        acc = sieve(10000000 + r);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

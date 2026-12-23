@@ -1,0 +1,53 @@
+// Hand written open addressing hash table: random memory access.
+import { monotonicNanos } from "time";
+
+int[] randomValues(seed : long, count : int) {
+    let values : int[] = int.create(count);
+    let x : long = seed;
+    for (let i : int = 0; i < count; i += 1) {
+        x = x * 48271 % 2147483647;
+        values[i] = ((x % 4000000) as int) + 1;
+    }
+    return values;
+}
+
+int findSlot(table : int[], key : int, mask : int) {
+    let slot : int = (key * -1640531527) & mask;
+    while (table[slot] != 0 && table[slot] != key) {
+        slot = (slot + 1) & mask;
+    }
+    return slot;
+}
+
+int countKeys(keys : int[], count : int) {
+    let mask : int = 4194304 - 1;
+    let table : int[] = int.create(mask + 1);
+    let counts : int[] = int.create(mask + 1);
+    let distinct : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        let slot : int = findSlot(table, keys[i], mask);
+        if (table[slot] == 0) {
+            table[slot] = keys[i];
+            distinct = distinct + 1;
+        }
+        counts[slot] = counts[slot] + 1;
+    }
+    let hits : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        let slot : int = findSlot(table, keys[i] + (i & 1), mask);
+        hits = hits + counts[slot];
+    }
+    return distinct * 31 + hits;
+}
+
+int main() {
+    let acc : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        let keys : int[] = randomValues((r + 1) as long, 2000000);
+        let start : long = monotonicNanos();
+        acc = countKeys(keys, 2000000);
+        let nanos : long = monotonicNanos() - start;
+        print("round " + r.toString() + " " + acc.toString() + " " + nanos.toString());
+    }
+    return 0;
+}

@@ -1,0 +1,112 @@
+// Five bodies under gravity: double arithmetic on the fields of a few objects.
+import { now, diffMillis } from date;
+import { sqrt } from math;
+
+struct Body {
+    double x;
+    double y;
+    double z;
+    double vx;
+    double vy;
+    double vz;
+    double mass;
+}
+
+void advance(Body[] bodies, int steps) {
+    for (int step = 0; step < steps; step++) {
+        for (int i = 0; i < 5; i++) {
+            Body a = bodies[i];
+            for (int j = i + 1; j < 5; j++) {
+                Body b = bodies[j];
+                double dx = a.x - b.x;
+                double dy = a.y - b.y;
+                double dz = a.z - b.z;
+                double square = dx * dx + dy * dy + dz * dz;
+                double pull = 0.01 / (square * sqrt(square));
+                a.vx = a.vx - dx * b.mass * pull;
+                a.vy = a.vy - dy * b.mass * pull;
+                a.vz = a.vz - dz * b.mass * pull;
+                b.vx = b.vx + dx * a.mass * pull;
+                b.vy = b.vy + dy * a.mass * pull;
+                b.vz = b.vz + dz * a.mass * pull;
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            Body a = bodies[i];
+            a.x = a.x + 0.01 * a.vx;
+            a.y = a.y + 0.01 * a.vy;
+            a.z = a.z + 0.01 * a.vz;
+        }
+    }
+}
+
+double positions(Body[] bodies) {
+    double sum = 0.0;
+    for (int i = 0; i < 5; i++) {
+        Body a = bodies[i];
+        sum = sum + a.x + a.y + a.z;
+    }
+    return sum;
+}
+
+int simulate(Body[] bodies, int steps) {
+    advance(bodies, steps);
+    return (positions(bodies) * 1000000.0) as int;
+}
+
+int main() {
+    Body[] bodies = [];
+    Body sun;
+    sun.x = 0.0;
+    sun.y = 0.0;
+    sun.z = 0.0;
+    sun.vx = 0.0;
+    sun.vy = 0.0;
+    sun.vz = 0.0;
+    sun.mass = 39.47841760435743;
+    bodies.push(sun);
+    Body jupiter;
+    jupiter.x = 4.84143144246472090;
+    jupiter.y = -1.16032004402742839;
+    jupiter.z = -0.103622044471123109;
+    jupiter.vx = 0.606326392995832;
+    jupiter.vy = 2.81198684491626;
+    jupiter.vz = -0.02521836165988763;
+    jupiter.mass = 0.03769367487038949;
+    bodies.push(jupiter);
+    Body saturn;
+    saturn.x = 8.34336671824457987;
+    saturn.y = 4.12479856412430479;
+    saturn.z = -0.403523417114321381;
+    saturn.vx = -1.0107743461787924;
+    saturn.vy = 1.8256623712304119;
+    saturn.vz = 0.008415761376584154;
+    saturn.mass = 0.011286326131968767;
+    bodies.push(saturn);
+    Body uranus;
+    uranus.x = 12.8943695621391310;
+    uranus.y = -15.1111514016986312;
+    uranus.z = -0.223307578892655734;
+    uranus.vx = 1.0827910064415354;
+    uranus.vy = 0.8687130181696082;
+    uranus.vz = -0.010832637401363636;
+    uranus.mass = 0.0017237240570597112;
+    bodies.push(uranus);
+    Body neptune;
+    neptune.x = 15.3796971148509165;
+    neptune.y = -25.9193146099879641;
+    neptune.z = 0.179258772950371181;
+    neptune.vx = 0.979090732243898;
+    neptune.vy = 0.5946989986476762;
+    neptune.vz = -0.034755955504078104;
+    neptune.mass = 0.0020336868699246304;
+    bodies.push(neptune);
+    int acc = 0;
+    for (int r = 0; r < 7; r++) {
+        date start = now();
+        acc = simulate(bodies, 500000);
+        longint nanos = diffMillis(now(), start) * 1000000;
+        print("round "); print(r); print(" "); print(acc); print(" "); print(nanos); print("\n");
+    }
+    return 0;
+}

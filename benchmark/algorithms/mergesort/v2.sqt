@@ -1,0 +1,57 @@
+// Hand written merge sort: array reads and writes, unpredictable branches.
+import { monotonicNanos } from "time";
+
+int[] randomValues(seed : long, count : int) {
+    let values : int[] = int.create(count);
+    let x : long = seed;
+    for (let i : int = 0; i < count; i += 1) {
+        x = x * 48271 % 2147483647;
+        values[i] = x as int;
+    }
+    return values;
+}
+
+void sortRange(values : int[], temp : int[], low : int, high : int) {
+    if (high - low < 2) {
+        return;
+    }
+    let middle : int = low + (high - low) / 2;
+    sortRange(values, temp, low, middle);
+    sortRange(values, temp, middle, high);
+    let left : int = low;
+    let right : int = middle;
+    for (let k : int = low; k < high; k += 1) {
+        if (left < middle && (right >= high || values[left] <= values[right])) {
+            temp[k] = values[left];
+            left = left + 1;
+        } else {
+            temp[k] = values[right];
+            right = right + 1;
+        }
+    }
+    for (let k : int = low; k < high; k += 1) {
+        values[k] = temp[k];
+    }
+}
+
+int mergeSort(values : int[], count : int) {
+    let temp : int[] = int.create(count);
+    sortRange(values, temp, 0, count);
+    let hash : int = 0;
+    for (let i : int = 0; i < count; i += 1000) {
+        hash = hash * 31 + values[i];
+    }
+    return hash;
+}
+
+int main() {
+    let acc : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        let values : int[] = randomValues((r + 1) as long, 1000000);
+        let start : long = monotonicNanos();
+        acc = mergeSort(values, 1000000);
+        let nanos : long = monotonicNanos() - start;
+        print("round " + r.toString() + " " + acc.toString() + " " + nanos.toString());
+    }
+    return 0;
+}
