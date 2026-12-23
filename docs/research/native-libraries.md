@@ -229,7 +229,7 @@ void                      server.close();
 
 opt<string>  headerValue(headers : HttpHeader[], name : string);
 HttpResponse textResponse(status : int, text : string);
-HttpResponse fileResponse(root : string, path : string);
+HttpResponse fileResponse(root : string, request : HttpRequest);
 ```
 
 Bir siteyi açan en küçük program (`public/` klasörünü sunar):
@@ -238,7 +238,7 @@ Bir siteyi açan en küçük program (`public/` klasörünü sunar):
 import { httpListen, fileResponse, HttpServer, HttpExchange } from "http";
 
 void answer(exchange : HttpExchange) {
-    exchange.reply(fileResponse("public", exchange.request.path)) catch e {
+    exchange.reply(fileResponse("public", exchange.request)) catch e {
         print(e.message);
     };
 }
@@ -276,10 +276,7 @@ HttpResponse route(request : HttpRequest) {
             return textResponse(200, request.body as string);
         default:
     }
-    if (request.method != "GET" && request.method != "HEAD") {
-        return textResponse(405, "method not allowed");
-    }
-    return fileResponse("public", request.path);
+    return fileResponse("public", request);
 }
 ```
 
@@ -287,6 +284,7 @@ HttpResponse route(request : HttpRequest) {
 
 ### Durağan dosya
 
+- `GET` ve `HEAD` dışındaki metoda 405 döner.
 - `path` ayrıştırıcıdan çözülmüş ve `..`'sız gelir; `fileResponse` yine de kendisi denetler, çünkü başka yerden de çağrılabilir.
 - Adı `.` ile başlayan dosya ve klasör 404'tür (`.env`, `.git`). Klasörde `index.html` aranır; klasör listesi yoktur.
 - Kök içindeki sembolik bağ izlenir ve kökün dışına çıkabilir. Belgelenir.
