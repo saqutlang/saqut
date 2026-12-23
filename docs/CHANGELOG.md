@@ -9,7 +9,7 @@
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
 | Profiler: süre nereye gidiyor | `saqut bench app.sqt --profile` | birleşti, denetlendi | bekliyor: komut satırı sayfası |
-| Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | `literal-type` dalında | bekliyor: değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
+| Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | birleşti, denetlendi | bekliyor: değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
 | Otomatik import | `readF` + Enter, import satırı eklenir | birleşti, denetlendi | bekliyor: editör kurulumu |
 | "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | birleşti, denetlendi | bekliyor: editör kurulumu, modüller |
 | Parametre gösterme | `readFile(` yazınca imza | birleşti, denetlendi | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
