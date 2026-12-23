@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Automatic imports of `saqut lsp`: completion, quick fix and hints. Every edit the server sends is
 applied and the resulting file is compiled with `saqut check`.
 usage: python3 test_auto_import.py <path-to-saqut> [unittest args]"""
@@ -9,6 +10,7 @@ import tempfile
 import time
 import unittest
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from client import Server, uri_of  # noqa: E402
 
