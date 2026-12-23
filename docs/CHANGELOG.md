@@ -16,7 +16,7 @@
 | `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): sınıflar |
 | Yok sayılan `Result` uyarısı | `work();` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): hatalar sayfası |
 | Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): thread sayfası (gereksiz `copy` varsa silinir) |
-| Lambda dönüş tipi her tip olabilir | `Result<void>() { return; }`, `int[](x : int) {...}` | birleşti, denetlendi | bekliyor |
+| Lambda dönüş tipi her tip olabilir | `Result<void>() { return; }`, `int[](x : int) {...}` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor) |
 
 **Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
 - Değer veren bir bloğun (`else`, `catch`, `if`, `switch`) içinde bir tane daha olunca derleyici çöküyordu; alpha.1'de de var.
