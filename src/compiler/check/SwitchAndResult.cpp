@@ -17,6 +17,48 @@ Ty FlowChecker::checkSwitchExpression(const SyntaxNode &node, Ty hint) {
     return finishYield(context, node, shape.complete);
 }
 
+namespace {
+
+// The called name as the hint shows it: `work`, `file.write`, or `.write` after a longer receiver.
+std::string calledName(const SyntaxNode &callee) {
+    if (callee.kind != NodeKind::Member)
+        return std::string(callee.text);
+    const SyntaxNode &receiver = *callee.children[0];
+    std::string name = "." + std::string(callee.text);
+    if (receiver.kind == NodeKind::Name || receiver.kind == NodeKind::This)
+        return std::string(receiver.text) + name;
+    return name;
+}
+
+} // namespace
+
+// Only the entry file: an imported file shows its own warnings when it is checked itself.
+void FlowChecker::warnIgnoredResult(const SyntaxNode &statement, Ty type) {
+    const SyntaxNode *call = &statement;
+    // mutation 577: a call in parentheses is not seen
+    while (call->kind == NodeKind::Paren && compilerMutation() != 577)
+        call = call->children[0];
+    if (!program_.wantsWarnings || call->kind != NodeKind::Call || !type.is(TyKind::Result))
+        return;
+    if (module_->index != 0 && compilerMutation() != 574) // mutation 574: imports warn too
+        return;
+    if (compilerMutation() == 573 && type.element() == Ty::Void) // mutation 573
+        return;
+    std::string written = calledName(*call->children[0]) + "(...)";
+    std::string handle =
+        written + " catch e { " + (type.element() == Ty::Void ? "..." : "yield fallback;") + " };";
+    bool canPass = body_.function.current->returnType.is(TyKind::Result) ||
+                   compilerMutation() == 578; // mutation 578: `?` is offered everywhere
+    std::string hint =
+        canPass ? "pass the failure up with `" + written + "?;` or handle it with `" + handle + "`"
+                : "handle the failure with `" + handle +
+                      "` (`?` needs a function that returns a Result)";
+    program_.warnings.push_back(
+        {frontend::Severity::Warning, DiagnosticCode::IgnoredResult, call->span,
+         "the `" + tyName(type) + "` of this call is ignored: a failure would go unnoticed",
+         std::move(hint)});
+}
+
 // `x?`: the success value; a failure returns from the function, which must return a Result.
 Ty FlowChecker::checkPropagate(const SyntaxNode &node) {
     Ty operand = check_.expressions.checkValue(*node.children[0], Ty::Error);

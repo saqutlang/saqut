@@ -25,6 +25,8 @@ class FlowChecker : private CheckerPart {
     Ty checkElseBlock(const frontend::SyntaxNode &node, Ty hint);
     Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
     Ty checkSwitchExpression(const frontend::SyntaxNode &node, Ty hint);
+    // A call that stands alone as a statement and gives a `Result` drops a possible failure.
+    void warnIgnoredResult(const frontend::SyntaxNode &statement, Ty type);
     Ty checkPropagate(const frontend::SyntaxNode &node);
     Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
 

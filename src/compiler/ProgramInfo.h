@@ -4,6 +4,7 @@
 
 #include "compiler/BuiltinMembers.h"
 #include "compiler/Types.h"
+#include "frontend/Diagnostic.h"
 #include "frontend/SourceFile.h"
 #include "frontend/SyntaxTree.h"
 
@@ -305,7 +306,9 @@ struct TypedProgram {
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     std::unordered_set<const frontend::SyntaxNode *> weakCalls;  // `weak(x)` call nodes
     FunctionInfo *main = nullptr;
-    bool editor = false; // CheckOptions::editor
+    bool editor = false;                        // CheckOptions::editor
+    bool wantsWarnings = false;                 // CheckOptions::warnings
+    std::vector<frontend::Diagnostic> warnings; // merged into the sink after the check
     EditorRecord record;
 };
 

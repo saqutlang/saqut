@@ -24,7 +24,7 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 }
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
-               std::vector<std::string> *files) {
+               std::vector<std::string> *files, bool warnings) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -32,8 +32,11 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                      loader.entryError().c_str());
         return 2;
     }
+    compiler::CheckOptions options;
+    // mutation 572: every command warns
+    options.warnings = warnings || compilerMutation() == 572;
     compiler::CheckedProgram checked =
-        compiler::checkProgram(loader.takeSources(), std::move(sink));
+        compiler::checkProgram(loader.takeSources(), std::move(sink), options);
     printDiagnostics(checked.diagnostics(), checked.sources());
     if (files != nullptr)
         for (const compiler::SourceModule &source : checked.sources().modules)
@@ -66,7 +69,8 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
 
 int sqtCheck(const char *path) {
     std::unique_ptr<hir::Module> module;
-    int code = sqtCompile(path, module);
+    // mutation 571: `check` does not warn
+    int code = sqtCompile(path, module, nullptr, compilerMutation() != 571);
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 

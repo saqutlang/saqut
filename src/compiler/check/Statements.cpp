@@ -323,7 +323,8 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
         checkAssignment(node);
         return false;
     case NodeKind::ExpressionStatement:
-        check_.expressions.checkExpression(*node.children[0], Ty::Error);
+        warnIgnoredResult(*node.children[0],
+                          check_.expressions.checkExpression(*node.children[0], Ty::Error));
         return false;
     case NodeKind::Block:
         return checkBlock(node, true);

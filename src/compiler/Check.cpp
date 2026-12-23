@@ -6,6 +6,7 @@
 
 #include "compiler/TypeChecker.h"
 #include "compiler/TypeTable.h"
+#include "compiler/Warnings.h"
 
 namespace saqut::compiler {
 
@@ -44,12 +45,16 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
          (!options.editor || compilerMutation() == 280))) // mutation 280: broken is not checked
         return checked;
     checked.program_->editor = options.editor;
+    checked.program_->wantsWarnings = options.editor || options.warnings;
     size_t loading = checked.diagnostics_.diagnostics().size();
     TypeTable::Use use(*checked.types_);
     TypeChecker checker(checked.diagnostics_, *checked.program_);
     checker.check();
     if (options.editor)
         checked.diagnostics_ = withoutFollowUps(checked.sources_, checked.diagnostics_, loading);
+    if (!checked.program_->warnings.empty())
+        checked.diagnostics_ =
+            withWarnings(checked.diagnostics_, std::move(checked.program_->warnings));
     return checked;
 }
 
