@@ -218,7 +218,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Açık import.** `import { abs } from "math";` gibi yalın adlar (`.sqt` yok, `/` yok) gömülü
   `std/<ad>.sqt` dosyasına gider; adı gömülü dosyalarda olmayan yol eskisi gibi dosya yolu sayılır.
 - **Üye yazımı.** std dosyasında ilk parametresi `self` olan, `export`lu, jenerik olmayan bir fonksiyon
-  o tipin üyesidir: `s.trim()` → `trim(s)`. `TypeChecker::standardMembers_` ad → fonksiyonlar
+  o tipin üyesidir: `s.trim()` → `trim(s)`. `StandardLibrary::members()` ad → fonksiyonlar
   tablosudur; `resolveMember` yerleşik tablodan ÖNCE ona bakar. Üye fonksiyon tablosuna girmez
   (ad ile çağrılmaz, import edilmez). Aynı yazım std dışında derleme hatasıdır (sınıf dışı metot
   PARKING'de).
@@ -234,7 +234,7 @@ okunmaz, kurulum dizininden bağımsızdır.
   `__string_slice`: `string_new_uninit`/`array_new_uninit` + tam `bytes_copy`); yalnız `double ↔ string`
   C++ runtime çağırır. `s as int` geçersiz metinde ve sığmayan değerde panic verir (K-79, kod 10/11).
   Test: sqt `// NO_CALLS: @sqt.main` (JIT sonrası LLVM IR'de `sqt.*` çağrısı yok), `inline_conversions.sqt`.
-- **Gizli bellek ilkelleri** (yalnız std; `TypeCheckerIntrinsic.cpp`, `emit/IntrinsicEmitter.cpp`): her biri
+- **Gizli bellek ilkelleri** (yalnız std; `check/IntrinsicCalls.cpp`, `emit/IntrinsicEmitter.cpp`): her biri
   bir HIR komutu ya da doğrulayıcıyla bağlı bir çift: `__array_pop` (`array_pop`), `__array_set_unchecked`,
   `__string_new`/`__string_set`, `__string_byte`, `__string_slice`, `__string_to_bytes`,
   `__bytes_to_string`, `__panic(kod)`. Çalışma zamanı ilkeli yalnız `__sqrt` (C kütüphanesi `sqrt`).
@@ -296,6 +296,28 @@ okunmaz, kurulum dizininden bağımsızdır.
 | `ResultEmitter`, `ChoiceEmitter`, `SwitchEmitter`, `LambdaEmitter` | `Result`/`weak`, değer olarak akış, enum/`switch`, lambda |
 | `StatementEmitter`, `FlowEmitter`, `LoopEmitter`, `CountedLoopEmitter`, `ForEachEmitter`, `StringLoopEmitter` | deyimler, bloklar ve yoklamalar, döngüler |
 | `CellEmitter`, `CallbackEmitter`, `TransferEmitter`, `SpawnEmitter`, `LockEmitter`, `LockGuardEmitter` | geri çağrı hücreleri, `onMessage`, thread sınırı, `spawn`, `lock` ve korumalı değer |
+
+- **Tip denetimi dosya haritası.** `TypeChecker.{h,cpp}` yalnız parçaları kurar ve geçişleri sırayla çalıştırır. Parçalar
+  `src/compiler/check/` altındadır. Bağımlılık tek yönlüdür: bağlam ← `UseGraphRecorder`, `TypeResolver` ← `StandardLibrary`,
+  `TypeDeclarer` ← `ModuleDeclarer`, `BodyChecker`. Tek istisna gövde denetleyicileridir (ifade, akış, çağrı, üye, thread):
+  dil özyinelemeli olduğu için birbirlerine `BodyChecker` üzerinden ulaşırlar.
+
+| Dosyalar (`check/`) | İçerik |
+|---|---|
+| `CheckContext`, `BodyState.h` | tanılar, program, geçerli dosya, editör yoklaması; denetlenen gövdenin bütün durumu |
+| `NumericRules` | sayı sabitinin tipi ve aralığı, operatörlerin ve kısıtların kabul ettiği tipler (yeni sayısal tip buraya; `as`: `CastRules.cpp`) |
+| `TypeResolver` (`TypeResolver.cpp`, `TypeRules.cpp`) | yazılan tipin anlamı; atanabilirlik, sınıf soyu, generic bağlama, thread sınırından geçebilme |
+| `UseGraphRecorder` | gövde başına okunan modül değerleri ve çağrılar |
+| `TypeDeclarer` (`TypeDeclarer.cpp`, `ClassDeclarations.cpp`) | struct, enum, sınıf ve arayüz bildirimleri |
+| `ModuleDeclarer` (`ModuleDeclarer.cpp`, `FunctionDeclarations.cpp`) | modül adları, `import`, fonksiyonlar, `main` |
+| `StandardLibrary` | std ilkelleri ve tip üyeleri |
+| `LocalScopes` | kapsamlar, kesin atama, lambda yakalamaları, kurucu yuvaları |
+| `BodyChecker` | gövde giriş noktaları; alttaki denetleyicilerin sahibi |
+| `ExpressionChecker` (`ExpressionChecker.cpp`, `LiteralExpressions.cpp`) | ifadeler, operatörler, adlar, dizi/struct sabitleri |
+| `FlowChecker` (`Statements.cpp`, `ValueFlow.cpp`, `SwitchAndResult.cpp`) | deyimler; değer olarak akış, `yield`, `switch`, opt ve `Result` |
+| `CallChecker` (`CallChecker.cpp`, `GenericCalls.cpp`, `IntrinsicCalls.cpp`, `LambdaArguments.cpp`) | çağrılar, generic, std ilkelleri, lambda |
+| `MemberChecker` (`MemberChecker.cpp`, `ObjectChecker.cpp`) | üye erişimi, metot çağrısı, `this`/`new`/`super`, erişim düzeyi |
+| `ThreadChecker` (`ThreadChecker.cpp`, `SyncAndSharing.cpp`) | kanal, `spawn`, `mutex`, `atomic`, `lock`, `shared<T>`, thread'den global |
 
 - **İki aşama (`Compiler.h`):** `checkProgram(SourceSet, DiagnosticSink)` (`Check.cpp`) kaynakları, sözdizimi ağaçlarını,
   modülleri, `TypedProgram`'ı, tip tablosunu ve tanıları birlikte sahiplenen `CheckedProgram` döndürür (taşınabilir).

@@ -82,7 +82,7 @@ class Graph {
     }
 
     // The generic struct or class `Name<...>` names, null for the built in forms (as
-    // TypeChecker::resolveType reads them).
+    // TypeResolver::resolveType reads them).
     const StructInfo *genericNamed(const SyntaxNode &type) const {
         for (const char *builtIn :
              {"channel", "mutex", "atomic", "shared", "Result", "weak", "opt"})

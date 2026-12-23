@@ -17,7 +17,7 @@ class LocalScopes : private CheckerPart {
     // The name of the slot a constructor has to assign for an own field.
     static std::string slotName(const std::string &field);
     void pushScope() { body_.scopes.emplace_back(); }
-    void popScope(); // TypeCheckerFlow.cpp: also forgets the scope's late locals
+    void popScope(); // also forgets the scope's late locals
     std::vector<bool> assignmentState() const;
     void restoreAssignments(const std::vector<bool> &state);
     void mergeAssignments(const std::vector<bool> &first, bool firstReaches,

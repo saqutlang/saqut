@@ -18,7 +18,7 @@ class StandardLibrary : private CheckerPart {
     // std/ functions with a `self` parameter, by member name.
     const Members &members() const { return members_; }
 
-    // Hidden primitives and std members (DECISIONS.md K-73, K-78; TypeCheckerStandard.cpp)
+    // Hidden primitives and std members (DECISIONS.md K-73, K-78; check/StandardLibrary.cpp)
     FunctionInfo *findPrimitive(const std::string &name);
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name, bool typeName = false);

@@ -58,8 +58,7 @@ class CallChecker : private CheckerPart {
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkUncheckedStore(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkHandleCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
-    Ty checkIntrinsicCall(const frontend::SyntaxNode &node,
-                          FunctionInfo &intrinsic); // TypeCheckerIntrinsic.cpp
+    Ty checkIntrinsicCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
 
     BodyChecker &check_;
     TypeResolver &types_;

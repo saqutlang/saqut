@@ -12,7 +12,7 @@
 
 namespace saqut::compiler {
 
-// The value `if` / `else` / loop that a `yield` gives its value to (TypeCheckerValue.cpp).
+// The value `if` / `else` / loop that a `yield` gives its value to (check/ValueFlow.cpp).
 struct YieldContext {
     Ty hint{};
     Ty result{};
