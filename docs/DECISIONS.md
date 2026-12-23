@@ -335,7 +335,7 @@
 - **7.6** `class Dog extends Animal implements Pet`; tekli kalıtım + interface; metotlar varsayılan non-virtual; `virtual` ve `override` zorunlu.
 - **7.7** Generics: `class Box<T>`, `T first<T>(items : T[])`; tip argümanı argümanlardan çıkarılır; çıkmayan yerde açık yazılır (`new Box<int>()`). Monomorphization.
 - **7.8** Enum: `enum Color { Red, Green = 2 }`; `Color.Red`; `c as int`; `Color.from(n) : Result<Color>`; örtük enum↔int yok (K-49, K-50).
-- **7.9** Taban yapıcı `super(...)`; interface metodu gövdesiz; niteleyici sırası `public virtual string f()`; alana erişimde `this.` zorunlu; `private`/`protected`/`public`.
+- **7.9** Taban yapıcı `super(...)`; interface metodu gövdesiz; niteleyici sırası `public virtual string f()`; alana erişimde `this.` zorunlu; `private`/`protected`/`public`. Kurucunun niteleyicisi metotlardaki anlamı taşır, yazılmamışsa `public`: `private` kurucuyu yalnız sınıfın kendisi çağırır (alt sınıf `super(...)` ile ya da örtük de çağıramaz), `protected` kurucuyu alt sınıf `super(...)` ile çağırır (önceden yok sayılıyordu, 2026-12-24).
 - **7.10** Generic kısıtı tanımda: `<T : Equatable>`; kısıtsız `T` üzerinde `==`/`<` hata; yerleşik kısıtlar `Equatable`, `Comparable`.
 - **7.11** Yapıcının varsayılan erişimi `public`; bir sınıfta tek yapıcı.
 - **K-48** Struct'lar nominal. **K-49** enum→int yalnız `as`. **K-50** int→enum kontrollü, `Result` döner.

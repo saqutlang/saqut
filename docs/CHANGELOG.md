@@ -19,6 +19,9 @@
 
 **Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
 - Değer veren bir bloğun (`else`, `catch`, `if`, `switch`) içinde bir tane daha olunca derleyici çöküyordu; alpha.1'de de var.
+- Kurucudaki `private`/`protected` yok sayılıyordu, artık uygulanıyor (sınıflar sayfasında bir cümle: `static` gelene kadar `private` kuruculu sınıftan nesne üretilemez).
+- 100'den çok uyarı olan dosyada sonraki hata kayboluyor, derleyici iç hata veriyordu.
+- `virtual`, `super` gibi desteklenen sözcükler yanlış yerde yazılınca "not supported yet" denmiyor.
 
 Sitede ayrıca düzeltilecek: `bytes as string` UTF-8'dir ve denetlemez (tip dönüşümü sayfasında bir cümle).
 
