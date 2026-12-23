@@ -295,6 +295,9 @@ enum class Intrin : uint8_t {
     Abs, SMin, SMax, UMin, UMax, Ctpop, Ctlz, Cttz, Bswap,
     // overflow-checked: returns { T, i1 }
     SAddOv, UAddOv, SSubOv, USubOv, SMulOv, UMulOv,
+    // decimal product / quotient (dec, dec): { dec, i1 }, the bit says that it does not fit.
+    // The divisor of ddiv.ov must not be zero (like sdiv).
+    DMulOv, DDivOv,
     // control / hints
     Trap, DebugTrap, Expect, Assume, Prefetch, ReadCycleCounter,
     // the current stack pointer (ptr); the runtime finds the running green thread by masking it (K-103)

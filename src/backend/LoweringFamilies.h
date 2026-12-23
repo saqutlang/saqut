@@ -86,6 +86,9 @@ class DecimalLowering : private InstructionFamily {
     llvm::Value *negate(const lir::Instruction &I);
     llvm::Value *multiply(const lir::Instruction &I);
     llvm::Value *divide(const lir::Instruction &I);
+    // `intrinsic dmul.ov / ddiv.ov`: { quotient or product truncated to i128, does not fit }
+    llvm::Value *multiplyChecked(const lir::Instruction &I);
+    llvm::Value *divideChecked(const lir::Instruction &I);
     llvm::Value *fromInteger(const lir::Instruction &I);
     llvm::Value *toInteger(const lir::Instruction &I);
 
@@ -98,6 +101,9 @@ class DecimalLowering : private InstructionFamily {
     llvm::Value *sdivConst(llvm::Value *x, const llvm::APInt &d, unsigned N,
                            const std::string &n = "");
     llvm::Constant *decOne(llvm::Type *t);
+    llvm::Value *wideProduct(const lir::Instruction &I);  // i256, rounded toward zero
+    llvm::Value *wideQuotient(const lir::Instruction &I); // i256, rounded toward zero
+    llvm::Value *withFits(llvm::Value *wide, const lir::Instruction &I);
 
     llvm::LLVMContext &ctx_;
     llvm::IRBuilder<> &b_;
