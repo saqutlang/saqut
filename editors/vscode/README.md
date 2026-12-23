@@ -1,7 +1,7 @@
 # saQut VS Code eklentisi
 
 `.sqt` için renklendirme, dil sunucusu (`saqut lsp`: tanılar, tanıma git, üstüne gelince bilgi,
-kullanımlar, anahat, tamamlama), "Run File" ve hata ayıklama (`saqut dap`).
+kullanımlar, anahat, otomatik importlu tamamlama, imza yardımı, "import et" hızlı düzeltmesi), "Run File" ve hata ayıklama (`saqut dap`).
 
 ## Kurulum
 1. `saqut`'u derleyin ve PATH'e koyun (ya da `saqut.path` ayarına mutlak yolunu yazın).
@@ -48,7 +48,7 @@ Renkleri ezmek için kendi `editor.tokenColorCustomizations` ayarına aynı scop
 
 ## Test
 `cd test && npm install && node tokenize.js` (renklendirme), `node test/extension.js` (eklenti): seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
-`node test/vscode.js` (`build.sh --test` de koşar): kurulu `code` ile penceresiz ve geçici profilde tanı, tanım, tamamlama, Run File ve F5'i dener; `saqut` için `SAQUT_UNDER_TEST`, yoksa `build-release/saqut`.
+`node test/vscode.js` (`build.sh --test` de koşar): kurulu `code` ile penceresiz ve geçici profilde tanı, tanım, tamamlama, otomatik import, imza yardımı, Run File ve F5'i dener; `saqut` için `SAQUT_UNDER_TEST`, yoksa `build-release/saqut`.
 
 ## Bilinen eksikler
 - Anlamsal renk yok.
