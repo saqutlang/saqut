@@ -1,3 +1,5 @@
+<img src="docs/logo/logo.svg" alt="saQut logo" width="128">
+
 # saQut
 
 **A fast, statically typed systems language for Linux, with automatic memory management and green threads.**
@@ -233,3 +235,5 @@ Bug reports with a small `.sqt` program that shows the problem are the most usef
 ## License
 
 [MIT](LICENSE). Programs you write in saQut are yours.
+
+The release package also contains third-party software, among it LLVM and lld (Apache License 2.0 with LLVM Exceptions). Their license texts are in the package's `licenses/` folder.
