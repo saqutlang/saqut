@@ -17,20 +17,6 @@ bool isWeakTarget(Ty type) {
            !type.structInfo()->classInfo->isInterface;
 }
 
-bool TypeResolver::isLiteralLike(const SyntaxNode &node) {
-    switch (node.kind) {
-    case NodeKind::Integer:
-    case NodeKind::Double:
-        return true;
-    case NodeKind::Paren:
-        return isLiteralLike(*node.children[0]);
-    case NodeKind::Unary:
-        return node.text == "-" && isLiteralLike(*node.children[0]);
-    default:
-        return false;
-    }
-}
-
 const char *TypeResolver::constraintName(Constraint constraint) {
     return constraint == Constraint::Comparable ? "Comparable" : "Equatable";
 }

@@ -2,6 +2,7 @@
 // names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file under the
 // local name. Module-level `const` is a literal constant, inlined where it is read.
 #include "compiler/check/ModuleDeclarer.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -89,8 +90,8 @@ void ModuleDeclarer::declareModuleValue(const SyntaxNode &declarator, bool expor
     info->isConst = isConst;
     // a literal const is inlined where it is read; everything else is a global (K-72)
     info->inlined = isConst && info->value != nullptr &&
-                    (TypeResolver::isLiteralLike(*info->value) ||
-                     info->value->kind == NodeKind::String || info->value->kind == NodeKind::Bool);
+                    (isLiteralLike(*info->value) || info->value->kind == NodeKind::String ||
+                     info->value->kind == NodeKind::Bool);
     module_->values[name] = info.get();
     program_.values.push_back(std::move(info));
 }

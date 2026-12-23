@@ -1,5 +1,6 @@
 // TypeResolver: written types (see TypeRules.cpp for the rules on types).
 #include "compiler/check/TypeResolver.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -290,9 +291,7 @@ bool TypeResolver::satisfies(Ty type, Constraint constraint) {
         return own == Constraint::Comparable ||
                (constraint == Constraint::Equatable && own == Constraint::Equatable);
     }
-    if (constraint == Constraint::Comparable)
-        return isNumericTy(type) || type == Ty::String; // K-91: string compares by bytes
-    return isNumericTy(type) || type == Ty::Bool || type == Ty::String || type.is(TyKind::Enum);
+    return constraint == Constraint::Comparable ? isComparable(type) : isEquatable(type);
 }
 
 // The type of `this` in a class: a generic class sees itself with its own type parameters.

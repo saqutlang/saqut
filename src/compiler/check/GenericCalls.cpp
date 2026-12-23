@@ -1,5 +1,6 @@
 // CallChecker: generic calls and the built-in functions (DECISIONS.md L-7.7, L-8.5).
 #include "compiler/check/BodyChecker.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -61,7 +62,7 @@ std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
     for (int round = 0; round < 2; ++round)
         for (size_t i = first; i < count; ++i) {
             const SyntaxNode &argument = *node.children[i - first + 1];
-            bool late = TypeResolver::isLiteralLike(argument) || argument.kind == NodeKind::Null;
+            bool late = isLiteralLike(argument) || argument.kind == NodeKind::Null;
             if (late != (round == 1))
                 continue;
             Ty hint = substitute(target.parameters[i], bindings);

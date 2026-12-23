@@ -33,8 +33,6 @@ class TypeResolver : private CheckerPart {
     static bool isSubclassOf(const StructInfo *type, const StructInfo *base);
     static bool implementsInterface(const StructInfo *type, const StructInfo *interface);
     static MethodInfo *findMethod(const StructInfo *type, const std::string &name);
-    // A number literal, possibly negated or in parentheses: it takes its type from the context.
-    static bool isLiteralLike(const frontend::SyntaxNode &node);
     static bool isClassSubtype(Ty target, Ty actual);
     static const char *constraintName(TypeParameterInfo::Constraint constraint);
 

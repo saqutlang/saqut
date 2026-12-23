@@ -1,6 +1,7 @@
 // See ExpressionChecker.h.
 #include "compiler/CastRules.h"
 #include "compiler/check/BodyChecker.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 #include <cstdint>
 #include <utility>
@@ -253,42 +254,20 @@ Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op
                                     : "a type parameter only supports what its constraint gives");
         return Ty::Error;
     }
-    if (op == "+")
-        return (isNumericTy(left) || left == Ty::String) ? left : invalid();
-    if (op == "-" || op == "*" || op == "/" || op == "%")
-        return isNumericTy(left) ? left : invalid();
-    if (op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>")
-        return isIntegerTy(left) ? left : invalid();
-    if (op == "<" || op == "<=" || op == ">" || op == ">=")
-        return (isNumericTy(left) || left == Ty::String) ? Ty::Bool
-                                                         : invalid(); // K-91: string by bytes
-    if (op == "==" || op == "!=")
-        return (isNumericTy(left) || left == Ty::Bool || left == Ty::String ||
-                left.is(TyKind::Enum))
-                   ? Ty::Bool
-                   : invalid();
-    if (op == "&&" || op == "||")
-        return left == Ty::Bool ? Ty::Bool : invalid();
-    return invalid();
+    Ty result = binaryOperatorResult(op, left);
+    return result == Ty::Error ? invalid() : result;
 }
 
 // Largest magnitude an integer type holds; `negated` allows -2^(n-1) for signed types.
 Ty ExpressionChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool negated) {
-    Ty type = isIntegerTy(hint) ? hint : Ty::Int;
-    unsigned bits = bitsOf(type);
-    uint64_t magnitude = node.integerValue;
-    uint64_t limit = 0;
-    if (isSignedIntegerTy(type))
-        limit = negated ? uint64_t(1) << (bits - 1) : (uint64_t(1) << (bits - 1)) - 1;
-    else
-        limit = bits == 64 ? UINT64_MAX : (uint64_t(1) << bits) - 1;
-    if (!isIntegerTy(hint) && hint != Ty::Error && hint != Ty::Void && isNumericTy(hint)) {
+    Ty type = integerLiteralType(hint);
+    if (rejectsIntegerLiteral(hint)) {
         report(DiagnosticCode::TypeMismatch, node,
                "an integer literal cannot be used as " + std::string(tyName(hint)),
                "write a fractional literal such as `5.0`");
         return Ty::Error;
     }
-    if ((negated && !isSignedIntegerTy(type)) || (magnitude > limit && compilerMutation() != 20)) {
+    if (!literalFits(type, node.integerValue, negated)) {
         report(DiagnosticCode::LiteralOutOfRange, node,
                "the literal " + std::string(negated ? "-" : "") + std::string(node.text) +
                    " does not fit " + tyName(type),
@@ -315,13 +294,13 @@ Ty ExpressionChecker::checkUnary(const SyntaxNode &node, Ty hint) {
     Ty type = checkValue(operand, hint);
     if (type == Ty::Error)
         return Ty::Error;
-    if (node.text == "-" && !(isSignedIntegerTy(type) || type == Ty::Double)) {
+    if (node.text == "-" && !canNegate(type)) {
         report(DiagnosticCode::InvalidOperandType, node,
                "operator `-` cannot be applied to " + std::string(tyName(type)),
                "negation needs a signed integer or double");
         return Ty::Error;
     }
-    if (node.text == "~" && !isIntegerTy(type)) {
+    if (node.text == "~" && !canComplement(type)) {
         report(DiagnosticCode::InvalidOperandType, node,
                "operator `~` needs an integer operand, found " + std::string(tyName(type)));
         return Ty::Error;
@@ -339,7 +318,7 @@ Ty ExpressionChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     // Context for literals: arithmetic passes the outer hint, comparisons and logic none/bool.
     Ty operandHint = logical ? Ty::Bool : comparison ? Ty::Error : hint;
     Ty leftType = Ty::Error, rightType = Ty::Error;
-    if (TypeResolver::isLiteralLike(left) && !TypeResolver::isLiteralLike(right)) {
+    if (isLiteralLike(left) && !isLiteralLike(right)) {
         rightType = checkValue(right, operandHint);
         leftType = checkValue(left, rightType == Ty::Error ? operandHint : rightType);
     } else {
