@@ -8,13 +8,6 @@
 
 namespace saqut::hir::lowering {
 
-namespace {
-
-// The largest double whose value times 10^18 still fits i128
-constexpr double kLargestDouble = 0x1.2725dd1d243abp+67;
-
-} // namespace
-
 // `pair` is { result, does not fit } of an overflow-checked intrinsic
 L::Value *DecimalLowering::checkedResult(L::Value *pair, int disabledBy) {
     auto *v = flow_.carry(b_.extractValue(pair, {0}));
@@ -84,39 +77,19 @@ L::Value *DecimalLowering::fromInteger(const Type *S, L::Value *x) {
     return b_.intToDec(wide);
 }
 
-// Exact: the double's own binary value times 10^18, cut toward zero. NaN, infinity and values that
-// do not fit panic.
+// The runtime reads the double's shortest text (K-138: 0.1 is 0.1); its answer for NaN,
+// infinity and values that do not fit is the smallest raw value, which panics here.
 L::Value *DecimalLowering::fromDouble(L::Value *x) {
-    x = flow_.carry(x);
-    auto *absolute = b_.intrinsic(L::Intrin::FAbs, {x});
-    auto *fits = b_.fcmp(L::Pred::OLE, absolute, out_.constFloat(lt_.f64(), kLargestDouble));
-    if (compilerMutation() != 317) // mutation 317: no range check
-        flow_.check(b_.xor_(fits, b_.i1(true)), rt::PANIC_CONV);
-
-    auto *i64 = lt_.i64(), *i128 = lt_.i128();
-    auto n = [&](int64_t v) { return b_.intConst(i64, v); };
-    auto wide = [&](int64_t v) { return b_.intConst(i128, v); };
-    auto *bits = b_.bitcast(x, i64);
-    auto *biased = b_.and_(b_.lshr(bits, n(52)), n(0x7ff));
-    auto *fraction = b_.and_(bits, n((int64_t(1) << 52) - 1));
-    auto *subnormal = b_.icmp(L::Pred::EQ, biased, n(0));
-    auto *mantissa = b_.select(subnormal, fraction, b_.or_(fraction, n(int64_t(1) << 52)));
-    // x = mantissa * 2^exponent
-    auto *exponent = b_.sub(b_.select(subnormal, n(1), biased), n(1075));
-    auto *scaled = b_.mul(b_.zext(mantissa, i128), wide((int64_t)decimal::kOne)); // < 2^113
-    // both shift amounts stay in 0..127
-    auto *upward = b_.icmp(L::Pred::SGT, exponent, n(0));
-    auto *up = b_.select(upward, exponent, n(0));
-    auto *down = b_.select(upward, n(0), b_.sub(n(0), exponent));
-    down = b_.intrinsic(L::Intrin::SMin, {down, n(127)});
-    auto *magnitude = b_.lshr(b_.shl(scaled, b_.zext(up, i128)), b_.zext(down, i128));
-    auto *negative = b_.icmp(L::Pred::SLT, bits, n(0));
-    if (compilerMutation() == 318) { // mutation 318: a negative value is rounded down
-        auto *lost = b_.icmp(L::Pred::NE, b_.shl(magnitude, b_.zext(down, i128)), scaled);
-        magnitude = b_.add(magnitude, b_.zext(b_.and_(negative, lost), i128));
+    auto *callee = out_.getFunction("rt_f64_to_dec");
+    if (!callee)
+        callee = declareRuntimeFunction(out_, RuntimeId::rt_f64_to_dec);
+    auto *raw = flow_.carry(b_.call(callee, {x}));
+    if (compilerMutation() != 317) { // mutation 317: a value that does not fit is not checked
+        auto *smallest =
+            out_.constDecRaw(static_cast<__int128>(static_cast<unsigned __int128>(1) << 127));
+        flow_.check(b_.icmp(L::Pred::EQ, raw, smallest), rt::PANIC_CONV);
     }
-    auto *raw = b_.select(negative, b_.sub(wide(0), magnitude), magnitude);
-    return b_.bitcast(raw, lt_.dec());
+    return raw;
 }
 
 // The fraction is cut off; a value outside the target stays at its bound, without a panic (what
