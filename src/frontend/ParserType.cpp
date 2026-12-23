@@ -2,6 +2,7 @@
 // Type arguments appear only in type position, never in expressions (DECIDED in issue #311 step 3).
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::frontend {
 
@@ -14,7 +15,10 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
     if (at(TokenKind::Weak) && !weakType) {
         if (frontendMutation() != 51) // mutation 51: `weak` ignored silently
             error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-                  "`weak` references are not supported yet; the modifier is ignored",
+                  // mutation 625: the old message of `weak Node`
+                  compilerMutation() == 625
+                      ? "`weak` references are not supported yet; the modifier is ignored"
+                      : "the type is written `weak<Node>`; the modifier is ignored",
                   "write the type as `weak<Node>`, not `weak Node`");
         advance();
     }

@@ -36,4 +36,26 @@ std::string_view reservedWordHint(TokenKind kind) {
     }
 }
 
+std::string skippedMessage(std::string_view what, const Token &token) {
+    bool supported = false;
+    switch (token.kind) {
+    case TokenKind::Virtual:
+    case TokenKind::Override:
+    case TokenKind::Protected:
+    case TokenKind::Extends:
+    case TokenKind::Implements:
+    case TokenKind::Interface:
+    case TokenKind::Super:
+    case TokenKind::Weak:
+    case TokenKind::In:
+        supported = true;
+        break;
+    default:
+        break;
+    }
+    if (supported && compilerMutation() != 624) // mutation 624: "not supported yet" for all
+        return "`" + std::string(token.text) + "` cannot be written here; the construct is skipped";
+    return std::string(what) + " not supported yet; the construct is skipped";
+}
+
 } // namespace saqut::frontend

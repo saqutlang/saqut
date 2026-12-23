@@ -281,3 +281,34 @@ TEST(reserved_word_hints) {
     CHECK_EQ(hintOf("unsafe { }"), std::string(""));
     CHECK_EQ(hintOf("class A { T get<T>() { } }"), std::string(""));
 }
+
+// A word the language has is only misplaced; `static` and `unsafe` have no construct.
+TEST(reserved_word_messages) {
+    auto messageOf = [](const std::string &source) {
+        Parsed parsed = parseUnit(source);
+        for (const Diagnostic &diagnostic : parsed.sink.diagnostics())
+            if (diagnostic.code == DiagnosticCode::UnsupportedSyntax)
+                return diagnostic.message;
+        return std::string("no diagnostic");
+    };
+    const std::pair<const char *, const char *> misplaced[] = {
+        {"virtual int f() { }", "virtual"},
+        {"override int f() { }", "override"},
+        {"protected x : int;", "protected"},
+        {"extends A;", "extends"},
+        {"implements A;", "implements"},
+        {"class A { interface I { } }", "interface"},
+        {"class A { super(); }", "super"},
+        {"weak x;", "weak"},
+        {"in x;", "in"},
+    };
+    for (const auto &[source, word] : misplaced)
+        CHECK_EQ(messageOf(source),
+                 "`" + std::string(word) + "` cannot be written here; the construct is skipped");
+    for (const char *word : {"static", "unsafe"})
+        CHECK_EQ(messageOf(std::string(word) + " x;"),
+                 "`" + std::string(word) +
+                     "` is reserved and not supported yet; the construct is skipped");
+    CHECK_EQ(messageOf("let w : weak Node = n;"),
+             std::string("the type is written `weak<Node>`; the modifier is ignored"));
+}
