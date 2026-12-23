@@ -97,6 +97,23 @@ printf 'int main() { print("never"); return 1; }\n' > never.sqt
 run check never.sqt; [ "$code" = 0 ] && [ -z "$out" ]; check "check does not run the program" $? "$code $out"
 "$SAQUT" check app.sqt >&-; code=$?; [ "$code" = 0 ]; check "check with stdout closed" $? "$code"
 
+# warnings: an ignored `Result` is shown by `check` only
+printf 'Result<void> work() { return; }\nint main() { work(); print("done"); return 3; }\n' > warn.sqt
+run check warn.sqt
+[ "$code" = 0 ] && [ -z "$out" ] && [[ "$err" == "warn.sqt:2:14: warning: the \`Result<void>\` of this call is ignored"*"[IgnoredResult]"$'\n  hint: '* ]]
+check "check warns about an ignored Result and succeeds" $? "$code $out $err"
+run run warn.sqt; [ "$code" = 3 ] && [ "$out" = done ] && [ -z "$err" ]; check "run does not warn" $? "$code $out $err"
+run build warn.sqt -o warn.elf; [ "$code" = 0 ] && [ -z "$out$err" ]; check "build does not warn" $? "$code $out $err"
+run bench warn.sqt; [[ "$err" != *warning* ]]; check "bench does not warn" $? "$code $err"
+run exec 'Result<void> work() { return; } work();'; [ "$code" = 0 ] && [ -z "$err" ]; check "exec does not warn" $? "$code $err"
+printf 'export Result<void> work() { return; }\nexport void inside() { work(); }\n' > warn_lib.sqt
+printf 'import { inside } from "warn_lib.sqt";\nint main() { inside(); return 0; }\n' > uses_warn.sqt
+run check uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "the warnings of an imported file are not shown" $? "$code $err"
+
+# the hint of a reserved word
+printf 'static int count = 0;\nint main() { return 0; }\n' > static.sqt
+run check static.sqt; expect "static says what to write instead" 1 "hint: there are no static members: instead of a static method write a function at file level"
+
 # build
 run build app.sqt -o app.elf; [ "$code" = 0 ] && [ -z "$out$err" ] && [ -x app.elf ]; check "build" $? "$code $out $err"
 out=$(./app.elf); code=$?; [ "$code" = 3 ] && [ "$out" = hello ]; check "the executable" $? "$code $out"
