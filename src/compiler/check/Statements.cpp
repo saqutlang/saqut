@@ -30,7 +30,12 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
     for (const SyntaxNode *declarator : node.children) {
         if (declarator->children.empty())
             continue; // the parser reported the broken declarator
-        Ty declared = types_.resolveType(*declarator->children[0]);
+        InferredType inferred;
+        if (isUntypedDeclarator(*declarator))
+            inferred = check_.inferDeclaredType(*declarator, isConst);
+        Ty declared = isUntypedDeclarator(*declarator)
+                          ? inferred.type
+                          : types_.resolveType(*declarator->children[0]);
         if (declared == Ty::Void) {
             report(DiagnosticCode::TypeMismatch, *declarator, "a variable cannot have type void");
             declared = Ty::Error;
@@ -41,8 +46,8 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
                    "`const " + std::string(declarator->text) + "` needs a value",
                    "a const is assigned once, where it is declared");
             late = false;
-        } else if (late) {
-            // a late local: assigned later, read only where every path assigned it
+        } else if (late || inferred.checked) {
+            // a late local is assigned later; an inferred `new` is checked above
         } else {
             const SyntaxNode &initializer = *declarator->children[1];
             Ty actual = initializer.kind == NodeKind::CopyArgument

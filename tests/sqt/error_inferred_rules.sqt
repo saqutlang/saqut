@@ -1,0 +1,70 @@
+// A variable typed by its value behaves like a typed one: no conversions, `const`, subclasses.
+import { size } from "modules/inferred_values.sqt";
+
+class Base {
+    public id : int = 1;
+    Base() {}
+}
+
+class Derived extends Base {
+    Derived() {
+        super();
+    }
+}
+
+class Box<T> {
+    public value : T;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+class Empty<T> {
+    Empty() {}
+}
+
+void overloaded(a : long) {}
+
+void main() {
+    let a = 5;
+    let b : long = a;
+    a = 1.5;
+    let d = 1.5;
+    let money : decimal = 2.5;
+    let total : decimal = money + d;
+    const fixed = 1;
+    fixed = 2;
+    size = 4;
+    let derived = new Derived();
+    derived = new Base();
+    let empty = new Empty();
+    let box = new Box(null);
+    let missing = new Nothing();
+    overloaded(a);
+    let twice = 1;
+    let twice = "again";
+    let self = self;
+    for (let i = 0; i < 3; i += 1) {}
+    i = 0;
+    {
+        let inner = 1;
+    }
+    inner += 1;
+    let flag = true;
+    flag += 1;
+}
+// ERROR: 30:20: error: cannot initialize long variable `b` with int [TypeMismatch]
+// ERROR: 31:9: error: a fractional literal cannot be used as int [TypeMismatch]
+// ERROR: 34:27: error: operator `+` needs operands of the same type, found decimal and double [TypeMismatch]
+// ERROR: 36:5: error: cannot assign to `fixed`: it is declared const [AssignToConst]
+// ERROR: 37:5: error: cannot assign to `size`: it is a module-level const [AssignToConst]
+// ERROR: 39:15: error: cannot assign Base to Derived variable `derived` [TypeMismatch]
+// ERROR: 40:21: error: `Empty` is generic: write its type arguments [TypeMismatch]
+// ERROR: 41:23: error: `null` alone has no type [TypeMismatch]
+// ERROR: 42:23: error: unknown or unsupported type `Nothing` [NotSupportedYet]
+// ERROR: 43:16: error: argument 1 of `overloaded`: expected long, found int [TypeMismatch]
+// ERROR: 45:9: error: `twice` is already declared in this scope [DuplicateDeclaration]
+// ERROR: 46:16: error: unknown name `self` [UndefinedName]
+// ERROR: 48:5: error: unknown name `i` [UndefinedName]
+// ERROR: 52:5: error: unknown name `inner` [UndefinedName]
+// ERROR: 54:5: error: operator `+` needs operands of the same type, found bool and int [TypeMismatch]

@@ -30,7 +30,7 @@ nothing_built() { # name
 
 printf 'int main() { print("hello"); return 3; }\n' > app.sqt
 printf 'import { args } from "sys";\nint main() { for (const a : string in args()) { print("<" + a + ">"); } return 0; }\n' > args.sqt
-printf 'int main() {\n    let a = 5;\n    return 0;\n}\n' > bad.sqt
+printf 'int main() {\n    let a;\n    return 0;\n}\n' > bad.sqt
 printf 'export int f() { return "x"; }\n' > broken_lib.sqt
 printf 'import { f } from "broken_lib.sqt";\nint main() { return f(); }\n' > uses_broken.sqt
 printf 'export int seven() { return 7; }\n' > lib.sqt
@@ -360,6 +360,33 @@ run exec '1' '2'; expect "exec: two texts" 2 "extra argument '2'"
 run exec '1' -o x; expect "exec with -o" 2 "-o belongs to build"
 run exec --frobnicate '1'; expect "exec: unknown flag" 2 "unknown option --frobnicate"
 run exec 'import { args } from "sys"; args()' -O0 -- -o '--'; [ "$out" = '["-o", "--"]' ]; check "exec: program arguments" $? "$code $out $err"
+
+# L-1.1: a variable typed by its value and one with the written type give the same dumps. The
+# untyped text is the typed one with each type replaced by spaces: lines and columns are the same.
+mkdir untyped typed
+printf 'export class Box<T> { public value : T; Box(value : T) { this.value = value; } }\nexport const limit : int = 7;\nexport const made : Box<int> = new Box<int>(2);\n' >typed/lib.sqt
+printf 'import { Box, limit, made } from "lib.sqt";\nlet g : int = -5, w : Box<double> = new Box(1.5), h : int = 0xff;\nint main() {\n    let a : bool = true, s : string = "x", d : double = -2.5;\n    const b : Box<string> = new Box("y");\n    for (let i : int = 0; i < limit; i += 1) { g += i; }\n    print((g + made.value + h).toString() + s + b.value + w.value.toString() + d.toString());\n    if (a) { return 1; }\n    return 0;\n}\n' >typed/app.sqt
+for file in lib.sqt app.sqt; do
+  perl -pe 's/((?:let|const|,) +\w+)( : [\w<>]+)(?= =)/$1 . " " x length($2)/ge' typed/$file >untyped/$file
+done
+grep -q ':' untyped/lib.sqt && ! grep -qE '(let|const) +\w+ :' untyped/lib.sqt untyped/app.sqt
+check "typed by the value: the untyped text has no written types" $? "$(cat untyped/app.sqt)"
+for flags in --dump-hir --dump-lir --dump-llvm "--dump-llvm --debug"; do
+  # shellcheck disable=SC2086
+  (cd untyped && "$SAQUT" run $flags app.sqt >../untyped.dump 2>&1); untyped_code=$?
+  # shellcheck disable=SC2086
+  (cd typed && "$SAQUT" run $flags app.sqt >../typed.dump 2>&1); typed_code=$?
+  [ "$untyped_code" = "$typed_code" ] && grep -q main untyped.dump && cmp -s untyped.dump typed.dump
+  check "typed by the value: the same $flags" $? "$untyped_code $typed_code $(diff untyped.dump typed.dump | head -5)"
+done
+
+# L-1.1: the hint of a missing type names the type when it is known and invents none otherwise.
+printf 'int f() { return 1; }\nint main() {\n    let a = f();\n    return 0;\n}\n' >hint_known.sqt
+run check hint_known.sqt; expect "missing type: the hint names the type" 1 'write `a : int`'
+printf 'int main() {\n    let a = null;\n    return 0;\n}\n' >hint_unknown.sqt
+run check hint_unknown.sqt; expect "missing type: no invented type" 1 'write `a : type`'
+printf 'int main() {\n    let a = 3000000000;\n    return 0;\n}\n' >hint_wide.sqt
+run check hint_wide.sqt; expect "wide literal: the hint writes the type" 1 'write the type: `let a : long = ...`'
 
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))

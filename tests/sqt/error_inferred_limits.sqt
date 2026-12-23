@@ -1,0 +1,25 @@
+// An integer literal without a written type is `int`: one that does not fit asks for the type.
+let wide = 3000000000;
+
+int main() {
+    let fits = 2147483647, over = 2147483648;
+    let low = -2147483648, under = -2147483649;
+    const big = 9223372036854775807;
+    let unsigned = 9223372036854775808;
+    let huge = 18446744073709551616;
+    let negative = -9223372036854775809;
+    let hex = 0xffffffff;
+    let exponent = -1e5;
+    for (let i = 4294967296; i > 0; i -= 1) {}
+    return 0;
+}
+// ERROR: 2:12: error: the literal 3000000000 does not fit int [LiteralOutOfRange]
+// ERROR: 5:35: error: the literal 2147483648 does not fit int [LiteralOutOfRange]
+// ERROR: 6:36: error: the literal -2147483649 does not fit int [LiteralOutOfRange]
+// ERROR: 7:17: error: the literal 9223372036854775807 does not fit int [LiteralOutOfRange]
+// ERROR: 8:20: error: the literal 9223372036854775808 does not fit int [LiteralOutOfRange]
+// ERROR: 9:16: error: the literal 18446744073709551616 does not fit int [LiteralOutOfRange]
+// ERROR: 10:20: error: the literal -9223372036854775809 does not fit int [LiteralOutOfRange]
+// ERROR: 11:15: error: the literal 0xffffffff does not fit int [LiteralOutOfRange]
+// ERROR: 12:9: error: `exponent` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 13:18: error: the literal 4294967296 does not fit int [LiteralOutOfRange]

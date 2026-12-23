@@ -2,6 +2,7 @@
 // names; `import { a, b as c } from "file.sqt";` adds an exported entity of another file under the
 // local name. Module-level `const` is a literal constant, inlined where it is read.
 #include "compiler/check/ModuleDeclarer.h"
+#include "compiler/check/InferredType.h"
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
@@ -82,7 +83,9 @@ void ModuleDeclarer::declareModuleValue(const SyntaxNode &declarator, bool expor
     }
     auto info = std::make_unique<ModuleValueInfo>();
     info->name = name;
-    info->type = types_.resolveType(*declarator.children[0]);
+    // without a written type a literal gives it here; anything else when its value is checked
+    info->type = isUntypedDeclarator(declarator) ? literalTypeOf(*declarator.children[1])
+                                                 : types_.resolveType(*declarator.children[0]);
     info->value = declarator.children.size() > 1 ? declarator.children[1] : nullptr;
     info->node = &declarator;
     info->module = module_;

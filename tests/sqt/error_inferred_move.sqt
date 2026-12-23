@@ -1,0 +1,19 @@
+// A value in a variable typed by its initializer is moved to a thread like a typed one.
+class Box {
+    public count : int = 0;
+    Box() {}
+}
+
+void consume(input : channel<string[]>) {}
+
+int main() {
+    let input : channel<string[]> = channel<string[]>(1);
+    let words : string[] = ["a"];
+    let word = "a";
+    words.push(word);
+    let box = new Box();
+    input.send(words);
+    print(words.length.toString() + word + box.count.toString());
+    return 0;
+}
+// ERROR: 16:11: error: `words` is used after it was moved by `send` [UseAfterMove]

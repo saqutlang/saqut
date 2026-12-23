@@ -1,0 +1,164 @@
+// `let`/`const` without a written type: a literal or `new T(...)` gives it (L-1.1).
+import { Counter, Box, limit, name, counter, ratio, wrapped } from "modules/inferred.sqt";
+
+interface Shape {
+    double area();
+}
+
+class Circle implements Shape {
+    public radius : double;
+    Circle(radius : double) {
+        this.radius = radius;
+    }
+    public double area() {
+        return 3.0 * this.radius * this.radius;
+    }
+}
+
+struct Pair {
+    first : int;
+}
+
+class Holder {
+    public first : int = 0;
+    Holder() {}
+}
+
+// the generic `new` takes its type argument from a global of another file
+let outer = new Box(wrapped.value);
+export const total = 40, label = "total";
+let negative = -5;
+let hidden = false;
+
+int area(shape : Shape) {
+    return shape.area() as int;
+}
+
+void keep(value : long) {
+    print(value.toString());
+}
+
+void narrow(value : int) {
+    print(value.toString());
+}
+
+int early(stop : bool) {
+    let found = 1;
+    if (stop) {
+        let found = "shadow";
+        print(found);
+        return 2;
+    }
+    return found;
+}
+
+void consume(input : channel<Pair>, done : channel<int>) {
+    let pair : Pair = input.receive() else { return; };
+    done.send(pair.first);
+}
+
+void boundaries() {
+    let highest = 2147483647;
+    let lowest = -2147483648;
+    let hex = 0x7fffffff, minusHex = -0x80000000;
+    let flag = true, fraction = -1.5, word = "w", zero = 0;
+    print(highest.toString());
+    print(lowest.toString());
+    print(hex.toString());
+    print(minusHex.toString());
+    print(flag.toString());
+    print(fraction.toString());
+    print(word + zero.toString());
+}
+
+void objects() {
+    let circle = new Circle(1.0);
+    print(area(circle).toString());
+    circle = new Circle(2.0);
+    print(area(circle).toString());
+    let written = new Box<long>(5), worked = new Box(6);
+    keep(written.value);
+    narrow(worked.value);
+    let nested = new Box<Box<int>>(new Box(8));
+    print(nested.value.value.toString());
+    const fixed = new Holder();
+    fixed.first = 9; // const fixes the binding only
+    print(fixed.first.toString());
+}
+
+void loops() {
+    let sum = 0;
+    for (let i = 0; i < 4; i += 1) {
+        let step = 10;
+        for (let j : int = i, bound = 4; j < bound; j += 1) {
+            sum += step;
+        }
+    }
+    print(sum.toString());
+    let index = 0;
+    while (index < 3) {
+        const one = 1;
+        index += one;
+    }
+    print(index.toString());
+    let mixed = 1, wide : long = 2;
+    narrow(mixed);
+    keep(wide);
+}
+
+void threads() {
+    let input : channel<Pair> = channel<Pair>(1);
+    let done : channel<int> = channel<int>(1);
+    spawn consume(input, done);
+    let pair : Pair = {first = 11};
+    input.send(pair);
+    let got : int = done.receive() else { return; };
+    print(got.toString());
+}
+
+int main() {
+    print(outer.value);
+    print((total + limit + negative).toString());
+    print(label + " " + name);
+    print(counter.value.toString());
+    print(ratio.toString());
+    print(hidden.toString());
+    let local = new Counter(3);
+    print(local.value.toString());
+    print(early(true).toString());
+    print(early(false).toString());
+    boundaries();
+    objects();
+    loops();
+    threads();
+    return 0;
+}
+
+// OUTPUT: deep
+// OUTPUT: 42
+// OUTPUT: total module
+// OUTPUT: 7
+// OUTPUT: 2.5
+// OUTPUT: false
+// OUTPUT: 3
+// OUTPUT: shadow
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2147483647
+// OUTPUT: -2147483648
+// OUTPUT: 2147483647
+// OUTPUT: -2147483648
+// OUTPUT: true
+// OUTPUT: -1.5
+// OUTPUT: w0
+// OUTPUT: 3
+// OUTPUT: 12
+// OUTPUT: 5
+// OUTPUT: 6
+// OUTPUT: 8
+// OUTPUT: 9
+// OUTPUT: 100
+// OUTPUT: 3
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 11

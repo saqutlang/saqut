@@ -29,17 +29,35 @@ TEST(let_multiple_declaration) {
              std::string("(SourceUnit (Let (Declarator \"a\" (NamedType \"int\"))))"));
 }
 
-TEST(let_untyped_diagnostic) {
+// With an initializer the type may be left out: whether it shows the type is the type checker's
+// question (DECISIONS.md L-1.1). Without an initializer there is nothing to take it from.
+TEST(let_untyped_with_initializer) {
     Parsed parsed = parseUnit("let a = 5;");
-    CHECK_EQ(parsed.codes(), std::string("MissingTypeAnnotation"));
-    CHECK_EQ(
-        parsed.shape(),
-        std::string(
-            "(SourceUnit (Let (Declarator \"a\" (Missing) (Integer \"5\"))))")); // parsing goes on
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.shape(),
+             std::string("(SourceUnit (Let (Declarator \"a\" (Missing) (Integer \"5\"))))"));
+    CHECK_EQ(parseUnit("const a = 5;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("let a : int = 5, b = 6;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("let a = foo(), b = new T(1), c = -1.5;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("void f() { for (let i = 0; i < 1; i += 1) {} }").codes(), std::string(""));
+}
+
+TEST(let_untyped_diagnostic) {
     CHECK_EQ(parseUnit("let a;").codes(), std::string("MissingTypeAnnotation"));
-    CHECK_EQ(parseUnit("let a : int = 5, b = 6;").codes(), std::string("MissingTypeAnnotation"));
-    CHECK_EQ(parseUnit("const a = 5;").codes(), std::string("MissingTypeAnnotation"));
-    CHECK_EQ(parseUnit("let a : int = 5;").codes(), std::string(""));
+    CHECK_EQ(parseUnit("let a : int = 5, b;").codes(), std::string("MissingTypeAnnotation"));
+    // one diagnostic per position: the missing type comes first
+    CHECK_EQ(parseUnit("const a;").codes(), std::string("MissingTypeAnnotation"));
+}
+
+// Half written declarations recover: what follows is still parsed.
+TEST(let_untyped_recovery) {
+    for (const char *broken : {"let a = ;", "let p = new ;", "let p = new (;", "let a = -;",
+                               "let a = new Box<;"}) {
+        Parsed parsed = parseUnit(std::string(broken) + "\nlet after : int = 2;");
+        CHECK(!parsed.sink.diagnostics().empty());
+        CHECK_EQ(parsed.tree.progressGuardTrips, 0u);
+        CHECK(parsed.shape().find("\"after\"") != std::string::npos);
+    }
 }
 
 TEST(const_uninitialized_diagnostic) {

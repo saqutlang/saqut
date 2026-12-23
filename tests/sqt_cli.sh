@@ -45,7 +45,7 @@ err=$("$SAQUT" "$WORK/empty.sqt" 2>&1); code=$?
 echo "$err" | grep -q "no main function"; check "empty file message" $? "got: $err"
 
 # a syntax error: located, and the program never runs
-printf 'int main() {\n    print("never");\n    let a = 5;\n    return 0;\n}\n' > "$WORK/bad.sqt"
+printf 'int main() {\n    print("never");\n    let a;\n    return 0;\n}\n' > "$WORK/bad.sqt"
 out=$("$SAQUT" "$WORK/bad.sqt" 2>"$WORK/bad.err"); code=$?
 [ "$code" = 1 ]; check "syntax error exit code" $? "got: $code"
 [ -z "$out" ]; check "a program with a compile error does not run" $? "stdout: $out"

@@ -1,0 +1,21 @@
+// Globals without a written type, imported by tests/sqt/inferred_types.sqt (L-1.1).
+export class Counter {
+    public value : int;
+    Counter(value : int) {
+        this.value = value;
+    }
+}
+
+export const limit = 7;
+export const name = "module";
+export const counter = new Counter(limit);
+export let ratio = 2.5;
+
+export class Box<T> {
+    public value : T;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+export const wrapped = new Box(new Box("deep").value);

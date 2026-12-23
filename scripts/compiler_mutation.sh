@@ -322,7 +322,14 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 518 a standard library function is listed as the user's
 # 520 the percents are cut off                       521 the list of functions is not cut off
 # 522 shares are made up from too few samples        523 no line says that the shares are rough
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591" # 129 was never defined
+# `let`/`const` without a written type (L-1.1; check/InferredType.cpp, InferredDeclarations.cpp):
+# 600 `1e5` needs no type                              601 a parenthesized literal needs no type
+# 602 `channel<T>(n)` needs no type                    603 a literal too large for int is accepted
+# 604 any initializer gives the type                   605 the hint does not name the known type
+# 606 globals are checked in source order, not after what they name
+# 607 a cycle of globals that leaves a type unknown is silent
+# 608 `null`, array and struct literals are checked without a context
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
