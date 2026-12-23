@@ -27,7 +27,7 @@ std::optional<MissingName> missingName(const frontend::Diagnostic &diagnostic) {
     static constexpr Shape kShapes[] = {
         {DiagnosticCode::UndefinedName, "unknown name `", Wanted::Any},
         {DiagnosticCode::UndefinedFunction, "unknown function `", Wanted::Function},
-        {DiagnosticCode::NotSupportedYet, "unknown or unsupported type `", Wanted::Type}};
+        {DiagnosticCode::UndefinedType, "unknown type `", Wanted::Type}};
     std::string_view message = diagnostic.message;
     for (const Shape &shape : kShapes) {
         if (diagnostic.code != shape.code || !message.starts_with(shape.start))

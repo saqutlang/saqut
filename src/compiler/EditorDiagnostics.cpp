@@ -18,7 +18,8 @@ using frontend::SourceSpan;
 
 bool isNameError(DiagnosticCode code) {
     return code == DiagnosticCode::UndefinedName || code == DiagnosticCode::UndefinedFunction ||
-           code == DiagnosticCode::InvalidImport || code == DiagnosticCode::TopLevelCode;
+           code == DiagnosticCode::UndefinedType || code == DiagnosticCode::InvalidImport ||
+           code == DiagnosticCode::TopLevelCode;
 }
 
 // Files with a syntax error, and the files that import one of them.

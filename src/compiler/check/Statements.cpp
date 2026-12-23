@@ -50,6 +50,8 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
             // a late local is assigned later; an inferred `new` is checked above
         } else {
             const SyntaxNode &initializer = *declarator->children[1];
+            if (declared == Ty::Error)
+                context_.expectUnknown(initializer);
             Ty actual = initializer.kind == NodeKind::CopyArgument
                             ? check_.calls.checkArgumentValue(initializer, declared)
                             : check_.expressions.checkValue(initializer, declared);
@@ -234,6 +236,8 @@ void FlowChecker::checkReturn(const SyntaxNode &node) {
                    owner + " must return " + tyName(expected));
         return;
     }
+    if (expected == Ty::Error)
+        context_.expectUnknown(*node.children[0]);
     Ty actual = check_.expressions.checkValue(*node.children[0], expected);
     if (expected == Ty::Void) {
         report(DiagnosticCode::ReturnTypeMismatch, node,

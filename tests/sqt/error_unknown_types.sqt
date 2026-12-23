@@ -1,0 +1,27 @@
+// An unknown type is reported once: the literals and `null` it would have typed stay silent.
+struct Known { x : int; }
+
+int take(value : Missing) { return 0; }
+
+Missing give() { return {x = 1}; }
+
+int main() {
+    let a : Missing = {x = 1};
+    let b : Missing[] = [{x = 1}, {x = 2}];
+    let c : opt<Missing> = null;
+    let d : Missing<int> = ({x = null});
+    let e : Missing = {x = nowhere};
+    take({x = 1});
+    let f : Known = {x = 1};
+    print([1]);
+    return 0;
+}
+// ERROR: 4:18: error: unknown type `Missing` [UndefinedType]
+// ERROR: 6:1: error: unknown type `Missing` [UndefinedType]
+// ERROR: 9:13: error: unknown type `Missing` [UndefinedType]
+// ERROR: 10:13: error: unknown type `Missing` [UndefinedType]
+// ERROR: 11:17: error: unknown type `Missing` [UndefinedType]
+// ERROR: 12:13: error: unknown type `Missing` [UndefinedType]
+// ERROR: 13:13: error: unknown type `Missing` [UndefinedType]
+// ERROR: 13:28: error: unknown name `nowhere` [UndefinedName]
+// ERROR: 16:11: error: the element type of this array literal is not known [TypeMismatch]

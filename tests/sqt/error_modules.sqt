@@ -40,6 +40,6 @@ int main() {
 // ERROR: 7:10: error: `kHidden` is not exported by
 // ERROR: 8:10: error: `Secret` is not exported by
 // ERROR: 20:22: error: cannot initialize int const `kWrong` with string [TypeMismatch]
-// ERROR: 23:18: error: unknown or unsupported type `Box` [NotSupportedYet]
+// ERROR: 23:18: error: unknown type `Box` [UndefinedType]
 // ERROR: 28:5: error: cannot assign to `kAnswer`: it is a module-level const [AssignToConst]
 // ERROR: 29:11: error: unknown function `square` [UndefinedFunction]

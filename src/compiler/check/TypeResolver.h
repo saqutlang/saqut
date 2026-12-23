@@ -45,6 +45,8 @@ class TypeResolver : private CheckerPart {
     Ty resolveResultType(const frontend::SyntaxNode &typeNode);
     Ty resolveWeakType(const frontend::SyntaxNode &typeNode);
     Ty resolveOptionalType(const frontend::SyntaxNode &typeNode);
+    void reportUnknownType(const frontend::SyntaxNode &typeNode);
+    bool isTypeName(std::string_view name) const;
     Ty resolveNamedType(const frontend::SyntaxNode &typeNode);
 };
 

@@ -7,9 +7,34 @@ namespace saqut::compiler {
 using frontend::DiagnosticCode;
 using frontend::SyntaxNode;
 
+using frontend::NodeKind;
+
 void CheckContext::report(DiagnosticCode code, const SyntaxNode &node, std::string message,
                           std::string hint) {
     sink.error(code, node.span, std::move(message), std::move(hint));
+}
+
+void CheckContext::expectUnknown(const SyntaxNode &value) {
+    // mutation 647: a literal of an unknown type is reported too
+    if (!unknownTypeReported || compilerMutation() == 647)
+        return;
+    switch (value.kind) {
+    case NodeKind::ArrayLiteral:
+    case NodeKind::Paren:
+        for (const SyntaxNode *child : value.children)
+            expectUnknown(*child);
+        break;
+    case NodeKind::StructLiteral:
+        for (const SyntaxNode *field : value.children)
+            if (!field->children.empty())
+                expectUnknown(*field->children[0]);
+        break;
+    case NodeKind::Null:
+        break;
+    default:
+        return;
+    }
+    unknownExpected.insert(&value);
 }
 
 Ty CheckContext::record(const SyntaxNode &node, Ty type) {

@@ -448,6 +448,19 @@ printf 'export int back() { return missing(); }\n' >own/deep/back.sqt
 printf 'import { back } from "deep/back.sqt";\nexport int missing() { return 1; }\nint main() { return back(); }\n' >own/app.sqt
 run check own/app.sqt; expect "the path is relative to the file that needs it" 1 'import { missing } from "../app.sqt";'
 
+# an unknown type: one message, its import hint where a known file has it
+printf 'export struct Point { x : int; }\nexport class Box<T> { public v : T; Box(v : T) { this.v = v; } }\nexport enum Shade { Dark }\nexport interface Show { string show(); }\nexport int one() { return 1; }\n' >own/shapes.sqt
+typed() { printf 'import { one } from "shapes.sqt";\nint main() { %s return one(); }\n' "$1" >own/app.sqt; run check own/app.sqt; }
+for name in Point Shade Show; do
+  typed "let v : $name = {x = 1};"; expect "unimported $name" 1 "unknown type \`$name\` [UndefinedType]"$'\n'"  hint: import it: import { $name } from \"shapes.sqt\";"
+  [ "$(grep -c ' error: ' .err)" = 1 ]; check "unimported $name: one error" $? "$err"
+done
+typed 'let b : Box<int> = new Box(1);'; expect "unimported generic class" 1 'hint: import it: import { Box } from "shapes.sqt";'
+[[ "$err" != *"type arguments"* && "$err" != *"declare it first"* ]]; check "unimported generic class: says unknown" $? "$err"
+typed 'let p : Piont[] = [{x = 1}];'; expect "misspelt type" 1 'unknown type `Piont`'
+[[ "$err" != *hint* ]]; check "misspelt type: no hint is made up" $? "$err"
+typed 'let n : int<int> = 1;'; expect "a primitive with arguments" 1 '`int` takes no type arguments'
+
 # the diagnostic limit: warnings never hide an error
 { echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'let a : int = "x"; return a; }'; } > many.sqt
 for command in check run build; do

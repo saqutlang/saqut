@@ -404,7 +404,7 @@ class QuickFixTest(AutoImportCase):
         text = main_using("let n : JSONNode = new JSONNode();")
         uri, diagnostics, found = self.fix(text, ['Import `JSONNode` from "json.sqt"'])
         self.assertEqual(diagnostics[0]["message"],
-                         "unknown or unsupported type `JSONNode`\n"
+                         "unknown type `JSONNode`\n"
                          'import it: import { JSONNode } from "json.sqt";')
         self.check("main.sqt", apply(text, found[0]["edit"]["changes"][uri]))
 
@@ -417,7 +417,7 @@ class QuickFixTest(AutoImportCase):
     def test_not_exported(self):
         self.write("json.sqt", "class JSONNode { }\n")
         _, diagnostics, _ = self.fix(main_using("let n : JSONNode = null;"), [])
-        self.assertEqual(diagnostics[0]["message"], "unknown or unsupported type `JSONNode`\n"
+        self.assertEqual(diagnostics[0]["message"], "unknown type `JSONNode`\n"
                          "`JSONNode` is in json.sqt but is not exported")
 
     def test_nothing_is_made_up(self):

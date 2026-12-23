@@ -12,7 +12,9 @@ using frontend::SyntaxNode;
 // the literal is an error (DECISIONS.md L-9.2), also `[]`.
 Ty ExpressionChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
     if (!hint.is(TyKind::Array)) {
-        if (hint != Ty::Error)
+        if (context_.expectsUnknown(node))
+            ; // the unknown type is reported
+        else if (hint != Ty::Error)
             report(DiagnosticCode::TypeMismatch, node,
                    "an array literal cannot be used as " + tyName(hint));
         else
@@ -42,10 +44,11 @@ Ty ExpressionChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
 // required; an omitted opt field is null.
 Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     if (!hint.is(TyKind::Struct)) {
-        report(DiagnosticCode::TypeMismatch, node,
-               hint == Ty::Error ? std::string("the struct type of this literal is not known")
-                                 : "a struct literal cannot be used as " + tyName(hint),
-               "declare it first: `let p : Point = {x = 1, y = 2};`");
+        if (!context_.expectsUnknown(node))
+            report(DiagnosticCode::TypeMismatch, node,
+                   hint == Ty::Error ? std::string("the struct type of this literal is not known")
+                                     : "a struct literal cannot be used as " + tyName(hint),
+                   "declare it first: `let p : Point = {x = 1, y = 2};`");
         for (const SyntaxNode *field : node.children)
             if (!field->children.empty())
                 checkValue(*field->children[0], Ty::Error);
@@ -105,6 +108,8 @@ bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode,
     if (initializer->children.empty())
         return ok;
     Ty expected = substitute(info.fields[index].type, bindingsOf(hint));
+    if (expected == Ty::Error)
+        context_.expectUnknown(*initializer->children[0]);
     Ty actual = checkValue(*initializer->children[0], expected);
     if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
         report(DiagnosticCode::TypeMismatch, *initializer->children[0],

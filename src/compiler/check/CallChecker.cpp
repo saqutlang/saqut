@@ -91,6 +91,8 @@ bool CallChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &tar
         Ty expected = i < fixed ? target.parameters[i] : target.parameters.back().element();
         if (compilerMutation() == 75 && i >= fixed) // mutation 75: extra arguments are not checked
             expected = Ty::Error;
+        if (expected == Ty::Error)
+            context_.expectUnknown(argument);
         Ty actual = checkArgumentValue(argument, expected);
         if (actual == Ty::Error || expected == Ty::Error || types_.accepts(expected, actual))
             continue;
@@ -163,9 +165,9 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
         const SyntaxNode &argument = *node.children[i];
         bool array = argument.kind == NodeKind::ArrayLiteral;
         if (array || (only != nullptr && isLiteralLike(argument)))
-            arguments.push_back(checkArgumentValue(
-                argument, only != nullptr ? parameterAt(*only, i - 1)
-                                          : sharedParameter(overloads, i - 1)));
+            arguments.push_back(
+                checkArgumentValue(argument, only != nullptr ? parameterAt(*only, i - 1)
+                                                             : sharedParameter(overloads, i - 1)));
         else
             arguments.push_back(argumentType(argument));
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;

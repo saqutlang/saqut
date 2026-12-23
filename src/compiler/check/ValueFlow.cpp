@@ -19,13 +19,13 @@ static Ty optionalHint(Ty hint) {
 Ty FlowChecker::checkNull(const SyntaxNode &node, Ty hint) {
     if (hint.is(TyKind::Optional))
         return hint;
-    if (hint == Ty::Error)
-        report(DiagnosticCode::TypeMismatch, node, "`null` alone has no type",
-               "use it where an opt is expected: `let a : opt<int> = null;`");
-    else
+    if (hint != Ty::Error)
         report(DiagnosticCode::TypeMismatch, node,
                "`null` cannot be used as " + tyName(hint) + ": only an opt can be null",
                "declare the type as `opt<" + tyName(hint) + ">`");
+    else if (!context_.expectsUnknown(node))
+        report(DiagnosticCode::TypeMismatch, node, "`null` alone has no type",
+               "use it where an opt is expected: `let a : opt<int> = null;`");
     return Ty::Error;
 }
 
@@ -137,8 +137,7 @@ bool FlowChecker::checkYield(const SyntaxNode &node) {
         check_.expressions.checkValue(*node.children[0], Ty::Error);
         return false;
     }
-    Ty type =
-        check_.expressions.checkValue(*node.children[0], body_.function.yields.back().hint);
+    Ty type = check_.expressions.checkValue(*node.children[0], body_.function.yields.back().hint);
     // Taken only now: a value expression inside the value grows the list and moves its elements.
     YieldContext &context = body_.function.yields.back();
     unifyYield(context, node, type);
