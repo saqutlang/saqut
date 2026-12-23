@@ -2,6 +2,7 @@
 #include "driver/Commands.h"
 
 #include "driver/BenchCommand.h"
+#include "driver/DocsCommand.h"
 #include "driver/ExecCommand.h"
 #include "driver/HirDriver.h"
 #include "driver/IrCommand.h"
@@ -61,6 +62,16 @@ int checkFlags(const Request &request) {
     if (line.runtimeFlag && request.command != "run" && request.command != "exec")
         return mistake("--cycles only works with run: an executable has its own settings");
     return 0;
+}
+
+// `docs [word]` takes no file and no flag.
+int docs(const Request &request) {
+    if (int code = checkFlags(request))
+        return code;
+    // mutation 490: a flag is silently dropped
+    if (request.line.flag && compilerMutation() != 490)
+        return mistake("docs takes no flags: saqut docs [topic|name]");
+    return docsCommand(request.file);
 }
 
 int help(const Request &request) {
@@ -129,8 +140,8 @@ int runFileCommand(const Request &request) {
                  command == "bench" || command == "exec" || command == "fmt" || command == "lower";
     if (!known) {
         std::fprintf(stderr,
-                     "saqut: unknown command '%s' (run, build, check, ir, bench, exec, lsp, dap, "
-                     "help; %s)\n",
+                     "saqut: unknown command '%s' (run, build, check, ir, bench, exec, docs, lsp, "
+                     "dap, help; %s)\n",
                      command.c_str(), kUsageLine);
         return 2;
     }
@@ -175,6 +186,8 @@ int runCommand(const CommandLine &line) {
     }
     if (request.command == "help")
         return help(request);
+    if (request.command == "docs")
+        return docs(request);
     return runFileCommand(request);
 }
 

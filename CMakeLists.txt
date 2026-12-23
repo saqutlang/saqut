@@ -47,6 +47,18 @@ add_custom_command(
     DEPENDS ${STD_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStandardLibrary.cmake"
     COMMENT "Embedding std/*.sqt")
 
+# The documentation pages (docs/site) are embedded the same way, for `saqut docs`
+file(GLOB DOCS_PAGES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/site/*.md")
+set(DOCS_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/DocumentationPages.cpp")
+add_custom_command(
+    OUTPUT "${DOCS_GENERATED}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND ${CMAKE_COMMAND} "-DDOCS_DIR=${CMAKE_CURRENT_SOURCE_DIR}/docs/site" "-DOUT=${DOCS_GENERATED}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedDocumentation.cmake"
+    DEPENDS ${DOCS_PAGES} "${CMAKE_CURRENT_SOURCE_DIR}/docs/site/index.txt"
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedDocumentation.cmake"
+    COMMENT "Embedding docs/site")
+
 # The bodiless functions of std/*.sqt (K-129): tools/GenerateForeign.cpp reads the declarations and
 # writes the C prototypes the runtime's bodies include and the JIT's symbol table.
 add_executable(saqut-ffigen "${CMAKE_CURRENT_SOURCE_DIR}/tools/GenerateForeign.cpp")
@@ -62,7 +74,8 @@ add_custom_command(
 add_custom_target(saqut-foreign DEPENDS "${FOREIGN_HEADER}" "${FOREIGN_TABLE}")
 
 # Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
-add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}" "${FOREIGN_TABLE}")
+add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}" "${DOCS_GENERATED}"
+            "${FOREIGN_TABLE}")
 target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_dependencies(saqut_core saqut-foreign)
 add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
@@ -77,6 +90,9 @@ add_dependencies(saqut-tests saqut)
 # The answers to an editor's questions (src/language/Analysis.h)
 file(GLOB LANGUAGE_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/language/*.cpp")
 add_executable(saqut-language-tests ${LANGUAGE_TEST_SOURCES} $<TARGET_OBJECTS:saqut_core>)
+# The parts of `saqut docs` over made-up pages; tests/docs.sh runs it
+file(GLOB DOCS_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs/*.cpp")
+add_executable(saqut-docs-tests ${DOCS_TEST_SOURCES} $<TARGET_OBJECTS:saqut_core>)
 # The two compiler stages used as a library (no CLI)
 add_executable(saqut-compiler-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The protocol layer of the language server and the message framing
@@ -88,9 +104,9 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/debugger/Debuggee.c
 add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp"
                "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/sweep.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests saqut-docs-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests saqut-docs-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME language COMMAND saqut-language-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -125,6 +141,7 @@ target_include_directories(saqut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-compiler-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-language-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-docs-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-protocol-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-debugger-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-adapter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -301,9 +318,12 @@ target_link_libraries(saqut-protocol-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-tests PRIVATE saqutfrontend)
+target_link_libraries(saqut-docs-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes
 add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
+# `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)
+add_test(NAME docs COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.sh" $<TARGET_FILE:saqut>)
 # every tests/sqt program built ahead of time behaves as under `run`
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

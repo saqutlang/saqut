@@ -17,6 +17,7 @@ struct CommandLine {
     bool assembly = false;                // `ir --asm`
     std::vector<std::string> programArgs; // what stands after the first `--` (K-140)
     const char *runtimeFlag = nullptr;    // a switch that only reaches a program run here
+    const char *flag = nullptr;           // the first flag: `docs` takes none
     backend::JitOptions options;
     bool dumpLIR = false;
     bool dumpHir = false;
