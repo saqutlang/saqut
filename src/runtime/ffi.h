@@ -24,6 +24,8 @@ inline constexpr int kErrorSameFile = -3;
 inline constexpr int kErrorTooLarge = -4;
 inline constexpr int kErrorDotPath = -5;
 inline constexpr int kErrorRange = -6;
+inline constexpr int kErrorZeroArgument = -7;
+inline constexpr int kErrorOutputTooLarge = -8;
 
 // The longest array the language can index (`.length` is an `int`).
 inline constexpr int64_t kMaxArrayLength = INT32_MAX;

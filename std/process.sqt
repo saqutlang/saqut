@@ -1,4 +1,4 @@
-// `import { exit, pid, cwd, chdir } from "process";` (DECISIONS.md K-132, K-139). The bodies are
+// `import { exit, pid, cwd, chdir, exec } from "process";` (DECISIONS.md K-132, K-139). The bodies are
 // C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
@@ -27,4 +27,37 @@ export Result<void> chdir(path : string) {
         return Error("chdir \"" + path + "\": " + processReason());
     }
     return;
+}
+
+// `code` is what the program exited with, 128 + the number of the signal when one killed it.
+export struct ExecResult {
+    code : int;
+    output : byte[];
+    errorOutput : byte[];
+}
+
+int processExec(program : string, args : string[], input : byte[], hasInput : bool,
+                output : byte[], errorOutput : byte[]) : rt_process_exec from "runtime";
+
+Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool) {
+    let output : byte[] = [];
+    let errorOutput : byte[] = [];
+    let code : int = processExec(program, args, input, hasInput, output, errorOutput);
+    if (code < 0) {
+        return Error("exec \"" + program + "\": " + processReason());
+    }
+    let result : ExecResult = {code = code, output = output, errorOutput = errorOutput};
+    return result;
+}
+
+// Runs a program (searched in `PATH`, no shell: the arguments arrive as they are) and waits until
+// it ends. An error only when it could not be run: an exit code other than 0 is not one. Without
+// `input` the program reads `/dev/null`.
+export Result<ExecResult> exec(program : string, args : string[]) {
+    let none : byte[] = [];
+    return run(program, args, none, false);
+}
+
+export Result<ExecResult> exec(program : string, args : string[], input : byte[]) {
+    return run(program, args, input, true);
 }

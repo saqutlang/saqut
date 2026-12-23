@@ -76,6 +76,10 @@ void *rt_ffi_error_reason() {
         return makeString("refusing to remove `.`, `..` or the root directory");
     case kErrorRange:
         return makeString("the offset and the size must not be negative");
+    case kErrorZeroArgument:
+        return makeString("the program or an argument contains a zero byte");
+    case kErrorOutputTooLarge:
+        return makeString("the output is too large for an array; use startProcess");
     default:
         break;
     }
