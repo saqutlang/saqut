@@ -32,7 +32,7 @@ int main() {
 }
 ```
 
-> **Status: beta.** The language core works and is tested heavily, but details may still change. Parts marked *beta* or *experimental* below are less settled. File and network access are not available yet.
+> **Status: alpha.** The language core works and is tested heavily, but details may still change. Parts marked *beta* below are less settled. Networking is not available yet.
 
 ## Highlights
 
@@ -116,40 +116,52 @@ moved.sqt:9:11: error: `b` is used after it was moved by `send` [UseAfterMove]
 
 ## Getting started
 
-saQut runs on **Linux x86-64**. You need CMake 3.16+, Ninja, Python 3 and a C++20 compiler. There are no prebuilt v2 packages yet, so the first build also compiles LLVM, which takes a long time and a lot of disk space.
+saQut runs on **Linux x86-64** with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later). Download the archive from the [releases page](https://github.com/saqutlang/saqut/releases), unpack it and it is ready; no compiler, linker or LLVM is needed.
 
 ```sh
-git clone -b v2 https://github.com/saqutlang/saqut.git
-cd saqut
-
-scripts/ci/build-llvm.sh        # once: builds LLVM into llvm-install-shared/
-
-./build.sh                      # builds the Release compiler: build/saqut
+curl -LO https://github.com/saqutlang/saqut/releases/download/v2.0.0-alpha.1/saqut-2.0.0-alpha.1-linux-x86_64.tar.gz
+tar -xzf saqut-2.0.0-alpha.1-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin
+ln -sfn "$PWD/saqut-2.0.0-alpha.1-linux-x86_64/bin/saqut" ~/.local/bin/saqut
 ```
 
-Run a program:
+Run a program, or make an executable of it:
 
 ```sh
-./build/saqut examples/threads.sqt
+saqut run hello.sqt
+saqut build hello.sqt -o hello
 ```
 
-See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for sanitizer builds.
+`saqut help` lists the commands and `saqut docs` shows the documentation in the terminal.
 
 ### VS Code
 
-Install the extension once (this step needs `npm`):
+The extension is in the archive and on the releases page:
 
 ```sh
-editors/vscode/build.sh --install
+code --install-extension saqut-lang-*.vsix
 ```
 
-Then open this folder in VS Code, trust it, and open any `.sqt` file:
+Then open a folder in VS Code, trust it, and open any `.sqt` file:
 
 - Errors, completion, hover and "Go to Definition" work while you type.
 - The ▷ button at the top right runs the file.
 - **F5** debugs it: click left of a line number to set a breakpoint, then step with F10 and F11.
 
-The extension uses `build/saqut` of the opened folder. After `./build.sh`, run "saQut: Restart Language Server" from the command palette (Ctrl+Shift+P). To write saQut in another folder, set `saqut.path` in your VS Code settings to the absolute path of `build/saqut`.
+The extension looks for `saqut` in your `PATH`. If it is somewhere else, set `saqut.path` in your VS Code settings to its full path.
+
+### Building from source
+
+Only needed to work on the compiler itself. You need CMake 3.16+, Ninja, Python 3 and a C++20 compiler; LLVM is compiled too, which takes long and needs a lot of disk space.
+
+```sh
+git clone -b v2 https://github.com/saqutlang/saqut.git
+cd saqut
+scripts/ci/build-llvm.sh        # once: builds LLVM into llvm-install-shared/
+./build.sh                      # builds the Release compiler: build/saqut
+```
+
+See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for sanitizer builds.
 
 ## Feature status
 
@@ -159,12 +171,12 @@ The extension uses `build/saqut` of the opened folder. After `./build.sh`, run "
 | `opt<T>`, `Result<T>`, bounds and arithmetic checks | Stable |
 | Reference counting with cycle collection, `weak<T>` | Stable |
 | Standard library: strings, arrays, math | Stable |
+| Standard library: files, paths, processes, terminal, time; `decimal` | Beta |
 | Green threads, channels, `mutex`, `atomic`, `share` | Beta |
 | VS Code extension: language server and debugger | Beta |
-| Standalone executables (`saqut build`, from HeavyIR files only) | Experimental |
+| Standalone executables (`saqut build`) | Beta |
 | Debug information (DWARF) for gdb and lldb | Experimental |
-| Calling C code, files and networking | Planned |
-| Single-file installation | Planned |
+| Networking, calling your own C libraries | Planned |
 
 "Stable" means implemented and covered by tests, not that the syntax is frozen.
 

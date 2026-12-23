@@ -14,7 +14,8 @@ Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISI
 - **Hız:** karşılaştırmalı ölçüm (10 program, 6 dil) yapıldı; bulgular `PLAN.md` hızlandırma notlarında. İstenmeden optimizasyon yapılmaz.
 
 ## Sıradaki işler
-1. GitHub'daki paket işi ve testler yeşil olunca kullanıcıdan yayımlama onayı istenir. Onaysız etiket ya da GitHub sürümü açılmaz.
+1. **2.0.0-alpha.1 yayımlandı** (2026-12-23, ön sürüm, etiket `v2.0.0-alpha.1`). Yayın dosyaları `package` işinin sakladığı, denenmiş dosyalardır. Yeni sürüm: `CMakeLists.txt` sürüm metni, sitenin kurulum sayfası + `scripts/update-docs.sh`, push, iş yeşil, kullanıcı onayı, `gh release create`.
+   `bench --profile` ayrı dalda (`profile`) yazılıyor.
 2. Sonrası: hızlandırma notları, `decimal`'in kanal/kilit/atomik içinde kullanılması, ağ ve şifreleme FFI'leri. JSON ve XML ayrıştırıcılarını kullanıcı yazar.
 
 ## Kullanıcının istekleri (karar kaydı değil, sırası gelince ele alınacak)
