@@ -116,6 +116,7 @@ int findCode(dl_phdr_info *object, size_t, void *raw) {
 extern "C" int __real_sigaction(int, const struct sigaction *, struct sigaction *);
 
 bool open(const char *path) {
+    compilerMutation(); // the test switch is read here, not first in the signal handler
     constexpr size_t kBytes = sizeof(SampleHeader) + profile::kSampleCapacity * sizeof(Sample);
     // exclusive: a program that starts itself must not truncate the buffer of its parent
     int file = ::open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);

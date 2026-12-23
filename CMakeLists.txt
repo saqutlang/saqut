@@ -387,3 +387,7 @@ endif()
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)
 # what of `process` is seen from outside: a child that outlives the program, its signals
 add_test(NAME process COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/process.sh" $<TARGET_FILE:saqut>)
+# `bench --profile`: programs that spend their time in a known place, and programs that try to
+# break the sampler
+add_test(NAME profile COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile.sh" $<TARGET_FILE:saqut>)
+set_tests_properties(profile PROPERTIES TIMEOUT 900)

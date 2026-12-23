@@ -29,8 +29,7 @@ std::vector<Row> kindRows(const Totals &totals) {
     uint64_t rest = totals.kinds[static_cast<int>(Kind::Other)];
     for (int i = 0; i < static_cast<int>(Kind::Other); ++i) {
         uint64_t weight = totals.kinds[i];
-        // mutation 519: the small kinds are printed on their own
-        if (weight * 100 < totals.all && compilerMutation() != 519)
+        if (weight * 100 < totals.all)
             rest += weight;
         else if (weight)
             rows.push_back({static_cast<Kind>(i), weight});
