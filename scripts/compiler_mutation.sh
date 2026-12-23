@@ -231,14 +231,16 @@
 # 312 a zero divisor of `/` `%` is not checked        313 `/` does not check that the quotient fits
 # 314 `-MIN` is not checked                           315 ulong -> dec sign-extends
 # 316 dec -> integer takes the low bits               317 f64 -> dec has no range check
-# 318 a negative f64 is rounded down, not toward zero 319 `%` does not check for a zero divisor
+# 318 f64 -> dec takes the exact binary value        319 `%` does not check for a zero divisor
 # 320 dec values are compared as unsigned             321 a constant with 19 fraction digits is accepted
 # 322 dec -> string keeps a trailing zero             323 string -> dec ignores what follows the number
 # 324 bool / f32 convert to dec (verifier)
+# 325-334 `decimal` in the language: see the comments where they act (tests/sqt)
+# 335 a dec value used after a later checked operation is lost
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 324)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -307,7 +309,7 @@ for n in $MUTATIONS; do
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
   case $n in 289|29[0-9]) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
   case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
-  case $n in 31[0-9]|32[0-4]) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
+  case $n in 31[0-9]|32[0-4]|335) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
   case $n in 217|218) suite=all; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
   [ -z "$suite" ] || binary="$(dirname "$saqut")/saqut-tests"
   # a missing binary would look like a crash, and a crash counts as caught
