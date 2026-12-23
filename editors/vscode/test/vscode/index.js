@@ -87,6 +87,35 @@ async function editing() {
   report('ok run file');
 }
 
+// The path between the quotes of an import: the list, what an item replaces and what reopens it.
+async function importPaths() {
+  const folder = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, 'geo');
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'shapes.sqt'), 'export int area() { return 1; }\n');
+  const { document } = await open('yol.sqt', 'import { area } from "ge";\n');
+  const list = async (text, trigger) => {
+    const found = await vscode.commands.executeCommand(
+      'vscode.executeCompletionItemProvider', document.uri, at(document, text, text.length), trigger);
+    return found.items;
+  };
+  const label = (item) => item.label.label || item.label;
+  const items = await until('import paths', async () => {
+    const found = await list('from "', '"');
+    return found.some((item) => label(item) === 'geo/') && found;
+  });
+  assert(items.some((item) => label(item) === 'fs'), items.map(label).join(' '));
+  const geo = items.find((item) => label(item) === 'geo/');
+  assert.strictEqual(geo.command.command, 'editor.action.triggerSuggest');
+  const range = geo.range.replacing || geo.range;
+  assert.strictEqual(document.getText(range), 'ge');
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(document.uri, range, 'geo/');
+  await vscode.workspace.applyEdit(edit);
+  assert.deepStrictEqual((await list('geo/', '/')).map(label), ['shapes.sqt']);
+  await document.save();
+  report('ok import paths');
+}
+
 const PROGRAM = `int add(a : int, b : int) {
     let sum : int = a + b;
     return sum;
@@ -208,6 +237,7 @@ async function standardBreakpoint() {
 exports.run = async () => {
   try {
     await editing();
+    await importPaths();
     await debugging();
     await standardBreakpoint();
     report('all passed');
