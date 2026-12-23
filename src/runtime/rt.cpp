@@ -708,12 +708,13 @@ int64_t rt_dec_text_problem(void *text) {
         return 10;
     }
 }
-// string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-]
-// digits]` (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so
-// does a value that is too large for a double (PANIC_NUMBER_RANGE). Hexadecimal floats, `inf`,
-// `nan`,
-// `+` and spaces are not part of the syntax. A panic is reported at (file, line, column): the `as`.
-double rt_string_to_f64(void *text, void *file, int32_t line, int32_t column) {
+namespace {
+
+// Text as a double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-]
+// digits]` (digits before or after the point). Hexadecimal floats, `inf`, `nan`, `+` and spaces
+// are not part of the syntax. 0, or PANIC_NUMBER_FORMAT, or PANIC_NUMBER_RANGE for a value that is
+// too large for a double.
+int32_t readDouble(void *text, double &value) {
     const char *p = reinterpret_cast<const char *>(static_cast<StrHdr *>(text)->bytes);
     int64_t n = static_cast<StrHdr *>(text)->len;
     int64_t i = 0;
@@ -733,21 +734,39 @@ double rt_string_to_f64(void *text, void *file, int32_t line, int32_t column) {
             i = save;
     }
     if (whole == 0 && fraction == 0)
-        rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+        return PANIC_NUMBER_FORMAT;
     if (i < n && (p[i] == 'e' || p[i] == 'E')) {
         ++i;
         if (i < n && (p[i] == '+' || p[i] == '-'))
             ++i;
         if (digits() == 0)
-            rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+            return PANIC_NUMBER_FORMAT;
     }
     if (i != n)
-        rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+        return PANIC_NUMBER_FORMAT;
     std::string whole_text(p, (size_t)n);
-    double value = std::strtod(whole_text.c_str(), nullptr);
-    if (std::isinf(value))
-        rt_panic_at(file, PANIC_NUMBER_RANGE, line, column);
+    value = std::strtod(whole_text.c_str(), nullptr);
+    return std::isinf(value) ? PANIC_NUMBER_RANGE : 0;
+}
+
+} // namespace
+
+// `s as double`: a problem is a panic at (file, line, column), the place of the `as`.
+double rt_string_to_f64(void *text, void *file, int32_t line, int32_t column) {
+    double value = 0;
+    if (int32_t problem = readDouble(text, value))
+        rt_panic_at(file, problem, line, column);
     return value;
+}
+// What `double.parse` asks first (std/string.sqt): 0 a number that fits, 10 no valid number,
+// 11 does not fit.
+int64_t rt_double_text_problem(void *text) {
+    double value = 0;
+    int32_t problem = readDouble(text, value);
+    // mutation 452: a value that is too large is "fine"
+    if (problem == PANIC_NUMBER_RANGE)
+        return compilerMutation() == 452 ? 0 : 11;
+    return problem == 0 ? 0 : 10;
 }
 void *rt_bool_to_string(uint64_t v) {
     return (v & 1) ? newString("true", 4) : newString("false", 5);

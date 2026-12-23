@@ -483,6 +483,18 @@ export Result<ulong> parse(type : ulong, text : string) {
     return parseInteger(text, 10, 0, 18446744073709551615, 0);
 }
 
+// Accepts what `as double` accepts: also a point and an exponent (`-0.5`, `1e300`).
+export Result<double> parse(type : double, text : string) {
+    let problem : long = __double_problem(text);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    return text as double;
+}
+
 // ---- toString of the simple types (L-10.6): the text `as string` gives; true / false for bool
 export string toString(self : int) {
     return self as string;
