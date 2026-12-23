@@ -262,6 +262,7 @@ prints "a file beside the working directory" 'import { seven } from "lib.sqt"; s
 prints "several lines" $'let a : int = 1;\nlet b : int = 2;\na + b\n' 3
 prints "quotes, escapes, Turkish" '"Ğü \"ş\" \\ \n i"' $'Ğü "ş" \\ \n i'
 prints "a text that starts with -" '-3' -3
+run exec -O0 '-(2 + 1)'; [ "$code" = 0 ] && [ "$out" = -3 ]; check "exec: flags before the text" $? "$code $out $err"
 prints "a bool" '1 == 1' true
 prints "a double" '1.5 * 2.0' 3
 prints "print comes first" 'print("a"); 5;' $'a\n5'

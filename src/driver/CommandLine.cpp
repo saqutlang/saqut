@@ -7,6 +7,7 @@
 #include "runtime/heap.h"
 #include "support/CompilerMutation.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -156,6 +157,12 @@ std::optional<int> parseValue(int argc, char **argv, int &i, const char *&value,
     return std::nullopt;
 }
 
+// `-x` or `--x`; `-3` and `-(1)` are not flags.
+bool looksLikeFlag(const char *argument) {
+    return argument[0] == '-' &&
+           (argument[1] == '-' || std::isalpha(static_cast<unsigned char>(argument[1])));
+}
+
 // The first word is a command, or the file of `saqut main.sqt`, short for `saqut run main.sqt`.
 void takeFirstWord(const char *word, CommandLine &line) {
     std::string_view name = word;
@@ -191,8 +198,8 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
             code = parseValue(argc, argv, i, line.outPath, "a file name: -o <output>");
         else if (is(argv[i], "--fn"))
             code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
-        else if (line.command == "exec" && !line.file && std::strncmp(argv[i], "--", 2) != 0)
-            line.file = argv[i]; // the program text, which may start with `-`
+        else if (line.command == "exec" && !line.file && !looksLikeFlag(argv[i]))
+            line.file = argv[i]; // the program text, which may start with `-` (`-3`)
         else if (argv[i][0] == '-')
             code = parseFlag(argv[i], line);
         else if (i == 1)
