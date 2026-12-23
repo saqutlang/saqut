@@ -10,6 +10,7 @@
 // OUTPUT: 100
 // OUTPUT: descriptors kept: true
 // OUTPUT: 1
+// OUTPUT: 60000 60000 60000
 import { exec, ExecResult } from "process";
 import { list } from "fs";
 import { encode, decode } from "utf8";
@@ -62,6 +63,29 @@ void one(n : int, done : channel<bool>) {
     done.send(r.code == 0 && text(r.output) == sent);
 }
 
+// Keeps the only worker busy, so that the child has ended before `exec` looks a second time: most
+// of what it wrote is then still in the pipe.
+void busy(stop : channel<bool>, ended : channel<int>) {
+    let turns : int = 0;
+    while (stop.length == 0) {
+        turns = (turns + 1) % 1000000;
+    }
+    ended.send(turns);
+}
+
+void afterTheEnd() {
+    let stop : channel<bool> = channel<bool>(1);
+    let ended : channel<int> = channel<int>(1);
+    spawn busy(stop, ended);
+    let line : string = "";
+    for (let i : int = 0; i < 3; i += 1) {
+        line += ran("head -c 60000 /dev/zero").output.length as string + " ";
+    }
+    stop.send(true);
+    let turns : int = ended.receive() ?? 0;
+    print(line.trim());
+}
+
 int main() {
     sizes(ran("head -c 10000000 /dev/zero; head -c 10000000 /dev/zero >&2"));
     let big : byte[] = ran("head -c 10000000 /dev/urandom").output;
@@ -98,5 +122,6 @@ int main() {
     // the only child of this process now is the shell that asks
     let children : string = text(ran("cat /proc/$PPID/task/*/children").output);
     print(children.trim().split(" ").length);
+    afterTheEnd();
     return 0;
 }
