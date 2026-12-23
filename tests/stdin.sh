@@ -214,7 +214,7 @@ for workers in 1 4; do
   got=$(for i in $(seq 1 40); do echo "$i"; sleep 0.01; done | run threads 2>&1)
   check "threads, one line at a time $w" $'tick\n1\n820' "$got"
 
-  got=$( (sleep 0.5; echo left) | run dead 2>/dev/null); code=$?
+  got=$( (sleep 2; echo left) | run dead 2>/dev/null); code=$?
   check "dead reader $w" left "$got"
   check "dead reader code $w" 0 "$code"
   # waiting for input is not a deadlock
