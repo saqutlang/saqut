@@ -219,7 +219,30 @@ TEST(diagnostic_limit_when_exceeded_not_and_stops) {
     CHECK(sink.diagnostics()[3].code == DiagnosticCode::TooManyErrors);
     CHECK(sink.diagnostics()[3].severity == Severity::Note);
     CHECK(sink.full());
-    CHECK_EQ(sink.errorCount(), 3u);
+    CHECK_EQ(sink.errorCount(), 10u); // the errors that are not shown count too
+}
+
+TEST(diagnostic_limit_warnings_give_way_to_errors) {
+    DiagnosticSink sink(3);
+    SourceSpan span{0, 0, 1};
+    for (int i = 0; i < 10; ++i)
+        sink.warning(DiagnosticCode::RedundantSemicolon, span, "w");
+    CHECK_EQ(sink.diagnostics().size(), 3u); // no note: no error was lost
+    CHECK(!sink.full());
+    CHECK_EQ(sink.errorCount(), 0u);
+    sink.error(DiagnosticCode::InvalidUtf8, span, "first");
+    sink.warning(DiagnosticCode::RedundantSemicolon, span, "late");
+    sink.error(DiagnosticCode::InvalidUtf8, span, "second");
+    REQUIRE(sink.diagnostics().size() == 3u);
+    CHECK(sink.diagnostics()[0].severity == Severity::Warning);
+    CHECK_EQ(sink.diagnostics()[1].message, std::string("first"));
+    CHECK_EQ(sink.diagnostics()[2].message, std::string("second"));
+    sink.error(DiagnosticCode::InvalidUtf8, span, "third");
+    sink.error(DiagnosticCode::InvalidUtf8, span, "fourth");
+    REQUIRE(sink.diagnostics().size() == 4u); // 3 errors + 1 note
+    CHECK(sink.diagnostics()[3].code == DiagnosticCode::TooManyErrors);
+    CHECK(sink.full());
+    CHECK_EQ(sink.errorCount(), 4u);
 }
 
 TEST(diagnostic_limit_exact_at_limit_not_none) {

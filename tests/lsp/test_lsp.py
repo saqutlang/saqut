@@ -86,6 +86,15 @@ class LspTest(unittest.TestCase):
         self.assertEqual(found[0]["range"], {"start": {"line": 1, "character": start},
                                              "end": {"line": 1, "character": start + 7}})
 
+    def test_an_error_after_many_warnings_is_published(self):
+        text = "int main() {\n" + ";;\n" * 110 + 'let a : int = "x";\nreturn a; }\n'
+        uri = self.open("a.sqt", text)
+        found = self.server.wait_for(uri, some)
+        errors = [d for d in found if d["severity"] == 1]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["range"]["start"]["line"], 111)
+        self.assertEqual(len(found), 100)
+
     def test_incremental_change(self):
         uri = self.open("a.sqt", GOOD)
         self.server.wait_for(uri, none)

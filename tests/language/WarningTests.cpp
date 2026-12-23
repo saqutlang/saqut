@@ -141,6 +141,25 @@ void testLimit() {
              1);
 }
 
+// The parser's warnings are reported while loading: they give way to the checker's error and are
+// no syntax error that would hide a name error.
+void testParserWarnings() {
+    std::string many;
+    for (int i = 0; i < 110; ++i)
+        many += ";;\n";
+    for (const char *wrong : {"let a : int = \"x\";", "missing = 1;"}) {
+        Case program = load({{"main.sqt", "void main() {\n" + many + wrong + "\n}\n"}});
+        const std::vector<Diagnostic> &all = program.analysis->problems();
+        CHECK_EQ(all.size(), frontend::DiagnosticSink::kDefaultLimit);
+        CHECK_EQ(std::count_if(all.begin(), all.end(),
+                               [](const Diagnostic &d) { return d.severity == Severity::Error; }),
+                 1);
+    }
+    Case one = load({{"main.sqt", "void main() { ;; missing = 1; }"}});
+    CHECK(std::any_of(one.analysis->problems().begin(), one.analysis->problems().end(),
+                      [](const Diagnostic &d) { return d.code == DiagnosticCode::UndefinedName; }));
+}
+
 void testImported() {
     std::string library = "export Result<void> work() { return; }\n"
                           "export void inside() { work(); }\n";
@@ -163,6 +182,7 @@ void testWarnings() {
     testHints();
     testAmongErrors();
     testLimit();
+    testParserWarnings();
     testImported();
 }
 
