@@ -1,0 +1,176 @@
+#!/bin/bash
+# The command line: `saqut [command] [file] [flags] [-- program arguments]`: every command, error
+# path and exit code.   usage: tests/cli.sh <path-to-saqut>
+SAQUT=$(realpath "${1:-build/saqut}")
+export ASAN_OPTIONS=verify_asan_link_order=0
+WORK=$(mktemp -d)
+trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
+cd "$WORK" || exit 1
+failures=0
+checks=0
+check() { # name, condition result (0 = ok), detail
+  checks=$((checks + 1))
+  if [ "$2" != 0 ]; then echo "  [FAIL] cli: $1: $3"; failures=$((failures + 1)); fi
+}
+# runs the arguments: $code, $out and $err
+run() {
+  "$SAQUT" "$@" >"$WORK/.out" 2>"$WORK/.err" </dev/null
+  code=$?
+  out=$(cat "$WORK/.out")
+  err=$(cat "$WORK/.err")
+}
+expect() { # name, exit code, text of stderr
+  [ "$code" = "$2" ] && [[ "$err" == *"$3"* ]]
+  check "$1" $? "exit $code, stderr: $err"
+}
+nothing_built() { # name
+  [ -z "$(find "$WORK" -name '.saqut-build-*')" ]
+  check "$1: no build directory is left" $? "$(find "$WORK" -name '.saqut-build-*')"
+}
+
+printf 'int main() { print("hello"); return 3; }\n' > app.sqt
+printf 'import { args } from "sys";\nint main() { for (const a : string in args()) { print("<" + a + ">"); } return 0; }\n' > args.sqt
+printf 'int main() {\n    let a = 5;\n    return 0;\n}\n' > bad.sqt
+printf 'export int f() { return "x"; }\n' > broken_lib.sqt
+printf 'import { f } from "broken_lib.sqt";\nint main() { return f(); }\n' > uses_broken.sqt
+printf 'export int seven() { return 7; }\n' > lib.sqt
+printf 'import { seven } from "lib.sqt";\nint main() { return seven(); }\n' > uses_lib.sqt
+printf 'int helper() { return 1; }\n' > nomain.sqt
+: > empty.sqt
+
+# help and version
+run --help; expect "--help" 0 ""; help_text=$out
+for word in run build check lsp dap -o -O0 --debug --version ' -- '; do
+  [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
+done
+for word in .hir .lir fmt lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
+  [[ "$help_text" != *"$word"* ]]; check "help does not name $word" $? "$help_text"
+done
+run help; [ "$code" = 0 ] && [ "$out" = "$help_text" ]; check "help command" $? "$code $out"
+run -h; [ "$code" = 0 ] && [ "$out" = "$help_text" ]; check "-h" $? "$code $out"
+run; [ "$code" = 2 ] && [ "$out" = "$help_text" ]; check "no command" $? "$code $out"
+run help dev; expect "help dev" 0 ""
+for word in .hir .lir fmt lower --dump-hir --dump-lir --cycles --no-rc-opt --time --preempt; do
+  [[ "$out" == *"$word"* ]]; check "developer help names $word" $? "$out"
+done
+run help nothing; expect "unknown help topic" 2 "saqut help dev"
+run --version; [ "$code" = 0 ] && [[ "$out" =~ ^saqut\ [0-9]+\.[0-9]+\.[0-9]+-alpha$ ]]; check "--version" $? "$code $out"
+
+# run
+run run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "run" $? "$code $out $err"
+run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "shorthand" $? "$code $out $err"
+run run app.sqt -O0; [ "$code" = 3 ]; check "run with flags" $? "$code $err"
+run run args.sqt -- -- -o x --help --version; [ "$out" = $'<-->\n<-o>\n<x>\n<--help>\n<--version>' ]; check "after the first -- everything is the program's" $? "$code $out $err"
+run run args.sqt extra; expect "an argument without --" 2 "saqut run <file.sqt> -- extra"
+run args.sqt extra; expect "an argument without -- (shorthand)" 2 "-- extra"
+run run app.sqt --frobnicate; expect "unknown flag" 2 "unknown option --frobnicate (usage: saqut [command] [file] [flags]"
+run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check"
+run frobnicate app.sqt; expect "unknown command with a file" 2 "unknown command 'frobnicate'"
+run run; expect "run without a file" 2 "saqut run <file.sqt>"
+run run missing.sqt; expect "run a missing file" 2 "cannot open file 'missing.sqt'"
+mkdir dir.sqt plain
+run run dir.sqt; expect "run a directory.sqt" 2 "it is a directory"
+run run plain; expect "run a directory" 2 "it is a directory"
+run run empty.sqt; expect "run an empty file" 1 "no main function"
+run run app.sqt -o x; expect "-o with run" 2 "-o belongs to build"
+
+# check
+run check app.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "check a good program is silent" $? "$code $out $err"
+for program in bad uses_broken nomain empty; do
+  run run "$program.sqt"; wanted=$err
+  run check "$program.sqt"
+  [ "$code" = 1 ] && [ -z "$out" ] && [ -n "$err" ] && [ "$err" = "$wanted" ]; check "check $program: the text of run" $? "$code [$err] run: [$wanted]"
+done
+run check uses_broken.sqt; expect "an error in an imported file names it" 1 "broken_lib.sqt:1:"
+run check nomain.sqt; expect "no main" 1 "no main function"
+run check missing.sqt; expect "check a missing file" 2 "cannot open file 'missing.sqt'"
+run check plain; expect "check a directory" 2 "it is a directory"
+run check; expect "check without a file" 2 "saqut check <file.sqt>"
+run check app.sqt -o x; expect "check with -o" 2 "-o belongs to build"
+run check app.sqt -- a; expect "check with program arguments" 2 "arguments after"
+run check app.sqt lib.sqt; expect "check two files" 2 "extra argument 'lib.sqt'"
+run check x.hir; expect "check a .hir file" 2 "check needs a .sqt file"
+printf 'int main() { print("never"); return 1; }\n' > never.sqt
+run check never.sqt; [ "$code" = 0 ] && [ -z "$out" ]; check "check does not run the program" $? "$code $out"
+"$SAQUT" check app.sqt >&-; code=$?; [ "$code" = 0 ]; check "check with stdout closed" $? "$code"
+
+# build
+run build app.sqt -o app.elf; [ "$code" = 0 ] && [ -z "$out$err" ] && [ -x app.elf ]; check "build" $? "$code $out $err"
+out=$(./app.elf); code=$?; [ "$code" = 3 ] && [ "$out" = hello ]; check "the executable" $? "$code $out"
+nothing_built "build"
+[ ! -e app.elf.o ]; check "no object file next to the output" $? ""
+run build -o early.elf app.sqt; expect "-o before the file" 0 ""
+run build uses_lib.sqt -o uses.elf -O0 --debug; expect "build with flags" 0 ""
+./uses.elf; [ $? = 7 ]; check "imports in the executable" $? ""
+run build args.sqt -o args.elf; got=$(./args.elf a -- 'b c'); [ "$got" = $'<a>\n<-->\n<b c>' ]; check "arguments of the executable" $? "$got"
+mkdir 'boş luk ç'
+cp app.sqt 'boş luk ç/uygulama ığ.sqt'
+run build 'boş luk ç/uygulama ığ.sqt' -o 'boş luk ç/çıktı dosyası'; expect "a path with spaces and Turkish letters" 0 ""
+out=$('boş luk ç/çıktı dosyası'); [ "$out" = hello ]; check "its executable" $? "$out"
+(cd 'boş luk ç' && "$SAQUT" build 'uygulama ığ.sqt' -o here) && [ -x 'boş luk ç/here' ]; check "a bare output name" $? ""
+
+run build app.sqt; expect "build without -o" 2 "saqut build <file.sqt> -o <output>"
+[ ! -e app ] && [ ! -e a.out ]; check "build without -o makes no file" $? "$(ls)"
+run build app.sqt -o; expect "-o without a value" 2 "-o needs a file name"
+run build app.sqt -o -O0; expect "-o followed by a flag" 2 "-o needs a file name"
+run build app.sqt -o ''; expect "-o with an empty name" 2 "-o needs a file name"
+run build app.sqt -o -- x; expect "-o followed by --" 2 "-o needs a file name"
+run build app.sqt -o one -o two; expect "-o twice" 2 "-o is given twice"
+[ ! -e one ] && [ ! -e two ]; check "-o twice makes no file" $? ""
+run build app.sqt -o x -- a; expect "build with program arguments" 2 "arguments after"
+run build app.sqt -- -o x; expect "-o after -- is not the compiler's" 2 "arguments after"
+[ ! -e x ]; check "it makes no file" $? ""
+run build app.sqt -o x --cycles=off; expect "a runtime switch with build" 2 "--cycles only works with run"
+run build -o x; expect "build without a file" 2 "saqut build <file.sqt> -o <output>"
+run build missing.sqt -o x; expect "build a missing file" 2 "cannot open file 'missing.sqt'"
+run build plain -o x; expect "build a directory" 2 "it is a directory"
+run build app.sqt -o plain; expect "the output is a directory" 2 "cannot write 'plain': it is a directory"
+run build app.sqt -o no/such/x; expect "the output directory is missing" 2 "its directory does not exist"
+run build app.sqt -o app.sqt/x; expect "the output directory is a file" 2 "its directory does not exist"
+run build app.sqt -o /dev/null; expect "the output is a device" 2 "not a regular file"
+cp app.sqt keep.sqt
+run build app.sqt -o app.sqt; expect "the output is the source" 2 "it is a source file"
+run build app.sqt -o ./plain/../app.sqt; expect "the output is the source by another name" 2 "it is a source file"
+ln -s app.sqt link_to_app
+run build app.sqt -o link_to_app; expect "the output is a link to the source" 2 "it is a source file"
+cmp -s app.sqt keep.sqt; check "the source is untouched" $? ""
+run build uses_lib.sqt -o lib.sqt; expect "the output is an imported file" 2 "it is a source file"
+grep -q seven lib.sqt; check "the imported file is untouched" $? ""
+run build empty.sqt -o x; expect "build an empty file" 1 "no main function"
+run build nomain.sqt -o x; expect "build without main" 1 "no main function"
+[ ! -e x ]; check "a failed build makes no file" $? ""
+echo previous > old.elf
+for program in bad uses_broken nomain; do
+  run build "$program.sqt" -o old.elf; expect "build $program" 1 "error:"
+  [ "$(cat old.elf)" = previous ]; check "build $program keeps the old output" $? "$(head -c 40 old.elf)"
+done
+# the linker fails after the object file is made
+PATH=/nonexistent "$SAQUT" build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
+expect "no C++ compiler" 1 'cannot run the C++ compiler `c++`'
+[ "$(cat old.elf)" = previous ]; check "a failed link keeps the old output" $? ""
+printf '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho half > "$2"\nexit 1\n' > plain/c++; chmod +x plain/c++
+PATH=$WORK/plain "$SAQUT" build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
+expect "a failing linker" 1 "linking failed"
+[ "$(cat old.elf)" = previous ]; check "a half written link does not reach the output" $? "$(cat old.elf)"
+PATH=$WORK/plain "$SAQUT" build app.sqt -o fresh.elf 2>/dev/null; [ ! -e fresh.elf ]; check "a failing linker leaves no output" $? ""
+nothing_built "failed builds"
+run build app.sqt -o old.elf; expect "an existing output is replaced" 0 ""
+./old.elf >/dev/null; [ $? = 3 ]; check "the replaced output runs" $? ""
+mkdir readonly; echo previous > readonly/old; chmod 555 readonly
+if [ "$(id -u)" != 0 ]; then
+  run build app.sqt -o readonly/new; expect "a read-only directory" 2 "cannot write 'readonly/new': "
+  run build app.sqt -o readonly/old; expect "an output in a read-only directory" 2 "cannot write 'readonly/old': "
+  [ "$(cat readonly/old)" = previous ]; check "it is kept" $? ""
+fi
+chmod 755 readonly
+"$SAQUT" build app.sqt -o closed.elf >&- 2>.err; code=$?; [ "$code" = 0 ] && ./closed.elf >/dev/null; [ $? = 3 ]; check "build with stdout closed" $? "$code $(cat .err)"
+"$SAQUT" build app.sqt -o noin.elf <&- ; code=$?; [ "$code" = 0 ] && [ -x noin.elf ]; check "build with stdin closed" $? "$code"
+
+# a recursion overflows at the same depth in the executable as under run
+printf 'int f(n : int) { let s : string = n as string; print(s); let r : int = f(n + 1); return r + s.length; }\nint main() { return f(1); }\n' > deep.sqt
+run run deep.sqt; under_run=$(wc -l < .out)
+run build deep.sqt -o deep.elf; ./deep.elf > .deep 2>/dev/null; code=$?; built=$(wc -l < .deep)
+[ "$code" = 101 ] && [ "$under_run" = "$built" ]; check "stack overflow at the same depth" $? "run $under_run, executable $built, exit $code"
+
+if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
+exit $((failures != 0))
