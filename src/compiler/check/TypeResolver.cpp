@@ -65,10 +65,6 @@ Ty TypeResolver::resolveArrayType(const SyntaxNode &typeNode) {
 
 Ty TypeResolver::resolveResultType(const SyntaxNode &typeNode) {
     Ty success = resolveType(*typeNode.children[0]);
-    if (success == Ty::Void) {
-        report(DiagnosticCode::TypeMismatch, typeNode, "`Result<void>` does not exist yet");
-        return Ty::Error;
-    }
     return success == Ty::Error ? Ty::Error : Ty::resultOf(success);
 }
 

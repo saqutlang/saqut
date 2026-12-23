@@ -1,0 +1,128 @@
+// `Result<void>` (DECISIONS.md K-132): `return;` is success, `return Error(...)` fails, `?` passes
+// the failure up, `catch` handles it. There is no value to read.
+struct Log {
+    text : string;
+}
+
+Result<void> check(value : int) {
+    if (value < 0) {
+        return Error("negative " + (value as string));
+    }
+    return;
+}
+
+// `?` in a Result<void> function, between other statements and owned locals
+Result<void> both(first : int, second : int, log : Log) {
+    let name : string = "run " + (first as string);
+    log.text = log.text + name + "; ";
+    check(first)?;
+    log.text = log.text + "one; ";
+    check(second)?;
+    log.text = log.text + "two " + name + "; ";
+    return;
+}
+
+// `?` from Result<void> into Result<int>, and the other way round
+Result<int> counted(value : int) {
+    check(value)?;
+    return value;
+}
+
+Result<void> discard(value : int) {
+    let got : int = counted(value)?;
+    if (got > 100) {
+        return Error("large");
+    }
+    return;
+}
+
+// every iteration checks; the first failure leaves the loop and the function
+Result<void> all(values : int[]) {
+    for (const value : int in values) {
+        check(value)?;
+    }
+    return;
+}
+
+Result<void> forward(value : int) {
+    return check(value);
+}
+
+void report(result : Result<void>) {
+    result catch e {
+        print("failed: " + e.message);
+        return;
+    };
+    print("ok");
+}
+
+string early(value : int) {
+    for (let i : int = 0; i < 3; i = i + 1) {
+        check(value - i) catch e {
+            return "stopped at " + (i as string) + ": " + e.message;
+        };
+    }
+    return "all passed";
+}
+
+void main() {
+    let log : Log = { text = "" };
+    report(both(1, 2, log));
+    report(both(1, -2, log));
+    report(both(-1, 2, log));
+    print(log.text);
+    report(discard(5));
+    report(discard(-5));
+    report(discard(500));
+    report(all([1, 2, 3]));
+    report(all([1, -7, -8]));
+    report(forward(-3));
+    print(early(1));
+
+    // a stored Result<void>, handled twice, then overwritten
+    let kept : Result<void> = Error("first " + "kept");
+    report(kept);
+    report(kept);
+    kept = check(1);
+    report(kept);
+    let many : Result<void>[] = [check(0), check(-9)];
+    for (const each : Result<void> in many) {
+        report(each);
+    }
+
+    // nested: a catch inside a catch block, and `continue` out of one
+    for (let i : int = -1; i < 2; i = i + 1) {
+        check(i) catch outer {
+            check(i - 1) catch inner {
+                print(outer.message + " / " + inner.message);
+            };
+            continue;
+        };
+        print("passed " + (i as string));
+    }
+    // the value of `?` is nothing: the call is only a statement
+    check(-4) catch e {
+    };
+    print("end");
+}
+
+// OUTPUT: ok
+// OUTPUT: failed: negative -2
+// OUTPUT: failed: negative -1
+// OUTPUT: run 1; one; two run 1; run 1; one; run -1; 
+// OUTPUT: ok
+// OUTPUT: failed: negative -5
+// OUTPUT: failed: large
+// OUTPUT: ok
+// OUTPUT: failed: negative -7
+// OUTPUT: failed: negative -3
+// OUTPUT: stopped at 2: negative -1
+// OUTPUT: failed: first kept
+// OUTPUT: failed: first kept
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: failed: negative -9
+// OUTPUT: negative -1 / negative -2
+// OUTPUT: passed 0
+// OUTPUT: passed 1
+// OUTPUT: end

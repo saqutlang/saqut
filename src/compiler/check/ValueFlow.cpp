@@ -42,6 +42,11 @@ Ty FlowChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
     Ty left = check_.expressions.checkValue(node, optionalHint(hint));
     if (left == Ty::Error)
         return Ty::Error;
+    if (left.is(TyKind::Result) && left.element() == Ty::Void && std::string(what) == "??") {
+        report(DiagnosticCode::VoidValueUsed, node,
+               "a `Result<void>` has no value for `??` to replace", "use `catch e { ... }` or `?`");
+        return Ty::Error;
+    }
     if (left.is(TyKind::Result) && std::string(what) == "??")
         return left.element(); // `??` also replaces a failure (DECISIONS.md L-8.2)
     if (!left.is(TyKind::Optional)) {
@@ -127,6 +132,12 @@ bool FlowChecker::checkYield(const SyntaxNode &node) {
         return !body_.function.yields.back()
                     .isLoop; // a yield without a value: the parser reported it
     YieldContext &context = body_.function.yields.back();
+    if (context.isVoid) {
+        report(DiagnosticCode::VoidValueUsed, node,
+               "a `Result<void>` has no value: its `catch` block cannot `yield` one");
+        check_.expressions.checkValue(*node.children[0], Ty::Error);
+        return false;
+    }
     Ty type = check_.expressions.checkValue(*node.children[0], context.hint);
     unifyYield(context, node, type);
     return !context.isLoop; // in a loop `yield` adds an element and goes on

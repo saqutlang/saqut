@@ -1,0 +1,47 @@
+// `Result<void>` has no value (DECISIONS.md K-132).
+Result<void> check() {
+    return;
+}
+
+void nothing() {
+}
+
+Result<void> returnsVoidCall() {
+    return nothing();
+}
+
+Result<void> returnsValue() {
+    return 3;
+}
+
+Result<void> fallsOff() {
+    check()?;
+}
+
+T unwrap<T>(result : Result<T>, fallback : T) {
+    return result ?? fallback;
+}
+
+void main() {
+    let a : int = check()?;
+    let b : Result<void> = nothing();
+    let c : int = check() catch e {
+        yield 1;
+    };
+    check() catch e {
+        yield 1;
+    };
+    check() ?? nothing();
+    let d : int = unwrap(check(), 0);
+}
+// ERROR: 10:12: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 14:5: error: function `returnsValue` returns Result<void>, found int [ReturnTypeMismatch]
+// ERROR: 17:1: error: function `fallsOff` must return a value of type Result<void> on every path [MissingReturn]
+// ERROR: 26:19: error: `?` passes the failure up, so `main` must return a Result [ReturnTypeMismatch]
+// ERROR: 27:28: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 29:9: error: a `Result<void>` has no value: its `catch` block cannot `yield` one [VoidValueUsed]
+// ERROR: 28:19: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 32:9: error: a `Result<void>` has no value: its `catch` block cannot `yield` one [VoidValueUsed]
+// ERROR: 34:5: error: a `Result<void>` has no value for `??` to replace [VoidValueUsed]
+// ERROR: 34:16: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 35:26: error: argument 1 of `unwrap`: expected Result<int>, found Result<void> [TypeMismatch]

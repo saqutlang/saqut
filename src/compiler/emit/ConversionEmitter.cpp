@@ -56,9 +56,10 @@ Val ConversionEmitter::resultSuccess(Ty resultType, Val value) {
 
 Val ConversionEmitter::resultFailure(Ty resultType, Val error) {
     error = counting_.makeOwned(error);
+    Ty success = resultType.element() == Ty::Void ? Ty::Bool : resultType.element(); // resultStruct
     hir::Value *fields = builder_.structNew(
         types_.hirType(resultType),
-        {{0, optionals_.optionalNone(Ty::optionalOf(resultType.element()))},
+        {{0, optionals_.optionalNone(Ty::optionalOf(success))},
          {1, optionals_.optionalWrap(Ty::optionalOf(types_.errorTy()), error.value)}});
     return {fields, Own::Owned, resultType};
 }

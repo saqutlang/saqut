@@ -19,6 +19,7 @@ struct YieldContext {
     bool seen = false;
     bool failed = false;
     bool isLoop = false;
+    bool isVoid = false; // the `catch` block of a `Result<void>`: there is nothing to yield
 };
 
 struct Symbol {

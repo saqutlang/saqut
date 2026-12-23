@@ -200,7 +200,11 @@ void StatementEmitter::emitReturn(const SyntaxNode &node) {
     if (node.children.empty()) {
         if (compilerMutation() != 7)
             scopes_.releaseScopes(0);
-        builder_.retVoid();
+        Ty returnType = context_.concrete(state_.info->returnType);
+        if (returnType.is(TyKind::Result)) // `Result<void>`: the zero struct is success
+            builder_.ret(types_.zeroValue(returnType));
+        else
+            builder_.retVoid();
         state_.terminated = true;
         return;
     }

@@ -124,8 +124,10 @@ bool TypeResolver::requireSendable(const SyntaxNode &at, Ty type, const std::str
 bool TypeResolver::accepts(Ty target, Ty actual) const {
     if (target == actual || isClassSubtype(target, actual))
         return true;
-    if (target.is(TyKind::Result))
-        return actual == errorType() || accepts(target.element(), actual);
+    if (target.is(
+            TyKind::Result)) // `Result<void>` is made by `return;` or an Error, never by a value
+        return actual == errorType() ||
+               (target.element() != Ty::Void && accepts(target.element(), actual));
     return target.is(TyKind::Optional) &&
            (target.element() == actual || isClassSubtype(target.element(), actual)) &&
            compilerMutation() != 46; // mutation 46: no T -> opt<T>
@@ -157,6 +159,8 @@ void TypeResolver::unify(Ty parameter, Ty actual, const FunctionInfo &target,
     }
     if (parameter.kind() != actual.kind())
         return;
+    if (parameter.is(TyKind::Result) && actual.element() == Ty::Void)
+        return; // `T` is never void
     if (parameter.is(TyKind::Array) || parameter.is(TyKind::Optional) ||
         parameter.is(TyKind::Result) || parameter.is(TyKind::Function))
         unify(parameter.element(), actual.element(), target, bindings);
