@@ -40,7 +40,7 @@ printf 'int helper() { return 1; }\n' > nomain.sqt
 
 # help and version
 run --help; expect "--help" 0 ""; help_text=$out
-for word in run build check ir bench lsp dap -o --fn --asm -O0 --debug --version ' -- '; do
+for word in run build check ir bench exec lsp dap -o --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
 for word in .hir .lir fmt lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
@@ -64,7 +64,7 @@ run run args.sqt -- -- -o x --help --version; [ "$out" = $'<-->\n<-o>\n<x>\n<--h
 run run args.sqt extra; expect "an argument without --" 2 "saqut run <file.sqt> -- extra"
 run args.sqt extra; expect "an argument without -- (shorthand)" 2 "-- extra"
 run run app.sqt --frobnicate; expect "unknown flag" 2 "unknown option --frobnicate (usage: saqut [command] [file] [flags]"
-run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check, ir, bench"
+run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check, ir, bench, exec"
 run frobnicate app.sqt; expect "unknown command with a file" 2 "unknown command 'frobnicate'"
 run run; expect "run without a file" 2 "saqut run <file.sqt>"
 run run missing.sqt; expect "run a missing file" 2 "cannot open file 'missing.sqt'"
@@ -246,6 +246,76 @@ run bench quiet.sqt -o x; expect "bench with -o" 2 "-o belongs to build"
 run bench quiet.sqt extra; expect "bench: an argument without --" 2 "extra argument 'extra'"
 run bench quiet.sqt --cycles=off; expect "bench with a runtime switch" 2 "only works with run"
 "$SAQUT" bench quiet.sqt >&- 2>.err; code=$?; [ "$code" = 0 ]; check "bench with stdout closed" $? "$code $(cat .err)"
+
+# exec
+prints() { # name, text of the program, what it prints
+  run exec "$2"
+  [ "$code" = 0 ] && [ "$out" = "$3" ] && [ -z "$err" ]; check "exec: $1" $? "exit $code, out: $out, err: $err"
+}
+prints "an expression" '3 + 4 * 2' 11
+prints "an empty text" '' ''
+prints "blank lines" $'\n\n  ' ''
+prints "only a comment" '// 1' ''
+prints "only an import" 'import { abs } from "math";' ''
+prints "an import and a call" 'import { abs } from "math"; abs(-5)' 5
+prints "a file beside the working directory" 'import { seven } from "lib.sqt"; seven()' 7
+prints "several lines" $'let a : int = 1;\nlet b : int = 2;\na + b\n' 3
+prints "quotes, escapes, Turkish" '"Ğü \"ş\" \\ \n i"' $'Ğü "ş" \\ \n i'
+prints "a text that starts with -" '-3' -3
+prints "a bool" '1 == 1' true
+prints "a double" '1.5 * 2.0' 3
+prints "print comes first" 'print("a"); 5;' $'a\n5'
+prints "a declaration prints nothing" 'let x : int = 1' ''
+prints "an assignment prints nothing" 'let x : int = 1; x = 2' ''
+prints "a void call" 'void v() { print("v"); } v()' v
+prints "a struct" 'struct P { a : int; } let p : P = {a = 1}; p' ''
+prints "a class value" 'class C { public a : int; C() { this.a = 1; } } new C()' ''
+prints "an enum" 'enum E { A } E.A' ''
+prints "a for that yields" 'for (let i : int = 0; i < 4; i += 1) { yield i * i; }' '[0, 1, 4, 9]'
+prints "a for that yields, with ;" 'for (let i : int = 0; i < 2; i += 1) { yield i; };' '[0, 1]'
+prints "for-each that yields" 'let a : int[] = [1, 2]; for (const e : int in a) { yield e + 1; }' '[2, 3]'
+prints "several for" 'let t : int = 0; for (let i : int = 0; i < 3; i += 1) { t += i; } for (let i : int = 0; i < t; i += 1) { yield i; }' '[0, 1, 2]'
+prints "a for without yield" 'for (let i : int = 0; i < 2; i += 1) { print("x"); }' $'x\nx'
+prints "an if that yields" 'if (true) { yield 1; } else { yield 2; }' 1
+prints "an if without else" 'if (false) { yield "s"; }' null
+prints "a switch" 'let k : int = 2; switch (k) { case 2: yield "two"; default: yield "other"; }' two
+prints "an empty array" 'let a : int[] = []; a' '[]'
+prints "a string array" 'let a : string[] = ["x", "y"]; a' '["x", "y"]'
+prints "a nested array" 'let a : int[][] = [[1], [2]]; a' '[[1], [2]]'
+prints "an empty opt" 'let o : opt<int> = null; o' null
+prints "a full opt" 'let o : opt<int> = 4; o' 4
+prints "an opt array" 'let o : opt<int[]> = [1]; o' '[1]'
+prints "a Result" 'int.parse("12")' 12
+prints "a Result<void>" 'import { mkdir } from "fs"; mkdir("made")' ''
+[ -d made ]; check "exec: it ran" $? ""
+prints "? at the top" 'let x : int = int.parse("4")?; x + 1' 5
+prints "a return inside a function" 'int f() { return 9; } f()' 9
+prints "a return inside a lambda" 'int g(f : int()) { return f(); } g(int() { return 4; })' 4
+prints "a return in a string and a comment" '"return" // return 3' return
+prints "a thread" 'void w() { print("thread"); } spawn w();' thread
+run exec 'if (true) { return 3; } 5'; [ "$code" = 3 ] && [ -z "$out$err" ]; check "exec: return is the exit code" $? "$code $out $err"
+run exec 'if (false) { return 3; } print("after"); 5'; [ "$code" = 0 ] && [ "$out" = after ]; check "exec: with a return nothing is printed by itself" $? "$code $out $err"
+run exec 'return;'; [ "$code" = 0 ] && [ -z "$out$err" ]; check "exec: a bare return" $? "$code $err"
+run exec 'let x : int = int.parse("4")?; return x;'; [ "$code" = 4 ]; check "exec: ? beside return" $? "$code $err"
+run exec 'let x : int = int.parse("y")?; return x;'; expect "exec: a failed ? beside return" 1 "not a valid number"
+run exec 'int.parse("x")'; expect "exec: a failed last call" 1 "the text is not a valid number"
+[ -z "$out" ]; check "exec: a failed call prints no value" $? "$out"
+run exec 'print("a"); let x : int = int.parse("y")?; print("no");'; expect "exec: a failed ?" 1 "not a valid number"
+[ "$out" = a ]; check "exec: nothing after a failed ?" $? "$out"
+run exec 'import { mkdir } from "fs"; mkdir("made")'; expect "exec: a failed Result<void>" 1 "mkdir"
+run exec $'let z : int = 0;\n  1 / z'; expect "exec: a panic names the text" 101 "at <exec>:2:"
+run exec 'let a : int = ;'; expect "exec: a syntax error" 1 "<exec>:1:15: error:"
+run exec 'print("never"); x + 1'; expect "exec: a type error" 1 "<exec>:1:17: error: unknown name \`x\`"
+[ -z "$out" ]; check "exec: nothing runs with an error" $? "$out"
+run exec 'return "s";'; expect "exec: return of a string" 1 "<exec>:1:1: error: \`return\` in exec text gives the exit code, an int, found string"
+[[ "$err" != *"exec text\` returns"* && "$err" != *__ ]]; check "exec: the code around the text is not named" $? "$err"
+run exec '[1, 2]'; expect "exec: an array literal without a type" 1 "element type"
+run exec 'int main() { return 0; }'; expect "exec: its own main" 1 "\`main\` cannot be defined here"
+run exec; expect "exec without a text" 2 "saqut exec \"<text>\""
+run exec '1' '2'; expect "exec: two texts" 2 "extra argument '2'"
+run exec '1' -o x; expect "exec with -o" 2 "-o belongs to build"
+run exec --frobnicate '1'; expect "exec: unknown flag" 2 "unknown option --frobnicate"
+run exec 'import { args } from "sys"; args()' -O0 -- -o '--'; [ "$out" = '["-o", "--"]' ]; check "exec: program arguments" $? "$code $out $err"
 
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))
