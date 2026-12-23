@@ -157,7 +157,8 @@ class Exec {
         closeAndForget(child_.out);
         closeAndForget(child_.err);
         closeAndForget(child_.pidfd);
-        closeAndForget(epoll_);
+        if (epoll_ >= 0) // the watcher watched it: it is closed through the watcher
+            closeDescriptor(epoll_);
     }
     Exec(const Exec &) = delete;
     Exec &operator=(const Exec &) = delete;
