@@ -98,7 +98,8 @@ sed -e "s/@VERSION@/$version/g" -e "s/@GLIBC@/${glibc#GLIBC_}/g" scripts/package
 # no path and no name of this machine may be in any file of the package
 forbidden=("$root" "$prefix" "$HOME" /home/)
 user=$(id -un)
-case saqut in *"$user"*) ;; *) forbidden+=("$user") ;; esac
+# (a build server's account is a common word, not a person)
+[ -n "${CI:-}" ] || case saqut in *"$user"*) ;; *) forbidden+=("$user") ;; esac
 patterns=$(printf '%s\n' "${forbidden[@]}")
 unpacked=$build/scan
 rm -rf "$unpacked" && mkdir -p "$unpacked"

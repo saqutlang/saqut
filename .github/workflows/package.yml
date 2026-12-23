@@ -1,0 +1,77 @@
+# The release package, built where glibc is old (Ubuntu 22.04: 2.35) so that it runs on newer
+# systems too, and tried in clean images. Nothing is uploaded or published.
+name: package
+on:
+  push:
+    branches: [v2]
+    paths:
+      - .github/workflows/package.yml
+      - scripts/package.sh
+      - scripts/package/**
+      - scripts/ci/build-llvm.sh
+      - tests/package.sh
+      - cmake/CollectKit.cmake
+      - src/driver/Installation.*
+      - src/driver/Linker.*
+
+permissions:
+  contents: read
+
+env:
+  CC: gcc-12
+  CXX: g++-12
+  LLVM_TARGETS: X86
+  LLVM_LIBXML2: "OFF"
+
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-12 ninja-build zlib1g-dev libzstd-dev patchelf strace bubblewrap
+      - name: LLVM cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: &llvm |
+            llvm-install-shared
+            llvm/LICENSE.TXT
+            llvm/lld/LICENSE.TXT
+          key: &key llvm-package-${{ hashFiles('scripts/ci/build-llvm.sh') }}
+      - name: Build LLVM (no cache)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          scripts/ci/build-llvm.sh
+      - name: Save LLVM
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: *llvm
+          key: *key
+      - name: Package
+        run: |
+          scripts/package.sh
+          tar -xzf dist/saqut-*.tar.gz -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP"/saqut-*-linux-x86_64 "$RUNNER_TEMP/package"
+          ls -la dist "$RUNNER_TEMP/package/lib/saqut"
+      - name: Tests of the package
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          tests/package.sh
+          tests/cli.sh "$RUNNER_TEMP/package/bin/saqut"
+          python3 -I tests/aot_compare.py "$RUNNER_TEMP/package/bin/saqut"
+      - name: Clean images
+        run: |
+          failed=0
+          printf 'import { sqrt } from "math";\nvoid w() { print(sqrt(16.0) as string); }\nint main() { spawn w(); return 0; }\n' > "$RUNNER_TEMP/try.sqt"
+          for image in ubuntu:22.04 debian:12 debian:13 ubuntu:24.04 fedora:latest archlinux:latest; do
+            out=$(docker run --rm -v "$RUNNER_TEMP/package:/opt/saqut:ro" -v "$RUNNER_TEMP/try.sqt:/try.sqt:ro" "$image" \
+              sh -c '/opt/saqut/bin/saqut run /try.sqt && /opt/saqut/bin/saqut build /try.sqt -o /tmp/try && /tmp/try' 2>&1) || true
+            if [ "$(tail -2 <<<"$out")" = $'4\n4' ]; then echo "$image: ok"; else echo "$image: FAILED: $out"; failed=1; fi
+          done
+          exit $failed
