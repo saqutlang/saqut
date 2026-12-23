@@ -1,6 +1,7 @@
 // TypeResolver: written types (see TypeRules.cpp for the rules on types).
 #include "compiler/check/TypeResolver.h"
 #include "compiler/check/NumericRules.h"
+#include "frontend/ForeignWordHints.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -113,7 +114,11 @@ Ty TypeResolver::resolveNamedType(const SyntaxNode &typeNode) {
         return Ty::enumOf(userEnum->second);
     if (it == names.end()) {
         report(DiagnosticCode::NotSupportedYet, typeNode,
-               "unknown or unsupported type `" + std::string(typeNode.text) + "`");
+               "unknown or unsupported type `" + std::string(typeNode.text) + "`",
+               frontend::isForeignFunctionWord(typeNode.text) &&
+                       compilerMutation() != 643 // mutation 643: `func f()` gets no hint
+                   ? std::string(frontend::foreignFunctionHint())
+                   : std::string());
         return Ty::Error;
     }
     return it->second;

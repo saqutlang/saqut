@@ -77,7 +77,7 @@ class Parser {
                           previousEnd_ < begin && frontendMutation() != 56 ? begin : previousEnd_);
     }
     void error(DiagnosticCode code, SourceSpan span, std::string message,
-               std::string suggestion = {});
+               std::string suggestion = {}, SourceSpan fixSpan = {}, std::string_view fixText = {});
     void warning(DiagnosticCode code, SourceSpan span, std::string message);
     std::string describe(const Token &token) const;
     bool enterDepth();
@@ -137,7 +137,12 @@ class Parser {
     // For-each (`for (const|let name : Type in sequence) { }`), issue #311 step 10.
     bool isForEachHeader() const;
     const SyntaxNode *parseForEach(const Token &keyword, bool isExpression, bool hasParen);
-    void expectSemicolon();
+    void expectSemicolon(const std::string &hint = {}, SourceSpan fixSpan = {},
+                         std::string_view fixText = {});
+    // `var x` and its like, where the `;` behind the word is missing: true when reported.
+    bool reportForeignDeclaration(const SyntaxNode &expression, DiagnosticCode code,
+                                  const char *context);
+    void checkForeignFunctionHeader();
     // ParserScript.cpp
     bool startsDeclaration() const;
     const SyntaxNode *parseScriptStatement();

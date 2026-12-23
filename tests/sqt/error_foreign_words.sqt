@@ -1,0 +1,29 @@
+// Declarations written like another language: the errors are the ones of a missing `;`.
+var first = 1;
+
+int main() {
+    var x = 1;
+    final y = 2;
+    val z : int = 3;
+    auto w = main();
+    if (true) { var nested = 1; }
+    for (var i = 0; i < 3; i += 1) {}
+    for (val item : int in [1]) { print(item); }
+    var
+    x = 1;
+    return 0;
+}
+var last
+// ERROR: 2:4: error: `;` expected (end of statement), found: `first` [ExpectedSemicolon]
+// ERROR: 5:8: error: `;` expected (end of statement), found: `x` [ExpectedSemicolon]
+// ERROR: 6:10: error: `;` expected (end of statement), found: `y` [ExpectedSemicolon]
+// ERROR: 7:8: error: `;` expected (end of statement), found: `z` [ExpectedSemicolon]
+// ERROR: 8:9: error: `;` expected (end of statement), found: `w` [ExpectedSemicolon]
+// ERROR: 9:20: error: `;` expected (end of statement), found: `nested` [ExpectedSemicolon]
+// ERROR: 10:14: error: `;` expected (after the `for` initializer), found: `i` [ExpectedToken]
+// ERROR: 10:16: error: `;` expected (after the `for` condition), found: `=` [ExpectedToken]
+// ERROR: 10:18: error: `)` expected (`for` header closing), found: `0` [ExpectedToken]
+// ERROR: 10:34: error: `;` expected (end of statement), found: `)` [ExpectedSemicolon]
+// ERROR: 11:10: error: for-each variable needs `const` or `let`: for (const e : int in numbers) [ForEachMissingBinding]
+// ERROR: 12:8: error: `;` expected (end of statement), found: `x` [ExpectedSemicolon]
+// ERROR: 16:4: error: `;` expected (end of statement), found: `last` [ExpectedSemicolon]

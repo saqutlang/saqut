@@ -405,6 +405,35 @@ run check hint_unknown.sqt; expect "missing type: no invented type" 1 'write `a 
 printf 'int main() {\n    let a = 3000000000;\n    return 0;\n}\n' >hint_wide.sqt
 run check hint_wide.sqt; expect "wide literal: the hint writes the type" 1 'write the type: `let a : long = ...`'
 
+# words of other languages: the hint says what to write, where the program is wrong anyway
+body() { printf 'int f() { return 1; }\nint main() {\n%s\nreturn 0;\n}\n' "$1" >foreign.sqt; run check foreign.sqt; }
+body 'var x = 1;';       expect "var: let" 1 'hint: `var` is not a saQut keyword: write `let x = ...;`'
+body 'auto x = -2.5;';   expect "auto: let" 1 'write `let x = ...;`'
+body 'final x = "s";';   expect "final: const" 1 '`final` is not a saQut keyword: write `const x = ...;`'
+body 'val x = new Box();'; expect "val: const" 1 'write `const x = ...;`'
+body 'var x = f();';     expect "var of a call: the type" 1 'write `let x : type = ...;`'
+body 'var x = 1 + 1;';   expect "var of a sum: the type" 1 'write `let x : type = ...;`'
+body 'var x = 1e5;';     expect "var of 1e5: the type" 1 'write `let x : type = ...;`'
+body 'val x : int = 1;'; expect "val with a type" 1 'write `const x : type = ...;`'
+body 'final x;';         expect "final without a value" 1 'write `let x : type;`'
+body 'for (var i = 0; i < 3; i += 1) {}'; expect "var in a for header" 1 'write `let i = ...;`'
+body 'for (val e : int in [1]) {}'; expect "val in a for-each" 1 '`val` is not a saQut keyword: write `const`'
+[ "$(grep -c ' error: ' .err)" = 1 ]; check "val in a for-each: one error" $? "$err"
+printf 'var x = 1' >foreign.sqt; run check foreign.sqt; expect "var at the end of the file" 1 'write `let x = ...;`'
+printf 'int main() { var x' >foreign.sqt; run check foreign.sqt; expect "half a line" 1 'write `let x : type;`'
+body 'let x : int = 1 let y : int = 2;'; expect "another missing ; keeps its hint" 1 'hint: add `;`'
+body 'print(1) var x = 1;'; expect "var behind an expression: its own ; first" 1 'hint: add `;`'
+for word in func function def; do
+  printf '%s f(a : int) { }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word: the return type comes first" 1 'hint: a function starts with its return type: `int f(a : int) { ... }`'
+  printf '%s f(a, b) { return a; }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word without types" 1 "\`$word\` does not start a saQut function"
+  printf '%s f() : int { return 1; }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word with a type behind" 1 'a function starts with its return type'
+done
+printf 'def f(x):\n    return x\nint main() { return 0; }\n' >foreign.sqt
+run check foreign.sqt; expect "python def" 1 'a function starts with its return type'
+
 # the diagnostic limit: warnings never hide an error
 { echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'let a : int = "x"; return a; }'; } > many.sqt
 for command in check run build; do

@@ -366,13 +366,29 @@ class QuickFixTest(AutoImportCase):
             "textDocument": {"uri": uri}, "range": diagnostic["range"],
             "context": {"diagnostics": [diagnostic]}})["result"]
 
-    def fix(self, text, titles):
-        uri, diagnostics = self.diagnose(text)
+    def fix(self, text, titles, name="main.sqt"):
+        uri, diagnostics = self.diagnose(text, name)
         found = self.actions(uri, diagnostics[0])
         self.assertEqual([a["title"] for a in found], titles, diagnostics)
         for action in found:
             self.assertEqual(action["kind"], "quickfix")
         return uri, diagnostics, found
+
+    def test_foreign_words(self):
+        for word, keyword in (("var", "let"), ("auto", "let"), ("final", "const"),
+                              ("val", "const")):
+            text = main_using("%s x = 1;" % word)
+            name = word + ".sqt"  # a document is opened once
+            uri, _, found = self.fix(text, ["Write `%s` instead" % keyword], name)
+            self.check(name, apply(text, found[0]["edit"]["changes"][uri]))
+
+    def test_foreign_word_without_a_shown_type(self):
+        text = main_using("var x = main();")
+        uri, _, found = self.fix(text, ["Write `let` instead"])
+        fixed = apply(text, found[0]["edit"]["changes"][uri])
+        self.assertIn("let x = main();", fixed)
+        _, diagnostics = self.diagnose(fixed, "fixed.sqt")
+        self.assertIn("has no type", diagnostics[0]["message"])
 
     def test_capability(self):
         self.assertEqual(self.server.capabilities["codeActionProvider"],

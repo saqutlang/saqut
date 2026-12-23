@@ -2,9 +2,11 @@
 // Rules DECIDED in issue #311 steps 3-4: bodies are always braced blocks, assignment is a
 // statement, not an expression, no `;` is needed after a statement ending in `}`, a missing `;`
 // points at the end of the previous token.
+#include "frontend/ForeignWordHints.h"
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 #include "frontend/ReservedWordHints.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::frontend {
 
@@ -31,7 +33,8 @@ bool isAssignable(const SyntaxNode &target) {
 
 } // namespace
 
-void Parser::expectSemicolon() {
+void Parser::expectSemicolon(const std::string &hint, SourceSpan fixSpan,
+                             std::string_view fixText) {
     if (script_ && atEnd())
         return;
     if (accept(TokenKind::Semicolon) ||
@@ -39,7 +42,7 @@ void Parser::expectSemicolon() {
         return;
     error(DiagnosticCode::ExpectedSemicolon, point(previousEnd_),
           "`;` expected (end of statement), found: " + describe(current()),
-          "add `;` at the end of the statement");
+          hint.empty() ? "add `;` at the end of the statement" : hint, fixSpan, fixText);
     // Junk on the same line is skipped so it does not produce a second diagnostic per token.
     if (!at(TokenKind::RightBrace) && !atEnd() && !current().newlineBefore)
         skipToStatementBoundary();
@@ -300,10 +303,31 @@ const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
         statement = makeNode(NodeKind::ExpressionStatement, begin);
         statement->children = {expression};
     }
-    if (requireSemicolon)
+    if (requireSemicolon &&
+        !reportForeignDeclaration(*statement->children[0], DiagnosticCode::ExpectedSemicolon,
+                                  "end of statement"))
         expectSemicolon();
     statement->span = spanFrom(begin);
     return statement;
+}
+
+// Reports like the missing `;` it is, with what to write instead as the hint; recovery is the
+// same as for any missing `;`.
+bool Parser::reportForeignDeclaration(const SyntaxNode &expression, DiagnosticCode code,
+                                      const char *context) {
+    if (expression.kind != NodeKind::Name || !at(TokenKind::Identifier) ||
+        current().newlineBefore || declarationKeywordFor(expression.text).empty() ||
+        compilerMutation() == 640) // mutation 640: `var x` gets no hint
+        return false;
+    ForeignDeclarationHint hint = foreignDeclarationHint(expression.text, tokens_, position_);
+    if (code == DiagnosticCode::ExpectedSemicolon) {
+        expectSemicolon(hint.text, expression.span, hint.keyword);
+    } else {
+        error(code, spanOf(current()),
+              "`;` expected (" + std::string(context) + "), found: " + describe(current()),
+              hint.text, expression.span, hint.keyword);
+    }
+    return true;
 }
 
 const SyntaxNode *Parser::parseReturnOrYield() {
@@ -435,8 +459,13 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         node->children.push_back(makeMissing());
     else if (at(TokenKind::Let) || at(TokenKind::Const))
         node->children.push_back(parseLetOrConst(false));
-    else
-        node->children.push_back(parseSimpleStatement(false));
+    else {
+        const SyntaxNode *initializer = parseSimpleStatement(false);
+        node->children.push_back(initializer);
+        if (initializer->kind == NodeKind::ExpressionStatement) // same offset: `expect` is silent
+            reportForeignDeclaration(*initializer->children[0], DiagnosticCode::ExpectedToken,
+                                     "after the `for` initializer");
+    }
     expect(TokenKind::Semicolon, "after the `for` initializer");
     node->children.push_back(at(TokenKind::Semicolon) ? makeMissing() : parseExpression());
     expect(TokenKind::Semicolon, "after the `for` condition");
@@ -499,8 +528,23 @@ const SyntaxNode *Parser::parseForEach(const Token &keyword, bool isExpression, 
     if (at(TokenKind::Const) || at(TokenKind::Let)) {
         isConst = advance().kind == TokenKind::Const && frontendMutation() != 58; // mutation 58
     } else {
+        std::string_view keyword = at(TokenKind::Identifier) &&
+                                           lookahead(1).kind == TokenKind::Identifier &&
+                                           compilerMutation() != 640
+                                       ? declarationKeywordFor(current().text)
+                                       : std::string_view();
         error(DiagnosticCode::ForEachMissingBinding, spanOf(current()),
-              "for-each variable needs `const` or `let`: for (const e : int in numbers)");
+              "for-each variable needs `const` or `let`: for (const e : int in numbers)",
+              keyword.empty() ? std::string()
+                              : "`" + std::string(current().text) +
+                                    "` is not a saQut keyword: "
+                                    "write `" +
+                                    std::string(keyword) + "`",
+              spanOf(current()), keyword);
+        if (!keyword.empty()) { // read on as the declaration it was meant to be
+            isConst = keyword == "const";
+            advance();
+        }
     }
     if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Comma) {
         if (frontendMutation() != 60) // mutation 60: the index form is accepted silently
@@ -550,8 +594,7 @@ namespace saqut::frontend {
 SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string &suggestion) {
     size_t begin = current().span.begin;
     if (frontendMutation() != 48) // mutation 48: unsupported construct is silently accepted
-        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              skippedMessage(what, current()),
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()), skippedMessage(what, current()),
               suggestion.empty() ? std::string(reservedWordHint(current().kind)) : suggestion);
     size_t nesting = 0;
     bool sawBrace = false;
