@@ -12,7 +12,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 add_compile_definitions(
-    SAQUT_VERSION="${PROJECT_VERSION}"
+    SAQUT_VERSION="${PROJECT_VERSION}-alpha"
     SAQUT_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
@@ -302,6 +302,19 @@ target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
+# the command line: commands, error paths, exit codes
+add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
+# every tests/sqt program built ahead of time behaves as under `run`
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    # a sanitizer build is many times slower: the representative subset is enough there
+    set(AOT_SUBSET "")
+    if(SAQUT_ASAN OR SAQUT_TSAN)
+        set(AOT_SUBSET "--subset")
+    endif()
+    add_test(NAME aot COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_compare.py" $<TARGET_FILE:saqut> ${AOT_SUBSET})
+    set_tests_properties(aot PROPERTIES TIMEOUT 900)
+endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)
 # what of `process` is seen from outside: a child that outlives the program, its signals

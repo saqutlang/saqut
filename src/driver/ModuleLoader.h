@@ -35,6 +35,10 @@ class ModuleLoader {
     // `standardEntry`: an entry named std/<module>.sqt is that standard module (an editor opens
     // the library itself).
     bool load(const std::string &entryPath, bool standardEntry = false);
+    // Like load, with an entry the caller has parsed itself (`saqut exec`). `name` is what
+    // diagnostics call it; its imports are relative to the working directory.
+    void loadParsed(const std::string &name, std::unique_ptr<frontend::SourceFile> file,
+                    std::unique_ptr<frontend::SyntaxTree> tree);
     const compiler::SourceSet &sources() const { return sources_; }
     // Hands the loaded files over (to checkProgram); the loader is done after this.
     compiler::SourceSet takeSources() { return std::move(sources_); }
@@ -49,6 +53,8 @@ class ModuleLoader {
     size_t addModule(const std::string &key, const std::string &path, const std::string &text,
                      bool isStandard);
     void resolveImports(size_t index);
+    // What follows the entry: the implicit modules, the imports, the modules loaded last.
+    void loadRest();
     bool loadStandardEntry(const std::string &path);
 
     frontend::DiagnosticSink &sink_;

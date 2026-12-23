@@ -49,9 +49,25 @@ bool ModuleLoader::loadStandardEntry(const std::string &path) {
 }
 
 bool ModuleLoader::load(const std::string &entryPath, bool standardEntry) {
-    if (!(standardEntry && loadStandardEntry(entryPath)) &&
-        fileIndex(entryPath, entryError_) < 0)
+    if (!(standardEntry && loadStandardEntry(entryPath)) && fileIndex(entryPath, entryError_) < 0)
         return false;
+    loadRest();
+    return true;
+}
+
+void ModuleLoader::loadParsed(const std::string &name, std::unique_ptr<frontend::SourceFile> file,
+                              std::unique_ptr<frontend::SyntaxTree> tree) {
+    compiler::SourceModule module;
+    module.file = file.get();
+    module.unit = tree->root;
+    sources_.files.push_back(std::move(file));
+    sources_.trees.push_back(std::move(tree));
+    sources_.modules.push_back(std::move(module));
+    byCanonicalPath_[name] = 0;
+    loadRest();
+}
+
+void ModuleLoader::loadRest() {
     for (std::string_view name : implicitStandardModules())
         standardIndex(std::string(name));
     // fileIndex appends; the loop also visits the files that resolving the imports added
@@ -61,7 +77,6 @@ bool ModuleLoader::load(const std::string &entryPath, bool standardEntry) {
     // symbol prefixes) stay what they were
     standardIndex("channel");
     standardIndex("sync"); // `mutex<T>`, `atomic<T>`
-    return true;
 }
 
 long ModuleLoader::fileIndex(const std::string &path, std::string &error) {

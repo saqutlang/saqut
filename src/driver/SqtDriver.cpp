@@ -5,13 +5,13 @@
 #include "compiler/Compiler.h"
 #include "driver/HirDriver.h"
 #include "driver/ModuleLoader.h"
+#include "driver/OutputFile.h"
 #include "frontend/Diagnostic.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdio>
 
 namespace saqut::driver {
-
-namespace {
 
 // Each diagnostic is printed against the file its span points into.
 void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources) {
@@ -23,9 +23,8 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
     }
 }
 
-// Load, check and emit; the trees and the typed program are gone when the program runs. 0 and a
-// module, or the exit code of a program that never runs.
-int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
+int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
+               std::vector<std::string> *files) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -36,6 +35,10 @@ int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
     compiler::CheckedProgram checked =
         compiler::checkProgram(loader.takeSources(), std::move(sink));
     printDiagnostics(checked.diagnostics(), checked.sources());
+    if (files != nullptr)
+        for (const compiler::SourceModule &source : checked.sources().modules)
+            if (!source.isStandard)
+                files->push_back(source.file->name());
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
@@ -44,12 +47,10 @@ int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
     return module == nullptr ? 1 : 0;
 }
 
-} // namespace
-
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
-    if (int code = compileFile(path, module))
+    if (int code = sqtCompile(path, module))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -63,9 +64,28 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
     return runModule(*module, options, dumpLIR, timing, arguments);
 }
 
+int sqtCheck(const char *path) {
+    std::unique_ptr<hir::Module> module;
+    int code = sqtCompile(path, module);
+    return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
+}
+
+int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath) {
+    if (!checkOutputPath(outPath, {path}))
+        return 2;
+    std::unique_ptr<hir::Module> module;
+    std::vector<std::string> files;
+    if (int code = sqtCompile(path, module, &files))
+        return code;
+    if (!checkOutputPath(outPath, files)) // an imported file is a source too
+        return 2;
+    applyRcOpt(*module, options);
+    return buildModule(*module, options, outPath);
+}
+
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {
     std::unique_ptr<hir::Module> module;
-    if (int code = compileFile(path, module))
+    if (int code = sqtCompile(path, module))
         return code;
     backend::JitOptions options;
     options.optLevel = 0;

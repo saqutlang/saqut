@@ -22,6 +22,15 @@ SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink);
 // diagnosed.
 SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink);
 
+// A script (`saqut exec`): declarations and statements in one text. The declarations are the items
+// of the tree's root; the statements are listed beside it. The last `;` may be missing, and a last
+// `if`, `for`, `while` or `switch` that yields is its value.
+struct Script {
+    SyntaxTree tree;
+    std::vector<const SyntaxNode *> statements;
+};
+Script parseScript(const SourceFile &file, DiagnosticSink &sink);
+
 constexpr size_t kMaxNestingDepth =
     256; // step 5: when exceeded, "nesting is too deep" is reported and parsing ends
 
@@ -37,6 +46,8 @@ class Parser {
 
     const SyntaxNode *parseSourceUnit();
     const SyntaxNode *parseSingleExpression();
+    // ParserScript.cpp
+    const SyntaxNode *parseScript(std::vector<const SyntaxNode *> &statements);
     void clampEmptyNodes(const SyntaxNode *root);
     SyntaxArena takeArena() { return std::move(arena_); }
     const ParserStatistics &statistics() const { return statistics_; }
@@ -126,6 +137,10 @@ class Parser {
     bool isForEachHeader() const;
     const SyntaxNode *parseForEach(const Token &keyword, bool isExpression, bool hasParen);
     void expectSemicolon();
+    // ParserScript.cpp
+    bool startsDeclaration() const;
+    const SyntaxNode *parseScriptStatement();
+    bool onlySemicolonsLeft() const;
     void skipToStatementBoundary();
     // Step 6: reports `UnsupportedSyntax` for the construct starting at the current token, skips it
     // (to a `;` or the end of its first balanced `{ }`) and returns an ErrorStatement.
@@ -165,6 +180,7 @@ class Parser {
     size_t position_ = 0;
     size_t previousEnd_ = 0;
     size_t depth_ = 0;
+    bool script_ = false; // the last statement needs no `;`
     size_t lastDiagnosticOffset_ = static_cast<size_t>(-1);
     SyntaxArena arena_;
     ParserStatistics statistics_;

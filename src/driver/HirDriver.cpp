@@ -4,11 +4,11 @@
 
 #include "driver/Execute.h"
 #include "driver/HirSource.h"
+#include "driver/OutputFile.h"
 #include "runtime/rt.h"
 
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 
 namespace saqut::driver {
 
@@ -78,12 +78,13 @@ int runModule(const hir::Module &m, const backend::JitOptions &opts, bool dumpLI
 }
 
 int hirBuild(const char *path, const backend::JitOptions &opts, const char *outPath) {
+    if (!checkOutputPath(outPath, {path}))
+        return 2;
     auto module = loadReporting(path);
     if (!module)
         return 1;
     applyRcOpt(*module, opts);
-    return buildModule(*module, opts,
-                       outPath ? outPath : std::filesystem::path(path).stem().string());
+    return buildModule(*module, opts, outPath);
 }
 
 int hirFmt(const char *path) {
