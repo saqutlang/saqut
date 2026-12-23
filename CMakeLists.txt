@@ -221,7 +221,7 @@ endforeach()
 # AddressSanitizer build:  cmake -B build-asan -DSAQUT_ASAN=ON
 # Both saqut/runtime and the code produced by the JIT are instrumented.
 #####################################
-# The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
+# The runtime static library for AOT (saqut build -> ld.lld obj libsaqutrt.a, driver/Linker.cpp)
 add_library(saqutrt STATIC ${RUNTIME_SOURCES})
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
                            "${CMAKE_CURRENT_BINARY_DIR}/generated")
@@ -232,11 +232,17 @@ target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC -g0)
 add_dependencies(saqut_core saqutrt)
 
 # AOT linking: the lld of the LLVM we build (docs/BUILD.md). It never falls back to the system ld.
-foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
-    target_compile_definitions(${target} PRIVATE
-        SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
-        SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}")
-endforeach()
+# A build tree remembers where its linker, runtime library and kit are. A package (SAQUT_PACKAGE,
+# scripts/package.sh) remembers nothing: everything is beside the binary (driver/Installation.h).
+option(SAQUT_PACKAGE "Build for a release package: no path of this machine in the binary" OFF)
+if(NOT SAQUT_PACKAGE)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+        target_compile_definitions(${target} PRIVATE
+            SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
+            SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}"
+            SAQUT_KIT_DIR="${CMAKE_CURRENT_BINARY_DIR}/kit")
+    endforeach()
+endif()
 
 option(SAQUT_ASAN "AddressSanitizer ile derle (runtime + JIT kodu)" OFF)
 option(SAQUT_TSAN "Build with ThreadSanitizer (runtime + JIT code)" OFF)
@@ -266,6 +272,25 @@ if(SAQUT_TSAN)
     foreach(target IN LISTS SAQUT_LINK_TARGETS)
         target_link_options(${target} PRIVATE -fsanitize=thread)
     endforeach()
+endif()
+
+if(NOT SAQUT_ASAN AND NOT SAQUT_TSAN)
+    include(cmake/CollectKit.cmake)
+endif()
+
+if(SAQUT_PACKAGE)
+    foreach(target saqutrt ${SAQUT_COMPILE_TARGETS})
+        if(TARGET ${target})
+            target_compile_options(${target} PRIVATE
+                "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
+                "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=saqut"
+                "-ffile-prefix-map=${LLVM_INCLUDE_DIRS}=llvm")
+        endif()
+    endforeach()
+    # DT_RPATH, not DT_RUNPATH: it also serves the libraries that the bundled libraries need
+    set_target_properties(saqut PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE
+                          INSTALL_RPATH "$ORIGIN/../lib/saqut")
+    target_link_options(saqut PRIVATE -Wl,--disable-new-dtags)
 endif()
 
 # Switches that deliberately inject bugs for the mutation sweep (scripts/rcopt_mutation.sh). OFF in the production binary.
@@ -307,6 +332,14 @@ if(SAQUT_ASAN) # the generator links the instrumented frontend
 endif()
 if(SAQUT_ASAN)
     target_link_options(frontendtest PRIVATE -fsanitize=address)
+endif()
+
+if(SAQUT_PACKAGE)
+    foreach(target saqutfrontend saqut-ffigen)
+        target_compile_options(${target} PRIVATE
+            "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
+            "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=saqut")
+    endforeach()
 endif()
 
 # The compiler (src/compiler, src/driver) uses the frontend library; the CLI and the Builder tests link it.

@@ -148,14 +148,52 @@ for program in bad uses_broken nomain; do
   [ "$(cat old.elf)" = previous ]; check "build $program keeps the old output" $? "$(head -c 40 old.elf)"
 done
 # the linker fails after the object file is made
-PATH=/nonexistent "$SAQUT" build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
-expect "no C++ compiler" 1 'cannot run the C++ compiler `c++`'
-[ "$(cat old.elf)" = previous ]; check "a failed link keeps the old output" $? ""
-printf '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho half > "$2"\nexit 1\n' > plain/c++; chmod +x plain/c++
-PATH=$WORK/plain "$SAQUT" build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
-expect "a failing linker" 1 "linking failed"
-[ "$(cat old.elf)" = previous ]; check "a half written link does not reach the output" $? "$(cat old.elf)"
-PATH=$WORK/plain "$SAQUT" build app.sqt -o fresh.elf 2>/dev/null; [ ! -e fresh.elf ]; check "a failing linker leaves no output" $? ""
+PATH=/nonexistent "$SAQUT" build app.sqt -o nopath.elf 2>.err; code=$?; err=$(cat .err)
+if grep -qa -e __asan_init -e __tsan_init "$SAQUT"; then
+  # a sanitizer build links with c++
+  expect "no C++ compiler" 1 'cannot run `c++`'
+  [ ! -e nopath.elf ]; check "no C++ compiler: no output" $? ""
+  printf '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho half > "$2"\nexit 1\n' > plain/c++; chmod +x plain/c++
+  PATH=$WORK/plain "$SAQUT" build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
+  expect "a failing linker" 1 "linking failed"
+  [ "$(cat old.elf)" = previous ]; check "a half written link does not reach the output" $? "$(cat old.elf)"
+  PATH=$WORK/plain "$SAQUT" build app.sqt -o fresh.elf 2>/dev/null; [ ! -e fresh.elf ]; check "a failing linker leaves no output" $? ""
+else
+  # no compiler and no linker of the system is needed
+  [ "$code" = 0 ] && [ -z "$err" ] && ./nopath.elf >/dev/null; [ $? = 3 ]; check "build with an empty PATH" $? "$code $err"
+  # an installation of our own: <prefix>/bin/saqut beside <prefix>/lib/saqut
+  here=$(dirname "$SAQUT"); files=$here/../lib/saqut
+  [ -d "$files" ] || files=$here
+  mkdir -p fake/bin fake/lib/saqut
+  cp "$SAQUT" fake/bin/saqut
+  cp -r "$files/kit" "$files/libsaqutrt.a" fake/lib/saqut/
+  cat > fake/lib/saqut/ld.lld <<'LINKER'
+#!/bin/sh
+echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >&2
+while [ "$1" != -o ]; do shift; done
+echo half > "$2"
+exit 1
+LINKER
+  chmod +x fake/lib/saqut/ld.lld
+  # an installed package brings its libraries; a build tree finds its LLVM by itself
+  [ "$files" = "$here" ] || cp "$files"/*.so* fake/lib/saqut/
+  installed() { "$WORK/fake/bin/saqut" build app.sqt -o "$1" 2>.err; code=$?; err=$(cat .err); }
+  installed old.elf; expect "a failing linker of the installation" 1 "linking failed"
+  [[ "$err" == *"LD_LIBRARY_PATH=$WORK/fake/lib/saqut"$'\n'* ]]; check "the linker gets the libraries of the installation" $? "$err"
+  LD_LIBRARY_PATH=/mine "$WORK/fake/bin/saqut" build app.sqt -o old.elf 2>.err; err=$(cat .err)
+  [[ "$err" == *"LD_LIBRARY_PATH=$WORK/fake/lib/saqut:/mine"* ]]; check "the user's library path is kept behind it" $? "$err"
+  [ "$(cat old.elf)" = previous ]; check "a half written link does not reach the output" $? "$(cat old.elf)"
+  installed fresh.elf; [ ! -e fresh.elf ]; check "a failing linker leaves no output" $? ""
+  ln -s "$WORK/fake/bin/saqut" linked-saqut
+  ./linked-saqut build app.sqt -o old.elf 2>.err; code=$?; err=$(cat .err)
+  expect "a link to the binary uses its installation" 1 "linking failed"
+  for missing in kit/crtn.o kit/libstdc++.a libsaqutrt.a ld.lld; do
+    mv "fake/lib/saqut/$missing" kept
+    installed old.elf; expect "without $missing" 1 "not found: $WORK/fake/lib/saqut/$missing (the installation of saqut is incomplete)"
+    mv kept "fake/lib/saqut/$missing"
+  done
+  [ "$(cat old.elf)" = previous ]; check "a failed link keeps the old output" $? ""
+fi
 nothing_built "failed builds"
 run build app.sqt -o old.elf; expect "an existing output is replaced" 0 ""
 ./old.elf >/dev/null; [ $? = 3 ]; check "the replaced output runs" $? ""
