@@ -100,11 +100,11 @@ bool linkWithLinker(const Installation &installation, const std::string &object,
     std::string library = loadedLibrary("libc.so.6");
     if (math.empty() || library.empty() || !present(kDynamicLoader, "the dynamic loader"))
         return false;
+    // no --gc-sections: nothing refers to `.saqut_debug`, which a --debug build must keep
     auto kit = [&](const char *file) { return installation.kit + "/" + file; };
     std::vector<std::string> arguments = {installation.linker,
                                           "-pie",
                                           "--eh-frame-hdr",
-                                          "--gc-sections",
                                           "--hash-style=gnu",
                                           "-z",
                                           "relro",

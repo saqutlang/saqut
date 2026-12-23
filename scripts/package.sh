@@ -49,7 +49,9 @@ chmod u+w "$libraries"/*.so*
 for library in "$libraries"/*.so*; do patchelf --remove-rpath "$library"; done
 patchelf --remove-rpath "$libraries/ld.lld"
 
-strip --strip-unneeded "$stage/bin/saqut" "$libraries"/*.so* "$libraries/ld.lld"
+# saqut keeps its symbol table: the debugger names the runtime function a thread waits in from it
+strip --strip-debug "$stage/bin/saqut"
+strip --strip-unneeded "$libraries"/*.so* "$libraries/ld.lld"
 strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a"
 
 # licences: of saQut, of what is in lib/saqut, and of the start files and libraries of the kit

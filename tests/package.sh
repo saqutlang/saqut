@@ -57,6 +57,12 @@ if command -v llvm-dwarfdump >/dev/null; then
   out=$(llvm-dwarfdump --verify debug.elf 2>&1); check "DWARF of a built program" $? "${out: -600}"
 fi
 
+# the debugger reads these names to say what a waiting thread waits for
+if command -v nm >/dev/null; then
+  nm "$package/bin/saqut" 2>/dev/null | grep -q rt_channel_receive
+  check "the binary keeps its symbol table" $? "no rt_channel_receive"
+fi
+
 # directories with spaces and Turkish letters; a symbolic link from a directory on the PATH
 mkdir "$WORK/boş luk çığ"
 tar -xzf "$archive" -C "$WORK/boş luk çığ"
