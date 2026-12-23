@@ -30,6 +30,7 @@
 - **K-141** Erken optimizasyon yok (2026-12-23, kullanıcı): özellik önce sade ve doğru yazılır; hızlandırma fikri `PLAN.md`'deki "Hızlandırma notları"na yazılır, kullanıcı istemeden yapılmaz. Doğruluk, bellek ve thread denetimleri bundan etkilenmez.
 - **K-142** `ir` ve `bench` (2026-12-23, kullanıcı onayı): `saqut ir app.sqt --fn ad` o fonksiyonun optimize edilmiş LLVM-IR'sini, `--asm` makine kodunu yazar; her şey import'larıyla derlenir, yalnız istenen yazdırılır. `saqut bench app.sqt` programı birkaç kez koşar; en kısa, ortanca ve en uzun süreyi yazar.
 - **K-143** `saqut exec "metin"` (2026-12-23, kullanıcı onayı): metinde import, tanım ve deyim olabilir. En dışta `return` yoksa son deyimin değeri kendiliğinden yazılır (değer veren `for` ise dizisi, çağrıysa sonucu); son deyim değer vermiyorsa ek bir şey yazılmaz. En dışta `return` varsa metin normal programdır: ekrana yalnız `print` yazar, `return` çıkış kodudur. Metinde tanımlanan fonksiyonların `return`'ü sayılmaz.
+- **K-144** Yerel ASan ve TSan koşuları askıda (2026-12-23, kullanıcı): iş bitince Release derlemesi doğrudan çalıştırılır ve testler bir kez koşulur. GitHub'daki ASan işi kendi kendine koşmaya devam eder, sonucuna bakılır. Kullanıcı geri açana kadar K-63'ün ASan kısmının yerine geçer.
 - **K-56** Ajan dostu iç gözlem: `saqut tokens`, `saqut ast`, `saqut ir`, açık uyarılar, yerleşik `saqut docs`; ajan dili komuttan öğrenir. MCP sunucusu düşük öncelik, CLI yüzeyinin ince sarmalayıcısı. (#306, #325–#327)
 
 ## 2. Mimari ve IR
