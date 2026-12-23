@@ -1,18 +1,319 @@
-# Dış C kütüphaneleri: OpenSSL, HTTP ayrıştırıcısı ve sonrakiler
+# Ağ: TCP, HTTP/1.1 ve TLS; dış C kütüphaneleri
 
-23 Aralık 2026. Tasarım önerisi; karar değildir, kod yazılmadı. Kararların kaynağı `docs/DECISIONS.md`. Denemeler i5-10200H, glibc'si 2.35'ten yeni bir Linux'ta yapıldı; komutlar §10'da.
+23 Aralık 2026. Tasarım önerisi; karar değildir, kod yazılmadı, uygulama beta'dan sonradır. Kararların kaynağı `docs/DECISIONS.md`.
+
+**Kullanıcının verdiği kararlar:** önce TCP; HTTP/1.1 ayrıştırıcısı saQut'ta yazılır, llhttp gömülmez; site önce şifresiz HTTP ile açılır; OpenSSL gelince TLS eklenir; TCP'yi ve TLS'i C++ runtime'ı verir. Bu belgenin geri kalanı öneridir.
 
 ## Öneri özeti
 
-1. **Bağlama yolu kütüphaneye göre değişir.** Büyük, dağıtımın yamaladığı kütüphane (OpenSSL, ileride nghttp2) gömülmez, ilk kullanımda `dlopen` ile sistemden açılır. Küçük, bellek ayırmayan, sistemde bulunması beklenmeyen ayrıştırıcı (llhttp) kaynaktan derlenip runtime'a gömülür. Pakete `.so` konmaz.
-2. **Tek katman:** gövdesiz `.sqt` bildirimi → ince C++ sarmalayıcı → C kütüphanesi. Bugünkü `from "runtime"` düzeni aynen kalır; yeni dil özelliği gerekmez.
-3. **OpenSSL:** `libssl.so.4`, yoksa `libssl.so.3`. Aynı kod üç gerçek sürümle (3.0.2, 3.5.10, 4.1.1) çalıştırıldı. OpenSSL sokete dokunmaz: şifreli baytlar bellek tamponundan geçer, soketi runtime okur ve yazar. Bugünkü `epoll` ve ilerideki io_uring için TLS kodu değişmez.
-4. **HTTP: llhttp ile başlanmalı, nghttp2 sonra arkasına eklenmeli.** İkisi rakip değildir: llhttp yalnız HTTP/1.x, nghttp2 yalnız HTTP/2 işler. nghttp2'nin kendi kılavuzu HTTP/1 için ayrı bir kütüphane gerektiğini söylüyor. Kullanıcı sürümü görmez; `HttpRequest`, `HttpResponse` ve `HttpExchange` ikisini de saklar.
-5. **C nesnesi saQut'a işaretçi olarak çıkmaz.** Kullanıcı içinde sayı olan struct görür (`Connection`); gerçek nesne runtime'ın tablosundadır. Açan kapatır; ikinci kapatma zararsızdır, kapalıyı kullanmak `Result` hatasıdır.
-6. **Güvenli varsayılan:** sertifika ve ad denetimi açık, en düşük TLS 1.2.
-7. **Önce gerekenler:** `net` modülü ve bekçide zaman aşımı. İkisi de bugün yok; TLS ve HTTP bunlarsız yapılamaz.
+1. **`net` (C++ runtime).** `tcpListen`, `tcpConnect`; `accept`, `read`, `write`, `close`, `setTimeout`. `Connection` ve `Listener` içinde numara taşıyan düz struct'tır. Her bağlantı kendi thread'inde düz kodla yürür; bekleyen thread işçiyi tutmaz.
+2. **Runtime'da eksik olan iki şey:** bekçide zaman aşımı ve ad çözümlemeye ayrı havuz. `epoll` bekçisi, park etme ve kapatınca uyandırma hazır.
+3. **`http` (saQut).** Ayrıştırıcı `byte[]` üzerinde gezer ve katıdır: şüpheli her istek reddedilir. Geçici bir deneme bunun bugünkü dille yazılabildiğini gösterdi: 34 kalıbın hepsi beklenen sonucu verdi.
+4. **Çatı küçüktür:** `httpListen`, `server.accept()`, `exchange.reply(...)`, `fileResponse`. Yönlendirme düz `switch` ile yazılır; dilde lambda saklanamadığı ve thread'e gönderilemediği için yönlendirme tablosu yoktur.
+5. **TLS sonradan aynı `Connection`'ın arkasına girer.** Bağlantıyla yazılmış kod değişmez, yalnız açan satır değişir (`tcpListen` → `tlsListen`). Bunun TCP'den istediği altı şey §3'te.
+6. **OpenSSL gömülmez**, ilk kullanımda sistemden `dlopen` ile açılır.
 
-## 1. Bağlama yolu
+## 1. `net` arayüzü
+
+```saqut
+struct Connection { id : long; remoteAddress : string; remotePort : int; }
+struct Listener   { id : long; port : int; }
+
+Result<Listener>        tcpListen(address : string, port : int);
+Result<Connection>      tcpConnect(host : string, port : int, timeout : int);   // ms
+Result<opt<Connection>> server.accept();      // null: dinleyici kapatıldı
+Result<byte[]>          c.read(max : int);    // boş dizi: karşı taraf bitirdi
+Result<void>            c.write(data : byte[]);
+void                    c.setTimeout(milliseconds : int);
+void                    c.close();
+void                    server.close();
+```
+
+Tam bir sunucu; Ctrl+C ile düzgün durur:
+
+```saqut
+import { tcpListen, Connection, Listener } from "net";
+import { signals } from "process";
+
+void echo(c : Connection) {
+    c.setTimeout(30000);
+    while (true) {
+        let part : byte[] = c.read(16384) catch e {
+            break;
+        };
+        if (part.isEmpty()) {
+            break;
+        }
+        c.write(part) catch e {
+            break;
+        };
+    }
+    c.close();
+}
+
+void stopOnInterrupt(server : Listener, interrupts : channel<int>) {
+    interrupts.receive();
+    server.close();
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    print("listening on port " + server.port.toString());
+    spawn stopOnInterrupt(copy server, signals([2])?);
+    while (true) {
+        let c : Connection = server.accept()? else {
+            break;
+        };
+        spawn echo(c);
+    }
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+İstemci:
+
+```saqut
+import { tcpConnect, Connection } from "net";
+
+Result<string> ask(host : string) {
+    let c : Connection = tcpConnect(host, 7, 5000)?;
+    c.write("hello" as byte[]) catch e {
+        c.close();
+        return Error(e.message);
+    };
+    let answer : byte[] = c.read(4096) catch e {
+        c.close();
+        return Error(e.message);
+    };
+    c.close();
+    return answer as string;
+}
+```
+
+### Davranış
+
+| Konu | Öneri |
+|---|---|
+| Dinleme adresi | Sayısal adres; ad çözülmez. `"127.0.0.1"` yalnız bu makine, `"0.0.0.0"` bütün IPv4, `"::"` IPv4 ve IPv6 (`IPV6_V6ONLY` açıkça kapatılır). `::ffff:` önekli karşı adres düz IPv4 olarak yazılır |
+| Port 0 | Çekirdek boş port seçer; gerçek port `server.port`'tadır. Testler hep bunu kullanır |
+| Bağlanma | `host` ad ya da adres. Dönen adresler sırayla denenir; `timeout` hepsinin toplamıdır. Hata son nedeni yazar |
+| `read` | En çok `max` bayt; gelen kadarıyla hemen döner. `max` 1'den küçükse hata |
+| Karşı uç kapattı | Boş dizi. Bağlantı koptuysa (`ECONNRESET`) hata |
+| `write` | Hepsini yazar; çekirdek yer açana kadar bekler. Hata dönerse ne kadarının gittiği bilinmez, bağlantı kapatılır |
+| Aynı anda iki `write` | İkincisi sırasını bekler; veriler karışmaz |
+| Aynı anda oku ve yaz | Serbest (iki thread) |
+| `SO_REUSEADDR` | Açık: yeniden başlatılan sunucu hemen aynı portu alır. Linux'ta çalışan ikinci dinleyiciye izin vermez (denendi: `Address already in use`) |
+| Backlog | `SOMAXCONN`; çekirdek `somaxconn` ile sınırlar (Linux 5.4'ten beri varsayılan 4096) |
+| `TCP_NODELAY` | Hep açık. `write` bütün iletiyi aldığı için bekletmenin yararı yok |
+| SIGPIPE | `send(MSG_NOSIGNAL)`; hata olarak döner |
+| Tanıtıcılar | `SOCK_NONBLOCK`, `SOCK_CLOEXEC`; çocuk süreçlere geçmez |
+
+Ayar fonksiyonu yoktur (`setNoDelay` gibi); gerçek ihtiyaç çıkarsa eklenir.
+
+### Zaman aşımı
+
+- Bağlantı başına tek süre: her `read` ve `write`'ın **ilerleme olmadan** bekleyebileceği en uzun zaman. Büyük bir `write`, baytlar aktıkça kesilmez. Okuma ve yazma için ayrı süre istenirse `read`'den önce `setTimeout` yeniden çağrılır.
+- `0` süresizdir ve `net`'in varsayılanıdır. `http` kendi sürelerini koyar.
+- `tcpConnect`'te süre zorunlu parametredir: unutulursa çekirdeğin dakikalar süren beklemesi yaşanır.
+- Süre dolunca `read: timed out`. Bağlantı açık kalır, çağıran kapatır. `Result` yalnız metin taşıdığından program zaman aşımını başka hatadan ancak metinle ayırabilir.
+
+### Durdurma ve sınırlar
+
+- **Başka thread'den `server.close()`:** `accept` bekliyorsa uyanır ve `null` döner. Girdi sonunda `null` veren `readLine` ile aynı biçim; durdurma hata sayılmaz. Açık bağlantılar sürer; `main` onların thread'lerini zaten bekler.
+- **Tek istemcinin hatası sunucuyu durdurmaz.** Linux'ta `accept`, bekleyen bağlantının ağ hatasını döndürebilir (`accept(2)`). `ECONNABORTED` ve o sayfadaki ağ hataları içeride yeniden denenir.
+- **Tanıtıcı bitince (`EMFILE`, `ENFILE`):** bağlantı çekirdek kuyruğunda kalır ve `epoll` hazır demeyi sürdürür (denendi); hemen yeniden denemek işlemciyi boşa döndürür. `accept` 5 ms'den 1 s'ye uzayan aralıklarla dener, hata vermez.
+- **Bağlantı sınırı `net`'te yoktur.** Kabul eden kod sınırı kendisi koyar; `http` koyar (§5).
+- **Çok çekirdek:** tek dinleyici, tek kabul eden thread; `spawn` edilen thread'leri zamanlayıcı çekirdeklere dağıtır. `SO_REUSEPORT` ile çekirdek başına dinleyici şimdi yapılmaz.
+- **Panic:** işleyen thread ölürse bağlantı açık kalır (§5'teki kurtarma `http` içindir).
+
+## 2. Runtime: ne hazır, ne eksik
+
+| Parça | Dosya | Durum |
+|---|---|---|
+| Tanıtıcı hazır olana kadar park etme | `src/runtime/watcher.{h,cpp}`: `waitForDescriptor`, `armDescriptor` + `awaitDescriptor` | hazır, soket için yeterli |
+| Kapatınca bekleyeni uyandırma | `watcher.cpp`: `closeDescriptor` (`WaitResult::Closed`) | hazır |
+| Bloklayan iş havuzu | `src/runtime/blocking.{h,cpp}`, `config.h`: 2 thread | hazır, ad çözümleme için dar |
+| Numaralı kayıt tablosu örneği | `src/runtime/ffi_process.cpp`: `Processes`, `writeInput` | örnek alınır |
+| Hata metni | `src/runtime/ffi_common.cpp`: `rt_ffi_error_reason` | `errno` için hazır |
+| **Bekçide zaman aşımı** | `watcher.cpp`: `epoll_wait(..., -1)` | **eksik** |
+| **Ad çözümleme havuzu** | | **eksik** |
+| **Yazma sırası** | | **eksik** |
+| io_uring | | yok; bu tasarım gerektirmez |
+
+**Zaman aşımı.** `armDescriptor` bir bitiş anı alır, `WaitResult::TimedOut` eklenir. Bekçi bitiş anlarını sıralı tutar, `epoll_wait`'e en yakınını verir. Daha erken bir an eklenince uyanması için `eventfd` gerekir. Uyandırma, süre dolması ve kapatma aynı kilit altında karara bağlanır; bekleyen yalnız bir kez uyanır.
+
+**Ad çözümleme.** `getaddrinfo` bloklar ve iptal edilemez. İki thread'li ortak havuzda iki yavaş DNS sorgusu bütün dosya işlerini durdururdu; ayrı, küçük bir havuz önerilir. Bağlanma süresi dolarsa çağıran döner, sorgu arkada biter; bunun için `runBlocking`'in de bitiş anı alması gerekir.
+
+**Numara çekirdeğin tanıtıcısı değildir.** Struct'taki `id`, runtime tablosundaki kaydın hiç yinelenmeyen numarasıdır; soket kayıttadır. Linux kapanan soketin numarasını hemen yeni bağlantıya verir; kopyada kalan eski numara başkasının bağlantısına yazardı. `Process.id` bugün aynı biçimde çalışıyor. Özel tip yine yoktur.
+
+**Kilit kuralı.** Tablo kilidi yalnız kaydı bulmak içindir. Kayıt sayaçlıdır ve kendi kilidi vardır: "açık mı bak → beklemeyen `recv`/`send` → gerekirse `armDescriptor`" tek kilit altındadır, bekleme kilitsizdir. `close` aynı kilidi alır. Böylece bir thread okurken öteki kapatıp numara başka sokete geçemez. `accept` ve `read` "önce dene, sonra bekle" sırasıyla çalışır.
+
+## 3. TLS'in aynı arayüze girmesi için TCP'de şimdiden doğru kurulacaklar
+
+1. **Struct'ta tanıtıcı değil numara** (§2). TLS kaydı aynı tablodadır.
+2. **Kayıtta taşıma katmanı ayrımı:** düz ve TLS için ayrı `read`/`write`/`close` adımı. TLS'te `read` soketin *yazılabilir* olmasını bekleyebilir; bekleme yönünü adım söyler, `read` varsaymaz.
+3. **Önce dene, sonra bekle.** OpenSSL'in içinde çözülmüş veri beklerken soket sessiz olabilir; önce bekleyen kod asılı kalır.
+4. **Hata metni `errno`'ya bağlı olmasın.** Sarmalayıcı metni C++'ın doldurduğu `byte[]`'tan alabilmeli.
+5. **Dinleyici kaydında isteğe bağlı sertifika yeri.** `accept` yalnız TCP bağlantısını alır; el sıkışma ilk `read`/`write`'ta, bağlantının kendi thread'inde olur. Yoksa ağırdan alan tek istemci sunucuyu durdururdu.
+6. **Boş dizi "düzgün bitti" demektir.** TLS'te kapanış iletisi gelmeden kopma hatadır. Süre her beklemeye uygulanır, el sıkışma dahil.
+
+Değişen tek yer:
+
+```saqut
+let certificate : Certificate = loadCertificate("chain.pem", "key.pem")?;
+let server : Listener = tlsListen("0.0.0.0", 443, certificate)?;     // tcpListen yerine
+let c : Connection = tlsConnect("example.com", 443, 5000)?;          // tcpConnect yerine
+```
+
+TLS ayrıca "seçilen protokol" (ALPN) bilgisini kayıtta tutar; HTTP/2 istenirse gerekir, sonradan eklemek arayüzü bozmaz.
+
+## 4. HTTP/1.1 ayrıştırıcısı (saQut)
+
+Girdi `byte[]`, çıktı üç durumdan biri: istek (ve kaç bayt tuttuğu), "daha çok bayt gerek", hata (durum kodu ve neden). Bağlantıyı bilmez; bu yüzden ağsız test edilir. `text.at(i)` yerine bayt dizisi gezilir: harf okumak bugün harf başına ~19 ns (PLAN'daki ölçüm), HTTP'nin yapısı da bayttır.
+
+Kaynak: [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html) (HTTP/1.1), [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html) (anlam). "Katı" yazan yerde RFC daha gevşeğine izin verir.
+
+| Konu | Kural |
+|---|---|
+| Satır sonu | Yalnız CRLF. Tek LF ve tek CR → 400 (§2.2; LF için katı) |
+| İlk satırdan önce | En çok bir boş satır atlanır (§2.2) |
+| İstek satırı | Tek boşlukla ayrılmış üç parça. Metot büyük/küçük harfe duyarlı bir belirteçtir; tanınmayan metot ayrıştırma hatası değildir. 8.000 bayttan uzun → 414 (§3 en az 8.000'i önerir) |
+| Hedef | `/yol?sorgu`. `http://host/yol` biçimi de kabul **edilmelidir** (§3.2.2) ve `Host`'un yerine geçer. `CONNECT` → 501. Boşluk, denetim karakteri, ASCII dışı → 400 |
+| Sürüm | `HTTP/1.1` ve `HTTP/1.0`; başkası → 505. HTTP/2 başlangıcı da böyle reddedilir |
+| Başlık adı | Belirteç; `:` öncesi boşluk → 400 (§5.1). Küçük harfe çevrilir |
+| Başlık değeri | Baş ve sondaki boşluk atılır; denetim karakteri → 400 |
+| Katlanmış satır | 400 (§5.2) |
+| `Host` | HTTP/1.1'de tam bir tane; yok, iki tane ya da bozuk → 400 (§3.2) |
+| `Content-Length` | Yalnız rakam, taşma denetimli. `+3`, `3, 3`, iki satır → 400 (§6.3; aynı değerin yinelenmesinde katı) |
+| `Transfer-Encoding` | Yalnız `chunked`; başka kodlama → 501 (§6.1). İki kez → 400 |
+| İkisi birden | 400 ve kapat (§6.1). İstek kaçırmanın ana yolu |
+| HTTP/1.0 + `Transfer-Encoding` | 400 ve kapat (§6.1) |
+| Parçalı gövde | Boy onaltılık, taşma denetimli; `0x` yok. Uzantı okunur, atılır, satır boyu sınırlıdır (§7.1.1). Parça sonunda CRLF şart. Sondaki başlıklar (trailer) atılır (§7.1.2) |
+| Kalıcı bağlantı | 1.1'de varsayılan; `Connection: close` ya da 1.0 → yanıttan sonra kapanır (1.0'ın `keep-alive`'ı desteklenmez) |
+| Art arda istek (pipelining) | İstekten artan baytlar sonraki isteğin başıdır. Yanıtlar istek sırasıyla gider: yanıt yazılmadan sonraki istek işlenmez |
+| `Expect: 100-continue` | Başlık geçerliyse ve gövdeden bayt gelmediyse `100 Continue` yazılır (RFC 9110 §10.1.1). Başka beklenti → 417. 1.0'da yok sayılır |
+| Hata sonrası | Yanıt yazılır, bağlantı **her zaman** kapanır; kalan baytlar istek sanılmaz |
+| Yüzde kodlaması | Yolda bir kez çözülür. Bozuk `%zz` ve `%00` → 400. Sorgu çözülmeden verilir |
+| Yol kaçırma | Çözüldükten **sonra** adı `..` olan parça → 400. `%2e%2e%2f` de böyle yakalanır; `%252e` ikinci kez çözülmez |
+| Sınırlar | Başlıklar 64 KiB ve 100 satır → 431; gövde 1 MiB → 413; ayarlanabilir |
+
+**Denendi.** Geçici bir saQut ayrıştırıcısı aşağıdaki kalıpların hepsinde beklenen sonucu verdi. Geçerli bir parçalı istek 68 ayrı yerden kesildi; hepsi "daha çok bayt gerek" döndü. `http://host/yol` biçimi denemede yazılmadı.
+
+Test listesi:
+
+- *Kaçırma:* `Content-Length` + `Transfer-Encoding`; iki `Content-Length`; `3, 3`; `+3`; taşan sayı; `gzip, chunked`; iki `Transfer-Encoding`; 1.0'da `chunked`; `:` öncesi boşluk; katlanmış satır; yalnız LF; tek CR; değerde denetim karakteri.
+- *Parçalı gövde:* geçerli + uzantı + trailer + ardından ikinci istek; taşan boy; `0x3`; boydan uzun veri; LF'li boy satırı.
+- *İstek satırı:* çift boşluk, `HTTP/9.9`, HTTP/2 başlangıcı, `Host` yok, iki `Host`, `Host`'suz 1.0, baştaki boş satır.
+- *Yol:* `/a/../../etc`, `/%2e%2e%2fsecret.txt`, `/a%00.png`, `/%zz`, `/%252e%252e/`, `/a%20b`.
+- *Kesme:* her geçerli örnek her noktadan bölünerek ve tek tek baytla.
+
+## 5. Küçük HTTP sunucusu
+
+```saqut
+struct HttpHeader   { name : string; value : string; }
+struct HttpRequest  { method : string; path : string; query : string; headers : HttpHeader[]; body : byte[]; }
+struct HttpResponse { status : int; headers : HttpHeader[]; body : byte[]; }
+
+Result<HttpServer>        httpListen(address : string, port : int);
+Result<opt<HttpExchange>> server.accept();      // null: sunucu kapatıldı
+Result<void>              exchange.reply(response : HttpResponse);
+void                      server.close();
+
+opt<string>  headerValue(headers : HttpHeader[], name : string);
+HttpResponse textResponse(status : int, text : string);
+HttpResponse fileResponse(root : string, path : string);
+```
+
+Bir siteyi açan en küçük program (`public/` klasörünü sunar):
+
+```saqut
+import { httpListen, fileResponse, HttpServer, HttpExchange } from "http";
+
+void answer(exchange : HttpExchange) {
+    exchange.reply(fileResponse("public", exchange.request.path)) catch e {
+        print(e.message);
+    };
+}
+
+Result<void> run() {
+    let server : HttpServer = httpListen("0.0.0.0", 8080)?;
+    while (true) {
+        let exchange : HttpExchange = server.accept()? else {
+            break;
+        };
+        spawn answer(exchange);
+    }
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+### Yönlendirme
+
+Lambda yalnız çağrı argümanıdır: alana konamaz (`InvalidFunctionValue`) ve `spawn`'a verilemez (`NotSendable`); ikisi de denendi. Bu yüzden `app.get("/x", ...)` biçimi kurulamaz. Lambda alan bir `serve(server, ...)` yazılabilirdi, ama bütün istekler tek thread'de sırayla işlenirdi. Yönlendirme bu yüzden istekten yanıta giden düz bir fonksiyondur:
+
+```saqut
+HttpResponse route(request : HttpRequest) {
+    switch (request.method + " " + request.path) {
+        case "GET /health":
+            return textResponse(200, "ok");
+        case "POST /echo":
+            return textResponse(200, request.body as string);
+        default:
+    }
+    if (request.method != "GET" && request.method != "HEAD") {
+        return textResponse(405, "method not allowed");
+    }
+    return fileResponse("public", request.path);
+}
+```
+
+`answer` içinde `exchange.reply(route(exchange.request))` yazılır. Ağ olmadan sınanabilir, derleyici her yolun yanıt verdiğini denetler. `/users/42` gibi yollar için tek yardımcı yeter: `matchPath("/users/:id", request.path) : opt<string[]>`.
+
+### Durağan dosya
+
+- `path` ayrıştırıcıdan çözülmüş ve `..`'sız gelir; `fileResponse` yine de kendisi denetler, çünkü başka yerden de çağrılabilir.
+- Adı `.` ile başlayan dosya ve klasör 404'tür (`.env`, `.git`). Klasörde `index.html` aranır; klasör listesi yoktur.
+- Kök içindeki sembolik bağ izlenir ve kökün dışına çıkabilir. Belgelenir.
+- Tür uzantıdan bulunur (`html css js json svg png jpg webp ico woff2 txt pdf wasm ...`), bilinmeyen `application/octet-stream`. Metin türlerine `charset=utf-8` eklenir.
+- Dosya bütünüyle belleğe okunur. Büyük dosya, `Range` ve önbellek başlıkları sonraki dilimdedir.
+
+### Yanıt ve bağlantı
+
+- `content-length`'i ve `connection`'ı kütüphane yazar; kullanıcı bunları ya da `transfer-encoding`'i verirse `reply` hata döner. `HEAD`, 204 ve 304'te gövde gönderilmez. İçinde CR ya da LF olan başlık reddedilir: yoksa kullanıcı verisi yanıta başlık ekleyebilirdi.
+- **Kapatma iki adımlıdır:** önce yazma yönü kapanır, kısa süre okunur, sonra bağlantı kapanır (RFC 9112 §9.6). Denendi: okunmamış veri varken hemen kapatınca istemci yanıt yerine `Connection reset by peer` gördü, iki adımda yanıtı okudu. `net`'te std'nin kullanacağı bir "yazmayı bitir" fonksiyonu gerekir.
+- **İşleyiş:** bağlantıyı okuyan thread isteği `accept`'e verip biter. `reply` yanıtı yazar ve bağlantı kalıcıysa sonraki isteği okuyan yeni thread'i başlatır. Yanıtı bekleyen ayrı thread yoktur ve yanıt sırası kendiliğinden doğrudur.
+- **`reply` hiç çağrılmazsa** (panic ya da unutma) bağlantı ortada kalır. Kayda bir son tarih konur: istek teslim edilince kurulur, `reply` ile kalkar, dolarsa bekçi bağlantıyı kapatır. Bekleyen thread olmadan çalışan bu süre, bekçideki zaman aşımının ikinci kullanımıdır. Açık nokta: denemede sunucu, açık bağlantı sayacı sıfırlanınca kapandı; bekçi saQut kodu çalıştıramadığı için bu yolla kapanan bağlantı sayacı düşürmez. Sayaç `net` kaydında tutulmalıdır, yoksa bir panikten sonra `server.close()` bitmez.
+- **Süreler (öneri):** isteğin tamamı 30 s, boş kalıcı bağlantı 60 s, `reply` 60 s. İsteğe toplam süre konur; yalnız "ilerleme" ölçülseydi saniyede bir bayt gönderen istemci bağlantıyı sonsuza dek tutardı.
+- **Bağlantı sınırı (öneri):** 1.024; dolunca yeni bağlantı kabul edilmez, çekirdek kuyruğunda bekler.
+
+**Denendi.** Geçici `http` (yaklaşık 270 satır saQut) sahte bir `net` ile koşuldu. Ana sayfa, art arda iki istek, `HEAD`, `100-continue` ile parçalı gelen gövde, 404, 405, `.env`, `/..%2fsecret.txt` ve bozuk istek beklenen yanıtı verdi; dinleyici kapanınca program kendiliğinden bitti. Gerçek soket, süre ve yük denenmedi.
+
+## 6. HTTP/2
+
+Şimdi yapılmaz. İstenirse [nghttp2](https://nghttp2.org/documentation/programmers-guide.html) `dlopen` ile gelir; yalnız HTTP/2 işler, HTTP/1.1'in yerini almaz. TLS gerektirir. Kapıyı açık tutan ve bugün bedeli olmayan dört şey:
+
+- `accept` bağlantı değil istek-yanıt çifti verir; HTTP/2'de aynı bağlantıdan birkaçı aynı anda gelebilir.
+- Başlık adları küçük harftir (RFC 9113 §8.2).
+- Yanıtta durum metni, istekte sürüm alanı yoktur.
+- Büyük gövde gelince **çekilerek** okunur (`exchange.read(max)`), geri çağrıyla itilmez; akış denetimi bunu ister.
+
+## 7. Dış kütüphane bağlama yolu
 
 | | (a) `dlopen` | (b) gömme | (c) pakete `.so` | (d) saQut'ta yazma |
 |---|---|---|---|---|
@@ -28,19 +329,17 @@
 - Dağıtımın `openssl.cnf` politikası kendiliğinden geçerli olur.
 - Boyut: bu makinede `libcrypto` + `libssl` ≈ 7 MB. Kullanmayan program hiçbir şey ödemez.
 
-**llhttp → (b).** Kod ≈ 42 KB makine kodu + 12 KB API (x86-64'te SSE4.2'li ikinci kopyayla +42 KB), bağımlılığı ve kendi bellek ayırması yok, lisansı MIT. Debian 12 ve 13'ün kaynak paketleri arasında `llhttp` adı bulunmadı, yani `dlopen` güvenilir olmaz. Bedeli: açık çıkarsa saQut sürümü çıkarmak ve kullanıcının programını yeniden derlemesi gerekir. AOT'ta gövdeler `libsaqutrt.a` içindedir; bağlayıcı arşivden yalnız başvurulan parçaları alır.
-
 **Karar ölçütü (sonraki kütüphaneler için):** ağdan gelen veriyi işleyen, sık güvenlik yaması alan ve dağıtımlarda yaygın olan → `dlopen`. Küçük, bağımlılıksız ve yaygın kurulu olmayan → göm. Kısa ve hız istemeyen → saQut'ta yaz.
 
 ### OpenSSL sürümleri
 
-| Dağıtım | OpenSSL | nghttp2 |
-|---|---|---|
-| Ubuntu 22.04 (en düşük glibc) | 3.0.2 | 1.43 |
-| Ubuntu 24.04 | 3.0.13 | 1.59 |
-| Ubuntu 26.04 | 3.5.5 | 1.68 |
-| Debian 12 / 13 | 3.0.20 / 3.5.9 | 1.52 / 1.64 |
-| Fedora 44 / rawhide | 3.5.10 / 4.0.4 | 1.68 / 1.71 |
+| Dağıtım | OpenSSL |
+|---|---|
+| Ubuntu 22.04 (en düşük glibc) | 3.0.2 |
+| Ubuntu 24.04 | 3.0.13 |
+| Ubuntu 26.04 | 3.5.5 |
+| Debian 12 / 13 | 3.0.20 / 3.5.9 |
+| Fedora 44 / rawhide | 3.5.10 / 4.0.4 |
 
 - OpenSSL aynı ana sürüm içinde API/ABI uyumu garanti eder; 3.0 ve 1.1.1 artık desteklenmiyor, 3.5 LTS 2030-04-08'e kadar. Yeni ana sürüm iki yılda bir: 5.0, Ekim 2027 ([sürüm politikası](https://openssl-library.org/policies/releasestrat/)). Ubuntu 22.04'teki 3.0'ı dağıtım kendisi yamalıyor.
 - **1.1 desteklenmez.** glibc 2.35 sınırımızın altında kalan dağıtımların sürümüdür.
@@ -58,55 +357,9 @@ Kütüphane yoksa:
 tlsConnect "example.com": OpenSSL 3 or 4 is needed and was not found (looked for libssl.so.4, libssl.so.3)
 ```
 
-## 2. HTTP: llhttp mi, nghttp2 mi
+İleride OpenSSL 5 çıkınca: yalnız denenmiş ana sürümler açılır, başkasında aynı hata verilir. Yalnız OpenSSL 5 bulunan makinede program, yeni saQut ile derlenene kadar TLS kuramaz; bilinmeyen ABI ile yanlış çalışmaktan iyidir.
 
-Kullanıcının aklındaki nghttp2'ydi ve dile uyanın seçilmesini istedi.
-
-| | llhttp 9.5.0 | nghttp2 1.71 | http-parser | picohttpparser |
-|---|---|---|---|---|
-| İş | HTTP/1.x ayrıştırma | HTTP/2 çerçeveleri, HPACK, akışlar | HTTP/1.x | HTTP/1.x |
-| Durum | etkin (3 Aralık 2026) | etkin | arşivlendi, llhttp'yi öneriyor | etkin |
-| Lisans | MIT | MIT | MIT | incelenmedi |
-| Yanıt üretir mi | hayır | evet | hayır | hayır |
-
-**Doğrulandı: rakip değiller.** nghttp2 README'si kütüphaneyi "The framing layer of HTTP/2 is implemented as a reusable C library" diye tanımlıyor; [kılavuzu](https://nghttp2.org/documentation/programmers-guide.html) HTTP/1 sunmadığını, uygulamanın kendi HTTP/1 yığınına ihtiyaç duyacağını ve kütüphanenin G/Ç yapmadığını söylüyor. Denendi: nghttp2'ye HTTP/1.1 isteği verilince `Received bad client magic byte string` hatası, llhttp'ye HTTP/2 başlangıcı verilince `HPE_PAUSED_H2_UPGRADE` geldi. Yani llhttp HTTP/2'yi tanıyıp duruyor, ayrıştırmıyor.
-
-**Neden llhttp ile başlanır:**
-
-- Yalnız nghttp2 ile yazılan sunucu HTTP/1.1 istemcisine cevap veremez. HTTP/2 desteği eklenirken HTTP/1.1 yine gerekir; tersi doğru değil.
-- Şifresiz `http://` HTTP/1.1'dir. Şifresiz HTTP/2'ye yükseltme yolu [RFC 9113 §3.1](https://www.rfc-editor.org/rfc/rfc9113.html)'de kullanımdan kaldırıldı.
-- llhttp bir kod parçasıdır: bayt ver, sonuç al. nghttp2 ise bağlantı boyunca yaşayan durum ve birbirine karışmış akışlar demektir. Küçük olan önce oturmalı.
-
-**nghttp2 geldiğinde:** `dlopen("libnghttp2.so.14")`. Yayımlanmış açıklarının çoğu hizmet engellemedir (ör. CVE-2023-44487, CVE-2024-28182, CVE-2026-27135); yamayı dağıtımdan almak değerlidir. Kütüphane yoksa HTTP/2 teklif edilmez, bağlantı HTTP/1.1 ile kurulur, kullanıcı hata görmez. En düşük sürüm 1.43 olduğundan `nghttp2_session_mem_recv`/`mem_send` kullanılır; `…2` adlıları 1.60'ta geldi (1.43 ve 1.59 başlıklarında yok).
-
-### Sürümü saklayan arayüz
-
-Birim **bağlantı değil, istek-yanıt çiftidir** (`HttpExchange`). HTTP/1.1'de bir bağlantıda çiftler sırayla, HTTP/2'de aynı anda gelir; `server.accept()` ikisinde de çift verir. HTTP/2'nin şimdiden koyduğu kurallar:
-
-| HTTP/2'nin isteği | Şimdiki arayüze etkisi |
-|---|---|
-| Alan adları küçük harf (§8.2) | Başlık adları her sürümde küçük harfe çevrilir; `headerValue(headers, "content-type")` hep aynı çalışır |
-| `:authority` | `host` başlığı olarak sunulur |
-| `Connection`, `Transfer-Encoding` gibi alanlar yasak (§8.2.2) | Bunları kullanıcı yazamaz (`Result` hatası); kütüphane yönetir |
-| Durum metni ("OK") yok | `HttpResponse`'ta alan olmaz, yalnız `status` |
-| ALPN: `h2` TLS el sıkışmasında seçilir (§3.2) | `TlsOptions.protocols` ve seçileni soran std içi fonksiyon ilk TLS sürümünde bulunur. Sonradan eklemek TLS arayüzünü değiştirirdi |
-| Akış denetimi: pencere 65.535 bayt, yalnız DATA (§5.2.1, §6.9) | Gövde **çekilerek** okunur, geri çağrıyla itilmez |
-
-Akış denetimi için ilk sürümde gövde `byte[]`'tır ve bir üst sınırı vardır. Büyük gövde istenince `exchange.read(max)` eklenir: HTTP/1.1'de soketi okumamak, HTTP/2'de pencereyi açmamak (`nghttp2_session_consume`) aynı davranışı verir. "Gövde parçası geldi" geri çağrısı şimdi eklenirse bu kapı kapanır.
-
-HTTP/2'de bir oturumu aynı anda tek thread kullanabilir (nghttp2 kılavuzu). Bağlantı başına bir green thread oturumu sürer; `reply` yanıtı ona bırakır. `HttpExchange` yalnız sayı taşıdığından başka thread'e gönderilebilir.
-
-`https://` istemcisi ve sunucusu `h2, http/1.1` teklif eder. Denemede `www.debian.org` ve `nghttp2.org` `h2`, badssl siteleri `http/1.1` seçti. HTTP/3 kapsam dışıdır (QUIC ve UDP ister).
-
-### Ayrıştırıcının sınırları
-
-llhttp'nin **boyut sınırı yoktur:** 50 MiB'lik tek başlığı hatasız yuttu. Sınırı biz koyarız: başlıkların toplamı 64 KiB, gövde 16 MiB (ikisi de öneri; `config.h`). llhttp `Host` eksikliğine de karışmaz; HTTP/1.1'de `Host` zorunluluğunu biz denetleriz. İstek satırında `2.0`'ı kabul ettiği için ana sürüm 1 değilse reddederiz. `lenient` bayrakları hiç açılmaz; README'si çoğu için istek kaçırma (request smuggling) uyarısı veriyor.
-
-Varsayılan kipte reddettikleri (denendi): `Content-Length` + `Transfer-Encoding` birlikte, iki `Content-Length`, taşan `Content-Length`, ad ile `:` arasında boşluk, yalnız LF, denetim karakteri, bilinmeyen metot.
-
-llhttp durumu 96 baytlık düz bir struct'tır, içinde fonksiyon işaretçisi vardır. Bu yüzden saQut'a `byte[]` olarak verilmez: bozulmuş baytlar keyfî adrese atlatabilirdi. Durum tablodaki bağlantı nesnesinde kalır.
-
-## 3. Katman ve yeni kütüphane reçetesi
+## 8. Katman ve yeni kütüphane reçetesi
 
 Bildirim saQut'ta, sarmalayıcı C++'tadır. C imzasını doğrudan `.sqt`'de bildirmek elendi: `SSL*` için tip yok, makrolar çağrılamaz, hata kuyruğu çağrıyla aynı OS thread'inde okunmalıdır.
 
@@ -126,9 +379,9 @@ Bir kez yazılacak ortak parça `src/runtime/NativeLibrary.{h,cpp}`: aday adlar�
 - C++ ↔ C: CI'da ayrı bir hedef gerçek başlıkları içerir ve her satır için `static_assert(is_same<decltype(&SSL_new), …>)` üretir. Denendi: yanlış yazılan `SSL_write` hem 3.x hem 4.x başlıklarında derleme hatası verdi. Başlık yalnız CI'da gerekir. 4.0 bazı imzalara `const` ekledi; denetim 3.0 başlığıyla yapılır.
 - Çalışırken: eksik sembol `Result` hatasıdır, çökme değil.
 
-## 4. Bellek ve sahiplik
+## 9. OpenSSL: bellek ve sahiplik
 
-- **Tablo:** `id → {SSL*, soket, kilit, tamponlar}`. `process` modülü bugün aynı düzeni kullanıyor. Numara artar ve yeniden kullanılmaz; taslaktaki "sıra numarası" böylece ayrı alan olmadan sağlanır.
+- **Tablo:** `id → {SSL*, soket, kilit, tamponlar}`. `process` modülü bugün aynı düzeni kullanıyor. Numara artar ve yeniden kullanılmaz; taslaktaki "sıra numarası" böylece ayrı alan olmadan sağlanır (§2).
 - **Serbest kalma:** `close()` ile. Struct sayacı sıfıra inince hiçbir şey olmaz; "kendiliğinden kapanma yok" kararı budur (K-139). Boştaki bir `SSL` + iki bellek BIO'su ≈ 18,6 KB (4.1.1). `close()` süren çağrının altından nesneyi silmez: kayıt sayaçlıdır, son kullanan siler.
 - **İki kez kapatma:** ikincisi bir şey yapmaz. **Kapandıktan sonra:** `read: the connection is closed`. Beklerken kapatılırsa bekleyen uyanır ve aynı hatayı alır (`closeDescriptor` bunu bugün yapıyor).
 - **`SSL_CTX`:** istemci için süreçte bir tane; paylaşılmadan önce kurulur, sonra değiştirilmez. Sunucuda `Certificate` tutamacına aittir.
@@ -143,7 +396,7 @@ Bir kez yazılacak ortak parça `src/runtime/NativeLibrary.{h,cpp}`: aday adlar�
 - **Baytlar:** beklemeyen çağrı (özet) dizinin belleğini kopyasız okur. Bekleyen çağrıda bugünkü kural geçerlidir: beklemeden önce kopyala. İlk sürüm böyle yazılır; hız sonra (K-141).
 - **İşaretçi saklayan C fonksiyonu** saQut dizisi alamaz, C++'ın kendi kopyasını alır. Kısmî `SSL_write` tekrarında adres değişebileceği için `SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER` açılır.
 
-## 5. Green thread'ler
+## 10. OpenSSL ve green thread'ler
 
 **Yığın.** Green thread yığını 256 KiB. Boyanmış yığınla ölçülen en derin kullanım:
 
@@ -154,7 +407,7 @@ Bir kez yazılacak ortak parça `src/runtime/NativeLibrary.{h,cpp}`: aday adlar�
 | 8 KiB yazma | 5.768 | 6.152 | 7.048 |
 | CA deposunu okuma | 816 (depo bulunamadı) | 6.144 | 6.144 |
 
-P-256, RSA-4096 ve ML-DSA-65 sertifikaları 3.5 ve 4.1'de aynı sonucu verdi. nghttp2'de iki istekli tur 2.392 bayt. OpenSSL green thread'in kendi yığınında çalışabilir; ayrı yığın gerekmez.
+P-256, RSA-4096 ve ML-DSA-65 sertifikaları 3.5 ve 4.1'de aynı sonucu verdi. OpenSSL green thread'in kendi yığınında çalışabilir; ayrı yığın gerekmez.
 
 Ama `stackHeadroom()` bugün yalnız **16 KiB** ilerisine bakıyor ve bu yetmez. Taşma C'nin ortasında olursa thread öldürülür, OpenSSL kilidi tutulu kalabilir. Bu gövdeler için 64 KiB'lik denetim önerilir: panic C'ye girmeden verilir.
 
@@ -173,11 +426,11 @@ io_uring kararlarda var, kodda yok; bugün yalnız `epoll` bekçisi var. Bellek 
 
 **Uzun işlem.** El sıkışma hesabı işçide koşar. Büyük özet parça parça yapılır, arada `rt_yield()` çağrılır. Havuzda yalnız 2 thread olduğundan hesap oraya verilmez.
 
-**Geri çağrı ve panic.** C'den saQut kodu hiç çağrılmaz. llhttp, nghttp2 ve ALPN geri çağrıları C++'tadır; yalnız C++ belleğine yazar, saQut nesnesi ayırmaz, istisna sızdırmaz. saQut sonuçları C dönünce kurulur. Böylece hiçbir panic C çerçevesinden geçmez.
+**Geri çağrı ve panic.** C'den saQut kodu hiç çağrılmaz. OpenSSL'in geri çağrıları (ALPN seçimi) C++'tadır; yalnız C++ belleğine yazar, saQut nesnesi ayırmaz, istisna sızdırmaz. saQut sonuçları C dönünce kurulur. Böylece hiçbir panic C çerçevesinden geçmez.
 
 **Süreç sonu.** OpenSSL 3.x çıkışta temizlik için `atexit` kaydeder; başka işçi o anda OpenSSL içindeyse tehlikelidir. `OPENSSL_INIT_NO_ATEXIT` ile başlatılır (4.0 bu kaydı zaten kaldırdı).
 
-## 6. Hatalar ve güvenli varsayılanlar
+## 11. TLS: hatalar ve güvenli varsayılanlar
 
 Bugün thread kaydındaki hata yalnız bir `int`. OpenSSL metni için sarmalayıcıya boş bir `byte[]` verilir, C++ onu doldurur. Runtime değişmez.
 
@@ -194,11 +447,7 @@ Metnin kaynağı sırayla: (1) sertifika denetim sonucu, (2) bilinen nedenler i�
 - Karşı taraf TLS kapanışı göndermeden koparsa `read` boş dizi değil hata verir; yoksa kesilmiş veri tam sanılırdı.
 - Denetimi kapatmak yalnız `allowInvalidCertificate = true` yazarak olur. Şirket ya da test sertifikası için doğru yol `authorityPath`'tir.
 
-## 7. saQut arayüzü
-
-**Nasıl denendi:** `net`, `tls`, `crypto`, `encoding`, `http` bugün yok. Sahte gövdeli dosyalarla değiştirildiler. Struct üyesi (`c.read(…)`) yalnız std içinde tanımlanabildiği için denemede `c.read(x)` → `m_read(c, x)` çevirisi yapıldı; üye yazımının kendisi bugün `process`'te (`p.wait()`) çalışıyor. Bu çeviriyle bütün örnekler `saqut check`'ten geçti ve çalıştı. Kanıtlanan sözdizimi ve tiplerdir, gerçek TLS/HTTP davranışı değil.
-
-### Özet, HMAC, rastgele bayt
+## 12. Özet, HMAC, rastgele bayt
 
 ```saqut
 import { sha256, hmacSha256, csprngBytes, constantTimeEq } from "crypto";
@@ -219,118 +468,7 @@ int main() {
 
 Özet ve HMAC saQut'ta yazılır, OpenSSL istemez ve `Result` döndürmez. Deneme SHA-256'sı `sha256sum` ile aynı sonucu verdi; hızı 95–99 MiB/s, OpenSSL'inki aynı makinede 213–342 MiB/s. `csprngBytes` çekirdeğin `getrandom` çağrısıdır. AES-GCM ve Ed25519 `libcrypto`'dan gelir ve `Result` döndürür; kendimiz yazmayız.
 
-### TLS istemcisi
-
-```saqut
-import { tlsConnect } from "tls";
-import { Connection } from "net";
-
-Result<string> firstBytes(host : string) {
-    let c : Connection = tlsConnect(host, 443)?;
-    c.write(("HEAD / HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n") as byte[]) catch e {
-        c.close();
-        return Error(e.message);
-    };
-    let part : byte[] = c.read(4096) catch e {
-        c.close();
-        return Error(e.message);
-    };
-    c.close();
-    return part as string;
-}
-```
-
-`c.write(…)?` daha kısadır ama hata yolunda `close`'u atlar. Elle kapatmanın bedeli budur.
-
-```saqut
-let options : TlsOptions = {authorityPath = "company-ca.pem"};
-let c : Connection = tlsConnect("intranet.example", 443, options)?;
-```
-
-`TlsOptions`'ın bütün alanları `opt`'tur, yalnız gereken yazılır. Fonksiyon aşırı yüklü olduğunda struct sabiti çağrının içine yazılamıyor (tipi bilinmiyor), önce değişkene konur.
-
-### TLS sunucusu
-
-```saqut
-void echo(c : Connection) {
-    while (true) {
-        let part : byte[] = c.read(16384) catch e {
-            break;
-        };
-        if (part.isEmpty()) {
-            break;
-        }
-        c.write(part) catch e {
-            break;
-        };
-    }
-    c.close();
-}
-
-Result<void> serve() {
-    let certificate : Certificate = loadCertificate("chain.pem", "key.pem")?;
-    let server : Listener = tlsListen("0.0.0.0", 8443, certificate)?;
-    while (true) {
-        let c : Connection = server.accept()?;
-        spawn echo(c);
-    }
-    return;
-}
-```
-
-`accept` yalnız TCP bağlantısını alır; el sıkışma ilk `read`/`write`'ta, bağlantının kendi thread'inde yapılır. Yoksa el sıkışmayı ağırdan alan tek istemci bütün sunucuyu durdururdu.
-
-### HTTP
-
-```saqut
-void show(text : string) {
-    let request : HttpRequest = parseRequest(text as byte[]) catch e {
-        print(e.message);
-        return;
-    };
-    print(request.method + " " + request.url);
-    print(headerValue(request.headers, "host") ?? "no host");
-}
-
-int main() {
-    show("GET /a?x=1 HTTP/1.1\r\nHost: example.com\r\n\r\n");
-    show("GRT / HTTP/1.1\r\n\r\n");   // parseRequest: Invalid method encountered (byte 1)
-    show("GET / HTTP/1.1\r\nHo");     // parseRequest: the request is not complete
-    return 0;
-}
-```
-
-`parseRequest` eldeki baytlar içindir (test, kayıt dosyası). Sunucu yazan onu çağırmaz:
-
-```saqut
-void answer(exchange : HttpExchange) {
-    let response : HttpResponse = {
-        status = 200,
-        headers = [{name = "content-type", value = "text/plain"}],
-        body = ("hello from " + exchange.request.url) as byte[]
-    };
-    exchange.reply(response) catch e {
-        print(e.message);
-    };
-}
-
-Result<void> run() {
-    let page : HttpResponse = httpGet("https://example.com/")?;
-    print(page.status);
-
-    let certificate : Certificate = loadCertificate("chain.pem", "key.pem")?;
-    let server : HttpServer = httpListen("0.0.0.0", 8443, certificate)?;
-    while (true) {
-        let exchange : HttpExchange = server.accept()?;
-        spawn answer(exchange);
-    }
-    return;
-}
-```
-
-Bu kodda HTTP sürümü hiç geçmez; HTTP/2 eklenince aynen kalır. Sertifikasız `httpListen(address, port)` şifresiz HTTP/1.1'dir. Bozuk istekte kütüphane 400 yanıtı verip bağlantıyı kapatır; `accept` tek istemcinin hatasıyla başarısız olmaz.
-
-## 8. Kullanıcının kendi C kütüphanesi
+## 13. Kullanıcının kendi C kütüphanesi
 
 Kapı açık: `from`'dan sonraki ad bugün yalnız `"runtime"`, ileride `from "libm.so.6"` olabilir. Açılırsa imzayı kimse denetleyemez, yanlış imza süreci çökertir. Kapıyı kapatmamak için şimdi:
 
@@ -342,50 +480,66 @@ Kapı açık: `from`'dan sonraki ad bugün yalnız `"runtime"`, ileride `from "l
 
 Kullanıcı kütüphanesinin ne kadar yığın isteyeceği bilinmez; o çağrılar büyük yığınlı bir OS thread'inde koşmalıdır.
 
-## 9. Mevcut kararlar ve kodla çelişenler
+## 14. Uygulama dilimleri
 
-1. **Tutamaç:** K-38 "opak tutamaç, bırakma fonksiyonu" der, K-139 "sayı taşıyan struct, kendiliğinden kapanma yok". Yeni olan K-139'u izledim; K-38 güncellenmeli.
-2. **io_uring** kararlarda ve devir notunda var, kodda yok.
-3. **`call_foreign`** K-35'te var, `src/` içinde geçmiyor; bugünkü gövdeler çalışma zamanı fonksiyonu gibi çağrılıyor. Bu tasarım için yeterli.
-4. **`--bundle`** K-55'te var, uygulanmamış. Önermiyorum (1c).
-5. **`spawn handle(c)`:** tasarım yazılırken `f()?` sonucu gönderilemiyordu; derleyici hatasıydı, aynı gün düzeltildi. Örneklerde `copy` gerekmez.
-6. **`tlsConnect` hep denetler** (taslak) ile kapatma seçeneği: Soru 4.
-7. **Adlar:** taslak `tcpRead(c, max)`, `process` ise `p.wait()` biçiminde: Soru 3.
+Her dilim tek başına sınanır ve birleşir.
 
-## 10. Test ve denetim
+| # | Dilim | Nerede | Bitti sayılması için |
+|---|---|---|---|
+| 1 | Bekçide zaman aşımı | C++: `watcher`, `config.h` | süre/hazır olma/kapatma yarışı; boru ile sınanır, ağ gerekmez |
+| 2 | `net`: dinle, bağlan (sayısal adres), kabul, oku, yaz, kapat, süre | C++: `ffi_net.cpp`; `std/net.sqt` | port 0 ile aynı süreçte iki uç; kapatınca uyanma; EMFILE; yarım kapanış |
+| 3 | Ad çözümleme | C++: ayrı havuz | `localhost`; süre dolunca dönüş; DNS sürerken dosya okuma |
+| 4 | HTTP ayrıştırıcısı | saQut: `std/http.sqt` | §4 listesi. 1–3'ü beklemez |
+| 5 | HTTP sunucusu: `httpListen`, `accept`, `reply`, süreler, sınır | saQut; "yazmayı bitir" ve son tarih C++ | gerçek soketle §5 listesi; `curl` |
+| 6 | Durağan dosya, MIME, `matchPath` | saQut | **site şifresiz HTTP ile açılır** |
+| 7 | HTTP istemcisi: `httpGet`, `httpRequest` | saQut | kendi sunucumuza karşı |
+| 8 | `sha256`, HMAC, `csprngBytes` | saQut; `getrandom` C++ | resmî örnek değerler |
+| 9 | `NativeLibrary` + TLS | C++ | §15 |
+| 10 | `httpListen(..., certificate)` ve `https://` | saQut | site TLS ile açılır |
+| sonra | büyük gövde ve dosya akışı, `Range`, HTTP/2 | | istenince |
+
+## 15. Test ve denetim
 
 | Durum | Nasıl |
 |---|---|
-| Kütüphane yok | test için aday adları değiştiren derleme bayrağı; beklenen `Result` metni |
-| 3.0, 3.5, 4.x | Ubuntu 22.04 işi 3.0'ı kapsar; ötekiler dağıtım paketinden açılıp `LD_LIBRARY_PATH` ile (3.0.2 burada böyle denendi) |
+| TCP | port 0; IPv4, IPv6, ikisi birden; IPv6'sız makinede atlanmaz, beklenen hata denetlenir |
+| Kesilen bağlantı | her adımdan sonra kapatan ve RST gönderen karşı uç |
+| Thread | aynı bağlantıda iki thread; beklerken kapatma; işçi sayısından çok bağlantı; numara yeniden kullanımı |
+| Yavaş istemci | saniyede bir bayt: toplam süre kesmeli |
+| Sızıntı | döngüde aç/kapat, tablo boyu 0; CI'daki ASan |
+| OpenSSL yok | aday adları değiştiren test bayrağı; beklenen hata metni |
+| OpenSSL 3.0, 3.5, 4.x | Ubuntu 22.04 işi 3.0'ı kapsar; ötekiler dağıtım paketinden açılıp `LD_LIBRARY_PATH` ile |
 | Yanlış sertifika | testte üretilen CA; süresi dolmuş, yanlış ad, kendinden imzalı, eksik zincir. CI internete çıkmaz |
-| Kesilen bağlantı | el sıkışmanın her adımından sonra soketi kapatan karşı uç |
-| Parçalı veri | bütün HTTP örnekleri tek tek baytla ve her noktadan bölünerek; sonuç aynı olmalı |
-| Sızıntı | döngüde aç/kapat, tablo sayısı 0; CI'daki ASan |
-| Thread | iki thread aynı bağlantıda oku/yaz; beklerken kapat; işçi sayısından çok bağlantı |
-| Yığın | sınırdaki yığınla el sıkışma: panic C'den önce gelmeli |
-| HTTP uyumu | llhttp'nin kendi test girdileri, sonra `h2spec` |
+| Yığın | sınırdaki yığınla TLS el sıkışması: panic C'den önce gelmeli |
 
-Denemelerin özü: `gcc crypto.c && ./crypto 3 && ./crypto 4` (36 sembol `dlsym` ile, 1 MiB boyanmış yığın, bellek BIO'su üzerinden iki uç); `LD_LIBRARY_PATH=<açılmış libssl3_3.0.2 paketi> ./crypto 3`; `./tls 4 expired.badssl.com`; llhttp 9.5.0 kaynağı `gcc -O2`; `saqut run sha.sqt` (64 MiB, 3 koşu). Programlar geçiciydi, repoya eklenmedi. Hızlar başka işlerin de koştuğu makinede ölçüldü, kabaca okunmalı.
+**Denemeler nasıl yapıldı.** saQut örnekleri `saqut` 2.0.0-alpha.1 (tümleşik dal) ile, eksik modüllerin yerine sahte gövdeli dosyalar konarak koşuldu. Struct üyesi yalnız std'de tanımlanabildiği için `c.read(x)` denemede `m_read(c, x)` diye çevrildi; üye yazımı bugün `process`'te (`p.wait()`) çalışıyor. Çekirdek davranışları küçük bir Python betiğiyle, OpenSSL ölçümleri `gcc crypto.c && ./crypto 3 && ./crypto 4` ile (i5-10200H; 1 MiB boyanmış yığın; bellek BIO'su üzerinden iki uç; 3.0.2, açılmış Ubuntu paketinden) yapıldı. Programlar geçiciydi, repoda değildir. Hızlar başka işler koşarken ölçüldü, kabaca okunmalı.
 
-**Doğrulanmadı:** soğuk önbellekte açılış süresi; FIPS kipi ve üçüncü taraf OpenSSL sağlayıcılarının yığın kullanımı; istemci sertifikası; gerçek green thread içinde el sıkışma (ölçüm ayrı bir C yığınındaydı); sarmalayıcının TLS 1.1 sunucusunu reddi (yalnız `openssl s_client -min_protocol TLSv1.2` ile denendi: `unsupported protocol`).
+**Doğrulanmadı:** soğuk önbellekte OpenSSL açılış süresi; FIPS kipi ve üçüncü taraf sağlayıcıların yığın kullanımı; istemci sertifikası; gerçek green thread içinde el sıkışma; sarmalayıcının TLS 1.1 sunucusunu reddi (yalnız `openssl s_client -min_protocol TLSv1.2` ile denendi: `unsupported protocol`); binlerce bağlantıda davranış.
 
-## 11. Yapılmaması gerekenler
+## 16. Mevcut kararlar ve kodla çelişenler
 
-- **OpenSSL'i gömmek:** yama almaz, CA deposunu bulamaz.
-- **`.so`'yu pakete koymak:** tek dosyalık programı bozar, yamayı bize yükler.
-- **TLS'i ya da AES'i saQut'ta yazmak:** yan kanal ve doğruluk riski.
-- **HTTP/1.1 ayrıştırıcısını saQut'ta yazmak:** olabilir ama istek kaçırma hataları ince; hazır ve sınanmış olan 50 KB.
-- **Yalnız nghttp2 ile başlamak:** HTTP/1.1 istemcilerine cevap veremez.
-- **`SSL_set_fd`**, `dlclose`, `lenient` bayrakları, C'den saQut'a geri çağrı.
-- **Bilinmeyen OpenSSL ana sürümünü sessizce açmak:** Soru 5.
-- **`HttpRequest`'e sürüm alanı koymak:** kullanıcıyı sürüm düşünmeye iter.
+1. **Tutamaç:** K-38 "opak tutamaç, bırakma fonksiyonu", K-139 "sayı taşıyan struct, kendiliğinden kapanma yok". Yenisini izledim; K-38 güncellenmeli.
+2. **io_uring** (K-19, K-107), **`call_foreign`** (K-35) ve **`--bundle`** (K-55) kararlarda var, kodda yok. Üçü de bu tasarım için gerekmez.
+3. **`text as byte[]` sonucu gönderilemiyor:** `let b : byte[] = text as byte[]; ch.send(b);` "`b` is borrowed" hatası veriyor. Dönüşüm her zaman yeni bir kopya olduğuna göre sahipli sayılması beklenir; `f()?` için düzeltilen hatanın benzeri olabilir. Bakılmalı.
+4. **`atomic.add` ve `sub` değer döndürmüyor.** "Son çıkan kapatsın" sayacı için `compareExchange` döngüsü gerekti. Hata değil, eksik.
+5. **Taslaktaki adlar** (`tcpRead(c, max)`) `process`'teki biçimden ayrı: Soru 2.
+6. **Taslak `tlsConnect` hep denetler** der; kapatma seçeneği: Soru 5.
+
+## 17. Reddedilen seçenekler
+
+- **llhttp gömmek** (kullanıcı kararı). HTTP/1.x ayrıştırıcısı, MIT, ≈ 50 KB, bakımı sürüyor. saQut'ta yazınca C geri çağrısı, sürüm takibi ve ek lisans kalkar; bedeli, kaçırma kurallarının doğruluğunun bize geçmesidir. Bu yüzden §4'teki liste zorunludur. llhttp 9.5.0 denendiğinde çelişen ve yinelenen `Content-Length`'i, taşmayı, `:` öncesi boşluğu, tek LF'yi ve denetim karakterini reddetti; boyut sınırı ve `Host` denetimi yoktu.
+- **Yalnız nghttp2:** HTTP/1.1 istemcisine cevap veremez. **http-parser:** arşivlendi.
+- **OpenSSL'i gömmek:** yama almaz, CA deposunu bulamaz. **Pakete `.so` koymak:** tek dosyalık programı bozar.
+- **TLS ya da AES'i saQut'ta yazmak:** yan kanal ve doğruluk riski.
+- **`SSL_set_fd`, `dlclose`, C'den saQut'a geri çağrı.**
+- **Bağlantıyı kanal yapmak:** bayt sınırı, süre ve yazma hatası kanalda anlatılamaz.
+- **Gevşek ayrıştırma seçeneği:** kaçırma açığının kapısıdır.
 
 ## KULLANICIYA SORULAR
 
-1. **İlk HTTP sürümünde yalnız HTTP/1.1 olsun mu?** Önerim evet: llhttp ile başlanır, HTTP/2 (nghttp2) sonra gelir ve yazılmış programlar değişmez. Bedeli: o zamana kadar çok sayıda küçük istekte HTTP/2'nin hız kazancı yok.
-2. **`sha256` OpenSSL olmadan da çalışsın mı?** Önerim evet: saQut'ta yazılır, her makinede çalışır, hata döndürmez. Bedeli: bugün OpenSSL'in yaklaşık üçte biri hızında. Öteki yol hızlıdır ama her özet `Result` döndürür ve OpenSSL'siz makinede başarısız olur.
-3. **`c.read(4096)` mi, `tcpRead(c, 4096)` mi?** Önerim `c.read`: süreçlerdeki `p.wait()` ile aynı biçim, TLS bağlantısında "tcp" yazmak da yanıltmaz. Bedeli: taslaktaki adlar değişir.
-4. **Sertifika denetimi kapatılabilsin mi?** Önerim evet, yalnız `allowInvalidCertificate = true` yazarak. Bedeli: biri onu gerçek programda unutabilir. Hiç koymazsak kendi makinesinde deneyen herkes sertifika dosyası göstermek zorunda kalır.
-5. **İleride OpenSSL 5 çıkınca eski programlar ne yapsın?** Önerim: yalnız denediğimiz sürümleri açsın, başkasında açık hata versin. Bedeli: yalnız OpenSSL 5 bulunan makinede program, yeni saQut ile yeniden derlenene kadar TLS kuramaz. Öteki yol şansını dener ve yanlış çalışabilir.
-6. **Kapatılmayı unutulan bağlantı bildirilsin mi?** Elle kapatma kararı kalıyor. Önerim: `--debug` ile program biterken "2 connections were not closed" yazılsın. Bedeli: küçük bir ek iş. İşlerken panic veren thread'in bağlantısı da açık kalır; ilk sürümde zaman aşımı kapatır.
+1. **HTTP ayrıştırıcısını sen mi yazacaksın, ajanlar mı?** JSON ve XML'i kendin yazmak istemiştin, bunu söylemedin. Önerim: sen istersen sen yaz; kurallar ve test listesi hazır, öteki dilimler beklemeden ilerler. Bedeli: güvenlik kuralları sıkıcı ve çok; site senin hızına bağlı kalır.
+2. **Yazım `c.read(4096)`, `server.accept()` olsun mu; sunucu durdurulunca `accept` `null` dönsün mü?** Önerim evet: süreçlerdeki `p.wait()` ve `readLine`'ın `null`'ı ile aynı biçim. Bedeli: taslaktaki `tcpRead` adları değişir, `accept` satırına `else { break; }` eklenir.
+3. **Yönlendirme düz `switch` ile olsun mu?** Önerim evet: bugünkü dille çalışır. Bedeli: `app.get("/x", ...)` alışkanlığı olanlara yabancı gelir. O biçim ancak fonksiyonlar değişkende saklanabilince mümkün olur.
+4. **`sha256` OpenSSL olmadan da çalışsın mı?** Önerim evet: saQut'ta yazılır, her makinede çalışır, hata döndürmez. Bedeli: OpenSSL'in yaklaşık üçte biri hızında.
+5. **TLS'te sertifika denetimi kapatılabilsin mi?** Önerim evet, yalnız `allowInvalidCertificate = true` yazarak. Bedeli: biri onu gerçek programda unutabilir. Koymazsak kendi makinesinde deneyen herkes sertifika dosyası göstermek zorunda kalır.
+6. **Kapatılmayı unutulan bağlantı bildirilsin mi?** Elle kapatma kararı kalıyor. Önerim: `--debug` ile program biterken "2 connections were not closed" yazılsın. Bedeli: küçük bir ek iş.
