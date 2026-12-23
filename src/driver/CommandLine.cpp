@@ -35,6 +35,8 @@ bool parseSwitch(const char *argument, CommandLine &line) {
         options.dumpLLVM = true;
     else if (is(argument, "--dump-cycles"))
         options.dumpCycles = true;
+    else if (is(argument, "--asm"))
+        line.assembly = true;
     else if (is(argument, "--time"))
         line.timing = true;
     else if (argument[0] == '-' && argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3')
@@ -138,17 +140,19 @@ void takeProgramArguments(int argc, char **argv, int first, CommandLine &line) {
             line.programArgs.emplace_back(argv[i]);
 }
 
-// `-o <output>`: exactly once, and a flag is not a file name.
-std::optional<int> parseOutput(int argc, char **argv, int &i, CommandLine &line) {
+// `-o <output>`, `--fn <name>`: a value, exactly once; a flag is not a value.
+std::optional<int> parseValue(int argc, char **argv, int &i, const char *&value,
+                              const char *wanted) {
+    const char *flag = argv[i];
     if (i + 1 >= argc || argv[i + 1][0] == '-' || argv[i + 1][0] == '\0') {
-        std::fprintf(stderr, "saqut: -o needs a file name: -o <output>\n");
+        std::fprintf(stderr, "saqut: %s needs %s\n", flag, wanted);
         return 2;
     }
-    if (line.outPath != nullptr) {
-        std::fprintf(stderr, "saqut: -o is given twice\n");
+    if (value != nullptr) {
+        std::fprintf(stderr, "saqut: %s is given twice\n", flag);
         return 2;
     }
-    line.outPath = argv[++i];
+    value = argv[++i];
     return std::nullopt;
 }
 
@@ -184,7 +188,9 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
             break;
         }
         if (is(argv[i], "-o"))
-            code = parseOutput(argc, argv, i, line);
+            code = parseValue(argc, argv, i, line.outPath, "a file name: -o <output>");
+        else if (is(argv[i], "--fn"))
+            code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
         else if (argv[i][0] == '-')
             code = parseFlag(argv[i], line);
         else if (i == 1)

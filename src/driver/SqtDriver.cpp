@@ -25,10 +25,10 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
     }
 }
 
-// Load, check and emit; the trees and the typed program are gone when the program runs. 0 and a
-// module, or the exit code of a program that never runs. `files` receives the program's own files.
-int compileFile(const char *path, std::unique_ptr<hir::Module> &module,
-                std::vector<std::string> *files = nullptr) {
+} // namespace
+
+int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
+               std::vector<std::string> *files) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -51,12 +51,10 @@ int compileFile(const char *path, std::unique_ptr<hir::Module> &module,
     return module == nullptr ? 1 : 0;
 }
 
-} // namespace
-
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
-    if (int code = compileFile(path, module))
+    if (int code = sqtCompile(path, module))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -72,7 +70,7 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
 
 int sqtCheck(const char *path) {
     std::unique_ptr<hir::Module> module;
-    int code = compileFile(path, module);
+    int code = sqtCompile(path, module);
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 
@@ -81,7 +79,7 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
         return 2;
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files;
-    if (int code = compileFile(path, module, &files))
+    if (int code = sqtCompile(path, module, &files))
         return code;
     if (!checkOutputPath(outPath, files)) // an imported file is a source too
         return 2;
@@ -91,7 +89,7 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {
     std::unique_ptr<hir::Module> module;
-    if (int code = compileFile(path, module))
+    if (int code = sqtCompile(path, module))
         return code;
     backend::JitOptions options;
     options.optLevel = 0;

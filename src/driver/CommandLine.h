@@ -13,6 +13,8 @@ struct CommandLine {
     std::string command;
     const char *file = nullptr;
     const char *outPath = nullptr;
+    const char *function = nullptr;       // `ir --fn`
+    bool assembly = false;                // `ir --asm`
     std::vector<std::string> programArgs; // what stands after the first `--` (K-140)
     const char *runtimeFlag = nullptr;    // a switch that only reaches a program run here
     backend::JitOptions options;

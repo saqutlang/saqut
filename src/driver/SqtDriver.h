@@ -2,11 +2,20 @@
 #pragma once
 
 #include "backend/Jit.h"
+#include "heavyir/HIR.h"
+
+#include <memory>
 
 #include <string>
 #include <vector>
 
 namespace saqut::driver {
+
+// Loads, checks and emits the HeavyIR; every diagnostic is printed. 0 and a module, or the exit
+// code of a program that never runs (1: errors, 2: unreadable). `files` receives the paths of the
+// program's own files.
+int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
+               std::vector<std::string> *files = nullptr);
 
 // Compiles and runs a .sqt file. The exit code is main's return value; 1 for compile errors,
 // 2 for an unreadable file; panics and leaks use the runtime's own codes (101 / 3).

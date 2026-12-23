@@ -6,21 +6,26 @@
 namespace saqut::driver {
 
 void printUsage() {
-    std::puts("saqut " SAQUT_VERSION "\n"
-              "usage: saqut [command] [file] [flags] [-- program arguments]\n\n"
-              "  run <file.sqt>                 compile and run (also: saqut <file.sqt>)\n"
-              "  build <file.sqt> -o <output>   compile to an executable\n"
-              "  check <file.sqt>               report errors, run nothing\n"
-              "  lsp                            language server for editors (stdin/stdout)\n"
-              "  dap                            debug adapter for editors (stdin/stdout)\n"
-              "  help                           this text\n\n"
-              "flags:\n"
-              "  -o <output>   name of the executable (build)\n"
-              "  -O0..-O3      optimization level (default -O3)\n"
-              "  --debug       debug information and runtime checks\n"
-              "  --            what follows goes to the program (run)\n"
-              "  --help        this text\n"
-              "  --version     the version");
+    std::puts(
+        "saqut " SAQUT_VERSION "\n"
+        "usage: saqut [command] [file] [flags] [-- program arguments]\n\n"
+        "  run <file.sqt>                 compile and run (also: saqut <file.sqt>)\n"
+        "  build <file.sqt> -o <output>   compile to an executable\n"
+        "  check <file.sqt>               report errors, run nothing\n"
+        "  ir <file.sqt>                  show the generated code (LLVM IR)\n"
+        "  bench <file.sqt>               run the program several times and report the times\n"
+        "  lsp                            language server for editors (stdin/stdout)\n"
+        "  dap                            debug adapter for editors (stdin/stdout)\n"
+        "  help                           this text\n\n"
+        "flags:\n"
+        "  -o <output>   name of the executable (build)\n"
+        "  -O0..-O3      optimization level (default -O3)\n"
+        "  --fn <name>   only this function (ir)\n"
+        "  --asm         assembly instead of LLVM IR (ir)\n"
+        "  --debug       debug information and runtime checks\n"
+        "  --            what follows goes to the program (run, bench)\n"
+        "  --help        this text\n"
+        "  --version     the version");
 }
 
 void printDeveloperUsage() {

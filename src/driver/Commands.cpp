@@ -1,7 +1,9 @@
 // Command dispatch and what each command accepts (driver/Commands.h).
 #include "driver/Commands.h"
 
+#include "driver/BenchCommand.h"
 #include "driver/HirDriver.h"
+#include "driver/IrCommand.h"
 #include "driver/LirDriver.h"
 #include "driver/SqtDriver.h"
 #include "driver/Usage.h"
@@ -50,9 +52,11 @@ int checkFlags(const Request &request) {
     const CommandLine &line = request.line;
     if (line.outPath && request.command != "build")
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
-    if (!line.programArgs.empty() && request.command != "run")
+    if ((line.function || line.assembly) && request.command != "ir")
+        return mistake("--fn and --asm belong to ir: saqut ir <file.sqt> [--fn <name>] [--asm]");
+    if (!line.programArgs.empty() && request.command != "run" && request.command != "bench")
         return mistake("arguments after `--` are for a program: saqut run <file.sqt> -- ...");
-    if (line.runtimeFlag && request.command == "build")
+    if (line.runtimeFlag && request.command != "run")
         return mistake("--cycles only works with run: an executable has its own settings");
     return 0;
 }
@@ -102,15 +106,30 @@ int check(const Request &request) {
     return sqtCheck(request.file);
 }
 
+// `ir` and `bench` work on a source file only.
+int inspect(const Request &request) {
+    const CommandLine &line = request.line;
+    if (request.isHeavyIr() || request.isLightIr()) {
+        std::fprintf(stderr, "saqut: %s needs a .sqt file: saqut %s <file.sqt>\n",
+                     request.command.c_str(), request.command.c_str());
+        return 2;
+    }
+    if (request.command == "ir")
+        return irCommand(request.file, line.options, line.function, line.assembly);
+    openStandardDescriptors();
+    return benchCommand(request.file, line.options, line.programArgs);
+}
+
 // The commands that work on one file.
 int runFileCommand(const Request &request) {
     const std::string &command = request.command;
-    bool known = command == "run" || command == "build" || command == "check" || command == "fmt" ||
-                 command == "lower";
+    bool known = command == "run" || command == "build" || command == "check" || command == "ir" ||
+                 command == "bench" || command == "fmt" || command == "lower";
     if (!known) {
-        std::fprintf(stderr,
-                     "saqut: unknown command '%s' (run, build, check, lsp, dap, help; %s)\n",
-                     command.c_str(), kUsageLine);
+        std::fprintf(
+            stderr,
+            "saqut: unknown command '%s' (run, build, check, ir, bench, lsp, dap, help; %s)\n",
+            command.c_str(), kUsageLine);
         return 2;
     }
     if (!request.file) {
@@ -126,6 +145,8 @@ int runFileCommand(const Request &request) {
         return build(request);
     if (command == "check")
         return check(request);
+    if (command == "ir" || command == "bench")
+        return inspect(request);
     if (command == "fmt")
         return request.isHeavyIr() ? hirFmt(request.file) : lirFmt(request.file);
     if (!request.isHeavyIr())
