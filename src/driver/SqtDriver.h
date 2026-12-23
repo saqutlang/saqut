@@ -34,6 +34,13 @@ int sqtCheck(const char *path);
 // that cannot be written; on any failure `outPath` is left as it was.
 int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath);
 
+// `bench --profile`: the executable at `outPath` and, from the same compilation, the one that
+// samples itself into options.profileOutput at `profilePath`. `files` receives the program's own
+// source files and `compileMilliseconds` the time the first executable took.
+int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
+                     const char *profilePath, std::vector<std::string> &files,
+                     double &compileMilliseconds);
+
 // The program as the debugger runs it: -O0 with debug information and overflow checks.
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)());
 

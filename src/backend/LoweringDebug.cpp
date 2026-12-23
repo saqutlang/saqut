@@ -9,7 +9,8 @@ using namespace saqut::lir;
 DebugInfo::DebugInfo(const LoweringContext &context, const lir::Module &source,
                      const TargetAttrs &target)
     : ctx_(context.llvm), out_(context.out), b_(context.builder), target_(target),
-      dib_(std::make_unique<llvm::DIBuilder>(context.out)) {
+      dib_(std::make_unique<llvm::DIBuilder>(context.out)), lineTablesOnly_(source.lineTablesOnly),
+      profile_(source.profile) {
     for (auto &path : source.files) {
         auto slash = path.find_last_of('/');
         std::string dir = slash == std::string::npos ? "." : path.substr(0, slash);
@@ -49,13 +50,30 @@ void DebugInfo::setLoc(const SrcLoc &loc) {
     b_.SetCurrentDebugLocation(diLoc(loc));
 }
 
+void DebugInfo::setDecimalLoc(const SrcLoc &loc) {
+    if (!subprogram_)
+        return;
+    if (!decimalSubprogram_) {
+        llvm::DIFile *file = files_[0];
+        decimalSubprogram_ = dib_->createFunction(
+            file, "__saqut_decimal", "__saqut_decimal", file, 0,
+            dib_->createSubroutineType(dib_->getOrCreateTypeArray({})), 0, llvm::DINode::FlagZero,
+            llvm::DISubprogram::SPFlagDefinition | llvm::DISubprogram::SPFlagLocalToUnit);
+        dib_->finalizeSubprogram(decimalSubprogram_);
+    }
+    b_.SetCurrentDebugLocation(llvm::DILocation::get(ctx_, 0, 0, decimalSubprogram_, diLoc(loc)));
+}
+
 void DebugInfo::beginFunction(const Function &f, llvm::Function *F, llvm::BasicBlock *entry) {
     current_ = &f;
     functionFile_ = diFileFor(f.loc.file);
     lexFiles_.clear();
-    std::vector<llvm::Metadata *> sig{f.dbgRet ? types_->diOf(f.dbgRet) : types_->diTy(f.retType)};
-    for (size_t i = 0; i < f.args.size(); ++i)
-        sig.push_back(argumentType(f, i));
+    std::vector<llvm::Metadata *> sig;
+    if (!lineTablesOnly_) {
+        sig.push_back(f.dbgRet ? types_->diOf(f.dbgRet) : types_->diTy(f.retType));
+        for (size_t i = 0; i < f.args.size(); ++i)
+            sig.push_back(argumentType(f, i));
+    }
     auto spFlags =
         llvm::DISubprogram::SPFlagDefinition |
         (target_.optimized ? llvm::DISubprogram::SPFlagOptimized : llvm::DISubprogram::SPFlagZero);
@@ -70,7 +88,8 @@ void DebugInfo::beginFunction(const Function &f, llvm::Function *F, llvm::BasicB
                                        dib_->createSubroutineType(dib_->getOrCreateTypeArray(sig)),
                                        f.loc.line, llvm::DINode::FlagPrototyped, spFlags);
     F->setSubprogram(subprogram_);
-    describeParameters(f, F, entry);
+    if (!lineTablesOnly_)
+        describeParameters(f, F, entry);
 }
 
 // debug types: those the upper layer gave, otherwise derived from the LightIR type
@@ -103,7 +122,7 @@ void DebugInfo::describeParameters(const Function &f, llvm::Function *F, llvm::B
 }
 
 void DebugInfo::declareLocal(const Variable &v, llvm::AllocaInst *slot, llvm::BasicBlock *entry) {
-    if (v.dbgArtificial) // artificial variables are never written to DWARF
+    if (v.dbgArtificial || lineTablesOnly_) // artificial variables are never written to DWARF
         return;
     auto *dv = dib_->createAutoVariable(
         subprogram_, v.dbgName.empty() ? v.name : v.dbgName, diFileFor(v.loc.file),
@@ -120,6 +139,8 @@ void DebugInfo::setNoStatement() {
 
 // the `dbg.declare` instruction of LightIR
 void DebugInfo::declareInstruction(const Instruction &I, llvm::Value *address) {
+    if (lineTablesOnly_)
+        return;
     auto *var = dib_->createAutoVariable(subprogram_, I.name, diFileFor(I.loc.file),
                                          I.loc.valid() ? I.loc.line : current_->loc.line,
                                          types_->diTy(I.auxType), true);

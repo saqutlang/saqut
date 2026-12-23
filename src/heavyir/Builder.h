@@ -116,6 +116,9 @@ class Builder {
     void setFunctionDebugKind(Function *function, const std::string &kind) {
         function->dbgKind = kind;
     }
+    void setFunctionDefinitionLine(Function *function, unsigned line) {
+        function->definitionLine = line;
+    }
     void setFunctionDebugOwner(Function *function, TypeDef *owner) { function->dbgOwner = owner; }
     void setFunctionDebugSelf(Function *function, int parameterIndex) {
         function->dbgSelf = parameterIndex;

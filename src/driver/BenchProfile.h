@@ -1,0 +1,21 @@
+// `saqut bench --profile` (K-146): after the timed runs the sampling executable is run until it has
+// given enough samples; then the report (profile/) is printed.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace saqut::driver {
+
+struct ProfileBuild {
+    std::string program;            // the sampling executable
+    std::string samples;            // the file it writes, the path it was built with
+    std::vector<std::string> files; // the program's own source files
+    double compileMilliseconds = 0;
+};
+
+// 0, or the exit code of a run that failed.
+int reportProfile(const char *path, const ProfileBuild &build, const std::string &errors,
+                  const std::vector<std::string> &arguments);
+
+} // namespace saqut::driver

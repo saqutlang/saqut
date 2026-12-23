@@ -9,6 +9,7 @@ namespace saqut::driver {
 struct Installation {
     std::string linker;         // ld.lld
     std::string runtimeLibrary; // libsaqutrt.a
+    std::string profileLibrary; // libsaqutrt-profile.a (bench --profile)
     std::string kit;            // the start files and static libraries of the C/C++ toolchain
     std::string libraryPath;    // the shared libraries of the linker; empty in a build tree
 };

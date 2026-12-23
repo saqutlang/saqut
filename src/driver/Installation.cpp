@@ -10,6 +10,9 @@
 #ifndef SAQUT_RT_LIB
 #define SAQUT_RT_LIB ""
 #endif
+#ifndef SAQUT_RT_PROFILE_LIB
+#define SAQUT_RT_PROFILE_LIB ""
+#endif
 #ifndef SAQUT_LLD_DIR
 #define SAQUT_LLD_DIR ""
 #endif
@@ -27,10 +30,13 @@ Installation findInstallation() {
     // mutation 500: an installed binary uses the paths of its build
     if (!failed && std::filesystem::is_directory(installed, failed) && compilerMutation() != 500)
         return {(installed / "ld.lld").string(), (installed / "libsaqutrt.a").string(),
-                (installed / "kit").string(), installed.string()};
+                (installed / "libsaqutrt-profile.a").string(), (installed / "kit").string(),
+                installed.string()};
     std::string lld = SAQUT_LLD_DIR;
     return {lld.empty() ? (installed / "ld.lld").string() : lld + "/ld.lld",
             *SAQUT_RT_LIB ? std::string(SAQUT_RT_LIB) : (installed / "libsaqutrt.a").string(),
+            *SAQUT_RT_PROFILE_LIB ? std::string(SAQUT_RT_PROFILE_LIB)
+                                  : (installed / "libsaqutrt-profile.a").string(),
             *SAQUT_KIT_DIR ? std::string(SAQUT_KIT_DIR) : (installed / "kit").string(), ""};
 }
 

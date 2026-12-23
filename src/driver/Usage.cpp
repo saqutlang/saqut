@@ -24,6 +24,7 @@ void printUsage() {
         "  -O0..-O3      optimization level (default -O3)\n"
         "  --fn <name>   only this function (ir)\n"
         "  --asm         assembly instead of LLVM IR (ir)\n"
+        "  --profile     also report where the time goes (bench)\n"
         "  --debug       debug information and runtime checks\n"
         "  --            what follows goes to the program (run, bench, exec)\n"
         "  --help        this text\n"

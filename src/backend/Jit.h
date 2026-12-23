@@ -19,6 +19,9 @@ struct JitOptions {
     bool rcOpt = true;      // HeavyIR rc-opt pass (only -O1 and above; --no-rc-opt turns it off)
     bool asan = false;      // instrument the JIT code with AddressSanitizer (needs an ASan build of saqut)
     bool tsan = false;      // the same with ThreadSanitizer (needs a TSan build of saqut)
+    // AOT only, `bench --profile` (K-146): line information and frame pointers, and the program
+    // samples itself into this file. Empty: not profiled.
+    std::string profileOutput;
 };
 
 class Jit {

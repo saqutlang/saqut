@@ -15,6 +15,9 @@ struct LowerOptions {
     // Debug information: source locations, the DWARF type model, debug tags, .saqut_debug.
     // When off, none of them reach LightIR. Type descriptors are always produced.
     bool debug = false;
+    // `bench --profile` (K-146): locations, names and definition lines only; the code is the same
+    // as without them.
+    bool profile = false;
 };
 
 // The module must be verified (verify returns empty).
