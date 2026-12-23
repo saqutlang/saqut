@@ -137,10 +137,10 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
     bool spread = false;
     for (size_t i = 1; i < node.children.size(); ++i) {
         // an array literal has no type of its own: it takes the one all candidates agree on
-        arguments.push_back(node.children[i]->kind == NodeKind::ArrayLiteral
-                                ? checkArgumentValue(*node.children[i],
-                                                     sharedParameter(overloads, i - 1))
-                                : argumentType(*node.children[i]));
+        arguments.push_back(
+            node.children[i]->kind == NodeKind::ArrayLiteral
+                ? checkArgumentValue(*node.children[i], sharedParameter(overloads, i - 1))
+                : argumentType(*node.children[i]));
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
     }
     for (Ty argument : arguments)

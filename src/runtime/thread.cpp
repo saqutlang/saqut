@@ -112,7 +112,7 @@ void rt_wait_threads() {
     struct sigaction current{};
     sigaction(SIGINT, nullptr, &current);
     // mutation 411: the runtime takes Ctrl-C away from the program
-    if (current.sa_handler == SIG_DFL || compilerMutation() == 411)
+    if (current.sa_handler == SIG_DFL || current.sa_handler == SIG_IGN || compilerMutation() == 411)
         std::signal(SIGINT, interrupted);
     {
         std::lock_guard<std::mutex> lock(scheduler.lock);

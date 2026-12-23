@@ -5,9 +5,9 @@
 //    before.
 #include "ForeignPrototypes.h"
 #include "runtime/ffi.h"
-#include "runtime/sigpipe.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
+#include "runtime/sigpipe.h"
 #include "runtime/tsan.h"
 #include "support/CompilerMutation.h"
 

@@ -34,7 +34,7 @@ struct Watcher {
     std::mutex mutex;
     int epoll = -1;
     pid_t owner = 0; // a forked child has no watcher thread and starts its own
-    std::unordered_map<int, std::vector<Waiter>> waiting; // by descriptor
+    std::unordered_map<int, std::vector<Waiter>> waiting;                   // by descriptor
     std::unordered_map<int, std::pair<void (*)(int64_t), int64_t>> actions; // `watchOnce`
 };
 Watcher &watcher() {

@@ -2,8 +2,8 @@
 // `posix_spawn` (only async-signal-safe work between fork and exec), waited for through a pidfd
 // on the descriptor watcher, never with `SIGCHLD`.
 #include "ForeignPrototypes.h"
-#include "runtime/ffi.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/process.h"
 #include "runtime/rt.h"
@@ -20,12 +20,12 @@
 #include <new>
 #include <spawn.h>
 #include <string>
-#include <unordered_map>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <unordered_map>
 
 namespace saqut::rt {
 
@@ -280,8 +280,8 @@ class Exec {
 // `kill` work for as long as the program runs.
 struct Running {
     pid_t pid = -1;
-    int pidfd = -1; // closed when the child was reaped
-    int in = -1;    // -1: closed by `input.close()`
+    int pidfd = -1;         // closed when the child was reaped
+    int in = -1;            // -1: closed by `input.close()`
     int out = -1, err = -1; // until their channels take them
     int code = 0;
     bool reaped = false;
@@ -527,7 +527,8 @@ void rt_process_kill(int64_t id) {
     stackHeadroom();
     std::lock_guard<std::mutex> lock(processes().lock);
     Running *process = find(id);
-    if (process != nullptr && !process->reaped && compilerMutation() != 407) // mutation 407: nothing
+    if (process != nullptr && !process->reaped &&
+        compilerMutation() != 407) // mutation 407: nothing
         syscall(SYS_pidfd_send_signal, process->pidfd, SIGKILL, nullptr, 0);
 }
 
