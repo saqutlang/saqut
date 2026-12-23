@@ -1,0 +1,25 @@
+saQut @VERSION@ for Linux x86-64
+
+Requirements
+  Linux x86-64 with glibc @GLIBC@ or newer (libc.so.6, libm.so.6 and
+  /lib64/ld-linux-x86-64.so.2). Nothing else: no compiler, no linker, no LLVM.
+
+Install
+  Unpack the archive anywhere and run bin/saqut:
+
+      tar -xzf saqut-@VERSION@-linux-x86_64.tar.gz
+      ./saqut-@VERSION@-linux-x86_64/bin/saqut --version
+
+  Keep bin/ and lib/ together. To have `saqut` on your PATH, make a symbolic link:
+
+      ln -s "$PWD/saqut-@VERSION@-linux-x86_64/bin/saqut" ~/.local/bin/saqut
+
+VS Code extension (if a .vsix file is in this directory)
+
+      code --install-extension saqut-lang-*.vsix
+
+Uninstall
+  Remove the directory and the symbolic link.
+
+Licences
+  saQut: LICENSE. Third-party libraries in lib/saqut: licenses/.
