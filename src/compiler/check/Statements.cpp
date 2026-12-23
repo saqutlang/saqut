@@ -1,6 +1,6 @@
-// Type checker: statements (issue #312, arrays #333). `checkStatement` returns true when control
-// never falls through the statement; that drives the "missing return" analysis.
-#include "compiler/TypeChecker.h"
+// FlowChecker: statements. `checkStatement` returns true when control never falls through the
+// statement; that drives the "missing return" analysis.
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -9,27 +9,23 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-bool TypeChecker::checkBlock(const SyntaxNode &node, bool newScope) {
+FlowChecker::FlowChecker(BodyChecker &check)
+    : CheckerPart(check.context()), check_(check), types_(check.types), uses_(check.uses),
+      standard_(check.standard) {}
+
+bool FlowChecker::checkBlock(const SyntaxNode &node, bool newScope) {
     if (newScope)
-        pushScope();
+        check_.scopes.pushScope();
     bool terminated = false;
     for (const SyntaxNode *statement : node.children)
         terminated = checkStatement(*statement) || terminated;
     if (newScope)
-        popScope();
+        check_.scopes.popScope();
     return terminated;
 }
 
-void TypeChecker::checkCondition(const SyntaxNode &node) {
-    Ty type = checkValue(node, Ty::Bool);
-    if (type != Ty::Bool && type != Ty::Error)
-        report(DiagnosticCode::ConditionNotBool, node,
-               "a condition must be bool, found " + std::string(tyName(type)),
-               "write the comparison explicitly, for example `x != 0`");
-}
-
 // let/const: every declarator needs a type and an initializer in this milestone.
-void TypeChecker::checkDeclaration(const SyntaxNode &node) {
+void FlowChecker::checkDeclaration(const SyntaxNode &node) {
     bool isConst = node.kind == NodeKind::Const;
     for (const SyntaxNode *declarator : node.children) {
         if (declarator->children.empty())
@@ -50,8 +46,8 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
         } else {
             const SyntaxNode &initializer = *declarator->children[1];
             Ty actual = initializer.kind == NodeKind::CopyArgument
-                            ? checkArgumentValue(initializer, declared)
-                            : checkValue(initializer, declared);
+                            ? check_.calls.checkArgumentValue(initializer, declared)
+                            : check_.expressions.checkValue(initializer, declared);
             if (actual != Ty::Error && declared != Ty::Error && !types_.accepts(declared, actual))
                 report(DiagnosticCode::TypeMismatch, *declarator->children[1],
                        "cannot initialize " + std::string(tyName(declared)) + " variable `" +
@@ -64,23 +60,23 @@ void TypeChecker::checkDeclaration(const SyntaxNode &node) {
         symbol.late = late;
         symbol.assigned = !late;
         std::string name(declarator->text);
-        if (declare(*declarator, name, symbol) && late)
+        if (check_.scopes.declare(*declarator, name, symbol) && late)
             body_.lateLocals.push_back(&body_.scopes.back()[name]);
     }
 }
 
 // The type of an assignment target: a local, an array element (`a[i]`), and later a field. A
 // built-in member (`a.length`) is read only. Ty::Error when it cannot be assigned (reported).
-Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
+Ty FlowChecker::checkAssignmentTarget(const SyntaxNode &target) {
     if (target.kind == NodeKind::Index) {
-        Ty element = checkIndex(target);
-        return rejectSharedWrite(target) ? Ty::Error : record(target, element);
+        Ty element = check_.expressions.checkIndex(target);
+        return check_.expressions.rejectSharedWrite(target) ? Ty::Error : record(target, element);
     }
     if (target.kind == NodeKind::Member) {
-        std::optional<MemberSignature> member = resolveMember(target, false);
+        std::optional<MemberSignature> member = check_.members.resolveMember(target, false);
         if (!member)
             return Ty::Error;
-        if (rejectSharedWrite(target))
+        if (check_.expressions.rejectSharedWrite(target))
             return Ty::Error;
         if (member->member == BuiltinMember::StructField) // `p.x = v` (also on a const p: 1.3)
             return record(target, member->result);
@@ -92,9 +88,9 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
         report(DiagnosticCode::InvalidOperandType, target, "this expression cannot be assigned");
         return Ty::Error;
     }
-    const Symbol *symbol = resolveName(target, std::string(target.text), true);
+    const Symbol *symbol = check_.scopes.resolveName(target, std::string(target.text), true);
     const ModuleValueInfo *global =
-        symbol == nullptr ? findModuleValue(std::string(target.text)) : nullptr;
+        symbol == nullptr ? check_.scopes.findModuleValue(std::string(target.text)) : nullptr;
     if (global != nullptr && global->isConst && compilerMutation() != 105) { // mutation 105
         bool imported = global->module != module_;
         report(DiagnosticCode::AssignToConst, target,
@@ -127,14 +123,14 @@ Ty TypeChecker::checkAssignmentTarget(const SyntaxNode &target) {
     return symbol->type;
 }
 
-void TypeChecker::checkAssignment(const SyntaxNode &node) {
+void FlowChecker::checkAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     body_.assigningField = node.text == "="; // `this.x += 1` in a constructor reads x first
     Ty targetType = checkAssignmentTarget(target);
     body_.assigningField = false;
     Symbol *late = nullptr;
     if (target.kind == NodeKind::Name) {
-        const Symbol *symbol = lookup(std::string(target.text));
+        const Symbol *symbol = check_.scopes.lookup(std::string(target.text));
         if (symbol != nullptr && symbol->late)
             late = const_cast<Symbol *>(symbol);
     }
@@ -142,11 +138,11 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         report(DiagnosticCode::UninitializedVariable, target,
                "`" + std::string(target.text) + "` is read before it is assigned on every path",
                "assign it with `=` first");
-    Ty value = checkValue(*node.children[1], targetType);
+    Ty value = check_.expressions.checkValue(*node.children[1], targetType);
     if (late != nullptr) // assigning makes a late local readable (after its value is checked)
         late->assigned = true;
     if (target.kind == NodeKind::Member && target.children[0]->kind == NodeKind::This)
-        if (Symbol *slot = constructorSlot("this." + std::string(target.text)))
+        if (Symbol *slot = check_.scopes.constructorSlot("this." + std::string(target.text)))
             slot->assigned = true; // a constructor assigned an own field
     if (value == Ty::Error || targetType == Ty::Error)
         return;
@@ -161,67 +157,67 @@ void TypeChecker::checkAssignment(const SyntaxNode &node) {
         return;
     }
     std::string op(node.text.substr(0, node.text.size() - 1)); // `+=` -> `+`
-    Ty result = binaryResult(node, op, targetType, value);
+    Ty result = check_.expressions.binaryResult(node, op, targetType, value);
     if (result != Ty::Error && result != targetType)
         report(DiagnosticCode::TypeMismatch, node, "invalid compound assignment");
 }
 
 // The state after an if: a late local is assigned when every branch that reaches the end assigned
 // it; a missing else is a path that assigns nothing.
-bool TypeChecker::checkIf(const SyntaxNode &node) {
+bool FlowChecker::checkIf(const SyntaxNode &node) {
     if (node.children[0]->kind == NodeKind::Let || node.children[0]->kind == NodeKind::Const) {
         report(DiagnosticCode::NotSupportedYet, *node.children[0], "there is no `if let`");
         return false;
     }
-    checkCondition(*node.children[0]);
-    std::vector<bool> before = assignmentState();
+    check_.expressions.checkCondition(*node.children[0]);
+    std::vector<bool> before = check_.scopes.assignmentState();
     bool thenTerminates = checkBlock(*node.children[1], true);
-    std::vector<bool> afterThen = assignmentState();
-    restoreAssignments(before);
+    std::vector<bool> afterThen = check_.scopes.assignmentState();
+    check_.scopes.restoreAssignments(before);
     bool elseTerminates = false;
     if (node.children.size() >= 3) {
         const SyntaxNode &otherwise = *node.children[2];
         elseTerminates =
             otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true) : checkIf(otherwise);
     }
-    std::vector<bool> afterElse = assignmentState();
-    mergeAssignments(afterThen, !thenTerminates, afterElse, !elseTerminates);
+    std::vector<bool> afterElse = check_.scopes.assignmentState();
+    check_.scopes.mergeAssignments(afterThen, !thenTerminates, afterElse, !elseTerminates);
     return thenTerminates && elseTerminates;
 }
 
 // A loop body may run zero times: what it assigns does not count after the loop.
-void TypeChecker::checkWhile(const SyntaxNode &node) {
-    checkCondition(*node.children[0]);
-    std::vector<bool> before = assignmentState();
+void FlowChecker::checkWhile(const SyntaxNode &node) {
+    check_.expressions.checkCondition(*node.children[0]);
+    std::vector<bool> before = check_.scopes.assignmentState();
     ++body_.function.loopDepth;
     checkBlock(*node.children[1], true);
     --body_.function.loopDepth;
-    restoreAssignments(before);
+    check_.scopes.restoreAssignments(before);
 }
 
 // for (init; condition; step) { body }: the initializer's variable lives in a scope of its own.
-void TypeChecker::checkFor(const SyntaxNode &node) {
-    pushScope();
+void FlowChecker::checkFor(const SyntaxNode &node) {
+    check_.scopes.pushScope();
     const SyntaxNode &init = *node.children[0];
     if (init.kind != NodeKind::Missing)
         checkStatement(init);
     const SyntaxNode &condition = *node.children[1];
     if (condition.kind != NodeKind::Missing)
-        checkCondition(condition);
-    std::vector<bool> before = assignmentState();
+        check_.expressions.checkCondition(condition);
+    std::vector<bool> before = check_.scopes.assignmentState();
     const SyntaxNode &step = *node.children[2];
     if (step.kind != NodeKind::Missing)
         checkStatement(step);
     ++body_.function.loopDepth;
     checkBlock(*node.children[3], true);
     --body_.function.loopDepth;
-    restoreAssignments(before);
-    popScope();
+    check_.scopes.restoreAssignments(before);
+    check_.scopes.popScope();
 }
 
-void TypeChecker::checkReturn(const SyntaxNode &node) {
-    if (inConstructor())
-        checkConstructorComplete(node);
+void FlowChecker::checkReturn(const SyntaxNode &node) {
+    if (check_.scopes.inConstructor())
+        check_.scopes.checkConstructorComplete(node);
     Ty expected = body_.function.current->returnType;
     std::string owner = body_.function.current->isLambda
                             ? "the lambda"
@@ -232,7 +228,7 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
                    owner + " must return " + tyName(expected));
         return;
     }
-    Ty actual = checkValue(*node.children[0], expected);
+    Ty actual = check_.expressions.checkValue(*node.children[0], expected);
     if (expected == Ty::Void) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                owner + " returns void and cannot return a value");
@@ -245,12 +241,12 @@ void TypeChecker::checkReturn(const SyntaxNode &node) {
 
 // for-each (#309 round 5): the loop variable's type is written and must equal the element type;
 // `const e` cannot be assigned, `let e` is a local copy. The emitter lowers it to an index loop.
-void TypeChecker::checkForEach(const SyntaxNode &node) {
-    pushScope();
+void FlowChecker::checkForEach(const SyntaxNode &node) {
+    check_.scopes.pushScope();
     Ty declared = types_.resolveType(*node.children[0]);
     if (const SyntaxNode *subject = bytesSubject(*node.children[1])) {
         // `s.bytes()` (DECISIONS.md K-76): the bytes of a string, the loop variable is a `byte`
-        Ty text = checkValue(*subject, Ty::Error);
+        Ty text = check_.expressions.checkValue(*subject, Ty::Error);
         if (text != Ty::Error && text != Ty::String)
             report(DiagnosticCode::TypeMismatch, *subject,
                    "`bytes()` needs a string, found " + tyName(text));
@@ -263,7 +259,7 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
     }
     // an array literal takes its element type from the loop variable
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
-    Ty sequence = checkValue(*node.children[1], sequenceHint);
+    Ty sequence = check_.expressions.checkValue(*node.children[1], sequenceHint);
     if (sequence == Ty::String) {
         // a string gives its letters as `uint` code points or one-letter `string`s (DECISIONS.md
         // K-76)
@@ -304,19 +300,19 @@ void TypeChecker::checkForEach(const SyntaxNode &node) {
 }
 
 // The part every for-each source shares: declare the loop variable and check the body.
-void TypeChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool overArray) {
-    declare(node, std::string(node.text), {declared, node.isConst, false});
-    std::vector<bool> before = assignmentState();
+void FlowChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool overArray) {
+    check_.scopes.declare(node, std::string(node.text), {declared, node.isConst, false});
+    std::vector<bool> before = check_.scopes.assignmentState();
     ++body_.function.loopDepth;
     body_.function.eachLoops.push_back(overArray);
     checkBlock(*node.children[2], true);
     body_.function.eachLoops.pop_back();
     --body_.function.loopDepth;
-    restoreAssignments(before);
-    popScope();
+    check_.scopes.restoreAssignments(before);
+    check_.scopes.popScope();
 }
 
-bool TypeChecker::checkStatement(const SyntaxNode &node) {
+bool FlowChecker::checkStatement(const SyntaxNode &node) {
     switch (node.kind) {
     case NodeKind::Let:
     case NodeKind::Const:
@@ -326,7 +322,7 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
         checkAssignment(node);
         return false;
     case NodeKind::ExpressionStatement:
-        checkExpression(*node.children[0], Ty::Error);
+        check_.expressions.checkExpression(*node.children[0], Ty::Error);
         return false;
     case NodeKind::Block:
         return checkBlock(node, true);
@@ -339,10 +335,10 @@ bool TypeChecker::checkStatement(const SyntaxNode &node) {
         checkFor(node);
         return false;
     case NodeKind::SpawnStatement:
-        checkSpawn(node);
+        check_.expressions.checkSpawn(node);
         return false;
     case NodeKind::LockStatement:
-        return checkLock(node);
+        return check_.expressions.checkLock(node);
     case NodeKind::Return:
         checkReturn(node);
         return true;

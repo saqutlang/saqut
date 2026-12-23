@@ -1,16 +1,89 @@
-// Type checker: the std-only memory intrinsics (`__array_pop`, `__string_slice`, `__string_byte`).
-// Each lowers to HeavyIR instructions in emit/IntrinsicEmitter.cpp; the checker only fixes the
-// argument types and the result (DECISIONS.md K-73, K-78).
-#include "compiler/TypeChecker.h"
+// CallChecker: the std-only intrinsics. Each lowers to HeavyIR instructions in
+// emit/IntrinsicEmitter.cpp; the checker only fixes the argument types and the result
+// (DECISIONS.md K-73, K-78).
+#include "compiler/check/BodyChecker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
 
 using frontend::DiagnosticCode;
+using frontend::NodeKind;
 using frontend::SyntaxNode;
+
+Ty CallChecker::checkPrimitiveCall(const SyntaxNode &node, FunctionInfo &primitive) {
+    if (!module_->isStandard && compilerMutation() != 124) { // mutation 124: any file may call it
+        report(DiagnosticCode::UndefinedFunction, *node.children[0],
+               "`" + primitive.name + "` is a hidden primitive of the standard library",
+               "only files under std/ can call it");
+        for (size_t i = 1; i < node.children.size(); ++i)
+            argumentType(*node.children[i]);
+        return Ty::Error;
+    }
+    if (primitive.intrinsic != Intrinsic::None)
+        return checkIntrinsicCall(node, primitive);
+    if (!checkArguments(node, primitive))
+        return Ty::Error;
+    uses_.recordCallTarget(node, primitive);
+    return primitive.returnType;
+}
+
+// `__array_fill(a, i, v)`: `v` has the element type of `a` (any element: a reference is moved in).
+Ty CallChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 4) {
+        report(DiagnosticCode::WrongArgumentCount, node, "`__array_fill` takes 3 arguments");
+        return Ty::Error;
+    }
+    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
+    if (array == Ty::Error)
+        return Ty::Error;
+    if (!array.is(TyKind::Array)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`__array_fill` needs an array, found " + tyName(array));
+        return Ty::Error;
+    }
+    Ty index = checkArgumentValue(*node.children[2], Ty::Int);
+    Ty value = checkArgumentValue(*node.children[3], array.element());
+    if (index == Ty::Error || value == Ty::Error)
+        return Ty::Error;
+    if (index != Ty::Int || !types_.accepts(array.element(), value)) {
+        report(DiagnosticCode::TypeMismatch, node, "`__array_fill` argument types do not fit");
+        return Ty::Error;
+    }
+    uses_.recordCallTarget(node, intrinsic);
+    return Ty::Void;
+}
+
+// `__array_push_reserved(a, v)`: `v` has the element type of `a` (any element, a reference is moved
+// in).
+Ty CallChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 3) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`__array_push_reserved` takes 2 arguments");
+        return Ty::Error;
+    }
+    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
+    if (array == Ty::Error)
+        return Ty::Error;
+    if (!array.is(TyKind::Array)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`__array_push_reserved` needs an array, found " + tyName(array));
+        return Ty::Error;
+    }
+    Ty value = checkArgumentValue(*node.children[2], array.element());
+    if (value == Ty::Error)
+        return Ty::Error;
+    if (!types_.accepts(array.element(), value)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[2],
+               "`__array_push_reserved` value does not fit the element type");
+        return Ty::Error;
+    }
+    uses_.recordCallTarget(node, intrinsic);
+    return Ty::Void;
+}
 
 // `__array_set_unchecked(a, i, v)`: `v` has the element type of `a`, which holds no reference (the
 // store does not release the old element).
-Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrinsic) {
+Ty CallChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrinsic) {
     if (node.children.size() != 4) {
         report(DiagnosticCode::WrongArgumentCount, node,
                "`__array_set_unchecked` takes 3 arguments");
@@ -38,63 +111,9 @@ Ty TypeChecker::checkUncheckedStore(const SyntaxNode &node, FunctionInfo &intrin
     return Ty::Void;
 }
 
-// `__array_push_reserved(a, v)`: `v` has the element type of `a` (any element, a reference is moved
-// in).
-Ty TypeChecker::checkPushReserved(const SyntaxNode &node, FunctionInfo &intrinsic) {
-    if (node.children.size() != 3) {
-        report(DiagnosticCode::WrongArgumentCount, node,
-               "`__array_push_reserved` takes 2 arguments");
-        return Ty::Error;
-    }
-    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
-    if (array == Ty::Error)
-        return Ty::Error;
-    if (!array.is(TyKind::Array)) {
-        report(DiagnosticCode::TypeMismatch, *node.children[1],
-               "`__array_push_reserved` needs an array, found " + tyName(array));
-        return Ty::Error;
-    }
-    Ty value = checkArgumentValue(*node.children[2], array.element());
-    if (value == Ty::Error)
-        return Ty::Error;
-    if (!types_.accepts(array.element(), value)) {
-        report(DiagnosticCode::TypeMismatch, *node.children[2],
-               "`__array_push_reserved` value does not fit the element type");
-        return Ty::Error;
-    }
-    uses_.recordCallTarget(node, intrinsic);
-    return Ty::Void;
-}
-
-// `__array_fill(a, i, v)`: `v` has the element type of `a` (any element: a reference is moved in).
-Ty TypeChecker::checkFill(const SyntaxNode &node, FunctionInfo &intrinsic) {
-    if (node.children.size() != 4) {
-        report(DiagnosticCode::WrongArgumentCount, node, "`__array_fill` takes 3 arguments");
-        return Ty::Error;
-    }
-    Ty array = checkArgumentValue(*node.children[1], Ty::Error);
-    if (array == Ty::Error)
-        return Ty::Error;
-    if (!array.is(TyKind::Array)) {
-        report(DiagnosticCode::TypeMismatch, *node.children[1],
-               "`__array_fill` needs an array, found " + tyName(array));
-        return Ty::Error;
-    }
-    Ty index = checkArgumentValue(*node.children[2], Ty::Int);
-    Ty value = checkArgumentValue(*node.children[3], array.element());
-    if (index == Ty::Error || value == Ty::Error)
-        return Ty::Error;
-    if (index != Ty::Int || !types_.accepts(array.element(), value)) {
-        report(DiagnosticCode::TypeMismatch, node, "`__array_fill` argument types do not fit");
-        return Ty::Error;
-    }
-    uses_.recordCallTarget(node, intrinsic);
-    return Ty::Void;
-}
-
 // The operations of a handle. Only the std classes call them, on `this`, so the types of the other
 // arguments follow from the handle: a channel's or mutex's type argument, an atomic's one field.
-Ty TypeChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
+Ty CallChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     Ty handle =
         node.children.size() > 1 ? checkArgumentValue(*node.children[1], Ty::Error) : Ty::Error;
     if (handle == Ty::Error || !isHandleTy(handle)) {
@@ -122,7 +141,7 @@ Ty TypeChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic)
     }
 }
 
-Ty TypeChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
+Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     std::vector<Ty> expected;
     Ty result = Ty::Void;
     switch (intrinsic.intrinsic) {

@@ -1,9 +1,7 @@
-// Type checker: expressions (issue #312). Every expression node gets its type recorded; a bare
-// numeric literal takes the type of its context (the `hint`), an unconstrained one is int/double.
+// See ExpressionChecker.h.
 #include "compiler/CastRules.h"
-#include "compiler/TypeChecker.h"
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
-
 #include <cstdint>
 #include <utility>
 
@@ -13,42 +11,11 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-Ty TypeChecker::checkValue(const SyntaxNode &node, Ty hint) {
-    Ty type = checkExpression(node, hint);
-    if (type == Ty::Void) {
-        report(DiagnosticCode::VoidValueUsed, node, "a void call has no value to use");
-        return record(node, Ty::Error);
-    }
-    return type;
-}
+ExpressionChecker::ExpressionChecker(BodyChecker &check)
+    : CheckerPart(check.context()), check_(check), types_(check.types), uses_(check.uses),
+      standard_(check.standard) {}
 
-// Largest magnitude an integer type holds; `negated` allows -2^(n-1) for signed types.
-Ty TypeChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool negated) {
-    Ty type = isIntegerTy(hint) ? hint : Ty::Int;
-    unsigned bits = bitsOf(type);
-    uint64_t magnitude = node.integerValue;
-    uint64_t limit = 0;
-    if (isSignedIntegerTy(type))
-        limit = negated ? uint64_t(1) << (bits - 1) : (uint64_t(1) << (bits - 1)) - 1;
-    else
-        limit = bits == 64 ? UINT64_MAX : (uint64_t(1) << bits) - 1;
-    if (!isIntegerTy(hint) && hint != Ty::Error && hint != Ty::Void && isNumericTy(hint)) {
-        report(DiagnosticCode::TypeMismatch, node,
-               "an integer literal cannot be used as " + std::string(tyName(hint)),
-               "write a fractional literal such as `5.0`");
-        return Ty::Error;
-    }
-    if ((negated && !isSignedIntegerTy(type)) || (magnitude > limit && compilerMutation() != 20)) {
-        report(DiagnosticCode::LiteralOutOfRange, node,
-               "the literal " + std::string(negated ? "-" : "") + std::string(node.text) +
-                   " does not fit " + tyName(type),
-               "use a wider type or `as`");
-        return Ty::Error;
-    }
-    return type;
-}
-
-Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
+Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // A literal or an arithmetic result written where an opt<T> is expected is a T (`null` and the
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
@@ -91,12 +58,13 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         checkExpression(*node.children[0], hint);
         return Ty::Error;
     case NodeKind::Name: {
-        const Symbol *symbol = resolveName(node, std::string(node.text), false);
+        const Symbol *symbol = check_.scopes.resolveName(node, std::string(node.text), false);
         const ModuleValueInfo *constant =
-            symbol == nullptr ? findModuleValue(std::string(node.text)) : nullptr;
+            symbol == nullptr ? check_.scopes.findModuleValue(std::string(node.text)) : nullptr;
         if (symbol != nullptr &&
             compilerMutation() == 104) { // mutation 104: a shadowed global counts
-            if (const ModuleValueInfo *shadowed = findModuleValue(std::string(node.text)))
+            if (const ModuleValueInfo *shadowed =
+                    check_.scopes.findModuleValue(std::string(node.text)))
                 uses_.noteRead(*shadowed, node, false);
         }
         if (constant !=
@@ -148,30 +116,30 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkUnary(node, hint));
     case NodeKind::Binary:
         if (node.text == "??")
-            return record(node, checkCoalesce(node, outerHint));
+            return record(node, check_.flow.checkCoalesce(node, outerHint));
         if ((node.text == "==" || node.text == "!=") &&
             (node.children[0]->kind == NodeKind::Null || node.children[1]->kind == NodeKind::Null))
-            return record(node, checkNullComparison(node));
+            return record(node, check_.flow.checkNullComparison(node));
         return record(node, checkBinary(node, hint));
     case NodeKind::IfExpression:
-        return record(node, checkIfExpression(node, outerHint));
+        return record(node, check_.flow.checkIfExpression(node, outerHint));
     case NodeKind::SwitchExpression:
-        return record(node, checkSwitchExpression(node, outerHint));
+        return record(node, check_.flow.checkSwitchExpression(node, outerHint));
     case NodeKind::Else:
-        return record(node, checkElseBlock(node, outerHint));
+        return record(node, check_.flow.checkElseBlock(node, outerHint));
     case NodeKind::Catch:
-        return record(node, checkCatch(node, outerHint));
+        return record(node, check_.flow.checkCatch(node, outerHint));
     case NodeKind::Propagate:
-        return record(node, checkPropagate(node));
+        return record(node, check_.flow.checkPropagate(node));
     case NodeKind::WhileExpression:
     case NodeKind::ForExpression:
     case NodeKind::ForEachExpression:
-        return record(node, checkLoopExpression(node, outerHint));
+        return record(node, check_.flow.checkLoopExpression(node, outerHint));
     case NodeKind::Cast:
         return record(node, checkCast(node));
     case NodeKind::Call:
         if (node.children[0]->kind == NodeKind::Member) {
-            Ty result = checkMethodCall(node);
+            Ty result = check_.members.checkMethodCall(node);
             if (node.children[0]->text == "onMessage" && result != Ty::Error) {
                 auto channel = program_.types.find(node.children[0]->children[0]);
                 if (channel != program_.types.end() && isChannelTy(channel->second))
@@ -179,7 +147,7 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
             }
             return record(node, result);
         }
-        return record(node, checkCall(node));
+        return record(node, check_.calls.checkCall(node));
     case NodeKind::ArrayLiteral:
         return record(node, checkArrayLiteral(node, hint));
     case NodeKind::StructLiteral:
@@ -187,14 +155,14 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Index:
         return record(node, checkIndex(node));
     case NodeKind::Member:
-        return record(node, checkMember(node));
+        return record(node, check_.members.checkMember(node));
     case NodeKind::This:
-        return record(node, checkThis(node, false));
+        return record(node, check_.members.checkThis(node, false));
     case NodeKind::New:
-        return record(node, checkNew(node));
+        return record(node, check_.members.checkNew(node));
     case NodeKind::Lambda:
         if (functionAllowed)
-            return checkLambda(node);
+            return check_.calls.checkLambda(node);
         report(DiagnosticCode::InvalidFunctionValue, node,
                "a lambda can only be written as an argument of a call",
                "it cannot be stored, returned or kept in a field");
@@ -207,47 +175,35 @@ Ty TypeChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         checkValue(*node.children[0], Ty::Error);
         return record(node, Ty::Error);
     case NodeKind::Null: // `return null;` in a Result<opt<T>> function is a success holding null
-        return record(
-            node, checkNull(node, outerHint.is(TyKind::Result) ? outerHint.element() : outerHint));
+        return record(node,
+                      check_.flow.checkNull(node, outerHint.is(TyKind::Result) ? outerHint.element()
+                                                                               : outerHint));
     default:
         report(DiagnosticCode::NotSupportedYet, node, "this expression form is not supported yet");
         return record(node, Ty::Error);
     }
 }
 
-Ty TypeChecker::checkUnary(const SyntaxNode &node, Ty hint) {
-    const SyntaxNode &operand = *node.children[0];
-    if (node.text == "-" && operand.kind == NodeKind::Integer) {
-        Ty type = checkIntegerLiteral(operand, hint, true);
-        record(operand, type);
-        return type;
-    }
-    if (node.text == "!") {
-        Ty type = checkValue(operand, Ty::Bool);
-        if (type != Ty::Bool && type != Ty::Error)
-            report(DiagnosticCode::InvalidOperandType, node,
-                   "operator `!` needs a bool operand, found " + std::string(tyName(type)));
-        return type == Ty::Bool ? Ty::Bool : Ty::Error;
-    }
-    Ty type = checkValue(operand, hint);
-    if (type == Ty::Error)
-        return Ty::Error;
-    if (node.text == "-" && !(isSignedIntegerTy(type) || type == Ty::Double)) {
-        report(DiagnosticCode::InvalidOperandType, node,
-               "operator `-` cannot be applied to " + std::string(tyName(type)),
-               "negation needs a signed integer or double");
-        return Ty::Error;
-    }
-    if (node.text == "~" && !isIntegerTy(type)) {
-        report(DiagnosticCode::InvalidOperandType, node,
-               "operator `~` needs an integer operand, found " + std::string(tyName(type)));
-        return Ty::Error;
+Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint) {
+    Ty type = checkExpression(node, hint);
+    if (type == Ty::Void) {
+        report(DiagnosticCode::VoidValueUsed, node, "a void call has no value to use");
+        return record(node, Ty::Error);
     }
     return type;
 }
 
+void ExpressionChecker::checkCondition(const SyntaxNode &node) {
+    Ty type = checkValue(node, Ty::Bool);
+    if (type != Ty::Bool && type != Ty::Error)
+        report(DiagnosticCode::ConditionNotBool, node,
+               "a condition must be bool, found " + std::string(tyName(type)),
+               "write the comparison explicitly, for example `x != 0`");
+}
+
 // The result type of `left op right` once both operand types are known and equal.
-Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty left, Ty right) {
+Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty left,
+                                   Ty right) {
     if (left == Ty::Error || right == Ty::Error)
         return Ty::Error;
     if (left != right) {
@@ -296,7 +252,64 @@ Ty TypeChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty l
     return invalid();
 }
 
-Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
+// Largest magnitude an integer type holds; `negated` allows -2^(n-1) for signed types.
+Ty ExpressionChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool negated) {
+    Ty type = isIntegerTy(hint) ? hint : Ty::Int;
+    unsigned bits = bitsOf(type);
+    uint64_t magnitude = node.integerValue;
+    uint64_t limit = 0;
+    if (isSignedIntegerTy(type))
+        limit = negated ? uint64_t(1) << (bits - 1) : (uint64_t(1) << (bits - 1)) - 1;
+    else
+        limit = bits == 64 ? UINT64_MAX : (uint64_t(1) << bits) - 1;
+    if (!isIntegerTy(hint) && hint != Ty::Error && hint != Ty::Void && isNumericTy(hint)) {
+        report(DiagnosticCode::TypeMismatch, node,
+               "an integer literal cannot be used as " + std::string(tyName(hint)),
+               "write a fractional literal such as `5.0`");
+        return Ty::Error;
+    }
+    if ((negated && !isSignedIntegerTy(type)) || (magnitude > limit && compilerMutation() != 20)) {
+        report(DiagnosticCode::LiteralOutOfRange, node,
+               "the literal " + std::string(negated ? "-" : "") + std::string(node.text) +
+                   " does not fit " + tyName(type),
+               "use a wider type or `as`");
+        return Ty::Error;
+    }
+    return type;
+}
+
+Ty ExpressionChecker::checkUnary(const SyntaxNode &node, Ty hint) {
+    const SyntaxNode &operand = *node.children[0];
+    if (node.text == "-" && operand.kind == NodeKind::Integer) {
+        Ty type = checkIntegerLiteral(operand, hint, true);
+        record(operand, type);
+        return type;
+    }
+    if (node.text == "!") {
+        Ty type = checkValue(operand, Ty::Bool);
+        if (type != Ty::Bool && type != Ty::Error)
+            report(DiagnosticCode::InvalidOperandType, node,
+                   "operator `!` needs a bool operand, found " + std::string(tyName(type)));
+        return type == Ty::Bool ? Ty::Bool : Ty::Error;
+    }
+    Ty type = checkValue(operand, hint);
+    if (type == Ty::Error)
+        return Ty::Error;
+    if (node.text == "-" && !(isSignedIntegerTy(type) || type == Ty::Double)) {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "operator `-` cannot be applied to " + std::string(tyName(type)),
+               "negation needs a signed integer or double");
+        return Ty::Error;
+    }
+    if (node.text == "~" && !isIntegerTy(type)) {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "operator `~` needs an integer operand, found " + std::string(tyName(type)));
+        return Ty::Error;
+    }
+    return type;
+}
+
+Ty ExpressionChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     std::string op(node.text);
     const SyntaxNode &left = *node.children[0];
     const SyntaxNode &right = *node.children[1];
@@ -317,7 +330,7 @@ Ty TypeChecker::checkBinary(const SyntaxNode &node, Ty hint) {
 }
 
 // Every source x target x mode cell is decided by castRule (CastRules.cpp, #332 step 3).
-Ty TypeChecker::checkCast(const SyntaxNode &node) {
+Ty ExpressionChecker::checkCast(const SyntaxNode &node) {
     Ty source = checkValue(*node.children[0], Ty::Error);
     Ty target = types_.resolveType(*node.children[1]);
     if (source == Ty::Error || target == Ty::Error)

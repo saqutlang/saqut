@@ -1,12 +1,6 @@
-// Type checker: structs (#315, DECISIONS.md L-7.1-7.4). A struct is a nominal reference type.
-// Names are declared first, fields resolved after, so a field may name a struct declared later.
-// A struct may refer to itself only through opt (an opt field can be null; an array can be
-// empty); containing itself directly could never be built.
-#include "compiler/TypeChecker.h"
+// ExpressionChecker: array and struct literals and `a[i]` (DECISIONS.md L-7, L-9).
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
-
-#include <algorithm>
-#include <functional>
 
 namespace saqut::compiler {
 
@@ -14,9 +8,39 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+// `[a, b]`: the element type comes only from the context (`let a : int[] = [1, 2];`); without one
+// the literal is an error (DECISIONS.md L-9.2), also `[]`.
+Ty ExpressionChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
+    if (!hint.is(TyKind::Array)) {
+        if (hint != Ty::Error)
+            report(DiagnosticCode::TypeMismatch, node,
+                   "an array literal cannot be used as " + tyName(hint));
+        else
+            report(DiagnosticCode::TypeMismatch, node,
+                   "the element type of this array literal is not known",
+                   "declare it first: `let values : int[] = [1, 2];`");
+        for (const SyntaxNode *element : node.children)
+            checkValue(*element, Ty::Error);
+        return Ty::Error;
+    }
+    Ty element = hint.element();
+    bool ok = true;
+    for (const SyntaxNode *item : node.children) {
+        Ty actual = checkValue(*item, element);
+        if (actual == Ty::Error) {
+            ok = false;
+        } else if (!types_.accepts(element, actual) && compilerMutation() != 37) { // mutation 37
+            report(DiagnosticCode::TypeMismatch, *item,
+                   "array element: expected " + tyName(element) + ", found " + tyName(actual));
+            ok = false;
+        }
+    }
+    return ok ? hint : Ty::Error;
+}
+
 // `{field = value, ...}`: the struct comes from the context; every field that is not an opt is
 // required; an omitted opt field is null.
-Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
+Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     if (!hint.is(TyKind::Struct)) {
         report(DiagnosticCode::TypeMismatch, node,
                hint == Ty::Error ? std::string("the struct type of this literal is not known")
@@ -46,7 +70,7 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         if (index < 0) {
             report(DiagnosticCode::UndefinedName, *initializer,
                    "`" + info.name + "` has no field `" + name + "`",
-                   "available: " + fieldList(info));
+                   "available: " + MemberChecker::fieldList(info));
             ok = false;
             if (!initializer->children.empty())
                 checkValue(*initializer->children[0], Ty::Error);
@@ -82,25 +106,24 @@ Ty TypeChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     return ok ? hint : Ty::Error;
 }
 
-std::string TypeChecker::fieldList(const StructInfo &info) {
-    std::string text;
-    for (const FieldInfo &field : info.fields)
-        text += (text.empty() ? "" : ", ") + field.name;
-    return text;
-}
-
-// `p.field`: the field's type; the emitter reads it by index.
-Ty TypeChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
-    const StructInfo &info = *base.structInfo();
-    std::string name(node.text);
-    int index = info.fieldIndex(name);
-    if (index < 0) {
-        report(DiagnosticCode::UndefinedName, node,
-               "`" + info.name + "` has no field `" + name + "`", "available: " + fieldList(info));
+// `a[i]`: arrays only (a string is indexed with `s.at(i)`); the index is an int.
+Ty ExpressionChecker::checkIndex(const SyntaxNode &node) {
+    Ty base = checkValue(*node.children[0], Ty::Error);
+    Ty index = checkValue(*node.children[1], Ty::Int);
+    if (index != Ty::Error && index != Ty::Int)
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "an index must be int, found " + tyName(index),
+               "convert explicitly, for example `i as int`");
+    if (base == Ty::Error)
+        return Ty::Error;
+    if (!base.is(TyKind::Array)) {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "only an array can be indexed, found " + tyName(base));
         return Ty::Error;
     }
-    program_.fieldIndices[&node] = index;
-    return substitute(info.fields[index].type, bindingsOf(base)); // `Pair<int, string>.first`
+    if (index != Ty::Int)
+        return Ty::Error;
+    return base.isShared() ? Ty::sharedOf(base.element()) : base.element();
 }
 
 } // namespace saqut::compiler

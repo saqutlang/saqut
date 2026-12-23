@@ -1,10 +1,6 @@
-// Type checker: switch (DECISIONS.md L-6.4, 6.6). The subject is an integer, an enum or a string;
-// a case value is a constant of the same type (a literal or an enum member) and appears once.
-// Over an enum every member must be handled (or `default` given). As a value, a complete switch
-// (default, or every member) has type T, otherwise opt<T>.
-#include "compiler/TypeChecker.h"
+// FlowChecker: `switch` (DECISIONS.md L-6.4, 6.6) and errors as values (L-8.5-8.7, K-14).
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
-
 #include <set>
 
 namespace saqut::compiler {
@@ -13,9 +9,75 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+Ty FlowChecker::checkSwitchExpression(const SyntaxNode &node, Ty hint) {
+    body_.function.yields.push_back({hint});
+    SwitchShape shape = checkSwitchCases(node, true);
+    YieldContext context = body_.function.yields.back();
+    body_.function.yields.pop_back();
+    return finishYield(context, node, shape.complete);
+}
+
+// `x?`: the success value; a failure returns from the function, which must return a Result.
+Ty FlowChecker::checkPropagate(const SyntaxNode &node) {
+    Ty operand = check_.expressions.checkValue(*node.children[0], Ty::Error);
+    if (operand == Ty::Error)
+        return Ty::Error;
+    if (!operand.is(TyKind::Result)) {
+        report(DiagnosticCode::TypeMismatch, node, "`?` needs a Result, found " + tyName(operand),
+               "only a Result can fail");
+        return Ty::Error;
+    }
+    if (!body_.function.current->returnType.is(TyKind::Result) &&
+        compilerMutation() != 60) { // mutation 60
+        report(DiagnosticCode::ReturnTypeMismatch, node,
+               "`?` passes the failure up, so " +
+                   (body_.function.current->isLambda ? "the lambda"
+                                                     : "`" + body_.function.current->name + "`") +
+                   " must return a Result",
+               "handle it here with `catch e { ... }` or `??`");
+        return Ty::Error;
+    }
+    return operand.element();
+}
+
+// `x catch e { ... }`: the success value of x, or what the block yields; `e` is the Error.
+Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
+    Ty operand = check_.expressions.checkValue(*node.children[0],
+                                               hint == Ty::Error ? Ty::Error : Ty::resultOf(hint));
+    Ty inner = Ty::Error;
+    if (operand != Ty::Error && !operand.is(TyKind::Result))
+        report(DiagnosticCode::TypeMismatch, *node.children[0],
+               "`catch` needs a Result, found " + tyName(operand),
+               "an opt is handled with `else { ... }`");
+    else if (operand != Ty::Error)
+        inner = operand.element();
+    YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
+    if (inner != Ty::Error) {
+        context.result = inner;
+        context.seen = true;
+    }
+    body_.function.yields.push_back(context);
+    check_.scopes.pushScope();
+    if (!node.text.empty())
+        check_.scopes.declare(node, std::string(node.text), {types_.errorType(), true, false});
+    std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
+    checkValueBranch(*node.children[1]);
+    check_.scopes.restoreAssignments(before);
+    check_.scopes.popScope();
+    context = body_.function.yields.back();
+    body_.function.yields.pop_back();
+    if (inner == Ty::Error)
+        return Ty::Error;
+    return finishYield(context, node, true);
+}
+
+bool FlowChecker::checkSwitchStatement(const SyntaxNode &node) {
+    return checkSwitchCases(node, false).terminates;
+}
+
 // The constant a case value stands for, as text (for duplicates); empty if it is not a constant.
-std::string TypeChecker::caseConstant(const SyntaxNode &value, Ty subject) {
-    Ty type = checkValue(value, subject);
+std::string FlowChecker::caseConstant(const SyntaxNode &value, Ty subject) {
+    Ty type = check_.expressions.checkValue(value, subject);
     if (type == Ty::Error)
         return "";
     if (type != subject) {
@@ -42,9 +104,9 @@ std::string TypeChecker::caseConstant(const SyntaxNode &value, Ty subject) {
 
 // Checks the cases; returns {complete, every branch terminates}. Each body runs in its own scope;
 // the late-local state after the switch is the AND over the bodies that reach the end.
-TypeChecker::SwitchShape TypeChecker::checkSwitchCases(const SyntaxNode &node, bool isValue) {
+FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, bool isValue) {
     SwitchShape shape;
-    Ty subject = checkValue(*node.children[0], Ty::Error);
+    Ty subject = check_.expressions.checkValue(*node.children[0], Ty::Error);
     bool usable = subject == Ty::Error || isIntegerTy(subject) || subject == Ty::String ||
                   subject.is(TyKind::Enum);
     if (!usable)
@@ -52,7 +114,7 @@ TypeChecker::SwitchShape TypeChecker::checkSwitchCases(const SyntaxNode &node, b
                "a switch needs an integer, an enum or a string, found " + tyName(subject));
     std::set<std::string> seen;
     bool hasDefault = false;
-    std::vector<bool> before = assignmentState();
+    std::vector<bool> before = check_.scopes.assignmentState();
     std::vector<bool> merged;
     bool anyReaches = false;
     shape.terminates = true;
@@ -65,7 +127,7 @@ TypeChecker::SwitchShape TypeChecker::checkSwitchCases(const SyntaxNode &node, b
         }
         for (size_t v = 0; v + 1 < item.children.size(); ++v) {
             if (!usable || subject == Ty::Error) {
-                checkValue(*item.children[v], Ty::Error);
+                check_.expressions.checkValue(*item.children[v], Ty::Error);
                 continue;
             }
             std::string constant = caseConstant(*item.children[v], subject);
@@ -73,13 +135,13 @@ TypeChecker::SwitchShape TypeChecker::checkSwitchCases(const SyntaxNode &node, b
                 report(DiagnosticCode::DuplicateDeclaration, *item.children[v],
                        "this case value is handled twice");
         }
-        restoreAssignments(before);
+        check_.scopes.restoreAssignments(before);
         bool terminates = false;
         if (isValue)
             checkValueBranch(*item.children.back());
         else
             terminates = checkBlock(*item.children.back(), true);
-        std::vector<bool> state = assignmentState();
+        std::vector<bool> state = check_.scopes.assignmentState();
         if (isValue || !terminates) {
             if (!anyReaches)
                 merged = state;
@@ -113,20 +175,8 @@ TypeChecker::SwitchShape TypeChecker::checkSwitchCases(const SyntaxNode &node, b
         anyReaches = true;
     }
     if (anyReaches)
-        restoreAssignments(merged);
+        check_.scopes.restoreAssignments(merged);
     return shape;
-}
-
-bool TypeChecker::checkSwitchStatement(const SyntaxNode &node) {
-    return checkSwitchCases(node, false).terminates;
-}
-
-Ty TypeChecker::checkSwitchExpression(const SyntaxNode &node, Ty hint) {
-    body_.function.yields.push_back({hint});
-    SwitchShape shape = checkSwitchCases(node, true);
-    YieldContext context = body_.function.yields.back();
-    body_.function.yields.pop_back();
-    return finishYield(context, node, shape.complete);
 }
 
 } // namespace saqut::compiler

@@ -1,7 +1,6 @@
-// Type checker: opt values and control flow used as a value (DECISIONS.md L-6, L-8). `null`,
-// `x ?? y`, `x else { ... }`, a value `if`, loop expressions and `yield`. "May it be null?" is
-// never a separate fact: it is the type (opt<T> or not), computed bottom-up.
-#include "compiler/TypeChecker.h"
+// FlowChecker: opt values and control flow used as a value (DECISIONS.md L-6, L-8). "May it be
+// null?" is never a separate fact: it is the type (opt<T> or not), computed bottom-up.
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -10,7 +9,14 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-Ty TypeChecker::checkNull(const SyntaxNode &node, Ty hint) {
+// The hint for the left side of `??` / `else`: the opt of what the whole expression must be.
+static Ty optionalHint(Ty hint) {
+    if (hint == Ty::Error || hint == Ty::Void || hint.is(TyKind::Optional))
+        return hint;
+    return Ty::optionalOf(hint);
+}
+
+Ty FlowChecker::checkNull(const SyntaxNode &node, Ty hint) {
     if (hint.is(TyKind::Optional))
         return hint;
     if (hint == Ty::Error)
@@ -23,16 +29,9 @@ Ty TypeChecker::checkNull(const SyntaxNode &node, Ty hint) {
     return Ty::Error;
 }
 
-// The hint for the left side of `??` / `else`: the opt of what the whole expression must be.
-static Ty optionalHint(Ty hint) {
-    if (hint == Ty::Error || hint == Ty::Void || hint.is(TyKind::Optional))
-        return hint;
-    return Ty::optionalOf(hint);
-}
-
 // The left side of `??` / `else` must be an opt; returns its inner type (Error if reported).
 // A bare `null` there is an error: the result would always be the fallback.
-Ty TypeChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char *what) {
+Ty FlowChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char *what) {
     if (node.kind == NodeKind::Null) {
         record(node, Ty::Error);
         report(DiagnosticCode::TypeMismatch, node,
@@ -40,7 +39,7 @@ Ty TypeChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
                "write the fallback value directly");
         return Ty::Error;
     }
-    Ty left = checkValue(node, optionalHint(hint));
+    Ty left = check_.expressions.checkValue(node, optionalHint(hint));
     if (left == Ty::Error)
         return Ty::Error;
     if (left.is(TyKind::Result) && std::string(what) == "??")
@@ -56,10 +55,10 @@ Ty TypeChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
 }
 
 // `x ?? y`: the result has y's type, which is T (never null) or opt<T>.
-Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
+Ty FlowChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     Ty inner = checkOptionalOperand(*node.children[0], hint, "??");
     Ty rightHint = hint.is(TyKind::Optional) ? hint : inner;
-    Ty right = checkValue(*node.children[1], rightHint);
+    Ty right = check_.expressions.checkValue(*node.children[1], rightHint);
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
     if (right != inner &&
@@ -74,11 +73,11 @@ Ty TypeChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
 }
 
 // `x == null` / `x != null`: x must be an opt; nothing else compares with null.
-Ty TypeChecker::checkNullComparison(const SyntaxNode &node) {
+Ty FlowChecker::checkNullComparison(const SyntaxNode &node) {
     bool nullOnLeft = node.children[0]->kind == NodeKind::Null;
     const SyntaxNode &value = *node.children[nullOnLeft ? 1 : 0];
     const SyntaxNode &null = *node.children[nullOnLeft ? 0 : 1];
-    Ty type = checkValue(value, Ty::Error);
+    Ty type = check_.expressions.checkValue(value, Ty::Error);
     if (type == Ty::Error)
         return Ty::Error;
     if (!type.is(TyKind::Optional)) {
@@ -92,7 +91,7 @@ Ty TypeChecker::checkNullComparison(const SyntaxNode &node) {
 }
 
 // A yield context: the value `if` / `else` / loop that a `yield` gives its value to.
-void TypeChecker::unifyYield(YieldContext &context, const SyntaxNode &at, Ty type) {
+void FlowChecker::unifyYield(YieldContext &context, const SyntaxNode &at, Ty type) {
     if (type == Ty::Error) {
         context.failed = true;
         return;
@@ -115,27 +114,27 @@ void TypeChecker::unifyYield(YieldContext &context, const SyntaxNode &at, Ty typ
     context.failed = true;
 }
 
-bool TypeChecker::checkYield(const SyntaxNode &node) {
+bool FlowChecker::checkYield(const SyntaxNode &node) {
     if (body_.function.yields.empty()) {
         report(DiagnosticCode::InvalidOperandType, node,
                "`yield` is only allowed inside a value if, else block or loop",
                "use `return` to leave the function");
         if (!node.children.empty())
-            checkValue(*node.children[0], Ty::Error);
+            check_.expressions.checkValue(*node.children[0], Ty::Error);
         return true;
     }
     if (node.children.empty())
         return !body_.function.yields.back()
                     .isLoop; // a yield without a value: the parser reported it
     YieldContext &context = body_.function.yields.back();
-    Ty type = checkValue(*node.children[0], context.hint);
+    Ty type = check_.expressions.checkValue(*node.children[0], context.hint);
     unifyYield(context, node, type);
     return !context.isLoop; // in a loop `yield` adds an element and goes on
 }
 
 // The result of a value `if` / `else`: the branches' common type, opt when a branch may be
 // missing. A context where no branch yielded takes the hint (every branch left another way).
-Ty TypeChecker::finishYield(const YieldContext &context, const SyntaxNode &node, bool complete) {
+Ty FlowChecker::finishYield(const YieldContext &context, const SyntaxNode &node, bool complete) {
     if (context.failed)
         return Ty::Error;
     Ty result = context.seen ? context.result : context.hint;
@@ -149,26 +148,26 @@ Ty TypeChecker::finishYield(const YieldContext &context, const SyntaxNode &node,
 }
 
 // One branch of a value `if` must end with yield/return/break/continue on every path.
-void TypeChecker::checkValueBranch(const SyntaxNode &block) {
+void FlowChecker::checkValueBranch(const SyntaxNode &block) {
     if (!checkBlock(block, true))
         report(DiagnosticCode::MissingReturn, block,
                "this branch does not give a value: end it with `yield`",
                "every path of a value `if` ends with `yield`, `return`, `break` or `continue`");
 }
 
-Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
+Ty FlowChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
     body_.function.yields.push_back({hint});
     const SyntaxNode *current = &node;
     bool complete = false;
     // Every branch ends with yield/return/break, so each one "reaches" the end through its yield;
     // the late locals assigned after the expression are those every branch assigned.
-    std::vector<bool> before = assignmentState();
+    std::vector<bool> before = check_.scopes.assignmentState();
     std::vector<bool> merged;
     bool first = true;
     auto branch = [&](const SyntaxNode &block) {
-        restoreAssignments(before);
+        check_.scopes.restoreAssignments(before);
         checkValueBranch(block);
-        std::vector<bool> state = assignmentState();
+        std::vector<bool> state = check_.scopes.assignmentState();
         if (first)
             merged = state;
         else
@@ -177,8 +176,8 @@ Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
         first = false;
     };
     for (;;) {
-        checkCondition(*current->children[0]);
-        before = assignmentState();
+        check_.expressions.checkCondition(*current->children[0]);
+        before = check_.scopes.assignmentState();
         branch(*current->children[1]);
         if (current->children.size() < 3) {
             for (size_t i = 0; i < merged.size() && i < before.size(); ++i)
@@ -194,14 +193,14 @@ Ty TypeChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
         record(otherwise, Ty::Error); // the inner `if` of a chain shares this context
         current = &otherwise;
     }
-    restoreAssignments(merged);
+    check_.scopes.restoreAssignments(merged);
     YieldContext context = body_.function.yields.back();
     body_.function.yields.pop_back();
     return finishYield(context, node, complete);
 }
 
 // `x else { ... }`: the value of x, or what the block yields when x is null.
-Ty TypeChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
+Ty FlowChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
     Ty inner = checkOptionalOperand(*node.children[0], hint, "else");
     YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
     if (inner != Ty::Error) {
@@ -209,9 +208,9 @@ Ty TypeChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
         context.seen = true;
     }
     body_.function.yields.push_back(context);
-    std::vector<bool> before = assignmentState(); // the block may not run
+    std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
     checkValueBranch(*node.children[1]);
-    restoreAssignments(before);
+    check_.scopes.restoreAssignments(before);
     context = body_.function.yields.back();
     body_.function.yields.pop_back();
     if (inner == Ty::Error)
@@ -220,7 +219,7 @@ Ty TypeChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
 }
 
 // A loop used as a value collects every `yield` into a new array (zero rounds: empty array).
-Ty TypeChecker::checkLoopExpression(const SyntaxNode &node, Ty hint) {
+Ty FlowChecker::checkLoopExpression(const SyntaxNode &node, Ty hint) {
     Ty elementHint = hint.is(TyKind::Array) ? hint.element() : Ty::Error;
     YieldContext context{elementHint};
     context.isLoop = true;

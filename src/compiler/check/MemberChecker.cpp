@@ -1,9 +1,7 @@
-// Type checker: arrays and members (issue #333, DECISIONS.md L-9-L-10). Array literals take their
-// element type from the context; `a[i]` needs an int index; members come from BuiltinMembers.
+// MemberChecker: members of values, type names and enums (DECISIONS.md L-9, L-10).
 #include "compiler/BuiltinMembers.h"
-#include "compiler/TypeChecker.h"
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
-
 #include <utility>
 
 namespace saqut::compiler {
@@ -12,67 +10,11 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// `[a, b]`: the element type comes only from the context (`let a : int[] = [1, 2];`); without one
-// the literal is an error (DECISIONS.md L-9.2), also `[]`.
-Ty TypeChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
-    if (!hint.is(TyKind::Array)) {
-        if (hint != Ty::Error)
-            report(DiagnosticCode::TypeMismatch, node,
-                   "an array literal cannot be used as " + tyName(hint));
-        else
-            report(DiagnosticCode::TypeMismatch, node,
-                   "the element type of this array literal is not known",
-                   "declare it first: `let values : int[] = [1, 2];`");
-        for (const SyntaxNode *element : node.children)
-            checkValue(*element, Ty::Error);
-        return Ty::Error;
-    }
-    Ty element = hint.element();
-    bool ok = true;
-    for (const SyntaxNode *item : node.children) {
-        Ty actual = checkValue(*item, element);
-        if (actual == Ty::Error) {
-            ok = false;
-        } else if (!types_.accepts(element, actual) && compilerMutation() != 37) { // mutation 37
-            report(DiagnosticCode::TypeMismatch, *item,
-                   "array element: expected " + tyName(element) + ", found " + tyName(actual));
-            ok = false;
-        }
-    }
-    return ok ? hint : Ty::Error;
-}
+MemberChecker::MemberChecker(BodyChecker &check)
+    : CheckerPart(check.context()), check_(check), types_(check.types), uses_(check.uses),
+      standard_(check.standard) {}
 
-// `a[i]`: arrays only (a string is indexed with `s.at(i)`); the index is an int.
-Ty TypeChecker::checkIndex(const SyntaxNode &node) {
-    Ty base = checkValue(*node.children[0], Ty::Error);
-    Ty index = checkValue(*node.children[1], Ty::Int);
-    if (index != Ty::Error && index != Ty::Int)
-        report(DiagnosticCode::TypeMismatch, *node.children[1],
-               "an index must be int, found " + tyName(index),
-               "convert explicitly, for example `i as int`");
-    if (base == Ty::Error)
-        return Ty::Error;
-    if (!base.is(TyKind::Array)) {
-        report(DiagnosticCode::InvalidOperandType, node,
-               "only an array can be indexed, found " + tyName(base));
-        return Ty::Error;
-    }
-    if (index != Ty::Int)
-        return Ty::Error;
-    return base.isShared() ? Ty::sharedOf(base.element()) : base.element();
-}
-
-// A Name that is a type keyword and not a variable: `int` in `int.max`.
-Ty TypeChecker::typeNameOf(const SyntaxNode &node) const {
-    if (node.kind != NodeKind::Name || lookup(std::string(node.text)) != nullptr)
-        return Ty::Error;
-    auto userEnum = module_->enums.find(std::string(node.text));
-    if (userEnum != module_->enums.end())
-        return Ty::enumOf(userEnum->second);
-    return typeKeyword(std::string(node.text));
-}
-
-std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node, bool asCall) {
+std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &node, bool asCall) {
     bool writes = std::exchange(body_.assigningField, false); // only this member, not its object
     const SyntaxNode &object = *node.children[0];
     std::string name(node.text);
@@ -109,7 +51,7 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
         owner = "type `" + tyName(typeName) + "`";
     } else {
         Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
-                                                : checkValue(object, Ty::Error);
+                                                : check_.expressions.checkValue(object, Ty::Error);
         if (base == Ty::Error)
             return std::nullopt;
         // built in members of `channel<T>`, though the type behind it is a std class
@@ -186,13 +128,13 @@ std::optional<MemberSignature> TypeChecker::resolveMember(const SyntaxNode &node
     return member;
 }
 
-Ty TypeChecker::checkMember(const SyntaxNode &node) {
+Ty MemberChecker::checkMember(const SyntaxNode &node) {
     std::optional<MemberSignature> member = resolveMember(node, false);
-    return member ? throughShared(*node.children[0], member->result) : Ty::Error;
+    return member ? check_.expressions.throughShared(*node.children[0], member->result) : Ty::Error;
 }
 
 // `a.push(v)`, `int.create(n, v)`: the arguments are checked against the member's parameters.
-Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
+Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
     body_.callArguments = static_cast<int>(node.children.size()) - 1;
     if (callee.text == "onMessage" && node.children.size() == 2 &&
@@ -203,7 +145,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     size_t count = node.children.size() - 1;
     if (!member) {
         for (size_t i = 1; i < node.children.size(); ++i)
-            checkValue(*node.children[i], Ty::Error);
+            check_.expressions.checkValue(*node.children[i], Ty::Error);
         return Ty::Error;
     }
     auto base = program_.types.find(callee.children[0]);
@@ -217,7 +159,7 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
         FunctionInfo &function = *program_.memberFunctions.at(&callee);
         if (!function.typeParameters.empty()) { // a generic std member (monomorphized)
             Ty receiver = program_.types.at(callee.children[0]);
-            Ty result = checkGenericCall(node, function, &receiver);
+            Ty result = check_.calls.checkGenericCall(node, function, &receiver);
             if (result != Ty::Error)
                 uses_.recordCallTarget(node, function);
             return result;
@@ -241,12 +183,12 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
             receiver = found->second;
     }
     if (isChannelTy(receiver) && callee.text == "send")
-        return checkSendArgument(node, receiver) ? member->result : Ty::Error;
-    if (rejectTransferKeywords(node))
+        return check_.expressions.checkSendArgument(node, receiver) ? member->result : Ty::Error;
+    if (check_.expressions.rejectTransferKeywords(node))
         return Ty::Error;
     for (size_t i = 0; i < count; ++i) {
         Ty expected = member->parameters[i];
-        Ty actual = checkArgumentValue(*node.children[i + 1], expected);
+        Ty actual = check_.calls.checkArgumentValue(*node.children[i + 1], expected);
         if (actual == Ty::Error) {
             ok = false;
         } else if (!types_.accepts(expected, actual)) {
@@ -259,6 +201,79 @@ Ty TypeChecker::checkMethodCall(const SyntaxNode &node) {
     if (ok && member->member == BuiltinMember::StandardFunction)
         uses_.recordCallTarget(node, *program_.memberFunctions.at(&callee));
     return ok ? member->result : Ty::Error;
+}
+
+std::string MemberChecker::fieldList(const StructInfo &info) {
+    std::string text;
+    for (const FieldInfo &field : info.fields)
+        text += (text.empty() ? "" : ", ") + field.name;
+    return text;
+}
+
+// `object.<cursor>`
+void MemberChecker::probeMember(const SyntaxNode &node) {
+    const SyntaxNode &object = *node.children[0];
+    Ty typeName = typeNameOf(object);
+    if (typeName != Ty::Error) {
+        context_.probe(Probe::Kind::TypeMember, typeName);
+        return;
+    }
+    Ty base = object.kind == NodeKind::This ? checkThis(object, true)
+                                            : check_.expressions.checkValue(object, Ty::Error);
+    context_.probe(Probe::Kind::Member, base);
+}
+
+// `p.field`: the field's type; the emitter reads it by index.
+Ty MemberChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
+    const StructInfo &info = *base.structInfo();
+    std::string name(node.text);
+    int index = info.fieldIndex(name);
+    if (index < 0) {
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + info.name + "` has no field `" + name + "`", "available: " + fieldList(info));
+        return Ty::Error;
+    }
+    program_.fieldIndices[&node] = index;
+    return substitute(info.fields[index].type, bindingsOf(base)); // `Pair<int, string>.first`
+}
+
+// A Name that is a type keyword and not a variable: `int` in `int.max`.
+Ty MemberChecker::typeNameOf(const SyntaxNode &node) const {
+    if (node.kind != NodeKind::Name || check_.scopes.lookup(std::string(node.text)) != nullptr)
+        return Ty::Error;
+    auto userEnum = module_->enums.find(std::string(node.text));
+    if (userEnum != module_->enums.end())
+        return Ty::enumOf(userEnum->second);
+    return typeKeyword(std::string(node.text));
+}
+
+// `Color.Red` and `Color.from(n)`.
+std::optional<MemberSignature> MemberChecker::enumMember(const SyntaxNode &node, Ty type,
+                                                         bool asCall) {
+    const EnumInfo &info = *type.enumInfo();
+    std::string name(node.text);
+    if (name == "from") {
+        if (!asCall) {
+            report(DiagnosticCode::InvalidOperandType, node,
+                   "`from` is a method: call it with `(...)`");
+            return std::nullopt;
+        }
+        program_.builtinMembers[&node] = BuiltinMember::EnumFrom;
+        return MemberSignature{BuiltinMember::EnumFrom, true, Ty::resultOf(type), {Ty::Int}, 1};
+    }
+    int index = info.memberIndex(name);
+    if (index < 0 || asCall) {
+        std::string members;
+        for (const EnumMember &member : info.members)
+            members += (members.empty() ? "" : ", ") + member.name;
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + info.name + "` has no member `" + name + "`" + (asCall ? " to call" : ""),
+               "available: " + members + (members.empty() ? "" : ", ") + "from");
+        return std::nullopt;
+    }
+    program_.builtinMembers[&node] = BuiltinMember::EnumValue;
+    program_.enumValues[&node] = info.members[index].value;
+    return MemberSignature{BuiltinMember::EnumValue, false, type, {}, 0};
 }
 
 } // namespace saqut::compiler

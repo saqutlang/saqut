@@ -1,10 +1,8 @@
-// Type checker: lambdas and function-typed parameters (DECISIONS.md L-5). A lambda exists only
-// as a call argument (5.3); a function-typed parameter can only be called or passed on. The body
-// is checked in place, with the outer scopes visible: every outer name it uses becomes a capture
-// of this lambda and of every lambda between it and the name's scope (5.6, 5.8).
-#include "compiler/TypeChecker.h"
+// CallChecker: lambdas and function-typed parameters (DECISIONS.md L-5). A lambda exists only as
+// a call argument (5.3); a function-typed parameter can only be called or passed on.
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
-
+#include <memory>
 #include <utility>
 
 namespace saqut::compiler {
@@ -14,7 +12,7 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 // A direct call argument: the only place where a lambda or a function-typed name is a value.
-Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
+Ty CallChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
     if (argument.kind == frontend::NodeKind::MoveArgument ||
         argument.kind == frontend::NodeKind::CopyArgument) {
         // the callers already decided that the keyword is allowed here
@@ -26,58 +24,13 @@ Ty TypeChecker::checkArgumentValue(const SyntaxNode &argument, Ty expected) {
         return record(argument, type);
     }
     if (argument.kind == frontend::NodeKind::ShareArgument)
-        return checkShare(argument, expected);
+        return check_.expressions.checkShare(argument, expected);
     body_.functionValueAllowed =
         argument.kind == NodeKind::Lambda || argument.kind == NodeKind::Name;
-    return checkValue(argument, expected);
+    return check_.expressions.checkValue(argument, expected);
 }
 
-const Symbol *TypeChecker::resolveName(const SyntaxNode &at, const std::string &name, bool writes) {
-    if (context_.isProbe(name))
-        context_.probe(Probe::Kind::Name);
-    for (size_t depth = body_.scopes.size(); depth-- > 0;) {
-        auto found = body_.scopes[depth].find(name);
-        if (found == body_.scopes[depth].end())
-            continue;
-        captureName(at, name, found->second, depth, writes);
-        if (!writes)
-            nameReads_[&at] = found->second.id;
-        if (program_.editor && compilerMutation() != 283) // mutation 283: uses are not recorded
-            program_.record.localUses[&at] = found->second.declaredAt;
-        return &found->second;
-    }
-    return nullptr;
-}
-
-// The name lives in body_.scopes[depth]: every lambda whose scopes start above it captures it.
-void TypeChecker::captureName(const SyntaxNode &at, const std::string &name, const Symbol &symbol,
-                              size_t depth, bool writes) {
-    bool captured = false;
-    for (size_t i = body_.lambdas.size(); i-- > 0 && body_.lambdas[i].scopeBase > depth;) {
-        captured = true;
-        FunctionInfo &lambda = *body_.lambdas[i].info;
-        bool known = false;
-        for (const auto &capture : lambda.captures)
-            known = known || capture.name == name;
-        if (!known)
-            lambda.captures.push_back({name, symbol.type});
-        if (body_.lambdas[i].callback)
-            boxCapture(at, name, symbol);
-    }
-    if (!captured)
-        return;
-    if (symbol.late && !symbol.assigned && compilerMutation() != 79) { // mutation 79
-        report(DiagnosticCode::UninitializedVariable, at,
-               "`" + name + "` is used by a lambda before it is assigned on every path",
-               "assign it before the call that receives the lambda");
-    }
-    if (symbol.isParameter && !symbol.type.is(TyKind::Function))
-        symbol.owner->capturedParameters[symbol.parameterIndex] = true;
-    if (writes)
-        lambdaWrites_.insert(symbol.id);
-}
-
-Ty TypeChecker::checkLambda(const SyntaxNode &node) {
+Ty CallChecker::checkLambda(const SyntaxNode &node) {
     auto owned = std::make_unique<FunctionInfo>();
     FunctionInfo &info = *owned;
     info.isLambda = true;
@@ -100,7 +53,7 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
     FunctionFrame outer = std::exchange(body_.function, FunctionFrame{&info});
     body_.lambdas.push_back(
         {&info, body_.scopes.size(), &node == body_.callbackLambda, outer.current});
-    pushScope();
+    check_.scopes.pushScope();
     const SyntaxNode &parameters = *node.children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {
         const SyntaxNode &parameter = *parameters.children[i];
@@ -108,15 +61,15 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
             report(DiagnosticCode::TypeMismatch, parameter, "a parameter cannot have type void");
         Symbol symbol{info.parameters[i], false, true, i};
         symbol.owner = &info;
-        declare(parameter, info.parameterNames[i], symbol);
+        check_.scopes.declare(parameter, info.parameterNames[i], symbol);
     }
-    bool terminates = checkBlock(*node.children[2], false);
+    bool terminates = check_.flow.checkBlock(*node.children[2], false);
     if (!terminates && info.returnType != Ty::Void && info.returnType != Ty::Error)
         report(DiagnosticCode::MissingReturn, node,
                "the lambda must return a value of type " + tyName(info.returnType) +
                    " on every path",
                "add a `return` at the end of the lambda");
-    popScope();
+    check_.scopes.popScope();
     body_.lambdas.pop_back();
     body_.function = std::move(outer);
     if (broken)
@@ -125,7 +78,7 @@ Ty TypeChecker::checkLambda(const SyntaxNode &node) {
 }
 
 // `check(v)` where `check` is a function-typed parameter (or a capture of one).
-Ty TypeChecker::checkLocalCall(const SyntaxNode &node, const Symbol &symbol) {
+Ty CallChecker::checkLocalCall(const SyntaxNode &node, const Symbol &symbol) {
     record(*node.children[0], symbol.type);
     FunctionInfo target;
     target.name = std::string(node.children[0]->text);
@@ -135,13 +88,6 @@ Ty TypeChecker::checkLocalCall(const SyntaxNode &node, const Symbol &symbol) {
     if (!checkArguments(node, target))
         return Ty::Error;
     return target.returnType;
-}
-
-// Reads of a variable that a lambda assigns: see TypedProgram::sharedReads.
-void TypeChecker::finishSharedReads() {
-    for (const auto &[node, id] : nameReads_)
-        if (lambdaWrites_.count(id) != 0 && compilerMutation() != 80) // mutation 80
-            program_.sharedReads.insert(node);
 }
 
 } // namespace saqut::compiler

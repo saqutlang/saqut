@@ -1,0 +1,61 @@
+// Control flow, as statements and as values: blocks, declarations, assignment, branches, loops,
+// `switch`, `yield`, opt and Result handling.
+#pragma once
+
+#include "compiler/check/CheckContext.h"
+#include "compiler/check/StandardLibrary.h"
+#include "compiler/check/UseGraphRecorder.h"
+#include <string>
+#include <vector>
+
+namespace saqut::compiler {
+
+class BodyChecker;
+
+class FlowChecker : private CheckerPart {
+  public:
+    explicit FlowChecker(BodyChecker &check);
+
+    bool checkBlock(const frontend::SyntaxNode &node, bool newScope);
+    Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkCoalesce(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkNullComparison(const frontend::SyntaxNode &node);
+    Ty checkIfExpression(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkElseBlock(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkLoopExpression(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkSwitchExpression(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkPropagate(const frontend::SyntaxNode &node);
+    Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
+
+  private:
+    struct SwitchShape {
+        bool complete = false;   // default, or every enum member
+        bool terminates = false; // every case leaves (statement form)
+    };
+    // Returns true when control can never fall through the statement (return/break/continue ...).
+    bool checkStatement(const frontend::SyntaxNode &node);
+    Ty checkOptionalOperand(const frontend::SyntaxNode &node, Ty hint, const char *what);
+    bool checkYield(const frontend::SyntaxNode &node);
+    bool checkSwitchStatement(const frontend::SyntaxNode &node);
+    void checkDeclaration(const frontend::SyntaxNode &node);
+    void checkAssignment(const frontend::SyntaxNode &node);
+    Ty checkAssignmentTarget(const frontend::SyntaxNode &target);
+    bool checkIf(const frontend::SyntaxNode &node);
+    void checkWhile(const frontend::SyntaxNode &node);
+    void checkFor(const frontend::SyntaxNode &node);
+    void checkForEach(const frontend::SyntaxNode &node);
+    void checkForEachBody(const frontend::SyntaxNode &node, Ty declared, bool overArray);
+    void checkReturn(const frontend::SyntaxNode &node);
+    void unifyYield(YieldContext &context, const frontend::SyntaxNode &at, Ty type);
+    Ty finishYield(const YieldContext &context, const frontend::SyntaxNode &node, bool complete);
+    void checkValueBranch(const frontend::SyntaxNode &block);
+    std::string caseConstant(const frontend::SyntaxNode &value, Ty subject);
+    SwitchShape checkSwitchCases(const frontend::SyntaxNode &node, bool isValue);
+
+    BodyChecker &check_;
+    TypeResolver &types_;
+    UseGraphRecorder &uses_;
+    StandardLibrary &standard_;
+};
+
+} // namespace saqut::compiler

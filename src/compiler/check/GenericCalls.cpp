@@ -1,8 +1,5 @@
-// Type checker: generics (DECISIONS.md L-7.7, 7.10; monomorphization DECISIONS.md K-41). A generic
-// body is checked once with `T` as an opaque type: only what its constraint allows works on it
-// (`==`/`!=` with Equatable, also `<`... with Comparable). At a call the type arguments are worked
-// out from the arguments; the emitter makes one copy per set of type arguments.
-#include "compiler/TypeChecker.h"
+// CallChecker: generic calls and the built-in functions (DECISIONS.md L-7.7, L-8.5).
+#include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -10,11 +7,10 @@ namespace saqut::compiler {
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
-using Constraint = TypeParameterInfo::Constraint;
 
 // A call of a generic function: arguments that show their type first, bare literals after with
 // the worked-out type as their context; every type parameter must be worked out.
-Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target,
+Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target,
                                  const Ty *receiver) {
     // a member call `a.map(f)` passes the receiver as the first parameter: it is already checked
     size_t first = receiver != nullptr ? 1 : 0;
@@ -83,6 +79,77 @@ Ty TypeChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
     }
     program_.typeArguments[&node] = arguments;
     return ok ? substitute(target.returnType, bindings) : Ty::Error;
+}
+
+Ty CallChecker::checkPrint(const SyntaxNode &node) {
+    size_t argumentCount = node.children.size() - 1;
+    if (argumentCount != 1) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "print takes exactly one argument, found " + std::to_string(argumentCount),
+               "available: print(string), print(int)");
+        for (size_t i = 1; i < node.children.size(); ++i)
+            check_.expressions.checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    Ty type = check_.expressions.checkValue(*node.children[1], Ty::Error);
+    if (type == Ty::Error)
+        return Ty::Error;
+    for (auto &builtin : program_.builtins) {
+        if (builtin->parameters[0] == type) {
+            program_.callTargets[&node] = builtin.get();
+            return Ty::Void;
+        }
+    }
+    report(DiagnosticCode::NoMatchingOverload, node,
+           "no matching overload for print(" + std::string(tyName(type)) +
+               "); available: print(string), print(int)",
+           "convert explicitly, for example `print(value as int)`");
+    return Ty::Error;
+}
+
+// `Error("message")`: a value of the built-in Error struct.
+Ty CallChecker::checkErrorCall(const SyntaxNode &node) {
+    size_t count = node.children.size() - 1;
+    if (count != 1) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`Error` takes 1 argument (the message), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            check_.expressions.checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    Ty message = check_.expressions.checkValue(*node.children[1], Ty::String);
+    if (message != Ty::Error && message != Ty::String) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "the message of `Error` must be a string, found " + tyName(message));
+        return Ty::Error;
+    }
+    program_.errorCalls.insert(&node);
+    return message == Ty::Error ? Ty::Error : types_.errorType();
+}
+
+// `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value,
+// not an opt: unwrap it first, so the program decides what a missing object means.
+Ty CallChecker::checkWeakCall(const SyntaxNode &node) {
+    size_t count = node.children.size() - 1;
+    if (count != 1) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`weak` takes 1 argument (the object), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            check_.expressions.checkValue(*node.children[i], Ty::Error);
+        return Ty::Error;
+    }
+    Ty target = check_.expressions.checkValue(*node.children[1], Ty::Error);
+    if (target == Ty::Error)
+        return Ty::Error;
+    if (!isWeakTarget(target)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               "`weak(x)` needs a class object, found " + tyName(target),
+               target.is(TyKind::Optional) ? "unwrap the opt first"
+                                           : "only class objects can be weak targets");
+        return Ty::Error;
+    }
+    program_.weakCalls.insert(&node);
+    return Ty::weakOf(target);
 }
 
 } // namespace saqut::compiler
