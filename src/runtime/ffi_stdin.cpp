@@ -6,6 +6,7 @@
 
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/blocking.h"
+#include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
 #include "runtime/watcher.h"
@@ -13,7 +14,6 @@
 
 #include <cerrno>
 #include <cstdio>
-#include <cstring>
 #include <mutex>
 #include <poll.h>
 #include <string>
@@ -142,15 +142,13 @@ extern "C" int32_t rt_stdin_read(int32_t mode, void *data) {
         std::unique_lock<std::mutex> lock(input().mutex);
         if (take(input(), mode, taken, status))
             break;
-        if (int error = more(input(), lock))
-            return -error;
+        if (int error = more(input(), lock)) {
+            setForeignError(error);
+            return 2;
+        }
     }
-    if (!taken.empty()) {
-        rt_array_reserve(data, static_cast<int64_t>(taken.size()));
-        auto *array = static_cast<ArrayHeader *>(data);
-        std::memcpy(array->data, taken.data(), taken.size());
-        array->len = static_cast<int64_t>(taken.size());
-    }
+    if (!taken.empty())
+        fillBytes(data, taken);
     return status;
 }
 

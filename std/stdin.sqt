@@ -4,20 +4,18 @@
 // input parks; the others go on. The body is src/runtime/ffi_stdin.cpp.
 
 // Appends to `data`; mode 0: one line without its `\n`, mode 1: all that is left. Returns 0 when
-// it appended, 1 at the end of the input, else the negated error number.
+// it appended, 1 at the end of the input, 2 when the input cannot be read (`reason` says why).
 int fetch(mode : int, data : byte[]) : rt_stdin_read from "runtime";
 
-string failure(status : int) {
-    return "cannot read standard input (error " + ((0 - status) as string) + ")";
-}
+string reason() : rt_ffi_error_reason from "runtime";
 
 // The next line, null at the end of the input. A last line without `\n` is a line; a `\r` before
 // the `\n` stays.
 export Result<opt<string>> readLine() {
     let data : byte[] = [];
     let status : int = fetch(0, data);
-    if (status < 0) {
-        return Error(failure(status));
+    if (status == 2) {
+        return Error("readLine: " + reason());
     }
     if (status == 1) {
         return null;
@@ -28,8 +26,8 @@ export Result<opt<string>> readLine() {
 export Result<byte[]> readBytes() {
     let data : byte[] = [];
     let status : int = fetch(1, data);
-    if (status < 0) {
-        return Error(failure(status));
+    if (status == 2) {
+        return Error("readBytes: " + reason());
     }
     return data;
 }

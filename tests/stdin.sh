@@ -181,7 +181,7 @@ for workers in 1 4; do
   got=$(run lines <"$WORK/input" 2>&1)
   check "file $w" $'<x> 1\n<y> 1\nlines 2\nstill ended' "$got"
   got=$(run lines <&- 2>&1); code=$?
-  check "closed $w" 'cannot read standard input (error 9)' "$got"
+  check "closed $w" 'readLine: Bad file descriptor' "$got"
   check "closed code $w" 3 "$code"
   # pieces arrive one after another; the pipe closes in the middle of a line
   got=$( (printf 'he'; sleep 0.2; printf 'llo\nwor'; sleep 0.2; printf 'ld') | run lines 2>&1)
