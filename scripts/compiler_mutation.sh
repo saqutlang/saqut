@@ -235,16 +235,52 @@ SHARD=${SHARD:-1/1}
 status=0
 position=0
 # The suite's output goes to a file of limited size, and the suite is the first to die when memory
-# runs out. Mutation 24 makes programs allocate without end: their address space is limited, or the
-# processes it leaves behind take the memory of the next mutations.
-out=$(mktemp)
-trap 'rm -f "$out"' EXIT
-run_suite() { # mutation, binary, suite
+# runs out. Mutations 24 and 216 make programs allocate without end (216: a process of several GB):
+# their address space is limited.
+# Every run has a session of its own: what a run leaves behind (a grandchild that outlived the
+# timeout, a traced process) is killed and waited for, or it takes the memory of the next mutations.
+tmp=$(mktemp -d)
+out=$tmp/out
+mkfifo "$tmp/pipe"
+session=
+end_session() { # kills what is left of the current run and waits until it is gone
+  [ -n "$session" ] || return 0
+  local left
+  left=$(ps -o stat=,comm= -s "$session" | awk '$1 !~ /^Z/ { print $2 }' | sort | uniq -c | tr -s ' \n' ' ')
+  [ -z "$left" ] || echo "    killed leftover processes:$left"
+  for _ in $(seq 300); do
+    pkill -KILL -s "$session" 2>/dev/null
+    # a zombie holds no memory
+    ps -o stat= -s "$session" | grep -q '^[^Z]' || { session=; return 0; }
+    sleep 0.1
+  done
+  echo "ERROR: processes of session $session survive SIGKILL"
+  status=1
+  session=
+}
+trap 'end_session; rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+run_isolated() { # address space limit in KiB or "", timeout in seconds, command...
+  local memory=$1 rc
+  shift
+  head -c 67108864 <"$tmp/pipe" >"$out" &
+  local reader=$!
   (
     echo 1000 >/proc/self/oom_score_adj
-    [ "$1" != 24 ] || ulimit -v 2000000
-    SAQUT_COMPILER_MUTATE=$1 exec timeout 900 "$2" ${3:+"$3"}
-  ) 2>&1 | head -c 67108864 >"$out"
+    [ -z "$memory" ] || ulimit -v "$memory"
+    exec setsid timeout "$@"
+  ) >"$tmp/pipe" 2>&1 &
+  session=$!
+  wait "$session"
+  rc=$?
+  end_session
+  wait "$reader"
+  return $rc
+}
+run_suite() { # mutation, binary, suite
+  local memory=
+  case $1 in 24) memory=2000000 ;; 216) memory=3000000 ;; esac
+  run_isolated "$memory" 900 env SAQUT_COMPILER_MUTATE="$1" "$2" ${3:+"$3"}
 }
 for n in $MUTATIONS; do
   if [ "$n" != 0 ]; then
@@ -272,18 +308,19 @@ for n in $MUTATIONS; do
   fails=$(grep -a -c "$marker" "$out")
   summary=$(grep -a -m1 "$label" "$out" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
+  cp "$out" "$tmp/suite"
   race= # a data race: whether the suite meets it depends on timing, two workers meet it best
   case $n in 228) race=tests/sqt/thread_move_cyclic_type.sqt ;; esac
   if [ -n "$race" ] && [ "$fails" = 0 ]; then
     for _ in $(seq 20); do
-      SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=2 timeout 60 "$saqut" "$race" >/dev/null 2>&1 && continue
+      run_isolated "" 60 env SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=2 "$saqut" "$race" && continue
       fails=1
       summary="caught by $race with 2 workers"
       break
     done
   fi
   echo "COMPILER-MUT $n: $fails failed | $summary"
-  grep -a '\[FAIL\] sqt:' "$out" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
+  grep -a '\[FAIL\] sqt:' "$tmp/suite" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
   if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
 done
@@ -291,7 +328,8 @@ if [ -x "$SQ_TSAN" ]; then
   # mutation, program; 0 is the control: the same program without a report
   for check in "0 tests/stress/messages.sqt" "233 tests/stress/messages.sqt" "0 tests/sqt/thread_channel_length_many.sqt" "276 tests/sqt/thread_channel_length_many.sqt" "194 tests/tsan/jit_race.sqt"; do
     read -r n program <<< "$check"
-    reports=$(SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 timeout 900 "$SQ_TSAN" "$program" 2>&1 | grep -c 'WARNING: ThreadSanitizer')
+    run_isolated "" 900 env SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 "$SQ_TSAN" "$program"
+    reports=$(grep -a -c 'WARNING: ThreadSanitizer' "$out")
     echo "TSAN-MUT $n: $reports reports ($program)"
     if [ "$n" = 0 ] && [ "$reports" != 0 ]; then echo "ERROR: the control has reports"; status=1; fi
     if [ "$n" != 0 ] && [ "$reports" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
