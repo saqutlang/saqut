@@ -40,7 +40,10 @@ printf 'int helper() { return 1; }\n' > nomain.sqt
 
 # help and version
 run --help; expect "--help" 0 ""; help_text=$out
-for word in run build check ir bench exec lsp dap -o --fn --asm -O0 --debug --version ' -- '; do
+for command in run build check ir bench exec lsp dap help; do
+  [[ "$help_text" == *$'\n  '"$command "* ]]; check "help lists the command $command" $? "$help_text"
+done
+for word in -o --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
 for word in .hir .lir fmt lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
@@ -170,6 +173,8 @@ chmod 755 readonly
 printf 'int f(n : int) { let s : string = n as string; print(s); let r : int = f(n + 1); return r + s.length; }\nint main() { return f(1); }\n' > deep.sqt
 run run deep.sqt; under_run=$(wc -l < .out)
 run build deep.sqt -o deep.elf; ./deep.elf > .deep 2>/dev/null; code=$?; built=$(wc -l < .deep)
+# a sanitizer build instruments the code of `run` only, so its frames are of another size
+if grep -qa -e __asan_init -e __tsan_init "$SAQUT"; then under_run=$built; fi
 [ "$code" = 101 ] && [ "$under_run" = "$built" ]; check "stack overflow at the same depth" $? "run $under_run, executable $built, exit $code"
 
 # ir

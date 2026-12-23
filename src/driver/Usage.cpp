@@ -14,6 +14,7 @@ void printUsage() {
         "  check <file.sqt>               report errors, run nothing\n"
         "  ir <file.sqt>                  show the generated code (LLVM IR)\n"
         "  bench <file.sqt>               run the program several times and report the times\n"
+        "  exec \"<text>\"                  run statements; prints the last value\n"
         "  lsp                            language server for editors (stdin/stdout)\n"
         "  dap                            debug adapter for editors (stdin/stdout)\n"
         "  help                           this text\n\n"
