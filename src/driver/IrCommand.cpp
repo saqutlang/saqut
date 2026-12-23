@@ -5,6 +5,7 @@
 #include "driver/HirSource.h"
 #include "driver/SqtDriver.h"
 #include "support/CompilerMutation.h"
+#include "support/EditDistance.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -69,22 +70,6 @@ std::vector<std::string> functionsCalled(const hir::Module &module, const std::s
     return found;
 }
 
-size_t distance(const std::string &a, const std::string &b) {
-    std::vector<size_t> row(b.size() + 1);
-    for (size_t j = 0; j <= b.size(); ++j)
-        row[j] = j;
-    for (size_t i = 1; i <= a.size(); ++i) {
-        size_t diagonal = row[0];
-        row[0] = i;
-        for (size_t j = 1; j <= b.size(); ++j) {
-            size_t above = row[j];
-            row[j] = std::min({row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] != b[j - 1])});
-            diagonal = above;
-        }
-    }
-    return row[b.size()];
-}
-
 void reportUnknown(const hir::Module &module, const std::string &wanted) {
     std::set<std::string> close;
     for (const auto &function : module.functions()) {
@@ -92,7 +77,7 @@ void reportUnknown(const hir::Module &module, const std::string &wanted) {
             continue;
         std::string name = withoutTypeArguments(sourceName(*function));
         std::string member = name.substr(name.rfind('.') + 1); // `speak` of `Dog.speak`
-        if (distance(name, wanted) <= 2 || distance(member, wanted) <= 2 ||
+        if (editDistance(name, wanted) <= 2 || editDistance(member, wanted) <= 2 ||
             name.find(wanted) != std::string::npos)
             close.insert(name);
     }
