@@ -1,5 +1,5 @@
 // `import { sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption } from "thread";` (DECISIONS.md K-120,
-// K-121). The green threads run on one OS thread; a thread that waits parks and costs nothing. Threads are started
+// K-121). Green threads run on at most `maxRunning()` OS threads; one that waits parks and costs nothing. Threads start
 // with `spawn` and talk through `channel<T>` (std/channel.sqt).
 
 // Lets the other green threads run for at least `milliseconds`.

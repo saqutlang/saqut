@@ -1,0 +1,7 @@
+// `import { nowMillis, monotonicNanos } from "time";` (DECISIONS.md K-139).
+
+// The wall clock: milliseconds since 1970-01-01 UTC. It can jump when the clock is set.
+export long nowMillis() : rt_time_now_millis from "runtime";
+
+// Nanoseconds since an arbitrary start; never goes back. For measuring how long something takes.
+export long monotonicNanos() : rt_time_monotonic_nanos from "runtime";

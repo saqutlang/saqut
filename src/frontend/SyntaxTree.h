@@ -63,6 +63,7 @@ struct SyntaxNode {
     std::string_view
         access; // Field/Method/MemberGroup: "public" | "private" | "" (default private)
     uint64_t integerValue = 0; // Integer, EnumMember value
+    bool wide = false;         // Integer above the u64 range: only a `decimal` holds it
     double doubleValue = 0;    // Double
     bool exported = false;     // the `export` prefix
     bool isConst = false;      // ForEach*: the loop variable is `const` (false: `let`)

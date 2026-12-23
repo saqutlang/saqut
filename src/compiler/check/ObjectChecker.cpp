@@ -111,6 +111,17 @@ std::optional<MemberSignature> MemberChecker::classMethod(const SyntaxNode &node
                            function.parameters, function.parameters.size()};
 }
 
+// The generic class written without type arguments, null for any other type node.
+StructInfo *MemberChecker::genericClassNamed(const SyntaxNode &type) {
+    if (type.kind != NodeKind::NamedType || !type.children.empty())
+        return nullptr;
+    auto found = module_->structs.find(std::string(type.text));
+    if (found == module_->structs.end() || found->second->typeParameters.empty())
+        return nullptr;
+    StructInfo *info = found->second;
+    return info->classInfo != nullptr && !info->classInfo->isInterface ? info : nullptr;
+}
+
 // `new C(...)`: classes only; the constructor's parameters (the implicit one takes none).
 Ty MemberChecker::checkNew(const SyntaxNode &node) {
     if (node.text == "channel")
@@ -121,6 +132,17 @@ Ty MemberChecker::checkNew(const SyntaxNode &node) {
         report(DiagnosticCode::TypeMismatch, node,
                "a channel is created without `new`: `channel<T>(capacity)`");
         return Ty::Error;
+    }
+    StructInfo *generic = genericClassNamed(*node.children[0]);
+    std::optional<Ty> inferred;
+    if (generic != nullptr)
+        inferred = check_.calls.checkInferredNew(node, *generic);
+    if (inferred) {
+        if (*inferred != Ty::Error) {
+            program_.constructorCalls[&node] = inferred->structInfo();
+            uses_.noteConstructorCall(*inferred->structInfo());
+        }
+        return *inferred;
     }
     Ty type = types_.resolveType(*node.children[0]);
     if (type == Ty::Error) {

@@ -11,6 +11,7 @@
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
 #include "runtime/heap.h"
+#include "support/CompilerMutation.h"
 #include "backend/Jit.h"
 #include "debugger/DebugAdapter.h"
 #include "debugger/Debuggee.h"
@@ -144,8 +145,14 @@ int main(int argc, char **argv) {
     bool dumpLIR = false, timing = false, dumpHir = false;
     std::string cmd;
     const char *file = nullptr, *outPath = nullptr;
+    std::vector<std::string> programArgs; // what stands after the first `--` (K-140)
     for (int i = 1; i < argc; ++i) {
-        if (!std::strcmp(argv[i], "--no-rc-opt")) opts.rcOpt = false;
+        if (!std::strcmp(argv[i], "--")) {
+            // mutation 384: a later `--` is swallowed as well
+            for (++i; i < argc; ++i)
+                if (compilerMutation() != 384 || std::strcmp(argv[i], "--") != 0)
+                    programArgs.emplace_back(argv[i]);
+        } else if (!std::strcmp(argv[i], "--no-rc-opt")) opts.rcOpt = false;
         else if (!std::strcmp(argv[i], "-o") && i + 1 < argc) outPath = argv[++i];
         else if (!std::strcmp(argv[i], "-g")) opts.debugger = true;
         else if (!std::strcmp(argv[i], "--dump-lir")) dumpLIR = true;
@@ -217,7 +224,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (file && cmd == "run" && std::strlen(file) > 4 && !std::strcmp(file + std::strlen(file) - 4, ".sqt"))
-        return driver::sqtRun(file, opts, dumpLIR, timing, dumpHir);
+        return driver::sqtRun(file, opts, dumpLIR, timing, dumpHir, programArgs);
     bool hir = std::string(file ? file : "").size() > 4 && std::string(file).substr(std::strlen(file) - 4) == ".hir";
     if (cmd == "run") return hir ? driver::hirRun(file, opts, dumpLIR, timing) : runLir(file, opts, dumpLIR, timing);
     if (cmd == "fmt") return hir ? driver::hirFmt(file) : fmtLir(file);

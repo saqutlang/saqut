@@ -1,0 +1,89 @@
+// Literals and type arguments that take their type from where they go.
+// OUTPUT: 100000000000000000000
+// OUTPUT: -170141183460469231731
+// OUTPUT: 18446744073709551616
+// OUTPUT: long 3
+// OUTPUT: -4294967296
+// OUTPUT: long 7
+// OUTPUT: int 8
+// OUTPUT: 7
+// OUTPUT: x
+// OUTPUT: 2 b
+// OUTPUT: 5000000000
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 6
+// OUTPUT: 5000000000
+import { round } from "math";
+
+class Box<T> {
+    public value : T;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+class Pair<A, B> {
+    public first : A;
+    public second : B;
+    Pair(first : A, second : B) {
+        this.first = first;
+        this.second = second;
+    }
+}
+
+class Bag<T> {
+    public items : T[];
+    Bag(items : T[]) {
+        this.items = items;
+    }
+}
+
+void show(tag : string, a : long, b : byte) {
+    print(tag + " " + ((a as int) + (b as int)) as string);
+}
+
+void show(tag : string, a : long) {
+    print(tag);
+}
+
+int count<T>(items : T[]) {
+    return items.length;
+}
+
+T first<T>(items : T[], other : T) {
+    return other;
+}
+
+decimal twice(value : decimal, times : int) {
+    return value * (times as decimal);
+}
+
+decimal twice(value : decimal) {
+    return value;
+}
+
+int main() {
+    let a : decimal = 100000000000000000000;
+    print(a as string);
+    a = -170141183460469231731;
+    print(a as string);
+    print(twice(18446744073709551616, 1) as string);
+    show("long", 2, 1);
+    let low : long = -4294967296;
+    print(low as string);
+    print("long " + 7 as string);
+    let n : Box<int> = new Box(8);
+    print("int " + n.value as string);
+    print(new Box(7).value);
+    print(new Box("x").value);
+    let pair : Pair<int, string> = new Pair(2, "b");
+    print(pair.first as string + " " + pair.second);
+    let wide : long = 5000000000;
+    print(new Box(wide).value as string);
+    print(count([1, 2, 3]));
+    print(new Bag(["p", "q"]).items.length);
+    print(first([4, 5], 6));
+    print(first([1000000000, 2], wide) as string);
+    return 0;
+}

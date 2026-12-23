@@ -1,7 +1,7 @@
-// `import { abs, min, max, sqrt } from "math";` (DECISIONS.md L-10.5, K-78). Written in saQut; the
-// only hidden primitive is `__sqrt` (the C++ runtime's decimal / floating point part, K-73).
+// `import { abs, min, max, sqrt, pow, floor, ceil, round, PI, E } from "math";` (K-78, K-139).
+// `sqrt` is the primitive `__sqrt` (K-73); `pow` and the rounding are C++ (runtime/ffi_math.cpp).
 
-// The absolute value; `abs` of the smallest value overflows and panics like `-n` does.
+// `abs` of the smallest value overflows like `-n`: a panic under `--debug`, else the value itself.
 export int abs(n : int) {
     if (n < 0) {
         return -n;
@@ -66,7 +66,6 @@ export double max(a : double, b : double) {
     return a;
 }
 
-// The square root; a negative number gives NaN (the floating point rule).
 // `decimal` (K-138); the negative of the smallest value overflows and panics.
 export decimal abs(n : decimal) {
     if (n < 0) {
@@ -89,6 +88,17 @@ export decimal max(a : decimal, b : decimal) {
     return a;
 }
 
+// The square root; a negative number gives NaN (the floating point rule).
 export double sqrt(n : double) {
     return __sqrt(n);
 }
+
+export double pow(base : double, exponent : double) : rt_math_pow from "runtime";
+
+// The next whole number down, up, and the nearest one (halves away from zero, as `as<round>`).
+export double floor(n : double) : rt_math_floor from "runtime";
+export double ceil(n : double) : rt_math_ceil from "runtime";
+export double round(n : double) : rt_math_round from "runtime";
+
+export const PI : double = 3.141592653589793;
+export const E : double = 2.718281828459045;

@@ -200,6 +200,7 @@ void *makeString(std::string_view bytes);
 // The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program
 // name; it is the first argument.
 void setProgramArgs(std::vector<std::string> args);
+const std::vector<std::string> &programArgs();
 
 // Program end: the cycle collector's last collection (docs/ADR.md ADR-1); call before
 // liveAllocations().

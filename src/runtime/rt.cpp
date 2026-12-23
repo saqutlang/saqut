@@ -101,6 +101,7 @@ const char *panicMessage(int32_t code) {
 }
 
 void setProgramArgs(std::vector<std::string> args) { gArgs = std::move(args); }
+const std::vector<std::string> &programArgs() { return gArgs; }
 int64_t liveAllocations() {
 #ifdef SAQUT_EXPERIMENT
     if (experiment::noRc())

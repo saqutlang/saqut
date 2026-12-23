@@ -47,7 +47,7 @@ int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
 } // namespace
 
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
-           bool dumpHir) {
+           bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
     if (int code = compileFile(path, module))
         return code; // the program never runs when there is a compile error
@@ -60,7 +60,7 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
     }
-    return runModule(*module, options, dumpLIR, timing, {});
+    return runModule(*module, options, dumpLIR, timing, arguments);
 }
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {

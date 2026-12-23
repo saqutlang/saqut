@@ -1,5 +1,6 @@
 // CallChecker: a name with several functions is resolved by exact parameter types (#309 round 7).
 #include "compiler/check/BodyChecker.h"
+#include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -110,15 +111,41 @@ Ty CallChecker::argumentType(const SyntaxNode &argument) {
     return record(argument, check_.expressions.checkValue(*argument.children[0], Ty::Error));
 }
 
-// A call of an overloaded name (#309 round 7): the arguments are typed without context (a bare
-// literal is int / double), then exactly one candidate must accept exactly these types.
+// The candidate whose parameter count fits `count` arguments, null when several or none do.
+const FunctionInfo *CallChecker::onlyCandidateFor(size_t count,
+                                                  const std::vector<FunctionInfo *> &overloads) {
+    const FunctionInfo *only = nullptr;
+    for (const FunctionInfo *candidate : overloads) {
+        size_t parameters = candidate->parameters.size();
+        bool fits = candidate->variadic ? count + 1 >= parameters : count == parameters;
+        if (fits && only != nullptr)
+            return nullptr;
+        if (fits)
+            only = candidate;
+    }
+    return compilerMutation() == 385 ? nullptr : only; // mutation 385: literals get no context
+}
+
+Ty CallChecker::parameterAt(const FunctionInfo &function, size_t index) {
+    bool extra = function.variadic && index + 1 >= function.parameters.size();
+    return extra ? function.parameters.back().element() : function.parameters[index];
+}
+
+// A call of an overloaded name (#309 round 7): exactly one candidate must accept exactly the types
+// of the arguments. Where the argument count alone picks the candidate, a number literal takes its
+// type from that parameter; everything else is typed without context (a bare literal is int /
+// double).
 Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
     std::string name(node.children[0]->text);
     std::vector<Ty> arguments;
     bool spread = false;
+    const FunctionInfo *only = onlyCandidateFor(node.children.size() - 1, overloads);
     for (size_t i = 1; i < node.children.size(); ++i) {
-        arguments.push_back(argumentType(*node.children[i]));
+        const SyntaxNode &argument = *node.children[i];
+        arguments.push_back(only != nullptr && isLiteralLike(argument)
+                                ? checkArgumentValue(argument, parameterAt(*only, i - 1))
+                                : argumentType(argument));
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
     }
     for (Ty argument : arguments)

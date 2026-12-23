@@ -1,0 +1,21 @@
+// `import { env, args } from "sys";` What the program was started with (DECISIONS.md K-139, K-140).
+// Text passes as the system holds it, without a check that it is UTF-8.
+
+bool envInto(name : string, into : string[]) : rt_sys_env from "runtime";
+void argsInto(into : string[]) : rt_sys_args from "runtime";
+
+// The value of an environment variable; null when there is none. An empty value is not null.
+export opt<string> env(name : string) {
+    let value : string[] = [];
+    if (!envInto(name, value)) {
+        return null;
+    }
+    return value[0];
+}
+
+// The arguments of the program, without its own name: `saqut run file.sqt -- a b` gives "a", "b".
+export string[] args() {
+    let all : string[] = [];
+    argsInto(all);
+    return all;
+}

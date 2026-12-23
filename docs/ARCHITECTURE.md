@@ -226,6 +226,10 @@ okunmaz, kurulum dizininden bağımsızdır.
   `Result` hatasını kurar. `ffi_common.cpp` ortak parçalar, `ffi_fs*.cpp` + `std/fs.sqt` dosya sistemi.
   `ffi_output.cpp` + `std/{stdout,stderr,process}.sqt`: `print` ile aynı C akışları; `write` SIGPIPE'ı yazı süresince
   engeller.
+  `ffi_system.cpp` + `std/{os,sys,terminal,time}.sqt`: cevap bellekten gelir (`/proc` dahil), green thread'de
+  çalışır; yalnız kullanıcı veritabanı (`getpwuid_r`) havuzda. `ffi_math.cpp` + `std/math.sqt`: C kütüphanesi.
+  Program argümanları `runtime/rt.h` `programArgs()`: JIT'te `main.cpp` ilk `--` sonrasını verir (K-140),
+  AOT'ta `rt_aot_init` gerçek argv'yi alır.
   Test programı `// TEMP_DIR` ile kendi geçici dizininde koşar (`tests/runner/TempDirectory.h`).
 - **Örtük yükleme.** `ModuleLoader` her programa `std/string.sqt` ve `std/array.sqt` dosyalarını
   (`SourceModule::isStandard`) ekler; kullanıcı import yazmaz.

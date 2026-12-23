@@ -10,7 +10,7 @@
 #endif
 
 #if !defined(__x86_64__)
-#error "the green thread runtime supports x86_64 only (PLAN.md)"
+#error "the green thread runtime supports x86_64 only"
 #endif
 
 asm("    .text\n"

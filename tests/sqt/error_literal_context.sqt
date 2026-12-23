@@ -1,0 +1,45 @@
+// Where context and inference do not reach, today's errors stay.
+import { readFile } from "fs";
+
+class Box<T> {
+    public value : T;
+    Box(value : T) {
+        this.value = value;
+    }
+}
+
+class Empty<T> {
+    public items : T[] = [];
+    Empty() {}
+}
+
+class Pair<T> {
+    Pair(a : T, b : T) {}
+}
+
+void two(a : long) {}
+void two(a : byte) {}
+
+int count<T>(items : T[]) {
+    return items.length;
+}
+
+int main() {
+    let a : int = 100000000000000000000;
+    let b : long = -18446744073709551616;
+    let d : Empty<int> = new Empty();
+    print(count([]));
+    print(count([1, 2.0]));
+    let n : int = new Box(null).value;
+    two(5);
+    let p : Pair<int> = new Pair(1, "x");
+    return 0;
+}
+// ERROR: 28:19: error: number too large (maximum 18446744073709551615) [NumberTooLarge]
+// ERROR: 29:21: error: number too large (maximum 18446744073709551615) [NumberTooLarge]
+// ERROR: 30:30: error: `Empty` is generic: write its type arguments [TypeMismatch]
+// ERROR: 31:17: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 32:17: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 33:27: error: `null` alone has no type [TypeMismatch]
+// ERROR: 34:5: error: no matching overload for two(int); available: two(long), two(byte) [NoMatchingOverload]
+// ERROR: 35:34: error: argument 1 of `Pair`: expected string, found int [TypeMismatch]

@@ -1,0 +1,4 @@
+// `import { isTTY } from "terminal";` (DECISIONS.md K-139).
+
+// True when standard output is a terminal, not a file or a pipe.
+export bool isTTY() : rt_terminal_is_tty from "runtime";
