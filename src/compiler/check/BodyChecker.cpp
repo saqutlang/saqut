@@ -81,6 +81,7 @@ void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
 void BodyChecker::checkFieldDefaults(StructInfo &info) {
     const ClassInfo &details = *info.classInfo;
     body_ = BodyState{};
+    body_.function.current = info.module->initializer.get(); // no `return` and no `?` in a default
     body_.typeParameters = info.typeParameters;
     for (size_t i = 0; i < info.fields.size(); ++i) {
         const SyntaxNode *value = details.fieldDefaults[i];

@@ -1,0 +1,18 @@
+// A field default belongs to no function: `?` and `return` in it are errors, not a compiler crash.
+// ERROR: 11:19: error: `?` passes the failure up, so `initializer` must return a Result
+// ERROR: 12:31: error: function `initializer` returns void and cannot return a value
+
+Result<int> parse() {
+    return 1;
+}
+
+class Holder {
+    fine : int = parse() ?? 2;
+    count : int = parse()?;
+    early : int = if (true) { return 5; } else { yield 2; };
+}
+
+int main() {
+    let h : Holder = new Holder();
+    return 0;
+}
