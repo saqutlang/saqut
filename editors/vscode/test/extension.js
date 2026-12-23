@@ -26,4 +26,9 @@ const commands = manifest.contributes.commands.map((c) => c.command);
 assert.deepStrictEqual(commands, ['saqut.runFile', 'saqut.restartServer']);
 assert.strictEqual(manifest.contributes.debuggers[0].type, 'saqut');
 assert.strictEqual(manifest.dependencies['vscode-languageclient'], '9.0.1');
+
+// `<` is also "less than": as a bracket pair VS Code paints it red wherever it has no partner.
+const language = require('../language-configuration.json');
+for (const list of [language.brackets, language.colorizedBracketPairs || []])
+  assert.deepStrictEqual(list.filter((pair) => /[<>]/.test(pair.join(''))), []);
 console.log('extension checks passed');
