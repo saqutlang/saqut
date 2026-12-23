@@ -380,5 +380,13 @@ for flags in --dump-hir --dump-lir --dump-llvm "--dump-llvm --debug"; do
   check "typed by the value: the same $flags" $? "$untyped_code $typed_code $(diff untyped.dump typed.dump | head -5)"
 done
 
+# L-1.1: the hint of a missing type names the type when it is known and invents none otherwise.
+printf 'int f() { return 1; }\nint main() {\n    let a = f();\n    return 0;\n}\n' >hint_known.sqt
+run check hint_known.sqt; expect "missing type: the hint names the type" 1 'write `a : int`'
+printf 'int main() {\n    let a = null;\n    return 0;\n}\n' >hint_unknown.sqt
+run check hint_unknown.sqt; expect "missing type: no invented type" 1 'write `a : type`'
+printf 'int main() {\n    let a = 3000000000;\n    return 0;\n}\n' >hint_wide.sqt
+run check hint_wide.sqt; expect "wide literal: the hint writes the type" 1 'write the type: `let a : long = ...`'
+
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))
