@@ -9,6 +9,7 @@
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/letters.h"
 
 #include <charconv>
 #include <cmath>
@@ -353,23 +354,23 @@ void rt_string_immortalize(void *string) {
     auto *header = static_cast<ObjHeader *>(string);
     if (header->rc < 0)
         return; // a literal
-    countLetters(header);
+    indexLetters(header);
     header->rc = RT_IMMORTAL;
     Isolate *isolate = currentIsolate();
     std::lock_guard<std::mutex> lock(isolate->memoryLock);
     isolate->immortalStrings.push_back(string);
 }
 
-// Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL plus
-// three more): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
+// Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL, three
+// more, and the flag of the letter table that follows, letters.h): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
 // inside the block (DECISIONS.md L-3.11, docs/heavyir-lowering.md "String padding").
 static StrHdr *allocString(int64_t n) {
     // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the
     // block
     int64_t tail = compilerMutation() == 120 ? 1 : kStringTailBytes;
-    if (n < 0 || n > INT64_MAX - (int64_t)sizeof(StrHdr) - tail)
+    if (n < 0 || n > INT64_MAX / 2)
         rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
-    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail));
+    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail + letterTableBytes(n)));
     s->len = n;
     s->letters = -1;
     std::memset(s->bytes + n, 0, (size_t)tail);

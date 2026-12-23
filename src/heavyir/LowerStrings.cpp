@@ -1,5 +1,6 @@
 // string
 #include "heavyir/LowerFamilies.h"
+#include "runtime/letters.h"
 #include "runtime/rt.h"
 
 namespace saqut::hir::lowering {
@@ -61,7 +62,11 @@ void StringLowering::stringNew(const Instruction &I) {
     auto *n = flow_.carry(op(I, 0));
     flow_.check(b_.icmp(L::Pred::SLT, n, b_.i64(0)), rt::PANIC_CAPACITY);
     flow_.check(b_.icmp(L::Pred::UGT, n, b_.i64(INT64_C(0x3fffffffffffffff))), rt::PANIC_CAPACITY);
-    auto *total = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 4 + rt::kStringTailBytes));
+    // the letter table (runtime/letters.h): one i64 for every 256 bytes of text
+    auto *table = b_.shl(b_.lshr(n, b_.i64(rt::kLetterBlockShift)), b_.i64(3));
+    auto *fixed = b_.add(n, b_.i64((int64_t)sizeof(int64_t) * 4 + rt::kStringTailBytes));
+    // mutation 451: no room for the table
+    auto *total = compilerMutation() == 451 ? fixed : b_.add(fixed, table);
     auto *s = flow_.carry(b_.call(runtime_.rtNew_, {runtime_.rtDescString_, total}));
     b_.store(n, b_.gep(layout_.strHdr(), s, {i32c(0), i32c(2)}));
     b_.store(b_.i64(-1),

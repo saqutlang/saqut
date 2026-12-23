@@ -1,4 +1,5 @@
 #include "heavyir/LowerLiterals.h"
+#include "runtime/letters.h"
 #include "runtime/rt.h"
 
 namespace saqut::hir::lowering {
@@ -24,27 +25,34 @@ L::Value *LiteralPool::constant(const Value *v) {
     }
 }
 
-// The letters of a text: every byte that is not a continuation byte (10xxxxxx) starts one; the
-// same definition as the std `letterCount`, also for invalid UTF-8.
-static int64_t letterCountOf(const std::string &s) {
-    int64_t count = 0;
-    for (unsigned char c : s)
-        if ((c & 0xC0) != 0x80)
-            ++count;
-    return count;
+// What follows the bytes of a literal: the zero tail and, for a long text that is not ASCII, the
+// letter table (runtime/letters.h). A literal is read-only, so the runtime cannot add it later.
+static std::string literalTail(const std::string &text, int64_t letters) {
+    auto length = static_cast<int64_t>(text.size());
+    std::string tail(rt::kStringTailBytes, '\0');
+    int64_t table = rt::letterTableBytes(length);
+    if (table == 0 || letters == length)
+        return tail;
+    tail[rt::kLetterTableFlag] = 1;
+    tail.resize(static_cast<size_t>(rt::kStringTailBytes + table));
+    rt::writeLetterTable(reinterpret_cast<const unsigned char *>(text.data()), length,
+                         reinterpret_cast<unsigned char *>(&tail[rt::kStringTailBytes]));
+    return tail;
 }
 
 // Immortal string literal: { rc = -1, desc = rt_desc_string, len, letters, bytes } a read-only
 // global
 L::Value *LiteralPool::stringConst(const std::string &s) {
-    auto *t = lt_.structTy(
-        {lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(),
-         lt_.arrayTy(lt_.i8(), s.size() + rt::kStringTailBytes)}); // + NUL and 3 more zeros
+    auto length = static_cast<int64_t>(s.size());
+    int64_t letters =
+        rt::countLetterStarts(reinterpret_cast<const unsigned char *>(s.data()), length);
+    std::string bytes = s + literalTail(s, letters);
+    auto *t = lt_.structTy({lt_.i64(), lt_.ptr(), lt_.i64(), lt_.i64(),
+                            lt_.arrayTy(lt_.i8(), bytes.size())});
     auto *g = out_.addGlobal("str." + std::to_string(++strN_), t, true);
     g->elems = {out_.constInt(lt_.i64(), (L::u128)(__int128)rt::RT_IMMORTAL),
                 runtime_.rtDescString_, out_.constInt(lt_.i64(), s.size()),
-                out_.constInt(lt_.i64(), letterCountOf(s)),
-                out_.constBytes(s + std::string(rt::kStringTailBytes, '\0'))};
+                out_.constInt(lt_.i64(), letters), out_.constBytes(bytes)};
     return g;
 }
 

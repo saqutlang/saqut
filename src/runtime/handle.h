@@ -38,7 +38,5 @@ ObjHeader *crossBoundary(ObjHeader *value);
 void crossArguments(ObjHeader *box);
 // A copy of a string with a count of 1.
 ObjHeader *copyString(const ObjHeader *string);
-// The letter count of a string that several threads will read, so that none of them writes it.
-void countLetters(ObjHeader *string);
 
 } // namespace saqut::rt

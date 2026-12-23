@@ -256,7 +256,8 @@ okunmaz, kurulum dizininden bağımsızdır.
   baytı olmayan bayt sayısı; geçersiz UTF-8'de de aynı tanım). Literal derleme anında sayılır, iki sayılı
   string'in birleşimi toplanır, diğerleri -1 başlar ve `.length` ilk sorulduğunda std `letterCount` bir kez
   yazar (`string_letters`/`string_set_letters`). `letters == byteLength` ise `at/slice/indexOf` bayt
-  ofsetiyle doğrudan çalışır.
+  ofsetiyle doğrudan çalışır; değilse `at/slice` bloğun sonundaki harf tablosuna bakar
+  (`runtime/letters.h`, K-87).
 - **Boyu belli dizi üyeleri** (`map`, `slice`, `concat`): `__array_reserve` bir kez yer açar, sonra
   `__array_push_reserved` (HIR `array_push_reserved`: kapasite kontrolsüz `array_push`) yazar.
   `bytes_copy %dst, %dstFrom, %src, %srcFrom, %n` hedef ofsetiyle toplu kopyadır (`replace`, `join`).

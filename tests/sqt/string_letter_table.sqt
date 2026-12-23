@@ -1,0 +1,127 @@
+// `at` and `slice` of a text that is not ASCII: the letter table of a string (runtime/letters.h).
+// Every position is compared with the letters of the for-each, which does not use the table.
+// OUTPUT: 0
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: €
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: ı
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT:  ıço
+// OUTPUT: yes
+// OUTPUT: yes
+// OUTPUT: 0
+// PANIC: panic: array index out of bounds
+
+struct Note { text : string; }
+
+bool agrees(text : string) {
+    let letters : string[] = [];
+    for (const letter : string in text) {
+        letters.push(letter);
+    }
+    if (letters.length != text.length) {
+        return false;
+    }
+    for (let i : int = 0; i < letters.length; i += 1) {
+        if (text.at(i) != letters[i]) {
+            return false;
+        }
+    }
+    for (let i : int = letters.length - 1; i >= 0; i = i - 1) { // backwards
+        if (text.at(i) != letters[i]) {
+            return false;
+        }
+    }
+    return text.slice(0, text.length) == text && text.slice(text.length, text.length) == "";
+}
+
+string repeated(part : string, count : int) {
+    let text : string = "";
+    for (let i : int = 0; i < count; i += 1) {
+        text = text + part;
+    }
+    return text;
+}
+
+// A block is 256 bytes: the letters of 1 to 4 bytes are moved over its edges one byte at a time.
+void edges() {
+    let failures : int = 0;
+    for (let shift : int = 0; shift < 9; shift += 1) {
+        let front : string = repeated("a", 250 + shift);
+        if (!agrees(front + "ş")) { failures += 1; }
+        if (!agrees(front + "€b")) { failures += 1; }
+        if (!agrees(front + "😀ğ" + front + "ü")) { failures += 1; }
+        if (!agrees("ç" + front + front)) { failures += 1; }
+        if (!agrees(front + front + repeated("ş", 300))) { failures += 1; }
+    }
+    print(failures);
+}
+
+const LITERAL : string = "şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker şeker son€";
+const COMPUTED : string = repeated("ağ😀", 200);
+
+void checkShared(notes : channel<shared<Note>>, own : channel<string>, done : channel<int>) {
+    let failures : int = 0;
+    for (const note : shared<Note> in notes) {
+        if (!agrees(note.text)) { failures += 1; }
+    }
+    if (!agrees(own.receive() ?? "")) { failures += 1; }
+    if (!agrees(LITERAL)) { failures += 1; }
+    if (!agrees(COMPUTED)) { failures += 1; }
+    done.send(failures);
+}
+
+void show(ok : bool) {
+    if (ok) { print("yes"); } else { print("no"); }
+}
+
+int main() {
+    edges();
+    show(agrees(""));
+    show(agrees("ş"));
+    show(agrees(repeated("€", 1000)));
+    show(agrees(LITERAL));
+    show(agrees(COMPUTED));
+    print(LITERAL.at(LITERAL.length - 1));
+
+    // the table is there already, then the text is joined, cut, replaced and compared
+    let chant : string = repeated("çok ", 200);
+    show(chant.at(799) == " ");
+    let joined : string = chant + "ı" + chant;
+    show(agrees(joined));
+    print(joined.at(800));
+    show(agrees(joined.slice(3, 1500)));
+    show(agrees(joined.replace("ç", "xyz")));
+    show(agrees(joined.replace("ç", "xyz").replace("ı", "z")));
+    print(joined.slice(799, 803));
+    show(chant == repeated("çok ", 200));
+
+    // from bytes
+    show(agrees((chant as byte[]) as string));
+
+    // many threads read one shared text; each also gets a copy of its own
+    let note : Note = {text = repeated("ığdır ", 300)};
+    let notes : channel<shared<Note>> = channel<shared<Note>>(8);
+    let own : channel<string> = channel<string>(8);
+    let done : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        notes.send(share note);
+        own.send(copy chant);
+        spawn checkShared(notes, own, done);
+    }
+    notes.close();
+    let failures : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        failures += done.receive() ?? 100;
+    }
+    print(failures);
+    print(chant.at(chant.length)); // one behind the last letter
+    return 0;
+}

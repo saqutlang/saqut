@@ -54,8 +54,9 @@ inline constexpr int64_t RC_COLOR_MASK = int64_t(3) << RC_COLOR_SHIFT;
 inline constexpr int64_t RC_BUFFERED = int64_t(1) << 62;
 enum RcColor : int64_t { COLOR_BLACK = 0, COLOR_GRAY = 1, COLOR_WHITE = 2, COLOR_PURPLE = 3 };
 
-// Zero bytes after the last byte of every string: the NUL plus three more (DECISIONS.md L-3.11).
-inline constexpr int64_t kStringTailBytes = 4;
+// The bytes after the last byte of every string: four zeros (the NUL plus three more, DECISIONS.md
+// L-3.11) and four of the letter table (letters.h), born zero too.
+inline constexpr int64_t kStringTailBytes = 8;
 
 // ------------------------------------------------------------------ type descriptor
 // Produced at compile time, lives in read-only memory; one per heap type.

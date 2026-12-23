@@ -7,6 +7,7 @@
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/isolate.h"
+#include "runtime/letters.h"
 
 #include <atomic>
 #include <cstring>
@@ -22,7 +23,7 @@ std::atomic<int64_t> gLiveHandles{0};
 std::mutex gHandleLock; // guards `gHandles`; taken at the birth and death of a handle only
 std::unordered_set<Handle *> gHandles;
 
-// {rc, desc, len, letters, bytes, tail}
+// {rc, desc, len, letters, bytes, tail, table}
 int64_t stringLength(const ObjHeader *string) {
     return reinterpret_cast<const int64_t *>(string)[2];
 }
@@ -102,22 +103,12 @@ void drainHandles() {
 }
 
 ObjHeader *copyString(const ObjHeader *string) {
-    size_t size = 32 + static_cast<size_t>(stringLength(string) + kStringTailBytes);
+    int64_t length = stringLength(string);
+    auto size = static_cast<size_t>(32 + length + kStringTailBytes + letterTableBytes(length));
     auto *copy = static_cast<ObjHeader *>(rt_new(string->desc, static_cast<int64_t>(size)));
     std::memcpy(reinterpret_cast<char *>(copy) + 16, reinterpret_cast<const char *>(string) + 16,
                 size - 16);
     return copy;
-}
-
-void countLetters(ObjHeader *string) {
-    auto *words = reinterpret_cast<int64_t *>(string);
-    if (words[3] >= 0)
-        return;
-    const auto *bytes = reinterpret_cast<const unsigned char *>(words + 4);
-    int64_t letters = 0;
-    for (int64_t i = 0; i < words[2]; ++i)
-        letters += (bytes[i] & 0xC0) != 0x80;
-    words[3] = letters;
 }
 
 void releaseReference(ObjHeader *object) {

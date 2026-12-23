@@ -7,6 +7,7 @@
 #include "runtime/graph.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
+#include "runtime/letters.h"
 
 #include <atomic>
 #include <vector>
@@ -69,7 +70,7 @@ void freezeGraph(ObjHeader *root) {
     auto join = [&](ObjHeader *member) {
         references += member->rc & RC_COUNT_MASK;
         if (isString(member))
-            countLetters(member);
+            indexLetters(member);
         member->rc = tag;
     };
     join(root);

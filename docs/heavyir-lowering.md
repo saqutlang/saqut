@@ -41,8 +41,10 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 - **`func alwaysinline`.** HIR işlevinin başlığında isteğe bağlı öznitelik (`func alwaysinline i64 @f(...)`):
   LightIR'da `alwaysinline`, LLVM'de `alwaysinline`. Mekanizmadır; ne için kullanılacağını frontend seçer
   (üretilen `as` yardımcıları işaretlenir). Özyinelemeli işleve konmaz. `extern` işlevde anlamsızdır.
-- **String dolgusu (L-3.11).** Her string (literal ve runtime ayırması) son baytından sonra 4 sıfır
-  bayt taşır: NUL + 3 bayt daha (`rt::kStringTailBytes`); bunlar `len`'e sayılmaz. Gerekçe: `bytes as
+- **String dolgusu (L-3.11).** Her string (literal ve runtime ayırması) son baytından sonra 8 sıfır
+  bayt taşır (`rt::kStringTailBytes`): NUL + 3 bayt dolgu + harf tablosunun 4 baytı (ilki "tablo
+  kuruldu" bayrağı); arkasında `len / 256` adet i64 yer vardır (`runtime/letters.h`, K-87). Hiçbiri
+  `len`'e sayılmaz. Gerekçe: `bytes as
   string` UTF-8'i doğrulamaz, string sonu yarım bir dizilimle (ör. yalnız `F0 9F`) bitebilir.
   Kontrolsüz kod noktası çözücü (K-77) 4 baytlık bir başlangıçta en çok 3 devam baytı okur; bu
   okuma ayırmanın içinde kalır ve sıfır baytlar devam baytı olmadığından sonuç yanlış sayı olur ama
@@ -110,9 +112,9 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `string_set_letters %s, %n` | `gep rt.string, 0, 3` + `store` (başlık: `{rc, desc, len, letters, bytes}`; `string_new` ve çalışma zamanı string'leri -1 başlar, literal sayıyı derleme anında taşır) | — |
 | `string_get %s, %i` → u8 | `uge i, len` → panic; `gep rt.string, 0, 4, i` + `load i8` (**yeni**: frontend `s[i]` için) | sınır (1) |
 | `string_get_unchecked %s, %i` → u8 | `gep rt.string, 0, 4, i` + `load i8`; sınır kontrolü ve blok bölünmesi YOK (K-77) | — |
-| `string_new %n` → string (+1) | `n < 0` ya da `n > 2^62` → panic (7); `rt_new(@rt_desc_string, 24 + n + 4)`; `len = n`; `memset(bytes, 0, n + 4)` | geçersiz kapasite (7) |
+| `string_new %n` → string (+1) | `n < 0` ya da `n > 2^62` → panic (7); `rt_new(@rt_desc_string, 32 + n + 8 + (n >> 8) * 8)`; `len = n`; `memset(bytes, 0, n + 8)` | geçersiz kapasite (7) |
 | `bytes_copy %dst, %dstFrom, %src, %srcFrom, %n` | tek `llvm.memcpy`; her iki taraf için string `gep rt.string, 0, 4, ofs`, `array<u8>` tarafı `load data` + `gep i8`; sınır kontrolü YOK. Gerekçe: bayt bayt döngüde her turda `data` işaretçisi yeniden yüklenir (bayt yazması başlıkla örtüşebilir), LLVM döngüyü memcpy'ye çeviremez | — |
-| `string_new_uninit %n` → string (+1) | `string_new` gibi; yalnız 4 baytlık kuyruk `memset` edilir (`n` bayt sıfırlanmaz). İlk kullanım kuralı `array_new_uninit` ile aynı | geçersiz kapasite (7) |
+| `string_new_uninit %n` → string (+1) | `string_new` gibi; yalnız 8 baytlık kuyruk `memset` edilir (`n` bayt sıfırlanmaz). İlk kullanım kuralı `array_new_uninit` ile aynı | geçersiz kapasite (7) |
 | `array_new_uninit T %n` → array (+1) | `array_new_zero` ile aynı iki denetim (n<0, taşma, kod 7); sonra `rt_array_new_uninit` (`malloc`, len = cap = n, sıfırlama YOK) | geçersiz kapasite (7) |
 | `string_set_unchecked %s, %i, %b` | `gep rt.string, 0, 4, i` + `store i8`; sınır kontrolü YOK; yalnız `string_new` sonucuna, paylaşılmadan önce | — |
 | `string_const "…"` | statik global `{ -1, @rt_desc_string, len, bytes, 4 sıfır bayt }` (salt okunur) | — |

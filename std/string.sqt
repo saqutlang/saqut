@@ -13,6 +13,10 @@ bool isContinuation(text : string, offset : int) {
     return value >= 128 && value < 192;
 }
 
+// `offsetOf` of a text that is not ASCII: a table in the string's block (runtime/letters.h) keeps the
+// cost independent of the length.
+int letterOffset(text : string, index : int) : rt_string_letter_offset from "runtime";
+
 // The byte offset of the code point `index` (0 ..= length); -1 when the text has fewer letters.
 int offsetOf(text : string, index : int) {
     let size : int = text.byteLength;
@@ -22,19 +26,7 @@ int offsetOf(text : string, index : int) {
         }
         return index;
     }
-    let offset : int = 0;
-    let seen : int = 0;
-    while (seen < index) {
-        if (offset >= size) {
-            return -1;
-        }
-        offset = offset + 1;
-        while (offset < size && isContinuation(text, offset)) {
-            offset = offset + 1;
-        }
-        seen = seen + 1;
-    }
-    return offset;
+    return letterOffset(text, index);
 }
 
 // True when `part` is at byte `offset` of `text` (the caller keeps offset + part.byteLength inside).
