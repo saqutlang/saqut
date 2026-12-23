@@ -1,0 +1,10 @@
+// A return type of several words changes nothing about where a lambda may stand.
+void take(f : int()) { }
+void main() {
+    let a : int = int[]() { return [1]; };
+    take(int[]() { return [1]; });
+    take(Result<int>() { return 1; });
+}
+// ERROR: 4:19: error: a lambda can only be written as an argument of a call [InvalidFunctionValue]
+// ERROR: 5:10: error: argument 1 of `take`: expected int(), found int[]() [TypeMismatch]
+// ERROR: 6:10: error: argument 1 of `take`: expected int(), found Result<int>() [TypeMismatch]

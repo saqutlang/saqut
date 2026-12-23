@@ -117,6 +117,13 @@ void testHints() {
                       "`count(...) catch e { yield fallback; };`");
 }
 
+// `?` is offered inside a lambda that returns a Result.
+void testLambdaHint() {
+    std::string hint = hintOf(kWork + "void take(f : Result<void>()) { }\n"
+                                      "void main() { take(Result<void>() { work(); return; }); }");
+    CHECK(hint.starts_with("pass the failure up with `work(...)?;`"));
+}
+
 void testAmongErrors() {
     Case program = load({{"main.sqt", kWork + "void main() {\n work();\n missing = 1;\n count();\n"
                                               " other = 1;\n work();\n}\n"}});
@@ -180,6 +187,7 @@ void testWarnings() {
     testReported();
     testNotReported();
     testHints();
+    testLambdaHint();
     testAmongErrors();
     testLimit();
     testParserWarnings();

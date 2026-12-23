@@ -1,0 +1,42 @@
+// Lambdas with return types of several words as methods' arguments, inside generic functions and nested.
+class Runner {
+    public prefix : string;
+    Runner(seed : string[]()) { this.prefix = seed()[0]; }
+    public Result<string> run(f : Result<string>(string)) { return f(this.prefix); }
+}
+interface Job { int[] make(f : int[](int)); }
+class Maker implements Job { public int[] make(f : int[](int)) { return f(2); } Maker() { } }
+struct Item { name : string; }
+T[] wrap<T>(x : T) { return twice(T[]() { return [x, x]; }); }
+T twice<T>(f : T()) { f(); return f(); }
+void outer(f : Result<void>()) { f() catch e { print("outer " + e.message); }; }
+int size(f : Item[]()) { return f().length; }
+void main() {
+    let word : string = "w" + "x";
+    let n : int[] = [1, 2];
+    let r : Runner = new Runner(string[]() { return [word]; });
+    print(r.run(Result<string>(p : string) { return p + word; }) catch e { yield e.message; });
+    let j : Job = new Maker();
+    print(j.make(int[](n : int) { return [n, n + 1]; }).toString());
+    print(wrap(word).toString());
+    let results : Result<int>[] = n.map(Result<int>(x : int) { if (x == 1) { return x; } return Error(word); });
+    for (const item : Result<int> in results) { print(item catch e { print(e.message); yield 0; }); }
+    print(n.map(int[](x : int) { return [x, x]; }).length);
+    outer(Result<void>() {
+        outer(Result<void>() { return Error(word + "in"); });
+        let v : string = r.run(Result<string>(p : string) { return Error(p); })?;
+        print(v);
+        return;
+    });
+    print(size(Item[]() { return [{name = word}]; }));
+}
+// OUTPUT: wxwx
+// OUTPUT: [2, 3]
+// OUTPUT: ["wx", "wx"]
+// OUTPUT: 1
+// OUTPUT: wx
+// OUTPUT: 0
+// OUTPUT: 2
+// OUTPUT: outer wxin
+// OUTPUT: outer wx
+// OUTPUT: 1
