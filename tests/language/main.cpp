@@ -24,6 +24,7 @@ int main(int argc, char **argv) {
     testHover();
     testCompletions();
     testImports();
+    testWarnings();
     // a small robustness sweep; the wide one is `--fuzz` (also meant for an ASan build)
     fuzzFiles({"std/channel.sqt", "std/sync.sqt", "tests/sqt/thread_23_globals.sqt",
                "tests/sqt/inferred_types.sqt"}, {30, 10, 1});

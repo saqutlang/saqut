@@ -72,6 +72,20 @@ class LspTest(unittest.TestCase):
         self.server.wait_for(uri, at_version(2, none))
         self.assertEqual(self.server.stop(), 0)
 
+    def test_ignored_result_is_a_warning_with_utf16_range(self):
+        text = ('Result<void> work(text : string) { return; }\n'
+                'void main() { let s : string = "\U0001F600\u0131"; work(s); }\n')
+        uri = self.open("a.sqt", text)
+        found = self.server.wait_for(uri, some)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["severity"], 2)
+        self.assertEqual(found[0]["code"], "IgnoredResult")
+        self.assertIn("work(...) catch e", found[0]["message"])
+        line = text.split("\n")[1]
+        start = len(line[:line.index("work(s)")].encode("utf-16-le")) // 2
+        self.assertEqual(found[0]["range"], {"start": {"line": 1, "character": start},
+                                             "end": {"line": 1, "character": start + 7}})
+
     def test_incremental_change(self):
         uri = self.open("a.sqt", GOOD)
         self.server.wait_for(uri, none)

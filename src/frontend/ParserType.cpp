@@ -14,7 +14,8 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
     if (at(TokenKind::Weak) && !weakType) {
         if (frontendMutation() != 51) // mutation 51: `weak` ignored silently
             error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-                  "`weak` references are not supported yet; the modifier is ignored");
+                  "`weak` references are not supported yet; the modifier is ignored",
+                  "write the type as `weak<Node>`, not `weak Node`");
         advance();
     }
     SyntaxNode *named = nullptr;
