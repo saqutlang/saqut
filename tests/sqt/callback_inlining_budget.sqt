@@ -1,0 +1,49 @@
+// Forcing has a size budget: every level passes two lambdas to the one below, so forcing them all
+// would double the code at each level (mutation 251).
+// MAX_IR_LINES: 6000
+// OUTPUT: 213
+
+int f0(g : int(int), x : int) {
+    return g(x) + 1;
+}
+
+int f1(g : int(int), x : int) {
+    return f0(int(v : int) { return g(v) + 1; }, x) + f0(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f2(g : int(int), x : int) {
+    return f1(int(v : int) { return g(v) + 2; }, x) + f1(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f3(g : int(int), x : int) {
+    return f2(int(v : int) { return g(v) + 3; }, x) + f2(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f4(g : int(int), x : int) {
+    return f3(int(v : int) { return g(v) + 4; }, x) + f3(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f5(g : int(int), x : int) {
+    return f4(int(v : int) { return g(v) + 5; }, x) + f4(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f6(g : int(int), x : int) {
+    return f5(int(v : int) { return g(v) + 6; }, x) + f5(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f7(g : int(int), x : int) {
+    return f6(int(v : int) { return g(v) + 7; }, x) + f6(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f8(g : int(int), x : int) {
+    return f7(int(v : int) { return g(v) + 8; }, x) + f7(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int f9(g : int(int), x : int) {
+    return f8(int(v : int) { return g(v) + 9; }, x) + f8(int(v : int) { return g(v) % 5003 * 3; }, x + 1);
+}
+
+int main() {
+    print((f9(int(v : int) { return v % 1000; }, 5) % 1000) as string);
+    return 0;
+}

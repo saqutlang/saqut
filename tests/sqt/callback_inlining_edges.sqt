@@ -1,0 +1,121 @@
+// What early callback inlining (backend/CallbackInlining.cpp) must not change: recursive higher
+// order functions, captures written between and during calls, virtual methods, `sortBy`, a
+// lambda that builds its own values, and `onMessage`.
+// OUTPUT: 15 32 9
+// OUTPUT: 3 6 10
+// OUTPUT: 1001
+// OUTPUT: 4 6
+// OUTPUT: 5,4,3,2,1
+// OUTPUT: 6 abab
+// OUTPUT: message 7
+
+import { sleep } from "thread";
+
+int walk(n : int, step : int(int)) {
+    if (n == 0) {
+        return 0;
+    }
+    return step(n) + walk(n - 1, step);
+}
+
+// A new lambda at every level.
+int tower(n : int, step : int(int)) {
+    if (n == 0) {
+        return step(0);
+    }
+    return tower(n - 1, int(x : int) { return step(x) + 1; }) +
+           tower(n - 1, int(x : int) { return step(x) + 2; });
+}
+
+int ping(n : int, step : int()) {
+    if (n == 0) {
+        return step();
+    }
+    return pong(n - 1, step);
+}
+
+int pong(n : int, step : int()) {
+    return ping(n, step) + 1;
+}
+
+void repeat(times : int, action : void(int)) {
+    for (let i : int = 0; i < times; i = i + 1) {
+        action(i);
+    }
+}
+
+class Base {
+    public virtual int apply(step : int(int)) {
+        return step(1) + 1;
+    }
+}
+
+class Derived extends Base {
+    public override int apply(step : int(int)) {
+        return step(2) + 2;
+    }
+}
+
+void produce(ch : channel<int>) {
+    ch.send(7);
+    ch.close();
+}
+
+int main() {
+    let walked : int = walk(5, int(x : int) { return x; });
+    let towered : int = tower(3, int(x : int) { return x - 1; }) + 4;
+    let pinged : int = ping(4, int() { return 5; });
+    print((walked as string) + " " + (towered as string) + " " + (pinged as string));
+
+    let factor : int = 1;
+    let results : string = "";
+    for (let round : int = 0; round < 3; round = round + 1) {
+        let part : int = 0;
+        repeat(3 + round, void(i : int) {
+            part = part + i * factor;
+        });
+        results = results + (part as string) + " ";
+        factor = 1;
+    }
+    print(results.trim());
+
+    let limit : int = 2;
+    let seen : int = 0;
+    repeat(4, void(i : int) {
+        if (i < limit) {
+            seen = seen + 1000 * i;
+        }
+        limit = 2;
+        seen = seen + i / 3;
+    });
+    print(seen);
+
+    let plain : Base = new Base();
+    let derived : Base = new Derived();
+    let a : int = plain.apply(int(x : int) { return x + 2; });
+    let b : int = derived.apply(int(x : int) { return x + 2; });
+    print((a as string) + " " + (b as string));
+
+    let values : int[] = [3, 1, 5, 2, 4];
+    values.sortBy(int(v : int) { return -v; });
+    print(values.map(string(v : int) { return v as string; }).join(","));
+
+    let words : string[] = ["a", "b"];
+    let joined : string = "";
+    let lengths : int[] = words.map(int(w : string) {
+        let parts : string[] = [w, w];
+        joined = joined + w;
+        return parts.join("").byteLength + 1;
+    });
+    print(((lengths[0] + lengths[1]) as string) + " " + joined + joined);
+
+    let ch : channel<int> = channel<int>(1);
+    let prefix : string = "message ";
+    spawn produce(ch);
+    ch.onMessage(void(v : int) {
+        let one : int[] = [v];
+        print(one.map(string(x : int) { return prefix + (x as string); }).join(""));
+    });
+    sleep(10);
+    return 0;
+}

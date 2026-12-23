@@ -1,0 +1,127 @@
+// Lambdas passed to std members and to user functions leave no call in the optimized code
+// (backend/CallbackInlining.cpp), whatever the size of the lambda or of the function taking it.
+// NO_CALLS: @sqt.main
+// OUTPUT: 305070911
+// OUTPUT: 610
+// OUTPUT: 15 3 2 true false 2
+// OUTPUT: 5269 5269
+// OUTPUT: 23 34
+// OUTPUT: 12 21
+// OUTPUT: 70
+// OUTPUT: 25
+// OUTPUT: 7
+
+// Two calls of the parameter and a body large enough for the cost model to keep it a function.
+int twice(value : int, step : int(int)) {
+    let total : int = 0;
+    for (let i : int = 0; i < 3; i = i + 1) {
+        total = total + step(value + i) * (i + 1) + step(value - i) % 7 + (value * i) % 11;
+    }
+    return step(total) + step(total + 1);
+}
+
+// The lambda is forwarded through two levels.
+int inner(value : int, step : int(int)) {
+    return step(value);
+}
+
+int outer(value : int, step : int(int)) {
+    return inner(value, step) + inner(value + 1, step);
+}
+
+// A lambda that wraps the lambda it was given.
+int wrapped(value : int, step : int(int)) {
+    return outer(value, int(x : int) { return step(x) * 2; });
+}
+
+A fold<T, A>(items : T[], start : A, step : A(A, T)) {
+    let total : A = start;
+    for (const item : T in items) {
+        total = step(total, item);
+    }
+    return total;
+}
+
+int choose(first : bool, left : int(int), right : int(int)) {
+    if (first) {
+        return left(10);
+    }
+    return right(10);
+}
+
+class Scale {
+    factor : int;
+
+    Scale(factor : int) {
+        this.factor = factor;
+    }
+
+    public int apply(value : int, step : int(int)) {
+        return step(value) * this.factor;
+    }
+
+    public int run(value : int) {
+        let extra : int = this.factor;
+        return this.apply(value, int(x : int) { return x + extra; });
+    }
+}
+
+int main() {
+    let values : int[] = [1, 2, 3, 4, 5];
+    let base : long = 0;
+    let odd : long = values.map(int(v : int) { return v * 2 + 1; })
+                           .reduce(base, long(a : long, v : int) { return a * 100 + v as long; });
+    print(odd as string);
+    let chained : long = values.filter(bool(v : int) { return v % 2 == 1; })
+                               .filter(bool(v : int) { return v > 1; })
+                               .map(int(v : int) { return v * 2; })
+                               .reduce(base, long(a : long, v : int) { return a * 100 + v as long; });
+    print(chained as string);
+    let sum : int = values.reduce(0, int(a : int, v : int) { return a + v; });
+    let found : int = values.find(bool(v : int) { return v > 2; }) ?? -1;
+    let at : int = values.findIndex(bool(v : int) { return v == 3; }) ?? -1;
+    let any : bool = values.any(bool(v : int) { return v == 5; });
+    let all : bool = values.all(bool(v : int) { return v > 1; });
+    let count : int = values.count(bool(v : int) { return v % 2 == 0; });
+    let flags : string = if (any) { yield "true"; } else { yield "false"; };
+    flags = flags + if (all) { yield " true"; } else { yield " false"; };
+    print((sum as string) + " " + (found as string) + " " + (at as string) + " " + flags + " " +
+          (count as string));
+
+    let big : int = 3;
+    let first : int = twice(5, int(x : int) {
+        let y : int = x * big + 1;
+        y = y * 7 + x % 5 + y % 9 + (y * y) % 13 + (x * 17) % 19;
+        y = y * 3 + x % 23 + y % 29 + (y * x) % 31 + (x * 37) % 41;
+        return y % 100000;
+    });
+    let second : int = twice(5, int(x : int) {
+        let y : int = x * 3 + 1;
+        y = y * 7 + x % 5 + y % 9 + (y * y) % 13 + (x * 17) % 19;
+        y = y * 3 + x % 23 + y % 29 + (y * x) % 31 + (x * 37) % 41;
+        return y % 100000;
+    });
+    print((first as string) + " " + (second as string));
+
+    let plus : int = outer(10, int(x : int) { return x + 1; });
+    let doubled : int = wrapped(8, int(x : int) { return x; });
+    print((plus as string) + " " + (doubled as string));
+
+    let ten : int = choose(true, int(x : int) { return x + 2; }, int(x : int) { return x * 2 + 1; });
+    let other : int = choose(false, int(x : int) { return x + 2; }, int(x : int) { return x * 2 + 1; });
+    print((ten as string) + " " + (other as string));
+
+    let zero : long = 0;
+    print((fold(values, zero, long(a : long, v : int) { return a * 2 + v as long; }) + 13) as string);
+    let scale : Scale = new Scale(5);
+    print(scale.run(0));
+    let total : int = 0;
+    values.forEach(void(v : int) {
+        if (v > 2) {
+            return;
+        }
+        total = total + v + 2;
+    });
+    print(total);
+    return 0;
+}
