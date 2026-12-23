@@ -1,0 +1,69 @@
+// Calls: overloads, generic calls, builtins, std intrinsics, arguments and lambdas (a lambda is
+// only ever a call argument).
+#pragma once
+
+#include "compiler/check/CheckContext.h"
+#include "compiler/check/StandardLibrary.h"
+#include "compiler/check/UseGraphRecorder.h"
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace saqut::compiler {
+
+class BodyChecker;
+
+class CallChecker : private CheckerPart {
+  public:
+    explicit CallChecker(BodyChecker &check);
+
+    Ty checkCall(const frontend::SyntaxNode &node);
+    bool checkArguments(const frontend::SyntaxNode &node, const FunctionInfo &target);
+    Ty argumentType(const frontend::SyntaxNode &argument); // without context; `...a` is a's type
+    Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
+    // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std
+    // member)
+    Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
+                        const Ty *receiver = nullptr);
+    Ty checkLambda(const frontend::SyntaxNode &node);
+
+  private:
+    std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
+                                         const FunctionInfo &target, const Ty *receiver,
+                                         TypeBindings &bindings);
+    std::optional<std::vector<Ty>> typeArgumentsOf(const frontend::SyntaxNode &node,
+                                                   const FunctionInfo &target,
+                                                   const TypeBindings &bindings);
+    struct IntrinsicSignature {
+        std::vector<Ty> expected; // Ty::Error: any array
+        Ty result = Ty::Void;
+    };
+    std::optional<IntrinsicSignature> intrinsicSignature(const frontend::SyntaxNode &node,
+                                                         const FunctionInfo &intrinsic);
+    Ty checkElementText(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkIntrinsicArguments(const frontend::SyntaxNode &node, FunctionInfo &intrinsic,
+                               const IntrinsicSignature &signature);
+    Ty checkOverloadedCall(const frontend::SyntaxNode &node,
+                           const std::vector<FunctionInfo *> &overloads);
+    Ty checkPrint(const frontend::SyntaxNode &node);
+    void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
+    static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
+                                 bool spread);
+    static std::string signatureOf(const FunctionInfo &function);
+    Ty checkLocalCall(const frontend::SyntaxNode &node, const Symbol &symbol);
+    Ty checkErrorCall(const frontend::SyntaxNode &node);
+    Ty checkWeakCall(const frontend::SyntaxNode &node);
+    Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
+    Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkUncheckedStore(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkHandleCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkIntrinsicCall(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+
+    BodyChecker &check_;
+    TypeResolver &types_;
+    UseGraphRecorder &uses_;
+    StandardLibrary &standard_;
+};
+
+} // namespace saqut::compiler

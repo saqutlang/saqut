@@ -1,4 +1,4 @@
-// The std-only memory intrinsics (TypeCheckerIntrinsic.cpp). Each is a short run of HeavyIR
+// The std-only memory intrinsics (check/IntrinsicCalls.cpp). Each is a short run of HeavyIR
 // instructions, never a call: the std source stays ordinary saQut (DECISIONS.md K-73, K-74, K-78).
 #pragma once
 
