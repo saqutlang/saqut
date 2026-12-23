@@ -1,0 +1,18 @@
+; f64 infinity -> dec
+; PANIC: panic: conversion: value does not fit the target type at tests/hir/dec.sqt:2:12
+
+file #1 "tests/hir/dec.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %x = call dec @f(f64 1.0, f64 0.0)
+  call void @print_i64(i64 0)
+  ret i64 0
+}
+
+func dec @f(f64 %p0, f64 %p1) {
+  %q = div f64 %p0, %p1
+  %r = conv f64 %q to dec                      @1:2:12
+  ret dec %r
+}

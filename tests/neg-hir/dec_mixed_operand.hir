@@ -1,0 +1,6 @@
+; ERROR: operand
+; no implicit mixing with integers
+func void @f(dec %x, i64 %y) {
+  %a = add dec %x, %y
+  ret void
+}

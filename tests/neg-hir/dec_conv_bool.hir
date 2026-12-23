@@ -1,0 +1,6 @@
+; ERROR: bool -> dec conversion does not exist
+; bool does not convert to dec
+func void @f(bool %x) {
+  %a = conv bool %x to dec
+  ret void
+}

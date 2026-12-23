@@ -41,6 +41,7 @@ enum class ValueKind : uint8_t {
     ConstBool,
     ConstNull,
     ConstZero,
+    ConstDec,
     ConstStr, // constants
     Param,
     Var,
@@ -70,6 +71,12 @@ class ConstFloat : public Value {
   public:
     double value;
     ConstFloat(Type *t, double v) : Value(ValueKind::ConstFloat, t), value(v) {}
+};
+// a `dec` constant: the value times 10^18
+class ConstDec : public Value {
+  public:
+    __int128 raw;
+    ConstDec(Type *t, __int128 r) : Value(ValueKind::ConstDec, t), raw(r) {}
 };
 class ConstBool : public Value {
   public:
@@ -356,6 +363,7 @@ class Module {
     ConstInt *constInt(Type *t, u128 v);
     ConstFloat *constFloat(Type *t, double v);
     ConstBool *constBool(bool v);
+    ConstDec *constDec(__int128 raw);
     ConstNull *constNull(Type *optT);
     ConstZero *constZero(Type *t);
     ConstStr *constStr(const std::string &s);

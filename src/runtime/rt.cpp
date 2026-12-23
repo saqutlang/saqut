@@ -1,3 +1,4 @@
+#include "support/DecimalText.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/tsan.h"
@@ -63,6 +64,8 @@ const char *panicMessage(int32_t code) {
         return "array index out of bounds";
     case PANIC_OVERFLOW:
         return "integer overflow";
+    case PANIC_DECIMAL_OVERFLOW:
+        return "decimal overflow";
     case PANIC_DIV_ZERO:
         return "division by zero or INT_MIN / -1";
     case PANIC_UNWRAP:
@@ -618,6 +621,37 @@ void *rt_f64_to_string(double v) {
     char b[64];
     auto result = std::to_chars(b, b + sizeof b, v);
     return newString(b, result.ptr - b);
+}
+// `dec` -> string: the shortest exact text (support/DecimalText.h)
+// written straight into the new string: no temporary text
+void *rt_dec_to_string(__int128 raw) {
+    decimal::Text text(raw);
+    // mutation 322: a zero stays behind a fraction
+    bool padded = compilerMutation() == 322 && text.fractionDigits != 0;
+    StrHdr *string = allocString((int64_t)text.length() + padded);
+    text.write(reinterpret_cast<char *>(string->bytes));
+    if (padded)
+        string->bytes[text.length()] = '0';
+    return string;
+}
+// string -> `dec`: `-? digits [. digits]`, at most 18 fraction digits, inside the range; anything
+// else returns false and leaves 0 in `out`.
+bool rt_string_to_dec(void *text, __int128 *out) {
+    auto *string = static_cast<StrHdr *>(text);
+    std::string_view view(reinterpret_cast<const char *>(string->bytes), (size_t)string->len);
+    if (compilerMutation() == 323) // mutation 323: what follows the number is ignored
+        view = view.substr(0, view.find_first_not_of("-.0123456789"));
+    __int128 raw = 0;
+    bool ok = decimal::parse(view, raw, false) == decimal::Parse::Ok;
+    std::memcpy(out, &raw, sizeof raw);
+    return ok;
+}
+// `dec` -> double, correctly rounded
+double rt_dec_to_f64(__int128 raw) {
+    std::string text = decimal::format(raw);
+    double value = 0;
+    std::from_chars(text.data(), text.data() + text.size(), value);
+    return value;
 }
 // string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-]
 // digits]` (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so

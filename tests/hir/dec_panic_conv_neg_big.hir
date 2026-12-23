@@ -1,0 +1,17 @@
+; f64 a large negative double -> dec
+; PANIC: panic: conversion: value does not fit the target type at tests/hir/dec.sqt:2:12
+
+file #1 "tests/hir/dec.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %x = call dec @f(f64 -1e300)
+  call void @print_i64(i64 0)
+  ret i64 0
+}
+
+func dec @f(f64 %p0) {
+  %r = conv f64 %p0 to dec                      @1:2:12
+  ret dec %r
+}

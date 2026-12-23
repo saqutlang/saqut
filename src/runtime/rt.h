@@ -94,6 +94,7 @@ enum TypeCode : uint32_t {
     CODE_OPT = 13,    // nullable heap reference; `type` = descriptor of the target
     CODE_STRUCT = 14, // embedded value struct; `type` = struct descriptor
     CODE_FN = 15,     // function pointer
+    CODE_DEC = 16,    // `dec`: 16 bytes, no references
 };
 
 enum FieldFlags : uint32_t {
@@ -181,6 +182,7 @@ enum PanicCode : int32_t {
     PANIC_CHANNEL_CAPACITY = 13, // `channel<T>(n)` with n < 0
     PANIC_STACK_OVERFLOW = 14,   // raised by the guard-region handler in a spawned thread
     PANIC_POISONED = 15,         // `lock` on a mutex whose owner died
+    PANIC_DECIMAL_OVERFLOW = 16, // `dec` arithmetic does not fit, in every build mode (K-138)
 };
 
 const char *panicMessage(int32_t code);

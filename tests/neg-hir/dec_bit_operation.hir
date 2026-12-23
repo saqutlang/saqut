@@ -1,0 +1,6 @@
+; ERROR: bit operations require an integer or bool
+; no bit operations
+func void @f(dec %x) {
+  %a = and dec %x, %x
+  ret void
+}

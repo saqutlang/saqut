@@ -132,6 +132,10 @@ llvm::Value *InstructionLowering::inst(const Instruction &I) {
     case Opcode::DbgDeclare:
         return control_.debugDeclare(I);
     case Opcode::Intrinsic:
+        if (I.intrin == Intrin::DMulOv)
+            return decimal_.multiplyChecked(I);
+        if (I.intrin == Intrin::DDivOv)
+            return decimal_.divideChecked(I);
         return intrinsics_.intrinsic(I);
     case Opcode::Syscall:
         return calls_.syscall(I);

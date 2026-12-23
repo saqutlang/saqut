@@ -1,0 +1,6 @@
+; ERROR: ref_bits
+; a dec does not fit the 64-bit slot of a channel or an atomic
+func void @f(dec %x) {
+  %a = ref_bits dec %x
+  ret void
+}

@@ -1,0 +1,17 @@
+; 2^126 units times 2.0 is one unit too large
+; PANIC: panic: decimal overflow at tests/hir/dec.sqt:2:12
+
+file #1 "tests/hir/dec.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %x = call dec @f(dec 85070591730234615865.843651857942052864, dec 2)
+  call void @print_i64(i64 0)
+  ret i64 0
+}
+
+func dec @f(dec %p0, dec %p1) {
+  %r = mul dec %p0, %p1                      @1:2:12
+  ret dec %r
+}

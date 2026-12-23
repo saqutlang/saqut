@@ -21,7 +21,8 @@ L::Pred cmpPred(Op op, const Type *t) {
             return L::Pred::OGE;
         }
     }
-    bool s = t->isInt() && t->isSigned;
+    // mutation 320: dec values are compared as unsigned
+    bool s = (t->isInt() && t->isSigned) || (t->isDec() && compilerMutation() != 320);
     switch (op) {
     case Op::Eq:
         return L::Pred::EQ;
@@ -42,6 +43,10 @@ L::Pred cmpPred(Op op, const Type *t) {
 
 void ArithmeticLowering::addSubMul(const Instruction &I) {
     const Type *T = I.aux;
+    if (T->isDec()) {
+        values_.define(I, decimal_.binary(I.op, op(I, 0), op(I, 1)));
+        return;
+    }
     if (T->isFloat()) {
         L::Opcode fo = I.op == Op::Add   ? L::Opcode::FAdd
                        : I.op == Op::Sub ? L::Opcode::FSub
@@ -63,6 +68,10 @@ void ArithmeticLowering::addSubMul(const Instruction &I) {
 void ArithmeticLowering::divRem(const Instruction &I) {
     const Type *T = I.aux;
     bool div = I.op == Op::Div;
+    if (T->isDec()) {
+        values_.define(I, decimal_.binary(I.op, op(I, 0), op(I, 1)));
+        return;
+    }
     if (T->isFloat()) {
         values_.define(I, div ? b_.fdiv(op(I, 0), op(I, 1)) : b_.frem(op(I, 0), op(I, 1)));
         return;
@@ -82,6 +91,10 @@ void ArithmeticLowering::negate(const Instruction &I) {
     const Type *T = I.aux;
     if (T->isFloat()) {
         values_.define(I, b_.fneg(op(I, 0)));
+        return;
+    }
+    if (T->isDec()) {
+        values_.define(I, decimal_.negate(op(I, 0)));
         return;
     }
     if (!checksOverflow(opts_)) { // K-80: -MIN is MIN
@@ -145,7 +158,10 @@ void ArithmeticLowering::compare(const Instruction &I) {
 
 void ArithmeticLowering::convert(const Instruction &I) {
     const Type *T = I.aux;
-    values_.define(I, conversions_.conv(T, I.type, op(I, 0)));
+    if (T->isDec() || I.type->isDec())
+        values_.define(I, decimal_.convert(T, I.type, op(I, 0)));
+    else
+        values_.define(I, conversions_.conv(T, I.type, op(I, 0)));
 }
 
 void ArithmeticLowering::convertWrapping(const Instruction &I) {

@@ -1,0 +1,17 @@
+; x / 0, release build
+; PANIC: panic: division by zero or INT_MIN / -1 at tests/hir/dec.sqt:2:12
+
+file #1 "tests/hir/dec.sqt"
+
+extern void @print_i64(i64)
+
+func i64 @main() {
+  %x = call dec @f(dec 1, dec 0)
+  call void @print_i64(i64 0)
+  ret i64 0
+}
+
+func dec @f(dec %p0, dec %p1) {
+  %r = div dec %p0, %p1                      @1:2:12
+  ret dec %r
+}

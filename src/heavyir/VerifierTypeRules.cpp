@@ -69,6 +69,12 @@ bool isConstantWellTyped(const Value *v, std::string &why) {
             return false;
         }
         return true;
+    case ValueKind::ConstDec:
+        if (!v->type->isDec()) {
+            why = "a dec constant cannot be " + v->type->str();
+            return false;
+        }
+        return true;
     case ValueKind::ConstFloat:
         if (!v->type->isFloat()) {
             why = "a float constant cannot be " + v->type->str();

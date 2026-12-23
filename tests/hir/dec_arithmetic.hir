@@ -1,0 +1,195 @@
+; `dec` arithmetic at its limits, truncation toward zero, remainders and comparisons (K-138).
+; Expected values: Python integers (scripts/decimal_random_check.py has the same model).
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: -170141183460469231731.687303715884105728
+; OUTPUT: -0.000000000000000001
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: 0.3
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: -170141183460469231731.687303715884105728
+; OUTPUT: -170141183460469231731.687303715884105727
+; OUTPUT: -170141183460469231731.687303715884105728
+; OUTPUT: 170141183460469231731.687303715884105726
+; OUTPUT: 0
+; OUTPUT: 0
+; OUTPUT: -0.5
+; OUTPUT: 0.333333333333333333
+; OUTPUT: -0.333333333333333333
+; OUTPUT: -0.666666666666666666
+; OUTPUT: 0
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: -170141183460469231731.687303715884105728
+; OUTPUT: -170141183460469231731.687303715884105727
+; OUTPUT: 0.3
+; OUTPUT: -0.3
+; OUTPUT: 0.3
+; OUTPUT: 0
+; OUTPUT: 0
+; OUTPUT: -0.687303715884105728
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: -170141183460469231731.687303715884105727
+; OUTPUT: -0.000000000000000001
+; OUTPUT: 0.000000000000000001
+; OUTPUT: 0
+; OUTPUT: -19.9
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: false
+; OUTPUT: false
+; OUTPUT: true
+; OUTPUT: true
+; OUTPUT: true
+; OUTPUT: false
+; OUTPUT: true
+; OUTPUT: true
+; OUTPUT: false
+; OUTPUT: true
+; OUTPUT: true
+; OUTPUT: true
+; OUTPUT: false
+; OUTPUT: false
+; OUTPUT: false
+; OUTPUT: false
+; OUTPUT: false
+; OUTPUT: true
+; OUTPUT: 199
+
+extern void @print_i64(i64)
+extern void @print_u64(u64)
+extern void @print_f64(f64)
+extern void @print_bool(bool)
+extern void @print_str(string)
+
+func void @show(dec %v) {
+  %s = call_runtime string @rt_dec_to_string(dec %v)
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func dec @poly(dec %a, dec %b) {
+  var dec $acc = 0
+  var i64 $i = 0
+  br head
+  head {
+    %more = lt i64 $i, 10
+    br %more ? body : done
+  }
+  body {
+    %p = mul dec %a, %b
+    %q = div dec %p, %b
+    $acc = add dec $acc, %q
+    $i = add i64 $i, 1
+    br head
+  }
+  done {
+    ret dec $acc
+  }
+}
+
+func i64 @main() {
+  %r1 = add dec 170141183460469231731.687303715884105726, 0.000000000000000001
+  call void @show(dec %r1)
+  %r2 = sub dec -170141183460469231731.687303715884105727, 0.000000000000000001
+  call void @show(dec %r2)
+  %r3 = add dec 170141183460469231731.687303715884105727, -170141183460469231731.687303715884105728
+  call void @show(dec %r3)
+  %r4 = sub dec -0.000000000000000001, -170141183460469231731.687303715884105728
+  call void @show(dec %r4)
+  %r5 = add dec 0.1, 0.2
+  call void @show(dec %r5)
+  %r6 = mul dec 170141183460469231731.687303715884105727, 1
+  call void @show(dec %r6)
+  %r7 = mul dec -170141183460469231731.687303715884105728, 1
+  call void @show(dec %r7)
+  %r8 = mul dec 170141183460469231731.687303715884105727, -1
+  call void @show(dec %r8)
+  %r9 = mul dec -85070591730234615865.843651857942052864, 2
+  call void @show(dec %r9)
+  %r10 = mul dec 85070591730234615865.843651857942052863, 2
+  call void @show(dec %r10)
+  %r11 = mul dec 0.000000000000000001, 0.000000000000000001
+  call void @show(dec %r11)
+  %r12 = mul dec -0.000000000000000001, 0.5
+  call void @show(dec %r12)
+  %r13 = mul dec -1.000000000000000001, 0.5
+  call void @show(dec %r13)
+  %r14 = div dec 1, 3
+  call void @show(dec %r14)
+  %r15 = div dec -1, 3
+  call void @show(dec %r15)
+  %r16 = div dec 2, -3
+  call void @show(dec %r16)
+  %r17 = div dec -0.000000000000000001, 2
+  call void @show(dec %r17)
+  %r18 = div dec 170141183460469231731.687303715884105727, 1
+  call void @show(dec %r18)
+  %r19 = div dec -170141183460469231731.687303715884105728, 1
+  call void @show(dec %r19)
+  %r20 = div dec 170141183460469231731.687303715884105727, -1
+  call void @show(dec %r20)
+  %r21 = rem dec 19.9, 0.4
+  call void @show(dec %r21)
+  %r22 = rem dec -19.9, 0.4
+  call void @show(dec %r22)
+  %r23 = rem dec 19.9, -0.4
+  call void @show(dec %r23)
+  %r24 = rem dec -170141183460469231731.687303715884105728, -0.000000000000000001
+  call void @show(dec %r24)
+  %r25 = rem dec 19.9, -0.000000000000000001
+  call void @show(dec %r25)
+  %r26 = rem dec -170141183460469231731.687303715884105728, -1
+  call void @show(dec %r26)
+  %r27 = rem dec 170141183460469231731.687303715884105727, -170141183460469231731.687303715884105728
+  call void @show(dec %r27)
+  %n28 = neg dec 170141183460469231731.687303715884105727
+  call void @show(dec %n28)
+  %n29 = neg dec 0.000000000000000001
+  call void @show(dec %n29)
+  %n30 = neg dec -0.000000000000000001
+  call void @show(dec %n30)
+  %n31 = neg dec 0
+  call void @show(dec %n31)
+  %n32 = neg dec 19.9
+  call void @show(dec %n32)
+  %n33 = neg dec -170141183460469231731.687303715884105727
+  call void @show(dec %n33)
+  %c34 = eq dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c34)
+  %c35 = eq dec -0.000000000000000001, 0
+  call void @print_bool(bool %c35)
+  %c36 = eq dec 1.5, 1.5
+  call void @print_bool(bool %c36)
+  %c37 = ne dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c37)
+  %c38 = ne dec -0.000000000000000001, 0
+  call void @print_bool(bool %c38)
+  %c39 = ne dec 1.5, 1.5
+  call void @print_bool(bool %c39)
+  %c40 = lt dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c40)
+  %c41 = lt dec -0.000000000000000001, 0
+  call void @print_bool(bool %c41)
+  %c42 = lt dec 1.5, 1.5
+  call void @print_bool(bool %c42)
+  %c43 = le dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c43)
+  %c44 = le dec -0.000000000000000001, 0
+  call void @print_bool(bool %c44)
+  %c45 = le dec 1.5, 1.5
+  call void @print_bool(bool %c45)
+  %c46 = gt dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c46)
+  %c47 = gt dec -0.000000000000000001, 0
+  call void @print_bool(bool %c47)
+  %c48 = gt dec 1.5, 1.5
+  call void @print_bool(bool %c48)
+  %c49 = ge dec -170141183460469231731.687303715884105728, 170141183460469231731.687303715884105727
+  call void @print_bool(bool %c49)
+  %c50 = ge dec -0.000000000000000001, 0
+  call void @print_bool(bool %c50)
+  %c51 = ge dec 1.5, 1.5
+  call void @print_bool(bool %c51)
+  %y = call dec @poly(dec 19.9, dec 1.25)
+  call void @show(dec %y)
+  ret i64 0
+}

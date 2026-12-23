@@ -1,4 +1,5 @@
 #include "lightir/IR.h"
+#include "support/DecimalText.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -216,6 +217,7 @@ Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops
         return t.voidTy();
     case Intrin::SAddOv: case Intrin::UAddOv: case Intrin::SSubOv:
     case Intrin::USubOv: case Intrin::SMulOv: case Intrin::UMulOv:
+    case Intrin::DMulOv: case Intrin::DDivOv:
         return t.structTy({ops[0]->type, t.i1()});
     case Intrin::ReadCycleCounter: return t.i64();
     case Intrin::StackPointer: return t.ptr();
@@ -226,27 +228,7 @@ Type *intrinResultType(TypeContext &t, Intrin i, const std::vector<Value *> &ops
 // ---------------------------------------------------------------- Decimal helpers
 
 bool parseDecimal(const std::string &s, i128 &out) {
-    size_t i = 0;
-    bool neg = false;
-    if (i < s.size() && (s[i] == '-' || s[i] == '+')) neg = s[i++] == '-';
-    i128 ip = 0, fp = 0;
-    unsigned fd = 0;
-    bool any = false, dot = false;
-    for (; i < s.size(); ++i) {
-        char c = s[i];
-        if (c == '_') continue;
-        if (c == '.' && !dot) { dot = true; continue; }
-        if (c < '0' || c > '9') return false;
-        any = true;
-        if (!dot) ip = ip * 10 + (c - '0');
-        else if (fd < DEC_SCALE) { fp = fp * 10 + (c - '0'); ++fd; }
-        // fractional digits beyond DEC_SCALE are truncated
-    }
-    if (!any) return false;
-    while (fd < DEC_SCALE) { fp *= 10; ++fd; }
-    out = ip * (i128)DEC_ONE + fp;
-    if (neg) out = -out;
-    return true;
+    return decimal::parse(s, out, true) == decimal::Parse::Ok;
 }
 
 std::string formatI128(i128 v) {
@@ -260,19 +242,7 @@ std::string formatI128(i128 v) {
     return s;
 }
 
-std::string formatDecimal(i128 raw) {
-    bool neg = raw < 0;
-    u128 u = neg ? (u128)(-(raw + 1)) + 1 : (u128)raw;
-    u128 ip = u / (u128)DEC_ONE, fp = u % (u128)DEC_ONE;
-    std::string s = (neg ? "-" : "") + formatI128((i128)ip);
-    if (fp) {
-        std::string f = formatI128((i128)fp);
-        f = std::string(DEC_SCALE - f.size(), '0') + f;
-        while (!f.empty() && f.back() == '0') f.pop_back();
-        s += "." + f;
-    }
-    return s;
-}
+std::string formatDecimal(i128 raw) { return decimal::format(raw); }
 
 // ---------------------------------------------------------------- Names
 
@@ -320,6 +290,7 @@ const char *intrinName(Intrin i) {
         "sqrt", "fabs", "floor", "ceil", "round", "ftrunc", "fma", "fmin", "fmax",
         "abs", "smin", "smax", "umin", "umax", "ctpop", "ctlz", "cttz", "bswap",
         "sadd.ov", "uadd.ov", "ssub.ov", "usub.ov", "smul.ov", "umul.ov",
+        "dmul.ov", "ddiv.ov",
         "trap", "debugtrap", "expect", "assume", "prefetch", "readcyclecounter", "stackpointer",
     };
     static_assert(sizeof(names) / sizeof(names[0]) == (size_t)Intrin::StackPointer + 1);

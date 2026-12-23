@@ -42,6 +42,7 @@ Her HeavyIR tip türünün burada bir satırı vardır; satırı olmayan tür va
 | `bool` | `bool` | `DW_TAG_base_type` "bool", 8 bit, `DW_ATE_boolean` | `(bool) b = true` |
 | `int` | `i8..i64`, `u8..u64` | `DW_TAG_base_type` "i64"/"u32"…, `DW_ATE_signed` / `DW_ATE_unsigned` | `(long) area = 1200` |
 | `float` | `f32`, `f64` | `DW_TAG_base_type` "f64", `DW_ATE_float` | `(double) x = 1.5` |
+| `dec` | `dec` | `DW_TAG_base_type` "dec", 128 bit, `DW_ATE_signed` (ham değer × 10^18; `saqut dap` ondalık metin gösterir, gdb ham sayıyı) | `(decimal) price = 19.9` |
 | `struct` | `struct Rect {…}` | `DW_TAG_structure_type` (görünen tür `"class"` ise `DW_TAG_class_type`), üyeler görünen adları ve DataLayout ofsetleriyle; değer olarak gömülü | `(Rect) r = (x = 0, y = 0, w = 40, h = 30)` |
 | `obj` | `obj Panel {…}` | görünen tür `"class"` ise `DW_TAG_class_type`, değilse `DW_TAG_structure_type`; üyeler: yapay `__rc`, `__desc` + alanlar (görünen adlarla); değişkenlerde `DW_TAG_pointer_type` | `(Panel *) root`, `*root = { __rc, __desc, title, rect, kids, parent }` |
 | `string` | `string` | pointer → `DW_TAG_structure_type` "string" { yapay `__rc`, `__desc`, `len`, `bytes`: `char[]` (sayısız alt aralık) }; baytlar bellekte NUL ile biter | `*title = (… len = 3, bytes = "ana")` |

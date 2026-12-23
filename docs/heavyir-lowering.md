@@ -141,6 +141,31 @@ Kaynak: `src/heavyir/Lower.cpp` · Runtime: `src/runtime/rt.cpp`
 | `fn_ref`, `call`, dolaylı `call` | fonksiyon adresi, `call`, dolaylı `call` | — |
 | `br`, `ret`, `unreachable` | birebir | — |
 
+### `dec` (K-138; `src/heavyir/LowerDecimal.cpp`)
+
+`dec`: 10^18 ölçekli i128, 16 bayt ve 16 bayt hizalı. Sabit, `dec` beklenen yerde düz sayı olarak
+yazılır (`19.9`); `double`'dan geçmez, 18'den uzun kesir ve sığmayan değer ayrıştırma hatasıdır.
+`opt<dec>`, `channel<dec>`, `atomic<dec>` yoktur (`opt` yalnız referans sarar; kanal yuvası 64 bit,
+`dec` o yuvaya giden `ref_bits`'e kabul edilmez).
+
+Aşağıdaki panic'ler **her kipte** vardır. LightIR'ın `dadd/dsub/dmul/ddiv/dneg` komutları
+denetimsizdir (sığmayan sonuç alt 128 bit; `ddiv` sıfır böleni `sdiv` gibi tanımsız); HeavyIR onları
+üretmez.
+
+| HeavyIR | LightIR açılımı | Panic |
+|---|---|---|
+| `add/sub dec` | `intrinsic sadd.ov/ssub.ov` (`{dec, i1}`) | decimal overflow (16) |
+| `neg dec` | `ssub.ov(0, a)` | decimal overflow (16) |
+| `mul dec` | `intrinsic dmul.ov`: i256 çarpım, 10^18'e sıfıra doğru bölme, i128'e sığma | decimal overflow (16) |
+| `div dec` | `eq b, 0` → panic; `intrinsic ddiv.ov`: i256 `(a * 10^18) / b`, sığma | sıfıra bölme (3), taşma (16) |
+| `rem dec` | `eq b, 0` → panic; ham `srem` (işaret bölünenin); ham bölen -1 ise sonuç 0 | sıfıra bölme (3) |
+| `eq…ge dec` | işaretli `icmp` | — |
+| `conv iN/uN → dec` | `sext`/`zext` i128 + `inttodec` (her tam sayı sığar) | — |
+| `conv dec → iN/uN` | `dectoint` i128 + `smax`/`smin` + `trunc`: kesir atılır, sığmayan sınıra yapışır | — |
+| `conv f64 → dec` | `fabs <= 0x1.2725dd1d243abp+67` (NaN, sonsuz düşer); bitlerden tam değer, sıfıra doğru | dönüşüm (5) |
+| `conv dec → f64` | `rt_dec_to_f64` (doğru yuvarlanmış) | — |
+| metne / metinden | `call_runtime string @rt_dec_to_string(dec)`, `call_runtime bool @rt_string_to_dec(string, stackref<dec>)` (başarısızsa `false` ve 0) | — |
+
 ### RUNTIME — extern çağrı (`src/runtime/rt.cpp`)
 
 | HeavyIR | Runtime |

@@ -39,11 +39,12 @@ enum class TypeKind : uint8_t {
     Fn,
     StackRef,
     Bound,
-    AnyObj
+    AnyObj,
+    Dec // `dec`: fixed-point decimal, an i128 scaled by 10^18 (DECISIONS.md K-138)
 };
-inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::AnyObj + 1;
+inline constexpr unsigned TYPE_KIND_COUNT = (unsigned)TypeKind::Dec + 1;
 // Its name in the text (the docs/heavyir-debug.md table matches these names): void, bool, int,
-// float, struct, obj, string, array, opt, fn, stackref, bound, anyobj
+// float, struct, obj, string, array, opt, fn, stackref, bound, anyobj, dec
 const char *typeKindName(TypeKind k);
 
 struct TypeDef;        // struct / obj definition
@@ -65,6 +66,7 @@ class Type {
     bool isBool() const { return kind == TypeKind::Bool; }
     bool isInt() const { return kind == TypeKind::Int; }
     bool isFloat() const { return kind == TypeKind::Float; }
+    bool isDec() const { return kind == TypeKind::Dec; }
     bool isStruct() const { return kind == TypeKind::Struct; }
     bool isObj() const { return kind == TypeKind::Obj; }
     bool isString() const { return kind == TypeKind::String; }
@@ -79,7 +81,7 @@ class Type {
     bool isStackBound() const;
     // Lives on the heap, RC-counted, a reference that is never null
     bool isRef() const { return isObj() || isString() || isArray() || isAnyObj(); }
-    bool isNumeric() const { return isInt() || isFloat(); }
+    bool isNumeric() const { return isInt() || isFloat() || isDec(); }
     // Types for which retain/release do something (ref, opt<ref>, struct containing a ref)
     bool hasRefs() const;
     // Types whose value can be "zero": they contain no non-null reference
@@ -185,6 +187,7 @@ class TypeContext {
     Type *i32() { return intTy(32, true); }
     Type *floatTy(unsigned bits) { return bits == 32 ? f32_ : f64_; }
     Type *stringTy() { return string_; }
+    Type *decTy() { return dec_; }
     Type *arrayTy(Type *elem);
     Type *optTy(Type *inner);
     Type *fnTy(Type *ret, std::vector<Type *> params);
@@ -205,7 +208,7 @@ class TypeContext {
     std::vector<std::unique_ptr<Type>> owned_;
     std::vector<std::unique_ptr<TypeDef>> defs_;
     std::vector<std::unique_ptr<FnTable>> tables_;
-    Type *void_, *bool_, *f32_, *f64_, *string_;
+    Type *void_, *bool_, *f32_, *f64_, *string_, *dec_;
     Type *make(TypeKind k);
 };
 

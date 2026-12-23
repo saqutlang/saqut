@@ -167,6 +167,8 @@ Type *HeavyIrParser::parseType() {
         return builder_.floatType(32);
     if (name == "f64")
         return builder_.floatType(64);
+    if (name == "dec")
+        return builder_.decimalType();
     if (name == "anyobj") {
         expectPunctuation("<");
         FnTable *table = tableReference();

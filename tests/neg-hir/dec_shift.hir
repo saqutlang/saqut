@@ -1,0 +1,6 @@
+; ERROR: a shift requires an integer
+; no shifts
+func void @f(dec %x) {
+  %a = shl dec %x, %x
+  ret void
+}

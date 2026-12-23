@@ -9,8 +9,8 @@ namespace {
 
 std::string replacedWord(const std::string &word) {
     static const std::pair<const char *, const char *> names[] = {
-        {"i32", "int"},  {"u8", "byte"},   {"u32", "uint"},
-        {"i64", "long"}, {"u64", "ulong"}, {"f64", "double"}};
+        {"i32", "int"},   {"u8", "byte"},    {"u32", "uint"},   {"i64", "long"},
+        {"u64", "ulong"}, {"f64", "double"}, {"dec", "decimal"}};
     for (const auto &[from, to] : names)
         if (word == from)
             return to;

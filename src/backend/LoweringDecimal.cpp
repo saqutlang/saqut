@@ -52,29 +52,52 @@ llvm::Value *DecimalLowering::negate(const Instruction &I) {
     return b_.CreateNeg(op(I, 0), n);
 }
 
-llvm::Value *DecimalLowering::multiply(const Instruction &I) {
-    const std::string &n = I.name;
-    // (a * b) / 10^18  (i256 so the intermediate result does not overflow)
+// (a * b) / 10^18; the i256 intermediate cannot overflow: |a * b| <= 2^254
+llvm::Value *DecimalLowering::wideProduct(const Instruction &I) {
     auto *a = b_.CreateSExt(op(I, 0), types_.i256());
     auto *c = b_.CreateSExt(op(I, 1), types_.i256());
-    auto *p = b_.CreateMul(a, c, "", false, true); // |p| < 2^254
-    auto *q = sdivConst(p, llvm::APInt(256, (uint64_t)DEC_ONE), 255);
-    return b_.CreateTrunc(q, types_.ty(I.type), n);
+    auto *p = b_.CreateMul(a, c, "", false, true);
+    return sdivConst(p, llvm::APInt(256, (uint64_t)DEC_ONE), 255);
+}
+
+// (a * 10^18) / b; |a * 10^18| < 2^187
+llvm::Value *DecimalLowering::wideQuotient(const Instruction &I) {
+    auto *a = b_.CreateMul(b_.CreateSExt(op(I, 0), types_.i256()), decOne(types_.i256()), "", false,
+                           true);
+    return b_.CreateSDiv(a, b_.CreateSExt(op(I, 1), types_.i256()));
+}
+
+// The unchecked forms keep the low 128 bits of a result that does not fit
+llvm::Value *DecimalLowering::multiply(const Instruction &I) {
+    return b_.CreateTrunc(wideProduct(I), types_.ty(I.type), I.name);
 }
 
 llvm::Value *DecimalLowering::divide(const Instruction &I) {
-    const std::string &n = I.name;
-    // (a * 10^18) / b
-    auto *a = b_.CreateMul(b_.CreateSExt(op(I, 0), types_.i256()), decOne(types_.i256()), "", false,
-                           true);
-    auto *q = b_.CreateSDiv(a, b_.CreateSExt(op(I, 1), types_.i256()));
-    return b_.CreateTrunc(q, types_.ty(I.type), n);
+    return b_.CreateTrunc(wideQuotient(I), types_.ty(I.type), I.name);
 }
 
+llvm::Value *DecimalLowering::withFits(llvm::Value *wide, const Instruction &I) {
+    auto *result = llvm::cast<llvm::StructType>(types_.ty(I.type));
+    auto *low = b_.CreateTrunc(wide, result->getElementType(0));
+    auto *lost = b_.CreateICmpNE(wide, b_.CreateSExt(low, wide->getType()));
+    auto *pair = b_.CreateInsertValue(llvm::PoisonValue::get(result), low, {0});
+    return b_.CreateInsertValue(pair, lost, {1}, I.name);
+}
+
+llvm::Value *DecimalLowering::multiplyChecked(const Instruction &I) {
+    return withFits(wideProduct(I), I);
+}
+
+llvm::Value *DecimalLowering::divideChecked(const Instruction &I) {
+    return withFits(wideQuotient(I), I);
+}
+
+// The operand is signed. From 64 bits or less the result always fits (nsw); from i128 it may
+// wrap, so the flag is not set.
 llvm::Value *DecimalLowering::fromInteger(const Instruction &I) {
-    const std::string &n = I.name;
-    auto *w = I.ops[0]->type->bits < 128 ? b_.CreateSExt(op(I, 0), types_.ty(I.type)) : op(I, 0);
-    return b_.CreateMul(w, decOne(types_.ty(I.type)), n, false, true);
+    unsigned bits = I.ops[0]->type->bits;
+    auto *w = bits < 128 ? b_.CreateSExt(op(I, 0), types_.ty(I.type)) : op(I, 0);
+    return b_.CreateMul(w, decOne(types_.ty(I.type)), I.name, false, bits <= 64);
 }
 
 llvm::Value *DecimalLowering::toInteger(const Instruction &I) {

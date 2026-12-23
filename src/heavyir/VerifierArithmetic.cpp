@@ -1,5 +1,6 @@
 // HeavyIR instruction rules: arithmetic, comparisons, conversions, copy and select.
 #include "heavyir/VerifierInstruction.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::hir::verification {
 
@@ -12,8 +13,8 @@ void checkArithmetic(InstructionCheck &check) {
 
 void checkNegation(InstructionCheck &check) {
     Type *T = check.instruction.aux;
-    check.require((T->isInt() && T->isSigned) || T->isFloat(),
-                  "neg requires a signed integer or float");
+    check.require((T->isInt() && T->isSigned) || T->isFloat() || T->isDec(),
+                  "neg requires a signed integer, float or dec");
     check.operandType(0, T, "operand");
 }
 
@@ -68,6 +69,13 @@ void checkConversion(InstructionCheck &check) {
     check.require((T->isNumeric() || T->isBool()) && I.type->isNumeric(),
                   T->str() + " -> " + I.type->str() +
                       " conversion does not exist (for a conversion to bool use ne 0)");
+    // dec converts to and from integers and f64 only
+    auto withDec = [](const Type *other) {
+        return other->isDec() || other->isInt() || (other->isFloat() && other->bits == 64);
+    };
+    if ((T->isDec() && !withDec(I.type)) || (I.type->isDec() && !withDec(T)))
+        check.require(compilerMutation() == 324, // mutation 324: any source converts to dec
+                      T->str() + " -> " + I.type->str() + " conversion does not exist");
 }
 
 void checkWrappingConversion(InstructionCheck &check) {

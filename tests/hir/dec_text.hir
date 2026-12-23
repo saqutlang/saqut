@@ -1,0 +1,346 @@
+; `dec` -> string (shortest exact text) and string -> dec (`-? digits [. digits]`, at most 18
+; fraction digits, inside the range; anything else is false and 0).
+; OUTPUT: true
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 19.9
+; OUTPUT: true
+; OUTPUT: -19.9
+; OUTPUT: true
+; OUTPUT: 1
+; OUTPUT: true
+; OUTPUT: 0.5
+; OUTPUT: true
+; OUTPUT: -0.5
+; OUTPUT: true
+; OUTPUT: 7.5
+; OUTPUT: true
+; OUTPUT: 1
+; OUTPUT: true
+; OUTPUT: 170141183460469231731.687303715884105727
+; OUTPUT: true
+; OUTPUT: -170141183460469231731.687303715884105728
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 0.000000000000000001
+; OUTPUT: true
+; OUTPUT: -0.000000000000000001
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: true
+; OUTPUT: 100000000000000000000
+; OUTPUT: true
+; OUTPUT: 10000000000000000000.5
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: false
+; OUTPUT: 0
+; OUTPUT: 0.000000000000000001
+; OUTPUT: -1.000000000000000001
+; OUTPUT: 0.00000000000000001
+; OUTPUT: -10.00000000000000001
+; OUTPUT: 0.0000000000000001
+; OUTPUT: -100.0000000000000001
+; OUTPUT: 0.000000000000001
+; OUTPUT: -1000.000000000000001
+; OUTPUT: 0.00000000000001
+; OUTPUT: -10000.00000000000001
+; OUTPUT: 0.0000000000001
+; OUTPUT: -100000.0000000000001
+; OUTPUT: 0.000000000001
+; OUTPUT: -1000000.000000000001
+; OUTPUT: 0.00000000001
+; OUTPUT: -10000000.00000000001
+; OUTPUT: 0.0000000001
+; OUTPUT: -100000000.0000000001
+; OUTPUT: 0.000000001
+; OUTPUT: -1000000000.000000001
+; OUTPUT: 0.00000001
+; OUTPUT: -10000000000.00000001
+; OUTPUT: 0.0000001
+; OUTPUT: -100000000000.0000001
+; OUTPUT: 0.000001
+; OUTPUT: -1000000000000.000001
+; OUTPUT: 0.00001
+; OUTPUT: -10000000000000.00001
+; OUTPUT: 0.0001
+; OUTPUT: -100000000000000.0001
+; OUTPUT: 0.001
+; OUTPUT: -1000000000000000.001
+; OUTPUT: 0.01
+; OUTPUT: -10000000000000000.01
+; OUTPUT: 0.1
+; OUTPUT: -100000000000000000.1
+; OUTPUT: 1
+; OUTPUT: 0
+; OUTPUT: 10
+; OUTPUT: 9
+; OUTPUT: 100
+; OUTPUT: 99
+; OUTPUT: 1000
+; OUTPUT: 999
+; OUTPUT: 10000
+; OUTPUT: 9999
+; OUTPUT: 100000
+; OUTPUT: 99999
+; OUTPUT: 1000000
+; OUTPUT: 999999
+; OUTPUT: 10000000
+; OUTPUT: 9999999
+; OUTPUT: 100000000
+; OUTPUT: 99999999
+; OUTPUT: 1000000000
+; OUTPUT: 999999999
+; OUTPUT: 10000000000
+; OUTPUT: 9999999999
+; OUTPUT: 100000000000
+; OUTPUT: 99999999999
+; OUTPUT: 1000000000000
+; OUTPUT: 999999999999
+; OUTPUT: 10000000000000
+; OUTPUT: 9999999999999
+; OUTPUT: 100000000000000
+; OUTPUT: 99999999999999
+; OUTPUT: 1000000000000000
+; OUTPUT: 999999999999999
+; OUTPUT: 10000000000000000
+; OUTPUT: 9999999999999999
+; OUTPUT: 100000000000000000
+; OUTPUT: 99999999999999999
+; OUTPUT: 1000000000000000000
+; OUTPUT: 999999999999999999
+; OUTPUT: 10000000000000000000
+; OUTPUT: 9999999999999999999
+; OUTPUT: 100000000000000000000
+; OUTPUT: 99999999999999999999
+; OUTPUT: 18446744073709551615
+; OUTPUT: 18446744073709551616
+; OUTPUT: 100000000000000000001.000000000000000001
+
+extern void @print_i64(i64)
+extern void @print_u64(u64)
+extern void @print_f64(f64)
+extern void @print_bool(bool)
+extern void @print_str(string)
+
+func void @show(dec %v) {
+  %s = call_runtime string @rt_dec_to_string(dec %v)
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func void @parse(string %text) {
+  var dec $value = 77
+  %r = var_ref dec $value
+  %ok = call_runtime bool @rt_string_to_dec(string %text, stackref<dec> %r)
+  call void @print_bool(bool %ok)
+  call void @show(dec $value)
+  ret void
+}
+
+func i64 @main() {
+  var string $s0 = "0"
+  var string $s1 = "-0"
+  var string $s2 = "0.0"
+  var string $s3 = "19.9"
+  var string $s4 = "-19.90"
+  var string $s5 = "1."
+  var string $s6 = ".5"
+  var string $s7 = "-.5"
+  var string $s8 = "007.5"
+  var string $s9 = "0000000000000000000000000001"
+  var string $s10 = "170141183460469231731.687303715884105727"
+  var string $s11 = "-170141183460469231731.687303715884105728"
+  var string $s12 = "170141183460469231731.687303715884105728"
+  var string $s13 = "-170141183460469231731.687303715884105729"
+  var string $s14 = "170141183460469231732"
+  var string $s15 = "1000000000000000000000"
+  var string $s16 = "0.000000000000000001"
+  var string $s17 = "-0.000000000000000001"
+  var string $s18 = "0.0000000000000000001"
+  var string $s19 = "1.0000000000000000000"
+  var string $s20 = "100000000000000000000"
+  var string $s21 = "10000000000000000000.5"
+  var string $s22 = ""
+  var string $s23 = "-"
+  var string $s24 = "."
+  var string $s25 = "+1"
+  var string $s26 = "1e5"
+  var string $s27 = "1,5"
+  var string $s28 = " 1"
+  var string $s29 = "1 "
+  var string $s30 = "1_000"
+  var string $s31 = "--1"
+  var string $s32 = "1..2"
+  var string $s33 = "1.2.3"
+  var string $s34 = "0x10"
+  var string $s35 = "12a"
+  var string $s36 = "abc"
+  var string $s37 = "1.5x"
+  var string $s38 = "99999999999999999999999999999999999999999999"
+  call void @parse(string $s0)
+  call void @parse(string $s1)
+  call void @parse(string $s2)
+  call void @parse(string $s3)
+  call void @parse(string $s4)
+  call void @parse(string $s5)
+  call void @parse(string $s6)
+  call void @parse(string $s7)
+  call void @parse(string $s8)
+  call void @parse(string $s9)
+  call void @parse(string $s10)
+  call void @parse(string $s11)
+  call void @parse(string $s12)
+  call void @parse(string $s13)
+  call void @parse(string $s14)
+  call void @parse(string $s15)
+  call void @parse(string $s16)
+  call void @parse(string $s17)
+  call void @parse(string $s18)
+  call void @parse(string $s19)
+  call void @parse(string $s20)
+  call void @parse(string $s21)
+  call void @parse(string $s22)
+  call void @parse(string $s23)
+  call void @parse(string $s24)
+  call void @parse(string $s25)
+  call void @parse(string $s26)
+  call void @parse(string $s27)
+  call void @parse(string $s28)
+  call void @parse(string $s29)
+  call void @parse(string $s30)
+  call void @parse(string $s31)
+  call void @parse(string $s32)
+  call void @parse(string $s33)
+  call void @parse(string $s34)
+  call void @parse(string $s35)
+  call void @parse(string $s36)
+  call void @parse(string $s37)
+  call void @parse(string $s38)
+  call void @show(dec 0.000000000000000001)
+  call void @show(dec -1.000000000000000001)
+  call void @show(dec 0.00000000000000001)
+  call void @show(dec -10.00000000000000001)
+  call void @show(dec 0.0000000000000001)
+  call void @show(dec -100.0000000000000001)
+  call void @show(dec 0.000000000000001)
+  call void @show(dec -1000.000000000000001)
+  call void @show(dec 0.00000000000001)
+  call void @show(dec -10000.00000000000001)
+  call void @show(dec 0.0000000000001)
+  call void @show(dec -100000.0000000000001)
+  call void @show(dec 0.000000000001)
+  call void @show(dec -1000000.000000000001)
+  call void @show(dec 0.00000000001)
+  call void @show(dec -10000000.00000000001)
+  call void @show(dec 0.0000000001)
+  call void @show(dec -100000000.0000000001)
+  call void @show(dec 0.000000001)
+  call void @show(dec -1000000000.000000001)
+  call void @show(dec 0.00000001)
+  call void @show(dec -10000000000.00000001)
+  call void @show(dec 0.0000001)
+  call void @show(dec -100000000000.0000001)
+  call void @show(dec 0.000001)
+  call void @show(dec -1000000000000.000001)
+  call void @show(dec 0.00001)
+  call void @show(dec -10000000000000.00001)
+  call void @show(dec 0.0001)
+  call void @show(dec -100000000000000.0001)
+  call void @show(dec 0.001)
+  call void @show(dec -1000000000000000.001)
+  call void @show(dec 0.01)
+  call void @show(dec -10000000000000000.01)
+  call void @show(dec 0.1)
+  call void @show(dec -100000000000000000.1)
+  call void @show(dec 1)
+  call void @show(dec 0)
+  call void @show(dec 10)
+  call void @show(dec 9)
+  call void @show(dec 100)
+  call void @show(dec 99)
+  call void @show(dec 1000)
+  call void @show(dec 999)
+  call void @show(dec 10000)
+  call void @show(dec 9999)
+  call void @show(dec 100000)
+  call void @show(dec 99999)
+  call void @show(dec 1000000)
+  call void @show(dec 999999)
+  call void @show(dec 10000000)
+  call void @show(dec 9999999)
+  call void @show(dec 100000000)
+  call void @show(dec 99999999)
+  call void @show(dec 1000000000)
+  call void @show(dec 999999999)
+  call void @show(dec 10000000000)
+  call void @show(dec 9999999999)
+  call void @show(dec 100000000000)
+  call void @show(dec 99999999999)
+  call void @show(dec 1000000000000)
+  call void @show(dec 999999999999)
+  call void @show(dec 10000000000000)
+  call void @show(dec 9999999999999)
+  call void @show(dec 100000000000000)
+  call void @show(dec 99999999999999)
+  call void @show(dec 1000000000000000)
+  call void @show(dec 999999999999999)
+  call void @show(dec 10000000000000000)
+  call void @show(dec 9999999999999999)
+  call void @show(dec 100000000000000000)
+  call void @show(dec 99999999999999999)
+  call void @show(dec 1000000000000000000)
+  call void @show(dec 999999999999999999)
+  call void @show(dec 10000000000000000000)
+  call void @show(dec 9999999999999999999)
+  call void @show(dec 100000000000000000000)
+  call void @show(dec 99999999999999999999)
+  call void @show(dec 18446744073709551615)
+  call void @show(dec 18446744073709551616)
+  call void @show(dec 100000000000000000001.000000000000000001)
+  ret i64 0
+}

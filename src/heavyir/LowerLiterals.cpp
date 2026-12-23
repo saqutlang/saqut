@@ -7,6 +7,8 @@ L::Value *LiteralPool::constant(const Value *v) {
     switch (v->vkind) {
     case ValueKind::ConstInt:
         return out_.constInt(layout_.ty(v->type), static_cast<const ConstInt *>(v)->value);
+    case ValueKind::ConstDec:
+        return out_.constDecRaw(static_cast<const ConstDec *>(v)->raw);
     case ValueKind::ConstFloat:
         return out_.constFloat(layout_.ty(v->type), static_cast<const ConstFloat *>(v)->value);
     case ValueKind::ConstBool:

@@ -6,8 +6,8 @@ namespace saqut::hir {
 // ---------------------------------------------------------------- Type
 
 const char *typeKindName(TypeKind k) {
-    static const char *n[] = {"void",  "bool", "int", "float",    "struct", "obj",   "string",
-                              "array", "opt",  "fn",  "stackref", "bound",  "anyobj"};
+    static const char *n[] = {"void",  "bool", "int", "float",    "struct", "obj",    "string",
+                              "array", "opt",  "fn",  "stackref", "bound",  "anyobj", "dec"};
     static_assert(sizeof(n) / sizeof(n[0]) == TYPE_KIND_COUNT);
     return n[(unsigned)k];
 }
@@ -72,6 +72,8 @@ std::string Type::str() const {
         return (isSigned ? "i" : "u") + std::to_string(bits);
     case TypeKind::Float:
         return "f" + std::to_string(bits);
+    case TypeKind::Dec:
+        return "dec";
     case TypeKind::Struct:
     case TypeKind::Obj:
         return def->name;
@@ -104,6 +106,7 @@ TypeContext::TypeContext() {
     f64_ = make(TypeKind::Float);
     f64_->bits = 64;
     string_ = make(TypeKind::String);
+    dec_ = make(TypeKind::Dec);
 }
 
 Type *TypeContext::make(TypeKind k) {
@@ -277,6 +280,7 @@ ConstInt *Module::constInt(Type *t, u128 v) {
         v &= (((u128)1) << t->bits) - 1;
     return keep<ConstInt>(consts_, t, v);
 }
+ConstDec *Module::constDec(__int128 raw) { return keep<ConstDec>(consts_, types.decTy(), raw); }
 ConstFloat *Module::constFloat(Type *t, double v) { return keep<ConstFloat>(consts_, t, v); }
 ConstBool *Module::constBool(bool v) { return keep<ConstBool>(consts_, types.boolTy(), v); }
 ConstNull *Module::constNull(Type *t) { return keep<ConstNull>(consts_, t); }
