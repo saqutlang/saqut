@@ -1143,7 +1143,17 @@ void testBrokenMemory() {
             victim.set(at - 16, old);
             ++looped;
         }
-    check(looped > 0, "found the thread list");
+    if (looped == 0) { // rare and not explained yet: say where the record was seen
+        std::string where;
+        for (uint64_t at : victim.findWord(record))
+            where += " [" + std::to_string(victim.word(at - 16)) + " " +
+                     std::to_string(victim.word(at - 8)) + "]";
+        check(false, "found the thread list: record " + std::to_string(record) + ", slot " +
+                         std::to_string(slot) + ", " + std::to_string(victim.writable.size()) +
+                         " mappings, seen at" + where);
+    } else {
+        check(true, "found the thread list");
+    }
     run.finish();
 }
 
