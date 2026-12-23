@@ -22,13 +22,31 @@ bool isLiteralLike(const SyntaxNode &node) {
     }
 }
 
-Ty integerLiteralType(Ty hint) { return isIntegerTy(hint) ? hint : Ty::Int; }
-
-bool rejectsIntegerLiteral(Ty hint) {
-    return !isIntegerTy(hint) && hint != Ty::Error && hint != Ty::Void && isNumericTy(hint);
+decimal::Parse decimalLiteral(const SyntaxNode &literal, bool negated, __int128 &raw) {
+    if (literal.kind == NodeKind::Integer) { // below 2^64: every one fits
+        __int128 value =
+            static_cast<__int128>(literal.integerValue) * static_cast<__int128>(decimal::kOne);
+        raw = negated && compilerMutation() != 326 ? -value : value; // mutation 326: sign lost
+        return decimal::Parse::Ok;
+    }
+    std::string text = negated && compilerMutation() != 326 ? "-" : "";
+    text += literal.text;
+    if (text.find_first_of("eE") != std::string::npos)
+        return decimal::Parse::Syntax;
+    if (compilerMutation() == 325) { // mutation 325: the literal goes through double
+        double value = negated ? -literal.doubleValue : literal.doubleValue;
+        return decimal::fromDouble(value, raw, true) ? decimal::Parse::Ok : decimal::Parse::Range;
+    }
+    return decimal::parse(text, raw, true);
 }
 
+Ty integerLiteralType(Ty hint) { return isIntegerTy(hint) || hint == Ty::Decimal ? hint : Ty::Int; }
+
+bool rejectsIntegerLiteral(Ty hint) { return hint == Ty::Double; }
+
 bool literalFits(Ty type, uint64_t magnitude, bool negated) {
+    if (type == Ty::Decimal) // reaches 1.7e20: every u64
+        return true;
     unsigned bits = bitsOf(type);
     uint64_t limit = 0;
     if (isSignedIntegerTy(type))
@@ -40,7 +58,9 @@ bool literalFits(Ty type, uint64_t magnitude, bool negated) {
     return magnitude <= limit || compilerMutation() == 20; // mutation 20: no range check
 }
 
-bool canNegate(Ty type) { return isSignedIntegerTy(type) || type == Ty::Double; }
+bool canNegate(Ty type) {
+    return isSignedIntegerTy(type) || type == Ty::Double || type == Ty::Decimal;
+}
 
 bool canComplement(Ty type) { return isIntegerTy(type); }
 

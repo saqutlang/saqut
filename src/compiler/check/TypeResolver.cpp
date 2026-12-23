@@ -97,9 +97,10 @@ Ty TypeResolver::resolveOptionalType(const SyntaxNode &typeNode) {
 // A type written as a single word: a primitive, a struct, a class or an enum.
 Ty TypeResolver::resolveNamedType(const SyntaxNode &typeNode) {
     static const std::unordered_map<std::string, Ty> names = {
-        {"void", Ty::Void},   {"bool", Ty::Bool},     {"byte", Ty::Byte},
-        {"int", Ty::Int},     {"uint", Ty::Uint},     {"long", Ty::Long},
-        {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
+        {"void", Ty::Void},      {"bool", Ty::Bool},     {"byte", Ty::Byte},
+        {"int", Ty::Int},        {"uint", Ty::Uint},     {"long", Ty::Long},
+        {"ulong", Ty::Ulong},    {"double", Ty::Double}, {"string", Ty::String},
+        {"decimal", Ty::Decimal}};
     auto it = names.find(std::string(typeNode.text));
     auto userStruct = module_->structs.find(std::string(typeNode.text));
     if (it == names.end() && userStruct != module_->structs.end()) {
@@ -181,6 +182,17 @@ Ty TypeResolver::resolveGenericType(const SyntaxNode &typeNode) {
     return Ty::structOf(info, arguments);
 }
 
+namespace {
+
+// A value that is, or is an opt or Result of, the 128-bit `decimal`.
+bool holdsDecimal(Ty type) {
+    while (type.is(TyKind::Optional) || type.is(TyKind::Result))
+        type = type.element();
+    return type == Ty::Decimal;
+}
+
+} // namespace
+
 Ty TypeResolver::resolveChannelType(const SyntaxNode &typeNode) {
     if (typeNode.children.size() != 1 || program_.channelStruct == nullptr) {
         report(DiagnosticCode::TypeMismatch, typeNode,
@@ -190,6 +202,12 @@ Ty TypeResolver::resolveChannelType(const SyntaxNode &typeNode) {
     Ty element = resolveType(*typeNode.children[0]);
     if (element == Ty::Void) {
         report(DiagnosticCode::TypeMismatch, typeNode, "`channel<void>` does not exist");
+        return Ty::Error;
+    }
+    if (holdsDecimal(element) && compilerMutation() != 331) { // mutation 331
+        report(DiagnosticCode::TypeMismatch, typeNode,
+               "`channel<" + tyName(element) + ">` does not exist: a channel slot has 64 bits",
+               "send it inside a struct");
         return Ty::Error;
     }
     if (element == Ty::Error || !requireSendable(typeNode, element, "channel type"))
@@ -224,6 +242,12 @@ Ty TypeResolver::resolveSyncType(const SyntaxNode &typeNode) {
     if (element == Ty::Void || element.is(TyKind::Optional) || isHandleTy(element)) {
         report(DiagnosticCode::TypeMismatch, typeNode,
                "`mutex<" + tyName(element) + ">` does not exist");
+        return Ty::Error;
+    }
+    if (element == Ty::Decimal && compilerMutation() != 332) { // mutation 332
+        report(DiagnosticCode::TypeMismatch, typeNode,
+               "`mutex<decimal>` does not exist: a mutex slot has 64 bits",
+               "put it in a struct: `mutex<Total>`");
         return Ty::Error;
     }
     if (!requireSendable(typeNode, element, "mutex type"))

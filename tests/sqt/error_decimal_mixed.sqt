@@ -1,0 +1,38 @@
+// K-138: decimal never mixes with another number type without `as`; no bit operations.
+// ERROR: 23:23: error: operator `+` needs operands of the same type, found decimal and int [TypeMismatch]
+// ERROR: 24:23: error: operator `*` needs operands of the same type, found decimal and double [TypeMismatch]
+// ERROR: 25:20: error: operator `==` needs operands of the same type, found decimal and int [TypeMismatch]
+// ERROR: 26:19: error: cannot initialize int variable `e` with decimal [TypeMismatch]
+// ERROR: 27:23: error: cannot initialize decimal variable `f` with double [TypeMismatch]
+// ERROR: 28:5: error: operator `+` needs operands of the same type, found decimal and int [TypeMismatch]
+// ERROR: 29:23: error: operator `&` cannot be applied to decimal [InvalidOperandType]
+// ERROR: 30:23: error: operator `<<` cannot be applied to decimal [InvalidOperandType]
+// ERROR: 31:23: error: operator `~` needs an integer operand, found decimal [InvalidOperandType]
+// ERROR: 32:5: error: no matching overload for print(decimal); available: print(string), print(int) [NoMatchingOverload]
+// ERROR: 33:22: error: operator `+` needs operands of the same type, found string and decimal [TypeMismatch]
+// ERROR: 34:5: error: no matching overload for overloaded(decimal); available: overloaded(int), overloaded(double) [NoMatchingOverload]
+// ERROR: 35:23: error: cannot initialize decimal variable `k` with double [TypeMismatch]
+// ERROR: 36:20: error: operator `==` needs operands of the same type, found double and decimal [TypeMismatch]
+void overloaded(value : int) { }
+void overloaded(value : double) { }
+
+int main() {
+    let d : decimal = 1;
+    let i : int = 2;
+    let x : double = 0.5;
+    let a : decimal = d + i;
+    let b : decimal = d * x;
+    let c : bool = d == i;
+    let e : int = d;
+    let f : decimal = x;
+    d += i;
+    let g : decimal = d & 1;
+    let h : decimal = d << 1;
+    let j : decimal = ~d;
+    print(d);
+    let s : string = "x" + d;
+    overloaded(d);
+    let k : decimal = 0.1 + x;
+    let l : bool = 0.1 + 0.2 == d;
+    return 0;
+}

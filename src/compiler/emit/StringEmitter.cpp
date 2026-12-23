@@ -72,12 +72,19 @@ Val StringEmitter::emitStringConversion(const frontend::SyntaxNode &node, CastAc
         result.value =
             builder_.call(externs_.runtimeExtern(hir::RuntimeId::rt_f64_to_string), {value.value});
         break;
-    default: // StringToDouble
+    case CastAction::DecimalToString:
+        result.value =
+            builder_.callRuntime(builder_.stringType(), "rt_dec_to_string", {value.value});
+        break;
+    default: // StringToDouble, StringToDecimal
         std::vector<hir::Value *> arguments = {value.value};
         for (hir::Value *site : callSites_.siteArguments(node)) // a panic points at the `as`
             arguments.push_back(site);
         result = {
-            builder_.call(externs_.runtimeExtern(hir::RuntimeId::rt_string_to_f64), arguments),
+            builder_.call(externs_.runtimeExtern(action == CastAction::StringToDecimal
+                                                     ? hir::RuntimeId::rt_string_to_dec_checked
+                                                     : hir::RuntimeId::rt_string_to_f64),
+                          arguments),
             Own::Plain, to};
         break;
     }

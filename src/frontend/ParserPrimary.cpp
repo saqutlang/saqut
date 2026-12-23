@@ -103,6 +103,7 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::Long:
     case TokenKind::Ulong:
     case TokenKind::Double:
+    case TokenKind::Decimal:
     case TokenKind::String:
         // `channel` is a keyword only as `channel<T>(...)`; elsewhere it stays a name
         if ((current().text == "channel" || current().text == "mutex" || current().text == "atomic") &&

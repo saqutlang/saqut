@@ -1,4 +1,5 @@
 #include "heavyir/LowerSpills.h"
+#include "support/CompilerMutation.h"
 #include <unordered_map>
 #include <vector>
 
@@ -14,9 +15,12 @@ bool splits(const Instruction &I, bool overflowChecked) {
     case Op::Sub:
     case Op::Mul:
     case Op::Neg: // the overflow check exists only under `--debug` (K-80)
-        return overflowChecked && I.aux->isInt();
+        // `dec` is checked in every mode (K-138)
+        return (overflowChecked && I.aux->isInt()) ||
+               (I.aux->isDec() && compilerMutation() != 335); // mutation 335: values are lost
     case Op::Div:
     case Op::Rem:
+        return I.aux->isInt() || (I.aux->isDec() && compilerMutation() != 335);
     case Op::Shl:
     case Op::Shr:
         return I.aux->isInt();

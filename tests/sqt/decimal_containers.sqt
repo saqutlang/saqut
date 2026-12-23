@@ -1,0 +1,157 @@
+// K-138: a 16-byte value everywhere: growing arrays, structs and classes, generics, opt, Result,
+// lambda captures, globals, spawn arguments, a mutex and a channel of structs.
+import { min, max, abs } from "math";
+
+// OUTPUT: 1000 50050 1000 100
+// OUTPUT: -1.5 0.25 2 10.75
+// OUTPUT: true false 2 -1.5 10.75
+// OUTPUT: [-1.5, 0.25, 2, 10.75]
+// OUTPUT: none 4.5 [1.5]
+// OUTPUT: 7 2.5 0.125 3
+// OUTPUT: 1.5 2.5 3.5 x
+// OUTPUT: -1.5 10.75 1.5
+// OUTPUT: 12.34 bad bad bad
+// OUTPUT: 11 22 33
+// OUTPUT: 110 2 3 4 5 6 7
+// OUTPUT: 100.000000000000000001
+// OUTPUT: 9.75
+struct Line {
+    flag : bool;
+    price : decimal;
+    count : int;
+    tax : decimal;
+}
+
+struct Order {
+    first : Line;
+    note : opt<decimal>;
+}
+
+struct Box<T> {
+    value : T;
+}
+
+class Account {
+    public balance : decimal = 0;
+    public history : decimal[] = [];
+    public void add(amount : decimal) {
+        this.balance = this.balance + amount;
+        this.history.push(amount);
+    }
+}
+
+let grand : decimal = 100;
+
+T larger<T : Comparable>(a : T, b : T) {
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
+decimal apply(value : decimal, step : decimal(decimal)) {
+    return step(value);
+}
+
+opt<decimal> positive(value : decimal) {
+    if (value > 0) {
+        return value;
+    }
+    return null;
+}
+
+Result<decimal> checked(text : string) {
+    return decimal.parse(text);
+}
+
+void worker(a : decimal, b : int, c : decimal, out : channel<Line>) {
+    out.send({flag = true, price = a, count = b, tax = c});
+}
+
+void eight(a : decimal, b : int, c : decimal, d : bool, e : decimal, f : decimal, g : decimal,
+           done : channel<string>) {
+    done.send((a * 10).toString() + " " + b.toString() + " " + c.toString() + " " +
+              (e + 3).toString() + " " + (e + 4).toString() + " " + f.toString() + " " +
+              g.toString());
+}
+
+void adder(total : mutex<Line>, done : channel<bool>) {
+    lock (total as t) {
+        t.price = t.price + 0.000000000000000001;
+    }
+    done.send(true);
+}
+
+int main() {
+    let many : decimal[] = [];
+    let sum : decimal = 0;
+    for (let i : int = 1; i <= 1000; i += 1) {
+        many.push((i as decimal) / 10);
+    }
+    for (const value : decimal in many) {
+        sum += value;
+    }
+    print(many.length.toString() + " " + sum.toString() + " " + many.length.toString() + " " +
+          many[999].toString());
+
+    let values : decimal[] = [10.75, -1.5, 2, 0.25];
+    values.sort();
+    print(values[0].toString() + " " + values[1].toString() + " " + values[2].toString() + " " +
+          values[3].toString());
+    let index : int = values.indexOf(2) ?? -1;
+    print(values.contains(0.25).toString() + " " + values.contains(3).toString() + " " +
+          index.toString() + " " + min(values[0], values[3]).toString() + " " +
+          larger(values[0], values[3]).toString());
+    print(values.toString());
+
+    let none : opt<decimal> = positive(-1);
+    let some : opt<decimal> = positive(4.5);
+    let order : Order = {first = {flag = true, price = 1.5, count = 1, tax = 0}};
+    let text : string = if (none == null) { yield "none"; } else { yield "some"; };
+    print(text + " " + (some ?? 0).toString() + " [" + order.first.price.toString() + "]");
+
+    let account : Account = new Account();
+    account.add(4);
+    account.add(3);
+    let boxed : Box<decimal> = {value = 2.5};
+    let pair : Box<Box<decimal>> = {value = {value = 0.125}};
+    print(account.balance.toString() + " " + boxed.value.toString() + " " +
+          pair.value.value.toString() + " " + account.history[1].toString());
+
+    let a : decimal = 1.5;
+    let label : string = "x";
+    print(apply(0, decimal(v : decimal) { return v + a; }).toString() + " " +
+          apply(1, decimal(v : decimal) { return v + a; }).toString() + " " +
+          apply(2, decimal(v : decimal) { return v + a; }).toString() + " " + label);
+    print(min(values[0], values[3]).toString() + " " + max(values[0], values[3]).toString() + " " +
+          abs(values[0]).toString());
+    let good : Result<decimal> = checked("12.34");
+    let text1 : string = if ((checked("12,34") ?? 0) == 0) { yield "bad"; } else { yield "good"; };
+    let text2 : string = if ((checked("1e3") ?? 0) == 0) { yield "bad"; } else { yield "good"; };
+    let text3 : string = if ((checked("0.0000000000000000001") ?? 7) == 7) {
+        yield "bad";
+    } else {
+        yield "good";
+    };
+    print((good ?? 0).toString() + " " + text1 + " " + text2 + " " + text3);
+
+    let out : channel<Line> = channel<Line>(1);
+    spawn worker(11, 22, 33, out);
+    let got : opt<Line> = out.receive();
+    let line : Line = got ?? {flag = false, price = 0, count = 0, tax = 0};
+    print(line.price.toString() + " " + line.count.toString() + " " + line.tax.toString());
+    let done : channel<string> = channel<string>(1);
+    spawn eight(11, 2, 3, true, 1, 6, 7, done);
+    print(done.receive() ?? "nothing");
+
+    let total : mutex<Line> = mutex<Line>({flag = true, price = grand, count = 0, tax = 0});
+    let ready : channel<bool> = channel<bool>(1);
+    spawn adder(total, ready);
+    let waited : opt<bool> = ready.receive();
+    lock (total as t) {
+        print(t.price.toString());
+    }
+    grand -= 90.25;
+    print(grand.toString());
+    return 0;
+}

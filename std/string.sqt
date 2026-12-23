@@ -523,6 +523,70 @@ export string toString(self : bool) {
     return "false";
 }
 
+// ---- `decimal` (K-138). `decimal.parse` accepts what `as decimal` accepts.
+export Result<decimal> parse(type : decimal, text : string) {
+    let problem : long = __decimal_problem(text);
+    if (problem == 10) {
+        return Error("the text is not a valid number");
+    }
+    if (problem == 11) {
+        return Error("the number does not fit the target type");
+    }
+    if (problem == 12) {
+        return Error("the number has more than 18 digits after the point");
+    }
+    return text as decimal;
+}
+
+export string toString(self : decimal) {
+    return self as string;
+}
+
+// Toward negative and positive infinity; `round`: to the nearest, halves away from zero (what
+// `as<round>` does).
+export decimal floor(self : decimal) {
+    let whole : decimal = self - self % 1;
+    if (self < whole) {
+        return whole - 1;
+    }
+    return whole;
+}
+
+export decimal ceil(self : decimal) {
+    let whole : decimal = self - self % 1;
+    if (self > whole) {
+        return whole + 1;
+    }
+    return whole;
+}
+
+export decimal round(self : decimal) {
+    return roundTo(self, 1);
+}
+
+// `digits` digits after the point stay; outside 0..18 the nearer bound counts (more than 18 digits
+// do not exist).
+export decimal round(self : decimal, digits : int) {
+    let step : decimal = 1;
+    for (let i : int = 0; i < digits && i < 18; i += 1) {
+        step = step / 10;
+    }
+    return roundTo(self, step);
+}
+
+decimal roundTo(value : decimal, step : decimal) {
+    let rest : decimal = value % step;
+    let whole : decimal = value - rest;
+    let half : decimal = step / 2;
+    if (rest != 0 && rest >= half) {
+        return whole + step;
+    }
+    if (rest != 0 && rest <= -half) {
+        return whole - step;
+    }
+    return whole;
+}
+
 // The text of a string inside an array's text: in double quotes, nothing escaped.
 string quoteText(text : string) {
     return "\"" + text + "\"";

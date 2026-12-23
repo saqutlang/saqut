@@ -1,0 +1,61 @@
+// K-138: a number literal is a decimal where the context says decimal, read from its text exactly;
+// without that context it is a double.
+// OUTPUT: 19.9 5 -0.5 59.7 true
+// OUTPUT: 0.123456789012345678 -170141183460469231731.687303715884105728
+// OUTPUT: 12345678901234567890.000000000000000001
+// OUTPUT: 0.1 0.000000000000000001 0.1
+// OUTPUT: false true
+// OUTPUT: 3.5 7.25 0.75 9.5 8 8.5 1.25
+// OUTPUT: 2.5 3 4.5 0.3 1.5 2.5
+// OUTPUT: double int decimal
+// OUTPUT: 0.30000000000000004 0.3
+struct Price {
+    net : decimal;
+    tax : decimal;
+}
+
+class Till {
+    public total : decimal = 8.5;
+}
+
+const RATE : decimal = 0.75;
+const PLAIN : double = 0.1;
+let counter : decimal = 1.25;
+
+string name(value : int) { return "int"; }
+string name(value : double) { return "double"; }
+string name(value : decimal) { return "decimal"; }
+
+decimal half() { return 2.5; }
+decimal twice(value : decimal) { return value * 2; }
+decimal nothing(value : opt<decimal>) { return value ?? 4.5; }
+
+int main() {
+    let x : decimal = 19.90;
+    let y : decimal = 5;
+    let z : decimal = -0.5;
+    print(x.toString() + " " + y.toString() + " " + z.toString() + " " + (x * 3).toString() + " " +
+          (x > 1.5).toString());
+    let fine : decimal = 0.123456789012345678;
+    let lowest : decimal = -170141183460469231731.687303715884105728;
+    print(fine.toString() + " " + lowest.toString());
+    print((12345678901234567890.000000000000000001 as decimal).toString());
+    print((0.1 as decimal).toString() + " " + (0.000000000000000001 as decimal).toString() + " " +
+          (PLAIN as decimal).toString());
+    let sum : decimal = 0.1 + 0.2;
+    print((0.1 + 0.2 == 0.3).toString() + " " + (sum == 0.3).toString());
+    let pair : Price = {net = 3.5, tax = 7.25};
+    let list : decimal[] = [9.5, 8];
+    let till : Till = new Till();
+    print(pair.net.toString() + " " + pair.tax.toString() + " " + RATE.toString() + " " +
+          list[0].toString() + " " + list[1].toString() + " " + till.total.toString() + " " +
+          counter.toString());
+    let pick : decimal = if (x > 0) { yield 1.5; } else { yield 2; };
+    let chosen : decimal = switch (y as int) { case 5: yield 2.5; default: yield 0; };
+    print(half().toString() + " " + twice(1.5).toString() + " " + nothing(null).toString() + " " +
+          (sum).toString() + " " + pick.toString() + " " + chosen.toString());
+    print(name(1.5) + " " + name(1) + " " + name(x));
+    let raw : double = 0.1 + 0.2;
+    print(raw.toString() + " " + sum.toString());
+    return 0;
+}

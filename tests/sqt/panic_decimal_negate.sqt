@@ -1,0 +1,10 @@
+// K-138: the smallest value has no negative.
+// PANIC: panic: decimal overflow
+// PANIC_AT: panic_decimal_negate.sqt:8:13
+decimal id(value : decimal) { return value; }
+
+int main() {
+    let a : decimal = -170141183460469231731.687303715884105728;
+    print((-id(a)).toString());
+    return 0;
+}

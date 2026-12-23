@@ -17,7 +17,7 @@ const char *const kKeywords[] = {
     "let",   "const",  "if",     "else",    "while",  "for",   "return", "break",     "continue",
     "yield", "switch", "case",   "default", "new",    "true",  "false",  "null",      "spawn",
     "lock",  "catch",  "import", "export",  "struct", "class", "enum",   "interface", "void",
-    "bool",  "byte",   "int",    "uint",    "long",   "ulong", "double", "string"};
+    "bool",  "byte",   "int",    "uint",    "long",   "ulong", "double", "decimal",   "string"};
 
 void addNames(CompletionItems &items, const compiler::ModuleScope &module, bool typesOnly) {
     for (const auto &[name, info] : module.structs)
@@ -96,8 +96,8 @@ std::vector<Completion> listCompletions(const compiler::CheckedProgram &checked)
     case Probe::Kind::Type:
         addNames(items, *probe.module, true);
         for (const char *name :
-             {"void", "bool", "byte", "int", "uint", "long", "ulong", "double", "string", "opt",
-              "Result", "channel", "mutex", "atomic", "shared", "weak"})
+             {"void", "bool", "byte", "int", "uint", "long", "ulong", "double", "decimal", "string",
+              "opt", "Result", "channel", "mutex", "atomic", "shared", "weak"})
             items.plain(name, "type", SymbolKind::Keyword);
         break;
     case Probe::Kind::Field:

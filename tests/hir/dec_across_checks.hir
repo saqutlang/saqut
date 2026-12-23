@@ -1,0 +1,57 @@
+; A `dec` value used after a later checked operation is carried across the block split, without
+; --debug too (K-138: decimal is checked in every mode).
+; OUTPUT: 22.5
+; OUTPUT: 17.5
+; OUTPUT: -1
+; OUTPUT: 31.5
+extern void @print_str(string)
+
+func void @show(dec %v) {
+  %s = call_runtime string @rt_dec_to_string(dec %v)
+  call void @print_str(string %s)
+  release string %s
+  ret void
+}
+
+func dec @products(dec %a, dec %b) {
+  %x = mul dec %a, %b
+  %y = div dec %a, %b
+  %z = sub dec %x, %y
+  ret dec %z
+}
+
+func dec @sums(dec %a, dec %b) {
+  %x = add dec %a, %b
+  %r = rem dec %a, %b
+  %y = add dec %x, %b
+  %w = add dec %y, %b
+  %z = add dec %w, %r
+  ret dec %z
+}
+
+func dec @negated(dec %a) {
+  %one = sub dec %a, 6
+  %n = neg dec %one
+  %two = mul dec %one, 1
+  %z = mul dec %n, %two
+  ret dec %z
+}
+
+func dec @chain(dec %a, dec %b) {
+  %x = sub dec %a, %b
+  %y = mul dec %b, 8
+  %z = add dec %x, %y
+  ret dec %z
+}
+
+func void @main() {
+  %p = call dec @products(dec 7, dec 3.5)
+  call void @show(dec %p)
+  %s = call dec @sums(dec 7, dec 3.5)
+  call void @show(dec %s)
+  %n = call dec @negated(dec 7)
+  call void @show(dec %n)
+  %c = call dec @chain(dec 7, dec 3.5)
+  call void @show(dec %c)
+  ret void
+}

@@ -1,6 +1,6 @@
 ; `dec` from every integer type and f64, and back. To an integer the fraction is cut and a
 ; value outside the target stays at its bound (no panic, as `as` from double).
-; f64 -> dec is the exact binary value cut toward zero.
+; f64 -> dec takes the number `double as string` writes, cut toward zero after 18 digits.
 ; OUTPUT: -128
 ; OUTPUT: 127
 ; OUTPUT: -2
@@ -83,10 +83,10 @@
 ; OUTPUT: 18446744073709551615
 ; OUTPUT: 0
 ; OUTPUT: 0
-; OUTPUT: 0.100000000000000005
-; OUTPUT: -0.100000000000000005
-; OUTPUT: 19.899999999999998578
-; OUTPUT: -19.899999999999998578
+; OUTPUT: 0.1
+; OUTPUT: -0.1
+; OUTPUT: 19.9
+; OUTPUT: -19.9
 ; OUTPUT: 1.5
 ; OUTPUT: -0.000000000000000001
 ; OUTPUT: 0.000000000000000001

@@ -1,0 +1,11 @@
+// K-138: `+` on decimal panics in every mode.
+// PANIC: panic: decimal overflow
+// PANIC_AT: panic_decimal_add.sqt:9:12
+decimal id(value : decimal) { return value; }
+
+int main() {
+    let a : decimal = 170141183460469231731.687303715884105727;
+    let b : decimal = 0.000000000000000001;
+    print((id(a) + id(b)).toString());
+    return 0;
+}

@@ -18,7 +18,7 @@ std::vector<std::string> valueMemberNames(Ty base) {
 std::vector<std::string> typeMemberNames(Ty type) {
     if (isIntegerTy(type))
         return {"max", "min", "create"};
-    if (type == Ty::Double || type == Ty::Bool || type == Ty::String)
+    if (type == Ty::Double || type == Ty::Decimal || type == Ty::Bool || type == Ty::String)
         return {"create"};
     return {};
 }
@@ -76,8 +76,9 @@ std::string availableTypeMembers(Ty type) { return joined(typeMemberNames(type))
 
 Ty typeKeyword(const std::string &text) {
     static const std::unordered_map<std::string, Ty> names = {
-        {"bool", Ty::Bool}, {"byte", Ty::Byte},   {"int", Ty::Int},       {"uint", Ty::Uint},
-        {"long", Ty::Long}, {"ulong", Ty::Ulong}, {"double", Ty::Double}, {"string", Ty::String}};
+        {"bool", Ty::Bool},     {"byte", Ty::Byte},     {"int", Ty::Int},
+        {"uint", Ty::Uint},     {"long", Ty::Long},     {"ulong", Ty::Ulong},
+        {"double", Ty::Double}, {"string", Ty::String}, {"decimal", Ty::Decimal}};
     auto found = names.find(text);
     return found == names.end() ? Ty::Error : found->second;
 }

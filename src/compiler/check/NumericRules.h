@@ -6,6 +6,7 @@
 #include "compiler/Types.h"
 
 #include "frontend/SyntaxTree.h"
+#include "support/DecimalText.h"
 
 #include <cstdint>
 #include <string>
@@ -14,6 +15,10 @@ namespace saqut::compiler {
 
 // A number literal, possibly negated or in parentheses: it takes its type from the context.
 bool isLiteralLike(const frontend::SyntaxNode &node);
+
+// A number literal where `decimal` is expected is read from its text, exactly (K-138). A literal
+// with an exponent is Syntax; `raw` is the value times 10^18 and is written only on Ok.
+decimal::Parse decimalLiteral(const frontend::SyntaxNode &literal, bool negated, __int128 &raw);
 
 // The type of an integer literal where `hint` is expected.
 Ty integerLiteralType(Ty hint);

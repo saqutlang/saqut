@@ -162,7 +162,7 @@ denetimsizdir (sığmayan sonuç alt 128 bit; `ddiv` sıfır böleni `sdiv` gibi
 | `eq…ge dec` | işaretli `icmp` | — |
 | `conv iN/uN → dec` | `sext`/`zext` i128 + `inttodec` (her tam sayı sığar) | — |
 | `conv dec → iN/uN` | `dectoint` i128 + `smax`/`smin` + `trunc`: kesir atılır, sığmayan sınıra yapışır | — |
-| `conv f64 → dec` | `fabs <= 0x1.2725dd1d243abp+67` (NaN, sonsuz düşer); bitlerden tam değer, sıfıra doğru | dönüşüm (5) |
+| `conv f64 → dec` | `rt_f64_to_dec`: `double`ın en kısa metnindeki sayı (`0.1` → `0.1`), 18 haneden sonrası kesilir; NaN, sonsuz, sığmayan → panic | dönüşüm (5) |
 | `conv dec → f64` | `rt_dec_to_f64` (doğru yuvarlanmış) | — |
 | metne / metinden | `call_runtime string @rt_dec_to_string(dec)`, `call_runtime bool @rt_string_to_dec(string, stackref<dec>)` (başarısızsa `false` ve 0) | — |
 

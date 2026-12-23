@@ -1,0 +1,9 @@
+// K-138: a text outside the range panics.
+// PANIC: panic: the number does not fit the target type
+// PANIC_AT: panic_decimal_string_range.sqt:7:12
+
+int main() {
+    let s : string = "170141183460469231732";
+    print((s as decimal).toString());
+    return 0;
+}

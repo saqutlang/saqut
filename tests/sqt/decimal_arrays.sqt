@@ -1,0 +1,33 @@
+// K-138: the generic std array members on a 16-byte element (create, fill, insert, remove, concat,
+// reverse, slice, map, filter, reduce, sortBy, indexOf) and 100 000 elements of them.
+// OUTPUT: [1.5, 1.5, 1.5]
+// OUTPUT: [-2.25, 7, -2.25, -2.25] -2.25 -2.25
+// OUTPUT: [2, 1, 3, -2.25, 7][1, 3]27
+// OUTPUT: [4, 6, 14]
+// OUTPUT: 22
+// OUTPUT: 231
+// OUTPUT: 0.0000000000001
+// OUTPUT: 2true
+struct P { key : decimal; id : int; }
+int main() {
+    let a : decimal[] = decimal.create(3, 1.5);
+    print(a.toString());
+    a.fill(-2.25);
+    a.insert(1, 7);
+    print(a.toString() + " " + a.removeAt(0).toString() + " " + (a.pop() ?? 0).toString());
+    let b : decimal[] = a.concat([3, 1, 2]);
+    b.reverse();
+    print(b.toString() + b.slice(1, 3).toString() + (b.first() ?? 0).toString() + (b.last() ?? 0).toString());
+    let m : decimal[] = b.map(decimal(x : decimal) { return x * 2; });
+    print(m.filter(bool(x : decimal) { return x > 3; }).toString());
+    print(m.reduce(0.5, decimal(t : decimal, x : decimal) { return t + x; }).toString());
+    let ps : P[] = [{key = 2.5, id = 1}, {key = -1, id = 2}, {key = 2.4, id = 3}];
+    ps.sortBy(decimal(p : P) { return p.key; });
+    print(ps[0].id.toString() + ps[1].id.toString() + ps[2].id.toString());
+    let big : decimal[] = decimal.create(100000, 0.000000000000000001);
+    let s : decimal = 0;
+    for (const v : decimal in big) { s += v; }
+    print(s.toString());
+    print((b.indexOf(3) ?? -1).toString() + b.contains(2).toString());
+    return 0;
+}

@@ -30,6 +30,8 @@ hir::Type *TypeEmitter::hirType(Ty type) {
         return builder_.intType(64, false);
     case TyKind::Double:
         return builder_.floatType(64);
+    case TyKind::Decimal:
+        return builder_.decimalType();
     case TyKind::String:
         return builder_.stringType();
     case TyKind::Array:

@@ -1,0 +1,9 @@
+// K-138: more than 18 digits after the point panic, they are not cut.
+// PANIC: panic: the text is not a valid number
+// PANIC_AT: panic_decimal_string_precision.sqt:7:12
+
+int main() {
+    let s : string = "0.1234567890123456789";
+    print((s as decimal).toString());
+    return 0;
+}

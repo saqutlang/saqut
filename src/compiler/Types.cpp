@@ -9,9 +9,9 @@ namespace saqut::compiler {
 namespace {
 
 TyData kScalars[] = {
-    {TyKind::Error},  {TyKind::Void},   {TyKind::Bool}, {TyKind::Byte},
-    {TyKind::Int},    {TyKind::Uint},   {TyKind::Long}, {TyKind::Ulong},
-    {TyKind::Double}, {TyKind::String}, {TyKind::Null},
+    {TyKind::Error},  {TyKind::Void},    {TyKind::Bool},   {TyKind::Byte},
+    {TyKind::Int},    {TyKind::Uint},    {TyKind::Long},   {TyKind::Ulong},
+    {TyKind::Double}, {TyKind::Decimal}, {TyKind::String}, {TyKind::Null},
 };
 
 const TyData *scalar(TyKind kind) { return &kScalars[static_cast<int>(kind)]; }
@@ -35,6 +35,7 @@ const Ty Ty::Uint{scalar(TyKind::Uint)};
 const Ty Ty::Long{scalar(TyKind::Long)};
 const Ty Ty::Ulong{scalar(TyKind::Ulong)};
 const Ty Ty::Double{scalar(TyKind::Double)};
+const Ty Ty::Decimal{scalar(TyKind::Decimal)};
 const Ty Ty::String{scalar(TyKind::String)};
 const Ty Ty::Null{scalar(TyKind::Null)};
 
@@ -200,6 +201,8 @@ std::string tyName(Ty type) {
         return "ulong";
     case TyKind::Double:
         return "double";
+    case TyKind::Decimal:
+        return "decimal";
     case TyKind::String:
         return "string";
     case TyKind::Null:
@@ -265,7 +268,7 @@ bool isIntegerTy(Ty type) {
 
 bool isSignedIntegerTy(Ty type) { return type == Ty::Int || type == Ty::Long; }
 
-bool isNumericTy(Ty type) { return isIntegerTy(type) || type == Ty::Double; }
+bool isNumericTy(Ty type) { return isIntegerTy(type) || type == Ty::Double || type == Ty::Decimal; }
 
 unsigned bitsOf(Ty type) {
     switch (type.kind()) {
@@ -278,6 +281,8 @@ unsigned bitsOf(Ty type) {
     case TyKind::Ulong:
     case TyKind::Double:
         return 64;
+    case TyKind::Decimal:
+        return 128;
     default:
         return 0;
     }
