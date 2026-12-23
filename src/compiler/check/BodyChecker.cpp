@@ -51,7 +51,8 @@ void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
         report(DiagnosticCode::TypeMismatch, *value.node, "a variable cannot have type void");
         value.type = Ty::Error;
     }
-    if (value.type == Ty::Error)
+    bool untyped = value.value != nullptr && isUntypedDeclarator(*value.node);
+    if (value.type == Ty::Error && !untyped)
         return;
     if (value.value == nullptr) {
         if (!value.isConst && compilerMutation() != 114) // mutation 114; a const: the parser
@@ -65,7 +66,14 @@ void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
     uses.beginUseNode(&value, value.name);
     scopes.pushScope();
     body_.sharingGlobal = value.isConst && value.value->kind == NodeKind::ShareArgument;
-    Ty type = expressions.checkValue(*value.value, value.type);
+    InferredType inferred;
+    if (untyped) {
+        inferred = inferDeclaredType(*value.node, value.isConst);
+        value.type = inferred.type;
+    }
+    Ty type = inferred.type;
+    if (!inferred.checked && value.type != Ty::Error)
+        type = expressions.checkValue(*value.value, value.type);
     scopes.popScope();
     body_ = BodyState{};
     uses.endUseNode();

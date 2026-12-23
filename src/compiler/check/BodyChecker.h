@@ -7,9 +7,11 @@
 #include "compiler/check/CallChecker.h"
 #include "compiler/check/ExpressionChecker.h"
 #include "compiler/check/FlowChecker.h"
+#include "compiler/check/InferredType.h"
 #include "compiler/check/LocalScopes.h"
 #include "compiler/check/MemberChecker.h"
 #include "compiler/check/ThreadChecker.h"
+#include <unordered_set>
 
 namespace saqut::compiler {
 
@@ -23,6 +25,10 @@ class BodyChecker : private CheckerPart {
     void checkFunctionBody(FunctionInfo &info);
     void checkModuleValue(ModuleValueInfo &value);
     void checkFieldDefaults(StructInfo &info);
+    // Every global of the program (InferredDeclarations.cpp).
+    void checkModuleValues();
+    // The type of a declarator written without one (`isUntypedDeclarator`).
+    InferredType inferDeclaredType(const frontend::SyntaxNode &declarator, bool isConst);
 
     TypeResolver &types;
     UseGraphRecorder &uses;
@@ -33,6 +39,13 @@ class BodyChecker : private CheckerPart {
     CallChecker calls{*this};
     MemberChecker members{*this};
     ThreadChecker threads{*this};
+
+  private:
+    bool reportWideLiteral(const frontend::SyntaxNode &declarator, bool isConst);
+    void reportMissingType(const frontend::SyntaxNode &declarator, Ty actual);
+    bool needsCheckedType(const ModuleValueInfo &value) const;
+    void checkAfterDependencies(ModuleValueInfo &value, const frontend::SyntaxNode &node,
+                                std::unordered_set<const ModuleValueInfo *> &visited);
 };
 
 } // namespace saqut::compiler

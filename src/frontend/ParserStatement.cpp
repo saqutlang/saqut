@@ -73,7 +73,8 @@ void Parser::skipToStatementBoundary() {
     }
 }
 
-// `lock` is not reserved: `lock (...) {` is the statement, anything else a call of a function `lock`.
+// `lock` is not reserved: `lock (...) {` is the statement, anything else a call of a function
+// `lock`.
 bool Parser::isLockStart() const {
     if (current().kind != TokenKind::Identifier || current().text != "lock" ||
         lookahead(1).kind != TokenKind::LeftParen)
@@ -91,8 +92,8 @@ bool Parser::isLockStart() const {
 // `lock (mutex as name) { ... }` (DECISIONS.md K-120/6): the node text is the name.
 const SyntaxNode *Parser::parseLock() {
     size_t begin = current().span.begin;
-    advance(); // lock
-    advance(); // (
+    advance();                              // lock
+    advance();                              // (
     const SyntaxNode *mutex = parseUnary(); // not parseExpression: `as` is not a cast here
     std::string_view name;
     if (expect(TokenKind::As, "`lock (mutex as name)`") && at(TokenKind::Identifier))
@@ -233,8 +234,9 @@ SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {
     return declaration;
 }
 
-// `name : type [= expression]`. If the type is missing MissingTypeAnnotation is reported and
-// parsing goes on.
+// `name [: type] [= expression]`. With an initializer the type may be missing here: the type
+// checker decides which initializers show it (L-1.1). Without both, MissingTypeAnnotation is
+// reported.
 const SyntaxNode *Parser::parseDeclarator(bool isConst) {
     size_t begin = current().span.begin;
     if (!at(TokenKind::Identifier)) {
@@ -248,10 +250,12 @@ const SyntaxNode *Parser::parseDeclarator(bool isConst) {
     if (accept(TokenKind::Colon)) {
         type = parseType();
     } else {
-        error(DiagnosticCode::MissingTypeAnnotation, name.span,
-              "`" + std::string(name.text) + "` has no type (there is no type inference)",
-              "`" + std::string(name.text) + " : type`");
         type = makeMissing();
+        if (!at(TokenKind::Equal) || frontendMutation() == 67) // mutation 67: an initializer too
+            error(DiagnosticCode::MissingTypeAnnotation, name.span,
+                  "`" + std::string(name.text) +
+                      "` has no type: only a literal or `new T(...)` lets you leave it out",
+                  "write `" + std::string(name.text) + " : type`");
     }
     const SyntaxNode *initializer = nullptr;
     if (accept(TokenKind::Equal)) {

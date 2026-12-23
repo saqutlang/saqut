@@ -70,8 +70,7 @@ void TypeChecker::declareValues() {
 }
 
 void TypeChecker::checkBodies() {
-    for (auto &value : program_.values)
-        bodies_.checkModuleValue(*value);
+    bodies_.checkModuleValues();
     for (auto &info : program_.functions) {
         module_ = info->module;
         if (!info->foreign)
