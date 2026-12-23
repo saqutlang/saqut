@@ -4,6 +4,7 @@
 // points at the end of the previous token.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "frontend/ReservedWordHints.h"
 
 namespace saqut::frontend {
 
@@ -546,7 +547,8 @@ SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string 
     size_t begin = current().span.begin;
     if (frontendMutation() != 48) // mutation 48: unsupported construct is silently accepted
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
-              what + " not supported yet; the construct is skipped", suggestion);
+              what + " not supported yet; the construct is skipped",
+              suggestion.empty() ? std::string(reservedWordHint(current().kind)) : suggestion);
     size_t nesting = 0;
     bool sawBrace = false;
     advance(); // the first token is always consumed: guarantees progress

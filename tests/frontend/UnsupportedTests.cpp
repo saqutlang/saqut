@@ -241,3 +241,43 @@ TEST(unsupported_never_accepted_silently) {
         CHECK(parsed.sink.errorCount() >= 1u);
     }
 }
+
+// Each reserved word says what to write instead, at every place that rejects it.
+TEST(reserved_word_hints) {
+    auto hintOf = [](const std::string &source) {
+        Parsed parsed = parseUnit(source);
+        for (const Diagnostic &diagnostic : parsed.sink.diagnostics())
+            if (diagnostic.code == DiagnosticCode::UnsupportedSyntax)
+                return diagnostic.suggestion;
+        return std::string("no diagnostic");
+    };
+    const char *statics[] = {"static int x;",
+                             "static int f() { }",
+                             "export static int f() { }",
+                             "void f() { static let a : int = 1; }",
+                             "class A { static x : int; }",
+                             "class A { public static int f() { } }",
+                             "class A { public { static int f() { } } }",
+                             "struct S { static x : int; }",
+                             "class A { virtual static int f() { } }"};
+    for (const char *source : statics)
+        CHECK(hintOf(source).starts_with("there are no static members"));
+    const std::pair<const char *, const char *> words[] = {
+        {"virtual int f() { }", "`virtual` and `override`"},
+        {"override int f() { }", "`virtual` and `override`"},
+        {"protected x : int;", "`protected` is"},
+        {"extends A;", "`extends` is"},
+        {"implements A;", "`implements` is"},
+        {"class A { interface I { } }", "an interface is"},
+        {"class A { super(); }", "`super(...);` is"},
+        {"weak x;", "a weak reference"},
+        {"class A { weak next : A; }", "a weak reference"},
+        {"in x;", "`in` belongs"},
+    };
+    for (const auto &[source, start] : words)
+        CHECK(hintOf(source).starts_with(start));
+    CHECK_EQ(hintOf("let w : weak Node = n;"),
+             std::string("write the type as `weak<Node>`, not `weak Node`"));
+    CHECK_EQ(hintOf("unsafe { }"), std::string(""));
+    CHECK_EQ(hintOf("class A { T get<T>() { } }"), std::string(""));
+}
