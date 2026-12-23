@@ -252,6 +252,76 @@ class LspTest(unittest.TestCase):
         process.stdin.close()
         self.assertEqual(process.wait(timeout=20), 1)
 
+    def complete(self, uri, line, character, trigger=None):
+        context = {"triggerKind": 2, "triggerCharacter": trigger} if trigger else {"triggerKind": 1}
+        return self.server.request("textDocument/completion", {
+            "textDocument": {"uri": uri}, "position": {"line": line, "character": character},
+            "context": context})["result"]
+
+    def test_completion_trigger_characters(self):
+        provider = self.server.capabilities["completionProvider"]
+        self.assertEqual(provider["triggerCharacters"], [".", '"', "/"])
+
+    def test_completion_of_an_import_path(self):
+        (self.root / "geo").mkdir()
+        self.path("geo/shapes.sqt", "export int area() { return 1; }\n")
+        self.path("helper.sqt", "export int help() { return 1; }\n")
+        text = 'import { area } from "geo/sh";\n'
+        uri = self.open("main.sqt", text)
+        start = text.index('"') + 1
+        items = {i["label"]: i for i in self.complete(uri, 0, start, '"')}
+        self.assertEqual(items["fs"]["kind"], 9)
+        self.assertEqual(items["helper.sqt"]["kind"], 17)
+        self.assertNotIn("command", items["helper.sqt"])
+        folder = items["geo/"]
+        self.assertEqual(folder["kind"], 19)
+        self.assertEqual(folder["command"]["command"], "editor.action.triggerSuggest")
+        # the `/` that follows is replaced with the directory, not doubled
+        self.assertEqual(folder["textEdit"], {"newText": "geo/", "range": {
+            "start": {"line": 0, "character": start},
+            "end": {"line": 0, "character": start + 4}}})
+        items = self.complete(uri, 0, start + 5, "/")
+        self.assertEqual([i["label"] for i in items], ["shapes.sqt"])
+        self.assertEqual(items[0]["textEdit"]["range"], {
+            "start": {"line": 0, "character": start + 4},
+            "end": {"line": 0, "character": start + 6}})
+
+    def test_completion_range_is_in_utf16(self):
+        self.path("helper.sqt", "")
+        text = 'let a : string = "😀"; import { b } from "he'
+        uri = self.open("u.sqt", text)
+        column = len(text.encode("utf-16-le")) // 2
+        items = {i["label"]: i for i in self.complete(uri, 0, column)}
+        self.assertEqual(items["helper.sqt"]["textEdit"]["range"], {
+            "start": {"line": 0, "character": column - 2},
+            "end": {"line": 0, "character": column}})
+
+    def test_quote_and_slash_open_nothing_elsewhere(self):
+        lines = ["int main() {", '    print("a/");', '    let s : string = "', "    // a/",
+                 "    let n : int = 4 /", "    return 0;", "}", ""]
+        uri = self.open("t.sqt", "\n".join(lines))
+        for line, character, trigger in ((1, 13, "/"), (2, 22, '"'), (3, 9, "/"), (4, 21, "/")):
+            self.assertEqual(self.complete(uri, line, character, trigger), [], (line, trigger))
+        self.assertTrue(self.complete(uri, 4, 21))  # asked for, a name may follow `/`
+
+    def test_untitled_import_path(self):
+        uri = "untitled:Untitled-1"
+        self.server.open(uri, 'import { a } from "')
+        labels = [i["label"] for i in self.complete(uri, 0, 19, '"')]
+        self.assertIn("math", labels)
+        self.assertFalse([name for name in labels if name.endswith((".sqt", "/"))])
+        self.server.change(uri, 2, 'import { a } from "../')
+        self.assertEqual(self.complete(uri, 0, 22, "/"), [])
+
+    def test_definition_of_an_import_path(self):
+        library = self.path("lib.sqt", "export int one() { return 1; }\n")
+        uri = self.open("main.sqt", 'import { one } from "lib.sqt";\nimport { abs } from "math";\n')
+        def target(line):
+            return self.server.request("textDocument/definition", {
+                "textDocument": {"uri": uri}, "position": {"line": line, "character": 22}})["result"]
+        self.assertEqual(target(0)["uri"], uri_of(library))
+        self.assertEqual(target(1)["uri"], "saqut-std:/math.sqt")
+
 
 if __name__ == "__main__":
     SAQUT = os.path.abspath(sys.argv.pop(1))

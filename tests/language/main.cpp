@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
     testDefinitions();
     testHover();
     testCompletions();
+    testImports();
     // a small robustness sweep; the wide one is `--fuzz` (also meant for an ASan build)
     fuzzFiles({"std/channel.sqt", "std/sync.sqt", "tests/sqt/thread_23_globals.sqt"}, {30, 10, 1});
     printf("language tests: %d checks, %d failed\n", checks(), failures());

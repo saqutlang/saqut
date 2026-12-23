@@ -42,6 +42,14 @@ std::optional<std::string> standardText(llvm::StringRef uri) {
     return std::nullopt;
 }
 
+// The character that opened the list; 0 when the user asked for it.
+char triggerOf(const json::Object &params) {
+    const json::Object *context = params.getObject("context");
+    llvm::StringRef typed =
+        context ? context->getString("triggerCharacter").value_or("") : llvm::StringRef();
+    return typed.size() == 1 ? typed.front() : 0;
+}
+
 } // namespace
 
 json::Value LanguageServer::query(llvm::StringRef method, const json::Object &params) {
@@ -79,7 +87,8 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
         return hover ? hoverJson(lines, *hover) : json::Value(nullptr);
     }
     if (method == "textDocument/completion")
-        return completionsJson(target.analysis->completionsAt(*target.file, offset));
+        return completionsJson(
+            lines, target.analysis->completionsAt(*target.file, offset, triggerOf(params)));
     std::vector<Location> uses = target.analysis->referencesAt(*target.file, offset);
     const json::Object *context = params.getObject("context");
     if (context && !context->getBoolean("includeDeclaration").value_or(true) && !uses.empty())

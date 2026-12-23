@@ -3,6 +3,9 @@
 #include "compiler/BuiltinMembers.h"
 #include "compiler/ProgramInfo.h"
 #include "language/CompletionItems.h"
+#include "support/CompilerMutation.h"
+
+#include <unordered_set>
 
 namespace saqut::language {
 
@@ -19,12 +22,15 @@ const char *const kKeywords[] = {
     "lock",  "catch",  "import", "export",  "struct", "class", "enum",   "interface", "void",
     "bool",  "byte",   "int",    "uint",    "long",   "ulong", "double", "decimal",   "string"};
 
+SymbolKind structKind(const compiler::StructInfo &info) {
+    if (info.classInfo == nullptr)
+        return SymbolKind::Struct;
+    return info.classInfo->isInterface ? SymbolKind::Interface : SymbolKind::Class;
+}
+
 void addNames(CompletionItems &items, const compiler::ModuleScope &module, bool typesOnly) {
     for (const auto &[name, info] : module.structs)
-        items.declared(name, info->node,
-                       info->classInfo == nullptr     ? SymbolKind::Struct
-                       : info->classInfo->isInterface ? SymbolKind::Interface
-                                                      : SymbolKind::Class);
+        items.declared(name, info->node, structKind(*info));
     for (const auto &[name, info] : module.enums)
         items.declared(name, info->node, SymbolKind::Enum);
     if (typesOnly)
@@ -61,16 +67,24 @@ void imports(CompletionItems &items, const compiler::CheckedProgram &checked) {
             for (const SyntaxNode *specifier : node->children) {
                 if (specifier->text != compiler::kProbeName)
                     continue;
+                std::unordered_set<std::string_view> written; // imported already
+                for (const SyntaxNode *other : node->children)
+                    if (compilerMutation() !=
+                        428) // mutation 428: an imported name is offered again
+                        written.insert(other->text);
                 for (const auto &[name, functions] : target->functions)
                     if (!functions.empty() && functions.front()->exported &&
-                        functions.front()->module == target)
+                        functions.front()->module == target && written.count(name) == 0)
                         items.declared(name, functions.front()->node, SymbolKind::Function);
                 for (const auto &[name, value] : target->values)
-                    if (value->exported && value->module == target)
+                    if (value->exported && value->module == target && written.count(name) == 0)
                         items.declared(name, value->node, SymbolKind::Constant);
                 for (const std::string &name : target->exportedTypes) {
+                    if (written.count(name) != 0)
+                        continue;
                     if (target->structs.count(name) != 0)
-                        items.declared(name, target->structs.at(name)->node, SymbolKind::Struct);
+                        items.declared(name, target->structs.at(name)->node,
+                                       structKind(*target->structs.at(name)));
                     if (target->enums.count(name) != 0)
                         items.declared(name, target->enums.at(name)->node, SymbolKind::Enum);
                 }

@@ -3,8 +3,8 @@
 // the answers know nothing about the protocol. Positions are byte offsets into the file's text; the
 // server converts to the editor's UTF-16 columns.
 //
-// An Analysis is immutable: an edit makes a new one. Pointers and spans it hands out live as long as
-// it does.
+// An Analysis is immutable: an edit makes a new one. Pointers and spans it hands out live as long
+// as it does.
 #pragma once
 
 #include "compiler/Compiler.h"
@@ -37,8 +37,25 @@ struct Hover {
     std::string documentation; // the `//` lines directly above the declaration, without the slashes
 };
 
-enum class SymbolKind { Function, Method, Constructor, Struct, Class, Interface, Enum, EnumMember,
-                        Field, Constant, Variable, Parameter, TypeParameter, Module, Keyword };
+enum class SymbolKind {
+    Function,
+    Method,
+    Constructor,
+    Struct,
+    Class,
+    Interface,
+    Enum,
+    EnumMember,
+    Field,
+    Constant,
+    Variable,
+    Parameter,
+    TypeParameter,
+    Module,
+    Keyword,
+    File,
+    Folder
+};
 
 // One entry of a file's outline; members of a type are its children.
 struct Symbol {
@@ -55,6 +72,9 @@ struct Completion {
     std::string detail;
     std::string documentation;
     SymbolKind kind = SymbolKind::Function;
+    // what it replaces; absent: the word at the cursor
+    std::optional<frontend::SourceSpan> replace = std::nullopt;
+    bool retrigger = false; // ask again once it is inserted (a directory)
 };
 
 class Analysis {
@@ -78,8 +98,11 @@ class Analysis {
     std::vector<Location> referencesAt(const frontend::SourceFile &file, size_t offset) const;
     std::vector<Symbol> symbols(const frontend::SourceFile &file) const;
     // What can be written at `offset`: members after a `.`, otherwise the names in scope and
-    // keywords. The editor filters by the typed prefix.
-    std::vector<Completion> completionsAt(const frontend::SourceFile &file, size_t offset) const;
+    // keywords; inside the quotes of an import path the modules, files and directories. The editor
+    // filters by the typed prefix. `typed`: the character that opened the list, 0 when it was asked
+    // for; `"` and `/` open one in an import path only.
+    std::vector<Completion> completionsAt(const frontend::SourceFile &file, size_t offset,
+                                          char typed = 0) const;
 
   private:
     explicit Analysis(compiler::CheckedProgram checked) : checked_(std::move(checked)) {}

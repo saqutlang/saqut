@@ -28,10 +28,34 @@ Location locationOf(const compiler::CheckedProgram &checked, const frontend::Sou
     return {checked.sources().fileById(span.file), span, isEmbedded(checked, span.file)};
 }
 
+struct ImportedModule {
+    frontend::SourceSpan path; // the string that names it
+    uint32_t module = 0;
+    std::string written;
+};
+
+// The module whose path string is under the cursor.
+std::optional<ImportedModule> importedAt(const compiler::CheckedProgram &checked,
+                                         const frontend::SourceFile &file, size_t offset) {
+    if (compilerMutation() == 431) // mutation 431: a path string names nothing
+        return std::nullopt;
+    const compiler::SourceModule &module = checked.sources().modules[file.id()];
+    for (const auto &[item, target] : module.imports) {
+        const SyntaxNode &path = *item->children.back();
+        if (offset >= path.span.begin && offset < path.span.end)
+            return ImportedModule{path.span, static_cast<uint32_t>(target), std::string(path.text)};
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &file,
                                                  size_t offset) const {
+    if (auto imported = importedAt(checked_, file, offset)) {
+        Location start = locationOf(checked_, {imported->module, 0, 0});
+        return Definition{start, start};
+    }
     QueryTypes types(checked_);
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);
@@ -46,6 +70,8 @@ std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &fil
 }
 
 std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t offset) const {
+    if (auto imported = importedAt(checked_, file, offset))
+        return Hover{imported->path, "module " + imported->written, {}};
     QueryTypes types(checked_);
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);

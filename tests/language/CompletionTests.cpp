@@ -90,11 +90,13 @@ void importNames() {
         {"lib.sqt", "export int shown() { return 1; }\nint hidden() { return 2; }\n"
                     "export struct S { x : int; }\n"}};
     for (const char *text :
-         {"import { $1 } from \"lib.sqt\";\n", "import { sho$1 } from \"lib.sqt\";",
-          "import { shown, $1 } from \"lib.sqt\";"}) {
+         {"import { $1 } from \"lib.sqt\";\n", "import { sho$1 } from \"lib.sqt\";"}) {
         auto list = complete(text, library);
         CHECK(has(list, "shown") && has(list, "S") && !has(list, "hidden"));
     }
+    // a name that is imported already is not offered again
+    auto next = complete("import { shown, $1 } from \"lib.sqt\";", library);
+    CHECK(has(next, "S") && !has(next, "shown") && !has(next, "hidden"));
 }
 
 } // namespace
