@@ -1,0 +1,3 @@
+These files come from the documentation site (src/content/docs/*.md and the sidebar of
+astro.config.mjs). Do not edit them by hand: change the site, then run scripts/update-docs.sh.
+The build embeds them in the binary for `saqut docs`.
