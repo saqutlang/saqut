@@ -169,7 +169,7 @@ else
   cp -r "$files/kit" "$files/libsaqutrt.a" fake/lib/saqut/
   cat > fake/lib/saqut/ld.lld <<'LINKER'
 #!/bin/sh
-[ "$LD_LIBRARY_PATH" = "$(dirname "$0")" ] || echo "LD_LIBRARY_PATH is $LD_LIBRARY_PATH" >&2
+echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >&2
 while [ "$1" != -o ]; do shift; done
 echo half > "$2"
 exit 1
@@ -179,7 +179,9 @@ LINKER
   [ "$files" = "$here" ] || cp "$files"/*.so* fake/lib/saqut/
   installed() { "$WORK/fake/bin/saqut" build app.sqt -o "$1" 2>.err; code=$?; err=$(cat .err); }
   installed old.elf; expect "a failing linker of the installation" 1 "linking failed"
-  [[ "$err" != *LD_LIBRARY_PATH* ]]; check "the linker gets the libraries of the installation" $? "$err"
+  [[ "$err" == *"LD_LIBRARY_PATH=$WORK/fake/lib/saqut"$'\n'* ]]; check "the linker gets the libraries of the installation" $? "$err"
+  LD_LIBRARY_PATH=/mine "$WORK/fake/bin/saqut" build app.sqt -o old.elf 2>.err; err=$(cat .err)
+  [[ "$err" == *"LD_LIBRARY_PATH=$WORK/fake/lib/saqut:/mine"* ]]; check "the user's library path is kept behind it" $? "$err"
   [ "$(cat old.elf)" = previous ]; check "a half written link does not reach the output" $? "$(cat old.elf)"
   installed fresh.elf; [ ! -e fresh.elf ]; check "a failing linker leaves no output" $? ""
   ln -s "$WORK/fake/bin/saqut" linked-saqut

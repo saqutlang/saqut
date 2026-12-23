@@ -36,6 +36,12 @@ bool present(const std::string &path, const char *what) {
     return false;
 }
 
+// Our libraries first; what the user's LD_LIBRARY_PATH held stays, the system's libc may be there.
+std::string beforeInherited(const std::string &libraryPath) {
+    const char *inherited = std::getenv("LD_LIBRARY_PATH");
+    return inherited && *inherited ? libraryPath + ":" + inherited : libraryPath;
+}
+
 // Runs `arguments` and waits; true if it ends with 0. `libraryPath` is for the child only.
 bool runTool(const std::vector<std::string> &arguments, const std::string &libraryPath) {
     std::vector<char *> argv;
@@ -46,7 +52,7 @@ bool runTool(const std::vector<std::string> &arguments, const std::string &libra
     if (child == 0) {
         // mutation 492: the linker looks for its libraries in the system
         if (!libraryPath.empty() && compilerMutation() != 492)
-            setenv("LD_LIBRARY_PATH", libraryPath.c_str(), 1);
+            setenv("LD_LIBRARY_PATH", beforeInherited(libraryPath).c_str(), 1);
         execvp(argv[0], argv.data());
         std::fprintf(stderr, "saqut: cannot run `%s`, which links the program: %s\n", argv[0],
                      std::strerror(errno));
