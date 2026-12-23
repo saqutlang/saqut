@@ -16,6 +16,7 @@
 #include "compiler/ProgramInfo.h"
 #include "heavyir/Builder.h"
 
+#include <type_traits>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -58,6 +59,8 @@ struct Scope {
         std::string borrowedFrom; // the local whose reference of the mutex the block uses
     } unlock;
 };
+// A binding stays where it is while the list of scopes grows: `x = <value block>` relies on it.
+static_assert(std::is_nothrow_move_constructible_v<Scope>);
 
 struct Loop {
     hir::Block *breakTarget = nullptr;

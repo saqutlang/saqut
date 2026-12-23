@@ -142,7 +142,8 @@ Val ChoiceEmitter::emitLoopExpression(const SyntaxNode &node) {
 }
 
 void ChoiceEmitter::emitYield(const SyntaxNode &node) {
-    const YieldTarget &target = state_.yieldTargets.back();
+    // A copy: a value expression inside the value grows the list and moves its elements.
+    const YieldTarget target = state_.yieldTargets.back();
     Val value = expressions_.emitExpression(*node.children[0]);
     context_.locate(node);
     Ty wanted = target.isLoop ? target.type.element() : target.type;

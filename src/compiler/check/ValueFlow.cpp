@@ -131,14 +131,16 @@ bool FlowChecker::checkYield(const SyntaxNode &node) {
     if (node.children.empty())
         return !body_.function.yields.back()
                     .isLoop; // a yield without a value: the parser reported it
-    YieldContext &context = body_.function.yields.back();
-    if (context.isVoid) {
+    if (body_.function.yields.back().isVoid) {
         report(DiagnosticCode::VoidValueUsed, node,
                "a `Result<void>` has no value: its `catch` block cannot `yield` one");
         check_.expressions.checkValue(*node.children[0], Ty::Error);
         return false;
     }
-    Ty type = check_.expressions.checkValue(*node.children[0], context.hint);
+    Ty type =
+        check_.expressions.checkValue(*node.children[0], body_.function.yields.back().hint);
+    // Taken only now: a value expression inside the value grows the list and moves its elements.
+    YieldContext &context = body_.function.yields.back();
     unifyYield(context, node, type);
     return !context.isLoop; // in a loop `yield` adds an element and goes on
 }

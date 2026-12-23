@@ -1,0 +1,63 @@
+// OUTPUT: 7
+// OUTPUT: 7
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 4
+// OUTPUT: 2
+// OUTPUT: 9
+// OUTPUT: 1,2,1,2
+// OUTPUT: null
+// OUTPUT: deep
+// OUTPUT: 12
+// OUTPUT: 25
+// OUTPUT: outer
+// A value block inside the value of another one: the compiler once kept a stale reference here.
+opt<int> none() { return null; }
+Result<int> failing() { return Error("no"); }
+Result<string> failingText() { return Error("no"); }
+
+int throughReturn(n : int) {
+    let a : int = none() else { yield failing() catch e { return n; }; };
+    return a + 100;
+}
+
+int apply(f : int(int)) { return f(13); }
+
+int main() {
+    let a : int = none() else { yield none() else { yield 7; }; };
+    print(a);
+    let b : int = failing() catch e { yield none() else { yield failing() catch f { yield none() else { yield 7; }; }; }; };
+    print(b);
+    let c : int = if (a == 7) { yield if (b == 7) { yield 3; } else { yield 4; }; } else { yield 5; };
+    print(c);
+    let d : int = switch (c) {
+        case 3: { yield switch (a) { case 7: { yield 5; } default: { yield 6; } }; }
+        default: { yield 0; }
+    };
+    print(d);
+    print(throughReturn(4));
+    let f : int = none() else {
+        if (a == 0) { yield none() else { yield 1; }; }
+        yield none() else { yield 2; };
+    };
+    print(f);
+    let g : int = none() ?? (none() else { yield if (a == 7) { yield 9; } else { yield 8; }; });
+    print(g);
+    let rows : int[][] = for (let i : int = 0; i < 2; i += 1) { yield for (let j : int = 1; j < 3; j += 1) { yield j; }; };
+    print(rows[0][0] as string + "," + rows[0][1] as string + "," + rows[1][0] as string + "," + rows[1][1] as string);
+    let h : opt<int> = if (a == 7) { yield none(); } else { yield if (b == 7) { yield 1; } else { yield 2; }; };
+    if (h == null) { print("null"); } else { print("set"); }
+    let text : string = failingText() catch e { yield failingText() catch f { yield "de" + "ep"; }; };
+    print(text);
+    let total : int = 5;
+    total += none() else { yield none() else { yield none() else { let k : int = 7; yield k; }; }; };
+    print(total);
+    print(apply(int(by : int) {
+        total += none() else { yield none() else { yield by; }; };
+        return total;
+    }));
+    let name : string = "old";
+    name = failingText() catch e { yield failingText() catch f { let s : string = "out" + "er"; yield s; }; };
+    print(name);
+    return 0;
+}
