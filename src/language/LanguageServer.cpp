@@ -27,7 +27,8 @@ constexpr int kRequestCancelled = -32800;
 bool isQuery(llvm::StringRef method) {
     return method == "textDocument/definition" || method == "textDocument/hover" ||
            method == "textDocument/references" || method == "textDocument/documentSymbol" ||
-           method == "textDocument/completion" || method == "textDocument/codeAction";
+           method == "textDocument/completion" || method == "textDocument/codeAction" ||
+           method == "textDocument/signatureHelp";
 }
 
 } // namespace
@@ -166,6 +167,8 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"hoverProvider", true},
         {"referencesProvider", true},
         {"documentSymbolProvider", true},
+        {"signatureHelpProvider", json::Object{{"triggerCharacters", json::Array{"(", ","}},
+                                               {"retriggerCharacters", json::Array{")"}}}},
         {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
     return json::Object{

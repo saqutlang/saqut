@@ -90,6 +90,10 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
         auto hover = target.analysis->hoverAt(*target.file, offset);
         return hover ? hoverJson(lines, *hover) : json::Value(nullptr);
     }
+    if (method == "textDocument/signatureHelp") {
+        auto help = target.analysis->signaturesAt(*target.file, offset);
+        return help ? signatureHelpJson(*help) : json::Value(nullptr);
+    }
     if (method == "textDocument/completion")
         return completion(*target.analysis, *target.file, uri, offset, triggerOf(params));
     std::vector<Location> uses = target.analysis->referencesAt(*target.file, offset);

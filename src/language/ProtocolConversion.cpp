@@ -197,6 +197,27 @@ json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbo
     return array;
 }
 
+json::Value signatureHelpJson(const SignatureHelp &help) {
+    json::Array signatures;
+    for (const CallSignature &signature : help.signatures) {
+        // the protocol counts UTF-16 units of the label
+        LineIndex label(signature.label);
+        json::Array parameters;
+        for (const auto &[begin, end] : signature.parameters)
+            parameters.push_back(json::Object{
+                {"label", json::Array{static_cast<int64_t>(label.positionAt(begin).character),
+                                      static_cast<int64_t>(label.positionAt(end).character)}}});
+        json::Object object{{"label", jsonText(signature.label)},
+                            {"parameters", std::move(parameters)}};
+        if (!signature.documentation.empty())
+            object["documentation"] = jsonText(signature.documentation);
+        signatures.push_back(std::move(object));
+    }
+    return json::Object{{"signatures", std::move(signatures)},
+                        {"activeSignature", static_cast<int64_t>(help.signature)},
+                        {"activeParameter", static_cast<int64_t>(help.argument)}};
+}
+
 json::Value changesJson(const LineIndex &lines, const std::vector<TextChange> &changes) {
     json::Array array;
     for (const TextChange &change : changes)

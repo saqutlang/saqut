@@ -148,8 +148,13 @@ async function automaticImports() {
   assert(fix, actions.map((action) => action.title).join(' '));
   await vscode.workspace.applyEdit(fix.edit);
   await until('the quick fix to work', () => errors().length === 0);
+  const call = at(document, 'readFile("a"', 'readFile('.length);
+  const help = await vscode.commands.executeCommand(
+    'vscode.executeSignatureHelpProvider', document.uri, call, '(');
+  assert(help.signatures[0].label.startsWith('Result<byte[]> readFile('),
+    help.signatures.map((signature) => signature.label).join(' '));
   await document.save();
-  report('ok quick fix');
+  report('ok quick fix and signature help');
 }
 
 const PROGRAM = `int add(a : int, b : int) {

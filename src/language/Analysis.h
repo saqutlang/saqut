@@ -91,6 +91,20 @@ struct Completion {
     std::vector<TextChange> additionalEdits = {};
 };
 
+// One way to call what the cursor is in the arguments of.
+struct CallSignature {
+    std::string label; // `int area(shape : Shape)`
+    std::string documentation;
+    std::vector<std::pair<size_t, size_t>> parameters; // [begin, end) of each in `label`
+    bool variadic = false;                             // the last one takes any number
+};
+
+struct SignatureHelp {
+    std::vector<CallSignature> signatures; // every overload
+    size_t signature = 0;                  // the one that fits the arguments written so far
+    size_t argument = 0;                   // the argument the cursor is in
+};
+
 class Analysis {
   public:
     // Loads `entryPath` and its imports through `reader` (unsaved text first, then the disk) and
@@ -118,6 +132,10 @@ class Analysis {
     // `slot`, when given, receives what else may stand there.
     std::vector<Completion> completionsAt(const frontend::SourceFile &file, size_t offset,
                                           char typed = 0, CompletionSlot *slot = nullptr) const;
+
+    // The signatures of the innermost call whose arguments hold `offset`.
+    std::optional<SignatureHelp> signaturesAt(const frontend::SourceFile &file,
+                                              size_t offset) const;
 
   private:
     explicit Analysis(compiler::CheckedProgram checked) : checked_(std::move(checked)) {}

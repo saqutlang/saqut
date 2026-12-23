@@ -28,6 +28,7 @@ llvm::json::Value definitionJson(const Definition &definition, const UriOf &uriO
 llvm::json::Value locationsJson(const std::vector<Location> &locations, const UriOf &uriOf);
 llvm::json::Value hoverJson(const LineIndex &lines, const Hover &hover);
 llvm::json::Value symbolsJson(const LineIndex &lines, const std::vector<Symbol> &symbols);
+llvm::json::Value signatureHelpJson(const SignatureHelp &help);
 llvm::json::Value changesJson(const LineIndex &lines, const std::vector<TextChange> &changes);
 // A plain array; a CompletionList with `isIncomplete` when the editor must ask again.
 llvm::json::Value completionsJson(const LineIndex &lines,
