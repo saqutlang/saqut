@@ -1,0 +1,14 @@
+// Helper of the constructor access tests (DECISIONS.md L-7.9).
+export class Vault {
+    private Vault() {}
+    public void duplicate() {
+        let other = new Vault();
+    }
+}
+
+export class Seed {
+    public value : int;
+    protected Seed(value : int) {
+        this.value = value;
+    }
+}

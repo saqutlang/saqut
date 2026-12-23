@@ -1,0 +1,120 @@
+// What a constructor's access level allows (L-7.9). Nothing written means public.
+import { Vault, Seed } from "modules/private_constructors.sqt";
+
+class Plain {
+    public value : int;
+    Plain() {
+        this.value = 1;
+    }
+}
+
+class Open {
+    public value : int;
+    public Open() {
+        this.value = 2;
+    }
+}
+
+class Grouped {
+    public {
+        value : int;
+        Grouped() {
+            this.value = 3;
+        }
+    }
+}
+
+// a private constructor is reached from every part of its own class (none of this can run:
+// nothing outside can make the first object)
+class Secret {
+    public next : opt<Secret> = new Secret();
+    private Secret() {}
+    public Secret again() {
+        return new Secret();
+    }
+    public void inLambda(values : int[]) {
+        values.forEach(void(value : int) {
+            let made = new Secret();
+        });
+    }
+}
+
+class Cell<T> {
+    public value : T;
+    private Cell(value : T) {
+        this.value = value;
+    }
+    public Cell<T> twin() {
+        let typed = new Cell<T>(this.value);
+        let worked = new Cell(this.value);
+        return worked;
+    }
+}
+
+class Base {
+    public value : int;
+    protected Base(value : int) {
+        this.value = value;
+    }
+}
+
+class Middle extends Base {
+    Middle() {
+        super(4);
+    }
+    // `new` of a protected constructor follows the rule of a protected method
+    public int fresh() {
+        let base = new Base(5);
+        return base.value;
+    }
+}
+
+class Leaf extends Middle {
+    Leaf() {
+        super();
+    }
+}
+
+class Sprout extends Seed {
+    Sprout() {
+        super(6);
+    }
+}
+
+// a protected constructor without parameters is called implicitly by a subclass
+class Root {
+    protected Root() {}
+}
+
+class Branch extends Root {}
+
+class Twig extends Root {
+    public value : int;
+    Twig() {
+        this.value = 7;
+    }
+}
+
+int main() {
+    print(new Plain().value.toString());
+    print(new Open().value.toString());
+    print(new Grouped().value.toString());
+    let middle = new Middle();
+    print(middle.value.toString());
+    print(middle.fresh().toString());
+    print(new Leaf().value.toString());
+    print(new Sprout().value.toString());
+    let branch = new Branch();
+    print(new Twig().value.toString());
+    let vault : opt<Vault> = null;
+    return 0;
+}
+
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 5
+// OUTPUT: 4
+// OUTPUT: 6
+// OUTPUT: 7
