@@ -92,6 +92,13 @@ std::unordered_set<std::string> takenNames(const std::vector<Completion> &list,
     return taken;
 }
 
+// False for an unsaved buffer: no path leads from it to a file.
+bool hasDirectory(const std::string &path) {
+    std::error_code ignored;
+    return std::filesystem::is_directory(std::filesystem::path(canonicalPath(path)).parent_path(),
+                                         ignored);
+}
+
 } // namespace
 
 std::vector<ImportCandidate> importCandidates(ProjectIndex &index, DocumentStore &documents,
@@ -104,18 +111,12 @@ std::vector<ImportCandidate> importCandidates(ProjectIndex &index, DocumentStore
     };
     for (const driver::StandardModule &module : driver::standardModules())
         add(module.names, module.name, {});
-    std::filesystem::path directory = std::filesystem::path(canonicalPath(path)).parent_path();
-    std::error_code ignored;
-    if (!std::filesystem::is_directory(directory, ignored))
-        return result; // an unsaved buffer: no path leads from it to a file
-    for (const ProjectFile *file : index.files(path, documents)) {
-        std::string relative =
-            compilerMutation() == 544 // mutation 544: the file name alone is written
-                ? std::filesystem::path(file->path).filename().string()
-                : std::filesystem::path(file->path).lexically_relative(directory).generic_string();
-        if (std::optional<std::string> written = writtenImportPath(relative))
+    if (!hasDirectory(path))
+        return result;
+    for (const ProjectFile *file : index.files(path, documents))
+        if (std::optional<std::string> written =
+                driver::importPathFrom(canonicalPath(path), file->path))
             add(file->names, *written, file->path);
-    }
     return result;
 }
 
@@ -174,16 +175,15 @@ std::string ImportHints::hint(const frontend::Diagnostic &diagnostic,
         file_ = &file;
         frontend::DiagnosticSink sink;
         tree_ = frontend::parseSourceUnit(file, sink);
-        candidates_ = importCandidates(index_, documents_, file.name());
+        files_.clear();
+        if (hasDirectory(file.name()))
+            for (const ProjectFile *other : index_.files(file.name(), documents_))
+                files_.push_back({other->path, &other->names});
     }
     if (driver::declaresOrImports(*tree_->root, missing->name))
         return {};
-    std::vector<driver::ImportSource> sources;
-    for (const ImportCandidate &candidate : candidates_)
-        if (candidate.target.name == missing->name &&
-            driver::accepts(missing->wanted, candidate.declared->kind))
-            sources.push_back({candidate.target.path, candidate.declared->exported});
-    return driver::importHint(missing->name, sources);
+    return driver::importHint(missing->name,
+                              driver::importSources(*missing, canonicalPath(file.name()), files_));
 }
 
 } // namespace saqut::language

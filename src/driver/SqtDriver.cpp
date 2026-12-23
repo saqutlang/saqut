@@ -10,14 +10,42 @@
 #include "frontend/Diagnostic.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 
 namespace saqut::driver {
 
 namespace {
 
-// Says where an undefined name comes from when a standard module has it (driver/ImportHint.h).
+// The program's own files that could be imported into `importer`, with their names. Only what is
+// loaded already: no directory is read.
+struct LoadedFiles {
+    std::vector<std::vector<ModuleName>> names;
+    std::vector<ModuleFile> files; // sorted by path, as the editor lists them
+};
+
+LoadedFiles loadedFiles(const compiler::SourceSet &sources, uint32_t importer) {
+    std::vector<std::pair<std::string, std::vector<ModuleName>>> found;
+    for (const compiler::SourceModule &module : sources.modules)
+        if (!module.isStandard && module.file->id() != importer &&
+            compilerMutation() != 645) // mutation 645: the program's own files are not looked at
+            found.emplace_back(std::filesystem::weakly_canonical(module.file->name()).string(),
+                               moduleNames(*module.file, *module.unit));
+    std::sort(found.begin(), found.end(),
+              [](const auto &a, const auto &b) { return a.first < b.first; });
+    LoadedFiles result;
+    result.names.reserve(found.size()); // `files` points into it
+    for (auto &[path, names] : found) {
+        result.names.push_back(std::move(names));
+        result.files.push_back({path, &result.names.back()});
+    }
+    return result;
+}
+
+// Says where an undefined name comes from when a standard module or another file of the program
+// has it (driver/ImportHint.h).
 frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
                                     const compiler::SourceSet &sources) {
     std::optional<MissingName> missing = missingName(diagnostic);
@@ -25,8 +53,12 @@ frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
     if (missing && diagnostic.suggestion.empty() && id < sources.modules.size() &&
         !sources.modules[id].isStandard &&
         !declaresOrImports(*sources.modules[id].unit, missing->name) &&
-        compilerMutation() != 533) // mutation 533: the command line gives no hint
-        diagnostic.suggestion = importHint(missing->name, standardImportSources(*missing));
+        compilerMutation() != 533) { // mutation 533: the command line gives no hint
+        std::string importer =
+            std::filesystem::weakly_canonical(sources.modules[id].file->name()).string();
+        diagnostic.suggestion = importHint(
+            missing->name, importSources(*missing, importer, loadedFiles(sources, id).files));
+    }
     return diagnostic;
 }
 

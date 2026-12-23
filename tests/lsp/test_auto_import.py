@@ -454,6 +454,28 @@ class CommandLineHintTest(unittest.TestCase):
             errors = self.run_saqut(command, main_using("let n : JSONNode = null;"))
             self.assertNotIn("import it", errors)
 
+    def test_the_editor_and_the_command_line_agree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            (root / "b.sqt").write_text("export int twice() { return 2; }\n")
+            (root / "a.sqt").write_text("export int twice() { return 2; }\n"
+                                        "export int once() { return 1; }\n")
+            path = root / "main.sqt"
+            text = ('import { once } from "a.sqt";\nimport { x } from "b.sqt";\n'
+                    + main_using("twice(); once();"))
+            path.write_text(text)
+            errors = subprocess.run([SAQUT, "check", str(path)], capture_output=True,
+                                    text=True).stderr
+            server = Server(SAQUT)
+            self.addCleanup(server.kill)
+            server.open(uri_of(path), text)
+            found = server.wait_for(uri_of(path), lambda p: bool(p["diagnostics"]))
+            hint = [d["message"].split("\n")[1] for d in found
+                    if "twice" in d["message"]][0]
+            self.assertEqual(hint, 'import it: import { twice } from "a.sqt"; or import '
+                                   '{ twice } from "b.sqt";')
+            self.assertIn("  hint: " + hint, errors)
+
     def test_type_of_a_standard_module(self):
         errors = self.run_saqut(["check"], main_using("let s : CycleStats = null;"))
         self.assertIn('import { CycleStats } from "memory";', errors)

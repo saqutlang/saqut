@@ -434,6 +434,20 @@ done
 printf 'def f(x):\n    return x\nint main() { return 0; }\n' >foreign.sqt
 run check foreign.sqt; expect "python def" 1 'a function starts with its return type'
 
+# a forgotten name of a file the program imports already: the editor's hint, on the command line
+mkdir -p own/deep
+printf 'export int seven() { return 7; }\nexport int eight() { return 8; }\nint hidden() { return 0; }\n' >own/deep/numbers.sqt
+printf 'export int nine() { return 9; }\n' >own/elsewhere.sqt
+own() { printf 'import { seven } from "deep/numbers.sqt";\nint main() { return %s + seven(); }\n' "$1" >own/app.sqt; run check own/app.sqt; }
+own 'eight()';  expect "own file: the hint" 1 'hint: import it: import { eight } from "deep/numbers.sqt";'
+own 'hidden()'; expect "own file: a private name" 1 '`hidden` is in deep/numbers.sqt but is not exported'
+own 'nine()';   expect "a file the program does not import" 1 "unknown function \`nine\`"
+[[ "$err" != *elsewhere* && "$err" != *hint* ]]; check "a file the program does not import is not read" $? "$err"
+own 'eight()'; run run own/app.sqt; expect "own file: run has the hint too" 1 'import { eight } from "deep/numbers.sqt";'
+printf 'export int back() { return missing(); }\n' >own/deep/back.sqt
+printf 'import { back } from "deep/back.sqt";\nexport int missing() { return 1; }\nint main() { return back(); }\n' >own/app.sqt
+run check own/app.sqt; expect "the path is relative to the file that needs it" 1 'import { missing } from "../app.sqt";'
+
 # the diagnostic limit: warnings never hide an error
 { echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'let a : int = "x"; return a; }'; } > many.sqt
 for command in check run build; do

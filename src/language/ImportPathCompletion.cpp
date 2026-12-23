@@ -1,6 +1,7 @@
 // importPathCompletions: what can be written inside the quotes of `import ... from "..."`
 // (DECISIONS.md L-11, K-78): the standard modules, and the `.sqt` files and directories next to the
 // importing file. One directory level is read for each request.
+#include "driver/ImportHint.h"
 #include "driver/ModuleExports.h"
 #include "driver/StandardLibrary.h"
 #include "frontend/Lexer.h"
@@ -59,7 +60,7 @@ void addDirectory(std::vector<Completion> &result, const fs::path &directory,
     for (; !error && it != fs::directory_iterator() && seen < kMaxEntries;
          it.increment(error), ++seen) {
         std::string raw = it->path().filename().string();
-        std::optional<std::string> name = writtenImportPath(raw);
+        std::optional<std::string> name = driver::writtenImportPath(raw);
         if (!name || (raw.front() == '.' && compilerMutation() != 421)) // mutation 421: hidden
             continue;
         std::error_code ignored; // a looping or dangling link is neither
@@ -83,18 +84,6 @@ void addDirectory(std::vector<Completion> &result, const fs::path &directory,
 }
 
 } // namespace
-
-std::optional<std::string> writtenImportPath(const std::string &name) {
-    std::string result;
-    for (char c : name) {
-        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < ' ')
-            return std::nullopt;
-        result += c;
-        if (c == '{' || c == '}')
-            result += c; // `{{` is a literal brace
-    }
-    return result;
-}
 
 std::optional<std::vector<Completion>> importPathCompletions(const frontend::SourceFile &file,
                                                              size_t offset) {
