@@ -13,6 +13,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 
 ## Kurallar
 - Kararların tek kaynağı `docs/DECISIONS.md`, planların ve açık soruların tek kaynağı `docs/PLAN.md`; kapanmış kararı yeniden açma. Yeni karar `DECISIONS.md`'ye, yeni soru ya da ertelenen iş `PLAN.md`'ye yazılır. Kökte yalnız `README.md` ve `CLAUDE.md` durur; diğer bütün belgeler `docs/` altındadır.
+- Kullanıcının göreceği her değişiklik birleşirken `docs/CHANGELOG.md`'ye yazılır (sitede anlatıldı mı sütunuyla).
 - Kod stili `docs/STYLE.md` zorunlu.
 - Test atlama yok, stub yok, mevcut testi gevşetme yok.
 - İş sırasında yalnız normal derleme + o adımın testleri koşulur; yeni eklenen mutasyonlar tek tek denenir. Tam mutasyon taramaları + ASan + fark/fuzz testleri birkaç iş biriktikten sonra toplu koşulur (DECISIONS.md K-63); kanıtı (hangi test düştü, sayılar) ilgili her issue'nin raporunda yazılır.

@@ -1,0 +1,31 @@
+# saQut 2: sürüm defteri
+
+> Kullanıcının göreceği her değişiklik buraya yazılır; sürüm notu ve site bu listeden güncellenir.
+> **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
+> satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
+
+## 2.0.0-beta.1 (hazırlanıyor)
+
+| Özellik | Örnek | Durum | Site: güncellenecek yer |
+|---|---|---|---|
+| Profiler: süre nereye gidiyor | `saqut bench app.sqt --profile` | `profile` dalında | bekliyor: komut satırı sayfası |
+| Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | `literal-type` dalında | bekliyor: değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
+| Otomatik import | `readF` + Enter, import satırı eklenir | `auto-import` dalında | bekliyor: editör kurulumu |
+| "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | `auto-import` dalında | bekliyor: editör kurulumu, modüller |
+| Parametre gösterme | `readFile(` yazınca imza | `auto-import` dalında | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
+| `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | `small-diagnostics` dalında | bekliyor: sınıflar |
+| Yok sayılan `Result` uyarısı | `work();` | `small-diagnostics` dalında | bekliyor: hatalar sayfası |
+
+Sitede ayrıca düzeltilecek: `bytes as string` UTF-8'dir ve denetlemez (tip dönüşümü sayfasında bir cümle).
+
+## 2.0.0-alpha.1 (2026-12-23)
+
+saQut 2'nin ilk açık sürümü; site bu sürümü anlatır.
+
+- **Dil:** struct, class, interface, enum, generics, lambda, modüller, `opt<T>`, `Result<T>`, `decimal`, aşırı yükleme, `switch`, değer veren `if`/döngü (`yield`)
+- **Bellek:** referans sayma, döngü toplama, `weak<T>`
+- **Thread'ler:** `spawn`, `channel`, `onMessage`, `mutex`, `atomic`, `move`/`copy`/`share`; çok çekirdek
+- **Standart kütüphane:** `fs`, `path`, `stdin`/`stdout`/`stderr`, `utf8`, `latin1`, `os`, `sys`, `terminal`, `time`, `math`, `process`, `thread`, `memory`
+- **Komutlar:** `run`, `check`, `build`, `ir`, `bench`, `exec`, `docs`, `lsp`, `dap`
+- **Editör:** VS Code eklentisi (hatalar, tamamlama, tanıma git, hata ayıklayıcı)
+- **Paket:** tek `tar.gz`, derleyici ve bağlayıcı istemez; glibc 2.35 ve üstü
