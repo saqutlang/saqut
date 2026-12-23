@@ -15,6 +15,7 @@ on:
       - src/driver/Installation.*
       - src/driver/Linker.*
       - CMakeLists.txt
+      - docs/site/**
 
 permissions:
   contents: read
