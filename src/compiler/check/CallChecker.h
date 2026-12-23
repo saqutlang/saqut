@@ -52,6 +52,7 @@ class CallChecker : private CheckerPart {
                                const IntrinsicSignature &signature);
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
+    static Ty sharedParameter(const std::vector<FunctionInfo *> &overloads, size_t index);
     Ty checkPrint(const frontend::SyntaxNode &node);
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,

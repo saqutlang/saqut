@@ -7,6 +7,7 @@
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
+#include "runtime/sigpipe.h"
 #include "runtime/tsan.h"
 #include "support/CompilerMutation.h"
 
@@ -20,33 +21,6 @@
 namespace saqut::rt {
 
 namespace {
-
-// SIGPIPE is blocked on this OS thread as long as this lives; one that arrived meanwhile is taken
-// back. Nothing may switch the green thread in between.
-class HoldSigpipe {
-  public:
-    HoldSigpipe() {
-        sigemptyset(&pipe_);
-        sigaddset(&pipe_, SIGPIPE);
-        if (compilerMutation() != 347) // mutation 347: a closed pipe kills the process
-            pthread_sigmask(SIG_BLOCK, &pipe_, &before_);
-    }
-    ~HoldSigpipe() {
-        if (compilerMutation() == 347)
-            return;
-        if (!sigismember(&before_, SIGPIPE)) {
-            const timespec now{0, 0};
-            while (sigtimedwait(&pipe_, nullptr, &now) < 0 && errno == EINTR) {
-            }
-        }
-        pthread_sigmask(SIG_SETMASK, &before_, nullptr);
-    }
-    HoldSigpipe(const HoldSigpipe &) = delete;
-    HoldSigpipe &operator=(const HoldSigpipe &) = delete;
-
-  private:
-    sigset_t pipe_{}, before_{};
-};
 
 // Writes and flushes under the lock of the stream; 0 or the errno.
 int writeStream(FILE *stream, const void *bytes, size_t length) {

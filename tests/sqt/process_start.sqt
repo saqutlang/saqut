@@ -1,0 +1,54 @@
+// `startProcess`: the outputs are channels, the input is written and closed, `wait` gives the code.
+// OUTPUT: one two
+// OUTPUT: 0 0
+// OUTPUT: [out] [err] 7
+// OUTPUT: 137
+// OUTPUT: 137
+// OUTPUT: write: the input is closed
+// OUTPUT: startProcess "no-such-program-here": No such file or directory
+import { startProcess, Process } from "process";
+import { encode, decode } from "utf8";
+
+string rest(part : channel<byte[]>) {
+    let all : string = "";
+    for (const bytes : byte[] in part) {
+        all = all + decode(bytes) catch e {
+            yield e.message;
+        };
+    }
+    return all;
+}
+
+Result<void> talk() {
+    let none : string[] = [];
+    let cat : Process = startProcess("cat", none)?;
+    cat.input.write(encode("one "))?;
+    cat.input.write(encode("two"))?;
+    cat.input.close();
+    cat.input.close();
+    print(rest(cat.output));
+    print(cat.wait()? as string + " " + cat.wait()? as string);
+    let script : string[] = ["-c", "printf out; printf err >&2; exit 7"];
+    let sh : Process = startProcess("sh", script)?;
+    let out : string = rest(sh.output);
+    let err : string = rest(sh.errorOutput);
+    print("[" + out + "] [" + err + "] " + sh.wait()? as string);
+    let halfMinute : string[] = ["30"];
+    let sleeper : Process = startProcess("sleep", halfMinute)?;
+    sleeper.kill();
+    print(sleeper.wait()? as string);
+    sleeper.kill();
+    print(sleeper.wait()? as string);
+    cat.input.write(encode("late")) catch e {
+        print(e.message);
+    };
+    startProcess("no-such-program-here", none)?;
+    return;
+}
+
+int main() {
+    talk() catch e {
+        print(e.message);
+    };
+    return 0;
+}

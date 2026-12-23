@@ -1,0 +1,75 @@
+// `signals`: a signal sent to this process arrives in the channel, waiting for one is not a
+// deadlock, `close` gives the signal back; what cannot be listened to is an error.
+// OUTPUT: got 2
+// OUTPUT: got 2 and 2
+// OUTPUT: got 15
+// OUTPUT: got 2
+// OUTPUT: closed
+// OUTPUT: signals: Invalid argument
+// OUTPUT: signals: Invalid argument
+// OUTPUT: signals: Invalid argument
+// OUTPUT: 143
+import { signals, exec, pid, ExecResult, startProcess, Process } from "process";
+import { sleep } from "thread";
+
+void send(name : string) {
+    let args : string[] = ["-s", name, pid() as string];
+    let r : ExecResult = exec("kill", args) catch e {
+        print(e.message);
+        return;
+    };
+}
+
+void sendLater(name : string) {
+    sleep(100);
+    send(name);
+}
+
+int next(ch : channel<int>) {
+    return ch.receive() ?? -1;
+}
+
+void refused(numbers : int[]) {
+    let ch : channel<int> = signals(numbers) catch e {
+        print(e.message);
+        return;
+    };
+}
+
+int main() {
+    let interrupt : channel<int> = signals([2]) catch e {
+        print(e.message);
+        return 1;
+    };
+    spawn sendLater("INT");
+    print("got " + next(interrupt) as string);
+    let second : channel<int> = signals([2, 15]) catch e {
+        print(e.message);
+        return 1;
+    };
+    send("INT");
+    print("got " + next(interrupt) as string + " and " + next(second) as string);
+    send("TERM");
+    print("got " + next(second) as string);
+    second.close();
+    // the first subscriber still has it
+    send("INT");
+    print("got " + next(interrupt) as string);
+    interrupt.close();
+    if (next(interrupt) == -1) {
+        print("closed");
+    }
+    refused([9]);
+    refused([0]);
+    let none : int[] = [];
+    refused(none);
+    // nobody listens any more: the signal ends a program again (seen in a child, whose
+    // signal is its own)
+    let args : string[] = ["-c", "kill -TERM $$"];
+    let child : ExecResult = exec("sh", args) catch e {
+        print(e.message);
+        return 1;
+    };
+    print(child.code as string);
+    return 0;
+}

@@ -34,7 +34,8 @@ struct Watcher {
     std::mutex mutex;
     int epoll = -1;
     pid_t owner = 0; // a forked child has no watcher thread and starts its own
-    std::unordered_map<int, std::vector<Waiter>> waiting; // by descriptor
+    std::unordered_map<int, std::vector<Waiter>> waiting;                   // by descriptor
+    std::unordered_map<int, std::pair<void (*)(int64_t), int64_t>> actions; // `watchOnce`
 };
 Watcher &watcher() {
     static Watcher *instance = new Watcher();
@@ -88,13 +89,27 @@ void dispatch(int descriptor, uint32_t events) {
 
 void watcherThread(int epoll) {
     epoll_event events[64];
+    std::vector<std::pair<void (*)(int64_t), int64_t>> due;
     for (;;) {
         int count = epoll_wait(epoll, events, 64, -1);
         if (count <= 0)
             continue; // EINTR
-        std::lock_guard<std::mutex> lock(watcher().mutex);
-        for (int i = 0; i < count; ++i)
-            dispatch(events[i].data.fd, events[i].events);
+        {
+            std::lock_guard<std::mutex> lock(watcher().mutex);
+            for (int i = 0; i < count; ++i) {
+                auto action = watcher().actions.find(events[i].data.fd);
+                if (action == watcher().actions.end()) {
+                    dispatch(events[i].data.fd, events[i].events);
+                    continue;
+                }
+                epoll_ctl(epoll, EPOLL_CTL_DEL, events[i].data.fd, nullptr);
+                due.push_back(action->second);
+                watcher().actions.erase(action);
+            }
+        }
+        for (auto [action, argument] : due) // outside the lock: an action may close descriptors
+            action(argument);
+        due.clear();
     }
 }
 
@@ -117,6 +132,7 @@ void startWatcher() {
     state.epoll = epoll;
     state.owner = getpid();
     state.waiting.clear();
+    state.actions.clear();
     std::thread(watcherThread, epoll).detach();
 }
 
@@ -182,6 +198,18 @@ WaitResult awaitDescriptor() {
         }
         rt_park();
     }
+}
+
+bool watchOnce(int descriptor, void (*action)(int64_t), int64_t argument) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(watcher().mutex);
+    startWatcher();
+    epoll_event event{EPOLLIN | EPOLLONESHOT, {}};
+    event.data.fd = descriptor;
+    if (epoll_ctl(watcher().epoll, EPOLL_CTL_ADD, descriptor, &event) != 0)
+        return false;
+    watcher().actions[descriptor] = {action, argument};
+    return true;
 }
 
 void wakeWaiters(int descriptor) {

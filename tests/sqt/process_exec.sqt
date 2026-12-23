@@ -1,0 +1,79 @@
+// `exec`: no shell, the arguments arrive as they are; an exit code is not an error.
+// OUTPUT: 0 [hi there
+// OUTPUT: ] []
+// OUTPUT: 0 [<><a b><;rm x><$(ls)><*>] []
+// OUTPUT: 3 [out
+// OUTPUT: ] [err
+// OUTPUT: ]
+// OUTPUT: 137 [] []
+// OUTPUT: 0 [] []
+// OUTPUT: 0 [from the input] []
+// OUTPUT: 0 [] []
+// OUTPUT: exec "no-such-program-here": No such file or directory
+// OUTPUT: exec "/etc/hostname": Permission denied
+// OUTPUT: exec "/etc": Permission denied
+// OUTPUT: exec "": No such file or directory
+// OUTPUT: the program or an argument contains a zero byte
+// OUTPUT: done
+import { exec, ExecResult } from "process";
+import { encode, decode } from "utf8";
+
+string text(bytes : byte[]) {
+    return decode(bytes) catch e {
+        yield e.message;
+    };
+}
+
+void show(r : ExecResult) {
+    print(r.code as string + " [" + text(r.output) + "] [" + text(r.errorOutput) + "]");
+}
+
+string[] one(value : string) {
+    let list : string[] = [value];
+    return list;
+}
+
+void tryRun(program : string, args : string[]) {
+    let r : ExecResult = exec(program, args) catch e {
+        print(e.message);
+        return;
+    };
+    show(r);
+}
+
+int main() {
+    let no : string[] = [];
+    tryRun("echo", ["hi", "there"]);
+    tryRun("printf", ["<%s>", "", "a b", ";rm x", "$(ls)", "*"]);
+    tryRun("sh", ["-c", "echo out; echo err >&2; exit 3"]);
+    tryRun("sh", ["-c", "kill -9 $$"]);
+    // no input: the child reads the end at once
+    tryRun("cat", no);
+    let fed : ExecResult = exec("cat", no, encode("from the input")) catch e {
+        print(e.message);
+        return 1;
+    };
+    show(fed);
+    let empty : byte[] = [];
+    let nothing : ExecResult = exec("cat", no, empty) catch e {
+        print(e.message);
+        return 1;
+    };
+    show(nothing);
+    tryRun("no-such-program-here", no);
+    tryRun("/etc/hostname", no);
+    tryRun("/etc", no);
+    tryRun("", no);
+    let zero : string = decode([97, 0, 98]) catch e {
+        yield "";
+    };
+    let cut : ExecResult = exec("echo", one(zero)) catch e {
+        if (e.message.endsWith("contains a zero byte")) {
+            print("the program or an argument contains a zero byte");
+        }
+        print("done");
+        return 0;
+    };
+    show(cut);
+    return 1;
+}

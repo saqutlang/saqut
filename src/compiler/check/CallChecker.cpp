@@ -131,10 +131,28 @@ Ty CallChecker::parameterAt(const FunctionInfo &function, size_t index) {
     return extra ? function.parameters.back().element() : function.parameters[index];
 }
 
+// The type of parameter `index` when every overload that has one gives the same; else error.
+Ty CallChecker::sharedParameter(const std::vector<FunctionInfo *> &overloads, size_t index) {
+    Ty shared = Ty::Error;
+    for (const FunctionInfo *candidate : overloads) {
+        if (candidate->variadic)
+            return Ty::Error;
+        if (index >= candidate->parameters.size())
+            continue;
+        // mutation 410: the first candidate decides
+        if (shared != Ty::Error && shared != candidate->parameters[index] &&
+            compilerMutation() != 410)
+            return Ty::Error;
+        if (shared == Ty::Error)
+            shared = candidate->parameters[index];
+    }
+    return shared;
+}
+
 // A call of an overloaded name (#309 round 7): exactly one candidate must accept exactly the types
-// of the arguments. Where the argument count alone picks the candidate, a number literal takes its
-// type from that parameter; everything else is typed without context (a bare literal is int /
-// double).
+// of the arguments. Where the argument count alone picks the candidate, a number or array literal
+// takes its type from that parameter; an array literal also takes the type all candidates agree
+// on. Everything else is typed without context (a bare literal is int / double).
 Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
     std::string name(node.children[0]->text);
@@ -143,9 +161,13 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
     const FunctionInfo *only = onlyCandidateFor(node.children.size() - 1, overloads);
     for (size_t i = 1; i < node.children.size(); ++i) {
         const SyntaxNode &argument = *node.children[i];
-        arguments.push_back(only != nullptr && isLiteralLike(argument)
-                                ? checkArgumentValue(argument, parameterAt(*only, i - 1))
-                                : argumentType(argument));
+        bool array = argument.kind == NodeKind::ArrayLiteral;
+        if (array || (only != nullptr && isLiteralLike(argument)))
+            arguments.push_back(checkArgumentValue(
+                argument, only != nullptr ? parameterAt(*only, i - 1)
+                                          : sharedParameter(overloads, i - 1)));
+        else
+            arguments.push_back(argumentType(argument));
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
     }
     for (Ty argument : arguments)

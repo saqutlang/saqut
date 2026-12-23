@@ -304,3 +304,5 @@ target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)
+# what of `process` is seen from outside: a child that outlives the program, its signals
+add_test(NAME process COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/process.sh" $<TARGET_FILE:saqut>)

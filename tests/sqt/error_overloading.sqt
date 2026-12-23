@@ -12,10 +12,15 @@ int main() {
     let b : byte = 1;
     g(b);
     h({x = 1});
+    // an array literal whose parameter type differs between the candidates stays unknown
+    k([1]);
     return 0;
 }
+void k(v : int[]) { }
+void k(v : long[]) { }
 // ERROR: 4:1: error: function `f` is already defined with the same parameter types [DuplicateDeclaration]
 // ERROR: 10:5: error: no matching overload for f(bool); available: f(int), f(long) [NoMatchingOverload]
 // ERROR: 11:5: error: no matching overload for g(int, int); available: g(int), g(string) [NoMatchingOverload]
 // ERROR: 13:5: error: no matching overload for g(byte); available: g(int), g(string) [NoMatchingOverload]
 // ERROR: 14:7: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 16:7: error: the element type of this array literal is not known [TypeMismatch]

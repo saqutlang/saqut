@@ -34,6 +34,7 @@ void releaseItems(const Channel &channel, const std::deque<int64_t> &items) {
 void destroyChannel(Handle *handle) {
     auto *channel = static_cast<Channel *>(handle);
     releaseItems(*channel, channel->items);
+    delete channel->source;
     delete channel;
 }
 
@@ -125,6 +126,13 @@ bool rt_channel_send(void *handle, int64_t value) {
         ++sends;
     }
     Lock guard(channel.lock);
+    // a channel with a source is not sent to: a parked `receive` would not see it
+    if (channel.source != nullptr) {
+        guard.unlock();
+        if (channel.references)
+            releaseReference(reinterpret_cast<ObjHeader *>(value));
+        return false;
+    }
     int64_t limit = channel.capacity < 1 ? 1 : channel.capacity;
     while (!channel.closed && static_cast<int64_t>(channel.items.size()) >= limit)
         waitForRoom(channel, guard);
@@ -157,7 +165,20 @@ bool rt_channel_receive(void *handle) {
             self->received = 0;
             return false;
         }
-        wait(channel, guard);
+        if (channel.source == nullptr) {
+            wait(channel, guard);
+            continue;
+        }
+        guard.unlock();
+        int64_t value = 0;
+        bool got = channel.source->pull(value);
+        guard.lock();
+        if (got) {
+            self->received = value;
+            return true;
+        }
+        channel.closed = true;
+        wake(channel);
     }
     self->received = channel.items.front();
     channel.items.pop_front();
@@ -206,6 +227,8 @@ void rt_channel_close(void *handle) {
         while (!channel.blocked.empty())
             wakeSender(channel);
     }
+    if (channel.source != nullptr)
+        channel.source->stop();
     releaseItems(channel, undelivered);
 }
 

@@ -12,6 +12,16 @@
 
 namespace saqut::rt {
 
+// Where the values of a channel come from when no thread sends them (the output of a child
+// process, signals): a `receive` from the empty channel asks for one, so nothing is read ahead
+// and no thread has to run for it.
+struct ChannelSource {
+    virtual ~ChannelSource() = default;
+    // Parks until there is a value, which the caller owns; false: there will be no more.
+    virtual bool pull(int64_t &value) = 0;
+    virtual void stop() = 0; // the channel was closed: the parked `pull`s return false
+};
+
 struct Channel : Handle {
     std::mutex lock;
     std::deque<int64_t> items;      // the oldest first
@@ -24,6 +34,7 @@ struct Channel : Handle {
     int64_t taken = 0;
     bool closed = false;
     bool references = false;
+    ChannelSource *source = nullptr; // set before the channel is used, never changed
 };
 
 } // namespace saqut::rt

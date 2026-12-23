@@ -27,6 +27,10 @@ WaitResult waitForDescriptor(int descriptor, IoDirection direction);
 WaitResult armDescriptor(int descriptor, IoDirection direction);
 WaitResult awaitDescriptor();
 
+// Calls `action` once, on the watcher's OS thread, when `descriptor` can be read. No green thread
+// waits for it, so it does not count for the deadlock check. False: it cannot be watched.
+bool watchOnce(int descriptor, void (*action)(int64_t), int64_t argument);
+
 // Wakes the waiters as if the descriptor had become ready: what they wait for is in a buffer now.
 void wakeWaiters(int descriptor);
 

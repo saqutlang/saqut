@@ -1,0 +1,138 @@
+// `startProcess` when it is used badly: output nobody reads makes the child wait and nothing else
+// (the program still ends, without a "deadlock"), a child that ended takes `kill` and further
+// `wait`s, a `write` that cannot go out comes back, a `close` wakes it, two threads wait for one
+// process, and neither descriptors nor zombies stay behind.
+// OUTPUT: unread: waits
+// OUTPUT: 137
+// OUTPUT: 3000000
+// OUTPUT: write: Broken pipe
+// OUTPUT: write: the input is closed
+// OUTPUT: 5 5
+// OUTPUT: closed
+// OUTPUT: descriptors kept: true
+// OUTPUT: 1
+// OUTPUT: end
+import { startProcess, exec, Process, ExecResult } from "process";
+import { list } from "fs";
+import { decode } from "utf8";
+import { sleep } from "thread";
+
+string[] shell(script : string) {
+    let args : string[] = ["-c", script];
+    return args;
+}
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        let none : string[] = [];
+        yield none;
+    };
+    return names.length;
+}
+
+int code(p : Process) {
+    return p.wait() catch e {
+        print(e.message);
+        yield -1;
+    };
+}
+
+void send(p : Process, data : byte[]) {
+    p.input.write(data) catch e {
+        print(e.message);
+    };
+}
+
+int received(part : channel<byte[]>) {
+    let total : int = 0;
+    for (const bytes : byte[] in part) {
+        total += bytes.length;
+    }
+    return total;
+}
+
+void waits(p : Process, done : channel<int>) {
+    done.send(code(p));
+}
+
+void later(p : Process) {
+    sleep(100);
+    p.input.close();
+}
+
+Result<void> run() {
+    let big : ExecResult = exec("head", ["-c", "3000000", "/dev/zero"])?;
+    // nobody reads: the child stands still after the pipe is full
+    let before : int = descriptors();
+    let blocked : Process = startProcess("head", ["-c", "3000000", "/dev/zero"])?;
+    sleep(200);
+    let stat : ExecResult = exec("cat", ["/proc/loadavg"])?;
+    if (stat.code == 0) {
+        print("unread: waits");
+    }
+    blocked.kill();
+    print(code(blocked));
+    // what was left in the pipe is still there; a read to the end closes the descriptor
+    let part : int = received(blocked.output) + received(blocked.errorOutput);
+    blocked.input.close();
+    let all : Process = startProcess("head", ["-c", "3000000", "/dev/zero"])?;
+    print(received(all.output));
+    received(all.errorOutput);
+    code(all);
+    all.input.close();
+    let gone : Process = startProcess("true", shell(""))?;
+    code(gone);
+    send(gone, big.output);
+    gone.input.close();
+    received(gone.output);
+    received(gone.errorOutput);
+    // the child never reads: the write waits until another thread closes the input
+    let deaf : Process = startProcess("sleep", ["5"])?;
+    spawn later(copy deaf);
+    send(deaf, big.output);
+    let done : channel<int> = channel<int>(2);
+    let shared : Process = startProcess("sh", shell("sleep 0.2; exit 5"))?;
+    spawn waits(copy shared, done);
+    spawn waits(copy shared, done);
+    print((done.receive() ?? 0) as string + " " + (done.receive() ?? 0) as string);
+    received(shared.output);
+    received(shared.errorOutput);
+    shared.input.close();
+    deaf.kill();
+    code(deaf);
+    received(deaf.output);
+    received(deaf.errorOutput);
+    let shut : Process = startProcess("sleep", ["5"])?;
+    shut.output.close();
+    shut.errorOutput.close();
+    if (received(shut.output) == 0) {
+        print("closed");
+    }
+    shut.input.close();
+    shut.kill();
+    code(shut);
+    if (descriptors() == before) {
+        print("descriptors kept: true");
+    } else {
+        print(descriptors() - before);
+    }
+    // ended and never waited for: reaped all the same
+    let unwaited : Process = startProcess("true", shell(""))?;
+    received(unwaited.output);
+    received(unwaited.errorOutput);
+    unwaited.input.close();
+    sleep(100);
+    let children : ExecResult = exec("sh", shell("cat /proc/$PPID/task/*/children"))?;
+    print((decode(children.output)?).trim().split(" ").length);
+    // left unread at the end of the program
+    let left : Process = startProcess("head", ["-c", "3000000", "/dev/zero"])?;
+    print("end");
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

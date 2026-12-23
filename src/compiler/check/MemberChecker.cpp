@@ -83,7 +83,11 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
             return found(std::nullopt);
         return found(MemberSignature{BuiltinMember::StructField, false, field, {}, 0});
     }
-    if (!channelMember && base.is(TyKind::Struct)) {
+    // std may give its own struct members (`process.kill()`); users cannot declare any
+    // mutation 409: not even std
+    bool standardCall = asCall && base.is(TyKind::Struct) && compilerMutation() != 409 &&
+                        standard_.standardMemberFor(base, name) != nullptr;
+    if (!channelMember && !standardCall && base.is(TyKind::Struct)) {
         if (asCall) {
             report(DiagnosticCode::InvalidOperandType, node,
                    "`" + tyName(base) + "` has no methods: a struct holds only fields",
