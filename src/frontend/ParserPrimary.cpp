@@ -3,6 +3,7 @@
 // DECIDED in issue #311 step 3.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "support/CompilerMutation.h"
 
 #include <optional>
 
@@ -88,7 +89,10 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseMoveCopyMisplaced();
     case TokenKind::Ellipsis:
         return parseSpreadMisplaced();
-    case TokenKind::Weak: // `weak(x)` builds a weak reference (docs/ADR.md ADR-5); any other use stays reserved
+    case TokenKind::Weak: // `weak(x)` builds a weak reference (docs/ADR.md ADR-5); any other use
+                          // stays reserved
+        if (lookahead(1).kind == TokenKind::Less && isLambdaStart())
+            return parseLambda();
         if (lookahead(1).kind == TokenKind::LeftParen) {
             Token name = advance();
             return makeNodeSpan(NodeKind::Name, name.span, name.text);
@@ -105,8 +109,12 @@ const SyntaxNode *Parser::parsePrimary() {
     case TokenKind::Double:
     case TokenKind::Decimal:
     case TokenKind::String:
+        // before `channel<T>(...)`: a lambda may return one
+        if (isLambdaStart())
+            return parseLambda();
         // `channel` is a keyword only as `channel<T>(...)`; elsewhere it stays a name
-        if ((current().text == "channel" || current().text == "mutex" || current().text == "atomic") &&
+        if ((current().text == "channel" || current().text == "mutex" ||
+             current().text == "atomic") &&
             lookahead(1).kind == TokenKind::Less)
             return parseChannelCreation();
         // `share x` / `share {...}`: `share` is not reserved either
@@ -119,8 +127,6 @@ const SyntaxNode *Parser::parsePrimary() {
             node->children = {value};
             return node;
         }
-        if (lookahead(1).kind == TokenKind::LeftParen && isLambdaStart())
-            return parseLambda();
         // `int.create(n)`, `int.max`: a member of a type (DECISIONS.md L-10.2). The type keyword
         // becomes a Name; the checker resolves it.
         if (current().kind != TokenKind::Identifier && current().kind != TokenKind::Void &&
@@ -175,8 +181,9 @@ const SyntaxNode *Parser::parsePrimaryError() {
     return makeNode(NodeKind::ErrorExpression, begin);
 }
 
-// `copy x` is a deep copy and may stand wherever a value does (DECISIONS.md K-105: `let n : T = copy a.b;`).
-// `move` is valid only on call arguments; elsewhere a diagnostic is reported and the operand is kept.
+// `copy x` is a deep copy and may stand wherever a value does (DECISIONS.md K-105: `let n : T =
+// copy a.b;`). `move` is valid only on call arguments; elsewhere a diagnostic is reported and the
+// operand is kept.
 const SyntaxNode *Parser::parseMoveCopyMisplaced() {
     Token modifier = advance();
     if (modifier.kind == TokenKind::Move && frontendMutation() != 32)
@@ -219,7 +226,8 @@ const SyntaxNode *Parser::parseNew() {
     return node;
 }
 
-// `channel<T>(capacity)`: created without `new` (DECISIONS.md K-120/13). A New node with the text "channel".
+// `channel<T>(capacity)`: created without `new` (DECISIONS.md K-120/13). A New node with the text
+// "channel".
 const SyntaxNode *Parser::parseChannelCreation() {
     size_t begin = current().span.begin;
     Token keyword = current();
@@ -237,43 +245,92 @@ const SyntaxNode *Parser::parseChannelCreation() {
     return node;
 }
 
+// The tokens of the return type in front of a lambda's parameter list: a name or type keyword,
+// optional `<...>` type arguments, any number of `[]`. Returns where the `(` has to be, or 0.
+// Only type syntax is skipped, so `a < b && c > (d)` is never taken for a type.
+size_t Parser::lambdaParenthesis(bool &generic) const {
+    constexpr size_t kLongestType = 512; // bounds the scan of a long `a < b, c < d, ...` list
+    auto kindAt = [&](size_t i) { return lookahead(i).kind; };
+    size_t index = 1;
+    generic = kindAt(index) == TokenKind::Less;
+    if (generic) {
+        size_t angles = 0, parentheses = 0;
+        for (;; ++index) {
+            TokenKind kind = kindAt(index);
+            if (index > kLongestType)
+                return 0;
+            if (kind == TokenKind::Less) {
+                ++angles;
+            } else if (kind == TokenKind::Greater) {
+                if (--angles == 0 || compilerMutation() == 631) // mutation 631: `>>` ends once
+                    break;
+            } else if (kind == TokenKind::LeftParen) { // a function type: `Box<bool(int)>`
+                ++parentheses;
+            } else if (kind == TokenKind::RightParen) {
+                if (parentheses-- == 0)
+                    return 0;
+            } else if (kind != TokenKind::Identifier && kind != TokenKind::Void &&
+                       kind != TokenKind::Weak && kind != TokenKind::Comma &&
+                       kind != TokenKind::LeftBracket && kind != TokenKind::RightBracket &&
+                       !isTypeKeyword(kind)) {
+                return 0;
+            }
+        }
+        ++index;
+    }
+    // mutation 632: an array is not a return type
+    while (kindAt(index) == TokenKind::LeftBracket &&
+           kindAt(index + 1) == TokenKind::RightBracket && compilerMutation() != 632)
+        index += 2;
+    return kindAt(index) == TokenKind::LeftParen ? index : 0;
+}
+
 // Lambda: after `Type(` comes either `name :` (or `...name :`) or an immediate `)` + `{` (otherwise
 // it is a call).
 bool Parser::isLambdaStart() const {
-    if (lookahead(1).kind != TokenKind::LeftParen)
+    bool generic = false;
+    size_t open = lambdaParenthesis(generic);
+    // mutation 630: a return type is a single word
+    if (open == 0 || (compilerMutation() == 630 && open != 1))
         return false;
-    const Token &first = lookahead(2);
-    if (first.kind == TokenKind::Identifier && lookahead(3).kind == TokenKind::Colon)
+    auto after = [&](size_t i) -> const Token & { return lookahead(open + i); };
+    const Token &first = after(1);
+    if (first.kind == TokenKind::Identifier && after(2).kind == TokenKind::Colon)
         return true;
     // `Type(...name :` (reported: a lambda has no variadic parameter); `f(...xs)` stays a call
-    if (first.kind == TokenKind::Ellipsis && lookahead(3).kind == TokenKind::Identifier &&
-        lookahead(4).kind == TokenKind::Colon)
+    if (first.kind == TokenKind::Ellipsis && after(2).kind == TokenKind::Identifier &&
+        after(3).kind == TokenKind::Colon)
         return true;
     if (frontendMutation() == 28)
         return false; // mutation 28: a parameterless lambda is not recognized
-    if (first.kind == TokenKind::RightParen && lookahead(3).kind == TokenKind::LeftBrace)
+    // `channel<T>(...)` creates one: only a typed or empty parameter list makes it a lambda
+    bool creation = generic && (current().text == "channel" || current().text == "mutex" ||
+                                current().text == "atomic");
+    if (first.kind == TokenKind::RightParen && after(2).kind == TokenKind::LeftBrace)
         return true;
     // `Type(a, b) {`: only bare names inside the parentheses and a block right after them is a
     // lambda whose parameters forgot their types (reported by parseParameterList).
     if (frontendMutation() == 57)
         return false; // mutation 57: untyped-parameter lambdas are not recognized
-    size_t index = 2;
-    while (lookahead(index).kind == TokenKind::Identifier &&
-           (lookahead(index + 1).kind == TokenKind::Comma ||
-            lookahead(index + 1).kind == TokenKind::RightParen)) {
-        if (lookahead(index + 1).kind == TokenKind::RightParen)
-            return lookahead(index + 2).kind == TokenKind::LeftBrace;
+    if (creation && compilerMutation() != 633) // mutation 633: a creation may be a lambda
+        return false;
+    size_t index = 1;
+    while (after(index).kind == TokenKind::Identifier &&
+           (after(index + 1).kind == TokenKind::Comma ||
+            after(index + 1).kind == TokenKind::RightParen)) {
+        if (after(index + 1).kind == TokenKind::RightParen)
+            return after(index + 2).kind == TokenKind::LeftBrace;
         index += 2;
     }
     return false;
 }
 
 const SyntaxNode *Parser::parseLambda() {
-    Token typeName = advance();
-    SyntaxNode *returnType = makeNodeSpan(NodeKind::NamedType, typeName.span, typeName.text);
+    size_t begin = current().span.begin;
+    const SyntaxNode *returnType = parseType(false); // the next `(` is the parameter list
     const SyntaxNode *parameters = parseParameterList(true);
     const SyntaxNode *body = parseBlockOrRecover();
-    SyntaxNode *node = makeNode(NodeKind::Lambda, typeName.span.begin);
+    SyntaxNode *node = makeNode(NodeKind::Lambda, begin);
     node->children = {returnType, parameters, body};
     return node;
 }

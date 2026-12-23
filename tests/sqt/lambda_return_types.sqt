@@ -1,0 +1,85 @@
+// L-5.1: a lambda takes any return type: generic, array, nested generic (`>>`), opt, Result.
+struct Pair<A, B> { first : A; second : B; }
+class Box<T> { public value : T; Box(value : T) { this.value = value; } }
+class Node { public name : string; Node(name : string) { this.name = name; } }
+
+void runVoid(f : Result<void>()) { f() catch e { print("failed: " + e.message); }; }
+int runInt(f : Result<int>(int), a : int) { return f(a) catch e { print(e.message); yield -1; }; }
+int[] runArray(f : int[]()) { return f(); }
+int runGrid(f : int[][]()) { let g : int[][] = f(); return g[0][0] + g[1].length; }
+opt<int> runOpt(f : opt<int>(int), a : int) { return f(a); }
+string runBox(f : Box<Pair<int, string>>(string)) {
+    let b : Box<Pair<int, string>> = f("tail");
+    return b.value.second;
+}
+Result<string> runText(f : Result<string>()) { return f(); }
+T make<T>(f : T()) { return f(); }
+Result<T> attempt<T>(f : Result<T>()) { let v : T = f()?; return v; }
+void runWeak(f : weak<Node>(Node), n : Node) {
+    let w : weak<Node> = f(n);
+    let back : opt<Node> = w.get();
+    if (back != null) { print("weak alive"); }
+}
+
+Result<int> half(a : int) {
+    if (a % 2 != 0) { return Error("odd " + a as string); }
+    return a / 2;
+}
+
+void main() {
+    let log : string[] = [];
+    let prefix : string = "p";
+    let count : int = 0;
+    // Result<void>: `return;`, `return Error(...)` and `?` with captured references
+    for (let i : int = 0; i < 4; i += 1) {
+        runVoid(Result<void>() {
+            count += 1;
+            if (i == 0) { return; }
+            if (i == 1) { return Error(prefix + "one"); }
+            let h : int = half(i)?;
+            log.push(prefix + h as string);
+            return;
+        });
+    }
+    print(count);
+    print(log.toString());
+    print(runInt(Result<int>(a : int) { let h : int = half(a)?; return h + half(h)?; }, 8));
+    print(runInt(Result<int>(a : int) { let h : int = half(a)?; return h + half(h)?; }, 6));
+    let numbers : int[] = [1, 2];
+    print(runArray(int[]() { numbers.push(3); return numbers; }).toString());
+    print(runArray(int[]() { return [count]; }).toString());
+    print(runGrid(int[][]() { return [numbers, numbers]; }));
+    print(runOpt(opt<int>(a : int) { if (a > 0) { return a; } return null; }, 5) ?? -1);
+    print(runOpt(opt<int>(a : int) { if (a > 0) { return a; } return null; }, 0) ?? -1);
+    print(runBox(Box<Pair<int, string>>(s : string) {
+        let p : Pair<int, string> = {first = 1, second = prefix + s};
+        return new Box<Pair<int, string>>(p);
+    }));
+    let kept : string = prefix + "kept";
+    print(runText(Result<string>() { prefix = kept; return prefix; }) catch e { yield e.message; });
+    print(runText(Result<string>() { return Error(kept); }) catch e { yield e.message; });
+    let made : int[] = make(int[]() { return [7, 8]; });
+    print(made.toString());
+    print(attempt(Result<string>() { return prefix + "!"; }) catch e { yield e.message; });
+    print(attempt(Result<int>() { return half(3)?; }) catch e { yield 0; });
+    runWeak(weak<Node>(n : Node) { return weak(n); }, new Node("n"));
+}
+// OUTPUT: failed: pone
+// OUTPUT: failed: odd 3
+// OUTPUT: 4
+// OUTPUT: ["p1"]
+// OUTPUT: 6
+// OUTPUT: odd 3
+// OUTPUT: -1
+// OUTPUT: [1, 2, 3]
+// OUTPUT: [4]
+// OUTPUT: 4
+// OUTPUT: 5
+// OUTPUT: -1
+// OUTPUT: ptail
+// OUTPUT: pkept
+// OUTPUT: pkept
+// OUTPUT: [7, 8]
+// OUTPUT: pkept!
+// OUTPUT: 0
+// OUTPUT: weak alive

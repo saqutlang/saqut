@@ -301,6 +301,12 @@
 # 620 warnings keep their places at the limit   621 errors over the limit are not counted
 # 622 a warning over the limit closes the sink  623 the editor takes a warning for a syntax error
 # 624 a misplaced word "is not supported yet"   625 `weak Node` says `weak` is not supported
+# Lambda return types of several words (frontend/ParserPrimary.cpp):
+# 630 a return type is a single word          631 `>>` closes one level only
+# 632 an array is not a return type           633 `channel<T>(n) {` is a lambda (frontendtest)
+# Lambda return types of several words (frontend/ParserPrimary.cpp):
+# 630 a return type is a single word          631 `>>` closes one level only
+# 632 an array is not a return type           633 `channel<T>(n) {` is a lambda (frontendtest)
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -345,7 +351,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 606 globals are checked in source order, not after what they name
 # 607 a cycle of globals that leaves a type unknown is silent
 # 608 `null`, array and struct literals are checked without a context
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -413,7 +419,7 @@ for n in $MUTATIONS; do
   case $n in 28[0-7]|42[0-9]|43[01]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 57[3-8]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 623) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
-  case $n in 62[1245]) binary="$(dirname "$SQ")/frontendtest"; suite=; label='frontend tests' ;; esac
+  case $n in 62[1245]|633) binary="$(dirname "$SQ")/frontendtest"; suite=; label='frontend tests' ;; esac
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
   case $n in 289|29[0-9]) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
   case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it

@@ -326,7 +326,8 @@ TEST(move_only_in_argument) {
     CHECK_EQ(parseUnit("move a;").codes(), std::string("MoveCopyOutsideArgument"));
 }
 
-// `copy x` is a deep copy expression (K-105): valid wherever a value stands, binds like a unary operator.
+// `copy x` is a deep copy expression (K-105): valid wherever a value stands, binds like a unary
+// operator.
 TEST(copy_is_an_expression) {
     CHECK_EQ(parseUnit("let b : T = copy a.c;").codes(), std::string(""));
     CHECK_EQ(parseExpressionText("copy a + 1").codes(), std::string(""));
@@ -559,4 +560,70 @@ TEST(switch_shapes) {
 TEST(member_named_from) {
     CHECK_EQ(parseExpressionText("Color.from(3)").shape(),
              std::string("(Call (Member \"from\" (Name \"Color\")) (Integer \"3\"))"));
+}
+
+// DECISIONS.md L-5.1: a lambda takes any return type, also one of several words.
+TEST(lambda_return_type_of_several_words) {
+    const std::pair<const char *, const char *> lambdas[] = {
+        {"Result<void>() { return; }", "Result<void>"},
+        {"Result<int>(a : int) { return a; }", "Result<int>"},
+        {"opt<int>() { return null; }", "opt<int>"},
+        {"weak<Node>(n : Node) { return weak(n); }", "weak<Node>"},
+        {"Box<Pair<int, string>>(s : string) { return b; }", "Pair<int, string>>"},
+        {"Box<Box<Box<int>>>() { return b; }", "Box<Box<Box<int>>>"},
+        {"Box<bool(int)>() { return b; }", "Box<bool(int)>"},
+        {"int[]() { return a; }", "int[]"},
+        {"int[][](a : int) { return b; }", "int[][]"},
+        {"Point[]() { return a; }", "Point[]"},
+        {"Result<int[]>() { return a; }", "Result<int[]>"},
+        {"channel<int>() { return c; }", "channel<int>"},
+        {"channel<int>(a : int) { return c; }", "channel<int>"},
+        {"Result<int>(a) { return a; }", ""}, // untyped parameter: reported, still a lambda
+        {"Result<int>(...a : int) { return 1; }", ""},
+    };
+    for (const auto &[source, type] : lambdas) {
+        Parsed parsed = parseExpressionText(std::string("f(") + source + ")");
+        CHECK_EQ(parsed.count(NodeKind::Lambda), 1u);
+        if (*type != '\0')
+            CHECK_EQ(parsed.codes(), std::string(""));
+        else
+            CHECK(parsed.sink.errorCount() >= 1u);
+    }
+}
+
+// What was an expression before stays the same expression.
+TEST(lambda_return_type_does_not_steal_expressions) {
+    const char *expressions[] = {
+        "a < b > (c)",      "f(a < b, c > (d))",    "f(a < b, c > d)",       "f(a < b, c >> (d))",
+        "xs[0](a)",         "xs[i](a, b)",          "f(xs[0], ys[1])",       "f(a < b, (c) > d)",
+        "a < b && c > (d)", "f(a < g(x), y > (z))", "f(i < n, xs[0] > (k))", "channel<int>(n)",
+        "mutex<Point>(p)",  "atomic<int>(a, b)",
+    };
+    for (const char *source : expressions) {
+        Parsed parsed = parseExpressionText(source);
+        CHECK_EQ(parsed.count(NodeKind::Lambda), 0u);
+    }
+    CHECK_EQ(parseExpressionText("f(a < b, c > (d))").shape(),
+             std::string("(Call (Name \"f\") (Binary \"<\" (Name \"a\") (Name \"b\")) (Binary "
+                         "\">\" (Name \"c\") (Paren (Name \"d\"))))"));
+    const char *statements[] = {
+        "if (a < b > (c)) { g(); }",
+        "if (i < n) { g(); }",
+        "while (i < n && j > (m)) { g(); }",
+        "switch (g(a < b)) { default: { } }",
+        "for (let i : int = 0; i < n; i += 1) { g(); }",
+        "lock (m as v) { g(); }",
+        "for (const x : int in channel<int>(n)) { g(); }",
+        "let c : channel<int> = channel<int>(n);",
+        "if (ready(xs[0])) { g(); }",
+    };
+    for (const char *source : statements) {
+        Parsed parsed = parseUnit(std::string("void main() { ") + source + " }");
+        CHECK_EQ(parsed.count(NodeKind::Lambda), 0u);
+    }
+    // a block right after a creation does not make it a lambda without typed parameters
+    CHECK_EQ(parseExpressionText("channel<int>(n) { }").count(NodeKind::Lambda), 0u);
+    // explicit type arguments of a call are still no syntax
+    CHECK(parseUnit("void main() { if (f<int>(x)) { g(); } }").sink.errorCount() >= 1u);
+    CHECK_EQ(parseExpressionText("f<int>(x)").count(NodeKind::Lambda), 0u);
 }
