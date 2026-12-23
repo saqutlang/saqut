@@ -9,6 +9,84 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+namespace {
+
+// `[1, 2]`: nothing but number literals, so it can take the type another argument shows.
+bool isLiteralArray(const SyntaxNode &node) {
+    if (node.kind != NodeKind::ArrayLiteral || node.children.empty())
+        return false;
+    for (const SyntaxNode *element : node.children)
+        if (!isLiteralLike(*element))
+            return false;
+    return true;
+}
+
+} // namespace
+
+// A non-empty array literal where the element type is still to be worked out: the elements are
+// typed without context and must all be the same.
+Ty CallChecker::arrayArgument(const SyntaxNode &argument, Ty hint) {
+    Ty element = Ty::Error;
+    bool known = true, same = true;
+    for (const SyntaxNode *item : argument.children) {
+        Ty type = check_.expressions.checkValue(*item, Ty::Error);
+        known = known && type != Ty::Error;
+        same = same && (element == Ty::Error || type == element);
+        if (element == Ty::Error)
+            element = type;
+    }
+    if (!known)
+        return Ty::Error;
+    if (!same && compilerMutation() != 388) { // mutation 388: the first element decides
+        report(DiagnosticCode::TypeMismatch, argument,
+               "the element type of this array literal is not known",
+               "declare it first: `let values : int[] = [1, 2];`");
+        return Ty::Error;
+    }
+    return record(argument, Ty::arrayOf(element));
+}
+
+std::optional<Ty> CallChecker::checkInferredNew(const SyntaxNode &node, StructInfo &generic) {
+    const FunctionInfo *constructor = generic.classInfo->constructor;
+    size_t count = node.children.size() - 1;
+    if (constructor == nullptr || constructor->variadic ||
+        constructor->parameters.size() != count ||
+        compilerMutation() == 387) // mutation 387: nothing is inferred for `new`
+        return std::nullopt;
+    for (size_t i = 1; i < node.children.size(); ++i)
+        if (node.children[i]->kind == NodeKind::SpreadArgument)
+            return std::nullopt;
+    FunctionInfo target;
+    target.name = generic.name;
+    target.parameters = constructor->parameters;
+    target.typeParameters = generic.typeParameters;
+    TypeBindings bindings;
+    std::vector<Ty> actual = bindGenericArguments(node, target, nullptr, bindings);
+    for (Ty type : actual)
+        if (type == Ty::Error)
+            return Ty::Error;
+    if (bindings.size() != generic.typeParameters.size()) {
+        report(DiagnosticCode::TypeMismatch, *node.children[0],
+               "`" + generic.name + "` is generic: write its type arguments",
+               "for example `" + generic.name + "<int>`");
+        return Ty::Error;
+    }
+    std::optional<std::vector<Ty>> arguments = typeArgumentsOf(node, target, bindings);
+    if (!arguments)
+        return Ty::Error;
+    bool ok = true;
+    for (size_t i = 0; i < count; ++i) {
+        Ty expected = substitute(target.parameters[i], bindings);
+        if (!types_.accepts(expected, actual[i])) {
+            report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
+                   "argument " + std::to_string(i + 1) + " of `" + generic.name + "`: expected " +
+                       tyName(expected) + ", found " + tyName(actual[i]));
+            ok = false;
+        }
+    }
+    return ok ? Ty::structOf(&generic, *arguments) : Ty::Error;
+}
+
 // A call of a generic function: arguments that show their type first, bare literals after with
 // the worked-out type as their context; every type parameter must be worked out.
 Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target,
@@ -62,12 +140,18 @@ std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
     for (int round = 0; round < 2; ++round)
         for (size_t i = first; i < count; ++i) {
             const SyntaxNode &argument = *node.children[i - first + 1];
-            bool late = isLiteralLike(argument) || argument.kind == NodeKind::Null;
+            bool late = isLiteralLike(argument) || argument.kind == NodeKind::Null ||
+                        isLiteralArray(argument);
             if (late != (round == 1))
                 continue;
             Ty hint = substitute(target.parameters[i], bindings);
-            actual[i] =
-                checkArgumentValue(argument, containsTypeParameter(hint) ? Ty::Error : hint);
+            if (!containsTypeParameter(hint))
+                actual[i] = checkArgumentValue(argument, hint);
+            else if (argument.kind == NodeKind::ArrayLiteral && !argument.children.empty() &&
+                     hint.is(TyKind::Array))
+                actual[i] = arrayArgument(argument, hint);
+            else
+                actual[i] = checkArgumentValue(argument, Ty::Error);
             types_.unify(target.parameters[i], actual[i], target, bindings);
         }
     return actual;

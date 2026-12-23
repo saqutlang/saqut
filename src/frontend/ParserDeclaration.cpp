@@ -538,6 +538,9 @@ SyntaxNode *Parser::parseEnum() {
                 SyntaxNode *item = makeNode(NodeKind::EnumMember, member.span.begin, member.text);
                 if (accept(TokenKind::Equal)) {
                     if (at(TokenKind::IntegerLiteral)) {
+                        if (current().wide)
+                            error(DiagnosticCode::NumberTooLarge, spanOf(current()),
+                                  "number too large (maximum 18446744073709551615)");
                         item->integerValue = advance().integerValue;
                         item->hasValue = true;
                     } else {

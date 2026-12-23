@@ -155,6 +155,7 @@ const SyntaxNode *Parser::parseLiteral(NodeKind kind) {
     Token token = advance();
     SyntaxNode *node = makeNodeSpan(kind, token.span, token.text);
     node->integerValue = token.integerValue;
+    node->wide = token.wide;
     node->doubleValue = token.doubleValue;
     return node;
 }

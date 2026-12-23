@@ -23,7 +23,8 @@ bool isLiteralLike(const SyntaxNode &node) {
 }
 
 decimal::Parse decimalLiteral(const SyntaxNode &literal, bool negated, __int128 &raw) {
-    if (literal.kind == NodeKind::Integer) { // below 2^64: every one fits
+    bool wide = literal.wide && compilerMutation() != 386; // mutation 386: placeholder value
+    if (literal.kind == NodeKind::Integer && !wide) {      // below 2^64: every one fits
         __int128 value =
             static_cast<__int128>(literal.integerValue) * static_cast<__int128>(decimal::kOne);
         raw = negated && compilerMutation() != 326 ? -value : value; // mutation 326: sign lost

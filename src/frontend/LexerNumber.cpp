@@ -41,6 +41,12 @@ struct NumberError {
     }
 };
 
+// The largest whole number a `decimal` holds (K-138): 2^127 - 1 over 10^18.
+bool fitsDecimal(std::string_view digits) {
+    constexpr std::string_view largest = "170141183460469231731";
+    return digits.size() < largest.size() || (digits.size() == largest.size() && digits <= largest);
+}
+
 // Letters/digits/`_` glued to a number join the same bad lexeme (`1_000`, `0b1`, `12abc`).
 std::string trailingMessage(int first) {
     if (first == '_')
@@ -136,7 +142,10 @@ Token Lexer::lexNumber() {
         while (isWordCharacter(peek()))
             ++position_;
     }
-    if (!error.failed && !isDouble && overflow && frontendMutation() != 10)
+    std::string_view lexeme = std::string_view(text_).substr(begin, position_ - begin);
+    bool wide =
+        !error.failed && !isDouble && overflow && !lexeme.starts_with("0x") && fitsDecimal(lexeme);
+    if (!error.failed && !isDouble && overflow && !wide && frontendMutation() != 10)
         error.fail(DiagnosticCode::NumberTooLarge,
                    "number too large (maximum 18446744073709551615)");
     Token token = make(isDouble ? TokenKind::DoubleLiteral : TokenKind::IntegerLiteral, begin);
@@ -149,7 +158,8 @@ Token Lexer::lexNumber() {
                        "decimal number is outside the double-precision range");
         token.doubleValue = parsed;
     }
-    token.integerValue = value;
+    token.integerValue = wide ? std::numeric_limits<uint64_t>::max() : value;
+    token.wide = wide;
     if (error.failed) {
         report(error.code, begin, position_, std::move(error.message), std::move(error.suggestion));
         token.kind = TokenKind::Error;

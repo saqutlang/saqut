@@ -23,6 +23,7 @@ struct Token {
     SourceSpan span;
     std::string_view text;
     uint64_t integerValue = 0; // IntegerLiteral
+    bool wide = false;         // IntegerLiteral above the u64 range: only a `decimal` holds it
     double doubleValue = 0;    // DoubleLiteral
     bool newlineBefore =
         false; // there is a line break since the previous significant token (trivia included)

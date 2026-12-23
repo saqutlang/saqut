@@ -21,6 +21,7 @@ class MemberChecker : private CheckerPart {
     Ty checkMethodCall(const frontend::SyntaxNode &node);
     Ty checkThis(const frontend::SyntaxNode &node, bool asObject);
     Ty checkNew(const frontend::SyntaxNode &node);
+    StructInfo *genericClassNamed(const frontend::SyntaxNode &type);
     Ty checkSuperCall(const frontend::SyntaxNode &node);
     static std::string fieldList(const StructInfo &info);
 

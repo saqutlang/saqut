@@ -50,9 +50,12 @@ TEST(number_0xG) {
 }
 
 TEST(number_u64_does_not_fit) {
+    // a whole number a `decimal` holds is a token; the type checker rejects it elsewhere
     Lexed decimal = lex("18446744073709551616");
-    CHECK_EQ(decimal.kinds(), std::string("Error"));
-    CHECK_EQ(decimal.codes(), std::string("NumberTooLarge"));
+    CHECK_EQ(decimal.kinds(), std::string("IntegerLiteral"));
+    Lexed beyond = lex("170141183460469231732");
+    CHECK_EQ(beyond.kinds(), std::string("Error"));
+    CHECK_EQ(beyond.codes(), std::string("NumberTooLarge"));
     Lexed hex = lex("0x10000000000000000");
     CHECK_EQ(hex.kinds(), std::string("Error"));
     CHECK_EQ(hex.codes(), std::string("NumberTooLarge"));

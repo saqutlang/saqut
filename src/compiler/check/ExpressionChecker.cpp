@@ -269,6 +269,11 @@ Ty ExpressionChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool 
                "write a fractional literal such as `5.0`");
         return Ty::Error;
     }
+    if (node.wide && type != Ty::Decimal) {
+        report(DiagnosticCode::NumberTooLarge, node,
+               "number too large (maximum 18446744073709551615)");
+        return Ty::Error;
+    }
     if (!literalFits(type, node.integerValue, negated)) {
         report(DiagnosticCode::LiteralOutOfRange, node,
                "the literal " + std::string(negated ? "-" : "") + std::string(node.text) +
