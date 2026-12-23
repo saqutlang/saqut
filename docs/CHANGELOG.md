@@ -13,8 +13,8 @@
 | Otomatik import | `readF` + Enter, import satırı eklenir | birleşti, denetlendi | bekliyor: editör kurulumu |
 | "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | birleşti, denetlendi | bekliyor: editör kurulumu, modüller |
 | Parametre gösterme | `readFile(` yazınca imza | birleşti, denetlendi | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
-| `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | `small-diagnostics` dalında | bekliyor: sınıflar |
-| Yok sayılan `Result` uyarısı | `work();` | `small-diagnostics` dalında | bekliyor: hatalar sayfası |
+| `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | birleşti, denetlendi | bekliyor: sınıflar |
+| Yok sayılan `Result` uyarısı | `work();` | birleşti, denetlendi | bekliyor: hatalar sayfası |
 | Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | bekliyor: thread sayfası (gereksiz `copy` varsa silinir) |
 
 **Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
