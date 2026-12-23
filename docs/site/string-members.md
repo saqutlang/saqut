@@ -78,4 +78,4 @@ bbb
 
 - `Result<int> parse(text : string)`
 
-It is written on the type: `int.parse("7")`. `byte`, `uint`, `long`, `ulong` and [`decimal`](/decimal/) have it too, each giving its own type. It fails when the text is not such a number.
+It is written on the type: `int.parse("7")`. `byte`, `uint`, `long`, `ulong`, `double` and [`decimal`](/decimal/) have it too, each giving its own type. It fails when the text is not such a number.

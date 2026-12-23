@@ -1,4 +1,4 @@
-# Devir notu (2026-12-22)
+# Devir notu (2026-12-23)
 
 Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISIONS.md`, plan ve açık sorular `PLAN.md`, kurallar `CLAUDE.md`. Bu dosya yalnız nerede kalındığını anlatır; çelişirse onlar geçerlidir.
 
@@ -8,21 +8,18 @@ Yeni gelen (insan ya da ajan) buradan başlar. Kararların tek kaynağı `DECISI
 - Sohbette karar kodu (K-120 gibi) kullanılmaz, içerik düz cümleyle anlatılır. Kullanıcının soru sorduğu şey hemen karar diye yazılmaz.
 - Push serbest (GitHub şimdilik yedek): dal `v2`, düz push. Repo public: kişisel bilgi yok.
 
-## Neredeyiz
-- **Bitti:** referans sayımı + döngü toplayıcı, bellek ayırıcı, green thread altyapısı (zamanlayıcı, kesme, sysmon).
-- **Thread'ler, tek OS thread (S-1, S-1b):** dilin thread özelliklerinin hepsi (`spawn`, `channel`, `onMessage`, `share`, `mutex`, `atomic`, `lock`) bitti ve mimarca doğrulandı: sqttest 1502 kontrol / 393 program / 0 hata (Debug, Release, ASan), `saqut test` üçünde de 0 hata.
-- **Şu an çalışan (S-2):** `NEXT-MISSION-S2.md`, thread'leri çekirdeklere dağıtma; tasarım `docs/ADR.md` ADR-9. Rapor `REPORT-T.md` "FAZ S-2"ye. Çalışma ağacındaki commit edilmemiş `src/`, `std/`, `tests/` değişiklikleri bu işindir.
-- **ŞU AN (2026-12-22, gece):** dil sunucusu (`saqut lsp`) ve hata ayıklayıcı (`saqut dap`) çalışıyor, ikisi de VS Code eklentisinde (`editors/vscode/build.sh`). Tanıma git, bilgi, kullanımlar, simgeler, tamamlama; kesme noktası, adım, değişkenler, thread'ler, panic'te durma, bellek kapsamı. Temizliğin 1–6. adımları ve hata ayıklayıcının son testleri birleşti. `array_map` hızı birleşti. **Sıra:** alpha.1 (`PLAN.md`): temizlik bitti; testler `saqut-tests [all|sqt|hir]` ile koşar. `decimal` dilde. FFI 1 bitti. Süren: FFI 2 (`ffi-system`) ve FFI 3 süreçler (`ffi-process`), sonra CLI.
-- **Thread panic'i:** cevaplandı (K-128), tek satır stderr'e yazılır; uygulaması S-2d'den sonra (`NEXT-MISSION-S2.md` S-2e/0).
+## Neredeyiz (2026-12-23)
+- **alpha.1 için kod tamam:** çok çekirdekli thread'ler, `decimal`, FFI (dosya, sistem, süreç, sinyal), LSP ve DAP, komut satırı (`run`, `check`, `build`, `bench`, `ir`, `exec`, `docs`). TSan sürüm öncesi bir kez koşuldu, temiz. Yerelde ASan/TSan koşulmaz, GitHub'daki ASan işi yeter.
+- **Sürüm paketi:** `scripts/package.sh` + `tests/package.sh`; dağıtılacak olan GitHub'da Ubuntu 22.04'te derlenir (`.github/workflows/package.yml`).
+- **Hız:** karşılaştırmalı ölçüm (10 program, 6 dil) yapıldı; bulgular `PLAN.md` hızlandırma notlarında. İstenmeden optimizasyon yapılmaz.
 
 ## Sıradaki işler
-1. S-2 raporunu doğrula: testler (Debug, Release, ASan, TSan), bozma denemeleri, thread'siz bench'ler (gerileme ≤ %3), ölçekleme bench'leri; sonra push.
-2. FFI (yön: K-122): bildirimler gömülü `.sqt`, C sembolü doğrudan çağrılır, host kodu tek klasörde. Birlikte bağımsız kurulum: LLVM'i statik bağlama, LLD'yi gömme.
-3. LSP, DAP, CLI.
+1. GitHub'daki paket işi ve testler yeşil olunca kullanıcıdan yayımlama onayı istenir. Onaysız etiket ya da GitHub sürümü açılmaz.
+2. Sonrası: hızlandırma notları, `decimal`'in kanal/kilit/atomik içinde kullanılması, ağ ve şifreleme FFI'leri. JSON ve XML ayrıştırıcılarını kullanıcı yazar.
 
 ## Kullanıcının istekleri (karar kaydı değil, sırası gelince ele alınacak)
-- **Bağımsız kurulum:** indir, vsix'i yükle, kodla. Python, devel paketi ya da derleyici kurdurma yok. Tek dosya olması şart değil. Bugünkü durum: LLVM paylaşımlı bağlı, `saqut build` sistemdeki `c++`'ı çağırıyor, ikili glibc 2.38+ istiyor.
-- **Kapsam:** Linux 5/6 ve üstü, io_uring öncelikli. Eski Linux ve macOS yok. Çekirdek ile glibc sürümü ayrıdır: Ubuntu 22.04 (2.35) ve Debian 12 (2.36) kapsamda ama bugünkü ikiliyle açılmaz.
+- **Bağımsız kurulum:** indir, vsix'i yükle, kodla. Python, devel paketi ya da derleyici kurdurma yok. Tek dosya olması şart değil. Paket bunu karşılar: LLVM ve bağlayıcı içinde.
+- **Kapsam:** Linux 5/6 ve üstü, io_uring öncelikli. Eski Linux ve macOS yok. En düşük glibc 2.35 (Ubuntu 22.04).
 - **DAP:** LLDB gömülmez, kendimiz yazarız. İlk hedef yalnız programı yavaşlatmayan breakpoint, adım adım ilerleme ve durunca bellek boyutu. Önerilen teknik: breakpoint konan satırın ilk baytını değiştirmek (`int3`), satır ve değişken yerini LLVM'in DWARF okuyucusundan almak. Koşullu breakpoint sonra; hot reload yok. Profil ayrı: optimize kodda örnekleme.
 - **Cam kutu ve ipuçları:** derleyicinin yaptığı optimizasyonları göstermek; info / warning / otomatik düzeltme / error düzeyleri. Genel geçer kurallar yeterli, kanıt şartı yok. LSP ve DAP ile birlikte.
 - Paket yöneticisi plandan çıktı.

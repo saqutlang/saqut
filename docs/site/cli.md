@@ -29,6 +29,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
 | `saqut exec "3 + 4 * 2"` | runs code written on the command line |
+| `saqut docs` | shows this documentation in the terminal |
 | `saqut lsp`, `saqut dap` | used by [editors](/editor-setup/), not by you |
 
 The examples below use this program:
@@ -79,7 +80,7 @@ saqut build app.sqt -o app
 
 `-o` gives the name of the new file and is required. Without it no file is made and you get an error. The new file runs on its own: `saqut` is not needed to start it.
 
-`build` uses the C++ compiler of your system (the `c++` command) for the last step, so it has to be installed. `bench` needs it too.
+You do not need a C++ compiler or any other tool for this; everything `build` needs comes with `saqut`.
 
 ## Measure the time
 
@@ -127,6 +128,23 @@ saqut exec 'import { readFile } from "fs"; readFile("app.sqt")?.length'
 If the last line has no value, as with `print("hello")`, nothing is added to the output. Structs and objects are not printed.
 
 When the text has a `return`, it behaves like the inside of `main`: only `print` writes to the screen and `return` gives the exit code. A `return` inside a function you define in the text does not count.
+
+## Read the documentation
+
+`docs` opens these pages in the terminal, without a browser or an internet connection. Alone, it lists the topics:
+
+```sh
+saqut docs
+```
+
+With a topic it shows that page; with the name of a function it shows how to call it and what it does:
+
+```sh
+saqut docs fs
+saqut docs readFile
+```
+
+Upper and lower case do not matter: `saqut docs readfile` finds the same function. Words of the language, such as `if` or `mutex`, lead to their pages too. The text is in English.
 
 ## See the produced code
 

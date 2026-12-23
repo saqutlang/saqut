@@ -78,7 +78,7 @@ the text is not a valid number
 0
 ```
 
-`int.parse(text)` is the safe way to read a number; `long`, `uint`, `ulong` and `byte` have it too.
+`int.parse(text)` is the safe way to read a number; `long`, `uint`, `ulong`, `byte`, `double` and `decimal` have it too.
 
 ## When there is no value: Result<void>
 
