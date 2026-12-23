@@ -40,7 +40,7 @@ printf 'int helper() { return 1; }\n' > nomain.sqt
 
 # help and version
 run --help; expect "--help" 0 ""; help_text=$out
-for word in run build check lsp dap -o -O0 --debug --version ' -- '; do
+for word in run build check ir bench lsp dap -o --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
 for word in .hir .lir fmt lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
@@ -64,7 +64,7 @@ run run args.sqt -- -- -o x --help --version; [ "$out" = $'<-->\n<-o>\n<x>\n<--h
 run run args.sqt extra; expect "an argument without --" 2 "saqut run <file.sqt> -- extra"
 run args.sqt extra; expect "an argument without -- (shorthand)" 2 "-- extra"
 run run app.sqt --frobnicate; expect "unknown flag" 2 "unknown option --frobnicate (usage: saqut [command] [file] [flags]"
-run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check"
+run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check, ir, bench"
 run frobnicate app.sqt; expect "unknown command with a file" 2 "unknown command 'frobnicate'"
 run run; expect "run without a file" 2 "saqut run <file.sqt>"
 run run missing.sqt; expect "run a missing file" 2 "cannot open file 'missing.sqt'"
@@ -171,6 +171,81 @@ printf 'int f(n : int) { let s : string = n as string; print(s); let r : int = f
 run run deep.sqt; under_run=$(wc -l < .out)
 run build deep.sqt -o deep.elf; ./deep.elf > .deep 2>/dev/null; code=$?; built=$(wc -l < .deep)
 [ "$code" = 101 ] && [ "$under_run" = "$built" ]; check "stack overflow at the same depth" $? "run $under_run, executable $built, exit $code"
+
+# ir
+cat > ir.sqt <<'SQT'
+import { seven } from "lib.sqt";
+class Dog { public name : string; Dog(n : string) { this.name = n; } public string speak() { return this.name + " woof"; } }
+T first<T>(a : T[]) { return a[0]; }
+T never<T>(a : T) { return a; }
+int add(a : int) { return a + 1; }
+int add(a : int, b : int) { return a + b; }
+int apply(x : int, f : int(int)) { return f(x); }
+int main() {
+    print("ran");
+    let d : Dog = new Dog("rex");
+    print(d.speak());
+    print(first([1, 2]) as string);
+    print(first(["x"]));
+    print((apply(seven(), int(x : int) { return add(x); }) + add(1, 2)) as string);
+    return 0;
+}
+SQT
+defines() { grep '^define' .out | LC_ALL=C sed 's/.*@\([A-Za-z0-9_.]*\)(.*/\1/' | sort | tr '\n' ' '; }
+run ir ir.sqt; [ "$code" = 0 ]; check "ir" $? "$code $err"
+listed=$(defines)
+for name in sqt.main sqt.add sqt.add.1 sqt.Dog.speak sqt.apply; do
+  [[ " $listed" == *" $name "* ]]; check "ir lists $name" $? "$listed"
+done
+[[ "$listed" != *seven* && ! "$listed" =~ sqt\.m[0-9] ]]; check "ir lists only the given file" $? "$listed"
+[[ "$out" != *$'\nran'* ]]; check "ir runs nothing" $? "$out"
+run ir ir.sqt --fn add; [ "$(defines)" = "sqt.add sqt.add.1 " ]; check "ir --fn: every overload" $? "$(defines) $err"
+run ir ir.sqt --fn first; [ "$(grep -c '^define' .out)" = 2 ]; check "ir --fn: every generic copy" $? "$(defines) $err"
+run ir ir.sqt --fn 'first<int>'; [ "$(grep -c '^define' .out)" = 1 ]; check "ir --fn: one generic copy" $? "$(defines) $err"
+run ir ir.sqt --fn Dog.speak; [ "$(defines)" = "sqt.Dog.speak " ]; check "ir --fn: a method" $? "$(defines) $err"
+run ir ir.sqt --fn seven; [[ "$(defines)" == *seven* ]]; check "ir --fn: an imported function" $? "$(defines) $err"
+run ir ir.sqt --fn main; [ "$(defines)" = "sqt.main " ]; check "ir --fn main" $? "$(defines) $err"
+run ir ir.sqt --fn add -O0; [[ "$out" == *alloca* || "$out" == *'movq %rsp'* ]] && [ "$(defines)" = "sqt.add sqt.add.1 " ]; check "ir -O0" $? "$out $err"
+run ir ir.sqt --fn add --asm; [ "$code" = 0 ] && [[ "$out" == *$'sqt.add:\n'* && "$out" == *$'sqt.add.1:\n'* && "$out" != *define* && "$out" != *sqt.main* ]]; check "ir --fn --asm" $? "$out $err"
+run ir ir.sqt --asm; [[ "$out" == *$'sqt.main:\n'* && "$out" != *$'sqt.m3.seven:\n'* ]]; check "ir --asm" $? "$out $err"
+run ir ir.sqt --fn spek; expect "ir: unknown function" 1 "similar names: Dog.speak"
+[ -z "$out" ]; check "ir: unknown function prints no code" $? "$out"
+run ir ir.sqt --fn zzzzzz; expect "ir: nothing similar" 1 "no function 'zzzzzz'"
+run ir ir.sqt --fn never; expect "ir: a generic function never called" 1 "only for the types it is called with"
+run ir bad.sqt; expect "ir: compile error" 1 "bad.sqt:2:9: error:"
+run ir missing.sqt; expect "ir: missing file" 2 "cannot open file"
+run ir; expect "ir without a file" 2 "saqut ir <file.sqt>"
+run ir x.hir; expect "ir of a .hir file" 2 "needs a .sqt file"
+run ir ir.sqt --fn; expect "--fn without a name" 2 "--fn needs a function name"
+run ir ir.sqt --fn --asm; expect "--fn followed by a flag" 2 "--fn needs a function name"
+run ir ir.sqt --fn add --fn main; expect "--fn twice" 2 "--fn is given twice"
+run run ir.sqt --fn add; expect "--fn with run" 2 "belong to ir"
+run build app.sqt -o x --asm; expect "--asm with build" 2 "belong to ir"
+run ir ir.sqt -o x; expect "ir with -o" 2 "-o belongs to build"
+run ir ir.sqt -- a; expect "ir with program arguments" 2 "arguments after"
+
+# bench
+printf 'import { args } from "sys";\nimport { readLine } from "stdin";\nint main() { print("NOISE"); print(args().length as string); let line : opt<string> = readLine() catch e { return 8; }; if (line != null) { return 9; } return 0; }\n' > quiet.sqt
+"$SAQUT" bench quiet.sqt >.out 2>.err <<< "typed"; code=$?; out=$(cat .out); err=$(cat .err)
+[ "$code" = 0 ] && [ -z "$err" ]; check "bench: stdin is empty" $? "$code $err"
+[[ "$out" == "quiet.sqt: 10 runs at -O3"* && "$out" != *NOISE* ]]; check "bench hides what the program prints" $? "$out"
+pattern=$'\n  min +[0-9.]+ (us|ms|s)\n  median +[0-9.]+ (us|ms|s)\n  max +[0-9.]+ (us|ms|s)$'
+[[ "$out" =~ $pattern ]]; check "bench: three times" $? "$out"
+# every run is its own process: ten lines appended
+printf 'import { appendFile } from "fs";\nimport { args } from "sys";\nimport { encode } from "utf8";\nint main() { appendFile(args()[0], encode(args()[1] + "\\n")) catch e { return 1; }; return 0; }\n' > count.sqt
+run bench count.sqt -O1 -- runs.txt '-- -o'; [ "$code" = 0 ] && [ "$(wc -l < runs.txt)" = 10 ] && [ "$(head -1 runs.txt)" = "-- -o" ] && [[ "$out" == *"at -O1"* ]]; check "bench: ten runs, the program's arguments" $? "$code $out $err"
+printf 'int main() { print("before"); let z : int = 0; return 1 / z; }\n' > crash.sqt
+run bench crash.sqt; expect "bench: a panic" 101 "panic: division by zero"
+[[ "$err" == *"nothing is measured"* && -z "$out" ]]; check "bench: no times after a panic" $? "$out $err"
+run bench app.sqt; expect "bench: a failing exit code" 3 "exit code 3; nothing is measured"
+run bench bad.sqt; expect "bench: compile error" 1 "bad.sqt:2:9: error:"
+run bench missing.sqt; expect "bench: missing file" 2 "cannot open file"
+run bench; expect "bench without a file" 2 "saqut bench <file.sqt>"
+run bench x.lir; expect "bench of a .lir file" 2 "needs a .sqt file"
+run bench quiet.sqt -o x; expect "bench with -o" 2 "-o belongs to build"
+run bench quiet.sqt extra; expect "bench: an argument without --" 2 "extra argument 'extra'"
+run bench quiet.sqt --cycles=off; expect "bench with a runtime switch" 2 "only works with run"
+"$SAQUT" bench quiet.sqt >&- 2>.err; code=$?; [ "$code" = 0 ]; check "bench with stdout closed" $? "$code $(cat .err)"
 
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))
