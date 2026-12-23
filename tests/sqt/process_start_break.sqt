@@ -111,6 +111,10 @@ Result<void> run() {
     shut.input.close();
     shut.kill();
     code(shut);
+    // the runtime closes the last ones on its own thread, a moment after `wait` came back
+    for (let i : int = 0; i < 500 && descriptors() != before; i += 1) {
+        sleep(10);
+    }
     if (descriptors() == before) {
         print("descriptors kept: true");
     } else {
