@@ -1,0 +1,89 @@
+// Addition, multiplication and division of long, double and decimal: 20 000 000 operations per
+// row, each followed by one addition into the total (the same for the three types). To time one
+// row, leave only its call in `main` and use `perf stat`; `addLong` is close to the bare loop.
+
+long addLong(count : int) {
+    let total : long = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (i % 1000) as long;
+    }
+    return total;
+}
+
+double addDouble(count : int) {
+    let total : double = 0.0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (i % 1000) as double;
+    }
+    return total;
+}
+
+decimal addDecimal(count : int) {
+    let total : decimal = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (i % 1000) as decimal;
+    }
+    return total;
+}
+
+long multiplyLong(count : int) {
+    let total : long = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as long) * ((i % 7 + 1) as long);
+    }
+    return total;
+}
+
+double multiplyDouble(count : int) {
+    let total : double = 0.0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as double) * ((i % 7 + 1) as double);
+    }
+    return total;
+}
+
+decimal multiplyDecimal(count : int) {
+    let total : decimal = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as decimal) * ((i % 7 + 1) as decimal);
+    }
+    return total;
+}
+
+long divideLong(count : int) {
+    let total : long = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as long) / ((i % 7 + 1) as long);
+    }
+    return total;
+}
+
+double divideDouble(count : int) {
+    let total : double = 0.0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as double) / ((i % 7 + 1) as double);
+    }
+    return total;
+}
+
+decimal divideDecimal(count : int) {
+    let total : decimal = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((i % 1000) as decimal) / ((i % 7 + 1) as decimal);
+    }
+    return total;
+}
+
+int main() {
+    let count : int = 20000000;
+    print(addLong(count) as string);
+    print(addDouble(count) as string);
+    print(addDecimal(count) as string);
+    print(multiplyLong(count) as string);
+    print(multiplyDouble(count) as string);
+    print(multiplyDecimal(count) as string);
+    print(divideLong(count) as string);
+    print(divideDouble(count) as string);
+    print(divideDecimal(count) as string);
+    return 0;
+}
