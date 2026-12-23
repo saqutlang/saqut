@@ -204,7 +204,7 @@ endforeach()
 # AddressSanitizer build:  cmake -B build-asan -DSAQUT_ASAN=ON
 # Both saqut/runtime and the code produced by the JIT are instrumented.
 #####################################
-# The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
+# The runtime static library for AOT (saqut build -> ld.lld obj libsaqutrt.a, driver/Linker.cpp)
 add_library(saqutrt STATIC ${RUNTIME_SOURCES})
 target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
                            "${CMAKE_CURRENT_BINARY_DIR}/generated")
