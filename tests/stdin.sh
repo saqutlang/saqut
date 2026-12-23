@@ -5,13 +5,18 @@
 SAQUT=${1:-build/saqut}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-failures=0
+failed=()
 checks=0
+# every failed check is also kept beside the binary: a run whose output was lost still tells which
+log="$(dirname "$SAQUT")/stdin-failures.log"
 check() { # name, expected, got
   checks=$((checks + 1))
   if [ "$2" != "$3" ]; then
-    echo "  [FAIL] stdin: $1: expected $(printf %q "${2:0:200}"), got $(printf %q "${3:0:200}")"
-    failures=$((failures + 1))
+    local line
+    line="[FAIL] stdin: $1: expected $(printf %q "${2:0:200}"), got $(printf %q "${3:0:200}")"
+    echo "  $line"
+    echo "$(date -u +%FT%TZ) $line" >>"$log"
+    failed+=("$1")
   fi
 }
 
@@ -222,8 +227,9 @@ for workers in 1 4; do
   check "slow writer $w" 4 "$got"
 done
 
-if [ "$failures" != 0 ]; then
-  echo "stdin tests: $failures of $checks failed"
+if [ ${#failed[@]} != 0 ]; then
+  echo "stdin tests: ${#failed[@]} of $checks failed (kept in $log):"
+  printf '  %s\n' "${failed[@]}"
   exit 1
 fi
 echo "stdin tests: $checks checks passed"
