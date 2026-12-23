@@ -103,8 +103,15 @@ Val CallEmitter::callPrimitive(FunctionInfo &callee, const std::vector<Val> &arg
     std::vector<hir::Type *> parameterTypes;
     std::vector<hir::Value *> values;
     for (size_t i = 0; i < arguments.size(); ++i) {
-        parameterTypes.push_back(types_.hirType(target->parameters[i]));
-        values.push_back(arguments[i].value);
+        Ty parameter = target->parameters[i];
+        hir::Value *value = arguments[i].value;
+        // C++ may read a whole 32-bit register: `bool` and `byte` arguments are widened
+        if (target->foreign && (parameter == Ty::Bool || parameter == Ty::Byte)) {
+            value = builder_.conv(types_.hirType(parameter), value, types_.hirType(Ty::Int));
+            parameter = Ty::Int;
+        }
+        parameterTypes.push_back(types_.hirType(parameter));
+        values.push_back(value);
     }
     hir::Instruction *call =
         hir::runtimeSignature(target->externName) != nullptr

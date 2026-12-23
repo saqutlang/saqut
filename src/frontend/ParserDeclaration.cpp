@@ -39,7 +39,8 @@ const SyntaxNode *Parser::parseTopLevelItem() {
 // Skips type tokens (`List<Dict<int, string>>`, `T[]`); returns true if they form a valid type.
 bool Parser::skipTypeTokens(size_t &index) const {
     auto kindAt = [&](size_t i) { return lookahead(i).kind; };
-    if (!isTypeStart(kindAt(index)) && !(kindAt(index) == TokenKind::Weak && kindAt(index + 1) == TokenKind::Less))
+    if (!isTypeStart(kindAt(index)) &&
+        !(kindAt(index) == TokenKind::Weak && kindAt(index + 1) == TokenKind::Less))
         return false; // `weak<T>` is a type (docs/ADR.md ADR-5)
     ++index;
     if (kindAt(index) == TokenKind::Less) {
@@ -207,12 +208,36 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
     if (legacy) {
         returnType = accept(TokenKind::Colon) ? parseType() : makeMissing();
     }
-    const SyntaxNode *body = parseBlockOrRecover();
+    const SyntaxNode *body =
+        !legacy && at(TokenKind::Colon) ? parseForeignBody() : parseBlockOrRecover();
     SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
     function->children = {returnType, parameters, body};
     if (typeParameters != nullptr)
         function->children.push_back(typeParameters);
     return function;
+}
+
+// `: symbol from "source";` in place of a block: the body is C++ (DECISIONS.md K-129).
+const SyntaxNode *Parser::parseForeignBody() {
+    size_t begin = advance().span.begin; // `:`
+    std::string_view symbol;
+    if (at(TokenKind::Identifier))
+        symbol = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "the C symbol of the function was expected, found: " + describe(current()),
+              "`int name() : symbol from \"runtime\";`");
+    SyntaxNode *body = makeNode(NodeKind::ForeignBody, begin, symbol);
+    if (expect(TokenKind::From, "`: symbol from \"source\"`")) {
+        if (at(TokenKind::StringLiteral))
+            body->children.push_back(parseLiteral(NodeKind::String));
+        else
+            error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+                  "a string naming the source was expected, found: " + describe(current()));
+    }
+    expect(TokenKind::Semicolon, "`;` after a function without a body");
+    body->span = spanFrom(begin);
+    return body;
 }
 
 // `<T, U : Equatable>` after a declared name (DECISIONS.md L-7.7, 7.10).

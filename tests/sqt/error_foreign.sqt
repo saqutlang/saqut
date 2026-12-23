@@ -1,0 +1,7 @@
+// A function without a body belongs to the standard library (DECISIONS.md K-129).
+int pid() : getpid from "runtime";
+
+void main() {
+    print(pid());
+}
+// ERROR: 2:1: error: a function without a body is only allowed in the standard library [UnsupportedSyntax]

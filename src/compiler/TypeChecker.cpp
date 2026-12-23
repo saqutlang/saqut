@@ -74,7 +74,8 @@ void TypeChecker::checkBodies() {
         bodies_.checkModuleValue(*value);
     for (auto &info : program_.functions) {
         module_ = info->module;
-        bodies_.checkFunctionBody(*info);
+        if (!info->foreign)
+            bodies_.checkFunctionBody(*info);
     }
     for (auto &info : program_.structs)
         if (info->classInfo != nullptr && !info->classInfo->isInterface &&

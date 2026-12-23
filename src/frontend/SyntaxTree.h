@@ -22,7 +22,8 @@
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
 //   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   SpawnStatement [call]   Return
 //   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
-//   [Parameter...] Function(exported) text=name [return type, ParameterList, block]
+//   [Parameter...] Function(exported) text=name [return type, ParameterList,
+//   block | ForeignBody]   ForeignBody text=C symbol [String source] (`: symbol from "source";`)
 //   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
 //   in `access`, not in text)   Class(exported) text=name [ClassBase?, ClassInterfaces?,
 //   members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]   MemberGroup access

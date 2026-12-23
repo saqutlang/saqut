@@ -47,8 +47,24 @@ add_custom_command(
     DEPENDS ${STD_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedStandardLibrary.cmake"
     COMMENT "Embedding std/*.sqt")
 
+# The bodiless functions of std/*.sqt (K-129): tools/GenerateForeign.cpp reads the declarations and
+# writes the C prototypes the runtime's bodies include and the JIT's symbol table.
+add_executable(saqut-ffigen "${CMAKE_CURRENT_SOURCE_DIR}/tools/GenerateForeign.cpp")
+target_link_libraries(saqut-ffigen PRIVATE saqutfrontend)
+set(FOREIGN_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/ForeignPrototypes.h")
+set(FOREIGN_TABLE "${CMAKE_CURRENT_BINARY_DIR}/generated/ForeignSymbols.cpp")
+add_custom_command(
+    OUTPUT "${FOREIGN_HEADER}" "${FOREIGN_TABLE}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND saqut-ffigen "${CMAKE_CURRENT_BINARY_DIR}/generated" ${STD_SOURCES}
+    DEPENDS saqut-ffigen ${STD_SOURCES}
+    COMMENT "Generating the foreign prototypes of std/*.sqt")
+add_custom_target(saqut-foreign DEPENDS "${FOREIGN_HEADER}" "${FOREIGN_TABLE}")
+
 # Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
-add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}")
+add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}" "${FOREIGN_TABLE}")
+target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_dependencies(saqut_core saqut-foreign)
 add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The Builder tests are not visible in the CLI: a separate executable + ctest (docs/ARCHITECTURE.md §6)
 file(GLOB BUILDER_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/*.cpp")
@@ -190,7 +206,9 @@ endforeach()
 #####################################
 # The runtime static library for AOT (saqut build -> c++ obj libsaqutrt.a)
 add_library(saqutrt STATIC ${RUNTIME_SOURCES})
-target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+                           "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_dependencies(saqutrt saqut-foreign)
 # No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
 # address 0 in the linked executable, which `llvm-dwarfdump --verify` rejects in Debug builds.
 target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC -g0)

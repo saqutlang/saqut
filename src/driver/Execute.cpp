@@ -3,6 +3,7 @@
 
 #include "driver/HirSource.h"
 #include "heavyir/CycleAnalysis.h"
+#include "runtime/Foreign.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 
@@ -36,9 +37,10 @@ void mainThunk(void *argument) {
 void *buildEntry(CompiledProgram &program, const backend::JitOptions &options, std::string &error) {
     program.jit = backend::Jit::create(options, error);
     bool ok = static_cast<bool>(program.jit);
-    for (auto &[name, address] : rt::symbols())
-        if (ok)
-            ok = program.jit->defineHost(name, address, error);
+    for (const auto *table : {&rt::symbols(), &rt::foreignSymbols()})
+        for (auto &[name, address] : *table)
+            if (ok)
+                ok = program.jit->defineHost(name, address, error);
     if (ok)
         ok = program.jit->add(*program.lowered, error);
     return ok ? program.jit->lookup("main", error) : nullptr;

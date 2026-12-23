@@ -4,11 +4,11 @@
 
 #include "compiler/TestPrimitives.h"
 #include "driver/HirSource.h"
-#include "runner/Tests.h"
+#include "driver/StandardLibrary.h"
 #include "runner/SqtExpectations.h"
 #include "runner/SqtIrChecks.h"
-#include "driver/StandardLibrary.h"
 #include "runner/TestRunner.h"
+#include "runner/Tests.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
@@ -63,6 +63,20 @@ ProcessResult runIsolated(const std::string &path, const backend::JitOptions &op
 
 extern "C" int64_t sqtTestProbe(int64_t n) { return n + 1; }
 
+// The bodies of tests/std/abiprobe.sqt: C++ as a foreign function is written, a narrow argument
+// arrives as 32 bits.
+extern "C" {
+int32_t sqtAbiRaw(int32_t value) { return value; }
+bool sqtAbiNot(int32_t value) { return value == 0; }
+uint8_t sqtAbiPlusOne(int32_t value) { return static_cast<uint8_t>(value + 1); }
+int64_t sqtAbiMixed(int32_t a, int64_t b, int32_t c, int32_t d, int32_t e, uint64_t f, int32_t g,
+                    int32_t h) {
+    return b + 10 * a + 100 * c + d + 1000 * e + static_cast<int64_t>(f) + g + 10000 * h;
+}
+double sqtAbiHalf(double value, int32_t on) { return on == 1 ? value / 2 : value; }
+uint32_t sqtAbiKeep(uint32_t value) { return value; }
+}
+
 // The primitive `__probe` and the std module `probe` exist only while the tests run
 // (tests/std/probe.sqt, compiler/TestPrimitives.h): the production binary has neither.
 void registerProbePrimitive() {
@@ -80,6 +94,17 @@ void registerProbePrimitive() {
     }
     compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
+    const std::pair<const char *, void *> abiProbes[] = {
+        {"sqt_abi_raw", reinterpret_cast<void *>(&sqtAbiRaw)},
+        {"sqt_abi_raw_byte", reinterpret_cast<void *>(&sqtAbiRaw)},
+        {"sqt_abi_not", reinterpret_cast<void *>(&sqtAbiNot)},
+        {"sqt_abi_plus_one", reinterpret_cast<void *>(&sqtAbiPlusOne)},
+        {"sqt_abi_mixed", reinterpret_cast<void *>(&sqtAbiMixed)},
+        {"sqt_abi_half", reinterpret_cast<void *>(&sqtAbiHalf)},
+        {"sqt_abi_keep", reinterpret_cast<void *>(&sqtAbiKeep)},
+    };
+    for (const auto &[name, address] : abiProbes)
+        rt::registerSymbol(name, address);
 }
 
 // What one finished run is compared with.
