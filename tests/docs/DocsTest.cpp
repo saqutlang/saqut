@@ -1,0 +1,109 @@
+// The parts of `saqut docs` over made-up pages: what the real pages do not have today (boxes, a
+// topic named like a function, a long answer) is checked here. tests/docs.sh runs this.
+#include "docs/Answer.h"
+#include "docs/Search.h"
+#include "docs/TerminalPage.h"
+#include "docs/TextLayout.h"
+
+#include <cstdio>
+#include <string>
+
+using namespace saqut::docs;
+
+namespace {
+
+int failures = 0, checks = 0;
+
+void check(const char *name, bool ok, const std::string &detail = "") {
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("  [FAIL] docs: %s: %s\n", name, detail.c_str());
+    }
+}
+
+bool has(const std::string &text, const std::string &part) {
+    return text.find(part) != std::string::npos;
+}
+
+void rendering() {
+    std::string out =
+        renderMarkdown(":::tip[Keep it]\nShort.\n:::\n\n:::note\nOther.\n:::\n", false);
+    check("boxes are plain text", out == "Tip: Keep it\n\nShort.\n\nNote:\n\nOther.\n", out);
+    out = plainText("[`opt<T>`](/optional/) and [`a[0]`](/x/), \\* `x \\| y` **bold**");
+    check("links, escapes, emphasis", out == "`opt<T>` and `a[0]`, * `x | y` bold", out);
+    out = renderMarkdown("- `int f()`<br />does it\n", false);
+    check("br ends the line", out == "  - `int f()`\n    does it\n", out);
+    out = renderMarkdown("```saqut title=\"a.sqt\"\nxs[0](1) <br />\n```\n", false);
+    check("code stays as written", out == "  a.sqt:\n    xs[0](1) <br />\n", out);
+    out = renderMarkdown("| a | b |\n|---|---|\n| long | x |\n| y | z |\n", false);
+    check("table columns", out == "  a     b\n  ----  -\n  long  x\n  y     z\n", out);
+    std::string cell(70, 'w');
+    out = renderMarkdown("| n | " + cell + " and more words here | end |\n|---|---|---|\n", false);
+    for (size_t at = 0, end; (end = out.find('\n', at)) != std::string::npos; at = end + 1)
+        check("a wide table wraps", end - at <= 2 + kTerminalWidth, out);
+    std::string signature = "`" + std::string(60, 's') + "`";
+    out = renderMarkdown("| s | gives | fails |\n|---|---|---|\n| " + signature +
+                             " | a value that needs some room | when it cannot |\n",
+                         false);
+    check("columns that would be ribbons are stacked",
+          out == "  " + signature +
+                     "\n      a value that needs some room\n      fails: when it cannot\n",
+          out);
+    check("a letter is one column", columns("ışık") == 4);
+    out = renderMarkdown("<details>\n<summary>Answer</summary>\n\nyes\n\n</details>\n", false);
+    check("details", out == "Answer:\n\nyes\n", out);
+    check("bold heading", heading("T", '=', true) == "\033[1mT\033[0m\n=\n");
+    check("plain heading", heading("T", '=', false) == "T\n=\n");
+}
+
+void searching() {
+    std::string filler;
+    for (int i = 0; i < 130; ++i)
+        filler += "line\n\n";
+    std::string streams = "## stdin\n\n- `int put()`\n\n## stderr\n\n- `int put()`\n";
+    std::string clash = "---\ntitle: \"Sleeping\"\n---\ntopic body\n";
+    std::string library =
+        "## A\n\n- `void sleep()`, `void nap()`\n- Call `not()` here\n\n" + filler;
+    std::string other = "| `sleep()` | x |\n\n```saqut\n- `inside()`\n```\n";
+    Library pages({{"sleep", clash.c_str()},
+                   {"streams", streams.c_str()},
+                   {"one-module", library.c_str()},
+                   {"two", other.c_str()}},
+                  "= Basics\nsleep\n= Standard Library\nstreams\none-module\ntwo\n");
+
+    Answer topic = answer(pages, "sleep", false);
+    check("a topic wins over a function", has(topic.out, "topic body"), topic.out);
+    check("and the function is named",
+          has(topic.out, "There is also a function `sleep`") && has(topic.out, "docs two.sleep"),
+          topic.out);
+    check("the second name of a list item", findMember(pages, "nap").size() == 1);
+    check("code in prose is not a signature", findMember(pages, "not").empty());
+    check("code in a fence is not a signature", findMember(pages, "inside").empty());
+    check("module alias", findMember(pages, "one.sleep").size() == 1);
+    Answer part = answer(pages, "stderr.put", false);
+    check("a heading word picks the part", part.code == 0 && !has(part.out, "places"), part.out);
+    Answer many = answer(pages, "SLEEP.", false);
+    check("a trailing dot names nothing", many.code == 1, many.out);
+    Answer longTopic = answer(pages, "Sleeping", false);
+    check("a title finds the page", has(longTopic.out, "topic body"), longTopic.out);
+    Library big({{"one", library.c_str()}, {"two", other.c_str()}},
+                "= Standard Library\none\ntwo\n");
+    Answer listed = answer(big, "sleep", false);
+    check("too long: only the choices",
+          has(listed.out, "Choose one, for example: saqut docs one.sleep") &&
+              !has(listed.out, "Page: "),
+          listed.out.substr(0, 300));
+    Answer chosen = answer(big, "one.sleep", false);
+    check("a chosen place is printed however long", has(chosen.out, "Page: one"),
+          chosen.out.substr(0, 300));
+}
+
+} // namespace
+
+int main() {
+    rendering();
+    searching();
+    std::printf("docs unit: %d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

@@ -200,9 +200,10 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
             code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
         else if (line.command == "exec" && !line.file && !looksLikeFlag(argv[i]))
             line.file = argv[i]; // the program text, which may start with `-` (`-3`)
-        else if (argv[i][0] == '-')
+        else if (argv[i][0] == '-') {
+            line.flag = line.flag ? line.flag : argv[i];
             code = parseFlag(argv[i], line);
-        else if (i == 1)
+        } else if (i == 1)
             takeFirstWord(argv[i], line);
         else if (!line.file)
             line.file = argv[i];
