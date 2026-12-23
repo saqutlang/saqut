@@ -32,7 +32,18 @@ const user = path.join(root, 'user');
 const result = path.join(root, 'result.txt');
 fs.mkdirSync(workspace);
 fs.mkdirSync(path.join(user, 'User'), { recursive: true });
-fs.writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({ 'saqut.path': saqut }));
+// The settings this repository gives whoever opens it: they name ./build/saqut of the opened folder.
+// REPOSITORY_SETTINGS=0 runs without them, as in a folder of its own.
+if (process.env.REPOSITORY_SETTINGS === '0') {
+  fs.writeFileSync(path.join(user, 'User', 'settings.json'), JSON.stringify({ 'saqut.path': saqut }));
+} else {
+  fs.mkdirSync(path.join(workspace, '.vscode'));
+  for (const file of ['settings.json', 'launch.json']) {
+    fs.copyFileSync(path.join(repository, '.vscode', file), path.join(workspace, '.vscode', file));
+  }
+  fs.mkdirSync(path.join(workspace, 'build'));
+  fs.symlinkSync(saqut, path.join(workspace, 'build', 'saqut'));
+}
 
 const environment = { ...process.env, SAQUT_TEST_RESULT: result };
 for (const name of Object.keys(environment)) {
