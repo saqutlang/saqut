@@ -258,7 +258,7 @@
 ## 9. Dil (yazım ve anlam)
 
 ### L-1 Temel yazım
-- **1.1** Tip her zaman yazılır; `auto`/tip çıkarımı yok (`let a = 5;` hata). Tek istisna: generic çağrıda tip argümanı (L-7.7).
+- **1.1** Tip yazılır; iki istisna: generic çağrıda tip argümanı (L-7.7) ve **tipi satırda görünen ilk değer** (kullanıcı onayladı, 2026-12-23): `let`/`const` tanımında ilk değer bir sabitse (`true` → `bool`, `5`/`-5` → `int`, `1.5` → `double`, `"x"` → `string`) ya da `new T(...)` ise (→ `T`) tip yazılmayabilir. Sabitin tipi 2.4'teki bağlamsız tiptir; `int`'e sığmayan sabit hatadır, tip yazılır. Fonksiyon çağrısı, değişken, işlem, `null`, dizi sabiti, `as`, lambda ile başlatmada; parametre, dönüş tipi, alan ve for-each değişkeninde tip zorunlu kalır. `auto` sözcüğü yok.
 - **1.2** `let isim : tip = değer;`, değişmez `const isim : tip = değer;`. `const`'a atama hata. Başlatıcı zorunlu; başlatıcısız yalnız yerel `let`, kesin atama kuralıyla.
 - **1.3** `const` sığdır: yalnız bağ değişmez (`const a : int[]` → `a[0] = 1` serbest, `a = b` hata).
 - **1.4** Toplu tanım virgülle, soldan sağa: `let x : int = 5, y : int = x + 1;`.
