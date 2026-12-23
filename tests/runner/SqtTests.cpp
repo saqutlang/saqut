@@ -4,10 +4,11 @@
 
 #include "compiler/TestPrimitives.h"
 #include "driver/HirSource.h"
-#include "driver/SqtExpectations.h"
-#include "driver/SqtIrChecks.h"
+#include "runner/Tests.h"
+#include "runner/SqtExpectations.h"
+#include "runner/SqtIrChecks.h"
 #include "driver/StandardLibrary.h"
-#include "driver/TestRunner.h"
+#include "runner/TestRunner.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 

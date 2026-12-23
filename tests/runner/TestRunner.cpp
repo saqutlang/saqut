@@ -1,5 +1,5 @@
 // Shared parts of the test runners (driver/TestRunner.h).
-#include "driver/TestRunner.h"
+#include "runner/TestRunner.h"
 
 #include <algorithm>
 #include <cstdio>

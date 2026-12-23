@@ -51,7 +51,13 @@ add_custom_command(
 add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}")
 add_executable(saqut "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The Builder tests are not visible in the CLI: a separate executable + ctest (docs/ARCHITECTURE.md §6)
-add_executable(saqut-builder-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+file(GLOB BUILDER_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/builder/*.cpp")
+add_executable(saqut-builder-tests ${BUILDER_TEST_SOURCES} $<TARGET_OBJECTS:saqut_core>)
+# The test suites over tests/ (saqut-tests [all|sqt|hir]); the debug tests start the `saqut` binary
+file(GLOB TEST_RUNNER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/runner/*.cpp")
+add_executable(saqut-tests ${TEST_RUNNER_SOURCES} $<TARGET_OBJECTS:saqut_core>)
+target_compile_definitions(saqut-tests PRIVATE SAQUT_BINARY="$<TARGET_FILE:saqut>")
+add_dependencies(saqut-tests saqut)
 # The answers to an editor's questions (src/language/Analysis.h)
 file(GLOB LANGUAGE_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/language/*.cpp")
 add_executable(saqut-language-tests ${LANGUAGE_TEST_SOURCES} $<TARGET_OBJECTS:saqut_core>)
@@ -66,9 +72,9 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/debugger/Debuggee.c
 add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp"
                "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/sweep.cpp" $<TARGET_OBJECTS:saqut_core>)
 set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests)
 set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
-    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests)
+    saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME language COMMAND saqut-language-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -106,6 +112,8 @@ target_include_directories(saqut-language-tests PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_include_directories(saqut-protocol-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-debugger-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-adapter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 #####################################
 # LLVM (shared for now: llvm-install-shared; a release can be made static with llvm-install)
@@ -271,4 +279,5 @@ target_link_libraries(saqut-language-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-protocol-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
+target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)

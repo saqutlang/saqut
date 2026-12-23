@@ -4,7 +4,8 @@
 
 #include "driver/Execute.h"
 #include "driver/HirSource.h"
-#include "driver/HirTests.h"
+#include "runner/Tests.h"
+#include "runner/HirTests.h"
 #include "heavyir/Parser.h"
 #include "lightir/Parser.h"
 

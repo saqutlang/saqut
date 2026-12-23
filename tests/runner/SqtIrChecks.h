@@ -3,8 +3,8 @@
 #pragma once
 
 #include "backend/Jit.h"
-#include "driver/SqtExpectations.h"
-#include "driver/TestRunner.h"
+#include "runner/SqtExpectations.h"
+#include "runner/TestRunner.h"
 
 #include <functional>
 #include <string>

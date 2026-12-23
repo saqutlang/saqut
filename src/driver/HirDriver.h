@@ -32,8 +32,4 @@ int buildModule(const hir::Module &m, const backend::JitOptions &opts, const std
 int runModuleForDebugger(const hir::Module &m, const backend::JitOptions &opts,
                          const std::vector<std::string> &args, void (*beforeMain)());
 
-// tests/hir/*.hir (output/panic/leak), tests/neg-hir/*.hir (verifier), round-trip tests.
-// Returns the number of failed tests.
-int hirTests(const backend::JitOptions &opts);
-
 } // namespace saqut::driver

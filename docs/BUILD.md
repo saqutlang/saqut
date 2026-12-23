@@ -30,11 +30,11 @@ Not: Bu komut mevcut kurulumun `LLVMConfig.cmake` değerlerinden çıkarıldı; 
 ```
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/saqut test
+./build/saqut-tests all
 
 # ASan'lı
 cmake -S . -B build-asan -G Ninja -DSAQUT_ASAN=ON
 cmake --build build-asan
-./build-asan/saqut test
+./build-asan/saqut-tests all
 ```
 Test paketi 120 sn'yi aşabilir. Kararlar: [DECISIONS.md](../DECISIONS.md).

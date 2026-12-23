@@ -1,7 +1,7 @@
 // Reading the directives (driver/SqtExpectations.h).
-#include "driver/SqtExpectations.h"
+#include "runner/SqtExpectations.h"
 
-#include "driver/TestRunner.h"
+#include "runner/TestRunner.h"
 
 namespace saqut::driver {
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiler mutation sweep: SAQUT_COMPILER_MUTATE=N deliberately breaks one RC or type rule of src/compiler/.
-# `saqut sqttest` (tests/sqt) must catch every one. The binary must be built with
+# `saqut-tests sqt` (tests/sqt; saqut-tests is taken from the directory of the given saqut) must catch every one. The binary must be built with
 # -DSAQUT_MUTATION_TESTS=ON (the normal binary has no switch).   usage: scripts/compiler_mutation.sh [path-to-saqut]
 #  0 control (no mutation, 0 failures expected)
 # RC mutations (docs/heavyir-ownership.md part b; the "rule" column names the ownership rule they break):
@@ -151,7 +151,7 @@
 # 189 `__foreach_index()` gives the index plus one
 # 130 a generic std member (`T[]` receiver) is matched against every receiver type, not only arrays
 # 127 the HeavyIR verifier does not check the first use of array_new_uninit / string_new_uninit (a read before the fill
-#     is accepted; caught by `saqut hirtest` tests/neg-hir/uninit_*, so the script runs hirtest for it)
+#     is accepted; caught by `saqut-tests hir` tests/neg-hir/uninit_*, so the script runs the hir suite for it)
 # Mutations 12, 40, 41, 42 and 52 are silent use-after-frees (since the isolate allocator reuses freed blocks at once, 52 too): it is only visible to AddressSanitizer, so it runs on a second binary built with
 # -DSAQUT_ASAN=ON -DSAQUT_MUTATION_TESTS=ON (usage: scripts/compiler_mutation.sh [saqut] [asan-saqut]).
 # Rules 1, 2, 4 and 10 of the ownership table are exercised with arrays (39-42); the field side comes with structs.
@@ -244,16 +244,52 @@ SHARD=${SHARD:-1/1}
 status=0
 position=0
 # The suite's output goes to a file of limited size, and the suite is the first to die when memory
-# runs out. Mutation 24 makes programs allocate without end: their address space is limited, or the
-# processes it leaves behind take the memory of the next mutations.
-out=$(mktemp)
-trap 'rm -f "$out"' EXIT
-run_suite() { # mutation, binary, suite
+# runs out. Mutations 24 and 216 make programs allocate without end (216: a process of several GB):
+# their address space is limited.
+# Every run has a session of its own: what a run leaves behind (a grandchild that outlived the
+# timeout, a traced process) is killed and waited for, or it takes the memory of the next mutations.
+tmp=$(mktemp -d)
+out=$tmp/out
+mkfifo "$tmp/pipe"
+session=
+end_session() { # kills what is left of the current run and waits until it is gone
+  [ -n "$session" ] || return 0
+  local left
+  left=$(ps -o stat=,comm= -s "$session" | awk '$1 !~ /^Z/ { print $2 }' | sort | uniq -c | tr -s ' \n' ' ')
+  [ -z "$left" ] || echo "    killed leftover processes:$left"
+  for _ in $(seq 300); do
+    pkill -KILL -s "$session" 2>/dev/null
+    # a zombie holds no memory
+    ps -o stat= -s "$session" | grep -q '^[^Z]' || { session=; return 0; }
+    sleep 0.1
+  done
+  echo "ERROR: processes of session $session survive SIGKILL"
+  status=1
+  session=
+}
+trap 'end_session; rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+run_isolated() { # address space limit in KiB or "", timeout in seconds, command...
+  local memory=$1 rc
+  shift
+  head -c 67108864 <"$tmp/pipe" >"$out" &
+  local reader=$!
   (
     echo 1000 >/proc/self/oom_score_adj
-    [ "$1" != 24 ] || ulimit -v 2000000
-    SAQUT_COMPILER_MUTATE=$1 exec timeout 900 "$2" ${3:+"$3"}
-  ) 2>&1 | head -c 67108864 >"$out"
+    [ -z "$memory" ] || ulimit -v "$memory"
+    exec setsid timeout "$@"
+  ) >"$tmp/pipe" 2>&1 &
+  session=$!
+  wait "$session" 2>/dev/null # without the job message of an aborted run
+  rc=$?
+  end_session
+  wait "$reader"
+  return $rc
+}
+run_suite() { # mutation, binary, suite
+  local memory=
+  case $1 in 24) memory=2000000 ;; 216) memory=3000000 ;; esac
+  run_isolated "$memory" 900 env SAQUT_COMPILER_MUTATE="$1" "$2" ${3:+"$3"}
 }
 for n in $MUTATIONS; do
   if [ "$n" != 0 ]; then
@@ -262,34 +298,39 @@ for n in $MUTATIONS; do
   fi
   binary="$SQ"
   case $n in 12|40|41|42|49|52|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
-  suite=sqttest
+  saqut=$binary # programs run with it; the suites are in saqut-tests next to it
+  suite=sqt
   label='sqt tests'
   marker='\[FAIL\]'
   # the editor rules: their own test binary, built next to saqut
   case $n in 28[0-7]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
   case $n in 289|29[0-9]) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
+  case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
+  case $n in 31[0-9]|32[0-4]) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
+  case $n in 217|218) suite=all; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
+  [ -z "$suite" ] || binary="$(dirname "$saqut")/saqut-tests"
   # a missing binary would look like a crash, and a crash counts as caught
-  if [ ! -x "$binary" ]; then echo "ERROR: mutation $n was not run: no $binary"; status=1; continue; fi
-  case $n in 127|138|141) suite=hirtest; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
-  case $n in 31[0-9]|32[0-4]) suite=hirtest; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
-  case $n in 217|218) suite=test; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
+  missing=
+  for needed in "$saqut" "$binary"; do [ -x "$needed" ] || missing=$needed; done
+  if [ -n "$missing" ]; then echo "ERROR: mutation $n was not run: no $missing"; status=1; continue; fi
   run_suite "$n" "$binary" "$suite"
   fails=$(grep -a -c "$marker" "$out")
   summary=$(grep -a -m1 "$label" "$out" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi
+  cp "$out" "$tmp/suite"
   race= # a data race: whether the suite meets it depends on timing, two workers meet it best
   case $n in 228) race=tests/sqt/thread_move_cyclic_type.sqt ;; esac
   if [ -n "$race" ] && [ "$fails" = 0 ]; then
     for _ in $(seq 20); do
-      SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=2 timeout 60 "$binary" "$race" >/dev/null 2>&1 && continue
+      run_isolated "" 60 env SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=2 "$saqut" "$race" && continue
       fails=1
       summary="caught by $race with 2 workers"
       break
     done
   fi
   echo "COMPILER-MUT $n: $fails failed | $summary"
-  grep -a '\[FAIL\] sqt:' "$out" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
+  grep -a '\[FAIL\] sqt:' "$tmp/suite" | sed 's/^ *\[FAIL\] sqt: //' | cut -d: -f1 | awk '!seen[$0]++' | head -3 | sed 's/^/    /'
   if [ "$n" = 0 ] && [ "$fails" != 0 ]; then echo "ERROR: the control (no mutation) is not clean"; status=1; fi
   if [ "$n" != 0 ] && [ "$fails" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi
 done
@@ -297,7 +338,8 @@ if [ -x "$SQ_TSAN" ]; then
   # mutation, program; 0 is the control: the same program without a report
   for check in "0 tests/stress/messages.sqt" "233 tests/stress/messages.sqt" "0 tests/sqt/thread_channel_length_many.sqt" "276 tests/sqt/thread_channel_length_many.sqt" "194 tests/tsan/jit_race.sqt"; do
     read -r n program <<< "$check"
-    reports=$(SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 timeout 900 "$SQ_TSAN" "$program" 2>&1 | grep -c 'WARNING: ThreadSanitizer')
+    run_isolated "" 900 env SAQUT_COMPILER_MUTATE=$n SAQUT_WORKERS=4 "$SQ_TSAN" "$program"
+    reports=$(grep -a -c 'WARNING: ThreadSanitizer' "$out")
     echo "TSAN-MUT $n: $reports reports ($program)"
     if [ "$n" = 0 ] && [ "$reports" != 0 ]; then echo "ERROR: the control has reports"; status=1; fi
     if [ "$n" != 0 ] && [ "$reports" = 0 ]; then echo "ERROR: mutation $n WAS NOT CAUGHT"; status=1; fi

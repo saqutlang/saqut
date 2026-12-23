@@ -1,7 +1,7 @@
 // Builder breaking tests (2/2): block order and forward references, operand back-patching, initial
 // instructions, destructor, a large chain, unnamed temporaries and the "the Builder does not reject wrong IR, verify()
 // catches it" parity (the same message as the .hir text).
-#include "driver/BuilderTests.h"
+#include "builder/BuilderTests.h"
 
 #include "heavyir/Parser.h"
 

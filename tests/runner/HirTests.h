@@ -2,7 +2,7 @@
 #pragma once
 
 #include "backend/Jit.h"
-#include "driver/TestRunner.h"
+#include "runner/TestRunner.h"
 
 #include <filesystem>
 

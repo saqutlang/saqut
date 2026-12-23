@@ -2,7 +2,7 @@
 // Coverage: arithmetic, branching, loops, calls (direct/indirect), struct, string,
 // obj/opt, uninit/init, explicit retain/release, SrcLoc and debug tags. Text and output equality
 // is checked in BuilderTests.cpp.
-#include "driver/BuilderTests.h"
+#include "builder/BuilderTests.h"
 
 namespace saqut::driver {
 

@@ -5,7 +5,7 @@
 //  - .saqut_debug contents (from the symbol in the JIT, from the section in AOT).
 //  - lldb batch-mode scenarios (AOT and JIT): breakpoint, frame variable, artificial variables, bt, finish, next.
 //  - docs/heavyir-debug.md must have a row for every HeavyIR type kind in its mapping table.
-#include "driver/DebugTests.h"
+#include "runner/DebugTests.h"
 
 #include "driver/HirDriver.h"
 #include "heavyir/Lower.h"
@@ -72,7 +72,6 @@ bool toolExists(const char *name) {
     return runCmd({"sh", "-c", std::string("command -v ") + name}).code == 0;
 }
 
-std::string selfExe() { return fs::read_symlink("/proc/self/exe").string(); }
 
 // Texts searched for in order in lldb output; returns the first one not found (empty = all found)
 std::string expectInOrder(const std::string &out, const std::vector<std::string> &want) {
@@ -136,7 +135,9 @@ int debugTests(const backend::JitOptions &opts) {
 
     char tmpl[] = "/tmp/saqut-dbg-XXXXXX";
     std::string tmp = mkdtemp(tmpl) ? tmpl : "/tmp";
-    std::string exe = selfExe();
+    std::string exe = SAQUT_BINARY; // the lldb scenarios of the JIT debug `saqut run`
+    if (access(exe.c_str(), X_OK) != 0) // counted only when it fails: without it nothing below means anything
+        check(false, "the saqut binary is there", "not found: " + exe);
     backend::JitOptions bo = opts;
 
     // ---- AOT: every program is built with -g and its DWARF verified (-O0 and -O2)

@@ -1,4 +1,4 @@
-#include "driver/HeapTests.h"
+#include "runner/HeapTests.h"
 #include "runtime/RuntimeFunctions.h"
 
 #include "runtime/config.h"

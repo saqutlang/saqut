@@ -72,9 +72,9 @@ jobs:
         run: |
           cmake -S . -B ${{ matrix.dir }} -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.flags }}
           cmake --build ${{ matrix.dir }}
-      - name: saqut test
+      - name: saqut-tests all
         if: ${{ !matrix.shard }}
-        run: ./${{ matrix.dir }}/saqut test
+        run: ./${{ matrix.dir }}/saqut-tests all
       - name: Builder testleri (ctest)
         if: ${{ !matrix.shard }}
         run: ctest --test-dir ${{ matrix.dir }} --output-on-failure
@@ -82,7 +82,7 @@ jobs:
         if: ${{ matrix.shard }}
         run: |
           cmake -S . -B build-asan-mutation -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAQUT_MUTATION_TESTS=ON -DSAQUT_ASAN=ON
-          cmake --build build-asan-mutation --target saqut
+          cmake --build build-asan-mutation --target saqut saqut-tests
       - name: Mutation sweep (small sets)
         if: ${{ matrix.shard == 1 }}
         run: |

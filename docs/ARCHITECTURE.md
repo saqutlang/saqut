@@ -130,7 +130,7 @@ b.endFunction();
   yerleştirilmeden kalan bloklar `endFunction`'da sona eklenir (verify yakalar). Henüz var olmayan operand için `nullptr`
   verilir ve `replaceOperand` ile doldurulur (Builder operandı okumaz).
 - **Backend'e yeni kavram yok:** HIR komut kümesi değişmedi (DECISIONS.md K-1).
-- Testler: `src/driver/Builder*Tests.cpp`, `scripts/builder_mutation.sh` (bkz. §6).
+- Testler: `tests/builder/Builder*Tests.cpp`, `scripts/builder_mutation.sh` (bkz. §6).
 
 ## 4. Sahiplik / RC modeli
 
@@ -224,8 +224,8 @@ okunmaz, kurulum dizininden bağımsızdır.
   PARKING'de).
 - **Gizli ilkeller.** `__ad` biçiminde, C++ runtime fonksiyonuna bağlanan çağrılar
   (üretim tablosu boş; `compiler/TestPrimitives.h` kayıt defteri). Yalnız std dosyaları çağırabilir;
-  diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut sqttest` sürerken kaydedilir
-  (`tests/std/probe.sqt`, `SqtTests.cpp`); üretim ikilisinde ikisi de yoktur.
+  diğer dosyada "hidden primitive" hatası. Mekanizma testi için `__probe` ve `probe` modülü yalnız `saqut-tests sqt` sürerken kaydedilir
+  (`tests/std/probe.sqt`, `tests/runner/SqtTests.cpp`); üretim ikilisinde ikisi de yoktur.
 - **`as` dönüşümleri ve harf sayısı** (L-3.10–3.13, K-73, K-79): gövdeler saQut'tır, `std/string.sqt`'de
   (`stringToCodePoints`, `formatInteger`, `parseInteger`, `letterCount`; dışa aktarılmaz). Derleyicide yalnız
   ince bağlama kalır (`emit/StringEmitter.cpp`, `FunctionDeclarations::standardFunction`): `as` çağrısı doğru
@@ -315,7 +315,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 - **Yerleşik `print`:** `print_str` / `print_i64`'e geçici elle bağlama (`int` → `i64` genişletilir); #320'de `native fn` kayıt sistemine taşınacak.
 - **Çalıştırma:** `saqut main.sqt` (= `saqut run main.sqt`); çıkış kodu `main`'in `int` dönüşü (`void main` → 0), derleme hatası 1, dosya açılamazsa 2,
   panic 101, sızıntı 3. Kullanıcı `main`'i HIR'da `sqt.main` olur, JIT'in beklediği `i64 @main` onu çağıran bir sarmalayıcıdır.
-- **Testler:** `tests/sqt/*.sqt` (`saqut sqttest`, ayrıca `saqut test` içinde; yönergeler `// OUTPUT:`, `// EXIT:`, `// PANIC:`, `// ERROR: satır:sütun: error: ...`),
+- **Testler:** `tests/sqt/*.sqt` (`saqut-tests sqt`, ayrıca `saqut-tests all` içinde; yönergeler `// OUTPUT:`, `// EXIT:`, `// PANIC:`, `// ERROR: satır:sütun: error: ...`),
   `tests/sqt_cli.sh` (ctest `sqt-cli`), mutasyon: `scripts/compiler_mutation.sh` (`SAQUT_COMPILER_MUTATE=N`).
 
 ## 5. Debug
@@ -338,18 +338,28 @@ okunmaz, kurulum dizininden bağımsızdır.
 | `AotBuild.cpp` | object + giriş köprüsü + lld ile bağlama |
 | `SqtDriver.*` | `.sqt`: yükle → denetle → üret → çalıştır |
 | `ModuleLoader.*` | dosya ve import yükleme (`SourceReader` kancası) |
-| `TestRunner.*` | koşucuların ortağı: alt süreç, satır/dosya yardımcıları, yönerge satırı, sayaç |
-| `HirTests.*`, `RcOptTests.cpp`, `RuntimeContractTests.cpp` | `tests/hir`, `neg-hir`, `rcopt`, desc ve sahiplik tablosu |
-| `SqtTests.cpp`, `SqtExpectations.*`, `SqtIrChecks.*` | `tests/sqt`: koşu, yönergeler, IR denetimleri |
+
+Test kodu `src/`te ve `saqut` ikilisinde değildir (§6).
 
 ## 6. Test altyapısı
 
-- `saqut test`: LightIR, HeavyIR (pozitif + `neg-hir`), debug (lldb AOT+JIT,
-  `llvm-dwarfdump --verify`), sahiplik tablosu değişmezlik testi, rc-opt açık/kapalı eşdeğerlik.
-- ASan = ASan'lı `saqut` içinde JIT koşusu (AOT kapsamda değil).
-- Builder: ayrı yürütülebilir `saqut-builder-tests` (`ctest --test-dir <derleme-dizini>`; CLI'da görünmez, `saqut test` içinde koşmaz). Builder ile elle kurulan 5 program
+- **`saqut-tests [all|sqt|hir]`** (`tests/runner/`; `saqut` ikilisinde test kodu ve test komutu yoktur). `all` (varsayılan):
+  LightIR, heap, HeavyIR (pozitif + `neg-hir`), debug (lldb AOT+JIT, `llvm-dwarfdump --verify`), `.sqt` programları,
+  yerleşik LightIR programları. Debug testleri lldb ile derlemedeki `saqut` ikilisini başlatır. Seçenekler:
+  `-O0..3`, `--debug`, `--no-rc-opt`, `--dump-lir`, `--dump-llvm`, `--alloc=malloc`.
+
+| Dosya (`tests/runner/`) | İş |
+|---|---|
+| `TestRunner.*` | koşucuların ortağı: alt süreç, satır/dosya yardımcıları, yönerge satırı, sayaç |
+| `HirTests.*`, `RcOptTests.cpp`, `RuntimeContractTests.cpp` | `tests/hir`, `neg-hir`, `rcopt`, desc ve sahiplik tablosu |
+| `SqtTests.cpp`, `SqtExpectations.*`, `SqtIrChecks.*` | `tests/sqt`: koşu, yönergeler, IR denetimleri |
+| `LirFileTests.cpp`, `BackendTests.cpp`, `BackendPrograms.*` | `.lir` dosyaları, Builder ile kurulan arka uç programları |
+| `HeapTests.*`, `DebugTests.*` | heap ayırıcı birim testleri; DWARF ve lldb sözleşmesi |
+
+- ASan = ASan'lı `saqut-tests` içinde JIT koşusu (AOT kapsamda değil).
+- Builder: ayrı yürütülebilir `saqut-builder-tests` (`ctest --test-dir <derleme-dizini>`; `saqut-tests` içinde koşmaz; kaynakları `tests/builder/`). Builder ile elle kurulan 5 program
   (`fib`, `structs`, `strings`, `list`, `uninit_branch`) `tests/hir/*.hir` ile aynı metni ve JIT çıktısını vermeli;
-  ayrıca API'yi bozmaya çalışan testler (`BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
+  ayrıca API'yi bozmaya çalışan testler (`tests/builder/BuilderMisuseTests.cpp`, `BuilderStructureTests.cpp`).
 - Ayrıştırıcı altın testi (`ctest` içinde `parser-golden`): `tests/` altındaki `.hir` dosyalarından üretilen 6831 bozulmuş
   varyantın `saqut fmt` çıktı özetleri `tests/parser-golden/variants.txt` ile aynı kalmalı. Davranış bilerek değiştiyse
   `scripts/parser_golden.py --update <saqut>` ile yenilenir; eski ikiliyle karşılaştırma: `--compare <eski> <yeni>`.
