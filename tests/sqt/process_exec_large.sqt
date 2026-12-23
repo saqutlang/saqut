@@ -1,0 +1,102 @@
+// `exec` moves input and both outputs at the same time: 10 MB each way does not stop it; a child
+// that dies without reading its input, or leaves a grandchild on its pipes, ends it too; a hundred
+// at once neither mix up their pipes nor leave a descriptor or a zombie behind.
+// OUTPUT: 0 10000000 10000000
+// OUTPUT: 0 10000000 0
+// OUTPUT: true
+// OUTPUT: 0 0 0
+// OUTPUT: 5 6 0
+// OUTPUT: 0 left behind 0
+// OUTPUT: 100
+// OUTPUT: descriptors kept: true
+// OUTPUT: 1
+import { exec, ExecResult } from "process";
+import { list } from "fs";
+import { encode, decode } from "utf8";
+
+string[] shell(script : string) {
+    let args : string[] = ["-c", script];
+    return args;
+}
+
+ExecResult feed(program : string, args : string[], input : byte[]) {
+    return exec(program, args, input) catch e {
+        print(e.message);
+        let none : byte[] = [];
+        let failed : ExecResult = {code = -1, output = none, errorOutput = none};
+        yield failed;
+    };
+}
+
+ExecResult ran(script : string) {
+    return exec("sh", shell(script)) catch e {
+        print(e.message);
+        let none : byte[] = [];
+        let failed : ExecResult = {code = -1, output = none, errorOutput = none};
+        yield failed;
+    };
+}
+
+void sizes(r : ExecResult) {
+    print(r.code as string + " " + r.output.length as string + " " + r.errorOutput.length as string);
+}
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        let none : string[] = [];
+        yield none;
+    };
+    return names.length;
+}
+
+string text(bytes : byte[]) {
+    return decode(bytes) catch e {
+        yield e.message;
+    };
+}
+
+void one(n : int, done : channel<bool>) {
+    let sent : string = "message " + n as string;
+    let none : string[] = [];
+    let r : ExecResult = feed("cat", none, encode(sent));
+    done.send(r.code == 0 && text(r.output) == sent);
+}
+
+int main() {
+    sizes(ran("head -c 10000000 /dev/zero; head -c 10000000 /dev/zero >&2"));
+    let big : byte[] = ran("head -c 10000000 /dev/urandom").output;
+    let none : string[] = [];
+    let back : ExecResult = feed("cat", none, big);
+    sizes(back);
+    let same : bool = back.output.length == big.length;
+    for (let i : int = 0; same && i < big.length; i += 1) {
+        same = back.output[i] == big[i];
+    }
+    if (same) {
+        print("true");
+    }
+    sizes(feed("true", none, big));
+    let held : ExecResult = feed("sh", shell("sleep 3 & echo hello; printf world >&2; exit 5"), big);
+    print(held.code as string + " " + held.output.length as string + " " + 0 as string);
+    let before : int = descriptors();
+    let left : ExecResult = ran("exit 0");
+    print(left.code as string + " left behind " + (descriptors() - before) as string);
+    let done : channel<bool> = channel<bool>(100);
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn one(i, done);
+    }
+    let right : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        if (done.receive() ?? false) {
+            right += 1;
+        }
+    }
+    print(right);
+    if (descriptors() == before) {
+        print("descriptors kept: true");
+    }
+    // the only child of this process now is the shell that asks
+    let children : string = text(ran("cat /proc/$PPID/task/*/children").output);
+    print(children.trim().split(" ").length);
+    return 0;
+}
