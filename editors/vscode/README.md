@@ -16,7 +16,8 @@ editors/vscode/build.sh --test      # önce testler
 ## Komutlar ve ayar
 - `saQut: Run File` (başlık çubuğundaki ▷): dosyayı kaydeder ve terminalde `saqut <dosya>` koşar.
 - `saQut: Restart Language Server`: `saqut`'u yeniden derledikten sonra.
-- `saqut.path`: çalıştırılacak ikili (varsayılan: PATH'teki `saqut`).
+- `saqut.path`: çalıştırılacak ikili: mutlak yol, açılan klasöre göre yol (`./build/saqut`; bu repoda
+  `.vscode/settings.json` böyle ayarlı) ya da PATH'teki ad (varsayılan: `saqut`).
 - F5: `launch.json` yoksa açık dosyayı hata ayıklayıcıda çalıştırır (`program`, `args`, `cwd`,
   `stopOnEntry`). `saqut dap` içeren bir `saqut` ikilisi gerekir.
 

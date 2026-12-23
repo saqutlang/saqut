@@ -2,7 +2,7 @@
   "name": "saqut-lang",
   "displayName": "saQut",
   "description": "saQut v2 (.sqt): highlighting, language server, debugging",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "saqut",
   "license": "MIT",
   "engines": { "vscode": "^1.82.0" },
@@ -20,7 +20,7 @@
           "type": "string",
           "default": "saqut",
           "scope": "machine-overridable",
-          "description": "The saqut executable: an absolute path, or a name looked up in PATH."
+          "description": "The saqut executable: an absolute path, a path relative to the opened folder (./build/saqut), or a name looked up in PATH."
         }
       }
     },

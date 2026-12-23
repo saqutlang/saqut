@@ -124,8 +124,7 @@ cd saqut
 
 scripts/ci/build-llvm.sh        # once: builds LLVM into llvm-install-shared/
 
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+./build.sh                      # builds the Release compiler: build/saqut
 ```
 
 Run a program:
@@ -136,6 +135,22 @@ Run a program:
 
 See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for sanitizer builds.
 
+### VS Code
+
+Install the extension once (this step needs `npm`):
+
+```sh
+editors/vscode/build.sh --install
+```
+
+Then open this folder in VS Code, trust it, and open any `.sqt` file:
+
+- Errors, completion, hover and "Go to Definition" work while you type.
+- The ▷ button at the top right runs the file.
+- **F5** debugs it: click left of a line number to set a breakpoint, then step with F10 and F11.
+
+The extension uses `build/saqut` of the opened folder. After `./build.sh`, run "saQut: Restart Language Server" from the command palette (Ctrl+Shift+P). To write saQut in another folder, set `saqut.path` in your VS Code settings to the absolute path of `build/saqut`.
+
 ## Feature status
 
 | Feature | Status |
@@ -145,11 +160,10 @@ See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for saniti
 | Reference counting with cycle collection, `weak<T>` | Stable |
 | Standard library: strings, arrays, math | Stable |
 | Green threads, channels, `mutex`, `atomic`, `share` | Beta |
-| VS Code extension (syntax highlighting) | Beta |
+| VS Code extension: language server and debugger | Beta |
 | Standalone executables (`saqut build`, from HeavyIR files only) | Experimental |
 | Debug information (DWARF) for gdb and lldb | Experimental |
 | Calling C code, files and networking | Planned |
-| Language server and debugger integration | Planned |
 | Single-file installation | Planned |
 
 "Stable" means implemented and covered by tests, not that the syntax is frozen.
@@ -189,6 +203,7 @@ Further reading (mostly in Turkish for now):
 ## Testing
 
 ```sh
+cmake --build build             # the tests as well
 ./build/saqut-tests all
 ./build/saqut-tests sqt
 ```

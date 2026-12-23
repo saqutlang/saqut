@@ -13,12 +13,13 @@ let queue = Promise.resolve();
 
 function executableOrExplain() {
   const setting = vscode.workspace.getConfiguration('saqut').get('path', 'saqut');
-  const found = findExecutable(setting);
+  const folders = (vscode.workspace.workspaceFolders || []).map((folder) => folder.uri.fsPath);
+  const found = findExecutable(setting, process.env.PATH, folders);
   if (!found) {
     const open = 'Open Settings';
     vscode.window.showErrorMessage(
-      `saQut: cannot find the executable "${setting}". Build saqut and put it in PATH, or set ` +
-      '"saqut.path" to its absolute path.', open).then((choice) => {
+      `saQut: cannot find the executable "${setting}". Build it (./build.sh in the saQut folder), or set ` +
+      '"saqut.path" to its path.', open).then((choice) => {
       if (choice === open) vscode.commands.executeCommand('workbench.action.openSettings', 'saqut.path');
     });
   }

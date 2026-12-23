@@ -17,6 +17,9 @@ assert.strictEqual(findExecutable('plain', directory), null);
 assert.strictEqual(findExecutable('saqut', ''), null);
 assert.strictEqual(findExecutable(directory, ''), null);
 assert.strictEqual(findExecutable('./saqut', directory), null);
+assert.strictEqual(findExecutable('./saqut', '', ['/nowhere', directory]), binary);
+assert.strictEqual(findExecutable('./plain', '', [directory]), null);
+assert.strictEqual(findExecutable('../saqut', '', [path.join(directory, 'inner')]), binary);
 fs.rmSync(directory, { recursive: true });
 
 const commands = manifest.contributes.commands.map((c) => c.command);
