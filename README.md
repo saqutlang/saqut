@@ -189,8 +189,8 @@ Further reading (mostly in Turkish for now):
 ## Testing
 
 ```sh
-./build/saqut test
-./build/saqut sqttest tests/sqt
+./build/saqut-tests all
+./build/saqut-tests sqt
 ```
 
 More than 440 saQut programs check output, errors and leaks. Programs that use threads run with both one and four workers. The suite also runs under AddressSanitizer, and mutation tests break the compiler on purpose to prove that the tests notice.
