@@ -1,9 +1,7 @@
-// `import { abs, min, max, sqrt, pow, floor, ceil, round, PI, E } from "math";` (DECISIONS.md L-10.5,
-// K-78, K-139). `abs`, `min` and `max` are saQut; `sqrt` is the hidden primitive `__sqrt` (K-73),
-// and `pow`, `floor`, `ceil` and `round` are C++ (src/runtime/ffi_math.cpp).
+// `import { abs, min, max, sqrt, pow, floor, ceil, round, PI, E } from "math";` (K-78, K-139).
+// `sqrt` is the primitive `__sqrt` (K-73); `pow` and the rounding are C++ (runtime/ffi_math.cpp).
 
-// The absolute value. `abs` of the smallest value overflows like `-n` does: a panic under
-// `--debug`, the value itself in a release run.
+// `abs` of the smallest value overflows like `-n`: a panic under `--debug`, else the value itself.
 export int abs(n : int) {
     if (n < 0) {
         return -n;
