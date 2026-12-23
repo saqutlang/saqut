@@ -2,7 +2,7 @@
 # Refactoring check: the HeavyIR, LightIR and LLVM dumps of two saqut binaries must be identical for
 # every bench, sqt test and hir test (compile errors compare their text).
 # usage: scripts/dump_compare.py <old saqut> <new saqut>
-import concurrent.futures, glob, os, subprocess, sys
+import concurrent.futures, glob, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FLAGS = [["--dump-hir"], ["--dump-lir"], ["--dump-llvm"], ["--dump-llvm", "--debug"]]
@@ -21,8 +21,10 @@ def dump(binary, flags, path):
     # the program runs too: its output is cut by the time limit only when it hangs on purpose
     environment = dict(os.environ, SAQUT_WORKERS="1")
     try:
-        result = subprocess.run([binary, "run", *flags, path], capture_output=True, timeout=60,
-                                env=environment, stdin=subprocess.DEVNULL)
+        with tempfile.TemporaryDirectory() as directory: # what the program writes goes with it
+            result = subprocess.run([os.path.abspath(binary), "run", *flags, path], timeout=60,
+                                    capture_output=True, cwd=directory, env=environment,
+                                    stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         return "timeout"
     return result.stdout + in_panic_order(result.stderr)
