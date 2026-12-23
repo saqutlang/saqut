@@ -8,14 +8,14 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
-| Profiler: süre nereye gidiyor | `saqut bench app.sqt --profile` | birleşti, denetlendi | bekliyor: komut satırı sayfası |
-| Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | birleşti, denetlendi | bekliyor: değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
-| Otomatik import | `readF` + Enter, import satırı eklenir | birleşti, denetlendi | bekliyor: editör kurulumu |
-| "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | birleşti, denetlendi | bekliyor: editör kurulumu, modüller |
-| Parametre gösterme | `readFile(` yazınca imza | birleşti, denetlendi | bekliyor: editör kurulumu ("yok" yazan cümle silinir) |
-| `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | birleşti, denetlendi | bekliyor: sınıflar |
-| Yok sayılan `Result` uyarısı | `work();` | birleşti, denetlendi | bekliyor: hatalar sayfası |
-| Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | bekliyor: thread sayfası (gereksiz `copy` varsa silinir) |
+| Profiler: süre nereye gidiyor | `saqut bench app.sqt --profile` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): komut satırı sayfası |
+| Tipi satırda görünen ilk değerde tip yazılmaz | `let a = true;`, `let p = new Parser(text);` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): değişkenler, tipler, for döngüsü, sınıflar, modüller; örneklerin sadeleşmesi |
+| Otomatik import | `readF` + Enter, import satırı eklenir | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): editör kurulumu |
+| "Import et" düzeltmesi ve adın hangi dosyada olduğunu söyleyen ipucu | `import it: import { JSONNode } from "json.sqt";` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): editör kurulumu, modüller |
+| Parametre gösterme | `readFile(` yazınca imza | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): editör kurulumu ("yok" yazan cümle silinir) |
+| `static` ve diğer ayrılmış sözcüklerde ne yazılacağı | `static` → dosya düzeyinde fonksiyon | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): sınıflar |
+| Yok sayılan `Result` uyarısı | `work();` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): hatalar sayfası |
+| Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): thread sayfası (gereksiz `copy` varsa silinir) |
 
 **Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
 - Değer veren bir bloğun (`else`, `catch`, `if`, `switch`) içinde bir tane daha olunca derleyici çöküyordu; alpha.1'de de var.
