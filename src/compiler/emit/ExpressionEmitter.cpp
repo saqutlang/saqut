@@ -1,5 +1,6 @@
 // ExpressionEmitter: see ExpressionEmitter.h.
 #include "compiler/emit/ExpressionEmitter.h"
+#include "compiler/check/NumericRules.h"
 #include "compiler/emit/ArrayEmitter.h"
 #include "compiler/emit/CallEmitter.h"
 #include "compiler/emit/CastEmitter.h"
@@ -114,6 +115,8 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
 }
 
 Val ExpressionEmitter::emitLiteral(const SyntaxNode &node, Ty type) {
+    if (type == Ty::Decimal && (node.kind == NodeKind::Integer || node.kind == NodeKind::Double))
+        return emitDecimalLiteral(node, false);
     switch (node.kind) {
     case NodeKind::Integer: {
         hir::Type *hirT = types_.hirType(type);
@@ -135,6 +138,13 @@ Val ExpressionEmitter::emitLiteral(const SyntaxNode &node, Ty type) {
     default:
         throw std::logic_error("HirEmitter: not a literal");
     }
+}
+
+// The value the checker read (check/NumericRules.h): one exact constant.
+Val ExpressionEmitter::emitDecimalLiteral(const SyntaxNode &literal, bool negated) {
+    __int128 raw = 0;
+    decimalLiteral(literal, negated, raw);
+    return {builder_.constDec(raw), Own::Plain, Ty::Decimal};
 }
 
 Val ExpressionEmitter::emitName(const SyntaxNode &node) {
@@ -173,6 +183,9 @@ Val ExpressionEmitter::emitUnary(const SyntaxNode &node) {
     const SyntaxNode &operand = *node.children[0];
     Ty type = context_.typeOf(node);
     hir::Type *hirT = types_.hirType(type);
+    if (node.text == "-" && type == Ty::Decimal &&
+        (operand.kind == NodeKind::Integer || operand.kind == NodeKind::Double))
+        return emitDecimalLiteral(operand, true);
     if (node.text == "-" && operand.kind == NodeKind::Integer) {
         // `-5` is one constant (so -2147483648 fits int); the unsigned subtraction avoids UB at
         // INT64_MIN

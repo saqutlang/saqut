@@ -26,6 +26,7 @@ enum class TyKind {
     Long,
     Ulong,
     Double,
+    Decimal,
     String,
     Null,          // the type of a bare `null` before it meets an opt context
     Array,         // element()
@@ -59,7 +60,7 @@ class Ty {
     Ty();
     constexpr explicit Ty(const TyData *data) : data_(data) {}
 
-    static const Ty Error, Void, Bool, Byte, Int, Uint, Long, Ulong, Double, String, Null;
+    static const Ty Error, Void, Bool, Byte, Int, Uint, Long, Ulong, Double, Decimal, String, Null;
     static Ty arrayOf(Ty element);
     static Ty optionalOf(Ty inner);
     static Ty resultOf(Ty success);

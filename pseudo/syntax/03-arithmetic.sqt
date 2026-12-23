@@ -66,7 +66,7 @@ int report(section : string, failures : int) {
 // are compile errors (#311 step 2), and so is an upper-case `0X` prefix.
 int literals() {
     let f : int = 0;
-    let decimal : int = 1234567;
+    let base_ten : int = 1234567;
     let hex : int = 0xFF;
     let hexMixed : int = 0xAb;
     let hexMax : int = 0x7FFFFFFF;
@@ -74,7 +74,7 @@ int literals() {
     let exponent : double = 0.07e+3;
     let exponentNegative : double = 25e-1;
     let zero : int = 0;
-    f += check("decimal", decimal == 1234567);
+    f += check("decimal", base_ten == 1234567);
     f += check("hex", hex == 255);
     f += check("hex mixed case", hexMixed == 171);
     f += check("hex max int", hexMax == 2147483647);

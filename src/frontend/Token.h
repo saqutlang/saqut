@@ -38,7 +38,7 @@ struct Token {
 std::string_view tokenKindName(TokenKind kind); // `Identifier`, `LeftParen` (dumps and tests)
 std::string_view
 tokenKindSpelling(TokenKind kind);  // `(`, `let`; a description for kinds without a fixed spelling
-bool isTypeKeyword(TokenKind kind); // bool byte int uint long ulong double string
+bool isTypeKeyword(TokenKind kind); // bool byte int uint long ulong double decimal string
 bool isReservedKeyword(TokenKind kind);
 // The keyword/reserved word matching an identifier text; Identifier if there is none.
 TokenKind keywordKind(std::string_view text);

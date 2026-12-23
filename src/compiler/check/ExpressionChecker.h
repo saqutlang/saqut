@@ -32,6 +32,7 @@ class ExpressionChecker : private CheckerPart {
     Ty checkCallExpression(const frontend::SyntaxNode &node);
     Ty checkLambdaExpression(const frontend::SyntaxNode &node, bool functionAllowed);
     Ty checkIntegerLiteral(const frontend::SyntaxNode &node, Ty hint, bool negated);
+    Ty checkDecimalLiteral(const frontend::SyntaxNode &node, bool negated);
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkCast(const frontend::SyntaxNode &node);

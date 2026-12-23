@@ -5,6 +5,7 @@
 #include "compiler/emit/StringEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
+#include "support/DecimalText.h"
 
 #include <cstdint>
 
@@ -26,6 +27,8 @@ Val CastEmitter::emitCast(const frontend::SyntaxNode &node) {
     case CastAction::FormatInteger:
     case CastAction::StringToDouble:
     case CastAction::DoubleToString:
+    case CastAction::StringToDecimal:
+    case CastAction::DecimalToString:
         return strings_.emitStringConversion(node, rule.action, value, from, to);
     case CastAction::Identity: // also enum -> int: the same i32
         return {value.value, value.own, to};
@@ -37,11 +40,50 @@ Val CastEmitter::emitCast(const frontend::SyntaxNode &node) {
     case CastAction::Round:
     case CastAction::Floor:
     case CastAction::Ceil:
+        if (from == Ty::Decimal)
+            return {roundDecimal(rule.action, to, value.value), Own::Plain, to};
         return {roundDouble(rule.action, to, value.value), Own::Plain, to};
     default: // Checked (the checker let no Invalid through)
         return {builder_.conv(types_.hirType(from), value.value, types_.hirType(to)), Own::Plain,
                 to};
     }
+}
+
+// decimal -> integer with a rounding mode, the meaning double has. `conv` cuts toward zero and
+// saturates; the fraction `x % 1` (exact, sign of x) then moves the result one step, unless it
+// already stands at the bound it would pass.
+hir::Value *CastEmitter::roundDecimal(CastAction mode, Ty to, hir::Value *value) {
+    hir::Type *decimalT = types_.hirType(Ty::Decimal), *toT = types_.hirType(to);
+    hir::Type *boolT = types_.hirType(Ty::Bool);
+    hir::Value *whole = builder_.conv(decimalT, value, toT);
+    if (mode == CastAction::Truncate)
+        return whole;
+    __int128 one = decimal::kOne;
+    hir::Value *fraction = builder_.binary(hir::Op::Rem, decimalT, value, builder_.constDec(one));
+    auto constant = [&](__int128 number) -> hir::Value * {
+        if (isSignedIntegerTy(to))
+            return builder_.constSigned(toT, static_cast<int64_t>(number));
+        return builder_.constInt(toT, static_cast<uint64_t>(number));
+    };
+    auto step = [&](hir::Value *from, hir::Op op, __int128 bound, __int128 amount) {
+        __int128 limit = amount > 0 ? integerMaximum(to) : integerMinimum(to);
+        hir::Value *wanted = builder_.compare(op, decimalT, fraction, builder_.constDec(bound));
+        hir::Value *room = builder_.compare(hir::Op::Ne, toT, whole, constant(limit));
+        if (compilerMutation() == 328) // mutation 328: a step past the bound wraps
+            room = builder_.constBool(true);
+        hir::Value *moved = builder_.addWrap(
+            toT, whole,
+            constant(amount > 0 ? 1 : (isSignedIntegerTy(to) ? -1 : integerMaximum(to))));
+        return builder_.select(toT, builder_.bitAnd(boolT, wanted, room), moved, from);
+    };
+    __int128 half = one / 2;
+    if (mode == CastAction::Floor)
+        return step(whole, hir::Op::Lt, 0, -1);
+    if (mode == CastAction::Ceil)
+        return step(whole, hir::Op::Gt, 0, 1);
+    bool away = compilerMutation() != 327; // mutation 327: halves toward zero
+    hir::Value *up = step(whole, away ? hir::Op::Ge : hir::Op::Gt, half, 1);
+    return step(up, away ? hir::Op::Le : hir::Op::Lt, -half, -1);
 }
 
 // `as<wrap>`: the low bits of the value, read in the target's signedness (two's complement), as
