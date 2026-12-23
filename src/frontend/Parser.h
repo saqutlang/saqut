@@ -112,6 +112,7 @@ class Parser {
     const SyntaxNode *parseSpreadMisplaced();
     void checkVariadicPlacement(const SyntaxNode &list);
     const SyntaxNode *parsePrimaryError();
+    size_t lambdaParenthesis(bool &generic) const;
     bool isLambdaStart() const;
     const SyntaxNode *parseParameterList(bool isLambda = false);
 

@@ -142,7 +142,31 @@ void constructorsAfterNew() {
     CHECK(has(typed, "Hidden")); // as a type name it stays
 }
 
+// A half written lambda with a return type of several words still completes and has signatures.
+void lambdaReturnTypes() {
+    const std::string takers = "void take(f : Result<void>()) { }\n"
+                               "void all(f : int[](int), n : int) { }\n";
+    for (const char *text : {"void main() { let near : int = 1; take(Result<void>() { n$1",
+                             "void main() { let near : int = 1; take(Result<void>() { n$1 }); }",
+                             "void main() { let near : int = 1; all(int[](a : int) { return n$1"}) {
+        auto list = complete(takers + text);
+        CHECK(has(list, "near"));
+    }
+    auto parameter =
+        complete(takers + "void main() { all(int[](value : int) { return val$1 }, 1); }");
+    CHECK(has(parameter, "value"));
+    for (const char *text : {"void main() { all(int[](a : int) { return [a]; }, $1",
+                             "void main() { all(int[](a : int) { return [a]; }, $1); }",
+                             "void main() { all(int[](a : $1"}) {
+        Case c = load({{"main.sqt", takers + text}});
+        auto help = c.analysis->signaturesAt(c.file(), c.at(1));
+        CHECK(help && !help->signatures.empty() &&
+              help->signatures[0].label.starts_with("void all("));
+    }
+}
+
 void testCompletions() {
+    lambdaReturnTypes();
     constructorsAfterNew();
     inferredMembers();
     members();
