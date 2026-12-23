@@ -1050,8 +1050,14 @@ void testBrokenMemory() {
             text = at - 32;
     int32_t tag = 7777777;
     for (uint64_t at : victim.find(&tag, sizeof tag))
-        if (!victim.findWord(at - 24).empty())
-            node = at - 24;
+        if (!victim.findWord(at - 24).empty()) {
+            // the number may be elsewhere too: the object is where damage changes what `n` shows
+            uint64_t descriptor = victim.word(at - 16);
+            victim.set(at - 16, 0x1234000);
+            if (run.value(run.top(stop.thread), "n").rfind("<invalid", 0) == 0)
+                node = at - 24;
+            victim.set(at - 16, descriptor);
+        }
     check(array != 0 && text != 0 && node != 0, "found the objects");
     if (array == 0 || text == 0 || node == 0)
         return;
