@@ -387,4 +387,4 @@
 - **K-69** Kodu yerel Claude Code ajanı yazar; tasarım kararları sohbette verilir. Fikir istendiğinde prompt yazılmaz, yalnız konuşulur; prompt açıkça istenince yazılır. Repo `github.com/saqutlang/saqut` (public), v2 `v2` dalında. (eski HANDOFF §1)
 - **K-70** Kaçınılacak tuzaklar: backend'in hiç bitmemesi; zor işlerin sessizce frontend'e itilmesi; her gün başka bir katmana zıplamak. (eski HANDOFF §6)
 - **K-64** CI: `lldb-23` sürümü sabitlenmez; "lld yok" için otomatik test yok. (#308)
-- **K-65** Geliştirici yüzeyleri `saqut sqttest` ve `--dump-hir` şimdilik kalır; #325'te gözden geçirilir. (#312 → #325)
+- **K-65** Geliştirici yüzeyleri `saqut sqttest` (2026-12-23'ten beri ayrı ikili: `saqut-tests sqt`) ve `--dump-hir` şimdilik kalır; #325'te gözden geçirilir. (#312 → #325)
