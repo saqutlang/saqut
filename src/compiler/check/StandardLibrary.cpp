@@ -116,6 +116,7 @@ FunctionInfo *StandardLibrary::declareRuntimePrimitive(const std::string &name) 
         {"__sqrt", hir::RuntimeId::sqrt}, // the C library's sqrt (a machine instruction)
         // what `decimal.parse` answers before it converts (std/string.sqt)
         {"__decimal_problem", hir::RuntimeId::rt_dec_text_problem},
+        {"__double_problem", hir::RuntimeId::rt_double_text_problem},
         {"__cc_collect", hir::RuntimeId::rt_cc_collect},
         {"__cc_set_mode", hir::RuntimeId::rt_cc_set_mode},
         {"__cc_stat", hir::RuntimeId::rt_cc_stat},

@@ -77,10 +77,12 @@ def execute(command, text, environment):
 
 def comparable(result, several, any_order):
     """With several workers the order of the lines of stderr (panics of threads that run at the
-    same time) is not fixed; that of stdout only where the program says `// ANY_ORDER`."""
+    same time) is not fixed; that of stdout only where the program says `// ANY_ORDER`. One worker
+    switches threads by time as well: the panics of threads may trade places."""
     code, out, err = result
+    several_panics = err.count(b"(thread spawned at ") > 1
     return (code, sorted(out.splitlines()) if several and any_order else out,
-            sorted(err.splitlines()) if several else err)
+            sorted(err.splitlines()) if several or several_panics else err)
 
 
 def compare(saqut, program, scratch):

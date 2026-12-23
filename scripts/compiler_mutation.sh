@@ -275,6 +275,7 @@
 # 430 a typed `"` or `/` lists names                 431 an import path has no definition
 # The letter table of a string (src/runtime/letters.h; tests/sqt/string_letter_table.sqt):
 # 450 every entry is one letter short             451 `string_new` leaves no room for it (ASan)
+# 452 `double.parse` accepts a number that is too large (tests/sqt/std_double_parse.sqt)
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -286,10 +287,18 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 468 `bench` counts a failed run                    469 `bench` shows what the program prints
 # 470 `ir --asm` shows LLVM IR                       471 `exec` takes a lambda's `return` for the text's
 # 472 `exec` drops the failure of a last call
+# `saqut docs`:
+# 480 a topic does not name the function of the same name   481 links keep their address
+# 482 `<br />` stays in the text           483 a code block loses its file name
+# 484 table columns are not aligned        485 `:::` boxes stay
+# 486 a list item declares only its first name   487 names are case sensitive
+# 488 `fs.` in `fs.readFile` is ignored    489 a long answer is printed in full
+# 490 `docs` drops a flag silently         491 a table that does not fit is not stacked
+# 492 `docs struct` does not find the page `structs`
 # The link step and the installation of a package (tests/cli.sh):
-# 490 an installed binary uses the paths of its build  491 a missing installation file is not named
-# 492 the linker looks for its libraries in the system  493 libm is expected at a fixed path
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 490 493)" # 129 was never defined
+# 500 an installed binary uses the paths of its build  501 a missing installation file is not named
+# 502 the linker looks for its libraries in the system  503 libm is expected at a fixed path
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -367,7 +376,8 @@ for n in $MUTATIONS; do
     374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;;
     380|381|384) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
     46[0-9]|47[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    49[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    48[0-9]|49[0-2]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
+    50[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
   esac
   # a missing binary would look like a crash, and a crash counts as caught

@@ -24,8 +24,8 @@ Installation findInstallation() {
     // the kernel resolves symbolic links: a link to the binary finds the files of the binary
     std::filesystem::path binary = std::filesystem::read_symlink("/proc/self/exe", failed);
     std::filesystem::path installed = binary.parent_path().parent_path() / "lib" / "saqut";
-    // mutation 490: an installed binary uses the paths of its build
-    if (!failed && std::filesystem::is_directory(installed, failed) && compilerMutation() != 490)
+    // mutation 500: an installed binary uses the paths of its build
+    if (!failed && std::filesystem::is_directory(installed, failed) && compilerMutation() != 500)
         return {(installed / "ld.lld").string(), (installed / "libsaqutrt.a").string(),
                 (installed / "kit").string(), installed.string()};
     std::string lld = SAQUT_LLD_DIR;

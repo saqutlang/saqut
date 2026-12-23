@@ -44,6 +44,7 @@ commands() {
   out=$(bare "$saqut" exec '6 * 7' 2>&1); [ "$out" = 42 ]; check "$where: exec" $? "$out"
   out=$(bare "$saqut" ir app.sqt 2>&1); [[ "$out" == *"define "* ]]; check "$where: ir" $? "${out:0:300}"
   out=$(bare "$saqut" ir app.sqt --asm 2>&1); [[ "$out" == *"sqt.main:"* ]]; check "$where: ir --asm" $? "${out:0:300}"
+  out=$(bare "$saqut" docs fs 2>&1); code=$?; [ "$code" = 0 ] && [[ "$out" == $'fs\n=='* ]]; check "$where: docs" $? "$code ${out:0:300}"
   local request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}'
   out=$(printf 'Content-Length: %s\r\n\r\n%s' "${#request}" "$request" | bare "$saqut" lsp 2>&1)
   [[ "$out" == *'"capabilities"'* ]]; check "$where: lsp answers initialize" $? "${out:0:300}"

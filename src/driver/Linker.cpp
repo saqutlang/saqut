@@ -28,8 +28,8 @@ namespace {
 
 bool present(const std::string &path, const char *what) {
     std::error_code ignored;
-    // mutation 491: a missing file of the installation is left to the linker
-    if (std::filesystem::exists(path, ignored) || compilerMutation() == 491)
+    // mutation 501: a missing file of the installation is left to the linker
+    if (std::filesystem::exists(path, ignored) || compilerMutation() == 501)
         return true;
     std::fprintf(stderr, "saqut: %s not found: %s (the installation of saqut is incomplete)\n",
                  what, path.c_str());
@@ -50,8 +50,8 @@ bool runTool(const std::vector<std::string> &arguments, const std::string &libra
     argv.push_back(nullptr);
     pid_t child = fork();
     if (child == 0) {
-        // mutation 492: the linker looks for its libraries in the system
-        if (!libraryPath.empty() && compilerMutation() != 492)
+        // mutation 502: the linker looks for its libraries in the system
+        if (!libraryPath.empty() && compilerMutation() != 502)
             setenv("LD_LIBRARY_PATH", beforeInherited(libraryPath).c_str(), 1);
         execvp(argv[0], argv.data());
         std::fprintf(stderr, "saqut: cannot run `%s`, which links the program: %s\n", argv[0],
@@ -94,9 +94,9 @@ std::string loadedLibrary(const char *name) {
 
 bool linkWithLinker(const Installation &installation, const std::string &object,
                     const std::string &out) {
-    // mutation 493: the path of libm is the one of this distribution
+    // mutation 503: the path of libm is the one of this distribution
     std::string math =
-        compilerMutation() == 493 ? "/nonexistent/libm.so.6" : loadedLibrary("libm.so.6");
+        compilerMutation() == 503 ? "/nonexistent/libm.so.6" : loadedLibrary("libm.so.6");
     std::string library = loadedLibrary("libc.so.6");
     if (math.empty() || library.empty() || !present(kDynamicLoader, "the dynamic loader"))
         return false;

@@ -1,0 +1,55 @@
+// `double.parse(text)`: the strict text of `as double`, a problem is an Error value, never a panic.
+// OUTPUT: 1.5 -0.005 1e+300 0 42 0.5 5 -0
+// OUTPUT: 0.1 123456789.125 5e-324
+// OUTPUT: bad bad bad bad bad bad bad
+// OUTPUT: bad bad bad bad bad bad bad
+// OUTPUT: large large
+// OUTPUT: 0
+// OUTPUT: 7
+// OUTPUT: 3.5
+// OUTPUT: the text is not a valid number
+
+string show(text : string) {
+    let value : double = double.parse(text) catch e {
+        if (e.message == "the text is not a valid number") {
+            return "bad";
+        }
+        if (e.message == "the number does not fit the target type") {
+            return "large";
+        }
+        return e.message;
+    };
+    return value.toString();
+}
+
+void row(texts : string[]) {
+    let shown : string[] = [];
+    for (const text : string in texts) {
+        shown.push(show(text));
+    }
+    print(shown.join(" "));
+}
+
+Result<double> sum(texts : string[]) {
+    let total : double = 0.0;
+    for (const text : string in texts) {
+        total += double.parse(text)?;
+    }
+    return total;
+}
+
+int main() {
+    row(["1.5", "-0.5E-2", "1e300", "0", "42", ".5", "5.", "-0"]);
+    row(["0.1", "123456789.125", "5e-324"]);
+    row(["", "-", ".", "+1", " 1", "1 ", "abc"]);
+    row(["1e", "1e+", "0x10", "inf", "nan", "1.2.3", "1,5"]);
+    row(["1e309", "-1.7976931348623157e309"]);
+    print((double.parse("1e-400") ?? -1.0).toString()); // too small is 0
+    print((double.parse("x") ?? 7.0).toString());
+    print((sum(["1", "2.5"]) ?? -1.0).toString());
+    sum(["1", "two", "3"]) catch e {
+        print(e.message);
+        yield 0.0;
+    };
+    return 0;
+}
