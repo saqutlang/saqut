@@ -19,7 +19,7 @@
 #endif
 
 #if !defined(__x86_64__)
-#error "the green thread runtime supports x86_64 only (docs: PLAN.md)"
+#error "the green thread runtime supports x86_64 only"
 #endif
 
 // rt_call_on_stack(top, function, argument): switches rsp to `top`, calls function(argument),

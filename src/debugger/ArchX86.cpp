@@ -7,7 +7,7 @@
 #include <cstddef>
 
 #if !defined(__x86_64__)
-#error "the debugger supports x86_64 only (DECISIONS.md K-135)"
+#error "the debugger supports x86_64 only"
 #endif
 
 namespace saqut::debugger {

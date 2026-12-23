@@ -162,7 +162,7 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
                      body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
         report(DiagnosticCode::UndefinedName, node, "unknown name `" + std::string(node.text) + "`",
                field ? "a field is reached with `this." + std::string(node.text) +
-                           "` (DECISIONS.md L-7.9)"
+                           "`"
                      : "");
         return record(node, Ty::Error);
     }
