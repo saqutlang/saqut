@@ -498,7 +498,12 @@ int main() {
     let w : mutex<int> = mutex<int>(5);
     let gone : Base = new Base("x");
     let done : bool = true;
+    let cents : decimal = 19.90;
+    let least : decimal = -170141183460469231731.687303715884105728;
+    let owed : opt<decimal> = 0.000000000000000001;
+    let sums : decimal[] = [2.5, -3];
     print(n as string);
+    print(cents.toString() + least.toString() + (owed ?? 0).toString() + sums.toString());
     print(arr.length + p.x + strs.length + pts.length + ch.length + cm.length);
     print(b.hello() + gone.name + s + text);
     print(a.get() + (by as int) + (u as int) + (l as int) + (ul as int) + (d as<truncate> int));
@@ -560,7 +565,11 @@ void testValues() {
         {"pts", "Point[1]"},
         {"moved", "<moved>"},
         {"text", "\"z\""},
-        {"n", "9"}};
+        {"n", "9"},
+        {"cents", "19.9"},
+        {"least", "-170141183460469231731.687303715884105728"},
+        {"owed", "0.000000000000000001"},
+        {"sums", "decimal[2]"}};
     for (const auto &[name, value] : wanted)
         same(run.value(frame, name), value, name);
     std::string error;
@@ -569,6 +578,7 @@ void testValues() {
         return variable ? variable->value : "error: " + error;
     };
     same(evaluate("arr[2]"), "3", "element");
+    same(evaluate("sums[1]"), "-3", "decimal element");
     same(evaluate("pts[0].y"), "8", "path");
     same(evaluate("b.name"), "\"dd\"", "field of the real class");
     same(evaluate("m.value.x"), "3", "inside a mutex");

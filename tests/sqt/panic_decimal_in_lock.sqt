@@ -1,0 +1,26 @@
+// A thread that overflows a decimal while it holds a lock poisons the mutex, like any other panic:
+// the cleanup of the dying thread runs.
+// OUTPUT: worker holds the lock
+// PANIC: panic: mutex is poisoned
+struct Total {
+    sum : decimal;
+}
+
+void broken(total : mutex<Total>, locked : channel<bool>) {
+    lock (total as t) {
+        locked.send(true);
+        t.sum = t.sum * t.sum; // overflow: this thread dies holding the lock
+    }
+}
+
+int main() {
+    let total : mutex<Total> = mutex<Total>({sum = 100000000000});
+    let locked : channel<bool> = channel<bool>(1);
+    spawn broken(total, locked);
+    let ready : opt<bool> = locked.receive();
+    print("worker holds the lock");
+    lock (total as t) {
+        print(t.sum.toString());
+    }
+    return 0;
+}

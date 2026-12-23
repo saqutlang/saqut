@@ -1,0 +1,29 @@
+// K-138: the `as` cells that do not exist.
+// ERROR: 17:20: error: cannot convert decimal to byte directly [InvalidCast]
+// ERROR: 18:20: error: cannot convert decimal to byte directly [InvalidCast]
+// ERROR: 19:19: error: `as<wrap>` cannot convert decimal [InvalidCastMode]
+// ERROR: 20:19: error: `as<clamp>` cannot convert decimal [InvalidCastMode]
+// ERROR: 21:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 22:23: error: `as<binary>` converts only between a string and an integer [InvalidCastMode]
+// ERROR: 23:23: error: `as<round>` cannot be used for a conversion to decimal [InvalidCastMode]
+// ERROR: 24:23: error: `as<wrap>` cannot be used for a conversion to decimal [InvalidCastMode]
+// ERROR: 25:22: error: `as<floor>` cannot be used for a conversion to double [InvalidCastMode]
+// ERROR: 26:23: error: `as<ceil>` has nothing to do: the value already has type decimal [InvalidCastMode]
+// ERROR: 27:20: error: cannot convert decimal to bool [InvalidCast]
+int main() {
+    let d : decimal = 1;
+    let x : double = 1.0;
+    let i : int = 1;
+    let a : byte = d as byte;
+    let b : byte = d as<round> byte;
+    let c : int = d as<wrap> int;
+    let e : int = d as<clamp> int;
+    let f : string = d as<hexadecimal> string;
+    let g : decimal = "1" as<binary> decimal;
+    let h : decimal = x as<round> decimal;
+    let j : decimal = i as<wrap> decimal;
+    let k : double = d as<floor> double;
+    let l : decimal = d as<ceil> decimal;
+    let m : bool = d as bool;
+    return 0;
+}

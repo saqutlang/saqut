@@ -1,0 +1,11 @@
+// K-138: `%` on decimal panics in every mode.
+// PANIC: panic: division by zero
+// PANIC_AT: panic_decimal_rem_zero.sqt:9:12
+decimal id(value : decimal) { return value; }
+
+int main() {
+    let a : decimal = 1;
+    let b : decimal = 0;
+    print((id(a) % id(b)).toString());
+    return 0;
+}
