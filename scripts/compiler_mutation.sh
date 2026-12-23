@@ -337,7 +337,7 @@ for n in $MUTATIONS; do
     [ $((position % ${SHARD#*/} + 1)) = "${SHARD%/*}" ] || continue
   fi
   binary="$SQ"
-  case $n in 12|40|41|42|49|52|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173) binary="$SQ_ASAN" ;; esac
+  case $n in 12|40|41|42|49|52|54|58|59|109|112|120|152|153|154|155|156|157|158|166|168|169|173|451) binary="$SQ_ASAN" ;; esac
   saqut=$binary # programs run with it; the suites are in saqut-tests next to it
   suite=sqt
   label='sqt tests'
