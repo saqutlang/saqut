@@ -39,7 +39,7 @@ int main() {
 ## Line by line
 
 - `export` makes a name visible to other files. Without it a name stays private to its file.
-- `import { Item, withTax } from "shop.sqt";` names what is taken. The path starts from the importing file's folder.
+- `import` brings names in: `import { Item, withTax } from "shop.sqt";` lists what is taken. The path starts from the importing file's folder.
 
 `export` works on functions, structs, classes, enums, `let` and `const`.
 
@@ -108,7 +108,7 @@ private.sqt:1:10: error: `hidden` is not exported by secret.sqt [InvalidImport]
 hint: mark it with `export` in that file
 ```
 
-There is no import of everything:
+There is no `import` of everything:
 
 ```saqut title="star.sqt"
 import * from "shop.sqt";
