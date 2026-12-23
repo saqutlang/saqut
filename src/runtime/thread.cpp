@@ -108,7 +108,12 @@ void rt_wait_threads() {
     Scheduler &scheduler = *isolate->scheduler;
     if (scheduler.liveThreads <= 1)
         return;
-    std::signal(SIGINT, interrupted);
+    // a program that listens to Ctrl-C (`signals`) keeps its channel
+    struct sigaction current{};
+    sigaction(SIGINT, nullptr, &current);
+    // mutation 411: the runtime takes Ctrl-C away from the program
+    if (current.sa_handler == SIG_DFL || compilerMutation() == 411)
+        std::signal(SIGINT, interrupted);
     {
         std::lock_guard<std::mutex> lock(scheduler.lock);
         scheduler.mainWaits = true;

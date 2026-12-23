@@ -1,4 +1,4 @@
-// `import { exit, pid, cwd, chdir, exec, startProcess, Process } from "process";` (DECISIONS.md K-132, K-139). The bodies are
+// `import { exit, pid, cwd, chdir, exec, startProcess, Process, signals } from "process";` (DECISIONS.md K-132, K-139). The bodies are
 // C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
@@ -126,4 +126,17 @@ export Result<int> wait(self : Process) {
         return Error("wait: " + processReason());
     }
     return code;
+}
+
+bool processSignals(numbers : int[], received : channel<int>) : rt_process_signals
+    from "runtime";
+
+// The signals of these numbers (2: Ctrl+C) no longer do what they did: their numbers arrive in the
+// channel, until it is closed or dropped. Other signals are not touched.
+export Result<channel<int>> signals(numbers : int[]) {
+    let received : channel<int> = channel<int>(1);
+    if (!processSignals(numbers, received)) {
+        return Error("signals: " + processReason());
+    }
+    return received;
 }
