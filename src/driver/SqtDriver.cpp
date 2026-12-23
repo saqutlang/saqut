@@ -4,8 +4,11 @@
 
 #include "compiler/Compiler.h"
 #include "driver/HirDriver.h"
+#include "driver/HirSource.h"
 #include "driver/ModuleLoader.h"
+#include "driver/OutputFile.h"
 #include "frontend/Diagnostic.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdio>
 
@@ -24,8 +27,9 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 }
 
 // Load, check and emit; the trees and the typed program are gone when the program runs. 0 and a
-// module, or the exit code of a program that never runs.
-int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
+// module, or the exit code of a program that never runs. `files` receives the program's own files.
+int compileFile(const char *path, std::unique_ptr<hir::Module> &module,
+                std::vector<std::string> *files = nullptr) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -36,6 +40,10 @@ int compileFile(const char *path, std::unique_ptr<hir::Module> &module) {
     compiler::CheckedProgram checked =
         compiler::checkProgram(loader.takeSources(), std::move(sink));
     printDiagnostics(checked.diagnostics(), checked.sources());
+    if (files != nullptr)
+        for (const compiler::SourceModule &source : checked.sources().modules)
+            if (!source.isStandard)
+                files->push_back(source.file->name());
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
@@ -61,6 +69,27 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fflush(stdout);
     }
     return runModule(*module, options, dumpLIR, timing, arguments);
+}
+
+int sqtCheck(const char *path) {
+    std::unique_ptr<hir::Module> module;
+    if (int code = compileFile(path, module))
+        return code;
+    // mutation 460: a program without `main` passes the check
+    return compilerMutation() == 460 || checkEntryPoint(*module) ? 0 : 1;
+}
+
+int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath) {
+    if (!checkOutputPath(outPath, {path}))
+        return 2;
+    std::unique_ptr<hir::Module> module;
+    std::vector<std::string> files;
+    if (int code = compileFile(path, module, &files))
+        return code;
+    if (!checkOutputPath(outPath, files)) // an imported file is a source too
+        return 2;
+    applyRcOpt(*module, options);
+    return buildModule(*module, options, outPath);
 }
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {

@@ -109,8 +109,11 @@ std::optional<int> parseFlag(const char *argument, CommandLine &line) {
     if (parseSwitch(argument, line))
         return std::nullopt;
     bool known = false;
-    if (auto code = parseRuntimeFlag(argument, known); code || known)
+    if (auto code = parseRuntimeFlag(argument, known); code || known) {
+        if (!std::strncmp(argument, "--cycles=", 9))
+            line.runtimeFlag = "--cycles";
         return code;
+    }
 #ifdef SAQUT_EXPERIMENT
     if (auto code = parseExperimentFlag(argument, known); code || known)
         return code;
@@ -119,7 +122,11 @@ std::optional<int> parseFlag(const char *argument, CommandLine &line) {
         printUsage();
         return 0;
     }
-    std::fprintf(stderr, "saqut: unknown option %s\n", argument);
+    if (is(argument, "--version")) {
+        std::puts("saqut " SAQUT_VERSION);
+        return 0;
+    }
+    std::fprintf(stderr, "saqut: unknown option %s (%s)\n", argument, kUsageLine);
     return 2;
 }
 
@@ -130,27 +137,53 @@ void takeProgramArguments(int argc, char **argv, int first, CommandLine &line) {
             line.programArgs.emplace_back(argv[i]);
 }
 
+// `-o <output>`: exactly once, and a flag is not a file name.
+std::optional<int> parseOutput(int argc, char **argv, int &i, CommandLine &line) {
+    if (i + 1 >= argc || argv[i + 1][0] == '-' || argv[i + 1][0] == '\0') {
+        std::fprintf(stderr, "saqut: -o needs a file name: -o <output>\n");
+        return 2;
+    }
+    if (line.outPath != nullptr) {
+        std::fprintf(stderr, "saqut: -o is given twice\n");
+        return 2;
+    }
+    line.outPath = argv[++i];
+    return std::nullopt;
+}
+
+int reportExtraArgument(const CommandLine &line, const char *argument) {
+    if (line.command == "run" || line.command.ends_with(".sqt"))
+        std::fprintf(stderr,
+                     "saqut: extra argument '%s' (program arguments go after `--`: saqut run "
+                     "<file.sqt> -- %s)\n",
+                     argument, argument);
+    else
+        std::fprintf(stderr, "saqut: extra argument '%s' (%s)\n", argument, kUsageLine);
+    return 2;
+}
+
 } // namespace
 
 std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
     for (int i = 1; i < argc; ++i) {
+        std::optional<int> code;
         if (is(argv[i], "--")) {
             takeProgramArguments(argc, argv, i + 1, line);
             break;
         }
-        if (is(argv[i], "-o") && i + 1 < argc)
-            line.outPath = argv[++i];
-        else if (argv[i][0] == '-') {
-            if (auto code = parseFlag(argv[i], line))
-                return code;
-        } else if (i == 1)
+        if (is(argv[i], "-o"))
+            code = parseOutput(argc, argv, i, line);
+        else if (argv[i][0] == '-')
+            code = parseFlag(argv[i], line);
+        else if (i == 1)
             line.command = argv[i];
         else if (!line.file)
             line.file = argv[i];
-        else {
-            std::fprintf(stderr, "saqut: extra argument %s\n", argv[i]);
-            return 2;
-        }
+        else // mutation 463: a second file is dropped silently
+            code = compilerMutation() == 463 ? std::nullopt
+                                             : std::optional(reportExtraArgument(line, argv[i]));
+        if (code)
+            return code;
     }
     return std::nullopt;
 }

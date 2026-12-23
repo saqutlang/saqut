@@ -6,17 +6,37 @@
 namespace saqut::driver {
 
 void printUsage() {
-    std::puts(
-        "saqut v2 (HeavyIR + LightIR backend)\n\n"
-        "  saqut run   <file.hir|.lir> [options]      parse, JIT, run @main\n"
-        "  saqut <file.sqt>                           compile and run a source file (--dump-hir / "
-        "--dump-hir-opt print the HeavyIR before / after rc-opt)\n"
-        "  saqut fmt   <file.hir|.lir>                parse and print in canonical form\n"
-        "  saqut lower <file.hir>                     print the lowered LightIR\n"
-        "  saqut build <file.hir> [-o output] [-g]    AOT: executable (-g: DWARF)\n\n"
-        "options: -O0..-O3  --dump-lir  --dump-llvm  --debug (gdb, .lir lines)  --time\n"
-        "         --cycles=auto|manual|off (cycle collector; default auto)\n"
-        "         --no-rc-opt (turn off the HeavyIR rc-opt pass; it only runs at -O1+ anyway)");
+    std::puts("saqut " SAQUT_VERSION "\n"
+              "usage: saqut [command] [file] [flags] [-- program arguments]\n\n"
+              "  run <file.sqt>                 compile and run (also: saqut <file.sqt>)\n"
+              "  build <file.sqt> -o <output>   compile to an executable\n"
+              "  check <file.sqt>               report errors, run nothing\n"
+              "  lsp                            language server for editors (stdin/stdout)\n"
+              "  dap                            debug adapter for editors (stdin/stdout)\n"
+              "  help                           this text\n\n"
+              "flags:\n"
+              "  -o <output>   name of the executable (build)\n"
+              "  -O0..-O3      optimization level (default -O3)\n"
+              "  --debug       debug information and runtime checks\n"
+              "  --            what follows goes to the program (run)\n"
+              "  --help        this text\n"
+              "  --version     the version");
+}
+
+void printDeveloperUsage() {
+    std::puts("for developing the compiler\n\n"
+              "  run <file.hir|.lir>            parse, JIT, run @main\n"
+              "  fmt <file.hir|.lir>            parse and print in canonical form\n"
+              "  lower <file.hir>               print the lowered LightIR\n"
+              "  build <file.hir> -o <output>   executable from HeavyIR (-g: DWARF)\n\n"
+              "  --dump-hir --dump-hir-opt      HeavyIR before / after rc-opt\n"
+              "  --dump-lir --dump-llvm         LightIR, optimized LLVM IR\n"
+              "  --dump-cycles                  which types may form cycles\n"
+              "  --cycles=auto|manual|off       cycle collector (default auto)\n"
+              "  --no-rc-opt                    turn off the HeavyIR rc-opt pass\n"
+              "  --preempt=on|off               safepoints for preemption (default on)\n"
+              "  --time                         compile and run times\n"
+              "  -g                             the same as --debug");
 }
 
 } // namespace saqut::driver
