@@ -6,7 +6,7 @@ namespace saqut::hir {
 // ---------------------------------------------------------------- Type
 
 const char *typeKindName(TypeKind k) {
-    static const char *n[] = {"void",  "bool", "int", "float",    "struct", "obj",   "string",
+    static const char *n[] = {"void",  "bool", "int", "float",    "struct", "obj",    "string",
                               "array", "opt",  "fn",  "stackref", "bound",  "anyobj", "dec"};
     static_assert(sizeof(n) / sizeof(n[0]) == TYPE_KIND_COUNT);
     return n[(unsigned)k];
