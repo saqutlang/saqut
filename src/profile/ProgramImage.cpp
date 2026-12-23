@@ -28,7 +28,12 @@ std::string plainName(llvm::StringRef mangled) {
     for (size_t at; (at = name.find(anonymous)) != std::string::npos;)
         name.erase(at, anonymous.size());
     name = name.substr(0, name.find('('));
-    return name.substr(0, name.find(" [clone"));
+    name = name.substr(0, name.find(" [clone"));
+    // GCC splits and specializes functions; a C name keeps the mark as part of the symbol
+    // ("allocString.part.0", "rt_channel_send.cold") where a mangled one loses it above
+    for (const char *mark : {".cold", ".part.", ".isra.", ".constprop.", ".lto_priv."})
+        name = name.substr(0, name.find(mark));
+    return name;
 }
 
 bool isRuntimeName(const std::string &name) {
