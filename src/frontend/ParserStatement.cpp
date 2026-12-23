@@ -31,6 +31,8 @@ bool isAssignable(const SyntaxNode &target) {
 } // namespace
 
 void Parser::expectSemicolon() {
+    if (script_ && atEnd())
+        return;
     if (accept(TokenKind::Semicolon) ||
         frontendMutation() == 45) // mutation 45: missing ';' is silent
         return;
