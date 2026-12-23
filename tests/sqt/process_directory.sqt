@@ -1,0 +1,45 @@
+// `pid`, `cwd` and `chdir` of "process": the directory is the one of the whole program.
+// OUTPUT: true
+// OUTPUT: /
+// OUTPUT: chdir "/no/such/directory": No such file or directory
+// OUTPUT: chdir "": No such file or directory
+// OUTPUT: the path contains a zero byte
+// OUTPUT: /
+// OUTPUT: etc
+import { pid, cwd, chdir } from "process";
+import { decode } from "utf8";
+import { existsFile } from "fs";
+
+void enter(path : string) {
+    chdir(path) catch e {
+        print(e.message);
+    };
+}
+
+string here() {
+    return cwd() catch e {
+        yield e.message;
+    };
+}
+
+int main() {
+    if (pid() > 1) {
+        print("true");
+    }
+    enter("/");
+    print(here());
+    enter("/no/such/directory");
+    enter("");
+    let zero : string = decode([97, 0]) catch e {
+        yield "";
+    };
+    chdir(zero) catch e {
+        if (e.message.endsWith("the path contains a zero byte")) {
+            print("the path contains a zero byte");
+        }
+    };
+    print(here());
+    enter("etc");
+    print(here().slice(1, 4));
+    return 0;
+}

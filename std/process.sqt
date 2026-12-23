@@ -1,5 +1,30 @@
-// `import { exit } from "process";` (DECISIONS.md K-132).
+// `import { exit, pid, cwd, chdir } from "process";` (DECISIONS.md K-132, K-139). The bodies are
+// C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
 // not waited for.
 export void exit(code : int) : rt_process_exit from "runtime";
+
+// The number of this process.
+export int pid() : rt_process_pid from "runtime";
+
+string processCwd() : rt_process_cwd from "runtime";
+bool processChdir(path : string) : rt_process_chdir from "runtime";
+string processReason() : rt_ffi_error_reason from "runtime";
+
+// The working directory of the whole program; relative paths start there.
+export Result<string> cwd() {
+    let path : string = processCwd();
+    if (path == "") {
+        return Error("cwd: " + processReason());
+    }
+    return path;
+}
+
+// Changes it for every thread of the program.
+export Result<void> chdir(path : string) {
+    if (!processChdir(path)) {
+        return Error("chdir \"" + path + "\": " + processReason());
+    }
+    return;
+}
