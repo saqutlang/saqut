@@ -1,0 +1,275 @@
+// std "fs" where it must fail or refuse: missing and forbidden paths, the wrong kind of path, long
+// and odd names, zero bytes, links and devices. Every path that is changed is inside the test's own
+// directory (the devices /dev/full and /dev/null aside).
+// TEMP_DIR
+import { readFile, writeFile, appendFile, createFile, copyFile, renameFile, removeFile, existsFile,
+         isFile, isDirectory, fileSize, modifiedTime, list, walk, mkdir, rmdir,
+         removeAll } from "fs";
+
+string repeated(part : string, times : int) {
+    let out : string = "";
+    for (let i : int = 0; i < times; i = i + 1) {
+        out = out + part;
+    }
+    return out;
+}
+
+// What follows the last ": " of a message.
+string reasonOf(message : string) {
+    let parts : string[] = message.split(": ");
+    return parts[parts.length - 1];
+}
+
+void refused(result : Result<void>) {
+    result catch e {
+        print(reasonOf(e.message));
+        return;
+    };
+    print("ok");
+}
+
+void show(result : Result<void>) {
+    result catch e {
+        print(e.message);
+        return;
+    };
+    print("ok");
+}
+
+void read(path : string) {
+    let data : byte[] = readFile(path) catch e {
+        print(e.message);
+        return;
+    };
+    print(data.length);
+}
+
+void names(result : Result<string[]>) {
+    let found : string[] = result catch e {
+        print(e.message);
+        return;
+    };
+    print("[" + found.join(" ") + "]");
+}
+
+string flag(value : bool) {
+    if (value) {
+        return "yes";
+    }
+    return "no";
+}
+
+void reason(result : Result<long>) {
+    result catch e {
+        print(e.message);
+        yield 0;
+    };
+}
+
+void main() {
+    let data : byte[] = "data" as byte[];
+    let noBytes : byte[] = [];
+    let noNames : string[] = [];
+    show(writeFile("f", data));
+    show(mkdir("d"));
+
+    // missing
+    read("none");
+    show(removeFile("none"));
+    show(rmdir("none"));
+    show(removeAll("none"));
+    show(renameFile("none", "other"));
+    show(copyFile("none", "other"));
+    show(writeFile("none/x", data));
+    show(mkdir("none/x"));
+    reason(fileSize("none"));
+    reason(modifiedTime("none"));
+    names(list("none"));
+    names(walk("none"));
+    read("");
+    print(flag(existsFile("")));
+
+    // the wrong kind
+    read("d");
+    show(writeFile("d", data));
+    show(removeFile("d"));
+    show(rmdir("f"));
+    names(list("f"));
+    names(walk("f"));
+    reason(fileSize("d"));
+    show(createFile("f"));
+    show(mkdir("f"));
+    show(mkdir("d"));
+    show(copyFile("d", "x"));
+    show(copyFile("f", "d"));
+    read("f/x");
+
+    // no permission
+    read("sealed");
+    show(appendFile("sealed", data));
+    names(list("closed"));
+    names(walk("closed"));
+    show(writeFile("closed/x", data));
+    print(flag(existsFile("closed/x")));
+
+    // a zero byte: another file would be opened
+    let cutBytes : byte[] = [102, 0, 103];
+    let cut : string = cutBytes as string;
+    // (the messages hold the path with its zero byte: only the reason is printed)
+    let cutRead : Result<byte[]> = readFile(cut);
+    let unused : byte[] = cutRead catch e {
+        print(reasonOf(e.message));
+        yield noBytes;
+    };
+    refused(writeFile(cut, data));
+    refused(removeAll(cut));
+    refused(copyFile("f", cut));
+    print(flag(existsFile(cut)) + " " + flag(isFile(cut)) + " " + flag(isDirectory(cut)));
+    read("f");
+
+    // long names: 255 bytes is the longest, 4096 the longest path
+    let name : string = repeated("n", 255);
+    show(writeFile(name, data));
+    read(name);
+    show(writeFile(name + "n", data));
+    print(flag(existsFile(name + "n")));
+    let tooLong : string = repeated("d/", 2500);
+    print(flag(existsFile(tooLong)));
+    let outcome : Result<byte[]> = readFile(tooLong);
+    let ignored : byte[] = outcome catch e {
+        print(flag(e.message.length > 5000));
+        yield noBytes;
+    };
+
+    // a name that is not UTF-8 passes as it is
+    let oddBytes : byte[] = [111, 255];
+    let odd : string = oddBytes as string;
+    show(mkdir("odd"));
+    show(writeFile("odd/" + odd, data));
+    let found : string[] = list("odd") catch e {
+        yield noNames;
+    };
+    let raw : byte[] = found[0] as byte[];
+    print(raw.length);
+    print(raw[1] as int);
+    read("odd/" + odd);
+
+    // links: not entered, and removed as links
+    read("loop");
+    print(flag(existsFile("loop")));
+    show(writeFile("loop", data));
+    names(walk("up"));
+    names(walk("out"));
+    show(removeFile("loop"));
+    show(removeAll("tree"));
+    read("../outside/keep.txt");
+    show(removeAll("up/back/"));
+    print(flag(existsFile("up/back")) + " " + flag(existsFile("f")));
+
+    // `.` and `..` at the end of a path are refused (both name directories of this test)
+    show(mkdir("d/e"));
+    show(removeAll("d/e/.."));
+    show(removeAll("d/e/."));
+    print(flag(isDirectory("d/e")));
+
+    // copying onto itself keeps the content
+    show(copyFile("f", "f"));
+    show(copyFile("f", "./f"));
+    read("f");
+
+    // a full disk, a device, a FIFO
+    show(writeFile("/dev/full", data));
+    show(writeFile("/dev/null", data));
+    show(copyFile("f", "/dev/full"));
+    read("/dev/zero");
+    read("fifo");
+    show(writeFile("fifo", data));
+
+    // a file of /proc says that its size is 0
+    let status : byte[] = readFile("/proc/self/status") catch e {
+        yield noBytes;
+    };
+    print(flag(status.length > 100));
+    let part : byte[] = readFile("/proc/self/status", 0 as long, 5) catch e {
+        yield noBytes;
+    };
+    print(part as string);
+}
+
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: readFile "none": No such file or directory
+// OUTPUT: removeFile "none": No such file or directory
+// OUTPUT: rmdir "none": No such file or directory
+// OUTPUT: removeAll "none": No such file or directory
+// OUTPUT: renameFile "none" to "other": No such file or directory
+// OUTPUT: copyFile "none" to "other": No such file or directory
+// OUTPUT: writeFile "none/x": No such file or directory
+// OUTPUT: mkdir "none/x": No such file or directory
+// OUTPUT: fileSize "none": No such file or directory
+// OUTPUT: modifiedTime "none": No such file or directory
+// OUTPUT: list "none": No such file or directory
+// OUTPUT: walk "none": No such file or directory
+// OUTPUT: readFile "": No such file or directory
+// OUTPUT: no
+// OUTPUT: readFile "d": Is a directory
+// OUTPUT: writeFile "d": Is a directory
+// OUTPUT: removeFile "d": Is a directory
+// OUTPUT: rmdir "f": Not a directory
+// OUTPUT: list "f": Not a directory
+// OUTPUT: walk "f": Not a directory
+// OUTPUT: fileSize "d": Is a directory
+// OUTPUT: createFile "f": File exists
+// OUTPUT: mkdir "f": File exists
+// OUTPUT: mkdir "d": File exists
+// OUTPUT: copyFile "d" to "x": Is a directory
+// OUTPUT: copyFile "f" to "d": Is a directory
+// OUTPUT: readFile "f/x": Not a directory
+// OUTPUT: readFile "sealed": Permission denied
+// OUTPUT: appendFile "sealed": Permission denied
+// OUTPUT: list "closed": Permission denied
+// OUTPUT: walk "closed": Permission denied
+// OUTPUT: writeFile "closed/x": Permission denied
+// OUTPUT: no
+// OUTPUT: the path contains a zero byte
+// OUTPUT: the path contains a zero byte
+// OUTPUT: the path contains a zero byte
+// OUTPUT: the path contains a zero byte
+// OUTPUT: no no no
+// OUTPUT: 4
+// OUTPUT: ok
+// OUTPUT: 4
+// OUTPUT: writeFile "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn": File name too long
+// OUTPUT: no
+// OUTPUT: no
+// OUTPUT: yes
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: 2
+// OUTPUT: 255
+// OUTPUT: 4
+// OUTPUT: readFile "loop": Too many levels of symbolic links
+// OUTPUT: no
+// OUTPUT: writeFile "loop": Too many levels of symbolic links
+// OUTPUT: [up/back]
+// OUTPUT: [out/keep.txt]
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: 4
+// OUTPUT: ok
+// OUTPUT: no yes
+// OUTPUT: ok
+// OUTPUT: removeAll "d/e/..": refusing to remove `.`, `..` or the root directory
+// OUTPUT: removeAll "d/e/.": refusing to remove `.`, `..` or the root directory
+// OUTPUT: yes
+// OUTPUT: copyFile "f" to "f": source and destination are the same file
+// OUTPUT: copyFile "f" to "./f": source and destination are the same file
+// OUTPUT: 4
+// OUTPUT: writeFile "/dev/full": No space left on device
+// OUTPUT: ok
+// OUTPUT: copyFile "f" to "/dev/full": No space left on device
+// OUTPUT: readFile "/dev/zero": not a regular file
+// OUTPUT: readFile "fifo": not a regular file
+// OUTPUT: writeFile "fifo": No such device or address
+// OUTPUT: yes
+// OUTPUT: Name:

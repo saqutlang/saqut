@@ -708,6 +708,15 @@ void print_str(void *s) { rt_println(s); }
 
 } // extern "C"
 
+std::string_view stringBytes(const void *string) {
+    auto *s = static_cast<const StrHdr *>(string);
+    return {reinterpret_cast<const char *>(s->bytes), static_cast<size_t>(s->len)};
+}
+
+void *makeString(std::string_view bytes) {
+    return newString(bytes.data(), static_cast<int64_t>(bytes.size()));
+}
+
 // Tests only: an extra runtime symbol (the sqt test driver registers its probe primitive).
 void registerSymbol(const char *name, void *address) {
     const_cast<std::vector<std::pair<const char *, void *>> &>(symbols()).push_back(

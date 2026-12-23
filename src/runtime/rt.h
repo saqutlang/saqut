@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -188,6 +189,10 @@ enum PanicCode : int32_t {
 const char *panicMessage(int32_t code);
 // The NUL-terminated bytes of a saQut string.
 const char *stringText(const void *string);
+// All its bytes, zero bytes included.
+std::string_view stringBytes(const void *string);
+// An owned (+1) string of the running thread with a copy of these bytes.
+void *makeString(std::string_view bytes);
 
 // Program arguments (the frontend's `main(string[] args)` bridge reads them with rt_argc/rt_arg).
 // The JIT driver sets them in the JIT, rt_aot_init(argc, argv) in AOT. args[0] is NOT the program

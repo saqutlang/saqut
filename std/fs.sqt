@@ -1,0 +1,188 @@
+// `import { readFile, writeFile } from "fs";` Files and directories (DECISIONS.md K-132, K-139).
+// The bodies are C++ (src/runtime/ffi_fs*.cpp) and run on the blocking pool: the calling green
+// thread waits, the others go on. Paths are passed as they are; one with a zero byte is refused.
+// An operation that can fail returns a `Result` whose message names the operation, the path and the
+// reason of the system.
+
+bool fsRead(path : string, offset : long, size : long, into : byte[]) : rt_fs_read from "runtime";
+bool fsWrite(path : string, data : byte[], mode : int) : rt_fs_write from "runtime";
+int fsKind(path : string) : rt_fs_kind from "runtime";
+long fsSize(path : string) : rt_fs_size from "runtime";
+bool fsModified(path : string, into : long[]) : rt_fs_modified from "runtime";
+int fsEmpty(path : string) : rt_fs_empty from "runtime";
+bool fsList(path : string, into : string[]) : rt_fs_list from "runtime";
+bool fsWalk(path : string, into : string[]) : rt_fs_walk from "runtime";
+bool fsCopy(from_ : string, to : string) : rt_fs_copy from "runtime";
+bool fsRename(from_ : string, to : string) : rt_fs_rename from "runtime";
+bool fsRemove(path : string) : rt_fs_remove from "runtime";
+bool fsMkdir(path : string) : rt_fs_mkdir from "runtime";
+bool fsRmdir(path : string) : rt_fs_rmdir from "runtime";
+bool fsRemoveAll(path : string) : rt_fs_remove_all from "runtime";
+string fsReason() : rt_ffi_error_reason from "runtime";
+
+string fsMessage(operation : string, path : string) {
+    return operation + " \"" + path + "\": " + fsReason();
+}
+
+string fsMessageTwo(operation : string, from_ : string, to : string) {
+    return operation + " \"" + from_ + "\" to \"" + to + "\": " + fsReason();
+}
+
+// ---- reading
+
+// The whole file.
+export Result<byte[]> readFile(path : string) {
+    let data : byte[] = [];
+    if (!fsRead(path, 0, -1, data)) {
+        return Error(fsMessage("readFile", path));
+    }
+    return data;
+}
+
+// At most `size` bytes from `offset`; fewer at the end of the file, none behind it.
+export Result<byte[]> readFile(path : string, offset : long, size : int) {
+    let data : byte[] = [];
+    let wanted : long = size as long;
+    if (size < 0) {
+        wanted = -2; // refused: -1 would mean "to the end"
+    }
+    if (!fsRead(path, offset, wanted, data)) {
+        return Error(fsMessage("readFile", path));
+    }
+    return data;
+}
+
+// ---- writing
+
+// Creates the file or replaces its content; an existing file keeps its permissions.
+export Result<void> writeFile(path : string, data : byte[]) {
+    if (!fsWrite(path, data, 0)) {
+        return Error(fsMessage("writeFile", path));
+    }
+    return;
+}
+
+export Result<void> appendFile(path : string, data : byte[]) {
+    if (!fsWrite(path, data, 1)) {
+        return Error(fsMessage("appendFile", path));
+    }
+    return;
+}
+
+// A new empty file; fails when the name exists.
+export Result<void> createFile(path : string) {
+    let nothing : byte[] = [];
+    if (!fsWrite(path, nothing, 2)) {
+        return Error(fsMessage("createFile", path));
+    }
+    return;
+}
+
+// Replaces an existing destination; copying a file onto itself fails.
+export Result<void> copyFile(from_ : string, to : string) {
+    if (!fsCopy(from_, to)) {
+        return Error(fsMessageTwo("copyFile", from_, to));
+    }
+    return;
+}
+
+export Result<void> renameFile(from_ : string, to : string) {
+    if (!fsRename(from_, to)) {
+        return Error(fsMessageTwo("renameFile", from_, to));
+    }
+    return;
+}
+
+// A file or a symbolic link, not a directory.
+export Result<void> removeFile(path : string) {
+    if (!fsRemove(path)) {
+        return Error(fsMessage("removeFile", path));
+    }
+    return;
+}
+
+// ---- questions
+
+// True for a file and for a directory.
+export bool existsFile(path : string) {
+    return fsKind(path) != 0;
+}
+
+export bool isFile(path : string) {
+    return fsKind(path) == 1;
+}
+
+export bool isDirectory(path : string) {
+    return fsKind(path) == 2;
+}
+
+// A directory without entries, or a file of size 0.
+export Result<bool> isEmpty(path : string) {
+    let answer : int = fsEmpty(path);
+    if (answer < 0) {
+        return Error(fsMessage("isEmpty", path));
+    }
+    return answer == 1;
+}
+
+export Result<long> fileSize(path : string) {
+    let size : long = fsSize(path);
+    if (size < 0) {
+        return Error(fsMessage("fileSize", path));
+    }
+    return size;
+}
+
+// The last change, in milliseconds since 1970-01-01 UTC.
+export Result<long> modifiedTime(path : string) {
+    let time : long[] = [];
+    if (!fsModified(path, time)) {
+        return Error(fsMessage("modifiedTime", path));
+    }
+    return time[0];
+}
+
+// ---- directories
+
+// The names in the directory, sorted.
+export Result<string[]> list(path : string) {
+    let names : string[] = [];
+    if (!fsList(path, names)) {
+        return Error(fsMessage("list", path));
+    }
+    return names;
+}
+
+// The paths of everything below the directory, each beginning with `path`, sorted. Symbolic links
+// are not entered.
+export Result<string[]> walk(path : string) {
+    let paths : string[] = [];
+    if (!fsWalk(path, paths)) {
+        return Error(fsMessage("walk", path));
+    }
+    return paths;
+}
+
+// One directory; its parent must exist.
+export Result<void> mkdir(path : string) {
+    if (!fsMkdir(path)) {
+        return Error(fsMessage("mkdir", path));
+    }
+    return;
+}
+
+// Only an empty directory.
+export Result<void> rmdir(path : string) {
+    if (!fsRmdir(path)) {
+        return Error(fsMessage("rmdir", path));
+    }
+    return;
+}
+
+// With everything in it; a symbolic link is removed, not what it points to.
+export Result<void> removeAll(path : string) {
+    if (!fsRemoveAll(path)) {
+        return Error(fsMessage("removeAll", path));
+    }
+    return;
+}

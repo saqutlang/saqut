@@ -1,0 +1,86 @@
+// File work runs on the blocking pool (DECISIONS.md K-107): many green threads at once, more jobs
+// than the pool has threads, a file that grows while it is read, and a caller that keeps changing
+// the array it has just written.
+// TEMP_DIR
+import { readFile, writeFile, appendFile, list, removeFile } from "fs";
+
+int lengthOf(path : string) {
+    let data : byte[] = [];
+    let found : byte[] = readFile(path) catch e {
+        print(e.message);
+        yield data;
+    };
+    return found.length;
+}
+
+// Writes its own file, reads it and the shared one, many times.
+void worker(number : int, done : channel<int>) {
+    let path : string = "f" + (number as string);
+    let good : int = 0;
+    for (let round : int = 0; round < 20; round = round + 1) {
+        let data : byte[] = [];
+        for (let i : int = 0; i < number + round + 1; i = i + 1) {
+            data.push(number as byte);
+        }
+        writeFile(path, data) catch e {
+            print(e.message);
+        };
+        data.push(0);
+        if (lengthOf(path) == number + round + 1 && lengthOf("shared") == 100000) {
+            good = good + 1;
+        }
+    }
+    done.send(good);
+}
+
+void appender(done : channel<int>) {
+    let line : byte[] = "0123456789" as byte[];
+    for (let i : int = 0; i < 200; i = i + 1) {
+        appendFile("log", line) catch e {
+            print(e.message);
+        };
+    }
+    done.send(0);
+}
+
+int main() {
+    let shared_ : byte[] = [];
+    for (let i : int = 0; i < 100000; i = i + 1) {
+        shared_.push((i % 251) as byte);
+    }
+    writeFile("shared", shared_) catch e {
+        print(e.message);
+    };
+    writeFile("log", "" as byte[]) catch e {
+        print(e.message);
+    };
+
+    let done : channel<int> = channel<int>(32);
+    for (let i : int = 0; i < 16; i = i + 1) {
+        spawn worker(i, done);
+    }
+    spawn appender(done);
+    let grew : bool = true;
+    let last : int = 0;
+    for (let i : int = 0; i < 100; i = i + 1) {
+        let length : int = lengthOf("log");
+        if (length < last || length > 2000) {
+            grew = false;
+        }
+        last = length;
+    }
+    let good : int = 0;
+    for (let i : int = 0; i < 17; i = i + 1) {
+        good = good + (done.receive() ?? 0);
+    }
+    print(good);
+    print(lengthOf("log"));
+    if (grew) {
+        print("only grew");
+    }
+    return 0;
+}
+
+// OUTPUT: 320
+// OUTPUT: 2000
+// OUTPUT: only grew

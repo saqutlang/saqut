@@ -1,0 +1,144 @@
+// std "fs" (DECISIONS.md K-132, K-139): every function on files and directories that exist.
+// TEMP_DIR
+import { readFile, writeFile, appendFile, createFile, copyFile, renameFile, removeFile, existsFile,
+         isFile, isDirectory, isEmpty, fileSize, modifiedTime, list, walk, mkdir, rmdir,
+         removeAll } from "fs";
+
+string why(result : Result<void>) {
+    result catch e {
+        return e.message;
+    };
+    return "ok";
+}
+
+string text(result : Result<byte[]>) {
+    let data : byte[] = result catch e {
+        return e.message;
+    };
+    return data as string;
+}
+
+string names(result : Result<string[]>) {
+    let found : string[] = result catch e {
+        return e.message;
+    };
+    return found.join(" ");
+}
+
+string flag(value : bool) {
+    if (value) {
+        return "yes";
+    }
+    return "no";
+}
+
+string answer(result : Result<bool>) {
+    let value : bool = result catch e {
+        return e.message;
+    };
+    return flag(value);
+}
+
+long size(path : string) {
+    return fileSize(path) ?? -1;
+}
+
+Result<void> build() {
+    mkdir("d")?;
+    mkdir("d/sub")?;
+    writeFile("d/b.txt", "hello" as byte[])?;
+    createFile("d/a.txt")?;
+    writeFile("d/sub/c.txt", "world" as byte[])?;
+    return;
+}
+
+void main() {
+    print(why(build()));
+    print(names(list("d")));
+    print(names(walk("d")));
+    print(names(walk("d/")));
+    print(why(mkdir("many")));
+    let made : string[] = ["m", "c", "x", "a", "q", "b", "z", "d"];
+    for (const name : string in made) {
+        createFile("many/" + name) catch e {
+            print(e.message);
+        };
+    }
+    print(names(list("many")));
+    print(text(readFile("d/b.txt")));
+    print("[" + text(readFile("d/a.txt")) + "]");
+    print(flag(existsFile("d/b.txt")) + " " + flag(isFile("d/b.txt")) + " " + flag(isDirectory("d/b.txt")));
+    print(flag(existsFile("d")) + " " + flag(isFile("d")) + " " + flag(isDirectory("d")));
+    print(flag(existsFile("no")) + " " + flag(isFile("no")) + " " + flag(isDirectory("no")));
+    print(answer(isEmpty("d")) + " " + answer(isEmpty("d/a.txt")) + " " + answer(isEmpty("d/b.txt")));
+    print(size("d/b.txt") as int);
+    print(flag((modifiedTime("d/b.txt") ?? 0) > 1700000000000));
+
+    print(why(appendFile("d/b.txt", " there" as byte[])));
+    print(text(readFile("d/b.txt")));
+    print(why(appendFile("d/new", "made" as byte[])));
+    print(text(readFile("d/new")));
+    print(why(writeFile("d/b.txt", "short" as byte[])));
+    print(text(readFile("d/b.txt")));
+
+    // parts of a file
+    let far : long = 5000000000;
+    print("[" + text(readFile("d/b.txt", 1 as long, 3)) + "]");
+    print("[" + text(readFile("d/b.txt", 3 as long, 100)) + "]");
+    print("[" + text(readFile("d/b.txt", 5 as long, 1)) + "]");
+    print("[" + text(readFile("d/b.txt", far, 1)) + "]");
+    print("[" + text(readFile("d/b.txt", 0 as long, 0)) + "]");
+    print(text(readFile("d/b.txt", -1 as long, 1)));
+    print(text(readFile("d/b.txt", 0 as long, -1)));
+
+    print(why(copyFile("d/b.txt", "d/copy")));
+    print(why(copyFile("d/sub/c.txt", "d/copy")));
+    print(text(readFile("d/copy")));
+    print(why(renameFile("d/copy", "d/moved")));
+    print(why(renameFile("d/moved", "d/new")));
+    print(text(readFile("d/new")) + " " + flag(existsFile("d/copy")) + " " + flag(existsFile("d/moved")));
+    print(why(removeFile("d/new")));
+    print(names(list("d")));
+    print(why(rmdir("d")));
+    print(why(removeAll("d")));
+    print(flag(existsFile("d")));
+}
+
+// OUTPUT: ok
+// OUTPUT: a.txt b.txt sub
+// OUTPUT: d/a.txt d/b.txt d/sub d/sub/c.txt
+// OUTPUT: d/a.txt d/b.txt d/sub d/sub/c.txt
+// OUTPUT: ok
+// OUTPUT: a b c d m q x z
+// OUTPUT: hello
+// OUTPUT: []
+// OUTPUT: yes yes no
+// OUTPUT: yes no yes
+// OUTPUT: no no no
+// OUTPUT: no yes no
+// OUTPUT: 5
+// OUTPUT: yes
+// OUTPUT: ok
+// OUTPUT: hello there
+// OUTPUT: ok
+// OUTPUT: made
+// OUTPUT: ok
+// OUTPUT: short
+// OUTPUT: [hor]
+// OUTPUT: [rt]
+// OUTPUT: []
+// OUTPUT: []
+// OUTPUT: []
+// OUTPUT: readFile "d/b.txt": the offset and the size must not be negative
+// OUTPUT: readFile "d/b.txt": the offset and the size must not be negative
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: world
+// OUTPUT: ok
+// OUTPUT: ok
+// OUTPUT: world no no
+// OUTPUT: ok
+// OUTPUT: a.txt b.txt sub
+// OUTPUT: rmdir "d": Directory not empty
+// OUTPUT: ok
+// OUTPUT: no

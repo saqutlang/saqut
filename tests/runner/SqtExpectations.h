@@ -28,6 +28,9 @@ struct SqtExpectations {
     long maxIrLines = 0;
     // `// CYCLES: auto|manual|off`: the cycle collector mode (docs/ADR.md ADR-1); default auto.
     std::string cycles;
+    // `// TEMP_DIR`: the program runs in its own empty directory with a few things prepared that
+    // saQut cannot make (links, a FIFO, files without permission); TempDirectory.h.
+    bool tempDirectory = false;
     long polls = -1;   // `// POLLS: n`: safepoints run in counting mode; the program must take
                        // exactly n slow paths
     long maxRssMb = 0; // `// MAX_RSS_MB: n`: peak resident set of the run (not under ASan, which
