@@ -93,7 +93,7 @@ std::string loadedLibrary(const char *name) {
 }
 
 bool linkWithLinker(const Installation &installation, const std::string &object,
-                    const std::string &out) {
+                    const std::string &out, bool profile) {
     // mutation 503: the path of libm is the one of this distribution
     std::string math =
         compilerMutation() == 503 ? "/nonexistent/libm.so.6" : loadedLibrary("libm.so.6");
@@ -118,7 +118,8 @@ bool linkWithLinker(const Installation &installation, const std::string &object,
                                           kit("crti.o"),
                                           kit("crtbeginS.o"),
                                           object,
-                                          installation.runtimeLibrary,
+                                          profile ? installation.profileLibrary
+                                                  : installation.runtimeLibrary,
                                           kit("libstdc++.a"),
                                           math,
                                           kit("libgcc.a"),
@@ -128,16 +129,26 @@ bool linkWithLinker(const Installation &installation, const std::string &object,
                                           kDynamicLoader,
                                           kit("crtendS.o"),
                                           kit("crtn.o")};
+    if (profile) // the sampler sees the threads and signal actions of the whole program (K-146)
+        arguments.insert(arguments.end(), {"--wrap=pthread_create", "--wrap=sigaction"});
     return runTool(arguments, installation.libraryPath);
 }
 
 #else
 
 bool linkWithCompiler(const Installation &installation, const std::string &object,
-                      const std::string &out) {
+                      const std::string &out, bool profile) {
     std::string lld = "-B" + std::filesystem::path(installation.linker).parent_path().string();
-    std::vector<std::string> arguments = {
-        "c++", "-fuse-ld=lld", lld, object, installation.runtimeLibrary, "-o", out};
+    std::vector<std::string> arguments = {"c++",
+                                          "-fuse-ld=lld",
+                                          lld,
+                                          object,
+                                          profile ? installation.profileLibrary
+                                                  : installation.runtimeLibrary,
+                                          "-o",
+                                          out};
+    if (profile)
+        arguments.insert(arguments.end(), {"-Wl,--wrap=pthread_create", "-Wl,--wrap=sigaction"});
     // the runtime library of a sanitizer build needs its sanitizer
 #ifdef SAQUT_ASAN_BUILD
     arguments.push_back("-fsanitize=address");
@@ -151,10 +162,11 @@ bool linkWithCompiler(const Installation &installation, const std::string &objec
 
 } // namespace
 
-bool checkLinkerFiles() {
+bool checkLinkerFiles(bool profile) {
     Installation installation = findInstallation();
     if (!present(installation.linker, "linker") ||
-        !present(installation.runtimeLibrary, "runtime library"))
+        !present(installation.runtimeLibrary, "runtime library") ||
+        (profile && !present(installation.profileLibrary, "profiling runtime library")))
         return false;
 #ifndef SAQUT_LINK_WITH_COMPILER
     for (const char *file : kKitFiles)
@@ -164,12 +176,12 @@ bool checkLinkerFiles() {
     return true;
 }
 
-bool linkExecutable(const std::string &object, const std::string &out) {
+bool linkExecutable(const std::string &object, const std::string &out, bool profile) {
     Installation installation = findInstallation();
 #ifdef SAQUT_LINK_WITH_COMPILER
-    bool linked = linkWithCompiler(installation, object, out);
+    bool linked = linkWithCompiler(installation, object, out, profile);
 #else
-    bool linked = linkWithLinker(installation, object, out);
+    bool linked = linkWithLinker(installation, object, out, profile);
 #endif
     if (!linked)
         std::fprintf(stderr, "saqut: linking failed (lld)\n");

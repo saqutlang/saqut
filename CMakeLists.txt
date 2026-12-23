@@ -35,6 +35,10 @@ set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werro
 
 # Frontend (src/frontend/) LLVM'e bağımlı değildir: ayrı statik kütüphane saqutfrontend (aşağıda)
 list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
+# The sampler of `bench --profile` belongs to the profiled program only (saqutrt-profile, below)
+file(GLOB PROFILE_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/profile/*.cpp")
+list(FILTER SRC_FILES EXCLUDE REGEX "/src/runtime/profile/")
+set_source_files_properties(${PROFILE_RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werror=missing-declarations)
 
 # The standard library (std/*.sqt) is embedded in the binary as generated C++ (DECISIONS.md K-55, K-78)
 file(GLOB STD_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.sqt")
@@ -203,6 +207,7 @@ llvm_config(${target}
     debuginfodwarf
     debuginfodwarflowlevel
     object
+    demangle
 )
 endforeach()
 
@@ -231,6 +236,15 @@ add_dependencies(saqutrt saqut-foreign)
 target_compile_options(saqutrt PRIVATE -fno-rtti -fPIC -g0)
 add_dependencies(saqut_core saqutrt)
 
+# The runtime of the program `saqut bench --profile` runs (K-146): the same sources with frame
+# pointers, so that a sample leads back to its callers, and the sampler.
+add_library(saqutrt-profile STATIC ${RUNTIME_SOURCES} ${PROFILE_RUNTIME_SOURCES})
+target_include_directories(saqutrt-profile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+                           "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_dependencies(saqutrt-profile saqut-foreign)
+target_compile_options(saqutrt-profile PRIVATE -fno-rtti -fPIC -g0 -fno-omit-frame-pointer)
+add_dependencies(saqut_core saqutrt-profile)
+
 # AOT linking: the lld of the LLVM we build (docs/BUILD.md). It never falls back to the system ld.
 # A build tree remembers where its linker, runtime library and kit are. A package (SAQUT_PACKAGE,
 # scripts/package.sh) remembers nothing: everything is beside the binary (driver/Installation.h).
@@ -239,6 +253,7 @@ if(NOT SAQUT_PACKAGE)
     foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
         target_compile_definitions(${target} PRIVATE
             SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
+            SAQUT_RT_PROFILE_LIB="$<TARGET_FILE:saqutrt-profile>"
             SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}"
             SAQUT_KIT_DIR="${CMAKE_CURRENT_BINARY_DIR}/kit")
     endforeach()
@@ -279,7 +294,7 @@ if(NOT SAQUT_ASAN AND NOT SAQUT_TSAN)
 endif()
 
 if(SAQUT_PACKAGE)
-    foreach(target saqutrt ${SAQUT_COMPILE_TARGETS})
+    foreach(target saqutrt saqutrt-profile ${SAQUT_COMPILE_TARGETS})
         if(TARGET ${target})
             target_compile_options(${target} PRIVATE
                 "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
@@ -296,7 +311,7 @@ endif()
 # Switches that deliberately inject bugs for the mutation sweep (scripts/rcopt_mutation.sh). OFF in the production binary.
 option(SAQUT_MUTATION_TESTS "Build the mutation test switches (CI sweep only)" OFF)
 if(SAQUT_MUTATION_TESTS)
-    foreach(target IN LISTS SAQUT_COMPILE_TARGETS)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS ITEMS saqutrt-profile)
         target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)
     endforeach()
 endif()

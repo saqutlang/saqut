@@ -33,7 +33,7 @@ mkdir -p "$stage/bin" "$stage/lib/saqut/kit" "$stage/licenses"
 libraries=$stage/lib/saqut
 
 cp "$build/saqut" "$stage/bin/saqut"
-cp "$build/libsaqutrt.a" "$libraries/"
+cp "$build/libsaqutrt.a" "$build/libsaqutrt-profile.a" "$libraries/"
 cp "$build"/kit/* "$libraries/kit/"
 cp -L "$prefix/bin/lld" "$libraries/ld.lld"
 
@@ -52,7 +52,7 @@ patchelf --remove-rpath "$libraries/ld.lld"
 # saqut keeps its symbol table: the debugger names the runtime function a thread waits in from it
 strip --strip-debug "$stage/bin/saqut"
 strip --strip-unneeded "$libraries"/*.so* "$libraries/ld.lld"
-strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a"
+strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a" "$libraries/libsaqutrt-profile.a"
 
 # licences: of saQut, of what is in lib/saqut, and of the start files and libraries of the kit
 cp LICENSE "$stage/"
