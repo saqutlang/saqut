@@ -1,0 +1,9 @@
+// K-138: a double that does not fit panics.
+// PANIC: panic: conversion: value does not fit the target type
+// PANIC_AT: panic_decimal_from_double.sqt:7:12
+
+int main() {
+    let x : double = 1e21;
+    print((x as decimal).toString());
+    return 0;
+}

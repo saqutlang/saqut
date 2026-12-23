@@ -655,6 +655,54 @@ double rt_dec_to_f64(__int128 raw) {
     std::from_chars(text.data(), text.data() + text.size(), value);
     return value;
 }
+// double -> `dec`: the value of the double's shortest text (support/DecimalText.h). NaN, infinity
+// and values that do not fit give the smallest raw value, which no double produces (it has 39
+// digits); the generated code panics on it.
+__int128 rt_f64_to_dec(double value) {
+    __int128 raw = 0;
+    // mutation 318: the binary value next to the written one is taken
+    if (!decimal::fromDouble(value, raw, compilerMutation() == 318))
+        return static_cast<__int128>(static_cast<unsigned __int128>(1) << 127);
+    return raw;
+}
+namespace {
+
+decimal::Parse parseText(void *text, __int128 &raw) {
+    auto *string = static_cast<StrHdr *>(text);
+    std::string_view view(reinterpret_cast<const char *>(string->bytes), (size_t)string->len);
+    return decimal::parse(view, raw, false);
+}
+
+} // namespace
+
+// `s as decimal` (K-79, K-138): the whole text must be `-? digits [. digits]` with at most 18
+// digits after the point; anything else panics, and so does a value outside the range.
+__int128 rt_string_to_dec_checked(void *text, void *file, int32_t line, int32_t column) {
+    __int128 raw = 0;
+    decimal::Parse result = parseText(text, raw);
+    if (compilerMutation() == 329) // mutation 329: a bad text is 0, without a panic
+        return raw;
+    if (result == decimal::Parse::Range)
+        rt_panic_at(file, PANIC_NUMBER_RANGE, line, column);
+    if (result != decimal::Parse::Ok)
+        rt_panic_at(file, PANIC_NUMBER_FORMAT, line, column);
+    return raw;
+}
+// What `decimal.parse` asks first (std/string.sqt): 0 a number that fits, 10 no valid number,
+// 11 does not fit, 12 more than 18 digits after the point.
+int64_t rt_dec_text_problem(void *text) {
+    __int128 raw = 0;
+    switch (parseText(text, raw)) {
+    case decimal::Parse::Ok:
+        return 0;
+    case decimal::Parse::Range:
+        return 11;
+    case decimal::Parse::Precision:
+        return compilerMutation() == 330 ? 0 : 12; // mutation 330: too precise is "fine"
+    default:
+        return 10;
+    }
+}
 // string -> double (DECISIONS.md K-79): the whole text must be `-? digits [. digits] [e [+-]
 // digits]` (digits before or after the point); anything else panics (PANIC_NUMBER_FORMAT), and so
 // does a value that is too large for a double (PANIC_NUMBER_RANGE). Hexadecimal floats, `inf`,

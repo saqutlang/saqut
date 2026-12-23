@@ -38,6 +38,12 @@ CastRule doubleToByte() {
             "convert through int: `x as int as byte`"};
 }
 
+// Like double -> byte (L-3.4): through int.
+CastRule decimalToByte() {
+    return {CastAction::Invalid, false, "cannot convert decimal to byte directly",
+            "convert through int: `x as int as byte`"};
+}
+
 // The string conversions (DECISIONS.md L-3.10-3.13). `mode` is "", "hexadecimal" or "binary".
 // Returns Invalid with an empty message when the pair is not a string conversion at all.
 CastRule stringRule(Ty source, Ty target, std::string_view mode) {
@@ -64,6 +70,10 @@ CastRule stringRule(Ty source, Ty target, std::string_view mode) {
         return {CastAction::StringToDouble, false, "", ""};
     if (source == Ty::Double && target == Ty::String)
         return {CastAction::DoubleToString, false, "", ""};
+    if (source == Ty::String && target == Ty::Decimal)
+        return {CastAction::StringToDecimal, false, "", ""};
+    if (source == Ty::Decimal && target == Ty::String)
+        return {CastAction::DecimalToString, false, "", ""};
     return {CastAction::Invalid, false, "", ""};
 }
 
@@ -97,6 +107,16 @@ CastRule plainRule(Ty source, Ty target) {
             return {CastAction::Round, false, "", ""};
         return {CastAction::Truncate, false, "", ""};
     }
+    // K-138: to decimal (integers exact, a double by its shortest text), from decimal like a
+    // double: the fraction is cut, out of range saturates.
+    if (target == Ty::Decimal && (isIntegerTy(source) || source == Ty::Double))
+        return {CastAction::Checked, false, "", ""};
+    if (source == Ty::Decimal && target == Ty::Double)
+        return {CastAction::Checked, false, "", ""};
+    if (source == Ty::Decimal && target == Ty::Byte)
+        return decimalToByte();
+    if (source == Ty::Decimal && isIntegerTy(target))
+        return {CastAction::Truncate, false, "", ""};
     return invalid(source, target);
 }
 
@@ -126,9 +146,12 @@ CastRule castRule(Ty source, Ty target, std::string_view mode) {
     if (target == Ty::Double)
         return badMode(mode, "cannot be used for a conversion to double",
                        "integer to double needs no mode: use a plain `as`");
+    if (target == Ty::Decimal)
+        return badMode(mode, "cannot be used for a conversion to decimal",
+                       "a conversion to decimal needs no mode: use a plain `as`");
     if (mode == "wrap" || mode == "clamp") {
-        if (source == Ty::Double)
-            return badMode(mode, "cannot convert double",
+        if (source == Ty::Double || source == Ty::Decimal)
+            return badMode(mode, "cannot convert " + std::string(tyName(source)),
                            "choose a rounding mode: truncate, round, floor or ceil");
         if (mode == "clamp" && compilerMutation() != 32) // mutation 32: clamp behaves like wrap
             return {CastAction::Clamp, false, "", ""};
@@ -137,7 +160,9 @@ CastRule castRule(Ty source, Ty target, std::string_view mode) {
     if (isRoundingMode(mode)) {
         if (source == Ty::Double && target == Ty::Byte)
             return doubleToByte();
-        if (source != Ty::Double)
+        if (source == Ty::Decimal && target == Ty::Byte)
+            return decimalToByte();
+        if (source != Ty::Double && source != Ty::Decimal)
             return badMode(mode, "needs a double source, found " + std::string(tyName(source)),
                            "integer conversions use a plain `as`, `as<wrap>` or `as<clamp>`");
         return {roundingAction(mode), false, "", ""};

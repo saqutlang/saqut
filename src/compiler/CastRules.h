@@ -29,6 +29,8 @@ enum class CastAction {
     FormatInteger,      // integer -> string: decimal, or the bit pattern for hexadecimal/binary
     StringToDouble,     // string -> double: the one runtime call (L-3.13)
     DoubleToString,     // double -> string: shortest text that reads back the same (L-3.13)
+    StringToDecimal,    // string -> decimal: panics on a bad text (K-79, K-138)
+    DecimalToString,    // decimal -> string: the shortest exact text
 };
 
 struct CastRule {

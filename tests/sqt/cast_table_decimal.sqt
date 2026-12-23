@@ -1,0 +1,542 @@
+// Every `decimal` -> integer cell: plain `as` (= truncate), round (halves away from zero),
+// floor, ceil; results outside the target range stick to the range (K-138, L-3.3). The expected
+// values were computed with Python fractions. A failed cell prints `FAIL: <cell>`.
+// OUTPUT: done
+void check(cell : string, ok : bool) {
+    if (!ok) { print("FAIL: " + cell); }
+}
+
+void value0(x : decimal) {
+    check("0 as int", (x as int) == 0);
+    check("0 as<truncate> int", (x as<truncate> int) == 0);
+    check("0 as<round> int", (x as<round> int) == 0);
+    check("0 as<floor> int", (x as<floor> int) == 0);
+    check("0 as<ceil> int", (x as<ceil> int) == 0);
+    check("0 as uint", (x as uint) == 0);
+    check("0 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("0 as<round> uint", (x as<round> uint) == 0);
+    check("0 as<floor> uint", (x as<floor> uint) == 0);
+    check("0 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("0 as long", (x as long) == 0);
+    check("0 as<truncate> long", (x as<truncate> long) == 0);
+    check("0 as<round> long", (x as<round> long) == 0);
+    check("0 as<floor> long", (x as<floor> long) == 0);
+    check("0 as<ceil> long", (x as<ceil> long) == 0);
+    check("0 as ulong", (x as ulong) == 0);
+    check("0 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("0 as<round> ulong", (x as<round> ulong) == 0);
+    check("0 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("0 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value1(x : decimal) {
+    check("2.5 as int", (x as int) == 2);
+    check("2.5 as<truncate> int", (x as<truncate> int) == 2);
+    check("2.5 as<round> int", (x as<round> int) == 3);
+    check("2.5 as<floor> int", (x as<floor> int) == 2);
+    check("2.5 as<ceil> int", (x as<ceil> int) == 3);
+    check("2.5 as uint", (x as uint) == 2);
+    check("2.5 as<truncate> uint", (x as<truncate> uint) == 2);
+    check("2.5 as<round> uint", (x as<round> uint) == 3);
+    check("2.5 as<floor> uint", (x as<floor> uint) == 2);
+    check("2.5 as<ceil> uint", (x as<ceil> uint) == 3);
+    check("2.5 as long", (x as long) == 2);
+    check("2.5 as<truncate> long", (x as<truncate> long) == 2);
+    check("2.5 as<round> long", (x as<round> long) == 3);
+    check("2.5 as<floor> long", (x as<floor> long) == 2);
+    check("2.5 as<ceil> long", (x as<ceil> long) == 3);
+    check("2.5 as ulong", (x as ulong) == 2);
+    check("2.5 as<truncate> ulong", (x as<truncate> ulong) == 2);
+    check("2.5 as<round> ulong", (x as<round> ulong) == 3);
+    check("2.5 as<floor> ulong", (x as<floor> ulong) == 2);
+    check("2.5 as<ceil> ulong", (x as<ceil> ulong) == 3);
+}
+
+void value2(x : decimal) {
+    check("-2.5 as int", (x as int) == -2);
+    check("-2.5 as<truncate> int", (x as<truncate> int) == -2);
+    check("-2.5 as<round> int", (x as<round> int) == -3);
+    check("-2.5 as<floor> int", (x as<floor> int) == -3);
+    check("-2.5 as<ceil> int", (x as<ceil> int) == -2);
+    check("-2.5 as uint", (x as uint) == 0);
+    check("-2.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-2.5 as<round> uint", (x as<round> uint) == 0);
+    check("-2.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("-2.5 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-2.5 as long", (x as long) == -2);
+    check("-2.5 as<truncate> long", (x as<truncate> long) == -2);
+    check("-2.5 as<round> long", (x as<round> long) == -3);
+    check("-2.5 as<floor> long", (x as<floor> long) == -3);
+    check("-2.5 as<ceil> long", (x as<ceil> long) == -2);
+    check("-2.5 as ulong", (x as ulong) == 0);
+    check("-2.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-2.5 as<round> ulong", (x as<round> ulong) == 0);
+    check("-2.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-2.5 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value3(x : decimal) {
+    check("0.5 as int", (x as int) == 0);
+    check("0.5 as<truncate> int", (x as<truncate> int) == 0);
+    check("0.5 as<round> int", (x as<round> int) == 1);
+    check("0.5 as<floor> int", (x as<floor> int) == 0);
+    check("0.5 as<ceil> int", (x as<ceil> int) == 1);
+    check("0.5 as uint", (x as uint) == 0);
+    check("0.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("0.5 as<round> uint", (x as<round> uint) == 1);
+    check("0.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("0.5 as<ceil> uint", (x as<ceil> uint) == 1);
+    check("0.5 as long", (x as long) == 0);
+    check("0.5 as<truncate> long", (x as<truncate> long) == 0);
+    check("0.5 as<round> long", (x as<round> long) == 1);
+    check("0.5 as<floor> long", (x as<floor> long) == 0);
+    check("0.5 as<ceil> long", (x as<ceil> long) == 1);
+    check("0.5 as ulong", (x as ulong) == 0);
+    check("0.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("0.5 as<round> ulong", (x as<round> ulong) == 1);
+    check("0.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("0.5 as<ceil> ulong", (x as<ceil> ulong) == 1);
+}
+
+void value4(x : decimal) {
+    check("-0.5 as int", (x as int) == 0);
+    check("-0.5 as<truncate> int", (x as<truncate> int) == 0);
+    check("-0.5 as<round> int", (x as<round> int) == -1);
+    check("-0.5 as<floor> int", (x as<floor> int) == -1);
+    check("-0.5 as<ceil> int", (x as<ceil> int) == 0);
+    check("-0.5 as uint", (x as uint) == 0);
+    check("-0.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-0.5 as<round> uint", (x as<round> uint) == 0);
+    check("-0.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("-0.5 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-0.5 as long", (x as long) == 0);
+    check("-0.5 as<truncate> long", (x as<truncate> long) == 0);
+    check("-0.5 as<round> long", (x as<round> long) == -1);
+    check("-0.5 as<floor> long", (x as<floor> long) == -1);
+    check("-0.5 as<ceil> long", (x as<ceil> long) == 0);
+    check("-0.5 as ulong", (x as ulong) == 0);
+    check("-0.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-0.5 as<round> ulong", (x as<round> ulong) == 0);
+    check("-0.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-0.5 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value5(x : decimal) {
+    check("-0.000000000000000001 as int", (x as int) == 0);
+    check("-0.000000000000000001 as<truncate> int", (x as<truncate> int) == 0);
+    check("-0.000000000000000001 as<round> int", (x as<round> int) == 0);
+    check("-0.000000000000000001 as<floor> int", (x as<floor> int) == -1);
+    check("-0.000000000000000001 as<ceil> int", (x as<ceil> int) == 0);
+    check("-0.000000000000000001 as uint", (x as uint) == 0);
+    check("-0.000000000000000001 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-0.000000000000000001 as<round> uint", (x as<round> uint) == 0);
+    check("-0.000000000000000001 as<floor> uint", (x as<floor> uint) == 0);
+    check("-0.000000000000000001 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-0.000000000000000001 as long", (x as long) == 0);
+    check("-0.000000000000000001 as<truncate> long", (x as<truncate> long) == 0);
+    check("-0.000000000000000001 as<round> long", (x as<round> long) == 0);
+    check("-0.000000000000000001 as<floor> long", (x as<floor> long) == -1);
+    check("-0.000000000000000001 as<ceil> long", (x as<ceil> long) == 0);
+    check("-0.000000000000000001 as ulong", (x as ulong) == 0);
+    check("-0.000000000000000001 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-0.000000000000000001 as<round> ulong", (x as<round> ulong) == 0);
+    check("-0.000000000000000001 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-0.000000000000000001 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value6(x : decimal) {
+    check("1.999999999999999999 as int", (x as int) == 1);
+    check("1.999999999999999999 as<truncate> int", (x as<truncate> int) == 1);
+    check("1.999999999999999999 as<round> int", (x as<round> int) == 2);
+    check("1.999999999999999999 as<floor> int", (x as<floor> int) == 1);
+    check("1.999999999999999999 as<ceil> int", (x as<ceil> int) == 2);
+    check("1.999999999999999999 as uint", (x as uint) == 1);
+    check("1.999999999999999999 as<truncate> uint", (x as<truncate> uint) == 1);
+    check("1.999999999999999999 as<round> uint", (x as<round> uint) == 2);
+    check("1.999999999999999999 as<floor> uint", (x as<floor> uint) == 1);
+    check("1.999999999999999999 as<ceil> uint", (x as<ceil> uint) == 2);
+    check("1.999999999999999999 as long", (x as long) == 1);
+    check("1.999999999999999999 as<truncate> long", (x as<truncate> long) == 1);
+    check("1.999999999999999999 as<round> long", (x as<round> long) == 2);
+    check("1.999999999999999999 as<floor> long", (x as<floor> long) == 1);
+    check("1.999999999999999999 as<ceil> long", (x as<ceil> long) == 2);
+    check("1.999999999999999999 as ulong", (x as ulong) == 1);
+    check("1.999999999999999999 as<truncate> ulong", (x as<truncate> ulong) == 1);
+    check("1.999999999999999999 as<round> ulong", (x as<round> ulong) == 2);
+    check("1.999999999999999999 as<floor> ulong", (x as<floor> ulong) == 1);
+    check("1.999999999999999999 as<ceil> ulong", (x as<ceil> ulong) == 2);
+}
+
+void value7(x : decimal) {
+    check("-1.5 as int", (x as int) == -1);
+    check("-1.5 as<truncate> int", (x as<truncate> int) == -1);
+    check("-1.5 as<round> int", (x as<round> int) == -2);
+    check("-1.5 as<floor> int", (x as<floor> int) == -2);
+    check("-1.5 as<ceil> int", (x as<ceil> int) == -1);
+    check("-1.5 as uint", (x as uint) == 0);
+    check("-1.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-1.5 as<round> uint", (x as<round> uint) == 0);
+    check("-1.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("-1.5 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-1.5 as long", (x as long) == -1);
+    check("-1.5 as<truncate> long", (x as<truncate> long) == -1);
+    check("-1.5 as<round> long", (x as<round> long) == -2);
+    check("-1.5 as<floor> long", (x as<floor> long) == -2);
+    check("-1.5 as<ceil> long", (x as<ceil> long) == -1);
+    check("-1.5 as ulong", (x as ulong) == 0);
+    check("-1.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-1.5 as<round> ulong", (x as<round> ulong) == 0);
+    check("-1.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-1.5 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value8(x : decimal) {
+    check("2147483647.5 as int", (x as int) == 2147483647);
+    check("2147483647.5 as<truncate> int", (x as<truncate> int) == 2147483647);
+    check("2147483647.5 as<round> int", (x as<round> int) == 2147483647);
+    check("2147483647.5 as<floor> int", (x as<floor> int) == 2147483647);
+    check("2147483647.5 as<ceil> int", (x as<ceil> int) == 2147483647);
+    check("2147483647.5 as uint", (x as uint) == 2147483647);
+    check("2147483647.5 as<truncate> uint", (x as<truncate> uint) == 2147483647);
+    check("2147483647.5 as<round> uint", (x as<round> uint) == 2147483648);
+    check("2147483647.5 as<floor> uint", (x as<floor> uint) == 2147483647);
+    check("2147483647.5 as<ceil> uint", (x as<ceil> uint) == 2147483648);
+    check("2147483647.5 as long", (x as long) == 2147483647);
+    check("2147483647.5 as<truncate> long", (x as<truncate> long) == 2147483647);
+    check("2147483647.5 as<round> long", (x as<round> long) == 2147483648);
+    check("2147483647.5 as<floor> long", (x as<floor> long) == 2147483647);
+    check("2147483647.5 as<ceil> long", (x as<ceil> long) == 2147483648);
+    check("2147483647.5 as ulong", (x as ulong) == 2147483647);
+    check("2147483647.5 as<truncate> ulong", (x as<truncate> ulong) == 2147483647);
+    check("2147483647.5 as<round> ulong", (x as<round> ulong) == 2147483648);
+    check("2147483647.5 as<floor> ulong", (x as<floor> ulong) == 2147483647);
+    check("2147483647.5 as<ceil> ulong", (x as<ceil> ulong) == 2147483648);
+}
+
+void value9(x : decimal) {
+    check("-2147483648.5 as int", (x as int) == -2147483648);
+    check("-2147483648.5 as<truncate> int", (x as<truncate> int) == -2147483648);
+    check("-2147483648.5 as<round> int", (x as<round> int) == -2147483648);
+    check("-2147483648.5 as<floor> int", (x as<floor> int) == -2147483648);
+    check("-2147483648.5 as<ceil> int", (x as<ceil> int) == -2147483648);
+    check("-2147483648.5 as uint", (x as uint) == 0);
+    check("-2147483648.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-2147483648.5 as<round> uint", (x as<round> uint) == 0);
+    check("-2147483648.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("-2147483648.5 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-2147483648.5 as long", (x as long) == -2147483648);
+    check("-2147483648.5 as<truncate> long", (x as<truncate> long) == -2147483648);
+    check("-2147483648.5 as<round> long", (x as<round> long) == -2147483649);
+    check("-2147483648.5 as<floor> long", (x as<floor> long) == -2147483649);
+    check("-2147483648.5 as<ceil> long", (x as<ceil> long) == -2147483648);
+    check("-2147483648.5 as ulong", (x as ulong) == 0);
+    check("-2147483648.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-2147483648.5 as<round> ulong", (x as<round> ulong) == 0);
+    check("-2147483648.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-2147483648.5 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value10(x : decimal) {
+    check("4294967295.000000000000000001 as int", (x as int) == 2147483647);
+    check("4294967295.000000000000000001 as<truncate> int", (x as<truncate> int) == 2147483647);
+    check("4294967295.000000000000000001 as<round> int", (x as<round> int) == 2147483647);
+    check("4294967295.000000000000000001 as<floor> int", (x as<floor> int) == 2147483647);
+    check("4294967295.000000000000000001 as<ceil> int", (x as<ceil> int) == 2147483647);
+    check("4294967295.000000000000000001 as uint", (x as uint) == 4294967295);
+    check("4294967295.000000000000000001 as<truncate> uint", (x as<truncate> uint) == 4294967295);
+    check("4294967295.000000000000000001 as<round> uint", (x as<round> uint) == 4294967295);
+    check("4294967295.000000000000000001 as<floor> uint", (x as<floor> uint) == 4294967295);
+    check("4294967295.000000000000000001 as<ceil> uint", (x as<ceil> uint) == 4294967295);
+    check("4294967295.000000000000000001 as long", (x as long) == 4294967295);
+    check("4294967295.000000000000000001 as<truncate> long", (x as<truncate> long) == 4294967295);
+    check("4294967295.000000000000000001 as<round> long", (x as<round> long) == 4294967295);
+    check("4294967295.000000000000000001 as<floor> long", (x as<floor> long) == 4294967295);
+    check("4294967295.000000000000000001 as<ceil> long", (x as<ceil> long) == 4294967296);
+    check("4294967295.000000000000000001 as ulong", (x as ulong) == 4294967295);
+    check("4294967295.000000000000000001 as<truncate> ulong", (x as<truncate> ulong) == 4294967295);
+    check("4294967295.000000000000000001 as<round> ulong", (x as<round> ulong) == 4294967295);
+    check("4294967295.000000000000000001 as<floor> ulong", (x as<floor> ulong) == 4294967295);
+    check("4294967295.000000000000000001 as<ceil> ulong", (x as<ceil> ulong) == 4294967296);
+}
+
+void value11(x : decimal) {
+    check("9223372036854775807.5 as int", (x as int) == 2147483647);
+    check("9223372036854775807.5 as<truncate> int", (x as<truncate> int) == 2147483647);
+    check("9223372036854775807.5 as<round> int", (x as<round> int) == 2147483647);
+    check("9223372036854775807.5 as<floor> int", (x as<floor> int) == 2147483647);
+    check("9223372036854775807.5 as<ceil> int", (x as<ceil> int) == 2147483647);
+    check("9223372036854775807.5 as uint", (x as uint) == 4294967295);
+    check("9223372036854775807.5 as<truncate> uint", (x as<truncate> uint) == 4294967295);
+    check("9223372036854775807.5 as<round> uint", (x as<round> uint) == 4294967295);
+    check("9223372036854775807.5 as<floor> uint", (x as<floor> uint) == 4294967295);
+    check("9223372036854775807.5 as<ceil> uint", (x as<ceil> uint) == 4294967295);
+    check("9223372036854775807.5 as long", (x as long) == 9223372036854775807);
+    check("9223372036854775807.5 as<truncate> long", (x as<truncate> long) == 9223372036854775807);
+    check("9223372036854775807.5 as<round> long", (x as<round> long) == 9223372036854775807);
+    check("9223372036854775807.5 as<floor> long", (x as<floor> long) == 9223372036854775807);
+    check("9223372036854775807.5 as<ceil> long", (x as<ceil> long) == 9223372036854775807);
+    check("9223372036854775807.5 as ulong", (x as ulong) == 9223372036854775807);
+    check("9223372036854775807.5 as<truncate> ulong", (x as<truncate> ulong) == 9223372036854775807);
+    check("9223372036854775807.5 as<round> ulong", (x as<round> ulong) == 9223372036854775808);
+    check("9223372036854775807.5 as<floor> ulong", (x as<floor> ulong) == 9223372036854775807);
+    check("9223372036854775807.5 as<ceil> ulong", (x as<ceil> ulong) == 9223372036854775808);
+}
+
+void value12(x : decimal) {
+    check("-9223372036854775808.5 as int", (x as int) == -2147483648);
+    check("-9223372036854775808.5 as<truncate> int", (x as<truncate> int) == -2147483648);
+    check("-9223372036854775808.5 as<round> int", (x as<round> int) == -2147483648);
+    check("-9223372036854775808.5 as<floor> int", (x as<floor> int) == -2147483648);
+    check("-9223372036854775808.5 as<ceil> int", (x as<ceil> int) == -2147483648);
+    check("-9223372036854775808.5 as uint", (x as uint) == 0);
+    check("-9223372036854775808.5 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-9223372036854775808.5 as<round> uint", (x as<round> uint) == 0);
+    check("-9223372036854775808.5 as<floor> uint", (x as<floor> uint) == 0);
+    check("-9223372036854775808.5 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-9223372036854775808.5 as long", (x as long) == -9223372036854775808);
+    check("-9223372036854775808.5 as<truncate> long", (x as<truncate> long) == -9223372036854775808);
+    check("-9223372036854775808.5 as<round> long", (x as<round> long) == -9223372036854775808);
+    check("-9223372036854775808.5 as<floor> long", (x as<floor> long) == -9223372036854775808);
+    check("-9223372036854775808.5 as<ceil> long", (x as<ceil> long) == -9223372036854775808);
+    check("-9223372036854775808.5 as ulong", (x as ulong) == 0);
+    check("-9223372036854775808.5 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-9223372036854775808.5 as<round> ulong", (x as<round> ulong) == 0);
+    check("-9223372036854775808.5 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-9223372036854775808.5 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+void value13(x : decimal) {
+    check("18446744073709551615.5 as int", (x as int) == 2147483647);
+    check("18446744073709551615.5 as<truncate> int", (x as<truncate> int) == 2147483647);
+    check("18446744073709551615.5 as<round> int", (x as<round> int) == 2147483647);
+    check("18446744073709551615.5 as<floor> int", (x as<floor> int) == 2147483647);
+    check("18446744073709551615.5 as<ceil> int", (x as<ceil> int) == 2147483647);
+    check("18446744073709551615.5 as uint", (x as uint) == 4294967295);
+    check("18446744073709551615.5 as<truncate> uint", (x as<truncate> uint) == 4294967295);
+    check("18446744073709551615.5 as<round> uint", (x as<round> uint) == 4294967295);
+    check("18446744073709551615.5 as<floor> uint", (x as<floor> uint) == 4294967295);
+    check("18446744073709551615.5 as<ceil> uint", (x as<ceil> uint) == 4294967295);
+    check("18446744073709551615.5 as long", (x as long) == 9223372036854775807);
+    check("18446744073709551615.5 as<truncate> long", (x as<truncate> long) == 9223372036854775807);
+    check("18446744073709551615.5 as<round> long", (x as<round> long) == 9223372036854775807);
+    check("18446744073709551615.5 as<floor> long", (x as<floor> long) == 9223372036854775807);
+    check("18446744073709551615.5 as<ceil> long", (x as<ceil> long) == 9223372036854775807);
+    check("18446744073709551615.5 as ulong", (x as ulong) == 18446744073709551615);
+    check("18446744073709551615.5 as<truncate> ulong", (x as<truncate> ulong) == 18446744073709551615);
+    check("18446744073709551615.5 as<round> ulong", (x as<round> ulong) == 18446744073709551615);
+    check("18446744073709551615.5 as<floor> ulong", (x as<floor> ulong) == 18446744073709551615);
+    check("18446744073709551615.5 as<ceil> ulong", (x as<ceil> ulong) == 18446744073709551615);
+}
+
+void value14(x : decimal) {
+    check("100000000000000000000.25 as int", (x as int) == 2147483647);
+    check("100000000000000000000.25 as<truncate> int", (x as<truncate> int) == 2147483647);
+    check("100000000000000000000.25 as<round> int", (x as<round> int) == 2147483647);
+    check("100000000000000000000.25 as<floor> int", (x as<floor> int) == 2147483647);
+    check("100000000000000000000.25 as<ceil> int", (x as<ceil> int) == 2147483647);
+    check("100000000000000000000.25 as uint", (x as uint) == 4294967295);
+    check("100000000000000000000.25 as<truncate> uint", (x as<truncate> uint) == 4294967295);
+    check("100000000000000000000.25 as<round> uint", (x as<round> uint) == 4294967295);
+    check("100000000000000000000.25 as<floor> uint", (x as<floor> uint) == 4294967295);
+    check("100000000000000000000.25 as<ceil> uint", (x as<ceil> uint) == 4294967295);
+    check("100000000000000000000.25 as long", (x as long) == 9223372036854775807);
+    check("100000000000000000000.25 as<truncate> long", (x as<truncate> long) == 9223372036854775807);
+    check("100000000000000000000.25 as<round> long", (x as<round> long) == 9223372036854775807);
+    check("100000000000000000000.25 as<floor> long", (x as<floor> long) == 9223372036854775807);
+    check("100000000000000000000.25 as<ceil> long", (x as<ceil> long) == 9223372036854775807);
+    check("100000000000000000000.25 as ulong", (x as ulong) == 18446744073709551615);
+    check("100000000000000000000.25 as<truncate> ulong", (x as<truncate> ulong) == 18446744073709551615);
+    check("100000000000000000000.25 as<round> ulong", (x as<round> ulong) == 18446744073709551615);
+    check("100000000000000000000.25 as<floor> ulong", (x as<floor> ulong) == 18446744073709551615);
+    check("100000000000000000000.25 as<ceil> ulong", (x as<ceil> ulong) == 18446744073709551615);
+}
+
+void value15(x : decimal) {
+    check("-100000000000000000000.25 as int", (x as int) == -2147483648);
+    check("-100000000000000000000.25 as<truncate> int", (x as<truncate> int) == -2147483648);
+    check("-100000000000000000000.25 as<round> int", (x as<round> int) == -2147483648);
+    check("-100000000000000000000.25 as<floor> int", (x as<floor> int) == -2147483648);
+    check("-100000000000000000000.25 as<ceil> int", (x as<ceil> int) == -2147483648);
+    check("-100000000000000000000.25 as uint", (x as uint) == 0);
+    check("-100000000000000000000.25 as<truncate> uint", (x as<truncate> uint) == 0);
+    check("-100000000000000000000.25 as<round> uint", (x as<round> uint) == 0);
+    check("-100000000000000000000.25 as<floor> uint", (x as<floor> uint) == 0);
+    check("-100000000000000000000.25 as<ceil> uint", (x as<ceil> uint) == 0);
+    check("-100000000000000000000.25 as long", (x as long) == -9223372036854775808);
+    check("-100000000000000000000.25 as<truncate> long", (x as<truncate> long) == -9223372036854775808);
+    check("-100000000000000000000.25 as<round> long", (x as<round> long) == -9223372036854775808);
+    check("-100000000000000000000.25 as<floor> long", (x as<floor> long) == -9223372036854775808);
+    check("-100000000000000000000.25 as<ceil> long", (x as<ceil> long) == -9223372036854775808);
+    check("-100000000000000000000.25 as ulong", (x as ulong) == 0);
+    check("-100000000000000000000.25 as<truncate> ulong", (x as<truncate> ulong) == 0);
+    check("-100000000000000000000.25 as<round> ulong", (x as<round> ulong) == 0);
+    check("-100000000000000000000.25 as<floor> ulong", (x as<floor> ulong) == 0);
+    check("-100000000000000000000.25 as<ceil> ulong", (x as<ceil> ulong) == 0);
+}
+
+int main() {
+    value0(0);
+    value1(2.5);
+    value2(-2.5);
+    value3(0.5);
+    value4(-0.5);
+    value5(-0.000000000000000001);
+    value6(1.999999999999999999);
+    value7(-1.5);
+    value8(2147483647.5);
+    value9(-2147483648.5);
+    value10(4294967295.000000000000000001);
+    value11(9223372036854775807.5);
+    value12(-9223372036854775808.5);
+    value13(18446744073709551615.5);
+    value14(100000000000000000000.25);
+    value15(-100000000000000000000.25);
+    {
+        let n : int = -2147483648;
+        check("int -2147483648 as decimal", (n as decimal).toString() == "-2147483648");
+    }
+    {
+        let n : int = 2147483647;
+        check("int 2147483647 as decimal", (n as decimal).toString() == "2147483647");
+    }
+    {
+        let n : uint = 0;
+        check("uint 0 as decimal", (n as decimal).toString() == "0");
+    }
+    {
+        let n : uint = 4294967295;
+        check("uint 4294967295 as decimal", (n as decimal).toString() == "4294967295");
+    }
+    {
+        let n : long = -9223372036854775808;
+        check("long -9223372036854775808 as decimal", (n as decimal).toString() == "-9223372036854775808");
+    }
+    {
+        let n : long = 9223372036854775807;
+        check("long 9223372036854775807 as decimal", (n as decimal).toString() == "9223372036854775807");
+    }
+    {
+        let n : ulong = 0;
+        check("ulong 0 as decimal", (n as decimal).toString() == "0");
+    }
+    {
+        let n : ulong = 18446744073709551615;
+        check("ulong 18446744073709551615 as decimal", (n as decimal).toString() == "18446744073709551615");
+    }
+    {
+        let n : byte = 0;
+        check("byte 0 as decimal", (n as decimal).toString() == "0");
+    }
+    {
+        let n : byte = 255;
+        check("byte 255 as decimal", (n as decimal).toString() == "255");
+    }
+    {
+        let x : double = 0.0;
+        check("double 0.0 as decimal", (x as decimal).toString() == "0");
+    }
+    {
+        let x : double = 0.1;
+        check("double 0.1 as decimal", (x as decimal).toString() == "0.1");
+    }
+    {
+        let x : double = -0.1;
+        check("double -0.1 as decimal", (x as decimal).toString() == "-0.1");
+    }
+    {
+        let x : double = 0.3;
+        check("double 0.3 as decimal", (x as decimal).toString() == "0.3");
+    }
+    {
+        let x : double = 19.9;
+        check("double 19.9 as decimal", (x as decimal).toString() == "19.9");
+    }
+    {
+        let x : double = 1.5e-7;
+        check("double 1.5e-7 as decimal", (x as decimal).toString() == "0.00000015");
+    }
+    {
+        let x : double = 1e-19;
+        check("double 1e-19 as decimal", (x as decimal).toString() == "0");
+    }
+    {
+        let x : double = -1e-19;
+        check("double -1e-19 as decimal", (x as decimal).toString() == "0");
+    }
+    {
+        let x : double = 123456.789;
+        check("double 123456.789 as decimal", (x as decimal).toString() == "123456.789");
+    }
+    {
+        let x : double = 1e20;
+        check("double 1e20 as decimal", (x as decimal).toString() == "100000000000000000000");
+    }
+    {
+        let x : double = 1.7e20;
+        check("double 1.7e20 as decimal", (x as decimal).toString() == "170000000000000000000");
+    }
+    {
+        let x : double = -1.7e20;
+        check("double -1.7e20 as decimal", (x as decimal).toString() == "-170000000000000000000");
+    }
+    {
+        let x : double = 1.2345678901234567;
+        check("double 1.2345678901234567 as decimal", (x as decimal).toString() == "1.2345678901234567");
+    }
+    {
+        let s : string = "0";
+        let d : decimal = s as decimal;
+        check("string 0 as decimal", (d as string) == "0");
+        check("string 0 as double", (d as double) == ("0" as double));
+    }
+    {
+        let s : string = "19.9";
+        let d : decimal = s as decimal;
+        check("string 19.9 as decimal", (d as string) == "19.9");
+        check("string 19.9 as double", (d as double) == ("19.9" as double));
+    }
+    {
+        let s : string = "-0.000000000000000001";
+        let d : decimal = s as decimal;
+        check("string -0.000000000000000001 as decimal", (d as string) == "-0.000000000000000001");
+        check("string -0.000000000000000001 as double", (d as double) == ("-0.000000000000000001" as double));
+    }
+    {
+        let s : string = "170141183460469231731.687303715884105727";
+        let d : decimal = s as decimal;
+        check("string 170141183460469231731.687303715884105727 as decimal", (d as string) == "170141183460469231731.687303715884105727");
+        check("string 170141183460469231731.687303715884105727 as double", (d as double) == ("170141183460469231731.687303715884105727" as double));
+    }
+    {
+        let s : string = "-170141183460469231731.687303715884105728";
+        let d : decimal = s as decimal;
+        check("string -170141183460469231731.687303715884105728 as decimal", (d as string) == "-170141183460469231731.687303715884105728");
+        check("string -170141183460469231731.687303715884105728 as double", (d as double) == ("-170141183460469231731.687303715884105728" as double));
+    }
+    {
+        let s : string = "0.1";
+        let d : decimal = s as decimal;
+        check("string 0.1 as decimal", (d as string) == "0.1");
+        check("string 0.1 as double", (d as double) == ("0.1" as double));
+    }
+    {
+        let s : string = ".5";
+        let d : decimal = s as decimal;
+        check("string .5 as decimal", (d as string) == "0.5");
+        check("string .5 as double", (d as double) == ("0.5" as double));
+    }
+    {
+        let s : string = "5.";
+        let d : decimal = s as decimal;
+        check("string 5. as decimal", (d as string) == "5");
+        check("string 5. as double", (d as double) == ("5" as double));
+    }
+    {
+        let s : string = "007.100";
+        let d : decimal = s as decimal;
+        check("string 007.100 as decimal", (d as string) == "7.1");
+        check("string 007.100 as double", (d as double) == ("7.1" as double));
+    }
+    print("done");
+    return 0;
+}

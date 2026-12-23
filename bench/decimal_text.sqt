@@ -1,0 +1,70 @@
+// Text conversions of long, double and decimal: 5 000 000 numbers per row. To time one row, leave
+// only its call in `main` and use `perf stat`; `empty` is the cost of the loop itself.
+
+int writeLong(count : int) {
+    let total : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += ((1234567 + i) as long as string).byteLength;
+    }
+    return total;
+}
+
+int writeDouble(count : int) {
+    let total : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (((1234567 + i) as double / 100.0) as string).byteLength;
+    }
+    return total;
+}
+
+int writeDecimal(count : int) {
+    let total : int = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (((1234567 + i) as decimal / 100) as string).byteLength;
+    }
+    return total;
+}
+
+string[] samples() {
+    return ["19.90", "1234567.89", "0.05", "99999.999999", "1", "250.5", "3.141592653589793",
+            "1000000"];
+}
+
+long readLong(count : int) {
+    let texts : string[] = ["19", "1234567", "5", "99999999999", "1", "250", "3141592653589793",
+                            "1000000"];
+    let total : long = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += (texts[i % 8] as long) % 1000;
+    }
+    return total;
+}
+
+double readDouble(count : int) {
+    let texts : string[] = samples();
+    let total : double = 0.0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += texts[i % 8] as double;
+    }
+    return total;
+}
+
+decimal readDecimal(count : int) {
+    let texts : string[] = samples();
+    let total : decimal = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        total += texts[i % 8] as decimal;
+    }
+    return total;
+}
+
+int main() {
+    let count : int = 5000000;
+    print(writeLong(count));
+    print(writeDouble(count));
+    print(writeDecimal(count));
+    print(readLong(count) as string);
+    print(readDouble(count) as string);
+    print(readDecimal(count) as string);
+    return 0;
+}

@@ -23,6 +23,7 @@ class CastEmitter {
   private:
     hir::Value *wrapInteger(Ty from, Ty to, hir::Value *value);
     hir::Value *clampInteger(Ty from, Ty to, hir::Value *value);
+    hir::Value *roundDecimal(CastAction mode, Ty to, hir::Value *value);
     hir::Value *roundDouble(CastAction mode, Ty to, hir::Value *value);
     hir::Value *saturateToInteger(hir::Value *original, hir::Value *rounded, Ty to);
 

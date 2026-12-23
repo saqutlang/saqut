@@ -74,7 +74,7 @@
     },
     "types": {
       "patterns": [
-        { "match": "\\b(?:byte|int|uint|long|ulong|double|bool|string|void)\\b", "name": "storage.type.primitive.saqut" },
+        { "match": "\\b(?:byte|int|uint|long|ulong|double|decimal|bool|string|void)\\b", "name": "storage.type.primitive.saqut" },
         { "match": "\\b(?:opt|Result|mutex|shared|atomic|weak|Channel|Actor)\\b", "name": "support.type.builtin.saqut" },
         { "match": "\\b[A-Z][A-Za-z0-9_]*\\b", "name": "entity.name.type.saqut" }
       ]

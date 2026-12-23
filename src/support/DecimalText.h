@@ -3,9 +3,11 @@
 // is a hot path: no 128-bit division (`__udivti3`), no temporary strings.
 #pragma once
 
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -202,6 +204,50 @@ inline Parse parse(std::string_view input, __int128 &out, bool separators) {
         return Parse::Range;
     out = (__int128)(negative ? (u128)0 - value : value);
     return Parse::Ok;
+}
+
+// `double` -> `dec`: the number that `double as string` writes (std::to_chars without a precision:
+// the shortest text that reads back), cut toward zero after 18 fraction digits. So 0.1 is 0.1 and
+// not the binary value next to it. False for NaN, infinity and values that do not fit.
+inline bool fromDouble(double value, __int128 &out, bool binary = false) {
+    char shortest[512]; // `binary` (a mutation of the runtime): the exact binary value
+    char *end = binary ? std::to_chars(shortest, std::end(shortest), value,
+                                       std::chars_format::fixed, (int)kScale + 8)
+                             .ptr
+                       : std::to_chars(shortest, std::end(shortest), value).ptr;
+    const char *p = shortest;
+    bool negative = *p == '-';
+    p += negative;
+    char digits[512]; // the digits without the point
+    int count = 0, point = -1;
+    for (; p < end && *p != 'e'; ++p) {
+        if (*p == '.')
+            point = count;
+        else if (*p >= '0' && *p <= '9')
+            digits[count++] = *p;
+        else
+            return false; // inf, nan
+    }
+    int exponent = 0;
+    if (p < end) { // e+NN / e-NN
+        p += p[1] == '+' ? 2 : 1;
+        std::from_chars(p, end, exponent);
+    }
+    point = (point < 0 ? count : point) + exponent; // digits before the point
+    if (point > 21)
+        return false; // at least 1e21
+    char text[80];
+    int length = 0;
+    if (negative)
+        text[length++] = '-';
+    for (int i = 0; i < point; ++i)
+        text[length++] = i < count ? digits[i] : '0';
+    if (point <= 0)
+        text[length++] = '0';
+    text[length++] = '.';
+    for (int i = point; i < point + (int)kScale && i < count; ++i)
+        text[length++] = i < 0 ? '0' : digits[i];
+    return parse(std::string_view(text, (size_t)length), out, false) == Parse::Ok;
 }
 
 } // namespace saqut::decimal

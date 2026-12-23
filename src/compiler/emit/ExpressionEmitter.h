@@ -47,6 +47,7 @@ class ExpressionEmitter {
     Val emitUnary(const frontend::SyntaxNode &node);
 
     Val emitLiteral(const frontend::SyntaxNode &node, Ty type);
+    Val emitDecimalLiteral(const frontend::SyntaxNode &literal, bool negated);
     Val emitName(const frontend::SyntaxNode &node);
     Val emitBinaryForm(const frontend::SyntaxNode &node);
 

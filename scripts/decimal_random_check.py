@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
@@ -43,6 +44,18 @@ def parse(source):
     raw = int(whole or 0) * ONE + int(fraction.ljust(18, "0"))
     raw = -raw if source.startswith("-") else raw
     return raw if MIN <= raw <= MAX else None
+
+
+def written(double):
+    """The number `double as string` writes: the shortest digits that read back (std::to_chars);
+    an integral value is written out exactly when that is not longer."""
+    shortest = Decimal(repr(double))
+    if double and double == int(double):
+        digits = "".join(map(str, shortest.as_tuple().digits)).rstrip("0")
+        scientific = len(digits) + (len(digits) > 1) + 2 + max(2, len(str(shortest.adjusted())))
+        if len(str(abs(int(double)))) <= scientific:
+            return Fraction(int(double))
+    return Fraction(shortest)
 
 
 def random_raw(rng):
@@ -111,9 +124,9 @@ def case(rng, index):
         double = struct.unpack("d", struct.pack("Q", rng.getrandbits(64)))[0]
         if rng.random() < 0.8:
             double = math.ldexp(rng.random() - 0.5, rng.randrange(-70, 68))
-        if math.isfinite(double) and abs(Fraction(double)) * ONE <= MAX:
+        if math.isfinite(double) and abs(written(double)) * ONE <= MAX:
             break
-    exact = Fraction(double) * ONE
+    exact = written(double) * ONE
     body.append(f"  %d{n} = call dec @from_f64(f64 {double!r})")
     show(f"%d{n}", toward_zero(exact.numerator, exact.denominator))
     source = random_text(rng)

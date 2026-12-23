@@ -61,6 +61,7 @@ bool isTypeKeyword(TokenKind kind) {
     case TokenKind::Long:
     case TokenKind::Ulong:
     case TokenKind::Double:
+    case TokenKind::Decimal:
     case TokenKind::String:
         return true;
     default:

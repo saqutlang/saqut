@@ -1,0 +1,16 @@
+// K-138: a slot of a channel, mutex or atomic has 64 bits.
+// ERROR: 11:13: error: `channel<decimal>` does not exist: a channel slot has 64 bits [TypeMismatch]
+// ERROR: 11:32: error: `channel<decimal>` does not exist: a channel slot has 64 bits [TypeMismatch]
+// ERROR: 12:13: error: `channel<opt<decimal>>` does not exist: a channel slot has 64 bits [TypeMismatch]
+// ERROR: 12:37: error: `channel<opt<decimal>>` does not exist: a channel slot has 64 bits [TypeMismatch]
+// ERROR: 13:13: error: `mutex<decimal>` does not exist: a mutex slot has 64 bits [TypeMismatch]
+// ERROR: 13:30: error: `mutex<decimal>` does not exist: a mutex slot has 64 bits [TypeMismatch]
+// ERROR: 14:13: error: `atomic<T>` holds an int, long, uint or bool, not decimal [TypeMismatch]
+// ERROR: 14:31: error: `atomic<T>` holds an int, long, uint or bool, not decimal [TypeMismatch]
+int main() {
+    let a : channel<decimal> = channel<decimal>(1);
+    let b : channel<opt<decimal>> = channel<opt<decimal>>(1);
+    let c : mutex<decimal> = mutex<decimal>(1);
+    let d : atomic<decimal> = atomic<decimal>(1);
+    return 0;
+}

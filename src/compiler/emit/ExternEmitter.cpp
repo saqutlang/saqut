@@ -38,6 +38,8 @@ hir::Type *ExternEmitter::runtimeType(hir::RuntimeType type) {
         return types_.hirType(Ty::Int);
     case hir::RuntimeType::F64:
         return types_.hirType(Ty::Double);
+    case hir::RuntimeType::DEC:
+        return types_.hirType(Ty::Decimal);
     case hir::RuntimeType::STRING:
         return builder_.stringType();
     default:

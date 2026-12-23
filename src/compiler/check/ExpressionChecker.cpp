@@ -33,6 +33,8 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
                    "a fractional literal cannot be used as " + std::string(tyName(hint)));
             return record(node, Ty::Error);
         }
+        if (hint == Ty::Decimal)
+            return record(node, checkDecimalLiteral(node, false));
         return record(node, Ty::Double);
     case NodeKind::String:
         return record(node, Ty::String);
@@ -277,10 +279,42 @@ Ty ExpressionChecker::checkIntegerLiteral(const SyntaxNode &node, Ty hint, bool 
     return type;
 }
 
+// K-138: never rounded; a fraction of more than 18 digits and a value outside the range are
+// errors.
+Ty ExpressionChecker::checkDecimalLiteral(const SyntaxNode &node, bool negated) {
+    __int128 raw = 0;
+    decimal::Parse result = decimalLiteral(node, negated, raw);
+    if (result == decimal::Parse::Ok)
+        return Ty::Decimal;
+    std::string literal = (negated ? "-" : "") + std::string(node.text);
+    if (result == decimal::Parse::Syntax) {
+        report(DiagnosticCode::TypeMismatch, node,
+               "a literal with an exponent cannot be used as decimal: " + literal,
+               "write the digits out, for example `1000.0` or `0.001`");
+    } else if (result == decimal::Parse::Precision && compilerMutation() == 334) {
+        return Ty::Decimal; // mutation 334: too many digits are accepted
+    } else if (result == decimal::Parse::Precision) {
+        report(DiagnosticCode::LiteralOutOfRange, node,
+               "the literal " + literal + " has more than 18 digits after the point",
+               "write at most 18 digits after the point");
+    } else {
+        report(DiagnosticCode::LiteralOutOfRange, node,
+               "the literal " + literal + " does not fit decimal",
+               "a decimal reaches " + decimal::format(static_cast<__int128>(
+                                          ~(static_cast<unsigned __int128>(1) << 127))));
+    }
+    return Ty::Error;
+}
+
 Ty ExpressionChecker::checkUnary(const SyntaxNode &node, Ty hint) {
     const SyntaxNode &operand = *node.children[0];
     if (node.text == "-" && operand.kind == NodeKind::Integer) {
         Ty type = checkIntegerLiteral(operand, hint, true);
+        record(operand, type);
+        return type;
+    }
+    if (node.text == "-" && operand.kind == NodeKind::Double && hint == Ty::Decimal) {
+        Ty type = checkDecimalLiteral(operand, true); // the smallest value has no positive twin
         record(operand, type);
         return type;
     }
@@ -297,7 +331,7 @@ Ty ExpressionChecker::checkUnary(const SyntaxNode &node, Ty hint) {
     if (node.text == "-" && !canNegate(type)) {
         report(DiagnosticCode::InvalidOperandType, node,
                "operator `-` cannot be applied to " + std::string(tyName(type)),
-               "negation needs a signed integer or double");
+               "negation needs a signed integer, double or decimal");
         return Ty::Error;
     }
     if (node.text == "~" && !canComplement(type)) {
@@ -330,7 +364,11 @@ Ty ExpressionChecker::checkBinary(const SyntaxNode &node, Ty hint) {
 
 // Every source x target x mode cell is decided by castRule (CastRules.cpp, #332 step 3).
 Ty ExpressionChecker::checkCast(const SyntaxNode &node) {
-    Ty source = checkValue(*node.children[0], Ty::Error);
+    // K-138: `19.90 as decimal` reads the literal exactly. Only a decimal target is a context
+    // (L-2.5: the operand of `as` has none otherwise).
+    bool exact = isLiteralLike(*node.children[0]) && node.children[1]->text == "decimal" &&
+                 compilerMutation() != 333; // mutation 333: the literal is a double first
+    Ty source = checkValue(*node.children[0], exact ? Ty::Decimal : Ty::Error);
     Ty target = types_.resolveType(*node.children[1]);
     if (source == Ty::Error || target == Ty::Error)
         return Ty::Error;

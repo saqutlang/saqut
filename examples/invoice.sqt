@@ -1,0 +1,43 @@
+// An invoice with exact money arithmetic: 1000 lines, 20 % VAT, rounded to cents per line and in
+// total. With `double` the same sums drift.
+//
+//   saqut examples/invoice.sqt
+
+struct Line {
+    name : string;
+    quantity : int;
+    unitPrice : decimal;
+}
+
+const VAT_RATE : decimal = 0.20;
+
+decimal net(line : Line) {
+    return line.unitPrice * (line.quantity as decimal);
+}
+
+int main() {
+    let lines : Line[] = [];
+    for (let i : int = 0; i < 1000; i += 1) {
+        lines.push({name = "item " + i.toString(), quantity = i % 7 + 1, unitPrice = 19.90});
+    }
+
+    let netTotal : decimal = 0;
+    let taxTotal : decimal = 0;
+    for (const line : Line in lines) {
+        const amount : decimal = net(line);
+        netTotal += amount;
+        taxTotal += (amount * VAT_RATE).round(2);
+    }
+
+    let inDouble : double = 0.0;
+    for (const line : Line in lines) {
+        inDouble += 19.90 * (line.quantity as double);
+    }
+
+    print("lines: " + lines.length.toString());
+    print("net:   " + netTotal.toString());
+    print("VAT:   " + taxTotal.toString());
+    print("gross: " + (netTotal + taxTotal).toString());
+    print("net in double: " + inDouble.toString());
+    return 0;
+}

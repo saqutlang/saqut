@@ -1,0 +1,49 @@
+// K-138: + - * / %, unary minus, comparisons and compound assignment; `*` and `/` cut toward zero;
+// the sign of `%` follows the dividend. Values are carried across the checks of later operations.
+// OUTPUT: 10.5 3.5 24.5 2 0
+// OUTPUT: -7 -3.5 1.5 -1.5
+// OUTPUT: 0.333333333333333333 -0.666666666666666666 0 0
+// OUTPUT: 170141183460469231731.687303715884105727
+// OUTPUT: true false true false true false
+// OUTPUT: 11.5 9.5 19 4.75 0.75
+// OUTPUT: 3 24.5 6.6
+decimal third(value : decimal) { return value / 3; }
+
+int main() {
+    let a : decimal = 7;
+    let b : decimal = 3.5;
+    print((a + b).toString() + " " + (a - b).toString() + " " + (a * b).toString() + " " +
+          (a / b).toString() + " " + (a % b).toString());
+    let c : decimal = -1.5;
+    let d : decimal = 3;
+    print((-a).toString() + " " + (-b).toString() + " " + (c % d * -1).toString() + " " +
+          (c % -2).toString());
+    let one : decimal = 1;
+    let two : decimal = -2;
+    let tiny : decimal = 0.000000000000000001;
+    print(third(one).toString() + " " + third(two).toString() + " " + (tiny * tiny).toString() +
+          " " + (tiny / 2).toString());
+    let top : decimal = 170141183460469231731.687303715884105726;
+    print((top + tiny).toString());
+    print((a > b).toString() + " " + (a < b).toString() + " " + (a >= 7).toString() + " " +
+          (a <= b).toString() + " " + (a != b).toString() + " " + (a == b).toString());
+    let v : decimal = 10;
+    v += 1.5;
+    let w : decimal = v;
+    w -= 2;
+    let m : decimal = w;
+    m *= 2;
+    let q : decimal = m;
+    q /= 4;
+    let r : decimal = q;
+    r %= 2;
+    print(v.toString() + " " + w.toString() + " " + m.toString() + " " + q.toString() + " " +
+          r.toString());
+    let total : decimal = 0;
+    for (let i : int = 0; i < 3; i += 1) {
+        total += 1;
+    }
+    print(total.toString() + " " + (a + b * a / b % 4 + a * 2 + third(d / 2)).toString() + " " +
+          (a * b % 4 + 6.1 * one).toString());
+    return 0;
+}

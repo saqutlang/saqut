@@ -67,6 +67,28 @@ export double max(a : double, b : double) {
 }
 
 // The square root; a negative number gives NaN (the floating point rule).
+// `decimal` (K-138); the negative of the smallest value overflows and panics.
+export decimal abs(n : decimal) {
+    if (n < 0) {
+        return -n;
+    }
+    return n;
+}
+
+export decimal min(a : decimal, b : decimal) {
+    if (b < a) {
+        return b;
+    }
+    return a;
+}
+
+export decimal max(a : decimal, b : decimal) {
+    if (b > a) {
+        return b;
+    }
+    return a;
+}
+
 export double sqrt(n : double) {
     return __sqrt(n);
 }

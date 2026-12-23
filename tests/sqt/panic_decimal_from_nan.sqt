@@ -1,0 +1,9 @@
+// K-138: NaN is no decimal.
+// PANIC: panic: conversion: value does not fit the target type
+// PANIC_AT: panic_decimal_from_nan.sqt:7:12
+
+int main() {
+    let zero : double = 0.0;
+    print(((zero / zero) as decimal).toString());
+    return 0;
+}

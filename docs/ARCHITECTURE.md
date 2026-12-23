@@ -320,6 +320,7 @@ okunmaz, kurulum dizininden bağımsızdır.
 |---|---|
 | `CheckContext`, `BodyState.h` | tanılar, program, geçerli dosya, editör yoklaması; denetlenen gövdenin bütün durumu |
 | `NumericRules` | sayı sabitinin tipi ve aralığı, operatörlerin ve kısıtların kabul ettiği tipler (yeni sayısal tip buraya; `as`: `CastRules.cpp`) |
+| `support/DecimalText.h` | `decimal` metninin tek okuyucu/yazıcısı (sabitler, runtime, hata ayıklayıcı, `double` → `decimal`); dil tarafı `decimalLiteral` (`NumericRules`), `roundDecimal` (`CastEmitter`) |
 | `TypeResolver` (`TypeResolver.cpp`, `TypeRules.cpp`) | yazılan tipin anlamı; atanabilirlik, sınıf soyu, generic bağlama, thread sınırından geçebilme |
 | `UseGraphRecorder` | gövde başına okunan modül değerleri ve çağrılar |
 | `TypeDeclarer` (`TypeDeclarer.cpp`, `ClassDeclarations.cpp`) | struct, enum, sınıf ve arayüz bildirimleri |
