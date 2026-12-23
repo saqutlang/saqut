@@ -38,8 +38,11 @@ uintptr_t stackEnd(uintptr_t sp) {
     return sp >= tlsStackLow && sp < tlsStackHigh ? tlsStackHigh : 0;
 }
 
+// The two readers below look at raw stack words, the guard words of a sanitizer among them.
+#define SAQUT_READS_RAW_STACK __attribute__((no_sanitize("address", "thread")))
+
 // The chain of frame pointers, each one checked against the stack before it is read.
-void walkFrames(Sample &sample, uintptr_t fp, uintptr_t sp, uintptr_t end) {
+SAQUT_READS_RAW_STACK void walkFrames(Sample &sample, uintptr_t fp, uintptr_t sp, uintptr_t end) {
     int count = 0;
     // mutation 511: the callers are not recorded
     while (compilerMutation() != 511 && count < profile::kMaxFrames && fp >= sp && fp <= end - 16 &&
@@ -55,7 +58,7 @@ void walkFrames(Sample &sample, uintptr_t fp, uintptr_t sp, uintptr_t end) {
 
 // A function of libc or libgcc keeps no frame: its caller is only found among the words above the
 // stack pointer.
-void scanStack(Sample &sample, uintptr_t sp, uintptr_t end) {
+SAQUT_READS_RAW_STACK void scanStack(Sample &sample, uintptr_t sp, uintptr_t end) {
     int count = 0;
     uintptr_t limit = end - sp > 2048 ? sp + 2048 : end;
     for (uintptr_t at = (sp + 7) & ~uintptr_t{7};
