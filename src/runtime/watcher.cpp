@@ -142,29 +142,38 @@ WaitResult enter(int descriptor, const Waiter &waiter) {
 } // namespace
 
 WaitResult waitForDescriptor(int descriptor, IoDirection direction) {
+    WaitResult armed = armDescriptor(descriptor, direction);
+    return armed == WaitResult::Ready ? awaitDescriptor() : armed;
+}
+
+WaitResult armDescriptor(int descriptor, IoDirection direction) {
     stackHeadroom();
     GreenThread *self = currentThread();
     Scheduler &scheduler = *self->isolate->scheduler;
     ThreadRef ref{self, self->id.load(std::memory_order_relaxed)};
+    std::lock_guard<std::mutex> lock(watcher().mutex);
     {
-        std::lock_guard<std::mutex> lock(watcher().mutex);
-        {
-            std::lock_guard<std::mutex> schedulerLock(scheduler.lock);
-            self->waitingIo = true;
-            self->ioClosed = false;
-            // mutation 370: a wait for the outside does not count: "deadlock"
-            if (compilerMutation() != 370)
-                ++scheduler.pendingIo;
-        }
-        WaitResult entered = enter(descriptor, {&scheduler, ref, direction});
-        if (entered != WaitResult::Ready) {
-            std::lock_guard<std::mutex> schedulerLock(scheduler.lock);
-            self->waitingIo = false;
-            if (compilerMutation() != 370)
-                --scheduler.pendingIo;
-            return entered;
-        }
+        std::lock_guard<std::mutex> schedulerLock(scheduler.lock);
+        self->waitingIo = true;
+        self->ioClosed = false;
+        // mutation 370: a wait for the outside does not count: "deadlock"
+        if (compilerMutation() != 370)
+            ++scheduler.pendingIo;
     }
+    WaitResult entered = enter(descriptor, {&scheduler, ref, direction});
+    if (entered != WaitResult::Ready) {
+        std::lock_guard<std::mutex> schedulerLock(scheduler.lock);
+        self->waitingIo = false;
+        if (compilerMutation() != 370)
+            --scheduler.pendingIo;
+    }
+    return entered;
+}
+
+WaitResult awaitDescriptor() {
+    stackHeadroom();
+    GreenThread *self = currentThread();
+    Scheduler &scheduler = *self->isolate->scheduler;
     for (;;) {
         {
             std::lock_guard<std::mutex> lock(scheduler.lock);
@@ -173,6 +182,18 @@ WaitResult waitForDescriptor(int descriptor, IoDirection direction) {
         }
         rt_park();
     }
+}
+
+void wakeWaiters(int descriptor) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(watcher().mutex);
+    auto found = watcher().waiting.find(descriptor);
+    if (found == watcher().waiting.end())
+        return;
+    epoll_ctl(watcher().epoll, EPOLL_CTL_DEL, descriptor, nullptr);
+    for (const Waiter &waiter : found->second)
+        wake(waiter, false);
+    watcher().waiting.erase(found);
 }
 
 void closeDescriptor(int descriptor) {

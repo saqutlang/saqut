@@ -21,6 +21,15 @@ enum class WaitResult : uint8_t {
 // it. The watcher never changes the flags of a descriptor.
 WaitResult waitForDescriptor(int descriptor, IoDirection direction);
 
+// The two halves of `waitForDescriptor`, for a caller that decides to wait under a lock of its own:
+// register while holding it, release it, then park. A `wakeWaiters` in between is not lost.
+// Unless `armDescriptor` returns `Ready` the thread is not registered and must not wait.
+WaitResult armDescriptor(int descriptor, IoDirection direction);
+WaitResult awaitDescriptor();
+
+// Wakes the waiters as if the descriptor had become ready: what they wait for is in a buffer now.
+void wakeWaiters(int descriptor);
+
 // Wakes the waiters with `Closed` and closes the descriptor. A watched descriptor is closed this
 // way only: epoll forgets a closed descriptor silently.
 void closeDescriptor(int descriptor);

@@ -1,0 +1,40 @@
+// `import { readLine, readAll, readBytes } from "stdin";` (DECISIONS.md K-132, K-139). The input
+// is bytes taken as they are (`decode` of "utf8" checks them). One buffer for the whole program:
+// threads that read at the same time never split a line between them. A thread that waits for
+// input parks; the others go on. The body is src/runtime/ffi_stdin.cpp.
+
+// Appends to `data`; mode 0: one line without its `\n`, mode 1: all that is left. Returns 0 when
+// it appended, 1 at the end of the input, else the negated error number.
+int fetch(mode : int, data : byte[]) : rt_stdin_read from "runtime";
+
+string failure(status : int) {
+    return "cannot read standard input (error " + ((0 - status) as string) + ")";
+}
+
+// The next line, null at the end of the input. A last line without `\n` is a line; a `\r` before
+// the `\n` stays.
+export Result<opt<string>> readLine() {
+    let data : byte[] = [];
+    let status : int = fetch(0, data);
+    if (status < 0) {
+        return Error(failure(status));
+    }
+    if (status == 1) {
+        return null;
+    }
+    return data as string;
+}
+
+export Result<byte[]> readBytes() {
+    let data : byte[] = [];
+    let status : int = fetch(1, data);
+    if (status < 0) {
+        return Error(failure(status));
+    }
+    return data;
+}
+
+export Result<string> readAll() {
+    let data : byte[] = readBytes()?;
+    return data as string;
+}
