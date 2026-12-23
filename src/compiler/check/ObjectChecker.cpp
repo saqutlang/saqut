@@ -40,13 +40,20 @@ Ty MemberChecker::checkThis(const SyntaxNode &node, bool asObject) {
 
 // DECISIONS.md L-7.9: private = the declaring class, protected = it and its subclasses.
 bool MemberChecker::visible(const std::string &access, const StructInfo *owner) const {
-    if (access == "public")
-        return true;
-    if (body_.currentClass == nullptr)
-        return false;
-    if (access == "private" || compilerMutation() == 86) // mutation 86: protected acts private
-        return body_.currentClass == owner;
-    return TypeResolver::isSubclassOf(body_.currentClass, owner);
+    return TypeResolver::memberVisible(access, owner, body_.currentClass);
+}
+
+// `new C(...)` and `super(...)` against the access of C's constructor. Reports and goes on: the
+// arguments are still checked.
+void MemberChecker::checkConstructorAccess(const SyntaxNode &node, const StructInfo &type,
+                                           bool isSuper) {
+    const std::string &access = type.classInfo->constructorAccess;
+    // a protected constructor is always open to the `super(...)` of a subclass
+    if (visible(access, &type) || compilerMutation() == (isSuper ? 611 : 610)) // mutations 610, 611
+        return;
+    report(DiagnosticCode::InvalidOperandType, node,
+           "the constructor of `" + type.name + "` is " + access,
+           access == "protected" ? "only `" + type.name + "` and its subclasses reach it" : "");
 }
 
 // `x.f` on a class: visibility, and the constructor rule when x is `this`.
@@ -139,6 +146,8 @@ Ty MemberChecker::checkNew(const SyntaxNode &node) {
         inferred = check_.calls.checkInferredNew(node, *generic);
     if (inferred) {
         if (*inferred != Ty::Error) {
+            if (compilerMutation() != 612) // mutation 612: a worked-out `new Box(x)` is open
+                checkConstructorAccess(node, *inferred->structInfo(), false);
             program_.constructorCalls[&node] = inferred->structInfo();
             uses_.noteConstructorCall(*inferred->structInfo());
         }
@@ -161,6 +170,7 @@ Ty MemberChecker::checkNew(const SyntaxNode &node) {
             check_.calls.argumentType(*node.children[i]);
         return Ty::Error;
     }
+    checkConstructorAccess(node, *info, false);
     FunctionInfo implicit;
     implicit.name = info->name;
     const FunctionInfo &constructor =
@@ -190,6 +200,7 @@ Ty MemberChecker::checkSuperCall(const SyntaxNode &node) {
             check_.calls.argumentType(*node.children[i]);
         return Ty::Error;
     }
+    checkConstructorAccess(node, *base, true);
     FunctionInfo implicit;
     implicit.name = base->name;
     const FunctionInfo &constructor =

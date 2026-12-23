@@ -25,6 +25,10 @@ class CompletionItems {
 };
 
 // CompletionMembers.cpp
+// Whether `new name(...)` is allowed in the body of class `from` (null: outside every class).
+bool canConstruct(const compiler::ModuleScope &module, const std::string &name,
+                  const compiler::StructInfo *from);
+
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe);
 void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked,

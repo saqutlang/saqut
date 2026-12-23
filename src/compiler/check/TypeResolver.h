@@ -31,6 +31,10 @@ class TypeResolver : private CheckerPart {
     void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);
     static bool isSubclassOf(const StructInfo *type, const StructInfo *base);
+    // DECISIONS.md L-7.9 for a member of `owner` used in the body of class `from` (null: outside
+    // every class). Fields, methods and constructors share it.
+    static bool memberVisible(const std::string &access, const StructInfo *owner,
+                              const StructInfo *from);
     static bool implementsInterface(const StructInfo *type, const StructInfo *interface);
     static MethodInfo *findMethod(const StructInfo *type, const std::string &name);
     static bool isClassSubtype(Ty target, Ty actual);

@@ -48,6 +48,8 @@ class MemberChecker : private CheckerPart {
     std::optional<MemberSignature> enumMember(const frontend::SyntaxNode &node, Ty type,
                                               bool asCall);
     bool visible(const std::string &access, const StructInfo *owner) const;
+    void checkConstructorAccess(const frontend::SyntaxNode &node, const StructInfo &type,
+                                bool isSuper);
     Ty checkClassField(const frontend::SyntaxNode &node, Ty base, bool writes);
     std::optional<MemberSignature> classMethod(const frontend::SyntaxNode &node, Ty base);
 

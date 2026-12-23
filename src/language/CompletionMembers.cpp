@@ -1,6 +1,7 @@
 // The members after a `.`: fields and methods of a struct or class, built-in members, the members
 // the standard library writes for a type, enum members.
 #include "compiler/BuiltinMembers.h"
+#include "compiler/check/TypeResolver.h"
 #include "language/CompletionItems.h"
 #include "support/CompilerMutation.h"
 
@@ -11,19 +12,11 @@ using compiler::TyKind;
 
 namespace {
 
-bool isSubclass(const compiler::StructInfo *type, const compiler::StructInfo *base) {
-    while (type != nullptr && type != base)
-        type = type->classInfo == nullptr ? nullptr : type->classInfo->base;
-    return type != nullptr;
-}
-
 bool visible(const std::string &access, const compiler::StructInfo *owner,
              const compiler::StructInfo *from) {
     if (access == "public" || compilerMutation() == 285) // mutation 285: privates are listed
         return true;
-    if (access == "private")
-        return from != nullptr && from == owner;
-    return from != nullptr && isSubclass(from, owner);
+    return compiler::TypeResolver::memberVisible(access, owner, from);
 }
 
 void methods(CompletionItems &items, const compiler::StructInfo *type,
@@ -71,6 +64,17 @@ void builtin(CompletionItems &items, const std::string &name,
 }
 
 } // namespace
+
+// Whether `new name(...)` is allowed in the body of class `from`: the list after `new` hides what
+// it would reject, like the members after a `.`.
+bool canConstruct(const compiler::ModuleScope &module, const std::string &name,
+                  const compiler::StructInfo *from) {
+    auto found = module.structs.find(name);
+    if (found == module.structs.end() || found->second->classInfo == nullptr ||
+        compilerMutation() == 617) // mutation 617: every class is offered after `new`
+        return true;
+    return visible(found->second->classInfo->constructorAccess, found->second, from);
+}
 
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe) {

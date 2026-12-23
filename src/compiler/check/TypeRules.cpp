@@ -193,6 +193,17 @@ bool TypeResolver::isSubclassOf(const StructInfo *type, const StructInfo *base) 
     return false;
 }
 
+bool TypeResolver::memberVisible(const std::string &access, const StructInfo *owner,
+                                 const StructInfo *from) {
+    if (access == "public")
+        return true;
+    if (from == nullptr)
+        return false;
+    if (access == "private" || compilerMutation() == 86) // mutation 86: protected acts private
+        return from == owner;
+    return isSubclassOf(from, owner);
+}
+
 bool TypeResolver::implementsInterface(const StructInfo *type, const StructInfo *interface) {
     for (const StructInfo *x = type; x != nullptr && x->classInfo != nullptr;
          x = x->classInfo->base)

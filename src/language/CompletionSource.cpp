@@ -2,6 +2,7 @@
 // repaired forms are tried until the checker reaches the placeholder.
 #include "compiler/ProgramInfo.h"
 #include "language/Completion.h"
+#include "language/CompletionItems.h"
 #include "language/CursorContext.h"
 #include "language/RepairedText.h"
 #include "support/CompilerMutation.h"
@@ -68,7 +69,10 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
             found = here;
         if (afterNew(file, offset) &&
             compilerMutation() != 429) // mutation 429: any type after `new`
-            std::erase_if(result, [](const Completion &item) {
+            std::erase_if(result, [&](const Completion &item) {
+                const compiler::Probe &probe = patched.program().record.probe;
+                if (item.kind == SymbolKind::Class && probe.module != nullptr)
+                    return !canConstruct(*probe.module, item.name, probe.currentClass);
                 return item.kind != SymbolKind::Class && item.name != "channel";
             });
         if (!result.empty())
