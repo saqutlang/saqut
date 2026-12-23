@@ -359,6 +359,10 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
     auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!jtmb) { error = errStr(jtmb.takeError()); return false; }
     jtmb->setRelocationModel(llvm::Reloc::PIC_); // for PIE executables
+    // The model the JIT links with. Left unset, the builder assumes a JIT and picks the large one:
+    // bigger frames, so a recursion overflows much earlier in the executable than under `run`.
+    if (compilerMutation() != 465) // mutation 465: the large code model
+        jtmb->setCodeModel(llvm::CodeModel::Small);
     jtmb->setCodeGenOptLevel(opts.optLevel >= 3 ? llvm::CodeGenOptLevel::Aggressive
                              : opts.optLevel == 0 ? llvm::CodeGenOptLevel::None
                                                   : llvm::CodeGenOptLevel::Default);
