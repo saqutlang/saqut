@@ -5,6 +5,7 @@
 #include "compiler/check/CheckContext.h"
 #include "compiler/check/StandardLibrary.h"
 #include "compiler/check/UseGraphRecorder.h"
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,10 @@ class FlowChecker : private CheckerPart {
     Ty checkCatch(const frontend::SyntaxNode &node, Ty hint);
 
   private:
+    void checkCaseValues(const frontend::SyntaxNode &item, Ty subject, bool usable,
+                         std::set<std::string> &seen);
+    bool coversEnum(const frontend::SyntaxNode &node, Ty subject,
+                    const std::set<std::string> &seen);
     struct SwitchShape {
         bool complete = false;   // default, or every enum member
         bool terminates = false; // every case leaves (statement form)

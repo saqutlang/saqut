@@ -40,78 +40,11 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Paren:
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::ShareArgument: // send and spawn arguments are checked by checkArgumentValue
-        if (body_.sharingGlobal)
-            return check_.threads.checkShare(node, hint);
-        report(DiagnosticCode::MoveOutsideThreadBoundary, node,
-               "`share` is only valid in `send`, `spawn` and a module `const`");
-        checkExpression(*node.children[0], Ty::Error);
-        return Ty::Error;
-    case NodeKind::CopyArgument: // K-121/13: what leaves or enters a `lock` block is a copy
-        if (body_.lockDepth > 0) {
-            Ty type = checkExpression(*node.children[0], hint);
-            if (type != Ty::Error)
-                types_.requireSendable(node, type, "copy");
-            return record(node, type.unshared());
-        }
-        report(DiagnosticCode::MoveOutsideThreadBoundary, node,
-               "`copy` is only valid in `send`, `spawn`, `lock` and `let x : T = copy ...`");
-        checkExpression(*node.children[0], hint);
-        return Ty::Error;
-    case NodeKind::Name: {
-        const Symbol *symbol = check_.scopes.resolveName(node, std::string(node.text), false);
-        const ModuleValueInfo *constant =
-            symbol == nullptr ? check_.scopes.findModuleValue(std::string(node.text)) : nullptr;
-        if (symbol != nullptr &&
-            compilerMutation() == 104) { // mutation 104: a shadowed global counts
-            if (const ModuleValueInfo *shadowed =
-                    check_.scopes.findModuleValue(std::string(node.text)))
-                uses_.noteRead(*shadowed, node, false);
-        }
-        if (constant !=
-            nullptr) { // a module-level value: a literal const is inlined, else a global
-            program_.valueReads[&node] = constant;
-            uses_.noteRead(*constant, node, false);
-            return record(node, constant->type);
-        }
-        if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {
-            report(DiagnosticCode::UndefinedName, node,
-                   "`" + std::string(node.text) + "` is a type, not a value",
-                   "a type is used with a member: `" + std::string(node.text) + ".max`");
-            return record(node, Ty::Error);
-        }
-        if (symbol == nullptr && module_->functions.count(std::string(node.text)) != 0) {
-            report(DiagnosticCode::InvalidFunctionValue, node,
-                   "a named function is not a value: `" + std::string(node.text) + "`",
-                   "wrap it in a lambda, for example `int(a : int) { return " +
-                       std::string(node.text) + "(a); }`");
-            return record(node, Ty::Error);
-        }
-        if (symbol == nullptr) {
-            bool field = body_.currentClass != nullptr &&
-                         body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
-            report(DiagnosticCode::UndefinedName, node,
-                   "unknown name `" + std::string(node.text) + "`",
-                   field ? "a field is reached with `this." + std::string(node.text) +
-                               "` (DECISIONS.md L-7.9)"
-                         : "");
-            return record(node, Ty::Error);
-        }
-        if (symbol->type.is(TyKind::Function) && !functionAllowed &&
-            compilerMutation() != 78) { // mutation 78: a function value escapes
-            report(DiagnosticCode::InvalidFunctionValue, node,
-                   "the function `" + std::string(node.text) +
-                       "` can only be called or passed on as an argument",
-                   "it cannot be stored, returned or compared");
-            return record(node, Ty::Error);
-        }
-        if (symbol->late && !symbol->assigned && compilerMutation() != 51) { // mutation 51
-            report(DiagnosticCode::UninitializedVariable, node,
-                   "`" + std::string(node.text) + "` is read before it is assigned on every path",
-                   "assign it on every path before this point");
-            return record(node, Ty::Error);
-        }
-        return record(node, symbol->type);
-    }
+        return checkShareKeyword(node, hint);
+    case NodeKind::CopyArgument:
+        return checkCopyKeyword(node, hint);
+    case NodeKind::Name:
+        return checkName(node, functionAllowed);
     case NodeKind::Unary:
         return record(node, checkUnary(node, hint));
     case NodeKind::Binary:
@@ -138,16 +71,7 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::Cast:
         return record(node, checkCast(node));
     case NodeKind::Call:
-        if (node.children[0]->kind == NodeKind::Member) {
-            Ty result = check_.members.checkMethodCall(node);
-            if (node.children[0]->text == "onMessage" && result != Ty::Error) {
-                auto channel = program_.types.find(node.children[0]->children[0]);
-                if (channel != program_.types.end() && isChannelTy(channel->second))
-                    check_.threads.checkCallback(node);
-            }
-            return record(node, result);
-        }
-        return record(node, check_.calls.checkCall(node));
+        return checkCallExpression(node);
     case NodeKind::ArrayLiteral:
         return record(node, checkArrayLiteral(node, hint));
     case NodeKind::StructLiteral:
@@ -161,12 +85,7 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     case NodeKind::New:
         return record(node, check_.members.checkNew(node));
     case NodeKind::Lambda:
-        if (functionAllowed)
-            return check_.calls.checkLambda(node);
-        report(DiagnosticCode::InvalidFunctionValue, node,
-               "a lambda can only be written as an argument of a call",
-               "it cannot be stored, returned or kept in a field");
-        return record(node, Ty::Error);
+        return checkLambdaExpression(node, functionAllowed);
     case NodeKind::ErrorExpression:
         return record(node, Ty::Error); // the parser already reported it
     case NodeKind::SpreadArgument:      // a call of a variadic function handles its own `...array`
@@ -182,6 +101,107 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         report(DiagnosticCode::NotSupportedYet, node, "this expression form is not supported yet");
         return record(node, Ty::Error);
     }
+}
+
+// `share` written where no argument of `send` or `spawn` is.
+Ty ExpressionChecker::checkShareKeyword(const SyntaxNode &node, Ty hint) {
+    if (body_.sharingGlobal)
+        return check_.threads.checkShare(node, hint);
+    report(DiagnosticCode::MoveOutsideThreadBoundary, node,
+           "`share` is only valid in `send`, `spawn` and a module `const`");
+    checkExpression(*node.children[0], Ty::Error);
+    return Ty::Error;
+}
+
+// K-121/13: what leaves or enters a `lock` block is a copy.
+Ty ExpressionChecker::checkCopyKeyword(const SyntaxNode &node, Ty hint) {
+    if (body_.lockDepth > 0) {
+        Ty type = checkExpression(*node.children[0], hint);
+        if (type != Ty::Error)
+            types_.requireSendable(node, type, "copy");
+        return record(node, type.unshared());
+    }
+    report(DiagnosticCode::MoveOutsideThreadBoundary, node,
+           "`copy` is only valid in `send`, `spawn`, `lock` and `let x : T = copy ...`");
+    checkExpression(*node.children[0], hint);
+    return Ty::Error;
+}
+
+// A name used as a value: a local, a module value, or an error that says what it is.
+Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
+    const Symbol *symbol = check_.scopes.resolveName(node, std::string(node.text), false);
+    const ModuleValueInfo *constant =
+        symbol == nullptr ? check_.scopes.findModuleValue(std::string(node.text)) : nullptr;
+    if (symbol != nullptr && compilerMutation() == 104) { // mutation 104: a shadowed global counts
+        if (const ModuleValueInfo *shadowed = check_.scopes.findModuleValue(std::string(node.text)))
+            uses_.noteRead(*shadowed, node, false);
+    }
+    if (constant != nullptr) { // a module-level value: a literal const is inlined, else a global
+        program_.valueReads[&node] = constant;
+        uses_.noteRead(*constant, node, false);
+        return record(node, constant->type);
+    }
+    if (symbol == nullptr && typeKeyword(std::string(node.text)) != Ty::Error) {
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + std::string(node.text) + "` is a type, not a value",
+               "a type is used with a member: `" + std::string(node.text) + ".max`");
+        return record(node, Ty::Error);
+    }
+    if (symbol == nullptr && module_->functions.count(std::string(node.text)) != 0) {
+        report(DiagnosticCode::InvalidFunctionValue, node,
+               "a named function is not a value: `" + std::string(node.text) + "`",
+               "wrap it in a lambda, for example `int(a : int) { return " + std::string(node.text) +
+                   "(a); }`");
+        return record(node, Ty::Error);
+    }
+    if (symbol == nullptr) {
+        bool field = body_.currentClass != nullptr &&
+                     body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
+        report(DiagnosticCode::UndefinedName, node, "unknown name `" + std::string(node.text) + "`",
+               field ? "a field is reached with `this." + std::string(node.text) +
+                           "` (DECISIONS.md L-7.9)"
+                     : "");
+        return record(node, Ty::Error);
+    }
+    if (symbol->type.is(TyKind::Function) && !functionAllowed &&
+        compilerMutation() != 78) { // mutation 78: a function value escapes
+        report(DiagnosticCode::InvalidFunctionValue, node,
+               "the function `" + std::string(node.text) +
+                   "` can only be called or passed on as an argument",
+               "it cannot be stored, returned or compared");
+        return record(node, Ty::Error);
+    }
+    if (symbol->late && !symbol->assigned && compilerMutation() != 51) { // mutation 51
+        report(DiagnosticCode::UninitializedVariable, node,
+               "`" + std::string(node.text) + "` is read before it is assigned on every path",
+               "assign it on every path before this point");
+        return record(node, Ty::Error);
+    }
+    return record(node, symbol->type);
+}
+
+// A call by name or through a member.
+Ty ExpressionChecker::checkCallExpression(const SyntaxNode &node) {
+    if (node.children[0]->kind == NodeKind::Member) {
+        Ty result = check_.members.checkMethodCall(node);
+        if (node.children[0]->text == "onMessage" && result != Ty::Error) {
+            auto channel = program_.types.find(node.children[0]->children[0]);
+            if (channel != program_.types.end() && isChannelTy(channel->second))
+                check_.threads.checkCallback(node);
+        }
+        return record(node, result);
+    }
+    return record(node, check_.calls.checkCall(node));
+}
+
+// A lambda is a value only as a direct call argument (DECISIONS.md L-5.3).
+Ty ExpressionChecker::checkLambdaExpression(const SyntaxNode &node, bool functionAllowed) {
+    if (functionAllowed)
+        return check_.calls.checkLambda(node);
+    report(DiagnosticCode::InvalidFunctionValue, node,
+           "a lambda can only be written as an argument of a call",
+           "it cannot be stored, returned or kept in a field");
+    return record(node, Ty::Error);
 }
 
 Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint) {

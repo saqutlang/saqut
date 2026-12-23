@@ -125,16 +125,7 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
                 report(DiagnosticCode::DuplicateDeclaration, item, "`default` is given twice");
             hasDefault = true;
         }
-        for (size_t v = 0; v + 1 < item.children.size(); ++v) {
-            if (!usable || subject == Ty::Error) {
-                check_.expressions.checkValue(*item.children[v], Ty::Error);
-                continue;
-            }
-            std::string constant = caseConstant(*item.children[v], subject);
-            if (!constant.empty() && !seen.insert(constant).second)
-                report(DiagnosticCode::DuplicateDeclaration, *item.children[v],
-                       "this case value is handled twice");
-        }
+        checkCaseValues(item, subject, usable, seen);
         check_.scopes.restoreAssignments(before);
         bool terminates = false;
         if (isValue)
@@ -152,19 +143,7 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
         }
         shape.terminates = shape.terminates && terminates;
     }
-    shape.complete = hasDefault;
-    if (!hasDefault && subject.is(TyKind::Enum)) {
-        std::string missing;
-        for (const EnumMember &member : subject.enumInfo()->members)
-            if (seen.count("e" + std::to_string(member.value)) == 0)
-                missing +=
-                    (missing.empty() ? "" : ", ") + subject.enumInfo()->name + "." + member.name;
-        if (missing.empty())
-            shape.complete = true;
-        else if (compilerMutation() != 64) // mutation 64: a missing enum member is accepted
-            report(DiagnosticCode::TypeMismatch, node, "the switch does not handle " + missing,
-                   "add the missing case(s) or a `default`");
-    }
+    shape.complete = hasDefault || coversEnum(node, subject, seen);
     if (!shape.complete) { // no case matched: the switch is skipped
         shape.terminates = false;
         if (!anyReaches)
@@ -177,6 +156,37 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
     if (anyReaches)
         check_.scopes.restoreAssignments(merged);
     return shape;
+}
+
+void FlowChecker::checkCaseValues(const SyntaxNode &item, Ty subject, bool usable,
+                                  std::set<std::string> &seen) {
+    for (size_t v = 0; v + 1 < item.children.size(); ++v) {
+        if (!usable || subject == Ty::Error) {
+            check_.expressions.checkValue(*item.children[v], Ty::Error);
+            continue;
+        }
+        std::string constant = caseConstant(*item.children[v], subject);
+        if (!constant.empty() && !seen.insert(constant).second)
+            report(DiagnosticCode::DuplicateDeclaration, *item.children[v],
+                   "this case value is handled twice");
+    }
+}
+
+// Without `default`: whether the cases name every member of an enum (a missing one is reported).
+bool FlowChecker::coversEnum(const SyntaxNode &node, Ty subject,
+                             const std::set<std::string> &seen) {
+    if (!subject.is(TyKind::Enum))
+        return false;
+    std::string missing;
+    for (const EnumMember &member : subject.enumInfo()->members)
+        if (seen.count("e" + std::to_string(member.value)) == 0)
+            missing += (missing.empty() ? "" : ", ") + subject.enumInfo()->name + "." + member.name;
+    if (missing.empty())
+        return true;
+    if (compilerMutation() != 64) // mutation 64: a missing enum member is accepted
+        report(DiagnosticCode::TypeMismatch, node, "the switch does not handle " + missing,
+               "add the missing case(s) or a `default`");
+    return false;
 }
 
 } // namespace saqut::compiler

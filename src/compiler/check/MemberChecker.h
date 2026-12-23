@@ -25,6 +25,22 @@ class MemberChecker : private CheckerPart {
     static std::string fieldList(const StructInfo &info);
 
   private:
+    bool checkMemberArguments(const frontend::SyntaxNode &node, const MemberSignature &member);
+    // A member found by name, before it is checked against how it is used. `decided`: `member`
+    // is already the answer (nothing: reported).
+    struct MemberLookup {
+        std::optional<MemberSignature> member;
+        std::string owner, available; // for the "has no member" diagnostic
+        bool decided = false;
+    };
+    static MemberLookup found(std::optional<MemberSignature> member);
+    MemberLookup typeMemberLookup(const frontend::SyntaxNode &node, Ty typeName,
+                                  const std::string &name, bool asCall);
+    MemberLookup valueMemberLookup(const frontend::SyntaxNode &node, const std::string &name,
+                                   bool asCall, bool writes);
+    std::optional<MemberSignature> acceptMember(const frontend::SyntaxNode &node,
+                                                const std::string &name, MemberLookup lookup,
+                                                bool asCall);
     void probeMember(const frontend::SyntaxNode &node);
     Ty checkFieldAccess(const frontend::SyntaxNode &node, Ty base);
     Ty typeNameOf(const frontend::SyntaxNode &node) const;

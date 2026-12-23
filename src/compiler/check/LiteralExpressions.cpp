@@ -62,37 +62,8 @@ Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     }
     std::vector<bool> given(info.fields.size(), false);
     bool ok = true;
-    for (const SyntaxNode *initializer : node.children) {
-        std::string name(initializer->text);
-        if (context_.isProbe(name))
-            context_.probe(Probe::Kind::Field, hint);
-        int index = info.fieldIndex(name);
-        if (index < 0) {
-            report(DiagnosticCode::UndefinedName, *initializer,
-                   "`" + info.name + "` has no field `" + name + "`",
-                   "available: " + MemberChecker::fieldList(info));
-            ok = false;
-            if (!initializer->children.empty())
-                checkValue(*initializer->children[0], Ty::Error);
-            continue;
-        }
-        if (given[index]) {
-            report(DiagnosticCode::DuplicateDeclaration, *initializer,
-                   "field `" + name + "` is given twice");
-            ok = false;
-        }
-        given[index] = true;
-        if (initializer->children.empty())
-            continue;
-        Ty expected = substitute(info.fields[index].type, bindingsOf(hint));
-        Ty actual = checkValue(*initializer->children[0], expected);
-        if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
-            report(DiagnosticCode::TypeMismatch, *initializer->children[0],
-                   "field `" + name + "`: expected " + tyName(expected) + ", found " +
-                       tyName(actual));
-            ok = false;
-        }
-    }
+    for (const SyntaxNode *initializer : node.children)
+        ok = checkFieldInitializer(*initializer, hint, given) && ok;
     std::string missing;
     for (size_t i = 0; i < info.fields.size(); ++i)
         if (!given[i] && !info.fields[i].type.is(TyKind::Optional))
@@ -104,6 +75,43 @@ Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         ok = false;
     }
     return ok ? hint : Ty::Error;
+}
+
+// One `name = value` of a struct literal. False: it was reported.
+bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode, Ty hint,
+                                              std::vector<bool> &given) {
+    const SyntaxNode *initializer = &initializerNode;
+    const StructInfo &info = *hint.structInfo();
+    bool ok = true;
+    std::string name(initializer->text);
+    if (context_.isProbe(name))
+        context_.probe(Probe::Kind::Field, hint);
+    int index = info.fieldIndex(name);
+    if (index < 0) {
+        report(DiagnosticCode::UndefinedName, *initializer,
+               "`" + info.name + "` has no field `" + name + "`",
+               "available: " + MemberChecker::fieldList(info));
+        ok = false;
+        if (!initializer->children.empty())
+            checkValue(*initializer->children[0], Ty::Error);
+        return false;
+    }
+    if (given[index]) {
+        report(DiagnosticCode::DuplicateDeclaration, *initializer,
+               "field `" + name + "` is given twice");
+        ok = false;
+    }
+    given[index] = true;
+    if (initializer->children.empty())
+        return ok;
+    Ty expected = substitute(info.fields[index].type, bindingsOf(hint));
+    Ty actual = checkValue(*initializer->children[0], expected);
+    if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
+        report(DiagnosticCode::TypeMismatch, *initializer->children[0],
+               "field `" + name + "`: expected " + tyName(expected) + ", found " + tyName(actual));
+        ok = false;
+    }
+    return ok;
 }
 
 // `a[i]`: arrays only (a string is indexed with `s.at(i)`); the index is an int.

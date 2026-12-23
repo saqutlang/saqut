@@ -23,109 +23,142 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
         return std::nullopt;
     }
     Ty typeName = typeNameOf(object);
-    std::optional<MemberSignature> member;
-    std::string available;
-    std::string owner;
     if (typeName.is(TyKind::Enum)) {
         record(object, typeName);
         return enumMember(node, typeName, asCall);
     }
+    MemberLookup lookup;
     if (typeName != Ty::Error) {
         record(object, typeName);
-        if (asCall) // K-89: a type member written in std/ (`int.parse(s)`)
-            if (FunctionInfo *function = standard_.standardMemberFor(typeName, name, true)) {
-                program_.memberFunctions[&node] = function;
-                program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
-                std::vector<Ty> parameters(function->parameters.begin() + 1,
-                                           function->parameters.end());
-                size_t required = parameters.size();
-                return MemberSignature{BuiltinMember::StandardFunction, true, function->returnType,
-                                       std::move(parameters), required};
-            }
-        member = typeMember(typeName, name);
-        available = availableTypeMembers(typeName);
-        for (const auto &[memberName, functions] : standard_.members()) // K-89: listed too
-            for (const FunctionInfo *function : functions)
-                if (function->typeMember && function->parameters[0] == typeName)
-                    available += (available.empty() ? "" : ", ") + memberName;
-        owner = "type `" + tyName(typeName) + "`";
+        lookup = typeMemberLookup(node, typeName, name, asCall);
     } else {
-        Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
-                                                : check_.expressions.checkValue(object, Ty::Error);
-        if (base == Ty::Error)
-            return std::nullopt;
-        // built in members of `channel<T>`, though the type behind it is a std class
-        bool channelMember = isChannelTy(base) && valueMember(base, name).has_value();
-        if (!channelMember && base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {
-            if (asCall)
-                return classMethod(node, base);
-            Ty field = checkClassField(node, base, writes);
-            if (field == Ty::Error)
-                return std::nullopt;
-            return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
-        }
-        if (!channelMember && base.is(TyKind::Struct)) {
-            if (asCall) {
-                report(DiagnosticCode::InvalidOperandType, node,
-                       "`" + tyName(base) + "` has no methods: a struct holds only fields",
-                       "write a function that takes the struct as a parameter");
-                return std::nullopt;
-            }
-            Ty field = checkFieldAccess(node, base);
-            if (field == Ty::Error)
-                return std::nullopt;
-            return MemberSignature{BuiltinMember::StructField, false, field, {}, 0};
-        }
-        // a member written in std/ (DECISIONS.md K-78) is looked up before the built-in table
-        if (asCall) {
-            if (FunctionInfo *function = standard_.standardMemberFor(base, name)) {
-                program_.memberFunctions[&node] = function;
-                program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
-                if (!function->typeParameters.empty()) // checked by checkMethodCall
-                    return MemberSignature{BuiltinMember::StandardFunction, true, Ty::Error, {}, 0};
-                std::vector<Ty> parameters(function->parameters.begin() + 1,
-                                           function->parameters.end());
-                size_t required = parameters.size();
-                return MemberSignature{BuiltinMember::StandardFunction, true, function->returnType,
-                                       std::move(parameters), required};
-            }
-        }
-        if (!asCall && standard_.standardMemberFor(base, name) != nullptr) {
-            report(DiagnosticCode::InvalidOperandType, node,
-                   "`" + name + "` is a method: call it with `(...)`");
-            return std::nullopt;
-        }
-        member = valueMember(base, name);
-        available = availableValueMembers(base);
-        for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
-            for (const FunctionInfo *function : functions)
-                if (!function->typeMember && function->parameters[0] == base)
-                    available += (available.empty() ? "" : ", ") + memberName;
-        owner = "`" + tyName(base) + "`";
+        lookup = valueMemberLookup(node, name, asCall, writes);
     }
-    if (!member && name == "bytes" &&
+    if (lookup.decided)
+        return lookup.member;
+    return acceptMember(node, name, std::move(lookup), asCall);
+}
+
+// `int.parse`, `int.max`: a member of a type name.
+MemberChecker::MemberLookup MemberChecker::typeMemberLookup(const SyntaxNode &node, Ty typeName,
+                                                            const std::string &name, bool asCall) {
+    MemberLookup lookup;
+    if (asCall) // K-89: a type member written in std/ (`int.parse(s)`)
+        if (FunctionInfo *function = standard_.standardMemberFor(typeName, name, true)) {
+            program_.memberFunctions[&node] = function;
+            program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
+            std::vector<Ty> parameters(function->parameters.begin() + 1,
+                                       function->parameters.end());
+            size_t required = parameters.size();
+            return found(MemberSignature{BuiltinMember::StandardFunction, true,
+                                         function->returnType, std::move(parameters), required});
+        }
+    lookup.member = typeMember(typeName, name);
+    lookup.available = availableTypeMembers(typeName);
+    for (const auto &[memberName, functions] : standard_.members()) // K-89: listed too
+        for (const FunctionInfo *function : functions)
+            if (function->typeMember && function->parameters[0] == typeName)
+                lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+    lookup.owner = "type `" + tyName(typeName) + "`";
+    return lookup;
+}
+
+// `x.name`: a field or method of the value's class or struct, a std member or a built-in one.
+MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &node,
+                                                             const std::string &name, bool asCall,
+                                                             bool writes) {
+    const SyntaxNode &object = *node.children[0];
+    MemberLookup lookup;
+    Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
+                                            : check_.expressions.checkValue(object, Ty::Error);
+    if (base == Ty::Error)
+        return found(std::nullopt);
+    // built in members of `channel<T>`, though the type behind it is a std class
+    bool channelMember = isChannelTy(base) && valueMember(base, name).has_value();
+    if (!channelMember && base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {
+        if (asCall)
+            return found(classMethod(node, base));
+        Ty field = checkClassField(node, base, writes);
+        if (field == Ty::Error)
+            return found(std::nullopt);
+        return found(MemberSignature{BuiltinMember::StructField, false, field, {}, 0});
+    }
+    if (!channelMember && base.is(TyKind::Struct)) {
+        if (asCall) {
+            report(DiagnosticCode::InvalidOperandType, node,
+                   "`" + tyName(base) + "` has no methods: a struct holds only fields",
+                   "write a function that takes the struct as a parameter");
+            return found(std::nullopt);
+        }
+        Ty field = checkFieldAccess(node, base);
+        if (field == Ty::Error)
+            return found(std::nullopt);
+        return found(MemberSignature{BuiltinMember::StructField, false, field, {}, 0});
+    }
+    // a member written in std/ (DECISIONS.md K-78) is looked up before the built-in table
+    if (asCall) {
+        if (FunctionInfo *function = standard_.standardMemberFor(base, name)) {
+            program_.memberFunctions[&node] = function;
+            program_.builtinMembers[&node] = BuiltinMember::StandardFunction;
+            if (!function->typeParameters.empty()) // checked by checkMethodCall
+                return found(
+                    MemberSignature{BuiltinMember::StandardFunction, true, Ty::Error, {}, 0});
+            std::vector<Ty> parameters(function->parameters.begin() + 1,
+                                       function->parameters.end());
+            size_t required = parameters.size();
+            return found(MemberSignature{BuiltinMember::StandardFunction, true,
+                                         function->returnType, std::move(parameters), required});
+        }
+    }
+    if (!asCall && standard_.standardMemberFor(base, name) != nullptr) {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "`" + name + "` is a method: call it with `(...)`");
+        return found(std::nullopt);
+    }
+    lookup.member = valueMember(base, name);
+    lookup.available = availableValueMembers(base);
+    for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
+        for (const FunctionInfo *function : functions)
+            if (!function->typeMember && function->parameters[0] == base)
+                lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+    lookup.owner = "`" + tyName(base) + "`";
+    return lookup;
+}
+
+// What was looked up must exist and be used as what it is (called or read).
+std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &node,
+                                                           const std::string &name,
+                                                           MemberLookup lookup, bool asCall) {
+    if (!lookup.member && name == "bytes" &&
         compilerMutation() == 119 && // mutation 119: bytes() works anywhere
-        owner == "`" + tyName(Ty::String) + "`")
-        member = MemberSignature{BuiltinMember::StringByteLength, true, Ty::Int, {}, 0};
-    if (!member && name == "bytes" && owner == "`" + tyName(Ty::String) + "`") {
+        lookup.owner == "`" + tyName(Ty::String) + "`")
+        lookup.member = MemberSignature{BuiltinMember::StringByteLength, true, Ty::Int, {}, 0};
+    if (!lookup.member && name == "bytes" && lookup.owner == "`" + tyName(Ty::String) + "`") {
         report(DiagnosticCode::InvalidOperandType, node,
                "`bytes()` is only valid as a for-each source",
                "write `for (const b : byte in s.bytes())`");
         return std::nullopt;
     }
-    if (!member) {
-        report(DiagnosticCode::UndefinedName, node, owner + " has no member `" + name + "`",
-               available.empty() ? "" : "available: " + available);
+    if (!lookup.member) {
+        report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
+               lookup.available.empty() ? "" : "available: " + lookup.available);
         return std::nullopt;
     }
-    if (member->isMethod != asCall) {
+    if (lookup.member->isMethod != asCall) {
         report(DiagnosticCode::InvalidOperandType, node,
-               member->isMethod ? "`" + name + "` is a method: call it with `(...)`"
-                                : "`" + name + "` is not a method: remove the `(...)`");
+               lookup.member->isMethod ? "`" + name + "` is a method: call it with `(...)`"
+                                       : "`" + name + "` is not a method: remove the `(...)`");
         return std::nullopt;
     }
-    program_.builtinMembers[&node] = member->member;
-    return member;
+    program_.builtinMembers[&node] = lookup.member->member;
+    return lookup.member;
+}
+
+MemberChecker::MemberLookup MemberChecker::found(std::optional<MemberSignature> member) {
+    MemberLookup lookup;
+    lookup.member = std::move(member);
+    lookup.decided = true;
+    return lookup;
 }
 
 Ty MemberChecker::checkMember(const SyntaxNode &node) {
@@ -175,7 +208,6 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
                    " argument(s), found " + std::to_string(count));
         return Ty::Error;
     }
-    bool ok = true;
     Ty receiver = Ty::Error;
     if (member->member == BuiltinMember::ClassMethod) {
         auto found = program_.types.find(callee.children[0]);
@@ -186,8 +218,18 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
         return check_.threads.checkSendArgument(node, receiver) ? member->result : Ty::Error;
     if (check_.threads.rejectTransferKeywords(node))
         return Ty::Error;
+    bool ok = checkMemberArguments(node, *member);
+    if (ok && member->member == BuiltinMember::StandardFunction)
+        uses_.recordCallTarget(node, *program_.memberFunctions.at(&callee));
+    return ok ? member->result : Ty::Error;
+}
+
+bool MemberChecker::checkMemberArguments(const SyntaxNode &node, const MemberSignature &member) {
+    const SyntaxNode &callee = *node.children[0];
+    size_t count = node.children.size() - 1;
+    bool ok = true;
     for (size_t i = 0; i < count; ++i) {
-        Ty expected = member->parameters[i];
+        Ty expected = member.parameters[i];
         Ty actual = check_.calls.checkArgumentValue(*node.children[i + 1], expected);
         if (actual == Ty::Error) {
             ok = false;
@@ -198,9 +240,7 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
             ok = false;
         }
     }
-    if (ok && member->member == BuiltinMember::StandardFunction)
-        uses_.recordCallTarget(node, *program_.memberFunctions.at(&callee));
-    return ok ? member->result : Ty::Error;
+    return ok;
 }
 
 std::string MemberChecker::fieldList(const StructInfo &info) {

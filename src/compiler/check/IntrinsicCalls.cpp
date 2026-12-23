@@ -142,8 +142,42 @@ Ty CallChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic)
 }
 
 Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
-    std::vector<Ty> expected;
-    Ty result = Ty::Void;
+    switch (intrinsic.intrinsic) {
+    case Intrinsic::ChannelSend:
+    case Intrinsic::ChannelReceive:
+    case Intrinsic::ChannelClose:
+    case Intrinsic::MutexLock:
+    case Intrinsic::MutexGet:
+    case Intrinsic::MutexUnlock:
+    case Intrinsic::AtomicGet:
+    case Intrinsic::AtomicSet:
+    case Intrinsic::AtomicCas:
+    case Intrinsic::AtomicAdd:
+    case Intrinsic::AtomicSub:
+        return checkHandleCall(node, intrinsic);
+    case Intrinsic::ArraySetUnchecked:
+        return checkUncheckedStore(node, intrinsic);
+    case Intrinsic::ArrayFill:
+        return checkFill(node, intrinsic);
+    case Intrinsic::ArrayPushReserved:
+        return checkPushReserved(node, intrinsic);
+    case Intrinsic::ElementText:
+        return checkElementText(node, intrinsic);
+    default:
+        break;
+    }
+    std::optional<IntrinsicSignature> signature = intrinsicSignature(node, intrinsic);
+    if (!signature)
+        return Ty::Error;
+    return checkIntrinsicArguments(node, intrinsic, *signature);
+}
+
+// The argument types and the result of an intrinsic with a fixed shape. Nothing: already reported.
+std::optional<CallChecker::IntrinsicSignature>
+CallChecker::intrinsicSignature(const SyntaxNode &node, const FunctionInfo &intrinsic) {
+    IntrinsicSignature signature;
+    std::vector<Ty> &expected = signature.expected;
+    Ty &result = signature.result;
     switch (intrinsic.intrinsic) {
     case Intrinsic::ArrayPop:
         expected = {Ty::Error}; // any array, checked below
@@ -168,7 +202,7 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         if (node.children.size() == 2 && node.children[1]->kind != frontend::NodeKind::Integer) {
             report(DiagnosticCode::TypeMismatch, *node.children[1],
                    "`__panic` takes an integer literal (the panic code)");
-            return Ty::Error;
+            return std::nullopt;
         }
         break;
     case Intrinsic::StringToBytes:
@@ -179,20 +213,6 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         expected = {Ty::arrayOf(Ty::Byte)};
         result = Ty::String;
         break;
-    case Intrinsic::ChannelSend:
-    case Intrinsic::ChannelReceive:
-    case Intrinsic::ChannelClose:
-    case Intrinsic::MutexLock:
-    case Intrinsic::MutexGet:
-    case Intrinsic::MutexUnlock:
-    case Intrinsic::AtomicGet:
-    case Intrinsic::AtomicSet:
-    case Intrinsic::AtomicCas:
-    case Intrinsic::AtomicAdd:
-    case Intrinsic::AtomicSub:
-        return checkHandleCall(node, intrinsic);
-    case Intrinsic::ArraySetUnchecked:
-        return checkUncheckedStore(node, intrinsic);
     case Intrinsic::StringLetters:
         expected = {Ty::String};
         result = Ty::Int;
@@ -204,12 +224,10 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         if (body_.function.eachLoops.empty() || !body_.function.eachLoops.back()) {
             report(DiagnosticCode::NotSupportedYet, node,
                    "`__foreach_index` is only valid inside the body of a for-each over an array");
-            return Ty::Error;
+            return std::nullopt;
         }
         result = Ty::Int;
         break;
-    case Intrinsic::ArrayFill:
-        return checkFill(node, intrinsic);
     case Intrinsic::ArraySetLen:
         expected = {Ty::Error, Ty::Int}; // any array, the length
         break;
@@ -217,31 +235,36 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         expected = {Ty::String, Ty::Byte, Ty::Int};
         result = Ty::Int;
         break;
-    case Intrinsic::ElementText: { // any value: the emitter picks the text function of its type
-        if (node.children.size() != 2) {
-            report(DiagnosticCode::WrongArgumentCount, node, "`__element_text` takes 1 argument");
-            return Ty::Error;
-        }
-        if (checkArgumentValue(*node.children[1], Ty::Error) == Ty::Error)
-            return Ty::Error;
-        uses_.recordCallTarget(node, intrinsic);
-        return Ty::String;
-    }
     case Intrinsic::StringCopy:
         expected = {Ty::String, Ty::Int, Ty::String, Ty::Int, Ty::Int};
         break;
-    case Intrinsic::ArrayPushReserved:
-        return checkPushReserved(node, intrinsic);
     case Intrinsic::ArrayReserve:
         expected = {Ty::Error, Ty::Int}; // any array, the element count
         break;
-    case Intrinsic::None:
+    default: // None, and the ones checkIntrinsicCall handles itself
+        return std::nullopt;
+    }
+    return signature;
+}
+
+// `__element_text(x)`: any value, the emitter picks the text function of its type.
+Ty CallChecker::checkElementText(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 2) {
+        report(DiagnosticCode::WrongArgumentCount, node, "`__element_text` takes 1 argument");
         return Ty::Error;
     }
+    if (checkArgumentValue(*node.children[1], Ty::Error) == Ty::Error)
+        return Ty::Error;
+    uses_.recordCallTarget(node, intrinsic);
+    return Ty::String;
+}
+
+Ty CallChecker::checkIntrinsicArguments(const SyntaxNode &node, FunctionInfo &intrinsic,
+                                        const IntrinsicSignature &signature) {
     size_t count = node.children.size() - 1;
-    if (count != expected.size()) {
+    if (count != signature.expected.size()) {
         report(DiagnosticCode::WrongArgumentCount, node,
-               "`" + intrinsic.name + "` takes " + std::to_string(expected.size()) +
+               "`" + intrinsic.name + "` takes " + std::to_string(signature.expected.size()) +
                    " argument(s), found " + std::to_string(count));
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);
@@ -249,9 +272,10 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     }
     bool ok = true;
     for (size_t i = 0; i < count; ++i) {
-        Ty actual = checkArgumentValue(*node.children[i + 1], expected[i]);
-        bool fits = expected[i] == Ty::Error ? actual.is(TyKind::Array)
-                                             : types_.accepts(expected[i], actual);
+        Ty actual = checkArgumentValue(*node.children[i + 1], signature.expected[i]);
+        bool fits = signature.expected[i] == Ty::Error
+                        ? actual.is(TyKind::Array)
+                        : types_.accepts(signature.expected[i], actual);
         if (actual == Ty::Error) {
             ok = false;
         } else if (!fits) {
@@ -264,7 +288,7 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     if (!ok)
         return Ty::Error;
     uses_.recordCallTarget(node, intrinsic);
-    return result;
+    return signature.result;
 }
 
 } // namespace saqut::compiler

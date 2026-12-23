@@ -6,6 +6,7 @@
 #include "compiler/check/StandardLibrary.h"
 #include "compiler/check/UseGraphRecorder.h"
 #include <string>
+#include <vector>
 
 namespace saqut::compiler {
 
@@ -23,6 +24,13 @@ class ExpressionChecker : private CheckerPart {
     Ty checkIndex(const frontend::SyntaxNode &node);
 
   private:
+    bool checkFieldInitializer(const frontend::SyntaxNode &initializer, Ty hint,
+                               std::vector<bool> &given);
+    Ty checkShareKeyword(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkCopyKeyword(const frontend::SyntaxNode &node, Ty hint);
+    Ty checkName(const frontend::SyntaxNode &node, bool functionAllowed);
+    Ty checkCallExpression(const frontend::SyntaxNode &node);
+    Ty checkLambdaExpression(const frontend::SyntaxNode &node, bool functionAllowed);
     Ty checkIntegerLiteral(const frontend::SyntaxNode &node, Ty hint, bool negated);
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);

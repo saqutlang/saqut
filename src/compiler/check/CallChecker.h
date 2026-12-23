@@ -5,6 +5,7 @@
 #include "compiler/check/CheckContext.h"
 #include "compiler/check/StandardLibrary.h"
 #include "compiler/check/UseGraphRecorder.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,21 @@ class CallChecker : private CheckerPart {
     Ty checkLambda(const frontend::SyntaxNode &node);
 
   private:
+    std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
+                                         const FunctionInfo &target, const Ty *receiver,
+                                         TypeBindings &bindings);
+    std::optional<std::vector<Ty>> typeArgumentsOf(const frontend::SyntaxNode &node,
+                                                   const FunctionInfo &target,
+                                                   const TypeBindings &bindings);
+    struct IntrinsicSignature {
+        std::vector<Ty> expected; // Ty::Error: any array
+        Ty result = Ty::Void;
+    };
+    std::optional<IntrinsicSignature> intrinsicSignature(const frontend::SyntaxNode &node,
+                                                         const FunctionInfo &intrinsic);
+    Ty checkElementText(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkIntrinsicArguments(const frontend::SyntaxNode &node, FunctionInfo &intrinsic,
+                               const IntrinsicSignature &signature);
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);

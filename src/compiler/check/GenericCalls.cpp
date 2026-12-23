@@ -26,6 +26,33 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         return Ty::Error;
     }
     TypeBindings bindings;
+    std::vector<Ty> actual = bindGenericArguments(node, target, receiver, bindings);
+    for (Ty type : actual)
+        if (type == Ty::Error)
+            return Ty::Error;
+    std::optional<std::vector<Ty>> arguments = typeArgumentsOf(node, target, bindings);
+    if (!arguments)
+        return Ty::Error;
+    bool ok = true;
+    for (size_t i = first; i < count; ++i) {
+        Ty expected = substitute(target.parameters[i], bindings);
+        if (!types_.accepts(expected, actual[i])) {
+            report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
+                   "argument " + std::to_string(i - first + 1) + " of `" + target.name +
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]));
+            ok = false;
+        }
+    }
+    program_.typeArguments[&node] = *arguments;
+    return ok ? substitute(target.returnType, bindings) : Ty::Error;
+}
+
+// The argument types of a generic call, binding the type parameters on the way.
+std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
+                                                  const FunctionInfo &target, const Ty *receiver,
+                                                  TypeBindings &bindings) {
+    size_t first = receiver != nullptr ? 1 : 0;
+    size_t count = node.children.size() - 1 + first;
     std::vector<Ty> actual(count, Ty::Error);
     if (receiver != nullptr) {
         actual[0] = *receiver;
@@ -42,9 +69,13 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
                 checkArgumentValue(argument, containsTypeParameter(hint) ? Ty::Error : hint);
             types_.unify(target.parameters[i], actual[i], target, bindings);
         }
-    for (Ty type : actual)
-        if (type == Ty::Error)
-            return Ty::Error;
+    return actual;
+}
+
+// Every type parameter must be worked out and meet its constraint. Nothing: reported.
+std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &node,
+                                                            const FunctionInfo &target,
+                                                            const TypeBindings &bindings) {
     std::vector<Ty> arguments;
     for (const TypeParameterInfo *parameter : target.typeParameters) {
         Ty bound = Ty::Error;
@@ -55,7 +86,7 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
             report(DiagnosticCode::TypeMismatch, node,
                    "the type `" + parameter->name + "` of `" + target.name +
                        "` cannot be worked out from the arguments");
-            return Ty::Error;
+            return std::nullopt;
         }
         if (!TypeResolver::satisfies(bound, parameter->constraint) &&
             compilerMutation() != 93) { // mutation 93
@@ -63,22 +94,11 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
                    tyName(bound) + " is not " +
                        TypeResolver::constraintName(parameter->constraint) + " (needed by `" +
                        parameter->name + "` of `" + target.name + "`)");
-            return Ty::Error;
+            return std::nullopt;
         }
         arguments.push_back(bound);
     }
-    bool ok = true;
-    for (size_t i = first; i < count; ++i) {
-        Ty expected = substitute(target.parameters[i], bindings);
-        if (!types_.accepts(expected, actual[i])) {
-            report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
-                   "argument " + std::to_string(i - first + 1) + " of `" + target.name +
-                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]));
-            ok = false;
-        }
-    }
-    program_.typeArguments[&node] = arguments;
-    return ok ? substitute(target.returnType, bindings) : Ty::Error;
+    return arguments;
 }
 
 Ty CallChecker::checkPrint(const SyntaxNode &node) {
