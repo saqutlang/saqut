@@ -271,7 +271,7 @@ run_isolated() { # address space limit in KiB or "", timeout in seconds, command
     exec setsid timeout "$@"
   ) >"$tmp/pipe" 2>&1 &
   session=$!
-  wait "$session"
+  wait "$session" 2>/dev/null # without the job message of an aborted run
   rc=$?
   end_session
   wait "$reader"
