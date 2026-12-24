@@ -12,6 +12,7 @@
 #include "frontend/Token.h"
 
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace saqut::frontend {
@@ -82,6 +83,8 @@ class Parser {
                std::string suggestion = {}, SourceSpan fixSpan = {}, std::string_view fixText = {});
     void warning(DiagnosticCode code, SourceSpan span, std::string message);
     std::string describe(const Token &token) const;
+    // The hint of the reserved word at the current token.
+    std::string hintOfCurrent() const;
     bool enterDepth();
     void leaveDepth() { --depth_; }
     void jumpToEnd() { position_ = tokens_.size() - 1; }
@@ -114,6 +117,11 @@ class Parser {
     const SyntaxNode *parseSpreadMisplaced();
     void checkVariadicPlacement(const SyntaxNode &list);
     const SyntaxNode *parsePrimaryError();
+    // ParserLaterWords.cpp: the words of DECISIONS.md K-150 inside an expression
+    const SyntaxNode *parseLaterWord();
+    const SyntaxNode *parseTypeTest(const SyntaxNode *operand);
+    bool atTypeTest() const;
+    void skipGroup(); // from a `(` or `{` to the bracket that closes it
     size_t lambdaParenthesis(bool &generic) const;
     bool isLambdaStart() const;
     const SyntaxNode *parseParameterList(bool isLambda = false);
@@ -154,6 +162,7 @@ class Parser {
     // (to a `;` or the end of its first balanced `{ }`) and returns an ErrorStatement.
     // `what` is the subject of "... not supported yet" (e.g. "`switch` is reserved and").
     SyntaxNode *parseUnsupported(const std::string &what, const std::string &suggestion = {});
+    void skipConstruct();
     // True for `Type name<...>(`: a generic function declaration (unsupported).
     bool looksLikeGenericFunction() const;
 
@@ -188,7 +197,8 @@ class Parser {
     size_t position_ = 0;
     size_t previousEnd_ = 0;
     size_t depth_ = 0;
-    bool script_ = false; // the last statement needs no `;`
+    std::unordered_set<TokenKind> memberWords_; // words of K-150 the file has as members
+    bool script_ = false;                       // the last statement needs no `;`
     size_t lastDiagnosticOffset_ = static_cast<size_t>(-1);
     SyntaxArena arena_;
     ParserStatistics statistics_;

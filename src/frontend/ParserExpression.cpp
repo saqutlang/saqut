@@ -3,6 +3,8 @@
 // chaining rules are there too.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "frontend/ReservedNames.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::frontend {
 
@@ -183,7 +185,9 @@ const SyntaxNode *Parser::parsePostfix() {
             advance();
             // `from` is a keyword of `import`, but after `.` it names a member: `Color.from(n)`
             // (DECISIONS.md L-7.8)
-            bool member = at(TokenKind::Identifier) || at(TokenKind::From);
+            // The words of K-150 are free after a dot (mutation 882: a member name is refused)
+            bool member = at(TokenKind::Identifier) || at(TokenKind::From) ||
+                          (isLaterWord(current().kind) && compilerMutation() != 882);
             if (!member) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "a field name was expected after `.`, found: " + describe(current()));
@@ -209,6 +213,8 @@ const SyntaxNode *Parser::parsePostfix() {
             expression = parseQuestionSuffix(expression);
             if (expression->kind == NodeKind::ErrorExpression)
                 break;
+        } else if (atTypeTest()) {
+            expression = parseTypeTest(expression);
         } else if (at(TokenKind::Catch) || at(TokenKind::Else)) {
             expression = parseHandlerSuffix(expression);
             if (frontendMutation() == 31)

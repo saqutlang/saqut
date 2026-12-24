@@ -1,0 +1,25 @@
+// DECISIONS.md K-150: what the hints of the reserved words show does compile.
+class Point { public Point() {} }
+class Money {
+    public cents : int;
+    public Money() { this.cents = 1; }
+    public int plus(other : int) { return this.cents + other; }
+}
+Result<int> half(n : int) {
+    if (n % 2 != 0) { return Error("..."); }
+    return n / 2;
+}
+void work(results : channel<int>) { results.send(1); }
+int main() {
+    let n : int = half(2) catch e { yield 0; };
+    switch (n) { case 1: print("one"); default: print("other"); }
+    let results : channel<int> = channel<int>(1);
+    spawn work(results);
+    print(results.receive() ?? 0);
+    let p : Point = new Point();
+    print(new Money().plus(2));
+    return 0;
+}
+// OUTPUT: one
+// OUTPUT: 1
+// OUTPUT: 3

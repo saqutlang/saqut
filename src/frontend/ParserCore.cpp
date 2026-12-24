@@ -2,6 +2,8 @@
 // (issue #311 steps 3, 5). The file entry points (parseSourceUnit/parseSingleExpression) live here.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "frontend/ReservedNames.h"
+#include "frontend/ReservedWordHints.h"
 
 #include <algorithm>
 
@@ -14,6 +16,7 @@ Parser::Parser(const SourceFile &file, DiagnosticSink &sink, const std::vector<T
             tokens_.push_back(token);
     if (tokens_.empty() || tokens_.back().kind != TokenKind::EndOfFile)
         tokens_.push_back(Token{});
+    memberWords_ = readLaterWordNames(tokens_, sink_);
 }
 
 const Token &Parser::lookahead(size_t distance) const {
@@ -49,6 +52,13 @@ bool Parser::accept(TokenKind kind) {
         return false;
     advance();
     return true;
+}
+
+std::string Parser::hintOfCurrent() const {
+    std::string hint(reservedWordHint(current().kind));
+    if (memberWords_.count(current().kind) != 0)
+        hint += "; the member is reached as `this." + std::string(current().text) + "`";
+    return hint;
 }
 
 std::string Parser::describe(const Token &token) const {

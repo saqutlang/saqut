@@ -1,0 +1,34 @@
+// DECISIONS.md K-150: each word as a bare name, one error for each, however often it is used.
+int main() {
+    let is : int = 1; is = 2; print(is);
+    let match : int = 1; match = 2; print(match);
+    let union : int = 1; union = 2; print(union);
+    let abstract : int = 1; abstract = 2; print(abstract);
+    let constructor : int = 1; constructor = 2; print(constructor);
+    let async : int = 1; async = 2; print(async);
+    let await : int = 1; await = 2; print(await);
+    let try : int = 1; try = 2; print(try);
+    let throw : int = 1; throw = 2; print(throw);
+    let finally : int = 1; finally = 2; print(finally);
+    let operator : int = 1; operator = 2; print(operator);
+    let typeof : int = 1; typeof = 2; print(typeof);
+    let instanceof : int = 1; instanceof = 2; print(instanceof);
+    let macro : int = 1; macro = 2; print(macro);
+    let defer : int = 1; defer = 2; print(defer);
+    return 0;
+}
+// ERROR: error_reserved_later_names.sqt:3:9: error: `is` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:4:9: error: `match` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:5:9: error: `union` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:6:9: error: `abstract` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:7:9: error: `constructor` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:8:9: error: `async` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:9:9: error: `await` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:10:9: error: `try` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:11:9: error: `throw` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:12:9: error: `finally` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:13:9: error: `operator` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:14:9: error: `typeof` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:15:9: error: `instanceof` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:16:9: error: `macro` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_names.sqt:17:9: error: `defer` is a reserved word and cannot be a name [UnsupportedSyntax]

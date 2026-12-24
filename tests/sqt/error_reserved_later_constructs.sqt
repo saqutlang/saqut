@@ -1,0 +1,47 @@
+// DECISIONS.md K-150: what each word would start in another language: one error for each.
+abstract class A { public abstract void f(); }
+union U { a : int; }
+async void later() {}
+class B {
+    abstract void g();
+    async void f() {}
+    constructor() {}
+    public constructor(a : int) {}
+    public operator +(other : B) : B { return other; }
+}
+macro twice(x) { x; x; }
+int main() {
+    let x : int = 1;
+    try { print(x); } catch e { print(e); }
+    finally { print(x); }
+    throw Error("x");
+    defer print(x);
+    await later();
+    let a : int = await later();
+    if (x is int) {}
+    if (x instanceof A) {}
+    let s : string = typeof x;
+    let m : int = match (x) { x };
+    match (x) { case 1: print("a"); }
+    return 0;
+}
+// ERROR: error_reserved_later_constructs.sqt:2:1: error: `abstract` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:3:1: error: `union` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:4:1: error: `async` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:6:5: error: `abstract` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:7:5: error: `async` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:8:5: error: `constructor` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:9:12: error: `constructor` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:10:12: error: `operator` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:12:1: error: `macro` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:15:5: error: `try` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:16:5: error: `finally` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:17:5: error: `throw` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:18:5: error: `defer` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:19:5: error: `await` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:20:19: error: `await` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:21:11: error: `is` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:22:11: error: `instanceof` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:23:22: error: `typeof` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:24:19: error: `match` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_constructs.sqt:25:5: error: `match` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]

@@ -1,0 +1,24 @@
+// DECISIONS.md K-150: these stay ordinary names: `type`, `data`, `get`, `set`, `out`, words that
+// only contain a reserved one, other cases of letters; strings and comments are not looked at.
+struct type { data : int; }
+int get(set : int) { return set + 1; }
+int main() {
+    let out : type = {data = 1};
+    let island : int = get(out.data);
+    let matches : int = island + 1;
+    let tryAgain : int = matches + 1;
+    let Match : int = tryAgain + 1;
+    let TRY : int = Match + 1;
+    let Is : int = TRY + 1;
+    let data : int = Is + 1;
+    let type : int = data + 1;
+    let is_ : int = type + 1;
+    let _defer : int = is_ + 1;
+    // try { await match } is defer
+    /* let macro = 1; */
+    print("is match union try throw defer macro");
+    print(_defer);
+    return 0;
+}
+// OUTPUT: is match union try throw defer macro
+// OUTPUT: 11
