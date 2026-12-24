@@ -82,6 +82,14 @@ void *rt_ffi_error_reason() {
         return makeString("the output is too large for an array; use startProcess");
     case kErrorInputClosed:
         return makeString("the input is closed");
+    case kErrorFileClosed:
+        return makeString("the file is closed");
+    case kErrorMaximum:
+        return makeString("`max` must be at least 1");
+    case kErrorLineTooLong:
+        return makeString("the line is too long for a string");
+    case kErrorPrefix:
+        return makeString("the prefix contains a `/`");
     default:
         break;
     }

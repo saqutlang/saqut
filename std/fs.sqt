@@ -1,4 +1,5 @@
-// `import { readFile, writeFile } from "fs";` Files and directories (DECISIONS.md K-132, K-139).
+// `import { readFile, writeFile, openRead, File } from "fs";` Files and directories (DECISIONS.md
+// K-132, K-139, K-155).
 // The bodies are C++ (src/runtime/ffi_fs*.cpp) and run on the blocking pool: the calling green
 // thread waits, the others go on. Paths are passed as they are; one with a zero byte is refused.
 // An operation that can fail returns a `Result` whose message names the operation, the path and the
@@ -142,7 +143,120 @@ export Result<long> modifiedTime(path : string) {
     return time[0];
 }
 
-// ---- directories
+// ======== open files
+
+long fsOpen(path : string, mode : int) : rt_fs_open from "runtime";
+bool fsFileRead(file : long, max : int, into : byte[]) : rt_fs_file_read from "runtime";
+int fsFileLine(file : long, into : byte[]) : rt_fs_file_line from "runtime";
+bool fsFileWrite(file : long, data : byte[]) : rt_fs_file_write from "runtime";
+long fsFileControl(file : long, what : int, argument : long) : rt_fs_file_control from "runtime";
+void fsFileClose(file : long) : rt_fs_file_close from "runtime";
+
+// An open file. Who opens it closes it. `id` names it in the runtime and is never used again, so a
+// copy of a closed file stays closed. Threads may share it. It is not inherited by child processes.
+export struct File {
+    id : long;
+    path : string;
+}
+
+Result<File> fsOpenFile(operation : string, path : string, mode : int) {
+    let id : long = fsOpen(path, mode);
+    if (id < 0) {
+        return Error(fsMessage(operation, path));
+    }
+    let file : File = {id = id, path = path};
+    return file;
+}
+
+// Opens an existing file for reading.
+export Result<File> openRead(path : string) {
+    return fsOpenFile("openRead", path, 0);
+}
+
+// Opens for writing: creates the file, or empties an existing one.
+export Result<File> openWrite(path : string) {
+    return fsOpenFile("openWrite", path, 1);
+}
+
+// Opens for writing at the end, creating the file if needed. Every write goes to the end.
+export Result<File> openAppend(path : string) {
+    return fsOpenFile("openAppend", path, 2);
+}
+
+// Opens an existing file for reading and writing without emptying it.
+export Result<File> openUpdate(path : string) {
+    return fsOpenFile("openUpdate", path, 3);
+}
+
+// The next bytes, `max` of them unless the file ends first. An empty array: the end of the file
+// (a later read gets what was appended meanwhile). `max` below 1 is an error.
+export Result<byte[]> read(self : File, max : int) {
+    let data : byte[] = [];
+    if (!fsFileRead(self.id, max, data)) {
+        return Error(fsMessage("read", self.path));
+    }
+    return data;
+}
+
+// The next line without its `\n`, null at the end of the file. A last line without `\n` is a line;
+// a `\r` before the `\n` stays.
+export Result<opt<string>> readLine(self : File) {
+    let data : byte[] = [];
+    let status : int = fsFileLine(self.id, data);
+    if (status == 2) {
+        return Error(fsMessage("readLine", self.path));
+    }
+    if (status == 1) {
+        return null;
+    }
+    return data as string;
+}
+
+// Writes all of `data` at the current position (at the end for `openAppend`).
+export Result<void> write(self : File, data : byte[]) {
+    if (!fsFileWrite(self.id, data)) {
+        return Error(fsMessage("write", self.path));
+    }
+    return;
+}
+
+Result<long> fsControl(file : File, operation : string, what : int, argument : long) {
+    let answer : long = fsFileControl(file.id, what, argument);
+    if (answer < 0) {
+        return Error(fsMessage(operation, file.path));
+    }
+    return answer;
+}
+
+// Moves to `position` bytes from the start; it may be beyond the end.
+export Result<void> seek(self : File, position : long) {
+    fsControl(self, "seek", 1, position)?;
+    return;
+}
+
+// Where the next read or write happens, in bytes from the start.
+export Result<long> position(self : File) {
+    return fsControl(self, "position", 0, 0);
+}
+
+// Cuts or extends (with zeros) the file to `size` bytes; the position does not move.
+export Result<void> truncate(self : File, size : long) {
+    fsControl(self, "truncate", 2, size)?;
+    return;
+}
+
+// Waits until what was written is really on the disk.
+export Result<void> sync(self : File) {
+    fsControl(self, "sync", 3, 0)?;
+    return;
+}
+
+// Closes the file and releases its lock. Closing it again does nothing.
+export void close(self : File) {
+    fsFileClose(self.id);
+}
+
+// ======== directories
 
 // The names in the directory, sorted.
 export Result<string[]> list(path : string) {

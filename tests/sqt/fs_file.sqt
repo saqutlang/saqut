@@ -1,0 +1,237 @@
+// std "fs": `File` — opening, reading, lines, writing, position, size, closing, threads.
+// TEMP_DIR
+import { openRead, openWrite, openAppend, openUpdate, File, readFile, writeFile, mkdir } from "fs";
+import { exec, ExecResult } from "process";
+
+string text(data : byte[]) {
+    return data as string;
+}
+
+string line(file : File) {
+    let next : opt<string> = file.readLine() catch e {
+        return e.message;
+    };
+    let found : string = next else {
+        return "(end)";
+    };
+    return "[" + found.split("\r").join("CR") + "]";
+}
+
+string chunk(file : File, max : int) {
+    let data : byte[] = file.read(max) catch e {
+        return e.message;
+    };
+    return "<" + text(data) + ">";
+}
+
+Result<void> mixed() {
+    writeFile("m", "one\ntwo\r\n\nthree\nfour" as byte[])?;
+    let file : File = openUpdate("m")?;
+    print(line(file) + " " + (file.position()? as string));
+    print(chunk(file, 2) + " " + (file.position()? as string));
+    print(line(file) + " " + (file.position()? as string));
+    print(line(file));
+    // a write in the middle of what was read ahead
+    file.write("THREE" as byte[])?;
+    print((file.position()? as string) + " " + line(file));
+    print(line(file) + " " + line(file));
+    file.seek(4)?;
+    print(line(file) + " " + (file.position()? as string));
+    file.truncate(12)?;
+    print((file.position()? as string) + " " + chunk(file, 100) + chunk(file, 100));
+    file.seek(100)?;
+    print(line(file) + " " + (file.position()? as string));
+    file.seek(0)?;
+    print(line(file));
+    file.sync()?;
+    file.close();
+    file.close();
+    print(line(file));
+    print(chunk(file, 1));
+    return;
+}
+
+// A closed file stays closed, also after another one was opened.
+Result<void> stale() {
+    let first : File = openWrite("a")?;
+    first.close();
+    let second : File = openWrite("b")?;
+    first.write("lost" as byte[]) catch e {
+        print(e.message);
+    };
+    first.close();
+    second.write("kept" as byte[])?;
+    second.close();
+    print("[" + text(readFile("a")?) + "] [" + text(readFile("b")?) + "]");
+    return;
+}
+
+Result<void> appending() {
+    writeFile("log", "a\n" as byte[])?;
+    let writer : File = openAppend("log")?;
+    let reader : File = openRead("log")?;
+    print(line(reader) + " " + line(reader));
+    writer.write("b\n" as byte[])?;
+    print(line(reader) + " " + line(reader));
+    writer.seek(0)?;
+    writer.write("c\n" as byte[])?;
+    print(chunk(reader, 10) + " " + (writer.position()? as string));
+    reader.write("x" as byte[]) catch e {
+        print(e.message);
+    };
+    writer.close();
+    reader.close();
+    return;
+}
+
+Result<void> large() {
+    let data : byte[] = [];
+    for (let i : int = 0; i < 100000; i += 1) {
+        data.push((65 + i % 26) as byte);
+    }
+    let file : File = openWrite("big")?;
+    file.write(data)?;
+    file.write("\nend" as byte[])?;
+    file.close();
+    file = openRead("big")?;
+    let first : opt<string> = file.readLine()?;
+    let long_ : string = first else {
+        return;
+    };
+    print((long_.byteLength as string) + " " + line(file) + " " + line(file));
+    file.seek(10)?;
+    print((file.read(2000000000)?.length as string) + " " + chunk(file, 5));
+    file.close();
+    return;
+}
+
+void open(name : string, how : int) {
+    let result : Result<File> = openRead(name);
+    if (how == 1) {
+        result = openWrite(name);
+    } else if (how == 2) {
+        result = openUpdate(name);
+    }
+    let file : File = result catch e {
+        print(e.message);
+        return;
+    };
+    print("opened " + name);
+    file.close();
+}
+
+void append(file : File, mark : string, done : channel<int>) {
+    for (let i : int = 0; i < 100; i += 1) {
+        file.write((mark + "\n") as byte[]) catch e {
+            print(e.message);
+        };
+    }
+    done.send(1);
+}
+
+Result<void> shared_() {
+    let file : File = openAppend("s")?;
+    let done : channel<int> = channel<int>(2);
+    spawn append(copy file, "aaaa", done);
+    spawn append(copy file, "bbbb", done);
+    let a : opt<int> = done.receive();
+    let b : opt<int> = done.receive();
+    file.close();
+    let back : File = openRead("s")?;
+    let good : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        let got : string = line(back);
+        if (got == "[aaaa]" || got == "[bbbb]") {
+            good += 1;
+        }
+    }
+    print((good as string) + " " + line(back));
+    back.close();
+    return;
+}
+
+// A child process does not inherit an open file.
+Result<void> inherited() {
+    let file : File = openWrite("secret-handle")?;
+    let listing : ExecResult = exec("ls", ["-l", "/proc/self/fd"])?;
+    let seen : string = listing.output as string;
+    if (seen.contains("secret-handle")) {
+        print("inherited");
+    } else {
+        print("not inherited");
+    }
+    file.close();
+    return;
+}
+
+Result<void> run() {
+    mixed()?;
+    stale()?;
+    appending()?;
+    large()?;
+    shared_()?;
+    inherited()?;
+    mkdir("dir")?;
+    open("missing", 0);
+    open("missing", 2);
+    open("dir", 0);
+    open("dir", 1);
+    open("no/such", 1);
+    open("/dev/null", 0);
+    writeFile("e", "" as byte[])?;
+    let empty : File = openRead("e")?;
+    print(line(empty) + " " + chunk(empty, 1));
+    print(chunk(empty, 0));
+    print(chunk(empty, -1));
+    empty.seek(-1) catch e {
+        print(e.message);
+    };
+    empty.truncate(0) catch e {
+        print(e.message);
+    };
+    empty.close();
+    return;
+}
+
+void main() {
+    run() catch e {
+        print("failed: " + e.message);
+    };
+}
+
+
+// OUTPUT: [one] 4
+// OUTPUT: <tw> 6
+// OUTPUT: [oCR] 9
+// OUTPUT: []
+// OUTPUT: 15 []
+// OUTPUT: [four] (end)
+// OUTPUT: [twoCR] 9
+// OUTPUT: 9 <
+// OUTPUT: TH><>
+// OUTPUT: (end) 100
+// OUTPUT: [one]
+// OUTPUT: readLine "m": the file is closed
+// OUTPUT: read "m": the file is closed
+// OUTPUT: write "a": the file is closed
+// OUTPUT: [] [kept]
+// OUTPUT: [a] (end)
+// OUTPUT: [b] (end)
+// OUTPUT: <c
+// OUTPUT: > 6
+// OUTPUT: write "log": Bad file descriptor
+// OUTPUT: 100000 [end] (end)
+// OUTPUT: 99994 <>
+// OUTPUT: 200 (end)
+// OUTPUT: not inherited
+// OUTPUT: openRead "missing": No such file or directory
+// OUTPUT: openUpdate "missing": No such file or directory
+// OUTPUT: openRead "dir": Is a directory
+// OUTPUT: openWrite "dir": Is a directory
+// OUTPUT: openWrite "no/such": No such file or directory
+// OUTPUT: opened /dev/null
+// OUTPUT: (end) <>
+// OUTPUT: read "e": `max` must be at least 1
+// OUTPUT: read "e": `max` must be at least 1
+// OUTPUT: seek "e": the offset and the size must not be negative
+// OUTPUT: truncate "e": Invalid argument
