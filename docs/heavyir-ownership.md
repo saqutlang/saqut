@@ -152,6 +152,8 @@ Tasarım notları (kural değil, ama aynı sözleşmeden):
   sahiplik tüketene döner (`emit/PendingValues`). Ödünç değerler bu kurala girmez.
 - Operandlar soldan sağa okunur: sonraki bir operanddaki blok atama (ya da `send`/`spawn`) yapıyorsa, önceki
   değişken okuması o anda kopyalanır ve ödünç referans retain edilir (`keepAsRead`); eski değer kullanılana kadar yaşar.
+  `x op= blok` de, blok hedefi atıyorsa, `x = x op blok` gibi eski hedefi önce okur; çağrılı sağ taraf hedefi
+  en son okur. `spawn`'a taşınan bir yerel, aynı argüman listesinde sonradan atanamaz (derleme hatası).
 
 ## d) Sahipli parametreler (`owned`, DECISIONS.md K-111)
 
