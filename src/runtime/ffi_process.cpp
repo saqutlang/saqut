@@ -90,6 +90,12 @@ int startChild(std::vector<std::string> &arguments, const SpawnSettings &setting
     std::vector<std::string> environment = settings.environment && compilerMutation() != 951
                                                ? *settings.environment
                                                : environmentSnapshot();
+    // mutation 954: what `setEnv` changed does not reach the child
+    if (!settings.environment && compilerMutation() == 954) {
+        environment.clear();
+        for (char **entry = environ; *entry != nullptr; ++entry)
+            environment.emplace_back(*entry);
+    }
     std::vector<char *> argv = pointers(arguments), envp = pointers(environment);
 
     posix_spawn_file_actions_t actions;
@@ -729,9 +735,8 @@ bool rt_process_running(int64_t id) {
     Running *process = find(id);
     if (process == nullptr)
         return false;
-    if (compilerMutation() != 953) // mutation 953: an ended child that nobody reaped still runs
-        tryReap(*process);
-    return !process->reaped;
+    tryReap(*process);                                    // the watcher may not have got to it yet
+    return !process->reaped || compilerMutation() == 953; // mutation 953: it never ends
 }
 
 // Through the pidfd, as `kill`: an ended child is left alone.
