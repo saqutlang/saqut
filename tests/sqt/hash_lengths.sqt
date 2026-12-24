@@ -1,0 +1,68 @@
+// Every digest for every length 0..300 (bytes (i*31+7)%256; HMAC key: the same pattern of
+// length n%200). Expected: SHA-256 of the concatenated texts that Python's hashlib, hmac and
+// zlib.crc32 give (FNV-1a by its definition), and the block edges by value.
+// NO_LEAK
+// OUTPUT: crc e46afb658c763be2a20f011a7d48e18b1704ebd114bc232eb947953a93e17170
+// OUTPUT: fnv feeaa98e82788c0a468c7d6a29a724e8438bcfb39c8fcad2a61f2b60ced017f0
+// OUTPUT: md5 29eded71d19ed1dc2b3751b18fbe2469106b615ddfc886d6d90f980671d22ce6
+// OUTPUT: sha1 ea3fc6a55e01697501c8b18ce1127fa4d4b1e402d5c140846b8e605b08cbe411
+// OUTPUT: sha256 d7a9b90d98debd1b5175288331c6bd26e947bf41f61bb9808d40b97606258ca9
+// OUTPUT: sha512 a23932a0a39495d2759cc61313124071924eea4b54718fd9d85d085a4eec1820
+// OUTPUT: mac256 f57fef93abfe22a8c90e4b85fea203789244e33e4d63de6dda2644b2d7ce803c
+// OUTPUT: mac512 cb2ad3341f34c8ebdf0d75fc98fd5acfe32f6c3dac4160a9843c4c582e7c82f7
+// OUTPUT: 55 8aa994584139d128848eeebc4e815639ba5ab6e6e39574195a63ac4f14f7c43b
+// OUTPUT: 55 330eb5e81b4d722cae1e0efbf883efb180c3e346d2b3b797dafc90409583ed35af65dc2d7974a353f0c21663e196b60d3ee5a2c70c50b7b3bccdb93a5dbce6bf
+// OUTPUT: 56 ad574708f75c044c9b85de64cb568ee7711ff4f36448c6242f053ba8f6cc2b63
+// OUTPUT: 56 1b5b63bfd5420b2dc480abce3dbdb3e19e5f9d4fabffba7764883937eaae878a55362c938c141712c44c3076c3fabb2c60814c2994c311c33049a8d6de2a8898
+// OUTPUT: 63 280ed3e8ff1df845b2e7dfe6ac6cee817bef20e783cc65abc41b818b4d2fe076
+// OUTPUT: 63 b16f76c30db64b5ee1ef166d2d37e13ff6cee9fd88bae9ba283cd58e0a2133b220a76db56279406461f84ce2cffd1d116d38fd9f38fc5df18770a987ff695499
+// OUTPUT: 64 c6ab9724ade5b6a7a1edfffb12f3aa9181351355af8fd08c919952ad211339dd
+// OUTPUT: 64 4c7aba3659929c4fd87604c532a3b5f174d0626b2d661dbbbfac76c97a49a5a7789d2c68324c754f66bf629fa72054f334feaad8b1cf4c885ae03a1e634afc18
+// OUTPUT: 111 dd1413178fb627f9abbc041ffe39c44aa7aaa0e2e6d2ca5c4528ac7073a2da45
+// OUTPUT: 111 da780d8338a8a920ceb6892cb4ecbb0cc0c66956269aadd5dd0f48790a00857bd975890f3b2955a317738cc7a770820c29f922ffbc22020f1909d594cc987d1b
+// OUTPUT: 112 a65c92dac124062d0ab951a42773cb04fc98d1d4bf8897b176f8cff3509d379e
+// OUTPUT: 112 053182f7fa4e59f8636e415a77ed4fdc650f0a43834c9d35adf899599c3ab9c4153f02ff50bd01888060cd36a6fa12d9db242fc35164c80135613514186d5843
+// OUTPUT: 127 192409cd280e14b743642ad1343fbd3e82d9305de72c078117745a679210cc3d
+// OUTPUT: 127 a7a75593826fd37d4e60f6101eabb9f8ab1cf4d5319ebc805266d5da8deb5097de1a235fc5d9d3d73c50ac100ffc75089fb454674ab61232091bd19cbdc67396
+// OUTPUT: 128 cc548ca2dec1f6fe4f58b2e27aa9c7521607df1130d140b55a4dad0665302356
+// OUTPUT: 128 df007a08f3aaae47e0c92ef840ecd43645ae6098c819f2a4a66174ef1cd49e5c6dfccf0616895e570b7564af641de5863dff9f89c752913d30cf0ecf678e1635
+import { crc32, fnv1a, md5, sha1, sha256, sha512, hmacSha256, hmacSha512 } from "hash";
+import { hexEncode } from "encoding";
+
+byte[] data(size : int) {
+    let out : byte[] = byte.create(size);
+    for (let i : int = 0; i < size; i += 1) {
+        out[i] = ((i * 31 + 7) % 256) as byte;
+    }
+    return out;
+}
+
+int main() {
+    let texts : string[][] = [];
+    let names : string[] = ["crc", "fnv", "md5", "sha1", "sha256", "sha512", "mac256", "mac512"];
+    for (let j : int = 0; j < 8; j += 1) {
+        let column : string[] = [];
+        texts.push(column);
+    }
+    for (let n : int = 0; n <= 300; n += 1) {
+        let bytes : byte[] = data(n);
+        let key : byte[] = data(n % 200);
+        texts[0].push(crc32(bytes).toString());
+        texts[1].push(fnv1a(bytes).toString());
+        texts[2].push(hexEncode(md5(bytes)));
+        texts[3].push(hexEncode(sha1(bytes)));
+        texts[4].push(hexEncode(sha256(bytes)));
+        texts[5].push(hexEncode(sha512(bytes)));
+        texts[6].push(hexEncode(hmacSha256(key, bytes)));
+        texts[7].push(hexEncode(hmacSha512(key, bytes)));
+    }
+    for (let j : int = 0; j < 8; j += 1) {
+        print(names[j] + " " + hexEncode(sha256(texts[j].join("") as byte[])));
+    }
+    let edges : int[] = [55, 56, 63, 64, 111, 112, 127, 128];
+    for (const n : int in edges) {
+        print(n.toString() + " " + texts[4][n]);
+        print(n.toString() + " " + texts[5][n]);
+    }
+    return 0;
+}
