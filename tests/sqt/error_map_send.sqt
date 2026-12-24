@@ -1,0 +1,27 @@
+// A `Map` or a `Set` does not cross a thread boundary (K-160); the hints are checked in
+// tests/cli.sh.
+// ERROR: 21:16: error: class `Map<string, int>` cannot be a channel type [NotSendable]
+// ERROR: 21:44: error: class `Map<string, int>` cannot be a channel type [NotSendable]
+// ERROR: 22:19: error: `copy` cannot be applied to class `Map<string, int>` [NotSendable]
+// ERROR: 22:19: error: class `Map<string, int>` cannot be a spawn argument [NotSendable]
+// ERROR: 23:19: error: class `Set<int>` cannot be a spawn argument [NotSendable]
+// ERROR: 25:19: error: class `Set<int>` cannot be sent [NotSendable]
+import { Map } from "map";
+import { Set } from "set";
+
+void takeMap(map : Map<string, int>) {
+}
+
+void takeSet(set : Set<int>) {
+}
+
+int main() {
+    let map : Map<string, int> = new Map<string, int>();
+    let set : Set<int> = new Set<int>();
+    let maps : channel<Map<string, int>> = channel<Map<string, int>>(1);
+    spawn takeMap(copy map);
+    spawn takeSet(move set);
+    let other : Set<int> = new Set<int>();
+    spawn takeSet(share other);
+    return 0;
+}

@@ -1,0 +1,24 @@
+// `mapOf(entries)`: a map from an array of entries; a repeated key keeps its first place and its
+// last value. The contents of a map travel to a thread as that array.
+// DEBUG: on
+// OUTPUT: 2 ["b", "a"] [3, 2]
+// OUTPUT: 0
+// OUTPUT: 2
+import { Map, Entry, mapOf } from "map";
+
+void count(entries : Entry<string, int>[], done : channel<int>) {
+    done.send(mapOf(entries).length());
+}
+
+int main() {
+    let entries : Entry<string, int>[] = [{key = "b", value = 1}, {key = "a", value = 2},
+                                          {key = "b", value = 3}];
+    let map : Map<string, int> = mapOf(entries);
+    print(map.length().toString() + " " + map.keys().toString() + " " + map.values().toString());
+    let none : Entry<string, int>[] = [];
+    print(mapOf(none).length());
+    let done : channel<int> = channel<int>(1);
+    spawn count(map.entries(), done);
+    print(done.receive() ?? -1);
+    return 0;
+}
