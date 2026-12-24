@@ -66,7 +66,7 @@ int main() {
     print(round(2.5).toString());
     print(round(-2.5).toString());
 
-    let radius : double = 2.0;
+    let radius = 2.0;
     print((PI * pow(radius, 2.0)).toString());
     return 0;
 }

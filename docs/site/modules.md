@@ -13,7 +13,7 @@ export struct Item {
     price : int;
 }
 
-export const taxPercent : int = 20;
+export const taxPercent = 20;
 
 export int withTax(price : int) {
     return price + price * taxPercent / 100;
@@ -107,6 +107,22 @@ int main() {
 private.sqt:1:10: error: `hidden` is not exported by secret.sqt [InvalidImport]
 hint: mark it with `export` in that file
 ```
+
+Using a name without importing it. For standard modules the message says which line to add:
+
+```saqut title="nomath.sqt"
+int main() {
+    print(abs(-7));
+    return 0;
+}
+```
+
+```text error
+nomath.sqt:2:11: error: unknown function `abs` [UndefinedFunction]
+hint: import it: import { abs } from "math";
+```
+
+In the [editor](/editor-setup/) the same hint also covers your own files, and a quick fix writes the line for you.
 
 There is no `import` of everything:
 

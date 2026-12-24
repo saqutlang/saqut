@@ -128,6 +128,31 @@ ff
 255
 ```
 
+## Text and bytes
+
+`bytes as string` treats the bytes as UTF-8 text and does **not** check them: invalid bytes end up inside the string. When the bytes come from outside, such as a file or another program, use `decode` from [`utf8`](/encoding/), which checks:
+
+```saqut title="bytes.sqt"
+import { decode } from "utf8";
+
+int main() {
+    let bytes : byte[] = [72, 105, 255];
+    let unchecked : string = bytes as string;
+    print(unchecked.byteLength);
+
+    let checked : string = decode(bytes) catch e {
+        print(e.message);
+        yield "";
+    };
+    return 0;
+}
+```
+
+```text output
+3
+invalid UTF-8 at byte 2
+```
+
 ## Common mistakes
 
 Text that is not exactly a number causes a panic. Spaces and `+` are not accepted:

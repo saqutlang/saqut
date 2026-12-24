@@ -58,7 +58,7 @@ Result<string[]> load(path : string) {
 }
 
 Result<void> save(path : string, tasks : string[]) {
-    let text : string = "";
+    let text = "";
     for (const task : string in tasks) {
         text = text + task + "\n";
     }
@@ -112,7 +112,7 @@ Result<string[]> load(path : string) {
 }
 
 Result<void> save(path : string, tasks : string[]) {
-    let text : string = "";
+    let text = "";
     for (const task : string in tasks) {
         text = text + task + "\n";
     }
@@ -124,7 +124,7 @@ void show(tasks : string[]) {
     if (tasks.isEmpty()) {
         print("nothing to do");
     }
-    for (let i : int = 0; i < tasks.length; i += 1) {
+    for (let i = 0; i < tasks.length; i += 1) {
         print((i + 1).toString() + ". " + tasks[i]);
     }
 }

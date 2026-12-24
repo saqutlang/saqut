@@ -7,7 +7,7 @@ A **loop** repeats a block. `while` repeats it as long as its condition is true.
 
 ```saqut title="first.sqt"
 int main() {
-    let count : int = 1;
+    let count = 1;
     while (count <= 3) {
         print(count);
         count += 1;
@@ -36,8 +36,8 @@ If the condition is false at the start, the block never runs. If nothing in the 
 
 ```saqut title="halve.sqt"
 int main() {
-    let number : int = 100;
-    let steps : int = 0;
+    let number = 100;
+    let steps = 0;
     while (number > 1) {
         number /= 2;
         steps += 1;
@@ -81,8 +81,8 @@ Add the numbers from 1 to 10.
 
 ```saqut title="ans.sqt"
 int main() {
-    let n : int = 10;
-    let total : int = 0;
+    let n = 10;
+    let total = 0;
     while (n > 0) {
         total += n;
         n -= 1;

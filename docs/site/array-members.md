@@ -130,4 +130,19 @@ false
 1
 ```
 
+A member can also be called directly on an array of constants:
+
+```saqut
+int main() {
+    print(["a", "b", "c"].join("-"));
+    print([1, 2, 3].map(int(n : int) { return n * n; }).toString());
+    return 0;
+}
+```
+
+```text output
+a-b-c
+[1, 4, 9]
+```
+
 Changing the number of elements of an array while a member or `for..in` is walking over it panics. `T.create(n)` and `T.create(n, value)` make an array for basic types; a negative `n` panics. `join` exists on `string[]`.

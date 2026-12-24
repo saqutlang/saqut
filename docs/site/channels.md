@@ -7,7 +7,7 @@ A **channel** is a queue between threads: one side puts values in, another takes
 
 ```saqut title="first.sqt"
 void produce(numbers : channel<int>) {
-    for (let i : int = 1; i <= 3; i += 1) {
+    for (let i = 1; i <= 3; i += 1) {
         numbers.send(i * 10);
     }
     numbers.close();
@@ -141,7 +141,7 @@ Start a thread that sends 1 to 5 and closes the channel; add the values in `main
 
 ```saqut title="ans.sqt"
 void worker(n : int, out : channel<int>) {
-    for (let i : int = 1; i <= n; i += 1) {
+    for (let i = 1; i <= n; i += 1) {
         out.send(i);
     }
     out.close();
@@ -150,7 +150,7 @@ void worker(n : int, out : channel<int>) {
 int main() {
     let out : channel<int> = channel<int>(8);
     spawn worker(5, out);
-    let total : int = 0;
+    let total = 0;
     for (const v : int in out) {
         total += v;
     }

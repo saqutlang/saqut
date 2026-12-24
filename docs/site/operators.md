@@ -68,7 +68,7 @@ int main() {
 
 ```saqut title="clock.sqt"
 int main() {
-    const totalSeconds : int = 3725;
+    const totalSeconds = 3725;
     let hours : int = totalSeconds / 3600;
     let minutes : int = totalSeconds % 3600 / 60;
     let seconds : int = totalSeconds % 60;
@@ -157,7 +157,7 @@ Print the last digit and the first digit of the number 4729.
 
 ```saqut title="ans.sqt"
 int main() {
-    const number : int = 4729;
+    const number = 4729;
     print(number % 10);
     print(number / 1000);
     return 0;

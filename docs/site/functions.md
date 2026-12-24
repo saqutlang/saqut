@@ -36,8 +36,8 @@ A function that gives nothing back has the type `void`. Functions are written at
 
 ```saqut title="more.sqt"
 void line(symbol : string, count : int) {
-    let text : string = "";
-    for (let i : int = 0; i < count; i += 1) {
+    let text = "";
+    for (let i = 0; i < count; i += 1) {
         text += symbol;
     }
     print(text);
@@ -77,7 +77,7 @@ void change(n : int) {
 }
 
 int main() {
-    let x : int = 1;
+    let x = 1;
     change(x);
     print(x);
     return 0;
@@ -121,7 +121,7 @@ A last parameter written `...name : T[]` collects the arguments into an array. A
 
 ```saqut title="variadic.sqt"
 int sum(...numbers : int[]) {
-    let total : int = 0;
+    let total = 0;
     for (const n : int in numbers) {
         total += n;
     }

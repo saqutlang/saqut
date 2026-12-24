@@ -15,7 +15,7 @@ A program receives text on its **standard input** and writes to **standard outpu
 import { readLine } from "stdin";
 
 Result<int> count() {
-    let total : int = 0;
+    let total = 0;
     while (true) {
         const line : string = readLine()? else { break; };
         total += 1;

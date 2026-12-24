@@ -153,7 +153,7 @@ Compute the average of the grades 70, 90 and 80.
 ```saqut title="ans.sqt"
 int main() {
     let grades : int[] = [70, 90, 80];
-    let total : int = 0;
+    let total = 0;
     for (const g : int in grades) {
         total += g;
     }

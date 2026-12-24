@@ -40,8 +40,8 @@ int square(x : int) {
 }
 
 int main() {
-    let total : int = 0;
-    for (let i : int = 1; i <= 10; i += 1) {
+    let total = 0;
+    for (let i = 1; i <= 10; i += 1) {
         total += square(i);
     }
     print(total);
@@ -97,6 +97,77 @@ app.sqt: 10 runs at -O3
 
 The program runs 10 times. `min` is the shortest run, `max` the longest, and `median` the one in the middle. Your numbers will differ. Compiling is not part of the time, and what the program prints is not shown. If the program ends with an exit code other than 0, nothing is measured.
 
+## Find where the time goes
+
+`--profile` adds a second report: which kind of work and which functions take the time. Take this program:
+
+```saqut title="work.sqt"
+int countLetters(text : string) {
+    let found = 0;
+    for (const c : string in text) {
+        if (c == "a") {
+            found += 1;
+        }
+    }
+    return found;
+}
+
+int main() {
+    let total = 0;
+    for (let i = 0; i < 300000; i += 1) {
+        let line : string = "item " + i.toString() + " banana";
+        total += countLetters(line);
+    }
+    print(total);
+    return 0;
+}
+```
+
+```text output
+900000
+```
+
+```sh
+saqut bench work.sqt --profile
+```
+
+```text
+work.sqt: 10 runs at -O3
+  min     157.0 ms
+  median  160.1 ms
+  max     183.2 ms
+
+  compile 77.7 ms
+
+  where the time goes
+    release              44%
+    allocation           31%
+    string compare        8%
+    string concat         2%
+    conversions (as)      2%
+    your code            13%
+
+  functions
+    countLetters         85%   work.sqt:1
+    main                 15%   work.sqt:11
+```
+
+Your numbers will differ.
+
+- `compile` is the time to compile the program before it can run.
+- **where the time goes** splits the processor time by kind of work. `your code` is the statements you wrote; `allocation` is getting memory and `release` is giving it back; `string compare` and `string concat` are `==` and `+` on texts.
+- **functions** lists the functions that take the most time, with the line where each one starts.
+
+Here most of the time goes to making and freeing strings, so making fewer strings is the way to make this program faster.
+
+The percentages are **processor time**. Time spent waiting, in `sleep`, on a channel or on a lock, does not use the processor and is **not shown**.
+
+A program that finishes almost at once gives the measurement too little to work with:
+
+```text
+  too few samples (0) to say where the time goes: the program uses very little CPU time
+```
+
 ## Run code from the command line
 
 `exec` runs the text you give it. When the text has no `return`, the value of the last line is printed:
@@ -112,7 +183,7 @@ saqut exec "3 + 4 * 2"
 A `for` that [yields](/yield/) gives an array:
 
 ```sh
-saqut exec 'for (let i : int = 0; i < 5; i += 1) { yield i * i; }'
+saqut exec 'for (let i = 0; i < 5; i += 1) { yield i * i; }'
 ```
 
 ```text
@@ -172,6 +243,7 @@ With `--asm` you see the instructions of the processor instead. A method is writ
 | `-O0`, `-O1`, `-O2`, `-O3` | how much to optimize; `-O3` is the default |
 | `--fn <name>` | only this function (`ir`) |
 | `--asm` | processor instructions (`ir`) |
+| `--profile` | where the time goes (`bench`) |
 | `--debug` | debug information and extra checks while running |
 | `--` | what follows goes to your program |
 | `--help`, `--version` | the help text, the version |

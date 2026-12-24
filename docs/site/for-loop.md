@@ -7,7 +7,7 @@ description: "for repeats a block while counting."
 
 ```saqut title="first.sqt"
 int main() {
-    for (let i : int = 1; i <= 3; i += 1) {
+    for (let i = 1; i <= 3; i += 1) {
         print(i);
     }
     return 0;
@@ -22,19 +22,21 @@ int main() {
 
 ## Line by line
 
-`for (let i : int = 1; i <= 3; i += 1)` has three parts, separated by `;`:
+`for (let i = 1; i <= 3; i += 1)` has three parts, separated by `;`:
 
 | Part | Runs |
 |---|---|
-| `let i : int = 1` | once, before the loop |
+| `let i = 1` | once, before the loop |
 | `i <= 3` | before every round; the loop ends when it is false |
 | `i += 1` | after every round |
+
+`i` starts as the whole number `1`, so it is an `int`. You may also write `let i : int = 1`.
 
 ## Examples
 
 ```saqut title="table.sqt"
 int main() {
-    for (let i : int = 1; i <= 5; i += 1) {
+    for (let i = 1; i <= 5; i += 1) {
         print("7 x " + i.toString() + " = " + (7 * i).toString());
     }
     return 0;
@@ -53,9 +55,9 @@ A loop inside a loop runs completely for every round of the outer one:
 
 ```saqut title="nested.sqt"
 int main() {
-    for (let row : int = 1; row <= 3; row += 1) {
-        let line : string = "";
-        for (let col : int = 1; col <= row; col += 1) {
+    for (let row = 1; row <= 3; row += 1) {
+        let line = "";
+        for (let col = 1; col <= row; col += 1) {
             line += "*";
         }
         print(line);
@@ -96,7 +98,7 @@ Print the even numbers from 10 down to 0.
 
 ```saqut title="ans.sqt"
 int main() {
-    for (let i : int = 10; i >= 0; i -= 2) {
+    for (let i = 10; i >= 0; i -= 2) {
         print(i);
     }
     return 0;

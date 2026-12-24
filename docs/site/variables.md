@@ -7,7 +7,7 @@ A **variable** is a name for a value, so that you can use the value later and ch
 
 ```saqut title="first.sqt"
 int main() {
-    let score : int = 10;
+    let score = 10;
     print(score);
     score = 25;
     print(score);
@@ -22,14 +22,15 @@ int main() {
 
 ## Line by line
 
-`let score : int = 10;` has four parts:
+`let score = 10;` has three parts:
 
 | Part | Meaning |
 |---|---|
 | `let` | a new variable begins |
 | `score` | its name |
-| `: int` | its **type**, the kind of value it holds; `int` is a whole number |
 | `= 10` | its first value |
+
+Every variable also has a **type**, the kind of value it holds. `10` is a whole number, so the type of `score` is `int`. It stays `int` for good.
 
 `score = 25;` puts a new value in the same variable. `=` means "put the value on the right into the name on the left", not "is equal to".
 
@@ -39,8 +40,8 @@ int main() {
 
 ```saqut title="shop.sqt"
 int main() {
-    const price : int = 40;
-    let count : int = 3;
+    const price = 40;
+    let count = 3;
     let total : int = price * count;
     print(total);
 
@@ -61,7 +62,7 @@ Several names can be declared in one statement:
 
 ```saqut title="blockscope.sqt"
 int main() {
-    let width : int = 4, height : int = 5;
+    let width = 4, height = 5;
     let area : int = width * height;
     print(area);
     return 0;
@@ -72,13 +73,51 @@ int main() {
 20
 ```
 
+## When to write the type
+
+You write the type after the name, as in `let score : int = 10;`. You may leave it out only when the first value shows it on the same line:
+
+| First value | Type |
+|---|---|
+| `true`, `false` | `bool` |
+| a whole number: `10`, `-3`, `0xff` | `int` |
+| a number with a point: `2.5` | `double` |
+| text: `"Ada"` | `string` |
+| `new Counter()` | `Counter`, see [classes](/classes/) |
+
+In every other case the type is required: the result of a function call or of a calculation, another variable, an array, a [struct](/structs/) and `null`. It is also required for the parameters of a function, its result, the fields of a struct or class and the loop variable of [`for..in`](/for-in/).
+
+```saqut title="typed.sqt"
+int twice(n : int) {
+    return n * 2;
+}
+
+int main() {
+    let name : string = "Ada";
+    let score : int = twice(5);
+    let prices : int[] = [3, 4];
+    print(name);
+    print(score);
+    print(prices.length);
+    return 0;
+}
+```
+
+```text output
+Ada
+10
+2
+```
+
+Writing the type is never wrong. Write it when it helps the reader, or when you want another type, such as `let big : long = 10;`.
+
 ## Common mistakes
 
 Changing a constant:
 
 ```saqut title="constw.sqt"
 int main() {
-    const limit : int = 10;
+    const limit = 10;
     limit = 11;
     return 0;
 }
@@ -89,18 +128,36 @@ constw.sqt:3:5: error: cannot assign to `limit`: it is declared const [AssignToC
 hint: declare it with `let` if it has to change
 ```
 
-Leaving out the type:
+Leaving out the type where the line does not show it:
 
 ```saqut title="notype.sqt"
+int twice(n : int) {
+    return n * 2;
+}
+
 int main() {
-    let score = 10;
+    let score = twice(5);
     return 0;
 }
 ```
 
 ```text error
-notype.sqt:2:9: error: `score` has no type (there is no type inference) [MissingTypeAnnotation]
-hint: `score : type`
+notype.sqt:6:9: error: `score` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+hint: write `score : int`
+```
+
+A whole number too large for `int`. Write the type, here `long`:
+
+```saqut title="big.sqt"
+int main() {
+    let people = 3000000000;
+    return 0;
+}
+```
+
+```text error
+big.sqt:2:18: error: the literal 3000000000 does not fit int [LiteralOutOfRange]
+hint: write the type: `let people : long = ...`
 ```
 
 Using a name before it is declared:
@@ -108,7 +165,7 @@ Using a name before it is declared:
 ```saqut title="noname.sqt"
 int main() {
     print(score);
-    let score : int = 10;
+    let score = 10;
     return 0;
 }
 ```
@@ -126,8 +183,8 @@ You have 100 coins and buy two loaves of bread that cost 15 each. Print what is 
 
 ```saqut title="ans.sqt"
 int main() {
-    let money : int = 100;
-    const bread : int = 15;
+    let money = 100;
+    const bread = 15;
     money -= bread;
     money -= bread;
     print(money);

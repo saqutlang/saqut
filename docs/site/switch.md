@@ -7,7 +7,7 @@ description: "switch picks one branch by comparing a value with several possibil
 
 ```saqut title="first.sqt"
 int main() {
-    let day : int = 3;
+    let day = 3;
     switch (day) {
         case 1:
             print("Monday");
@@ -38,7 +38,7 @@ Separate them with commas. `switch` works with whole numbers, text and [enums](/
 
 ```saqut title="several.sqt"
 int main() {
-    let month : string = "July";
+    let month = "July";
     switch (month) {
         case "December", "January", "February":
             print("winter");
@@ -59,7 +59,7 @@ summer
 
 ```saqut title="value.sqt"
 int main() {
-    let size : string = "M";
+    let size = "M";
     let price : int = switch (size) {
         case "S": yield 80;
         case "M": yield 90;
@@ -123,7 +123,7 @@ Given an operator as text (`+`, `-` or `*`), compute it on 6 and 7.
 
 ```saqut title="ans.sqt"
 int main() {
-    let op : string = "*";
+    let op = "*";
     let result : int = switch (op) {
         case "+": yield 6 + 7;
         case "-": yield 6 - 7;

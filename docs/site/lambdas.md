@@ -7,7 +7,7 @@ A **lambda** is a function without a name, written directly in a call. It lets o
 
 ```saqut title="first.sqt"
 int count(numbers : int[], check : bool(int)) {
-    let found : int = 0;
+    let found = 0;
     for (const n : int in numbers) {
         if (check(n)) {
             found += 1;
@@ -37,7 +37,7 @@ int main() {
 ```saqut title="members.sqt"
 int main() {
     let prices : int[] = [120, 40, 75];
-    let limit : int = 50;
+    let limit = 50;
 
     let expensive : int[] = prices.filter(bool(p : int) { return p > limit; });
     let doubled : int[] = prices.map(int(p : int) { return p * 2; });
@@ -60,7 +60,7 @@ The lambda can read the local variables around it, such as `limit`. It can also 
 
 ```saqut title="outer.sqt"
 int main() {
-    let total : int = 0;
+    let total = 0;
     let numbers : int[] = [1, 2, 3];
     numbers.forEach(void(n : int) {
         total += n;
@@ -93,6 +93,50 @@ int main() {
 ```text output
 A
 ```
+
+## Any result type
+
+The result type of a lambda can be any type: `int[](n : int) {...}`, `opt<int>() {...}`, `Result<int>(x : int) {...}`, or `Result<void>() { return; }`. Inside a lambda that returns a [`Result`](/errors/), `?` and `return Error("...")` work as they do in a function. They leave the lambda, not the function around it:
+
+```saqut title="result.sqt"
+Result<int> total(texts : string[], read : Result<int>(string)) {
+    let sum = 0;
+    for (const t : string in texts) {
+        sum += read(t)?;
+    }
+    return sum;
+}
+
+Result<int> prices(texts : string[]) {
+    return total(texts, Result<int>(t : string) {
+        let n : int = int.parse(t)?;
+        if (n < 0) {
+            return Error("a price cannot be negative");
+        }
+        return n;
+    });
+}
+
+int main() {
+    let good : int = prices(["4", "6"]) catch e {
+        print(e.message);
+        yield 0;
+    };
+    print(good);
+    let bad : int = prices(["4", "-6"]) catch e {
+        print(e.message);
+        yield 0;
+    };
+    return 0;
+}
+```
+
+```text output
+10
+a price cannot be negative
+```
+
+Here `read(t)?` passes the lambda's error on to the caller of `total`.
 
 ## Limits
 

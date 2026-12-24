@@ -43,11 +43,11 @@ void square(n : int, results : channel<int>) {
 
 int main() {
     let results : channel<int> = channel<int>(3);
-    for (let i : int = 1; i <= 3; i += 1) {
+    for (let i = 1; i <= 3; i += 1) {
         spawn square(i, results);
     }
-    let total : int = 0;
-    for (let i : int = 0; i < 3; i += 1) {
+    let total = 0;
+    for (let i = 0; i < 3; i += 1) {
         total += results.receive() ?? 0;
     }
     print(total);
@@ -58,6 +58,41 @@ int main() {
 ```text output
 14
 ```
+
+## Passing a value you just received
+
+The value taken out of a `Result` or an `opt`, here with `catch`, is yours, so you can give it to a thread without writing `copy`:
+
+```saqut title="conn.sqt"
+struct Conn {
+    id : int;
+}
+
+Result<Conn> accept(id : int) {
+    return {id = id};
+}
+
+void serve(c : Conn, done : channel<bool>) {
+    print(c.id);
+    done.send(true);
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(1);
+    let c : Conn = accept(7) catch e {
+        yield {id = 0};
+    };
+    spawn serve(c, done);
+    let ok : bool = done.receive() ?? false;
+    return 0;
+}
+```
+
+```text output
+7
+```
+
+Afterwards `c` belongs to the new thread and cannot be used in `main`. [Sending values](/sending-values/) explains this.
 
 ## Waiting for time
 

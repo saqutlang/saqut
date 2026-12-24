@@ -142,7 +142,7 @@ Result<void> work() {
     sorter.input.write(encode("apple\n"))?;
     sorter.input.close();
 
-    let text : string = "";
+    let text = "";
     for (const part : byte[] in sorter.output) {
         text = text + (part as string);
     }

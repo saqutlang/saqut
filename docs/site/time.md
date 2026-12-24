@@ -16,7 +16,7 @@ import { nowMillis, monotonicNanos } from "time";
 int main() {
     let start : long = monotonicNanos();
     let total : long = 0;
-    for (let i : int = 0; i < 1000; i += 1) {
+    for (let i = 0; i < 1000; i += 1) {
         total += i as long;
     }
     let elapsed : long = monotonicNanos() - start;

@@ -7,7 +7,7 @@ A `string` holds text. Text written in the code goes between double quotes.
 
 ```saqut title="first.sqt"
 int main() {
-    let name : string = "Ada";
+    let name = "Ada";
     let greeting : string = "Hello, " + name;
     print(greeting);
     print(greeting.length);
@@ -63,7 +63,7 @@ To join a number to text, turn the number into text first:
 
 ```saqut title="numbers.sqt"
 int main() {
-    let apples : int = 3;
+    let apples = 3;
     print("Apples: " + apples.toString());
     print("Apples: " + (apples as string));
     return 0;
@@ -101,8 +101,8 @@ Join a first name and a last name with a space between them. Print the result an
 
 ```saqut title="ans.sqt"
 int main() {
-    let first : string = "Grace";
-    let last : string = "Hopper";
+    let first = "Grace";
+    let last = "Hopper";
     let full : string = first + " " + last;
     print(full);
     print(full.length);

@@ -7,8 +7,8 @@ Three operators build one condition out of several.
 
 ```saqut title="first.sqt"
 int main() {
-    let age : int = 25;
-    let hasTicket : bool = true;
+    let age = 25;
+    let hasTicket = true;
     if (age >= 18 && hasTicket) {
         print("come in");
     }
@@ -30,8 +30,8 @@ come in
 
 ```saqut title="all.sqt"
 int main() {
-    let day : int = 6;
-    let holiday : bool = false;
+    let day = 6;
+    let holiday = false;
 
     let weekend : bool = day == 6 || day == 7;
     let working : bool = !(weekend || holiday);
@@ -53,8 +53,8 @@ false
 
 ```saqut title="short.sqt"
 int main() {
-    let people : int = 0;
-    let cake : int = 12;
+    let people = 0;
+    let cake = 12;
     if (people != 0 && cake / people >= 2) {
         print("two slices each");
     } else {
@@ -76,7 +76,7 @@ If `people` is 0, the division is never done. In the other order the program wou
 
 ```saqut title="leap.sqt"
 int main() {
-    let year : int = 2000;
+    let year = 2000;
     let leap : bool = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     if (leap) {
         print("leap year");
@@ -117,7 +117,7 @@ Print a message if a number is divisible by both 3 and 5.
 
 ```saqut title="ans.sqt"
 int main() {
-    let number : int = 30;
+    let number = 30;
     if (number % 3 == 0 && number % 5 == 0) {
         print("divisible by both");
     }

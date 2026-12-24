@@ -7,7 +7,7 @@ description: "break leaves a loop; continue skips to the next round."
 
 ```saqut title="first.sqt"
 int main() {
-    for (let i : int = 1; i <= 10; i += 1) {
+    for (let i = 1; i <= 10; i += 1) {
         if (i == 2) {
             continue;
         }
@@ -32,8 +32,8 @@ int main() {
 
 ```saqut title="search.sqt"
 int main() {
-    let attempts : int = 0;
-    let number : int = 1;
+    let attempts = 0;
+    let number = 1;
     while (true) {
         number *= 3;
         attempts += 1;
@@ -58,8 +58,8 @@ Both act on the closest loop only:
 
 ```saqut title="nested.sqt"
 int main() {
-    for (let a : int = 1; a <= 2; a += 1) {
-        for (let b : int = 1; b <= 5; b += 1) {
+    for (let a = 1; a <= 2; a += 1) {
+        for (let b = 1; b <= 5; b += 1) {
             if (b == 3) {
                 break;
             }
@@ -100,7 +100,7 @@ Add only the numbers that are not negative in `[3, -1, 4, -5, 6]`.
 ```saqut title="ans.sqt"
 int main() {
     let numbers : int[] = [3, -1, 4, -5, 6];
-    let total : int = 0;
+    let total = 0;
     for (const n : int in numbers) {
         if (n < 0) {
             continue;

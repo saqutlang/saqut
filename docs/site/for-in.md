@@ -23,14 +23,14 @@ fig
 
 ## Line by line
 
-`for (const fruit : string in fruits)` reads: for each `fruit`, a `string`, in `fruits`. The type has to be the element type of the array. Use `let` instead of `const` if you want to change the local name; the array stays as it is.
+`for (const fruit : string in fruits)` reads: for each `fruit`, a `string`, in `fruits`. The type has to be the element type of the array, and it is always written here. Use `let` instead of `const` if you want to change the local name; the array stays as it is.
 
 ## Examples
 
 ```saqut title="total.sqt"
 int main() {
     let prices : int[] = [12, 30, 7];
-    let total : int = 0;
+    let total = 0;
     for (const price : int in prices) {
         total += price;
     }

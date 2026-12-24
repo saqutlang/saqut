@@ -19,7 +19,7 @@ class Counter {
 }
 
 int main() {
-    let c : Counter = new Counter();
+    let c = new Counter();
     c.add();
     c.add();
     print(c.get());
@@ -36,7 +36,7 @@ int main() {
 - `private value : int = 0;` is a field only the class itself can use. `0` is its starting value.
 - `public` members can be used from outside.
 - `this` is the object the method was called on; a field is always written `this.value`.
-- `new Counter()` makes an object.
+- `new Counter()` makes an object. The line already names the class, so `let c = new Counter();` needs no `: Counter`. Write the type when it differs, as in `let a : Animal = new Dog("Rex");` below.
 
 ## Constructor
 
@@ -66,7 +66,7 @@ class Account {
 }
 
 int main() {
-    let a : Account = new Account("Ada", 100);
+    let a = new Account("Ada", 100);
     print(a.withdraw(30).toString());
     print(a.withdraw(500).toString());
     print(a.left());
@@ -228,6 +228,65 @@ missing.sqt:5:1: error: `Square` does not implement `Shape.area` [TypeMismatch]
 hint: add a public method with the same signature
 ```
 
+A constructor marked `private` can be used only inside its class, and one marked `protected` also by child classes. saQut has no `static` members yet, so for now no object can be made from a class with a `private` constructor:
+
+```saqut title="settings.sqt"
+class Settings {
+    private Settings() {
+    }
+}
+
+int main() {
+    let s = new Settings();
+    return 0;
+}
+```
+
+```text error
+settings.sqt:7:13: error: the constructor of `Settings` is private [InvalidOperandType]
+```
+
+There are no `static` members: a word such as `static` is reserved.
+
+```saqut title="static.sqt"
+class Counter {
+    static int next() {
+        return 1;
+    }
+}
+
+int main() {
+    return 0;
+}
+```
+
+```text error
+static.sqt:2:5: error: `static` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+hint: there are no static members: instead of a static method write a function at file level (outside the class), instead of a static field a file-level `let` or `const`
+```
+
+Instead of a static method, write a function outside the class; instead of a static field, a `let` or `const` at the top of the file:
+
+```saqut title="nostatic.sqt"
+let count = 0;
+
+int next() {
+    count += 1;
+    return count;
+}
+
+int main() {
+    print(next());
+    print(next());
+    return 0;
+}
+```
+
+```text output
+1
+2
+```
+
 ## Exercise
 
 Write a lamp that turns on and off each time it is pressed.
@@ -249,7 +308,7 @@ class Lamp {
 }
 
 int main() {
-    let lamp : Lamp = new Lamp();
+    let lamp = new Lamp();
     lamp.press();
     print(lamp.isOn().toString());
     lamp.press();

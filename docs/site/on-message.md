@@ -15,7 +15,7 @@ void producer(orders : channel<int>) {
 
 int main() {
     let orders : channel<int> = channel<int>(8);
-    let total : int = 0;
+    let total = 0;
 
     orders.onMessage(void(amount : int) {
         total += amount;
@@ -52,7 +52,7 @@ void send(c : channel<string>, text : string) {
 
 int main() {
     let news : channel<string> = channel<string>(1);
-    let count : int = 0;
+    let count = 0;
     news.onMessage(void(text : string) {
         count += 1;
         print(count.toString() + ": " + text);
@@ -75,7 +75,7 @@ Send the numbers 1 to 3 from a thread and print the square of each with `onMessa
 
 ```saqut title="ans.sqt"
 void producer(c : channel<int>) {
-    for (let i : int = 1; i <= 3; i += 1) {
+    for (let i = 1; i <= 3; i += 1) {
         c.send(i);
     }
     c.close();

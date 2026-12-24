@@ -45,8 +45,8 @@ class Node {
 }
 
 void makeRing() {
-    let a : Node = new Node();
-    let b : Node = new Node();
+    let a = new Node();
+    let b = new Node();
     a.next = b;
     b.next = a;
 }

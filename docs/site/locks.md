@@ -15,7 +15,7 @@ struct Total {
 }
 
 void add(total : mutex<Total>, done : channel<bool>) {
-    for (let i : int = 0; i < 1000; i += 1) {
+    for (let i = 0; i < 1000; i += 1) {
         lock (total as t) {
             t.value += 1;
         }
@@ -26,10 +26,10 @@ void add(total : mutex<Total>, done : channel<bool>) {
 int main() {
     let total : mutex<Total> = mutex<Total>({value = 0});
     let done : channel<bool> = channel<bool>(4);
-    for (let i : int = 0; i < 4; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
         spawn add(total, done);
     }
-    for (let i : int = 0; i < 4; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
         let ok : bool = done.receive() ?? false;
     }
     lock (total as t) {
@@ -55,7 +55,7 @@ An **atomic** is a single value whose operations cannot be interrupted. It is fo
 
 ```saqut title="atomic.sqt"
 void visit(counter : atomic<int>, done : channel<bool>) {
-    for (let i : int = 0; i < 1000; i += 1) {
+    for (let i = 0; i < 1000; i += 1) {
         counter.add(1);
     }
     done.send(true);
@@ -66,7 +66,7 @@ int main() {
     let done : channel<bool> = channel<bool>(2);
     spawn visit(counter, done);
     spawn visit(counter, done);
-    for (let i : int = 0; i < 2; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
         let ok : bool = done.receive() ?? false;
     }
     print(counter.get());

@@ -111,7 +111,7 @@ hint: use a wider type or `as`
 
 ## Which type does a written number have?
 
-The number takes its type from the place it is written in: `let x : long = 5;` makes `5` a `long`. With nothing to decide it, a whole number is an `int` and a number with a point is a `double`. A number can also be written in hexadecimal, such as `0xff`.
+The number takes its type from the place it is written in: `let x : long = 5;` makes `5` a `long`. With nothing to decide it, a whole number is an `int` and a number with a point is a `double`. So `let x = 5;` is an `int`; for a `long` you write the type. A number can also be written in hexadecimal, such as `0xff`.
 
 ## Different number types do not mix
 

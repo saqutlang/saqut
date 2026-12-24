@@ -40,7 +40,7 @@ struct Item {
 }
 
 int total(items : Item[]) {
-    let sum : int = 0;
+    let sum = 0;
     for (const item : Item in items) {
         sum += item.price;
     }

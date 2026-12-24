@@ -7,7 +7,7 @@ description: "if runs a block only when a condition is true."
 
 ```saqut title="first.sqt"
 int main() {
-    let temperature : int = 31;
+    let temperature = 31;
     if (temperature > 30) {
         print("It is hot");
     }
@@ -33,7 +33,7 @@ Done
 
 ```saqut title="chain.sqt"
 int main() {
-    let score : int = 72;
+    let score = 72;
     if (score >= 85) {
         print("excellent");
     } else if (score >= 50) {
@@ -57,8 +57,8 @@ A variable declared inside a block exists only until its `}`.
 
 ```saqut title="value.sqt"
 int main() {
-    let price : int = 200;
-    let member : bool = true;
+    let price = 200;
+    let member = true;
     let discount : int = if (member) {
         yield price / 10;
     } else {
@@ -119,7 +119,7 @@ Print whether a number is positive, negative or zero.
 
 ```saqut title="ans.sqt"
 int main() {
-    let number : int = -4;
+    let number = -4;
     if (number > 0) {
         print("positive");
     } else if (number < 0) {

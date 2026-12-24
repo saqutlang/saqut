@@ -107,6 +107,42 @@ int main() {
 age cannot be negative
 ```
 
+## Ignoring a Result
+
+A call whose `Result` nobody looks at is allowed, but the failure is lost. This program prints `done` although `save` failed:
+
+```saqut title="warn.sqt"
+Result<void> save(age : int) {
+    if (age < 0) {
+        return Error("age cannot be negative");
+    }
+    return;
+}
+
+int main() {
+    save(-1);
+    print("done");
+    return 0;
+}
+```
+
+```text output
+done
+```
+
+`saqut check` and the editor warn about it:
+
+```sh
+saqut check warn.sqt
+```
+
+```text
+warn.sqt:9:5: warning: the `Result<void>` of this call is ignored: a failure would go unnoticed [IgnoredResult]
+  hint: handle the failure with `save(...) catch e { ... };` (`?` needs a function that returns a Result)
+```
+
+A warning does not stop the program. Handle the error with `catch`, `?` or `??`.
+
 ## panic
 
 A panic cannot be caught; there is no `try`. The program ends with exit code 101. Prevent it by checking first.
@@ -168,7 +204,7 @@ Add the numbers in `["4", "x", "6"]`, counting texts that are not numbers as 0.
 ```saqut title="ans.sqt"
 int main() {
     let texts : string[] = ["4", "x", "6"];
-    let total : int = 0;
+    let total = 0;
     for (const t : string in texts) {
         total += int.parse(t) ?? 0;
     }

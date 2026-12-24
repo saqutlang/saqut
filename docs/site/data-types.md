@@ -44,6 +44,10 @@ There is no separate type for a single character: one letter is a `string` of le
 
 Later pages add types built from these: [arrays](/arrays/), [structs](/structs/), [enums](/enums/) and [classes](/classes/).
 
+## Leaving the type out
+
+The examples on this page write every type so that you can see it. When the first value shows the type on the same line, you may leave it out: `let age = 30;` is an `int`, `let city = "Izmir";` is a `string`. A `uint`, `long`, `ulong`, `byte` or `decimal` has to be written. [Variables](/variables/) gives the full rule.
+
 ## Common mistake
 
 A value never changes type on its own, not even from a whole number to a decimal one:

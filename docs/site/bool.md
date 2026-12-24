@@ -7,7 +7,7 @@ A `bool` holds one of two values: `true` or `false`. It is the answer to a yes o
 
 ```saqut title="first.sqt"
 int main() {
-    let age : int = 20;
+    let age = 20;
     let adult : bool = age >= 18;
     print(adult.toString());
     print((age == 21).toString());
@@ -36,8 +36,8 @@ false
 
 ```saqut title="compare.sqt"
 int main() {
-    let stock : int = 0;
-    let ordered : bool = false;
+    let stock = 0;
+    let ordered = false;
 
     let empty : bool = stock == 0;
     let mustOrder : bool = empty && !ordered;
@@ -80,7 +80,7 @@ Store in a `bool` whether 14 is even. A number is even when the remainder of div
 
 ```saqut title="ans.sqt"
 int main() {
-    let number : int = 14;
+    let number = 14;
     let even : bool = number % 2 == 0;
     print(even.toString());
     return 0;

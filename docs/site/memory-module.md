@@ -13,7 +13,7 @@ class Node {
 }
 
 void makeSelf() {
-    let n : Node = new Node();
+    let n = new Node();
     n.next = n;
 }
 
