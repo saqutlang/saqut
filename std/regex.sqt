@@ -1,0 +1,1537 @@
+// `import { compileRegex, Regex, Match } from "regex";` Regular expressions written in saQut; the
+// searches are members (`regex.find(text)`).
+// The matcher is a Pike machine: it never backtracks, one search takes time bounded by the size of
+// the pattern times the length of the text. The meaning of a pattern and the result chosen are
+// those of Python's `re` (leftmost, then the priority of the pattern). Back references and look
+// around do not exist, asking for them is an error. A letter is a code point, as in `string`.
+// Panic codes of `__panic`: 1 = a broken program (a bug of this module).
+
+// ======== Unicode tables
+
+// BEGIN TABLES (scripts/regex_tables.py)
+// Unicode 16.0.0. Pairs of first and last code point, sorted.
+
+// `\w`: letters, numbers and `_`.
+int[] regexWordRanges() {
+    return [
+        48, 57, 65, 90, 95, 95, 97, 122, 170, 170, 178, 179, 181, 181, 185, 186, 188, 190, 192, 214,
+        216, 246, 248, 705, 710, 721, 736, 740, 748, 748, 750, 750, 880, 884, 886, 887, 890, 893,
+        895, 895, 902, 902, 904, 906, 908, 908, 910, 929, 931, 1013, 1015, 1153, 1162, 1327, 1329,
+        1366, 1369, 1369, 1376, 1416, 1488, 1514, 1519, 1522, 1568, 1610, 1632, 1641, 1646, 1647,
+        1649, 1747, 1749, 1749, 1765, 1766, 1774, 1788, 1791, 1791, 1808, 1808, 1810, 1839, 1869,
+        1957, 1969, 1969, 1984, 2026, 2036, 2037, 2042, 2042, 2048, 2069, 2074, 2074, 2084, 2084,
+        2088, 2088, 2112, 2136, 2144, 2154, 2160, 2183, 2185, 2190, 2208, 2249, 2308, 2361, 2365,
+        2365, 2384, 2384, 2392, 2401, 2406, 2415, 2417, 2432, 2437, 2444, 2447, 2448, 2451, 2472,
+        2474, 2480, 2482, 2482, 2486, 2489, 2493, 2493, 2510, 2510, 2524, 2525, 2527, 2529, 2534,
+        2545, 2548, 2553, 2556, 2556, 2565, 2570, 2575, 2576, 2579, 2600, 2602, 2608, 2610, 2611,
+        2613, 2614, 2616, 2617, 2649, 2652, 2654, 2654, 2662, 2671, 2674, 2676, 2693, 2701, 2703,
+        2705, 2707, 2728, 2730, 2736, 2738, 2739, 2741, 2745, 2749, 2749, 2768, 2768, 2784, 2785,
+        2790, 2799, 2809, 2809, 2821, 2828, 2831, 2832, 2835, 2856, 2858, 2864, 2866, 2867, 2869,
+        2873, 2877, 2877, 2908, 2909, 2911, 2913, 2918, 2927, 2929, 2935, 2947, 2947, 2949, 2954,
+        2958, 2960, 2962, 2965, 2969, 2970, 2972, 2972, 2974, 2975, 2979, 2980, 2984, 2986, 2990,
+        3001, 3024, 3024, 3046, 3058, 3077, 3084, 3086, 3088, 3090, 3112, 3114, 3129, 3133, 3133,
+        3160, 3162, 3165, 3165, 3168, 3169, 3174, 3183, 3192, 3198, 3200, 3200, 3205, 3212, 3214,
+        3216, 3218, 3240, 3242, 3251, 3253, 3257, 3261, 3261, 3293, 3294, 3296, 3297, 3302, 3311,
+        3313, 3314, 3332, 3340, 3342, 3344, 3346, 3386, 3389, 3389, 3406, 3406, 3412, 3414, 3416,
+        3425, 3430, 3448, 3450, 3455, 3461, 3478, 3482, 3505, 3507, 3515, 3517, 3517, 3520, 3526,
+        3558, 3567, 3585, 3632, 3634, 3635, 3648, 3654, 3664, 3673, 3713, 3714, 3716, 3716, 3718,
+        3722, 3724, 3747, 3749, 3749, 3751, 3760, 3762, 3763, 3773, 3773, 3776, 3780, 3782, 3782,
+        3792, 3801, 3804, 3807, 3840, 3840, 3872, 3891, 3904, 3911, 3913, 3948, 3976, 3980, 4096,
+        4138, 4159, 4169, 4176, 4181, 4186, 4189, 4193, 4193, 4197, 4198, 4206, 4208, 4213, 4225,
+        4238, 4238, 4240, 4249, 4256, 4293, 4295, 4295, 4301, 4301, 4304, 4346, 4348, 4680, 4682,
+        4685, 4688, 4694, 4696, 4696, 4698, 4701, 4704, 4744, 4746, 4749, 4752, 4784, 4786, 4789,
+        4792, 4798, 4800, 4800, 4802, 4805, 4808, 4822, 4824, 4880, 4882, 4885, 4888, 4954, 4969,
+        4988, 4992, 5007, 5024, 5109, 5112, 5117, 5121, 5740, 5743, 5759, 5761, 5786, 5792, 5866,
+        5870, 5880, 5888, 5905, 5919, 5937, 5952, 5969, 5984, 5996, 5998, 6000, 6016, 6067, 6103,
+        6103, 6108, 6108, 6112, 6121, 6128, 6137, 6160, 6169, 6176, 6264, 6272, 6276, 6279, 6312,
+        6314, 6314, 6320, 6389, 6400, 6430, 6470, 6509, 6512, 6516, 6528, 6571, 6576, 6601, 6608,
+        6618, 6656, 6678, 6688, 6740, 6784, 6793, 6800, 6809, 6823, 6823, 6917, 6963, 6981, 6988,
+        6992, 7001, 7043, 7072, 7086, 7141, 7168, 7203, 7232, 7241, 7245, 7293, 7296, 7306, 7312,
+        7354, 7357, 7359, 7401, 7404, 7406, 7411, 7413, 7414, 7418, 7418, 7424, 7615, 7680, 7957,
+        7960, 7965, 7968, 8005, 8008, 8013, 8016, 8023, 8025, 8025, 8027, 8027, 8029, 8029, 8031,
+        8061, 8064, 8116, 8118, 8124, 8126, 8126, 8130, 8132, 8134, 8140, 8144, 8147, 8150, 8155,
+        8160, 8172, 8178, 8180, 8182, 8188, 8304, 8305, 8308, 8313, 8319, 8329, 8336, 8348, 8450,
+        8450, 8455, 8455, 8458, 8467, 8469, 8469, 8473, 8477, 8484, 8484, 8486, 8486, 8488, 8488,
+        8490, 8493, 8495, 8505, 8508, 8511, 8517, 8521, 8526, 8526, 8528, 8585, 9312, 9371, 9450,
+        9471, 10102, 10131, 11264, 11492, 11499, 11502, 11506, 11507, 11517, 11517, 11520, 11557,
+        11559, 11559, 11565, 11565, 11568, 11623, 11631, 11631, 11648, 11670, 11680, 11686, 11688,
+        11694, 11696, 11702, 11704, 11710, 11712, 11718, 11720, 11726, 11728, 11734, 11736, 11742,
+        11823, 11823, 12293, 12295, 12321, 12329, 12337, 12341, 12344, 12348, 12353, 12438, 12445,
+        12447, 12449, 12538, 12540, 12543, 12549, 12591, 12593, 12686, 12690, 12693, 12704, 12735,
+        12784, 12799, 12832, 12841, 12872, 12879, 12881, 12895, 12928, 12937, 12977, 12991, 13312,
+        19903, 19968, 42124, 42192, 42237, 42240, 42508, 42512, 42539, 42560, 42606, 42623, 42653,
+        42656, 42735, 42775, 42783, 42786, 42888, 42891, 42957, 42960, 42961, 42963, 42963, 42965,
+        42972, 42994, 43009, 43011, 43013, 43015, 43018, 43020, 43042, 43056, 43061, 43072, 43123,
+        43138, 43187, 43216, 43225, 43250, 43255, 43259, 43259, 43261, 43262, 43264, 43301, 43312,
+        43334, 43360, 43388, 43396, 43442, 43471, 43481, 43488, 43492, 43494, 43518, 43520, 43560,
+        43584, 43586, 43588, 43595, 43600, 43609, 43616, 43638, 43642, 43642, 43646, 43695, 43697,
+        43697, 43701, 43702, 43705, 43709, 43712, 43712, 43714, 43714, 43739, 43741, 43744, 43754,
+        43762, 43764, 43777, 43782, 43785, 43790, 43793, 43798, 43808, 43814, 43816, 43822, 43824,
+        43866, 43868, 43881, 43888, 44002, 44016, 44025, 44032, 55203, 55216, 55238, 55243, 55291,
+        63744, 64109, 64112, 64217, 64256, 64262, 64275, 64279, 64285, 64285, 64287, 64296, 64298,
+        64310, 64312, 64316, 64318, 64318, 64320, 64321, 64323, 64324, 64326, 64433, 64467, 64829,
+        64848, 64911, 64914, 64967, 65008, 65019, 65136, 65140, 65142, 65276, 65296, 65305, 65313,
+        65338, 65345, 65370, 65382, 65470, 65474, 65479, 65482, 65487, 65490, 65495, 65498, 65500,
+        65536, 65547, 65549, 65574, 65576, 65594, 65596, 65597, 65599, 65613, 65616, 65629, 65664,
+        65786, 65799, 65843, 65856, 65912, 65930, 65931, 66176, 66204, 66208, 66256, 66273, 66299,
+        66304, 66339, 66349, 66378, 66384, 66421, 66432, 66461, 66464, 66499, 66504, 66511, 66513,
+        66517, 66560, 66717, 66720, 66729, 66736, 66771, 66776, 66811, 66816, 66855, 66864, 66915,
+        66928, 66938, 66940, 66954, 66956, 66962, 66964, 66965, 66967, 66977, 66979, 66993, 66995,
+        67001, 67003, 67004, 67008, 67059, 67072, 67382, 67392, 67413, 67424, 67431, 67456, 67461,
+        67463, 67504, 67506, 67514, 67584, 67589, 67592, 67592, 67594, 67637, 67639, 67640, 67644,
+        67644, 67647, 67669, 67672, 67702, 67705, 67742, 67751, 67759, 67808, 67826, 67828, 67829,
+        67835, 67867, 67872, 67897, 67968, 68023, 68028, 68047, 68050, 68096, 68112, 68115, 68117,
+        68119, 68121, 68149, 68160, 68168, 68192, 68222, 68224, 68255, 68288, 68295, 68297, 68324,
+        68331, 68335, 68352, 68405, 68416, 68437, 68440, 68466, 68472, 68497, 68521, 68527, 68608,
+        68680, 68736, 68786, 68800, 68850, 68858, 68899, 68912, 68921, 68928, 68965, 68975, 68997,
+        69216, 69246, 69248, 69289, 69296, 69297, 69314, 69316, 69376, 69415, 69424, 69445, 69457,
+        69460, 69488, 69505, 69552, 69579, 69600, 69622, 69635, 69687, 69714, 69743, 69745, 69746,
+        69749, 69749, 69763, 69807, 69840, 69864, 69872, 69881, 69891, 69926, 69942, 69951, 69956,
+        69956, 69959, 69959, 69968, 70002, 70006, 70006, 70019, 70066, 70081, 70084, 70096, 70106,
+        70108, 70108, 70113, 70132, 70144, 70161, 70163, 70187, 70207, 70208, 70272, 70278, 70280,
+        70280, 70282, 70285, 70287, 70301, 70303, 70312, 70320, 70366, 70384, 70393, 70405, 70412,
+        70415, 70416, 70419, 70440, 70442, 70448, 70450, 70451, 70453, 70457, 70461, 70461, 70480,
+        70480, 70493, 70497, 70528, 70537, 70539, 70539, 70542, 70542, 70544, 70581, 70583, 70583,
+        70609, 70609, 70611, 70611, 70656, 70708, 70727, 70730, 70736, 70745, 70751, 70753, 70784,
+        70831, 70852, 70853, 70855, 70855, 70864, 70873, 71040, 71086, 71128, 71131, 71168, 71215,
+        71236, 71236, 71248, 71257, 71296, 71338, 71352, 71352, 71360, 71369, 71376, 71395, 71424,
+        71450, 71472, 71483, 71488, 71494, 71680, 71723, 71840, 71922, 71935, 71942, 71945, 71945,
+        71948, 71955, 71957, 71958, 71960, 71983, 71999, 71999, 72001, 72001, 72016, 72025, 72096,
+        72103, 72106, 72144, 72161, 72161, 72163, 72163, 72192, 72192, 72203, 72242, 72250, 72250,
+        72272, 72272, 72284, 72329, 72349, 72349, 72368, 72440, 72640, 72672, 72688, 72697, 72704,
+        72712, 72714, 72750, 72768, 72768, 72784, 72812, 72818, 72847, 72960, 72966, 72968, 72969,
+        72971, 73008, 73030, 73030, 73040, 73049, 73056, 73061, 73063, 73064, 73066, 73097, 73112,
+        73112, 73120, 73129, 73440, 73458, 73474, 73474, 73476, 73488, 73490, 73523, 73552, 73561,
+        73648, 73648, 73664, 73684, 73728, 74649, 74752, 74862, 74880, 75075, 77712, 77808, 77824,
+        78895, 78913, 78918, 78944, 82938, 82944, 83526, 90368, 90397, 90416, 90425, 92160, 92728,
+        92736, 92766, 92768, 92777, 92784, 92862, 92864, 92873, 92880, 92909, 92928, 92975, 92992,
+        92995, 93008, 93017, 93019, 93025, 93027, 93047, 93053, 93071, 93504, 93548, 93552, 93561,
+        93760, 93846, 93952, 94026, 94032, 94032, 94099, 94111, 94176, 94177, 94179, 94179, 94208,
+        100343, 100352, 101589, 101631, 101640, 110576, 110579, 110581, 110587, 110589, 110590,
+        110592, 110882, 110898, 110898, 110928, 110930, 110933, 110933, 110948, 110951, 110960,
+        111355, 113664, 113770, 113776, 113788, 113792, 113800, 113808, 113817, 118000, 118009,
+        119488, 119507, 119520, 119539, 119648, 119672, 119808, 119892, 119894, 119964, 119966,
+        119967, 119970, 119970, 119973, 119974, 119977, 119980, 119982, 119993, 119995, 119995,
+        119997, 120003, 120005, 120069, 120071, 120074, 120077, 120084, 120086, 120092, 120094,
+        120121, 120123, 120126, 120128, 120132, 120134, 120134, 120138, 120144, 120146, 120485,
+        120488, 120512, 120514, 120538, 120540, 120570, 120572, 120596, 120598, 120628, 120630,
+        120654, 120656, 120686, 120688, 120712, 120714, 120744, 120746, 120770, 120772, 120779,
+        120782, 120831, 122624, 122654, 122661, 122666, 122928, 122989, 123136, 123180, 123191,
+        123197, 123200, 123209, 123214, 123214, 123536, 123565, 123584, 123627, 123632, 123641,
+        124112, 124139, 124144, 124153, 124368, 124397, 124400, 124410, 124896, 124902, 124904,
+        124907, 124909, 124910, 124912, 124926, 124928, 125124, 125127, 125135, 125184, 125251,
+        125259, 125259, 125264, 125273, 126065, 126123, 126125, 126127, 126129, 126132, 126209,
+        126253, 126255, 126269, 126464, 126467, 126469, 126495, 126497, 126498, 126500, 126500,
+        126503, 126503, 126505, 126514, 126516, 126519, 126521, 126521, 126523, 126523, 126530,
+        126530, 126535, 126535, 126537, 126537, 126539, 126539, 126541, 126543, 126545, 126546,
+        126548, 126548, 126551, 126551, 126553, 126553, 126555, 126555, 126557, 126557, 126559,
+        126559, 126561, 126562, 126564, 126564, 126567, 126570, 126572, 126578, 126580, 126583,
+        126585, 126588, 126590, 126590, 126592, 126601, 126603, 126619, 126625, 126627, 126629,
+        126633, 126635, 126651, 127232, 127244, 130032, 130041, 131072, 173791, 173824, 177977,
+        177984, 178205, 178208, 183969, 183984, 191456, 191472, 192093, 194560, 195101, 196608,
+        201546, 201552, 205743
+    ];
+}
+
+// `\d`: decimal digits.
+int[] regexDigitRanges() {
+    return [
+        48, 57, 1632, 1641, 1776, 1785, 1984, 1993, 2406, 2415, 2534, 2543, 2662, 2671, 2790, 2799,
+        2918, 2927, 3046, 3055, 3174, 3183, 3302, 3311, 3430, 3439, 3558, 3567, 3664, 3673, 3792,
+        3801, 3872, 3881, 4160, 4169, 4240, 4249, 6112, 6121, 6160, 6169, 6470, 6479, 6608, 6617,
+        6784, 6793, 6800, 6809, 6992, 7001, 7088, 7097, 7232, 7241, 7248, 7257, 42528, 42537, 43216,
+        43225, 43264, 43273, 43472, 43481, 43504, 43513, 43600, 43609, 44016, 44025, 65296, 65305,
+        66720, 66729, 68912, 68921, 68928, 68937, 69734, 69743, 69872, 69881, 69942, 69951, 70096,
+        70105, 70384, 70393, 70736, 70745, 70864, 70873, 71248, 71257, 71360, 71369, 71376, 71395,
+        71472, 71481, 71904, 71913, 72016, 72025, 72688, 72697, 72784, 72793, 73040, 73049, 73120,
+        73129, 73552, 73561, 90416, 90425, 92768, 92777, 92864, 92873, 93008, 93017, 93552, 93561,
+        118000, 118009, 120782, 120831, 123200, 123209, 123632, 123641, 124144, 124153, 124401,
+        124410, 125264, 125273, 130032, 130041
+    ];
+}
+
+// `\s`: white space.
+int[] regexSpaceRanges() {
+    return [
+        9, 13, 28, 32, 133, 133, 160, 160, 5760, 5760, 8192, 8202, 8232, 8233, 8239, 8239, 8287,
+        8287, 12288, 12288
+    ];
+}
+
+// Simple case folding: first, last, step, delta.
+int[] regexFoldRuns() {
+    return [
+        65, 90, 1, 32, 181, 181, 1, 775, 192, 214, 1, 32, 216, 222, 1, 32, 256, 302, 2, 1, 306, 310,
+        2, 1, 313, 327, 2, 1, 330, 374, 2, 1, 376, 376, 1, -121, 377, 381, 2, 1, 383, 383, 1, -268,
+        385, 385, 1, 210, 386, 388, 2, 1, 390, 390, 1, 206, 391, 391, 1, 1, 393, 394, 1, 205, 395,
+        395, 1, 1, 398, 398, 1, 79, 399, 399, 1, 202, 400, 400, 1, 203, 401, 401, 1, 1, 403, 403, 1,
+        205, 404, 404, 1, 207, 406, 406, 1, 211, 407, 407, 1, 209, 408, 408, 1, 1, 412, 412, 1, 211,
+        413, 413, 1, 213, 415, 415, 1, 214, 416, 420, 2, 1, 422, 422, 1, 218, 423, 423, 1, 1, 425,
+        425, 1, 218, 428, 428, 1, 1, 430, 430, 1, 218, 431, 431, 1, 1, 433, 434, 1, 217, 435, 437,
+        2, 1, 439, 439, 1, 219, 440, 440, 1, 1, 444, 444, 1, 1, 452, 452, 1, 2, 453, 453, 1, 1, 455,
+        455, 1, 2, 456, 456, 1, 1, 458, 458, 1, 2, 459, 475, 2, 1, 478, 494, 2, 1, 497, 497, 1, 2,
+        498, 500, 2, 1, 502, 502, 1, -97, 503, 503, 1, -56, 504, 542, 2, 1, 544, 544, 1, -130, 546,
+        562, 2, 1, 570, 570, 1, 10795, 571, 571, 1, 1, 573, 573, 1, -163, 574, 574, 1, 10792, 577,
+        577, 1, 1, 579, 579, 1, -195, 580, 580, 1, 69, 581, 581, 1, 71, 582, 590, 2, 1, 837, 837, 1,
+        116, 880, 882, 2, 1, 886, 886, 1, 1, 895, 895, 1, 116, 902, 902, 1, 38, 904, 906, 1, 37,
+        908, 908, 1, 64, 910, 911, 1, 63, 913, 929, 1, 32, 931, 939, 1, 32, 962, 962, 1, 1, 975,
+        975, 1, 8, 976, 976, 1, -30, 977, 977, 1, -25, 981, 981, 1, -15, 982, 982, 1, -22, 984,
+        1006, 2, 1, 1008, 1008, 1, -54, 1009, 1009, 1, -48, 1012, 1012, 1, -60, 1013, 1013, 1, -64,
+        1015, 1015, 1, 1, 1017, 1017, 1, -7, 1018, 1018, 1, 1, 1021, 1023, 1, -130, 1024, 1039, 1,
+        80, 1040, 1071, 1, 32, 1120, 1152, 2, 1, 1162, 1214, 2, 1, 1216, 1216, 1, 15, 1217, 1229, 2,
+        1, 1232, 1326, 2, 1, 1329, 1366, 1, 48, 4256, 4293, 1, 7264, 4295, 4295, 1, 7264, 4301,
+        4301, 1, 7264, 5112, 5117, 1, -8, 7296, 7296, 1, -6222, 7297, 7297, 1, -6221, 7298, 7298, 1,
+        -6212, 7299, 7300, 1, -6210, 7301, 7301, 1, -6211, 7302, 7302, 1, -6204, 7303, 7303, 1,
+        -6180, 7304, 7304, 1, 35267, 7305, 7305, 1, 1, 7312, 7354, 1, -3008, 7357, 7359, 1, -3008,
+        7680, 7828, 2, 1, 7835, 7835, 1, -58, 7838, 7838, 1, -7615, 7840, 7934, 2, 1, 7944, 7951, 1,
+        -8, 7960, 7965, 1, -8, 7976, 7983, 1, -8, 7992, 7999, 1, -8, 8008, 8013, 1, -8, 8025, 8031,
+        2, -8, 8040, 8047, 1, -8, 8072, 8079, 1, -8, 8088, 8095, 1, -8, 8104, 8111, 1, -8, 8120,
+        8121, 1, -8, 8122, 8123, 1, -74, 8124, 8124, 1, -9, 8126, 8126, 1, -7173, 8136, 8139, 1,
+        -86, 8140, 8140, 1, -9, 8152, 8153, 1, -8, 8154, 8155, 1, -100, 8168, 8169, 1, -8, 8170,
+        8171, 1, -112, 8172, 8172, 1, -7, 8184, 8185, 1, -128, 8186, 8187, 1, -126, 8188, 8188, 1,
+        -9, 8486, 8486, 1, -7517, 8490, 8490, 1, -8383, 8491, 8491, 1, -8262, 8498, 8498, 1, 28,
+        8544, 8559, 1, 16, 8579, 8579, 1, 1, 9398, 9423, 1, 26, 11264, 11311, 1, 48, 11360, 11360,
+        1, 1, 11362, 11362, 1, -10743, 11363, 11363, 1, -3814, 11364, 11364, 1, -10727, 11367,
+        11371, 2, 1, 11373, 11373, 1, -10780, 11374, 11374, 1, -10749, 11375, 11375, 1, -10783,
+        11376, 11376, 1, -10782, 11378, 11378, 1, 1, 11381, 11381, 1, 1, 11390, 11391, 1, -10815,
+        11392, 11490, 2, 1, 11499, 11501, 2, 1, 11506, 11506, 1, 1, 42560, 42604, 2, 1, 42624,
+        42650, 2, 1, 42786, 42798, 2, 1, 42802, 42862, 2, 1, 42873, 42875, 2, 1, 42877, 42877, 1,
+        -35332, 42878, 42886, 2, 1, 42891, 42891, 1, 1, 42893, 42893, 1, -42280, 42896, 42898, 2, 1,
+        42902, 42920, 2, 1, 42922, 42922, 1, -42308, 42923, 42923, 1, -42319, 42924, 42924, 1,
+        -42315, 42925, 42925, 1, -42305, 42926, 42926, 1, -42308, 42928, 42928, 1, -42258, 42929,
+        42929, 1, -42282, 42930, 42930, 1, -42261, 42931, 42931, 1, 928, 42932, 42946, 2, 1, 42948,
+        42948, 1, -48, 42949, 42949, 1, -42307, 42950, 42950, 1, -35384, 42951, 42953, 2, 1, 42955,
+        42955, 1, -42343, 42956, 42956, 1, 1, 42960, 42960, 1, 1, 42966, 42970, 2, 1, 42972, 42972,
+        1, -42561, 42997, 42997, 1, 1, 43888, 43967, 1, -38864, 65313, 65338, 1, 32, 66560, 66599,
+        1, 40, 66736, 66771, 1, 40, 66928, 66938, 1, 39, 66940, 66954, 1, 39, 66956, 66962, 1, 39,
+        66964, 66965, 1, 39, 68736, 68786, 1, 64, 68944, 68965, 1, 32, 71840, 71871, 1, 32, 93760,
+        93791, 1, 32, 125184, 125217, 1, 34
+    ];
+}
+// END TABLES
+
+// ======== limits
+
+const rxMaxDepth : int = 512; // groups inside groups
+const rxMaxRepeat : int = 100000; // a count in `{n,m}`
+const rxMaxCode : int = 100000; // instructions of a compiled pattern
+const rxMaxStates : int = 400000; // instructions * (nested repetitions + 1)
+const rxMaxCells : int = 4000000; // instructions that wait * positions a thread remembers
+const rxMaxGroups : int = 1000;
+
+// ======== the pattern as a tree
+
+// the kinds of a node
+const rxChar : int = 0; // value: the code point
+const rxAny : int = 1;
+const rxClass : int = 2; // value: the index of the class
+const rxAssert : int = 3; // value: which
+const rxSequence : int = 4;
+const rxChoice : int = 5;
+const rxGroup : int = 6; // value: the number of the group, from 1
+const rxRepeat : int = 7;
+
+// the assertions
+const rxLineStart : int = 0;
+const rxLineEnd : int = 1;
+const rxBoundary : int = 2;
+const rxNotBoundary : int = 3;
+
+struct RxNode {
+    kind : int;
+    value : int;
+    min : int;
+    max : int; // -1: no upper end
+    lazy : bool;
+    children : RxNode[];
+}
+
+RxNode rxNode(kind : int, value : int) {
+    return {kind = kind, value = value, min = 0, max = 0, lazy = false, children = []};
+}
+
+// ======== reading the pattern
+
+struct RxParser {
+    letters : uint[];
+    at : int;
+    depth : int;
+    fold : bool;
+    groups : int;
+    names : string[]; // one per group, "" for a group without a name
+    classes : int[][];
+}
+
+// The error `message` at the letter `at` of the pattern (counted from 1 in the text).
+string rxAt(at : int, message : string) {
+    return "invalid pattern at column " + ((at + 1) as string) + ": " + message;
+}
+
+// The letter at the parser as a number, -1 at the end.
+int rxPeek(parser : RxParser, ahead : int) {
+    if (parser.at + ahead >= parser.letters.length) {
+        return -1;
+    }
+    return parser.letters[parser.at + ahead] as int;
+}
+
+// The letters [start, stop) of the pattern as text.
+string rxText(parser : RxParser, start : int, stop : int) {
+    let data : byte[] = [];
+    for (let i : int = start; i < stop && i < parser.letters.length; i += 1) {
+        let c : int = parser.letters[i] as int;
+        if (c < 128) {
+            data.push(c as byte);
+        } else if (c < 2048) {
+            data.push((192 + c / 64) as byte);
+            data.push((128 + c % 64) as byte);
+        } else if (c < 65536) {
+            data.push((224 + c / 4096) as byte);
+            data.push((128 + c / 64 % 64) as byte);
+            data.push((128 + c % 64) as byte);
+        } else {
+            data.push((240 + c / 262144) as byte);
+            data.push((128 + c / 4096 % 64) as byte);
+            data.push((128 + c / 64 % 64) as byte);
+            data.push((128 + c % 64) as byte);
+        }
+    }
+    return data as string;
+}
+
+string rxQuoted(parser : RxParser, start : int, stop : int) {
+    return "'" + rxText(parser, start, stop) + "'";
+}
+
+bool rxIsAsciiLetter(c : int) {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+bool rxIsDigit(c : int) {
+    return c >= 48 && c <= 57;
+}
+
+int rxHexValue(c : int) {
+    if (rxIsDigit(c)) {
+        return c - 48;
+    }
+    if (c >= 97 && c <= 102) {
+        return c - 87;
+    }
+    if (c >= 65 && c <= 70) {
+        return c - 55;
+    }
+    return -1;
+}
+
+// ======== classes: sorted ranges, flat (first, last, first, last, ...)
+
+void rxAddRange(ranges : int[], first : int, last : int) {
+    ranges.push(first);
+    ranges.push(last);
+}
+
+// The same set with the ranges sorted and joined.
+int[] rxNormalize(ranges : int[]) {
+    let keys : long[] = [];
+    for (let i : int = 0; i < ranges.length; i += 2) {
+        keys.push(ranges[i] as long * 2097152 + ranges[i + 1] as long);
+    }
+    keys.sort();
+    let result : int[] = [];
+    for (const key : long in keys) {
+        let first : int = (key / 2097152) as int;
+        let last : int = (key % 2097152) as int;
+        let size : int = result.length;
+        if (size > 0 && first <= result[size - 1] + 1) {
+            if (last > result[size - 1]) {
+                result[size - 1] = last;
+            }
+        } else {
+            rxAddRange(result, first, last);
+        }
+    }
+    return result;
+}
+
+// Everything that is not in a normalized set.
+int[] rxComplement(ranges : int[]) {
+    let result : int[] = [];
+    let next : int = 0;
+    for (let i : int = 0; i < ranges.length; i += 2) {
+        if (ranges[i] > next) {
+            rxAddRange(result, next, ranges[i] - 1);
+        }
+        next = ranges[i + 1] + 1;
+    }
+    if (next <= 1114111) {
+        rxAddRange(result, next, 1114111);
+    }
+    return result;
+}
+
+bool rxInRanges(ranges : int[], c : int) {
+    let low : int = 0;
+    let high : int = ranges.length / 2 - 1;
+    while (low <= high) {
+        let middle : int = (low + high) / 2;
+        if (c < ranges[2 * middle]) {
+            high = middle - 1;
+        } else if (c > ranges[2 * middle + 1]) {
+            low = middle + 1;
+        } else {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Adds to a set every letter that differs only in case from one of its members.
+int[] rxFoldClosure(ranges : int[]) {
+    let runs : int[] = regexFoldRuns();
+    let set : int[] = rxNormalize(ranges);
+    // first the folded forms of the members, then every letter that folds to a member
+    let folded : int[] = [];
+    folded = folded.concat(set);
+    for (let r : int = 0; r < runs.length; r += 4) {
+        for (let c : int = runs[r]; c <= runs[r + 1]; c += runs[r + 2]) {
+            if (rxInRanges(set, c)) {
+                rxAddRange(folded, c + runs[r + 3], c + runs[r + 3]);
+            }
+        }
+    }
+    let lower : int[] = rxNormalize(folded);
+    let result : int[] = [];
+    result = result.concat(lower);
+    for (let r : int = 0; r < runs.length; r += 4) {
+        for (let c : int = runs[r]; c <= runs[r + 1]; c += runs[r + 2]) {
+            if (rxInRanges(lower, c + runs[r + 3])) {
+                rxAddRange(result, c, c);
+            }
+        }
+    }
+    return rxNormalize(result);
+}
+
+RxNode rxClassNode(parser : RxParser, ranges : int[]) {
+    parser.classes.push(ranges);
+    return rxNode(rxClass, parser.classes.length - 1);
+}
+
+// One letter of the pattern as itself; with "i" every case of it.
+RxNode rxLiteral(parser : RxParser, c : int) {
+    if (parser.fold) {
+        let ranges : int[] = rxFoldClosure([c, c]);
+        if (ranges.length != 2 || ranges[0] != ranges[1]) {
+            return rxClassNode(parser, ranges);
+        }
+    }
+    return rxNode(rxChar, c);
+}
+
+// The set of `\d \w \s` or its complement `\D \W \S`; empty for any other letter.
+int[] rxCategory(c : int) {
+    let ranges : int[] = [];
+    if (c == 100 || c == 68) {
+        ranges = regexDigitRanges();
+    } else if (c == 119 || c == 87) {
+        ranges = regexWordRanges();
+    } else if (c == 115 || c == 83) {
+        ranges = regexSpaceRanges();
+    } else {
+        return ranges;
+    }
+    if (c == 68 || c == 87 || c == 83) {
+        return rxComplement(ranges);
+    }
+    return ranges;
+}
+
+// ======== escapes
+
+// The code point of an escape that stands for one letter. The parser is behind the `\`, which was
+// at `start`.
+Result<int> rxEscapedLetter(parser : RxParser, start : int) {
+    let c : int = rxPeek(parser, 0);
+    if (c < 0) {
+        return Error(rxAt(start, "'\\' at the end of the pattern"));
+    }
+    parser.at += 1;
+    if (c == 110) {
+        return 10;
+    }
+    if (c == 116) {
+        return 9;
+    }
+    if (c == 114) {
+        return 13;
+    }
+    if (c == 102) {
+        return 12;
+    }
+    if (c == 118) {
+        return 11;
+    }
+    if (c == 120) { // \x41
+        let high : int = rxHexValue(rxPeek(parser, 0));
+        let low : int = rxHexValue(rxPeek(parser, 1));
+        if (high < 0 || low < 0) {
+            return Error(rxAt(start, "'\\x' needs two hex digits"));
+        }
+        parser.at += 2;
+        return high * 16 + low;
+    }
+    if (c == 117) { // \u{1F600}
+        if (rxPeek(parser, 0) != 123) {
+            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"));
+        }
+        parser.at += 1;
+        let value : int = 0;
+        let digits : int = 0;
+        while (rxHexValue(rxPeek(parser, 0)) >= 0 && digits < 7) {
+            value = value * 16 + rxHexValue(rxPeek(parser, 0));
+            digits += 1;
+            parser.at += 1;
+        }
+        if (digits == 0 || digits > 6 || rxPeek(parser, 0) != 125) {
+            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"));
+        }
+        parser.at += 1;
+        if (value > 1114111 || (value >= 55296 && value <= 57343)) {
+            return Error(rxAt(start, "not a code point"));
+        }
+        return value;
+    }
+    if (rxIsDigit(c)) {
+        return Error(rxAt(start, "back references are not supported"));
+    }
+    if (rxIsAsciiLetter(c)) {
+        return Error(rxAt(start, "unknown escape " + rxQuoted(parser, start, parser.at)));
+    }
+    return c;
+}
+
+// ======== [...]
+
+// One member of a class: a code point, or -1 after adding a whole set (`\d`) to `ranges`.
+Result<int> rxClassItem(parser : RxParser, ranges : int[]) {
+    let c : int = rxPeek(parser, 0);
+    let start : int = parser.at;
+    parser.at += 1;
+    if (c != 92) {
+        return c;
+    }
+    let next : int = rxPeek(parser, 0);
+    let category : int[] = rxCategory(next);
+    if (category.length > 0) {
+        parser.at += 1;
+        for (const value : int in category) {
+            ranges.push(value);
+        }
+        return -1;
+    }
+    if (next == 98) { // \b is the backspace inside a class
+        parser.at += 1;
+        return 8;
+    }
+    return rxEscapedLetter(parser, start)?;
+}
+
+// The class that starts at the `[` the parser is on.
+Result<RxNode> rxBracket(parser : RxParser) {
+    let start : int = parser.at;
+    parser.at += 1;
+    let negated : bool = false;
+    if (rxPeek(parser, 0) == 94) {
+        negated = true;
+        parser.at += 1;
+    }
+    let literals : int[] = [];
+    let sets : int[] = [];
+    let first : bool = true;
+    while (true) {
+        let c : int = rxPeek(parser, 0);
+        if (c < 0) {
+            return Error(rxAt(start, "missing ']'"));
+        }
+        if (c == 93 && !first) {
+            parser.at += 1;
+            break;
+        }
+        first = false;
+        let itemAt : int = parser.at;
+        let low : int = rxClassItem(parser, sets)?;
+        if (rxPeek(parser, 0) != 45 || rxPeek(parser, 1) == 93 || rxPeek(parser, 1) < 0) {
+            if (low >= 0) {
+                rxAddRange(literals, low, low);
+            }
+            continue;
+        }
+        parser.at += 1;
+        let high : int = rxClassItem(parser, sets)?;
+        if (low < 0 || high < 0 || high < low) {
+            return Error(rxAt(itemAt, "bad range " + rxQuoted(parser, itemAt, parser.at)));
+        }
+        rxAddRange(literals, low, high);
+    }
+    if (parser.fold) {
+        literals = rxFoldClosure(literals);
+    }
+    let ranges : int[] = rxNormalize(literals.concat(sets));
+    if (negated) {
+        ranges = rxComplement(ranges);
+    }
+    return rxClassNode(parser, ranges);
+}
+
+// ======== groups
+
+bool rxIsNameLetter(c : int, first : bool) {
+    return rxIsAsciiLetter(c) || c == 95 || (!first && rxIsDigit(c));
+}
+
+// The group that starts at the `(` the parser is on.
+Result<RxNode> rxParenthesis(parser : RxParser) {
+    let start : int = parser.at;
+    parser.at += 1;
+    if (parser.depth >= rxMaxDepth) {
+        return Error(rxAt(start, "more than 512 groups inside each other"));
+    }
+    let capture : bool = true;
+    let name : string = "";
+    if (rxPeek(parser, 0) == 63) { // (?
+        let c : int = rxPeek(parser, 1);
+        let behind : bool = c == 60 && (rxPeek(parser, 2) == 61 || rxPeek(parser, 2) == 33);
+        if (c == 61 || c == 33 || behind) {
+            return Error(rxAt(start, "look ahead and look behind are not supported"));
+        }
+        if (c == 58) {
+            capture = false;
+            parser.at += 2;
+        } else if (c == 60 || (c == 80 && rxPeek(parser, 2) == 60)) { // (?<name> and (?P<name>
+            parser.at += 2;
+            if (c == 80) {
+                parser.at += 1;
+            }
+            let begin : int = parser.at;
+            while (rxIsNameLetter(rxPeek(parser, 0), parser.at == begin)) {
+                parser.at += 1;
+            }
+            if (parser.at == begin || rxPeek(parser, 0) != 62) {
+                return Error(rxAt(begin, "bad group name"));
+            }
+            name = rxText(parser, begin, parser.at);
+            parser.at += 1;
+            if (parser.names.contains(name)) {
+                return Error(rxAt(begin, "the group name '" + name + "' is used twice"));
+            }
+        } else {
+            return Error(rxAt(start, "not supported: " + rxQuoted(parser, start, start + 3)));
+        }
+    }
+    let number : int = 0;
+    if (capture) {
+        if (parser.groups >= rxMaxGroups) {
+            return Error(rxAt(start, "more than 1000 groups"));
+        }
+        parser.groups += 1;
+        number = parser.groups;
+        parser.names.push(name);
+    }
+    parser.depth += 1;
+    let inside : RxNode = rxAlternatives(parser)?;
+    parser.depth -= 1;
+    if (rxPeek(parser, 0) != 41) {
+        return Error(rxAt(start, "missing ')'"));
+    }
+    parser.at += 1;
+    if (!capture) {
+        return inside;
+    }
+    let group : RxNode = rxNode(rxGroup, number);
+    group.children.push(inside);
+    return group;
+}
+
+// ======== the grammar
+
+// One thing that may be repeated, or an assertion.
+Result<RxNode> rxAtom(parser : RxParser) {
+    let c : int = rxPeek(parser, 0);
+    let start : int = parser.at;
+    if (c == 40) {
+        return rxParenthesis(parser)?;
+    }
+    if (c == 91) {
+        return rxBracket(parser)?;
+    }
+    parser.at += 1;
+    if (c == 46) {
+        return rxNode(rxAny, 0);
+    }
+    if (c == 94) {
+        return rxNode(rxAssert, rxLineStart);
+    }
+    if (c == 36) {
+        return rxNode(rxAssert, rxLineEnd);
+    }
+    if (c != 92) {
+        return rxLiteral(parser, c);
+    }
+    let next : int = rxPeek(parser, 0);
+    if (next == 98 || next == 66) {
+        parser.at += 1;
+        let which : int = rxBoundary;
+        if (next == 66) {
+            which = rxNotBoundary;
+        }
+        return rxNode(rxAssert, which);
+    }
+    let category : int[] = rxCategory(next);
+    if (category.length > 0) {
+        parser.at += 1;
+        return rxClassNode(parser, category);
+    }
+    let letter : int = rxEscapedLetter(parser, start)?;
+    return rxLiteral(parser, letter);
+}
+
+// A number at the parser, -1 when there is no digit; a huge one stays above the limit.
+int rxNumber(parser : RxParser) {
+    if (!rxIsDigit(rxPeek(parser, 0))) {
+        return -1;
+    }
+    let value : int = 0;
+    while (rxIsDigit(rxPeek(parser, 0))) {
+        if (value <= rxMaxRepeat) {
+            value = value * 10 + rxPeek(parser, 0) - 48;
+        }
+        parser.at += 1;
+    }
+    return value;
+}
+
+// The repetition at the parser, without a child; null when there is none. A `{` that does not
+// spell one is a letter like any other.
+Result<opt<RxNode>> rxQuantifier(parser : RxParser) {
+    let c : int = rxPeek(parser, 0);
+    let start : int = parser.at;
+    let repeat : RxNode = rxNode(rxRepeat, 0);
+    repeat.max = -1;
+    if (c == 42) {
+        parser.at += 1;
+    } else if (c == 43) {
+        repeat.min = 1;
+        parser.at += 1;
+    } else if (c == 63) {
+        repeat.max = 1;
+        parser.at += 1;
+    } else if (c == 123) {
+        parser.at += 1;
+        let min : int = rxNumber(parser);
+        let max : int = min;
+        let comma : bool = rxPeek(parser, 0) == 44;
+        if (comma) {
+            parser.at += 1;
+            max = rxNumber(parser);
+        }
+        if (rxPeek(parser, 0) != 125 || (min < 0 && !comma)) {
+            parser.at = start;
+            return null;
+        }
+        parser.at += 1;
+        if (min < 0) {
+            min = 0;
+        }
+        if (min > rxMaxRepeat || max > rxMaxRepeat) {
+            return Error(rxAt(start, "a repetition count above 100000"));
+        }
+        if (max >= 0 && max < min) {
+            return Error(rxAt(start, "the smaller count of a repetition comes first"));
+        }
+        repeat.min = min;
+        repeat.max = max;
+    } else {
+        return null;
+    }
+    if (rxPeek(parser, 0) == 63) {
+        repeat.lazy = true;
+        parser.at += 1;
+    } else if (rxPeek(parser, 0) == 43) {
+        return Error(rxAt(start, "possessive repetition is not supported"));
+    }
+    return repeat;
+}
+
+Result<RxNode> rxSequenceOf(parser : RxParser) {
+    let sequence : RxNode = rxNode(rxSequence, 0);
+    while (true) {
+        let c : int = rxPeek(parser, 0);
+        if (c < 0 || c == 124 || c == 41) {
+            break;
+        }
+        let start : int = parser.at;
+        let early : opt<RxNode> = rxQuantifier(parser)?;
+        if (early != null) {
+            return Error(rxAt(start, "nothing to repeat"));
+        }
+        let atom : RxNode = rxAtom(parser)?;
+        // a group without a capture can hold one bare assertion, which cannot be repeated either
+        let bare : bool = c != 40 && atom.kind == rxAssert;
+        let at : int = parser.at;
+        let repeat : opt<RxNode> = rxQuantifier(parser)?;
+        if (repeat != null) {
+            let outer : RxNode = repeat ?? rxNode(rxRepeat, 0);
+            if (bare) {
+                return Error(rxAt(at, "nothing to repeat"));
+            }
+            outer.children.push(atom);
+            atom = outer;
+            let again : int = parser.at;
+            let second : opt<RxNode> = rxQuantifier(parser)?;
+            if (second != null) {
+                return Error(rxAt(again, "a repetition cannot be repeated, use a group"));
+            }
+        }
+        sequence.children.push(atom);
+    }
+    return sequence;
+}
+
+Result<RxNode> rxAlternatives(parser : RxParser) {
+    let first : RxNode = rxSequenceOf(parser)?;
+    if (rxPeek(parser, 0) != 124) {
+        return first;
+    }
+    let choice : RxNode = rxNode(rxChoice, 0);
+    choice.children.push(first);
+    while (rxPeek(parser, 0) == 124) {
+        parser.at += 1;
+        choice.children.push(rxSequenceOf(parser)?);
+    }
+    return choice;
+}
+
+// ======== the program
+
+// the instructions
+const rxOpChar : int = 0; // a: the code point
+const rxOpAny : int = 1; // a: 1 when a line feed counts
+const rxOpClass : int = 2; // a: the index of the class
+const rxOpMatch : int = 3;
+const rxOpAssert : int = 4; // a: which
+const rxOpSave : int = 5; // a: the slot
+const rxOpJump : int = 6; // a: where
+const rxOpSplit : int = 7; // a: the preferred way, b: the other
+const rxOpEnter : int = 8; // a round of a repetition starts
+const rxOpLeave : int = 9; // it ends; a: where to go after a letter was read, b: after none was
+
+// A compiled pattern. It is a plain value: a thread gets its own copy. The fields belong to this
+// module.
+export struct Regex {
+    ops : int[];
+    first : int[];
+    second : int[];
+    classes : int[][];
+    word : int[]; // the word ranges, when the pattern asks for a boundary
+    names : string[];
+    multiline : bool;
+    depth : int; // repetitions inside each other
+}
+
+struct RxCompiler {
+    regex : Regex;
+    dotAll : bool;
+    level : int;
+    full : bool;
+}
+
+int rxEmit(compiler : RxCompiler, op : int, a : int, b : int) {
+    let regex : Regex = compiler.regex;
+    if (regex.ops.length >= rxMaxCode) {
+        compiler.full = true;
+        return regex.ops.length - 1;
+    }
+    regex.ops.push(op);
+    regex.first.push(a);
+    regex.second.push(b);
+    return regex.ops.length - 1;
+}
+
+// True when a node compiles to no instruction, so that repeating it any number of times is nothing.
+bool rxIsNothing(node : RxNode) {
+    if (node.kind == rxSequence) {
+        for (const child : RxNode in node.children) {
+            if (!rxIsNothing(child)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    if (node.kind == rxRepeat) {
+        return node.max == 0 || rxIsNothing(node.children[0]);
+    }
+    return false;
+}
+
+// A split that prefers to go on (greedy) or to leave (lazy); the way out is set later.
+void rxPointSplit(compiler : RxCompiler, at : int, body : int, out : int, lazy : bool) {
+    if (lazy) {
+        compiler.regex.first[at] = out;
+        compiler.regex.second[at] = body;
+    } else {
+        compiler.regex.first[at] = body;
+        compiler.regex.second[at] = out;
+    }
+}
+
+void rxCompileRepeat(compiler : RxCompiler, node : RxNode) {
+    let body : RxNode = node.children[0];
+    if (rxIsNothing(node)) {
+        return;
+    }
+    for (let i : int = 0; i < node.min && !compiler.full; i += 1) {
+        rxCompileNode(compiler, body);
+    }
+    if (node.max == node.min) {
+        return;
+    }
+    compiler.level += 1;
+    if (compiler.level > compiler.regex.depth) {
+        compiler.regex.depth = compiler.level;
+    }
+    let rounds : int = 1;
+    if (node.max >= 0) {
+        rounds = node.max - node.min;
+    }
+    let splits : int[] = [];
+    let leaves : int[] = [];
+    for (let i : int = 0; i < rounds && !compiler.full; i += 1) {
+        splits.push(rxEmit(compiler, rxOpSplit, 0, 0));
+        rxEmit(compiler, rxOpEnter, 0, 0);
+        rxCompileNode(compiler, body);
+        leaves.push(rxEmit(compiler, rxOpLeave, 0, 0));
+    }
+    compiler.level -= 1;
+    let out : int = compiler.regex.ops.length;
+    for (let i : int = 0; i < splits.length; i += 1) {
+        rxPointSplit(compiler, splits[i], splits[i] + 1, out, node.lazy);
+        let next : int = leaves[i] + 1;
+        if (node.max < 0) {
+            next = splits[i];
+        }
+        compiler.regex.first[leaves[i]] = next;
+        compiler.regex.second[leaves[i]] = out;
+    }
+}
+
+void rxCompileNode(compiler : RxCompiler, node : RxNode) {
+    if (compiler.full) {
+        return;
+    }
+    if (node.kind == rxChar) {
+        rxEmit(compiler, rxOpChar, node.value, 0);
+    } else if (node.kind == rxAny) {
+        let all : int = 0;
+        if (compiler.dotAll) {
+            all = 1;
+        }
+        rxEmit(compiler, rxOpAny, all, 0);
+    } else if (node.kind == rxClass) {
+        rxEmit(compiler, rxOpClass, node.value, 0);
+    } else if (node.kind == rxAssert) {
+        rxEmit(compiler, rxOpAssert, node.value, 0);
+    } else if (node.kind == rxSequence) {
+        for (const child : RxNode in node.children) {
+            rxCompileNode(compiler, child);
+        }
+    } else if (node.kind == rxGroup) {
+        rxEmit(compiler, rxOpSave, 2 * node.value, 0);
+        rxCompileNode(compiler, node.children[0]);
+        rxEmit(compiler, rxOpSave, 2 * node.value + 1, 0);
+    } else if (node.kind == rxChoice) {
+        let jumps : int[] = [];
+        let last : int = node.children.length - 1;
+        for (let i : int = 0; i < last && !compiler.full; i += 1) {
+            let split : int = rxEmit(compiler, rxOpSplit, 0, 0);
+            rxCompileNode(compiler, node.children[i]);
+            jumps.push(rxEmit(compiler, rxOpJump, 0, 0));
+            rxPointSplit(compiler, split, split + 1, compiler.regex.ops.length, false);
+        }
+        rxCompileNode(compiler, node.children[last]);
+        for (const jump : int in jumps) {
+            compiler.regex.first[jump] = compiler.regex.ops.length;
+        }
+    } else {
+        rxCompileRepeat(compiler, node);
+    }
+}
+
+// Compiles `pattern`. The flags are letters: "i" ignores case (simple case folding of Unicode: it
+// pairs I with i and keeps the Turkish İ and ı each on its own), "m" makes `^` and `$` work at
+// every line, "s" lets `.` match a line feed. An invalid pattern or flag is an error that says
+// where.
+export Result<Regex> compileRegex(pattern : string, flags : string) {
+    let fold : bool = false;
+    let multiline : bool = false;
+    let dotAll : bool = false;
+    for (const flag : string in flags) {
+        if (flag == "i") {
+            fold = true;
+        } else if (flag == "m") {
+            multiline = true;
+        } else if (flag == "s") {
+            dotAll = true;
+        } else {
+            return Error("unknown flag '" + flag + "', the flags are i, m and s");
+        }
+    }
+    let parser : RxParser = {letters = pattern as uint[], at = 0, depth = 0, fold = fold,
+                             groups = 0, names = [], classes = []};
+    let tree : RxNode = rxAlternatives(parser)?;
+    if (parser.at < parser.letters.length) {
+        return Error(rxAt(parser.at, "')' without '('"));
+    }
+    let regex : Regex = {ops = [], first = [], second = [], classes = parser.classes, word = [],
+                         names = parser.names, multiline = multiline, depth = 0};
+    let compiler : RxCompiler = {regex = regex, dotAll = dotAll, level = 0, full = false};
+    rxCompileNode(compiler, tree);
+    rxEmit(compiler, rxOpMatch, 0, 0);
+    let size : long = regex.ops.length as long;
+    let waiting : long = 0;
+    let boundary : bool = false;
+    for (let i : int = 0; i < regex.ops.length; i += 1) {
+        if (regex.ops[i] <= rxOpMatch) {
+            waiting += 1;
+        }
+        if (regex.ops[i] == rxOpAssert && regex.first[i] >= rxBoundary) {
+            boundary = true;
+        }
+    }
+    let cells : long = waiting * (2 * parser.groups + 3) as long;
+    if (compiler.full || size * (regex.depth + 1) as long > rxMaxStates as long ||
+        cells > rxMaxCells as long) {
+        return Error(rxAt(0, "the pattern is too large once its repetitions are written out"));
+    }
+    if (boundary) {
+        regex.word = regexWordRanges();
+    }
+    return regex;
+}
+
+// Compiles `pattern` without flags.
+export Result<Regex> compileRegex(pattern : string) {
+    return compileRegex(pattern, "")?;
+}
+
+// ======== the matcher
+
+// The state of one search. Each call makes its own, so a `Regex` is only read and may be shared.
+// A state is an instruction together with the number of repetitions whose current round started at
+// this position; the first thread to reach it has priority, the others are dropped, so a search
+// does each state once per letter.
+struct RxMachine {
+    regex : Regex;
+    text : string;
+    slots : int; // 2 per group and the whole match, then the letter the match starts at
+    width : int; // depth + 1: states per instruction
+    seen : int[]; // per state: the step that reached it last
+    step : int;
+    current : RxList;
+    following : RxList;
+    caps : int[]; // the positions of the thread being followed
+    work : int[]; // the closure's own stack, three numbers per entry
+    matched : int[]; // the positions of the best match so far
+    found : bool;
+    // the match
+    endByte : int;
+    endLetter : int;
+}
+
+// The threads that wait for a letter, in the order of their priority.
+struct RxList {
+    pcs : int[];
+    cells : int[]; // `slots` positions per thread
+    count : int;
+}
+
+RxMachine rxMachine(regex : Regex, text : string) {
+    let slots : int = 2 * regex.names.length + 3;
+    let waiting : int = 0;
+    for (const op : int in regex.ops) {
+        if (op <= rxOpMatch) {
+            waiting += 1;
+        }
+    }
+    let width : int = regex.depth + 1;
+    let current : RxList = {pcs = int.create(waiting, 0), cells = int.create(waiting * slots, 0),
+                            count = 0};
+    let following : RxList = {pcs = int.create(waiting, 0), cells = int.create(waiting * slots, 0),
+                              count = 0};
+    return {regex = regex, text = text, slots = slots, width = width,
+            seen = int.create(regex.ops.length * width, 0), step = 0, current = current,
+            following = following, caps = int.create(slots, -1), work = [],
+            matched = int.create(slots, -1), found = false, endByte = 0, endLetter = 0};
+}
+
+// The bytes of the letter that starts at byte `at`: it and the continuation bytes after it.
+int rxLetterWidth(text : string, at : int) {
+    let stop : int = at + 1;
+    while (stop < text.byteLength && isContinuationByte(text, stop)) {
+        stop += 1;
+    }
+    return stop - at;
+}
+
+bool isContinuationByte(text : string, at : int) {
+    let value : int = __string_byte(text, at) as int;
+    return value >= 128 && value < 192;
+}
+
+// The code point of the letter at byte `at` that is `width` bytes long; U+FFFD when the bytes are
+// not UTF-8.
+int rxCodeAt(text : string, at : int, width : int) {
+    let lead : int = __string_byte(text, at) as int;
+    if (width == 1) {
+        if (lead < 128) {
+            return lead;
+        }
+        return 65533;
+    }
+    let value : int = 0;
+    let lowest : int = 0;
+    let wanted : int = 0;
+    if (lead >= 194 && lead <= 223) {
+        value = lead & 31;
+        lowest = 128;
+        wanted = 2;
+    } else if (lead >= 224 && lead <= 239) {
+        value = lead & 15;
+        lowest = 2048;
+        wanted = 3;
+    } else if (lead >= 240 && lead <= 244) {
+        value = lead & 7;
+        lowest = 65536;
+        wanted = 4;
+    }
+    if (width != wanted) {
+        return 65533;
+    }
+    for (let i : int = 1; i < width; i += 1) {
+        value = value * 64 + ((__string_byte(text, at + i) as int) & 63);
+    }
+    if (value < lowest || value > 1114111 || (value >= 55296 && value <= 57343)) {
+        return 65533;
+    }
+    return value;
+}
+
+// The code point before byte `at`, -1 at the start.
+int rxCodeBefore(text : string, at : int) {
+    if (at <= 0) {
+        return -1;
+    }
+    let start : int = at - 1;
+    while (start > 0 && isContinuationByte(text, start)) {
+        start -= 1;
+    }
+    return rxCodeAt(text, start, at - start);
+}
+
+bool rxHolds(machine : RxMachine, which : int, at : int) {
+    let text : string = machine.text;
+    if (which == rxLineStart) {
+        if (at == 0) {
+            return true;
+        }
+        return machine.regex.multiline && (__string_byte(text, at - 1) as int) == 10;
+    }
+    if (which == rxLineEnd) {
+        if (at == text.byteLength) {
+            return true;
+        }
+        // without "m" also before a line feed that ends the text
+        return (__string_byte(text, at) as int) == 10 &&
+               (machine.regex.multiline || at + 1 == text.byteLength);
+    }
+    let before : int = rxCodeBefore(text, at);
+    let after : int = -1;
+    if (at < text.byteLength) {
+        after = rxCodeAt(text, at, rxLetterWidth(text, at));
+    }
+    let left : bool = before >= 0 && rxInRanges(machine.regex.word, before);
+    let right : bool = after >= 0 && rxInRanges(machine.regex.word, after);
+    if (which == rxBoundary) {
+        return left != right;
+    }
+    return left == right;
+}
+
+// An entry of the closure's stack: a state to follow (kind 0) or a position to restore (kind 1).
+void rxLater(machine : RxMachine, kind : int, what : int, value : int) {
+    machine.work.push(kind);
+    machine.work.push(what);
+    machine.work.push(value);
+}
+
+// Follows every instruction that reads no letter, from `start` at byte `at`, in the order of
+// priority, and puts the threads that wait into `list`. A match ends the walk and returns true:
+// what would follow has less priority. An empty match at `refused` does not count.
+bool rxFollow(machine : RxMachine, list : RxList, start : int, at : int, letter : int,
+              refused : int) {
+    let regex : Regex = machine.regex;
+    rxLater(machine, 0, start, 0);
+    while (machine.work.length > 0) {
+        let value : int = machine.work.pop() ?? 0;
+        let what : int = machine.work.pop() ?? 0;
+        let kind : int = machine.work.pop() ?? 0;
+        if (kind == 1) {
+            machine.caps[what] = value;
+            continue;
+        }
+        let pc : int = what;
+        let rounds : int = value; // repetitions whose round started at this position
+        while (true) {
+            let state : int = pc * machine.width + rounds;
+            if (machine.seen[state] == machine.step) {
+                break;
+            }
+            machine.seen[state] = machine.step;
+            let op : int = regex.ops[pc];
+            if (op == rxOpJump) {
+                pc = regex.first[pc];
+            } else if (op == rxOpSplit) {
+                rxLater(machine, 0, regex.second[pc], rounds);
+                pc = regex.first[pc];
+            } else if (op == rxOpEnter) {
+                rounds += 1;
+                pc += 1;
+            } else if (op == rxOpLeave) {
+                // a round that read nothing ends the repetition, as in Python
+                if (rounds > 0) {
+                    rounds -= 1;
+                    pc = regex.second[pc];
+                } else {
+                    pc = regex.first[pc];
+                }
+            } else if (op == rxOpSave) {
+                let slot : int = regex.first[pc];
+                rxLater(machine, 1, slot, machine.caps[slot]);
+                machine.caps[slot] = at;
+                pc += 1;
+            } else if (op == rxOpAssert) {
+                if (!rxHolds(machine, regex.first[pc], at)) {
+                    break;
+                }
+                pc += 1;
+            } else if (op == rxOpMatch) {
+                if (at == refused && machine.caps[0] == refused) {
+                    break;
+                }
+                for (let i : int = 0; i < machine.slots; i += 1) {
+                    machine.matched[i] = machine.caps[i];
+                }
+                machine.found = true;
+                machine.endByte = at;
+                machine.endLetter = letter;
+                machine.work.clear();
+                return true;
+            } else {
+                let place : int = list.count;
+                list.pcs[place] = pc;
+                for (let i : int = 0; i < machine.slots; i += 1) {
+                    list.cells[place * machine.slots + i] = machine.caps[i];
+                }
+                list.count = place + 1;
+                break;
+            }
+        }
+    }
+    return false;
+}
+
+void rxNextStep(machine : RxMachine) {
+    if (machine.step == 2147483647) {
+        machine.seen.fill(0);
+        machine.step = 0;
+    }
+    machine.step += 1;
+}
+
+// The leftmost match at or after byte `from` (the letter `letter`). `refused` is a byte at which
+// an empty match does not count, -1 for none. The positions are in `matched`.
+bool rxSearch(machine : RxMachine, begin : int, letter : int, refused : int) {
+    let regex : Regex = machine.regex;
+    let text : string = machine.text;
+    let size : int = text.byteLength;
+    let at : int = begin;
+    let position : int = letter;
+    machine.found = false;
+    machine.current.count = 0;
+    rxNextStep(machine);
+    while (true) {
+        // a thread that starts here has the least priority, and none is needed after a match
+        if (!machine.found) {
+            machine.caps.fill(-1);
+            machine.caps[0] = at;
+            machine.caps[machine.slots - 1] = position;
+            rxFollow(machine, machine.current, 0, at, position, refused);
+        }
+        if (at >= size || (machine.current.count == 0 && machine.found)) {
+            break;
+        }
+        let width : int = rxLetterWidth(text, at);
+        let code : int = rxCodeAt(text, at, width);
+        let current : RxList = machine.current;
+        let following : RxList = machine.following;
+        following.count = 0;
+        rxNextStep(machine);
+        for (let i : int = 0; i < current.count; i += 1) {
+            let pc : int = current.pcs[i];
+            let op : int = regex.ops[pc];
+            let takes : bool = false;
+            if (op == rxOpChar) {
+                takes = regex.first[pc] == code;
+            } else if (op == rxOpAny) {
+                takes = regex.first[pc] == 1 || code != 10;
+            } else {
+                takes = rxInRanges(regex.classes[regex.first[pc]], code);
+            }
+            if (!takes) {
+                continue;
+            }
+            for (let c : int = 0; c < machine.slots; c += 1) {
+                machine.caps[c] = current.cells[i * machine.slots + c];
+            }
+            if (rxFollow(machine, following, pc + 1, at + width, position + 1, refused)) {
+                break; // the threads after this one have less priority
+            }
+        }
+        machine.current = following;
+        machine.following = current;
+        at += width;
+        position += 1;
+    }
+    return machine.found;
+}
+
+// ======== what a program calls
+
+// One match. `start` and `end` are positions in letters, as `slice` and `indexOf` of `string`
+// count them: `text.slice(m.start, m.end) == m.text`. `groups[0]` is the first group of the
+// pattern; a group that took no part is null. `names` holds the name of each group, "" for none.
+export struct Match {
+    text : string;
+    start : int;
+    end : int;
+    groups : opt<string>[];
+    names : string[];
+}
+
+// The text of the group called `name`, null when it took no part or there is no such group.
+export opt<string> group(self : Match, name : string) {
+    if (name == "") {
+        return null;
+    }
+    for (let i : int = 0; i < self.names.length; i += 1) {
+        if (self.names[i] == name) {
+            return self.groups[i];
+        }
+    }
+    return null;
+}
+
+opt<string> rxGroupText(machine : RxMachine, number : int) {
+    let low : int = machine.matched[2 * number];
+    let high : int = machine.matched[2 * number + 1];
+    if (low < 0 || high < 0) {
+        return null;
+    }
+    return __string_slice(machine.text, low, high - low);
+}
+
+Match rxResult(machine : RxMachine) {
+    let low : int = machine.matched[0];
+    let groups : opt<string>[] = [];
+    for (let i : int = 1; i <= machine.regex.names.length; i += 1) {
+        groups.push(rxGroupText(machine, i));
+    }
+    return {text = __string_slice(machine.text, low, machine.endByte - low),
+            start = machine.matched[machine.slots - 1], end = machine.endLetter, groups = groups,
+            names = machine.regex.names};
+}
+
+// True when the pattern is found anywhere in `text`; write `^` and `$` to ask about the whole.
+export bool matches(self : Regex, text : string) {
+    let machine : RxMachine = rxMachine(self, text);
+    return rxSearch(machine, 0, 0, -1);
+}
+
+// The first match in `text`, null when there is none.
+export opt<Match> find(self : Regex, text : string) {
+    let machine : RxMachine = rxMachine(self, text);
+    if (!rxSearch(machine, 0, 0, -1)) {
+        return null;
+    }
+    return rxResult(machine);
+}
+
+// The search after a match: from its end, and after an empty match not empty at the same place.
+bool rxAgain(machine : RxMachine) {
+    let begin : int = machine.endByte;
+    let refused : int = -1;
+    if (machine.matched[0] == begin) {
+        refused = begin;
+    }
+    return rxSearch(machine, begin, machine.endLetter, refused);
+}
+
+// Every match from left to right, none overlapping another. After an empty match the next one may
+// start at the same place only when it is not empty.
+export Match[] findAll(self : Regex, text : string) {
+    let machine : RxMachine = rxMachine(self, text);
+    let result : Match[] = [];
+    let more : bool = rxSearch(machine, 0, 0, -1);
+    while (more) {
+        result.push(rxResult(machine));
+        more = rxAgain(machine);
+    }
+    return result;
+}
+
+// The number of the group that `$` and `name` ask for, -1 when the pattern has none such.
+int rxGroupNumber(regex : Regex, name : string) {
+    if (name.byteLength == 0) {
+        return -1;
+    }
+    if (rxIsDigit(__string_byte(name, 0) as int)) {
+        let number : int = 0;
+        for (const letter : uint in name) {
+            if (!rxIsDigit(letter as int) || number > rxMaxGroups) {
+                return -1;
+            }
+            number = number * 10 + (letter as int) - 48;
+        }
+        if (number > regex.names.length) {
+            return -1;
+        }
+        return number;
+    }
+    for (let i : int = 0; i < regex.names.length; i += 1) {
+        if (regex.names[i] == name) {
+            return i + 1;
+        }
+    }
+    return -1;
+}
+
+// The replacement cut into pieces: `literals[i]` comes before the group `numbers[i]`; the last
+// literal has the number -1.
+void rxTemplate(regex : Regex, replacement : string, literals : string[], numbers : int[]) {
+    let size : int = replacement.byteLength;
+    let copied : int = 0;
+    let at : int = 0;
+    let pending : string[] = [];
+    while (at < size) {
+        if ((__string_byte(replacement, at) as int) != 36) { // $
+            at += 1;
+            continue;
+        }
+        let next : int = -1;
+        if (at + 1 < size) {
+            next = __string_byte(replacement, at + 1) as int;
+        }
+        if (next == 36) { // $$
+            pending.push(__string_slice(replacement, copied, at + 1 - copied));
+            at += 2;
+            copied = at;
+            continue;
+        }
+        let braced : bool = next == 123;
+        let begin : int = at + 1;
+        if (braced) {
+            begin += 1;
+        }
+        let stop : int = begin;
+        let digits : bool = stop < size && rxIsDigit(__string_byte(replacement, stop) as int);
+        while (stop < size) {
+            let c : int = __string_byte(replacement, stop) as int;
+            if (!rxIsDigit(c) && (digits || !rxIsNameLetter(c, false))) {
+                break;
+            }
+            stop += 1;
+        }
+        let number : int = rxGroupNumber(regex, __string_slice(replacement, begin, stop - begin));
+        let end : int = stop;
+        if (braced) {
+            if (stop < size && (__string_byte(replacement, stop) as int) == 125) {
+                end += 1;
+            } else {
+                number = -1;
+            }
+        }
+        if (number < 0) { // not a group of this pattern: the text stays as it is
+            at += 1;
+            continue;
+        }
+        pending.push(__string_slice(replacement, copied, at - copied));
+        literals.push(pending.join(""));
+        numbers.push(number);
+        pending.clear();
+        at = end;
+        copied = end;
+    }
+    pending.push(__string_slice(replacement, copied, size - copied));
+    literals.push(pending.join(""));
+    numbers.push(-1);
+}
+
+// `text` with every match replaced. In `replacement`, `$1` is the first group, `$0` the whole
+// match, `$name` or `${name}` a named group and `$$` a dollar; a group that took no part is empty,
+// and a `$` that names no group of the pattern stays as it is written.
+export string replace(self : Regex, text : string, replacement : string) {
+    let literals : string[] = [];
+    let numbers : int[] = [];
+    rxTemplate(self, replacement, literals, numbers);
+    let machine : RxMachine = rxMachine(self, text);
+    let pieces : string[] = [];
+    let copied : int = 0;
+    let more : bool = rxSearch(machine, 0, 0, -1);
+    while (more) {
+        let low : int = machine.matched[0];
+        pieces.push(__string_slice(text, copied, low - copied));
+        for (let i : int = 0; i < literals.length; i += 1) {
+            pieces.push(literals[i]);
+            let number : int = numbers[i];
+            if (number == 0) {
+                pieces.push(__string_slice(text, low, machine.endByte - low));
+            } else if (number > 0) {
+                pieces.push(rxGroupText(machine, number) ?? "");
+            }
+        }
+        copied = machine.endByte;
+        more = rxAgain(machine);
+    }
+    pieces.push(__string_slice(text, copied, text.byteLength - copied));
+    return pieces.join("");
+}
+
+// The pieces of `text` between the matches. The groups of the pattern are put between the pieces
+// (a group that took no part gives ""), as Python's `re.split` does.
+export string[] split(self : Regex, text : string) {
+    let machine : RxMachine = rxMachine(self, text);
+    let pieces : string[] = [];
+    let copied : int = 0;
+    let more : bool = rxSearch(machine, 0, 0, -1);
+    while (more) {
+        let low : int = machine.matched[0];
+        pieces.push(__string_slice(text, copied, low - copied));
+        for (let i : int = 1; i <= self.names.length; i += 1) {
+            pieces.push(rxGroupText(machine, i) ?? "");
+        }
+        copied = machine.endByte;
+        more = rxAgain(machine);
+    }
+    pieces.push(__string_slice(text, copied, text.byteLength - copied));
+    return pieces;
+}
