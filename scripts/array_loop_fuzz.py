@@ -74,16 +74,16 @@ class Generator:
 
     def resizing_statement(self, counter):
         """Changes what a later step sees: such a loop must stay as written."""
-        array = self.pick("a", "b")
+        array = self.pick("a", "a", "a", "b")
         roll = self.random.random()
         if roll < 0.2:
             return f"if ({counter} == {self.pick(0, 1, 2)}) {{ shorten({array}, 2); }}"
         if roll < 0.4:  # a call at every step: nothing about the array may be kept across it
             return f"shorten({array}, {counter} / {self.pick(2, 4, 8)});"
-        if roll < 0.6:
+        if roll < 0.5:
             return f"{array}.pop();"
-        if roll < 0.8:
-            return f"if ({counter} == {self.pick(1, 3)}) {{ {array} = c; }}"
+        if roll < 0.85:
+            return f"if ({counter} == {self.pick(0, 1, 3)}) {{ {array} = c; }}"
         return f"if ({counter} < 3) {{ {array}.push(a[0]); }}"
 
     def body(self, counter, kind, edge, base=None, inner=False):
@@ -97,6 +97,7 @@ class Generator:
         if self.random.random() < 0.3:
             move = self.pick(f"{counter} -= {step}", f"{counter} = {counter} - {step}")
             compare = self.pick(">=", ">")
+            low = self.pick("lo", "lo", low)  # a bound the compiler cannot see
             return f"let {counter} : int = {bound} - {self.pick(1, 1, 0)}; {counter} {compare} {low}; {move}"
         compare = self.pick("<", "<", "<=")
         return f"let {counter} : int = {low}; {counter} {compare} {bound}; {move}"
@@ -128,8 +129,8 @@ class Generator:
         edge = self.pick("n", "n - 1", "n - 1", "k", "7")
         if roll < 0.22:  # stays as written: resizes
             resize = self.resizing_statement("i")
-            return (f"for (let i : int = {low}; i < {self.pick('a.length', 'b.length', 'n')}; i += 1)"
-                    f" {{ {resize} {self.body('i', kind, edge)} }}")
+            return (f"for (let i : int = {low}; i < {self.pick('a.length', 'a.length', 'n')}; i += 1)"
+                    f" {{ {resize} s = s + a[i]; {self.body('i', kind, edge)} }}")
         if roll < 0.37:
             inner_bound = self.pick("k", "k", "a.length")
             first = self.pick(0, 0, 1)
@@ -149,7 +150,7 @@ class Generator:
         if self.everything:
             off += [4, 60, 200, 1200]
         lengths = [max(0, n + self.pick(*off)) for _ in range(3)]
-        low = self.pick(0, 0, 1, 2, -1, n)
+        low = self.pick(0, 0, 1, 2, -1, -1, n)
         high = self.pick(n, n, n + 1, n - 1, 0, INT_MAX if big else n)
         step = self.pick(1, 1, 2, max(1, n // 4), n, 0, -1)
         one, two, three = ("1.0", "2.0", "3.0") if kind == "double" else ("1", "2", "3")
