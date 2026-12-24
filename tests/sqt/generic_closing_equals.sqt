@@ -1,0 +1,18 @@
+// `>=` behind type arguments closes them and starts the initializer: `Box<int>= v`.
+// OUTPUT: 3
+// OUTPUT: true false true
+struct Box<T> {
+    v : T;
+}
+
+int main() {
+    let w : Box<int>= {v = 1};
+    let n : Box<Box<int>>= {v = w};
+    const a : Box<Box<Box<int>>>= {v = n};
+    let c : channel<int>= channel<int>(1);
+    c.send(w.v + n.v.v + a.v.v.v);
+    print((c.receive() ?? 0) as string);
+    let x : int = 2;
+    print((x >= 2).toString() + " " + (x>=3).toString() + " " + (x >> 1 >= 1).toString());
+    return 0;
+}

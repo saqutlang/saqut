@@ -310,6 +310,9 @@
 # Small gaps (#349), tests/sqt unless said:
 # 760 a converted value (`as byte[]`) is nobody's to give away   761 so is a loop's collected array
 # 762 a converted value still counts as part of its lock        763 `>=` does not close type arguments
+# Small gaps (#349), tests/sqt unless said:
+# 760 a converted value (`as byte[]`) is nobody's to give away   761 so is a loop's collected array
+# 762 a converted value still counts as part of its lock        763 `>=` does not close type arguments
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}

@@ -62,6 +62,8 @@ class Parser {
     bool atEnd() const { return at(TokenKind::EndOfFile); }
     Token advance();
     bool accept(TokenKind kind);
+    // Makes the current `>=` two tokens, `>` and `=`.
+    void splitGreaterEqual();
     // If the expected token is missing: reports (consumes nothing) and returns false.
     bool expect(TokenKind kind, const char *context);
     SyntaxNode *makeNode(NodeKind kind, size_t begin, std::string_view text = {});
