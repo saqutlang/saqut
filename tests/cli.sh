@@ -350,6 +350,18 @@ prints "a file beside the working directory" 'import { seven } from "lib.sqt"; s
 prints "several lines" $'let a : int = 1;\nlet b : int = 2;\na + b\n' 3
 prints "quotes, escapes, Turkish" '"Ğü \"ş\" \\ \n i"' $'Ğü "ş" \\ \n i'
 prints "a text that starts with -" '-3' -3
+# an array of literals needs no type, as where a generic works it out
+prints "an int array" '[1, 2]' '[1, 2]'
+prints "a nested array" '[[1, -2], [3]]' '[[1, -2], [3]]'
+prints "a string array" '["a"]' '["a"]'
+prints "a double array" '[1.5, -2.0]' '[1.5, -2]'
+prints "an array after statements" 'let n : int = 1; [3]' '[3]'
+prints "an array of variables with a type" 'let n : int = 1; let v : int[] = [n]; v' '[1]'
+run exec '[1, "a"]'; expect "exec: a mixed array" 1 "the element type of this array literal is not known"
+run exec '[1.5, 2]'; expect "exec: a double beside an int" 1 "the element type of this array literal is not known"
+run exec '[]'; expect "exec: an empty array" 1 "the element type of this array literal is not known"
+run exec '[5000000000]'; expect "exec: an array element out of int" 1 "int"
+run exec '[1]; 2'; expect "exec: an array that is not the value" 1 "the element type of this array literal is not known"
 run exec -O0 '-(2 + 1)'; [ "$code" = 0 ] && [ "$out" = -3 ]; check "exec: flags before the text" $? "$code $out $err"
 prints "a bool" '1 == 1' true
 prints "a double" '1.5 * 2.0' 3
@@ -398,7 +410,7 @@ run exec 'print("never"); x + 1'; expect "exec: a type error" 1 "<exec>:1:17: er
 [ -z "$out" ]; check "exec: nothing runs with an error" $? "$out"
 run exec 'return "s";'; expect "exec: return of a string" 1 "<exec>:1:1: error: \`return\` in exec text gives the exit code, an int, found string"
 [[ "$err" != *"exec text\` returns"* && "$err" != *__ ]]; check "exec: the code around the text is not named" $? "$err"
-run exec '[1, 2]'; expect "exec: an array literal without a type" 1 "element type"
+run exec 'const n : int = 1; [n]'; expect "exec: an array of variables without a type" 1 "element type"
 run exec 'int main() { return 0; }'; expect "exec: its own main" 1 "\`main\` cannot be defined here"
 run exec; expect "exec without a text" 2 "saqut exec \"<text>\""
 run exec '1' '2'; expect "exec: two texts" 2 "extra argument '2'"

@@ -338,6 +338,14 @@
 # 766 the input of an ended child stays open                    767 a write after it says `closed`
 # 768 no hover on the byte/string conversions (test_references.py, 769 and 770 too)
 # 769 references do not look at the files that import           770 nor at the editor's text there
+# Small gaps (#349), tests/sqt unless said:
+# 760 a converted value (`as byte[]`) is nobody's to give away   761 so is a loop's collected array
+# 762 a converted value still counts as part of its lock        763 `>=` does not close type arguments
+# 764 a NaN with its sign bit is written `-nan`                 765 the old `print` hint (tests/cli.sh)
+# 766 the input of an ended child stays open                    767 a write after it says `closed`
+# 768 no hover on the byte/string conversions (test_references.py, 769 and 770 too)
+# 769 references do not look at the files that import           770 nor at the editor's text there
+# 771 an `exec` array of literals has no type (tests/cli.sh)
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -475,6 +483,8 @@ for n in $MUTATIONS; do
     765) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     768) binary="$(dirname "$0")/../tests/lsp/test_references.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     765) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    768|769|770) binary="$(dirname "$0")/../tests/lsp/test_references.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    765|771) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     768|769|770) binary="$(dirname "$0")/../tests/lsp/test_references.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac
