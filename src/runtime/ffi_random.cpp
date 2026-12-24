@@ -1,16 +1,22 @@
 // The foreign functions of std/random.sqt: the generator of the module (xoshiro256**, one state
-// per OS thread, so no lock), seeded by the kernel.
+// per OS thread, so no lock) and the kernel's `getrandom` for secrets.
 #include "ForeignPrototypes.h"
+#include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <sys/random.h>
 #include <time.h>
+#include <vector>
 
 namespace saqut::rt {
 
 namespace {
+
+// Requests up to this size are answered at once; larger ones run on the blocking pool.
+constexpr int64_t kInlineRandomBytes = 256;
 
 // 0, or the errno of the failure.
 int fillFromKernel(void *into, size_t length, unsigned flags) {
@@ -26,6 +32,12 @@ int fillFromKernel(void *into, size_t length, unsigned flags) {
     }
     return 0;
 }
+
+struct RandomJob final : BlockingJob {
+    std::vector<unsigned char> bytes;
+    int error = 0;
+    void run() override { error = fillFromKernel(bytes.data(), bytes.size(), 0); }
+};
 
 struct Generator {
     uint64_t state[4] = {};
@@ -72,6 +84,28 @@ uint64_t rt_random_next() {
     s[2] ^= shifted;
     s[3] = rotate(s[3], 45);
     return result;
+}
+
+// `into` (an empty `byte[]`) gets `count` bytes of the kernel's generator.
+bool rt_random_secure(void *into, int32_t count) {
+    stackHeadroom();
+    if (count <= kInlineRandomBytes) {
+        unsigned char small[kInlineRandomBytes];
+        if (fillFromKernel(small, static_cast<size_t>(count), GRND_NONBLOCK) == 0) {
+            fillBytes(into, {reinterpret_cast<char *>(small), static_cast<size_t>(count)});
+            return true;
+        }
+    }
+    auto job = std::make_shared<RandomJob>();
+    job->bytes.resize(static_cast<size_t>(count));
+    runBlocking(job);
+    setForeignError(job->error);
+    if (job->error != 0)
+        return false;
+    if (compilerMutation() == 963) // mutation 963: the pool's answer is replaced by zeros
+        std::fill(job->bytes.begin(), job->bytes.end(), 0);
+    fillBytes(into, {reinterpret_cast<char *>(job->bytes.data()), job->bytes.size()});
+    return true;
 }
 
 } // extern "C"

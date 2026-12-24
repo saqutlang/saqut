@@ -1,5 +1,7 @@
-// `import { randomInt, shuffle, Random } from "random";` (DECISIONS.md K-155).
-// `randomInt`, `shuffle`, ... and `new Random(seed)`: xoshiro256**, fast, NOT for secrets.
+// `import { randomInt, shuffle, Random, secureBytes, uuid } from "random";` (DECISIONS.md K-155).
+// Two sources of chance:
+//  - `randomInt`, `shuffle`, ... and `new Random(seed)`: xoshiro256**, fast, NOT for secrets;
+//  - `secureBytes`, `secureInt`, `uuid`: the kernel's `getrandom`, for passwords, keys and tokens.
 // The module's own generator lives in the runtime, one state per worker thread, so that threads
 // never wait for each other; it is seeded by the kernel at its first use (runtime/ffi_random.cpp).
 // Panic codes of `__panic`: 7 = negative count, 19 = low > high.
@@ -7,6 +9,8 @@
 import { leadingZeros } from "math";
 
 ulong systemNext() : rt_random_next from "runtime";
+bool secureFill(into : byte[], count : int) : rt_random_secure from "runtime";
+string randomReason() : rt_ffi_error_reason from "runtime";
 void rangeNote(low : string, high : string) : rt_math_range_note from "runtime";
 
 // ---- arithmetic that wraps (`+` and `*` panic on overflow under `--debug`)
@@ -101,7 +105,7 @@ opt<T> pickBy<T>(items : T[], generator : opt<Random>) {
 // ---- the module's generator
 
 // A whole number from `low` to `high`, both included, each equally likely. `low` greater than
-// `high` is a programming error: a panic. Not for secrets.
+// `high` is a programming error: a panic. Not for secrets (see `secureInt`).
 export int randomInt(low : int, high : int) {
     if (low > high) {
         rangeNote(low as string, high as string);
@@ -129,7 +133,7 @@ export bool randomBool() {
     return (systemNext() >> 63) == 1;
 }
 
-// `count` random bytes; a negative count is a panic. Not for secrets.
+// `count` random bytes; a negative count is a panic. Not for secrets (see `secureBytes`).
 export byte[] randomBytes(count : int) {
     if (count < 0) {
         __panic(7);
@@ -229,4 +233,59 @@ export class Random {
         fillRandom(bytes, count, this);
         return bytes;
     }
+}
+
+// ---- secrets: the kernel's generator
+
+// `count` bytes fit for passwords, keys and tokens (`getrandom`); a negative count is a panic.
+export Result<byte[]> secureBytes(count : int) {
+    if (count < 0) {
+        __panic(7);
+    }
+    let bytes : byte[] = [];
+    if (!secureFill(bytes, count)) {
+        return Error("secureBytes: " + randomReason());
+    }
+    return bytes;
+}
+
+// A whole number from `low` to `high`, both included, each equally likely, fit for secrets.
+// `low` greater than `high` is a panic.
+export Result<int> secureInt(low : int, high : int) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    let span : ulong = ((high as long) - (low as long)) as ulong;
+    let value : ulong = 0;
+    if (span != 0) {
+        let shift : ulong = leadingZeros(span) as ulong;
+        value = span + 1;
+        while (value > span) {
+            let bytes : byte[] = secureBytes(8)?;
+            let bits : ulong = 0;
+            for (const piece : byte in bytes) {
+                bits = (bits << 8) | (piece as ulong);
+            }
+            value = bits >> shift;
+        }
+    }
+    return ((low as long) + (value as long)) as int;
+}
+
+// A new random UUID, version 4: "xxxxxxxx-xxxx-4xxx-Nxxx-xxxxxxxxxxxx" in lower case.
+export Result<string> uuid() {
+    let bytes : byte[] = secureBytes(16)?;
+    bytes[6] = ((bytes[6] as int & 15) | 64) as byte;
+    bytes[8] = ((bytes[8] as int & 63) | 128) as byte;
+    let digits : byte[] = "0123456789abcdef" as byte[];
+    let text : byte[] = [];
+    for (let i : int = 0; i < 16; i += 1) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) {
+            text.push(45); // '-'
+        }
+        text.push(digits[bytes[i] as int >> 4]);
+        text.push(digits[bytes[i] as int & 15]);
+    }
+    return text as string;
 }
