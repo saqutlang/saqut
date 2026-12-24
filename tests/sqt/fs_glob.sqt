@@ -1,6 +1,7 @@
 // std "fs": `glob`.
 // TEMP_DIR
-import { glob, mkdirAll, writeFile, symlink, realPath, setPermissions } from "fs";
+import { chdir } from "process";
+import { mkdir, glob, mkdirAll, writeFile, symlink, realPath, setPermissions } from "fs";
 
 Result<void> show(pattern : string) {
     let found : string[] = glob(pattern)?;
@@ -9,6 +10,9 @@ Result<void> show(pattern : string) {
 }
 
 Result<void> run() {
+    // a directory of its own: the runner puts other files beside it
+    mkdir("g")?;
+    chdir("g")?;
     mkdirAll("src/a/deep")?;
     mkdirAll("src/b")?;
     mkdirAll("src/.hidden")?;
