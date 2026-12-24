@@ -34,7 +34,7 @@ int main() {
 }
 ```
 
-> **Status: alpha.** The language core works and is tested heavily, but details may still change. Parts marked *beta* below are less settled. Networking is not available yet.
+> **Status: beta.** The language core works and is tested heavily, but details may still change. Parts marked *beta* in the table below are less settled than the core. Networking is not available yet.
 
 ## Highlights
 
@@ -121,10 +121,10 @@ moved.sqt:9:11: error: `b` is used after it was moved by `send` [UseAfterMove]
 saQut runs on **Linux x86-64** with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later). Download the archive from the [releases page](https://github.com/saqutlang/saqut/releases), unpack it and it is ready; no compiler, linker or LLVM is needed.
 
 ```sh
-curl -LO https://github.com/saqutlang/saqut/releases/download/v2.0.0-alpha.1/saqut-2.0.0-alpha.1-linux-x86_64.tar.gz
-tar -xzf saqut-2.0.0-alpha.1-linux-x86_64.tar.gz
+curl -LO https://github.com/saqutlang/saqut/releases/download/v2.0.0-beta.1/saqut-2.0.0-beta.1-linux-x86_64.tar.gz
+tar -xzf saqut-2.0.0-beta.1-linux-x86_64.tar.gz
 mkdir -p ~/.local/bin
-ln -sfn "$PWD/saqut-2.0.0-alpha.1-linux-x86_64/bin/saqut" ~/.local/bin/saqut
+ln -sfn "$PWD/saqut-2.0.0-beta.1-linux-x86_64/bin/saqut" ~/.local/bin/saqut
 ```
 
 Run a program, or make an executable of it:
