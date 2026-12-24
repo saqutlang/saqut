@@ -38,8 +38,7 @@ bool alive(file : string) {
 }
 
 void timesOut(program : string, args : string[], milliseconds : int) {
-    let options0 : ProcessOptions = {timeout = milliseconds};
-    let result : ExecResult = exec(program, args, options0) catch e {
+    let result : ExecResult = exec(program, args, {timeout = milliseconds}) catch e {
         print(e.message);
         return;
     };
@@ -48,8 +47,7 @@ void timesOut(program : string, args : string[], milliseconds : int) {
 
 void worker(done : channel<int>) {
     let halfMinute : string[] = ["30"];
-    let options1 : ProcessOptions = {timeout = 200};
-    let result : ExecResult = exec("sleep", halfMinute, options1) catch e {
+    let result : ExecResult = exec("sleep", halfMinute, {timeout = 200}) catch e {
         done.send(1);
         return;
     };
@@ -80,8 +78,7 @@ Result<void> run(root : string) {
     let none : string[] = [];
     timesOut("cat", ["/dev/zero"], 100);
     let quick : string[] = ["-c", "sleep 30 & echo $! > " + file + "; exit 3"];
-    let options2 : ProcessOptions = {timeout = 20000};
-    let r : ExecResult = exec("sh", quick, options2)?;
+    let r : ExecResult = exec("sh", quick, {timeout = 20000})?;
     print("in time " + r.code.toString());
     let number : string = (readFile(file)? as string).trim();
     if (isDirectory("/proc/" + number)) {
@@ -89,8 +86,7 @@ Result<void> run(root : string) {
         exec("kill", [number])?;
     }
     let talking : string[] = ["-c", "sleep 30 & echo $! > " + file + "; echo before; wait"];
-    let options3 : ProcessOptions = {timeout = 300};
-    let p : Process = startProcess("sh", talking, options3)?;
+    let p : Process = startProcess("sh", talking, {timeout = 300})?;
     for (const part : byte[] in p.output) {
         print((part as string).trim());
     }
@@ -99,13 +95,11 @@ Result<void> run(root : string) {
     if (!alive(file)) {
         print("grandchild gone");
     }
-    let options4 : ProcessOptions = {timeout = 100};
-    let done : Process = startProcess("true", none, options4)?;
+    let done : Process = startProcess("true", none, {timeout = 100})?;
     sleep(200);
     print(done.wait()?);
     let forgotten : string[] = ["-c", "echo $$ > " + file + "; exec sleep 30"];
-    let options5 : ProcessOptions = {timeout = 200};
-    startProcess("sh", forgotten, options5)?;
+    startProcess("sh", forgotten, {timeout = 200})?;
     sleep(400);
     if (!alive(file)) {
         print("not waited for: gone");
