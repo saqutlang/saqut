@@ -1,0 +1,16 @@
+// A falling loop that goes one below the first element: the last step panics.
+int sum(values : int[], top : int, low : int) {
+    let total : int = 0;
+    for (let i : int = top; i >= low; i -= 1) {
+        total = total + values[i];
+    }
+    return total;
+}
+int main() {
+    print("before");
+    print(sum(int.create(1000, 1), 999, -1));
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_falling_counter.sqt:5:25

@@ -98,7 +98,7 @@ void reportUnknown(const hir::Module &module, const std::string &wanted) {
 int irCommand(const char *path, const backend::JitOptions &options, const char *function,
               bool assembly) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module))
+    if (int code = sqtCompile(path, module, nullptr, false, options.debugger))
         return code;
     applyRcOpt(*module, options);
     std::vector<std::string> names =

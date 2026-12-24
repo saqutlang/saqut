@@ -54,7 +54,7 @@ namespace saqut::compiler {
 
 class HirEmitter {
   public:
-    HirEmitter(const TypedProgram &program, hir::Module &module);
+    HirEmitter(const TypedProgram &program, hir::Module &module, bool forDebugger);
     // Emits every function and the `main` wrapper; the caller runs hir::verify afterwards.
     void emit();
 

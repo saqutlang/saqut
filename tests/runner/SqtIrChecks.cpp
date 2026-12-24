@@ -153,6 +153,14 @@ void checkFunctions(const SqtExpectations &expected, const std::string &name, co
                      name + ": @" + function + " loads no array header in a loop",
                      shortened(loads, found));
     }
+    for (const std::string &function : expected.uncheckedLoops) {
+        std::vector<std::string> lines;
+        bool found = functionLines(ir, function, lines), versioned = false;
+        for (const std::string &line : lines)
+            versioned = versioned || line.find(".unchecked") != std::string::npos;
+        report.check(versioned, name + ": @" + function + " has a loop without bounds checks",
+                     found ? "" : "no such function in the optimized LLVM IR");
+    }
     for (const std::string &function : expected.noCalls) {
         bool found = false;
         std::vector<std::string> calls = callLines(ir, function, found);
@@ -174,7 +182,8 @@ void checkCompiledCode(const SqtExpectations &expected, const std::string &name,
         checkRuntimeCalls(expected, name, run(llvm).err, report);
     if (!expected.mayCycle.empty())
         checkCycleVerdicts(expected, name, run(cycles).err, report);
-    if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() || !expected.noFunctions.empty())
+    if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() ||
+        !expected.noFunctions.empty() || !expected.uncheckedLoops.empty())
         checkFunctions(expected, name, run(llvm).err, report);
 #if !defined(SAQUT_ASAN_BUILD) && !defined(SAQUT_TSAN_BUILD)
     if (expected.maxIrLines != 0) {

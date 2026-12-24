@@ -1,0 +1,34 @@
+// The array is pushed to, replaced and pushed to through a second name inside the loop.
+int main() {
+    let a : int[] = [1, 2, 3];
+    let total : int = 0;
+    for (let j : int = 0; j < 6; j += 1) {
+        if (j < 3) {
+            a.push(a[j] * 10);
+        }
+        total = total + a[j];
+    }
+    print(total);
+    let other : int[] = [7, 7, 7, 7, 7, 7, 7, 7];
+    let b : int[] = [0, 0];
+    let sum : int = 0;
+    for (let j : int = 0; j < 8; j += 1) {
+        if (j == 2) {
+            b = other;
+        }
+        sum = sum + b[j];
+    }
+    print(sum);
+    let c : int[] = [5];
+    let alias : int[] = c;
+    let last : int = 0;
+    for (let j : int = 0; j < 100; j += 1) {
+        alias.push(j);
+        last = c[j];
+    }
+    print(last);
+    return 0;
+}
+// OUTPUT: 66
+// OUTPUT: 42
+// OUTPUT: 98

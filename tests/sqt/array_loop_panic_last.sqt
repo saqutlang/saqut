@@ -1,0 +1,17 @@
+// The bound is one above the length: the last step panics; the earlier loops ran and printed.
+void fill(values : int[], n : int) {
+    for (let j : int = 0; j < n; j += 1) {
+        values[j] = j;
+    }
+}
+int main() {
+    let values : int[] = int.create(5);
+    fill(values, 5);
+    print(values[4]);
+    fill(values, 6);
+    print("after");
+    return 0;
+}
+// OUTPUT: 4
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_last.sqt:4:9

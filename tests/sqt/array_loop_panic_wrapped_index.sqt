@@ -1,0 +1,16 @@
+// The index wraps in the middle of the loop (release arithmetic): it leaves the array there.
+int sum(values : int[], offset : int, first : int, n : int) {
+    let total : int = 0;
+    for (let j : int = first; j < n; j += 1) {
+        total = total + values[j + offset];
+    }
+    return total;
+}
+int main() {
+    print(sum([1, 2, 3], -2147483646, 2147483646, 2147483647));
+    print(sum([1, 2, 3], 2147483646, -2147483645, -2147483640));
+    return 0;
+}
+// OUTPUT: 1
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_wrapped_index.sqt:5:25

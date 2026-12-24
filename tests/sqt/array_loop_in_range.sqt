@@ -1,0 +1,125 @@
+// Loops over arrays whose checks are proved in front of the loop, and near misses of that proof:
+// the results are those of the checked loop (docs/heavyir-lowering.md "Array loop versioning").
+// UNCHECKED_LOOP: @sqt.scale
+void scale(values : int[], by : int, n : int) {
+    for (let j : int = 0; j < n; j += 1) {
+        values[j] = values[j] * by;
+    }
+}
+void add(target : int[], source : int[], offset : int, first : int, n : int) {
+    for (let j : int = first; j < n; j += 1) {
+        target[j + offset] = target[j + offset] + source[j];
+    }
+}
+int everySecond(values : int[], n : int) {
+    let sum : int = 0;
+    for (let j : int = 0; j < n; j += 2) {
+        sum = sum + values[j];
+    }
+    return sum;
+}
+int falling(values : int[]) {
+    let j : int = values.length - 1;
+    let sum : int = 0;
+    while (j >= 0) {
+        sum = sum * 3 + values[j];
+        j -= 1;
+    }
+    return sum;
+}
+int picked(values : int[], places : int[], n : int) {
+    let sum : int = 0;
+    for (let j : int = 0; j < n; j += 1) {
+        sum = sum + values[places[j]] * (j + 1);
+    }
+    return sum;
+}
+int stopsEarly(values : int[], n : int, stop : int) {
+    let sum : int = 0;
+    for (let j : int = 0; j < n; j += 1) {
+        if (j == stop) {
+            break;
+        }
+        if (values[j] == 2) {
+            continue;
+        }
+        sum = sum + values[j];
+    }
+    return sum;
+}
+int firstAbove(values : int[], n : int, limit : int) {
+    for (let j : int = 0; j < n; j += 1) {
+        if (values[j] > limit) {
+            return j;
+        }
+    }
+    return -1;
+}
+int nearTheTop(values : int[]) {
+    let sum : int = 0;
+    for (let j : int = 2147483640; j < 2147483647; j += 1) {
+        sum = sum + values[j - 2147483640];
+    }
+    return sum;
+}
+long wide(values : int[], n : long) {
+    let sum : long = 0;
+    for (let j : long = 0; j < n; j += 1) {
+        sum = sum + (values[j as int] as long);
+    }
+    return sum;
+}
+string show(values : int[]) {
+    let line : string = "";
+    for (const e : int in values) {
+        line = line + " " + e.toString();
+    }
+    return line;
+}
+int main() {
+    let source : int[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    let target : int[] = int.create(12, 0);
+    add(target, source, 3, 0, 9);
+    print(show(target));
+    add(source, source, 1, 0, 8); // the same array on both sides: each step reads the step before
+    print(show(source));
+    add(target, source, -2, 2, 5);
+    print(show(target));
+    print(everySecond(source, 9));
+    print(falling([1, 2, 3, 4]));
+    print(picked([10, 20, 30], [2, 0, 1], 3));
+    print(stopsEarly([1, 2, 3, 4], 4, 100));
+    print(stopsEarly([1, 2, 3], 1000, 3));
+    print(firstAbove([5, 6, 7], 1000, 5));
+    print(nearTheTop([1, 1, 1, 1, 1, 1, 1]));
+    print(wide([2147483647, 2147483647], 2) as string);
+    let empty : int[] = [];
+    add(empty, empty, 0, 0, 0);
+    print(everySecond(empty, 0));
+    print(falling(empty));
+    let grid : int[] = int.create(12, 0);
+    for (let i : int = 0; i < 3; i += 1) {
+        for (let j : int = 0; j < 4; j += 1) {
+            grid[i * 4 + j] = i * 10 + j;
+        }
+    }
+    print(show(grid));
+    scale(grid, 2, grid.length);
+    print(grid[11]);
+    return 0;
+}
+// OUTPUT:  0 0 0 1 2 3 4 5 6 7 8 9
+// OUTPUT:  1 3 6 10 15 21 28 36 45
+// OUTPUT:  6 10 15 1 2 3 4 5 6 7 8 9
+// OUTPUT: 95
+// OUTPUT: 142
+// OUTPUT: 110
+// OUTPUT: 8
+// OUTPUT: 4
+// OUTPUT: 1
+// OUTPUT: 7
+// OUTPUT: 4294967294
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT:  0 1 2 3 10 11 12 13 20 21 22 23
+// OUTPUT: 46

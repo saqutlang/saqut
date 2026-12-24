@@ -42,12 +42,8 @@ void LoopEmitter::emitIf(const SyntaxNode &node) {
 
 void LoopEmitter::emitWhile(const SyntaxNode &node) {
     FlowEmitter::PollScope pollScope(flow_, *node.children[1]);
-    if (const SyntaxNode *bound = countedLoops_.countedWhileBound(node)) {
-        countedLoops_.emitCountedLoop(nullptr, *node.children[0],
-                                      *node.children[1]->children.back(), *node.children[1], true,
-                                      *bound);
+    if (countedLoops_.emitWhile(node))
         return;
-    }
     hir::Block *condBlock = builder_.declareBlock(context_.uniqueName("while.cond"));
     hir::Block *bodyBlock = builder_.declareBlock(context_.uniqueName("while.body"));
     hir::Block *endBlock = builder_.declareBlock(context_.uniqueName("while.end"));
@@ -70,10 +66,8 @@ void LoopEmitter::emitWhile(const SyntaxNode &node) {
 // variables belong to a scope that ends after the loop, so they survive every iteration.
 void LoopEmitter::emitFor(const SyntaxNode &node) {
     FlowEmitter::PollScope pollScope(flow_, *node.children[3]);
-    if (const SyntaxNode *bound = countedLoops_.countedBound(node)) {
-        countedLoops_.emitCountedFor(node, *bound);
+    if (countedLoops_.emitFor(node))
         return;
-    }
     scopes_.pushScope();
     if (node.children[0]->kind != NodeKind::Missing)
         statements_.emitStatement(*node.children[0]);

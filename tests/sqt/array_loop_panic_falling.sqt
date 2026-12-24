@@ -1,0 +1,17 @@
+// A falling index in a counted loop goes one below the first element.
+int sum(values : int[], top : int, n : int) {
+    let total : int = 0;
+    for (let j : int = 0; j < n; j += 1) {
+        total = total + values[top - j];
+    }
+    return total;
+}
+int main() {
+    let values : int[] = int.create(1000, 1);
+    print(sum(values, 999, 1000));
+    print(sum(values, 400, 402));
+    return 0;
+}
+// OUTPUT: 1000
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_falling.sqt:5:25

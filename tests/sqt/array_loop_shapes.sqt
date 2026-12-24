@@ -1,0 +1,60 @@
+// The shapes of loop that are split into chunks and versioned: `.length` as the bound, `<=`, other
+// steps, falling loops, an access inside an `if`; and loops that change what a later step sees.
+// UNCHECKED_LOOP: @sqt.shapes
+void shapes(a : int[], b : int[], n : int) {
+    let s : int = 0;
+    for (let i : int = 0; i < a.length; i += 1) {
+        s = s + a[i];
+    }
+    for (let i : int = 0; i <= n; i += 1) {
+        s = s * 3 + a[i];
+    }
+    for (let i : int = 0; i < n; i += 2) {
+        s = s * 3 + a[i];
+    }
+    for (let i : int = n; i >= 0; i -= 1) {
+        s = s * 3 + a[i];
+    }
+    for (let i : int = n; i > 0; i -= 3) {
+        s = s * 3 + a[i];
+    }
+    for (let i : int = 0; i < b.length; i += 1) {
+        if (a[i] > 3) {
+            b[i] = a[i];
+        }
+    }
+    print(s);
+}
+void shorten(a : int[]) {
+    a.pop();
+}
+void popping(a : int[]) {
+    let s : int = 0;
+    for (let i : int = 0; i < a.length; i += 1) {
+        shorten(a);
+        s = s * 10 + a[i];
+    }
+    print(s);
+}
+void replacing(a : int[], shorter : int[]) {
+    let s : int = 0;
+    for (let i : int = 0; i < a.length; i += 1) {
+        s = s * 10 + a[i];
+        if (i == 0) {
+            a = shorter;
+        }
+    }
+    print(s);
+}
+int main() {
+    let b : int[] = int.create(6);
+    shapes([1, 2, 3, 4, 5, 6], b, 5);
+    print(b.toString());
+    popping([1, 2, 3, 4, 5, 6]);
+    replacing([1, 2, 3, 4], [7, 8]);
+    return 0;
+}
+// OUTPUT: -1486664083
+// OUTPUT: [0, 0, 0, 4, 5, 6]
+// OUTPUT: 123
+// OUTPUT: 18

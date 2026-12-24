@@ -1,0 +1,65 @@
+// Float bench: five bodies under gravity, double arithmetic on the fields of a few objects.
+import { sqrt } from "math";
+struct Body {
+    x : double;
+    y : double;
+    z : double;
+    vx : double;
+    vy : double;
+    vz : double;
+    mass : double;
+}
+
+void advance(bodies : Body[], steps : int) {
+    for (let step : int = 0; step < steps; step += 1) {
+        for (let i : int = 0; i < 5; i += 1) {
+            let a : Body = bodies[i];
+            for (let j : int = i + 1; j < 5; j += 1) {
+                let b : Body = bodies[j];
+                let dx : double = a.x - b.x;
+                let dy : double = a.y - b.y;
+                let dz : double = a.z - b.z;
+                let square : double = dx * dx + dy * dy + dz * dz;
+                let pull : double = 0.01 / (square * sqrt(square));
+                a.vx = a.vx - dx * b.mass * pull;
+                a.vy = a.vy - dy * b.mass * pull;
+                a.vz = a.vz - dz * b.mass * pull;
+                b.vx = b.vx + dx * a.mass * pull;
+                b.vy = b.vy + dy * a.mass * pull;
+                b.vz = b.vz + dz * a.mass * pull;
+            }
+        }
+        for (let i : int = 0; i < 5; i += 1) {
+            let a : Body = bodies[i];
+            a.x = a.x + 0.01 * a.vx;
+            a.y = a.y + 0.01 * a.vy;
+            a.z = a.z + 0.01 * a.vz;
+        }
+    }
+}
+
+double positions(bodies : Body[]) {
+    let sum : double = 0.0;
+    for (let i : int = 0; i < 5; i += 1) {
+        let a : Body = bodies[i];
+        sum = sum + a.x + a.y + a.z;
+    }
+    return sum;
+}
+
+int simulate(bodies : Body[], steps : int) {
+    advance(bodies, steps);
+    return (positions(bodies) * 1000000.0) as int;
+}
+
+int main() {
+    let bodies : Body[] = [
+        {x = 0.0, y = 0.0, z = 0.0, vx = 0.0, vy = 0.0, vz = 0.0, mass = 39.47841760435743},
+        {x = 4.84143144246472090, y = -1.16032004402742839, z = -0.103622044471123109, vx = 0.606326392995832, vy = 2.81198684491626, vz = -0.02521836165988763, mass = 0.03769367487038949},
+        {x = 8.34336671824457987, y = 4.12479856412430479, z = -0.403523417114321381, vx = -1.0107743461787924, vy = 1.8256623712304119, vz = 0.008415761376584154, mass = 0.011286326131968767},
+        {x = 12.8943695621391310, y = -15.1111514016986312, z = -0.223307578892655734, vx = 1.0827910064415354, vy = 0.8687130181696082, vz = -0.010832637401363636, mass = 0.0017237240570597112},
+        {x = 15.3796971148509165, y = -25.9193146099879641, z = 0.179258772950371181, vx = 0.979090732243898, vy = 0.5946989986476762, vz = -0.034755955504078104, mass = 0.0020336868699246304}
+    ];
+    print(simulate(bodies, 3500000));
+    return 0;
+}

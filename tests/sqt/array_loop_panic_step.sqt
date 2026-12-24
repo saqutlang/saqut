@@ -1,0 +1,16 @@
+// Steps of two: the last index is one step beyond the array.
+int sum(values : int[], n : int) {
+    let total : int = 0;
+    for (let j : int = 0; j < n; j += 2) {
+        total = total + values[j];
+    }
+    return total;
+}
+int main() {
+    print(sum([1, 2, 3, 4], 4));
+    print(sum([1, 2, 3, 4], 5));
+    return 0;
+}
+// OUTPUT: 4
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_step.sqt:5:25
