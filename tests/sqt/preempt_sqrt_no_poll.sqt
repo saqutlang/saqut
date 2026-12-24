@@ -1,0 +1,11 @@
+// The square root is one instruction: `math.sqrt` is a leaf and polls at no entry. The count is
+// main's entry poll only.
+import { sqrt } from "math";
+
+int main() {
+    let total : double = sqrt(1.0) + sqrt(4.0) + sqrt(9.0);
+    print(total as int);
+    return 0;
+}
+// OUTPUT: 6
+// POLLS: 1

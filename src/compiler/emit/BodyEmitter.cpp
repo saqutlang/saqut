@@ -11,6 +11,7 @@
 #include "compiler/emit/ScopeEmitter.h"
 #include "compiler/emit/StatementEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
+#include "heavyir/RuntimeDeclarations.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler::emit {
@@ -18,13 +19,18 @@ namespace saqut::compiler::emit {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// A call that is no call: one load emitted in place (std/ only).
+// A call that is no call: one load or one machine instruction emitted in place (std/ only).
 static bool isInlineRead(const TypedProgram &program, const SyntaxNode &call) {
     auto target = program.callTargets.find(&call);
     if (target == program.callTargets.end() ||
         compilerMutation() == 244) // mutation 244: an inline read counts as a call
         return false;
-    Intrinsic kind = target->second->intrinsic;
+    const FunctionInfo &callee = *target->second;
+    // `__sqrt`: the square root instruction; with it `math.sqrt` is a leaf and needs no poll
+    if (callee.primitive && callee.externName == hir::runtimeFunction(hir::RuntimeId::sqrt).name &&
+        compilerMutation() != 727) // mutation 727: the square root counts as a call
+        return true;
+    Intrinsic kind = callee.intrinsic;
     return kind == Intrinsic::StringByte || kind == Intrinsic::StringLetters;
 }
 
