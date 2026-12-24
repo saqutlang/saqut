@@ -9,15 +9,54 @@
 // OUTPUT: 3
 // OUTPUT: 5
 // OUTPUT: 2
-// OUTPUT: calls 22 20
-// OUTPUT: members 2 2
-// OUTPUT: literals 6 4
-// OUTPUT: stores 2 2
-// OUTPUT: nested 14 14
-// OUTPUT: objects 2 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: calls 13 148
+// OUTPUT: members 7 9
+// OUTPUT: literals 8 25
+// OUTPUT: stores 10 6
+// OUTPUT: nested 7 105
+// OUTPUT: objects 8 8
 // OUTPUT: loops 1 2 3 4 5
 // OUTPUT: blocks 4 4
-// OUTPUT: threads 2 2
+// OUTPUT: threads 5 11
 // OUTPUT: after p0 p0 1
 
 struct Box {
@@ -74,18 +113,36 @@ string[] list(n : int) {
     return ["l" + n.toString()];
 }
 
+// With `bad`, the `countdown`-th operand asked from now on fails: every place gets its turn.
+let countdown : int = 0;
+
+bool fails(bad : bool) {
+    if (!bad) {
+        return false;
+    }
+    countdown -= 1;
+    return countdown == 0;
+}
+
 Result<string> give(bad : bool) {
-    if (bad) {
+    if (fails(bad)) {
         return Error("no " + text(1));
     }
     return "g" + text(2);
 }
 
 Result<int> index(bad : bool) {
-    if (bad) {
+    if (fails(bad)) {
         return Error("no index");
     }
     return 0;
+}
+
+Result<string> refuse(bad : bool) {
+    if (bad) {
+        return Error("no " + text(1));
+    }
+    return "g" + text(2);
 }
 
 void take(a : string[], b : string) {
@@ -243,7 +300,7 @@ Result<void> nestedResult(box : Box, bad : bool) {
 }
 
 Result<void> coalesced(box : Box, bad : bool) {
-    glue(text(1) + box.name, give(true) ?? give(bad)?);
+    glue(text(1) + box.name, refuse(true) ?? give(bad)?);
     return;
 }
 
@@ -282,8 +339,8 @@ Result<void> inYield(box : Box, bad : bool) {
 void loops() {
     let kept : string[] = [];
     for (let i : int = 0; i < 6; i += 1) {
-        kept.push(glue(text(i) + "w", give(i == 0) catch e { continue; }));
-        take(list(i), glue(text(i), give(i == 5) catch e { break; }));
+        kept.push(glue(text(i) + "w", refuse(i == 0) catch e { continue; }));
+        take(list(i), glue(text(i), refuse(i == 5) catch e { break; }));
     }
     let line : string = "loops";
     for (const value : string in kept) {
@@ -293,10 +350,10 @@ void loops() {
     let j : int = 0;
     while (j < 4) {
         j += 1;
-        let all : string[] = [text(j), list(j)[0] + text(j), give(j > 2) catch e { break; }];
+        let all : string[] = [text(j), list(j)[0] + text(j), refuse(j > 2) catch e { break; }];
     }
     for (const s : string in list(1)) {
-        three(s + "a", list(2), give(true) catch e { continue; });
+        three(s + "a", list(2), refuse(true) catch e { continue; });
     }
 }
 
@@ -304,19 +361,19 @@ void loops() {
 string[] blocks(box : Box, n : int) {
     let out : string[] = [];
     let a : string = glue(text(1) + box.name, switch (n) {
-        case 1: yield glue(text(2), give(true) catch e { yield "c"; });
+        case 1: yield glue(text(2), refuse(true) catch e { yield "c"; });
         case 2: return out;
         default:
             yield glue(text(3), if (n > 3) { return out; } else { yield "d"; });
     });
     out.push(a);
     let b : string[] = for (let i : int = 0; i < 4; i += 1) {
-        yield glue(text(i) + box.name, give(i == 1) catch e { continue; });
+        yield glue(text(i) + box.name, refuse(i == 1) catch e { continue; });
     };
-    let c : string[] = [text(9), if (n == 1) { yield glue(text(4), give(true) ?? "e"); } else { yield "f"; }];
+    let c : string[] = [text(9), if (n == 1) { yield glue(text(4), refuse(true) ?? "e"); } else { yield "f"; }];
     switch (glue(text(5), "s")) {
         case "s5s":
-            take(list(1), give(true) catch e { return out; });
+            take(list(1), refuse(true) catch e { return out; });
         default:
             out.push("never");
     }
@@ -364,31 +421,57 @@ int main() {
     let nested : int[] = [0, 0];
     let objects : int[] = [0, 0];
     let spawned : int[] = [0, 0];
-    for (const bad : bool in [false, true, false, true]) {
+    for (let k : int = 0; k < 16; k += 1) {
+        const bad : bool = k > 0;
+        countdown = k;
         report(receiver(box, bad), calls);
+        countdown = k;
         report(arguments(box, bad), calls);
+        countdown = k;
         report(temporaries(box, bad), calls);
+        countdown = k;
         report(generic(box, bad), calls);
+        countdown = k;
         report(variadic(box, bad), calls);
+        countdown = k;
         report(variadicSpread(box, bad), calls);
+        countdown = k;
         report(firstFails(box, bad), calls);
+        countdown = k;
         report(secondFails(box, bad), calls);
+        countdown = k;
         report(lambdas(box, bad), calls);
+        countdown = k;
         concat(box, bad) catch e { calls[0] += 1; yield ""; };
+        countdown = k;
         report(printed(box, bad), calls);
+        countdown = k;
         report(members(box, bad), members_);
+        countdown = k;
         arrayLiteral(box, bad) catch e { literals[0] += 1; yield []; };
+        countdown = k;
         report(structLiteral(box, bad), literals);
+        countdown = k;
         report(wrapped(box, bad), literals);
+        countdown = k;
         report(stores(box, bad), stored);
+        countdown = k;
         report(deep(box, bad), nested);
+        countdown = k;
         report(both(box, bad), nested);
+        countdown = k;
         report(borrowedDeep(box, bad), nested);
+        countdown = k;
         report(nestedResult(box, bad), nested);
+        countdown = k;
         report(coalesced(box, bad), nested);
+        countdown = k;
         report(inLambda(box, bad), nested);
+        countdown = k;
         report(inYield(box, bad), nested);
+        countdown = k;
         report(constructed(box, bad), objects);
+        countdown = k;
         report(threads(box, bad), spawned);
     }
     print("calls " + calls[0].toString() + " " + calls[1].toString());
