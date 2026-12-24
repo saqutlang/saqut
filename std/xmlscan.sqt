@@ -43,7 +43,7 @@ export bool xmlSpaceAt(text : string, offset : int) {
 }
 
 // The number of white space bytes passed.
-export int xmlSkipSpace(reader : XmlReader) {
+export int xmlPassSpace(reader : XmlReader) {
     let start : int = reader.at;
     while (xmlSpaceAt(reader.source, reader.at)) {
         reader.at += 1;
@@ -127,7 +127,7 @@ export Result<void> xmlInstruction(reader : XmlReader) {
                                                  target + "' (the XML declaration is only " +
                                                  "allowed at the start of the text)"));
     }
-    if (!xmlLooksAt(reader, "?>") && xmlSkipSpace(reader) == 0) {
+    if (!xmlLooksAt(reader, "?>") && xmlPassSpace(reader) == 0) {
         return Error(xmlExpected(reader, reader.at, "a space or '?>'"));
     }
     let at : int = xmlFind(reader.source, "?>", reader.at) else {
@@ -148,9 +148,9 @@ Result<int> xmlQuote(reader : XmlReader, expected : string) {
 
 // `= "value"` of the declaration.
 Result<string> xmlDeclarationValue(reader : XmlReader) {
-    xmlSkipSpace(reader);
+    xmlPassSpace(reader);
     xmlExpect(reader, "=")?;
-    xmlSkipSpace(reader);
+    xmlPassSpace(reader);
     let quote : int = xmlQuote(reader, "a quoted value")?;
     let start : int = reader.at + 1;
     let mark : string = "\"";
@@ -174,14 +174,14 @@ bool xmlIsUtf8Name(name : string) {
 // `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`; the last two may be left out.
 export Result<void> xmlDeclaration(reader : XmlReader) {
     reader.at += 5;
-    xmlSkipSpace(reader);
+    xmlPassSpace(reader);
     xmlExpect(reader, "version")?;
     let at : int = reader.at;
     let version : string = xmlDeclarationValue(reader)?;
     if (version != "1.0") {
         return Error(xmlError(reader, at, "expected version 1.0, found '" + version + "'"));
     }
-    let spaces : int = xmlSkipSpace(reader);
+    let spaces : int = xmlPassSpace(reader);
     if (spaces > 0 && xmlLooksAt(reader, "encoding")) {
         reader.at += 8;
         at = reader.at;
@@ -190,7 +190,7 @@ export Result<void> xmlDeclaration(reader : XmlReader) {
             return Error(xmlError(reader, at, "expected the encoding UTF-8, found '" + encoding +
                                                   "'"));
         }
-        spaces = xmlSkipSpace(reader);
+        spaces = xmlPassSpace(reader);
     }
     if (spaces > 0 && xmlLooksAt(reader, "standalone")) {
         reader.at += 10;
@@ -200,7 +200,7 @@ export Result<void> xmlDeclaration(reader : XmlReader) {
             return Error(xmlError(reader, at, "expected standalone 'yes' or 'no', found '" +
                                                   standalone + "'"));
         }
-        xmlSkipSpace(reader);
+        xmlPassSpace(reader);
     }
     xmlExpect(reader, "?>")?;
     return;

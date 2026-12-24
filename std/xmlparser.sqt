@@ -6,7 +6,7 @@
 import { XmlNode, XmlAttribute, XmlPart } from "xml";
 import { xmlIs, xmlByte, xmlSlice, xmlBadOffset, xmlBadReason, xmlNameEnd, xmlPlace,
          xmlRepeated, xmlMaxDepth } from "xmlchars";
-import { XmlReader, xmlError, xmlExpected, xmlLooksAt, xmlSpaceAt, xmlSkipSpace, xmlFind, xmlExpect, xmlName,
+import { XmlReader, xmlError, xmlExpected, xmlLooksAt, xmlSpaceAt, xmlPassSpace, xmlFind, xmlExpect, xmlName,
          xmlComment, xmlInstruction, xmlDeclaration, xmlReference, xmlAttributeValue }
     from "xmlscan";
 
@@ -23,7 +23,7 @@ struct XmlOpen {
 Result<XmlAttribute[]> xmlAttributes(reader : XmlReader, starts : int[]) {
     let attributes : XmlAttribute[] = [];
     while (true) {
-        let spaces : int = xmlSkipSpace(reader);
+        let spaces : int = xmlPassSpace(reader);
         if (xmlIs(reader.source, reader.at, 62) || xmlIs(reader.source, reader.at, 47)) {
             break;
         }
@@ -32,9 +32,9 @@ Result<XmlAttribute[]> xmlAttributes(reader : XmlReader, starts : int[]) {
         }
         starts.push(reader.at);
         let name : string = xmlName(reader)?;
-        xmlSkipSpace(reader);
+        xmlPassSpace(reader);
         xmlExpect(reader, "=")?;
-        xmlSkipSpace(reader);
+        xmlPassSpace(reader);
         let text : string = xmlAttributeValue(reader)?;
         attributes.push({name = name, value = text});
     }
@@ -116,7 +116,7 @@ Result<void> xmlEndTag(reader : XmlReader, open : XmlOpen[]) {
                                                  "> (<" + top.node.name + "> starts at " +
                                                  xmlPlace(reader.source, top.start) + ")"));
     }
-    xmlSkipSpace(reader);
+    xmlPassSpace(reader);
     xmlExpect(reader, ">")?;
     xmlFlushText(top);
     __array_pop(open);
@@ -202,7 +202,7 @@ Result<void> xmlContent(reader : XmlReader, open : XmlOpen[]) {
 // the caller waits for after them.
 Result<void> xmlOutside(reader : XmlReader, expected : string) {
     while (true) {
-        xmlSkipSpace(reader);
+        xmlPassSpace(reader);
         if (xmlLooksAt(reader, "<!--")) {
             xmlComment(reader)?;
         } else if (xmlLooksAt(reader, "<?")) {
