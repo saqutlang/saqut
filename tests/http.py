@@ -4,6 +4,7 @@ saQut, under `run` and ahead of time, with 1, 4 and 8 workers. Times are shorten
 SAQUT_HTTP_TEST_TIMES. Stops only processes started here.
 usage: tests/http.py <saqut> [run|aot|<case name>...]
 """
+import email.utils
 import os
 import random
 import select
@@ -123,6 +124,9 @@ def make_site(work):
     (site / ".git").mkdir()
     (site / "index.html").write_bytes(b"<h1>home</h1>\n")
     (site / "sub" / "index.html").write_bytes(b"sub\n")
+    (site / "s %20:\u00e9").mkdir()
+    (site / "s %20:\u00e9" / "index.html").write_bytes(b"odd\n")
+    (site / "empty").mkdir()
     (site / "a b.TXT").write_bytes(b"space\n")
     (site / "data.bin").write_bytes(BINARY)
     (site / ".env").write_bytes(b"SECRET\n")
@@ -383,6 +387,8 @@ def case_response_headers(server, _):
                  b"a\r\nb", b""):
         check("header name %r" % name, 500, fetch(server, post("/name", name)).status)
     check("header name", "1", fetch(server, post("/name", b"X-Ok")).headers.get("x-ok"))
+    check("a Date of the handler stays the only one", "1",
+          fetch(server, post("/name", b"Date")).headers.get("date"))
 
 
 def case_files(server, site):
@@ -391,7 +397,15 @@ def case_files(server, site):
         return reply.status, reply.headers.get("content-type"), reply.body
 
     check("index", (200, "text/html; charset=utf-8", b"<h1>home</h1>\n"), served("/"))
-    check("directory", (200, "text/html; charset=utf-8", b"sub\n"), served("/sub"))
+    for target, place in (("/sub", "./sub/"), ("/sub?a=1&b", "./sub/?a=1&b"), ("//sub", "./sub/"),
+                          ("/s%20%2520:%C3%A9", "./s%20%2520%3A%C3%A9/")):
+        reply = fetch(server, get(target))
+        check("directory without its slash " + target, (301, place),
+              (reply.status, reply.headers.get("location")))
+    check("directory without a page", 404, served("/empty")[0])
+    date = fetch(server, get("/")).headers.get("date", "")
+    age = time.time() - email.utils.parsedate_to_datetime(date).timestamp() if date else None
+    check("date", True, age is not None and -5 < age < 60 and date.endswith(" GMT"))
     check("directory/", (200, "text/html; charset=utf-8", b"sub\n"), served("/sub/"))
     check("encoded space, upper case type", (200, "text/plain; charset=utf-8", b"space\n"),
           served("/a%20b.TXT"))

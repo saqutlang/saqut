@@ -14,6 +14,7 @@
 | Editörde "kullanımları bul" projedeki öteki dosyalara da bakar | `area` üstünde Shift+F12 | birleşti, denetlendi | bekliyor: editör kurulumu |
 | Dizi gezen sayaçlı döngüler hızlandı (sınır denetimi döngüden önce bir kez; panic davranışı aynı) | `for (let i : int = 0; i < a.length; i += 1)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
+| HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
 | Editör, std struct'larının üyelerini de gösterir | `process.` → `wait`, `connection.` → `read` | birleşti | anlatılmaz (sürüm notu) |
 | ASCII metinde harf harf gezme ve `at` hızlandı | `for (const c : string in text)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |

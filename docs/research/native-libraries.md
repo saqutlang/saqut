@@ -295,6 +295,7 @@ HttpResponse route(request : HttpRequest) {
 ### Durağan dosya
 
 - `GET` ve `HEAD` dışındaki metoda 405 döner.
+- Sonunda `/` olmayan klasör adresi 301 ile `/` ekli hâline gider (göreli adresle; `//baska-site` gibi bir yol dışarı götüremez).
 - `path` ayrıştırıcıdan çözülmüş ve `..`'sız gelir; `fileResponse` yine de kendisi denetler, çünkü başka yerden de çağrılabilir.
 - Adı `.` ile başlayan dosya ve klasör 404'tür (`.env`, `.git`). Klasörde `index.html` aranır; klasör listesi yoktur.
 - Kök içindeki sembolik bağ izlenir ve kökün dışına çıkabilir. Belgelenir.

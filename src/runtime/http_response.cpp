@@ -4,6 +4,10 @@
 #include "runtime/http_target.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <ctime>
+
 namespace saqut::rt {
 
 namespace {
@@ -80,6 +84,27 @@ bool isFieldValue(const std::string &value) {
     return true;
 }
 
+// The time now in the form of RFC 9110 §5.6.7, whatever the locale is.
+std::string dateNow() {
+    static const char *const days[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    time_t now = time(nullptr);
+    tm parts{};
+    gmtime_r(&now, &parts);
+    char text[64];
+    std::snprintf(text, sizeof text, "%s, %02d %s %d %02d:%02d:%02d GMT", days[parts.tm_wday],
+                  parts.tm_mday, months[parts.tm_mon], parts.tm_year + 1900, parts.tm_hour,
+                  parts.tm_min, parts.tm_sec);
+    return text;
+}
+
+bool hasField(const HttpFields &fields, std::string_view lowerCaseName) {
+    return std::any_of(fields.begin(), fields.end(), [&](const auto &field) {
+        return equalsIgnoringCase(field.first, lowerCaseName);
+    });
+}
+
 } // namespace
 
 bool checkResponse(int status, const HttpFields &fields, std::string &why) {
@@ -113,6 +138,9 @@ std::string serializeResponse(int status, const HttpFields &fields, const std::s
     std::string out = "HTTP/1.1 " + std::to_string(status) + " " + reasonOf(status) + "\r\n";
     for (const auto &[name, value] : fields)
         out += name + ": " + value + "\r\n";
+    // mutation 867: the library adds a second `Date` to the handler's own
+    if (!hasField(fields, "date") || compilerMutation() == 867)
+        out += "Date: " + dateNow() + "\r\n";
     // mutation 862: 204 and 304 carry a body and its length
     bool bodiless = (status == 204 || status == 304) && compilerMutation() != 862;
     if (!bodiless)

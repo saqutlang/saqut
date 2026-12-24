@@ -267,7 +267,40 @@ bool httpServable(path : string) {
     return true;
 }
 
-// The file of `request.path` below the directory `root`, `index.html` for a directory. Only `GET`
+// `text` as one segment of an address: everything but letters, digits and `-._~` percent encoded.
+string httpEncodeSegment(text : string) {
+    let digits : string = "0123456789ABCDEF";
+    let plain : string = "-._~";
+    let encoded : string = "";
+    for (let i : int = 0; i < text.byteLength; i += 1) {
+        let code : int = __string_byte(text, i) as int;
+        let letter : bool = code >= 65 && code <= 90 || code >= 97 && code <= 122;
+        let bytes : byte[] = [code as byte];
+        let single : string = bytes as string;
+        if (letter || code >= 48 && code <= 57 || code < 128 && plain.contains(single)) {
+            encoded = encoded + single;
+        } else {
+            encoded = encoded + "%" + digits.at(code / 16) + digits.at(code % 16);
+        }
+    }
+    return encoded;
+}
+
+// Sends the browser from `/sub` to `/sub/`: the relative links of the page need the slash. The
+// address is relative, so that a path like `//host` cannot lead to another site.
+HttpResponse httpAddSlash(request : HttpRequest) {
+    let names : string[] = request.path.split("/");
+    let place : string = "./" + httpEncodeSegment(names[names.length - 1]) + "/";
+    if (request.query != "") {
+        place = place + "?" + request.query;
+    }
+    let moved : HttpResponse = textResponse(301, "moved\n");
+    moved.headers.push({name = "Location", value = place});
+    return moved;
+}
+
+// The file of `request.path` below the directory `root`, `index.html` for a directory (its path
+// ends with `/`; without it the answer is a 301 to there). Only `GET`
 // and `HEAD` (405 otherwise); 404 for what is not there, is hidden (a name that starts with `.`)
 // or cannot be read. The file is read into memory as a whole. Symbolic links below `root` are
 // followed, also out of it.
@@ -287,6 +320,9 @@ export HttpResponse fileResponse(root : string, request : HttpRequest) {
     let file : string = base + request.path;
     if (isDirectory(file)) {
         if (!file.endsWith("/")) {
+            if (isFile(file + "/index.html")) {
+                return httpAddSlash(request);
+            }
             file = file + "/";
         }
         file = file + "index.html";

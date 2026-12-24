@@ -5,6 +5,7 @@
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/http_server.h"
+#include "runtime/net.h"
 #include "runtime/rt.h"
 
 #include <new>
@@ -58,7 +59,8 @@ void rt_http_serve(int64_t connection) {
     stackHeadroom();
     try {
         httpServe(connection);
-    } catch (const std::bad_alloc &) { // the connection is dropped by its reply time or `close`
+    } catch (const std::bad_alloc &) {
+        netCloseConnection(connection);
     }
 }
 

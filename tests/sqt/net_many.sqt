@@ -36,10 +36,10 @@ void client(port : int, number : int, go : channel<int>, done : channel<int>) {
     let answer : byte[] = c.read(64) catch e {
         yield [];
     };
+    c.close(); // before the report: `main` counts what is open after the last one
     done.send(int.parse(answer as string) catch e {
         yield -1000000;
     });
-    c.close();
 }
 
 Result<void> run() {
