@@ -8,13 +8,12 @@ Result<string> report(orders : string) {
     for (const row : CsvRow in table.rows()) {
         let city : string = row.get("city")?;
         let amount : decimal = decimal.parse(row.get("amount")?)?;
-        let at : int = cities.indexOf(city) ?? -1;
-        if (at < 0) {
+        let at : int = cities.indexOf(city) else {
             cities.push(city);
             totals.push(amount);
-        } else {
-            totals[at] += amount;
-        }
+            continue;
+        };
+        totals[at] += amount;
     }
     let rows : string[][] = [];
     for (let i : int = 0; i < cities.length; i += 1) {

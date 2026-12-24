@@ -104,7 +104,7 @@ int main() {
         }
         let table : Csv = parseCsv(bytes as string) catch e {
             refused += 1;
-            if (!e.message.startsWith("parseCsv: ")) {
+            if (!e.message.startsWith("line ")) {
                 broken += 1;
             }
             continue;

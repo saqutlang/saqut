@@ -1,42 +1,42 @@
 // Every way a text can be wrong, with its place. Line and column are those of the text (quoted
 // fields may hold line breaks), the column counts letters, a byte order mark is not counted.
-// OUTPUT: parseCsv: the text is empty
-// OUTPUT: parseCsv: the text is empty
-// OUTPUT: parseCsv: line 1, column 1: an empty line
-// OUTPUT: parseCsv: line 1, column 1: an empty line
-// OUTPUT: parseCsv: line 3, column 1: an empty line
-// OUTPUT: parseCsv: line 3, column 1: an empty line
-// OUTPUT: parseCsv: line 2, column 1: an empty line
-// OUTPUT: parseCsv: line 2, column 1: an empty line
-// OUTPUT: parseCsv: line 2, column 4: a quote inside a field that is not quoted
-// OUTPUT: parseCsv: line 2, column 4: a quote inside a field that is not quoted
-// OUTPUT: parseCsv: line 2, column 5: text after the closing quote
-// OUTPUT: parseCsv: line 2, column 3: text after the closing quote
-// OUTPUT: parseCsv: line 2, column 3: a quoted field that is not closed
-// OUTPUT: parseCsv: line 2, column 1: a quoted field that is not closed
-// OUTPUT: parseCsv: line 1, column 2: a carriage return without a line feed
-// OUTPUT: parseCsv: line 2, column 4: a carriage return without a line feed
-// OUTPUT: parseCsv: line 1, column 1: a carriage return without a line feed
-// OUTPUT: parseCsv: line 2, column 1: the number of fields is 1, in the first line it is 2
-// OUTPUT: parseCsv: line 3, column 1: the number of fields is 3, in the first line it is 2
-// OUTPUT: parseCsv: line 4, column 1: the number of fields is 1, in the first line it is 2
-// OUTPUT: parseCsv: line 1, column 1: an empty column name
-// OUTPUT: parseCsv: line 1, column 3: an empty column name
-// OUTPUT: parseCsv: line 1, column 7: an empty column name
-// OUTPUT: parseCsv: line 1, column 5: the column name "a" is used twice
-// OUTPUT: parseCsv: line 2, column 6: the column name "b" is used twice
-// OUTPUT: parseCsv: line 4, column 2: a quote inside a field that is not quoted
-// OUTPUT: parseCsv: line 4, column 4: a quote inside a field that is not quoted
-// OUTPUT: parseCsv: line 1, column 3: a quote inside a field that is not quoted
+// OUTPUT: line 1, column 1: expected a line of column names, found the end of the text
+// OUTPUT: line 1, column 1: expected a line of column names, found the end of the text
+// OUTPUT: line 1, column 1: expected a row, found an empty line
+// OUTPUT: line 1, column 1: expected a row, found an empty line
+// OUTPUT: line 3, column 1: expected a row, found an empty line
+// OUTPUT: line 3, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 2, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 2, column 5: expected `,` or the end of the line after the closing quote, found a space
+// OUTPUT: line 2, column 3: expected `,` or the end of the line after the closing quote, found `x`
+// OUTPUT: line 2, column 3: expected a quote that closes this field, found the end of the text
+// OUTPUT: line 2, column 1: expected a quote that closes this field, found the end of the text
+// OUTPUT: line 1, column 2: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 2, column 4: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 1, column 1: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 2, column 1: expected 2 fields as in the first line, found 1
+// OUTPUT: line 3, column 1: expected 2 fields as in the first line, found 3
+// OUTPUT: line 4, column 1: expected 2 fields as in the first line, found 1
+// OUTPUT: line 1, column 1: expected a column name, found an empty one
+// OUTPUT: line 1, column 3: expected a column name, found an empty one
+// OUTPUT: line 1, column 7: expected a column name, found an empty one
+// OUTPUT: line 1, column 5: expected a new column name, found "a" a second time
+// OUTPUT: line 2, column 6: expected a new column name, found "b" a second time
+// OUTPUT: line 4, column 2: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 4, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 1, column 3: expected `,` or the end of the line, found a quote in a field that does not start with one
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
 // OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
-// OUTPUT: parseCsvRecords: the text is empty
-// OUTPUT: parseCsvRecords: line 2, column 1: the number of fields is 2, in the first line it is 1
-// OUTPUT: parseCsvRecords: line 2, column 1: an empty line
+// OUTPUT: line 1, column 1: expected a row, found the end of the text
+// OUTPUT: line 2, column 1: expected 1 fields as in the first line, found 2
+// OUTPUT: line 2, column 1: expected a row, found an empty line
 // OUTPUT: parseCsvRecords: the separator must be one ASCII character other than a quote, CR and LF
 // NO_LEAK
 import { parseCsv, parseCsvRecords, Csv } from "csv";

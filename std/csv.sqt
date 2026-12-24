@@ -22,9 +22,8 @@ export struct CsvRow {
     fields : string[];
 }
 
-// Where the reading of a text stands. `caller` names the function in error messages.
+// Where the reading of a text stands.
 struct CsvReader {
-    caller : string;
     text : string;
     separator : int;
     at : int;
@@ -46,16 +45,23 @@ export Result<Csv> parseCsv(text : string) {
 export Result<Csv> parseCsv(text : string, separator : string) {
     let reader : CsvReader = csvOpen("parseCsv", text, separator)?;
     let start : int = reader.at;
+    if (start == text.byteLength) {
+        return Error(csvMessage(reader, start,
+                                "expected a line of column names, found the end of the text"));
+    }
     let names : string[] = csvRecord(reader)?;
     let header : CsvHeader = {names = names, order = csvSortNames(names)};
-    let wrong : int = csvEmptyName(header);
-    if (wrong >= 0) {
-        return Error(csvMessage(reader, csvFieldStart(reader, start, wrong), "an empty column name"));
-    }
-    wrong = csvRepeatedName(header);
-    if (wrong >= 0) {
-        return Error(csvMessage(reader, csvFieldStart(reader, start, wrong),
-                        "the column name \"" + names[wrong] + "\" is used twice"));
+    let repeats : bool[] = csvRepeatedNames(header);
+    for (let i : int = 0; i < names.length; i += 1) {
+        if (names[i] == "") {
+            let offset : int = csvFieldStart(reader, start, i)?;
+            return Error(csvMessage(reader, offset, "expected a column name, found an empty one"));
+        }
+        if (repeats[i]) {
+            let offset : int = csvFieldStart(reader, start, i)?;
+            return Error(csvMessage(reader, offset, "expected a new column name, found \"" +
+                                                        names[i] + "\" a second time"));
+        }
     }
     let records : CsvRow[] = [];
     while (reader.at < text.byteLength) {
@@ -75,6 +81,9 @@ export Result<string[][]> parseCsvRecords(text : string) {
 // The same with another separator.
 export Result<string[][]> parseCsvRecords(text : string, separator : string) {
     let reader : CsvReader = csvOpen("parseCsvRecords", text, separator)?;
+    if (reader.at == text.byteLength) {
+        return Error(csvMessage(reader, reader.at, "expected a row, found the end of the text"));
+    }
     let records : string[][] = [];
     let first : string[] = csvRecord(reader)?;
     records.push(first);
@@ -99,16 +108,15 @@ export CsvRow[] rows(self : Csv) {
 
 // The value of the column of this name; an error when the table has no such column.
 export Result<string> get(self : CsvRow, name : string) {
-    let position : int = csvPosition(self.header, name);
-    if (position < 0) {
+    let position : int = csvPosition(self.header, name) else {
         return Error("get: there is no column \"" + name + "\"");
-    }
+    };
     return self.fields[position];
 }
 
 // True when the table has a column of this name.
 export bool has(self : CsvRow, name : string) {
-    return csvPosition(self.header, name) >= 0;
+    return csvPosition(self.header, name) != null;
 }
 
 // All values of the row, in the order of the columns.
@@ -126,13 +134,14 @@ export Result<Csv> newCsv(names : string[], rows : string[][]) {
     }
     let columns : string[] = names.slice(0, names.length);
     let header : CsvHeader = {names = columns, order = csvSortNames(columns)};
-    let wrong : int = csvEmptyName(header);
-    if (wrong >= 0) {
-        return Error("newCsv: column " + (wrong + 1) as string + " has an empty name");
-    }
-    wrong = csvRepeatedName(header);
-    if (wrong >= 0) {
-        return Error("newCsv: the column name \"" + columns[wrong] + "\" is used twice");
+    let repeats : bool[] = csvRepeatedNames(header);
+    for (let i : int = 0; i < columns.length; i += 1) {
+        if (columns[i] == "") {
+            return Error("newCsv: column " + (i + 1) as string + " has an empty name");
+        }
+        if (repeats[i]) {
+            return Error("newCsv: the column name \"" + columns[i] + "\" is used twice");
+        }
     }
     let records : CsvRow[] = [];
     for (const row : string[] in rows) {
@@ -161,7 +170,7 @@ export string toString(self : Csv) {
 // ---- helpers: the text
 
 string csvMessage(reader : CsvReader, offset : int, what : string) {
-    return reader.caller + ": " + csvPlace(reader.text, offset) + ": " + what;
+    return csvPlace(reader.text, offset) + ": " + what;
 }
 
 bool csvHasMark(text : string) {
@@ -204,19 +213,45 @@ Result<CsvReader> csvOpen(caller : string, text : string, separator : string) {
     if (csvHasMark(text)) {
         start = 3;
     }
-    if (start == text.byteLength) {
-        return Error(caller + ": the text is empty");
-    }
-    let reader : CsvReader = {caller = caller, text = text, separator = code, at = start};
+    let reader : CsvReader = {text = text, separator = code, at = start};
     return reader;
 }
 
-// The byte at `offset`, -1 past the end of the text.
-int csvByte(text : string, offset : int) {
+// True when the text has a byte at `offset` and it is `code`.
+bool csvIsByte(text : string, offset : int, code : int) {
+    return offset < text.byteLength && __string_byte(text, offset) as int == code;
+}
+
+// What stands at `offset`, for a message: the letter itself or its name.
+string csvFound(text : string, offset : int) {
     if (offset >= text.byteLength) {
-        return -1;
+        return "the end of the text";
     }
-    return __string_byte(text, offset) as int;
+    let code : int = __string_byte(text, offset) as int;
+    if (code == 32) {
+        return "a space";
+    }
+    if (code == 9) {
+        return "a tab";
+    }
+    if (code == 10 || code == 13) {
+        return "a line break";
+    }
+    let stop : int = offset + 1;
+    while (stop < text.byteLength && __string_byte(text, stop) as int >= 128 &&
+           __string_byte(text, stop) as int < 192) {
+        stop = stop + 1;
+    }
+    return "`" + __string_slice(text, offset, stop - offset) + "`";
+}
+
+// The separator of a reader, for a message.
+string csvSeparatorName(reader : CsvReader) {
+    if (reader.separator == 9) {
+        return "a tab";
+    }
+    let bytes : byte[] = [reader.separator as byte];
+    return "`" + bytes as string + "`";
 }
 
 // A field that does not start with a quote: up to the separator, the line end or the end.
@@ -230,7 +265,9 @@ Result<string> csvPlainField(reader : CsvReader) {
             break;
         }
         if (code == 34) {
-            return Error(csvMessage(reader, at, "a quote inside a field that is not quoted"));
+            return Error(csvMessage(reader, at, "expected " + csvSeparatorName(reader) +
+                                    " or the end of the line, found a quote in a field " +
+                                    "that does not start with one"));
         }
         at = at + 1;
     }
@@ -248,7 +285,7 @@ Result<string> csvQuotedField(reader : CsvReader) {
     while (at < text.byteLength) {
         if (__string_byte(text, at) as int != 34) {
             at = at + 1;
-        } else if (csvByte(text, at + 1) == 34) {
+        } else if (csvIsByte(text, at + 1, 34)) {
             pieces.push(__string_slice(text, start, at + 1 - start));
             at = at + 2;
             start = at;
@@ -262,11 +299,12 @@ Result<string> csvQuotedField(reader : CsvReader) {
             return pieces.join("");
         }
     }
-    return Error(csvMessage(reader, opening, "a quoted field that is not closed"));
+    return Error(csvMessage(reader, opening, "expected a quote that closes this field, " +
+                                                 "found the end of the text"));
 }
 
 Result<string> csvField(reader : CsvReader) {
-    if (csvByte(reader.text, reader.at) == 34) {
+    if (csvIsByte(reader.text, reader.at, 34)) {
         return csvQuotedField(reader);
     }
     return csvPlainField(reader);
@@ -274,26 +312,26 @@ Result<string> csvField(reader : CsvReader) {
 
 // True when a line ends at `offset`; a CR that no LF follows is not a line end.
 bool csvAtLineEnd(text : string, offset : int) {
-    let code : int = csvByte(text, offset);
-    return code == 10 || code == 13 && csvByte(text, offset + 1) == 10;
+    return csvIsByte(text, offset, 10) ||
+           csvIsByte(text, offset, 13) && csvIsByte(text, offset + 1, 10);
 }
 
 // The fields of one line (of several when a quoted field holds line breaks), and its line end.
 Result<string[]> csvRecord(reader : CsvReader) {
     if (csvAtLineEnd(reader.text, reader.at)) {
-        return Error(csvMessage(reader, reader.at, "an empty line"));
+        return Error(csvMessage(reader, reader.at, "expected a row, found an empty line"));
     }
     let fields : string[] = [];
     while (true) {
         let field : string = csvField(reader)?;
         fields.push(field);
-        let code : int = csvByte(reader.text, reader.at);
+        if (reader.at == reader.text.byteLength) {
+            break;
+        }
+        let code : int = __string_byte(reader.text, reader.at) as int;
         if (code == reader.separator) {
             reader.at = reader.at + 1;
             continue;
-        }
-        if (code == -1) {
-            break;
         }
         if (csvAtLineEnd(reader.text, reader.at)) {
             if (code == 13) {
@@ -303,9 +341,12 @@ Result<string[]> csvRecord(reader : CsvReader) {
             break;
         }
         if (code == 13) {
-            return Error(csvMessage(reader, reader.at, "a carriage return without a line feed"));
+            return Error(csvMessage(reader, reader.at, "expected CRLF or LF, " +
+                                    "found a CR that no LF follows"));
         }
-        return Error(csvMessage(reader, reader.at, "text after the closing quote"));
+        return Error(csvMessage(reader, reader.at, "expected " + csvSeparatorName(reader) +
+                                " or the end of the line after the closing quote, found " +
+                                csvFound(reader.text, reader.at)));
     }
     return fields;
 }
@@ -314,19 +355,18 @@ Result<string[]> csvRecordOfWidth(reader : CsvReader, width : int) {
     let start : int = reader.at;
     let fields : string[] = csvRecord(reader)?;
     if (fields.length != width) {
-        return Error(csvMessage(reader, start, "the number of fields is " + fields.length as string +
-                                           ", in the first line it is " + width as string));
+        return Error(csvMessage(reader, start, "expected " + width as string +
+                                " fields as in the first line, found " +
+                                fields.length as string));
     }
     return fields;
 }
 
 // The offset of the field `index` of the record at `start`, which was read without an error.
-int csvFieldStart(reader : CsvReader, start : int, index : int) {
+Result<int> csvFieldStart(reader : CsvReader, start : int, index : int) {
     reader.at = start;
     for (let i : int = 0; i < index; i += 1) {
-        let field : string = csvField(reader) catch e {
-            break;
-        };
+        let field : string = csvField(reader)?;
         reader.at = reader.at + 1; // the separator
     }
     return reader.at;
@@ -345,8 +385,8 @@ int[] csvSortNames(names : string[]) {
     return order;
 }
 
-// The position of the column of this name, -1 when there is none (binary search).
-int csvPosition(header : CsvHeader, name : string) {
+// The position of the column of this name, null when there is none (binary search).
+opt<int> csvPosition(header : CsvHeader, name : string) {
     let low : int = 0;
     let high : int = header.order.length;
     while (low < high) {
@@ -362,31 +402,18 @@ int csvPosition(header : CsvHeader, name : string) {
             high = middle;
         }
     }
-    return -1;
+    return null;
 }
 
-// The first column without a name, -1 when every column has one.
-int csvEmptyName(header : CsvHeader) {
-    for (let i : int = 0; i < header.names.length; i += 1) {
-        if (header.names[i] == "") {
-            return i;
-        }
-    }
-    return -1;
-}
-
-// The first column whose name an earlier column has, -1 when all names differ. Equal names are
-// neighbours in `order`, the earlier column first (the sort is stable).
-int csvRepeatedName(header : CsvHeader) {
-    let first : int = -1;
+// For every column: true when an earlier column has its name. Equal names are neighbours in
+// `order`, the earlier column first (the sort is stable).
+bool[] csvRepeatedNames(header : CsvHeader) {
+    let repeats : bool[] = bool.create(header.names.length);
     for (let i : int = 1; i < header.order.length; i += 1) {
         let position : int = header.order[i];
-        if (header.names[position] == header.names[header.order[i - 1]] &&
-            (first < 0 || position < first)) {
-            first = position;
-        }
+        repeats[position] = header.names[position] == header.names[header.order[i - 1]];
     }
-    return first;
+    return repeats;
 }
 
 // ---- helpers: writing
