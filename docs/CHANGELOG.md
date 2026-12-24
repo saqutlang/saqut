@@ -4,6 +4,24 @@
 > **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
 > satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
 
+## Sonraki sürüm (hazırlanıyor)
+
+| Özellik | Örnek | Durum | Site: güncellenecek yer |
+|---|---|---|---|
+| `decimal` kanal, kilit ve atomik içinde | `channel<decimal>(8)`, `mutex<decimal>(0.0)`, `atomic<decimal>(0.0)`; `atomic` toplaması taşarsa her kipte panic | birleşti, denetlendi | bekliyor: decimal ("cannot hold a `decimal` for now" cümlesi silinir), kilitler ve kanal/mutex/atomic üyeleri (`atomic` tipleri listesi) |
+| Üslü `decimal` sabiti | `let x : decimal = 1e3;` | birleşti, denetlendi | bekliyor: decimal, sabitler (üs artık hata değil) |
+| `exec` dizi sabitini tipsiz yazdırır | `saqut exec '[1, 2]'` | birleşti, denetlendi | bekliyor: komut satırı |
+| Editörde "kullanımları bul" projedeki öteki dosyalara da bakar | `area` üstünde Shift+F12 | birleşti, denetlendi | bekliyor: editör kurulumu |
+| Editörde bayt/yazı dönüşümünün üstüne gelince UTF-8 denetimi olup olmadığı yazar | `bytes as string` | birleşti, denetlendi | anlatılmaz |
+
+**Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
+- Sonucu zaten yeni olan bir dönüşümü ya da döngüde gezilen diziyi thread'e verirken gereksiz `copy` isteniyordu.
+- `let x : opt<int>= 5;` gibi `>` ile `=` bitişik yazılınca söz dizimi hatası veriyordu.
+- `nan` bazen `-nan` diye yazılıyordu.
+- `print` ile yazılamayan bir değerde ipucu, derlenmeyen bir kod öneriyordu.
+- Biten bir alt sürecin `input` tanıtıcısı program sonuna kadar açık kalıyordu.
+- Yarıda kesilen `build` ve `bench` geçici klasörünü bırakıyordu.
+
 ## 2.0.0-beta.1 (2026-12-24)
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |

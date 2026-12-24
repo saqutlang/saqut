@@ -191,7 +191,7 @@ let w : weak<Node> = weak(n);  let back : opt<Node> = w.get();
   Diğer referans alanlar `shared<U>` olarak okunur; yerel değer için `copy`.
 - **mutex<T>:** 2.0'da yalnız referans içermeyen T (sayılar ve onların struct'ları). Referanslı yapıların kilitli
   paylaşımı (kopyayla giriş/çıkış kuralı) PLAN'a ertelenir. Yazılabilir karmaşık paylaşım için öneri: sahip isolate + kanal.
-- **atomic<T>:** tam sayı ve bool için; `load/store/add/sub/compareExchange`.
+- **atomic<T>:** tam sayı, bool ve `decimal` için; `load/store/add/sub/compareExchange`.
 - **std modülleri:** `thread` (`sleep`, `yieldNow`, `cpuCount`, `setMaxRunning`, `maxRunning`, `setStackKb`,
   `setPreemption`, `isolateId`, `taskCount`), `memory` (`collectCycles`, `setCycleMode`, `cycleStats`).
 
@@ -250,7 +250,8 @@ thread'de birden bulunmasına izin vermez (taşı, kopyala, dondur, kilitle). Y�
    HIR modülünde "paylaşılabilir" diye işaretler, Lower yalnız onların retain/release'ine string'deki dalı koyar. `share` geçmeyen program bir
    komut bile ödemez; `shared` bilgisinin HIR tiplerine ve jeneriklere taşınması gerekmez.
 6. **Kanal, mutex, atomic** C++ runtime nesneleridir: süreç yığınında, TypeDesc'te tutamaç bayrağıyla. Tipleri derlemede bellidir, bu yüzden
-   retain/release'leri dalsız atomiktir. `atomic<T>` işlemleri LLVM atomik komutlarıdır. Döngü toplayıcı tutamacın içine bakmaz: kendisini
+   retain/release'leri dalsız atomiktir. `atomic<T>` işlemleri LLVM atomik komutlarıdır. Tek istisna `atomic<decimal>`: 16 bayt için
+   her x86-64'te bulunan bir komut olmadığından tutamacın içindeki kilitle çalışır (`docs/research/decimal-slots.md`). Döngü toplayıcı tutamacın içine bakmaz: kendisini
    taşıyan alınmamış mesajlı bir kanal program sonuna kadar kalır (bilinen sınır).
    **String sınırda** (K-126): gönderilen, spawn'a verilen, mutex'e giren ya da çıkan string'in sayacı 1 ise taşınır, değilse kopyalanır; ölümsüz
    ve donmuş string olduğu gibi geçer. Hesaplanmış `const` string global, başlatıcısı bitince ölümsüz olur, program sonunda bırakılır.
