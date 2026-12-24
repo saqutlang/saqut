@@ -11,6 +11,8 @@
 // OUTPUT: 1 1 1
 // OUTPUT: 1 1 2 195
 // OUTPUT: 3 2
+// OUTPUT: 1 2 3 4 5 6 7 8 9 10
+// OUTPUT: 1 0
 // OUTPUT: hi! h
 // OUTPUT: 1
 // OUTPUT: 1
@@ -91,6 +93,28 @@ int main() {
     let mixed : byte[] = [97, 128, 128, 233];
     let broken : string = mixed as string;
     print((broken.at(0).byteLength as string) + " " + (broken.length as string));
+    // short pieces are copied 8 bytes at once: their length, their end and their tail must be
+    // their own, up to and past 8 bytes, also at the very end of the text
+    let digits : string = "abcdefghij";
+    let sizes : string[] = [];
+    for (let n : int = 1; n <= 10; n += 1) {
+        let piece : string = digits.slice(10 - n, 10);
+        let lead1 : string = digits.slice(0, n);
+        if (piece.byteLength == n && lead1.byteLength == n) {
+            sizes.push(lead1.byteLength as string);
+        }
+    }
+    print(sizes.join(" "));
+    // a byte after a piece must not show up where the zero tail is read (a cut sequence)
+    let head : byte[] = [97, 195, 169];
+    let cutLead : string = (head as string).slice(0, 1) + "";
+    let lead : byte[] = [195, 120, 121];
+    let cutFirst : string = (lead as string).slice(0, 1);
+    let code : uint = 0;
+    for (const c : uint in cutFirst) {
+        code = c;
+    }
+    print((cutLead.byteLength as string) + " " + (((code as int) - 192) as string));
     // ready letters cross threads in both directions
     let input : channel<string> = channel<string>(2);
     let output : channel<string> = channel<string>(1);
