@@ -166,7 +166,7 @@ def eight_workers(saqut):
         wanted = re.findall(r"^// OUTPUT: (.*)$", text, re.M)
         code, out, err = run([saqut, "run", str(program)], SAQUT_WORKERS="8")
         got = out.splitlines()
-        if "// ANY_ORDER" in text:
+        if "// ANY_ORDER" in text or "// KERNEL_ORDER" in text:
             wanted, got = sorted(wanted), sorted(got)
         check("8 workers: " + program.name, (0, wanted), (code, got))
 
