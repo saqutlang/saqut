@@ -240,3 +240,78 @@ DateTime timeDateOfDays(days : long) {
                             minute = 0, second = 0, millisecond = 0, offset = 0};
     return value;
 }
+
+// ======== arithmetic
+// Every function answers a new value with the offset of the one it was given; the clock is not
+// moved for daylight saving time (`toLocal` answers with the offset of the new instant).
+
+export DateTime addMillis(self : DateTime, millis : long) {
+    return fromMillis(self.toMillis() + millis, self.offset);
+}
+
+// Days of 24 hours.
+export DateTime addDays(self : DateTime, days : int) {
+    return fromMillis(self.toMillis() + days as long * 86400000, self.offset);
+}
+
+// The same day and time `months` later (earlier when negative). A day the new month does not have
+// becomes its last one: January 31 and one month give February 28 or 29.
+export DateTime addMonths(self : DateTime, months : int) {
+    let date : DateTime = fromMillis(self.toMillis(), self.offset);
+    let total : long = date.year as long * 12 + (date.month - 1) as long + months as long;
+    let year : int = timeFloorDivide(total, 12) as int;
+    let month : int = timeFloorModulo(total, 12) as int + 1;
+    date.year = year;
+    date.month = month;
+    let last : int = daysInMonth(year, month);
+    if (date.day > last) {
+        date.day = last;
+    }
+    return date;
+}
+
+// February 29 and one year give February 28.
+export DateTime addYears(self : DateTime, years : int) {
+    let date : DateTime = fromMillis(self.toMillis(), self.offset);
+    date.year += years;
+    let last : int = daysInMonth(date.year, date.month);
+    if (date.day > last) {
+        date.day = last;
+    }
+    return date;
+}
+
+// `a - b` in milliseconds: positive when `a` is later.
+export long differenceMillis(a : DateTime, b : DateTime) {
+    return a.toMillis() - b.toMillis();
+}
+
+// The whole periods of 24 hours in `a - b`, rounded toward 0. For the number of calendar days
+// between two dates compare their `startOfDay`.
+export long differenceDays(a : DateTime, b : DateTime) {
+    return (a.toMillis() - b.toMillis()) / 86400000;
+}
+
+// -1, 0 or 1 as `a` is earlier than, the same instant as, or later than `b`; the offsets do not
+// matter.
+export int compare(a : DateTime, b : DateTime) {
+    let left : long = a.toMillis();
+    let right : long = b.toMillis();
+    if (left < right) {
+        return -1;
+    }
+    if (left > right) {
+        return 1;
+    }
+    return 0;
+}
+
+// 00:00:00.000 of the same day at the same offset.
+export DateTime startOfDay(self : DateTime) {
+    let date : DateTime = fromMillis(self.toMillis(), self.offset);
+    date.hour = 0;
+    date.minute = 0;
+    date.second = 0;
+    date.millisecond = 0;
+    return date;
+}

@@ -1,0 +1,46 @@
+// Arithmetic on dates: month ends are clipped, offsets are kept, the same instant compares equal.
+// OUTPUT: 2026-02-28T13:00:00.000Z 2024-02-29T13:00:00.000Z 2025-12-31T13:00:00.000Z
+// OUTPUT: 2025-02-28T00:00:00.000Z 2028-02-29T00:00:00.000Z 1900-02-28T00:00:00.000Z
+// OUTPUT: 2027-01-01T00:00:00.000+03:00 1969-12-31T23:59:59.999Z
+// OUTPUT: 2026-03-01T12:00:00.000Z 2025-12-31T12:00:00.000Z
+// OUTPUT: 90000000 -90000000 1 -1 0
+// OUTPUT: 0 1 -1
+// OUTPUT: 2026-12-25T00:00:00.000-05:00
+// NO_LEAK
+import { newDateTime, fromMillis, differenceMillis, differenceDays, compare, DateTime }
+    from "time";
+
+Result<void> run() {
+    let end : DateTime = newDateTime(2026, 1, 31, 13, 0, 0)?;
+    let leap : DateTime = newDateTime(2024, 1, 31, 13, 0, 0)?;
+    print(end.addMonths(1).toIsoString() + " " + leap.addMonths(1).toIsoString() + " " +
+          end.addMonths(-1).toIsoString());
+    let day : DateTime = newDateTime(2024, 2, 29, 0, 0, 0)?;
+    let old : DateTime = newDateTime(1896, 2, 29, 0, 0, 0)?;
+    print(day.addYears(1).toIsoString() + " " + day.addYears(4).toIsoString() + " " +
+          old.addYears(4).toIsoString());
+    let eve : DateTime = newDateTime(2026, 12, 31, 23, 0, 0, 0, 180)?;
+    print(eve.addMillis(3600000).toIsoString() + " " +
+          fromMillis(0).addMillis(-1).toIsoString());
+    let noon : DateTime = newDateTime(2026, 2, 28, 12, 0, 0)?;
+    print(noon.addDays(1).toIsoString() + " " + noon.addDays(-59).toIsoString());
+    let later : DateTime = noon.addMillis(90000000);
+    print(differenceMillis(later, noon) as string + " " +
+          differenceMillis(noon, later) as string + " " + differenceDays(later, noon) as string +
+          " " + differenceDays(noon, later) as string + " " +
+          differenceDays(noon.addMillis(86399999), noon) as string);
+    let east : DateTime = fromMillis(noon.toMillis(), 180);
+    print(compare(east, noon) as string + " " + compare(later, noon) as string + " " +
+          compare(noon, later) as string);
+    let evening : DateTime = newDateTime(2026, 12, 25, 22, 30, 1, 5, -300)?;
+    print(evening.startOfDay().toIsoString());
+    return;
+}
+
+int main() {
+    run() catch error {
+        print(error.message);
+        return 1;
+    };
+    return 0;
+}
