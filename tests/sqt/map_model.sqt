@@ -1,0 +1,115 @@
+// `Map` against a model of two plain arrays: tens of thousands of random operations with a fixed
+// seed, compared after every step.
+import { Map, Entry } from "map";
+import { Random } from "random";
+
+struct Model {
+    keys : int[];
+    values : int[];
+}
+
+opt<int> modelFind(model : Model, key : int) {
+    for (let at : int = 0; at < model.keys.length; at += 1) {
+        if (model.keys[at] == key) {
+            return at;
+        }
+    }
+    return null;
+}
+
+bool same(map : Map<int, int>, model : Model) {
+    if (map.length() != model.keys.length) {
+        return false;
+    }
+    let keys : int[] = map.keys();
+    let values : int[] = map.values();
+    if (keys.length != model.keys.length || values.length != model.keys.length) {
+        return false;
+    }
+    for (let i : int = 0; i < keys.length; i += 1) {
+        if (keys[i] != model.keys[i] || values[i] != model.values[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// One phase: `range` keys, a removal as likely as `removing` in 10.
+bool phase(source : Random, map : Map<int, int>, model : Model, steps : int, range : int,
+           removing : int) {
+    for (let step : int = 0; step < steps; step += 1) {
+        let key : int = source.randomInt(0, range - 1) * 1000003 - 500000000;
+        let found : opt<int> = modelFind(model, key);
+        let choice : int = source.randomInt(0, 9);
+        if (source.randomInt(0, 2999) == 0) {
+            map.clear();
+            model.keys.clear();
+            model.values.clear();
+        } else if (choice < removing) {
+            let removed : bool = map.remove(key);
+            if (removed != (found != null)) {
+                return false;
+            }
+            let at : int = found else {
+                continue;
+            };
+            model.keys.removeAt(at);
+            model.values.removeAt(at);
+        } else if (choice < 8) {
+            map.set(key, step);
+            let at : int = found else {
+                model.keys.push(key);
+                model.values.push(step);
+                continue;
+            };
+            model.values[at] = step;
+        } else {
+            if (map.has(key) != (found != null)) {
+                return false;
+            }
+            let at : int = found else {
+                if (map.getOr(key, -7) != -7 || map.get(key) != null) {
+                    return false;
+                }
+                continue;
+            };
+            if (map.getOr(key, -7) != model.values[at] || (map.get(key) ?? -7) != model.values[at]) {
+                return false;
+            }
+        }
+        if (!same(map, model)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int main() {
+    let source : Random = new Random(20261224);
+    let map : Map<int, int> = new Map<int, int>();
+    let model : Model = {keys = [], values = []};
+    print((phase(source, map, model, 8000, 12, 4)).toString());
+    print((phase(source, map, model, 8000, 400, 2)).toString());
+    print((phase(source, map, model, 8000, 400, 6)).toString());
+    print((phase(source, map, model, 8000, 64, 5)).toString());
+    // string keys that are built anew each time: equal bytes are the same key
+    let words : Map<string, int> = new Map<string, int>();
+    for (let i : int = 0; i < 20000; i += 1) {
+        words.set("key" + (i % 700).toString(), i);
+    }
+    print(words.length());
+    let wrong : int = 0;
+    for (let i : int = 0; i < 700; i += 1) {
+        if (words.getOr("key" + i.toString(), -1) % 700 != i) {
+            wrong += 1;
+        }
+    }
+    print(wrong);
+    return 0;
+}
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: 700
+// OUTPUT: 0

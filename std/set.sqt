@@ -1,0 +1,88 @@
+// `import { Set, setOf } from "set";` (DECISIONS.md K-158). A set is a `Map` whose values say
+// nothing: the same order, the same cost.
+import { Map } from "map";
+
+// A collection that holds each value once. Values are integers, `byte`, `bool`, `string` or enum
+// values; walking it gives them in the order they were first added. `add`, `has` and `remove`
+// take constant time on average.
+export class Set<T : Hashable> {
+    private table : Map<T, bool>;
+
+    Set() {
+        this.table = new Map<T, bool>();
+    }
+
+    // Adds `value`. False when it was already there; it keeps its place then.
+    public bool add(value : T) {
+        if (this.table.has(value)) {
+            return false;
+        }
+        this.table.set(value, true);
+        return true;
+    }
+
+    // True when `value` is in the set.
+    public bool has(value : T) {
+        return this.table.has(value);
+    }
+
+    // Removes `value`. False when it was not there.
+    public bool remove(value : T) {
+        return this.table.remove(value);
+    }
+
+    // The number of values.
+    public int length() {
+        return this.table.length();
+    }
+
+    // Removes every value and releases the memory of the table.
+    public void clear() {
+        this.table.clear();
+    }
+
+    // The values in the order they were added, as a new array.
+    public T[] items() {
+        return this.table.keys();
+    }
+
+    // A new set with the values of this set, then those of `other` that are not in it.
+    public Set<T> union(other : Set<T>) {
+        let result : Set<T> = setOf(this.items());
+        for (const value : T in other.items()) {
+            result.add(value);
+        }
+        return result;
+    }
+
+    // A new set with the values of this set that are also in `other`.
+    public Set<T> intersect(other : Set<T>) {
+        let result : Set<T> = new Set<T>();
+        for (const value : T in this.items()) {
+            if (other.has(value)) {
+                result.add(value);
+            }
+        }
+        return result;
+    }
+
+    // A new set with the values of this set that are not in `other`.
+    public Set<T> subtract(other : Set<T>) {
+        let result : Set<T> = new Set<T>();
+        for (const value : T in this.items()) {
+            if (!other.has(value)) {
+                result.add(value);
+            }
+        }
+        return result;
+    }
+}
+
+// A new set with the values of `items`; a value that repeats is kept where it came first.
+export Set<T> setOf<T : Hashable>(items : T[]) {
+    let result : Set<T> = new Set<T>();
+    for (const value : T in items) {
+        result.add(value);
+    }
+    return result;
+}

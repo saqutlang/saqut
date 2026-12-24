@@ -35,5 +35,6 @@ Ty binaryOperatorResult(const std::string &op, Ty type);
 // The built-in generic constraints (DECISIONS.md L-7.10) for a type that is no type parameter.
 bool isComparable(Ty type); // `<`, `<=`, `>`, `>=`
 bool isEquatable(Ty type);  // `==`, `!=`
+bool isHashable(Ty type);   // `__hash`, the keys of `Map` (K-158)
 
 } // namespace saqut::compiler
