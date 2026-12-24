@@ -177,6 +177,14 @@ at_least "quarter.sqt: heavy takes three quarters" "$(part heavy)" 60
 check "quarter.sqt: light takes one quarter" $? "$out"
 [[ "$out" == *"compile "* && "$out" == *"quarter.sqt:1"* && "$out" == *"quarter.sqt:8"* ]]
 check "quarter.sqt: compile time and definition lines" $? "$out"
+# the stages of the compilation (K-152): all of them, in order, and together the compile time
+stages=$(awk '/^  compile / { total = $2 * ($3 == "s" ? 1000 : 1); f = 1; next } /functions compiled/ { exit }
+  f { sum += $(NF - 1); $NF = $(NF - 1) = ""; sub(/ +$/, ""); names = names $0 ";" }
+  END { print names (sum >= total * 0.8 && sum <= total * 1.02 ? "whole" : sum " of " total) }' "$WORK/.out")
+[ "$stages" = "read and parse;type check;HeavyIR, LightIR;to LLVM IR;LLVM optimize;machine code;link;whole" ]
+check "quarter.sqt: the stages of the compilation" $? "$stages"
+grep -qE "^    functions compiled +[0-9]+   \(3 yours, 1 std, [0-9]+ generated\)$" "$WORK/.out"
+check "quarter.sqt: the compiled functions (as string is the one of std)" $? "$out"
 
 if [ "$2" = quick ]; then
   echo "profile: $checks checks, $failures failed"

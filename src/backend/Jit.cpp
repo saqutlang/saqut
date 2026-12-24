@@ -2,6 +2,7 @@
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
 #include "backend/PerfMap.h"
+#include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
 
@@ -260,8 +261,10 @@ static void linkRuntimeBitcode(llvm::Module &mod) {
 
 static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLVMContext &ctx, const TargetAttrs &target,
                                                  llvm::TargetMachine *tm, const JitOptions &opts, std::string &error) {
-    auto mod = lowerToLLVM(m, ctx, target);
+    std::unique_ptr<llvm::Module> mod;
     {
+        StageTimer timer(CompileStage::Translate);
+        mod = lowerToLLVM(m, ctx, target);
         std::string msg;
         llvm::raw_string_ostream os(msg);
         if (llvm::verifyModule(*mod, &os)) {
@@ -269,6 +272,7 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
             return nullptr;
         }
     }
+    StageTimer timer(CompileStage::Optimize);
     if (opts.asan)
         for (auto &F : *mod)
             if (!F.isDeclaration()) F.addFnAttr(llvm::Attribute::SanitizeAddress);
@@ -369,10 +373,9 @@ struct HostCode {
     std::unique_ptr<llvm::Module> module;
 };
 
-bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error,
-                   std::unique_ptr<llvm::DiagnosticHandler> handler = nullptr) {
-    if (handler)
-        code.context.setDiagnosticHandler(std::move(handler));
+// The target machine and the attributes the functions get for it.
+bool selectHost(const JitOptions &opts, HostCode &code, TargetAttrs &target, std::string &error) {
+    StageTimer timer(CompileStage::Translate);
     static bool inited = [] {
         llvm::InitializeNativeTarget();
         llvm::InitializeNativeTargetAsmPrinter();
@@ -392,7 +395,6 @@ bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code,
     jtmb->setCodeGenOptLevel(opts.optLevel >= 3 ? llvm::CodeGenOptLevel::Aggressive
                              : opts.optLevel == 0 ? llvm::CodeGenOptLevel::None
                                                   : llvm::CodeGenOptLevel::Default);
-    TargetAttrs target;
     target.cpu = jtmb->getCPU();
     target.features = jtmb->getFeatures().getString();
     target.triple = jtmb->getTargetTriple().str();
@@ -400,18 +402,28 @@ bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code,
     auto tm = jtmb->createTargetMachine();
     if (!tm) { error = errStr(tm.takeError()); return false; }
     target.dataLayout = (*tm)->createDataLayout().getStringRepresentation();
+    code.machine = std::move(*tm);
+    return true;
+}
 
+bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error,
+                   std::unique_ptr<llvm::DiagnosticHandler> handler = nullptr) {
+    if (handler)
+        code.context.setDiagnosticHandler(std::move(handler));
+    TargetAttrs target;
+    if (!selectHost(opts, code, target, error))
+        return false;
     JitOptions o = opts;
     o.asan = false;
     o.tsan = false;
-    code.module = buildModule(m, code.context, target, tm->get(), o, error);
+    code.module = buildModule(m, code.context, target, code.machine.get(), o, error);
     if (!code.module) return false;
-    code.machine = std::move(*tm);
     return true;
 }
 
 bool writeMachineCode(HostCode &code, llvm::raw_pwrite_stream &out, llvm::CodeGenFileType type,
                       std::string &error) {
+    StageTimer timer(CompileStage::MachineCode);
     llvm::legacy::PassManager pm;
     if (code.machine->addPassesToEmitFile(pm, out, nullptr, type)) {
         error = "the target cannot produce this kind of file";

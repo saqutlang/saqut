@@ -9,6 +9,7 @@
 #include "driver/OutputFile.h"
 #include "driver/SourceNames.h"
 #include "frontend/Diagnostic.h"
+#include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -81,7 +82,12 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files, bool warnings, bool forDebugger) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
-    if (!loader.load(path)) {
+    bool loaded;
+    {
+        StageTimer timer(CompileStage::Parse);
+        loaded = loader.load(path);
+    }
+    if (!loaded) {
         std::fprintf(stderr, "saqut: cannot open file '%s': %s\n", path,
                      loader.entryError().c_str());
         return 2;
@@ -89,8 +95,10 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     compiler::CheckOptions options;
     // mutation 572: every command warns
     options.warnings = warnings || compilerMutation() == 572;
-    compiler::CheckedProgram checked =
-        compiler::checkProgram(loader.takeSources(), std::move(sink), options);
+    compiler::CheckedProgram checked = [&] {
+        StageTimer timer(CompileStage::Check);
+        return compiler::checkProgram(loader.takeSources(), std::move(sink), options);
+    }();
     printDiagnostics(checked.diagnostics(), checked.sources());
     if (files != nullptr)
         for (const compiler::SourceModule &source : checked.sources().modules)
@@ -99,7 +107,10 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
-    module = compiler::emitProgram(checked, internal, forDebugger);
+    {
+        StageTimer timer(CompileStage::Lower);
+        module = compiler::emitProgram(checked, internal, forDebugger);
+    }
     printDiagnostics(internal, checked.sources());
     return module == nullptr ? 1 : 0;
 }
@@ -144,20 +155,45 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
     return buildModule(*module, options, outPath);
 }
 
+namespace {
+
+// The functions of the program and of the standard library; what lowering adds to them is counted
+// as generated.
+void countFunctions(const hir::Module &module, const std::vector<std::string> &files,
+                    CompileClock &clock) {
+    for (const auto &function : module.functions()) {
+        if (function->isExtern || function->definitionLine == 0)
+            continue;
+        unsigned file = function->loc.file; // 1-based
+        bool own = file != 0 && file <= module.files.size() &&
+                   std::find(files.begin(), files.end(), module.files[file - 1]) != files.end();
+        // mutation 895: the standard library's functions are the user's
+        ++(own || compilerMutation() == 895 ? clock.userFunctions : clock.standardFunctions);
+    }
+}
+
+} // namespace
+
 int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
                      const char *profilePath, std::vector<std::string> &files,
-                     double &compileMilliseconds) {
+                     double &compileMilliseconds, CompileClock &clock) {
     auto begin = std::chrono::steady_clock::now();
     std::unique_ptr<hir::Module> module;
     if (int code = sqtCompile(path, module, &files, false, options.debugger))
         return code;
-    applyRcOpt(*module, options);
+    countFunctions(*module, files, clock);
+    {
+        StageTimer timer(CompileStage::Lower);
+        applyRcOpt(*module, options);
+    }
     backend::JitOptions plain = options;
     plain.profileOutput.clear();
     if (int code = buildModule(*module, plain, outPath))
         return code;
     compileMilliseconds =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+    if (compilerMutation() != 896) // mutation 896: the sampling executable is counted too
+        clock.stop();
     return buildModule(*module, options, profilePath);
 }
 

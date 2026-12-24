@@ -56,6 +56,9 @@ struct SqtExpectations {
     // `// ANY_ORDER`: the language does not fix the order of the lines; with several workers they
     // are compared sorted (with one worker always exactly).
     bool anyOrder = false;
+    // `// KERNEL_ORDER`: like ANY_ORDER, with one worker too: the kernel decides which of the
+    // waiting threads is woken first (sockets).
+    bool kernelOrder = false;
     // `// NO_LEAK`: the leak counter must be zero although threads died of a panic (in the other
     // programs it is not checked then: a dead thread may leak what only its frames held, K-127).
     bool noLeak = false;

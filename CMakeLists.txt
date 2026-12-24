@@ -133,6 +133,9 @@ add_test(NAME adapter COMMAND saqut-adapter-tests)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME parser-golden COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/scripts/parser_golden.py" $<TARGET_FILE:saqut>)
+    # Random operands that leave early: what is computed is printed and nothing leaks
+    add_test(NAME early-exit-fuzz COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/scripts/early_exit_fuzz.py" $<TARGET_FILE:saqut> 1 200)
+    set_tests_properties(early-exit-fuzz PROPERTIES TIMEOUT 600)
     # The language server over its real stdin/stdout (tests/lsp/)
     add_test(NAME lsp COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_lsp.py" $<TARGET_FILE:saqut>)
     set_tests_properties(lsp PROPERTIES TIMEOUT 600)
@@ -409,6 +412,9 @@ if(Python3_FOUND)
     # `http` against raw sockets: smuggling, times, limits, leaks, under run and ahead of time
     add_test(NAME http COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.py" $<TARGET_FILE:saqut>)
     set_tests_properties(http PROPERTIES TIMEOUT 600)
+    # raw mode and the terminal size over a pseudo-terminal, under run and ahead of time
+    add_test(NAME terminal COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/terminal.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(terminal PROPERTIES TIMEOUT 600)
 endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)

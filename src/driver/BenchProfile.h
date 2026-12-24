@@ -2,6 +2,8 @@
 // given enough samples; then the report (profile/) is printed.
 #pragma once
 
+#include "support/CompileClock.h"
+
 #include <string>
 #include <vector>
 
@@ -12,6 +14,7 @@ struct ProfileBuild {
     std::string samples;            // the file it writes, the path it was built with
     std::vector<std::string> files; // the program's own source files
     double compileMilliseconds = 0;
+    CompileClock clock; // of the first executable
 };
 
 // 0, or the exit code of a run that failed.

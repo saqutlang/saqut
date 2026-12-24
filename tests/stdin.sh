@@ -166,6 +166,54 @@ int main() {
 }
 SQT
 
+# `read` (some bytes), and what "terminal" says without a terminal
+cat >"$WORK/some.sqt" <<'SQT'
+import { read, readLine } from "stdin";
+import { setRaw, size, Size } from "terminal";
+int main() {
+    let total : int = 0;
+    let first : opt<string> = readLine() catch e {
+        print(e.message);
+        return 3;
+    };
+    print(first ?? "none");
+    while (true) {
+        let part : byte[] = read(4) catch e {
+            print(e.message);
+            return 3;
+        };
+        if (part.length == 0) {
+            break;
+        }
+        if (part.length > 4) {
+            return 4;
+        }
+        total += part.length;
+    }
+    print(total);
+    let ended : byte[] = read(4) catch e {
+        return 5;
+    };
+    print(ended.length);
+    let none : byte[] = read(-1) catch e {
+        print(e.message);
+        yield [];
+    };
+    setRaw(false) catch e {
+        print(e.message);
+    };
+    setRaw(true) catch e {
+        print(e.message);
+    };
+    let screen : Size = size() catch e {
+        print(e.message);
+        return 0;
+    };
+    return 6;
+}
+SQT
+tail_of_some=$'read: `max` must be at least 1\nsetRaw: standard input is not a terminal\nsize: standard output, input and error are not terminals'
+
 for workers in 1 4; do
   export SAQUT_WORKERS=$workers
   run() { timeout 120 "$SAQUT" run "$WORK/$1.sqt"; }
@@ -191,6 +239,17 @@ for workers in 1 4; do
   # pieces arrive one after another; the pipe closes in the middle of a line
   got=$( (printf 'he'; sleep 0.2; printf 'llo\nwor'; sleep 0.2; printf 'ld') | run lines 2>&1)
   check "pieces $w" $'<hello> 5\n<world> 5\nlines 2\nstill ended' "$got"
+
+  got=$(printf 'first\nabcdefghij' | run some 2>&1); code=$?
+  check "read from a pipe $w" $'first\n10\n0\n'"$tail_of_some" "$got"
+  check "read code $w" 0 "$code"
+  got=$(run some </dev/null 2>&1)
+  check "read of /dev/null $w" $'none\n0\n0\n'"$tail_of_some" "$got"
+  printf 'f\nxy' >"$WORK/input"
+  got=$(run some <"$WORK/input" 2>&1)
+  check "read of a file $w" $'f\n2\n0\n'"$tail_of_some" "$got"
+  got=$(run some <&- 2>&1)
+  check "read of a closed input $w" 'readLine: Bad file descriptor' "$got"
 
   head -c 3000000 /dev/zero | tr '\0' a >"$WORK/big"
   got=$(cat "$WORK/big" | run long 2>&1)

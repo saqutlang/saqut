@@ -2,6 +2,7 @@
 #include "compiler/emit/StringLoopEmitter.h"
 #include "compiler/emit/CellEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
+#include "compiler/emit/ExternEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/LocalEmitter.h"
 #include "compiler/emit/ScopeEmitter.h"
@@ -31,6 +32,11 @@ void StringLoopEmitter::emitStringForEach(const SyntaxNode &node) {
                                                 builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(length);
     builder_.assignTo(builder_.stringLen(text), length);
+    hir::Var *everyByteStarts = builder_.declareVariable(
+        builder_.boolType(), context_.uniqueName("each.plain"), builder_.constBool(false));
+    builder_.markVariableArtificial(everyByteStarts);
+    if (!bytes)
+        emitLoopEntry(text, length, everyByteStarts);
     hir::Var *index = builder_.declareVariable(longT, context_.uniqueName("each.i"),
                                                builder_.constSigned(longT, 0));
     builder_.markVariableArtificial(index);
@@ -57,7 +63,7 @@ void StringLoopEmitter::emitStringForEach(const SyntaxNode &node) {
     if (bytes) {
         item = builder_.stringGetUnchecked(text, index);
     } else {
-        emitUtf8Decode(text, index, width, current);
+        emitLetter(text, index, everyByteStarts, width, current);
         item = current;
         if (element ==
             Ty::String) { // a new one-letter string every round: the loop variable owns it
@@ -107,108 +113,154 @@ void StringLoopEmitter::emitRound(const SyntaxNode &node, Ty element, hir::Value
     scopes_.popScope();
 }
 
-// Decodes the UTF-8 sequence that starts at byte `index` of `text`: `current` gets the code point,
-// `width` the number of bytes it took. The lead byte tells how many continuation bytes (10xxxxxx)
-// follow; the continuation bytes are not checked. Leaves the insertion point in the join block.
-void StringLoopEmitter::emitUtf8Decode(hir::Value *text, hir::Var *index, hir::Var *width,
-                                       hir::Var *current) {
-    hir::Type *longT = types_.hirType(Ty::Long);
+hir::Value *StringLoopEmitter::isContinuationByte(hir::Value *byte) { // 10xxxxxx
     hir::Type *byteT = types_.hirType(Ty::Byte);
-    hir::Type *wideT = types_.hirType(Ty::Uint);
-    auto byteAt = [&](hir::Value *offset) {
-        return builder_.stringGetUnchecked(text, builder_.addWrap(longT, index, offset));
-    };
-    auto widen = [&](hir::Value *byte) { return builder_.conv(byteT, byte, wideT); };
-    auto constant = [&](uint64_t value) { return builder_.constInt(wideT, value); };
-    auto longConstant = [&](int64_t value) { return builder_.constSigned(longT, value); };
-    // values between blocks travel in variables
-    hir::Var *lead = builder_.declareVariable(wideT, context_.uniqueName("each.lead"),
-                                              builder_.constInt(wideT, 0));
-    builder_.markVariableArtificial(lead);
-    builder_.assignTo(widen(byteAt(longConstant(0))), lead);
-    auto continuation = [&](int64_t offset, uint64_t shift) {
-        hir::Value *low =
-            builder_.bitAnd(wideT, widen(byteAt(longConstant(offset))), constant(0x3F));
-        return builder_.shiftLeft(wideT, low, constant(shift));
-    };
-    hir::Block *one = builder_.declareBlock(context_.uniqueName("each.utf8.1"));
-    hir::Block *notOne = builder_.declareBlock(context_.uniqueName("each.utf8.n1"));
-    hir::Block *two = builder_.declareBlock(context_.uniqueName("each.utf8.2"));
-    hir::Block *notTwo = builder_.declareBlock(context_.uniqueName("each.utf8.n2"));
-    hir::Block *three = builder_.declareBlock(context_.uniqueName("each.utf8.3"));
-    hir::Block *four = builder_.declareBlock(context_.uniqueName("each.utf8.4"));
-    hir::Block *decoded = builder_.declareBlock(context_.uniqueName("each.utf8.done"));
-    builder_.condBr(builder_.compare(Op::Lt, wideT, lead, constant(0x80)), one, notOne);
-    flow_.startBlock(one);
-    builder_.assignTo(builder_.copy(wideT, lead), current);
-    builder_.assignTo(builder_.copy(longT, longConstant(1)), width);
-    builder_.br(decoded);
-    flow_.startBlock(notOne);
-    builder_.condBr(builder_.compare(Op::Lt, wideT, lead, constant(0xE0)), two, notTwo);
-    flow_.startBlock(two); // 110xxxxx 10xxxxxx
-    builder_.assignTo(
-        builder_.bitOr(
-            wideT,
-            builder_.shiftLeft(wideT, builder_.bitAnd(wideT, lead, constant(0x1F)), constant(6)),
-            continuation(1, 0)),
-        current);
-    builder_.assignTo(builder_.copy(longT, longConstant(2)), width);
-    builder_.br(decoded);
-    flow_.startBlock(notTwo);
-    builder_.condBr(builder_.compare(Op::Lt, wideT, lead, constant(0xF0)), three,
-                    compilerMutation() == 118 ? three : four); // mutation 118: no 4-byte branch
-    emitLongSequences(text, index, width, current, lead, three, four, decoded);
-    flow_.startBlock(decoded);
+    hir::Value *high = builder_.bitAnd(byteT, byte, builder_.constInt(byteT, 0xC0));
+    return builder_.compare(Op::Eq, byteT, high, builder_.constInt(byteT, 0x80));
 }
 
-// 3 bytes: 1110xxxx 10xxxxxx 10xxxxxx; 4 bytes: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx.
-void StringLoopEmitter::emitLongSequences(hir::Value *text, hir::Var *index, hir::Var *width,
-                                          hir::Var *current, hir::Var *lead, hir::Block *three,
-                                          hir::Block *four, hir::Block *decoded) {
+void StringLoopEmitter::emitLoopEntry(hir::Value *text, hir::Var *length,
+                                      hir::Var *everyByteStarts) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Block *ask = builder_.declareBlock(context_.uniqueName("each.ask"));
+    hir::Block *cut = builder_.declareBlock(context_.uniqueName("each.cut"));
+    hir::Block *ready = builder_.declareBlock(context_.uniqueName("each.ready"));
+    // a header that already has the count of an ASCII text needs no call
+    builder_.assignTo(builder_.compare(Op::Eq, longT, builder_.stringLetters(text), length),
+                      everyByteStarts);
+    builder_.condBr(everyByteStarts, ready, ask);
+    flow_.startBlock(ask);
+    hir::Function *entry =
+        externs_.externFunction("rt_string_loop_entry", longT, {types_.hirType(Ty::String)});
+    hir::Var *stop = builder_.declareVariable(longT, context_.uniqueName("each.stop"),
+                                              builder_.constSigned(longT, 0));
+    builder_.markVariableArtificial(stop);
+    builder_.assignTo(builder_.call(entry, {text}), stop);
+    builder_.assignTo(builder_.compare(Op::Lt, longT, stop, builder_.constSigned(longT, 0)),
+                      everyByteStarts);
+    builder_.condBr(everyByteStarts, ready, cut);
+    flow_.startBlock(cut);
+    builder_.assignTo(builder_.copy(longT, stop), length);
+    builder_.br(ready);
+    flow_.startBlock(ready);
+}
+
+// The byte `offset` bytes behind `index`. The caller reads it only when every byte before it from
+// `index` on is inside the text, so it is at worst the zero that follows the text.
+hir::Value *StringLoopEmitter::byteBehind(hir::Value *text, hir::Var *index, int offset) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    return builder_.stringGetUnchecked(
+        text, builder_.addWrap(longT, index, builder_.constSigned(longT, offset)));
+}
+
+// The letter that starts at byte `index` of `text`: `current` gets the code point, `width` the
+// number of bytes. Decided here: an ASCII byte with no continuation byte behind it (in a text with
+// a letter for every byte there is no need to look) and a well-formed letter of 2 or 3 bytes. Every
+// other letter, and every doubt, is read by the runtime. Leaves the insertion point in the join
+// block.
+void StringLoopEmitter::emitLetter(hir::Value *text, hir::Var *index, hir::Var *everyByteStarts,
+                                   hir::Var *width, hir::Var *current) {
     hir::Type *longT = types_.hirType(Ty::Long);
     hir::Type *byteT = types_.hirType(Ty::Byte);
     hir::Type *wideT = types_.hirType(Ty::Uint);
-    auto byteAt = [&](hir::Value *offset) {
-        return builder_.stringGetUnchecked(text, builder_.addWrap(longT, index, offset));
+    hir::Block *low = builder_.declareBlock(context_.uniqueName("each.letter.low"));
+    hir::Block *look = builder_.declareBlock(context_.uniqueName("each.letter.look"));
+    hir::Block *one = builder_.declareBlock(context_.uniqueName("each.letter.ascii"));
+    hir::Block *high = builder_.declareBlock(context_.uniqueName("each.letter.high"));
+    hir::Block *other = builder_.declareBlock(context_.uniqueName("each.letter.other"));
+    hir::Block *done = builder_.declareBlock(context_.uniqueName("each.letter.done"));
+    builder_.condBr(
+        builder_.compare(Op::Lt, byteT, byteBehind(text, index, 0), builder_.constInt(byteT, 0x80)),
+        low, high);
+    flow_.startBlock(low);
+    builder_.condBr(everyByteStarts, one, look);
+    flow_.startBlock(look);
+    builder_.condBr(isContinuationByte(byteBehind(text, index, 1)), other, one);
+    flow_.startBlock(one);
+    builder_.assignTo(builder_.conv(byteT, byteBehind(text, index, 0), wideT), current);
+    builder_.assignTo(builder_.copy(longT, builder_.constSigned(longT, 1)), width);
+    builder_.br(done);
+    flow_.startBlock(high);
+    emitWellFormed(text, index, width, current, other, done);
+    flow_.startBlock(other);
+    hir::Function *letterAt =
+        externs_.externFunction("rt_string_letter", longT, {types_.hirType(Ty::String), longT});
+    hir::Value *letter = builder_.call(letterAt, {text, index});
+    builder_.assignTo(builder_.convWrap(longT, letter, wideT), current); // the low 32 bits
+    builder_.assignTo(builder_.shiftRight(longT, letter, builder_.constSigned(longT, 32)), width);
+    builder_.br(done);
+    flow_.startBlock(done);
+}
+
+// The well-formed letters of 2 and 3 bytes (RFC 3629), with a lead byte of 0x80 or more at `index`.
+// Branches to `done` with the letter, or to `other` when it is not certainly one of them.
+void StringLoopEmitter::emitWellFormed(hir::Value *text, hir::Var *index, hir::Var *width,
+                                       hir::Var *current, hir::Block *other, hir::Block *done) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *byteT = types_.hirType(Ty::Byte);
+    hir::Type *wideT = types_.hirType(Ty::Uint);
+    auto block = [&](const char *name) { return builder_.declareBlock(context_.uniqueName(name)); };
+    auto wide = [&](uint64_t value) { return builder_.constInt(wideT, value); };
+    // the bits `mask` of the byte at `offset`, moved up by `shift`
+    auto bits = [&](int offset, uint64_t mask, uint64_t shift) {
+        hir::Value *byte = builder_.conv(byteT, byteBehind(text, index, offset), wideT);
+        return builder_.shiftLeft(wideT, builder_.bitAnd(wideT, byte, wide(mask)), wide(shift));
     };
-    auto widen = [&](hir::Value *byte) { return builder_.conv(byteT, byte, wideT); };
-    auto constant = [&](uint64_t value) { return builder_.constInt(wideT, value); };
-    auto longConstant = [&](int64_t value) { return builder_.constSigned(longT, value); };
-    auto continuation = [&](int64_t offset, uint64_t shift) {
-        hir::Value *low =
-            builder_.bitAnd(wideT, widen(byteAt(longConstant(offset))), constant(0x3F));
-        return builder_.shiftLeft(wideT, low, constant(shift));
+    auto leadBelow = [&](uint64_t value) {
+        return builder_.compare(Op::Lt, byteT, byteBehind(text, index, 0),
+                                builder_.constInt(byteT, value));
     };
+    auto finish = [&](int64_t bytes) {
+        builder_.assignTo(builder_.copy(longT, builder_.constSigned(longT, bytes)), width);
+        builder_.br(done);
+    };
+    // goes on in a new block when the byte at `offset` is (or is not) a continuation byte
+    auto require = [&](int offset, bool continuation) {
+        hir::Block *next = block("each.letter.next");
+        hir::Value *is = isContinuationByte(byteBehind(text, index, offset));
+        builder_.condBr(is, continuation ? next : other, continuation ? other : next);
+        flow_.startBlock(next);
+    };
+
+    hir::Block *lead2 = block("each.letter.lead2");
+    hir::Block *two = block("each.letter.two");
+    hir::Block *above = block("each.letter.above");
+    hir::Block *three = block("each.letter.three");
+    builder_.condBr(leadBelow(0xC2), other, lead2); // a stray continuation byte, C0 or C1
+    flow_.startBlock(lead2);
+    builder_.condBr(leadBelow(0xE0), two, above);
+
+    flow_.startBlock(two); // 110xxxxx 10xxxxxx
+    require(1, true);
+    // mutation 890: a continuation byte too many behind a 2-byte letter is not looked for
+    if (compilerMutation() != 890)
+        require(2, false);
+    builder_.assignTo(builder_.bitOr(wideT, bits(0, 0x1F, 6), bits(1, 0x3F, 0)), current);
+    finish(2);
+
+    flow_.startBlock(above);
+    builder_.condBr(leadBelow(0xF0), three, other);
     flow_.startBlock(three); // 1110xxxx 10xxxxxx 10xxxxxx
+    require(1, true);
+    require(2, true);
+    require(3, false);
     // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask 0x1F
     // would be the same here: bit 4 of a 3-byte lead is always 0)
-    uint64_t threeMask = compilerMutation() == 116 ? 0x3F : 0x0F;
-    builder_.assignTo(
-        builder_.bitOr(wideT,
-                       builder_.bitOr(wideT,
-                                      builder_.shiftLeft(
-                                          wideT, builder_.bitAnd(wideT, lead, constant(threeMask)),
-                                          constant(12)),
-                                      continuation(1, 6)),
-                       continuation(2, 0)),
-        current);
-    builder_.assignTo(builder_.copy(longT, longConstant(3)), width);
-    builder_.br(decoded);
-    flow_.startBlock(four); // 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
-    builder_.assignTo(
-        builder_.bitOr(
-            wideT,
-            builder_.bitOr(wideT,
-                           builder_.bitOr(wideT,
-                                          builder_.shiftLeft(
-                                              wideT, builder_.bitAnd(wideT, lead, constant(0x07)),
-                                              constant(18)),
-                                          continuation(1, 12)),
-                           continuation(2, 6)),
-            continuation(3, 0)),
-        current);
-    builder_.assignTo(builder_.copy(longT, longConstant(4)), width);
-    builder_.br(decoded);
+    uint64_t leadMask = compilerMutation() == 116 ? 0x3F : 0x0F;
+    builder_.assignTo(builder_.bitOr(wideT,
+                                     builder_.bitOr(wideT, bits(0, leadMask, 12), bits(1, 0x3F, 6)),
+                                     bits(2, 0x3F, 0)),
+                      current);
+    hir::Block *longEnough = block("each.letter.long");
+    hir::Block *scalar = block("each.letter.scalar");
+    builder_.condBr(builder_.compare(Op::Lt, wideT, current, wide(0x800)), other, longEnough);
+    flow_.startBlock(longEnough);
+    hir::Value *high = builder_.bitAnd(wideT, current, wide(0xF800));
+    // mutation 891: a surrogate is taken for a letter
+    builder_.condBr(builder_.compare(Op::Eq, wideT, high, wide(0xD800)),
+                    compilerMutation() == 891 ? scalar : other, scalar);
+    flow_.startBlock(scalar);
+    finish(3);
 }
 
 } // namespace saqut::compiler::emit

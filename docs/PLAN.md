@@ -147,6 +147,11 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
   - Bulduğu derleyici hatası: bozuk UTF-8'de `for..in`, `length` ve `at` ile uyuşmuyor (`harf-dongusu` dalı).
   - Dilde/std'de olmayanlar: kod noktasından harf yapan fonksiyon (UTF-8 baytlarını elle kurdu); sözlük (map) tipi (iki paralel dizi tuttu; aşağıda planlandı).
   - Belgede eksik: `readAll`'un UTF-8 denetlemediği, `--debug`'ın sonda yazdığı sayaç satırı.
+- **2.0'ın standart kütüphanesi (K-155; imzalar `docs/research/std-2.0.md`).** Her satır bir ajan ve bir dal; eldeki ajanlar bittikçe sırayla başlar.
+  - Dalga 1: (a) `fs` + `path`; (b) `os` + `sys` + `process`; (c) `math` + `random`. Terminal (`read`, `setRaw`, `size`) sürüyor.
+  - Dalga 2: (d) `string` + `array` eksikleri; (e) `encoding` + `hash` + `buffer`; (f) `serialize` (derleyici + runtime); (g) `regex`; (h) `Map` + `Set` (sürümü soruldu).
+  - Dalga 3: (i) `time`; (j) `args` + `log` + ini/.env/URL; (k) `toml`.
+  - Her modül birleşirken: `docs/CHANGELOG.md` satırı, bir örnek program, sitede sayfa.
 - **Sözlük ve küme: `Map<K, V>`, `Set<T>` (kullanıcı planlanmasını istedi, 2026-12-24; sürümü seçilmedi, mimarın önerisi 2.1).** Yalnız plan, kod başlamadı.
   - Yeni dil tipi gerekmez: saQut ile yazılmış generic sınıf olur (`new Set<string>()`, `new Map<string, int>()`). Denendi (2026-12-24): `class Bag<T : Equatable>` bugün aynı `string`'i ikinci kez almıyor.
   - `Set<T>`: aynı değer ikinci kez girmez. `add(x) : bool` (yeni mi), `has(x)`, `remove(x) : bool`, `length`, `items() : T[]`; gezme ekleme sırasıyla. Kullanıcı: saQut ile yazılmış olması ve o hızda olması yeter.
@@ -156,6 +161,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - **Sembol (2.2; kullanıcı, 2026-12-24):** her biri yalnız kendine eşit değer (JavaScript'teki `Symbol`). Yapılabilir: içinde programda hiç yinelenmeyen, artan bir sayı (`atomic` sayaç). Bellek adresi olmaz: `copy` ile başka thread'e giden değerin adresi değişir, silinen nesnenin adresi yeniden kullanılır; sayı kopyayla taşınır. Böylece iki thread'e dağıtılan XML düğümlerinin aynı düğüm olup olmadığı da anlaşılır: düğüm içinde bir sembol taşır. `==` ve `Hashable` alır, sıralanmaz, metne çevrilince değeri değil açıklaması yazılır.
 - **`is` ve `string | int` gibi birleşik tipler:** 2.0'dan sonrası için konuşulan fikir, karar değil; sözcükler 2.0'dan önce ayrılıyor (K-150).
 - **CSV'den kalan (2026-12-24):** başka ayraçla yazma (`toString(";")`; Türkçe Excel `;` bekler) onaylı arayüzde yok, istenirse eklenir. Dil eksikleri: struct alanı gizlenemiyor (`row.` tamamlaması kütüphanenin iç alanlarını da gösteriyor); `if (x != null)` içinde `x` hâlâ `opt<T>`; dizi sabitinde sondaki virgül hata.
+- **Derleme süresi (ölçüm 2026-12-24, `bench --profile`, i5-10200H, makine meşgulken):** `examples/json.sqt` 1,41 s: LLVM iyileştirme 0,72 s, makine kodu 0,56 s, bağlama 0,05 s, ilk dört aşama toplam 0,06 s; 76 fonksiyonun 2'si programın, 67'si std'nin. Std'yi hazır derlenmiş saklamak konuşulursa başlangıç verisi budur; yeni iyileştirme işi açılmadı.
+- **Devam baytıyla başlayan bozuk metin:** `[128,97,98] as string` için `length` 2, ama `at(0)` `[128]`'i, `at(1)` `a`'yı verir; `b`'ye ulaşılamaz. Sayım kuralı değişirse birleştirmede harf sayıları toplanamaz (K-87); bu yüzden bırakıldı.
 - **JSON ve XML'den kalan (2026-12-24):** UTF-8 denetimi `utf8`, `json` ve `xml`'de ayrı ayrı yazılı; std modülleri arasında kullanıcıya görünmeyen paylaşım yolu gerekir. Dil eksikleri: `opt<int> == int` yazılamıyor; `print(bool)` yok; metinde kontrol karakteri için `\u` kaçışı yok. Eski ayrılmış sözcükler (`static`, `in`, `weak`…) noktadan sonra hâlâ yasak; K-150'nin kuralı onlara da verilebilir.
 - **HTTP'den kalan:** ağır ağır okuyan istemci yanıtı uzun süre açık tutabilir (süre yalnız ilerleme olmayınca dolar); bağlantı sınırı korur.
 - **TCP'den kalan (küçük):** yazan thread callback grubuyla düşünce *o anda sırada bekleyen* ikinci yazıcı, bağlantı kapatılana kadar uyanmaz; sonradan gelen yazıcı hata alır ve bağlantı kapanır.

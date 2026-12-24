@@ -1,6 +1,6 @@
 // `close` by another thread wakes a waiting `read`, `write` and `accept`; a second reader and a
 // second writer in line wake too.
-// ANY_ORDER
+// KERNEL_ORDER
 // OUTPUT: read: the connection is closed
 // OUTPUT: read: the connection is closed
 // OUTPUT: write: the connection is closed

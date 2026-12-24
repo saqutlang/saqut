@@ -658,6 +658,7 @@ private:
             else if (acceptId("noreturn")) attrs |= FnAttr::NoReturn;
             else if (acceptId("readnone")) attrs |= FnAttr::ReadNone;
             else if (acceptId("readonly")) attrs |= FnAttr::ReadOnly;
+            else if (acceptId("returns")) attrs |= FnAttr::Returns;
             else if (acceptId("minsize")) attrs |= FnAttr::MinSize;
             else if (acceptId("gc")) {
                 expectP("(");

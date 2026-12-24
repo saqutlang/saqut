@@ -1,16 +1,17 @@
-#include "support/DecimalText.h"
-#include "runtime/net.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/net.h"
+#include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
+#include "support/DecimalText.h"
 
-#include "support/CompilerMutation.h"
 #include "runtime/Experiment.h"
 #include "runtime/cycles.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/letters.h"
+#include "support/CompilerMutation.h"
 
 #include <charconv>
 #include <cmath>
@@ -46,7 +47,7 @@ static_assert(offsetof(StrHdr, bytes) == 32);
     std::fflush(stdout);
     std::fprintf(stderr, "saqut runtime: desc validation failed (%s) object=%p\n", when, obj);
     std::fflush(stderr);
-    _exit(102);
+    endProcess(102);
 }
 
 void checkDesc(const TypeDesc *d, const void *obj, const char *when) {
@@ -158,7 +159,7 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>",
                  line, col);
     std::fflush(stderr);
-    _exit(101);
+    endProcess(101);
 }
 
 int64_t rt_bits_of_f64(double value) {
@@ -198,7 +199,7 @@ double rt_f64_of_bits(int64_t bits) {
             if (x.used + rounded > x.regionBytes) {
                 std::fflush(stdout);
                 std::fputs("fatal: norc region exhausted\n", stderr);
-                _exit(103);
+                endProcess(103);
             }
             void *q = x.region + x.used;
             x.used += rounded;
@@ -370,15 +371,15 @@ void rt_string_immortalize(void *string) {
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL, three
-// more, and the flag of the letter table that follows, letters.h): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
-// inside the block (DECISIONS.md L-3.11, docs/heavyir-lowering.md "String padding").
+// more, and the flag of the letter table that follows, letters.h): the for-each reads one byte past
+// the text and the copy of a short piece reads 8 bytes of a source that has fewer left.
 static StrHdr *allocString(int64_t n) {
-    // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the
-    // block
+    // mutation 120: the old one-byte tail (only the NUL), so the reads above leave the block
     int64_t tail = compilerMutation() == 120 ? 1 : kStringTailBytes;
     if (n < 0 || n > INT64_MAX / 2)
         rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
-    auto *s = static_cast<StrHdr *>(rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail + letterTableBytes(n)));
+    auto *s = static_cast<StrHdr *>(
+        rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + n + tail + letterTableBytes(n)));
     s->len = n;
     s->letters = -1;
     std::memset(s->bytes + n, 0, (size_t)tail);
@@ -403,8 +404,8 @@ static StrHdr *shortString(const unsigned char *source, int64_t count) {
     return s;
 }
 
-// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
-// tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
+// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (a short
+// copy may read the zero tail). One ASCII byte allocates nothing.
 void *rt_string_slice(void *text, int64_t from, int64_t count) {
     stackHeadroom();
     const unsigned char *bytes =
@@ -518,9 +519,8 @@ static void *allocFor(const void *owner, int64_t bytes) {
         return rt_alloc(bytes); // the owner may live in an experiment region
 #endif
     Memory *memory = currentMemory();
-    Heap *heap = compilerMutation() == 177
-                     ? heapOf(owner)
-                     : memory->heap; // mutation 177: the owner's heap
+    Heap *heap =
+        compilerMutation() == 177 ? heapOf(owner) : memory->heap; // mutation 177: the owner's heap
     void *block = heapAlloc(heap, (size_t)bytes, BlockKind::Raw);
     ++memory->live;
     return block;

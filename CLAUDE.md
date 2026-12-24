@@ -16,7 +16,7 @@ Sen bu repoda kod yazan yerel ajansın. Dil: Türkçe, kısa ve doğrudan.
 - Kullanıcının göreceği her değişiklik birleşirken `docs/CHANGELOG.md`'ye yazılır (sitede anlatıldı mı sütunuyla).
 - Kod stili `docs/STYLE.md` zorunlu.
 - Test atlama yok, stub yok, mevcut testi gevşetme yok.
-- İş sırasında yalnız normal derleme + o adımın testleri koşulur; yeni eklenen mutasyonlar tek tek denenir. Tam mutasyon taramaları + ASan + fark/fuzz testleri birkaç iş biriktikten sonra toplu koşulur (DECISIONS.md K-63); kanıtı (hangi test düştü, sayılar) ilgili her issue'nin raporunda yazılır.
+- İş sırasında yalnız normal derleme + o adımın testleri koşulur. saQut'la yazılan modülde mutasyon yok; C++ ve derleyici işinde yalnız yeni mutasyonlar, yalnız ilgili testle, bir kez. Tam `ctest` birleştirirken bir kez; geniş mutasyon taraması ve ASan yerelde koşulmaz, GitHub'dakine bakılır (DECISIONS.md K-144, K-156); kanıtı (hangi test düştü, sayılar) ilgili her issue'nin raporunda yazılır.
 - Küçük kararda katı olanı (daha az şey değiştiren, geri alınabilir) seç ve raporla.
 - Büyük kararı (yeni komut, yeni tip, sözleşme değişikliği) uygulama; soru yaz.
 - Backend'e kavram değil mekanizma eklenir; backend sınıf/OOP bilmez.

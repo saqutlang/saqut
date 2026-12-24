@@ -6,9 +6,12 @@
 #include "heavyir/HIR.h"
 
 #include <memory>
-
 #include <string>
 #include <vector>
+
+namespace saqut {
+class CompileClock;
+}
 
 namespace saqut::driver {
 
@@ -37,10 +40,11 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
 
 // `bench --profile`: the executable at `outPath` and, from the same compilation, the one that
 // samples itself into options.profileOutput at `profilePath`. `files` receives the program's own
-// source files and `compileMilliseconds` the time the first executable took.
+// source files, `compileMilliseconds` the time the first executable took and `clock`, which is stopped
+// after it, where that time went.
 int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
                      const char *profilePath, std::vector<std::string> &files,
-                     double &compileMilliseconds);
+                     double &compileMilliseconds, CompileClock &clock);
 
 // The program as the debugger runs it: -O0 with debug information and overflow checks.
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)());

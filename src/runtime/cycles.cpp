@@ -6,6 +6,7 @@
 // trigger needs no walk.
 #include "runtime/cycles.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/terminal_mode.h"
 
 #include "runtime/config.h"
 #include "runtime/handle.h"
@@ -259,7 +260,7 @@ __attribute__((noinline)) void checkOwnObject(const Memory &memory, const void *
     if (heapOf(object) == memory.heap)
         return;
     std::fputs("saqut runtime: a thread met another thread's object that was not moved\n", stderr);
-    _exit(102);
+    endProcess(102);
 }
 
 // The rare paths stay out of line: they would give every registration a stack frame.

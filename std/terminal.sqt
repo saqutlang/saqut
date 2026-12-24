@@ -1,4 +1,42 @@
-// `import { isTTY } from "terminal";` (DECISIONS.md K-139).
+// `import { isTTY, setRaw, size, Size } from "terminal";` (DECISIONS.md K-139, K-153). The bodies
+// are C++ (src/runtime/ffi_system.cpp, ffi_terminal.cpp).
 
 // True when standard output is a terminal, not a file or a pipe.
 export bool isTTY() : rt_terminal_is_tty from "runtime";
+
+bool changeRaw(on : bool) : rt_terminal_set_raw from "runtime";
+int sizeInto(into : int[]) : rt_terminal_size from "runtime";
+string reason() : rt_ffi_error_reason from "runtime";
+
+// The width and the height of a terminal, in character cells.
+export struct Size {
+    columns : int;
+    rows : int;
+}
+
+// Raw mode of the terminal on standard input. While it is on, a key press arrives at once (`read`
+// of "stdin"), nothing is echoed, Enter is the byte 13, and Ctrl+C is the byte 3 instead of a
+// signal: the program has to watch for it and end itself. Ctrl+Z, Ctrl+\, Ctrl+S and Ctrl+Q are
+// bytes too. Printing works as before. However the program ends, the terminal gets its old setting
+// back (only SIGKILL cannot be followed). An error when standard input is not a terminal.
+export Result<void> setRaw(on : bool) {
+    if (!changeRaw(on)) {
+        return Error("setRaw: " + reason());
+    }
+    return;
+}
+
+// The size of the terminal now, asked of standard output, input and error in this order. An error
+// when none of them is a terminal.
+export Result<Size> size() {
+    let cells : int[] = [];
+    let status : int = sizeInto(cells);
+    if (status == 1) {
+        return Error("size: standard output, input and error are not terminals");
+    }
+    if (status == 2) {
+        return Error("size: the terminal does not say its size");
+    }
+    let found : Size = {columns = cells[0], rows = cells[1]};
+    return found;
+}

@@ -171,7 +171,7 @@ void checkMeasurements(const Run &run, TestReport &report) {
 
 bool sameOutput(const std::string &out, const SqtExpectations &expected, bool several) {
     std::vector<std::string> got = splitLines(out), wanted = expected.output;
-    if (several && expected.anyOrder) {
+    if (expected.kernelOrder || (several && expected.anyOrder)) {
         std::sort(got.begin(), got.end());
         std::sort(wanted.begin(), wanted.end());
     }

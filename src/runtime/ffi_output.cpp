@@ -8,6 +8,7 @@
 #include "runtime/heap.h"
 #include "runtime/rt.h"
 #include "runtime/sigpipe.h"
+#include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
 #include "support/CompilerMutation.h"
 
@@ -72,7 +73,7 @@ void rt_process_exit(int32_t code) {
             std::fflush(stdout);
         std::fflush(stderr);
     }
-    _exit(code);
+    endProcess(code);
 }
 
 } // extern "C"

@@ -7,6 +7,7 @@
 #include "runtime/heap.h"
 #include "runtime/pipe_source.h"
 #include "runtime/rt.h"
+#include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
 #include <atomic>
@@ -29,14 +30,14 @@ struct Slot {
     int read = -1;
 };
 Slot gSlots[kSlots];
-std::mutex gLock; // guards the subscriptions below
+// `signalHandlerLock` guards the subscriptions below.
 int gListeners[kSignals + 1];
 struct sigaction gBefore[kSignals + 1];
 
 uint64_t bit(int number) { return uint64_t{1} << (number - 1); }
 
-// The receivers are chosen before the first of them is woken: a program that subscribes again once it
-// has the signal would otherwise get the same signal a second time.
+// The receivers are chosen before the first of them is woken: a program that subscribes again once
+// it has the signal would otherwise get the same signal a second time.
 void deliver(int number) {
     int saved = errno;
     uint64_t receivers = 0;
@@ -68,17 +69,20 @@ bool allowed(int number) {
 }
 
 void unsubscribe(Slot &slot) {
-    std::lock_guard<std::mutex> lock(gLock);
+    std::lock_guard<std::mutex> lock(signalHandlerLock());
     uint64_t mask = slot.mask.exchange(0);
     for (int number = 1; number <= kSignals; ++number)
         // mutation 412: the handler stays, the signal keeps being swallowed
         if ((mask & bit(number)) && --gListeners[number] == 0 && compilerMutation() != 412)
             sigaction(number, &gBefore[number], nullptr);
+    // what was put back may be a default from before raw mode was first used
+    if (compilerMutation() != 906) // mutation 906: it stays unguarded
+        guardTerminalSignals();
 }
 
 // A free slot listening to `mask`, its read end in `read`; 0 or the error.
 int subscribe(uint64_t mask, Slot *&taken, int &read) {
-    std::lock_guard<std::mutex> lock(gLock);
+    std::lock_guard<std::mutex> lock(signalHandlerLock());
     for (Slot &slot : gSlots) {
         if (slot.mask.load() != 0)
             continue;
