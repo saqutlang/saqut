@@ -378,6 +378,20 @@ static StrHdr *allocString(int64_t n) {
     return s;
 }
 
+// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
+// tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
+void *rt_string_slice(void *text, int64_t from, int64_t count) {
+    stackHeadroom();
+    const unsigned char *bytes =
+        reinterpret_cast<const unsigned char *>(static_cast<StrHdr *>(text)->bytes) + from;
+    // mutation 702: a lone byte above 127 is taken for an ASCII letter
+    if (count == 1 && (bytes[0] < 128 || compilerMutation() == 702))
+        return readyLetter(bytes[0]);
+    StrHdr *s = allocString(count);
+    std::memcpy(s->bytes, bytes, (size_t)count);
+    return s;
+}
+
 void *rt_string_concat(void *a, void *b) {
     auto *x = static_cast<StrHdr *>(a), *y = static_cast<StrHdr *>(b);
     int64_t n = x->len + y->len;

@@ -2,10 +2,12 @@
 #include "runtime/letters.h"
 
 #include "ForeignPrototypes.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 
 namespace saqut::rt {
@@ -72,7 +74,39 @@ int64_t startOffset(StringBlock &string, int64_t letter) {
     return seen == letter ? string.length : -1;
 }
 
+// A one letter ASCII string that exists for the whole run: its count is never written
+// (RT_IMMORTAL), so every thread may share it. Same layout as StringBlock plus the zero tail.
+struct ReadyLetter {
+    ObjHeader header;
+    int64_t length;
+    int64_t letters;
+    unsigned char bytes[1 + kStringTailBytes];
+};
+static_assert(offsetof(ReadyLetter, bytes) == sizeof(StringBlock));
+
+constexpr int kReadyLetters = 128;
+
+constexpr std::array<ReadyLetter, kReadyLetters> makeReadyLetters() {
+    std::array<ReadyLetter, kReadyLetters> letters{};
+    for (int byte = 0; byte < kReadyLetters; ++byte)
+        letters[byte] = {{RT_IMMORTAL, &rt_desc_string}, 1, 1, {static_cast<unsigned char>(byte)}};
+    return letters;
+}
+
+constinit std::array<ReadyLetter, kReadyLetters> gReadyLetters = makeReadyLetters();
+
 } // namespace
+
+void *readyLetter(unsigned char byte) {
+    int index = byte % kReadyLetters;
+    if (compilerMutation() == 701) // mutation 701: the neighbour's string is handed out
+        index = (byte + 1) % kReadyLetters;
+    ReadyLetter &letter = gReadyLetters[index];
+    // mutation 700: the ready letter is born counted, so a release frees static memory
+    if (compilerMutation() == 700)
+        letter.header.rc = 1;
+    return &letter;
+}
 
 int64_t countLetterStarts(const unsigned char *bytes, int64_t length) {
     int64_t letters = 0;

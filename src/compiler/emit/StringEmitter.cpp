@@ -195,9 +195,8 @@ hir::Value *StringEmitter::emitStringSlice(hir::Value *text, hir::Value *from, h
     if (compilerMutation() == 133) // mutation 133: the slice is one byte short
         count = builder_.sub(types_.hirType(Ty::Long), count,
                              builder_.constSigned(types_.hirType(Ty::Long), 1));
-    hir::Value *slice = builder_.stringNewUninit(count);
-    builder_.bytesCopy(slice, builder_.constSigned(types_.hirType(Ty::Long), 0), text, from, count);
-    return slice;
+    // the runtime hands out a ready string for one ASCII byte and allocates for anything else
+    return builder_.callRuntime(types_.hirType(Ty::String), "rt_string_slice", {text, from, count});
 }
 
 // `s as byte[]`: a new array of the UTF-8 bytes (a copy: L-3.10).

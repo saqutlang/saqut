@@ -1,0 +1,17 @@
+// The ASCII twin of foreach_letters.sqt: the same loop over 10240 one byte letters, 200 passes.
+int main() {
+    let text : string = "abcde";
+    for (let i : int = 0; i < 11; i += 1) {
+        text = text + text;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 200; pass += 1) {
+        for (const c : string in text) {
+            if (c == "a") {
+                total += 1;
+            }
+        }
+    }
+    print(total as string);
+    return 0;
+}
