@@ -47,6 +47,9 @@
 // OUTPUT: s1ps6
 // OUTPUT: s2 s7
 // OUTPUT: s1-cs2
+// OUTPUT: s3 ms2 ygs2
+// OUTPUT: 1
+// OUTPUT: no s1
 // OUTPUT: s4 ygs2
 // OUTPUT: s5
 // OUTPUT: no s1
@@ -124,6 +127,18 @@ void number(a : int, b : int) {
 
 void described(a : opt<string>, b : Result<string>, c : string) {
     print((a ?? "-") + " " + (b catch e { yield e.message; }) + " " + c);
+}
+
+// a parameter of a struct or class type waits, then the later operand leaves
+void both(box : Box, holder : Holder, s : string) {
+    print(box.name + " " + holder.name + " " + s);
+}
+
+Result<void> parameters(box : Box, holder : Holder, bad : bool) {
+    let n : int = 0;
+    both(box, holder, (maybe() else { n = 1; yield "y"; }) + give(bad)?);
+    print(n);
+    return;
 }
 
 Result<void> leaves(box : Box, bad : bool) {
@@ -227,6 +242,8 @@ int main() {
     let captured : string = text(1);
     run(string(x : string) { return captured + x + (maybe() else { captured = text(2); yield "c"; }) + captured; });
 
+    parameters(box, holder, false) catch e { print(e.message); };
+    parameters(box, holder, true) catch e { print(e.message); };
     leaves(box, false) catch e { print(e.message); };
     leaves(box, true) catch e { print(e.message); };
     return 0;

@@ -87,6 +87,11 @@ Val CountingEmitter::keepAsRead(Val value) {
 Val CountingEmitter::spill(const Val &value) {
     if (value.value == nullptr || value.value->vkind != hir::ValueKind::Inst)
         return value;
+    return {keepInVariable(value), value.own, value.type, value.fromContainer};
+}
+
+// Also for a %parameter. An array/struct goes into a boxed slot: it has no zero value of its own.
+hir::Var *CountingEmitter::keepInVariable(const Val &value) {
     Ty slot = slotTypeOf(value.type);
     hir::Var *variable = builder_.declareVariable(
         types_.hirType(slot), context_.uniqueName("spill"), types_.zeroValue(slot));
@@ -97,7 +102,7 @@ Val CountingEmitter::spill(const Val &value) {
     } else {
         builder_.assignTo(builder_.copy(types_.hirType(slot), value.value), variable);
     }
-    return {variable, value.own, value.type, value.fromContainer};
+    return variable;
 }
 
 // A hidden $variable holding a borrowed alias of `value` (the verifier only allows `copy` into a

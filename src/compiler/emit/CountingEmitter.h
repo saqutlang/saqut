@@ -21,6 +21,7 @@ class CountingEmitter {
     Val retainIfFromContainer(Val value, int elementMutation, int fieldMutation); // rules 1, 2
     Val keepAsRead(Val value); // before a later operand whose block assigns
     Val spill(const Val &value);
+    hir::Var *keepInVariable(const Val &value); // a new hidden $variable that holds it
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     Val makeOwned(Val value);
     // K-109 temporary borrow rule: a retain that a release of the same function undoes takes an
