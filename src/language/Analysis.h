@@ -124,6 +124,10 @@ class Analysis {
     std::optional<Hover> hoverAt(const frontend::SourceFile &file, size_t offset) const;
     // Every use of the entity under the cursor in the loaded files, its declaration first.
     std::vector<Location> referencesAt(const frontend::SourceFile &file, size_t offset) const;
+    // The declared name of the entity under the cursor, when other files can use it: not a
+    // local, a parameter or a type parameter.
+    std::optional<Location> sharedDeclarationAt(const frontend::SourceFile &file,
+                                                size_t offset) const;
     std::vector<Symbol> symbols(const frontend::SourceFile &file) const;
     // What can be written at `offset`: members after a `.`, otherwise the names in scope and
     // keywords; inside the quotes of an import path the modules, files and directories. The editor

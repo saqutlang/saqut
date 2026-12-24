@@ -4,6 +4,7 @@
 #include "driver/StandardLibrary.h"
 #include "language/AutoImport.h"
 #include "language/ImportActions.h"
+#include "language/ProjectReferences.h"
 #include "language/ProtocolConversion.h"
 #include "language/Uri.h"
 
@@ -96,7 +97,9 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
     }
     if (method == "textDocument/completion")
         return completion(*target.analysis, *target.file, uri, offset, triggerOf(params));
-    std::vector<Location> uses = target.analysis->referencesAt(*target.file, offset);
+    References references =
+        projectReferences(*target.analysis, *target.file, offset, project_, documents_);
+    std::vector<Location> &uses = references.uses;
     const json::Object *context = params.getObject("context");
     if (context && !context->getBoolean("includeDeclaration").value_or(true) && !uses.empty())
         uses.erase(uses.begin()); // the declaration comes first
