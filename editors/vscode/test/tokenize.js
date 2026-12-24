@@ -43,6 +43,13 @@ const gpath = path.resolve(__dirname, '../syntaxes/saqut.tmLanguage.json');
   expect('class W extends Actor {', 'Actor', 'support.type.builtin');
   expect('    let s : string = "a\\tb";', '\\t', 'constant.character.escape');
 
+  for (const w of ['is', 'match', 'try', 'await', 'constructor', 'defer'])
+    expect(`    ${w} x;`, w, 'keyword.other.reserved');
+  expect('    x.match(1);', 'match', 'entity.name.function');
+  const dotted = scopesOf('    let v : int = node.is;', 'is');
+  console.log((dotted.includes('keyword') ? 'FAIL' : 'OK  ') + ' "is" after a dot is not a keyword');
+  if (dotted.includes('keyword')) fail++;
+
   // whole-tree tokenization
   const files = [];
   const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {

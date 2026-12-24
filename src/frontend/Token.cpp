@@ -1,5 +1,6 @@
 // Token kind names, spellings and the keyword table (issue #311 step 2).
 #include "frontend/Token.h"
+#include "support/CompilerMutation.h"
 
 #include <string>
 #include <unordered_map>
@@ -86,6 +87,8 @@ TokenKind keywordKind(std::string_view text) {
 #include "frontend/TokenKinds.def"
     };
     auto it = table.find(text);
+    if (compilerMutation() == 880 && text == "defer") // mutation 880: one word stays a name
+        return TokenKind::Identifier;
     return it == table.end() ? TokenKind::Identifier : it->second;
 }
 

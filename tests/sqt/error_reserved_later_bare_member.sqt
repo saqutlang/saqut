@@ -1,0 +1,10 @@
+// DECISIONS.md K-150: a member is free, but it is reached through a dot, also inside its class.
+class C {
+    match : int;
+    public C() { match = 1; }
+    public void defer() {}
+    public void run() { defer(); }
+}
+int main() { return 0; }
+// ERROR: error_reserved_later_bare_member.sqt:4:18: error: `match` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_bare_member.sqt:6:25: error: `defer` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]

@@ -593,9 +593,19 @@ namespace saqut::frontend {
 
 SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string &suggestion) {
     size_t begin = current().span.begin;
+    bool isTry = at(TokenKind::Try);
     if (frontendMutation() != 48) // mutation 48: unsupported construct is silently accepted
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()), skippedMessage(what, current()),
-              suggestion.empty() ? std::string(reservedWordHint(current().kind)) : suggestion);
+              suggestion.empty() ? hintOfCurrent() : suggestion);
+    skipConstruct();
+    // mutation 883: the `catch` of a `try` is left behind, to be reported on its own
+    while (isTry && at(TokenKind::Catch) && compilerMutation() != 883)
+        skipConstruct();
+    return makeNode(NodeKind::ErrorStatement, begin);
+}
+
+// The first token and what belongs to it: to a `;` or the end of its first balanced `{ }`.
+void Parser::skipConstruct() {
     size_t nesting = 0;
     bool sawBrace = false;
     advance(); // the first token is always consumed: guarantees progress
@@ -621,7 +631,6 @@ SyntaxNode *Parser::parseUnsupported(const std::string &what, const std::string 
         }
         advance();
     }
-    return makeNode(NodeKind::ErrorStatement, begin);
 }
 
 } // namespace saqut::frontend
