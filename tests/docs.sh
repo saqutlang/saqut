@@ -122,8 +122,8 @@ for word in if for while switch enum interface class struct let const opt null s
 done
 
 # every name the standard library exports is found
-# `net` and `http` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="Connection Csv CsvRow HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Json Listener XmlAttribute XmlNode XmlPart accept addChild addText asBool asDouble asInt asLong asString attribute child children fileResponse getBool getDouble getInt getLong getString headerValue httpListen isArray isBool isNull isNumber isObject isString items keys matchPath newCsv newJsonArray newJsonObject newXmlNode parseCsv parseCsvRecords parseJson parseXml pushNull reply rows setAttribute setNull setTimeout tcpConnect tcpListen textResponse toPrettyString"
+# `net`, `http` and newer `math` / `random` names are not in the site's pages yet (docs/CHANGELOG.md)
+EXPECTED_MISSING="Connection Csv CsvRow DOUBLE_EPSILON DOUBLE_MAX HttpExchange HttpHeader HttpRequest HttpResponse HttpServer INFINITY INT_MAX INT_MIN Json LONG_MAX LONG_MIN Listener NAN Random XmlAttribute XmlNode XmlPart accept acos addChild addText asBool asDouble asInt asLong asString asin atan attribute bitsOf cbrt child children clamp cos cosh countOnes exp fileResponse fract fromBits gcd getBool getDouble getInt getLong getString headerValue httpListen hypot isArray isBool isFinite isInfinite isNaN isNull isNumber isObject isString items keys lcm leadingZeros lerp log matchPath mod newCsv newJsonArray newJsonObject newXmlNode parseCsv parseCsvRecords parseJson parseXml pick pickWith pushNull randomBool randomBytes randomDouble randomInt randomLong reply rotateLeft rotateRight rows secureBytes secureInt setAttribute setNull setTimeout shuffle shuffleWith sin sinh tan tanh tcpConnect tcpListen textResponse toDegrees toPrettyString toRadians trailingZeros trunc uuid"
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)
