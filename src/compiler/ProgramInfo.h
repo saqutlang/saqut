@@ -75,6 +75,9 @@ enum class Intrinsic {
     AtomicSub,         // __atomic_sub(a, amount)
     ArraySetUnchecked, // __array_set_unchecked(a, i, v)  a store without a bounds check; the
                        // elements hold no reference
+    // std "serialize": `box` is a `T[]`; the compiler adds the text of T (emit/SerializeSchema.h)
+    SerializeWrite, // __serialize_write(box, data)   appends the bytes of box[0] to data
+    SerializeRead,  // __serialize_read(box, data)    puts the value into box; "" or the reason
 };
 
 struct FunctionInfo {

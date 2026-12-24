@@ -1,0 +1,23 @@
+// `import { serialize, deserialize } from "serialize";` Values of plain data as compact bytes, for
+// caches and temporary storage (DECISIONS.md K-157). Numbers, bool, byte, string, decimal, enums,
+// structs, arrays and opts of them; a class, a function, a channel, a lock, an atomic or a handle is
+// a compile error. No promise across versions of a program: bytes written from another type are
+// refused. The format is described in src/runtime/serialize.cpp.
+
+// The bytes of `value`. A struct or array reached twice is written once, cycles are kept.
+export byte[] serialize<T : Serializable>(value : T) {
+    let box : T[] = [value];
+    let data : byte[] = [];
+    __serialize_write(box, data);
+    return data;
+}
+
+// The value the bytes hold: `deserialize<Node>(data)?`. Any other bytes are an error.
+export Result<T> deserialize<T : Serializable>(data : byte[]) {
+    let box : T[] = [];
+    let problem : string = __serialize_read(box, data);
+    if (problem != "") {
+        return Error("deserialize: " + problem);
+    }
+    return box[0];
+}

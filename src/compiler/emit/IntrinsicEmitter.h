@@ -31,6 +31,7 @@ class IntrinsicEmitter {
   private:
     void emitArrayIntrinsic(Intrinsic kind, std::vector<Val> &arguments);
     void panicOnDecimalOverflow(const frontend::SyntaxNode &node, hir::Value *fits);
+    Val emitSerialize(Intrinsic kind, const std::vector<Val> &arguments);
     Val emitStringIntrinsic(Intrinsic kind, const std::vector<Val> &arguments);
 
     EmitterContext &context_;

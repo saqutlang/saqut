@@ -91,7 +91,9 @@ FunctionInfo *StandardLibrary::declareIntrinsic(const std::string &name) {
                        {"__atomic_set", Intrinsic::AtomicSet},
                        {"__atomic_cas", Intrinsic::AtomicCas},
                        {"__atomic_add", Intrinsic::AtomicAdd},
-                       {"__atomic_sub", Intrinsic::AtomicSub}};
+                       {"__atomic_sub", Intrinsic::AtomicSub},
+                       {"__serialize_write", Intrinsic::SerializeWrite},
+                       {"__serialize_read", Intrinsic::SerializeRead}};
     for (const auto &entry : kIntrinsics) {
         if (name != entry.name)
             continue;

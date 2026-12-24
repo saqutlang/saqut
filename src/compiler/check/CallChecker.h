@@ -67,6 +67,7 @@ class CallChecker : private CheckerPart {
     Ty checkLocalCall(const frontend::SyntaxNode &node, const Symbol &symbol);
     Ty checkErrorCall(const frontend::SyntaxNode &node);
     Ty checkWeakCall(const frontend::SyntaxNode &node);
+    Ty checkSerialize(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
     Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);

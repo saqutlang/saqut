@@ -141,6 +141,26 @@ Ty CallChecker::checkHandleCall(const SyntaxNode &node, FunctionInfo &intrinsic)
     }
 }
 
+// `__serialize_write(box, data)`, `__serialize_read(box, data)`: `box` is any array, `data` bytes.
+Ty CallChecker::checkSerialize(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 3) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "`" + intrinsic.name + "` takes 2 arguments");
+        return Ty::Error;
+    }
+    Ty box = checkArgumentValue(*node.children[1], Ty::Error);
+    Ty data = checkArgumentValue(*node.children[2], Ty::arrayOf(Ty::Byte));
+    if (box == Ty::Error || data == Ty::Error)
+        return Ty::Error;
+    if (!box.is(TyKind::Array) || data != Ty::arrayOf(Ty::Byte)) {
+        report(DiagnosticCode::TypeMismatch, node,
+               "`" + intrinsic.name + "` needs an array and a byte[]");
+        return Ty::Error;
+    }
+    uses_.recordCallTarget(node, intrinsic);
+    return intrinsic.intrinsic == Intrinsic::SerializeRead ? Ty::String : Ty::Void;
+}
+
 Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrinsic) {
     switch (intrinsic.intrinsic) {
     case Intrinsic::ChannelSend:
@@ -163,6 +183,9 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
         return checkPushReserved(node, intrinsic);
     case Intrinsic::ElementText:
         return checkElementText(node, intrinsic);
+    case Intrinsic::SerializeWrite:
+    case Intrinsic::SerializeRead:
+        return checkSerialize(node, intrinsic);
     default:
         break;
     }

@@ -6,6 +6,7 @@
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/HandleEmitter.h"
+#include "compiler/emit/SerializeSchema.h"
 #include "compiler/emit/StringEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
@@ -79,12 +80,32 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     case Intrinsic::ElementText:
         result = strings_.emitElementText(node, arguments[0]);
         break;
+    case Intrinsic::SerializeWrite:
+    case Intrinsic::SerializeRead:
+        result = emitSerialize(target.intrinsic, arguments);
+        break;
     case Intrinsic::None:
         break;
     }
     for (const Val &argument : arguments)
         counting_.releaseIfOwned(argument);
     return result;
+}
+
+// The runtime walks the value by the text of its type and by the descriptors of its arrays and
+// structs.
+Val IntrinsicEmitter::emitSerialize(Intrinsic kind, const std::vector<Val> &arguments) {
+    Ty box = context_.concrete(arguments[0].type);
+    hir::Value *values = builder_.refBits(types_.hirType(box), arguments[0].value);
+    hir::Value *data = builder_.refBits(types_.hirType(Ty::arrayOf(Ty::Byte)), arguments[1].value);
+    hir::Value *type = builder_.constString(serializeSchema(context_.concrete(box.element())));
+    if (kind == Intrinsic::SerializeWrite) {
+        builder_.callRuntime(types_.hirType(Ty::Void), "rt_serialize_write", {values, data, type});
+        return {nullptr, Own::Plain, Ty::Void};
+    }
+    return {
+        builder_.callRuntime(types_.hirType(Ty::String), "rt_serialize_read", {values, data, type}),
+        Own::Owned, Ty::String};
 }
 
 // The runtime has released the lock; the panic is raised here, with a source position.
