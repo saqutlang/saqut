@@ -1,0 +1,106 @@
+// Sha256 fed in pieces: every cut and every piece size give the digest of the whole; `digest`
+// does not end the hash. Expected values from Python's hashlib.
+// NO_LEAK
+// OUTPUT: true 602
+// OUTPUT: true
+// OUTPUT: c22e490daa445fb2fba44278c022df135310fd278cabca4ad7919eddcccd1dce
+// OUTPUT: c22e490daa445fb2fba44278c022df135310fd278cabca4ad7919eddcccd1dce
+// OUTPUT: de011efe5e906cdcb46b3707601cdd633d47cd9b65ff21881fc73f8ee3b87438
+// OUTPUT: c22e490daa445fb2fba44278c022df135310fd278cabca4ad7919eddcccd1dce
+// OUTPUT: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+// OUTPUT: 321f2ff2b45d0e35bc2d3ae2b5d0594da4ed5acc933bf5c3be7aa66fc0dbe26c
+// OUTPUT: 668f6709eed11666baa9f0fcd94cbae12c6ad4236918792be36e62d03257fc44
+// OUTPUT: f880df00cbf7bb93ed20bbaa5b51c871a63bb578f7407c3f4d160bfdb9859e44
+import { sha256, newSha256, Sha256, constantTimeEquals } from "hash";
+import { hexEncode } from "encoding";
+
+byte[] data(size : int) {
+    let out : byte[] = byte.create(size);
+    for (let i : int = 0; i < size; i += 1) {
+        out[i] = ((i * 31 + 7) % 256) as byte;
+    }
+    return out;
+}
+
+void show(hash : Sha256) {
+    print(hexEncode(hash.digest()));
+}
+
+void part(source : byte[], from_ : int, stop : int, hash : Sha256) {
+    if (from_ >= stop) {
+        return;
+    }
+    hash.update(source.slice(from_, stop));
+}
+
+void worker(out : channel<string>) {
+    let hash : Sha256 = newSha256();
+    for (let i : int = 0; i < 1000; i += 1) {
+        let piece : byte[] = byte.create(1000);
+        for (let j : int = 0; j < 1000; j += 1) {
+            piece[j] = (((i * 1000 + j) * 31 + 7) % 256) as byte;
+        }
+        hash.update(piece);
+    }
+    out.send(hexEncode(hash.digest()));
+}
+
+int main() {
+    // every cut of 300 bytes in two, and pieces of every size up to 302 in turn
+    let bytes : byte[] = data(300);
+    let whole : byte[] = sha256(bytes);
+    let same : int = 0;
+    for (let cut : int = 0; cut <= 300; cut += 1) {
+        let hash : Sha256 = newSha256();
+        part(bytes, 0, cut, hash);
+        part(bytes, cut, 300, hash);
+        if (constantTimeEquals(hash.digest(), whole)) {
+            same += 1;
+        }
+    }
+    for (let step : int = 1; step <= 301; step += 1) {
+        let hash : Sha256 = newSha256();
+        for (let at : int = 0; at < 300; at += step) {
+            let stop : int = at + step;
+            if (stop > 300) {
+                stop = 300;
+            }
+            part(bytes, at, stop, hash);
+        }
+        if (constantTimeEquals(hash.digest(), whole)) {
+            same += 1;
+        }
+    }
+    print("true " + same.toString());
+
+    // the data may change after `update`, `digest` leaves the state as it was
+    let changed : byte[] = data(100);
+    let hash : Sha256 = newSha256();
+    hash.update(changed);
+    changed[0] = 99;
+    print(constantTimeEquals(hash.digest(), sha256(data(100))).toString());
+    show(hash);
+    show(hash);
+    hash.update(data(30));
+    show(hash);
+
+    let other : Sha256 = newSha256();
+    let none : byte[] = [];
+    other.update(none);
+    other.update(data(100));
+    show(other);
+    let empty : Sha256 = newSha256();
+    show(empty);
+    empty.update(data(64));
+    empty.update(data(64));
+    show(empty);
+
+    let out : channel<string> = channel<string>(1);
+    spawn worker(out);
+    print(out.receive() ?? "?");
+    let mixed : Sha256 = newSha256();
+    mixed.update(data(3));
+    mixed.update(data(70));
+    show(mixed);
+    return 0;
+}

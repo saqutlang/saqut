@@ -1,4 +1,4 @@
-// `import { sha256, hmacSha256, crc32, constantTimeEquals } from "hash";`
+// `import { sha256, hmacSha256, newSha256, crc32, constantTimeEquals } from "hash";`
 // Checksums and digests (RFC 1321, FIPS 180-4, RFC 2104). The sums wrap around by design; saQut
 // has no wrapping `+` and `*` (--debug panics on overflow), so 32 bit sums are added as `ulong`
 // and cut with `as uint`, and 64 bit sums go through `hashAdd`.
@@ -270,6 +270,28 @@ uint[] hashSha256Constants() {
     return k;
 }
 
+// A SHA-256 that is fed piece by piece: `newSha256()`, `update(data)` any number of times,
+// `digest()`. For files and streams that do not fit into memory.
+export struct Sha256 {
+    state : uint[];
+    constants : uint[];
+    words : uint[];
+    block : byte[]; // the bytes that do not fill a block yet
+    filled : int;
+    total : ulong;
+}
+
+// An empty SHA-256.
+export Sha256 newSha256() {
+    let state : uint[] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119,
+                          2600822924, 528734635, 1541459225];
+    let words : uint[] = uint.create(64);
+    let block : byte[] = byte.create(64);
+    let constants : uint[] = hashSha256Constants();
+    return {state = state, constants = constants, words = words, block = block, filled = 0,
+            total = 0};
+}
+
 void hashSha256Block(state : uint[], k : uint[], words : uint[], data : byte[], from_ : int) {
     for (let i : int = 0; i < 16; i += 1) {
         words[i] = hashWord(data, from_ + 4 * i);
@@ -316,28 +338,57 @@ void hashSha256Block(state : uint[], k : uint[], words : uint[], data : byte[], 
     state[7] = hashSum(state[7], h);
 }
 
-// The 32 byte SHA-256 digest. Not for storing passwords: it is made to be fast, so guessing is
-// fast too.
-export byte[] sha256(data : byte[]) {
-    let state : uint[] = [1779033703, 3144134277, 1013904242, 2773480762, 1359893119,
-                          2600822924, 528734635, 1541459225];
-    let k : uint[] = hashSha256Constants();
-    let words : uint[] = uint.create(64);
+// Adds the next bytes. The data is read at once, the caller may change it afterwards.
+export void update(self : Sha256, data : byte[]) {
     let size : int = data.length;
     let at : int = 0;
+    self.total = self.total + (size as ulong);
+    if (self.filled > 0) {
+        while (self.filled < 64 && at < size) {
+            self.block[self.filled] = data[at];
+            self.filled += 1;
+            at += 1;
+        }
+        if (self.filled < 64) {
+            return;
+        }
+        hashSha256Block(self.state, self.constants, self.words, self.block, 0);
+        self.filled = 0;
+    }
     while (size - at >= 64) {
-        hashSha256Block(state, k, words, data, at);
+        hashSha256Block(self.state, self.constants, self.words, data, at);
         at += 64;
     }
-    let tail : byte[] = hashTail(data, at, size, size as ulong, 64, 8, true);
+    while (at < size) {
+        self.block[self.filled] = data[at];
+        self.filled += 1;
+        at += 1;
+    }
+}
+
+// The 32 byte digest of everything added so far. The state does not change: more can be added.
+export byte[] digest(self : Sha256) {
+    let state : uint[] = uint.create(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        state[i] = self.state[i];
+    }
+    let tail : byte[] = hashTail(self.block, 0, self.filled, self.total, 64, 8, true);
     for (let i : int = 0; i < tail.length; i += 64) {
-        hashSha256Block(state, k, words, tail, i);
+        hashSha256Block(state, self.constants, self.words, tail, i);
     }
     let out : byte[] = [];
     for (const value : uint in state) {
         hashPushWord(out, value);
     }
     return out;
+}
+
+// The 32 byte SHA-256 digest. Not for storing passwords: it is made to be fast, so guessing is
+// fast too.
+export byte[] sha256(data : byte[]) {
+    let hash : Sha256 = newSha256();
+    hash.update(data);
+    return hash.digest();
 }
 
 // ======== SHA-512
