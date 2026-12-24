@@ -1,5 +1,7 @@
-// `import { exit, pid, cwd, chdir, exec, startProcess, Process, signals } from "process";` (DECISIONS.md K-132, K-139). The bodies are
-// C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
+// `import { exit, pid, cwd, chdir, exec, startProcess, Process, signals } from "process";`
+// (DECISIONS.md K-132, K-139). The bodies are C++ (src/runtime/ffi_process.cpp; `exit` is in
+// ffi_output.cpp).
+import { EnvEntry } from "sys";
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
 // not waited for.
@@ -36,13 +38,81 @@ export struct ExecResult {
     errorOutput : byte[];
 }
 
-int processExec(program : string, args : string[], input : byte[], hasInput : bool,
-                output : byte[], errorOutput : byte[]) : rt_process_exec from "runtime";
+// How a program is started. Every field may be left out.
+// `directory`: the working directory of the started program only; a relative program name with `/`
+// starts there.
+// `environment`: the WHOLE environment of the started program; without it the program gets this
+// program's. A name without `/` is searched in the `PATH` of the environment the started program
+// gets ("/bin:/usr/bin" when it has none).
+// `timeout`: milliseconds. When they pass the program and what it started are killed. A program
+// with a timeout runs in a process group of its own, so `Ctrl+C` in the terminal does not reach it.
+export struct ProcessOptions {
+    directory : opt<string>;
+    environment : opt<EnvEntry[]>;
+    timeout : opt<int>;
+}
 
-Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool) {
+bool processDirectory(directory : string) : rt_process_directory from "runtime";
+int processExec(program : string, args : string[], input : byte[], hasInput : bool,
+                output : byte[], errorOutput : byte[], directory : string, hasDirectory : bool,
+                names : string[], values : string[], hasEnvironment : bool,
+                timeout : int) : rt_process_exec from "runtime";
+
+// The options as the runtime takes them.
+struct ProcessSettings {
+    directory : string;
+    hasDirectory : bool;
+    names : string[];
+    values : string[];
+    hasEnvironment : bool;
+    timeout : int; // 0: none
+}
+
+Result<ProcessSettings> processSettings(options : ProcessOptions) {
+    let names : string[] = [];
+    let values : string[] = [];
+    let settings : ProcessSettings = {directory = "", hasDirectory = false, names = names,
+                                      values = values, hasEnvironment = false, timeout = 0};
+    if (options.directory != null) {
+        let directory : string = options.directory ?? "";
+        if (!processDirectory(directory)) {
+            return Error("directory \"" + directory + "\": " + processReason());
+        }
+        settings.directory = directory;
+        settings.hasDirectory = true;
+    }
+    if (options.environment != null) {
+        let none : EnvEntry[] = [];
+        for (const entry : EnvEntry in options.environment ?? none) {
+            names.push(entry.name);
+            values.push(entry.value);
+        }
+        settings.hasEnvironment = true;
+    }
+    if (options.timeout != null) {
+        let timeout : int = options.timeout ?? 0;
+        if (timeout <= 0) {
+            return Error("the timeout must be positive, not " + timeout.toString());
+        }
+        settings.timeout = timeout;
+    }
+    return settings;
+}
+
+Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool,
+                       options : ProcessOptions) {
+    let settings : ProcessSettings = processSettings(options) catch e {
+        return Error("exec \"" + program + "\": " + e.message);
+    };
     let output : byte[] = [];
     let errorOutput : byte[] = [];
-    let code : int = processExec(program, args, input, hasInput, output, errorOutput);
+    let code : int = processExec(program, args, input, hasInput, output, errorOutput,
+                                 settings.directory, settings.hasDirectory, settings.names,
+                                 settings.values, settings.hasEnvironment, settings.timeout);
+    if (code == -2) {
+        return Error("exec \"" + program + "\": timed out after " + settings.timeout.toString() +
+                     " ms");
+    }
     if (code < 0) {
         return Error("exec \"" + program + "\": " + processReason());
     }
@@ -55,11 +125,25 @@ Result<ExecResult> run(program : string, args : string[], input : byte[], hasInp
 // `input` the program reads `/dev/null`.
 export Result<ExecResult> exec(program : string, args : string[]) {
     let none : byte[] = [];
-    return run(program, args, none, false);
+    let options : ProcessOptions = {};
+    return run(program, args, none, false, options);
 }
 
 export Result<ExecResult> exec(program : string, args : string[], input : byte[]) {
-    return run(program, args, input, true);
+    let options : ProcessOptions = {};
+    return run(program, args, input, true, options);
+}
+
+// As above, with a directory, an environment or a timeout. After a timeout the error says so and
+// what the program had written is lost; use `startProcess` to keep it.
+export Result<ExecResult> exec(program : string, args : string[], options : ProcessOptions) {
+    let none : byte[] = [];
+    return run(program, args, none, false, options);
+}
+
+export Result<ExecResult> exec(program : string, args : string[], input : byte[],
+                               options : ProcessOptions) {
+    return run(program, args, input, true, options);
 }
 
 // The standard input of a started process.
@@ -78,17 +162,33 @@ export struct Process {
     errorOutput : channel<byte[]>;
 }
 
-long processStart(program : string, args : string[]) : rt_process_start from "runtime";
+long processStart(program : string, args : string[], directory : string, hasDirectory : bool,
+                  names : string[], values : string[], hasEnvironment : bool,
+                  timeout : int) : rt_process_start from "runtime";
 void processAttach(id : long, output : channel<byte[]>, errorOutput : channel<byte[]>,
                    sample : byte[]) : rt_process_attach from "runtime";
 bool processWrite(id : long, data : byte[]) : rt_process_write from "runtime";
 void processCloseInput(id : long) : rt_process_close_input from "runtime";
 void processKill(id : long) : rt_process_kill from "runtime";
 int processWait(id : long) : rt_process_wait from "runtime";
+int processTimeout(id : long) : rt_process_timeout from "runtime";
 
 // Starts a program like `exec` does, and returns while it runs.
 export Result<Process> startProcess(program : string, args : string[]) {
-    let id : long = processStart(program, args);
+    let options : ProcessOptions = {};
+    return startProcess(program, args, options);
+}
+
+// As above, with a directory, an environment or a timeout. The timeout works only while this
+// program runs; after it `wait` gives the error "timed out after N ms", and what was written
+// before stays in `output` and `errorOutput`.
+export Result<Process> startProcess(program : string, args : string[], options : ProcessOptions) {
+    let settings : ProcessSettings = processSettings(options) catch e {
+        return Error("startProcess \"" + program + "\": " + e.message);
+    };
+    let id : long = processStart(program, args, settings.directory, settings.hasDirectory,
+                                 settings.names, settings.values, settings.hasEnvironment,
+                                 settings.timeout);
     if (id < 0) {
         return Error("startProcess \"" + program + "\": " + processReason());
     }
@@ -122,6 +222,9 @@ export void kill(self : Process) {
 // Waits until it ends: its exit code, 128 + the number of the signal when one killed it.
 export Result<int> wait(self : Process) {
     let code : int = processWait(self.id);
+    if (code == -2) {
+        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms");
+    }
     if (code < 0) {
         return Error("wait: " + processReason());
     }
