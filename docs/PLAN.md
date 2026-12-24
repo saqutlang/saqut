@@ -147,6 +147,11 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
   - Bulduğu derleyici hatası: bozuk UTF-8'de `for..in`, `length` ve `at` ile uyuşmuyor (`harf-dongusu` dalı).
   - Dilde/std'de olmayanlar: kod noktasından harf yapan fonksiyon (UTF-8 baytlarını elle kurdu); sözlük (map) tipi (iki paralel dizi tuttu; aşağıda planlandı).
   - Belgede eksik: `readAll`'un UTF-8 denetlemediği, `--debug`'ın sonda yazdığı sayaç satırı.
+- **2.0'ın standart kütüphanesi (K-155; imzalar `docs/research/std-2.0.md`).** Her satır bir ajan ve bir dal; eldeki ajanlar bittikçe sırayla başlar.
+  - Dalga 1: (a) `fs` + `path`; (b) `os` + `sys` + `process`; (c) `math` + `random`. Terminal (`read`, `setRaw`, `size`) sürüyor.
+  - Dalga 2: (d) `string` + `array` eksikleri; (e) `encoding` + `hash` + `buffer`; (f) `serialize` (derleyici + runtime); (g) `regex`; (h) `Map` + `Set` (sürümü soruldu).
+  - Dalga 3: (i) `time`; (j) `args` + `log` + ini/.env/URL; (k) `toml`.
+  - Her modül birleşirken: `docs/CHANGELOG.md` satırı, bir örnek program, sitede sayfa.
 - **Sözlük ve küme: `Map<K, V>`, `Set<T>` (kullanıcı planlanmasını istedi, 2026-12-24; sürümü seçilmedi, mimarın önerisi 2.1).** Yalnız plan, kod başlamadı.
   - Yeni dil tipi gerekmez: saQut ile yazılmış generic sınıf olur (`new Set<string>()`, `new Map<string, int>()`). Denendi (2026-12-24): `class Bag<T : Equatable>` bugün aynı `string`'i ikinci kez almıyor.
   - `Set<T>`: aynı değer ikinci kez girmez. `add(x) : bool` (yeni mi), `has(x)`, `remove(x) : bool`, `length`, `items() : T[]`; gezme ekleme sırasıyla. Kullanıcı: saQut ile yazılmış olması ve o hızda olması yeter.
