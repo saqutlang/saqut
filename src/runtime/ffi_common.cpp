@@ -84,6 +84,10 @@ void *rt_ffi_error_reason() {
         return makeString("the input is closed");
     case kErrorNotTerminal:
         return makeString("standard input is not a terminal");
+    case kErrorVariableName:
+        return makeString("a variable name must not be empty or contain `=`");
+    case kErrorZeroVariable:
+        return makeString("the variable contains a zero byte");
     default:
         break;
     }

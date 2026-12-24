@@ -1,4 +1,5 @@
-// `import { env, args } from "sys";` What the program was started with (DECISIONS.md K-139, K-140).
+// `import { env, args } from "sys";` What the program was started with (DECISIONS.md K-139, K-140)
+// and its environment.
 // Text passes as the system holds it, without a check that it is UTF-8.
 
 bool envInto(name : string, into : string[]) : rt_sys_env from "runtime";
@@ -18,4 +19,58 @@ export string[] args() {
     let all : string[] = [];
     argsInto(all);
     return all;
+}
+
+// One environment variable.
+export struct EnvEntry {
+    name : string;
+    value : string;
+}
+
+void allEnvInto(names : string[], values : string[]) : rt_sys_all_env from "runtime";
+
+// Every environment variable of the program as it is now, in no promised order.
+export EnvEntry[] allEnv() {
+    let names : string[] = [];
+    let values : string[] = [];
+    allEnvInto(names, values);
+    let all : EnvEntry[] = [];
+    for (let i : int = 0; i < names.length; i += 1) {
+        all.push({name = names[i], value = values[i]});
+    }
+    return all;
+}
+
+bool sysSetEnv(name : string, value : string) : rt_sys_set_env from "runtime";
+bool sysRemoveEnv(name : string) : rt_sys_remove_env from "runtime";
+string sysReason() : rt_ffi_error_reason from "runtime";
+
+// Sets a variable for this program and for the programs it starts from now on. Libraries of the
+// system inside this program (time zone, name lookup) keep seeing what the program was started with.
+// Safe to call from several threads.
+export Result<void> setEnv(name : string, value : string) {
+    if (!sysSetEnv(name, value)) {
+        return Error("setEnv \"" + name + "\": " + sysReason());
+    }
+    return;
+}
+
+// Removes a variable; it is not an error when there is none.
+export Result<void> removeEnv(name : string) {
+    if (!sysRemoveEnv(name)) {
+        return Error("removeEnv \"" + name + "\": " + sysReason());
+    }
+    return;
+}
+
+bool executableInto(into : string[]) : rt_sys_executable_path from "runtime";
+
+// The full path of the file that is running. With `saqut run` it is saqut itself; for a built
+// program it is that program.
+export Result<string> executablePath() {
+    let path : string[] = [];
+    if (!executableInto(path)) {
+        return Error("executablePath: " + sysReason());
+    }
+    return path[0];
 }
