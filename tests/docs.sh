@@ -122,8 +122,8 @@ for word in if for while switch enum interface class struct let const opt null s
 done
 
 # every name the standard library exports is found
-# `net` and `http` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="Connection Csv CsvRow HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Json Listener XmlAttribute XmlNode XmlPart accept addChild addText asBool asDouble asInt asLong asString attribute child children fileResponse getBool getDouble getInt getLong getString headerValue httpListen isArray isBool isNull isNumber isObject isString items keys matchPath newCsv newJsonArray newJsonObject newXmlNode parseCsv parseCsvRecords parseJson parseXml pushNull reply rows setAttribute setNull setTimeout tcpConnect tcpListen textResponse toPrettyString"
+# `net`, `http` and `setRaw` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
+EXPECTED_MISSING="Connection Csv CsvRow HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Json Listener XmlAttribute XmlNode XmlPart accept addChild addText asBool asDouble asInt asLong asString attribute child children fileResponse getBool getDouble getInt getLong getString headerValue httpListen isArray isBool isNull isNumber isObject isString items keys matchPath newCsv newJsonArray newJsonObject newXmlNode parseCsv parseCsvRecords parseJson parseXml pushNull reply rows setAttribute setNull setRaw setTimeout tcpConnect tcpListen textResponse toPrettyString"
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)
