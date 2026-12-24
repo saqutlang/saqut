@@ -16,6 +16,7 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| CSV: `csv` modülü (katı okuma, sütun adıyla değer, yazma; hata satır ve sütun söyler) | `let table : Csv = parseCsv(text)?;`, `row.get("city")?` | birleşti, denetlendi | **yazılacak:** yeni `csv` sayfası, `examples/csv.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki csv adları silinir) |
 | Editör, std struct'larının üyelerini de gösterir | `process.` → `wait`, `connection.` → `read` | birleşti | anlatılmaz (sürüm notu) |
 | ASCII metinde harf harf gezme ve `at` hızlandı | `for (const c : string in text)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Editörde bayt/yazı dönüşümünün üstüne gelince UTF-8 denetimi olup olmadığı yazar | `bytes as string` | birleşti, denetlendi | anlatılmaz |
