@@ -204,6 +204,20 @@ Val ExpressionEmitter::emitUnary(const SyntaxNode &node) {
     return {builder_.bitNot(hirT, value.value), Own::Plain, type};
 }
 
+// An assignment anywhere inside (a statement, so inside a block), or a `send` / `spawn`, which
+// empties the locals it moves or no longer needs. A lambda's body runs later.
+bool ExpressionEmitter::mayAssign(const SyntaxNode &node) const {
+    if (node.kind == NodeKind::Lambda)
+        return false;
+    if (node.kind == NodeKind::Assignment || node.kind == NodeKind::SpawnStatement ||
+        (node.kind == NodeKind::Call && program_.sendCalls.count(&node) != 0))
+        return true;
+    for (const SyntaxNode *child : node.children)
+        if (mayAssign(*child))
+            return true;
+    return false;
+}
+
 bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
     if (node.kind == NodeKind::Lambda)
         return false;
@@ -247,7 +261,8 @@ bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
 }
 
 // Left-to-right evaluation. A value computed before an operand that may split the block is spilled;
-// one borrowed out of a container is retained before an operand with a call (rule 2). An owned one
+// one borrowed out of a container is retained before an operand with a call (rule 2), every one
+// before an operand whose block assigns. An owned one
 // is listed for release before an operand that can leave.
 std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     std::vector<Val> values;
@@ -264,6 +279,13 @@ std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxN
             for (Val &earlier : values)
                 earlier =
                     counting_.retainIfFromContainer(earlier, 41, 59); // mutations 41/59: rule 2
+        // not a moved local: the thread takes exactly the local's own reference
+        if (mayBranch(*node) && mayAssign(*node))
+            for (size_t i = 0; i < values.size(); ++i) {
+                auto transfer = program_.transfers.find(nodes[i]);
+                if (transfer == program_.transfers.end() || transfer->second != Transfer::MoveLocal)
+                    values[i] = counting_.keepAsRead(values[i]);
+            }
         if (mayBranch(*node)) {
             for (Val &earlier : values)
                 earlier = counting_.spill(earlier);

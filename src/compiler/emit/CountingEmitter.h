@@ -19,6 +19,7 @@ class CountingEmitter {
     void clearStamp(hir::Var *local);
     void releaseIfOwned(const Val &value);
     Val retainIfFromContainer(Val value, int elementMutation, int fieldMutation); // rules 1, 2
+    Val keepAsRead(Val value); // before a later operand whose block assigns
     Val spill(const Val &value);
     hir::Var *aliasOf(Ty type, hir::Value *value, const std::string &name);
     Val makeOwned(Val value);

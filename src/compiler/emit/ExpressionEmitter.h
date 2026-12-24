@@ -40,6 +40,7 @@ class ExpressionEmitter {
           types_(types) {}
     Val emitExpression(const frontend::SyntaxNode &node);
     bool mayBranch(const frontend::SyntaxNode &node) const;
+    bool mayAssign(const frontend::SyntaxNode &node) const;
     std::vector<Val> emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes);
 
   private:

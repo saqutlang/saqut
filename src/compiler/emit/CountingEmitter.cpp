@@ -65,6 +65,22 @@ Val CountingEmitter::retainIfFromContainer(Val value, int elementMutation, int f
     return value;
 }
 
+// Operands are read left to right: what a later operand's block may assign is taken now. A
+// $variable operand would be read only at its use; a borrowed value could lose its owner.
+Val CountingEmitter::keepAsRead(Val value) {
+    if (value.value == nullptr || value.own == Own::Owned)
+        return value;
+    if (value.value->vkind == hir::ValueKind::Var &&
+        state_.boxed.count(static_cast<hir::Var *>(value.value)) == 0 &&
+        compilerMutation() != 893) // mutation 893: a variable is read at its use
+        value.value = aliasOf(value.type, value.value, "earlier");
+    if (value.own == Own::Borrowed && compilerMutation() != 892) { // mutation 892: no retain
+        value.fromContainer = true;
+        value = retainIfFromContainer(value, -1, -1);
+    }
+    return value;
+}
+
 // A %temporary dies at the end of its block. Before control flow splits (`&&`, `||`) a temporary
 // that is still needed afterwards moves into a hidden $variable; ownership travels with it. A boxed
 // value is read back by the caller (emitOperands) once the split is over.
