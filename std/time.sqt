@@ -7,6 +7,9 @@
 // A broken text or an unknown name is an error, never a panic. An instant that does not fit a
 // `long` (hundreds of millions of years away) is an arithmetic overflow like any other.
 
+import { readFile } from "fs";
+import { env } from "sys";
+
 // The wall clock: milliseconds since 1970-01-01 UTC. It can jump when the clock is set.
 export long nowMillis() : rt_time_now_millis from "runtime";
 
@@ -907,4 +910,435 @@ Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : 
                      value.format("yyyy-MM-dd"));
     }
     return value;
+}
+
+// ======== time zones
+// The system's zone is that of `TZ` as `env` of "sys" sees it (so `setEnv` changes it), without
+// `TZ` that of /etc/localtime: a zone name (`Europe/Istanbul`), a path, or a POSIX rule
+// (`EST5EDT,M3.2.0,M11.1.0`). An empty `TZ` and one that cannot be read mean UTC, as in the C
+// library. A zone file is read once per thread. Old offsets with seconds (local mean time) are
+// rounded to whole minutes.
+
+// The offset of the system's zone at this instant, in minutes east of UTC.
+export int localOffset(millis : long) {
+    return timeZoneOffset(timeSystemZone(), millis);
+}
+
+// The offset of a named zone (`Europe/Istanbul`, `UTC`) at this instant, in minutes east of UTC.
+// An error for a name with `..` or a leading `/` and when /usr/share/zoneinfo has no such zone.
+export Result<int> zoneOffset(name : string, millis : long) {
+    if (!timeIsZoneName(name)) {
+        return Error("zoneOffset \"" + name + "\": expected a zone name like Europe/Istanbul");
+    }
+    let zone : TimeZone = timeLoadZone("/usr/share/zoneinfo/" + name) catch error {
+        return Error("zoneOffset \"" + name + "\": " + error.message);
+    };
+    return timeZoneOffset(zone, millis);
+}
+
+// The same instant as the clock of the system's zone shows it.
+export DateTime toLocal(self : DateTime) {
+    let millis : long = self.toMillis();
+    return fromMillis(millis, localOffset(millis));
+}
+
+// The same instant in UTC.
+export DateTime toUtc(self : DateTime) {
+    return fromMillis(self.toMillis());
+}
+
+// Takes the date and time of day of `self` as a time of the system's zone (its own offset is not
+// used). A time the clock skips when it is moved forward is moved forward by the gap; of a time
+// it shows twice the earlier one is taken.
+export DateTime withLocalOffset(self : DateTime) {
+    let wall : long = self.toMillis() + self.offset as long * 60000;
+    let before : int = localOffset(wall - 86400000);
+    let after : int = localOffset(wall + 86400000);
+    let first : long = wall - before as long * 60000;
+    let second : long = wall - after as long * 60000;
+    // `first` when it is a real time (the earlier one of two) or neither is (the gap)
+    let millis : long = first;
+    if (localOffset(first) != before && localOffset(second) == after) {
+        millis = second;
+    }
+    return fromMillis(millis, localOffset(millis));
+}
+
+// ---- helpers: zones
+
+// A change of the clock in a POSIX rule. kind 0: `Jn` (1 to 365, February 29 not counted),
+// kind 1: `n` (0 to 365), kind 2: `Mm.w.d`. `time` is in seconds after midnight.
+struct TimeChange {
+    kind : int;
+    month : int;
+    week : int;
+    day : int;
+    time : int;
+}
+
+struct TimeDaylight {
+    offset : int; // seconds east of UTC
+    start : TimeChange;
+    stop : TimeChange;
+}
+
+struct TimeRule {
+    standard : int; // seconds east of UTC
+    daylight : opt<TimeDaylight>;
+}
+
+// The changes of a zone file; after the last one `rule` holds.
+struct TimeZone {
+    transitions : long[]; // seconds since 1970
+    offsets : int[];      // seconds east of UTC from the transition of the same position on
+    first : int;          // before the first transition
+    rule : opt<TimeRule>;
+}
+
+long[] timeNoTransitions() {
+    let none : long[] = [];
+    return none;
+}
+
+TimeZone timeRuleZone(rule : opt<TimeRule>) {
+    let offsets : int[] = [];
+    let zone : TimeZone = {transitions = timeNoTransitions(), offsets = offsets, first = 0,
+                           rule = rule};
+    return zone;
+}
+
+// The zones already read, by path (or by the value of `TZ`).
+let timeZoneKeys : string[] = [];
+let timeZones : TimeZone[] = [];
+
+opt<TimeZone> timeCachedZone(key : string) {
+    for (let i : int = 0; i < timeZones.length; i += 1) {
+        if (timeZoneKeys[i] == key) {
+            return timeZones[i];
+        }
+    }
+    return null;
+}
+
+void timeKeepZone(key : string, zone : TimeZone) {
+    // the two arrays stay in step: nothing between the two pushes lets another green thread run
+    timeZones.push(zone);
+    timeZoneKeys.push(key);
+}
+
+Result<TimeZone> timeLoadZone(path : string) {
+    let zone : TimeZone = timeCachedZone(path) else {
+        let data : byte[] = readFile(path)?;
+        let read : TimeZone = timeReadZone(data) catch error {
+            return Error("\"" + path + "\": " + error.message);
+        };
+        timeKeepZone(path, read);
+        return read;
+    };
+    return zone;
+}
+
+TimeZone timeSystemZone() {
+    let path : string = "/etc/localtime";
+    let value : string = "";
+    let setting : opt<string> = env("TZ");
+    if (setting != null) {
+        value = setting ?? "";
+        if (value.startsWith(":")) {
+            value = __string_slice(value, 1, value.byteLength - 1);
+        }
+        if (value == "") {
+            return timeRuleZone(null);
+        }
+        path = value;
+        if (!value.startsWith("/")) {
+            path = "/usr/share/zoneinfo/" + value;
+        }
+    }
+    let zone : TimeZone = timeCachedZone("TZ=" + value) else {
+        let read : TimeZone = timeLoadZone(path) catch error {
+            // no such file: `TZ` may be a rule; anything else is UTC, as in the C library
+            let rule : TimeZone = timeRuleZone(timeReadRule(value));
+            timeKeepZone("TZ=" + value, rule);
+            yield rule;
+        };
+        return read;
+    };
+    return zone;
+}
+
+bool timeIsZoneName(name : string) {
+    if (name == "" || name.startsWith("/") || name.contains("..")) {
+        return false;
+    }
+    for (let i : int = 0; i < name.byteLength; i += 1) {
+        let code : int = timeByte(name, i);
+        // letters, digits, `+ - . / _`
+        if (!timeIsLetter(code) && !timeIsDigit(code) && code != 43 && code != 45 &&
+            code != 46 && code != 47 && code != 95) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int timeZoneOffset(zone : TimeZone, millis : long) {
+    let seconds : int = timeOffsetSeconds(zone, timeFloorDivide(millis, 1000));
+    if (seconds < 0) {
+        return -((30 - seconds) / 60);
+    }
+    return (seconds + 30) / 60;
+}
+
+int timeOffsetSeconds(zone : TimeZone, instant : long) {
+    let count : int = zone.transitions.length;
+    if (count > 0 && instant < zone.transitions[0]) {
+        return zone.first;
+    }
+    if (count == 0 || instant >= zone.transitions[count - 1]) {
+        let rule : TimeRule = zone.rule else {
+            if (count == 0) {
+                return zone.first;
+            }
+            return zone.offsets[count - 1];
+        };
+        return timeRuleOffset(rule, instant);
+    }
+    // the last transition that is not after the instant
+    let low : int = 0;
+    let high : int = count - 1;
+    while (low + 1 < high) {
+        let middle : int = low + (high - low) / 2;
+        if (zone.transitions[middle] <= instant) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    return zone.offsets[low];
+}
+
+// The instant of the change in this year, as seconds of the wall clock.
+long timeChangeSeconds(change : TimeChange, year : int) {
+    let day : long = timeDays(year as long, 1, 1) + change.day as long;
+    if (change.kind == 0) {
+        day -= 1;
+        if (isLeapYear(year) && change.day >= 60) {
+            day += 1;
+        }
+    } else if (change.kind == 2) {
+        let first : long = timeDays(year as long, change.month as long, 1);
+        // 1970-01-01 was a Thursday, Sunday is 0 here
+        let weekday : long = timeFloorModulo(first + 4, 7);
+        day = first + timeFloorModulo(change.day as long - weekday, 7) +
+              (change.week - 1) as long * 7;
+        if (day >= first + daysInMonth(year, change.month) as long) {
+            day -= 7; // week 5 is the last one
+        }
+    }
+    return day * 86400 + change.time as long;
+}
+
+int timeRuleOffset(rule : TimeRule, instant : long) {
+    let daylight : TimeDaylight = rule.daylight else {
+        return rule.standard;
+    };
+    let local : long = instant + rule.standard as long;
+    let year : int = timeDateOfDays(timeFloorDivide(local, 86400)).year;
+    let start : long = timeChangeSeconds(daylight.start, year) - rule.standard as long;
+    let stop : long = timeChangeSeconds(daylight.stop, year) - daylight.offset as long;
+    let inside : bool = instant >= start && instant < stop;
+    if (start > stop) { // the southern half of the earth
+        inside = instant >= start || instant < stop;
+    }
+    if (inside) {
+        return daylight.offset;
+    }
+    return rule.standard;
+}
+
+// ---- helpers: the zone file (RFC 8536)
+
+// A big endian signed number of `size` bytes (4 or 8).
+long timeBig(data : byte[], at : int, size : int) {
+    let value : long = data[at] as long;
+    if (value >= 128) {
+        value -= 256;
+    }
+    for (let i : int = 1; i < size; i += 1) {
+        value = value * 256 + data[at + i] as long;
+    }
+    return value;
+}
+
+// The six counts of a header at `at`: isut, isstd, leap, time, type, char.
+Result<int[]> timeZoneHeader(data : byte[], at : int) {
+    if (data.length - at < 44 || data[at] as int != 84 || data[at + 1] as int != 90 ||
+        data[at + 2] as int != 105 || data[at + 3] as int != 102) { // "TZif"
+        return Error("not a time zone file");
+    }
+    let counts : int[] = [];
+    for (let i : int = 0; i < 6; i += 1) {
+        let count : long = timeBig(data, at + 20 + i * 4, 4);
+        if (count < 0 || count > data.length as long) {
+            return Error("the time zone file is damaged");
+        }
+        counts.push(count as int);
+    }
+    return counts;
+}
+
+Result<TimeZone> timeReadZone(data : byte[]) {
+    let counts : int[] = timeZoneHeader(data, 0)?;
+    let width : int = 4;
+    let at : int = 44;
+    let version : int = data[4] as int;
+    if (version != 0) { // the second part has 64 bit times
+        let skip : long = counts[3] as long * 5 + counts[4] as long * 6 + counts[5] as long +
+                          counts[2] as long * 8 + counts[1] as long + counts[0] as long;
+        if (skip > (data.length - 44) as long) {
+            return Error("the time zone file is damaged");
+        }
+        let second : int = 44 + skip as int;
+        counts = timeZoneHeader(data, second)?;
+        width = 8;
+        at = second + 44;
+    }
+    let times : int = counts[3];
+    let types : int = counts[4];
+    let size : long = times as long * (width + 1) as long + types as long * 6 +
+                      counts[5] as long + counts[2] as long * (width + 4) as long +
+                      counts[1] as long + counts[0] as long;
+    if (types == 0 || size > (data.length - at) as long) {
+        return Error("the time zone file is damaged");
+    }
+    let indexes : int = at + times * width;
+    let records : int = indexes + times;
+    let transitions : long[] = [];
+    let offsets : int[] = [];
+    for (let i : int = 0; i < times; i += 1) {
+        let instant : long = timeBig(data, at + i * width, width);
+        let type_ : int = data[indexes + i] as int;
+        if (type_ >= types || i > 0 && instant <= transitions[i - 1]) {
+            return Error("the time zone file is damaged");
+        }
+        transitions.push(instant);
+        offsets.push(timeBig(data, records + type_ * 6, 4) as int);
+    }
+    let rule : opt<TimeRule> = null;
+    let end : int = at + size as int;
+    if (version != 0 && end < data.length && data[end] as int == 10) {
+        let stop : int = end + 1;
+        while (stop < data.length && data[stop] as int != 10) {
+            stop += 1;
+        }
+        rule = timeReadRule(data.slice(end + 1, stop) as string);
+    }
+    let zone : TimeZone = {transitions = transitions, offsets = offsets,
+                           first = timeBig(data, records, 4) as int, rule = rule};
+    return zone;
+}
+
+// ---- helpers: POSIX rules (`CET-1CEST,M3.5.0,M10.5.0/3`)
+
+// Skips the name of a time: three or more letters, or `<...>`.
+bool timeRuleName(scan : TimeScan) {
+    let start : int = scan.at;
+    if (timeByte(scan.text, scan.at) == 60) { // <
+        while (scan.at < scan.text.byteLength && timeByte(scan.text, scan.at) != 62) {
+            scan.at += 1;
+        }
+        scan.at += 1;
+        return scan.at <= scan.text.byteLength;
+    }
+    while (timeIsLetter(timeByte(scan.text, scan.at))) {
+        scan.at += 1;
+    }
+    return scan.at - start >= 3;
+}
+
+// `[+-]hh[:mm[:ss]]` in seconds, the sign as written.
+Result<int> timeRuleTime(scan : TimeScan) {
+    let sign : int = 1;
+    if (timeByte(scan.text, scan.at) == 45) {
+        sign = -1;
+        scan.at += 1;
+    } else if (timeByte(scan.text, scan.at) == 43) {
+        scan.at += 1;
+    }
+    let seconds : int = timeNumber(scan, 1, 3)? * 3600;
+    let unit : int = 60;
+    while (unit > 0 && timeByte(scan.text, scan.at) == 58) {
+        scan.at += 1;
+        seconds += timeNumber(scan, 1, 2)? * unit;
+        unit /= 60;
+    }
+    return sign * seconds;
+}
+
+Result<TimeChange> timeRuleChange(scan : TimeScan) {
+    timeExpect(scan, ",")?;
+    let change : TimeChange = {kind = 1, month = 1, week = 1, day = 0, time = 7200};
+    if (timeByte(scan.text, scan.at) == 74) { // J
+        scan.at += 1;
+        change.kind = 0;
+        change.day = timeNumber(scan, 1, 3)?;
+    } else if (timeByte(scan.text, scan.at) == 77) { // M
+        scan.at += 1;
+        change.kind = 2;
+        change.month = timeNumber(scan, 1, 2)?;
+        timeExpect(scan, ".")?;
+        change.week = timeNumber(scan, 1, 1)?;
+        timeExpect(scan, ".")?;
+        change.day = timeNumber(scan, 1, 1)?;
+    } else {
+        change.day = timeNumber(scan, 1, 3)?;
+    }
+    if (timeByte(scan.text, scan.at) == 47) { // /
+        scan.at += 1;
+        change.time = timeRuleTime(scan)?;
+    }
+    return change;
+}
+
+// null when the text is no rule. Offsets are written west of UTC there.
+opt<TimeRule> timeReadRule(text : string) {
+    let scan : TimeScan = {caller = "TZ", text = text, at = 0};
+    if (!timeRuleName(scan)) {
+        return null;
+    }
+    let west : int = timeRuleTime(scan) catch error {
+        return null;
+    };
+    let rule : TimeRule = {standard = -west, daylight = null};
+    if (scan.at == text.byteLength) {
+        return rule;
+    }
+    if (!timeRuleName(scan)) {
+        return null;
+    }
+    let offset : int = rule.standard + 3600;
+    if (scan.at < text.byteLength && timeByte(text, scan.at) != 44) {
+        let other : int = timeRuleTime(scan) catch error {
+            return null;
+        };
+        offset = -other;
+    }
+    // without changes the rule of the United States holds, as in the C library
+    if (scan.at == text.byteLength) {
+        scan = {caller = "TZ", text = ",M3.2.0,M11.1.0", at = 0};
+    }
+    let start : TimeChange = timeRuleChange(scan) catch error {
+        return null;
+    };
+    let stop : TimeChange = timeRuleChange(scan) catch error {
+        return null;
+    };
+    if (scan.at != scan.text.byteLength || start.month < 1 || start.month > 12 ||
+        stop.month < 1 || stop.month > 12) {
+        return null;
+    }
+    let daylight : TimeDaylight = {offset = offset, start = start, stop = stop};
+    rule.daylight = daylight;
+    return rule;
 }
