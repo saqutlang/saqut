@@ -1,14 +1,14 @@
 // A falling loop that goes one below the first element: the last step panics.
-int sum(values : int[], top : int) {
+int sum(values : int[], top : int, low : int) {
     let total : int = 0;
-    for (let i : int = top; i >= -1; i -= 1) {
+    for (let i : int = top; i >= low; i -= 1) {
         total = total + values[i];
     }
     return total;
 }
 int main() {
     print("before");
-    print(sum(int.create(1000, 1), 999));
+    print(sum(int.create(1000, 1), 999, -1));
     return 0;
 }
 // OUTPUT: before
