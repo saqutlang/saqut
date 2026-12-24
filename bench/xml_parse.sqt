@@ -1,0 +1,32 @@
+// Parses a document of about 5 MB (60000 elements with attributes, text and references) and
+// writes it again, several times. `saqut bench bench/xml_parse.sqt`.
+
+import { parseXml, XmlNode } from "xml";
+
+string document(items : int) {
+    let pieces : string[] = ["<?xml version=\"1.0\"?>\n<orders>\n"];
+    for (let i : int = 0; i < items; i += 1) {
+        pieces.push("  <order id=\"" + (i as string) +
+                    "\" state='open'><name>item &amp; more</name><price>19.90</price></order>\n");
+    }
+    pieces.push("</orders>\n");
+    return pieces.join("");
+}
+
+Result<long> run() {
+    let text : string = document(60000);
+    let total : long = 0;
+    for (let round : int = 0; round < 5; round += 1) {
+        let root : XmlNode = parseXml(text)?;
+        total += root.toString()?.byteLength as long;
+    }
+    return total;
+}
+
+void main() {
+    let total : long = run() catch e {
+        print(e.message);
+        yield 0;
+    };
+    print(total as string);
+}

@@ -2,6 +2,9 @@
 // hold, which a name is made of, and where a byte offset is. Used by std/xml.sqt and
 // std/xmlparser.sqt; a program needs only `"xml"`.
 
+// How deep elements may nest (DECISIONS.md K-149).
+export const xmlMaxDepth : int = 512;
+
 // Whether the byte at `offset` is there and is `value`: false outside the text.
 export bool xmlIs(text : string, offset : int, value : int) {
     return offset >= 0 && offset < text.byteLength && xmlByte(text, offset) == value;

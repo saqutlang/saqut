@@ -5,9 +5,8 @@
 // std/xmlparser.sqt, the character rules in std/xmlchars.sqt.
 
 import { xmlDocument } from "xmlparser";
-import { xmlSlice, xmlByte, xmlBadOffset, xmlBadReason, xmlIsName, xmlRepeated } from "xmlchars";
-
-export const xmlMaxDepth : int = 512;
+import { xmlSlice, xmlByte, xmlBadOffset, xmlBadReason, xmlIsName, xmlRepeated, xmlMaxDepth }
+    from "xmlchars";
 
 export struct XmlAttribute {
     name : string;
@@ -75,6 +74,7 @@ export Result<XmlNode> child(self : XmlNode, name : string) {
     return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count);
 }
 
+// The value of the attribute of this name, null when the element has none.
 export opt<string> attribute(self : XmlNode, name : string) {
     for (const attribute : XmlAttribute in self.attributes) {
         if (attribute.name == name) {
@@ -130,12 +130,14 @@ export void setAttribute(self : XmlNode, name : string, value : string) {
     self.attributes.push({name = name, value = value});
 }
 
+// Puts character data at the end of the content; the empty text adds nothing.
 export void addText(self : XmlNode, text : string) {
     if (text.byteLength > 0) {
         self.content.push({text = text, element = null});
     }
 }
 
+// Puts the element itself (not a copy) at the end of the content.
 export void addChild(self : XmlNode, child : XmlNode) {
     self.content.push({text = "", element = child});
 }

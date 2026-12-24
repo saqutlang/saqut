@@ -1,0 +1,98 @@
+// `xml`: a tree is a value like others. A parsed one is moved to another thread and back, copied,
+// given to `spawn`; a deep one too. What the receiver gets reads the same.
+// NO_LEAK
+// PARALLEL
+// OUTPUT: 200
+// OUTPUT: <doc n="199"><a k="v">same</a><a k="v">same</a>&amp;</doc>
+// OUTPUT: <t><u>1</u><u>2</u></t> 12
+// OUTPUT: <t><u>1</u><u>2</u></t>
+// OUTPUT: <t><u>1</u><u>2</u></t> 12
+// OUTPUT: 3582
+// OUTPUT: 3581
+
+import { parseXml, XmlNode } from "xml";
+
+string written(node : XmlNode) {
+    let text : string = node.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+Result<void> produce(out : channel<XmlNode>, documents : int) {
+    for (let i : int = 0; i < documents; i += 1) {
+        let root : XmlNode = parseXml("<doc n='" + (i as string) +
+                                      "'><a k='v'>same</a><a k='v'>same</a>&amp;</doc>")?;
+        out.send(root);
+    }
+    return;
+}
+
+void producer(out : channel<XmlNode>, documents : int) {
+    produce(out, documents) catch e {
+        print(e.message);
+    };
+    out.close();
+}
+
+void echo(input : channel<XmlNode>, out : channel<string>) {
+    for (const node : XmlNode in input) {
+        out.send(written(node));
+    }
+    out.close();
+}
+
+void one(node : XmlNode, out : channel<string>) {
+    out.send(written(node) + " " + node.text());
+}
+
+Result<XmlNode> deep() {
+    let pieces : string[] = [];
+    for (let i : int = 0; i < 512; i += 1) {
+        pieces.push("<d>");
+    }
+    for (let i : int = 0; i < 512; i += 1) {
+        pieces.push("</d>");
+    }
+    return parseXml(pieces.join(""));
+}
+
+Result<void> run() {
+    let nodes : channel<XmlNode> = channel<XmlNode>(4);
+    let lines : channel<string> = channel<string>(4);
+    spawn producer(nodes, 200);
+    spawn echo(nodes, lines);
+    let count : int = 0;
+    let last : string = "";
+    for (const line : string in lines) {
+        count += 1;
+        last = line;
+    }
+    print(count);
+    print(last);
+
+    let answers : channel<string> = channel<string>(1);
+    let tree : XmlNode = parseXml("<t><u>1</u><u>2</u></t>")?;
+    spawn one(copy tree, answers);
+    print(answers.receive() ?? "");
+    print(written(tree));
+    spawn one(tree, answers);
+    print(answers.receive() ?? "");
+
+    let tall : XmlNode = deep()?;
+    spawn one(copy tall, answers);
+    print((answers.receive() ?? "").byteLength);
+    let holder : channel<XmlNode> = channel<XmlNode>(1);
+    holder.send(tall);
+    let back : XmlNode = holder.receive() else {
+        return Error("nothing");
+    };
+    print(written(back).byteLength);
+    return;
+}
+
+void main() {
+    run() catch e {
+        print(e.message);
+    };
+}

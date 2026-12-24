@@ -3,9 +3,9 @@
 // does not recurse (open elements are a list), so depth never costs stack, and every byte is read
 // a bounded number of times. A program uses `parseXml` of `"xml"`.
 
-import { XmlNode, XmlAttribute, XmlPart, xmlMaxDepth } from "xml";
+import { XmlNode, XmlAttribute, XmlPart } from "xml";
 import { xmlIs, xmlByte, xmlSlice, xmlBadOffset, xmlBadReason, xmlNameEnd, xmlPlace,
-         xmlRepeated } from "xmlchars";
+         xmlRepeated, xmlMaxDepth } from "xmlchars";
 import { XmlReader, xmlError, xmlExpected, xmlLooksAt, xmlSpaceAt, xmlSkipSpace, xmlFind, xmlExpect, xmlName,
          xmlComment, xmlInstruction, xmlDeclaration, xmlReference, xmlAttributeValue }
     from "xmlscan";
