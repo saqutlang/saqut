@@ -28,6 +28,14 @@
 // OUTPUT: 65279
 import { parseJson, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 void letters(json : string) {
     let value : Json = parseJson(json) catch e {
         print(e.message);
@@ -68,7 +76,7 @@ int main() {
     letters("\"\\u0000\\u007F\\u07fF\\uFFFF\\ud800\\udc00\\uDBFF\\uDFFF\"");
     letters("\"é\\u00e9€😀\"");
     let all : Json = parseJson("\"\\u0000\\u0001\\u001F\\b\\f\\n\\r\\t\\\"\\\\\\/\"") catch e { return 1; };
-    print("0 " + all.toString());
+    print("0 " + written(all));
     bad("\"\n\"");
     bad("\"\t\"");
     bad("\"\\x41\"");

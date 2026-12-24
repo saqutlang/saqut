@@ -4,6 +4,21 @@
 // OUTPUT: both kinds seen: true
 import { parseJson, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+string indented(value : Json) {
+    let text : string = value.toPrettyString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 struct Random {
     state : long;
 }
@@ -47,16 +62,16 @@ int main() {
             continue;
         };
         accepted += 1;
-        let written : string = value.toString();
+        let written : string = written(value);
         let again : Json = parseJson(written) catch e {
             bad += 1;
             continue;
         };
-        let pretty : Json = parseJson(value.toPrettyString()) catch e {
+        let pretty : Json = parseJson(indented(value)) catch e {
             bad += 1;
             continue;
         };
-        if (again.toString() != written || pretty.toString() != written) {
+        if (written(again) != written || written(pretty) != written) {
             bad += 1;
         }
     }

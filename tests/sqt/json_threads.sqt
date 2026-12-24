@@ -7,6 +7,14 @@
 // NO_LEAK
 import { parseJson, newJsonObject, newJsonArray, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 Json sample() {
     let o : Json = newJsonObject();
     o.set("n", 0);
@@ -31,7 +39,7 @@ void changer(values : channel<Json>, done : channel<bool>) {
         return;
     };
     value.set("worker", true);
-    print("worker " + value.toString());
+    print("worker " + written(value));
     done.send(true);
 }
 
@@ -41,7 +49,7 @@ void reader(values : channel<Json>, done : channel<bool>) {
         return;
     };
     let n : int = value.getInt("name9") ?? -1;
-    print("moved " + value.toString() + " " + n.toString());
+    print("moved " + written(value) + " " + n.toString());
     done.send(true);
 }
 
@@ -65,7 +73,7 @@ int main() {
     values.send(copy value);
     spawn changer(values, done);
     done.receive();
-    print("main keeps " + value.toString());
+    print("main keeps " + written(value));
 
     values.send(value);
     spawn reader(values, done);
@@ -74,7 +82,7 @@ int main() {
     let made : channel<Json> = channel<Json>(1);
     spawn maker(made);
     let got : Json = made.receive() else { return 1; };
-    print("from worker " + got.toString());
+    print("from worker " + written(got));
 
     let stream : channel<Json> = channel<Json>(4);
     let sums : channel<int> = channel<int>(1);

@@ -3,6 +3,14 @@
 // OUTPUT: cuts 251 accepted 11 errors 240 stable 11
 import { parseJson, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 int main() {
     let samples : string[] = [
         "{{\"name\": \"Ada\", \"tags\": [\"a\\n\", \"é€😀\", -1.5e+10], \"ok\": true, \"no\": null}}",
@@ -29,8 +37,8 @@ int main() {
                 continue;
             };
             accepted += 1;
-            let again : Json = parseJson(value.toString()) catch e { continue; };
-            if (again.toString() == value.toString()) {
+            let again : Json = parseJson(written(value)) catch e { continue; };
+            if (written(again) == written(value)) {
                 stable += 1;
             }
         }

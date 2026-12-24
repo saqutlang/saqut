@@ -1,0 +1,132 @@
+// `json`: `set` and `push` take any value; what cannot be written is an error of `toString` and
+// `toPrettyString`, and the program goes on.
+// OUTPUT: toString: field "n": NaN and infinity cannot be written
+// OUTPUT: toString: field "n": NaN and infinity cannot be written
+// OUTPUT: toString: item 1: NaN and infinity cannot be written
+// OUTPUT: toString: item 0: NaN and infinity cannot be written
+// OUTPUT: toString: NaN and infinity cannot be written
+// OUTPUT: toString: field "s": the string is not valid UTF-8
+// OUTPUT: toString: item 0: the string is not valid UTF-8
+// OUTPUT: toString: a name is not valid UTF-8
+// OUTPUT: toString: field "in": item 0: the string is not valid UTF-8
+// OUTPUT: toString: item 0: nested deeper than 512 levels
+// OUTPUT: toString: field "back": item 0: nested deeper than 512 levels
+// OUTPUT: held: 2 bytes, has true
+// OUTPUT: number nan inf -inf
+// OUTPUT: expected an int, found the number nan
+// OUTPUT: expected a long, found the number inf
+// OUTPUT: field "n": expected an int, found the number -inf
+// OUTPUT: repaired {"n":0,"s":"ok"}
+// OUTPUT: still running
+// NO_LEAK
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+
+void show(value : Json) {
+    let compact : string = value.toString() catch e {
+        print(e.message);
+        return;
+    };
+    print("written " + compact.byteLength.toString());
+}
+
+string real(value : Json) {
+    let number : double = value.asDouble() catch e {
+        return e.message;
+    };
+    if (number != number) {
+        return "nan";
+    }
+    return number as string;
+}
+
+string kindOf(value : Json) {
+    if (value.isNumber()) {
+        return "number";
+    }
+    return "other";
+}
+
+int main() {
+    let zero : double = 0.0;
+    let badBytes : byte[] = [97, 255];
+    let bad : string = badBytes as string;
+
+    let o : Json = newJsonObject();
+    o.set("n", zero / zero);
+    show(o);
+    let pretty : string = o.toPrettyString() catch e {
+        yield e.message;
+    };
+    print(pretty);
+    let a : Json = newJsonArray();
+    a.push(1);
+    a.push(1.0 / zero);
+    show(a);
+    let b : Json = newJsonArray();
+    b.push(-1.0 / zero);
+    show(b);
+    let lone : Json = b.items() catch e { return 1; }[0];
+    show(lone);
+
+    let s : Json = newJsonObject();
+    s.set("s", bad);
+    show(s);
+    let t : Json = newJsonArray();
+    t.push(bad);
+    show(t);
+    let u : Json = newJsonObject();
+    u.set(bad, true);
+    show(u);
+    let w : Json = newJsonObject();
+    w.set("in", t);
+    show(w);
+
+    let root : Json = newJsonArray();
+    for (let i : int = 1; i < 513; i += 1) {
+        let outer : Json = newJsonArray();
+        outer.push(root);
+        root = outer;
+    }
+    let deep : string = root.toString() catch e {
+        yield e.message;
+    };
+    print(deep);
+    let self_ : Json = newJsonObject();
+    let back : Json = newJsonArray();
+    back.push(self_);
+    self_.set("back", back);
+    let cycle : string = self_.toString() catch e {
+        yield e.message;
+    };
+    print(cycle);
+    self_.set("back", 0); // ends the cycle
+
+    // the values are there to be read
+    let held : string = s.getString("s") ?? "";
+    print("held: " + held.byteLength.toString() + " bytes, has " + u.has(bad).toString());
+    let special : Json[] = a.items() catch e { return 1; };
+    let n : Json = o.get("n") catch e { return 1; };
+    print(kindOf(n) + " " + real(n) + " " + real(special[1]) + " " + real(lone));
+    let i : int = n.asInt() catch e {
+        print(e.message);
+        yield 0;
+    };
+    let l : long = special[1].asLong() catch e {
+        print(e.message);
+        yield 0;
+    };
+    o.set("n", -1.0 / zero);
+    let j : int = o.getInt("n") catch e {
+        print(e.message);
+        yield 0;
+    };
+
+    o.set("n", 0);
+    o.set("s", "ok");
+    let repaired : string = o.toString() catch e {
+        yield e.message;
+    };
+    print("repaired " + repaired);
+    print("still running");
+    return 0;
+}

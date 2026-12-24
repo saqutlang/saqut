@@ -6,6 +6,14 @@
 // OUTPUT: 1500000 2500002
 import { parseJson, newJsonObject, newJsonArray, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 int main() {
     let names : string[] = [];
     let items : string[] = [];
@@ -28,9 +36,9 @@ int main() {
         total += o.getLong(key) ?? 0;
     }
     print("read " + (o.count() ?? 0).toString() + " " + elements.length.toString() + " " + total.toString());
-    let written : string = value.toString();
+    let written : string = written(value);
     let again : Json = parseJson(written) catch e { return 1; };
-    print("same " + (again.toString() == written).toString() + " " + written.byteLength.toString());
+    print("same " + (written(again) == written).toString() + " " + written.byteLength.toString());
 
     let twice : Json = parseJson("{{" + members + ",\"key0\":0}}") catch e {
         print(e.message);
@@ -45,6 +53,6 @@ int main() {
     }
     let long_ : Json = parseJson("\"" + block.join("") + "\"") catch e { return 1; };
     let inside : string = long_.asString() ?? "";
-    print(inside.length.toString() + " " + long_.toString().byteLength.toString());
+    print(inside.length.toString() + " " + written(long_).byteLength.toString());
     return 0;
 }

@@ -22,7 +22,7 @@ Result<string> summarize(text : string) {
     let summary : Json = newJsonObject();
     summary.set("people", people.length);
     summary.set("adults", adults);
-    return summary.toPrettyString();
+    return summary.toPrettyString()?;
 }
 
 int main() {

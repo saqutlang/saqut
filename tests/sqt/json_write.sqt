@@ -27,6 +27,21 @@
 // OUTPUT: 2 1
 import { parseJson, newJsonObject, newJsonArray, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+string indented(value : Json) {
+    let text : string = value.toPrettyString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 int main() {
     let empty : Json = newJsonObject();
     let none : Json = newJsonArray();
@@ -41,9 +56,9 @@ int main() {
     o.setNull("n");
     o.set("o", empty);
     o.set("a", none);
-    print(o.toString());
+    print(written(o));
     o.set("s", 2); // replaces, the place in the order stays
-    print(o.toString());
+    print(written(o));
 
     let a : Json = newJsonArray();
     a.push("x");
@@ -58,7 +73,7 @@ int main() {
     let seven : Json = newJsonArray();
     seven.push(7);
     a.push(seven);
-    print(a.toString());
+    print(written(a));
 
     let inner : Json = newJsonObject();
     inner.set("k", newJsonArray());
@@ -66,17 +81,17 @@ int main() {
     let outer : Json = newJsonArray();
     outer.push(seven);
     o.set("a", outer);
-    print(o.toPrettyString());
+    print(indented(o));
 
-    let compact : Json = parseJson(o.toString()) catch e { print(e.message); return 1; };
-    let pretty : Json = parseJson(o.toPrettyString()) catch e { print(e.message); return 1; };
-    print("same: " + (compact.toString() == o.toString()).toString() + " "
-          + (pretty.toString() == o.toString()).toString());
+    let compact : Json = parseJson(written(o)) catch e { print(e.message); return 1; };
+    let pretty : Json = parseJson(indented(o)) catch e { print(e.message); return 1; };
+    print("same: " + (written(compact) == written(o)).toString() + " "
+          + (written(pretty) == written(o)).toString());
 
     let line : string = "";
     for (const text : string in ["12", "0", "[ ]", "{{ }}", "\"\"", " null\n", "\t5\r"]) {
         let value : Json = parseJson(text) catch e { print(e.message); return 1; };
-        line = line + value.toString() + " ";
+        line = line + written(value) + " ";
     }
     print(line.trim());
 
@@ -84,14 +99,14 @@ int main() {
     let kept : Json = newJsonArray();
     kept.push(1);
     holder.push(kept);
-    let before : string = holder.toString();
+    let before : string = written(holder);
     kept.push(2);
-    print("later change shows: " + before + " " + holder.toString());
+    print("later change shows: " + before + " " + written(holder));
 
     let names : Json = newJsonObject();
     names.set("a\tb", 1);
     names.set("", 2);
-    print(names.toString());
+    print(written(names));
     print((names.count() ?? 0).toString() + " " + (names.getInt("a\tb") ?? 0).toString());
     return 0;
 }

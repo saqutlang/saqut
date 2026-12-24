@@ -1,8 +1,9 @@
 // `import { parseJson, newJsonObject, newJsonArray, Json } from "json";`
 // JSON as RFC 8259 defines it, read and written strictly. A number keeps its text, so nothing is
 // rounded before the program asks for a type. Reading and writing are loops with their own stack:
-// nesting never uses the program's stack. Panic codes of `__panic`: 18 = wrong kind of value,
-// 19 = NaN or infinity, 20 = nested deeper than 512, 21 = a string that is not UTF-8.
+// nesting never uses the program's stack. No value makes `set` or `push` fail; what cannot be
+// written is an error of `toString` (DECISIONS.md K-149). Panic codes of `__panic`: 18 = `set` on
+// something that is not an object, `push` on something that is not an array.
 
 import { monotonicNanos } from "time";
 
@@ -51,11 +52,12 @@ export Json newJsonArray() {
 
 // The contents of an array or an object; any other value panics.
 JsonContents jsonContentsOf(value : Json) {
-    if (value.contents == null) {
+    let contents : JsonContents = value.contents else {
         __panic(18);
-    }
-    let none : JsonContents = {values = [], names = [], slots = [], base = 0};
-    return value.contents ?? none;
+        let none : JsonContents = {values = [], names = [], slots = [], base = 0};
+        return none; // never reached
+    };
+    return contents;
 }
 
 // ---- names of an object
@@ -172,16 +174,16 @@ int jsonUtf8Width(text : string, at : int) {
     return width;
 }
 
-// A string or a name the program puts into a value must be text that can be written.
-void jsonRequireUtf8(text : string) {
+bool jsonIsUtf8(text : string) {
     let at : int = 0;
     while (at < text.byteLength) {
         let width : int = jsonUtf8Width(text, at);
         if (width == 0) {
-            __panic(21);
+            return false;
         }
         at = at + width;
     }
+    return true;
 }
 
 // ---- reading text
@@ -657,6 +659,29 @@ string jsonMismatch(label : string, wanted : string, value : Json) {
     return label + "expected " + wanted + ", found " + jsonDescribe(value);
 }
 
+// NaN and the infinities (`nan`, `inf`): no parsed number has an `n`, only one the program stored.
+bool jsonIsFiniteText(text : string) {
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        if ((__string_byte(text, i) as int) == 110) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The NaN or the infinity that was stored.
+double jsonSpecialDouble(text : string) {
+    let zero : double = 0.0;
+    if (text == "inf") {
+        return 1.0 / zero;
+    }
+    if (text == "-inf") {
+        return -1.0 / zero;
+    }
+    return zero / zero;
+}
+
 // An integer is written without a point and without an exponent: `1.0` and `1e2` are not one.
 bool jsonIsWholeText(text : string) {
     let length : int = text.byteLength;
@@ -684,7 +709,8 @@ Result<bool> jsonBoolOf(value : Json, label : string) {
 }
 
 Result<int> jsonIntOf(value : Json, label : string) {
-    if (value.tag != JsonKind.Number || !jsonIsWholeText(value.payload)) {
+    if (value.tag != JsonKind.Number || !jsonIsFiniteText(value.payload) ||
+        !jsonIsWholeText(value.payload)) {
         return Error(jsonMismatch(label, "an int", value));
     }
     let number : int = int.parse(value.payload) catch problem {
@@ -694,7 +720,8 @@ Result<int> jsonIntOf(value : Json, label : string) {
 }
 
 Result<long> jsonLongOf(value : Json, label : string) {
-    if (value.tag != JsonKind.Number || !jsonIsWholeText(value.payload)) {
+    if (value.tag != JsonKind.Number || !jsonIsFiniteText(value.payload) ||
+        !jsonIsWholeText(value.payload)) {
         return Error(jsonMismatch(label, "a long", value));
     }
     let number : long = long.parse(value.payload) catch problem {
@@ -718,10 +745,14 @@ bool jsonIsNonZeroText(text : string) {
     return false;
 }
 
-// The nearest double; a number too large or too small to be one is an error.
+// The nearest double; a number too large or too small to be one is an error. A NaN or an infinity
+// the program stored is given back as it is.
 Result<double> jsonDoubleOf(value : Json, label : string) {
     if (value.tag != JsonKind.Number) {
         return Error(jsonMismatch(label, "a number", value));
+    }
+    if (!jsonIsFiniteText(value.payload)) {
+        return jsonSpecialDouble(value.payload);
     }
     let problem : string = label + "the number " + jsonShortNumber(value.payload) +
                            " does not fit a double";
@@ -828,14 +859,15 @@ export Result<int> count(self : Json) {
     return jsonContentsOf(self).values.length;
 }
 
-// ---- writing: `set` puts a field into an object, `push` appends to an array. The value is not
-// copied: a later change of it shows in the container.
+// ---- writing: `set` puts a field into an object, `push` appends to an array. No value and no name
+// makes them fail (`toString` reports what cannot be written). `set` on something that is not an
+// object and `push` on something that is not an array panic (code 18), like an index out of range.
+// A value is not copied: a later change of it shows in the container.
 
 export void set(self : Json, name : string, value : Json) {
     if (self.tag != JsonKind.Object) {
         __panic(18);
     }
-    jsonRequireUtf8(name);
     let contents : JsonContents = jsonContentsOf(self);
     let position : int = jsonFindName(contents, name) else {
         jsonAddName(contents, name);
@@ -853,7 +885,6 @@ export void push(self : Json, value : Json) {
 }
 
 Json jsonText(value : string) {
-    jsonRequireUtf8(value);
     return jsonScalar(JsonKind.Text, value);
 }
 
@@ -862,9 +893,6 @@ Json jsonBool(value : bool) {
 }
 
 Json jsonDouble(value : double) {
-    if (value - value != 0.0) { // NaN and the infinities
-        __panic(19);
-    }
     return jsonScalar(JsonKind.Number, value as string);
 }
 
@@ -969,14 +997,21 @@ void jsonWriteQuoted(out : byte[], text : string) {
     out.push(34);
 }
 
-void jsonWriteScalar(out : byte[], value : Json) {
+Result<void> jsonWriteScalar(out : byte[], value : Json) {
     if (value.tag == JsonKind.Text) {
+        if (!jsonIsUtf8(value.payload)) {
+            return Error("the string is not valid UTF-8");
+        }
         jsonWriteQuoted(out, value.payload);
     } else if (value.tag == JsonKind.Null) {
         jsonAppendText(out, "null");
     } else {
+        if (value.tag == JsonKind.Number && !jsonIsFiniteText(value.payload)) {
+            return Error("NaN and infinity cannot be written");
+        }
         jsonAppendText(out, value.payload);
     }
+    return;
 }
 
 // In the indented form: a new line, two spaces for each level.
@@ -992,13 +1027,13 @@ void jsonWriteBreak(out : byte[], pretty : bool, depth : int) {
 
 // A value that is complete at once is written whole; of a container with members the opening
 // bracket is written and the container goes on `open`, with the position 0 on `next`.
-void jsonWriteStart(out : byte[], value : Json, open : Json[], next : int[]) {
+Result<void> jsonWriteStart(out : byte[], value : Json, open : Json[], next : int[]) {
     if (value.tag != JsonKind.Array && value.tag != JsonKind.Object) {
-        jsonWriteScalar(out, value);
+        jsonWriteScalar(out, value)?;
         return;
     }
-    if (open.length >= 512) {
-        __panic(20); // also a value that holds itself ends here
+    if (open.length >= 512) { // also a value that holds itself ends here
+        return Error("nested deeper than 512 levels");
     }
     if (value.tag == JsonKind.Array) {
         out.push(91);
@@ -1011,13 +1046,50 @@ void jsonWriteStart(out : byte[], value : Json, open : Json[], next : int[]) {
     }
     open.push(value);
     next.push(0);
+    return;
 }
 
-string jsonWriteJson(root : Json, pretty : bool) {
+// Where the member being written is, for a message: its name, or its number in an array after the
+// name of the nearest field around it. A name that is not UTF-8 is left out.
+string jsonPlace(open : Json[], next : int[]) {
+    let item : string = "";
+    for (let level : int = open.length - 1; level >= 0; level -= 1) {
+        let position : int = next[level] - 1;
+        if (open[level].tag == JsonKind.Array) {
+            if (item == "") {
+                item = "item " + (position as string) + ": ";
+            }
+            continue;
+        }
+        let name : string = jsonContentsOf(open[level]).names[position];
+        if (!jsonIsUtf8(name)) {
+            return item;
+        }
+        return jsonFieldLabel(name) + item;
+    }
+    return item;
+}
+
+// `"name":` of the member at `position` of an object.
+Result<void> jsonWriteName(out : byte[], name : string, pretty : bool) {
+    if (!jsonIsUtf8(name)) {
+        return Error("toString: a name is not valid UTF-8");
+    }
+    jsonWriteQuoted(out, name);
+    out.push(58);
+    if (pretty) {
+        out.push(32);
+    }
+    return;
+}
+
+Result<string> jsonWriteJson(root : Json, pretty : bool) {
     let out : byte[] = [];
     let open : Json[] = [];
     let next : int[] = [];
-    jsonWriteStart(out, root, open, next);
+    jsonWriteStart(out, root, open, next) catch problem {
+        return Error("toString: " + problem.message);
+    };
     while (open.length > 0) {
         let top : int = open.length - 1;
         let container : Json = open[top];
@@ -1035,24 +1107,24 @@ string jsonWriteJson(root : Json, pretty : bool) {
         }
         jsonWriteBreak(out, pretty, top + 1);
         if (container.tag == JsonKind.Object) {
-            jsonWriteQuoted(out, contents.names[position]);
-            out.push(58);
-            if (pretty) {
-                out.push(32);
-            }
+            jsonWriteName(out, contents.names[position], pretty)?;
         }
         next[top] = position + 1;
-        jsonWriteStart(out, contents.values[position], open, next);
+        jsonWriteStart(out, contents.values[position], open, next) catch problem {
+            return Error("toString: " + jsonPlace(open, next) + problem.message);
+        };
     }
     return out as string;
 }
 
-// The value as JSON text without any white space; `parseJson` of it gives the same value.
-export string toString(self : Json) {
-    return jsonWriteJson(self, false);
+// The value as JSON text without any white space; `parseJson` of it gives the same value. An
+// error: a string or a name that is not UTF-8, NaN or an infinity, more than 512 levels (also a
+// value that holds itself).
+export Result<string> toString(self : Json) {
+    return jsonWriteJson(self, false)?;
 }
 
 // The same, one field or item per line, indented by two spaces.
-export string toPrettyString(self : Json) {
-    return jsonWriteJson(self, true);
+export Result<string> toPrettyString(self : Json) {
+    return jsonWriteJson(self, true)?;
 }

@@ -21,6 +21,14 @@
 // OUTPUT: round trips: 14 of 14
 import { parseJson, newJsonArray, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 void show(text : string) {
     let value : Json = parseJson(text) catch e {
         print(e.message);
@@ -50,7 +58,7 @@ void show(text : string) {
     if (c == "") {
         c = d as string;
     }
-    print(value.toString() + " | " + a + " | " + b + " | " + c);
+    print(written(value) + " | " + a + " | " + b + " | " + c);
 }
 
 int main() {
@@ -71,7 +79,7 @@ int main() {
     for (const value : double in doubles) {
         list.push(value);
     }
-    let again : Json = parseJson(list.toString()) catch e {
+    let again : Json = parseJson(written(list)) catch e {
         print(e.message);
         return 1;
     };

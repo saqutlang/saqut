@@ -2,7 +2,7 @@
 //   saqut run --time bench/json_parse.sqt
 import { parseJson, newJsonObject, newJsonArray, Json } from "json";
 
-string sample() {
+Result<string> sample() {
     let list : Json = newJsonArray();
     for (let i : int = 0; i < 30000; i += 1) {
         let item : Json = newJsonObject();
@@ -13,19 +13,25 @@ string sample() {
         item.set("note", "a line\nwith \"quotes\" and é");
         list.push(item);
     }
-    return list.toString();
+    return list.toString()?;
+}
+
+Result<void> measure() {
+    let text : string = sample()?;
+    let total : long = 0;
+    for (let round : int = 0; round < 10; round += 1) {
+        let value : Json = parseJson(text)?;
+        let written : string = value.toString()?;
+        total += written.byteLength as long;
+    }
+    print(text.byteLength.toString() + " " + total.toString());
+    return;
 }
 
 int main() {
-    let text : string = sample();
-    let total : long = 0;
-    for (let round : int = 0; round < 10; round += 1) {
-        let value : Json = parseJson(text) catch e {
-            print(e.message);
-            return 1;
-        };
-        total += value.toString().byteLength as long;
-    }
-    print(text.byteLength.toString() + " " + total.toString());
+    measure() catch e {
+        print(e.message);
+        return 1;
+    };
     return 0;
 }

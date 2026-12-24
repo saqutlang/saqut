@@ -187,9 +187,6 @@ enum PanicCode : int32_t {
     PANIC_DECIMAL_OVERFLOW = 16, // `dec` arithmetic does not fit, in every build mode (K-138)
     PANIC_LATIN1 = 17,           // `latin1.encode`: a letter above U+00FF
     PANIC_JSON_KIND = 18,        // `json`: set or push on a value of another kind
-    PANIC_JSON_NUMBER = 19,      // `json`: NaN and infinity cannot be written
-    PANIC_JSON_DEPTH = 20,       // `json`: toString of a value nested deeper than 512
-    PANIC_JSON_TEXT = 21,        // `json`: a string that is not valid UTF-8
 };
 
 const char *panicMessage(int32_t code);

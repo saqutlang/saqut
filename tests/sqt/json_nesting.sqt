@@ -18,6 +18,21 @@
 // OUTPUT: sent 1024 1024
 import { parseJson, newJsonArray, Json } from "json";
 
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+string indented(value : Json) {
+    let text : string = value.toPrettyString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
 string repeated(part : string, count : int) {
     let parts : string[] = [];
     for (let i : int = 0; i < count; i += 1) {
@@ -40,7 +55,7 @@ void all() {
         print(e.message);
         return;
     };
-    print("arrays 512 ok " + value.toString().length.toString());
+    print("arrays 512 ok " + written(value).length.toString());
     show(repeated("[", 513) + repeated("]", 513), "513 accepted");
     show(repeated("{{\"a\":", 511) + "{{}}" + repeated("}}", 511), "objects 512 ok");
     show(repeated("{{\"a\":", 512) + "{{}}" + repeated("}}", 512), "objects 513 accepted");
@@ -59,12 +74,12 @@ void receive(values : channel<Json>, done : channel<bool>) {
         done.send(false);
         return;
     };
-    let back : Json = parseJson(value.toString()) catch e {
+    let back : Json = parseJson(written(value)) catch e {
         print(e.message);
         done.send(false);
         return;
     };
-    print("sent " + value.toString().length.toString() + " " + back.toString().length.toString());
+    print("sent " + written(value).length.toString() + " " + written(back).length.toString());
     done.send(true);
 }
 
@@ -80,9 +95,9 @@ int main() {
         outer.push(root);
         root = outer;
     }
-    let text : string = root.toString();
+    let text : string = written(root);
     print("built 512 " + text.length.toString() + " pretty "
-          + (root.toPrettyString().byteLength > 500000).toString());
+          + (indented(root).byteLength > 500000).toString());
     let values : channel<Json> = channel<Json>(1);
     values.send(copy root);
     spawn receive(values, done);
