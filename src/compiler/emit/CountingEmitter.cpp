@@ -52,7 +52,12 @@ Val CountingEmitter::retainIfFromContainer(Val value, int elementMutation, int f
         compilerMutation() == (value.fromField ? fieldMutation : elementMutation))
         return value;
     hir::Var *stamp = newStamp();
-    builder_.retain(types_.hirType(value.type), value.value, stamp);
+    hir::Value *reference = value.value;
+    // already waiting in its boxed spill slot (a splitting operand came first)
+    if (reference->vkind == hir::ValueKind::Var &&
+        state_.boxed.count(static_cast<hir::Var *>(reference)) != 0)
+        reference = builder_.optUnwrap(types_.hirType(value.type), reference);
+    builder_.retain(types_.hirType(value.type), reference, stamp);
     value.stamp = stamp;
     value.own = Own::Owned;
     value.fromContainer = false;

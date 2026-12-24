@@ -1,6 +1,7 @@
 #include "runtime/isolate.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
+#include "runtime/terminal_mode.h"
 
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
@@ -81,7 +82,7 @@ void checkIsolateThread(const Isolate *isolate) {
         return;
     std::fflush(stdout);
     std::fputs("saqut runtime: isolate code ran on another OS thread\n", stderr);
-    _exit(102);
+    endProcess(102);
 }
 
 Isolate *isolateCreate() {

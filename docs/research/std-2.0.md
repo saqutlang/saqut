@@ -124,7 +124,7 @@ struct Match { text, start, end, groups }   group(self, name) : opt<string>
 Süresi metnin uzunluğuyla doğru orantılı kalır (Thompson/Pike): kötü bir desen programı kilitleyemez. Bu yüzden geri başvuru (`\1`) ve bakış (`(?=`) yok, yazılırsa açık hata.
 
 ### `Map<K, V>` ve `Set<T>`: PLAN.md'deki tasarım
-`Hashable` kısıtı derleyicide. Sürümü kullanıcıya soruldu (öneri: 2.0).
+`Hashable` kısıtı derleyicide. 2.0'a giriyor ve öncelikli (K-158).
 
 ## Dalga 3: uygulama yazmayı kolaylaştıranlar
 ```
@@ -137,8 +137,22 @@ ini / env dosyası / url: parseIni parseEnvFile parseUrl parseQuery buildQuery
 toml:   parseToml
 ```
 
+## HTTP ve ağ: Node'un `http` düzeyi (K-158)
+
+Bugün var: sunucu, `accept`/`reply`, bağlantıyı açık tutma, sınırlar ve süreler, `matchPath`, dosya yanıtı. Yazılacaklar, sırayla:
+1. **İstemci:** `httpGet(url)`, `httpRequest(HttpClientRequest)`: yöntem, başlık, gövde, zaman aşımı, yönlendirme sınırı, bağlantıyı yeniden kullanma. Yanıt gövdesi sınırlı bellekte ya da akarak.
+2. **Akan yanıt:** `exchange.start(status, headers) : Result<HttpBody>`, `body.write(bytes)`, `body.close()`; uzunluk bilinmiyorsa parçalı (chunked). Sunucudan olay (SSE) bununla yazılır.
+3. **Akan istek gövdesi:** büyük yükleme belleğe alınmadan `read(max)` ile okunur; sınır sunucuya verilir.
+4. **Dosya yanıtı:** belleğe almadan gönderme, `Range` (206), `ETag`/`Last-Modified` (304), MIME tablosu.
+5. **Ayarlar:** gövde, başlık, süre ve bağlantı sınırları `httpListen(address, port, options)` ile.
+6. **Yardımcılar:** sorgu ve form gövdesi okuma (URL modülüyle), çerez okuma ve yazma, `multipart/form-data`, istemcinin adresi.
+7. **Yükseltme:** bağlantıyı devralma (`Upgrade`); üstüne WebSocket yazılabilir.
+8. **`net`:** uzak ve yerel adres, ad çözme (`lookup`), Unix soketi, UDP.
+
+Biçim: `server.accept()`, `exchange.reply(...)` gibi noktayla çağrılan fonksiyonlar; veri düz struct'ta kalır, çünkü thread'e gönderilir.
+
 ## 2.0'dan sonra
-HTTP istemcisi, UDP, DNS sorgusu, TLS, Unix soketi; sıkıştırma (gzip, zstd: gömülecek C kütüphanesi ister); YAML; imza ve şifreleme (OpenSSL ile); paylaşımlı bellek; dinamik kütüphane.
+TLS (HTTPS 2.0'a girsin mi: kullanıcıda); sıkıştırma (gzip, zstd: gömülecek C kütüphanesi ister); YAML; imza ve şifreleme (OpenSSL ile); paylaşımlı bellek; dinamik kütüphane.
 
 ## `serialize`
 

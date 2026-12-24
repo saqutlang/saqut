@@ -2,6 +2,7 @@
 // the thread asked for when it switched back. Sleeping threads wait in a heap; a callback group
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
 #include "runtime/scheduler.h"
+#include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
 #include "support/CompilerMutation.h"
 
@@ -54,7 +55,7 @@ void wakeSleepers(Scheduler &scheduler) {
     std::fflush(stdout);
     std::fputs("fatal: all green threads are asleep (deadlock)\n", stderr);
     std::fflush(stderr);
-    _exit(101);
+    endProcess(101);
 }
 
 // Counts itself as sleeping and then looks at the queues once more: whoever queued a thread without

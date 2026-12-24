@@ -1,0 +1,96 @@
+// std "random": the module's generator: ranges, their ends, threads, no fixed seed.
+import { randomInt, randomLong, randomDouble, randomBool, randomBytes, shuffle, pick }
+    from "random";
+import { INT_MIN, INT_MAX, LONG_MIN, LONG_MAX } from "math";
+
+// how often each of -2 .. 2 comes up in 50000 draws: each near 10000
+bool even() {
+    let counts : int[] = [0, 0, 0, 0, 0];
+    for (let i : int = 0; i < 50000; i += 1) {
+        counts[randomInt(-2, 2) + 2] += 1;
+    }
+    for (const count : int in counts) {
+        if (count < 9000 || count > 11000) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void worker(results : channel<long>) {
+    let ok : bool = true;
+    for (let i : int = 0; i < 20000; i += 1) {
+        let value : int = randomInt(10, 12);
+        ok = ok && value >= 10 && value <= 12;
+    }
+    if (ok) {
+        results.send(randomLong(LONG_MIN, LONG_MAX));
+    } else {
+        results.send(0);
+    }
+}
+
+int main() {
+    print((even()).toString());
+    let ok : bool = true;
+    let negative : bool = false;
+    let positive : bool = false;
+    let low : bool = false;
+    for (let i : int = 0; i < 10000; i += 1) {
+        let whole : int = randomInt(INT_MIN, INT_MAX);
+        negative = negative || whole < 0;
+        positive = positive || whole > 0;
+        let edge : int = randomInt(INT_MAX - 1, INT_MAX);
+        ok = ok && edge >= INT_MAX - 1;
+        low = low || edge == INT_MAX - 1;
+        let unit : double = randomDouble();
+        ok = ok && unit >= 0.0 && unit < 1.0;
+        let wide : long = randomLong(-3, LONG_MAX);
+        ok = ok && wide >= -3;
+    }
+    print((ok).toString() + " " + (negative).toString() + " " + (positive).toString() + " "
+          + (low).toString());
+    print((randomInt(4, 4)).toString() + " " + (randomLong(LONG_MAX, LONG_MAX)).toString() + " "
+          + (randomBytes(0).length).toString() + " " + (randomBytes(1001).length).toString());
+    let heads : int = 0;
+    for (let i : int = 0; i < 10000; i += 1) {
+        if (randomBool()) {
+            heads += 1;
+        }
+    }
+    print((heads > 4500 && heads < 5500).toString());
+    let cards : int[] = [];
+    for (let i : int = 0; i < 52; i += 1) {
+        cards.push(i);
+    }
+    shuffle(cards);
+    let moved : bool = false;
+    let total : int = 0;
+    for (let i : int = 0; i < 52; i += 1) {
+        moved = moved || cards[i] != i;
+        total += cards[i];
+    }
+    print((moved).toString() + " " + (total).toString());
+    let none : int[] = [];
+    print((pick(none) == null).toString() + " " + ((pick(cards) ?? -1) >= 0).toString());
+    let results : channel<long> = channel<long>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn worker(results);
+    }
+    let seen : long[] = [];
+    let distinct : bool = true;
+    for (let i : int = 0; i < 8; i += 1) {
+        let value : long = results.receive() ?? 0;
+        distinct = distinct && value != 0 && !seen.contains(value);
+        seen.push(value);
+    }
+    print((distinct).toString());
+    return 0;
+}
+// OUTPUT: true
+// OUTPUT: true true true true
+// OUTPUT: 4 9223372036854775807 0 1001
+// OUTPUT: true
+// OUTPUT: true 1326
+// OUTPUT: true true
+// OUTPUT: true

@@ -27,9 +27,10 @@ inline constexpr int kErrorRange = -6;
 inline constexpr int kErrorZeroArgument = -7;
 inline constexpr int kErrorOutputTooLarge = -8;
 inline constexpr int kErrorInputClosed = -9;
-inline constexpr int kErrorVariableName = -10;
-inline constexpr int kErrorZeroVariable = -11;
-inline constexpr int kErrorTimedOut = -12; // the std wrapper writes the text, it knows the time
+inline constexpr int kErrorNotTerminal = -10;
+inline constexpr int kErrorVariableName = -11;
+inline constexpr int kErrorZeroVariable = -12;
+inline constexpr int kErrorTimedOut = -13; // the std wrapper writes the text, it knows the time
 
 // The longest array the language can index (`.length` is an `int`).
 inline constexpr int64_t kMaxArrayLength = INT32_MAX;

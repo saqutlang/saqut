@@ -21,8 +21,11 @@ std::unordered_set<const void *> ReachabilityAnalysis::reachableFunctions() cons
         }
     for (const ModuleValueInfo *global : program_.globals)
         work.push_back(global);
+    // The methods of a class are all compiled, a std class's too (`Random`): what they call has to
+    // be declared even when the program never calls the method.
     for (auto &method : program_.methods)
-        if (!method->module->isStandard)
+        if (!method->module->isStandard ||
+            compilerMutation() != 962) // mutation 962: a std class's methods call nothing
             work.push_back(method.get());
     for (auto &info : program_.structs) // the field defaults of a class
         if (info->classInfo != nullptr)

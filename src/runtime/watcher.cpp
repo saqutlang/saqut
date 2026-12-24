@@ -2,6 +2,7 @@
 // that became ready before the registration reports at once, so no wakeup is lost. The watcher's
 // lock is taken before a scheduler's lock, never the other way round.
 #include "runtime/watcher.h"
+#include "runtime/terminal_mode.h"
 
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
@@ -201,7 +202,7 @@ void startWatcher() {
     rings.data.fd = alarm;
     if (epoll < 0 || alarm < 0 || epoll_ctl(epoll, EPOLL_CTL_ADD, alarm, &rings) != 0) {
         std::fputs("fatal: cannot create the descriptor watcher\n", stderr);
-        _exit(101);
+        endProcess(101);
     }
     state.epoll = epoll;
     state.owner = getpid();

@@ -16,6 +16,9 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| `math` tamamlandı (trigonometri, logaritma, bit işlemleri, `clamp`, `gcd`…) | `sin(x)`, `clamp(n, 0, 10)`, `countOnes(bits)` | birleşti | **yazılacak:** `math` sayfasına ekler |
+| Rastgele sayılar: hızlı ve güvenli olan ayrı | `randomInt(1, 6)`, `new Random(2026)`, `secureBytes(32)`, `uuid()` | birleşti | **yazılacak:** yeni `random` sayfası, `examples/dice.sqt` örneğiyle (parola için yalnız `secure…`) |
+| Terminalden tuş tuş okuma, terminal boyutu | `import { read } from "stdin";`, `import { setRaw, size, Size } from "terminal";` | birleşti, denetlendi | **yazılacak:** yeni `terminal` sayfası, `examples/keys.sqt` örneğiyle (Ctrl+C'nin bayt 3 geldiği yazsın) |
 | `bench --profile` derlemeyi aşama aşama gösterir | `saqut bench app.sqt --profile` | birleşti, denetlendi | **yazılacak:** komut satırı sayfasındaki örnek çıktı ve açıklaması (site beta.1'i anlatıyor) |
 | JSON: `json` modülü (katı okuma, kurma, yazma; hata satır, sütun ve alan adı söyler) | `let user : Json = parseJson(text)?;`, `user.getString("name")?`, `user.toString()?` | birleşti, denetlendi | **yazılacak:** yeni `json` sayfası, `examples/json.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | XML: `xml` modülü (DTD'siz, katı okuma, kurma, yazma) | `let root : XmlNode = parseXml(text)?;`, `root.child("title")?.text()` | birleşti, denetlendi | **yazılacak:** yeni `xml` sayfası, `examples/xml.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
@@ -33,6 +36,10 @@
 - Biten bir alt sürecin `input` tanıtıcısı program sonuna kadar açık kalıyordu.
 - Yarıda kesilen `build` ve `bench` geçici klasörünü bırakıyordu.
 - `main`'in yığını taşınca ya da çok fazla thread açılınca, çıktı dosyaya veya boruya gidiyorsa önceki `print` satırları kayboluyordu.
+- `"x" + a.toString() + oku()?` gibi bir ifadede `oku()` hata verince (ya da `return`, `break`, `continue`, `yield` ile çıkılınca) önce hesaplanan değerlerin belleği geri verilmiyordu.
+- Alandan okunan bir değer ile `??` aynı çağrının argümanlarıysa derleyici iç hata verebiliyordu.
+- Std'deki bir sınıfın hiç çağrılmayan metodu derleyiciyi çökertebiliyordu.
+- Bozuk UTF-8 içeren metinde `for..in`, `length` ve `at`'ten farklı sayıda harf veriyor, metnin sonundan taşabiliyordu; artık üçü aynı.
 
 ## 2.0.0-beta.1 (2026-12-24)
 

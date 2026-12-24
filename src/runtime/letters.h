@@ -1,5 +1,10 @@
 // The letters (code points) of a string and where they start (DECISIONS.md K-87).
 //
+// A letter starts at byte 0 or at a byte that is not a continuation byte and ends before the next
+// such byte, or at the end of the text; also in invalid UTF-8. `at` and the for-each both take the
+// end from `rt_string_letter`. A string has `length` letters; continuation bytes at its very start
+// are letter 0, so the last letter of such a text is out of reach.
+//
 // A string's block is {rc, desc, len, letters, bytes, tail, table}. The table makes `at` and
 // `slice` of a text that is not ASCII independent of its length: entry k (k = 1 ..= len / 256) is
 // the number of letters that start before byte k * 256. It has its room in every block (nothing for

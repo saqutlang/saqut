@@ -9,10 +9,11 @@
 // OUTPUT: 3 q q
 // OUTPUT: é€👍 3
 // OUTPUT: 1 1 1
-// OUTPUT: 1 1 2 195
+// OUTPUT: 1 1 1 195
 // OUTPUT: 3 2
 // OUTPUT: 1 2 3 4 5 6 7 8 9 10
-// OUTPUT: 1 0
+// OUTPUT: 1 65341
+// OUTPUT: 233 97
 // OUTPUT: hi! h
 // OUTPUT: 1
 // OUTPUT: 1
@@ -78,7 +79,7 @@ int main() {
     print((("".split("").length + 1) as string) + " " + (("x".slice(0, 0).byteLength + 1) as string)
         + " " + ("x".at(0).length as string));
     // broken UTF-8: a lone byte above 127 is one byte and stays that byte, a cut sequence at the
-    // end keeps its two bytes
+    // end keeps its own bytes and no more
     let lone : byte[] = [128];
     let cut : byte[] = [195];
     let alone : string = (lone as string).at(0);
@@ -105,7 +106,7 @@ int main() {
         }
     }
     print(sizes.join(" "));
-    // a byte after a piece must not show up where the zero tail is read (a cut sequence)
+    // a piece of a broken text ends where it was cut; a cut sequence is U+FFFD (65533 - 192)
     let head : byte[] = [97, 195, 169];
     let cutLead : string = (head as string).slice(0, 1) + "";
     let lead : byte[] = [195, 120, 121];
@@ -115,6 +116,16 @@ int main() {
         code = c;
     }
     print((cutLead.byteLength as string) + " " + (((code as int) - 192) as string));
+    // in a text that is not ASCII the for-each looks one byte past an ASCII letter: there it must
+    // find the zero tail, not the continuation byte that follows the piece in its source
+    let separator : byte[] = [128];
+    let source : byte[] = [195, 169, 97, 128];
+    let parts : string[] = (source as string).split(separator as string);
+    let points : string = "";
+    for (const c : uint in parts[0]) {
+        points = points + " " + (c as string);
+    }
+    print(points.trim());
     // ready letters cross threads in both directions
     let input : channel<string> = channel<string>(2);
     let output : channel<string> = channel<string>(1);

@@ -5,6 +5,7 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
 #include "support/CompilerMutation.h"
 
@@ -35,7 +36,7 @@ StackPool &stackPool() {
 [[noreturn]] void outOfMemory(const char *detail) {
     std::fflush(stdout); // what the program printed before
     std::fprintf(stderr, "panic: out of memory%s at <unknown>:0:0\n", detail);
-    _exit(101);
+    endProcess(101);
 }
 
 char *mapAlignedStack() {
@@ -120,7 +121,7 @@ void resetRecord(GreenThread *thread) {
     // not `rt_panic`: a debugger has reported the fault and would stop there once more
     std::fflush(stdout);
     std::fprintf(stderr, "panic: %s at <unknown>:0:0\n", panicMessage(PANIC_STACK_OVERFLOW));
-    _exit(101);
+    endProcess(101);
 }
 
 thread_local stack_t tlsPreviousStack{};
@@ -141,9 +142,10 @@ void overflowHandler(int, siginfo_t *info, void *context) {
         static const char message[] = "panic: stack overflow at <unknown>:0:0\n";
         ssize_t ignored = write(STDERR_FILENO, message, sizeof message - 1);
         (void)ignored;
-        _exit(101);
+        endProcess(101);
     }
-    signal(SIGSEGV, SIG_DFL); // not ours: fault again with the default action
+    // not ours: fault again with the default action (which restores a raw terminal first)
+    signal(SIGSEGV, defaultSignalHandler());
 }
 
 } // namespace

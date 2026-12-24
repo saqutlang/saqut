@@ -118,8 +118,8 @@ class HirEmitter {
     emit::ForEachEmitter forEach_{context_,    callSites_,   cells_,  counting_,  expressions_,
                                   flow_,       functions_,   locals_, optionals_, scopes_,
                                   statements_, stringLoops_, types_};
-    emit::StringLoopEmitter stringLoops_{context_, cells_,      expressions_, flow_, locals_,
-                                         scopes_,  statements_, strings_,     types_};
+    emit::StringLoopEmitter stringLoops_{context_, cells_,  expressions_, externs_, flow_,
+                                         locals_,  scopes_, statements_,  strings_, types_};
     emit::LambdaEmitter lambdas_{context_,   conversions_, counting_, expressions_,
                                  functions_, scopes_,      types_};
     emit::CellEmitter cells_{context_, counting_, lambdas_, locals_, scopes_, types_};

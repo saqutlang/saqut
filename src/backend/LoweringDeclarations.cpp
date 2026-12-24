@@ -45,6 +45,10 @@ void FunctionDeclarer::addFunctionAttributes(const Function &f, llvm::Function *
         F->setDoesNotAccessMemory();
     else if (f.attrs & FnAttr::ReadOnly)
         F->setOnlyReadsMemory();
+    if (f.attrs & FnAttr::Returns) {
+        F->addFnAttr(llvm::Attribute::WillReturn);
+        F->addFnAttr(llvm::Attribute::NoUnwind);
+    }
 }
 
 void FunctionDeclarer::addParameterAttributes(const Function &f, llvm::Function *F) {

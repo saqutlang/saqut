@@ -1,0 +1,291 @@
+// `import { randomInt, shuffle, Random, secureBytes, uuid } from "random";` (DECISIONS.md K-155).
+// Two sources of chance:
+//  - `randomInt`, `shuffle`, ... and `new Random(seed)`: xoshiro256**, fast, NOT for secrets;
+//  - `secureBytes`, `secureInt`, `uuid`: the kernel's `getrandom`, for passwords, keys and tokens.
+// The module's own generator lives in the runtime, one state per worker thread, so that threads
+// never wait for each other; it is seeded by the kernel at its first use (runtime/ffi_random.cpp).
+// Panic codes of `__panic`: 7 = negative count, 19 = low > high.
+
+import { leadingZeros } from "math";
+
+ulong systemNext() : rt_random_next from "runtime";
+bool secureFill(into : byte[], count : int) : rt_random_secure from "runtime";
+string randomReason() : rt_ffi_error_reason from "runtime";
+void rangeNote(low : string, high : string) : rt_math_range_note from "runtime";
+
+// ---- arithmetic that wraps (`+` and `*` panic on overflow under `--debug`)
+
+ulong wrapAdd(a : ulong, b : ulong) {
+    let half : ulong = 0xFFFFFFFF;
+    let low : ulong = (a & half) + (b & half);
+    let high : ulong = (a >> 32) + (b >> 32) + (low >> 32);
+    return (high << 32) | (low & half);
+}
+
+ulong wrapMultiply(a : ulong, b : ulong) {
+    let half : ulong = 0xFFFFFFFF;
+    let low : ulong = (a & half) * (b & half);
+    let cross : ulong = (((a & half) * (b >> 32)) & half) + (((a >> 32) * (b & half)) & half);
+    return wrapAdd(low, cross << 32);
+}
+
+ulong rotateBits(value : ulong, count : ulong) {
+    return (value << count) | (value >> (64 - count));
+}
+
+// The finishing step of splitmix64.
+ulong splitMix(state : ulong) {
+    let z : ulong = wrapMultiply(state ^ (state >> 30), 0xBF58476D1CE4E5B9);
+    z = wrapMultiply(z ^ (z >> 27), 0x94D049BB133111EB);
+    return z ^ (z >> 31);
+}
+
+// ---- what a generator is asked for; `generator` null: the module's own
+
+ulong draw(generator : opt<Random>) {
+    let seeded : Random = generator else {
+        return systemNext();
+    };
+    return seeded.nextUlong();
+}
+
+// 0 .. span, every value equally likely: as many high bits as `span` has, drawn again while the
+// result is above it (fewer than two draws on average, no modulo bias).
+ulong upTo(span : ulong, generator : opt<Random>) {
+    if (span == 0) {
+        return 0;
+    }
+    let shift : ulong = leadingZeros(span) as ulong;
+    let value : ulong = draw(generator) >> shift;
+    while (value > span) {
+        value = draw(generator) >> shift;
+    }
+    return value;
+}
+
+// With the sign bit flipped, the order of `long` is the order of `ulong`: `high - low` cannot
+// overflow, not even for the whole range.
+long between(low : long, high : long, generator : opt<Random>) {
+    let sign : ulong = 0x8000000000000000;
+    let bottom : ulong = (low as ulong) ^ sign;
+    let top : ulong = (high as ulong) ^ sign;
+    return ((bottom + upTo(top - bottom, generator)) ^ sign) as long;
+}
+
+double unit(bits : ulong) {
+    return ((bits >> 11) as double) * (1.0 / 9007199254740992.0);
+}
+
+void fillRandom(into : byte[], count : int, generator : opt<Random>) {
+    let bits : ulong = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        if (i % 8 == 0) {
+            bits = draw(generator);
+        }
+        into.push((bits >> ((i % 8 * 8) as ulong)) as byte);
+    }
+}
+
+void shuffleBy<T>(items : T[], generator : opt<Random>) {
+    for (let i : int = items.length - 1; i > 0; i -= 1) {
+        let other : int = upTo(i as ulong, generator) as int;
+        let kept : T = items[i];
+        items[i] = items[other];
+        items[other] = kept;
+    }
+}
+
+opt<T> pickBy<T>(items : T[], generator : opt<Random>) {
+    if (items.length == 0) {
+        return null;
+    }
+    return items[upTo((items.length - 1) as ulong, generator) as int];
+}
+
+// ---- the module's generator
+
+// A whole number from `low` to `high`, both included, each equally likely. `low` greater than
+// `high` is a programming error: a panic. Not for secrets (see `secureInt`).
+export int randomInt(low : int, high : int) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return between(low as long, high as long, null) as int;
+}
+
+// The same for `long`. Not for secrets.
+export long randomLong(low : long, high : long) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return between(low, high, null);
+}
+
+// 0 up to but not including 1. Not for secrets.
+export double randomDouble() {
+    return unit(systemNext());
+}
+
+// true or false. Not for secrets.
+export bool randomBool() {
+    return (systemNext() >> 63) == 1;
+}
+
+// `count` random bytes; a negative count is a panic. Not for secrets (see `secureBytes`).
+export byte[] randomBytes(count : int) {
+    if (count < 0) {
+        __panic(7);
+    }
+    let bytes : byte[] = [];
+    fillRandom(bytes, count, null);
+    return bytes;
+}
+
+// Puts the elements in a random order, in place.
+export void shuffle<T>(items : T[]) {
+    shuffleBy(items, null);
+}
+
+// One of the elements; null for an empty array.
+export opt<T> pick<T>(items : T[]) {
+    return pickBy(items, null);
+}
+
+// `shuffle` in the order a seeded generator gives.
+export void shuffleWith<T>(items : T[], generator : Random) {
+    shuffleBy(items, generator);
+}
+
+// `pick` by a seeded generator.
+export opt<T> pickWith<T>(items : T[], generator : Random) {
+    return pickBy(items, generator);
+}
+
+// ---- a generator of its own
+
+// A generator of one's own: the same seed gives the same sequence on every machine (xoshiro256**,
+// its state filled from the seed by splitmix64). Not for secrets. One object belongs to one
+// thread.
+export class Random {
+    private s0 : ulong;
+    private s1 : ulong;
+    private s2 : ulong;
+    private s3 : ulong;
+
+    Random(seed : ulong) {
+        let step : ulong = 0x9E3779B97F4A7C15;
+        let state : ulong = wrapAdd(seed, step);
+        this.s0 = splitMix(state);
+        state = wrapAdd(state, step);
+        this.s1 = splitMix(state);
+        state = wrapAdd(state, step);
+        this.s2 = splitMix(state);
+        state = wrapAdd(state, step);
+        this.s3 = splitMix(state);
+    }
+
+    // The next 64 bits of the sequence.
+    public ulong nextUlong() {
+        let result : ulong = rotateBits(wrapAdd(this.s1 << 2, this.s1), 7);
+        result = wrapAdd(result << 3, result);
+        let shifted : ulong = this.s1 << 17;
+        this.s2 = this.s2 ^ this.s0;
+        this.s3 = this.s3 ^ this.s1;
+        this.s1 = this.s1 ^ this.s2;
+        this.s0 = this.s0 ^ this.s3;
+        this.s2 = this.s2 ^ shifted;
+        this.s3 = rotateBits(this.s3, 45);
+        return result;
+    }
+
+    // As the module's `randomInt`, from this sequence.
+    public int randomInt(low : int, high : int) {
+        if (low > high) {
+            rangeNote(low as string, high as string);
+            __panic(19);
+        }
+        return between(low as long, high as long, this) as int;
+    }
+
+    public long randomLong(low : long, high : long) {
+        if (low > high) {
+            rangeNote(low as string, high as string);
+            __panic(19);
+        }
+        return between(low, high, this);
+    }
+
+    public double randomDouble() {
+        return unit(this.nextUlong());
+    }
+
+    public bool randomBool() {
+        return (this.nextUlong() >> 63) == 1;
+    }
+
+    public byte[] randomBytes(count : int) {
+        if (count < 0) {
+            __panic(7);
+        }
+        let bytes : byte[] = [];
+        fillRandom(bytes, count, this);
+        return bytes;
+    }
+}
+
+// ---- secrets: the kernel's generator
+
+// `count` bytes fit for passwords, keys and tokens (`getrandom`); a negative count is a panic.
+export Result<byte[]> secureBytes(count : int) {
+    if (count < 0) {
+        __panic(7);
+    }
+    let bytes : byte[] = [];
+    if (!secureFill(bytes, count)) {
+        return Error("secureBytes: " + randomReason());
+    }
+    return bytes;
+}
+
+// A whole number from `low` to `high`, both included, each equally likely, fit for secrets.
+// `low` greater than `high` is a panic.
+export Result<int> secureInt(low : int, high : int) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    let span : ulong = ((high as long) - (low as long)) as ulong;
+    let value : ulong = 0;
+    if (span != 0) {
+        let shift : ulong = leadingZeros(span) as ulong;
+        value = span + 1;
+        while (value > span) {
+            let bytes : byte[] = secureBytes(8)?;
+            let bits : ulong = 0;
+            for (const piece : byte in bytes) {
+                bits = (bits << 8) | (piece as ulong);
+            }
+            value = bits >> shift;
+        }
+    }
+    return ((low as long) + (value as long)) as int;
+}
+
+// A new random UUID, version 4: "xxxxxxxx-xxxx-4xxx-Nxxx-xxxxxxxxxxxx" in lower case.
+export Result<string> uuid() {
+    let bytes : byte[] = secureBytes(16)?;
+    bytes[6] = ((bytes[6] as int & 15) | 64) as byte;
+    bytes[8] = ((bytes[8] as int & 63) | 128) as byte;
+    let digits : byte[] = "0123456789abcdef" as byte[];
+    let text : byte[] = [];
+    for (let i : int = 0; i < 16; i += 1) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) {
+            text.push(45); // '-'
+        }
+        text.push(digits[bytes[i] as int >> 4]);
+        text.push(digits[bytes[i] as int & 15]);
+    }
+    return text as string;
+}
