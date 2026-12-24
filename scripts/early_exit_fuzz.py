@@ -96,7 +96,7 @@ class Case:
         if kind == 1:
             return "box.name", lambda s: s["name"]
         if kind == 2:
-            return "box.pieces[0]", lambda s: s["piece"]
+            return "box.pieces[0]", lambda s: s["pieces"][0]
         if kind == 3:
             return "local", lambda s: s["local"]
         if kind == 4:
@@ -173,11 +173,15 @@ class Case:
         value, evaluate = sub()
         target, key = self.random.choice(
             [("local", "local"), ("box.name", "name"), ("box.table[0]", "table"),
-             ("box.pieces[0]", "piece")])
+             ("box.pieces[0]", "pieces")])
 
         def run(s):
             before = first(s)
-            s[key] = evaluate(s)
+            result = evaluate(s)
+            if key == "pieces":
+                s[key][0] = result
+            else:
+                s[key] = result
             return before + "w"
 
         return f'glue({earlier}, none else {{ {target} = {value}; yield "w"; }})', run
@@ -234,8 +238,7 @@ class Case:
             return f'box.table[place({str(bad).lower()}, "{tag}")?] {compound} {value};', store
         if kind == 4:
             def push_member(s):
-                s["last"] = evaluate(s)
-                s["count"] += 1
+                s["pieces"].append(evaluate(s))
 
             return f"box.pieces.push({value});", push_member
         other, second = self.expression(3, loop)
@@ -263,7 +266,7 @@ class Case:
     return out;
 }}
 """
-        state = {"name": "n", "piece": "p", "table": "q", "count": 1, "last": "p", "out": "",
+        state = {"name": "n", "pieces": ["p"], "table": "q", "out": "",
                  "local": f"l" + f"s{self.number % 10}"}
         result = None
         try:
@@ -279,7 +282,7 @@ class Case:
             result = state["out"]
         except Leave as leave:
             result = leave.value if leave.kind == "return" else "error " + leave.value
-        expected = [result, f'{state["name"]} {state["table"]} {state["count"]} {state["last"]}']
+        expected = [result, f'{state["name"]} {state["table"]} {len(state["pieces"])} {state["pieces"][-1]}']
         call = f"""    {{
         let box : Box = {{pieces = ["p"], name = "n", table = ["q"]}};
         print(case{self.number}(box) catch e {{ yield "error " + e.message; }});
