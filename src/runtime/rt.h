@@ -186,6 +186,7 @@ enum PanicCode : int32_t {
     PANIC_POISONED = 15,         // `lock` on a mutex whose owner died
     PANIC_DECIMAL_OVERFLOW = 16, // `dec` arithmetic does not fit, in every build mode (K-138)
     PANIC_LATIN1 = 17,           // `latin1.encode`: a letter above U+00FF
+    PANIC_JSON_KIND = 18,        // `json`: set or push on a value of another kind
 };
 
 const char *panicMessage(int32_t code);

@@ -245,4 +245,20 @@ FunctionInfo *StandardLibrary::standardMemberFor(Ty receiver, const std::string 
     return nullptr;
 }
 
+// The members a call of `name` with `count` arguments may mean: same name, receiver and count,
+// different parameter types (`json.set(name, 1)`, `json.set(name, "a")`). Generic members are not
+// overloaded by type.
+std::vector<FunctionInfo *>
+StandardLibrary::standardOverloadsFor(Ty receiver, const std::string &name, size_t count) {
+    std::vector<FunctionInfo *> overloads;
+    auto found = members_.find(name);
+    if (found == members_.end())
+        return overloads;
+    for (FunctionInfo *member : found->second)
+        if (!member->typeMember && member->typeParameters.empty() &&
+            member->parameters.size() == count + 1 && member->parameters[0] == receiver)
+            overloads.push_back(member);
+    return overloads;
+}
+
 } // namespace saqut::compiler
