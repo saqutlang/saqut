@@ -55,14 +55,6 @@ int makePipe(int (&ends)[2], int ours) {
     return 0;
 }
 
-// The value of `PATH` in the environment of the child; what `execvp` uses when it has none.
-std::string searchPath(const std::vector<std::string> &environment) {
-    for (const std::string &entry : environment)
-        if (entry.starts_with("PATH="))
-            return entry.substr(5);
-    return "/bin:/usr/bin";
-}
-
 // `posix_spawn` of the program, trying the directories of `PATH` in order as `execvp` does.
 int spawnSearched(pid_t &pid, std::vector<char *> &argv, std::vector<char *> &envp,
                   const std::string &path, const posix_spawn_file_actions_t &actions,
@@ -73,11 +65,7 @@ int spawnSearched(pid_t &pid, std::vector<char *> &argv, std::vector<char *> &en
     if (name.find('/') != std::string::npos)
         return posix_spawn(&pid, name.c_str(), &actions, &attributes, argv.data(), envp.data());
     bool denied = false;
-    for (size_t start = 0; start <= path.size();) {
-        size_t end = std::min(path.find(':', start), path.size());
-        std::string directory = path.substr(start, end - start);
-        start = end + 1;
-        std::string candidate = (directory.empty() ? "." : directory) + "/" + name;
+    for (const std::string &candidate : programCandidates(name, path)) {
         int error =
             posix_spawn(&pid, candidate.c_str(), &actions, &attributes, argv.data(), envp.data());
         if (error == EACCES)
@@ -157,6 +145,24 @@ bool hasEnded(pid_t pid) {
 
 } // namespace
 
+std::string searchPath(const std::vector<std::string> &environment) {
+    for (const std::string &entry : environment)
+        if (entry.starts_with("PATH="))
+            return entry.substr(5);
+    return "/bin:/usr/bin";
+}
+
+std::vector<std::string> programCandidates(const std::string &name, const std::string &path) {
+    std::vector<std::string> all;
+    for (size_t start = 0; start <= path.size();) {
+        size_t end = std::min(path.find(':', start), path.size());
+        std::string directory = path.substr(start, end - start);
+        start = end + 1;
+        all.push_back((directory.empty() ? "." : directory) + "/" + name);
+    }
+    return all;
+}
+
 void closeAndForget(int &descriptor) {
     if (descriptor >= 0)
         close(descriptor);
@@ -165,9 +171,12 @@ void closeAndForget(int &descriptor) {
 
 int spawnChild(std::vector<std::string> &arguments, bool withInput, const SpawnSettings &settings,
                Child &child) {
-    // an inherited "ignore" would make the kernel reap the children itself
-    static std::once_flag childSignal;
-    std::call_once(childSignal, [] { std::signal(SIGCHLD, SIG_DFL); });
+    // an inherited "ignore" would make the kernel reap the children itself; a handler of
+    // `signals([SIGCHLD])` stays. mutation 955: it is replaced too
+    struct sigaction current{};
+    sigaction(SIGCHLD, nullptr, &current);
+    if (current.sa_handler == SIG_IGN || compilerMutation() == 955)
+        std::signal(SIGCHLD, SIG_DFL);
 
     int in[2] = {-1, -1}, out[2] = {-1, -1}, err[2] = {-1, -1};
     int error = withInput ? makePipe(in, 1) : 0;
@@ -704,6 +713,42 @@ void rt_process_close_input(int64_t id) {
         return;
     closeDescriptor(process->in); // wakes a `write` that waits for room
     process->in = -1;
+}
+
+// The number of a started process; it stays after the process has ended.
+int32_t rt_process_id_of(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    return process == nullptr ? 0 : process->pid;
+}
+
+bool rt_process_running(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    if (process == nullptr)
+        return false;
+    if (compilerMutation() != 953) // mutation 953: an ended child that nobody reaped still runs
+        tryReap(*process);
+    return !process->reaped;
+}
+
+// Through the pidfd, as `kill`: an ended child is left alone.
+bool rt_process_signal(int64_t id, int32_t number) {
+    stackHeadroom();
+    int error = 0;
+    {
+        std::lock_guard<std::mutex> lock(processes().lock);
+        Running *process = find(id);
+        if (process == nullptr)
+            error = ESRCH;
+        else if (!process->reaped &&
+                 syscall(SYS_pidfd_send_signal, process->pidfd, number, nullptr, 0) != 0)
+            error = errno;
+    }
+    setForeignError(error);
+    return error == 0;
 }
 
 // Through the pidfd: once the child is reaped its number may belong to another process.
