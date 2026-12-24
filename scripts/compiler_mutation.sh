@@ -252,6 +252,8 @@
 # 702 a lone byte above 127 is taken for ASCII    703 word counting counts continuation bytes
 # 704 word counting skips the word that starts the wanted letter
 # 705 a short slice keeps the bytes of the source after it
+# 706 an idle page of another size class is taken as it is (src/runtime/heap.cpp)
+# 707 an idle page of the other block kind is taken as it is
 # ThreadSanitizer checks (third argument, a TSan build with the switches): 233, 276, and 194 on
 # tests/tsan/jit_race.sqt for the JIT code. Run when that binary exists.
 # `dec` (K-138; src/heavyir, src/runtime/rt.cpp):
@@ -356,7 +358,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 606 globals are checked in source order, not after what they name
 # 607 a cycle of globals that leaves a type unknown is silent
 # 608 `null`, array and struct literals are checked without a context
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 700 705)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 700 707)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -430,7 +432,7 @@ for n in $MUTATIONS; do
   case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 31[0-9]|32[0-4]|335) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
   case $n in 342) suite=hir; label='hir tests' ;; esac # the blocking pool
-  case $n in 217|218) suite=all; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
+  case $n in 217|218|706|707) suite=all; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
   [ -z "$suite" ] || binary="$(dirname "$saqut")/saqut-tests"
   # input over a real descriptor: the shell tests, run with the same saqut
   case $n in
