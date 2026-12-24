@@ -108,7 +108,7 @@ class Case:
         if depth <= 0 or self.flag(0.25):
             return self.leaf()
         sub = lambda: self.expression(depth - 1, loop)
-        kind = self.random.randrange(14)
+        kind = self.random.randrange(16)
         if kind == 0:
             bad, tag = self.flag(), self.tag()
 
@@ -138,6 +138,8 @@ class Case:
             return f"new Node({a}, {b}).show({c})", lambda s: x(s) + y(s) + z(s)
         if kind == 7:
             return self.choice(sub, loop)
+        if kind in (14, 15):
+            return self.assigning(sub)
         if kind == 8:
             (a, x), (b, y) = sub(), sub()
             yes = self.flag(0.5)
@@ -164,6 +166,21 @@ class Case:
             return f'dash(["" + {a}, {b}])', lambda s: x(s) + "-" + y(s)
         (a, x), (b, y) = sub(), sub()
         return f"({a} + {b}).replace(\"s\", \"z\")", lambda s: (x(s) + y(s)).replace("s", "z")
+
+    def assigning(self, sub):
+        """A later operand whose block assigns what an earlier one may have read."""
+        earlier, first = self.leaf()
+        value, evaluate = sub()
+        target, key = self.random.choice(
+            [("local", "local"), ("box.name", "name"), ("box.table[0]", "table"),
+             ("box.pieces[0]", "piece")])
+
+        def run(s):
+            before = first(s)
+            s[key] = evaluate(s)
+            return before + "w"
+
+        return f'glue({earlier}, none else {{ {target} = {value}; yield "w"; }})', run
 
     def choice(self, sub, loop):
         """A `catch` operand that yields or leaves."""

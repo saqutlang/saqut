@@ -1,0 +1,237 @@
+// Operands are read left to right: a block in a later operand (`else {}`, `catch {}`, a value
+// `if` / `switch` / loop) that assigns a variable, a field or an element does not change what an
+// earlier operand already read, and that old value lives until it is used.
+// DEBUG: on
+// NO_LEAK
+// OUTPUT: s1 local
+// OUTPUT: s2
+// OUTPUT: s1 field
+// OUTPUT: s2
+// OUTPUT: s1 whole
+// OUTPUT: s3
+// OUTPUT: s1f
+// OUTPUT: t
+// OUTPUT: 12
+// OUTPUT: 5 7
+// OUTPUT: 2 8
+// OUTPUT: 1 3
+// OUTPUT: s1 gs2 changed
+// OUTPUT: - no s1 now
+// OUTPUT: s1 s3
+// OUTPUT: s2 gone
+// OUTPUT: s1 rows
+// OUTPUT: s1 s2
+// OUTPUT: s2 s3
+// OUTPUT: s3 s4
+// OUTPUT: s4 s5
+// OUTPUT: s5 s5l,s5ll
+// OUTPUT: s5ll- s5lls5lli
+// OUTPUT: s7
+// OUTPUT: s7 s8
+// OUTPUT: s8 s9
+// OUTPUT: w u0
+// OUTPUT: set two
+// OUTPUT: true
+// OUTPUT: false
+// OUTPUT: s1q
+// OUTPUT: no s1
+// OUTPUT: s0;s1;s2;s3;
+// OUTPUT: g0 s2
+// OUTPUT: s1+
+// OUTPUT: changed
+// OUTPUT: changed+
+// OUTPUT: ms2
+// OUTPUT: 12
+// OUTPUT: s1 +
+// OUTPUT: s3
+// OUTPUT: s1ps6
+// OUTPUT: s2 s7
+// OUTPUT: s1-cs2
+// OUTPUT: s4 ygs2
+// OUTPUT: s5
+// OUTPUT: no s1
+
+struct Box {
+    pieces : string[];
+    name : string;
+    count : int;
+}
+
+struct Pair {
+    left : string;
+    right : string;
+}
+
+class Holder {
+    public name : string;
+    public items : string[];
+    public n : int;
+
+    Holder(name : string) {
+        this.name = name;
+        this.items = [name];
+        this.n = 1;
+        print(this.name + (maybe() else { this.name = "changed"; yield "+"; }));
+        print(this.name);
+    }
+
+    public string mine() {
+        return this.name + (maybe() else { this.name = "m" + text(2); yield "+"; });
+    }
+
+    public int number() {
+        return this.n * 10 + (absent() else { this.n = 9; yield 2; });
+    }
+
+    public void list() {
+        show(this.items, maybe() else { this.items = [text(3)]; yield "+"; });
+        print(this.items[0]);
+    }
+}
+
+let shared_ : string = "g0";
+
+opt<string> maybe() {
+    return null;
+}
+
+opt<int> absent() {
+    return null;
+}
+
+string text(n : int) {
+    return "s" + n.toString();
+}
+
+Result<string> give(bad : bool) {
+    if (bad) {
+        return Error("no " + text(1));
+    }
+    return "g" + text(2);
+}
+
+void show(a : string[], b : string) {
+    print(a[0] + " " + b);
+}
+
+void two(a : string, b : string) {
+    print(a + " " + b);
+}
+
+void number(a : int, b : int) {
+    print(a.toString() + " " + b.toString());
+}
+
+void described(a : opt<string>, b : Result<string>, c : string) {
+    print((a ?? "-") + " " + (b catch e { yield e.message; }) + " " + c);
+}
+
+Result<void> leaves(box : Box, bad : bool) {
+    let local : string[] = [text(4)];
+    show(local, (maybe() else { local = [text(5)]; yield "y"; }) + give(bad)?);
+    print(local[0]);
+    return;
+}
+
+void parameter(s : string, a : string[]) {
+    print(s + (maybe() else { s = text(6); yield "p"; }) + s);
+    show(a, maybe() else { a = [text(7)]; yield a[0]; });
+}
+
+int main() {
+    let local : string[] = [text(1)];
+    show(local, maybe() else { local = [text(2)]; yield "local"; });
+    print(local[0]);
+
+    let box : Box = { pieces = [text(1)], name = text(1), count = 1 };
+    show(box.pieces, maybe() else { box.pieces = [text(2)]; yield "field"; });
+    print(box.pieces[0]);
+    two(box.name, maybe() else { box = { pieces = [], name = text(3), count = 2 }; yield "whole"; });
+    print(box.name);
+
+    let s : string = text(1);
+    print(s + (maybe() else { s = "t"; yield "f"; }));
+    print(s);
+
+    let n : int = 1;
+    print(n * 10 + (absent() else { n = 5; yield 2; }));
+    number(n, absent() else { n = 7; yield n; });
+    number(box.count, absent() else { box.count = 8; yield box.count; });
+    let numbers : int[] = [1, 2];
+    number(numbers[0], absent() else { numbers[0] = 3; yield numbers[0]; });
+
+    let o : opt<string> = text(1);
+    let r : Result<string> = give(false);
+    described(o, r, maybe() else { o = null; r = give(true); yield "changed"; });
+    described(o, r, "now");
+
+    let items : string[] = [text(1), text(2)];
+    two(items[0], maybe() else { items[0] = text(3); yield items[0]; });
+    two(items[1], maybe() else { items = []; yield "gone"; });
+    let rows : string[][] = [[text(1)]];
+    show(rows[0], maybe() else { rows = []; yield "rows"; });
+
+    // nested blocks, every value form
+    let a : string = text(1);
+    two(a, maybe() else { if (a == "s1") { a = text(2); } yield a; });
+    two(a, if (a == "s2") { a = text(3); yield a; } else { yield "no"; });
+    two(a, switch (a) { case "s3": a = text(4); yield a; default: yield "no"; });
+    two(a, give(true) catch e { a = text(5); yield a; });
+    let made : string[] = [a, for (let i : int = 0; i < 2; i += 1) { a = a + "l"; yield a; }.join(",")];
+    print(made[0] + " " + made[1]);
+    two(a + "-", a + (maybe() else { let inner : string = a; a = text(6); yield inner + (maybe() else { a = text(7); yield "i"; }); }));
+    print(a);
+
+    // literals, index and field assignment
+    let p : Pair = { left = a, right = maybe() else { a = text(8); yield a; } };
+    print(p.left + " " + p.right);
+    let list : string[] = [a, maybe() else { a = text(9); yield a; }];
+    print(list[0] + " " + list[1]);
+    let target : string[] = ["t0"];
+    let first : string[] = target;
+    target[0] = maybe() else { target = ["u0"]; yield "w"; };
+    print(first[0] + " " + target[0]);
+    let one : Box = { pieces = [], name = "one", count = 0 };
+    let kept : Box = one;
+    one.name = maybe() else { one = { pieces = [], name = "two", count = 0 }; yield "set"; };
+    print(kept.name + " " + one.name);
+
+    // conditions
+    let flag : bool = true;
+    print((flag && (absent() else { flag = false; yield 1; }) == 1).toString());
+    let other : bool = false;
+    print((other || (absent() else { other = true; yield 2; }) == 1).toString());
+    let word : string = text(1);
+    print(word + (maybe() ?? (maybe() else { word = text(2); yield "q"; })));
+
+    // the error of a Result that its `catch` block overwrites
+    let failed : Result<string> = give(true);
+    print(failed catch e { failed = give(false); yield e.message; });
+
+    // inside a loop
+    let line : string = "";
+    let current : string = text(0);
+    for (let i : int = 0; i < 4; i += 1) {
+        line = line + current + (maybe() else { current = text(i + 1); yield ";"; });
+    }
+    print(line);
+
+    // a global, `this`, parameters, a lambda's captured variable
+    two(shared_, maybe() else { shared_ = text(2); yield shared_; });
+    let holder : Holder = new Holder(text(1));
+    print(holder.mine());
+    print(holder.name);
+    print(holder.number());
+    holder.list();
+    parameter(text(1), [text(2)]);
+    let captured : string = text(1);
+    run(string(x : string) { return captured + x + (maybe() else { captured = text(2); yield "c"; }) + captured; });
+
+    leaves(box, false) catch e { print(e.message); };
+    leaves(box, true) catch e { print(e.message); };
+    return 0;
+}
+
+void run(f : string(string)) {
+    print(f("-"));
+}
