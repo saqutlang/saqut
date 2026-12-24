@@ -119,12 +119,10 @@ def cpu_seconds(pid):
 def out_of_descriptors(saqut, work):
     source = work / "echo.sqt"
     source.write_text(ECHO)
-    binary = work / "echo"
-    code, _, err = run([saqut, "build", str(source), "-o", str(binary)])
-    check("emfile: build", (0, ""), (code, err))
+    # under `run`: an ahead-of-time executable has no mutation switches
     server = subprocess.Popen(
-        [str(binary)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (20, 20)))
+        [saqut, "run", str(source)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (24, 24)))
     clients = []
     try:
         ready, _, _ = select.select([server.stderr], [], [], 20)

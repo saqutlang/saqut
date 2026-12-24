@@ -1,0 +1,34 @@
+// A server that closed its side first gets the same port again at once.
+// OUTPUT: restarted
+// OUTPUT: end
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    s.close();
+    c.setTimeout(2000);
+    let end : byte[] = c.read(10)?;
+    c.close();
+    let port : int = server.port;
+    server.close();
+    let again : Listener = tcpListen("127.0.0.1", port)?;
+    print("restarted");
+    again.close();
+    if (end.isEmpty()) {
+        print("end");
+    }
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

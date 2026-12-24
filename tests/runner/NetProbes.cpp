@@ -8,8 +8,10 @@
 #include <arpa/inet.h>
 #include <chrono>
 #include <cstring>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 
@@ -47,6 +49,17 @@ int64_t netTestFakeNames(int64_t) {
     return 0;
 }
 
+int64_t netTestInheritable(int64_t) {
+    int64_t count = 0;
+    for (int descriptor = 3; descriptor < 1024; ++descriptor) {
+        struct stat status{};
+        if (fstat(descriptor, &status) == 0 && S_ISSOCK(status.st_mode) &&
+            (fcntl(descriptor, F_GETFD) & FD_CLOEXEC) == 0)
+            ++count;
+    }
+    return count;
+}
+
 int64_t netTestDeafPort(int64_t) {
     sockaddr_in address{};
     address.sin_family = AF_INET;
@@ -77,6 +90,7 @@ void registerNetProbes() {
         int64_t (*function)(int64_t);
     } probes[] = {
         {"__net_fake_names", "net_test_fake_names", &netTestFakeNames},
+        {"__net_inheritable", "net_test_inheritable", &netTestInheritable},
         {"__net_deaf_port", "net_test_deaf_port", &netTestDeafPort},
     };
     for (const auto &probe : probes) {

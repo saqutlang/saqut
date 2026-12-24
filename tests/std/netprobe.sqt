@@ -28,3 +28,8 @@ export void fakeNames() {
 export long deafPort() {
     return __net_deaf_port(0);
 }
+
+// How many open sockets a child process of this program would inherit.
+export long inheritableSockets() {
+    return __net_inheritable(0);
+}
