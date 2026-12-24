@@ -1,0 +1,34 @@
+// `1e3` where `decimal` is expected is read from its text, exactly, with the limits of every
+// decimal literal (18 digits after the point, the i128 range).
+// OUTPUT: 1000 0.001 -250000 150 0.000000000000000001 -0.000000000000000001
+// OUTPUT: 100000000000000000000 170141183460469231731.687303715884105727
+// OUTPUT: -170141183460469231731.687303715884105728 0 0.000000000000000001 1.2345 1000
+// OUTPUT: 0.1 true 1002.5
+
+decimal twice(value : decimal) { return value + value; }
+
+int main() {
+    let a : decimal = 1e3;
+    let b : decimal = 1E-3;
+    let c : decimal = -2.5e+5;
+    let d : decimal = 1.50e2;
+    let e : decimal = 1e-18;
+    let f : decimal = -1e-18;
+    print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString() + " " +
+          e.toString() + " " + f.toString());
+    let g : decimal = 1e20;
+    let h : decimal = 1.70141183460469231731687303715884105727e20;
+    print(g.toString() + " " + h.toString());
+    let i : decimal = -1.70141183460469231731687303715884105728e20;
+    let j : decimal = 0e999999999;
+    let k : decimal = 0.000000000000000000001e3;
+    let l : decimal = 12345e-4;
+    print(i.toString() + " " + j.toString() + " " + k.toString() + " " + l.toString() + " " +
+          (1e3 as decimal).toString());
+    let m : decimal = 0.1e0;
+    // 0.1 is not read through double: ten of them make exactly one
+    let sum : decimal = 0;
+    for (let n : int = 0; n < 10; n += 1) { sum += 1e-1; }
+    print(m.toString() + " " + (sum == 1e0).toString() + " " + (twice(5e2) + 2.5e0).toString());
+    return 0;
+}

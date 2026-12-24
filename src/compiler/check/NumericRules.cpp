@@ -32,11 +32,15 @@ decimal::Parse decimalLiteral(const SyntaxNode &literal, bool negated, __int128 
     }
     std::string text = negated && compilerMutation() != 326 ? "-" : "";
     text += literal.text;
-    if (text.find_first_of("eE") != std::string::npos)
-        return decimal::Parse::Syntax;
     if (compilerMutation() == 325) { // mutation 325: the literal goes through double
         double value = negated ? -literal.doubleValue : literal.doubleValue;
         return decimal::fromDouble(value, raw, true) ? decimal::Parse::Ok : decimal::Parse::Range;
+    }
+    if (literal.kind == NodeKind::Double && text.find_first_of("eE") != std::string::npos) {
+        if (compilerMutation() == 780) // mutation 780: the exponent is ignored
+            return decimal::parse(text.substr(0, text.find_first_of("eE")), raw, true);
+        // mutation 781: digits past the 18th of an exponent literal are cut
+        return decimal::parseExponent(text, raw, compilerMutation() == 781);
     }
     return decimal::parse(text, raw, true);
 }

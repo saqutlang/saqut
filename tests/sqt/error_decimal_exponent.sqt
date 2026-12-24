@@ -1,0 +1,17 @@
+// An exponent literal that `decimal` cannot hold exactly is an error, never rounded.
+// ERROR: 10:23: error: the literal 1e-19 has more than 18 digits after the point [LiteralOutOfRange]
+// ERROR: 11:23: error: the literal 1.5e-18 has more than 18 digits after the point [LiteralOutOfRange]
+// ERROR: 12:23: error: the literal 1e21 does not fit decimal [LiteralOutOfRange]
+// ERROR: 13:23: error: the literal 1.70141183460469231731687303715884105728e20 does not fit decimal [LiteralOutOfRange]
+// ERROR: 14:24: error: the literal -1e300 does not fit decimal [LiteralOutOfRange]
+// ERROR: 15:23: error: the literal 0.0000000000000000001e0 has more than 18 digits after the point [LiteralOutOfRange]
+
+int main() {
+    let a : decimal = 1e-19;
+    let b : decimal = 1.5e-18;
+    let c : decimal = 1e21;
+    let d : decimal = 1.70141183460469231731687303715884105728e20;
+    let e : decimal = -1e300;
+    let f : decimal = 0.0000000000000000001e0;
+    return 0;
+}

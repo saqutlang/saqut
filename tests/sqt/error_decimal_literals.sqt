@@ -1,6 +1,6 @@
 // K-138: a literal that cannot be read exactly is an error, never rounded.
 // ERROR: 11:23: error: the literal 0.1234567890123456789 has more than 18 digits after the point [LiteralOutOfRange]
-// ERROR: 12:23: error: a literal with an exponent cannot be used as decimal: 1e3 [TypeMismatch]
+// ERROR: 12:23: error: the literal 1e-19 has more than 18 digits after the point [LiteralOutOfRange]
 // ERROR: 13:23: error: the literal 170141183460469231732.0 does not fit decimal [LiteralOutOfRange]
 // ERROR: 14:24: error: the literal -170141183460469231731.687303715884105729 does not fit decimal [LiteralOutOfRange]
 // ERROR: 16:10: error: the literal 1.0000000000000000001 has more than 18 digits after the point [LiteralOutOfRange]
@@ -9,7 +9,7 @@ void take(value : decimal) { }
 
 int main() {
     let a : decimal = 0.1234567890123456789;
-    let b : decimal = 1e3;
+    let b : decimal = 1e-19;
     let c : decimal = 170141183460469231732.0;
     let d : decimal = -170141183460469231731.687303715884105729;
     let e : decimal = 0xFF;
