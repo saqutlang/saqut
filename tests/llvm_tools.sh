@@ -147,6 +147,12 @@ run ir empty.sqt --why
 [ "$code" = 0 ] && [[ "$out" == "nothing to report:"* ]]
 check "why: an empty program" $? "exit $code, $out"
 
+# the standard library's own loops are inlined here; only the user's lines are told
+printf 'int main() {\n    let s : string = "a,b,c";\n    print(s.split(",").length as string);\n    print(s.replace("a", "x").trim());\n    return 0;\n}\n' > std.sqt
+run ir std.sqt --why
+[ -n "$(messages 3 std.sqt)" ]
+check "why: a call into the standard library" $? "$out"
+lacks "why: no line of the standard library" "string.sqt"
 mkdir lib
 cat > lib/other.sqt <<'SQT'
 export double total(list : double[]) {
