@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Random array loops: -O0 against -O3 must give the same output and the same panic lines.
+"""Random array loops: `-O3` against `-O0 --preempt=off` (the loops as written) must give the same
+output and the same panic lines.
 
 usage: array_loop_fuzz.py <saqut> <seed> <seconds> [all]
 
@@ -8,7 +9,7 @@ By default only loop shapes that reach the fast path of array loop versioning
 near the ends of `int`, plus a few loops that must stay as written (they resize an array). With
 `all`, any shape is generated. A run also fails when no loop was versioned at all.
 
-Programs that differ are kept in the directory `array_loop_fuzz.<seed>` (created where the script
+Programs that differ are kept in a new directory `array_loop_fuzz.<seed>.*` (made where the script
 runs). The exit code is 1 when something differed.
 """
 
@@ -16,11 +17,14 @@ import os
 import random
 import subprocess
 import sys
+import tempfile
 import time
 
 INT_MAX = 2147483647
 INT_MIN = -2147483648
 CASES_PER_PROGRAM = 12
+# no optimization and no preemption polls: neither versioned nor split loops
+REFERENCE = ["-O0", "--preempt=off"]
 
 
 class Generator:
@@ -72,8 +76,10 @@ class Generator:
         """Changes what a later step sees: such a loop must stay as written."""
         array = self.pick("a", "b")
         roll = self.random.random()
-        if roll < 0.4:
+        if roll < 0.2:
             return f"if ({counter} == {self.pick(0, 1, 2)}) {{ shorten({array}, 2); }}"
+        if roll < 0.4:  # a call at every step: nothing about the array may be kept across it
+            return f"shorten({array}, {counter} / {self.pick(2, 4, 8)});"
         if roll < 0.6:
             return f"{array}.pop();"
         if roll < 0.8:
@@ -170,10 +176,10 @@ class Generator:
             f"\nint main() {{\n    {calls}\n    return 0;\n}}\n"
 
 
-def run(saqut, path, level):
+def run(saqut, path, flags):
     environment = dict(os.environ, SAQUT_WORKERS="1")
     try:
-        done = subprocess.run([saqut, "run", level, path], capture_output=True, text=True,
+        done = subprocess.run([saqut, "run", *flags, path], capture_output=True, text=True,
                               timeout=20, env=environment)
     except subprocess.TimeoutExpired:
         return None
@@ -197,15 +203,14 @@ def main():
         sys.exit(__doc__)
     saqut, seed, seconds = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
     generator = Generator(seed, len(sys.argv) > 4 and sys.argv[4] == "all")
-    directory = f"array_loop_fuzz.{seed}"
-    os.makedirs(directory, exist_ok=True)
+    directory = tempfile.mkdtemp(prefix=f"array_loop_fuzz.{seed}.", dir=".")
     end = time.time() + seconds
     programs = loops = panics = timeouts = bad = versioned = 0
     while time.time() < end and bad <= 5:
         path = f"{directory}/{programs}.sqt"
         with open(path, "w") as file:
             file.write(generator.program())
-        plain, optimized = run(saqut, path, "-O0"), run(saqut, path, "-O3")
+        plain, optimized = run(saqut, path, REFERENCE), run(saqut, path, ["-O3"])
         programs += 1
         if plain is None or optimized is None:
             if (plain is None) != (optimized is None):
@@ -224,6 +229,8 @@ def main():
             bad += 1
         else:
             os.remove(path)
+    if not os.listdir(directory):
+        os.rmdir(directory)
     if versioned == 0:
         print("NO LOOP WAS VERSIONED")
         bad += 1

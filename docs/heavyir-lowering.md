@@ -393,10 +393,16 @@ kodu bu mekanizma yokmuş gibidir. Grup sayacı atomiktir; sıfırda graf döng�
 
 Yalnız `-O2`/`-O3`, `--debug` olmadan; LLVM boru hattında vektörleştiriciden hemen önce.
 
+- **Parçalanan döngü biçimleri** (`src/compiler/emit/CountedLoopShape.cpp`; yoklama 4096 adımda bir): `for`'da sayaç `<`,
+  `<=`, `>`, `>=` ile sabit, yerel ad ya da `a.length` sınırına, sabit adımla (`+=`/`-=`) gider; `while`'da `<` ve adım 1.
+  `a.length` sınırı yalnız gövdede çağrı, iç döngü ve `a`'ya atama yoksa (boy değişemez). `<=`, `>=`, 1'den büyük adım:
+  döngünün önünde "sayaç sınıra varmadan saramaz" sınanır, tutmazsa döngü yazıldığı gibi (her adımda yoklamalı) koşar;
+  gövde iki kez üretildiği için bu biçimlerde de gövde çağrısız ve iç döngüsüz olmalı.
 - **Aday:** en içteki döngü; içinde çağrı, `volatile`/atomik erişim (yoklama), sınıfsız ya da `arrayheader` store yok.
   Böyle bir döngü sürerken hiçbir dizinin boyu ve veri adresi değişemez (yeşil thread'ler yalnız yoklamada araya girer).
 - **Denetim:** `index u>= length → panic`; `index` döngü sayacının doğrusal işlevi (sabit adım), `length` döngüde değişmez.
 - Döngüdeki **her** sınır denetimi kanıtlanabiliyorsa sürümlenir; biri kalacaksa döngü olduğu gibi kalır.
+- `if` içindeki başlık okuması, işaretçi parametre, çağrı ya da yükleme sonucuysa (tanımsız olamaz) öne alınır.
 - **Kanıt (döngünün önünde):** başlık okunan dizi işaretçileri boş değil; başlıklar bir kez okunur; her denetimin ilk ve
   son indeksi `[0, length)` içinde (32 bit indekste ayrıca `<= INT32_MAX`, sarma olmaz). Adım sayısı SCEV'den; o
   bilemezse latch'in `next < bound` biçiminden (`bound <= MAX - adım + 1` şartıyla).

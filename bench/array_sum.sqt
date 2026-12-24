@@ -1,0 +1,19 @@
+// Array bench: loops bounded by `.length`, a sum and a scaled copy, PASSES times over 10000 ints.
+int main() {
+    let values : int[] = int.create(10000);
+    let scaled : int[] = int.create(10000);
+    for (let i : int = 0; i < values.length; i += 1) {
+        values[i] = i % 1000;
+    }
+    let total : long = 0;
+    for (let pass : int = 0; pass < 30000; pass += 1) {
+        for (let i : int = 0; i < values.length; i += 1) {
+            scaled[i] = values[i] * 3 + pass;
+        }
+        for (let i : int = 0; i < scaled.length; i += 1) {
+            total = total + (scaled[i] as long);
+        }
+    }
+    print(total as string);
+    return 0;
+}

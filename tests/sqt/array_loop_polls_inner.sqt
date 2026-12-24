@@ -1,0 +1,15 @@
+// An inner loop polls, and another green thread could then change the array: a loop bounded by
+// `.length` with such a body is not split and polls at every step.
+int main() {
+    let a : int[] = int.create(10, 1);
+    let s : int = 0;
+    for (let i : int = 0; i < a.length; i += 1) {
+        for (let j : int = 0; j < 2; j += 1) {
+            s += a[i];
+        }
+    }
+    print(s);
+    return 0;
+}
+// OUTPUT: 20
+// POLLS: 11

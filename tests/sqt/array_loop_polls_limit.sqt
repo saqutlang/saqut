@@ -1,0 +1,16 @@
+// `<=` at the top of `int`: the counter has no room to step past the bound, so the loop polls at
+// every step, as written. The count is main's entry poll plus one poll per completed step.
+int main() {
+    let steps : int = 0;
+    let top : int = 2147483647;
+    for (let i : int = 2147483645; i <= top; i += 1) {
+        steps += 1;
+        if (steps == 6000) {
+            break;
+        }
+    }
+    print(steps);
+    return 0;
+}
+// OUTPUT: 6000
+// POLLS: 6000
