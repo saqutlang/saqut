@@ -7,11 +7,11 @@
 #include "runtime/cycles.h"
 #include "runtime/RuntimeFunctions.h"
 
-#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -96,8 +96,7 @@ void markGray(ObjHeader *start, size_t &visited) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child))
                 return;
-            if (compilerMutation() !=
-                152) // mutation 152: trial deletion removes no count
+            if (compilerMutation() != 152) // mutation 152: trial deletion removes no count
                 child->rc -= 1;
             stack.push_back(child);
         });
@@ -219,10 +218,9 @@ int64_t collectFrom(Memory &memory, const std::vector<ObjHeader *> &work) {
         forEachChild(node, [&](ObjHeader *child) {
             if (!isGraphNode(child) &&
                 compilerMutation() != 154) // mutation 154: strings of garbage leak
-                releaseReference(child);             // a string, a handle or a frozen value
+                releaseReference(child);   // a string, a handle or a frozen value
             else if (isGraphNode(child) &&
-                     compilerMutation() ==
-                         155) // mutation 155: collected children released again
+                     compilerMutation() == 155) // mutation 155: collected children released again
                 child->rc -= 1;
         });
     for (ObjHeader *node : garbage)
@@ -361,16 +359,17 @@ CycleStats cycleStats() {
 
 void finishCycles(Memory *memory, bool debugReport) {
     flushCandidates(*memory);
-    if (std::getenv(
-            "SAQUT_CC_STATS")) // diagnostics for tuning: candidates, collections, objects freed
+    // diagnostics for tuning: candidates, collections, objects freed. Read once: every thread ends
+    // here, and `getenv` walks the whole environment.
+    static const bool statsWanted = std::getenv("SAQUT_CC_STATS") != nullptr;
+    if (statsWanted)
         std::fprintf(
             stderr,
             "cycle stats: candidates=%lld runs=%lld collected=%lld marked=%zu collectAt=%zu\n",
             (long long)gCandidates.load(), (long long)gRuns.load(), (long long)gCollected.load(),
             memory->collector.marked, memory->collector.collectAt);
     if (cycleMode() == CycleMode::Auto) {
-        if (compilerMutation() ==
-            159) // mutation 159: no collection when the program ends
+        if (compilerMutation() == 159) // mutation 159: no collection when the program ends
             return;
         collectCycles();
         return;

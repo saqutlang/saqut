@@ -51,18 +51,22 @@ void mainEntry(GreenThread *self) {
     std::abort();
 }
 
-// Needs the scheduler lock.
-GreenThread *newThread(Isolate *isolate, size_t usableBytes, Memory *memory,
-                       void (*entry)(GreenThread *)) {
-    Scheduler &scheduler = *isolate->scheduler;
+// A record with its stack, ready to be switched to. No lock: it may map memory and fault pages in,
+// and nobody can reach the thread before `registerThread`.
+GreenThread *prepareThread(Isolate *isolate, size_t usableBytes, Memory *memory,
+                           void (*entry)(GreenThread *)) {
     GreenThread *thread = threadCreate(isolate, usableBytes);
     thread->memory = memory;
+    contextPrepare(thread, entry);
+    return thread;
+}
+
+// Gives the thread its number and counts it as live. Needs the scheduler lock.
+void registerThread(Scheduler &scheduler, GreenThread *thread) {
     int64_t id = scheduler.nextId++;
     thread->id.store(id);
     scheduler.live.emplace(id, thread);
     ++scheduler.liveThreads;
-    contextPrepare(thread, entry);
-    return thread;
 }
 
 Memory *newMemory(Isolate *isolate) {
@@ -81,13 +85,14 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     Memory *memory = shared ? shared : newMemory(isolate);
     startSysmon();
     Scheduler &scheduler = *isolate->scheduler;
-    std::lock_guard<std::mutex> lock(scheduler.lock);
-    GreenThread *thread = newThread(isolate, config::kThreadStackBytes, memory, threadEntry);
+    GreenThread *thread = prepareThread(isolate, config::kThreadStackBytes, memory, threadEntry);
     thread->entry = entry;
     thread->entryWithArgument = withArgument;
     thread->argument = argument;
     thread->panicEndsThread = withArgument != nullptr;
     thread->spawnSite = spawnSite;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    registerThread(scheduler, thread);
     if (owner) { // a callback joins the group of the thread that registered it
         thread->group = owner->group;
         thread->isCallback = true;
@@ -159,7 +164,8 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
         scheduler.workers.push_back(std::move(first));
         scheduler.slots[0].store(worker);
         scheduler.started.store(1);
-        GreenThread *main = newThread(isolate, usableBytes, isolate->mainMemory, mainEntry);
+        GreenThread *main = prepareThread(isolate, usableBytes, isolate->mainMemory, mainEntry);
+        registerThread(scheduler, main);
         main->argument = reinterpret_cast<int64_t>(&call);
         makeReady(scheduler, main);
     }

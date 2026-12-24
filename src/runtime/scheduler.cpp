@@ -2,8 +2,8 @@
 // the thread asked for when it switched back. Sleeping threads wait in a heap; a callback group
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
 #include "runtime/scheduler.h"
-#include "support/CompilerMutation.h"
 #include "runtime/tsan.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -164,7 +164,8 @@ void sleepUntil(Scheduler &scheduler, GreenThread *thread) {
         wakeWorker(scheduler);
 }
 
-// What `thread` asked for when it switched to the loop. Its context is saved by now.
+// What `thread` asked for when it switched to the loop. Its context is saved by now. A finished
+// thread's record is given back by the caller, without the lock.
 void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     --scheduler.busy;
     switch (worker.reason) {
@@ -184,7 +185,6 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     case SwitchReason::Finish:
         retireThread(scheduler, thread);
         releaseBaton(scheduler, thread);
-        threadDestroy(thread);
         break;
     case SwitchReason::ProgramEnd:
         scheduler.stop = true;
@@ -291,7 +291,13 @@ void workerLoop(Worker *worker) {
         lock.unlock();
         run(*worker, next);
         lock.lock();
+        bool finished = worker->reason == SwitchReason::Finish;
         settle(scheduler, *worker, next);
+        if (finished) { // unlisted by now: a late unpark finds another number on the record
+            lock.unlock();
+            threadDestroy(next);
+            lock.lock();
+        }
     }
     setWorkerOfThisOsThread(outer);
 }

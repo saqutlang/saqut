@@ -2,9 +2,9 @@
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
 
-#include "support/CompilerMutation.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -112,13 +112,15 @@ void releaseMemory(Isolate *isolate, Memory *memory, bool collect) {
     else if (memory != isolate->mainMemory &&
              compilerMutation() != 214) // mutation 214: no panic cleanup
         reclaimDeadMemory(*memory);
-    std::lock_guard<std::mutex> lock(isolate->memoryLock);
-    isolate->retiredLive += memory->live;
-    auto &all = isolate->memories; // swap with the last: many threads end while many live
-    all[memory->registry] = all.back();
-    all[memory->registry]->registry = memory->registry;
-    all.pop_back();
-    memoryRetire(memory);
+    {
+        std::lock_guard<std::mutex> lock(isolate->memoryLock);
+        isolate->retiredLive += memory->live;
+        auto &all = isolate->memories; // swap with the last: many threads end while many live
+        all[memory->registry] = all.back();
+        all[memory->registry]->registry = memory->registry;
+        all.pop_back();
+    }
+    memoryRetire(memory); // unlisted: nobody else finds it, so the heap work needs no lock
 }
 
 void isolateDestroy(Isolate *isolate) {
