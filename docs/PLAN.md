@@ -152,6 +152,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
   - Dalga 2: (d) `string` + `array` eksikleri; (e) `encoding` + `hash` + `buffer`; (f) `serialize` (derleyici + runtime); (g) `regex`; (h) `Map` + `Set` (sürümü soruldu).
   - Dalga 3: (i) `time`; (j) `args` + `log` + ini/.env/URL; (k) `toml`.
   - Her modül birleşirken: `docs/CHANGELOG.md` satırı, bir örnek program, sitede sayfa.
+- **std sınıflarında panic yeri:** `new Random(1).randomInt(6, 1)` panic'i çağıranın satırını değil `std/random.sqt`'yi gösterir; çağrı yeri yalnız std'nin serbest fonksiyonlarına veriliyor. Generic fonksiyon aşırı yüklenemediği için `shuffleWith(items, random)` ayrı ad.
 - **Sözlük ve küme: `Map<K, V>`, `Set<T>` (kullanıcı planlanmasını istedi, 2026-12-24; sürümü seçilmedi, mimarın önerisi 2.1).** Yalnız plan, kod başlamadı.
   - Yeni dil tipi gerekmez: saQut ile yazılmış generic sınıf olur (`new Set<string>()`, `new Map<string, int>()`). Denendi (2026-12-24): `class Bag<T : Equatable>` bugün aynı `string`'i ikinci kez almıyor.
   - `Set<T>`: aynı değer ikinci kez girmez. `add(x) : bool` (yeni mi), `has(x)`, `remove(x) : bool`, `length`, `items() : T[]`; gezme ekleme sırasıyla. Kullanıcı: saQut ile yazılmış olması ve o hızda olması yeter.
