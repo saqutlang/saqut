@@ -258,7 +258,13 @@
 # 320 dec values are compared as unsigned             321 a constant with 19 fraction digits is accepted
 # 322 dec -> string keeps a trailing zero             323 string -> dec ignores what follows the number
 # 324 bool / f32 convert to dec (verifier)
-# 325-334 `decimal` in the language: see the comments where they act (tests/sqt)
+# 325-330, 333, 334 `decimal` in the language: see the comments where they act (tests/sqt)
+# `decimal` in channel, mutex and atomic (docs/research/decimal-slots.md):
+# 780 the exponent of a `decimal` literal is ignored   781 too many digits of an exponent literal pass
+# 782 a `decimal` loses its fraction on the way into a channel / mutex box
+# 784 an overflow of `atomic<decimal>` keeps the lock   785 it wraps instead of panicking
+# 786 `compareExchange` compares only the low 64 bits   787 `sub` of `atomic<decimal>` adds
+# 788 the debugger reads a `decimal` behind a mutex at the wrong offset (tests/debugger)
 # 335 a dec value used after a later checked operation is lost
 # 340 the `catch` of a `Result<void>` never sees the failure
 # 341 a user file declares a function without a body
@@ -351,7 +357,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 606 globals are checked in source order, not after what they name
 # 607 a cycle of globals that leaves a type unknown is silent
 # 608 `null`, array and struct literals are checked without a context
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 330) $(seq 333 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) 780 781 782 $(seq 784 788)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -421,7 +427,7 @@ for n in $MUTATIONS; do
   case $n in 623) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 62[1245]|633) binary="$(dirname "$SQ")/frontendtest"; suite=; label='frontend tests' ;; esac
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
-  case $n in 289|29[0-9]) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
+  case $n in 289|29[0-9]|788) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
   case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 31[0-9]|32[0-4]|335) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
   case $n in 342) suite=hir; label='hir tests' ;; esac # the blocking pool
