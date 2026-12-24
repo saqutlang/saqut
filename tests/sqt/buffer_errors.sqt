@@ -8,7 +8,7 @@
 // OUTPUT: readBytes: 4 bytes wanted at byte 0, 3 left
 // OUTPUT: readBytes: 2147483647 bytes wanted at byte 0, 3 left
 // OUTPUT: readBytes: a negative count (-1) at byte 0
-// OUTPUT: readInt: 4 bytes wanted at byte 0, 3 left
+// OUTPUT: readString: 4 bytes wanted at byte 0, 3 left
 // OUTPUT: readString: the length 2147483647 at byte 0 does not fit, 1 bytes follow it
 // OUTPUT: readString: the length -1 at byte 0 does not fit, 0 bytes follow it
 // OUTPUT: readString: the length 3 at byte 0 does not fit, 2 bytes follow it

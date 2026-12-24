@@ -180,6 +180,9 @@ export Result<byte[]> readBytes(self : BufferReader, count : int) {
 // that are not UTF-8, are errors; nothing is allocated for them.
 export Result<string> readString(self : BufferReader) {
     let start : int = self.at;
+    if (start < 0 || self.remaining() < 4) {
+        return Error(bufferShort("readString", self, 4));
+    }
     let size : int = self.readInt()?;
     if (size < 0 || size > self.remaining()) {
         self.at = start;
