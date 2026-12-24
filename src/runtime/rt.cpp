@@ -60,8 +60,18 @@ const char *stringText(const void *string) {
     return reinterpret_cast<const char *>(static_cast<const StrHdr *>(string)->bytes);
 }
 
+namespace {
+thread_local std::string tRangePanic = "the low limit is greater than the high limit";
+}
+
+void setRangePanic(std::string_view low, std::string_view high) {
+    tRangePanic = "low (" + std::string(low) + ") is greater than high (" + std::string(high) + ")";
+}
+
 const char *panicMessage(int32_t code) {
     switch (code) {
+    case PANIC_RANGE_ORDER:
+        return tRangePanic.c_str();
     case PANIC_BOUNDS:
         return "array index out of bounds";
     case PANIC_OVERFLOW:

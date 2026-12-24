@@ -187,9 +187,12 @@ enum PanicCode : int32_t {
     PANIC_DECIMAL_OVERFLOW = 16, // `dec` arithmetic does not fit, in every build mode (K-138)
     PANIC_LATIN1 = 17,           // `latin1.encode`: a letter above U+00FF
     PANIC_JSON_KIND = 18,        // `json`: set or push on a value of another kind
+    PANIC_RANGE_ORDER = 19,      // `clamp`, `randomInt`: low > high; the text is set just before
 };
 
 const char *panicMessage(int32_t code);
+// The text of the PANIC_RANGE_ORDER that the running OS thread raises next.
+void setRangePanic(std::string_view low, std::string_view high);
 // The NUL-terminated bytes of a saQut string.
 const char *stringText(const void *string);
 // All its bytes, zero bytes included.

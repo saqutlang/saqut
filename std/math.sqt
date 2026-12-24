@@ -1,5 +1,6 @@
-// `import { abs, min, max, sqrt, pow, floor, ceil, round, PI, E } from "math";` (K-78, K-139).
-// `sqrt` is the primitive `__sqrt` (K-73); `pow` and the rounding are C++ (runtime/ffi_math.cpp).
+// `import { abs, min, max, sqrt, pow, sin, log, gcd, PI } from "math";` (K-78, K-139, K-155).
+// `sqrt` is the primitive `__sqrt` (K-73); the C library's functions are C++ (runtime/ffi_math.cpp),
+// the rest is saQut.
 
 // `abs` of the smallest value overflows like `-n`: a panic under `--debug`, else the value itself.
 export int abs(n : int) {
@@ -102,3 +103,230 @@ export double round(n : double) : rt_math_round from "runtime";
 
 export const PI : double = 3.141592653589793;
 export const E : double = 2.718281828459045;
+
+// ---- trigonometry (angles in radians)
+
+// The sine of an angle in radians; NaN for an infinity.
+export double sin(n : double) : rt_math_sin from "runtime";
+
+// The cosine of an angle in radians; NaN for an infinity.
+export double cos(n : double) : rt_math_cos from "runtime";
+
+// The tangent of an angle in radians; NaN for an infinity.
+export double tan(n : double) : rt_math_tan from "runtime";
+
+// The angle whose sine is `n`, in -PI/2 .. PI/2; NaN outside -1 .. 1.
+export double asin(n : double) : rt_math_asin from "runtime";
+
+// The angle whose cosine is `n`, in 0 .. PI; NaN outside -1 .. 1.
+export double acos(n : double) : rt_math_acos from "runtime";
+
+// The angle whose tangent is `n`, in -PI/2 .. PI/2.
+export double atan(n : double) : rt_math_atan from "runtime";
+
+// The angle of the point (x, y) from the positive x axis, in -PI .. PI. `y` comes first.
+export double atan2(y : double, x : double) : rt_math_atan2 from "runtime";
+
+// The hyperbolic sine.
+export double sinh(n : double) : rt_math_sinh from "runtime";
+
+// The hyperbolic cosine.
+export double cosh(n : double) : rt_math_cosh from "runtime";
+
+// The hyperbolic tangent.
+export double tanh(n : double) : rt_math_tanh from "runtime";
+
+// ---- exponentials, logarithms, roots
+
+// E raised to `n`.
+export double exp(n : double) : rt_math_exp from "runtime";
+
+// The natural logarithm; -INFINITY for 0, NaN for a negative number.
+export double log(n : double) : rt_math_log from "runtime";
+
+// The logarithm to base 2; -INFINITY for 0, NaN for a negative number.
+export double log2(n : double) : rt_math_log2 from "runtime";
+
+// The logarithm to base 10; -INFINITY for 0, NaN for a negative number.
+export double log10(n : double) : rt_math_log10 from "runtime";
+
+// log(1 + n), exact also when `n` is close to 0.
+export double log1p(n : double) : rt_math_log1p from "runtime";
+
+// exp(n) - 1, exact also when `n` is close to 0.
+export double expm1(n : double) : rt_math_expm1 from "runtime";
+
+// The cube root, also of a negative number.
+export double cbrt(n : double) : rt_math_cbrt from "runtime";
+
+// sqrt(a*a + b*b) without overflow in between.
+export double hypot(a : double, b : double) : rt_math_hypot from "runtime";
+
+// ---- parts of a number
+
+// The whole part: the fraction is cut off (towards zero).
+export double trunc(n : double) : rt_math_trunc from "runtime";
+
+// The fraction, with the sign of `n`: fract(-1.25) is -0.25; 0 for an infinity.
+export double fract(n : double) : rt_math_fract from "runtime";
+
+// -1, 0 or 1 as the number is negative, zero or positive.
+export int sign(n : int) {
+    if (n < 0) {
+        return -1;
+    }
+    if (n > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+export long sign(n : long) {
+    if (n < 0) {
+        return -1;
+    }
+    if (n > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// -1.0 or 1.0; a zero (with its sign) and NaN are returned as they are.
+export double sign(n : double) {
+    if (n < 0.0) {
+        return -1.0;
+    }
+    if (n > 0.0) {
+        return 1.0;
+    }
+    return n;
+}
+
+export decimal sign(n : decimal) {
+    if (n < 0) {
+        return -1;
+    }
+    if (n > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+double fmod(a : double, b : double) : rt_math_fmod from "runtime";
+
+// The remainder of the division rounded down: the result has the sign of `b`, while the result of
+// `a % b` has the sign of `a`: mod(-7, 3) is 2, -7 % 3 is -1. A zero divisor panics.
+export int mod(a : int, b : int) {
+    if (b == -1) {
+        return 0; // INT_MIN % -1 would panic
+    }
+    let rest : int = a % b;
+    if (rest != 0 && (rest < 0) != (b < 0)) {
+        rest += b;
+    }
+    return rest;
+}
+
+export long mod(a : long, b : long) {
+    if (b == -1) {
+        return 0;
+    }
+    let rest : long = a % b;
+    if (rest != 0 && (rest < 0) != (b < 0)) {
+        rest += b;
+    }
+    return rest;
+}
+
+// The same for `double`; NaN for a zero divisor.
+export double mod(a : double, b : double) {
+    let rest : double = fmod(a, b);
+    if (rest == 0.0) {
+        if (b < 0.0) {
+            return -0.0;
+        }
+        return 0.0;
+    }
+    if ((rest < 0.0 && b > 0.0) || (rest > 0.0 && b < 0.0)) {
+        rest += b;
+    }
+    return rest;
+}
+
+// ---- ranges
+
+void rangeNote(low : string, high : string) : rt_math_range_note from "runtime";
+
+// `value` limited to low .. high. `low` greater than `high` is a programming error: a panic.
+export int clamp(value : int, low : int, high : int) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return max(low, min(value, high));
+}
+
+export long clamp(value : long, low : long, high : long) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return max(low, min(value, high));
+}
+
+// A NaN value stays NaN.
+export double clamp(value : double, low : double, high : double) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return max(low, min(value, high));
+}
+
+export decimal clamp(value : decimal, low : decimal, high : decimal) {
+    if (low > high) {
+        rangeNote(low as string, high as string);
+        __panic(19);
+    }
+    return max(low, min(value, high));
+}
+
+// From `a` (at t = 0.0) to `b` (at t = 1.0) along a straight line; `t` is not limited.
+export double lerp(a : double, b : double, t : double) {
+    if (t == 1.0) {
+        return b;
+    }
+    return a + (b - a) * t;
+}
+
+export double toRadians(degrees : double) {
+    return degrees * (PI / 180.0);
+}
+
+export double toDegrees(radians : double) {
+    return radians * (180.0 / PI);
+}
+
+// ---- special values and limits
+
+export bool isNaN(n : double) {
+    return n != n;
+}
+
+export bool isInfinite(n : double) {
+    return n == INFINITY || n == -INFINITY;
+}
+
+export bool isFinite(n : double) {
+    return n == n && !isInfinite(n);
+}
+
+export const INFINITY : double = 1.0 / 0.0;
+export const NAN : double = 0.0 / 0.0;
+export const INT_MIN : int = -2147483648;
+export const INT_MAX : int = 2147483647;
+export const LONG_MIN : long = -9223372036854775808;
+export const LONG_MAX : long = 9223372036854775807;
+export const DOUBLE_MAX : double = 1.7976931348623157e308;
+// The distance from 1.0 to the next larger `double`.
+export const DOUBLE_EPSILON : double = 2.220446049250313e-16;
