@@ -123,7 +123,7 @@ done
 
 # every name the standard library exports is found
 # `net`, `http` and `xml` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="Connection HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Listener XmlAttribute XmlNode XmlPart accept addChild addText attribute child children fileResponse headerValue httpListen matchPath newXmlNode parseXml reply setAttribute setTimeout tcpConnect tcpListen textResponseibuteValueionind xmlInstruction xmlIs xmlIsChar xmlIsNameice"
+EXPECTED_MISSING="Connection HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Listener XmlAttribute XmlNode XmlPart accept addChild addText attribute child children fileResponse headerValue httpListen matchPath newXmlNode parseXml reply setAttribute setTimeout tcpConnect tcpListen textResponse"
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)
