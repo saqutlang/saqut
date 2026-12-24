@@ -239,18 +239,310 @@ export string replace(self : string, target : string, replacement : string) {
 export string trim(self : string) {
     let start : int = 0;
     let stop : int = self.byteLength;
-    while (start < stop && isSpace(__string_byte(self, start))) {
+    while (start < stop && stringIsAsciiSpace(__string_byte(self, start))) {
         start = start + 1;
     }
-    while (stop > start && isSpace(__string_byte(self, stop - 1))) {
+    while (stop > start && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
         stop = stop - 1;
     }
     return __string_slice(self, start, stop - start);
 }
 
-bool isSpace(value : byte) {
+bool stringIsAsciiSpace(value : byte) {
     let code : int = value as int;
     return code == 32 || (code >= 9 && code <= 13);
+}
+
+// ======== more members
+
+// The number of letters that start before byte `offset`.
+int stringLettersBefore(text : string, offset : int) {
+    if (letterCount(text) == text.byteLength) { // pure ASCII: a letter is a byte
+        return offset;
+    }
+    let letters : int = 0;
+    for (let at : int = 0; at < offset; at += 1) {
+        if (!isContinuation(text, at)) {
+            letters += 1;
+        }
+    }
+    return letters;
+}
+
+// The letter index of the first `part` at or after letter `first`, null when there is none. `first`
+// outside 0..length panics; the empty text is found at `first`.
+export opt<int> indexOf(self : string, part : string, first : int) {
+    let start : int = -1;
+    if (first >= 0) {
+        start = offsetOf(self, first);
+    }
+    if (start < 0) {
+        __panic(1);
+    }
+    let offset : int = findBytes(self, part, start);
+    if (offset < 0) {
+        return null;
+    }
+    return stringLettersBefore(self, offset);
+}
+
+// The letter index of the last `part`, null when it is not in the text. The empty text is at the
+// end.
+export opt<int> lastIndexOf(self : string, part : string) {
+    let offset : int = self.byteLength - part.byteLength;
+    while (offset >= 0) {
+        if (matchesAt(self, offset, part)) {
+            return stringLettersBefore(self, offset);
+        }
+        offset -= 1;
+    }
+    return null;
+}
+
+// How many times `part` occurs, without overlaps ("aaaa" holds "aa" twice). The empty text is
+// counted 0 times.
+export int countOf(self : string, part : string) {
+    if (part.byteLength == 0) {
+        return 0;
+    }
+    let total : int = 0;
+    let found : int = findBytes(self, part, 0);
+    while (found >= 0) {
+        total += 1;
+        found = findBytes(self, part, found + part.byteLength);
+    }
+    return total;
+}
+
+// The text with the first `target` replaced by `replacement`; an empty `target` changes nothing.
+export string replaceFirst(self : string, target : string, replacement : string) {
+    if (target.byteLength == 0) {
+        return self;
+    }
+    let found : int = findBytes(self, target, 0);
+    if (found < 0) {
+        return self;
+    }
+    let after : int = found + target.byteLength;
+    return __string_slice(self, 0, found) + replacement +
+           __string_slice(self, after, self.byteLength - after);
+}
+
+// The text `count` times in a row; a negative count panics.
+export string repeat(self : string, count : int) {
+    if (count < 0) {
+        __panic(7);
+    }
+    let size : int = self.byteLength;
+    let total : long = size as long * count as long;
+    if (total > 2147483647) {
+        __panic(2);
+    }
+    let result : string = __string_new(total as int);
+    let out : int = 0;
+    while (out < total as int) {
+        __string_copy(result, out, self, 0, size);
+        out += size;
+    }
+    return result;
+}
+
+// The `missing` letters that padding adds: `fill` again and again, the last copy cut.
+string stringPadding(fill : string, missing : int) {
+    let width : int = letterCount(fill);
+    return fill.repeat(missing / width) + fill.slice(0, missing % width);
+}
+
+// The text with `fill` before it until it is `length` letters long. A text that is long enough,
+// and any text with an empty `fill`, comes back unchanged.
+export string padStart(self : string, length : int, fill : string) {
+    let have : int = letterCount(self);
+    if (have >= length || letterCount(fill) == 0) {
+        return self;
+    }
+    return stringPadding(fill, length - have) + self;
+}
+
+// The text with `fill` after it until it is `length` letters long. A text that is long enough,
+// and any text with an empty `fill`, comes back unchanged.
+export string padEnd(self : string, length : int, fill : string) {
+    let have : int = letterCount(self);
+    if (have >= length || letterCount(fill) == 0) {
+        return self;
+    }
+    return self + stringPadding(fill, length - have);
+}
+
+// The text without leading ASCII white space (the same characters as `trim`).
+export string trimStart(self : string) {
+    let start : int = 0;
+    let size : int = self.byteLength;
+    while (start < size && stringIsAsciiSpace(__string_byte(self, start))) {
+        start += 1;
+    }
+    return __string_slice(self, start, size - start);
+}
+
+// The text without trailing ASCII white space (the same characters as `trim`).
+export string trimEnd(self : string) {
+    let stop : int = self.byteLength;
+    while (stop > 0 && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
+        stop -= 1;
+    }
+    return __string_slice(self, 0, stop);
+}
+
+// The lines of the text, without their "\n" or "\r\n". A line break at the very end does not
+// start another line; the empty text has no line.
+export string[] lines(self : string) {
+    let result : string[] = [];
+    let size : int = self.byteLength;
+    let start : int = 0;
+    while (start < size) {
+        let stop : int = findBytes(self, "\n", start);
+        let next : int = stop + 1;
+        if (stop < 0) {
+            stop = size;
+            next = size;
+        } else if (stop > start && (__string_byte(self, stop - 1) as int) == 13) {
+            stop -= 1;
+        }
+        result.push(__string_slice(self, start, stop - start));
+        start = next;
+    }
+    return result;
+}
+
+// The pieces between runs of ASCII white space; none of them is empty.
+export string[] words(self : string) {
+    let result : string[] = [];
+    let size : int = self.byteLength;
+    let start : int = 0;
+    for (let at : int = 0; at <= size; at += 1) {
+        if (at == size || stringIsAsciiSpace(__string_byte(self, at))) {
+            if (at > start) {
+                result.push(__string_slice(self, start, at - start));
+            }
+            start = at + 1;
+        }
+    }
+    return result;
+}
+
+// The text without `prefix` when it starts with it, else the text itself.
+export string removePrefix(self : string, prefix : string) {
+    if (!self.startsWith(prefix)) {
+        return self;
+    }
+    return __string_slice(self, prefix.byteLength, self.byteLength - prefix.byteLength);
+}
+
+// The text without `suffix` when it ends with it, else the text itself.
+export string removeSuffix(self : string, suffix : string) {
+    if (!self.endsWith(suffix)) {
+        return self;
+    }
+    return __string_slice(self, 0, self.byteLength - suffix.byteLength);
+}
+
+// -1, 0 or 1: this text comes before `other`, is equal to it or comes after it, in code point
+// order (the order of `<`); no language's alphabet is used.
+export int compare(self : string, other : string) {
+    let order : int = compareStrings(self, other);
+    if (order < 0) {
+        return -1;
+    }
+    if (order > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// The code point of the first letter of a text that is not empty.
+int stringFirstPoint(text : string) {
+    let lead : int = __string_byte(text, 0) as int;
+    if (lead < 128) { // `letterAt` reads only the letters that are not ASCII
+        return lead;
+    }
+    return (letterAt(text, 0) & 4294967295) as int;
+}
+
+// The code point of the first letter; the empty text panics.
+export uint codePoint(self : string) {
+    if (self.byteLength == 0) {
+        __panic(1);
+    }
+    return stringFirstPoint(self) as uint;
+}
+
+// The text of one code point. A surrogate (U+D800..U+DFFF) or a value above U+10FFFF is no letter
+// and panics. Needs `import { fromCodePoint } from "string";`.
+export string fromCodePoint(point : uint) {
+    if (point > 1114111 || (point >= 55296 && point <= 57343)) {
+        __panic(5);
+    }
+    let value : int = point as int;
+    let result : string = __string_new(stringEncodedWidth(value));
+    stringEncode(result, 0, value);
+    return result;
+}
+
+int stringEncodedWidth(point : int) {
+    if (point < 128) {
+        return 1;
+    }
+    if (point < 2048) {
+        return 2;
+    }
+    if (point < 65536) {
+        return 3;
+    }
+    return 4;
+}
+
+// Writes `point` as UTF-8 at byte `at` of a new string and returns the byte after it.
+int stringEncode(result : string, at : int, point : int) {
+    let width : int = stringEncodedWidth(point);
+    if (width == 1) {
+        __string_set(result, at, point as byte);
+        return at + 1;
+    }
+    let lead : int = 192;
+    if (width == 3) {
+        lead = 224;
+    } else if (width == 4) {
+        lead = 240;
+    }
+    let rest : int = point;
+    for (let next : int = width - 1; next > 0; next -= 1) {
+        __string_set(result, at + next, (128 + (rest & 63)) as byte);
+        rest = rest >> 6;
+    }
+    __string_set(result, at, (lead + rest) as byte);
+    return at + width;
+}
+
+// True when the text starts with an ASCII digit, 0..9 (the digits `int.parse` reads). False for
+// the empty text.
+export bool isDigit(self : string) {
+    if (self.byteLength == 0) {
+        return false;
+    }
+    let code : int = __string_byte(self, 0) as int;
+    return code >= 48 && code <= 57;
+}
+
+// True when the first letter is white space in Unicode's sense (White_Space: ASCII space, tab and
+// line breaks, the no-break and the wide spaces). False for the empty text. `trim` removes only
+// the ASCII ones.
+export bool isSpace(self : string) {
+    if (self.byteLength == 0) {
+        return false;
+    }
+    let point : int = stringFirstPoint(self);
+    return (point >= 9 && point <= 13) || point == 32 || point == 133 || point == 160 ||
+           point == 5760 || (point >= 8192 && point <= 8202) || point == 8232 || point == 8233 ||
+           point == 8239 || point == 8287 || point == 12288;
 }
 
 // ---- the conversions of `as` and the letter count (DECISIONS.md L-3.10-3.13, K-76, K-79)

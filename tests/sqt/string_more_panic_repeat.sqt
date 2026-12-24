@@ -1,0 +1,9 @@
+// A negative repeat count is a mistake of the program and panics, like a negative capacity.
+// OUTPUT: before
+// PANIC: panic: invalid array capacity
+int main() {
+    print("before");
+    let count : int = 0 - 1;
+    print("ab".repeat(count));
+    return 0;
+}

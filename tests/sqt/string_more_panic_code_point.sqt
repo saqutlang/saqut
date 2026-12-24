@@ -1,0 +1,8 @@
+// A surrogate is no letter: `fromCodePoint` panics.
+// PANIC: panic: conversion: value does not fit the target type
+import { fromCodePoint } from "string";
+int main() {
+    let surrogate : uint = 55296;
+    print(fromCodePoint(surrogate));
+    return 0;
+}
