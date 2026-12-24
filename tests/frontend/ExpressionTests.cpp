@@ -623,7 +623,36 @@ TEST(lambda_return_type_does_not_steal_expressions) {
     }
     // a block right after a creation does not make it a lambda without typed parameters
     CHECK_EQ(parseExpressionText("channel<int>(n) { }").count(NodeKind::Lambda), 0u);
-    // explicit type arguments of a call are still no syntax
-    CHECK(parseUnit("void main() { if (f<int>(x)) { g(); } }").sink.errorCount() >= 1u);
     CHECK_EQ(parseExpressionText("f<int>(x)").count(NodeKind::Lambda), 0u);
+}
+
+// DECISIONS.md K-157: `name<types>(`, and what stays two comparisons.
+TEST(explicit_type_arguments_of_a_call) {
+    const char *generic[] = {"pick<int>(items)",        "f<string, int[]>(a, b)",
+                             "f<Box<int>>(x)",          "f<Box<Box<int>>>(x)",
+                             "f<int(int)>(g)",          "g(f<Box<a>, b>(x))",
+                             "deserialize<Node>(data)?"};
+    for (const char *source : generic) {
+        Parsed parsed = parseExpressionText(source);
+        CHECK_EQ(parsed.codes(), std::string(""));
+        CHECK(parsed.count(NodeKind::NamedType) >= 1u);
+    }
+    const char *comparisons[] = {"a < b",
+                                 "a < (b)",
+                                 "f(a < b, c > (d))",
+                                 "f(a < b<c, c > (d))",
+                                 "f(a < b, b < c, c > (d), a > (b))",
+                                 "f(a < b, c >> (d))",
+                                 "f(a < g(x), y > (z))",
+                                 "f(x.a < b, c > (d))"};
+    for (const char *source : comparisons) {
+        Parsed parsed = parseExpressionText(source);
+        CHECK_EQ(parsed.count(NodeKind::NamedType), 0u);
+    }
+    // two user types are read as types when the file declares or imports the name
+    CHECK_EQ(
+        parseUnit("int f<K, V>(k : K, v : V) { return 0; } void main() { f<A, B>(a, b); }").codes(),
+        std::string(""));
+    CHECK_EQ(parseUnit("import { f } from \"x\"; void main() { f<A, B>(a, b); }").codes(),
+             std::string(""));
 }

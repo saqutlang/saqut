@@ -1,0 +1,27 @@
+// `name<T>(...)`: a generic function with its type arguments written (DECISIONS.md K-157).
+// OUTPUT: 2
+// OUTPUT: 7
+// OUTPUT: 2
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 4
+struct Box<T> { value : T; }
+T pick<T>(items : T[]) { return items[1]; }
+int count<K, V>(keys : K, values : V[]) { return values.length; }
+T[] none<T>() { let out : T[] = []; return out; }
+T same<T>(x : T) { return x; }
+T forward<T>(x : T) { return same<T>(x); }
+int apply<T>(x : T, f : int(T)) { return f(x); }
+int main() {
+    let numbers : int[] = [1, 2, 3];
+    print(pick<int>(numbers));
+    print(same<long>(7).toString());
+    print(count<string, int[]>("k", [[1], [2]]));
+    print(none<Box<int>>().length);
+    let boxed : Box<int> = same<Box<int>>({value = 3});
+    print(boxed.value);
+    print(forward<int>(5));
+    print(apply<int>(2, int(v : int) { return v * 2; }));
+    return 0;
+}

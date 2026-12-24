@@ -1,0 +1,14 @@
+// The wrong number of types, a function without type parameters, a type that misses the
+// constraint, a result that cannot be worked out.
+// ERROR: 10:19: error: `same` takes 1 type argument(s), found 2 [WrongArgumentCount]
+// ERROR: 11:19: error: `plain` is not a generic function: it takes no type arguments [TypeMismatch]
+// ERROR: 12:20: error: bool is not Comparable (needed by `T` of `largest`) [TypeMismatch]
+T same<T>(x : T) { return x; }
+T largest<T : Comparable>(a : T, b : T) { if (a < b) { return b; } return a; }
+int plain(x : int) { return x; }
+int main() {
+    let a : int = same<int, int>(1);
+    let b : int = plain<int>(1);
+    let c : bool = largest<bool>(true, false);
+    return 0;
+}

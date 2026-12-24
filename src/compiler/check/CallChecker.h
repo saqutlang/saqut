@@ -24,8 +24,9 @@ class CallChecker : private CheckerPart {
     static Ty sharedParameter(const std::vector<FunctionInfo *> &overloads, size_t index);
     // receiver: the already checked type of `a` in a member call `a.name(...)` (a generic std
     // member)
+    // written: the type arguments of `name<...>(`, one for every type parameter
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
-                        const Ty *receiver = nullptr);
+                        const Ty *receiver = nullptr, const std::vector<Ty> *written = nullptr);
     Ty checkLambda(const frontend::SyntaxNode &node);
     // `new Box(7)` of a generic class without written type arguments (DECISIONS.md L-7.7). Nothing:
     // the constructor does not take these arguments, and the caller goes on as for a written type.
@@ -39,6 +40,11 @@ class CallChecker : private CheckerPart {
     std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
                                          const FunctionInfo &target, const Ty *receiver,
                                          TypeBindings &bindings);
+    // TypeArgumentCalls.cpp
+    Ty checkWrittenTypeArguments(const frontend::SyntaxNode &node);
+    Ty rejectArguments(const frontend::SyntaxNode &node);
+    Ty rejectTypeArguments(const frontend::SyntaxNode &node, frontend::DiagnosticCode code,
+                           const std::string &message, const std::string &hint = {});
     std::optional<std::vector<Ty>> typeArgumentsOf(const frontend::SyntaxNode &node,
                                                    const FunctionInfo &target,
                                                    const TypeBindings &bindings);

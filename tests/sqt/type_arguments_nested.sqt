@@ -1,0 +1,20 @@
+// Nested lists (`>>`), an imported generic function with two user types, a generic of user types
+// only (DECISIONS.md K-157).
+// OUTPUT: 3
+// OUTPUT: 4
+// OUTPUT: 3
+struct Key { id : int; }
+struct Value { n : int; }
+struct Box<T> { value : T; }
+int second<K, V>(k : K, v : V) { return 3; }
+T same<T>(x : T) { return x; }
+int main() {
+    let k : Key = {id = 1};
+    let v : Value = {n = 2};
+    print(second<Key, Value>(k, v));
+    let inner : Box<int> = {value = 4};
+    let outer : Box<Box<int>> = same<Box<Box<int>>>({value = inner});
+    print(outer.value.value);
+    print(second<Key, Box<Value>>(k, {value = v}));
+    return 0;
+}

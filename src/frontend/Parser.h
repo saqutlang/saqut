@@ -17,6 +17,9 @@
 
 namespace saqut::frontend {
 
+// ParserTypeArguments.cpp: the imported names and the generic functions a file declares.
+std::unordered_set<std::string_view> readGenericNames(const std::vector<Token> &tokens);
+
 // Parses a file (lexer included); the root is a SourceUnit. Diagnostics go to `sink`.
 SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink);
 // Parses a single expression (tests, expression goldens, later the LSP); extra tokens are
@@ -101,6 +104,9 @@ class Parser {
     const SyntaxNode *parsePostfix();
     const SyntaxNode *parseCastSuffix(const SyntaxNode *operand);
     const SyntaxNode *parseCallArguments(const SyntaxNode *callee);
+    // ParserTypeArguments.cpp: `name<int, string>(`
+    bool atExplicitTypeArguments(std::string_view name) const;
+    const SyntaxNode *parseExplicitTypeArguments(const SyntaxNode *name);
     const SyntaxNode *parseQuestionSuffix(const SyntaxNode *operand);
     const SyntaxNode *parseHandlerSuffix(const SyntaxNode *operand);
     bool questionStartsTernary() const;
@@ -198,7 +204,9 @@ class Parser {
     size_t previousEnd_ = 0;
     size_t depth_ = 0;
     std::unordered_set<TokenKind> memberWords_; // words of K-150 the file has as members
-    bool script_ = false;                       // the last statement needs no `;`
+    // names that are generic functions here: declared in this file or imported
+    std::unordered_set<std::string_view> genericNames_;
+    bool script_ = false; // the last statement needs no `;`
     size_t lastDiagnosticOffset_ = static_cast<size_t>(-1);
     SyntaxArena arena_;
     ParserStatistics statistics_;

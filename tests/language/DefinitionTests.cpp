@@ -57,6 +57,31 @@ void typesAndMembers() {
     CHECK(jumps(methods, 2, 1));
 }
 
+// `name<Type>(...)` (DECISIONS.md K-157): the name, the written type and the signature help; a half
+// written call keeps the rest of the file usable.
+void writtenTypeArguments() {
+    Case c = load({{"main.sqt", "struct $1Node { x : int; }\n"
+                                "T $2same<T>(value : T) { return value; }\n"
+                                "int main() {\n"
+                                "  let n : Node = $3same<$4Node>({x = 1});\n"
+                                "  print(same<int>($5n.x));\n"
+                                "  return 0;\n}\n"}});
+    CHECK(c.analysis->problems().empty());
+    CHECK(jumps(c, 3, 2));
+    CHECK(jumps(c, 4, 1));
+    CHECK_EQ(c.analysis->referencesAt(c.file(), c.at(2)).size(), 3u);
+    CHECK(c.analysis->hoverAt(c.file(), c.at(3)).has_value());
+    auto help = c.analysis->signaturesAt(c.file(), c.at(5));
+    CHECK(help && !help->signatures.empty());
+    Case broken = load({{"main.sqt", "T $1same<T>(value : T) { return value; }\n"
+                                     "int main() {\n"
+                                     "  let a : int = $2same<int>($3\n"
+                                     "  return 0;\n}\n"}});
+    CHECK(!broken.analysis->problems().empty());
+    CHECK(jumps(broken, 2, 1));
+    CHECK(broken.analysis->signaturesAt(broken.file(), broken.at(3)).has_value());
+}
+
 void importsLambdasAndBrokenFiles() {
     Case c =
         load({{"main.sqt", "import { $1helper as $2other } from \"lib.sqt\";\n"
@@ -163,6 +188,7 @@ void testDefinitions() {
     outline();
     realFiles();
     lateLocalInLock();
+    writtenTypeArguments();
 }
 
 } // namespace saqut::language::testing

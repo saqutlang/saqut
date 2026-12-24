@@ -90,7 +90,7 @@ std::optional<Ty> CallChecker::checkInferredNew(const SyntaxNode &node, StructIn
 // A call of a generic function: arguments that show their type first, bare literals after with
 // the worked-out type as their context; every type parameter must be worked out.
 Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &target,
-                                 const Ty *receiver) {
+                                 const Ty *receiver, const std::vector<Ty> *written) {
     // a member call `a.map(f)` passes the receiver as the first parameter: it is already checked
     size_t first = receiver != nullptr ? 1 : 0;
     size_t given = node.children.size() - 1;
@@ -105,6 +105,10 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         return Ty::Error;
     }
     TypeBindings bindings;
+    // mutation 971: the written types are not used
+    if (written != nullptr && compilerMutation() != 971)
+        for (size_t i = 0; i < written->size() && i < target.typeParameters.size(); ++i)
+            bindings.push_back({target.typeParameters[i], (*written)[i]});
     std::vector<Ty> actual = bindGenericArguments(node, target, receiver, bindings);
     for (Ty type : actual)
         if (type == Ty::Error)
@@ -170,7 +174,8 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
         if (bound == Ty::Error) {
             report(DiagnosticCode::TypeMismatch, node,
                    "the type `" + parameter->name + "` of `" + target.name +
-                       "` cannot be worked out from the arguments");
+                       "` cannot be worked out from the arguments",
+                   "write the types: `" + target.name + "<...>(...)`");
             return std::nullopt;
         }
         if (!TypeResolver::satisfies(bound, parameter->constraint) &&

@@ -17,6 +17,7 @@ Parser::Parser(const SourceFile &file, DiagnosticSink &sink, const std::vector<T
     if (tokens_.empty() || tokens_.back().kind != TokenKind::EndOfFile)
         tokens_.push_back(Token{});
     memberWords_ = readLaterWordNames(tokens_, sink_);
+    genericNames_ = readGenericNames(tokens_);
 }
 
 const Token &Parser::lookahead(size_t distance) const {

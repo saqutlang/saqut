@@ -200,6 +200,9 @@ const SyntaxNode *Parser::parsePostfix() {
             SyntaxNode *node = makeNode(NodeKind::Member, expression->span.begin, name.text);
             node->children = {expression};
             expression = node;
+        } else if (at(TokenKind::Less) && expression->kind == NodeKind::Name &&
+                   atExplicitTypeArguments(expression->text)) {
+            expression = parseExplicitTypeArguments(expression);
         } else if (at(TokenKind::LeftParen)) {
             expression = parseCallArguments(expression);
         } else if (at(TokenKind::LeftBracket)) {

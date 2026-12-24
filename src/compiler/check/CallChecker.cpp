@@ -26,6 +26,8 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
         return Ty::Error;
     body_.spawning = false; // only for this call, not for calls inside its arguments
     std::string name(callee.text);
+    if (!callee.children.empty())
+        return checkWrittenTypeArguments(node);
     // a function-typed parameter shadows a function of the same name (DECISIONS.md L-5.3)
     const Symbol *local = check_.scopes.resolveName(callee, name, false);
     if (local != nullptr && local->type.is(TyKind::Function))

@@ -1,0 +1,15 @@
+// Written types are kept: the arguments must fit them; no partial lists.
+// ERROR: 10:35: error: argument 1 of `same`: expected string, found int [TypeMismatch]
+// ERROR: 11:19: error: `two` takes 2 type argument(s), found 1 [WrongArgumentCount]
+// ERROR: 12:19: error: unknown function `missing` [UndefinedFunction]
+// ERROR: 13:21: error: the type `T` of `empty` cannot be worked out from the arguments [TypeMismatch]
+T same<T>(x : T) { return x; }
+int two<A, B>(a : A, b : B) { return 0; }
+T[] empty<T>() { let out : T[] = []; return out; }
+int main() { let n : int = 4;
+    let a : string = same<string>(n);
+    let b : int = two<int>(1, 2);
+    let c : int = missing<int>(1);
+    let d : int[] = empty();
+    return 0;
+}
