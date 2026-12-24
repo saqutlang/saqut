@@ -6,6 +6,7 @@
 #include "runtime/graph.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -47,6 +48,27 @@ void store(Mutex &mutex, int64_t next) {
     auto *old = reinterpret_cast<ObjHeader *>(mutex.value);
     mutex.value = reinterpret_cast<int64_t>(object);
     releaseReference(old);
+}
+
+constexpr int kSpinsBeforePark = 100;
+
+// A moment of watching before the thread queues: a short `lock` block is left again sooner than a
+// park and a wake-up take. Not with one worker (the owner cannot run meanwhile), and not past a
+// queue (the waiting bit).
+bool spinForOwner(Mutex &mutex, uint64_t self) {
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    if (usableWorkers(scheduler) < 2)
+        return false;
+    for (int i = 0; i < kSpinsBeforePark; ++i) {
+        uint64_t seen = mutex.owner.load(std::memory_order_relaxed);
+        if (seen & kWaiting)
+            return false;
+        if (seen == 0 && mutex.owner.compare_exchange_weak(seen, self, std::memory_order_acquire,
+                                                           std::memory_order_relaxed))
+            return true;
+        __builtin_ia32_pause();
+    }
+    return false;
 }
 
 // Lists the thread and parks it until an unlock takes it out of the list again. A thread that was
@@ -239,7 +261,7 @@ bool rt_mutex_lock(void *handle, int64_t holds) {
     uint64_t free = 0;
     if (!mutex.owner.compare_exchange_strong(free, self, std::memory_order_acquire,
                                              std::memory_order_relaxed) &&
-        !waitForOwner(mutex, self))
+        !spinForOwner(mutex, self) && !waitForOwner(mutex, self))
         return false;
     currentMemory()->heldMutexes.push_back(
         reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(&mutex) | (holds != 0 ? 1 : 0)));
