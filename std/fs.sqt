@@ -614,7 +614,8 @@ bool fsWatch(path : string, changes : channel<FileChange>, sample : FileChange[]
 // Moving a name in is `Created`, out is `Removed`; a rename inside is one `Renamed`. `Changed`
 // covers content and attributes and may come more than once. `Overflow`: changes were lost
 // because they came faster than they were received, so look at the directory again. The channel
-// ends when the watched path is removed or moved away, and `close` ends the watching.
+// ends when the watched path is removed or moved away, and `close` ends the watching. A watched
+// file that some program still holds open is not gone yet: its removal shows only as `Changed`.
 export Result<channel<FileChange>> watch(path : string) {
     let changes : channel<FileChange> = channel<FileChange>(1);
     let sample : FileChange[] = [{path = "", oldPath = null, kind = FileChangeKind.Created}];

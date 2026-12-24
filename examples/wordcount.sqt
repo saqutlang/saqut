@@ -1,0 +1,53 @@
+// Counts the lines, words and bytes of a file, reading it line by line: the file may be far larger
+// than memory would like to hold at once.
+//     saqut run examples/wordcount.sqt book.txt
+import { openRead, File } from "fs";
+import { args } from "sys";
+
+int words(line : string) {
+    let count : int = 0;
+    for (const piece : string in line.split(" ")) {
+        if (piece.trim() != "") {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+Result<void> report(path : string) {
+    let file : File = openRead(path)?;
+    let lines : long = 0;
+    let total : long = 0;
+    let longest : int = 0;
+    while (true) {
+        let next : opt<string> = file.readLine()?;
+        let line : string = next else {
+            break;
+        };
+        lines += 1;
+        total += words(line) as long;
+        if (line.length > longest) {
+            longest = line.length;
+        }
+    }
+    let bytes : long = file.position()?;
+    file.close();
+    print("lines:   " + (lines as string));
+    print("words:   " + (total as string));
+    print("bytes:   " + (bytes as string));
+    print("longest: " + (longest as string) + " letters");
+    return;
+}
+
+int main() {
+    let arguments : string[] = args();
+    if (arguments.length != 1) {
+        print("usage: wordcount <file>");
+        return 2;
+    }
+    report(arguments[0]) catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

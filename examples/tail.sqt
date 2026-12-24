@@ -1,0 +1,78 @@
+// Prints the last lines of a file and then every line that is added to it, like `tail -f`:
+//     saqut run examples/tail.sqt app.log
+// It ends when the file is removed or renamed.
+import { openRead, existsFile, watch, File, FileChange, FileChangeKind } from "fs";
+import { args } from "sys";
+import { write } from "stdout";
+
+const SHOWN : int = 10;
+
+// Reads what has arrived and prints the complete lines; returns the unfinished one.
+Result<string> printNew(file : File, started : string) {
+    let unfinished : string = started;
+    while (true) {
+        let data : byte[] = file.read(4096)?;
+        if (data.isEmpty()) {
+            return unfinished;
+        }
+        let parts : string[] = (unfinished + (data as string)).split("\n");
+        for (let i : int = 0; i < parts.length - 1; i += 1) {
+            write(parts[i] + "\n")?; // unlike `print`, shown at once
+        }
+        unfinished = parts[parts.length - 1];
+    }
+    return unfinished;
+}
+
+// Goes to where the last `SHOWN` lines start.
+Result<void> skipToEnd(file : File) {
+    let starts : long[] = [];
+    while (true) {
+        let at : long = file.position()?;
+        let line : opt<string> = file.readLine()?;
+        if (line == null) {
+            break;
+        }
+        starts.push(at);
+    }
+    if (starts.length > SHOWN) {
+        file.seek(starts[starts.length - SHOWN])?;
+    } else {
+        file.seek(0)?;
+    }
+    return;
+}
+
+Result<void> follow(path : string) {
+    let file : File = openRead(path)?;
+    // watched before reading: a line written in between is not missed
+    let changes : channel<FileChange> = watch(path)?;
+    skipToEnd(file)?;
+    let unfinished : string = printNew(file, "")?;
+    for (const change : FileChange in changes) {
+        if (change.kind == FileChangeKind.Removed || change.kind == FileChangeKind.Renamed) {
+            break;
+        }
+        unfinished = printNew(file, unfinished)?;
+        // this program holds the file open, so removing it only shows as a change
+        if (!existsFile(path)) {
+            break;
+        }
+    }
+    changes.close();
+    file.close();
+    return;
+}
+
+int main() {
+    let arguments : string[] = args();
+    if (arguments.length != 1) {
+        print("usage: tail <file>");
+        return 2;
+    }
+    follow(arguments[0]) catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
