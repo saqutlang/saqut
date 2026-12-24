@@ -288,7 +288,9 @@ uint[] stringToCodePoints(text : string) {
         count = count + 1;
     }
     let points : uint[] = uint.create(count);
-    let at : int = 0;
+    // 0: reading the length checks the new array before the loop, so that the loop can load its
+    // data pointer once
+    let at : int = points.length - count;
     for (const point : uint in text) {
         __array_set_unchecked(points, at, point);
         at = at + 1;
