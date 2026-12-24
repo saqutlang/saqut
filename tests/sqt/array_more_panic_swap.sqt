@@ -1,0 +1,8 @@
+// `swap` takes indexes: one out of range panics.
+// PANIC: panic: array index out of bounds
+int main() {
+    let numbers : int[] = [1, 2];
+    numbers.swap(0, 2);
+    print(numbers.toString());
+    return 0;
+}

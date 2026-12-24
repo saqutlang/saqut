@@ -1,0 +1,7 @@
+// A chunk size below 1 is a mistake of the program.
+// PANIC: panic: invalid array capacity
+int main() {
+    let numbers : int[] = [1];
+    print(numbers.chunk(0).length);
+    return 0;
+}
