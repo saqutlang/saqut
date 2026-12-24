@@ -307,6 +307,11 @@ run bench quiet.sqt extra; expect "bench: an argument without --" 2 "extra argum
 run bench quiet.sqt --cycles=off; expect "bench with a runtime switch" 2 "only works with run"
 "$SAQUT" bench quiet.sqt >&- 2>.err; code=$?; [ "$code" = 0 ]; check "bench with stdout closed" $? "$code $(cat .err)"
 
+# every NaN is written `nan`, in the executable too
+printf 'import { sqrt } from "math";\nint main() { print(sqrt(-1.0) as string); print((-sqrt(-1.0)).toString()); return 0; }\n' > nan.sqt
+run build nan.sqt -o nan.elf; got=$(./nan.elf)
+[ "$got" = $'nan\nnan' ]; check "nan in the executable" $? "$got"
+
 # exec
 prints() { # name, text of the program, what it prints
   run exec "$2"

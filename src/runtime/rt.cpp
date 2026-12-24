@@ -594,9 +594,13 @@ void print_u64(uint64_t v) {
     char text[32];
     printLine(text, std::snprintf(text, sizeof text, "%llu", (unsigned long long)v));
 }
+// Every NaN is written `nan`: its sign bit says nothing about the value.
+static bool writtenAsNan(double v) {
+    return std::isnan(v) && saqut::compilerMutation() != 764; // mutation 764: `-nan` shows
+}
 void print_f64(double v) {
     char text[64];
-    printLine(text, std::snprintf(text, sizeof text, "%.17g", v));
+    printLine(text, std::snprintf(text, sizeof text, "%.17g", writtenAsNan(v) ? NAN : v));
 }
 void print_bool(uint64_t v) { // i1: only bit 0 is valid
     (v & 1) ? printLine("true", 4) : printLine("false", 5);
@@ -626,7 +630,7 @@ void *rt_i64_to_string(int64_t v) {
 // the very same double (DECISIONS.md L-3.13); it is locale independent.
 void *rt_f64_to_string(double v) {
     char b[64];
-    auto result = std::to_chars(b, b + sizeof b, v);
+    auto result = std::to_chars(b, b + sizeof b, writtenAsNan(v) ? static_cast<double>(NAN) : v);
     return newString(b, result.ptr - b);
 }
 // `dec` -> string: the shortest exact text (support/DecimalText.h)
