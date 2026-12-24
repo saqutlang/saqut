@@ -178,7 +178,8 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
             report(DiagnosticCode::TypeMismatch, node,
                    tyName(bound) + " is not " +
                        TypeResolver::constraintName(parameter->constraint) + " (needed by `" +
-                       parameter->name + "` of `" + target.name + "`)");
+                       parameter->name + "` of `" + target.name + "`)" +
+                       TypeResolver::constraintReason(bound, parameter->constraint));
             return std::nullopt;
         }
         arguments.push_back(bound);

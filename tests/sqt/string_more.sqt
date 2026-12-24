@@ -1,0 +1,92 @@
+// The string members of std-2.0: searching, padding, splitting into lines and words. Run under
+// --debug so that a lost or doubled reference count shows.
+// DEBUG: on
+// OUTPUT: 0 7 2 null 3 6
+// OUTPUT: 0 7 null 9 0
+// OUTPUT: 2 0 0 aXbaXb|Xbabab|abab
+// OUTPUT: [ababab][][]
+// OUTPUT: [..-..-ab][ab..-..-.][abc][abc][ab]
+// OUTPUT: [😀😀ığ][ığ😀😀]
+// OUTPUT: [x y  ][  x y]
+// OUTPUT: ["a", "b", "", "c"] ["a"] [""] [] ["", ""] 2
+// OUTPUT: ["a", "b", "c"] [] []
+// OUTPUT: [bc][abc][ab][abc][][]
+// OUTPUT: -1 0 1 -1 1
+// OUTPUT: 65 287 128512 A ğ 😀 € 4
+// OUTPUT: true false false false true
+// OUTPUT: true true true false false
+// OUTPUT: 500 1000
+import { fromCodePoint } from "string";
+
+string numbers(a : opt<int>) {
+    let value : int = a ?? -1;
+    if (value < 0) {
+        return "null";
+    }
+    return value as string;
+}
+
+void searching() {
+    let text : string = "ığa ığ ığ";
+    print(numbers(text.indexOf("ığ", 0)) + " " + numbers(text.indexOf("ığ", 5)) + " " +
+          numbers(text.indexOf("a", 1)) + " " + numbers(text.indexOf("q", 0)) + " " +
+          numbers("abc".indexOf("", 3)) + " " + numbers("abcabca".indexOf("a", 4)));
+    print(numbers("abc".lastIndexOf("abc")) + " " + numbers(text.lastIndexOf("ı")) + " " +
+          numbers("ab".lastIndexOf("abc")) + " " + numbers(text.lastIndexOf("")) + " " +
+          numbers("aaa".indexOf("a", 0)));
+    print("aaaa".countOf("aa") as string + " " + "abc".countOf("") as string + " " +
+          "".countOf("a") as string + " " + "ababab".replaceFirst("ab", "aXb").replaceFirst("abab", "aXb") +
+          "|" + "ababab".replaceFirst("a", "X") + "|" + "abab".replaceFirst("", "X"));
+}
+
+void padding() {
+    print("[" + "ab".repeat(3) + "][" + "ab".repeat(0) + "][" + "".repeat(2000000000) + "]");
+    print("[" + "ab".padStart(8, "..-") + "][" + "ab".padEnd(9, "..-") + "][" + "abc".padStart(2, "x") +
+          "][" + "abc".padEnd(-5, "x") + "][" + "ab".padStart(9, "") + "]");
+    print("[" + "ığ".padStart(4, "😀") + "][" + "ığ".padEnd(4, "😀") + "]");
+    print("[" + "  x y  ".trimStart() + "][" + "  x y".trimEnd() + "]");
+}
+
+void cutting() {
+    print("a\nb\r\n\nc\n".lines().toString() + " " + "a".lines().toString() + " " +
+          "\n".lines().toString() + " " + "".lines().toString() + " " +
+          "\r\n\r\n".lines().toString() + " " + "a\r".lines()[0].byteLength as string);
+    print(" a  b\t\n c ".words().toString() + " " + "".words().toString() + " " +
+          " \r\n ".words().toString());
+    print("[" + "abc".removePrefix("a") + "][" + "abc".removePrefix("b") + "][" +
+          "abc".removeSuffix("c") + "][" + "abc".removeSuffix("abcd") + "][" +
+          "abc".removePrefix("abc") + "][" + "".removeSuffix("") + "]");
+    print("a".compare("b") as string + " " + "ab".compare("ab") as string + " " +
+          "b".compare("a") as string + " " + "".compare("a") as string + " " +
+          "é".compare("z") as string);
+}
+
+void letters() {
+    print("A".codePoint() as string + " " + "ğx".codePoint() as string + " " +
+          "😀".codePoint() as string + " " + fromCodePoint(65) + " " + fromCodePoint(287) + " " +
+          fromCodePoint(128512) + " " + fromCodePoint(8364) + " " +
+          fromCodePoint(1114111).byteLength as string);
+    print("7a".isDigit().toString() + " " + "a7".isDigit().toString() + " " + "".isDigit().toString() +
+          " " + "٣".isDigit().toString() + " " + "0".isDigit().toString());
+    print(" x".isSpace().toString() + " " + "\t".isSpace().toString() + " " +
+          fromCodePoint(160).isSpace().toString() + " " + "x ".isSpace().toString() + " " +
+          "".isSpace().toString());
+}
+
+void many() {
+    let text : string = "";
+    for (let i : int = 0; i < 500; i += 1) {
+        text = text + "ş\n";
+    }
+    let lines : string[] = text.lines();
+    print(lines.length as string + " " + lines.join("-").padEnd(1000, "-").length as string);
+}
+
+int main() {
+    searching();
+    padding();
+    cutting();
+    letters();
+    many();
+    return 0;
+}

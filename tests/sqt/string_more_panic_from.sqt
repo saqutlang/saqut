@@ -1,0 +1,12 @@
+// The start of `indexOf(part, first)` is an index: past the end it panics.
+// OUTPUT: null
+// PANIC: panic: array index out of bounds
+int main() {
+    let none : opt<int> = "ığ".indexOf("ı", 2);
+    if (none == null) {
+        print("null");
+    }
+    let found : opt<int> = "ığ".indexOf("ı", 3);
+    print("not reached");
+    return 0;
+}

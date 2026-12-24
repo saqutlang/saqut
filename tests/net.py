@@ -164,11 +164,16 @@ def eight_workers(saqut):
         if '"netprobe"' in text:  # only saqut-tests has it
             continue
         wanted = re.findall(r"^// OUTPUT: (.*)$", text, re.M)
-        code, out, err = run([saqut, "run", str(program)], SAQUT_WORKERS="8")
+        environment = {"SAQUT_WORKERS": "8"}
+        if "// LEAK_EXPECTED" in text:  # a dead thread leaves its memory: a report of ASan builds
+            environment["ASAN_OPTIONS"] = "detect_leaks=0"
+        code, out, err = run([saqut, "run", str(program)], **environment)
         got = out.splitlines()
         if "// ANY_ORDER" in text or "// KERNEL_ORDER" in text:
             wanted, got = sorted(wanted), sorted(got)
         check("8 workers: " + program.name, (0, wanted), (code, got))
+        if code != 0:
+            FAILURES.append("8 workers: %s: stderr: %s" % (program.name, err[:3000]))
 
 
 def main():

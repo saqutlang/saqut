@@ -77,7 +77,7 @@ jobs:
         run: ./${{ matrix.dir }}/saqut-tests all
       - name: Builder testleri (ctest)
         if: ${{ !matrix.shard }}
-        run: ctest --test-dir ${{ matrix.dir }} --output-on-failure -E '^(sqt|hir)$' # these ran above
+        run: ctest --test-dir ${{ matrix.dir }} --output-on-failure -E '^(sqt-[0-9]|hir)$' # these ran above
       - name: ASan build with mutations
         if: ${{ matrix.shard }}
         run: |

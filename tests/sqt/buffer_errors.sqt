@@ -1,0 +1,67 @@
+// Reading past the end, lengths that cannot be and bytes that are not text: an Error that names
+// the place, and the position stays where it was.
+// OUTPUT: readByte: 1 bytes wanted at byte 0, 0 left
+// OUTPUT: readShort: 2 bytes wanted at byte 0, 1 left
+// OUTPUT: readInt: 4 bytes wanted at byte 0, 3 left
+// OUTPUT: readLong: 8 bytes wanted at byte 0, 7 left
+// OUTPUT: readDouble: 8 bytes wanted at byte 0, 7 left
+// OUTPUT: readBytes: 4 bytes wanted at byte 0, 3 left
+// OUTPUT: readBytes: 2147483647 bytes wanted at byte 0, 3 left
+// OUTPUT: readBytes: a negative count (-1) at byte 0
+// OUTPUT: readString: 4 bytes wanted at byte 0, 3 left
+// OUTPUT: readString: the length 2147483647 at byte 0 does not fit, 1 bytes follow it
+// OUTPUT: readString: the length -1 at byte 0 does not fit, 0 bytes follow it
+// OUTPUT: readString: the length 3 at byte 0 does not fit, 2 bytes follow it
+// OUTPUT: readString: the string at byte 0 is not text: invalid UTF-8 at byte 0
+// OUTPUT: after 0 255
+// OUTPUT: readInt: 4 bytes wanted at byte 2, 1 left
+// OUTPUT: then 3 left 0
+// NO_LEAK
+import { newBufferReader, BufferReader } from "buffer";
+
+BufferReader of(data : byte[]) {
+    return newBufferReader(data);
+}
+
+void show<T>(result : Result<T>) {
+    result catch e {
+        print(e.message);
+        return;
+    };
+    print("no error");
+}
+
+Result<void> run() {
+    let none : byte[] = [];
+    show(of(none).readByte());
+    show(of([1]).readShort());
+    show(of([1, 2, 3]).readInt());
+    show(of([1, 2, 3, 4, 5, 6, 7]).readLong());
+    show(of([1, 2, 3, 4, 5, 6, 7]).readDouble());
+    show(of([1, 2, 3]).readBytes(4));
+    show(of([1, 2, 3]).readBytes(2147483647));
+    show(of([1, 2, 3]).readBytes(-1));
+    show(of([1, 2, 3]).readString());
+    show(of([255, 255, 255, 127, 65]).readString());
+    show(of([255, 255, 255, 255]).readString());
+    show(of([3, 0, 0, 0, 65, 66]).readString());
+    let bad : BufferReader = of([1, 0, 0, 0, 255]);
+    show(bad.readString());
+    let at : int = bad.at;
+    bad.at = 4;
+    let last : byte = bad.readByte()?;
+    print("after " + at.toString() + " " + last.toString());
+    let short : BufferReader = of([1, 2, 3]);
+    let first : int = short.readShort()?;
+    show(short.readInt());
+    let third : byte = short.readByte()?;
+    print("then " + third.toString() + " left " + short.remaining().toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

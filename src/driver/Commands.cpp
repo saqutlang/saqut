@@ -8,6 +8,7 @@
 #include "driver/IrCommand.h"
 #include "driver/LirDriver.h"
 #include "driver/SqtDriver.h"
+#include "driver/TraceCommand.h"
 #include "driver/Usage.h"
 #include "runtime/Experiment.h"
 #include "support/CompilerMutation.h"
@@ -50,8 +51,26 @@ void openStandardDescriptors() {
 }
 
 // The flags that mean nothing to this command: silently dropping them would hide a mistake.
+int checkToolFlags(const Request &request) {
+    const CommandLine &line = request.line;
+    // mutation 929: a flag of another command is silently dropped
+    if (compilerMutation() == 929)
+        return 0;
+    if (line.why && request.command != "ir")
+        return mistake("--why belongs to ir: saqut ir <file.sqt> --why");
+    if (line.why && (line.assembly || line.options.debugger))
+        return mistake("--why does not go with --asm or --debug");
+    if (line.options.perfMap && request.command != "run")
+        return mistake("--perf belongs to run: perf record saqut run <file.sqt> --perf");
+    if (line.trace && (request.command != "build" || !request.isSource()))
+        return mistake("--trace belongs to build: saqut build <file.sqt> -o <output> --trace");
+    return 0;
+}
+
 int checkFlags(const Request &request) {
     const CommandLine &line = request.line;
+    if (int code = checkToolFlags(request))
+        return code;
     if (line.outPath && request.command != "build")
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
     if ((line.function || line.assembly) && request.command != "ir")
@@ -113,6 +132,8 @@ int build(const Request &request) {
     openStandardDescriptors();
     if (request.isHeavyIr())
         return hirBuild(request.file, request.line.options, output);
+    if (request.line.trace)
+        return traceBuild(request.file, request.line.options, output);
     return sqtBuild(request.file, request.line.options, output);
 }
 
@@ -131,7 +152,7 @@ int inspect(const Request &request) {
         return 2;
     }
     if (request.command == "ir")
-        return irCommand(request.file, line.options, line.function, line.assembly);
+        return irCommand(request.file, line.options, line.function, line.assembly, line.why);
     openStandardDescriptors();
     return benchCommand(request.file, line.options, line.programArgs, line.profile);
 }

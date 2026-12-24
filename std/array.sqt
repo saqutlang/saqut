@@ -337,6 +337,344 @@ void mergeSortBy<T, K : Comparable>(items : T[], keys : K[], scratchItems : T[],
     }
 }
 
+// ======== sorting with a comparison
+
+// Sorts the array in place in the order `compare` gives (negative: the first argument goes first,
+// 0: equal, positive: the second goes first), stable (merge sort). A comparison that contradicts
+// itself gives a wrong order and nothing worse. The work is done on a copy: `compare` sees the
+// array as it was. A comparison that changes the length of the array panics.
+export void sort<T>(self : T[], compare : int(T, T)) {
+    let count : int = self.length;
+    let items : T[] = self.slice(0, count);
+    let scratch : T[] = self.slice(0, count);
+    arrayMergeWith(items, scratch, compare, 0, count);
+    if (self.length != count) {
+        __panic(9);
+    }
+    for (let at : int = 0; at < count; at += 1) {
+        self[at] = items[at];
+    }
+}
+
+void arrayMergeWith<T>(items : T[], scratch : T[], compare : int(T, T), low : int, high : int) {
+    if (high - low < 2) {
+        return;
+    }
+    let middle : int = low + (high - low) / 2;
+    arrayMergeWith(items, scratch, compare, low, middle);
+    arrayMergeWith(items, scratch, compare, middle, high);
+    let left : int = low;
+    let right : int = middle;
+    for (let out : int = low; out < high; out += 1) {
+        let takeRight : bool = left >= middle;
+        if (left < middle && right < high) {
+            takeRight = compare(items[right], items[left]) < 0;
+        }
+        if (takeRight) {
+            scratch[out] = items[right];
+            right += 1;
+        } else {
+            scratch[out] = items[left];
+            left += 1;
+        }
+    }
+    for (let at : int = low; at < high; at += 1) {
+        items[at] = scratch[at];
+    }
+}
+
+// Exchanges the elements at `first` and `second` in place; an index out of range panics.
+export void swap<T>(self : T[], first : int, second : int) {
+    let held : T = self[first];
+    self[first] = self[second];
+    self[second] = held;
+}
+
+// The index of `wanted` in an array sorted ascending (the first one when it occurs more than once),
+// null when it is not there. In an array that is not sorted the answer means nothing.
+export opt<int> binarySearch<T : Comparable>(self : T[], wanted : T) {
+    let low : int = 0;
+    let high : int = self.length;
+    while (low < high) {
+        let middle : int = low + (high - low) / 2;
+        if (self[middle] < wanted) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    if (low < self.length && self[low] == wanted) {
+        return low;
+    }
+    return null;
+}
+
+// ======== more searching
+
+// The index of the last `wanted`, null when it is not there.
+export opt<int> lastIndexOf<T : Equatable>(self : T[], wanted : T) {
+    for (let at : int = self.length - 1; at >= 0; at -= 1) {
+        if (self[at] == wanted) {
+            return at;
+        }
+    }
+    return null;
+}
+
+// The last element `matches` accepts, null when there is none.
+export opt<T> findLast<T>(self : T[], matches : bool(T)) {
+    for (let at : int = self.length - 1; at >= 0; at -= 1) {
+        let item : T = self[at];
+        if (matches(item)) {
+            return item;
+        }
+    }
+    return null;
+}
+
+// True when both arrays have the same length and equal elements in the same order.
+export bool equals<T : Equatable>(self : T[], other : T[]) {
+    if (self.length != other.length) {
+        return false;
+    }
+    for (const item : T in self) {
+        if (item != other[__foreach_index()]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// ======== smallest, largest and sum
+
+// The smallest element (the first of equal ones), null for an empty array.
+export opt<T> min<T : Comparable>(self : T[]) {
+    if (self.length == 0) {
+        return null;
+    }
+    let best : T = self[0];
+    for (const item : T in self) {
+        if (item < best) {
+            best = item;
+        }
+    }
+    return best;
+}
+
+// The largest element (the first of equal ones), null for an empty array.
+export opt<T> max<T : Comparable>(self : T[]) {
+    if (self.length == 0) {
+        return null;
+    }
+    let best : T = self[0];
+    for (const item : T in self) {
+        if (item > best) {
+            best = item;
+        }
+    }
+    return best;
+}
+
+// The element with the smallest `key`, computed once per element; null for an empty array.
+export opt<T> minBy<T, K : Comparable>(self : T[], key : K(T)) {
+    if (self.length == 0) {
+        return null;
+    }
+    let best : T = self[0];
+    let bestKey : K = key(best);
+    for (let at : int = 1; at < self.length; at += 1) {
+        let item : T = self[at];
+        let itemKey : K = key(item);
+        if (itemKey < bestKey) {
+            best = item;
+            bestKey = itemKey;
+        }
+    }
+    return best;
+}
+
+// The element with the largest `key`, computed once per element; null for an empty array.
+export opt<T> maxBy<T, K : Comparable>(self : T[], key : K(T)) {
+    if (self.length == 0) {
+        return null;
+    }
+    let best : T = self[0];
+    let bestKey : K = key(best);
+    for (let at : int = 1; at < self.length; at += 1) {
+        let item : T = self[at];
+        let itemKey : K = key(item);
+        if (itemKey > bestKey) {
+            best = item;
+            bestKey = itemKey;
+        }
+    }
+    return best;
+}
+
+// The sum of the numbers, 0 for an empty array. An overflow does what `+` does in this build.
+export int sum(self : int[]) {
+    let total : int = 0;
+    for (const item : int in self) {
+        total += item;
+    }
+    return total;
+}
+
+export uint sum(self : uint[]) {
+    let total : uint = 0;
+    for (const item : uint in self) {
+        total += item;
+    }
+    return total;
+}
+
+export long sum(self : long[]) {
+    let total : long = 0;
+    for (const item : long in self) {
+        total += item;
+    }
+    return total;
+}
+
+export ulong sum(self : ulong[]) {
+    let total : ulong = 0;
+    for (const item : ulong in self) {
+        total += item;
+    }
+    return total;
+}
+
+export double sum(self : double[]) {
+    let total : double = 0.0;
+    for (const item : double in self) {
+        total += item;
+    }
+    return total;
+}
+
+export decimal sum(self : decimal[]) {
+    let total : decimal = 0;
+    for (const item : decimal in self) {
+        total += item;
+    }
+    return total;
+}
+
+// ======== parts and combinations (all of them leave the array as it is)
+
+// The first `count` elements (all of them when there are fewer); a negative count panics.
+export T[] take<T>(self : T[], count : int) {
+    if (count < 0) {
+        __panic(1);
+    }
+    if (count > self.length) {
+        return self.slice(0, self.length);
+    }
+    return self.slice(0, count);
+}
+
+// The elements after the first `count` (none when there are fewer); a negative count panics.
+export T[] skip<T>(self : T[], count : int) {
+    if (count < 0) {
+        __panic(1);
+    }
+    if (count > self.length) {
+        return self.slice(self.length, self.length);
+    }
+    return self.slice(count, self.length);
+}
+
+// The elements in pieces of `size`, the last one shorter when they do not divide; a size below 1
+// panics.
+export T[][] chunk<T>(self : T[], size : int) {
+    if (size < 1) {
+        __panic(7);
+    }
+    let result : T[][] = [];
+    let start : int = 0;
+    while (start < self.length) {
+        let stop : int = self.length;
+        if (size < self.length - start) {
+            stop = start + size;
+        }
+        result.push(self.slice(start, stop));
+        start = stop;
+    }
+    return result;
+}
+
+// Two arrays: the elements `matches` accepts, then the others, each in their order.
+export T[][] partition<T>(self : T[], matches : bool(T)) {
+    let accepted : T[] = [];
+    let others : T[] = [];
+    for (const item : T in self) {
+        if (matches(item)) {
+            accepted.push(item);
+        } else {
+            others.push(item);
+        }
+    }
+    return [accepted, others];
+}
+
+// The arrays `transform` gives for the elements, one after the other.
+export U[] flatMap<T, U>(self : T[], transform : U[](T)) {
+    let result : U[] = [];
+    for (const item : T in self) {
+        for (const part : U in transform(item)) {
+            result.push(part);
+        }
+    }
+    return result;
+}
+
+// The elements without repeats, each where it occurs first. It compares every element with every
+// kept one: the time grows with the square of the number of different elements.
+export T[] distinct<T : Equatable>(self : T[]) {
+    let result : T[] = [];
+    for (const item : T in self) {
+        if (!result.contains(item)) {
+            result.push(item);
+        }
+    }
+    return result;
+}
+
+// A pair of values, what `zip` gives. To name the type: `import { Pair } from "array";`.
+export struct Pair<A, B> {
+    first : A;
+    second : B;
+}
+
+// The elements of the two arrays side by side; as long as the shorter one.
+export Pair<T, U>[] zip<T, U>(self : T[], other : U[]) {
+    let result : Pair<T, U>[] = [];
+    for (let at : int = 0; at < self.length && at < other.length; at += 1) {
+        let pair : Pair<T, U> = {first = self[at], second = other[at]};
+        result.push(pair);
+    }
+    return result;
+}
+
+// The numbers from `start` up to, not including, `stop`; none when `stop` is not above `start`.
+// Needs `import { range } from "array";`.
+export int[] range(start : int, stop : int) {
+    let result : int[] = [];
+    if (stop <= start) {
+        return result;
+    }
+    let count : long = stop as long - start as long;
+    if (count > 2147483647) {
+        __panic(2);
+    }
+    __array_reserve(result, count as int);
+    for (let at : int = 0; at < count as int; at += 1) {
+        __array_fill(result, at, start + at);
+    }
+    __array_set_len(result, count as int);
+    return result;
+}
+
 // ---- text
 
 // The strings joined with `separator` between them; one allocation. The size is summed in `long`

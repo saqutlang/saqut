@@ -1,0 +1,76 @@
+// The members of `Set`: order, repeats, the three set operations, empty sets, a removal loop.
+import { Set, setOf } from "set";
+
+enum Day { Mon, Tue }
+
+int main() {
+    let names : Set<string> = new Set<string>();
+    print(names.length());
+    print((names.has("a")).toString());
+    print((names.remove("a")).toString());
+    print(names.items().length);
+    print((names.add("a")).toString());
+    print((names.add("b")).toString());
+    print((names.add("a" + "")).toString());
+    print(names.items().join(","));
+    print((names.remove("a")).toString());
+    names.add("a");
+    print(names.items().join(","));
+    names.clear();
+    print(names.length());
+
+    let left : Set<int> = setOf([5, 1, 5, 3, 1]);
+    let right : Set<int> = setOf([3, 9, 5]);
+    print(left.items().toString());
+    print(left.union(right).items().toString());
+    print(left.intersect(right).items().toString());
+    print(left.subtract(right).items().toString());
+    print(right.subtract(left).items().toString());
+    print(left.union(left).items().toString());
+    print(left.subtract(left).length());
+    let none : int[] = [];
+    let empty : Set<int> = setOf(none);
+    print(empty.union(left).length() + empty.intersect(left).length() * 10);
+    print(left.items().toString());
+    print(right.items().toString());
+
+    let days : Set<Day> = new Set<Day>();
+    days.add(Day.Tue);
+    print((days.has(Day.Mon)).toString());
+    print((days.has(Day.Tue)).toString());
+
+    // add and remove for a long time: the set stays right
+    let churn : Set<int> = new Set<int>();
+    for (let i : int = 0; i < 200000; i += 1) {
+        churn.add(i);
+        if (i >= 3) {
+            churn.remove(i - 3);
+        }
+    }
+    print(churn.items().toString());
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: 0
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: false
+// OUTPUT: a,b
+// OUTPUT: true
+// OUTPUT: b,a
+// OUTPUT: 0
+// OUTPUT: [5, 1, 3]
+// OUTPUT: [5, 1, 3, 9]
+// OUTPUT: [5, 3]
+// OUTPUT: [1]
+// OUTPUT: [9]
+// OUTPUT: [5, 1, 3]
+// OUTPUT: 0
+// OUTPUT: 3
+// OUTPUT: [5, 1, 3]
+// OUTPUT: [3, 9, 5]
+// OUTPUT: false
+// OUTPUT: true
+// OUTPUT: [199997, 199998, 199999]

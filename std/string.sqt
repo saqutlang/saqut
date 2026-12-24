@@ -239,19 +239,665 @@ export string replace(self : string, target : string, replacement : string) {
 export string trim(self : string) {
     let start : int = 0;
     let stop : int = self.byteLength;
-    while (start < stop && isSpace(__string_byte(self, start))) {
+    while (start < stop && stringIsAsciiSpace(__string_byte(self, start))) {
         start = start + 1;
     }
-    while (stop > start && isSpace(__string_byte(self, stop - 1))) {
+    while (stop > start && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
         stop = stop - 1;
     }
     return __string_slice(self, start, stop - start);
 }
 
-bool isSpace(value : byte) {
+bool stringIsAsciiSpace(value : byte) {
     let code : int = value as int;
     return code == 32 || (code >= 9 && code <= 13);
 }
+
+// ======== more members
+
+// The number of letters that start before byte `offset`.
+int stringLettersBefore(text : string, offset : int) {
+    if (letterCount(text) == text.byteLength) { // pure ASCII: a letter is a byte
+        return offset;
+    }
+    let letters : int = 0;
+    for (let at : int = 0; at < offset; at += 1) {
+        if (!isContinuation(text, at)) {
+            letters += 1;
+        }
+    }
+    return letters;
+}
+
+// The letter index of the first `part` at or after letter `first`, null when there is none. `first`
+// outside 0..length panics; the empty text is found at `first`.
+export opt<int> indexOf(self : string, part : string, first : int) {
+    let start : int = -1;
+    if (first >= 0) {
+        start = offsetOf(self, first);
+    }
+    if (start < 0) {
+        __panic(1);
+    }
+    let offset : int = findBytes(self, part, start);
+    if (offset < 0) {
+        return null;
+    }
+    return stringLettersBefore(self, offset);
+}
+
+// The letter index of the last `part`, null when it is not in the text. The empty text is at the
+// end.
+export opt<int> lastIndexOf(self : string, part : string) {
+    let offset : int = self.byteLength - part.byteLength;
+    while (offset >= 0) {
+        if (matchesAt(self, offset, part)) {
+            return stringLettersBefore(self, offset);
+        }
+        offset -= 1;
+    }
+    return null;
+}
+
+// How many times `part` occurs, without overlaps ("aaaa" holds "aa" twice). The empty text is
+// counted 0 times.
+export int countOf(self : string, part : string) {
+    if (part.byteLength == 0) {
+        return 0;
+    }
+    let total : int = 0;
+    let found : int = findBytes(self, part, 0);
+    while (found >= 0) {
+        total += 1;
+        found = findBytes(self, part, found + part.byteLength);
+    }
+    return total;
+}
+
+// The text with the first `target` replaced by `replacement`; an empty `target` changes nothing.
+export string replaceFirst(self : string, target : string, replacement : string) {
+    if (target.byteLength == 0) {
+        return self;
+    }
+    let found : int = findBytes(self, target, 0);
+    if (found < 0) {
+        return self;
+    }
+    let after : int = found + target.byteLength;
+    return __string_slice(self, 0, found) + replacement +
+           __string_slice(self, after, self.byteLength - after);
+}
+
+// The text `count` times in a row; a negative count panics.
+export string repeat(self : string, count : int) {
+    if (count < 0) {
+        __panic(7);
+    }
+    let size : int = self.byteLength;
+    let total : long = size as long * count as long;
+    if (total > 2147483647) {
+        __panic(2);
+    }
+    let result : string = __string_new(total as int);
+    let out : int = 0;
+    while (out < total as int) {
+        __string_copy(result, out, self, 0, size);
+        out += size;
+    }
+    return result;
+}
+
+// The `missing` letters that padding adds: `fill` again and again, the last copy cut.
+string stringPadding(fill : string, missing : int) {
+    let width : int = letterCount(fill);
+    return fill.repeat(missing / width) + fill.slice(0, missing % width);
+}
+
+// The text with `fill` before it until it is `length` letters long. A text that is long enough,
+// and any text with an empty `fill`, comes back unchanged.
+export string padStart(self : string, length : int, fill : string) {
+    let have : int = letterCount(self);
+    if (have >= length || letterCount(fill) == 0) {
+        return self;
+    }
+    return stringPadding(fill, length - have) + self;
+}
+
+// The text with `fill` after it until it is `length` letters long. A text that is long enough,
+// and any text with an empty `fill`, comes back unchanged.
+export string padEnd(self : string, length : int, fill : string) {
+    let have : int = letterCount(self);
+    if (have >= length || letterCount(fill) == 0) {
+        return self;
+    }
+    return self + stringPadding(fill, length - have);
+}
+
+// The text without leading ASCII white space (the same characters as `trim`).
+export string trimStart(self : string) {
+    let start : int = 0;
+    let size : int = self.byteLength;
+    while (start < size && stringIsAsciiSpace(__string_byte(self, start))) {
+        start += 1;
+    }
+    return __string_slice(self, start, size - start);
+}
+
+// The text without trailing ASCII white space (the same characters as `trim`).
+export string trimEnd(self : string) {
+    let stop : int = self.byteLength;
+    while (stop > 0 && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
+        stop -= 1;
+    }
+    return __string_slice(self, 0, stop);
+}
+
+// The lines of the text, without their "\n" or "\r\n". A line break at the very end does not
+// start another line; the empty text has no line.
+export string[] lines(self : string) {
+    let result : string[] = [];
+    let size : int = self.byteLength;
+    let start : int = 0;
+    while (start < size) {
+        let stop : int = findBytes(self, "\n", start);
+        let next : int = stop + 1;
+        if (stop < 0) {
+            stop = size;
+            next = size;
+        } else if (stop > start && (__string_byte(self, stop - 1) as int) == 13) {
+            stop -= 1;
+        }
+        result.push(__string_slice(self, start, stop - start));
+        start = next;
+    }
+    return result;
+}
+
+// The pieces between runs of ASCII white space; none of them is empty.
+export string[] words(self : string) {
+    let result : string[] = [];
+    let size : int = self.byteLength;
+    let start : int = 0;
+    for (let at : int = 0; at <= size; at += 1) {
+        if (at == size || stringIsAsciiSpace(__string_byte(self, at))) {
+            if (at > start) {
+                result.push(__string_slice(self, start, at - start));
+            }
+            start = at + 1;
+        }
+    }
+    return result;
+}
+
+// The text without `prefix` when it starts with it, else the text itself.
+export string removePrefix(self : string, prefix : string) {
+    if (!self.startsWith(prefix)) {
+        return self;
+    }
+    return __string_slice(self, prefix.byteLength, self.byteLength - prefix.byteLength);
+}
+
+// The text without `suffix` when it ends with it, else the text itself.
+export string removeSuffix(self : string, suffix : string) {
+    if (!self.endsWith(suffix)) {
+        return self;
+    }
+    return __string_slice(self, 0, self.byteLength - suffix.byteLength);
+}
+
+// -1, 0 or 1: this text comes before `other`, is equal to it or comes after it, in code point
+// order (the order of `<`); no language's alphabet is used.
+export int compare(self : string, other : string) {
+    let order : int = compareStrings(self, other);
+    if (order < 0) {
+        return -1;
+    }
+    if (order > 0) {
+        return 1;
+    }
+    return 0;
+}
+
+// The code point of the first letter of a text that is not empty.
+int stringFirstPoint(text : string) {
+    let lead : int = __string_byte(text, 0) as int;
+    if (lead < 128) { // `letterAt` reads only the letters that are not ASCII
+        return lead;
+    }
+    return (letterAt(text, 0) & 4294967295) as int;
+}
+
+// The code point of the first letter; the empty text panics.
+export uint codePoint(self : string) {
+    if (self.byteLength == 0) {
+        __panic(1);
+    }
+    return stringFirstPoint(self) as uint;
+}
+
+// The text of one code point. A surrogate (U+D800..U+DFFF) or a value above U+10FFFF is no letter
+// and panics. Needs `import { fromCodePoint } from "string";`.
+export string fromCodePoint(point : uint) {
+    if (point > 1114111 || (point >= 55296 && point <= 57343)) {
+        __panic(5);
+    }
+    let value : int = point as int;
+    let result : string = __string_new(stringEncodedWidth(value));
+    stringEncode(result, 0, value);
+    return result;
+}
+
+int stringEncodedWidth(point : int) {
+    if (point < 128) {
+        return 1;
+    }
+    if (point < 2048) {
+        return 2;
+    }
+    if (point < 65536) {
+        return 3;
+    }
+    return 4;
+}
+
+// Writes `point` as UTF-8 at byte `at` of a new string and returns the byte after it.
+int stringEncode(result : string, at : int, point : int) {
+    let width : int = stringEncodedWidth(point);
+    if (width == 1) {
+        __string_set(result, at, point as byte);
+        return at + 1;
+    }
+    let lead : int = 192;
+    if (width == 3) {
+        lead = 224;
+    } else if (width == 4) {
+        lead = 240;
+    }
+    let rest : int = point;
+    for (let next : int = width - 1; next > 0; next -= 1) {
+        __string_set(result, at + next, (128 + (rest & 63)) as byte);
+        rest = rest >> 6;
+    }
+    __string_set(result, at, (lead + rest) as byte);
+    return at + width;
+}
+
+// True when the text starts with an ASCII digit, 0..9 (the digits `int.parse` reads). False for
+// the empty text.
+export bool isDigit(self : string) {
+    if (self.byteLength == 0) {
+        return false;
+    }
+    let code : int = __string_byte(self, 0) as int;
+    return code >= 48 && code <= 57;
+}
+
+// True when the first letter is white space in Unicode's sense (White_Space: ASCII space, tab and
+// line breaks, the no-break and the wide spaces). False for the empty text. `trim` removes only
+// the ASCII ones.
+export bool isSpace(self : string) {
+    if (self.byteLength == 0) {
+        return false;
+    }
+    let point : int = stringFirstPoint(self);
+    return (point >= 9 && point <= 13) || point == 32 || point == 133 || point == 160 ||
+           point == 5760 || (point >= 8192 && point <= 8202) || point == 8232 || point == 8233 ||
+           point == 8239 || point == 8287 || point == 12288;
+}
+
+// ======== letter case
+
+// The number written by `count` base 32 digits at byte `at` of a table.
+int stringTableNumber(table : string, at : int, count : int) {
+    let value : int = 0;
+    for (let next : int = at; next < at + count; next += 1) {
+        value = value * 32 + (__string_byte(table, next) as int) - 48;
+    }
+    return value;
+}
+
+// The byte offset of the last entry (`width` bytes each, ordered by their first 5 digits) that
+// starts at or before `point`, -1 when there is none.
+int stringTableFind(table : string, width : int, point : int) {
+    let low : int = 0;
+    let high : int = table.byteLength / width;
+    while (low < high) {
+        let middle : int = low + (high - low) / 2;
+        if (stringTableNumber(table, middle * width, 5) <= point) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return (low - 1) * width;
+}
+
+// True when `point` is in a table of [start 5, length 4] ranges.
+bool stringTableHas(table : string, point : int) {
+    let at : int = stringTableFind(table, 9, point);
+    return at >= 0 && point < stringTableNumber(table, at, 5) + stringTableNumber(table, at + 5, 4);
+}
+
+// `point` through a table of [start 5, count 3, stride 1, difference 5] runs.
+int stringMapped(table : string, point : int) {
+    let at : int = stringTableFind(table, 14, point);
+    if (at < 0) {
+        return point;
+    }
+    let offset : int = point - stringTableNumber(table, at, 5);
+    let stride : int = stringTableNumber(table, at + 8, 1);
+    if (offset % stride != 0 || offset / stride >= stringTableNumber(table, at + 5, 3)) {
+        return point;
+    }
+    return point + stringTableNumber(table, at + 9, 5) - 16777216;
+}
+
+// The sequence at byte `at`: its width in the high 32 bits, its code point in the low ones. A byte
+// that starts no well formed UTF-8 sequence has width 1 and the value 2097152 + byte, which is no
+// code point: it maps to itself.
+long stringDecode(text : string, at : int) {
+    let lead : int = __string_byte(text, at) as int;
+    let width : int = 1;
+    let point : int = lead;
+    let least : int = 0;
+    if (lead >= 194 && lead <= 223) {
+        width = 2;
+        point = lead & 31;
+        least = 128;
+    } else if (lead >= 224 && lead <= 239) {
+        width = 3;
+        point = lead & 15;
+        least = 2048;
+    } else if (lead >= 240 && lead <= 244) {
+        width = 4;
+        point = lead & 7;
+        least = 65536;
+    } else if (lead >= 128) {
+        return 4294967296 + (2097152 + lead) as long;
+    }
+    if (at + width > text.byteLength) {
+        return 4294967296 + (2097152 + lead) as long;
+    }
+    for (let next : int = 1; next < width; next += 1) {
+        if (!isContinuation(text, at + next)) {
+            return 4294967296 + (2097152 + lead) as long;
+        }
+        point = point * 64 + ((__string_byte(text, at + next) as int) & 63);
+    }
+    if (point < least || point > 1114111 || (point >= 55296 && point <= 57343)) {
+        return 4294967296 + (2097152 + lead) as long;
+    }
+    return width as long * 4294967296 + point as long;
+}
+
+// The sequence that ends before byte `stop` (> 0): the same value as `stringDecode`.
+long stringDecodeBefore(text : string, stop : int) {
+    let start : int = stop - 1;
+    while (start > 0 && stop - start < 4 && isContinuation(text, start)) {
+        start -= 1;
+    }
+    let found : long = stringDecode(text, start);
+    if (start + (found >> 32) as int == stop) {
+        return found;
+    }
+    return 4294967296 + (2097152 + (__string_byte(text, stop - 1) as int)) as long;
+}
+
+// The rule of the Greek capital sigma at bytes [at, after): it becomes the final form when a cased
+// letter is before it and none is after it; case ignorable letters (accents, apostrophes) between
+// are skipped.
+bool stringSigmaIsFinal(text : string, at : int, after : int) {
+    let cased : string = stringCasedTable();
+    let ignorable : string = stringIgnorableTable();
+    let stop : int = at;
+    let found : bool = false;
+    while (stop > 0) {
+        let letter : long = stringDecodeBefore(text, stop);
+        let point : int = (letter & 4294967295) as int;
+        if (!stringTableHas(ignorable, point)) {
+            found = stringTableHas(cased, point);
+            break;
+        }
+        stop -= (letter >> 32) as int;
+    }
+    if (!found) {
+        return false;
+    }
+    let next : int = after;
+    while (next < text.byteLength) {
+        let letter : long = stringDecode(text, next);
+        let point : int = (letter & 4294967295) as int;
+        if (!stringTableHas(ignorable, point)) {
+            return !stringTableHas(cased, point);
+        }
+        next += (letter >> 32) as int;
+    }
+    return true;
+}
+
+// One code point in upper case, up to three code points packed in 21 bits each (the first lowest).
+long stringUpperPoint(table : string, special : string, point : int, turkic : bool) {
+    if (turkic && point == 105) {
+        return 304;
+    }
+    let at : int = stringTableFind(special, 20, point);
+    if (at >= 0 && stringTableNumber(special, at, 5) == point) {
+        return stringTableNumber(special, at + 5, 5) as long +
+               stringTableNumber(special, at + 10, 5) as long * 2097152 +
+               stringTableNumber(special, at + 15, 5) as long * 4398046511104;
+    }
+    return stringMapped(table, point) as long;
+}
+
+// One code point in lower case, packed like `stringUpperPoint`; the sigma is done by the caller.
+long stringLowerPoint(table : string, point : int, turkic : bool) {
+    if (point == 304) {
+        if (turkic) {
+            return 105;
+        }
+        return 105 + 775 * 2097152; // "i" and the combining dot above
+    }
+    if (turkic && point == 73) {
+        return 305;
+    }
+    return stringMapped(table, point) as long;
+}
+
+// The mapped text, written into `result` when `write` is set; the answer is its size in bytes.
+// ASCII letters are mapped in place, without the tables.
+long stringCasePass(text : string, upper : bool, turkic : bool, result : string, write : bool) {
+    let table : string = "";
+    let special : string = "";
+    if (upper) {
+        table = stringUpperTable();
+        special = stringSpecialUpperTable();
+    } else {
+        table = stringLowerTable();
+    }
+    let size : int = text.byteLength;
+    let at : int = 0;
+    let out : long = 0;
+    while (at < size) {
+        let letter : long = stringDecode(text, at);
+        let width : int = (letter >> 32) as int;
+        let point : int = (letter & 4294967295) as int;
+        if (point >= 2097152) { // not UTF-8: the byte stays
+            if (write) {
+                __string_set(result, out as int, __string_byte(text, at));
+            }
+            out += 1;
+            at += 1;
+            continue;
+        }
+        let mapped : long = 0;
+        if (upper) {
+            mapped = stringUpperPoint(table, special, point, turkic);
+        } else if (point == 931) {
+            mapped = 963;
+            if (stringSigmaIsFinal(text, at, at + width)) {
+                mapped = 962;
+            }
+        } else {
+            mapped = stringLowerPoint(table, point, turkic);
+        }
+        while (true) {
+            let next : int = (mapped & 2097151) as int;
+            if (write) {
+                stringEncode(result, out as int, next);
+            }
+            out += stringEncodedWidth(next) as long;
+            mapped = mapped >> 21;
+            if (mapped == 0) {
+                break;
+            }
+        }
+        at += width;
+    }
+    return out;
+}
+
+// True when every byte is below 128.
+bool stringIsAscii(text : string) {
+    let size : int = text.byteLength;
+    for (let at : int = 0; at < size; at += 1) {
+        if ((__string_byte(text, at) as int) >= 128) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The ASCII fast path: one byte stays one byte.
+string stringAsciiCase(text : string, upper : bool) {
+    let first : int = 65; // A
+    let shift : int = 32;
+    if (upper) {
+        first = 97; // a
+        shift = -32;
+    }
+    let size : int = text.byteLength;
+    let result : string = __string_new(size);
+    for (let at : int = 0; at < size; at += 1) {
+        let code : int = __string_byte(text, at) as int;
+        if (code >= first && code < first + 26) {
+            code += shift;
+        }
+        __string_set(result, at, code as byte);
+    }
+    return result;
+}
+
+string stringChangeCase(text : string, upper : bool, turkic : bool) {
+    if (!turkic && stringIsAscii(text)) {
+        return stringAsciiCase(text, upper);
+    }
+    let size : long = stringCasePass(text, upper, turkic, "", false);
+    if (size > 2147483647) {
+        __panic(2);
+    }
+    let result : string = __string_new(size as int);
+    stringCasePass(text, upper, turkic, result, true);
+    return result;
+}
+
+bool stringIsTurkic(language : string) {
+    return language == "tr" || language == "az";
+}
+
+// The text in upper case by Unicode's own rules, whatever language the computer is set to:
+// "istanbul" gives "ISTANBUL". One letter may become more ("ß" gives "SS"). Bytes that are not
+// UTF-8 stay as they are.
+export string toUpper(self : string) {
+    return stringChangeCase(self, true, false);
+}
+
+// `toUpper` for a language: "tr" and "az" make "i" into "İ" (dotted); "ı" becomes "I" in every
+// language. Any other code gives the general rules.
+export string toUpper(self : string, language : string) {
+    return stringChangeCase(self, true, stringIsTurkic(language));
+}
+
+// The text in lower case by Unicode's own rules. A Greek capital sigma at the end of a word
+// becomes "ς"; "İ" becomes "i" and a combining dot. Bytes that are not UTF-8 stay as they are.
+export string toLower(self : string) {
+    return stringChangeCase(self, false, false);
+}
+
+// `toLower` for a language: "tr" and "az" make "I" into "ı" and "İ" into "i". Any other code
+// gives the general rules.
+export string toLower(self : string, language : string) {
+    return stringChangeCase(self, false, stringIsTurkic(language));
+}
+
+// The simple case folding of one code point. The dotted "İ" and the dotless "ı" equal only
+// themselves.
+int stringFolded(upper : string, lower : string, point : int) {
+    if (point == 304 || point == 305) {
+        return point;
+    }
+    return stringMapped(lower, stringMapped(upper, point));
+}
+
+// True when the two texts differ at most in letter case, one letter against one letter (simple
+// case folding): "ß" does not equal "SS". No language rules: "i" equals "I", and the Turkish "İ"
+// and "ı" equal neither.
+export bool equalsIgnoreCase(self : string, other : string) {
+    let upper : string = stringUpperTable();
+    let lower : string = stringLowerTable();
+    let at : int = 0;
+    let against : int = 0;
+    while (at < self.byteLength && against < other.byteLength) {
+        let left : long = stringDecode(self, at);
+        let right : long = stringDecode(other, against);
+        let a : int = (left & 4294967295) as int;
+        let b : int = (right & 4294967295) as int;
+        if (a != b && stringFolded(upper, lower, a) != stringFolded(upper, lower, b)) {
+            return false;
+        }
+        at += (left >> 32) as int;
+        against += (right >> 32) as int;
+    }
+    return at == self.byteLength && against == other.byteLength;
+}
+
+// True when the first letter is a letter of Unicode (general category L: of any alphabet, also
+// Chinese characters). False for digits, marks, symbols and the empty text.
+export bool isLetter(self : string) {
+    if (self.byteLength == 0) {
+        return false;
+    }
+    let point : int = (stringDecode(self, 0) & 4294967295) as int;
+    return stringTableHas(stringLetterTable(), point);
+}
+
+// ======== Unicode tables: generated by scripts/case_tables.py, do not edit
+// Unicode 16.0.0. A number is written in base 32 as the characters '0'..'O'.
+
+string stringUpperTable() {
+    return "0003100J1?OOO00005E0011@00G70007000G1?OOO00007H0071?OOO00007O0011@003I0008100H2?OOOO0009A0011?OOHH0009C0032?OOOO0009J0082?OOOO000:;00G2?OOOO000;J0032?OOOO000;O0011?OOFD000<00011@0063000<30022?OOOO000<80011?OOOO000<<0011?OOOO000<B0011?OOOO000<E0011@0031000<I0011?OOOO000<J0011@0053000<K0011@19B1000<N0011@0042000=10032?OOOO000=80011?OOOO000==0011?OOOO000=@0011?OOOO000=D0022?OOOO000=I0011?OOOO000=M0011?OOOO000=O0011@001H000>50011?OOOO000>60011?OOON000>80011?OOOO000>90011?OOON000>;0011?OOOO000><0011?OOON000>>0082?OOOO000>M0011?OOMA000>O0092?OOOO000?B0011?OOOO000?C0011?OOON000?E0011?OOOO000?I00D2?OOOO000A30092?OOOO000AL0011?OOOO000AO0021@0:AO000B20011?OOOO000B70052?OOOO000B@0011@0:@O000BA0011@0:@L000BB0011@0:@N000BC0011?OOI>000BD0011?OOIB000BF0021?OOIC000BI0011?OOIF000BK0011?OOIE000BL0011@19:?000C00011?OOIC000C10011@19:;000C30011?OOIA000C40011@19;7000C50011@1998000C60011@19:4000C80011?OOI?000C90011?OOI=000C:0011@19:4000C;0011@0:?G000C<0011@19:1000C?0011?OOI=000CA0011@0:?M000CB0011?OOI;000CE0011?OOI:000CM0011@0:?7000D00011?OOI6000D20011@19:3000D30011?OOI6000D70011@199:000D80011?OOI6000D90011?OOMK000D:0021?OOI7000D<0011?OOMI000DB0011?OOI5000DM0011@198E000DN0011@198B000J50011@002D000KA0022?OOOO000KG0011?OOOO000KK0031@0042000M<0011?OONJ000M=0031?OONK000MA00A1?OOO0000N20011?OOO1000N30091?OOO0000N<0011?OON0000N=0021?OON1000N@0011?OON2000NA0011?OON7000NE0011?OONA000NF0011?OON:000NG0011?OOOH000NI00<2?OOOO000O@0011?OOM:000OA0011?OOM@000OB0011@0007000OC0011?OOL<000OE0011?OOM0000OH0011?OOOO000OK0011?OOOO0011@0101?OOO00012@00@1?OOM@0013100A2?OOOO0014;00K2?OOOO001620072?OOOO0016?0011?OOOA0016A01@2?OOOO001;10161?OON@0046@01;1@02N00047M0031@02N0004OH0061?OOOH007400011?OILB007410011?OILC007420011?OILL007430021?OILN007450011?OILM007460011?OIM4007470011?OINK007480011@12>20074:0011?OOOO007;I0011@12@4007;M0011@03G6007<>0011@12AH007@102;2?OOOO007DK0011?OON5007E101@2?OOOO007H00081@0008007H@0061@0008007I00081@0008007I@0081@0008007J00061@0008007JA0042@0008007K00081@0008007K@0021@002:007KB0041@002F007KF0021@0034007KH0021@0040007KJ0021@003@007KL0021@003N007M@0021@0008007MN0011?OHNK007N@0021@0008007O00021@0008007O50011@0007008:>0011?OOO4008;@00@1?OOO@008<40011?OOOO0096@00J1?OOO600;1@01@1?OON@00;310011?OOOO00;350011?OE>E00;360011?OE>H00;380032?OOOO00;3C0011?OOOO00;3F0011?OOOO00;4101B2?OOOO00;7<0022?OOOO00;7C0011?OOOO00;800161?OHM000;970011?OHM000;9=0011?OHM0019B100G2?OOOO019D100>2?OOOO019I30072?OOOO019IC00O2?OOOO019KJ0022?OOOO019KO0052?OOOO019L<0011?OOOO019LA0022?OOOO019LD0011@001@019LG00:2?OOOO019ME0082?OOOO019N80022?OOOO019N=0011?OOOO019NA0011?OOOO019NG0032?OOOO019OF0011?OOOO01:JC0011?OO3001:K@02@1?NJ1@01OJ100J1?OOO0021180181?OONH0216H0141?OONH021<G00;1?OONI021=300?1?OONI021=C0071?OONI021=K0021?OONI0236001C1?OON0023;@00F1?OOO0026600101?OOO002KC00101?OOO003J920121?OONN";
+}
+
+string stringLowerTable() {
+    return "0002100J1@00100006000G1@00100006H0071@00100008000H2@00010009B0032@00010009I0082@0001000::00G2@0001000;H0011?OOL7000;I0032@0001000<10011@006B000<20022@0001000<60011@006>000<70011@0001000<90021@006=000<;0011@0001000<>0011@002?000<?0011@006:000<@0011@006;000<A0011@0001000<C0011@006=000<D0011@006?000<F0011@006C000<G0011@006A000<H0011@0001000<L0011@006C000<M0011@006E000<O0011@006F000=00032@0001000=60011@006J000=70011@0001000=90011@006J000=<0011@0001000=>0011@006J000=?0011@0001000=A0021@006I000=C0022@0001000=G0011@006K000=H0011@0001000=L0011@0001000>40011@0002000>50011@0001000>70011@0002000>80011@0001000>:0011@0002000>;0092@0001000>N0092@0001000?A0011@0002000?B0022@0001000?F0011?OOLO000?G0011?OON8000?H00D2@0001000A00011?OOKN000A20092@0001000AJ0011@0:A;000AK0011@0001000AM0011?OOJM000AN0011@0:A8000B10011@0001000B30011?OOIM000B40011@0025000B50011@0027000B60052@0001000K@0022@0001000KF0011@0001000KO0011@003D000L60011@0016000L80031@0015000L<0011@0020000L>0021@001O000LA00A1@0010000M30091@0010000N?0011@0008000NH00<2@0001000OD0011?OON4000OG0011@0001000OI0011?OOOI000OJ0011@0001000OM0031?OOKN0010000@1@002@0010@0101@00100013000A2@00010014:00K2@0001001600011@000?001610072@00010016@01@2@00010019A0161@001@004500161@0730004670011@07300046=0011@0730004M002@1@15N@004O@0061@0008007490011@00010074@01;1?OM200075M0031?OM20007@002;2@0001007DN0011?OHB1007E001@2@0001007H80081?OOOH007HH0061?OOOH007I80081?OOOH007IH0081?OOOH007J80061?OOOH007JI0042?OOOH007K80081?OOOH007L80081?OOOH007LH0081?OOOH007M80081?OOOH007MH0021?OOOH007MJ0021?OOMF007ML0011?OOOG007N80041?OOM:007N<0011?OOOG007NH0021?OOOH007NJ0021?OOLL007O80021?OOOH007O:0021?OOL@007O<0011?OOOI007OH0021?OOL0007OJ0021?OOL2007OL0011?OOOG008960011?OHE30089:0011?OGJ10089;0011?OGMJ0089B0011@000L008;000@1@000@008<30011@00010095F00J1@000J00;0001@1@001@00;300011@000100;320011?OE@900;330011?OL8J00;340011?OE@I00;370032@000100;3=0011?OE?400;3>0011?OE@300;3?0011?OE?100;3@0011?OE?200;3B0011@000100;3E0011@000100;3N0021?OE>100;4001B2@000100;7;0022@000100;7B0011@0001019B000G2@0001019D000>2@0001019I20072@0001019IB00O2@0001019KI0022@0001019KM0011?NM?L019KN0052@0001019L;0011@0001019L=0011?NFFH019L@0022@0001019LF00:2@0001019M:0011?NFEL019M;0011?NFEA019M<0011?NFEE019M=0011?NFEO019M>0011?NFEL019M@0011?NFG>019MA0011?NFFF019MB0011?NFG;019MC0011@00M0019MD0082@0001019N40011?OON@019N50011?NFEM019N60011?NM>8019N70022@0001019N;0011?NFDI019N<0011@0001019N@0011@0001019NF0032@0001019NL0011?NF=O019OE0011@000101OI100J1@0010021000181@00180215@0141@0018021;@00;1@0017021;L00?1@0017021<<0071@0017021<D0021@00170234001C1@0020023:@00F1@0010026500101@001002KB00101@001003J800121@0012";
+}
+
+string stringSpecialUpperTable() {
+    return "0006O0002C0002C00000000:9000EL0002>00000000?@0002:000H<00000000L@000LI000H8000H1000M@000M5000H8000H1001<70019E001:B00000007DF00028000IA00000007DG0002D000H800000007DH0002G000H:00000007DI0002I000H:00000007DJ00021000EN00000007J@000M5000HC00000007JB000M5000HC000H0007JD000M5000HC000H1007JF000M5000HC000J2007L0007H8000LI00000007L1007H9000LI00000007L2007H:000LI00000007L3007H;000LI00000007L4007H<000LI00000007L5007H=000LI00000007L6007H>000LI00000007L7007H?000LI00000007L8007H8000LI00000007L9007H9000LI00000007L:007H:000LI00000007L;007H;000LI00000007L<007H<000LI00000007L=007H=000LI00000007L>007H>000LI00000007L?007H?000LI00000007L@007I8000LI00000007LA007I9000LI00000007LB007I:000LI00000007LC007I;000LI00000007LD007I<000LI00000007LE007I=000LI00000007LF007I>000LI00000007LG007I?000LI00000007LH007I8000LI00000007LI007I9000LI00000007LJ007I:000LI00000007LK007I;000LI00000007LL007I<000LI00000007LM007I=000LI00000007LN007I>000LI00000007LO007I?000LI00000007M0007K8000LI00000007M1007K9000LI00000007M2007K:000LI00000007M3007K;000LI00000007M4007K<000LI00000007M5007K=000LI00000007M6007K>000LI00000007M7007K?000LI00000007M8007K8000LI00000007M9007K9000LI00000007M:007K:000LI00000007M;007K;000LI00000007M<007K<000LI00000007M=007K=000LI00000007M>007K>000LI00000007M?007K?000LI00000007MB007MJ000LI00000007MC000LA000LI00000007MD000L6000LI00000007MF000LA000J200000007MG000LA000J2000LI007ML000LA000LI00000007N2007N:000LI00000007N3000LG000LI00000007N4000L9000LI00000007N6000LG000J200000007N7000LG000J2000LI007N<000LG000LI00000007NB000LI000H8000H0007NC000LI000H8000H1007NF000LI000J200000007NG000LI000H8000J2007O2000M5000H8000H0007O3000M5000H8000H1007O4000M1000HC00000007O6000M5000J200000007O7000M5000H8000J2007OB007OJ000LI00000007OC000M9000LI00000007OD000L?000LI00000007OF000M9000J200000007OG000M9000J2000LI007OL000M9000LI0000001NH000026000260000001NH100026000290000001NH2000260002<0000001NH300026000260002901NH400026000260002<01NH50002C0002D0000001NH60002C0002D0000001NHC001:4001:60000001NHD001:40019E0000001NHE001:40019K0000001NHF001:>001:60000001NHG001:40019M00000";
+}
+
+string stringCasedTable() {
+    return "00021000J00031000J0005:00010005E00010005J000100060000G0006H000O0007H0063000=L0004000>4006@000DE000K000K@0004000KF0002000KK0003000KO0001000L60001000L80003000L<0001000L>000D000M3002C000OG004;0014:00560019A0016001;000190045000160046700010046=00010046@001;0047M0003004M0002F004OH000600740000;0074@001;0075M000300780001<007;;000=007;I0012007@0008F007HH0006007I00016007J80006007J@0008007JI0001007JK0001007JM0001007JO000O007L0001E007MF0007007MN0001007N20003007N60007007N@0004007NF0006007O0000=007OB0003007OF00070088200010088700010088:000:0088E00010088I00050089400010089600010089800010089:00040089?00060089I00010089L0004008:50005008:>0001008;00010008<300020095F001D00;00003L00;3N003700;7;000400;7B000200;80001600;97000100;9=0001019B0001>019D0000L019I2002>019KA000G019L;0004019L@001N019N@0002019NC0001019NE0008019OE0002019OJ000101:I@001;01:K0000901:K@002@01NH0000701NHC000501OI1000J01OJ1000J02100002@0215@00140216H0014021;@000;021;L000?021<<0007021<D0002021<G000;021=3000?021=C0007021=K000202340001C02360001C023:@000F023;@000F02650002002KB0002003E00002E03E2F002703E4N000203E52000103E55000203E59000403E5>000<03E5K000103E5M000703E65002103E87000403E8=000803E8F000703E8N000L03E9K000403E:0000503E:6000103E::000703E:B00:D03EE8000I03EF2000I03EFL000O03EGL000I03EHF000O03EIF000I03EJ@000O03EK@000I03EL:000O03EM:000I03EN4000803GH0000:03GH;000D03GI5000603J80002403L9@000J03L:@000J03L;@000J";
+}
+
+string stringIgnorableTable() {
+    return "0001700010001>00010001J00010002N00010003000010005800010005=00010005?00010005D00010005G0002000E@0060000KD0002000KJ0001000L40002000L70001001430007001:I0001001:O0001001<A001=001=O0001001>10002001>40002001>70001001?D0001001@00006001@@000;001@L0001001B00001001B;000E001C@0001001FF0008001FO000:001G:0004001H?0001001HA0001001I@000K001M6000;001O;000;001OJ0001001OM00010020F000H0022I00030024800010024@00020024G000900269001J0029J00010029L0001002:10008002:=0001002:A0007002;20002002;A0001002<10001002=L0001002>10004002>=0001002?20002002?N0001002@10002002AL0001002B10002002B70002002B;0003002BA0001002C@0002002CE0001002D10002002EL0001002F10005002F70002002F=0001002G20002002GJ0006002H10001002IL0001002IO0001002J10004002J=0001002JE0002002K20002002L20001002N00001002N=00010030000010030400010031L00010031N00030032600030032:00040032E00020033200020034100010035L00010035O00010036600010036<00020037200020038000020039K0002003:10004003:=0001003;20002003<10001003>:0001003>B0003003>F0001003AA0001003AD0007003B60009003EA0001003ED0009003F60001003F80007003HH0002003IE0001003IG0001003II0001003KA000>003L00005003L60002003L=000;003LI0014003N600010041=00040041B00060041I00020041M00020042H00020042N00030043A00040044200010044500020044=00010044M00010047L0001004JM0003005HB0003005IB0002005JB0002005KB0002005MD0002005MG0007005N60001005N9000;005NG0001005NM00010060;00050062300010064500020065900010069000030069700020069B00010069I0003006@G0002006@K0001006BF0001006BH0007006C00001006C20001006C50008006CC000:006CO0001006E70001006E@000O006H00004006ID0001006IF0005006IL0001006J20001006K;0009006L00002006M20004006M80002006M;0003006O60001006O80002006O=0001006O?00030071<00080071F00020073H00060076@00030076D000=0077200070077=00010077D00010077H00020079<001O007;H0001007<K0035007MM0001007MO0003007N=0003007NM0003007O=0003007OM00020080;00050080H00020081400010081700010081:000500830000500836000:0083A00010083O00010084@000=0086@001100;3L000200;7?000300;;?000100;;O000100;?0001000;A?000100<05000100<1:000400<1A000500<1K000100<4I000600<7L00030180E00010197H0006019@<0001019C?0004019CD000:019CO0001019DL0004019G@0002019H00012019K@0001019L80003019OB0003019OH000201:02000101:06000101:0;000101:15000201:1<000101:64000201:70000B01:7O000101:96000801::7000;01:<0000301:=C000101:=F000401:=L000201:>?000101:?5000201:A9000601:AA000201:AE000201:B3000101:B<000101:C@000101:CL000101:E@000101:EB000301:EG000201:EN000201:F1000101:FM000101:G<000201:GC000201:GF000101:JK000501:K9000301:O5000101:O8000101:O=000101NHN000101NMB000A01O@0000@01O@C000101OA0000@01OBB000101OBE000101OGO000101OH7000101OH>000101OHJ000101OIN000101OJ0000101OK@000101OLN000201OO3000101OOI0003020?M0001020G00001020KF0005021L00006021L7001:021MB0009022@10003022@50002022@<0004022AH0003022AO0001022G50002023940004023:>0001023;90005023;?0001023E;0002023GL0004023J6000;023L200040240100010241H000?0243@00010243C00020243O00030245C00040245I00020245M00010246200010246=00010248000030249700050249=0008024;C0001024<00002024=F0009024>90004024>?0001024A?0003024AD0001024AF0002024AN0001024B10001024FO0001024G30008024H00002024IK0002024J00001024K60007024K@0005024MK0006024N>0001024N@0001024NB0001024O100020251H00080252200030252600010252N00010255C00060255J00010255O0002025620002025=B0004025=L0002025=O0002025>L0002025AC0008025AM0001025AO0002025E;0001025E=0001025E@0006025EG0001025HM0001025HO0001025I20004025I700050261?00090261I00020269K00020269N0001026:30001026>D0004026>J0002026?00001026@1000:026AC0006026AK0004026B70001026BA0006026BI0003026D:000=026DH00020271@00070271H00060271O00010274B000F0275:00070275B00020275E00020279A00060279J00010279L00020279O0007027:70001027<@0002027<E0001027<G0001027GC0002027H00002027IF0005027J00001027J20001027JJ000102=1@000A02=27000?02H8N000<02H9=000302JG@000502JI@000702JJ0000402K:0000302K;;000202KJ?000102KL?000A02KO0000202KO3000203;O@000403;OE000703;OM000203?4M000203?50000403CH0001>03CI@000G03D;7000303D;C000@03D<5000703D=:000403DB2000303F@0001G03FAK001B03FCE000103FD4000103FDK000503FE1000?03H00000703H08000A03H0K000703H13000203H16000503H1@001N03H4?000103H9@000>03HE>000103HG<000403I7;000503I?>000203J6@000703J:4000803LOK00050L00100010L01000300L080007@";
+}
+
+string stringLetterTable() {
+    return "00021000J00031000J0005:00010005E00010005J000100060000G0006H000O0007H00>:000F6000<000G00005000G<0001000G>0001000K@0005000KF0002000KJ0004000KO0001000L60001000L80003000L<0001000L>000D000M3002C000OG004;0014:00560019A0016001:I0001001;00019001>@000K001??0004001A0001;001C>0002001CA0033001FE0001001G50002001G>0002001GJ0003001GO0001001H@0001001HB000N001J=002I001MA0001001N:0011001OD0002001OJ000100200000F0020J000100214000100218000100220000I00230000;0023@000H00249000600250001:00284001F0029M0001002:@0001002:H000:002;A000@002<50008002<?0002002<C000F002=:0007002=B0001002=F0004002=M0001002>>0001002>L0002002>O0003002?@0002002?L0001002@50006002@?0002002@C000F002A:0007002AB0002002AE0002002AH0002002BI0004002BN0001002CB0003002D50009002D?0003002DC000F002E:0007002EB0002002EE0005002EM0001002F@0001002G00002002GI0001002H50008002H?0002002HC000F002I:0007002IB0002002IE0005002IM0001002JL0002002JO0003002KA0001002L30001002L50006002L>0003002LB0004002LI0002002LL0001002LN0002002M30002002M80003002M>000<002N@00010030500080030>00030030B000G0031:000@0031M00010032H00030032M00010033000020034000010034500080034>00030034B000G0035:000:0035E00050035M00010036M00020037000020037A00020038400090038>00030038B00190039M0001003:>0001003:D0003003:O0003003;J0006003<5000B003<J000H003=C0009003=M0001003>00007003@1001@003AB0002003B00007003D10002003D40001003D60005003D<000H003E50001003E7000:003EB0002003EM0001003F00005003F60001003FL0004003H00001003J00008003J90014003L8000500400001;0041O00010042@00060042J00040043100010043500020043>00030043E000=0044>00010045000160046700010046=00010046@001;0047L00:=004B:0004004B@0007004BH0001004BJ0004004C00019004D:0004004D@0011004EB0004004EH0007004F00001004F20004004F8000?004FH001I004HB0004004HH0023004L0000@004M0002F004OH00060050100C<005C?000A005D1000J005E0002;005GA0008005H0000B005HO000C005J0000B005K0000=005K>0003005L0001D005NG0001005NL000100610002I0064000050064700120065:00010065@002600680000O006:@000N006;@0005006<0001<006=@000J006@0000G006A0001E006E70001006H5001?006J50008006L3000N006M>0002006MJ001<0070000140072=00030072J001400740000;0074@001;0075M00030077900040077>00060077E00020077J0001007800060007@0008F007HH0006007I00016007J80006007J@0008007JI0001007JK0001007JM0001007JO000O007L0001E007MF0007007MN0001007N20003007N60007007N@0004007NF0006007O0000=007OB0003007OF00070083A00010083O00010084@000=0088200010088700010088:000:0088E00010088I00050089400010089600010089800010089:00040089?000;0089L0004008:50005008:>0001008<3000200;00007500;7;000400;7B000200;80001600;97000100;9=000100;9@001H00;;?000100;<0000G00;=0000700;=8000700;=@000700;=H000700;>0000700;>8000700;>@000700;>H000700;A?000100<05000200<1A000500<1K000200<21002F00<4M000300<51002J00<7L000400<85001;00<9A002N00<=0001000<?@000@00=0006>000C@00ED=0196@001>01980008=019@@000@019A:0002019B0001?019CO000O019E00026019HG0009019I20037019L;0023019N@0002019NC0001019NE0008019OB000@01:03000301:07000401:0<000G01:20001D01:42001B01:7B000601:7K000101:7M000201:8:000L01:9@000G01:;0000M01:<4001?01:>?000101:?0000501:?6000:01:?J000501:@0001901:B0000301:B4000801:C0000G01:CJ000101:CN001B01:EA000101:EE000201:EI000501:F0000101:F2000101:FK000301:G0000;01:GB000301:H1000601:H9000601:HA000601:I0000701:I8000701:I@001;01:JL000>01:K@003C01;000:M401EM@000G01EN;001A01N8000;>01NC@003:01NH0000701NHC000501NHM000101NHO000:01NI:000=01NIH000501NIN000101NJ0000201NJ3000201NJ6003<01NNC00;;01O:@002001O<B001F01O?@000<01OC@000501OCF004701OI1000J01OJ1000J01OK6002I01ON2000601ON:000601ONB000601ONJ000302000000<0200=000J02018000C0201L00020201O000?0202@000>02040003K020D0000M020E0001A020H00010020I=000D020J20008020J@0016020L0000N020M00014020N8000802100004N0215@00140216H00140218000180219@001D021;@000;021;L000?021<<0007021<D0002021<G000;021=3000?021=C0007021=K0002021>0001D021@0009G021J0000F021K00008021L00006021L7001:021MB00090220000060220800010220:001<0221G00020221L00010221O000G02230000G02240000O02270000C0227D000202280000F02290000J022<0001H022=N0002022@00001022@@0004022@E0003022@I000M022C0000M022D0000M022F00008022F9000L022H0001F022J0000F022K0000C022L0000B02300002902340001C02360001C023800014023::000L023;?000G023D0001:023E@0002023F20003023H0000M023I70001023I@000F023K@000B023M@000E023O0000G02403001E0243A00020243E000102443001=0246@000I024830014024:40001024:70001024:@0013024;F0001024<3001@024>10004024>J0001024>L0001024@0000B024@C000I024AO0002024D00007024D80001024D:0004024D?000?024DO000:024E@001?024H50008024H?0002024HC000F024I:0007024IB0002024IE0005024IM0001024J@0001024JM0005024L0000:024L;0001024L>0001024L@0016024MG0001024NA0001024NC000102500001E0252700040252O000302540001@025640002025670001025<0001?025>H0004025@0001@025B40001025D0001;025EH0001025H0000K025J0000702600001<0265000200267O00080268900010268<00080268E00020268H000H0269O0001026:10001026=00008026=:0017026?10001026?30001026@00001026@;0018026AJ0001026B@0001026BL001>026DM0001026E@0029026N000110270000090270:00150272000010273B000N0278000070278800020278;0016027:60001027;00006027;70002027;:0010027<H0001027G0000C027H20001027H4000=027HB0012027M@00010280000LJ02940006402;L@003102<00011@02=21000602=3003LK02A0000B702H80000N02J0000AI02JB0000O02JC@002?02JF@000N02JH0001@02JJ0000402JK3000E02JKM000C02K:0001=02KB0002002KH0002;02KJ@000102KLC000=02KO0000202KO3000102L0005OH03200016F0337O000:03;O@000403;OE000703;OM000203<00009303<9B000103<:@000303<:E000103<;4000403<;@00<<03?00003;03?3@000=03?40000903?4@000:03E00002E03E2F002703E4N000203E52000103E55000203E59000403E5>000<03E5K000103E5M000703E65002103E87000403E8=000803E8F000703E8N000L03E9K000403E:0000503E:6000103E::000703E:B00:D03EE8000I03EF2000I03EFL000O03EGL000I03EHF000O03EIF000I03EJ@000O03EK@000I03EL:000O03EM:000I03EN4000803GH0000O03GI5000603H1@001N03H80001=03H9G000703H:>000103HD@000N03HF0001<03I6@000L03I>@000N03I?@000103IO0000703IO8000403IO=000203IO@000?03J00006503J80002403J:;000103K@0000403K@5000K03KA1000203KA4000103KA7000103KA9000:03KAD000403KAI000103KAK000103KB2000103KB7000103KB9000103KB;000103KB=000303KBA000203KBD000103KBG000103KBI000103KBK000103KBM000103KBO000103KC1000203KC4000103KC7000403KC<000703KCD000403KCI000403KCN000103KD0000:03KD;000A03KE1000303KE5000503KE;000A0400019G0059H0041J05=J0006N05>1005D205CE@079A05JO@00C>05N0000@N0600004J;064J@0430";
+}
+
+// ======== end of the generated tables
 
 // ---- the conversions of `as` and the letter count (DECISIONS.md L-3.10-3.13, K-76, K-79)
 // The compiler binds these by name: `s as uint[]`, `n as string`, `s as int` and `s.length` call

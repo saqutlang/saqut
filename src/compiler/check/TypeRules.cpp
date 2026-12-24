@@ -18,7 +18,20 @@ bool isWeakTarget(Ty type) {
 }
 
 const char *TypeResolver::constraintName(Constraint constraint) {
+    if (constraint == Constraint::Hashable)
+        return "Hashable";
     return constraint == Constraint::Comparable ? "Comparable" : "Equatable";
+}
+
+// What to write after "... is not Hashable (needed by ...)": why the type cannot be a key.
+std::string TypeResolver::constraintReason(Ty type, Constraint constraint) {
+    if (constraint != Constraint::Hashable)
+        return "";
+    if (type.is(TyKind::TypeParameter))
+        return ": declare `" + std::string(tyName(type)) + " : Hashable`";
+    if (type == Ty::Double)
+        return ": NaN is not equal to itself";
+    return ": only integers, `byte`, `bool`, `string` and enum values can be keys";
 }
 
 // The one implicit step: a T may be written where an opt<T> is expected (DECISIONS.md L-6.8).

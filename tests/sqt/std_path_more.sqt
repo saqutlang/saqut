@@ -1,0 +1,86 @@
+// std "path": relative, stem, withExtension, split.
+import { relative, stem, withExtension, split, join } from "path";
+
+void rel(from_ : string, to : string) {
+    let result : string = relative(from_, to) catch e {
+        print(e.message);
+        return;
+    };
+    print("'" + from_ + "' '" + to + "' -> " + result);
+}
+
+void parts(path : string) {
+    print("'" + path + "' -> [" + split(path).join("|") + "]");
+}
+
+void stems(path : string) {
+    print("'" + stem(path) + "' '" + withExtension(path, "md") + "' '" + withExtension(path, ".o")
+          + "' '" + withExtension(path, "") + "'");
+}
+
+void main() {
+    rel("a/b", "a/c");
+    rel("a/b", "a/b");
+    rel("a", "a/b/c");
+    rel("a/b/c", "a");
+    rel("/", "/a/b");
+    rel("/a/b", "/");
+    rel("/a", "/b");
+    rel("", "a");
+    rel("a", "");
+    rel("./a/x/..", "a/y/");
+    rel("../x", "../y");
+    rel("a", "../b");
+    rel("..", "a");
+    rel("/..", "/a");
+    rel("/a", "b");
+    rel("a", "/b");
+    parts("/a/b/");
+    parts("a//b");
+    parts("./a/..");
+    parts("/");
+    parts("");
+    parts("ç/ğ.txt");
+    stems("a/b.tar.gz");
+    stems("file");
+    stems(".bashrc");
+    stems("dir.d/name");
+    stems("x.");
+    stems("a/");
+    stems("");
+    stems("..");
+    // the string member of the same name still works
+    print("a,b".split(",").join(join(["x", "y"])));
+}
+
+// OUTPUT: 'a/b' 'a/c' -> ../c
+// OUTPUT: 'a/b' 'a/b' -> .
+// OUTPUT: 'a' 'a/b/c' -> b/c
+// OUTPUT: 'a/b/c' 'a' -> ../..
+// OUTPUT: '/' '/a/b' -> a/b
+// OUTPUT: '/a/b' '/' -> ../..
+// OUTPUT: '/a' '/b' -> ../b
+// OUTPUT: '' 'a' -> a
+// OUTPUT: 'a' '' -> ..
+// OUTPUT: './a/x/..' 'a/y/' -> y
+// OUTPUT: '../x' '../y' -> ../y
+// OUTPUT: 'a' '../b' -> ../../b
+// OUTPUT: relative ".." to "a": the name behind `..` is not known
+// OUTPUT: '/..' '/a' -> a
+// OUTPUT: relative "/a" to "b": one path is absolute and the other is not
+// OUTPUT: relative "a" to "/b": one path is absolute and the other is not
+// OUTPUT: '/a/b/' -> [/|a|b]
+// OUTPUT: 'a//b' -> [a|b]
+// OUTPUT: './a/..' -> [.|a|..]
+// OUTPUT: '/' -> [/]
+// OUTPUT: '' -> []
+// OUTPUT: 'ç/ğ.txt' -> [ç|ğ.txt]
+// OUTPUT: 'b.tar' 'a/b.tar.md' 'a/b.tar.o' 'a/b.tar'
+// OUTPUT: 'file' 'file.md' 'file.o' 'file'
+// OUTPUT: '.bashrc' '.bashrc.md' '.bashrc.o' '.bashrc'
+// OUTPUT: 'name' 'dir.d/name.md' 'dir.d/name.o' 'dir.d/name'
+// OUTPUT: 'x' 'x.md' 'x.o' 'x'
+// OUTPUT: '' 'a/' 'a/' 'a/'
+// OUTPUT: '' '' '' ''
+// OUTPUT: '..' '..' '..' '..'
+// OUTPUT: ax/yb

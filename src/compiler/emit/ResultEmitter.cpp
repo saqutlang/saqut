@@ -106,7 +106,11 @@ Val ResultEmitter::emitPropagate(const SyntaxNode &node) {
 // hidden local of the block's scope, so `yield` / `return` / `break` release it with the locals.
 Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     Ty type = context_.typeOf(node);
-    Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
+    Val evaluated = expressions_.emitExpression(*node.children[0]);
+    // `e` is borrowed from the Result: a `catch` block that assigns must not free it
+    if (isCatch && expressions_.mayAssign(*node.children[1]))
+        evaluated = counting_.keepAsRead(evaluated);
+    Val left = counting_.spill(evaluated);
     context_.locate(node);
     // a `Result<void>` or a statement gives no value: no slot
     hir::Var *slot = nullptr;

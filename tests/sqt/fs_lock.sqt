@@ -1,0 +1,127 @@
+// std "fs": `lock`, `tryLock`, `unlock`, also against another process (`flock` of the system).
+// TEMP_DIR
+import { openWrite, openRead, File } from "fs";
+import { exec, ExecResult, startProcess, Process } from "process";
+import { sleep, setMaxRunning } from "thread";
+
+string flag(value : bool) {
+    if (value) {
+        return "yes";
+    }
+    return "no";
+}
+
+// Whether another process gets the lock at once.
+Result<string> outside() {
+    let result : ExecResult = exec("flock", ["-n", "f", "true"])?;
+    if (result.code == 0) {
+        return "free";
+    }
+    return "held";
+}
+
+void waiter(file : File, got : channel<string>) {
+    file.lock() catch e {
+        got.send(e.message);
+        return;
+    };
+    got.send("locked");
+}
+
+Result<void> own() {
+    let file : File = openWrite("f")?;
+    print(outside()?);
+    file.lock()?;
+    print(outside()?);
+    // again by the one who has it
+    print(flag(file.tryLock()?));
+    file.unlock()?;
+    print(outside()?);
+    file.unlock()?;
+
+    // two opens of one file in one program exclude each other; reading is enough to lock
+    let other : File = openRead("f")?;
+    print(flag(other.tryLock()?) + " " + flag(file.tryLock()?));
+    other.unlock()?;
+    print(flag(file.tryLock()?) + " " + flag(other.tryLock()?));
+    file.close();
+    print(flag(other.tryLock()?));
+    other.close();
+    print(outside()?);
+    other.lock() catch e {
+        print(e.message);
+    };
+    other.unlock() catch e {
+        print(e.message);
+    };
+    return;
+}
+
+// Another process holds the lock: `tryLock` says so, `lock` waits without keeping the worker.
+Result<void> against() {
+    setMaxRunning(1);
+    let holder : Process = startProcess("flock", ["f", "sh", "-c", "echo held; read line"])?;
+    let first : opt<byte[]> = holder.output.receive();
+    let file : File = openRead("f")?;
+    print(flag(file.tryLock()?));
+    let got : channel<string> = channel<string>(1);
+    spawn waiter(copy file, got);
+    for (let i : int = 0; i < 3; i += 1) {
+        sleep(20);
+        print("working " + (got.length as string));
+    }
+    holder.input.write("go\n" as byte[])?;
+    let message : opt<string> = got.receive();
+    print(message ?? "nothing");
+    print(outside()?);
+    let _code : int = holder.wait()?;
+    file.close();
+    print(outside()?);
+    return;
+}
+
+// Closing the file ends a wait for its lock with an error.
+Result<void> closedWhileWaiting() {
+    let first : File = openRead("f")?;
+    let second : File = openRead("f")?;
+    first.lock()?;
+    let got : channel<string> = channel<string>(1);
+    spawn waiter(copy second, got);
+    sleep(20);
+    second.close();
+    let message : opt<string> = got.receive();
+    print(message ?? "nothing");
+    first.close();
+    return;
+}
+
+void main() {
+    own() catch e {
+        print("failed: " + e.message);
+    };
+    against() catch e {
+        print("failed: " + e.message);
+    };
+    closedWhileWaiting() catch e {
+        print("failed: " + e.message);
+    };
+}
+
+// OUTPUT: free
+// OUTPUT: held
+// OUTPUT: yes
+// OUTPUT: free
+// OUTPUT: yes no
+// OUTPUT: yes no
+// OUTPUT: yes
+// OUTPUT: free
+// OUTPUT: lock "f": the file is closed
+// OUTPUT: unlock "f": the file is closed
+// OUTPUT: no
+// OUTPUT: working 0
+// OUTPUT: working 0
+// OUTPUT: working 0
+// OUTPUT: locked
+// OUTPUT: held
+// OUTPUT: free
+// OUTPUT: lock "f": the file is closed

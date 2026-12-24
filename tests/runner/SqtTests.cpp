@@ -291,13 +291,14 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
 
 } // namespace
 
-int sqtTests(const backend::JitOptions &options) {
+int sqtTests(const backend::JitOptions &options, size_t part, size_t parts) {
     TestReport report{"sqt: "};
     registerProbePrimitive();
     std::vector<fs::path> files = listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt", ".sqt");
-    for (const fs::path &path : files)
-        testProgram(path, options, report);
-    std::printf("sqt tests: %d checks, %zu programs, %d failed\n", report.checks, files.size(),
+    size_t programs = 0;
+    for (size_t i = part; i < files.size(); i += parts, ++programs)
+        testProgram(files[i], options, report);
+    std::printf("sqt tests: %d checks, %zu programs, %d failed\n", report.checks, programs,
                 report.failures);
     return report.failures;
 }

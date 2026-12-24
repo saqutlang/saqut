@@ -1,0 +1,46 @@
+// The types that cannot be keys of a `Map` or values of a `Set`, and what the message says.
+import { Map } from "map";
+import { Set, setOf } from "set";
+
+struct Point {
+    x : int;
+}
+
+class Thing {
+}
+
+int keyOf<T : Equatable>(value : T) {
+    let set : Set<T> = new Set<T>();
+    return 0;
+}
+
+bool before<T : Hashable>(a : T, b : T) {
+    return a < b;
+}
+
+int main() {
+    let a : Map<double, int> = new Map<double, int>();
+    let b : Set<decimal> = new Set<decimal>();
+    let c : Set<Point> = new Set<Point>();
+    let d : Set<Thing> = new Set<Thing>();
+    let e : Set<int[]> = new Set<int[]>();
+    let f : Set<opt<int>> = new Set<opt<int>>();
+    let g = setOf([1.5]);
+    return 0;
+}
+// ERROR: 13:19: error: T is not Hashable (needed by `T` of `Set`): declare `T : Hashable` [TypeMismatch]
+// ERROR: 13:32: error: T is not Hashable (needed by `T` of `Set`): declare `T : Hashable` [TypeMismatch]
+// ERROR: 18:12: error: operator `<` cannot be applied to T [InvalidOperandType]
+// ERROR: 22:17: error: double is not Hashable (needed by `K` of `Map`): NaN is not equal to itself [TypeMismatch]
+// ERROR: 22:40: error: double is not Hashable (needed by `K` of `Map`): NaN is not equal to itself [TypeMismatch]
+// ERROR: 23:17: error: decimal is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 23:36: error: decimal is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 24:17: error: Point is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 24:34: error: Point is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 25:17: error: Thing is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 25:34: error: Thing is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 26:17: error: int[] is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 26:34: error: int[] is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 27:17: error: opt<int> is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 27:37: error: opt<int> is not Hashable (needed by `T` of `Set`): only integers, `byte`, `bool`, `string` and enum values can be keys [TypeMismatch]
+// ERROR: 28:13: error: double is not Hashable (needed by `T` of `setOf`): NaN is not equal to itself [TypeMismatch]

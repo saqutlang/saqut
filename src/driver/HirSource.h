@@ -19,7 +19,8 @@ std::unique_ptr<hir::Module> loadHir(const std::string &path, std::string &error
 
 // Lower + verify the LightIR (a lowering error = a compiler bug)
 std::unique_ptr<lir::Module> lowerChecked(const hir::Module &module, std::string &error,
-                                          bool debug = false, bool profile = false);
+                                          bool debug = false, bool profile = false,
+                                          bool linesForRemarks = false);
 
 // A `@main` the driver can call: `func i64 @main()` or `func void @main()`. Reports its absence.
 bool checkEntryPoint(const hir::Module &module);
