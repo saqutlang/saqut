@@ -380,24 +380,6 @@ static StrHdr *allocString(int64_t n) {
 
 // The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
 // tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
-// A piece of at most this many bytes is copied with two fixed size moves instead of two calls.
-static constexpr int64_t kShortSliceBytes = 8;
-static_assert(kShortSliceBytes <= kStringTailBytes);
-
-// Reads 8 bytes from a source that has only `count` more: the rest is its zero tail (from <= len).
-// The new block has count + kStringTailBytes of room, so both moves stay inside it.
-static StrHdr *shortString(const unsigned char *source, int64_t count) {
-    auto *s = static_cast<StrHdr *>(
-        rt_new(&rt_desc_string, (int64_t)sizeof(StrHdr) + count + kStringTailBytes));
-    s->len = count;
-    s->letters = -1;
-    std::memcpy(s->bytes, source, (size_t)kShortSliceBytes);
-    // mutation 705: the bytes after the piece are left as the source has them
-    if (compilerMutation() != 705)
-        std::memset(s->bytes + count, 0, (size_t)kStringTailBytes);
-    return s;
-}
-
 void *rt_string_slice(void *text, int64_t from, int64_t count) {
     stackHeadroom();
     const unsigned char *bytes =
@@ -405,8 +387,6 @@ void *rt_string_slice(void *text, int64_t from, int64_t count) {
     // mutation 702: a lone byte above 127 is taken for an ASCII letter
     if (count == 1 && (bytes[0] < 128 || compilerMutation() == 702))
         return readyLetter(bytes[0]);
-    if (count > 0 && count <= kShortSliceBytes)
-        return shortString(bytes, count);
     StrHdr *s = allocString(count);
     std::memcpy(s->bytes, bytes, (size_t)count);
     return s;

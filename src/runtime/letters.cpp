@@ -28,17 +28,6 @@ static_assert(sizeof(StringBlock) == 32);
 
 bool startsLetter(unsigned char byte) { return (byte & 0xC0) != 0x80; }
 
-// The letter starts among 8 bytes, without a branch per byte: a continuation byte (10xxxxxx) has
-// bit 7 set and bit 6 clear; the multiplication adds up the eight marks in the top byte.
-int64_t startsInWord(const unsigned char *bytes) {
-    uint64_t word;
-    std::memcpy(&word, bytes, sizeof word);
-    uint64_t continuation = word & ~(word << 1) & 0x8080808080808080ULL;
-    if (compilerMutation() == 703) // mutation 703: continuation bytes count as letters
-        continuation = 0;
-    return 8 - static_cast<int64_t>(((continuation >> 7) * 0x0101010101010101ULL) >> 56);
-}
-
 int64_t tableEntry(const unsigned char *table, int64_t block) {
     int64_t letters;
     std::memcpy(&letters, table + (block - 1) * 8, sizeof letters);
@@ -78,14 +67,6 @@ int64_t startOffset(StringBlock &string, int64_t letter) {
             offset = block << kLetterBlockShift;
             seen = tableEntry(string.table(), block);
         }
-    }
-    // mutation 704: also skips a word whose first letter start is the one looked for
-    int64_t reach = compilerMutation() == 704 ? letter + 1 : letter;
-    for (; offset + 8 <= string.length; offset += 8) {
-        int64_t starts = startsInWord(string.bytes + offset);
-        if (seen + starts > reach)
-            break;
-        seen += starts;
     }
     for (; offset < string.length; ++offset)
         if (startsLetter(string.bytes[offset]) && seen++ == letter)

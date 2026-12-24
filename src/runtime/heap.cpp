@@ -188,25 +188,7 @@ bool sharedGive(Page *page) {
     return true;
 }
 
-// The page this heap emptied last is still set up: taken again for the same blocks, only the lists
-// change. A thread that allocates and releases one object in a loop empties its page every time.
-bool takeSameIdlePage(Heap *heap, size_t classIndex, BlockKind kind) {
-    Page *page = heap->idle;
-    // mutation 706: a page of another size class is taken as it is
-    // mutation 707: a page of the other block kind is taken as it is
-    if (!page || (page->classIndex != classIndex && compilerMutation() != 706) ||
-        (page->kind != kind && compilerMutation() != 707))
-        return false;
-    heap->idle = page->next;
-    --heap->idleCount;
-    linkPage(heap, heap->pages, page);
-    partialAdd(heap, page);
-    return true;
-}
-
 Page *newSmallPage(Heap *heap, size_t classIndex, BlockKind kind) {
-    if (takeSameIdlePage(heap, classIndex, kind))
-        return heap->partial[(int)kind][classIndex];
     Page *page;
     if (heap->idle) {
         page = heap->idle;
