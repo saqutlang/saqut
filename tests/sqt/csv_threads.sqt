@@ -1,0 +1,82 @@
+// A table goes to other threads like any value: through a channel, as a copy and into a new
+// thread; rows alone too. Nothing leaks.
+// OUTPUT: received 200 London
+// OUTPUT: spawned 1 Ada
+// OUTPUT: copy 1 Ada
+// OUTPUT: kept 1 Ada
+// OUTPUT: row Ada
+// NO_LEAK
+import { parseCsv, newCsv, Csv, CsvRow } from "csv";
+
+Result<Csv> build(city : string) {
+    let table : Csv = parseCsv("name,city\nAda," + city)?;
+    return table;
+}
+
+void produce(out : channel<Csv>) {
+    for (let i : int = 0; i < 200; i += 1) {
+        let table : Csv = build("London") catch e {
+            print(e.message);
+            break;
+        };
+        out.send(table);
+    }
+    out.close();
+}
+
+void show(label : string, table : Csv, done : channel<int>) {
+    for (const row : CsvRow in table.rows()) {
+        let name : string = row.get("name") catch e {
+            yield e.message;
+        };
+        print(label + " " + table.rows().length.toString() + " " + name);
+    }
+    done.send(1);
+}
+
+void showRow(inbox : channel<CsvRow>, done : channel<int>) {
+    for (const row : CsvRow in inbox) {
+        print("row " + (row.get("name") ?? "?"));
+    }
+    done.send(1);
+}
+
+Result<void> run() {
+    let tables : channel<Csv> = channel<Csv>(4);
+    spawn produce(tables);
+    let count : int = 0;
+    let last : string = "";
+    for (const table : Csv in tables) {
+        for (const row : CsvRow in table.rows()) {
+            last = row.get("city")?;
+            count += 1;
+        }
+    }
+    print("received " + count.toString() + " " + last);
+
+    let done : channel<int> = channel<int>(1);
+    let first : Csv = build("Paris")?;
+    spawn show("spawned", first, done);
+    let waited : int = done.receive() ?? 0;
+
+    let second : Csv = build("Rome")?;
+    spawn show("copy", copy second, done);
+    waited = done.receive() ?? 0;
+    spawn show("kept", second, done);
+    waited = done.receive() ?? 0;
+
+    let third : Csv = build("Oslo")?;
+    let inbox : channel<CsvRow> = channel<CsvRow>(1);
+    spawn showRow(inbox, done);
+    inbox.send(copy third.rows()[0]);
+    inbox.close();
+    waited = done.receive() ?? 0;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

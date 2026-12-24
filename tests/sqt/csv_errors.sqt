@@ -1,0 +1,106 @@
+// Every way a text can be wrong, with its place. Line and column are those of the text (quoted
+// fields may hold line breaks), the column counts letters, a byte order mark is not counted.
+// OUTPUT: line 1, column 1: expected a line of column names, found the end of the text
+// OUTPUT: line 1, column 1: expected a line of column names, found the end of the text
+// OUTPUT: line 1, column 1: expected a row, found an empty line
+// OUTPUT: line 1, column 1: expected a row, found an empty line
+// OUTPUT: line 3, column 1: expected a row, found an empty line
+// OUTPUT: line 3, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 1: expected a row, found an empty line
+// OUTPUT: line 2, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 2, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 2, column 5: expected `,` or the end of the line after the closing quote, found a space
+// OUTPUT: line 2, column 3: expected `,` or the end of the line after the closing quote, found `x`
+// OUTPUT: line 2, column 3: expected a quote that closes this field, found the end of the text
+// OUTPUT: line 2, column 1: expected a quote that closes this field, found the end of the text
+// OUTPUT: line 1, column 2: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 2, column 4: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 1, column 1: expected CRLF or LF, found a CR that no LF follows
+// OUTPUT: line 2, column 1: expected 2 fields as in the first line, found 1
+// OUTPUT: line 3, column 1: expected 2 fields as in the first line, found 3
+// OUTPUT: line 4, column 1: expected 2 fields as in the first line, found 1
+// OUTPUT: line 1, column 1: expected a column name, found an empty one
+// OUTPUT: line 1, column 3: expected a column name, found an empty one
+// OUTPUT: line 1, column 7: expected a column name, found an empty one
+// OUTPUT: line 1, column 5: expected a new column name, found "a" a second time
+// OUTPUT: line 2, column 6: expected a new column name, found "b" a second time
+// OUTPUT: line 4, column 2: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 4, column 4: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: line 1, column 3: expected `,` or the end of the line, found a quote in a field that does not start with one
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: parseCsv: the separator must be one ASCII character other than a quote, CR and LF
+// OUTPUT: line 1, column 1: expected a row, found the end of the text
+// OUTPUT: line 2, column 1: expected 1 fields as in the first line, found 2
+// OUTPUT: line 2, column 1: expected a row, found an empty line
+// OUTPUT: parseCsvRecords: the separator must be one ASCII character other than a quote, CR and LF
+// NO_LEAK
+import { parseCsv, parseCsvRecords, Csv } from "csv";
+
+void bad(text : string, separator : string) {
+    let table : Csv = parseCsv(text, separator) catch e {
+        print(e.message);
+        return;
+    };
+    print("read " + table.rows().length.toString());
+}
+
+void bad(text : string) {
+    bad(text, ",");
+}
+
+void badRecords(text : string, separator : string) {
+    let records : string[][] = parseCsvRecords(text, separator) catch e {
+        print(e.message);
+        return;
+    };
+    print("read " + records.length.toString());
+}
+
+int main() {
+    let onlyMark : byte[] = [239, 187, 191];
+    bad("");
+    bad(onlyMark as string);
+    bad("\n");
+    bad("\r\na\n");
+    bad("a\nb\n\n");
+    bad("a\r\nb\r\n\r\n");
+    bad("a\n\nb\n");
+    bad("a,b\n\n1,2\n");
+    bad("a,b\nğüş\"x,2\n");
+    bad("a,b\n1, \"2\"\n");
+    bad("a,b\n\"12\" ,3\n");
+    bad("a,b\n\"\"x,3\n");
+    bad("a,b\n1,\"2\n3\n");
+    bad("a\n\"\"\"");
+    bad("a\rb\n");
+    bad("a,b\n1,2\r");
+    bad("\r");
+    bad("a,b\n1\n");
+    bad("a,b\n1,2\n1,2,3\n");
+    bad("a,b\n\"x\ny\",2\nz\n");
+    bad(",b\n");
+    bad("a,,c\n");
+    bad("\"a,b\",\n");
+    bad("a,b,a\n1,2,3\n");
+    bad("\"x\ny\",b,\"b\",x\n");
+    bad("h\n\"two\nx\"\ny\"\n");
+    bad("a\n\"ğ\nşşş\"\"\",x\"\n".replace(",x", "\nğğğ"));
+    let marked : byte[] = [239, 187, 191, 97, 98, 34];
+    bad(marked as string);
+    bad("a", "");
+    bad("a", ",,");
+    bad("a", "\"");
+    bad("a", "\n");
+    bad("a", "\r");
+    bad("a", "ş");
+    badRecords("", ",");
+    badRecords("a\nb,c", ",");
+    badRecords("a\n\n", ",");
+    badRecords("a", "");
+    return 0;
+}

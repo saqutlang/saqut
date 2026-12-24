@@ -1,0 +1,98 @@
+// Writing: quotes only where needed, CRLF after every line, what `newCsv` refuses, and reading
+// the written text back.
+// OUTPUT: name,note|plain, spaces  |"a,b","say ""hi"""|"two\nlines","cr\r"|,|
+// OUTPUT: same: true
+// OUTPUT: only|""|x|
+// OUTPUT: same: true
+// OUTPUT: a;b,"c,d"|
+// OUTPUT: "?mark",b|?mark,|
+// OUTPUT: same: true
+// OUTPUT: a|
+// OUTPUT: 1,5|
+// OUTPUT: newCsv: a table needs at least one column
+// OUTPUT: newCsv: column 2 has an empty name
+// OUTPUT: newCsv: the column name "a" is used twice
+// OUTPUT: newCsv: row 2 has a length of 1, the number of columns is 2
+// OUTPUT: newCsv: row 1 has a length of 3, the number of columns is 2
+// OUTPUT: newCsv: row 1 has a length of 0, the number of columns is 1
+// OUTPUT: kept: a,b|1,2|
+// NO_LEAK
+import { parseCsv, newCsv, Csv, CsvRow } from "csv";
+
+// Line ends of the written text as `|`, those inside values escaped, a byte order mark as `?`.
+string show(text : string) {
+    let mark : byte[] = [239, 187, 191];
+    return text.replace("\r\n", "|").replace("\n", "\\n").replace("\r", "\\r")
+        .replace(mark as string, "?");
+}
+
+bool sameTable(left : Csv, right : Csv) {
+    if (left.names().join("\n") != right.names().join("\n") ||
+        left.rows().length != right.rows().length) {
+        return false;
+    }
+    for (let i : int = 0; i < left.rows().length; i += 1) {
+        let a : string[] = left.rows()[i].values();
+        let b : string[] = right.rows()[i].values();
+        for (let j : int = 0; j < a.length; j += 1) {
+            if (a[j] != b[j]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+Result<void> trip(names : string[], rows : string[][]) {
+    let table : Csv = newCsv(names, rows)?;
+    let text : string = table.toString();
+    print(show(text));
+    let back : Csv = parseCsv(text)?;
+    print("same: " + (sameTable(table, back) && back.toString() == text).toString());
+    return;
+}
+
+void refused(names : string[], rows : string[][]) {
+    let table : Csv = newCsv(names, rows) catch e {
+        print(e.message);
+        return;
+    };
+    print(table.toString());
+}
+
+Result<void> run() {
+    trip(["name", "note"], [["plain", " spaces  "], ["a,b", "say \"hi\""],
+                             ["two\nlines", "cr\r"], ["", ""]])?;
+    trip(["only"], [[""], ["x"]])?;
+    let semicolons : Csv = newCsv(["a;b", "c,d"], [])?;
+    print(show(semicolons.toString()));
+    let mark : byte[] = [239, 187, 191, 109, 97, 114, 107];
+    let marked : string = mark as string;
+    trip([marked, "b"], [[marked, ""]])?;
+    let header : Csv = parseCsv("a")?;
+    print(show(header.toString()));
+    let semicolon : Csv = parseCsv("1;5", ";")?;
+    print(show(semicolon.toString().replace(",", "#").replace("#", ",")));
+    refused([], []);
+    refused(["a", ""], []);
+    refused(["a", "a"], []);
+    refused(["a", "b"], [["1", "2"], ["3"]]);
+    refused(["a", "b"], [["1", "2", "3"]]);
+    let none : string[] = [];
+    refused(["a"], [none]);
+    // the table keeps its own copies
+    let names : string[] = ["a", "b"];
+    let row : string[] = ["1", "2"];
+    let table : Csv = newCsv(names, [row])?;
+    names.push("c");
+    row.push("3");
+    print("kept: " + show(table.toString()));
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}
