@@ -86,6 +86,9 @@ struct GreenThread {
     int foreignError = 0;        // why the last foreign call of this thread failed (ffi.h)
     Handle *blockedOn = nullptr; // the channel whose sender queue it waits in (channel.cpp)
     int64_t blockedPlace = 0;
+    // the number of the thread an unlock took out of a mutex's wait list and woke. Only raised:
+    // a late write for a dropped thread cannot undo the one for a later thread on this record.
+    std::atomic<int64_t> mutexWoken{0};
     int64_t received = 0; // the value `rt_channel_receive` took (read right after it)
     // `file:line:column` of the `spawn` that started this thread (a callback thread: of the thread
     // that registered it), a constant string of the program; printed when it panics (K-128).

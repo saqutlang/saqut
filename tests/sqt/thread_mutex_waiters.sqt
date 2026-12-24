@@ -1,0 +1,30 @@
+// Many threads wait for one mutex at once; every unlock wakes one of them and none is forgotten.
+// Based on: docs/ADR.md ADR-9/6.
+// OUTPUT: 64
+
+import { sleep } from "thread";
+
+void worker(count : mutex<int>, done : channel<bool>) {
+    for (let i : int = 0; i < 4; i += 1) {
+        lock (count as value) {
+            sleep(1); // the others pile up in the wait list
+            value += 1;
+        }
+    }
+    done.send(true);
+}
+
+int main() {
+    let count : mutex<int> = mutex<int>(0);
+    let done : channel<bool> = channel<bool>(16);
+    for (let t : int = 0; t < 16; t += 1) {
+        spawn worker(count, done);
+    }
+    for (let t : int = 0; t < 16; t += 1) {
+        done.receive();
+    }
+    lock (count as value) {
+        print(value);
+    }
+    return 0;
+}
