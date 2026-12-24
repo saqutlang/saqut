@@ -69,10 +69,7 @@ Values::Text Values::render(const ValueSource &source, int depth) {
 Values::Text Values::renderScalar(const ValueSource &source) {
     const DebugType &type = *source.type;
     if (type.name == "dec" && type.size == 16) {
-        __int128 value = 0;
-        if (!process_.read(source.address, &value, sizeof value))
-            return {kInvalid};
-        return {decimal::format(value)};
+        return renderDecimal(source.address);
     }
     uint64_t raw = 0;
     size_t size = std::min<uint64_t>(type.size, 8);

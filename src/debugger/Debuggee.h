@@ -15,6 +15,7 @@ struct DebuggeeInformation {
     const void *channelDescriptor;
     const void *mutexDescriptor;
     const void *atomicDescriptor;
+    const void *decimalAtomicDescriptor;
 };
 
 // True when this process is a debuggee: it ran the program and `code` is the exit code. Every
