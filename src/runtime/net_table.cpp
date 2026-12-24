@@ -49,6 +49,25 @@ std::shared_ptr<NetRecord> netFind(int64_t id, NetKind kind) {
     return found->second;
 }
 
+bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachment) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return false;
+    std::lock_guard<std::mutex> lock(record->lock);
+    if (record->descriptor < 0)
+        return false;
+    record->attachment = attachment;
+    return true;
+}
+
+std::shared_ptr<NetAttachment> netAttachment(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return nullptr;
+    std::lock_guard<std::mutex> lock(record->lock);
+    return record->attachment;
+}
+
 void netWakeWriters(NetRecord &record) {
     for (ThreadRef waiter : record.writersWaiting)
         unparkThread(waiter);
@@ -59,9 +78,11 @@ void netRemove(int64_t id, NetKind kind) {
     std::shared_ptr<NetRecord> record = netFind(id, kind);
     if (!record)
         return;
+    std::shared_ptr<NetAttachment> attachment;
     {
         std::lock_guard<std::mutex> lock(record->lock);
         if (record->descriptor >= 0) {
+            attachment = record->attachment;
             if (record->transport)
                 record->transport->close(record->descriptor);
             // mutation 804: the descriptor stays open
@@ -73,6 +94,8 @@ void netRemove(int64_t id, NetKind kind) {
             netWakeWriters(*record);
         }
     }
+    if (attachment)
+        attachment->closed();
     std::lock_guard<std::mutex> lock(table().lock);
     table().records.erase(id);
 }

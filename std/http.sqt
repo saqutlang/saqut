@@ -1,0 +1,129 @@
+// `import { httpListen, fileResponse, HttpServer, HttpExchange } from "http";`
+// An HTTP/1.1 server (docs/research/native-libraries.md §4, §5). Reading, checking and framing
+// are C++ (src/runtime/http_*.cpp, with llhttp); what is not hot or security critical is here.
+
+long httpOpen(address : string, port : int, why : byte[]) : rt_http_open from "runtime";
+int httpPort(server : long) : rt_http_port from "runtime";
+long httpNextConnection(server : long) : rt_http_next_connection from "runtime";
+void httpServe(connection : long) : rt_http_serve from "runtime";
+long httpNextExchange(server : long) : rt_http_accept from "runtime";
+bool httpRequest(exchange : long, texts : string[], body : byte[]) : rt_http_request
+    from "runtime";
+long httpReply(exchange : long, status : int, fields : string[], body : byte[], why : byte[])
+    : rt_http_reply from "runtime";
+void httpClose(server : long) : rt_http_close from "runtime";
+
+// One field of a request or a response. The names of a request are in lower case.
+export struct HttpHeader {
+    name : string;
+    value : string;
+}
+
+// A request that passed every check. `path` is percent decoded and holds no `..`; `query` is as
+// sent, without the `?`.
+export struct HttpRequest {
+    method : string;
+    path : string;
+    query : string;
+    headers : HttpHeader[];
+    body : byte[];
+}
+
+export struct HttpResponse {
+    status : int;
+    headers : HttpHeader[];
+    body : byte[];
+}
+
+// A listening server; `port` is the real one, also after listening on port 0.
+export struct HttpServer {
+    id : long;
+    port : int;
+}
+
+// One request and the way to answer it.
+export struct HttpExchange {
+    id : long;
+    request : HttpRequest;
+}
+
+// Reads one request of a connection; the thread that replies starts the next one.
+void httpRead(connection : long) {
+    httpServe(connection);
+}
+
+void httpAcceptConnections(server : long) {
+    while (true) {
+        let connection : long = httpNextConnection(server);
+        if (connection == 0) {
+            break;
+        }
+        spawn httpRead(connection);
+    }
+}
+
+// Serves on a numeric address, like `tcpListen`. Port 0: the system picks a free one. A request
+// may take 30 s as a whole and 1 MiB of body, its header section 64 KiB and 100 lines; an idle
+// connection is closed after 60 s; at most 1024 connections are open at once.
+export Result<HttpServer> httpListen(address : string, port : int) {
+    let why : byte[] = [];
+    let id : long = httpOpen(address, port, why);
+    if (id < 0) {
+        return Error("httpListen \"" + address + "\": " + why as string);
+    }
+    spawn httpAcceptConnections(id);
+    let server : HttpServer = {id = id, port = httpPort(id)};
+    return server;
+}
+
+// Waits for the next request of any connection; null once the server is closed. A request that
+// is not allowed is answered by the server and never arrives here. Answer within 60 s, or the
+// connection is closed.
+export Result<opt<HttpExchange>> accept(self : HttpServer) {
+    while (true) {
+        let id : long = httpNextExchange(self.id);
+        if (id == 0) {
+            return null;
+        }
+        let texts : string[] = [];
+        let body : byte[] = [];
+        if (!httpRequest(id, texts, body)) {
+            continue; // its time ran out before anybody asked for it
+        }
+        let headers : HttpHeader[] = [];
+        for (let i : int = 3; i + 1 < texts.length; i += 2) {
+            headers.push({name = texts[i], value = texts[i + 1]});
+        }
+        let request : HttpRequest = {method = texts[0], path = texts[1], query = texts[2],
+                                     headers = headers, body = body};
+        let exchange : HttpExchange = {id = id, request = request};
+        return exchange;
+    }
+    return null;
+}
+
+// Sends the response. The server writes `Content-Length` and `Connection` itself; giving them or
+// `Transfer-Encoding` is an error, as is a CR or LF in a header. No body is sent for `HEAD`, 204
+// and 304. After an error about the response itself the exchange can still be answered.
+export Result<void> reply(self : HttpExchange, response : HttpResponse) {
+    let fields : string[] = [];
+    for (const header : HttpHeader in response.headers) {
+        fields.push(header.name);
+        fields.push(header.value);
+    }
+    let why : byte[] = [];
+    let next : long = httpReply(self.id, response.status, fields, response.body, why);
+    if (next < 0) {
+        return Error("reply: " + why as string);
+    }
+    if (next > 0) {
+        spawn httpRead(next);
+    }
+    return;
+}
+
+// Stops the server: a waiting `accept` returns null and connections that wait for a request are
+// closed. Requests already accepted can still be answered.
+export void close(self : HttpServer) {
+    httpClose(self.id);
+}
