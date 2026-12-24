@@ -1237,6 +1237,13 @@ bool rxFollow(machine : RxMachine, list : RxList, start : int, at : int, letter 
                 machine.work.clear();
                 return true;
             } else {
+                // what follows a letter does not depend on the rounds: once per instruction
+                if (rounds > 0) {
+                    if (machine.seen[pc * machine.width] == machine.step) {
+                        break;
+                    }
+                    machine.seen[pc * machine.width] = machine.step;
+                }
                 let place : int = list.count;
                 list.pcs[place] = pc;
                 for (let i : int = 0; i < machine.slots; i += 1) {
