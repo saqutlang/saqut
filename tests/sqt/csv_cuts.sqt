@@ -1,0 +1,60 @@
+// Every sample cut at every byte: an error or a table, never a panic. A table that was read is
+// written and read again to the same text.
+// OUTPUT: cuts 155 broken 0
+// NO_LEAK
+import { parseCsv, parseCsvRecords, Csv } from "csv";
+
+// 1 when a table was read that does not survive writing and reading, else 0.
+int check(text : string, separator : string) {
+    let records : string[][] = parseCsvRecords(text, separator) catch e {
+        if (!e.message.startsWith("parseCsvRecords: ")) {
+            return 1;
+        }
+        yield [];
+    };
+    let table : Csv = parseCsv(text, separator) catch e {
+        if (!e.message.startsWith("parseCsv: ")) {
+            return 1;
+        }
+        return 0;
+    };
+    if (records.length != table.rows().length + 1) {
+        return 1;
+    }
+    let written : string = table.toString();
+    let back : Csv = parseCsv(written) catch e {
+        return 1;
+    };
+    if (back.toString() != written || back.rows().length != table.rows().length) {
+        return 1;
+    }
+    return 0;
+}
+
+int main() {
+    let samples : string[] = [
+        "name,city\r\nAda,London\r\nAlan,\"Wilm\"\"slow,\r\nUK\"\r\n",
+        "a,b,c\n1,\"two\nlines\",\"\"\nğ,ş,İ\n,,\n",
+        "x\n\"\"\n\"\"\"\"\ny z\n",
+        "p;q\n\"1;2\";3\r\n\"\r\n\";\"\"\"\"",
+        "a,b\n\"x\"y,2\n\n3\rz,\""
+    ];
+    let separators : string[] = [",", ",", ",", ";", ","];
+    let cuts : int = 0;
+    let broken : int = 0;
+    let mark : byte[] = [239, 187, 191];
+    let index : int = 0;
+    for (const sample : string in samples) {
+        let bytes : byte[] = mark.slice(0, mark.length);
+        for (const value : byte in sample as byte[]) {
+            bytes.push(value);
+        }
+        for (let end : int = 0; end <= bytes.length; end += 1) {
+            cuts += 1;
+            broken += check(bytes.slice(0, end) as string, separators[index]);
+        }
+        index += 1;
+    }
+    print("cuts " + cuts.toString() + " broken " + broken.toString());
+    return 0;
+}

@@ -1,0 +1,107 @@
+// Reading: the header, rows, names, `get`, `has`, `values`, line ends, the byte order mark, white
+// space, quoted fields, other separators and a text without a header.
+// OUTPUT: name,city,note
+// OUTPUT: 2
+// OUTPUT: [Ada][London][first]
+// OUTPUT: London true false
+// OUTPUT: get: there is no column "City"
+// OUTPUT: [Alan][ Wilmslow ][]
+// OUTPUT: [a,b][two\nlines][say "hi"]
+// OUTPUT: [x\r\ny][""][]
+// OUTPUT: 3 [İzmir] [ğ]
+// OUTPUT: name [1]
+// OUTPUT: [1,5][2]
+// OUTPUT: [x][y,z]
+// OUTPUT: records 2: [a][b] [c][]
+// OUTPUT: records 1: [  ]
+// OUTPUT: header only 0 a b
+// OUTPUT: one column 2: [] [x]
+// OUTPUT: find 0 1 2 3 4 5 6 -
+// OUTPUT: copies 3 3 v
+// NO_LEAK
+import { parseCsv, parseCsvRecords, Csv, CsvRow } from "csv";
+
+string show(values : string[]) {
+    let text : string = "";
+    for (const value : string in values) {
+        text = text + "[" + value.replace("\r", "\\r").replace("\n", "\\n") + "]";
+    }
+    return text;
+}
+
+Result<void> run() {
+    let table : Csv = parseCsv("name,city,note\nAda,London,first\r\nAlan, Wilmslow ,")?;
+    print(table.names().join(","));
+    print(table.rows().length);
+    print(show(table.rows()[0].values()));
+    for (const row : CsvRow in table.rows()) {
+        let city : string = row.get("city")?;
+        print(city + " " + row.has("city").toString() + " " + row.has("City").toString());
+        break;
+    }
+    let first : CsvRow = table.rows()[0];
+    let missing : string = first.get("City") catch e {
+        yield e.message;
+    };
+    print(missing);
+    print(show(table.rows()[1].values()));
+
+    let quoted : Csv = parseCsv("a,b,c\n\"a,b\",\"two\nlines\",\"say \"\"hi\"\"\"\n\"x\r\ny\",\"\"\"\"\"\",\"\"\n")?;
+    print(show(quoted.rows()[0].values()));
+    print(show(quoted.rows()[1].values()));
+
+    let mark : byte[] = [239, 187, 191];
+    let tail : byte[] = "şehir,harf,x\r\nİzmir,ğ,3\r\n" as byte[];
+    for (const value : byte in tail) {
+        mark.push(value);
+    }
+    let marked : Csv = parseCsv(mark as string)?;
+    let place : CsvRow = marked.rows()[0];
+    print(marked.names().length.toString() + " [" + place.get("şehir")? + "] [" + place.get("harf")? + "]");
+    let one : Csv = parseCsv("name\n1\n")?;
+    print(one.names().join(",") + " " + show(one.rows()[0].values()));
+
+    let semicolon : Csv = parseCsv("a;b\n1,5;2\n", ";")?;
+    print(show(semicolon.rows()[0].values()));
+    let tab : Csv = parseCsv("a\tb\nx\ty,z", "\t")?;
+    print(show(tab.rows()[0].values()));
+
+    let records : string[][] = parseCsvRecords("a,b\r\nc,")?;
+    print("records " + records.length.toString() + ": " + show(records[0]) + " " + show(records[1]));
+    let blank : string[][] = parseCsvRecords("  ", ";")?;
+    print("records " + blank.length.toString() + ": " + show(blank[0]));
+
+    let empty : Csv = parseCsv("a,b")?;
+    print("header only " + empty.rows().length.toString() + " " + empty.names().join(" "));
+    let column : Csv = parseCsv("a\n\"\"\nx\n")?;
+    print("one column " + column.rows().length.toString() + ": " +
+          show(column.rows()[0].values()) + " " + show(column.rows()[1].values()));
+
+    // every name of an unsorted header is found at its own place
+    let many : Csv = parseCsv("g,c,a,f,b,e,d\n0,1,2,3,4,5,6\n")?;
+    let found : string = "find";
+    for (const name : string in many.names()) {
+        found = found + " " + many.rows()[0].get(name)?;
+    }
+    if (!many.rows()[0].has("") && !many.rows()[0].has("h") && !many.rows()[0].has("A")) {
+        found = found + " -";
+    }
+    print(found);
+
+    // `names` and `values` give copies: changing them leaves the table alone
+    let shared : Csv = parseCsv("k,l,m\nv,w,z\n")?;
+    let names : string[] = shared.names();
+    names.push("extra");
+    let values : string[] = shared.rows()[0].values();
+    values[0] = "changed";
+    print("copies " + shared.names().length.toString() + " " +
+          shared.rows()[0].values().length.toString() + " " + shared.rows()[0].get("k")?);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}
