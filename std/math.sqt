@@ -299,34 +299,46 @@ export double lerp(a : double, b : double, t : double) {
     return a + (b - a) * t;
 }
 
+// Degrees to radians.
 export double toRadians(degrees : double) {
     return degrees * (PI / 180.0);
 }
 
+// Radians to degrees.
 export double toDegrees(radians : double) {
     return radians * (180.0 / PI);
 }
 
 // ---- special values and limits
 
+// True for NaN ("not a number"), which `==` never finds.
 export bool isNaN(n : double) {
     return n != n;
 }
 
+// True for INFINITY and -INFINITY.
 export bool isInfinite(n : double) {
     return n == INFINITY || n == -INFINITY;
 }
 
+// True for a number that is neither infinite nor NaN.
 export bool isFinite(n : double) {
     return n == n && !isInfinite(n);
 }
 
+// Larger than every number.
 export const INFINITY : double = 1.0 / 0.0;
+// "Not a number": equal to nothing, itself included.
 export const NAN : double = 0.0 / 0.0;
+// The smallest `int`.
 export const INT_MIN : int = -2147483648;
+// The largest `int`.
 export const INT_MAX : int = 2147483647;
+// The smallest `long`.
 export const LONG_MIN : long = -9223372036854775808;
+// The largest `long`.
 export const LONG_MAX : long = 9223372036854775807;
+// The largest finite `double`.
 export const DOUBLE_MAX : double = 1.7976931348623157e308;
 // The distance from 1.0 to the next larger `double`.
 export const DOUBLE_EPSILON : double = 2.220446049250313e-16;
