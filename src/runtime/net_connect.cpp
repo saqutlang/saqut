@@ -10,7 +10,6 @@
 #include "support/CompilerMutation.h"
 
 #include <cerrno>
-#include <unistd.h>
 
 namespace saqut::rt {
 
@@ -38,7 +37,7 @@ int connectTo(const SocketAddress &address, int64_t deadline, std::string &why) 
     }
     if (error != 0) {
         why = timedOut ? "timed out" : errorText(error);
-        close(descriptor);
+        closeDescriptor(descriptor); // the watcher may still be busy with it
         return -1;
     }
     return descriptor;
