@@ -508,7 +508,7 @@ for n in $MUTATIONS; do
   case $n in 617|623) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 62[1245]|633) binary="$(dirname "$SQ")/frontendtest"; suite=; label='frontend tests' ;; esac
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
-  case $n in 289|29[0-9]|788) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
+  case $n in 289|29[0-9]|736|788) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
   case $n in 127|138|141) suite=hir; label='hir tests' ;; esac # a verifier rule: only tests/neg-hir sees it
   case $n in 31[0-9]|32[0-4]|335) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
   case $n in 342) suite=hir; label='hir tests' ;; esac # the blocking pool
@@ -527,7 +527,7 @@ for n in $MUTATIONS; do
     64[0-356]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     644) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     57[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    849|85[0-9]|86[0-5]) binary="$(dirname "$0")/../tests/http.py"; suite=$saqut; label='^http tests' ;;
+    849|85[0-9]|86[0-57]) binary="$(dirname "$0")/../tests/http.py"; suite=$saqut; label='^http tests' ;;
     808|819) binary="$(dirname "$0")/../tests/net.py"; suite=$saqut; label='^net tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
     53[0-9]|54[0-7]) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
