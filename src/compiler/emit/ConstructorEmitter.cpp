@@ -110,13 +110,22 @@ void ConstructorEmitter::assignConstructorField(const SyntaxNode &node) {
     int index = program_.fieldIndices.at(&target);
     Ty type = types_.fieldType(state_.constructingType, index);
     hir::Var *local = state_.fieldLocals[index];
-    Val value = conversions_.convertTo(expressions_.emitExpression(*node.children[1]), type);
+    Val current{};
+    Val value;
+    if (node.text != "=" && expressions_.assignsTarget(*node.children[1], target))
+        std::tie(current, value) = expressions_.emitAfterTarget(
+            [&] { return scopes_.readBinding({local, type}); }, *node.children[1]);
+    else
+        value = expressions_.emitExpression(*node.children[1]);
+    value = conversions_.convertTo(value, type);
     context_.locate(node);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
-        Val current = scopes_.readBinding({local, type});
+        if (current.value == nullptr)
+            current = scopes_.readBinding({local, type});
         Val combined = operators_.applyBinary(op, type, current, value);
         counting_.releaseIfOwned(value);
+        counting_.releaseIfOwned(current);
         value = combined;
     }
     // K-111: the first store of a field nothing has written yet, at the body's top level, finds

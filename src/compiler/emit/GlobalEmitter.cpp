@@ -59,13 +59,22 @@ void GlobalEmitter::storeIntoGlobal(const ModuleValueInfo &info, Val value, bool
 
 void GlobalEmitter::emitGlobalAssignment(const frontend::SyntaxNode &node,
                                          const ModuleValueInfo &info) {
-    Val value = conversions_.convertTo(expressions_.emitExpression(*node.children[1]), info.type);
+    Val current{};
+    Val value;
+    if (node.text != "=" && expressions_.assignsTarget(*node.children[1], *node.children[0]))
+        std::tie(current, value) =
+            expressions_.emitAfterTarget([&] { return readGlobal(info); }, *node.children[1]);
+    else
+        value = expressions_.emitExpression(*node.children[1]);
+    value = conversions_.convertTo(value, info.type);
     context_.locate(node);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
-        Val current = readGlobal(info);
+        if (current.value == nullptr)
+            current = readGlobal(info);
         Val combined = operators_.applyBinary(op, info.type, current, value);
         counting_.releaseIfOwned(value);
+        counting_.releaseIfOwned(current);
         value = combined;
     }
     storeIntoGlobal(info, value, false);
