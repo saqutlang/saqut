@@ -85,7 +85,8 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
         builtin(items, name, compiler::valueMember(base, name));
     if (base.is(TyKind::Struct))
         structMembers(items, *base.structInfo(), probe.currentClass);
-    else
+    // std gives its own structs members (`connection.read(max)`); mutation 824
+    if (!base.is(TyKind::Struct) || compilerMutation() != 824)
         standardMembers(items, checked, base.unshared(), false);
 }
 

@@ -61,6 +61,11 @@ void builtinMembers() {
     CHECK(has(channel, "send") && has(channel, "receive") && has(channel, "capacity"));
     auto number = complete("int main() { let n : int = int.$1");
     CHECK(has(number, "max") && has(number, "create"));
+    // the members std writes for its own structs
+    auto connection = complete("import { Connection } from \"net\";\n"
+                               "void serve(c : Connection) { c.$1\n}");
+    CHECK(has(connection, "read") && has(connection, "write") && has(connection, "setTimeout"));
+    CHECK(has(connection, "remoteAddress") && !has(connection, "netRead"));
 }
 
 void scopes() {

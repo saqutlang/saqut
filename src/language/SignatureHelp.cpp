@@ -195,7 +195,10 @@ Signatures valueMethod(const compiler::CheckedProgram &checked, Ty base, const s
     if (base.is(TyKind::Struct)) {
         const compiler::MethodInfo *method = findClassMethod(base.structInfo(), name);
         if (method == nullptr || method->function == nullptr)
-            return {};
+            // std gives its own structs members (`connection.read(max)`); mutation 824
+            return compilerMutation() == 824 ? Signatures{}
+                                             : standardMembers(checked, base.unshared(), name,
+                                                               false);
         return {declaredSignature(checked, *method->function)};
     }
     Signatures result = builtinMember(name, compiler::valueMember(base, name));
