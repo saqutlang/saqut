@@ -398,6 +398,8 @@ Yalnız `-O2`/`-O3`, `--debug` olmadan; LLVM boru hattında vektörleştiriciden
   `a.length` sınırı yalnız gövdede çağrı, iç döngü ve `a`'ya atama yoksa (boy değişemez). `<=`, `>=`, 1'den büyük adım:
   döngünün önünde "sayaç sınıra varmadan saramaz" sınanır, tutmazsa döngü yazıldığı gibi (her adımda yoklamalı) koşar;
   gövde iki kez üretildiği için bu biçimlerde de gövde çağrısız ve iç döngüsüz olmalı.
+  `--debug` derlemesinde yalnız eski biçimler (`<`, adım 1, sabit ya da yerel ad) parçalanır: iki kez üretilen gövde
+  bir breakpoint'e iki yer verirdi.
 - **Aday:** en içteki döngü; içinde çağrı, `volatile`/atomik erişim (yoklama), sınıfsız ya da `arrayheader` store yok.
   Böyle bir döngü sürerken hiçbir dizinin boyu ve veri adresi değişemez (yeşil thread'ler yalnız yoklamada araya girer).
 - **Denetim:** `index u>= length → panic`; `index` döngü sayacının doğrusal işlevi (sabit adım), `length` döngüde değişmez.
