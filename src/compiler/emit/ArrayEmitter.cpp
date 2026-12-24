@@ -129,20 +129,31 @@ Val ArrayEmitter::emitTypeCreate(const SyntaxNode &node) {
 // one released (`a[0] = a[0]` keeps working: the new value was retained first).
 void ArrayEmitter::emitIndexAssignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
-    std::vector<Val> operands =
-        expressions_.emitOperands({target.children[0], target.children[1], node.children[1]});
-    context_.locate(node);
     Ty element = context_.typeOf(target);
+    std::function<Val(const std::vector<Val> &)> readTarget;
+    if (node.text != "=" && expressions_.assignsTarget(*node.children[1], target))
+        readTarget = [&](const std::vector<Val> &held) {
+            hir::Value *item = builder_.arrayGet(types_.hirType(element), held[0].value,
+                                                 flow_.toIndex(held[1].value));
+            bool reference = isReferenceTy(element);
+            return Val{item, reference ? Own::Borrowed : Own::Plain, element, reference};
+        };
+    std::vector<Val> operands = expressions_.emitOperands(
+        {target.children[0], target.children[1], node.children[1]}, readTarget);
+    context_.locate(node);
     hir::Type *elementT = types_.hirType(element);
     const Val &array = operands[0];
     hir::Value *index = flow_.toIndex(operands[1].value);
-    Val value = conversions_.convertTo(operands[2], element);
+    Val value = conversions_.convertTo(operands.back(), element);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
-        Val current{builder_.arrayGet(elementT, array.value, index),
-                    isReferenceTy(element) ? Own::Borrowed : Own::Plain, element};
+        Val current = readTarget
+                          ? operands[2]
+                          : Val{builder_.arrayGet(elementT, array.value, index),
+                                isReferenceTy(element) ? Own::Borrowed : Own::Plain, element};
         Val combined = operators_.applyBinary(op, element, current, value);
         counting_.releaseIfOwned(value);
+        counting_.releaseIfOwned(current);
         value = combined;
     }
     if (!isReferenceTy(element)) {

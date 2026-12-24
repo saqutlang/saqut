@@ -1,0 +1,25 @@
+// An argument moved to a thread cannot be assigned by a block in a later argument of the same
+// `spawn`, whether the block runs or not; `move x` and the unmarked move alike.
+void worker(a : string[], b : string) {
+    print(a[0] + b);
+}
+
+opt<string> maybe() {
+    return "k";
+}
+
+int main() {
+    let marked : string[] = ["a"];
+    spawn worker(move marked, maybe() else { marked = ["b"]; yield "y"; });
+    let inferred : string[] = ["c"];
+    spawn worker(inferred, maybe() else { if (false) { inferred = ["d"]; } yield "z"; });
+    let fine : string[] = ["e"];
+    spawn worker(move fine, "f");
+    fine = ["g"];
+    let other : string[] = ["h"];
+    spawn worker(["i"], maybe() else { other = ["j"]; yield "y"; });
+    print(fine[0] + other[0]);
+    return 0;
+}
+// ERROR: 13:46: error: `marked` is assigned after an earlier argument moved it to `spawn` [UseAfterMove]
+// ERROR: 15:56: error: `inferred` is assigned after an earlier argument moved it to `spawn` [UseAfterMove]

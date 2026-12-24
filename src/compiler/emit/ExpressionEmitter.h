@@ -4,6 +4,8 @@
 
 #include "compiler/emit/EmitterContext.h"
 
+#include <functional>
+
 namespace saqut::compiler::emit {
 
 class ArrayEmitter;
@@ -40,7 +42,18 @@ class ExpressionEmitter {
           types_(types) {}
     Val emitExpression(const frontend::SyntaxNode &node);
     bool mayBranch(const frontend::SyntaxNode &node) const;
-    std::vector<Val> emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes);
+    bool mayAssign(const frontend::SyntaxNode &node) const;
+    // `readTarget` runs before the last operand, on the values so far; what it gives waits like an
+    // operand and is returned before the last one.
+    std::vector<Val>
+    emitOperands(const std::vector<const frontend::SyntaxNode *> &nodes,
+                 const std::function<Val(const std::vector<Val> &)> &readTarget = {});
+    // Does a block of `value` assign what `target` names? Then `target op= value` reads the old
+    // target first, like `target = target op value`.
+    bool assignsTarget(const frontend::SyntaxNode &value, const frontend::SyntaxNode &target) const;
+    // The old target and then the value, for a `target` of which assignsTarget holds.
+    std::pair<Val, Val> emitAfterTarget(const std::function<Val()> &readTarget,
+                                        const frontend::SyntaxNode &value);
 
   private:
     Val emitExpressionKind(const frontend::SyntaxNode &node);

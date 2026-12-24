@@ -1,8 +1,12 @@
-// `import { readFile, writeFile } from "fs";` Files and directories (DECISIONS.md K-132, K-139).
+// `import { readFile, writeFile, openRead, File } from "fs";` Files and directories (DECISIONS.md
+// K-132, K-139, K-155).
 // The bodies are C++ (src/runtime/ffi_fs*.cpp) and run on the blocking pool: the calling green
 // thread waits, the others go on. Paths are passed as they are; one with a zero byte is refused.
 // An operation that can fail returns a `Result` whose message names the operation, the path and the
 // reason of the system.
+
+import { dirname, basename, join } from "path";
+import { sleep } from "thread";
 
 bool fsRead(path : string, offset : long, size : long, into : byte[]) : rt_fs_read from "runtime";
 bool fsWrite(path : string, data : byte[], mode : int) : rt_fs_write from "runtime";
@@ -142,7 +146,145 @@ export Result<long> modifiedTime(path : string) {
     return time[0];
 }
 
-// ---- directories
+// ======== open files
+
+long fsOpen(path : string, mode : int) : rt_fs_open from "runtime";
+bool fsFileRead(file : long, max : int, into : byte[]) : rt_fs_file_read from "runtime";
+int fsFileLine(file : long, into : byte[]) : rt_fs_file_line from "runtime";
+bool fsFileWrite(file : long, data : byte[]) : rt_fs_file_write from "runtime";
+long fsFileControl(file : long, what : int, argument : long) : rt_fs_file_control from "runtime";
+void fsFileClose(file : long) : rt_fs_file_close from "runtime";
+
+// An open file. Who opens it closes it. `id` names it in the runtime and is never used again, so a
+// copy of a closed file stays closed. Threads may share it. It is not inherited by child processes.
+export struct File {
+    id : long;
+    path : string;
+}
+
+Result<File> fsOpenFile(operation : string, path : string, mode : int) {
+    let id : long = fsOpen(path, mode);
+    if (id < 0) {
+        return Error(fsMessage(operation, path));
+    }
+    let file : File = {id = id, path = path};
+    return file;
+}
+
+// Opens an existing file for reading.
+export Result<File> openRead(path : string) {
+    return fsOpenFile("openRead", path, 0);
+}
+
+// Opens for writing: creates the file, or empties an existing one.
+export Result<File> openWrite(path : string) {
+    return fsOpenFile("openWrite", path, 1);
+}
+
+// Opens for writing at the end, creating the file if needed. Every write goes to the end.
+export Result<File> openAppend(path : string) {
+    return fsOpenFile("openAppend", path, 2);
+}
+
+// Opens an existing file for reading and writing without emptying it.
+export Result<File> openUpdate(path : string) {
+    return fsOpenFile("openUpdate", path, 3);
+}
+
+// The next bytes, `max` of them unless the file ends first. An empty array: the end of the file
+// (a later read gets what was appended meanwhile). `max` below 1 is an error.
+export Result<byte[]> read(self : File, max : int) {
+    let data : byte[] = [];
+    if (!fsFileRead(self.id, max, data)) {
+        return Error(fsMessage("read", self.path));
+    }
+    return data;
+}
+
+// The next line without its `\n`, null at the end of the file. A last line without `\n` is a line;
+// a `\r` before the `\n` stays.
+export Result<opt<string>> readLine(self : File) {
+    let data : byte[] = [];
+    let status : int = fsFileLine(self.id, data);
+    if (status == 2) {
+        return Error(fsMessage("readLine", self.path));
+    }
+    if (status == 1) {
+        return null;
+    }
+    return data as string;
+}
+
+// Writes all of `data` at the current position (at the end for `openAppend`).
+export Result<void> write(self : File, data : byte[]) {
+    if (!fsFileWrite(self.id, data)) {
+        return Error(fsMessage("write", self.path));
+    }
+    return;
+}
+
+Result<long> fsControl(file : File, operation : string, what : int, argument : long) {
+    let answer : long = fsFileControl(file.id, what, argument);
+    if (answer < 0) {
+        return Error(fsMessage(operation, file.path));
+    }
+    return answer;
+}
+
+// Moves to `position` bytes from the start; it may be beyond the end.
+export Result<void> seek(self : File, position : long) {
+    fsControl(self, "seek", 1, position)?;
+    return;
+}
+
+// Where the next read or write happens, in bytes from the start.
+export Result<long> position(self : File) {
+    return fsControl(self, "position", 0, 0);
+}
+
+// Cuts or extends (with zeros) the file to `size` bytes; the position does not move.
+export Result<void> truncate(self : File, size : long) {
+    fsControl(self, "truncate", 2, size)?;
+    return;
+}
+
+// Waits until what was written is really on the disk.
+export Result<void> sync(self : File) {
+    fsControl(self, "sync", 3, 0)?;
+    return;
+}
+
+// Takes the lock of the file if nobody else holds it; false when another one does. The lock is
+// exclusive and advisory (it keeps out who asks for it, not who just writes), belongs to the open
+// file (threads that share a `File` share it) and ends with `unlock`, `close` or the program.
+export Result<bool> tryLock(self : File) {
+    return fsControl(self, "tryLock", 4, 0)? == 1;
+}
+
+// Like `tryLock`, but waits until the lock is free. The waiting thread sleeps and asks again (at
+// most 32 milliseconds apart); who waits longer is not served first.
+export Result<void> lock(self : File) {
+    let pause : int = 1;
+    while (fsControl(self, "lock", 4, 0)? == 0) {
+        sleep(pause);
+        if (pause < 32) {
+            pause = pause * 2;
+        }
+    }
+    return;
+}
+
+export Result<void> unlock(self : File) {
+    fsControl(self, "unlock", 5, 0)?;
+    return;
+}
+
+// Closes the file and releases its lock. Closing it again does nothing.
+export void close(self : File) {
+    fsFileClose(self.id);
+}
+
+// ======== directories
 
 // The names in the directory, sorted.
 export Result<string[]> list(path : string) {
@@ -185,4 +327,588 @@ export Result<void> removeAll(path : string) {
         return Error(fsMessage("removeAll", path));
     }
     return;
+}
+
+// ======== information, links, permissions
+
+bool fsInfo(path : string, ofLink : int, into : long[]) : rt_fs_info from "runtime";
+bool fsChmod(path : string, mode : int) : rt_fs_chmod from "runtime";
+bool fsExecutable(path : string) : rt_fs_executable from "runtime";
+bool fsSetModified(path : string, milliseconds : long) : rt_fs_set_modified from "runtime";
+bool fsSymlink(target : string, path : string) : rt_fs_symlink from "runtime";
+bool fsHardLink(target : string, path : string) : rt_fs_hard_link from "runtime";
+bool fsReadLink(path : string, into : string[]) : rt_fs_read_link from "runtime";
+bool fsRealPath(path : string, into : string[]) : rt_fs_real_path from "runtime";
+bool fsMkdirAll(path : string) : rt_fs_mkdir_all from "runtime";
+bool fsTemporary(prefix : string, isDirectory : int, into : string[]) : rt_fs_temporary
+    from "runtime";
+bool fsWriteAtomic(path : string, data : byte[]) : rt_fs_write_atomic from "runtime";
+bool fsDiskSpace(path : string, into : long[]) : rt_fs_disk_space from "runtime";
+
+// What a path names. `Symlink` is only reported by `linkInfo`.
+export enum FileKind {
+    File,
+    Directory,
+    Symlink,
+    Other
+}
+
+// `modified` is in milliseconds since 1970 UTC; `mode` holds the permission bits (0 to 4095, the
+// usual octal 644 is 420); `owner` and `group` are the numbers of the system.
+export struct FileInfo {
+    size : long;
+    modified : long;
+    mode : int;
+    owner : int;
+    group : int;
+    kind : FileKind;
+}
+
+Result<FileInfo> fsInfoOf(operation : string, path : string, ofLink : int) {
+    let numbers : long[] = [];
+    if (!fsInfo(path, ofLink, numbers)) {
+        return Error(fsMessage(operation, path));
+    }
+    let kind : FileKind = FileKind.Other;
+    if (numbers[5] == 0) {
+        kind = FileKind.File;
+    } else if (numbers[5] == 1) {
+        kind = FileKind.Directory;
+    } else if (numbers[5] == 2) {
+        kind = FileKind.Symlink;
+    }
+    let info : FileInfo = {size = numbers[0], modified = numbers[1], mode = numbers[2] as int,
+                           owner = numbers[3] as int, group = numbers[4] as int, kind = kind};
+    return info;
+}
+
+// About what the path leads to: a symbolic link is followed.
+export Result<FileInfo> fileInfo(path : string) {
+    return fsInfoOf("fileInfo", path, 0);
+}
+
+// About the path itself: a symbolic link is not followed.
+export Result<FileInfo> linkInfo(path : string) {
+    return fsInfoOf("linkInfo", path, 1);
+}
+
+// The permission bits, 0 to 4095 (octal 755 is 493). A symbolic link is followed.
+export Result<void> setPermissions(path : string, mode : int) {
+    if (!fsChmod(path, mode)) {
+        return Error(fsMessage("setPermissions", path));
+    }
+    return;
+}
+
+// True for a file that this program may run.
+export bool isExecutable(path : string) {
+    return fsExecutable(path);
+}
+
+// Sets the time of the last change, in milliseconds since 1970 UTC.
+export Result<void> setModifiedTime(path : string, milliseconds : long) {
+    if (!fsSetModified(path, milliseconds)) {
+        return Error(fsMessage("setModifiedTime", path));
+    }
+    return;
+}
+
+// Makes `path` a symbolic link that points to `target`, taken as written.
+export Result<void> symlink(target : string, path : string) {
+    if (!fsSymlink(target, path)) {
+        return Error(fsMessageTwo("symlink", target, path));
+    }
+    return;
+}
+
+// Gives the file `target` a second name, `path`.
+export Result<void> hardLink(target : string, path : string) {
+    if (!fsHardLink(target, path)) {
+        return Error(fsMessageTwo("hardLink", target, path));
+    }
+    return;
+}
+
+// What the symbolic link points to, as it is written in the link.
+export Result<string> readLink(path : string) {
+    let found : string[] = [];
+    if (!fsReadLink(path, found)) {
+        return Error(fsMessage("readLink", path));
+    }
+    return found[0];
+}
+
+// The absolute path without symbolic links, `.` and `..`; the path must exist.
+export Result<string> realPath(path : string) {
+    let found : string[] = [];
+    if (!fsRealPath(path, found)) {
+        return Error(fsMessage("realPath", path));
+    }
+    return found[0];
+}
+
+// The directory with every missing parent; one that exists already is not an error.
+export Result<void> mkdirAll(path : string) {
+    if (!fsMkdirAll(path)) {
+        return Error(fsMessage("mkdirAll", path));
+    }
+    return;
+}
+
+Result<string> fsTemporaryOf(operation : string, prefix : string, isDirectory : int) {
+    let found : string[] = [];
+    if (!fsTemporary(prefix, isDirectory, found)) {
+        return Error(fsMessage(operation, prefix));
+    }
+    return found[0];
+}
+
+// Creates a new empty file, private to this user, in `TMPDIR` (or `/tmp`) and gives its path. The
+// name starts with `prefix`, which holds no `/`. The program removes it.
+export Result<string> createTempFile(prefix : string) {
+    return fsTemporaryOf("createTempFile", prefix, 0);
+}
+
+// The same for a directory; `removeAll` takes it away.
+export Result<string> createTempDirectory(prefix : string) {
+    return fsTemporaryOf("createTempDirectory", prefix, 1);
+}
+
+// Replaces the content without ever leaving half a file: the data goes to a new file in the same
+// directory, reaches the disk and takes the name. Permissions of an existing file are kept.
+export Result<void> writeFileAtomic(path : string, data : byte[]) {
+    if (!fsWriteAtomic(path, data)) {
+        return Error(fsMessage("writeFileAtomic", path));
+    }
+    return;
+}
+
+// Bytes of the file system that holds `path`: its size and what this user may still use.
+export struct DiskSpace {
+    total : long;
+    available : long;
+}
+
+export Result<DiskSpace> diskSpace(path : string) {
+    let numbers : long[] = [];
+    if (!fsDiskSpace(path, numbers)) {
+        return Error(fsMessage("diskSpace", path));
+    }
+    let space : DiskSpace = {total = numbers[0], available = numbers[1]};
+    return space;
+}
+
+// ======== copying a directory
+
+// `path` without the `/` at its end.
+string fsTrimSlashes(path : string) {
+    let size : int = path.byteLength;
+    while (size > 1 && (__string_byte(path, size - 1) as int) == 47) {
+        size = size - 1;
+    }
+    return __string_slice(path, 0, size);
+}
+
+// True when the name is taken, also by a link that leads nowhere.
+bool fsThere(path : string) {
+    let numbers : long[] = [];
+    return fsInfo(path, 1, numbers);
+}
+
+Result<void> fsCopyEntry(source : string, target : string, info : FileInfo) {
+    if (info.kind == FileKind.Symlink) {
+        let points : string = readLink(source)?;
+        symlink(points, target)?;
+    } else if (info.kind == FileKind.File) {
+        copyFile(source, target)?;
+        setPermissions(target, info.mode & 511)?;
+    } else {
+        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link");
+    }
+    return;
+}
+
+// Copies the directory `from_` and everything in it to `to`, which must not exist yet (its parent
+// must). Symbolic links are copied as links, permissions are kept. A directory cannot be copied
+// into itself. On an error what was copied so far stays.
+export Result<void> copyDirectory(from_ : string, to : string) {
+    let root : FileInfo = fileInfo(from_)?;
+    if (root.kind != FileKind.Directory) {
+        return Error("copyDirectory \"" + from_ + "\": not a directory");
+    }
+    let destination : string = fsTrimSlashes(to);
+    if (fsThere(destination)) {
+        return Error("copyDirectory \"" + to + "\": the destination exists already");
+    }
+    let source : string = realPath(from_)?;
+    let parent : string = realPath(dirname(destination))?;
+    let resolved : string = join([parent, basename(destination)]);
+    let below : string = join([source, "x"]);
+    if (resolved.startsWith(__string_slice(below, 0, below.byteLength - 1))) {
+        return Error("copyDirectory \"" + from_ + "\" to \"" + to
+                     + "\": a directory cannot be copied into itself");
+    }
+    // relative paths of the directories still to copy, and of those made with their permissions
+    let pending : string[] = [""];
+    let made : string[] = [];
+    let modes : int[] = [];
+    for (let next : int = 0; next < pending.length; next += 1) {
+        let inner : string = pending[next];
+        let here : string = fsBelow(from_, inner);
+        let there : string = fsBelow(destination, inner);
+        mkdir(there)?;
+        made.push(there);
+        let mode : FileInfo = fileInfo(here)?;
+        modes.push(mode.mode & 511);
+        for (const name : string in list(here)?) {
+            let info : FileInfo = linkInfo(fsBelow(here, name))?;
+            if (info.kind == FileKind.Directory) {
+                pending.push(fsBelow(inner, name));
+            } else {
+                fsCopyEntry(fsBelow(here, name), fsBelow(there, name), info)?;
+            }
+        }
+    }
+    // last, the deepest first: a directory without the write bit can then still be filled
+    for (let i : int = made.length - 1; i >= 0; i -= 1) {
+        setPermissions(made[i], modes[i])?;
+    }
+    return;
+}
+
+string fsBelow(directory : string, name : string) {
+    if (directory == "") {
+        return name;
+    }
+    if (name == "") {
+        return directory;
+    }
+    if ((__string_byte(directory, directory.byteLength - 1) as int) == 47) {
+        return directory + name;
+    }
+    return directory + "/" + name;
+}
+
+// ======== watching
+
+export enum FileChangeKind {
+    Created,
+    Changed,
+    Removed,
+    Renamed,
+    Overflow
+}
+
+// `path` begins with the watched path. `oldPath` is the name before a `Renamed`, else null.
+export struct FileChange {
+    path : string;
+    oldPath : opt<string>;
+    kind : FileChangeKind;
+}
+
+bool fsWatch(path : string, changes : channel<FileChange>, sample : FileChange[])
+    : rt_fs_watch from "runtime";
+
+// The changes of a directory (or of one file) as they happen: `for (const change : FileChange in
+// watch(path)?)`. Only the directory itself is watched, not what is inside its subdirectories.
+// Moving a name in is `Created`, out is `Removed`; a rename inside is one `Renamed`. `Changed`
+// covers content and attributes and may come more than once. `Overflow`: changes were lost
+// because they came faster than they were received, so look at the directory again. The channel
+// ends when the watched path is removed or moved away, and `close` ends the watching. A watched
+// file that some program still holds open is not gone yet: its removal shows only as `Changed`.
+export Result<channel<FileChange>> watch(path : string) {
+    let changes : channel<FileChange> = channel<FileChange>(1);
+    let sample : FileChange[] = [{path = "", oldPath = null, kind = FileChangeKind.Created}];
+    if (!fsWatch(path, changes, sample)) {
+        return Error(fsMessage("watch", path));
+    }
+    return changes;
+}
+// ======== finding files by pattern
+
+// The letters of a text as code points: `?` and `[..]` take a whole letter, not a byte.
+int[] fsLetters(text : string) {
+    let letters : int[] = [];
+    let size : int = text.byteLength;
+    let at : int = 0;
+    while (at < size) {
+        let letter : int = __string_byte(text, at) as int;
+        let more : int = 0;
+        if (letter >= 240) {
+            letter = letter & 7;
+            more = 3;
+        } else if (letter >= 224) {
+            letter = letter & 15;
+            more = 2;
+        } else if (letter >= 192) {
+            letter = letter & 31;
+            more = 1;
+        }
+        at += 1;
+        while (more > 0 && at < size) {
+            letter = letter * 64 + ((__string_byte(text, at) as int) & 63);
+            at += 1;
+            more -= 1;
+        }
+        letters.push(letter);
+    }
+    return letters;
+}
+
+// Where the class that opens at `[` (position `at`) ends, just after its `]`; -1 when it does not.
+// A `]` directly after the `[`, `[!` or `[^` is a letter of the class.
+int fsClassEnd(pattern : int[], at : int) {
+    let next : int = at + 1;
+    if (next < pattern.length && (pattern[next] == 33 || pattern[next] == 94)) {
+        next += 1;
+    }
+    if (next < pattern.length && pattern[next] == 93) {
+        next += 1;
+    }
+    while (next < pattern.length) {
+        if (pattern[next] == 93) {
+            return next + 1;
+        }
+        next += 1;
+    }
+    return -1;
+}
+
+bool fsInClass(pattern : int[], at : int, stop : int, letter : int) {
+    let next : int = at + 1;
+    let negated : bool = pattern[next] == 33 || pattern[next] == 94;
+    if (negated) {
+        next += 1;
+    }
+    let found : bool = false;
+    while (next < stop - 1) {
+        if (next + 2 < stop - 1 && pattern[next + 1] == 45) { // a range such as a-z
+            found = found || (letter >= pattern[next] && letter <= pattern[next + 2]);
+            next += 3;
+        } else {
+            found = found || letter == pattern[next];
+            next += 1;
+        }
+    }
+    return found != negated;
+}
+
+// One name against one part of a pattern. A name that starts with `.` is matched only by a
+// pattern that starts with `.`.
+bool fsMatches(pattern : int[], name : int[]) {
+    if (name.length > 0 && name[0] == 46 && (pattern.length == 0 || pattern[0] != 46)) {
+        return false;
+    }
+    let p : int = 0;
+    let n : int = 0;
+    let star : int = -1; // the last `*`, and how much of the name it has taken
+    let taken : int = 0;
+    while (n < name.length) {
+        if (p < pattern.length && pattern[p] == 42) {
+            star = p;
+            taken = n;
+            p += 1;
+            continue;
+        }
+        let step : int = -1; // where the pattern goes on after taking the letter
+        if (p < pattern.length) {
+            if (pattern[p] == 91) {
+                let stop : int = fsClassEnd(pattern, p);
+                if (fsInClass(pattern, p, stop, name[n])) {
+                    step = stop;
+                }
+            } else if (pattern[p] == 63 || pattern[p] == name[n]) {
+                step = p + 1;
+            }
+        }
+        if (step >= 0) {
+            p = step;
+            n += 1;
+        } else if (star >= 0) {
+            taken += 1;
+            n = taken;
+            p = star + 1;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.length && pattern[p] == 42) {
+        p += 1;
+    }
+    return p == pattern.length;
+}
+
+bool fsIsPattern(part : string) {
+    return part.contains("*") || part.contains("?") || part.contains("[");
+}
+
+bool fsClassesClosed(pattern : int[]) {
+    let at : int = 0;
+    while (at < pattern.length) {
+        if (pattern[at] == 91) {
+            at = fsClassEnd(pattern, at);
+            if (at < 0) {
+                return false;
+            }
+        } else {
+            at += 1;
+        }
+    }
+    return true;
+}
+
+bool fsBefore(a : string, b : string) {
+    let size : int = a.byteLength;
+    if (b.byteLength < size) {
+        size = b.byteLength;
+    }
+    for (let i : int = 0; i < size; i += 1) {
+        let x : int = __string_byte(a, i) as int;
+        let y : int = __string_byte(b, i) as int;
+        if (x != y) {
+            return x < y;
+        }
+    }
+    return a.byteLength < b.byteLength;
+}
+
+// The paths sorted by their bytes, each once.
+string[] fsSorted(paths : string[]) {
+    let from_ : string[] = paths;
+    for (let width : int = 1; width < from_.length; width *= 2) {
+        let to : string[] = [];
+        for (let low : int = 0; low < from_.length; low += width * 2) {
+            let left : int = low;
+            let middle : int = low + width;
+            if (middle > from_.length) {
+                middle = from_.length;
+            }
+            let right : int = middle;
+            let high : int = middle + width;
+            if (high > from_.length) {
+                high = from_.length;
+            }
+            while (left < middle || right < high) {
+                if (right >= high || (left < middle && !fsBefore(from_[right], from_[left]))) {
+                    to.push(from_[left]);
+                    left += 1;
+                } else {
+                    to.push(from_[right]);
+                    right += 1;
+                }
+            }
+        }
+        from_ = to;
+    }
+    let once : string[] = [];
+    for (const path : string in from_) {
+        if (once.length == 0 || once[once.length - 1] != path) {
+            once.push(path);
+        }
+    }
+    return once;
+}
+
+// The names in a directory ("" is the current one); one that cannot be read has none.
+string[] fsNames(directory : string) {
+    let names : string[] = [];
+    let path : string = directory;
+    if (path == "") {
+        path = ".";
+    }
+    let _listed : bool = fsList(path, names);
+    return names;
+}
+
+bool fsIsRealDirectory(path : string) {
+    let numbers : long[] = [];
+    return fsInfo(path, 1, numbers) && numbers[5] == 1;
+}
+
+// `**`: the directory itself and everything below it that is a directory; with `files`, the files
+// too. Hidden names and symbolic links are not entered.
+void fsDescend(start : string, files : bool, found : string[]) {
+    let pending : string[] = [start];
+    found.push(start);
+    for (let next : int = 0; next < pending.length; next += 1) {
+        for (const name : string in fsNames(pending[next])) {
+            if (name.startsWith(".")) {
+                continue;
+            }
+            let path : string = fsBelow(pending[next], name);
+            if (fsIsRealDirectory(path)) {
+                pending.push(path);
+                found.push(path);
+            } else if (files) {
+                found.push(path);
+            }
+        }
+    }
+}
+
+// The paths that exist and match, sorted. `*` takes any letters of one name, `?` one letter,
+// `[abc]`, `[a-z]` and `[!a-z]` one letter of a set, and a whole part `**` any number of
+// directories (at the end: everything below). Names that start with `.` need a pattern that does.
+// A pattern that ends in `/` gives only directories. Nothing that matches is an empty array; what
+// may not be read is left out.
+export Result<string[]> glob(pattern : string) {
+    let start : string = "";
+    if (pattern.startsWith("/")) {
+        start = "/";
+    }
+    let parts : string[] = [];
+    for (const part : string in pattern.split("/")) {
+        if (part == "") {
+            continue;
+        }
+        if (part == "**" && parts.length > 0 && parts[parts.length - 1] == "**") {
+            continue;
+        }
+        if (!fsClassesClosed(fsLetters(part))) {
+            return Error("glob \"" + pattern + "\": `[` without `]`");
+        }
+        parts.push(part);
+    }
+    let found : string[] = [start];
+    if (parts.length == 0) {
+        if (start == "") {
+            found = [];
+        }
+        return found;
+    }
+    let directoriesOnly : bool = pattern.endsWith("/");
+    for (let i : int = 0; i < parts.length; i += 1) {
+        let part : string = parts[i];
+        let last : bool = i == parts.length - 1;
+        let next : string[] = [];
+        for (const directory : string in found) {
+            if (part == "**") {
+                fsDescend(directory, last && !directoriesOnly, next);
+            } else if (fsIsPattern(part)) {
+                let wanted : int[] = fsLetters(part);
+                for (const name : string in fsNames(directory)) {
+                    if (fsMatches(wanted, fsLetters(name))) {
+                        let path : string = fsBelow(directory, name);
+                        if ((last && !directoriesOnly) || isDirectory(path)) {
+                            next.push(path);
+                        }
+                    }
+                }
+            } else {
+                let path : string = fsBelow(directory, part);
+                if (((last && !directoriesOnly) && fsThere(path)) || isDirectory(path)) {
+                    next.push(path);
+                }
+            }
+        }
+        found = next;
+    }
+    // `**` alone also reaches the start itself, which has no name
+    let matched : string[] = [];
+    for (const path : string in found) {
+        if (path != start) {
+            matched.push(path);
+        }
+    }
+    return fsSorted(matched);
 }

@@ -1,0 +1,166 @@
+// A struct literal or an empty array literal passed straight to an overloaded function: the
+// argument count, the other arguments and the kind of the literal leave one type.
+// OUTPUT: count 2
+// OUTPUT: other int 3
+// OUTPUT: other string 4
+// OUTPUT: kind struct 5
+// OUTPUT: kind array 0
+// OUTPUT: empty int 0
+// OUTPUT: empty string 0
+// OUTPUT: two literals 6 1
+// OUTPUT: not the number 19
+// OUTPUT: same type 7
+// OUTPUT: same type 8
+// OUTPUT: count 9
+// OUTPUT: other string 10
+// OUTPUT: paren 12
+// OUTPUT: variadic 13 14
+// OUTPUT: opt parameter 15
+// OUTPUT: array of structs 16
+// OUTPUT: spawned 18
+// OUTPUT: /
+// OUTPUT: /tmp
+// OUTPUT: /tmp abc
+// OUTPUT: /
+import { exec, startProcess, Process, ExecResult } from "process";
+import { encode } from "utf8";
+
+struct Options {
+    size : opt<int>;
+    name : opt<string>;
+}
+
+struct Size {
+    size : int;
+}
+
+// a number parameter cannot take a struct literal
+void either(n : int) {}
+
+void either(o : Size) {
+    print("not the number " + o.size.toString());
+}
+
+struct Box {
+    inner : Options;
+}
+
+void count(x : int) {}
+
+void count(x : int, o : Options) {
+    print("count " + (o.size ?? x).toString());
+}
+
+void other(x : int, o : Options) {
+    print("other int " + (o.size ?? 0).toString());
+}
+
+void other(x : string, b : Box) {
+    print("other string " + (b.inner.size ?? 0).toString());
+}
+
+void kind(o : Options) {
+    print("kind struct " + (o.size ?? 0).toString());
+}
+
+void kind(values : int[]) {
+    print("kind array " + values.length.toString());
+}
+
+void empty(x : int, values : int[]) {
+    print("empty int " + values.length.toString());
+}
+
+void empty(x : string, values : string[]) {
+    print("empty string " + values.length.toString());
+}
+
+void two(o : Options, values : int[]) {
+    print("two literals " + (o.size ?? 0).toString() + " " + values.length.toString());
+}
+
+void two(x : int, y : int) {}
+
+void same(x : int, o : Options) {
+    print("same type " + (o.size ?? x).toString());
+}
+
+void same(x : string, o : Options) {
+    print("same type " + (o.size ?? 0).toString());
+}
+
+void wrapped(o : Options) {
+    print((o.name ?? "?") + " " + (o.size ?? 0).toString());
+}
+
+void wrapped(x : int) {}
+
+void many(x : string, ...rest : Options[]) {
+    print("variadic " + (rest[0].size ?? 0).toString() + " " + (rest[1].size ?? 0).toString());
+}
+
+void many(x : int) {}
+
+void maybe(o : opt<Options>) {
+    let none : Options = {};
+    print("opt parameter " + ((o ?? none).size ?? 0).toString());
+}
+
+void maybe(x : int) {}
+
+void list(all : Options[]) {
+    print("array of structs " + (all[0].size ?? 0).toString());
+}
+
+void list(x : int) {}
+
+// spawned, the literal is checked the same way
+void worker(o : Options, done : channel<int>) {
+    done.send(o.size ?? 0);
+}
+
+void worker(x : int) {}
+
+string text(result : ExecResult) {
+    return (result.output as string).trim();
+}
+
+Result<void> programs() {
+    let where : string = "/";
+    print(text(exec("pwd", [], {directory = where})?));
+    print(text(exec("pwd", [], {directory = "/tmp", timeout = 5000})?));
+    print(text(exec("sh", ["-c", "echo $(pwd) $(cat)"], encode("abc"), {directory = "/tmp"})?));
+    let started : Process = startProcess("pwd", [], {directory = where})?;
+    for (const part : byte[] in started.output) {
+        print((part as string).trim());
+    }
+    started.wait()?;
+    return;
+}
+
+int main() {
+    count(1, {size = 2});
+    other(1, {size = 3});
+    other("a", {inner = {size = 4}});
+    kind({size = 5});
+    kind([]);
+    empty(1, []);
+    empty("a", []);
+    two({size = 6}, [1]);
+    either({size = 19});
+    same(7, {});
+    same("a", {size = 8});
+    count(1, {name = "opt field", size = 9});
+    other("a", {inner = {size = 10, name = "n"}});
+    wrapped(({size = 12, name = "paren"}));
+    many("a", {size = 13}, {size = 14});
+    maybe({size = 15});
+    list([{size = 16}]);
+    let done : channel<int> = channel<int>(1);
+    spawn worker({size = 18}, done);
+    print("spawned " + (done.receive() ?? 0).toString());
+    programs() catch e {
+        print(e.message);
+    };
+    return 0;
+}

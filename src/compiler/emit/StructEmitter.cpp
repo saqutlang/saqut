@@ -71,17 +71,28 @@ void StructEmitter::emitFieldAssignment(const SyntaxNode &node) {
     }
     int index = program_.fieldIndices.at(&target);
     Ty type = context_.typeOf(target);
-    std::vector<Val> operands = expressions_.emitOperands({target.children[0], node.children[1]});
+    std::function<Val(const std::vector<Val> &)> readTarget;
+    if (node.text != "=" && expressions_.assignsTarget(*node.children[1], target))
+        readTarget = [&](const std::vector<Val> &held) {
+            hir::Value *field =
+                builder_.fieldGet(types_.hirType(held[0].type), held[0].value, index);
+            bool reference = isReferenceTy(type);
+            return Val{field, reference ? Own::Borrowed : Own::Plain, type, reference, reference};
+        };
+    std::vector<Val> operands =
+        expressions_.emitOperands({target.children[0], node.children[1]}, readTarget);
     context_.locate(node);
     const Val &base = operands[0];
     hir::Type *structT = types_.hirType(base.type);
-    Val value = conversions_.convertTo(operands[1], type);
+    Val value = conversions_.convertTo(operands.back(), type);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
-        Val current{builder_.fieldGet(structT, base.value, index),
-                    isReferenceTy(type) ? Own::Borrowed : Own::Plain, type};
+        Val current = readTarget ? operands[1]
+                                 : Val{builder_.fieldGet(structT, base.value, index),
+                                       isReferenceTy(type) ? Own::Borrowed : Own::Plain, type};
         Val combined = operators_.applyBinary(op, type, current, value);
         counting_.releaseIfOwned(value);
+        counting_.releaseIfOwned(current);
         value = combined;
     }
     if (!isReferenceTy(type)) {

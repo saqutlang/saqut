@@ -1,0 +1,80 @@
+// `findProgram`: in `PATH` (also a changed one), with `/`, what cannot be run, what is not there.
+// OUTPUT: sh found
+// OUTPUT: nothing
+// OUTPUT: nothing
+// OUTPUT: nothing
+// OUTPUT: /bin/sh
+// OUTPUT: nothing
+// OUTPUT: nothing
+// OUTPUT: tool found
+// OUTPUT: not runnable: nothing
+// OUTPUT: second entry
+// OUTPUT: empty PATH: nothing
+// OUTPUT: no PATH: found
+import { findProgram, exec, ExecResult } from "process";
+import { setEnv, removeEnv } from "sys";
+import { writeFile, removeAll, mkdir } from "fs";
+import { encode } from "utf8";
+
+string find(name : string) {
+    return findProgram(name) ?? "nothing";
+}
+
+Result<void> search(root : string) {
+    mkdir(root + "/a")?;
+    mkdir(root + "/b")?;
+    mkdir(root + "/a/folder")?;
+    writeFile(root + "/a/tool", encode("#!/bin/sh\n"))?;
+    writeFile(root + "/b/tool", encode("#!/bin/sh\n"))?;
+    exec("chmod", ["+x", root + "/a/tool"])?;
+    setEnv("PATH", root + "/a")?;
+    if (find("tool") == root + "/a/tool") {
+        print("tool found");
+    }
+    setEnv("PATH", root + "/b")?;
+    print("not runnable: " + find("tool"));
+    setEnv("PATH", root + "/b:" + root + "/a")?;
+    if (find("tool") == root + "/a/tool" && find("folder") == "nothing") {
+        print("second entry");
+    }
+    setEnv("PATH", "")?;
+    print("empty PATH: " + find("tool"));
+    removeEnv("PATH")?;
+    if (find("sh") == "/bin/sh") {
+        print("no PATH: found");
+    }
+    return;
+}
+
+int main() {
+    if (find("sh").endsWith("/sh")) {
+        print("sh found");
+    }
+    print(find("no-such-program-here"));
+    print(find(""));
+    let bytes : byte[] = [115, 0, 104];
+    print(find(bytes as string));
+    print(find("/bin/sh"));
+    print(find("/etc/passwd"));
+    print(find("/usr"));
+    scratch();
+    return 0;
+}
+
+void scratch() {
+    let temporary : string[] = ["-d"];
+    let made : ExecResult = exec("mktemp", temporary) catch e {
+        print(e.message);
+        return;
+    };
+    let root : string = (made.output as string).trim();
+    search(root) catch e {
+        print(e.message);
+    };
+    setEnv("PATH", "/bin:/usr/bin") catch e {
+        print(e.message);
+    };
+    removeAll(root) catch e {
+        print(e.message);
+    };
+}

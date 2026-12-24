@@ -1,0 +1,33 @@
+// Two different types are left for a literal: it is not chosen by field names; and a literal that
+// no candidate can take.
+struct A {
+    a : int;
+}
+
+struct B {
+    b : int;
+}
+
+void f(x : A) {}
+void f(x : B) {}
+void g(x : int, o : A) {}
+void g(x : string, o : B) {}
+void h(x : int) {}
+void h(x : string) {}
+void k(x : int[]) {}
+void k(x : string[]) {}
+
+int main() {
+    f({a = 1});
+    g(true, {a = 1});
+    h({a = 1});
+    k([]);
+    g(1, {b = 1});
+    return 0;
+}
+// ERROR: 21:7: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 22:13: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 23:7: error: the struct type of this literal is not known [TypeMismatch]
+// ERROR: 24:7: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 25:11: error: `A` has no field `b` [UndefinedName]
+// ERROR: 25:10: error: missing field(s) of `A`: a [TypeMismatch]

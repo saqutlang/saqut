@@ -204,6 +204,20 @@ Val ExpressionEmitter::emitUnary(const SyntaxNode &node) {
     return {builder_.bitNot(hirT, value.value), Own::Plain, type};
 }
 
+// An assignment anywhere inside (a statement, so inside a block), or a `send` / `spawn`, which
+// empties the locals it moves or no longer needs. A lambda's body runs later.
+bool ExpressionEmitter::mayAssign(const SyntaxNode &node) const {
+    if (node.kind == NodeKind::Lambda)
+        return false;
+    if (node.kind == NodeKind::Assignment || node.kind == NodeKind::SpawnStatement ||
+        (node.kind == NodeKind::Call && program_.sendCalls.count(&node) != 0))
+        return true;
+    for (const SyntaxNode *child : node.children)
+        if (mayAssign(*child))
+            return true;
+    return false;
+}
+
 bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
     if (node.kind == NodeKind::Lambda)
         return false;
@@ -246,14 +260,51 @@ bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
     return false;
 }
 
+bool ExpressionEmitter::assignsTarget(const SyntaxNode &value, const SyntaxNode &target) const {
+    if (value.kind == NodeKind::Lambda)
+        return false;
+    if (value.kind == NodeKind::Assignment) {
+        const SyntaxNode &assigned = *value.children[0];
+        // a field by its name, an element of any array: two names may be one object
+        if (assigned.kind == target.kind &&
+            (target.kind == NodeKind::Index || assigned.text == target.text))
+            return true;
+    }
+    for (const SyntaxNode *child : value.children)
+        if (assignsTarget(*child, target))
+            return true;
+    return false;
+}
+
+std::pair<Val, Val> ExpressionEmitter::emitAfterTarget(const std::function<Val()> &readTarget,
+                                                       const SyntaxNode &value) {
+    PendingValues pending(state_, counting_);
+    Val old = counting_.spill(counting_.keepAsRead(readTarget()));
+    if (mayLeaveEarly(value))
+        pending.hold(old);
+    Val result = emitExpression(value);
+    return {old, result};
+}
+
 // Left-to-right evaluation. A value computed before an operand that may split the block is spilled;
-// one borrowed out of a container is retained before an operand with a call (rule 2). An owned one
+// one borrowed out of a container is retained before an operand with a call (rule 2), every one
+// before an operand whose block assigns. An owned one
 // is listed for release before an operand that can leave.
-std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
+std::vector<Val>
+ExpressionEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes,
+                                const std::function<Val(const std::vector<Val> &)> &readTarget) {
     std::vector<Val> values;
     PendingValues pending(state_, counting_);
     bool spilled = false;
     for (const SyntaxNode *node : nodes) {
+        if (readTarget && node == nodes.back()) {
+            std::vector<Val> now = values; // a boxed spill slot is read back here
+            for (Val &value : now)
+                if (value.value != nullptr && value.value->vkind == hir::ValueKind::Var &&
+                    state_.boxed.count(static_cast<hir::Var *>(value.value)) != 0)
+                    value.value = builder_.optUnwrap(types_.hirType(value.type), value.value);
+            values.push_back(readTarget(now));
+        }
         // A function value (a lambda or a function-typed name) has no side effect and is
         // stack-bound, so it can never be spilled into a $variable: it is made after the others.
         if (context_.typeOf(*node).is(TyKind::Function)) {
@@ -264,6 +315,13 @@ std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxN
             for (Val &earlier : values)
                 earlier =
                     counting_.retainIfFromContainer(earlier, 41, 59); // mutations 41/59: rule 2
+        // not a moved local: the thread takes exactly the local's own reference
+        if (mayBranch(*node) && mayAssign(*node))
+            for (size_t i = 0; i < values.size(); ++i) {
+                auto transfer = program_.transfers.find(nodes[std::min(i, nodes.size() - 1)]);
+                if (transfer == program_.transfers.end() || transfer->second != Transfer::MoveLocal)
+                    values[i] = counting_.keepAsRead(values[i]);
+            }
         if (mayBranch(*node)) {
             for (Val &earlier : values)
                 earlier = counting_.spill(earlier);

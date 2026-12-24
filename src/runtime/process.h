@@ -1,6 +1,7 @@
 // Child processes (ffi_process.cpp): starting one with pipes on its three streams.
 #pragma once
 
+#include <optional>
 #include <string>
 #include <sys/types.h>
 #include <vector>
@@ -15,8 +16,23 @@ struct Child {
     int in = -1, out = -1, err = -1;
 };
 
-// Starts `arguments[0]`, searched in `PATH`, without a shell; 0 or the error.
-int spawnChild(std::vector<std::string> &arguments, bool withInput, Child &child);
+// How a child is started, apart from its program and arguments.
+struct SpawnSettings {
+    std::optional<std::string> directory;                // none: that of this program
+    std::optional<std::vector<std::string>> environment; // "name=value"; none: the program's own
+    bool ownGroup = false; // a process group of its own, so that it can be killed with its children
+};
+
+// The paths `execvp` would try for a name without `/`, in order, for this `PATH`.
+std::vector<std::string> programCandidates(const std::string &name, const std::string &path);
+
+// The value of `PATH` in an environment of "name=value"; what `execvp` uses when it has none.
+std::string searchPath(const std::vector<std::string> &environment);
+
+// Starts `arguments[0]` without a shell. A name without `/` is searched in the `PATH` of the
+// environment the child gets; relative paths start in the child's directory. 0 or the error.
+int spawnChild(std::vector<std::string> &arguments, bool withInput, const SpawnSettings &settings,
+               Child &child);
 
 // The exit code of an ended child, 128 + the number of the signal that killed it; reaps it.
 int reapChild(pid_t pid);

@@ -1,5 +1,7 @@
-// `import { exit, pid, cwd, chdir, exec, startProcess, Process, signals } from "process";` (DECISIONS.md K-132, K-139). The bodies are
-// C++ (src/runtime/ffi_process.cpp; `exit` is in ffi_output.cpp).
+// `import { exit, pid, cwd, chdir, exec, startProcess, Process, signals } from "process";`
+// (DECISIONS.md K-132, K-139). The bodies are C++ (src/runtime/ffi_process.cpp; `exit` is in
+// ffi_output.cpp).
+import { EnvEntry } from "sys";
 
 // Writes out what is buffered and ends the program at once with this exit code; other threads are
 // not waited for.
@@ -36,13 +38,81 @@ export struct ExecResult {
     errorOutput : byte[];
 }
 
-int processExec(program : string, args : string[], input : byte[], hasInput : bool,
-                output : byte[], errorOutput : byte[]) : rt_process_exec from "runtime";
+// How a program is started. Every field may be left out.
+// `directory`: the working directory of the started program only; a relative program name with `/`
+// starts there.
+// `environment`: the WHOLE environment of the started program; without it the program gets this
+// program's. A name without `/` is searched in the `PATH` of the environment the started program
+// gets ("/bin:/usr/bin" when it has none).
+// `timeout`: milliseconds. When they pass the program and what it started are killed. A program
+// with a timeout runs in a process group of its own, so `Ctrl+C` in the terminal does not reach it.
+export struct ProcessOptions {
+    directory : opt<string>;
+    environment : opt<EnvEntry[]>;
+    timeout : opt<int>;
+}
 
-Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool) {
+bool processDirectory(directory : string) : rt_process_directory from "runtime";
+int processExec(program : string, args : string[], input : byte[], hasInput : bool,
+                output : byte[], errorOutput : byte[], directory : string, hasDirectory : bool,
+                names : string[], values : string[], hasEnvironment : bool,
+                timeout : int) : rt_process_exec from "runtime";
+
+// The options as the runtime takes them.
+struct ProcessSettings {
+    directory : string;
+    hasDirectory : bool;
+    names : string[];
+    values : string[];
+    hasEnvironment : bool;
+    timeout : int; // 0: none
+}
+
+Result<ProcessSettings> processSettings(options : ProcessOptions) {
+    let names : string[] = [];
+    let values : string[] = [];
+    let settings : ProcessSettings = {directory = "", hasDirectory = false, names = names,
+                                      values = values, hasEnvironment = false, timeout = 0};
+    if (options.directory != null) {
+        let directory : string = options.directory ?? "";
+        if (!processDirectory(directory)) {
+            return Error("directory \"" + directory + "\": " + processReason());
+        }
+        settings.directory = directory;
+        settings.hasDirectory = true;
+    }
+    if (options.environment != null) {
+        let none : EnvEntry[] = [];
+        for (const entry : EnvEntry in options.environment ?? none) {
+            names.push(entry.name);
+            values.push(entry.value);
+        }
+        settings.hasEnvironment = true;
+    }
+    if (options.timeout != null) {
+        let timeout : int = options.timeout ?? 0;
+        if (timeout <= 0) {
+            return Error("the timeout must be positive, not " + timeout.toString());
+        }
+        settings.timeout = timeout;
+    }
+    return settings;
+}
+
+Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool,
+                       options : ProcessOptions) {
+    let settings : ProcessSettings = processSettings(options) catch e {
+        return Error("exec \"" + program + "\": " + e.message);
+    };
     let output : byte[] = [];
     let errorOutput : byte[] = [];
-    let code : int = processExec(program, args, input, hasInput, output, errorOutput);
+    let code : int = processExec(program, args, input, hasInput, output, errorOutput,
+                                 settings.directory, settings.hasDirectory, settings.names,
+                                 settings.values, settings.hasEnvironment, settings.timeout);
+    if (code == -2) {
+        return Error("exec \"" + program + "\": timed out after " + settings.timeout.toString() +
+                     " ms");
+    }
     if (code < 0) {
         return Error("exec \"" + program + "\": " + processReason());
     }
@@ -55,11 +125,25 @@ Result<ExecResult> run(program : string, args : string[], input : byte[], hasInp
 // `input` the program reads `/dev/null`.
 export Result<ExecResult> exec(program : string, args : string[]) {
     let none : byte[] = [];
-    return run(program, args, none, false);
+    let options : ProcessOptions = {};
+    return run(program, args, none, false, options);
 }
 
 export Result<ExecResult> exec(program : string, args : string[], input : byte[]) {
-    return run(program, args, input, true);
+    let options : ProcessOptions = {};
+    return run(program, args, input, true, options);
+}
+
+// As above, with a directory, an environment or a timeout. After a timeout the error says so and
+// what the program had written is lost; use `startProcess` to keep it.
+export Result<ExecResult> exec(program : string, args : string[], options : ProcessOptions) {
+    let none : byte[] = [];
+    return run(program, args, none, false, options);
+}
+
+export Result<ExecResult> exec(program : string, args : string[], input : byte[],
+                               options : ProcessOptions) {
+    return run(program, args, input, true, options);
 }
 
 // The standard input of a started process.
@@ -78,17 +162,33 @@ export struct Process {
     errorOutput : channel<byte[]>;
 }
 
-long processStart(program : string, args : string[]) : rt_process_start from "runtime";
+long processStart(program : string, args : string[], directory : string, hasDirectory : bool,
+                  names : string[], values : string[], hasEnvironment : bool,
+                  timeout : int) : rt_process_start from "runtime";
 void processAttach(id : long, output : channel<byte[]>, errorOutput : channel<byte[]>,
                    sample : byte[]) : rt_process_attach from "runtime";
 bool processWrite(id : long, data : byte[]) : rt_process_write from "runtime";
 void processCloseInput(id : long) : rt_process_close_input from "runtime";
 void processKill(id : long) : rt_process_kill from "runtime";
 int processWait(id : long) : rt_process_wait from "runtime";
+int processTimeout(id : long) : rt_process_timeout from "runtime";
 
 // Starts a program like `exec` does, and returns while it runs.
 export Result<Process> startProcess(program : string, args : string[]) {
-    let id : long = processStart(program, args);
+    let options : ProcessOptions = {};
+    return startProcess(program, args, options);
+}
+
+// As above, with a directory, an environment or a timeout. The timeout works only while this
+// program runs; after it `wait` gives the error "timed out after N ms", and what was written
+// before stays in `output` and `errorOutput`.
+export Result<Process> startProcess(program : string, args : string[], options : ProcessOptions) {
+    let settings : ProcessSettings = processSettings(options) catch e {
+        return Error("startProcess \"" + program + "\": " + e.message);
+    };
+    let id : long = processStart(program, args, settings.directory, settings.hasDirectory,
+                                 settings.names, settings.values, settings.hasEnvironment,
+                                 settings.timeout);
     if (id < 0) {
         return Error("startProcess \"" + program + "\": " + processReason());
     }
@@ -122,10 +222,109 @@ export void kill(self : Process) {
 // Waits until it ends: its exit code, 128 + the number of the signal when one killed it.
 export Result<int> wait(self : Process) {
     let code : int = processWait(self.id);
+    if (code == -2) {
+        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms");
+    }
     if (code < 0) {
         return Error("wait: " + processReason());
     }
     return code;
+}
+
+// Numbers of the signals of Linux, for `signals`, `signal` and `sendSignal`.
+// The terminal was closed.
+export const SIGHUP : int = 1;
+// `Ctrl+C`.
+export const SIGINT : int = 2;
+// `Ctrl+\\`.
+export const SIGQUIT : int = 3;
+// Ends a process at once; it cannot be caught.
+export const SIGKILL : int = 9;
+// For the program's own use.
+export const SIGUSR1 : int = 10;
+// For the program's own use.
+export const SIGUSR2 : int = 12;
+// A write to a pipe or a socket that nobody reads.
+export const SIGPIPE : int = 13;
+// The polite request to end.
+export const SIGTERM : int = 15;
+// A started process ended or stopped.
+export const SIGCHLD : int = 17;
+// Continues a stopped process.
+export const SIGCONT : int = 18;
+// Stops a process until `SIGCONT`; it cannot be caught.
+export const SIGSTOP : int = 19;
+// The size of the terminal changed.
+export const SIGWINCH : int = 28;
+
+// ======== processes by number
+
+int processIdOf(id : long) : rt_process_id_of from "runtime";
+bool processRunning(id : long) : rt_process_running from "runtime";
+bool processSignal(id : long, number : int) : rt_process_signal from "runtime";
+bool processSendSignal(pid : int, number : int) : rt_process_send_signal from "runtime";
+bool processFind(name : string, into : string[]) : rt_process_find from "runtime";
+
+// The number the system gave the started process.
+export int pid(self : Process) {
+    return processIdOf(self.id);
+}
+
+// Whether it has not ended yet.
+export bool isRunning(self : Process) {
+    return processRunning(self.id);
+}
+
+string processSignalProblem(number : int) {
+    if (number < 1 || number > 64) {
+        return "a signal number is from 1 to 64, not " + number.toString();
+    }
+    return "";
+}
+
+// Sends a signal to the started process (not to what it started). Nothing happens when it has
+// ended: it never reaches another process that got the same number later.
+export Result<void> signal(self : Process, number : int) {
+    let problem : string = processSignalProblem(number);
+    if (problem != "") {
+        return Error("signal: " + problem);
+    }
+    if (!processSignal(self.id, number)) {
+        return Error("signal: " + processReason());
+    }
+    return;
+}
+
+// Sends a signal to the process of this number. When that process has ended, the system may have
+// given its number to another one, which then gets the signal: for a process you started use
+// `signal`. Numbers of 0 and below (whole groups of processes) are refused.
+export Result<void> sendSignal(pid : int, number : int) {
+    let what : string = "sendSignal " + pid.toString() + ": ";
+    if (pid <= 0) {
+        return Error(what + "a process number is positive");
+    }
+    let problem : string = processSignalProblem(number);
+    if (problem != "") {
+        return Error(what + problem);
+    }
+    if (!processSendSignal(pid, number)) {
+        return Error(what + processReason());
+    }
+    return;
+}
+
+// The number of the process that started this one.
+export int parentPid() : rt_process_parent_pid from "runtime";
+
+// The path of the program that `exec(name, …)` would run: searched in the `PATH` of this program;
+// a name with `/` is taken as it is. Null when there is no such file that can be run. A relative
+// entry of `PATH` gives a relative path.
+export opt<string> findProgram(name : string) {
+    let found : string[] = [];
+    if (!processFind(name, found)) {
+        return null;
+    }
+    return found[0];
 }
 
 bool processSignals(numbers : int[], received : channel<int>) : rt_process_signals

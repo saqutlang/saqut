@@ -1,0 +1,416 @@
+// `import { base64Encode, hexDecode, urlEncode, htmlEscape, ... } from "encoding";`
+// Bytes and text in the forms that other programs expect (RFC 4648, RFC 3986, HTML). Decoding is
+// strict: a wrong input is an Error that names the byte position (from 0), never a panic.
+// Panic codes: none.
+
+import { decode } from "utf8";
+
+// ======== base64 (RFC 4648)
+
+// The alphabet `A-Z a-z 0-9` and then `+/`, or `-_` for the URL safe form.
+byte encodingBase64Letter(value : int, urlSafe : bool) {
+    if (value < 26) {
+        return (value + 65) as byte;
+    }
+    if (value < 52) {
+        return (value - 26 + 97) as byte;
+    }
+    if (value < 62) {
+        return (value - 52 + 48) as byte;
+    }
+    if (urlSafe) {
+        if (value == 62) {
+            return 45;
+        }
+        return 95;
+    }
+    if (value == 62) {
+        return 43;
+    }
+    return 47;
+}
+
+// The six bits of a letter, -1 when it is not in the alphabet.
+int encodingBase64Value(letter : int, urlSafe : bool) {
+    if (letter >= 65 && letter <= 90) {
+        return letter - 65;
+    }
+    if (letter >= 97 && letter <= 122) {
+        return letter - 97 + 26;
+    }
+    if (letter >= 48 && letter <= 57) {
+        return letter - 48 + 52;
+    }
+    if (urlSafe) {
+        if (letter == 45) {
+            return 62;
+        }
+        if (letter == 95) {
+            return 63;
+        }
+        return -1;
+    }
+    if (letter == 43) {
+        return 62;
+    }
+    if (letter == 47) {
+        return 63;
+    }
+    return -1;
+}
+
+string encodingBase64(data : byte[], urlSafe : bool) {
+    let size : int = data.length;
+    let out : byte[] = [];
+    let at : int = 0;
+    while (at < size) {
+        let left : int = size - at;
+        let group : int = (data[at] as int) << 16;
+        if (left > 1) {
+            group = group | ((data[at + 1] as int) << 8);
+        }
+        if (left > 2) {
+            group = group | (data[at + 2] as int);
+        }
+        out.push(encodingBase64Letter(group >> 18, urlSafe));
+        out.push(encodingBase64Letter((group >> 12) & 63, urlSafe));
+        if (left > 1) {
+            out.push(encodingBase64Letter((group >> 6) & 63, urlSafe));
+        } else if (!urlSafe) {
+            out.push(61);
+        }
+        if (left > 2) {
+            out.push(encodingBase64Letter(group & 63, urlSafe));
+        } else if (!urlSafe) {
+            out.push(61);
+        }
+        at += 3;
+    }
+    return out as string;
+}
+
+// The byte as a message shows it.
+string encodingShown(value : int) {
+    if (value > 32 && value < 127) {
+        let one : byte[] = [value as byte];
+        return "'" + (one as string) + "'";
+    }
+    return "the byte " + (value as string);
+}
+
+Result<byte[]> encodingFromBase64(name : string, text : string, urlSafe : bool) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    let letters : int = size; // without the padding
+    while (letters > 0 && size - letters < 2 && data[letters - 1] as int == 61) {
+        letters -= 1;
+    }
+    for (let i : int = 0; i < letters; i += 1) {
+        if (encodingBase64Value(data[i] as int, urlSafe) < 0) {
+            return Error(name + ": expected a base64 letter, found " +
+                         encodingShown(data[i] as int) + " at byte " + (i as string));
+        }
+    }
+    let padding : int = size - letters;
+    let rest : int = letters % 4;
+    if (rest == 1) {
+        return Error(name + ": wrong length, one letter is left over at byte " +
+                     ((letters - 1) as string));
+    }
+    // the standard form is always padded; the URL safe form may leave the padding out
+    let wanted : int = (4 - rest) % 4;
+    if (padding != wanted && (!urlSafe || padding != 0)) {
+        return Error(name + ": wrong padding at byte " + (letters as string) + ", expected " +
+                     (wanted as string) + " '=', found " + (padding as string));
+    }
+    let out : byte[] = [];
+    let bits : int = 0;
+    let count : int = 0;
+    for (let i : int = 0; i < letters; i += 1) {
+        bits = (bits << 6) | encodingBase64Value(data[i] as int, urlSafe);
+        count += 6;
+        if (count >= 8) {
+            count -= 8;
+            out.push((bits >> count) as byte);
+            bits = bits & ((1 << count) - 1);
+        }
+    }
+    if (bits != 0) {
+        return Error(name + ": the unused bits of the last letter are not zero at byte " +
+                     ((letters - 1) as string));
+    }
+    return out;
+}
+
+// The bytes as base64 with `+`, `/` and `=` padding, without line breaks.
+export string base64Encode(data : byte[]) {
+    return encodingBase64(data, false);
+}
+
+// The bytes of a padded base64 text. Strict: white space and line breaks, a wrong length or
+// padding and unused bits that are not zero are errors.
+export Result<byte[]> base64Decode(text : string) {
+    return encodingFromBase64("base64Decode", text, false);
+}
+
+// The URL and file name safe form: `-` and `_` instead of `+` and `/`, without padding.
+export string base64UrlEncode(data : byte[]) {
+    return encodingBase64(data, true);
+}
+
+// The bytes of a URL safe base64 text, with or without padding; otherwise as strict as
+// `base64Decode`.
+export Result<byte[]> base64UrlDecode(text : string) {
+    return encodingFromBase64("base64UrlDecode", text, true);
+}
+
+// ======== hexadecimal
+
+byte encodingHexLetter(value : int, upper : bool) {
+    if (value < 10) {
+        return (value + 48) as byte;
+    }
+    if (upper) {
+        return (value - 10 + 65) as byte;
+    }
+    return (value - 10 + 97) as byte;
+}
+
+// The value of a hexadecimal digit, -1 when it is none.
+int encodingHexValue(letter : int) {
+    if (letter >= 48 && letter <= 57) {
+        return letter - 48;
+    }
+    if (letter >= 97 && letter <= 102) {
+        return letter - 87;
+    }
+    if (letter >= 65 && letter <= 70) {
+        return letter - 55;
+    }
+    return -1;
+}
+
+// Two lower case hexadecimal digits for every byte.
+export string hexEncode(data : byte[]) {
+    let out : byte[] = [];
+    for (const value : byte in data) {
+        out.push(encodingHexLetter((value as int) >> 4, false));
+        out.push(encodingHexLetter((value as int) & 15, false));
+    }
+    return out as string;
+}
+
+// The bytes of pairs of hexadecimal digits, upper or lower case; an odd number of digits or any
+// other letter (also a space or a `0x`) is an error.
+export Result<byte[]> hexDecode(text : string) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    for (let i : int = 0; i < size; i += 1) {
+        if (encodingHexValue(data[i] as int) < 0) {
+            return Error("hexDecode: expected a hexadecimal digit, found " +
+                         encodingShown(data[i] as int) + " at byte " + (i as string));
+        }
+    }
+    if (size % 2 != 0) {
+        return Error("hexDecode: wrong length, one digit is left over at byte " +
+                     ((size - 1) as string));
+    }
+    let out : byte[] = [];
+    for (let i : int = 0; i < size; i += 2) {
+        out.push((encodingHexValue(data[i] as int) * 16 + encodingHexValue(data[i + 1] as int))
+                     as byte);
+    }
+    return out;
+}
+
+// ======== URL (RFC 3986 percent encoding)
+
+// The text for one part of a URL (a path segment, a query value): every byte of its UTF-8 form
+// other than `A-Z a-z 0-9 - . _ ~` becomes `%XX`. A space is `%20`; this is not the form
+// encoding that writes a space as `+`.
+export string urlEncode(text : string) {
+    let out : byte[] = [];
+    for (const value : byte in text.bytes()) {
+        let code : int = value as int;
+        let plain : bool = (code >= 65 && code <= 90) || (code >= 97 && code <= 122) ||
+                           (code >= 48 && code <= 57) || code == 45 || code == 46 || code == 95 ||
+                           code == 126;
+        if (plain) {
+            out.push(value);
+        } else {
+            out.push(37);
+            out.push(encodingHexLetter(code >> 4, true));
+            out.push(encodingHexLetter(code & 15, true));
+        }
+    }
+    return out as string;
+}
+
+// Every `%XX` turned back into its byte; all other bytes stay, also `+` (it is not a space). A
+// `%` without two hexadecimal digits, and a result that is not UTF-8, are errors.
+export Result<string> urlDecode(text : string) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    let out : byte[] = [];
+    let at : int = 0;
+    while (at < size) {
+        if (data[at] as int != 37) {
+            out.push(data[at]);
+            at += 1;
+            continue;
+        }
+        let high : int = -1;
+        let low : int = -1;
+        if (at + 2 < size) {
+            high = encodingHexValue(data[at + 1] as int);
+            low = encodingHexValue(data[at + 2] as int);
+        }
+        if (high < 0 || low < 0) {
+            return Error("urlDecode: expected two hexadecimal digits after '%' at byte " +
+                         (at as string));
+        }
+        out.push((high * 16 + low) as byte);
+        at += 3;
+    }
+    let result : string = decode(out) catch problem {
+        return Error("urlDecode: the decoded bytes are not text: " + problem.message);
+    };
+    return result;
+}
+
+// ======== HTML
+
+void encodingAppend(out : byte[], text : string) {
+    for (const value : byte in text.bytes()) {
+        out.push(value);
+    }
+}
+
+// The text for use between tags and inside a quoted attribute value: `& < > " '` become
+// `&amp; &lt; &gt; &quot; &#39;`.
+export string htmlEscape(text : string) {
+    let out : byte[] = [];
+    for (const value : byte in text.bytes()) {
+        let code : int = value as int;
+        if (code == 38) {
+            encodingAppend(out, "&amp;");
+        } else if (code == 60) {
+            encodingAppend(out, "&lt;");
+        } else if (code == 62) {
+            encodingAppend(out, "&gt;");
+        } else if (code == 34) {
+            encodingAppend(out, "&quot;");
+        } else if (code == 39) {
+            encodingAppend(out, "&#39;");
+        } else {
+            out.push(value);
+        }
+    }
+    return out as string;
+}
+
+// The code point of `#NN` or `#xHH`, -1 when the text between `&` and `;` is none.
+int encodingNumericReference(data : byte[], from_ : int, stop : int) {
+    if (stop - from_ < 2 || data[from_] as int != 35) {
+        return -1;
+    }
+    let at : int = from_ + 1;
+    let radix : int = 10;
+    if (data[at] as int == 120 || data[at] as int == 88) {
+        radix = 16;
+        at += 1;
+    }
+    if (at >= stop) {
+        return -1;
+    }
+    let point : int = 0;
+    while (at < stop) {
+        let digit : int = encodingHexValue(data[at] as int);
+        if (digit < 0 || digit >= radix) {
+            return -1;
+        }
+        point = point * radix + digit;
+        if (point > 1114111) {
+            return -1;
+        }
+        at += 1;
+    }
+    if (point == 0 || (point >= 55296 && point <= 57343)) {
+        return -1;
+    }
+    return point;
+}
+
+// The UTF-8 bytes of a code point.
+void encodingPushPoint(out : byte[], point : int) {
+    if (point < 128) {
+        out.push(point as byte);
+    } else if (point < 2048) {
+        out.push((192 | (point >> 6)) as byte);
+        out.push((128 | (point & 63)) as byte);
+    } else if (point < 65536) {
+        out.push((224 | (point >> 12)) as byte);
+        out.push((128 | ((point >> 6) & 63)) as byte);
+        out.push((128 | (point & 63)) as byte);
+    } else {
+        out.push((240 | (point >> 18)) as byte);
+        out.push((128 | ((point >> 12) & 63)) as byte);
+        out.push((128 | ((point >> 6) & 63)) as byte);
+        out.push((128 | (point & 63)) as byte);
+    }
+}
+
+// The character of the reference `data[from_ .. stop]`, -1 when it is not known.
+int encodingReference(data : byte[], from_ : int, stop : int) {
+    let name : byte[] = [];
+    for (let i : int = from_; i < stop; i += 1) {
+        name.push(data[i]);
+    }
+    let text : string = name as string;
+    if (text == "amp") {
+        return 38;
+    }
+    if (text == "lt") {
+        return 60;
+    }
+    if (text == "gt") {
+        return 62;
+    }
+    if (text == "quot") {
+        return 34;
+    }
+    return encodingNumericReference(data, from_, stop);
+}
+
+// `&amp; &lt; &gt; &quot;` and the numeric references (`&#39;`, `&#x27;`) turned back into their
+// characters. Everything else, also an unknown name or an impossible number, stays as it is.
+export string htmlUnescape(text : string) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    let out : byte[] = [];
+    let at : int = 0;
+    while (at < size) {
+        if (data[at] as int != 38) {
+            out.push(data[at]);
+            at += 1;
+            continue;
+        }
+        // a reference ends at the next `;`; a `&` before it starts another one
+        let stop : int = at + 1;
+        while (stop < size && data[stop] as int != 59 && data[stop] as int != 38) {
+            stop += 1;
+        }
+        let point : int = -1;
+        if (stop < size && data[stop] as int == 59) {
+            point = encodingReference(data, at + 1, stop);
+        }
+        if (point < 0) {
+            out.push(38);
+            at += 1;
+        } else {
+            encodingPushPoint(out, point);
+            at = stop + 1;
+        }
+    }
+    return out as string;
+}

@@ -3,7 +3,9 @@
 
 #include "driver/HirDriver.h"
 #include "driver/HirSource.h"
+#include "driver/SourceNames.h"
 #include "driver/SqtDriver.h"
+#include "driver/WhyReport.h"
 #include "support/CompilerMutation.h"
 #include "support/EditDistance.h"
 
@@ -93,12 +95,26 @@ void reportUnknown(const hir::Module &module, const std::string &wanted) {
     std::fprintf(stderr, " (a generic function has code only for the types it is called with)\n");
 }
 
+// `--why`: the same optimization, and what LLVM said during it.
+int explain(const hir::Module &module, const backend::JitOptions &options, const WhyScope &scope) {
+    std::string error;
+    auto lowered = lowerChecked(module, error, false, false, true);
+    std::vector<backend::Remark> remarks;
+    if (!lowered || !backend::collectRemarks(*lowered, options, remarks, error)) {
+        std::fprintf(stderr, "saqut: %s\n", error.c_str());
+        return 1;
+    }
+    printWhy(remarks, scope, publicSourceNames(module));
+    return 0;
+}
+
 } // namespace
 
 int irCommand(const char *path, const backend::JitOptions &options, const char *function,
-              bool assembly) {
+              bool assembly, bool why) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module, nullptr, false, options.debugger))
+    std::vector<std::string> files;
+    if (int code = sqtCompile(path, module, &files, false, options.debugger))
         return code;
     applyRcOpt(*module, options);
     std::vector<std::string> names =
@@ -108,6 +124,12 @@ int irCommand(const char *path, const backend::JitOptions &options, const char *
         return 1;
     }
     std::string error, text;
+    if (why) {
+        std::set<std::string> wanted;
+        if (function)
+            wanted.insert(names.begin(), names.end());
+        return explain(*module, options, {files, wanted});
+    }
     auto lowered = lowerChecked(*module, error, options.debugger);
     // mutation 470: `--asm` is ignored
     if (!lowered || !backend::emitListing(*lowered, options, assembly && compilerMutation() != 470,

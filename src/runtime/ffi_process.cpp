@@ -3,10 +3,12 @@
 // on the descriptor watcher, never with `SIGCHLD`.
 #include "ForeignPrototypes.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/environment.h"
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/process.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 #include "runtime/sigpipe.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
@@ -22,6 +24,7 @@
 #include <string>
 #include <sys/epoll.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -52,14 +55,54 @@ int makePipe(int (&ends)[2], int ours) {
     return 0;
 }
 
-int startChild(std::vector<std::string> &arguments, int in, int out, int err, pid_t &pid) {
-    std::vector<char *> argv;
-    for (std::string &argument : arguments)
-        argv.push_back(argument.data());
-    argv.push_back(nullptr);
+// `posix_spawn` of the program, trying the directories of `PATH` in order as `execvp` does.
+int spawnSearched(pid_t &pid, std::vector<char *> &argv, std::vector<char *> &envp,
+                  const std::string &path, const posix_spawn_file_actions_t &actions,
+                  const posix_spawnattr_t &attributes) {
+    std::string name = argv[0];
+    if (name.empty())
+        return ENOENT;
+    if (name.find('/') != std::string::npos)
+        return posix_spawn(&pid, name.c_str(), &actions, &attributes, argv.data(), envp.data());
+    bool denied = false;
+    for (const std::string &candidate : programCandidates(name, path)) {
+        int error =
+            posix_spawn(&pid, candidate.c_str(), &actions, &attributes, argv.data(), envp.data());
+        if (error == EACCES)
+            denied = true;
+        else if (error != ENOENT && error != ENOTDIR)
+            return error;
+    }
+    return denied ? EACCES : ENOENT;
+}
+
+std::vector<char *> pointers(std::vector<std::string> &strings) {
+    std::vector<char *> all;
+    for (std::string &text : strings)
+        all.push_back(text.data());
+    all.push_back(nullptr);
+    return all;
+}
+
+int startChild(std::vector<std::string> &arguments, const SpawnSettings &settings, int in, int out,
+               int err, pid_t &pid) {
+    // mutation 951: the child gets the environment of the program, not the given one
+    std::vector<std::string> environment = settings.environment && compilerMutation() != 951
+                                               ? *settings.environment
+                                               : environmentSnapshot();
+    // mutation 954: what `setEnv` changed does not reach the child
+    if (!settings.environment && compilerMutation() == 954) {
+        environment.clear();
+        for (char **entry = environ; *entry != nullptr; ++entry)
+            environment.emplace_back(*entry);
+    }
+    std::vector<char *> argv = pointers(arguments), envp = pointers(environment);
 
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
+    // mutation 952: the directory is ignored
+    if (settings.directory && compilerMutation() != 952)
+        posix_spawn_file_actions_addchdir_np(&actions, settings.directory->c_str());
     if (in >= 0)
         posix_spawn_file_actions_adddup2(&actions, in, 0);
     else // no input was given: end of input at once
@@ -78,15 +121,53 @@ int startChild(std::vector<std::string> &arguments, int in, int out, int err, pi
     sigaddset(&defaults, SIGPIPE); // handled signals go back to the default by themselves
     posix_spawnattr_setsigmask(&attributes, &none);
     posix_spawnattr_setsigdefault(&attributes, &defaults);
-    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+    posix_spawnattr_setpgroup(&attributes, 0);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF |
+                                              (settings.ownGroup ? POSIX_SPAWN_SETPGROUP : 0));
 
-    int error = posix_spawnp(&pid, argv[0], &actions, &attributes, argv.data(), environ);
+    // mutation 958: the program is searched in the `PATH` of this program
+    std::string path = searchPath(compilerMutation() == 958 ? environmentSnapshot() : environment);
+    int error = spawnSearched(pid, argv, envp, path, actions, attributes);
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
     return error;
 }
 
+// The child and, when it has a group of its own, what it started in it. Only while the child is
+// not reaped: until then its number cannot belong to anything else.
+void killChild(pid_t pid, bool ownGroup) {
+    // mutation 950: what the child started lives on
+    if (ownGroup && compilerMutation() != 950)
+        kill(-pid, SIGKILL);
+    kill(pid, SIGKILL);
+}
+
+// Whether the child has ended, without reaping it.
+bool hasEnded(pid_t pid) {
+    siginfo_t info{};
+    return waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0 &&
+           info.si_pid != 0;
+}
+
 } // namespace
+
+std::string searchPath(const std::vector<std::string> &environment) {
+    for (const std::string &entry : environment)
+        if (entry.starts_with("PATH="))
+            return entry.substr(5);
+    return "/bin:/usr/bin";
+}
+
+std::vector<std::string> programCandidates(const std::string &name, const std::string &path) {
+    std::vector<std::string> all;
+    for (size_t start = 0; start <= path.size();) {
+        size_t end = std::min(path.find(':', start), path.size());
+        std::string directory = path.substr(start, end - start);
+        start = end + 1;
+        all.push_back((directory.empty() ? "." : directory) + "/" + name);
+    }
+    return all;
+}
 
 void closeAndForget(int &descriptor) {
     if (descriptor >= 0)
@@ -94,10 +175,14 @@ void closeAndForget(int &descriptor) {
     descriptor = -1;
 }
 
-int spawnChild(std::vector<std::string> &arguments, bool withInput, Child &child) {
-    // an inherited "ignore" would make the kernel reap the children itself
-    static std::once_flag childSignal;
-    std::call_once(childSignal, [] { std::signal(SIGCHLD, SIG_DFL); });
+int spawnChild(std::vector<std::string> &arguments, bool withInput, const SpawnSettings &settings,
+               Child &child) {
+    // an inherited "ignore" would make the kernel reap the children itself; a handler of
+    // `signals([SIGCHLD])` stays. mutation 955: it is replaced too
+    struct sigaction current{};
+    sigaction(SIGCHLD, nullptr, &current);
+    if (current.sa_handler == SIG_IGN || compilerMutation() == 955)
+        std::signal(SIGCHLD, SIG_DFL);
 
     int in[2] = {-1, -1}, out[2] = {-1, -1}, err[2] = {-1, -1};
     int error = withInput ? makePipe(in, 1) : 0;
@@ -106,7 +191,7 @@ int spawnChild(std::vector<std::string> &arguments, bool withInput, Child &child
     if (error == 0)
         error = makePipe(err, 0);
     if (error == 0)
-        error = startChild(arguments, in[0], out[1], err[1], child.pid);
+        error = startChild(arguments, settings, in[0], out[1], err[1], child.pid);
     closeAndForget(in[0]);
     closeAndForget(out[1]);
     closeAndForget(err[1]);
@@ -143,14 +228,20 @@ int reapChild(pid_t pid) {
 
 namespace {
 
+// A timeout of `milliseconds` from now as a `nowNanos()` time; 0 is none.
+int64_t deadlineIn(int milliseconds) {
+    return milliseconds > 0 ? nowNanos() + int64_t{milliseconds} * 1000000 : kNoDeadline;
+}
+
 // One `exec`: the pipes and the pidfd in an epoll descriptor of its own, which the watcher waits
 // for; so writing the input and reading both outputs happen at the same time.
 class Exec {
   public:
-    Exec(std::string input) : input_(std::move(input)) {}
+    Exec(std::string input, SpawnSettings settings, int timeout)
+        : settings_(std::move(settings)), timeout_(timeout), input_(std::move(input)) {}
     ~Exec() {
         if (child_.pid > 0 && !reaped_) {
-            kill(child_.pid, SIGKILL);
+            killChild(child_.pid, settings_.ownGroup);
             reapChild(child_.pid);
         }
         closeAndForget(child_.in);
@@ -164,8 +255,9 @@ class Exec {
     Exec &operator=(const Exec &) = delete;
 
     int run(std::vector<std::string> &arguments, bool withInput) {
-        if (int error = spawnChild(arguments, withInput, child_))
+        if (int error = spawnChild(arguments, withInput, settings_, child_))
             return error;
+        int64_t deadline = deadlineIn(timeout_);
         epoll_ = epoll_create1(EPOLL_CLOEXEC);
         if (epoll_ < 0)
             return errno;
@@ -180,10 +272,16 @@ class Exec {
                 return errno;
         }
         while (!reaped_) {
+            if (deadline != kNoDeadline && nowNanos() >= deadline)
+                // a child that ended in time did not time out, however late this thread runs
+                return hasEnded(child_.pid) ? finish() : kErrorTimedOut;
             epoll_event events[4];
             int count = epoll_wait(epoll_, events, 4, 0);
             if (count <= 0) {
-                if (waitForDescriptor(epoll_, IoDirection::Read) != WaitResult::Ready)
+                WaitResult waited = armDescriptor(epoll_, IoDirection::Read, deadline);
+                if (waited == WaitResult::Ready)
+                    waited = awaitDescriptor();
+                if (waited != WaitResult::Ready && waited != WaitResult::TimedOut)
                     return EBADF;
                 continue;
             }
@@ -269,6 +367,8 @@ class Exec {
 
     static constexpr size_t kChunk = 16 * 1024; // on the stack of a green thread
 
+    SpawnSettings settings_;
+    int timeout_;
     Child child_;
     int epoll_ = -1;
     bool reaped_ = false;
@@ -287,6 +387,10 @@ struct Running {
     bool lostReader = false; // `in` was closed because the child ended
     int code = 0;
     bool reaped = false;
+    bool ownGroup = false;
+    int timeout = 0;    // milliseconds; 0: none
+    uint64_t timer = 0; // of the timeout, cancelled when the child was reaped
+    bool timedOut = false;
 };
 
 struct Processes {
@@ -310,6 +414,10 @@ void tryReap(Running &process) {
         return;
     process.code = reapChild(process.pid);
     process.reaped = true;
+    if (process.timer != 0)
+        cancelScheduled(process.timer);
+    // it may have ended by itself just before the timer killed it
+    process.timedOut = process.timedOut && process.code == 128 + SIGKILL;
     closeDescriptor(process.pidfd);
     process.pidfd = -1;
     // nobody will close an input that is never used again; mutation 766: it stays open
@@ -333,16 +441,36 @@ void childEnded(int64_t ticket) {
     close(own);
 }
 
-int64_t startProcess(std::vector<std::string> &arguments, int &error) {
+// On the watcher's thread: the timeout of a started process passed.
+void timeIsUp(int64_t id) {
+    std::lock_guard<std::mutex> lock(processes().lock);
+    auto found = processes().byId.find(id);
+    if (found == processes().byId.end())
+        return;
+    Running &process = found->second;
+    tryReap(process); // one that ended in time did not time out
+    if (process.reaped)
+        return;
+    process.timedOut = true;
+    killChild(process.pid, process.ownGroup); // `childEnded` reaps it
+}
+
+int64_t startProcess(std::vector<std::string> &arguments, const SpawnSettings &settings,
+                     int timeout, int &error) {
     Child child;
-    error = spawnChild(arguments, true, child);
+    error = spawnChild(arguments, true, settings, child);
     if (error != 0)
         return -1;
     int64_t id = 0;
     {
         std::lock_guard<std::mutex> lock(processes().lock);
         id = ++processes().last;
-        processes().byId[id] = {child.pid, child.pidfd, child.in, child.out, child.err, 0, false};
+        Running &process = processes().byId[id];
+        process = {child.pid, child.pidfd, child.in, child.out, child.err};
+        process.ownGroup = settings.ownGroup;
+        process.timeout = timeout;
+        if (timeout > 0)
+            process.timer = scheduleAt(deadlineIn(timeout), timeIsUp, id);
     }
     // a second descriptor of the same process: the first one is watched by the threads that wait
     int own = fcntl(child.pidfd, F_DUPFD_CLOEXEC, 3);
@@ -386,7 +514,7 @@ int writeInput(int64_t id, const std::string &data) {
     return 0;
 }
 
-// The exit code; -1 with the error.
+// The exit code; -1 with the error, -2 when its timeout killed it.
 int waitFor(int64_t id, int &error) {
     for (;;) {
         {
@@ -397,8 +525,9 @@ int waitFor(int64_t id, int &error) {
                 return -1;
             }
             tryReap(*process);
+            // mutation 956: a timeout looks like any kill
             if (process->reaped)
-                return process->code;
+                return process->timedOut && compilerMutation() != 956 ? -2 : process->code;
             WaitResult armed = armDescriptor(process->pidfd, IoDirection::Read);
             if (armed != WaitResult::Ready) {
                 error = EBADF;
@@ -419,6 +548,36 @@ int argumentsOf(void *program, void *args, std::vector<std::string> &into) {
         // mutation 401: the argument is cut at its zero byte and the program runs
         if (argument.find('\0') != std::string::npos && compilerMutation() != 401)
             return kErrorZeroArgument;
+    return 0;
+}
+
+// What the std wrapper handed over of a `ProcessOptions`. 0 or the error.
+int settingsOf(void *directory, int32_t hasDirectory, void *names, void *values,
+               int32_t hasEnvironment, int32_t timeout, SpawnSettings &into) {
+    into.ownGroup = timeout > 0;
+    if (hasDirectory != 0) {
+        into.directory = stringBytes(directory);
+        if (into.directory->find('\0') != std::string::npos)
+            return kErrorZeroByte;
+    }
+    if (hasEnvironment == 0)
+        return 0;
+    auto *nameArray = static_cast<ArrayHeader *>(names);
+    auto *valueArray = static_cast<ArrayHeader *>(values);
+    into.environment.emplace();
+    for (int64_t i = 0; i < nameArray->len; ++i) {
+        std::string_view name = stringBytes(static_cast<void **>(nameArray->data)[i]);
+        std::string_view value = stringBytes(static_cast<void **>(valueArray->data)[i]);
+        if (name.empty() || name.find('=') != std::string_view::npos)
+            return kErrorVariableName;
+        if (name.find('\0') != std::string_view::npos || value.find('\0') != std::string_view::npos)
+            return kErrorZeroVariable;
+        // the last of two equal names counts
+        std::string start = std::string(name) + "=";
+        std::erase_if(*into.environment,
+                      [&](const std::string &entry) { return entry.starts_with(start); });
+        into.environment->push_back(start + std::string(value));
+    }
     return 0;
 }
 
@@ -447,20 +606,44 @@ bool rt_process_chdir(void *path) {
     return error == 0;
 }
 
-// The exit code, -1 when it could not be run. `output` and `errorOutput` are empty `byte[]`.
+// Whether a child can be started in `directory`; the reason is left for the error.
+bool rt_process_directory(void *directory) {
+    stackHeadroom();
+    std::string path(stringBytes(directory));
+    struct stat status{};
+    int error = 0;
+    if (path.find('\0') != std::string::npos)
+        error = kErrorZeroByte;
+    else if (stat(path.c_str(), &status) != 0)
+        error = errno;
+    else if (!S_ISDIR(status.st_mode))
+        error = ENOTDIR;
+    else if (access(path.c_str(), X_OK) != 0)
+        error = errno;
+    setForeignError(error);
+    return error == 0;
+}
+
+// The exit code, -1 when it could not be run, -2 when the timeout killed it. `output` and
+// `errorOutput` are empty `byte[]`.
 int32_t rt_process_exec(void *program, void *args, void *input, int32_t hasInput, void *output,
-                        void *errorOutput) {
+                        void *errorOutput, void *directory, int32_t hasDirectory, void *names,
+                        void *values, int32_t hasEnvironment, int32_t timeout) {
     stackHeadroom();
     std::string results[2];
     int code = 0, error = 0;
     try {
         std::vector<std::string> arguments;
+        SpawnSettings settings;
         error = argumentsOf(program, args, arguments);
+        if (error == 0)
+            error = settingsOf(directory, hasDirectory, names, values, hasEnvironment, timeout,
+                               settings);
         if (error == 0) {
             auto *array = static_cast<ArrayHeader *>(input);
             std::string bytes(static_cast<const char *>(array->data),
                               static_cast<size_t>(hasInput != 0 ? array->len : 0));
-            Exec exec(std::move(bytes));
+            Exec exec(std::move(bytes), std::move(settings), timeout);
             error = exec.run(arguments, hasInput != 0);
             results[0] = std::move(exec.output[0]);
             results[1] = std::move(exec.output[1]);
@@ -471,22 +654,27 @@ int32_t rt_process_exec(void *program, void *args, void *input, int32_t hasInput
     }
     setForeignError(error);
     if (error != 0)
-        return -1;
+        return error == kErrorTimedOut ? -2 : -1;
     fillBytes(output, results[0]); // every descriptor is closed: the allocation may end the thread
     fillBytes(errorOutput, results[1]);
     return code;
 }
 
 // The number of the process, -1 when it could not be started.
-int64_t rt_process_start(void *program, void *args) {
+int64_t rt_process_start(void *program, void *args, void *directory, int32_t hasDirectory,
+                         void *names, void *values, int32_t hasEnvironment, int32_t timeout) {
     stackHeadroom();
     int error = 0;
     int64_t id = -1;
     try {
         std::vector<std::string> arguments;
+        SpawnSettings settings;
         error = argumentsOf(program, args, arguments);
         if (error == 0)
-            id = startProcess(arguments, error);
+            error = settingsOf(directory, hasDirectory, names, values, hasEnvironment, timeout,
+                               settings);
+        if (error == 0)
+            id = startProcess(arguments, settings, timeout, error);
     } catch (const std::bad_alloc &) {
         error = ENOMEM;
     }
@@ -533,6 +721,41 @@ void rt_process_close_input(int64_t id) {
     process->in = -1;
 }
 
+// The number of a started process; it stays after the process has ended.
+int32_t rt_process_id_of(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    return process == nullptr ? 0 : process->pid;
+}
+
+bool rt_process_running(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    if (process == nullptr)
+        return false;
+    tryReap(*process);                                    // the watcher may not have got to it yet
+    return !process->reaped || compilerMutation() == 953; // mutation 953: it never ends
+}
+
+// Through the pidfd, as `kill`: an ended child is left alone.
+bool rt_process_signal(int64_t id, int32_t number) {
+    stackHeadroom();
+    int error = 0;
+    {
+        std::lock_guard<std::mutex> lock(processes().lock);
+        Running *process = find(id);
+        if (process == nullptr)
+            error = ESRCH;
+        else if (!process->reaped &&
+                 syscall(SYS_pidfd_send_signal, process->pidfd, number, nullptr, 0) != 0)
+            error = errno;
+    }
+    setForeignError(error);
+    return error == 0;
+}
+
 // Through the pidfd: once the child is reaped its number may belong to another process.
 void rt_process_kill(int64_t id) {
     stackHeadroom();
@@ -541,6 +764,14 @@ void rt_process_kill(int64_t id) {
     if (process != nullptr && !process->reaped &&
         compilerMutation() != 407) // mutation 407: nothing
         syscall(SYS_pidfd_send_signal, process->pidfd, SIGKILL, nullptr, 0);
+}
+
+// The timeout the process was started with, in milliseconds.
+int32_t rt_process_timeout(int64_t id) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(processes().lock);
+    Running *process = find(id);
+    return process == nullptr ? 0 : process->timeout;
 }
 
 int32_t rt_process_wait(int64_t id) {

@@ -5,6 +5,7 @@
 #include "compiler/Compiler.h"
 #include "heavyir/HIR.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,7 +37,14 @@ int sqtCheck(const char *path);
 
 // An executable at `outPath` that behaves like `run`. Exit codes as sqtCheck, 2 also for an output
 // that cannot be written; on any failure `outPath` is left as it was.
-int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath);
+// `places` (`build --trace`) receives, by symbol, what each function of the program is called and
+// where it is written.
+struct FunctionPlace {
+    std::string name, place; // "file:line" or "std"
+};
+using FunctionPlaces = std::map<std::string, FunctionPlace>;
+int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath,
+             FunctionPlaces *places = nullptr);
 
 // `bench --profile`: the executable at `outPath` and, from the same compilation, the one that
 // samples itself into options.profileOutput at `profilePath`. `files` receives the program's own

@@ -98,4 +98,8 @@ bool isEquatable(Ty type) {
     return isNumericTy(type) || type == Ty::Bool || type == Ty::String || type.is(TyKind::Enum);
 }
 
+bool isHashable(Ty type) {
+    return isIntegerTy(type) || type == Ty::Bool || type == Ty::String || type.is(TyKind::Enum);
+}
+
 } // namespace saqut::compiler

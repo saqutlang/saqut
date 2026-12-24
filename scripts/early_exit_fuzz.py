@@ -96,7 +96,7 @@ class Case:
         if kind == 1:
             return "box.name", lambda s: s["name"]
         if kind == 2:
-            return "box.pieces[0]", lambda s: s["piece"]
+            return "box.pieces[0]", lambda s: s["pieces"][0]
         if kind == 3:
             return "local", lambda s: s["local"]
         if kind == 4:
@@ -108,7 +108,7 @@ class Case:
         if depth <= 0 or self.flag(0.25):
             return self.leaf()
         sub = lambda: self.expression(depth - 1, loop)
-        kind = self.random.randrange(14)
+        kind = self.random.randrange(16)
         if kind == 0:
             bad, tag = self.flag(), self.tag()
 
@@ -138,6 +138,8 @@ class Case:
             return f"new Node({a}, {b}).show({c})", lambda s: x(s) + y(s) + z(s)
         if kind == 7:
             return self.choice(sub, loop)
+        if kind in (14, 15):
+            return self.assigning(sub)
         if kind == 8:
             (a, x), (b, y) = sub(), sub()
             yes = self.flag(0.5)
@@ -164,6 +166,25 @@ class Case:
             return f'dash(["" + {a}, {b}])', lambda s: x(s) + "-" + y(s)
         (a, x), (b, y) = sub(), sub()
         return f"({a} + {b}).replace(\"s\", \"z\")", lambda s: (x(s) + y(s)).replace("s", "z")
+
+    def assigning(self, sub):
+        """A later operand whose block assigns what an earlier one may have read."""
+        earlier, first = self.leaf()
+        value, evaluate = sub()
+        target, key = self.random.choice(
+            [("local", "local"), ("box.name", "name"), ("box.table[0]", "table"),
+             ("box.pieces[0]", "pieces")])
+
+        def run(s):
+            before = first(s)
+            result = evaluate(s)
+            if key == "pieces":
+                s[key][0] = result
+            else:
+                s[key] = result
+            return before + "w"
+
+        return f'glue({earlier}, none else {{ {target} = {value}; yield "w"; }})', run
 
     def choice(self, sub, loop):
         """A `catch` operand that yields or leaves."""
@@ -211,14 +232,18 @@ class Case:
             def store(s):
                 if bad:
                     raise Leave("error", "no" + tag)
+                # a block of the value that assigns an element: `+=` reads the old one first
+                old = s["table"]
+                early = "box.table[0] = " in value or "box.pieces[0] = " in value
                 result = evaluate(s)
-                s["table"] = s["table"] + result if kind == 3 else result
+                if kind == 3:
+                    result = (old if early else s["table"]) + result
+                s["table"] = result
 
             return f'box.table[place({str(bad).lower()}, "{tag}")?] {compound} {value};', store
         if kind == 4:
             def push_member(s):
-                s["last"] = evaluate(s)
-                s["count"] += 1
+                s["pieces"].append(evaluate(s))
 
             return f"box.pieces.push({value});", push_member
         other, second = self.expression(3, loop)
@@ -246,7 +271,7 @@ class Case:
     return out;
 }}
 """
-        state = {"name": "n", "piece": "p", "table": "q", "count": 1, "last": "p", "out": "",
+        state = {"name": "n", "pieces": ["p"], "table": "q", "out": "",
                  "local": f"l" + f"s{self.number % 10}"}
         result = None
         try:
@@ -262,7 +287,7 @@ class Case:
             result = state["out"]
         except Leave as leave:
             result = leave.value if leave.kind == "return" else "error " + leave.value
-        expected = [result, f'{state["name"]} {state["table"]} {state["count"]} {state["last"]}']
+        expected = [result, f'{state["name"]} {state["table"]} {len(state["pieces"])} {state["pieces"][-1]}']
         call = f"""    {{
         let box : Box = {{pieces = ["p"], name = "n", table = ["q"]}};
         print(case{self.number}(box) catch e {{ yield "error " + e.message; }});

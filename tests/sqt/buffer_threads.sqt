@@ -1,0 +1,67 @@
+// Buffers and readers cross threads like any value, many messages one after the other; a
+// position outside the data (set by hand) is an Error, not a panic. Nothing leaks.
+// OUTPUT: received 500 sum 124750 text message 499
+// OUTPUT: copy 5 5
+// OUTPUT: readByte: 1 bytes wanted at byte -1, 0 left
+// OUTPUT: readByte: 1 bytes wanted at byte 9, 0 left
+// NO_LEAK
+import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
+
+void produce(out : channel<byte[]>) {
+    for (let i : int = 0; i < 500; i += 1) {
+        let message : Buffer = newBuffer(true);
+        message.writeInt(i);
+        message.writeString("message " + i.toString());
+        out.send(message.toBytes());
+    }
+    out.close();
+}
+
+void add(buffer : Buffer, done : channel<int>) {
+    buffer.writeByte(1);
+    done.send(buffer.data.length);
+}
+
+Result<void> run() {
+    let messages : channel<byte[]> = channel<byte[]>(4);
+    spawn produce(messages);
+    let count : int = 0;
+    let sum : long = 0;
+    let text : string = "";
+    for (const data : byte[] in messages) {
+        let in_ : BufferReader = newBufferReader(data, true);
+        sum += in_.readInt()? as long;
+        text = in_.readString()?;
+        count += 1;
+    }
+    print("received " + count.toString() + " sum " + sum.toString() + " text " + text);
+
+    let shared : Buffer = newBuffer();
+    shared.writeInt(7);
+    let done : channel<int> = channel<int>(1);
+    spawn add(copy shared, done);
+    let there : int = done.receive() ?? 0;
+    spawn add(shared, done);
+    let here : int = done.receive() ?? 0;
+    print("copy " + there.toString() + " " + here.toString());
+    return;
+}
+
+void outside(at : int) {
+    let in_ : BufferReader = newBufferReader([1, 2]);
+    in_.at = at;
+    in_.readByte() catch e {
+        print(e.message);
+        return;
+    };
+    print("no error");
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    outside(-1);
+    outside(9);
+    return 0;
+}

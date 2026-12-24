@@ -103,7 +103,7 @@ struct ClassInfo; // ProgramInfo.h
 
 // `T` of a generic declaration and its constraint (DECISIONS.md L-7.10).
 struct TypeParameterInfo {
-    enum class Constraint { None, Equatable, Comparable };
+    enum class Constraint { None, Equatable, Comparable, Hashable };
     std::string name;
     Constraint constraint = Constraint::None;
     const frontend::SyntaxNode *node = nullptr;

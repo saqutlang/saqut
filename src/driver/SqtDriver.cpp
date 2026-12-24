@@ -7,6 +7,7 @@
 #include "driver/ImportHint.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
+#include "driver/SourceNames.h"
 #include "frontend/Diagnostic.h"
 #include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
@@ -128,7 +129,10 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
     }
-    return runModule(*module, options, dumpLIR, timing, arguments);
+    backend::JitOptions run = options;
+    if (run.perfMap)
+        run.perfNames = sourceNames(*module);
+    return runModule(*module, run, dumpLIR, timing, arguments);
 }
 
 int sqtCheck(const char *path) {
@@ -138,7 +142,31 @@ int sqtCheck(const char *path) {
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 
-int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath) {
+namespace {
+
+void notePlaces(const hir::Module &module, const std::vector<std::string> &files,
+                FunctionPlaces &places) {
+    for (const auto &function : module.functions()) {
+        if (function->isExtern || function->dbgName.empty())
+            continue;
+        unsigned file = function->loc.file; // 1-based
+        std::string path = file != 0 && file <= module.files.size() ? module.files[file - 1] : "";
+        bool own = std::find(files.begin(), files.end(), path) != files.end();
+        // mutation 935: the standard library's functions are shown as the user's
+        std::string place = own || compilerMutation() == 935
+                                ? std::filesystem::path(path).filename().string() + ":" +
+                                      std::to_string(function->definitionLine)
+                                : "std";
+        places[function->name] = {function->dbgName, place};
+    }
+    // the entry bridge renames the .sqt wrapper around the user's `main`
+    places["saqut_main"] = {"saqut.entry", "compiler"};
+}
+
+} // namespace
+
+int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath,
+             FunctionPlaces *places) {
     if (!checkOutputPath(outPath, {path}))
         return 2;
     std::unique_ptr<hir::Module> module;
@@ -147,7 +175,12 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
         return code;
     if (!checkOutputPath(outPath, files)) // an imported file is a source too
         return 2;
-    applyRcOpt(*module, options);
+    if (places)
+        notePlaces(*module, files, *places);
+    {
+        StageTimer timer(CompileStage::Lower);
+        applyRcOpt(*module, options);
+    }
     return buildModule(*module, options, outPath);
 }
 

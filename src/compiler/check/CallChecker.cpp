@@ -3,6 +3,8 @@
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
+
 namespace saqut::compiler {
 
 using frontend::DiagnosticCode;
@@ -151,27 +153,111 @@ Ty CallChecker::sharedParameter(const std::vector<FunctionInfo *> &overloads, si
     return shared;
 }
 
+const SyntaxNode *CallChecker::compositeLiteral(const SyntaxNode &argument) {
+    switch (argument.kind) {
+    case NodeKind::StructLiteral:
+    case NodeKind::ArrayLiteral:
+        return &argument;
+    case NodeKind::Paren:
+    case NodeKind::MoveArgument:
+    case NodeKind::CopyArgument:
+    case NodeKind::ShareArgument:
+        return compositeLiteral(*argument.children[0]);
+    default:
+        return nullptr;
+    }
+}
+
+namespace {
+
+// Whether a literal of this kind can be a value of the type at all. Field names and elements are
+// not looked at: choosing by them would be a guess.
+bool canBe(const SyntaxNode &literal, Ty type) {
+    if (type.is(TyKind::Optional))
+        type = type.element();
+    if (literal.kind == NodeKind::ArrayLiteral)
+        return type.is(TyKind::Array);
+    return type.is(TyKind::Struct) && type.structInfo()->classInfo == nullptr;
+}
+
+} // namespace
+
+// The candidates left by the argument count, the types of the other arguments and the kinds of the
+// literals must agree on a literal's type; otherwise it is checked without one and reported.
+void CallChecker::checkDeferredLiterals(const SyntaxNode &node,
+                                        const std::vector<FunctionInfo *> &overloads,
+                                        std::vector<Ty> &arguments,
+                                        const std::vector<size_t> &deferred, size_t receivers) {
+    auto literalAt = [&](size_t i) { return compositeLiteral(*node.children[i + 1 - receivers]); };
+    auto isDeferred = [&](size_t i) {
+        return std::find(deferred.begin(), deferred.end(), i) != deferred.end();
+    };
+    std::vector<const FunctionInfo *> left;
+    for (const FunctionInfo *candidate : overloads) {
+        size_t parameters = candidate->parameters.size();
+        bool fits = candidate->variadic ? arguments.size() + 1 >= parameters
+                                        : arguments.size() == parameters;
+        for (size_t i = 0; fits && i < arguments.size(); ++i) {
+            if (isDeferred(i))
+                fits = canBe(*literalAt(i), parameterAt(*candidate, i));
+            else if (arguments[i] != Ty::Error &&
+                     compilerMutation() != 965) // mutation 965: the other arguments do not count
+                fits = arguments[i] == parameterAt(*candidate, i);
+        }
+        if (fits)
+            left.push_back(candidate);
+    }
+    std::vector<Ty> expected;
+    for (size_t i : deferred) {
+        Ty only = left.empty() ? Ty::Error : parameterAt(*left.front(), i);
+        for (const FunctionInfo *candidate : left)
+            // mutation 966: the first candidate decides
+            if (parameterAt(*candidate, i) != only && compilerMutation() != 966)
+                only = Ty::Error;
+        expected.push_back(only);
+    }
+    for (size_t k = 0; k < deferred.size(); ++k) {
+        size_t i = deferred[k];
+        Ty actual = checkArgumentValue(*node.children[i + 1 - receivers], expected[k]);
+        bool accepted =
+            actual != Ty::Error && expected[k] != Ty::Error && types_.accepts(expected[k], actual);
+        arguments[i] = accepted ? expected[k] : actual;
+    }
+}
+
 // A call of an overloaded name (#309 round 7): exactly one candidate must accept exactly the types
 // of the arguments. Where the argument count alone picks the candidate, a number or array literal
 // takes its type from that parameter; an array literal also takes the type all candidates agree
-// on. Everything else is typed without context (a bare literal is int / double).
+// on. A struct or array literal that has no type yet waits for the other arguments
+// (checkDeferredLiterals). Everything else is typed without context (a bare literal is int /
+// double).
 Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
     std::string name(node.children[0]->text);
     std::vector<Ty> arguments;
+    std::vector<size_t> deferred;
     bool spread = false;
+    for (size_t i = 1; i < node.children.size(); ++i)
+        spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
     const FunctionInfo *only = onlyCandidateFor(node.children.size() - 1, overloads);
     for (size_t i = 1; i < node.children.size(); ++i) {
         const SyntaxNode &argument = *node.children[i];
+        const SyntaxNode *literal = compositeLiteral(argument);
         bool array = argument.kind == NodeKind::ArrayLiteral;
-        if (array || (only != nullptr && isLiteralLike(argument)))
-            arguments.push_back(
-                checkArgumentValue(argument, only != nullptr ? parameterAt(*only, i - 1)
-                                                             : sharedParameter(overloads, i - 1)));
-        else
+        Ty given = only != nullptr ? parameterAt(*only, i - 1)
+                   : array         ? sharedParameter(overloads, i - 1)
+                                   : Ty::Error;
+        if (literal != nullptr && given == Ty::Error && !spread) {
+            deferred.push_back(i - 1);
+            arguments.push_back(Ty::Error);
+        } else if (array || (only != nullptr && (literal != nullptr || isLiteralLike(argument)))) {
+            arguments.push_back(checkArgumentValue(argument, given));
+        } else {
             arguments.push_back(argumentType(argument));
-        spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
+        }
     }
+    if (!deferred.empty())
+        checkDeferredLiterals(node, overloads, arguments, deferred, 0);
     for (Ty argument : arguments)
         if (argument == Ty::Error)
             return Ty::Error;
