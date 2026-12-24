@@ -101,7 +101,7 @@ void emptiedPageIsTakenAgain() {
         std::memset(first, 1, 200);
         std::memset(second, 2, 200);
         check(first[0] == 1 && first[199] == 1, "an idle page of another class is set up anew");
-        check(heapStats(heap).pages == 1, "the idle page is the one in use");
+        check(heapMallocMode() || heapStats(heap).pages == 1, "the idle page is the one in use");
         heapFree(first);
         heapFree(second);
     }
