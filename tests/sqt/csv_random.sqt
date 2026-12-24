@@ -1,0 +1,125 @@
+// A deterministic generator: random tables must come back unchanged from writing and reading,
+// and corrupted texts must give an error or a table, never a panic.
+// OUTPUT: tables 1500 broken 0
+// OUTPUT: texts 6000 broken 0 both true
+// NO_LEAK
+import { parseCsv, newCsv, Csv, CsvRow } from "csv";
+
+struct Random {
+    state : long;
+}
+
+int next(random : Random, bound : int) {
+    random.state = (random.state * 1103515245 + 12345) % 2147483648;
+    return (random.state / 65536) as int % bound;
+}
+
+string value(random : Random) {
+    let letters : string[] = ["a", "b", " ", ",", ";", "\"", "\r", "\n", "ğ", "\t"];
+    let length : int = next(random, 6);
+    let text : string = "";
+    for (let i : int = 0; i < length; i += 1) {
+        text = text + letters[next(random, letters.length)];
+    }
+    return text;
+}
+
+// 0 when the written table is read back value by value.
+int trip(random : Random) {
+    let width : int = 1 + next(random, 4);
+    let names : string[] = [];
+    for (let i : int = 0; i < width; i += 1) {
+        names.push(value(random) + i.toString());
+    }
+    let rows : string[][] = [];
+    let height : int = next(random, 4);
+    for (let r : int = 0; r < height; r += 1) {
+        let row : string[] = [];
+        for (let i : int = 0; i < width; i += 1) {
+            row.push(value(random));
+        }
+        rows.push(row);
+    }
+    let table : Csv = newCsv(names, rows) catch e {
+        print(e.message);
+        return 1;
+    };
+    let back : Csv = parseCsv(table.toString()) catch e {
+        print(e.message);
+        return 1;
+    };
+    if (back.rows().length != height || back.names().length != width) {
+        return 1;
+    }
+    for (let i : int = 0; i < width; i += 1) {
+        if (back.names()[i] != names[i]) {
+            return 1;
+        }
+        for (let r : int = 0; r < height; r += 1) {
+            let found : string = back.rows()[r].get(names[i]) catch e {
+                return 1;
+            };
+            if (found != rows[r][i]) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+int main() {
+    let random : Random = {state = 20260101};
+    let broken : int = 0;
+    for (let i : int = 0; i < 1500; i += 1) {
+        broken += trip(random);
+    }
+    print("tables 1500 broken " + broken.toString());
+
+    let sample : byte[] = "k,l\r\n1,\"a\"\"b\"\r\n\"c\nd\",e\r\n" as byte[];
+    let noise : byte[] = [44, 34, 13, 10, 32, 97, 239, 187, 191, 196, 0, 255, 59];
+    broken = 0;
+    let read : int = 0;
+    let refused : int = 0;
+    for (let i : int = 0; i < 6000; i += 1) {
+        let bytes : byte[] = sample.slice(0, sample.length);
+        if (i % 3 == 0) {
+            bytes.clear(); // nothing but noise
+            let length : int = next(random, 20);
+            for (let j : int = 0; j < length; j += 1) {
+                bytes.push(noise[next(random, noise.length)]);
+            }
+        } else {
+            let changes : int = 1 + next(random, 3);
+            for (let j : int = 0; j < changes; j += 1) {
+                let at : int = next(random, bytes.length);
+                let what : int = next(random, 3);
+                if (what == 0) {
+                    bytes[at] = noise[next(random, noise.length)];
+                } else if (what == 1) {
+                    bytes.insert(at, noise[next(random, noise.length)]);
+                } else {
+                    let gone : byte = bytes.removeAt(at);
+                }
+            }
+        }
+        let table : Csv = parseCsv(bytes as string) catch e {
+            refused += 1;
+            if (!e.message.startsWith("line ")) {
+                broken += 1;
+            }
+            continue;
+        };
+        read += 1;
+        let written : string = table.toString();
+        let back : Csv = parseCsv(written) catch e {
+            broken += 1;
+            continue;
+        };
+        if (back.toString() != written) {
+            broken += 1;
+        }
+    }
+    print("texts " + (read + refused).toString() + " broken " + broken.toString() + " both " +
+          (read > 100 && refused > 100).toString());
+    return 0;
+}

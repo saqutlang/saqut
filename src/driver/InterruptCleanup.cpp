@@ -4,8 +4,10 @@
 #include "support/CompilerMutation.h"
 
 #include <atomic>
+#include <cerrno>
 #include <climits>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
@@ -77,8 +79,6 @@ void installHandlers() {
     }
 }
 
-} // namespace
-
 void removeOnInterrupt(const std::string &directory) {
     int count = gCount.load();
     if (count >= kMostDirectories || directory.size() >= PATH_MAX)
@@ -90,6 +90,29 @@ void removeOnInterrupt(const std::string &directory) {
         installHandlers();
         installed = true;
     }
+}
+
+} // namespace
+
+bool makeInterruptSafeDirectory(std::string &pattern) {
+    // a signal between making the directory and noting it would leave it behind: held back
+    sigset_t held, before;
+    sigemptyset(&held);
+    for (int number : kSignals)
+        sigaddset(&held, number);
+    bool unguarded = compilerMutation() == 774; // mutation 774: not held back, the gap made wide
+    if (!unguarded)
+        pthread_sigmask(SIG_BLOCK, &held, &before);
+    bool made = mkdtemp(pattern.data()) != nullptr;
+    int error = errno;
+    if (unguarded)
+        usleep(200000);
+    if (made)
+        removeOnInterrupt(pattern);
+    if (!unguarded)
+        pthread_sigmask(SIG_SETMASK, &before, nullptr);
+    errno = error;
+    return made;
 }
 
 void keepOnInterrupt() {

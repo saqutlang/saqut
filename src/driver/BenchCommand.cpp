@@ -28,10 +28,9 @@ class Workspace {
         std::error_code ignored;
         std::string pattern =
             (std::filesystem::temp_directory_path(ignored) / "saqut-bench-XXXXXX").string();
-        if (mkdtemp(pattern.data()) == nullptr)
+        if (!makeInterruptSafeDirectory(pattern))
             return;
         path_ = pattern;
-        removeOnInterrupt(path_);
     }
     Workspace(const Workspace &) = delete;
     ~Workspace() {

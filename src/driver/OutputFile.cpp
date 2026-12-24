@@ -57,10 +57,9 @@ BuildDirectory::~BuildDirectory() {
 
 bool BuildDirectory::create(const std::string &output) {
     std::string pattern = (directoryOf(output) / ".saqut-build-XXXXXX").string();
-    if (mkdtemp(pattern.data()) == nullptr)
+    if (!makeInterruptSafeDirectory(pattern))
         return refuse(output, std::strerror(errno));
     path_ = pattern;
-    removeOnInterrupt(path_);
     return true;
 }
 
