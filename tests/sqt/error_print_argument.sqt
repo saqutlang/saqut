@@ -1,0 +1,13 @@
+// `print` takes a string or an int; each of these gets a hint (tests/cli.sh tries the hints).
+// ERROR: 10:5: error: no matching overload for print(bool); available: print(string), print(int) [NoMatchingOverload]
+// ERROR: 11:5: error: no matching overload for print(double); available: print(string), print(int) [NoMatchingOverload]
+
+
+int main() {
+    let flag : bool = true;
+    let number : double = 1.5;
+
+    print(flag);
+    print(number);
+    return 0;
+}

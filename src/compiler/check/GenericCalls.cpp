@@ -186,6 +186,32 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
     return arguments;
 }
 
+namespace {
+
+// What has a `toString`: the simple types and arrays of them.
+bool hasText(Ty type) {
+    if (type.is(TyKind::Array))
+        return hasText(type.element());
+    return isNumericTy(type) || type == Ty::Bool || type == Ty::String;
+}
+
+// A way to print a value of this type that compiles.
+std::string printHint(Ty type) {
+    if (hasText(type))
+        return "convert explicitly: `print(value.toString())`";
+    if (type.is(TyKind::Enum))
+        return "convert explicitly: `print(value as int)`";
+    if (type.is(TyKind::Optional) && hasText(type.element()))
+        return "say what a missing value prints: `print((value ?? other).toString())`";
+    if (type.is(TyKind::Result) && hasText(type.element()))
+        return "open the Result first: `print((value?).toString())`";
+    if (type.is(TyKind::Struct))
+        return "print a part that has a text, for example a field: `print(value.name)`";
+    return "`print` takes a string or an int";
+}
+
+} // namespace
+
 Ty CallChecker::checkPrint(const SyntaxNode &node) {
     size_t argumentCount = node.children.size() - 1;
     if (argumentCount != 1) {
@@ -208,7 +234,10 @@ Ty CallChecker::checkPrint(const SyntaxNode &node) {
     report(DiagnosticCode::NoMatchingOverload, node,
            "no matching overload for print(" + std::string(tyName(type)) +
                "); available: print(string), print(int)",
-           "convert explicitly, for example `print(value as int)`");
+           // mutation 765: the old hint, which does not compile for a bool
+           compilerMutation() == 765
+               ? std::string("convert explicitly, for example `print(value as int)`")
+               : printHint(type));
     return Ty::Error;
 }
 

@@ -312,6 +312,29 @@ printf 'import { sqrt } from "math";\nint main() { print(sqrt(-1.0) as string); 
 run build nan.sqt -o nan.elf; got=$(./nan.elf)
 [ "$got" = $'nan\nnan' ]; check "nan in the executable" $? "$got"
 
+# The hint of a `print` of another type compiles when it is followed: `value` stands for the
+# argument, `other` for a value of the same type, `name` for a field.
+hinted() { # name, declarations, the argument
+  printf '%s\nint main() { print(%s); return 0; }\n' "$2" "$3" > wrong.sqt
+  run check wrong.sqt
+  local hint=${err#*hint: }
+  local call=${hint#*\`print(}
+  call=${call%\`*}
+  call=${call//value/$3}
+  call=${call//other/$3Other}
+  printf '%s\nint main() { print(%s; return 0; }\n' "$2" "$call" > hinted.sqt
+  run check hinted.sqt
+  [ "$code" = 0 ]; check "the print hint compiles: $1" $? "$(cat hinted.sqt) $err"
+}
+hinted bool 'const v : bool = true;' v
+hinted double 'const v : double = 1.5;' v
+hinted ulong 'const v : ulong = 1;' v
+hinted decimal 'const v : decimal = 1.5;' v
+hinted "an array" 'const v : bool[] = [true];' v
+hinted "an enum" 'enum Color { Red } const v : Color = Color.Red;' v
+hinted "an opt" $'const v : opt<bool> = null;\nconst vOther : bool = false;' v
+hinted "a struct" 'struct S { name : string; } const v : S = {name = "a"};' v
+
 # exec
 prints() { # name, text of the program, what it prints
   run exec "$2"
