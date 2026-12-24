@@ -50,7 +50,7 @@ void printTable(rows : string[][], numeric : bool[]) {
 int main() {
     let items : Item[] = [
         new Item("Ada", "İzmir", 3, 12.50), new Item("Gülşen", "Iğdır", 12, 4.25),
-        new Item("Jürgen", "Weißenfels", 1, 199.90), new Item("Σοφία", "Αθήνα", 7, 8.00)
+        new Item("Jürgen", "Köln", 1, 199.90), new Item("Σοφία", "Αθήνα", 7, 8.00)
     ];
     items.sort(int(a : Item, b : Item) { return a.name.compare(b.name); });
     let rows : string[][] = [["name", "city", "count", "price"].map(string(title : string) {
