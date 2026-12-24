@@ -16,6 +16,10 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| JSON: `json` modülü (katı okuma, kurma, yazma; hata satır, sütun ve alan adı söyler) | `let user : Json = parseJson(text)?;`, `user.getString("name")?`, `user.toString()?` | birleşti, denetlendi | **yazılacak:** yeni `json` sayfası, `examples/json.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
+| XML: `xml` modülü (DTD'siz, katı okuma, kurma, yazma) | `let root : XmlNode = parseXml(text)?;`, `root.child("title")?.text()` | birleşti, denetlendi | **yazılacak:** yeni `xml` sayfası, `examples/xml.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
+| CSV: `csv` modülü (katı okuma, sütun adıyla değer, yazma; hata satır ve sütun söyler) | `let table : Csv = parseCsv(text)?;`, `row.get("city")?` | birleşti, denetlendi | **yazılacak:** yeni `csv` sayfası, `examples/csv.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki csv adları silinir) |
+| 15 sözcük ad olarak ayrıldı: `is match union abstract constructor async await try throw finally operator typeof instanceof macro defer`; metot, alan ve enum değeri adı olarak serbest | `let match = 1;` hata, `text.match(...)` serbest | birleşti, denetlendi | bekliyor: değişkenler (ad kuralları); **sürüm notunda "kırabilir" diye yazılır** |
 | Editör, std struct'larının üyelerini de gösterir | `process.` → `wait`, `connection.` → `read` | birleşti | anlatılmaz (sürüm notu) |
 | ASCII metinde harf harf gezme ve `at` hızlandı | `for (const c : string in text)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Editörde bayt/yazı dönüşümünün üstüne gelince UTF-8 denetimi olup olmadığı yazar | `bytes as string` | birleşti, denetlendi | anlatılmaz |
@@ -27,6 +31,7 @@
 - `print` ile yazılamayan bir değerde ipucu, derlenmeyen bir kod öneriyordu.
 - Biten bir alt sürecin `input` tanıtıcısı program sonuna kadar açık kalıyordu.
 - Yarıda kesilen `build` ve `bench` geçici klasörünü bırakıyordu.
+- `main`'in yığını taşınca ya da çok fazla thread açılınca, çıktı dosyaya veya boruya gidiyorsa önceki `print` satırları kayboluyordu.
 
 ## 2.0.0-beta.1 (2026-12-24)
 

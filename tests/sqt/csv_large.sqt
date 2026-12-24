@@ -1,0 +1,76 @@
+// Big inputs: a few MB of rows, a table of 1000 columns with every column looked up by name in
+// every row, and one quoted field of 2 MB full of doubled quotes. Quadratic reading, writing or
+// lookup would run into the time limit of the test.
+// OUTPUT: rows 80000 bytes true sum 3199960000 same true
+// OUTPUT: wide 1000 400 sum 199800000 same true
+// OUTPUT: field 1000000 same true
+// NO_LEAK
+import { parseCsv, newCsv, Csv, CsvRow } from "csv";
+
+Result<void> tall() {
+    let pieces : string[] = ["id,name,city,note\r\n"];
+    for (let i : int = 0; i < 80000; i += 1) {
+        pieces.push(i as string + ",name number " + i as string + ",\"London, UK\",a note of some length\r\n");
+    }
+    let text : string = pieces.join("");
+    let table : Csv = parseCsv(text)?;
+    let sum : long = 0;
+    for (const row : CsvRow in table.rows()) {
+        sum += row.get("id")? as long;
+    }
+    print("rows " + table.rows().length.toString() + " bytes " +
+          (text.byteLength > 4000000).toString() + " sum " + sum.toString() + " same " +
+          (table.toString() == text).toString());
+    return;
+}
+
+Result<void> wide() {
+    let names : string[] = [];
+    let row : string[] = [];
+    for (let i : int = 0; i < 1000; i += 1) {
+        names.push("column number " + i as string);
+        row.push(i as string);
+    }
+    let rows : string[][] = [];
+    for (let i : int = 0; i < 400; i += 1) {
+        rows.push(row);
+    }
+    let made : Csv = newCsv(names, rows)?;
+    let text : string = made.toString();
+    let table : Csv = parseCsv(text)?;
+    let sum : long = 0;
+    for (const line : CsvRow in table.rows()) {
+        for (const name : string in names) {
+            sum += line.get(name)? as long;
+        }
+    }
+    print("wide " + table.names().length.toString() + " " + table.rows().length.toString() +
+          " sum " + sum.toString() + " same " + (table.toString() == text).toString());
+    return;
+}
+
+Result<void> field() {
+    let pieces : string[] = [];
+    for (let i : int = 0; i < 1000000; i += 1) {
+        pieces.push("\"");
+    }
+    let value : string = pieces.join("");
+    let made : Csv = newCsv(["a"], [[value]])?;
+    let table : Csv = parseCsv(made.toString())?;
+    let read : string = table.rows()[0].get("a")?;
+    print("field " + read.byteLength.toString() + " same " + (read == value).toString());
+    return;
+}
+
+int main() {
+    tall() catch e {
+        print(e.message);
+    };
+    wide() catch e {
+        print(e.message);
+    };
+    field() catch e {
+        print(e.message);
+    };
+    return 0;
+}

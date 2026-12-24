@@ -89,6 +89,22 @@ const SyntaxNode *Parser::parsePrimary() {
         return parseMoveCopyMisplaced();
     case TokenKind::Ellipsis:
         return parseSpreadMisplaced();
+    case TokenKind::Is:
+    case TokenKind::Match:
+    case TokenKind::Union:
+    case TokenKind::Abstract:
+    case TokenKind::Constructor:
+    case TokenKind::Async:
+    case TokenKind::Await:
+    case TokenKind::Try:
+    case TokenKind::Throw:
+    case TokenKind::Finally:
+    case TokenKind::Operator:
+    case TokenKind::Typeof:
+    case TokenKind::Instanceof:
+    case TokenKind::Macro:
+    case TokenKind::Defer:
+        return parseLaterWord();
     case TokenKind::Weak: // `weak(x)` builds a weak reference (docs/ADR.md ADR-5); any other use
                           // stays reserved
         if (lookahead(1).kind == TokenKind::Less && isLambdaStart())

@@ -1,0 +1,32 @@
+// DECISIONS.md K-150: every place a name is written bare.
+int match(a : int) { return a; }
+struct union { x : int; }
+class defer {}
+enum try { a }
+interface typeof {}
+int f(await : int, ...async : int[]) { return 0; }
+T g<is : Equatable>(value : T) { return value; }
+int h(body : int(int)) { return body(1); }
+let throw : int = 1;
+int main() {
+    for (const macro : int in [1]) { print(macro); }
+    print(h(int(finally : int) { return finally; }));
+    let r : int = int.parse("1") catch operator { yield 0; };
+    let abstract : int = 0, constructor : int = 1;
+    print(r + abstract + constructor);
+    return 0;
+}
+// ERROR: error_reserved_later_places.sqt:2:5: error: `match` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:3:8: error: `union` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:4:7: error: `defer` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:5:6: error: `try` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:6:11: error: `typeof` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:7:7: error: `await` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:7:23: error: `async` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:8:5: error: `is` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:10:5: error: `throw` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:12:16: error: `macro` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:13:17: error: `finally` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:14:40: error: `operator` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:15:9: error: `abstract` is a reserved word and cannot be a name [UnsupportedSyntax]
+// ERROR: error_reserved_later_places.sqt:15:29: error: `constructor` is a reserved word and cannot be a name [UnsupportedSyntax]

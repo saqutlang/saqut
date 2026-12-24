@@ -1,0 +1,86 @@
+// `json`: everything that is not RFC 8259 is an error with line, column and what was expected.
+// OUTPUT: line 1, column 1: expected a value, found end of text
+// OUTPUT: line 1, column 4: expected a value, found end of text
+// OUTPUT: line 1, column 2: expected a value, found end of text
+// OUTPUT: line 1, column 2: expected a name in double quotes, found end of text
+// OUTPUT: line 1, column 4: expected a value after ',', found ']'
+// OUTPUT: line 1, column 8: expected a name after ',', found '}'
+// OUTPUT: line 1, column 2: expected a value, found ','
+// OUTPUT: line 1, column 4: expected ',' or ']', found '2'
+// OUTPUT: line 1, column 8: expected ',' or '}', found '"'
+// OUTPUT: line 1, column 6: expected ':', found '1'
+// OUTPUT: line 1, column 2: expected a name in double quotes, found 'a'
+// OUTPUT: line 1, column 9: expected a new name, found duplicate name "a"
+// OUTPUT: line 1, column 9: expected a new name, found duplicate name "a"
+// OUTPUT: line 1, column 3: expected end of text, found '2'
+// OUTPUT: line 1, column 4: expected end of text, found '{'
+// OUTPUT: line 1, column 1: expected a value, found a comment
+// OUTPUT: line 1, column 4: expected ',' or ']', found '/'
+// OUTPUT: line 1, column 1: expected a value, found '''
+// OUTPUT: line 1, column 1: expected a value, found 'N'
+// OUTPUT: line 1, column 2: expected a digit, found 'I'
+// OUTPUT: line 1, column 1: expected a value, found '+'
+// OUTPUT: line 1, column 1: expected a value, found '.'
+// OUTPUT: line 1, column 3: expected a digit, found end of text
+// OUTPUT: line 1, column 1: expected a number without leading zeros, found a leading zero
+// OUTPUT: line 1, column 1: expected a number without leading zeros, found a leading zero
+// OUTPUT: line 1, column 3: expected a digit, found end of text
+// OUTPUT: line 1, column 4: expected a digit, found 'x'
+// OUTPUT: line 1, column 2: expected a digit, found end of text
+// OUTPUT: line 1, column 2: expected end of text, found 'x'
+// OUTPUT: line 1, column 4: expected 'true', found '!'
+// OUTPUT: line 1, column 1: expected a value, found 'T'
+// OUTPUT: line 3, column 8: expected a value, found '}'
+// OUTPUT: line 2, column 7: expected ',' or ']', found 'x'
+// OUTPUT: line 1, column 1: expected a value, found the byte 0
+// OUTPUT: line 1, column 2: expected a value, found the byte 12
+import { parseJson, Json } from "json";
+
+void bad(text : string) {
+    let value : Json = parseJson(text) catch e {
+        print(e.message);
+        return;
+    };
+    print("accepted: " + text);
+}
+
+int main() {
+    bad("");
+    bad("   ");
+    bad("[");
+    bad("{{");
+    bad("[1,]");
+    bad("{{\"a\":1,}}");
+    bad("[,1]");
+    bad("[1 2]");
+    bad("{{\"a\":1 \"b\":2}}");
+    bad("{{\"a\" 1}}");
+    bad("{{a:1}}");
+    bad("{{\"a\": 1,\"a\": 2}}");
+    bad("{{\"a\": 1,\"\\u0061\": 2}}");
+    bad("1 2");
+    bad("{{}}\t{{}}");
+    bad("// x\n1");
+    bad("[1 /* x */]");
+    bad("'a'");
+    bad("NaN");
+    bad("-Infinity");
+    bad("+1");
+    bad(".5");
+    bad("1.");
+    bad("01");
+    bad("-00");
+    bad("1e");
+    bad("1e+x");
+    bad("-");
+    bad("0x10");
+    bad("tru!");
+    bad("True");
+    bad("{{\n  \"ç\": 1,\n  \"b\": }}\n}}");
+    bad("[\r\n  \"é\" x]");
+    let zero : byte[] = [0];
+    let feed : byte[] = [32, 12];
+    bad(zero as string);
+    bad(feed as string);
+    return 0;
+}

@@ -383,6 +383,10 @@ target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 # the parser of `http` on its own: no socket, every cut of every sample, random corruption
 add_test(NAME http-parser COMMAND saqut-tests http)
+# the programs of tests/sqt and tests/hir; ci.yml runs them in a step of its own
+add_test(NAME sqt COMMAND saqut-tests sqt)
+add_test(NAME hir COMMAND saqut-tests hir)
+set_tests_properties(sqt hir PROPERTIES TIMEOUT 900)
 target_link_libraries(saqut-docs-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes

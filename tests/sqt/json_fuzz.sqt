@@ -1,0 +1,81 @@
+// `json`: random damage with a fixed seed. Every text is a value or an error with a position;
+// what is accepted is written and read back to the same text, compact and indented.
+// OUTPUT: rounds 20000 bad 0
+// OUTPUT: both kinds seen: true
+import { parseJson, Json } from "json";
+
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+string indented(value : Json) {
+    let text : string = value.toPrettyString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+struct Random {
+    state : long;
+}
+
+int below(random : Random, limit : int) {
+    random.state = (random.state * 1103515245 + 12345) % 2147483648;
+    return (random.state / 65536) as int % limit;
+}
+
+int main() {
+    let sample : string = "{{\"a\":[1,-2.5e3,true,false,null,\"x\\n\\u00e9é\"],\"b\":{{\"c\":\"\"}},\"d\":0}}";
+    let interesting : byte[] = "{{}}[]\",:\\.-+eEu0123456789tfn \n\t/x" as byte[];
+    let random : Random = {state = 20261224};
+    let accepted : int = 0;
+    let refused : int = 0;
+    let bad : int = 0;
+    for (let round : int = 0; round < 20000; round += 1) {
+        let data : byte[] = sample as byte[];
+        let changes : int = 1 + below(random, 4);
+        for (let change : int = 0; change < changes; change += 1) {
+            if (data.length == 0) {
+                break;
+            }
+            let at : int = below(random, data.length);
+            let how : int = below(random, 4);
+            if (how == 0) {
+                data[at] = below(random, 256) as byte;
+            } else if (how == 1) {
+                data[at] = interesting[below(random, interesting.length)];
+            } else if (how == 2) {
+                data.removeAt(at);
+            } else {
+                data.insert(at, interesting[below(random, interesting.length)]);
+            }
+        }
+        let value : Json = parseJson(data as string) catch e {
+            refused += 1;
+            if (!e.message.startsWith("line ")) {
+                bad += 1;
+            }
+            continue;
+        };
+        accepted += 1;
+        let written : string = written(value);
+        let again : Json = parseJson(written) catch e {
+            bad += 1;
+            continue;
+        };
+        let pretty : Json = parseJson(indented(value)) catch e {
+            bad += 1;
+            continue;
+        };
+        if (written(again) != written || written(pretty) != written) {
+            bad += 1;
+        }
+    }
+    print("rounds " + ((accepted + refused) as string) + " bad " + (bad as string));
+    print("both kinds seen: " + (accepted > 100 && refused > 100).toString());
+    return 0;
+}

@@ -50,6 +50,7 @@ Frontend → **HeavyIR** (HIR) → **LightIR** → LLVM (JIT). Backend'e *kavram
 - **Modüller (K-45, L-11):** dosya = modül, `import { a, b as c } from "x.sqt"`, `export` varsayılan private, yıldızlı import yok, önişlemci yok, döngüsel import serbest. Modül düzeyi `let`/`const` serbest, başlatma sırası import bağımlılığı + yazılış sırası, hepsi `main`'den önce; başlatılmadan kullanım analizi frontend'de (muhafazakâr). Globaller **isolate'e yereldir**.
 - Aynı adlı birden çok fonksiyonda argüman tipleri birebir eşleşir; parametre sayısına uyan tek aday varsa sayı sabitleri onun parametre tipini alır.
 - `Result<T>`: `return Error("msg")` / düz değer; `x?` iletir, `catch e { yield v; }`, `x ?? y` (`opt` veya `Result`), `x else {…}`, `e.message`; `Result<opt<T>>` sırası.
+- **Ayrılmış sözcükler:** anahtar sözcüklerden başka `interface virtual override extends implements protected super weak static in unsafe` (her yerde) ve K-150'nin sonraya sakladıkları `is match union abstract constructor async await try throw finally operator typeof instanceof macro defer`. K-150 sözcükleri yalnız yalın ad olarak (değişken, parametre, fonksiyon, tip, `import` adı) yasaktır; alan, metot, enum değeri ve sabitteki adlı alan serbesttir (`x.match(1)`, `Kind.try`). `type data get set out` serbest ad.
 
 ## 9. Diziler ve stdlib (L-9, L-10, K-73–K-78, K-87–K-92)
 - `T[]` referans tipi, `[1,2,3]`, `a[i]` sınır dışı panic, negatif `create` panic. **`T.create(n[, v])` yalnız ilkel tiplerde** (K-81). `length`, `push`, `byteLength` çekirdek (yerleşik); `max/min/create` yerleşik tip üyesi.

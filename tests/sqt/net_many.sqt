@@ -5,23 +5,24 @@
 import { tcpListen, tcpConnect, Connection, Listener } from "net";
 import { openCount } from "netprobe";
 
-void serveOne(c : Connection) {
+void serveOne(c : Connection, closed : channel<int>) {
     let part : byte[] = c.read(64) catch e {
         yield [];
     };
     c.write(part) catch e {
     };
-    c.close();
+    c.close(); // before the report, as in `client`
+    closed.send(1);
 }
 
-void serve(server : Listener) {
+void serve(server : Listener, closed : channel<int>) {
     while (true) {
         let c : Connection = server.accept() catch e {
             break;
         } else {
             break;
         };
-        spawn serveOne(c);
+        spawn serveOne(c, closed);
     }
 }
 
@@ -44,7 +45,8 @@ void client(port : int, number : int, go : channel<int>, done : channel<int>) {
 
 Result<void> run() {
     let server : Listener = tcpListen("127.0.0.1", 0)?;
-    spawn serve(copy server);
+    let closed : channel<int> = channel<int>(400);
+    spawn serve(copy server, closed);
     let go : channel<int> = channel<int>(400);
     let done : channel<int> = channel<int>(400);
     for (let i : int = 1; i <= 400; i += 1) {
@@ -58,6 +60,9 @@ Result<void> run() {
     for (let i : int = 0; i < 400; i += 1) {
         sum += done.receive() ?? -1000000;
         count += 1;
+    }
+    for (let i : int = 0; i < 400; i += 1) {
+        closed.receive();
     }
     print(count as string + " " + sum as string);
     server.close();

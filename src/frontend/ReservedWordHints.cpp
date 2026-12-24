@@ -31,6 +31,40 @@ std::string_view reservedWordHint(TokenKind kind) {
         return "a weak reference has the type `weak<Node>` and is made with `weak(node)`";
     case TokenKind::In:
         return "`in` belongs to a for-each: `for (const item : int in items) { ... }`";
+    case TokenKind::Try:
+    case TokenKind::Throw:
+    case TokenKind::Finally:
+        return "there are no exceptions: a function that can fail returns a `Result<T>` and says "
+               "`return Error(\"...\");`; its caller passes the failure on with `?` or handles it "
+               "with `catch e { ... }`";
+    case TokenKind::Match:
+        return "`switch` chooses by a value: "
+               "`switch (n) { case 1: print(\"one\"); default: print(\"other\"); }`";
+    case TokenKind::Constructor:
+        return "a constructor has the name of its class: `class Point { public Point() { } }`";
+    case TokenKind::Async:
+    case TokenKind::Await:
+        return "there is no `async`/`await`: `spawn work(results);` starts a function beside this "
+               "one, and its result comes back over a `channel<int>`";
+    case TokenKind::Union:
+        return "there are no union types: give the shapes one `interface` and write a class for "
+               "each; an `enum` holds names only, no data";
+    case TokenKind::Abstract:
+        return "there are no abstract classes: declare the methods in an `interface`, or give the "
+               "base class a `virtual` method";
+    case TokenKind::Is:
+    case TokenKind::Instanceof:
+    case TokenKind::Typeof:
+        return "there is no type test: a value has the type written in its declaration; to act "
+               "differently per class, call an `interface` or `virtual` method";
+    case TokenKind::Operator:
+        return "operators cannot be overloaded: write a method with a name, "
+               "`public int plus(other : int) { ... }`";
+    case TokenKind::Defer:
+        return "there is no `defer`: write the cleanup call before every `return` (a `?` returns "
+               "too)";
+    case TokenKind::Macro:
+        return "there are no macros: write a function";
     default:
         return {};
     }

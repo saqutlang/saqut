@@ -218,6 +218,14 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
             return result;
         }
     }
+    if (member->member == BuiltinMember::StandardFunction) {
+        std::vector<FunctionInfo *> overloads = standard_.standardOverloadsFor(
+            program_.types.at(callee.children[0]), std::string(callee.text), count);
+        if (overloads.size() > 1)
+            return check_.threads.rejectTransferKeywords(node)
+                       ? Ty::Error
+                       : checkStandardOverload(node, overloads);
+    }
     if (count < member->requiredParameters || count > member->parameters.size()) {
         report(DiagnosticCode::WrongArgumentCount, node,
                "`" + std::string(callee.text) + "` takes " +
@@ -242,6 +250,41 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
     if (ok && member->member == BuiltinMember::StandardFunction)
         uses_.recordCallTarget(node, *program_.memberFunctions.at(&callee));
     return ok ? member->result : Ty::Error;
+}
+
+// Several std members of one name and arity: exactly one takes exactly the argument types, as with
+// overloaded functions. A literal takes its context only where every candidate agrees.
+Ty MemberChecker::checkStandardOverload(const SyntaxNode &node,
+                                        const std::vector<FunctionInfo *> &overloads) {
+    const SyntaxNode &callee = *node.children[0];
+    std::vector<Ty> arguments = {overloads.front()->parameters[0]};
+    for (size_t i = 1; i < node.children.size(); ++i) {
+        Ty shared = CallChecker::sharedParameter(overloads, i);
+        arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
+    }
+    for (Ty argument : arguments)
+        if (argument == Ty::Error)
+            return Ty::Error;
+    for (FunctionInfo *candidate : overloads)
+        if (candidate->parameters == arguments) {
+            program_.memberFunctions[&callee] = candidate;
+            uses_.recordCallTarget(node, *candidate);
+            return candidate->returnType;
+        }
+    std::string called, available;
+    for (size_t i = 1; i < arguments.size(); ++i)
+        called += (i == 1 ? "" : ", ") + tyName(arguments[i]);
+    for (const FunctionInfo *candidate : overloads) {
+        std::string parameters;
+        for (size_t i = 1; i < candidate->parameters.size(); ++i)
+            parameters += (i == 1 ? "" : ", ") + tyName(candidate->parameters[i]);
+        available += (available.empty() ? "" : ", ") + candidate->name + "(" + parameters + ")";
+    }
+    report(DiagnosticCode::NoMatchingOverload, node,
+           "no matching overload for " + std::string(callee.text) + "(" + called +
+               "); available: " + available,
+           "convert explicitly, for example `5 as long`");
+    return Ty::Error;
 }
 
 bool MemberChecker::checkMemberArguments(const SyntaxNode &node, const MemberSignature &member) {

@@ -37,6 +37,8 @@ Amaç: okunaklılık. Kısaltma yok, küçük dosyalar, tek sorumluluk.
 6. **Katı başla:** standardın izin vermediği girdi reddedilir, gevşek kip yoktur. İç içelik sınırı 512'dir ve hatadır.
 7. **Doğrusal süre ve bellek.** Uzun metin döngüde `+` ile kurulmaz.
 8. **Dil izin vermiyorsa dolanma:** tuhaf yardımcı yazmak yerine en küçük dürüst yol seçilir ve eksik raporda yazılır.
+9. **Bir std modülü tek dosyadır**, 400 satırı aşsa da: bölününce iç adlar `export` edilir ve kullanıcının tamamlama listesine düşer. Bölümler `// ======== başlık` ile ayrılır.
+10. **Yazma tarafı:** kapsayıcının türü yanlışsa (dizi olmayana `push`) panic, dizin aşımı gibi programcı hatasıdır; değerin yazılamaması (UTF-8 değil, NaN, çok derin) `toString()?` hatasıdır (K-151: hata veren `toString` yalnız kütüphanede ve sınıfta olur, dilin kendisininkinde olmaz).
 
 ## Yeniden düzenleme kuralı
 - Dokunulan dosya bu kurallara getirilir (izci kuralı). Toplu yeniden yazım ayrı issue olarak açılır.

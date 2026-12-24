@@ -1,0 +1,11 @@
+// `push` on an object is a mistake of the program.
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+int main() {
+    print("before");
+    let o : Json = newJsonObject();
+    o.push("x");
+    print("not reached");
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: the JSON value is not of the kind this operation needs

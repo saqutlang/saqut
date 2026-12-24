@@ -107,4 +107,4 @@ panic: array index out of bounds at outside.sqt:4:11
 
 A panic ends the program with exit code 101. It cannot be caught.
 
-Next: [what is a program](/program/). [What is saQut](/what-is-saqut/) lists the parts of the language and their status.
+Next: [what is a program](/program/). If you already know Java, C#, JavaScript or Go, read [coming from another language](/coming-from/). [What is saQut](/what-is-saqut/) lists the parts of the language and their status.

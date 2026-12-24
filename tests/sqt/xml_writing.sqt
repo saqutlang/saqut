@@ -1,0 +1,150 @@
+// `xml`: building and writing. What `toString` gives is well-formed and reads back to the same
+// tree; what cannot be written well-formed is an error.
+// NO_LEAK
+// OUTPUT: <list/>
+// OUTPUT: <list a="3" b="2"/>
+// OUTPUT: <list a="3" b="2"/>
+// OUTPUT: <list a="3" b="2"><item>x &lt; y &amp; z</item>tail<end/></list>
+// OUTPUT: x < y & ztail
+// OUTPUT: <list a="3" b="2"><item>x &lt; y &amp; z!</item>tail<end/></list>
+// OUTPUT: 2
+// OUTPUT: <e v="&lt;&gt;&amp;&quot;' &#9;&#10;&#13;]]&gt;">&lt;&gt;&amp;"' \t\n&#13;]]&gt;</e>
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: <e> ş € 🙂</e>
+// OUTPUT: toString: expected an XML name, found ""
+// OUTPUT: toString: expected an XML name, found "a b"
+// OUTPUT: toString: expected an XML name, found "1a"
+// OUTPUT: toString: expected an XML name, found "a>"
+// OUTPUT: toString: expected an XML name, found "a/><x"
+// OUTPUT: toString: expected an XML name, found "x='1' y"
+// OUTPUT: toString: expected a character XML allows, found U+0001
+// OUTPUT: toString: expected a character XML allows, found U+0000
+// OUTPUT: toString: expected UTF-8, found an invalid byte
+// OUTPUT: toString: expected one attribute 'k' in <a>, found a second one
+// OUTPUT: toString: expected an XML name, found "not ok"
+// OUTPUT: toString: expected at most 512 nested elements, found one more
+// OUTPUT: <a/>
+// OUTPUT: <a/>
+// OUTPUT: <a x="&#10;&#9;&#13; &quot;" y="'">\n <b>t&#13;</b> &lt;&amp;&gt;<c/>  </a>
+// OUTPUT: <a>onetwothree</a>
+// OUTPUT: <ş:a xmlns:ş="u"><ş:b ğ="€">ü</ş:b></ş:a>
+
+import { parseXml, newXmlNode, XmlNode } from "xml";
+
+string visible(text : string) {
+    return text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t");
+}
+
+void write(node : XmlNode) {
+    let text : string = node.toString() catch e {
+        print(visible(e.message));
+        return;
+    };
+    print(visible(text));
+}
+
+// parse -> toString -> parse -> toString: the same text, and the same character data
+Result<void> round(document : string) {
+    let first : XmlNode = parseXml(document)?;
+    let written : string = first.toString()?;
+    let second : XmlNode = parseXml(written)?;
+    if (second.toString()? != written || second.text() != first.text()) {
+        return Error("changed: " + written);
+    }
+    print(visible(written));
+    return;
+}
+
+void building() {
+    let root : XmlNode = newXmlNode("list");
+    write(root);
+    root.setAttribute("a", "1");
+    root.setAttribute("b", "2");
+    root.setAttribute("a", "3");
+    write(root);
+    root.addText("");
+    write(root);
+    let item : XmlNode = newXmlNode("item");
+    item.addText("x < y");
+    item.addText(" & z");
+    root.addChild(item);
+    root.addText("tail");
+    root.addChild(newXmlNode("end"));
+    write(root);
+    print(root.text());
+    item.addText("!"); // the parent holds the child itself, not a copy
+    write(root);
+    print(root.children().length);
+}
+
+void escaping() {
+    let node : XmlNode = newXmlNode("e");
+    node.setAttribute("v", "<>&\"' \t\n\r]]>");
+    node.addText("<>&\"' \t\n\r]]>");
+    write(node);
+    let written : string = node.toString() ?? "";
+    let back : XmlNode = parseXml(written) catch e {
+        print(e.message);
+        return;
+    };
+    let value : string = back.attribute("v") ?? "";
+    print((value == "<>&\"' \t\n\r]]>").toString());
+    print((back.text() == "<>&\"' \t\n\r]]>").toString());
+    let other : XmlNode = newXmlNode("e");
+    other.addText("\x7F ş € 🙂");
+    write(other);
+}
+
+void refused() {
+    write(newXmlNode(""));
+    write(newXmlNode("a b"));
+    write(newXmlNode("1a"));
+    write(newXmlNode("a>"));
+    write(newXmlNode("a/><x"));
+    let named : XmlNode = newXmlNode("a");
+    named.setAttribute("x='1' y", "2");
+    write(named);
+    let control : XmlNode = newXmlNode("a");
+    control.addText("\x01");
+    write(control);
+    let zero : XmlNode = newXmlNode("a");
+    let nul : byte[] = [97, 0, 98];
+    zero.setAttribute("v", nul as string);
+    write(zero);
+    let broken : byte[] = [200];
+    let bytes : XmlNode = newXmlNode("a");
+    bytes.addText(broken as string);
+    write(bytes);
+    let twice : XmlNode = newXmlNode("a");
+    twice.setAttribute("k", "1");
+    twice.attributes.push({name = "k", value = "2"});
+    write(twice);
+    let inner : XmlNode = newXmlNode("ok");
+    inner.addChild(newXmlNode("not ok"));
+    write(inner);
+    let self_ : XmlNode = newXmlNode("s");
+    self_.addChild(self_);
+    write(self_);
+    self_.content.clear(); // the cycle is broken again
+}
+
+void trips() {
+    let documents : string[] = [
+        "<a/>",
+        "<?xml version='1.0'?><!--c--><a></a><?p?>",
+        "<a x='&#10;&#9;&#13; \"' y=\"'\">\r\n <b>t&#13;</b> <![CDATA[<&]]>&gt;<c/>  </a>",
+        "<a>one<!-- -->two<?p?>three</a>",
+        "<ş:a xmlns:ş='u'><ş:b ğ='€'>ü</ş:b></ş:a>"
+    ];
+    for (const document : string in documents) {
+        round(document) catch e { print(e.message); };
+    }
+}
+
+void main() {
+    building();
+    escaping();
+    refused();
+    trips();
+}

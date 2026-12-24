@@ -1,11 +1,35 @@
 ---
 title: "yield"
-description: "yield hands a value out of an if, switch or loop that is used as a value."
+description: "yield is a shorter way to fill a variable from an if, a switch or a loop."
 ---
 
-`if`, `switch`, `while` and `for` can be used where a value is expected. `yield` hands a value out of them.
+You can write any saQut program without `yield`. It only makes two common pieces of code shorter: choosing a value and building a list. If this page is hard today, skip it and come back later.
 
-```saqut title="first.sqt"
+## Choosing a value
+
+This is the way you already know. Make a variable, then fill it inside the `if`:
+
+```saqut title="long.sqt"
+int main() {
+    let n = 7;
+    let kind : string = "";
+    if (n % 2 == 0) {
+        kind = "even";
+    } else {
+        kind = "odd";
+    }
+    print(kind);
+    return 0;
+}
+```
+
+```text output
+odd
+```
+
+The variable first holds an empty text that nobody wants. With `yield` the `if` itself gives the value:
+
+```saqut title="short.sqt"
 int main() {
     let n = 7;
     let kind : string = if (n % 2 == 0) {
@@ -22,13 +46,53 @@ int main() {
 odd
 ```
 
-`yield` does not leave the function; `return` does.
+Read `yield "odd";` as "the value is `"odd"`". Three things changed:
 
-## A loop that builds a list
+- `let kind : string =` stands in front of the `if`.
+- `yield` stands where `kind = ` stood.
+- There is a `;` after the last `}`, because the whole thing is one `let` statement.
 
-In a loop, every `yield` adds one element. The result is an [array](/arrays/).
+`switch` works the same way:
 
-```saqut title="loop.sqt"
+```saqut title="switch.sqt"
+int main() {
+    let day = 6;
+    let name : string = switch (day) {
+        case 6: yield "Saturday";
+        case 7: yield "Sunday";
+        default: yield "weekday";
+    };
+    print(name);
+    return 0;
+}
+```
+
+```text output
+Saturday
+```
+
+## Building a list
+
+The way you already know: start with an empty [array](/arrays/) and `push` in the loop.
+
+```saqut title="longlist.sqt"
+int main() {
+    let squares : int[] = [];
+    for (let i = 1; i <= 5; i += 1) {
+        squares.push(i * i);
+    }
+    print(squares.toString());
+    return 0;
+}
+```
+
+```text output
+[1, 4, 9, 16, 25]
+```
+
+With `yield` the loop itself gives the list:
+
+```saqut title="shortlist.sqt"
 int main() {
     let squares : int[] = for (let i = 1; i <= 5; i += 1) {
         yield i * i;
@@ -41,6 +105,17 @@ int main() {
 ```text output
 [1, 4, 9, 16, 25]
 ```
+
+## One word, two jobs
+
+| Where | What `yield x;` does | What you get |
+|---|---|---|
+| `if`, `switch`, [`catch`](/errors/) | gives the value and **ends** the block | one value |
+| `for`, `while` | adds one element and the loop **goes on** | an array |
+
+And `return`? It ends the whole function. `yield` never leaves the function.
+
+## Leaving elements out
 
 A round without `yield` adds nothing, so a loop can filter:
 

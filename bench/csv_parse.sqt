@@ -1,0 +1,29 @@
+// `parseCsv` of a text of about 4 MB (80000 rows, one quoted field each), 5 passes; every pass
+// looks up one column in every row and writes the table again.
+import { parseCsv, Csv, CsvRow } from "csv";
+
+Result<void> run() {
+    let pieces : string[] = ["id,name,city,note\r\n"];
+    for (let i : int = 0; i < 80000; i += 1) {
+        pieces.push(i as string + ",name number " + i as string + ",\"London, UK\",a note of some length\r\n");
+    }
+    let text : string = pieces.join("");
+    let total : long = 0;
+    for (let pass : int = 0; pass < 5; pass += 1) {
+        let table : Csv = parseCsv(text)?;
+        for (const row : CsvRow in table.rows()) {
+            total += row.get("city")?.byteLength as long;
+        }
+        total += table.toString().byteLength as long;
+    }
+    print(total as string);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

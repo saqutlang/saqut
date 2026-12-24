@@ -1,0 +1,100 @@
+// `json`: a value crosses threads like any other, by `copy` and by move; nothing leaks.
+// OUTPUT: worker {"n":0,"list":[1,2,3],"name9":9,"worker":true}
+// OUTPUT: main keeps {"n":0,"list":[1,2,3],"name9":9}
+// OUTPUT: moved {"n":0,"list":[1,2,3],"name9":9} 9
+// OUTPUT: from worker {"made":["on","a","thread"]}
+// OUTPUT: sum 4950
+// NO_LEAK
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+Json sample() {
+    let o : Json = newJsonObject();
+    o.set("n", 0);
+    let list : Json = newJsonArray();
+    list.push(1);
+    list.push(2);
+    list.push(3);
+    o.set("list", list);
+    for (let i : int = 0; i < 20; i += 1) {
+        o.set("name" + (i as string), i);
+    }
+    let small : Json = newJsonObject();
+    small.set("n", 0);
+    small.set("list", list);
+    small.set("name9", 9);
+    return small;
+}
+
+void changer(values : channel<Json>, done : channel<bool>) {
+    let value : Json = values.receive() else {
+        done.send(false);
+        return;
+    };
+    value.set("worker", true);
+    print("worker " + written(value));
+    done.send(true);
+}
+
+void reader(values : channel<Json>, done : channel<bool>) {
+    let value : Json = values.receive() else {
+        done.send(false);
+        return;
+    };
+    let n : int = value.getInt("name9") ?? -1;
+    print("moved " + written(value) + " " + n.toString());
+    done.send(true);
+}
+
+void maker(out : channel<Json>) {
+    let o : Json = parseJson("{{\"made\":[\"on\",\"a\",\"thread\"]}}") catch e { return; };
+    out.send(o);
+}
+
+void adder(values : channel<Json>, sums : channel<int>) {
+    let total : int = 0;
+    for (const value : Json in values) {
+        total += value.getInt("k42") ?? 0;
+    }
+    sums.send(total);
+}
+
+int main() {
+    let values : channel<Json> = channel<Json>(1);
+    let done : channel<bool> = channel<bool>(1);
+    let value : Json = sample();
+    values.send(copy value);
+    spawn changer(values, done);
+    done.receive();
+    print("main keeps " + written(value));
+
+    values.send(value);
+    spawn reader(values, done);
+    done.receive();
+
+    let made : channel<Json> = channel<Json>(1);
+    spawn maker(made);
+    let got : Json = made.receive() else { return 1; };
+    print("from worker " + written(got));
+
+    let stream : channel<Json> = channel<Json>(4);
+    let sums : channel<int> = channel<int>(1);
+    spawn adder(stream, sums);
+    for (let i : int = 0; i < 100; i += 1) {
+        let o : Json = newJsonObject();
+        for (let k : int = 0; k < 50; k += 1) {
+            o.set("k" + (k as string), k + i - 42);
+        }
+        stream.send(o);
+    }
+    stream.close();
+    print("sum " + (sums.receive() ?? 0).toString());
+    return 0;
+}

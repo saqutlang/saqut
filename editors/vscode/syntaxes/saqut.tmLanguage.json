@@ -66,6 +66,7 @@
         { "match": "\\b(?:if|else|while|for|in|switch|case|default|break|continue|return|yield|catch|scope|spawn|detached)\\b", "name": "keyword.control.saqut" },
         { "match": "\\b(?:public|private|protected|virtual|override|export|isolated)\\b", "name": "storage.modifier.saqut" },
         { "match": "\\b(?:let|const|class|struct|enum|interface|extends|implements|import|from|type|self)\\b", "name": "keyword.other.declaration.saqut" },
+        { "match": "(?<!\\.)\\b(?:is|match|union|abstract|constructor|async|await|try|throw|finally|operator|typeof|instanceof|macro|defer)\\b", "name": "keyword.other.reserved.saqut" },
         { "match": "\\b(?:new|as)\\b", "name": "keyword.operator.word.saqut" },
         { "match": "\\b(?:copy|move|share|lock)\\b", "name": "keyword.other.ownership.saqut" },
         { "match": "\\b(?:this|super)\\b", "name": "variable.language.saqut" },

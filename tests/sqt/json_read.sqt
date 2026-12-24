@@ -1,0 +1,145 @@
+// `json`: reading fields and items. A missing field and a field of another type are two errors.
+// OUTPUT: Ada 36 36 36.0 true
+// OUTPUT: field "nick" is missing
+// OUTPUT: field "name": expected an int, found a string
+// OUTPUT: field "age": expected a string, found the number 36
+// OUTPUT: field "age": expected a boolean, found the number 36
+// OUTPUT: field "gone": expected an int, found null
+// OUTPUT: field "tags": expected a number, found an array
+// OUTPUT: field "more": expected a long, found an object
+// OUTPUT: field "ok": expected a string, found a boolean
+// OUTPUT: field "x": expected an object, found an array
+// OUTPUT: field "x" is missing
+// OUTPUT: true false false false
+// OUTPUT: name,age,big,tags,more,gone,ok
+// OUTPUT: 7 2 1 expected an array or an object, found null expected an array or an object, found a boolean
+// OUTPUT: a
+// OUTPUT: expected an int, found a string
+// OUTPUT: 5000000000
+// OUTPUT: 1111111
+// OUTPUT: expected a string, found null
+// OUTPUT: expected a boolean, found an object
+// OUTPUT: keys are a copy: 7
+// OUTPUT: expected an array, found an object
+// OUTPUT: expected an object, found null
+import { parseJson, Json } from "json";
+
+string intText(value : Json, name : string) {
+    let number : int = value.getInt(name) catch e {
+        return e.message;
+    };
+    return number as string;
+}
+
+string countText(value : Json) {
+    let count : int = value.count() catch e {
+        return e.message;
+    };
+    return count.toString();
+}
+
+string boolText(value : bool) {
+    return value.toString();
+}
+
+int main() {
+    let text : string = "{{\"name\": \"Ada\", \"age\": 36, \"big\": 5000000000, \"tags\": [\"a\", 2], \"more\": {{\"d\": 1}}, \"gone\": null, \"ok\": true}}";
+    let user : Json = parseJson(text) catch e {
+        print(e.message);
+        return 1;
+    };
+    let name : string = user.getString("name") ?? "?";
+    let age : int = user.getInt("age") ?? -1;
+    let longAge : long = user.getLong("age") ?? -1;
+    let real : double = user.getDouble("age") ?? -1.0;
+    let ok : bool = user.getBool("ok") ?? false;
+    print(name + " " + (age as string) + " " + (longAge as string) + " " + (real as string) + ".0 " + ok.toString());
+
+    print(intText(user, "nick"));
+    print(intText(user, "name"));
+    let a : string = user.getString("age") catch e {
+        yield e.message;
+    };
+    print(a);
+    let b : bool = user.getBool("age") catch e {
+        print(e.message);
+        yield false;
+    };
+    print(intText(user, "gone"));
+    let c : double = user.getDouble("tags") catch e {
+        print(e.message);
+        yield 0.0;
+    };
+    let d : long = user.getLong("more") catch e {
+        print(e.message);
+        yield 0;
+    };
+    let f : string = user.getString("ok") catch e {
+        yield e.message;
+    };
+    print(f);
+    let list : Json = parseJson("[1]") catch e { return 1; };
+    print(intText(list, "x"));
+    let g : Json = user.get("x") catch e {
+        print(e.message);
+        yield list;
+    };
+
+    print(boolText(user.has("age")) + " " + boolText(user.has("Age")) + " " + boolText(user.has(""))
+          + " " + boolText(list.has("x")));
+    let fields : string[] = user.keys() catch e { return 1; };
+    print(fields.join(","));
+    let tags : Json = user.get("tags") catch e { return 1; };
+    let more : Json = user.get("more") catch e { return 1; };
+    let gone : Json = user.get("gone") catch e { return 1; };
+    let okValue : Json = user.get("ok") catch e { return 1; };
+    print(countText(user) + " " + countText(tags) + " " + countText(more) + " " + countText(gone)
+          + " " + countText(okValue));
+    let elements : Json[] = tags.items() catch e { return 1; };
+    for (const item : Json in elements) {
+        let s : string = item.asString() catch e {
+            continue;
+        };
+        print(s);
+    }
+    let first : Json = elements[0];
+    let n : int = first.asInt() catch e {
+        print(e.message);
+        yield 0;
+    };
+    let big : Json = user.get("big") catch e { return 1; };
+    print((big.asLong() ?? 0) as string);
+    let number : Json = user.get("age") catch e { return 1; };
+    let kinds : bool[] = [gone.isNull(), okValue.isBool(), number.isNumber(), first.isString(),
+                          tags.isArray(), more.isObject(), !number.isNull() && !gone.isObject()];
+    let marks : string = "";
+    for (const yes : bool in kinds) {
+        if (yes) {
+            marks = marks + "1";
+        } else {
+            marks = marks + "0";
+        }
+    }
+    print(marks);
+    let s : string = gone.asString() catch e {
+        yield e.message;
+    };
+    print(s);
+    let t : bool = more.asBool() catch e {
+        print(e.message);
+        yield false;
+    };
+    let names : string[] = user.keys() catch e { return 1; };
+    names.push("zzz");
+    let after : string[] = user.keys() catch e { return 1; };
+    print("keys are a copy: " + after.length.toString());
+    let notArray : Json[] = user.items() catch e {
+        print(e.message);
+        yield elements;
+    };
+    let notObject : string[] = gone.keys() catch e {
+        print(e.message);
+        yield names;
+    };
+    return 0;
+}

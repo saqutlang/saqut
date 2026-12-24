@@ -1,0 +1,58 @@
+// `json`: a few megabytes, 100 000 names in one object and long strings. A quadratic step in
+// reading, writing or looking up would not finish in time.
+// OUTPUT: read 100000 100000 4999950000
+// OUTPUT: same true 3266683
+// OUTPUT: line 1, column 1777782: expected a new name, found duplicate name "key0"
+// OUTPUT: 1500000 2500002
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+
+// The text of a value, or what `toString` says is wrong with it.
+string written(value : Json) {
+    let text : string = value.toString() catch e {
+        return e.message;
+    };
+    return text;
+}
+
+int main() {
+    let names : string[] = [];
+    let items : string[] = [];
+    for (let i : int = 0; i < 100000; i += 1) {
+        names.push("\"key" + (i as string) + "\": " + (i as string));
+        items.push("\"value " + (i as string) + "\\n\"");
+    }
+    let members : string = names.join(",");
+    let text : string = "{{\"o\":{{" + members + "}},\"a\":[" + items.join(",") + "]}}";
+    let value : Json = parseJson(text) catch e {
+        print(e.message);
+        return 1;
+    };
+    let o : Json = value.get("o") catch e { return 1; };
+    let a : Json = value.get("a") catch e { return 1; };
+    let total : long = 0;
+    let elements : Json[] = a.items() catch e { return 1; };
+    let found : string[] = o.keys() catch e { return 1; };
+    for (const key : string in found) {
+        total += o.getLong(key) ?? 0;
+    }
+    print("read " + (o.count() ?? 0).toString() + " " + elements.length.toString() + " " + total.toString());
+    let written : string = written(value);
+    let again : Json = parseJson(written) catch e { return 1; };
+    print("same " + (written(again) == written).toString() + " " + written.byteLength.toString());
+
+    let twice : Json = parseJson("{{" + members + ",\"key0\":0}}") catch e {
+        print(e.message);
+        yield o;
+    };
+
+    // one long string, plain and with escapes
+    let block : string[] = [];
+    for (let i : int = 0; i < 500000; i += 1) {
+        block.push("a\\t");
+        block.push("é");
+    }
+    let long_ : Json = parseJson("\"" + block.join("") + "\"") catch e { return 1; };
+    let inside : string = long_.asString() ?? "";
+    print(inside.length.toString() + " " + written(long_).byteLength.toString());
+    return 0;
+}

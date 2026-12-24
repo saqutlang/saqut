@@ -32,14 +32,18 @@ StackPool &stackPool() {
     return *pool;
 }
 
+[[noreturn]] void outOfMemory(const char *detail) {
+    std::fflush(stdout); // what the program printed before
+    std::fprintf(stderr, "panic: out of memory%s at <unknown>:0:0\n", detail);
+    _exit(101);
+}
+
 char *mapAlignedStack() {
     constexpr size_t kSize = config::kStackAlignBytes;
     void *raw = mmap(nullptr, kSize * 2, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (raw == MAP_FAILED) {
-        std::fputs("panic: out of memory at <unknown>:0:0\n", stderr);
-        _exit(101);
-    }
+    if (raw == MAP_FAILED)
+        outOfMemory("");
     auto start = reinterpret_cast<uintptr_t>(raw);
     uintptr_t aligned = (start + kSize - 1) & ~(uintptr_t)(kSize - 1);
     if (aligned > start)
@@ -56,13 +60,9 @@ GreenThread *mapThread(size_t usableBytes) {
     // Before the first write: a write into a writable reservation may bring in a huge page, whose
     // pages would stay resident in the guard region.
     if (compilerMutation() != 179 && // mutation 179: no guard region below the stack
-        mprotect(guardLow, (size_t)(guardHigh - guardLow), PROT_NONE) != 0) {
+        mprotect(guardLow, (size_t)(guardHigh - guardLow), PROT_NONE) != 0)
         // The guard splits the mapping, so this is the call that meets the kernel's limit.
-        std::fputs("panic: out of memory: cannot map a thread stack, too many live threads for "
-                   "vm.max_map_count at <unknown>:0:0\n",
-                   stderr);
-        _exit(101);
-    }
+        outOfMemory(": cannot map a thread stack, too many live threads for vm.max_map_count");
     madvise(base, config::kStackRecordBytes, MADV_NOHUGEPAGE);
     auto *thread = new (base) GreenThread();
     thread->magic = kThreadMagic;
@@ -110,12 +110,16 @@ void resetRecord(GreenThread *thread) {
         asanUnpoisonStack(thread->guardHigh, thread->usableBytes);
 }
 
-// Entered instead of the faulting frame when a spawned thread overflowed: it runs on the top of
-// that thread's stack, whose frames are abandoned anyway (K-120/12).
-[[noreturn]] void overflowEndsThread() {
+// Entered instead of the faulting frame when a stack overflowed: it runs on the top of that stack,
+// whose frames are abandoned anyway (K-120/12). A panic like any other: it ends a spawned thread,
+// and the program when `main` overflowed, after writing what was printed.
+[[noreturn]] void overflowPanics() {
     if (kAsanFibers)
         asanUnpoisonStack(currentThread()->stackTop - 64 * 1024, 64 * 1024);
-    threadHandlePanic(PANIC_STACK_OVERFLOW, nullptr, 0, 0);
+    threadHandlePanic(PANIC_STACK_OVERFLOW, nullptr, 0, 0); // returns for `main` only
+    // not `rt_panic`: a debugger has reported the fault and would stop there once more
+    std::fflush(stdout);
+    std::fprintf(stderr, "panic: %s at <unknown>:0:0\n", panicMessage(PANIC_STACK_OVERFLOW));
     _exit(101);
 }
 
@@ -127,10 +131,11 @@ void overflowHandler(int, siginfo_t *info, void *context) {
     GreenThread *thread = tlsWorker ? tlsWorker->current.load(std::memory_order_relaxed) : nullptr;
     char *fault = static_cast<char *>(info->si_addr);
     if (thread && fault >= thread->guardLow && fault < thread->guardHigh) {
-        if (thread->panicEndsThread && compilerMutation() != 204) { // mutation 204
+        // mutation 204: an overflow ends the program at once
+        if (compilerMutation() != 204) {
             uintptr_t top = (reinterpret_cast<uintptr_t>(thread->stackTop) - 256) & ~(uintptr_t)15;
             uc->uc_mcontext.gregs[REG_RSP] = static_cast<greg_t>(top - 8);
-            uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(&overflowEndsThread);
+            uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(&overflowPanics);
             return;
         }
         static const char message[] = "panic: stack overflow at <unknown>:0:0\n";

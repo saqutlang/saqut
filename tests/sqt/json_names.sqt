@@ -1,0 +1,46 @@
+// `json`: objects with more names than the small ones (the table of names): every name is found,
+// a second one is a duplicate, `set` replaces, the order stays.
+// OUTPUT: found 1000 missing 1000
+// OUTPUT: 1000 n0 n999 77
+// OUTPUT: line 1, column 104: expected a new name, found duplicate name "k3"
+// OUTPUT: line 1, column 104: expected a new name, found duplicate name "k11"
+import { parseJson, newJsonObject, Json } from "json";
+
+int main() {
+    let o : Json = newJsonObject();
+    for (let i : int = 0; i < 1000; i += 1) {
+        o.set("n" + (i as string), i);
+    }
+    o.set("n500", 77);
+    let found : int = 0;
+    let missing : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        let value : int = o.getInt("n" + (i as string)) ?? -1;
+        if (value == i || (i == 500 && value == 77)) {
+            found += 1;
+        }
+        if (!o.has("m" + (i as string))) {
+            missing += 1;
+        }
+    }
+    print("found " + (found as string) + " missing " + (missing as string));
+    let names : string[] = o.keys() catch e {
+        print(e.message);
+        return 1;
+    };
+    print((o.count() ?? 0).toString() + " " + names[0] + " " + names[999] + " " + (o.getInt("n500") ?? 0).toString());
+
+    for (const again : string in ["k3", "k11"]) {
+        let text : string = "{{";
+        for (let i : int = 0; i < 14; i += 1) {
+            text = text + "\"k" + (i as string) + "\":0,";
+        }
+        text = text + "\"" + again + "\":1}}";
+        let value : Json = parseJson(text) catch e {
+            print(e.message);
+            continue;
+        };
+        print("accepted");
+    }
+    return 0;
+}

@@ -1,0 +1,37 @@
+// Builds about 3 MB of JSON, then reads it and writes it again ten times. Run:
+//   saqut run --time bench/json_parse.sqt
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+
+Result<string> sample() {
+    let list : Json = newJsonArray();
+    for (let i : int = 0; i < 30000; i += 1) {
+        let item : Json = newJsonObject();
+        item.set("id", i);
+        item.set("name", "item " + (i as string));
+        item.set("price", (i as double) * 0.25);
+        item.set("active", i % 3 == 0);
+        item.set("note", "a line\nwith \"quotes\" and é");
+        list.push(item);
+    }
+    return list.toString()?;
+}
+
+Result<void> measure() {
+    let text : string = sample()?;
+    let total : long = 0;
+    for (let round : int = 0; round < 10; round += 1) {
+        let value : Json = parseJson(text)?;
+        let written : string = value.toString()?;
+        total += written.byteLength as long;
+    }
+    print(text.byteLength.toString() + " " + total.toString());
+    return;
+}
+
+int main() {
+    measure() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

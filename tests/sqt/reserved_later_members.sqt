@@ -1,0 +1,46 @@
+// DECISIONS.md K-150: a word kept for later is free where it is only reached through a dot: a
+// method, a field, an enum value, a named field of a literal.
+interface Matcher { bool match(a : int); }
+class Node implements Matcher {
+    public is : int;
+    public defer : string;
+    public Node() { this.is = 1; this.defer = "d"; }
+    public virtual bool match(a : int) { return a == this.is; }
+    public void union(other : Node) { this.is += other.is; }
+    public int async(a : int) { return a; }
+    public {
+        int await() { return this.async(2); }
+        opt<int> try() { return null; }
+    }
+}
+class Leaf extends Node {
+    public Leaf() { super(); }
+    public override bool match(a : int) { return a == 1; }
+}
+enum Kind { match, throw, finally }
+struct Box { match : int; typeof : int; operator : int; macro : int; instanceof : int; abstract : int; constructor : int; }
+int check(m : Matcher) { if (m.match(1)) { return 1; } return 0; }
+int main() {
+    let node : Node = new Leaf();
+    node.union(new Node());
+    print(node.is);
+    print(node.defer);
+    print(node.await() + check(new Node()));
+    print(node.try() ?? 7);
+    let box : Box = {match = 1, typeof = 2, operator = 3, macro = 4, instanceof = 5, abstract = 6, constructor = 7};
+    box.match += 10;
+    print(box.match + box.typeof + box.operator + box.macro + box.instanceof + box.abstract + box.constructor);
+    let kind : Kind = Kind.throw;
+    switch (kind) {
+    case Kind.match: print("m");
+    case Kind.throw: print("t");
+    case Kind.finally: print("f");
+    }
+    return 0;
+}
+// OUTPUT: 2
+// OUTPUT: d
+// OUTPUT: 3
+// OUTPUT: 7
+// OUTPUT: 38
+// OUTPUT: t
