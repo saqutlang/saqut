@@ -1,0 +1,57 @@
+// A `Regex` is a plain value: two threads search with copies of it while the first one uses the
+// original, and a match crosses a channel. Nothing leaks.
+// OUTPUT: one 3000 two 3000 main 3000
+// OUTPUT: sent ab-12 ab 12
+// OUTPUT: moved 1
+// NO_LEAK
+import { compileRegex, Regex, Match } from "regex";
+
+int countIn(regex : Regex) {
+    let total : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        total += regex.findAll("ab-1 cd-2 ef-3").length;
+    }
+    return total;
+}
+
+void work(regex : Regex, out : channel<int>) {
+    out.send(countIn(regex));
+}
+
+void send(regex : Regex, out : channel<Match>) {
+    let found : Match = regex.find("x ab-12 b-2") else {
+        out.close();
+        return;
+    };
+    out.send(found);
+}
+
+int main() {
+    let regex : Regex = compileRegex("\\b(?<key>[a-z]+)-(\\d+)") catch e {
+        print(e.message);
+        return 1;
+    };
+    let copied : channel<int> = channel<int>(1);
+    let shared : channel<int> = channel<int>(1);
+    spawn work(copy regex, copied);
+    spawn work(copy regex, shared);
+    let here : int = countIn(regex);
+    print("one " + ((copied.receive() ?? 0) as string) + " two " +
+          ((shared.receive() ?? 0) as string) + " main " + (here as string));
+    let matches : channel<Match> = channel<Match>(1);
+    spawn send(copy regex, matches);
+    let found : Match = matches.receive() else {
+        return 1;
+    };
+    print("sent " + found.text + " " + (found.group("key") ?? "-") + " " + (found.groups[1] ?? "-"));
+    let last : channel<Match> = channel<Match>(1);
+    let other : Regex = compileRegex("b-(?<key>\\d)") catch e {
+        return 1;
+    };
+    spawn send(other, last);
+    let moved : Match = last.receive() else {
+        return 1;
+    };
+    print("moved " + (moved.group("key") ?? "-"));
+    return 0;
+}

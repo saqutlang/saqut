@@ -1,0 +1,67 @@
+// `regex`: groups, `findAll`, `replace` and `split`, the empty matches of them as in Python.
+// OUTPUT: 2026-12-25 4 14 year=2026 day=25 none=- wrong=- groups=3
+// OUTPUT: optional a - - b
+// OUTPUT: all 0:0 1:1 2:3 3:3
+// OUTPUT: all 0:0 0:1 1:1 2:2
+// OUTPUT: -a-b--d-
+// OUTPUT: -a-b-c-
+// OUTPUT: |a|b|c|
+// OUTPUT: one|two|three||
+// OUTPUT: a|+|1|b|-||c
+// OUTPUT: 25.12.2026 25.12.2026 [2026-12-25] $ 2026x
+// OUTPUT: $4 $none ${year ${} $ 25$
+// OUTPUT: unchanged [] [] 1
+// OUTPUT: a+b+c a|b|c
+// NO_LEAK
+import { compileRegex, Regex, Match } from "regex";
+
+string spans(regex : Regex, text : string) {
+    let line : string = "all";
+    for (const found : Match in regex.findAll(text)) {
+        line = line + " " + (found.start as string) + ":" + (found.end as string);
+    }
+    return line;
+}
+
+Result<void> run() {
+    let date : Regex = compileRegex("(?<year>\\d{{4}})-(\\d\\d)-(?<day>\\d\\d)")?;
+    let found : Match = date.find("on: 2026-12-25.") else {
+        return;
+    };
+    print(found.text + " " + (found.start as string) + " " + (found.end as string) + " year=" +
+          (found.group("year") ?? "-") + " day=" + (found.group("day") ?? "-") + " none=" +
+          (found.group("none") ?? "-") + " wrong=" + (found.group("") ?? "-") + " groups=" +
+          (found.groups.length as string));
+    let either : Match = compileRegex("(a)|(b)")?.find("a") else {
+        return;
+    };
+    let other : Match = compileRegex("(a)|(b)")?.find("b") else {
+        return;
+    };
+    print("optional " + (either.groups[0] ?? "-") + " " + (either.groups[1] ?? "-") + " " +
+          (other.groups[0] ?? "-") + " " + (other.groups[1] ?? "-"));
+    let stars : Regex = compileRegex("x*")?;
+    print(spans(stars, "abx"));
+    print(spans(compileRegex("|a")?, "ab"));
+    print(stars.replace("abxd", "-"));
+    print(stars.replace("abc", "-"));
+    print(stars.split("abc").join("|"));
+    print(compileRegex("\\s*,\\s*")?.split("one , two,three,,").join("|"));
+    print(compileRegex("([+-])(\\d)?")?.split("a+1b-c").join("|"));
+    print(date.replace("2026-12-25", "${{day}}.$2.$year") + " " + date.replace("2026-12-25", "$3.$2.$1") +
+          " " + date.replace("2026-12-25", "[$0] $$") + " " + date.replace("2026-12-25", "$1x"));
+    print(date.replace("2026-12-25", "$4 $none ${{year ${{}} $ $day$"));
+    let nothing : Regex = compileRegex("z")?;
+    print(nothing.replace("unchanged", "-") + " [" + nothing.replace("", "-") + "] [" +
+          nothing.split("").join("|") + "] " + (nothing.split("").length as string));
+    print("a.b.c".replace(".", "+") + " " + "a.b.c".split(".").join("|"));
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

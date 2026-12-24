@@ -1,0 +1,63 @@
+// `regex` on letters that are more than one byte: positions count letters like `slice` and
+// `indexOf`, "i" is simple case folding, and text that is not UTF-8 does not crash.
+// OUTPUT: İstanbul 0 8 true
+// OUTPUT: çığ 12 15 true
+// OUTPUT: 😀😀 16 18 true
+// OUTPUT: i [i] [I] null null
+// OUTPUT: İ null [İ] null
+// OUTPUT: more [K] [ſ] [Σ] [ς] [ẞ] [ÇÖ]
+// OUTPUT: words çay|şekeri|ılık|42|٤٢
+// OUTPUT: classes [şç] [ğü] true false
+// OUTPUT: broken 3 [a] [b] 3 1
+import { compileRegex, Regex, Match } from "regex";
+
+string one(pattern : string, text : string, flags : string) {
+    let regex : Regex = compileRegex(pattern, flags) catch e {
+        return e.message;
+    };
+    let found : Match = regex.find(text) else {
+        return "null";
+    };
+    return "[" + found.text + "]";
+}
+
+Result<void> run() {
+    let text : string = "İstanbul'da çığ 😀😀 var";
+    for (const pattern : string in ["İ\\w+", "ç[ığ]+", "😀+"]) {
+        let found : Match = compileRegex(pattern)?.find(text) else {
+            return;
+        };
+        let same : bool = text.slice(found.start, found.end) == found.text;
+        print(found.text + " " + (found.start as string) + " " + (found.end as string) + " " +
+              same.toString());
+    }
+    print("i " + one("i", "i", "i") + " " + one("i", "I", "i") + " " + one("i", "İ", "i") + " " +
+          one("i", "ı", "i"));
+    print("İ " + one("İ", "i", "i") + " " + one("İ", "İ", "i") + " " + one("ı", "I", "i"));
+    print("more " + one("k", "K", "i").replace("K", "K") + " " + one("S", "ſ", "i") + " " +
+          one("σ", "Σ", "i") + " " + one("[α-ω]", "ς", "i") + " " + one("ß", "ẞ", "i") + " " +
+          one("[^a]+", "aÇÖ", "i"));
+    let words : string[] = [];
+    for (const found : Match in compileRegex("\\w+")?.findAll("çay, şekeri (ılık) 42 ٤٢!")) {
+        words.push(found.text);
+    }
+    print("words " + words.join("|"));
+    print("classes " + one("[çş]+", "aşçz", "") + " " + one("[à-ž]+", "xğüx", "") + " " +
+          compileRegex("\\s\\d")?.matches(" ٣").toString() + " " +
+          compileRegex("^.$")?.matches("é").toString());
+    let data : byte[] = [97, 255, 98];
+    let broken : string = data as string;
+    let pieces : Match[] = compileRegex(".")?.findAll(broken);
+    print("broken " + (pieces.length as string) + " " + one("a", broken, "") + " " + one("b", broken, "") +
+          " " + (compileRegex("[^ab]")?.replace(broken, "?").length as string) + " " +
+          (compileRegex("\\W")?.findAll(broken).length as string));
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
