@@ -1,0 +1,52 @@
+// `dotenv`: loading sets what the environment lacks and never overwrites; a broken or missing file
+// sets nothing and names the path.
+// OUTPUT: kept [mine] [] new [last] [x y]
+// OUTPUT: loadEnvFile true line 2, column 2: expected '=', found end of line
+// OUTPUT: null
+// OUTPUT: true
+// OUTPUT: loadEnvFile true invalid UTF-8 at byte 2
+// NO_LEAK
+import { loadEnvFile } from "dotenv";
+import { env, setEnv } from "sys";
+import { createTempDirectory, writeFile, removeAll } from "fs";
+
+Result<void> run(folder : string) {
+    setEnv("SQT_DOTENV_A", "mine")?;
+    setEnv("SQT_DOTENV_B", "")?;
+    let path : string = folder + "/.env";
+    writeFile(path, ("SQT_DOTENV_A=theirs\nSQT_DOTENV_B=theirs\nSQT_DOTENV_C=first\nSQT_DOTENV_C=last\n" +
+                    "export SQT_DOTENV_D='x y'\n") as byte[])?;
+    loadEnvFile(path)?;
+    print("kept [" + (env("SQT_DOTENV_A") ?? "null") + "] [" + (env("SQT_DOTENV_B") ?? "null") +
+          "] new [" + (env("SQT_DOTENV_C") ?? "null") + "] [" + (env("SQT_DOTENV_D") ?? "null") + "]");
+    writeFile(path, "SQT_DOTENV_E=1\nx\n" as byte[])?;
+    loadEnvFile(path) catch e {
+        let parts : string[] = e.message.split("\": ");
+        print("loadEnvFile " + parts[0].endsWith("/.env").toString() + " " + parts[1]);
+    };
+    print(env("SQT_DOTENV_E") ?? "null");
+    loadEnvFile(folder + "/none") catch e {
+        print(e.message.contains("/none").toString());
+    };
+    let bad : byte[] = [65, 61, 255];
+    writeFile(path, bad)?;
+    loadEnvFile(path) catch e {
+        let parts : string[] = e.message.split("\": ");
+        print("loadEnvFile " + parts[0].endsWith("/.env").toString() + " " + parts[1]);
+    };
+    return;
+}
+
+int main() {
+    let folder : string = createTempDirectory("saqut-dotenv") catch e {
+        print(e.message);
+        return 1;
+    };
+    run(folder) catch e {
+        print(e.message);
+    };
+    removeAll(folder) catch e {
+        print(e.message);
+    };
+    return 0;
+}
