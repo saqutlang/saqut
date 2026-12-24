@@ -1,4 +1,4 @@
-// `import { readLine, readAll, readBytes } from "stdin";` (DECISIONS.md K-132, K-139). The input
+// `import { read, readLine, readAll, readBytes } from "stdin";` (DECISIONS.md K-132, K-139). The input
 // is bytes taken as they are (`decode` of "utf8" checks them). One buffer for the whole program:
 // threads that read at the same time never split a line between them. A thread that waits for
 // input parks; the others go on. The body is src/runtime/ffi_stdin.cpp.
@@ -6,6 +6,8 @@
 // Appends to `data`; mode 0: one line without its `\n`, mode 1: all that is left. Returns 0 when
 // it appended, 1 at the end of the input, 2 when the input cannot be read (`reason` says why).
 int fetch(mode : int, data : byte[]) : rt_stdin_read from "runtime";
+
+int fetchSome(max : int, data : byte[]) : rt_stdin_read_some from "runtime";
 
 string reason() : rt_ffi_error_reason from "runtime";
 
@@ -23,6 +25,21 @@ export Result<opt<string>> readLine() {
     return data as string;
 }
 
+// At least one and at most `max` bytes, as soon as there are any: one key press of a terminal in
+// raw mode (`setRaw` of "terminal"), a part of a pipe or a file. An empty array: the input has
+// ended. Nothing is lost between this and `readLine`. `max` below 1 is an error.
+export Result<byte[]> read(max : int) {
+    if (max < 1) {
+        return Error("read: `max` must be at least 1");
+    }
+    let data : byte[] = [];
+    if (fetchSome(max, data) == 2) {
+        return Error("read: " + reason());
+    }
+    return data;
+}
+
+// All that is left of the input, as bytes.
 export Result<byte[]> readBytes() {
     let data : byte[] = [];
     let status : int = fetch(1, data);
@@ -32,6 +49,7 @@ export Result<byte[]> readBytes() {
     return data;
 }
 
+// All that is left of the input, as text.
 export Result<string> readAll() {
     let data : byte[] = readBytes()?;
     return data as string;

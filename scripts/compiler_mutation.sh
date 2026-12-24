@@ -452,7 +452,12 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 885 a waiting owned value is not listed (leak)     886 only `?` is seen as a way out (leak)
 # 887 a consumed value stays listed (double release) 888 the new mutex waiting for its value leaks
 # 889 a way out below a call is not seen (leak)
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889)" # 129 was never defined
+# 900 `read` drops what `readLine` left over      901 an ending program leaves the terminal raw
+# 902 a fatal signal leaves the terminal raw      903 Ctrl-C stays a signal in raw mode
+# 904 `setRaw` drops what was typed (TCSAFLUSH)   905 `setRaw(true)` twice saves the raw setting
+# 906 an unsubscribed signal is not guarded again 907 `size` asks standard output only
+# (terminal_mode.cpp, ffi_terminal.cpp, ffi_stdin.cpp; tests/terminal.py)
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -544,6 +549,7 @@ for n in $MUTATIONS; do
     57[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     849|85[0-9]|86[0-57]) binary="$(dirname "$0")/../tests/http.py"; suite=$saqut; label='^http tests' ;;
     808|819) binary="$(dirname "$0")/../tests/net.py"; suite=$saqut; label='^net tests' ;;
+    90[0-7]) binary="$(dirname "$0")/../tests/terminal.py"; suite=$saqut; label='^terminal tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
     53[0-9]|54[0-7]) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     765|771) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;

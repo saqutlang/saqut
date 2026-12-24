@@ -412,6 +412,9 @@ if(Python3_FOUND)
     # `http` against raw sockets: smuggling, times, limits, leaks, under run and ahead of time
     add_test(NAME http COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.py" $<TARGET_FILE:saqut>)
     set_tests_properties(http PROPERTIES TIMEOUT 600)
+    # raw mode and the terminal size over a pseudo-terminal, under run and ahead of time
+    add_test(NAME terminal COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/terminal.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(terminal PROPERTIES TIMEOUT 600)
 endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)

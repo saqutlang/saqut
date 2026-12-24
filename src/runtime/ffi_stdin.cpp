@@ -12,6 +12,7 @@
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <mutex>
@@ -26,7 +27,7 @@ namespace {
 
 constexpr int kInput = 0;
 constexpr size_t kChunk = 65536;
-enum Mode { kLine = 0, kAll = 1 };
+enum Mode { kLine = 0, kAll = 1, kSome = 2 };
 
 // Never destroyed: a pool thread may still read when the process exits.
 struct Input {
@@ -42,7 +43,7 @@ Input &input() {
 }
 
 // Under the lock: true when the request can be answered; `status` is 0 (data in `taken`) or 1.
-bool take(Input &state, int mode, std::string &taken, int &status) {
+bool take(Input &state, int mode, size_t max, std::string &taken, int &status) {
     size_t length, consumed;
     if (mode == kLine) {
         size_t newline = state.buffer.find('\n', state.scanned);
@@ -58,9 +59,11 @@ bool take(Input &state, int mode, std::string &taken, int &status) {
                 length = 0, state.buffer.resize(state.start), consumed = 0;
         }
     } else {
-        if (!state.ended)
+        // `kSome` answers with whatever is there, `kAll` waits for the end
+        size_t held = state.buffer.size() - state.start;
+        if (!state.ended && (mode == kAll || held == 0))
             return false;
-        length = consumed = state.buffer.size() - state.start;
+        length = consumed = mode == kSome ? std::min(held, max) : held;
     }
     // the end of the input: nothing left (an empty line has its `\n`)
     status = consumed == 0 ? 1 : 0;
@@ -133,14 +136,16 @@ int more(Input &state, std::unique_lock<std::mutex> &lock) {
 
 } // namespace
 
-extern "C" int32_t rt_stdin_read(int32_t mode, void *data) {
-    stackHeadroom();
+namespace {
+
+// 0: appended to `data` (nothing, for `kSome`, at the end of the input), 1: end, 2: error.
+int32_t readInput(int mode, size_t max, void *data) {
     std::fflush(stdout); // a prompt printed before is seen before the program waits
     std::string taken;
     int status = 0;
     for (;;) {
         std::unique_lock<std::mutex> lock(input().mutex);
-        if (take(input(), mode, taken, status))
+        if (take(input(), mode, max, taken, status))
             break;
         if (int error = more(input(), lock)) {
             setForeignError(error);
@@ -150,6 +155,23 @@ extern "C" int32_t rt_stdin_read(int32_t mode, void *data) {
     if (!taken.empty())
         fillBytes(data, taken);
     return status;
+}
+
+} // namespace
+
+extern "C" int32_t rt_stdin_read(int32_t mode, void *data) {
+    stackHeadroom();
+    return readInput(mode, 0, data);
+}
+
+// At least one and at most `max` (1 or more) bytes; nothing at the end of the input.
+extern "C" int32_t rt_stdin_read_some(int32_t max, void *data) {
+    stackHeadroom();
+    if (compilerMutation() == 900) { // mutation 900: what `readLine` left over is dropped
+        std::lock_guard<std::mutex> lock(input().mutex);
+        input().start = input().scanned = input().buffer.size();
+    }
+    return readInput(kSome, static_cast<size_t>(max), data);
 }
 
 } // namespace saqut::rt
