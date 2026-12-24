@@ -1,0 +1,141 @@
+// Writing and reading back, both byte orders. The bytes are those of Python's
+// struct.pack("<HiqdI" / ">HiqdI", 513, -2, -3, 1.5, 4) (Python 3, checked with bytes.hex()).
+// OUTPUT: 0102fefffffffdffffffffffffff000000000000f83f04000000
+// OUTPUT: 0201fffffffefffffffffffffffd3ff800000000000000000004
+// OUTPUT: 513 -2 -3 1.5 4 left 0
+// OUTPUT: 513 -2 -3 1.5 4 left 0
+// OUTPUT: 65535 -1 255 -2147483648 2147483647 -9223372036854775808 4294967295 18446744073709551615
+// OUTPUT: -0 inf 0x7ff8000000000000 0.1
+// OUTPUT: [] [çay ☕] [a] 3 bytes 070809 left 0
+// OUTPUT: mixed 0100000000000001
+// OUTPUT: own 0102030102 03 copy 2 5
+// NO_LEAK
+import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
+import { hexEncode } from "encoding";
+
+Buffer write(bigEndian : bool) {
+    let out : Buffer = newBuffer(bigEndian);
+    out.writeShort(513);
+    out.writeInt(-2);
+    out.writeLong(-3);
+    out.writeDouble(1.5);
+    out.writeInt(4);
+    print(hexEncode(out.toBytes()));
+    return out;
+}
+
+Result<void> read(data : byte[], bigEndian : bool) {
+    let in_ : BufferReader = newBufferReader(data, bigEndian);
+    let a : int = in_.readShort()?;
+    let b : int = in_.readInt()?;
+    let c : long = in_.readLong()?;
+    let d : double = in_.readDouble()?;
+    let e : int = in_.readInt()?;
+    print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString() + " " +
+          e.toString() + " left " + in_.remaining().toString());
+    return;
+}
+
+Result<void> edges() {
+    let out : Buffer = newBuffer();
+    out.writeShort(-1);
+    out.writeInt(-1);
+    out.writeByte(255);
+    out.writeInt(-2147483648);
+    out.writeInt(2147483647);
+    out.writeLong(-9223372036854775808);
+    let big : uint = 4294967295;
+    out.writeInt(big as int);
+    let huge : ulong = 18446744073709551615;
+    out.writeLong(huge as long);
+    let in_ : BufferReader = newBufferReader(out.toBytes());
+    let a : int = in_.readShort()?;
+    let b : int = in_.readInt()?;
+    let c : byte = in_.readByte()?;
+    let d : int = in_.readInt()?;
+    let e : int = in_.readInt()?;
+    let f : long = in_.readLong()?;
+    let g : uint = in_.readInt()? as uint;
+    let h : ulong = in_.readLong()? as ulong;
+    print(a.toString() + " " + b.toString() + " " + c.toString() + " " + d.toString() + " " +
+          e.toString() + " " + f.toString() + " " + g.toString() + " " + h.toString());
+    return;
+}
+
+Result<void> doubles() {
+    let zero : double = 0.0;
+    let out : Buffer = newBuffer(true);
+    out.writeDouble(-zero);
+    out.writeDouble(1.0 / zero);
+    out.writeDouble(0.0 / zero);
+    out.writeDouble(0.1);
+    let in_ : BufferReader = newBufferReader(out.toBytes(), true);
+    let a : double = in_.readDouble()?;
+    let b : double = in_.readDouble()?;
+    // the sign of a NaN differs between machines: only the exponent and the quiet bit are shown
+    let c : ulong = (in_.readLong()? as ulong) & 9223372036854775807;
+    let d : double = in_.readDouble()?;
+    print(a.toString() + " " + b.toString() + " 0x" + c as<hexadecimal> string + " " + d.toString());
+    return;
+}
+
+Result<void> texts() {
+    let out : Buffer = newBuffer();
+    out.writeString("");
+    out.writeString("çay ☕");
+    out.writeString("a");
+    out.writeBytes([7, 8, 9]);
+    let none : byte[] = [];
+    out.writeBytes(none);
+    let in_ : BufferReader = newBufferReader(out.toBytes());
+    let a : string = in_.readString()?;
+    let b : string = in_.readString()?;
+    let c : string = in_.readString()?;
+    let rest : int = in_.remaining();
+    let d : byte[] = in_.readBytes(rest)?;
+    let e : byte[] = in_.readBytes(0)?;
+    print("[" + a + "] [" + b + "] [" + c + "] " + rest.toString() + " bytes " + hexEncode(d) +
+          hexEncode(e) + " left " + in_.remaining().toString());
+    return;
+}
+
+int main() {
+    let little : Buffer = write(false);
+    let big : Buffer = write(true);
+    read(little.toBytes(), false) catch e {
+        print(e.message);
+    };
+    read(big.toBytes(), true) catch e {
+        print(e.message);
+    };
+    edges() catch e {
+        print(e.message);
+    };
+    doubles() catch e {
+        print(e.message);
+    };
+    texts() catch e {
+        print(e.message);
+    };
+    // the order is switched between two writes
+    let mixed : Buffer = newBuffer();
+    mixed.writeInt(1);
+    mixed.bigEndian = true;
+    mixed.writeInt(1);
+    print("mixed " + hexEncode(mixed.toBytes()));
+    // the buffer's own bytes appended to itself; `toBytes` is a copy
+    let own : Buffer = newBuffer();
+    own.writeBytes([1, 2]);
+    let copied : byte[] = own.toBytes();
+    own.writeByte(3);
+    own.writeBytes(copied);
+    let text : string = hexEncode(own.toBytes());
+    copied[0] = 3;
+    let twice : Buffer = newBuffer();
+    twice.writeBytes([1, 2]);
+    twice.writeBytes(twice.data);
+    twice.writeByte(5);
+    print("own " + text + " " + hexEncode(copied.slice(0, 1)) + " copy " +
+          (twice.data.length - 3).toString() + " " + twice.data.length.toString());
+    return 0;
+}
