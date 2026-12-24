@@ -105,10 +105,12 @@ size_t ModuleLoader::addModule(const std::string &key, const std::string &path,
     auto id = static_cast<uint32_t>(sources_.files.size()); // a span's file id is the module index
     auto file =
         std::make_unique<frontend::SourceFile>(frontend::SourceFile::load(path, text, sink_, id));
-    auto tree = std::make_unique<frontend::SyntaxTree>(frontend::parseSourceUnit(*file, sink_));
+    auto tree = std::make_unique<frontend::SyntaxTree>(
+        frontend::parseSourceUnit(*file, sink_, isStandard && deferStandardBodies_));
     compiler::SourceModule module;
     module.file = file.get();
     module.unit = tree->root;
+    module.tree = tree->deferred ? tree.get() : nullptr;
     module.isStandard = isStandard;
     sources_.files.push_back(std::move(file));
     sources_.trees.push_back(std::move(tree));

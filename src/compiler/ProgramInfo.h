@@ -53,7 +53,7 @@ enum class Intrinsic {
     ArraySetLen,  // __array_set_len(a, n)      counts the filled slots, once
     BytesFind, // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after
                // from, -1
-    Hash,        // __hash(x)          the seeded hash of a Hashable value, as ulong
+    Hash,      // __hash(x)          the seeded hash of a Hashable value, as ulong
     ElementText, // __element_text(x)  the text of any value as an array shows it (strings quoted)
     StringCopy,  // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh
                  // __string_new result
@@ -87,6 +87,8 @@ struct FunctionInfo {
     // an owned local copy in the HIR; the others stay borrowed (DECISIONS.md K-39).
     std::vector<bool> assignedParameters;
     const frontend::SyntaxNode *node = nullptr; // null for builtins
+    // A std body the program does not reach: it was not checked and nothing is emitted for it.
+    bool skipped = false;
     bool builtin = false;
     // A hidden primitive (DECISIONS.md K-73, K-78): a C++ runtime function that only std/ files
     // may call by its `__name`. `externName` is the runtime symbol.
@@ -189,6 +191,7 @@ struct ModuleScope {
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;
     bool isStandard = false; // a file of the embedded standard library (std/*.sqt, K-78)
+    frontend::SyntaxTree *tree = nullptr; // set when it has bodies to parse on use
     // Import node -> the module it names (an import whose file could not be read is absent)
     std::unordered_map<const frontend::SyntaxNode *, ModuleScope *> importTargets;
     std::unordered_map<std::string, std::vector<FunctionInfo *>> functions;
@@ -233,6 +236,7 @@ struct EditorRecord {
 };
 
 struct TypedProgram {
+    bool lazyStandard = false;           // CheckOptions::lazyStandard
     StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
     std::unordered_map<std::string, StructInfo *> syncStructs; // std/sync.sqt, by class name
     std::unordered_set<const StructInfo *> usedAtomics;        // only these classes are compiled

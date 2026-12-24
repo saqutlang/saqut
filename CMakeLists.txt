@@ -392,6 +392,7 @@ add_test(NAME hir COMMAND saqut-tests hir)
 set_tests_properties(sqt hir PROPERTIES TIMEOUT 900)
 target_link_libraries(saqut-docs-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
+add_test(NAME std-bodies COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_bodies.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes
 add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
 # `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)

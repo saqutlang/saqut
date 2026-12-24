@@ -205,7 +205,7 @@ Token Lexer::lexOperator() {
     size_t begin = position_;
     std::string_view rest = text_.substr(position_);
     for (const UnsupportedOperator &unsupported : kUnsupportedOperators) {
-        if (!rest.starts_with(unsupported.text))
+        if (unsupported.text[0] != rest[0] || !rest.starts_with(unsupported.text))
             continue;
         position_ += unsupported.text.size();
         report(unsupported.code, begin, position_, std::string(unsupported.message),
@@ -213,7 +213,7 @@ Token Lexer::lexOperator() {
         return make(TokenKind::Error, begin);
     }
     for (const OperatorSpelling &spelling : kOperators) {
-        if (!rest.starts_with(spelling.text))
+        if (spelling.text[0] != rest[0] || !rest.starts_with(spelling.text))
             continue;
         // Mutation 17: `??` lexed as two `?` instead of the longest match.
         if (frontendMutation() == 17 && spelling.kind == TokenKind::QuestionQuestion)
@@ -260,17 +260,29 @@ Token Lexer::lexUnexpected() {
     return make(TokenKind::Error, begin);
 }
 
-std::vector<Token> lexAll(const SourceFile &file, DiagnosticSink &sink) {
+// `perToken`: the bytes of source for which room is made, so that the vector rarely grows.
+static std::vector<Token> lexStream(const SourceFile &file, DiagnosticSink &sink, bool trivia,
+                                    size_t perToken) {
     Lexer lexer(file, sink);
     std::vector<Token> tokens;
+    tokens.reserve(file.size() / perToken + 1);
     for (;;) {
         Token token = lexer.next();
         bool end = token.kind == TokenKind::EndOfFile;
-        tokens.push_back(token);
+        if (trivia || !token.isTrivia())
+            tokens.push_back(token);
         if (end)
             break;
     }
     return tokens;
+}
+
+std::vector<Token> lexAll(const SourceFile &file, DiagnosticSink &sink) {
+    return lexStream(file, sink, true, 3);
+}
+
+std::vector<Token> lexSignificant(const SourceFile &file, DiagnosticSink &sink) {
+    return lexStream(file, sink, false, 6);
 }
 
 } // namespace saqut::frontend
