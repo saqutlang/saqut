@@ -1,0 +1,80 @@
+// A removed, replaced or cleared key and value is released at once: a weak reference to the value
+// finds nothing. The loop of adds and removes ends without a leak.
+import { Map } from "map";
+import { Set } from "set";
+import { processMemory } from "os";
+
+class Node {
+    public id : int;
+
+    Node(id : int) {
+        this.id = id;
+    }
+}
+
+struct Seen {
+    node : weak<Node>;
+}
+
+Seen put(map : Map<string, Node>, key : string, id : int) {
+    let node : Node = new Node(id);
+    map.set(key, node);
+    return {node = weak(node)};
+}
+
+string alive(seen : Seen) {
+    let node : Node = seen.node.get() else {
+        return "gone";
+    };
+    return "alive " + node.id.toString();
+}
+
+int main() {
+    let map : Map<string, Node> = new Map<string, Node>();
+    let a : Seen = put(map, "a", 1);
+    let b : Seen = put(map, "b", 2);
+    let c : Seen = put(map, "c", 3);
+    print(alive(a));
+    map.remove("a");
+    print(alive(a));
+    put(map, "b", 4);
+    print(alive(b));
+    print(alive(c));
+    map.clear();
+    print(alive(c));
+
+    let churn : Map<string, int[]> = new Map<string, int[]>();
+    for (let i : int = 0; i < 100000; i += 1) {
+        churn.set("key " + (i % 50).toString(), [i]);
+        churn.set("tmp " + i.toString(), [i, i]);
+        churn.remove("tmp " + i.toString());
+    }
+    print(churn.length());
+    let set : Set<string> = new Set<string>();
+    for (let i : int = 0; i < 100000; i += 1) {
+        set.add("v" + i.toString());
+        set.remove("v" + i.toString());
+    }
+    print(set.length());
+    // two million adds and removes around three keys: the table does not grow with them
+    let window : Set<int> = new Set<int>();
+    for (let i : int = 0; i < 1000; i += 1) {
+        window.add(i);
+        window.remove(i - 3);
+    }
+    let before : long = processMemory();
+    for (let i : int = 1000; i < 2000000; i += 1) {
+        window.add(i);
+        window.remove(i - 3);
+    }
+    print((processMemory() - before < 8000000).toString());
+    return 0;
+}
+// OUTPUT: alive 1
+// OUTPUT: gone
+// OUTPUT: gone
+// OUTPUT: alive 3
+// OUTPUT: gone
+// OUTPUT: 50
+// OUTPUT: 0
+// OUTPUT: true
