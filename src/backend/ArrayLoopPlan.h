@@ -21,9 +21,10 @@ struct BoundsCheck {
     unsigned narrow = 64;
 };
 
-// The latch goes on while `next < bound` (signed), where `next` is `first` after the first
-// iteration and grows by `step` > 0 in `width` bits. Used when the number of iterations cannot be
-// told without knowing that `next` does not wrap, which the proof in front of the loop checks.
+// The latch goes on while `next < bound` (`step` > 0) or `next > bound` (`step` < 0), signed, where
+// `next` is `first` after the first iteration and moves by `step` in `width` bits. Used when the
+// number of iterations cannot be told without knowing that `next` does not wrap, which the proof in
+// front of the loop checks.
 struct LatchBound {
     const llvm::SCEV *first = nullptr;
     llvm::Value *bound = nullptr;

@@ -1,8 +1,9 @@
-// Counted loops split into chunks (DECISIONS.md K-115): `for (let i = a; i < bound; i += 1)` whose
-// bound cannot change inside the loop runs at most kPreemptChunkIterations iterations between two
-// preemption polls. The inner loop has no poll, so LLVM can still vectorize it.
+// Counted loops split into chunks (DECISIONS.md K-115): a loop of one of the shapes of
+// CountedLoopShape.h runs at most kPreemptChunkIterations iterations between two preemption polls.
+// The inner loop has no poll, so LLVM can still vectorize it.
 #pragma once
 
+#include "compiler/emit/CountedLoopShape.h"
 #include "compiler/emit/EmitterContext.h"
 
 namespace saqut::compiler::emit {
@@ -19,22 +20,29 @@ class CountedLoopEmitter {
                        ScopeEmitter &scopes, StatementEmitter &statements, TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
           expressions_(expressions), flow_(flow), scopes_(scopes), statements_(statements),
-          types_(types) {}
-    const frontend::SyntaxNode *countedBound(const frontend::SyntaxNode &node);
-    void emitCountedFor(const frontend::SyntaxNode &node, const frontend::SyntaxNode &bound);
-    const frontend::SyntaxNode *countedWhileBound(const frontend::SyntaxNode &node);
-    void emitCountedLoop(const frontend::SyntaxNode *init, const frontend::SyntaxNode &condition,
-                         const frontend::SyntaxNode &step, const frontend::SyntaxNode &body,
-                         bool stepIsLast, const frontend::SyntaxNode &bound);
+          types_(types), shapes_(context, scopes) {}
+    // False when the loop has no such shape: nothing is emitted then.
+    bool emitFor(const frontend::SyntaxNode &node);
+    bool emitWhile(const frontend::SyntaxNode &node);
 
   private:
+    struct Loop {
+        const frontend::SyntaxNode *condition = nullptr;
+        const frontend::SyntaxNode *step = nullptr;
+        const frontend::SyntaxNode *body = nullptr;
+        bool stepIsLast = false; // `while`: the step is the body's last statement
+        CountedShape shape;
+    };
     Val widen(Val value);
-
-    void emitChunkStart(const frontend::SyntaxNode &condition,
-                        const frontend::SyntaxNode &boundNode, hir::Var *limit);
+    Val exclusiveBound(const Loop &loop);
+    hir::Value *hasRoom(const Loop &loop);
+    void emitChunks(const Loop &loop, hir::Block *endBlock);
+    void emitChunkStart(const Loop &loop, hir::Var *limit);
+    void emitAsWritten(const Loop &loop, hir::Block *endBlock);
     void emitRoundBody(const frontend::SyntaxNode &body, bool stepIsLast);
-    void emitChunkDone(const frontend::SyntaxNode &condition, const frontend::SyntaxNode &boundNode,
-                       hir::Block *pollBlock, hir::Block *start, hir::Block *endBlock);
+    void emitChunkDone(const Loop &loop, hir::Block *pollBlock, hir::Block *start,
+                       hir::Block *endBlock);
+    void emitLoop(const frontend::SyntaxNode *init, const Loop &loop);
 
     EmitterContext &context_;
     hir::Builder &builder_;
@@ -44,6 +52,7 @@ class CountedLoopEmitter {
     ScopeEmitter &scopes_;
     StatementEmitter &statements_;
     TypeEmitter &types_;
+    CountedLoopShapes shapes_;
 };
 
 } // namespace saqut::compiler::emit

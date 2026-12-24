@@ -3,6 +3,7 @@
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
+#include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/Analysis/ScalarEvolutionExpressions.h>
 #include <llvm/IR/CFG.h>
 #include <llvm/IR/Constants.h>
@@ -54,8 +55,28 @@ bool keepsHeaders(const llvm::Loop &loop) {
     return true;
 }
 
-// A read of `len`/`data` through an array pointer the loop does not change, done in every
-// iteration that reaches the latch.
+// The pointer is an array or null wherever it is computed: a parameter, what a call or a load
+// gave, or a choice between those. Never `undef` (a variable with no value on that way here).
+bool isArrayOrNull(const llvm::Value *pointer, llvm::SmallPtrSetImpl<const llvm::Value *> &seen) {
+    if (!seen.insert(pointer).second ||
+        llvm::isa<llvm::Argument, llvm::CallBase, llvm::LoadInst, llvm::GlobalVariable,
+                  llvm::ConstantPointerNull>(pointer))
+        return true;
+    if (auto *frozen = llvm::dyn_cast<llvm::FreezeInst>(pointer))
+        return isArrayOrNull(frozen->getOperand(0), seen);
+    if (auto *phi = llvm::dyn_cast<llvm::PHINode>(pointer))
+        return llvm::all_of(phi->incoming_values(), [&](const llvm::Use &incoming) {
+            return isArrayOrNull(incoming.get(), seen);
+        });
+    if (auto *select = llvm::dyn_cast<llvm::SelectInst>(pointer))
+        return isArrayOrNull(select->getTrueValue(), seen) &&
+               isArrayOrNull(select->getFalseValue(), seen);
+    return false;
+}
+
+// A read of `len`/`data` through an array pointer the loop does not change: done in every
+// iteration that reaches the latch, or (inside an `if`) through a pointer that may be read in
+// front of the loop once it is known not to be null.
 bool isHeaderLoad(llvm::LoadInst &load, const llvm::Loop &loop, llvm::DominatorTree &tree) {
     if (aliasClass(load) != "array.header" || !load.isSimple())
         return false;
@@ -63,14 +84,21 @@ bool isHeaderLoad(llvm::LoadInst &load, const llvm::Loop &loop, llvm::DominatorT
     if (field == nullptr || !field->hasAllConstantIndices() ||
         !loop.isLoopInvariant(field->getPointerOperand()))
         return false;
-    return tree.dominates(load.getParent(), loop.getLoopLatch());
+    llvm::SmallPtrSet<const llvm::Value *, 8> seen;
+    return tree.dominates(load.getParent(), loop.getLoopLatch()) ||
+           isArrayOrNull(field->getPointerOperand(), seen);
 }
 
-// The block only reports an out-of-range index and ends the thread.
-bool isBoundsPanic(const llvm::BasicBlock &block) {
-    if (!llvm::isa<llvm::UnreachableInst>(block.getTerminator()))
+// The way only reports an out-of-range index and ends the thread (through the block of its own an
+// exit of a simplified loop may get).
+bool isBoundsPanic(const llvm::BasicBlock &first) {
+    const llvm::BasicBlock *block = &first;
+    if (auto *jump = llvm::dyn_cast<llvm::UncondBrInst>(block->getTerminator()))
+        if (block->getFirstNonPHIIt()->isTerminator())
+            block = jump->getSuccessor();
+    if (!llvm::isa<llvm::UnreachableInst>(block->getTerminator()))
         return false;
-    for (const llvm::Instruction &instruction : block)
+    for (const llvm::Instruction &instruction : *block)
         if (auto *call = llvm::dyn_cast<llvm::CallInst>(&instruction))
             if (const llvm::Function *callee = call->getCalledFunction())
                 if (callee->getName() == "rt_panic") {
@@ -109,7 +137,28 @@ bool describeIndex(llvm::Value *index, llvm::Loop &loop, llvm::ScalarEvolution &
     return evolution.isLoopInvariant(check.start, &loop);
 }
 
-// The latch branch as `next < bound`: what `for (i = a; i < bound; i += step)` compiles to.
+// `value` as the loop's counter (sign extended or not): step and value after the first iteration.
+bool describeCounter(llvm::Value *value, llvm::Loop &loop, llvm::ScalarEvolution &evolution,
+                     LatchBound &latch) {
+    if (auto *extension = llvm::dyn_cast<llvm::SExtInst>(value))
+        value = extension->getOperand(0);
+    auto *type = llvm::dyn_cast<llvm::IntegerType>(value->getType());
+    if (type == nullptr || (type->getBitWidth() != 32 && type->getBitWidth() != 64))
+        return false;
+    auto *recurrence = llvm::dyn_cast<llvm::SCEVAddRecExpr>(evolution.getSCEV(value));
+    if (recurrence == nullptr || recurrence->getLoop() != &loop || !recurrence->isAffine())
+        return false;
+    auto *step = llvm::dyn_cast<llvm::SCEVConstant>(recurrence->getStepRecurrence(evolution));
+    if (step == nullptr || step->getAPInt().isZero() ||
+        step->getAPInt().abs().ugt(kMaximumIndexStep))
+        return false;
+    latch.width = type->getBitWidth();
+    latch.step = step->getAPInt().getSExtValue();
+    latch.first = recurrence->getStart();
+    return evolution.isLoopInvariant(latch.first, &loop);
+}
+
+// The latch branch as `next < bound` or `next > bound`: what a counted `for` compiles to.
 bool describeLatch(llvm::Loop &loop, llvm::ScalarEvolution &evolution, LatchBound &latch) {
     auto *branch = llvm::dyn_cast<llvm::CondBrInst>(loop.getLoopLatch()->getTerminator());
     if (branch == nullptr)
@@ -122,24 +171,13 @@ bool describeLatch(llvm::Loop &loop, llvm::ScalarEvolution &evolution, LatchBoun
                                           : compare->getInversePredicate();
     llvm::Value *next = compare->getOperand(0);
     latch.bound = compare->getOperand(1);
-    if (goesOn == llvm::CmpInst::ICMP_SGT)
+    if (loop.isLoopInvariant(next)) { // `bound > next` is `next < bound`
         std::swap(next, latch.bound);
-    else if (goesOn != llvm::CmpInst::ICMP_SLT)
+        goesOn = llvm::CmpInst::getSwappedPredicate(goesOn);
+    }
+    if (!loop.isLoopInvariant(latch.bound) || !describeCounter(next, loop, evolution, latch))
         return false;
-    if (auto *extension = llvm::dyn_cast<llvm::SExtInst>(next))
-        next = extension->getOperand(0);
-    latch.width = next->getType()->getIntegerBitWidth();
-    if ((latch.width != 32 && latch.width != 64) || !loop.isLoopInvariant(latch.bound))
-        return false;
-    auto *recurrence = llvm::dyn_cast<llvm::SCEVAddRecExpr>(evolution.getSCEV(next));
-    if (recurrence == nullptr || recurrence->getLoop() != &loop || !recurrence->isAffine())
-        return false;
-    auto *step = llvm::dyn_cast<llvm::SCEVConstant>(recurrence->getStepRecurrence(evolution));
-    if (step == nullptr || step->getAPInt().sle(0) || step->getAPInt().sgt(kMaximumIndexStep))
-        return false;
-    latch.step = step->getAPInt().getSExtValue();
-    latch.first = recurrence->getStart();
-    return evolution.isLoopInvariant(latch.first, &loop);
+    return goesOn == (latch.step > 0 ? llvm::CmpInst::ICMP_SLT : llvm::CmpInst::ICMP_SGT);
 }
 
 bool describeIterations(ArrayLoopPlan &plan, llvm::ScalarEvolution &evolution) {

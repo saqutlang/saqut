@@ -96,14 +96,28 @@ llvm::Value *backedgesTaken(llvm::IRBuilder<> &builder, const ArrayLoopPlan &pla
     builder.SetInsertPoint(before);
     first = builder.CreateSExt(first, builder.getInt64Ty());
     llvm::Value *bound = builder.CreateSExt(latch.bound, builder.getInt64Ty());
-    // `next` cannot wrap on its way to `bound`: the last value below it can take one more step
-    int64_t largest = latch.width == 32 ? INT32_MAX : INT64_MAX;
-    holds = builder.CreateAnd(
-        holds, builder.CreateICmpSLE(bound, builder.getInt64(largest - latch.step + 1)));
-    llvm::Value *distance = builder.CreateSub(builder.CreateSub(bound, first), builder.getInt64(1));
-    llvm::Value *count = builder.CreateAdd(
-        builder.CreateUDiv(distance, builder.getInt64(latch.step)), builder.getInt64(1));
-    return builder.CreateSelect(builder.CreateICmpSLT(first, bound), count, builder.getInt64(0));
+    // `next` cannot wrap on its way to `bound`: the last value before it can take one more step
+    bool rising = latch.step > 0;
+    int64_t size = rising ? latch.step : -latch.step;
+    if (rising) {
+        int64_t largest = latch.width == 32 ? INT32_MAX : INT64_MAX;
+        holds = builder.CreateAnd(
+            holds, builder.CreateICmpSLE(bound, builder.getInt64(largest - size + 1)));
+    } else {
+        int64_t smallest = latch.width == 32 ? INT32_MIN : INT64_MIN;
+        holds = builder.CreateAnd(
+            holds, builder.CreateICmpSGE(bound, builder.getInt64(smallest + size - 1)));
+    }
+    llvm::Value *goes =
+        rising ? builder.CreateICmpSLT(first, bound) : builder.CreateICmpSGT(first, bound);
+    llvm::Value *distance =
+        rising ? builder.CreateSub(bound, first) : builder.CreateSub(first, bound);
+    distance = builder.CreateSub(distance, builder.getInt64(1));
+    llvm::Value *count = builder.CreateAdd(builder.CreateUDiv(distance, builder.getInt64(size)),
+                                           builder.getInt64(1));
+    if (!rising && compilerMutation() == 735) // mutation 735: a falling loop's last step is lost
+        count = builder.CreateSub(count, builder.getInt64(1));
+    return builder.CreateSelect(goes, count, builder.getInt64(0));
 }
 
 // Fills `proof.block` (empty, without a terminator). False when an expression cannot be rebuilt
