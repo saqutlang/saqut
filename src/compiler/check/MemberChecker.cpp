@@ -139,8 +139,10 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     lookup.available = availableValueMembers(base);
     for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
         for (const FunctionInfo *function : functions)
-            if (!function->typeMember && function->parameters[0] == base)
+            if (!function->typeMember && function->parameters[0] == base) {
                 lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+                break; // overloads of one name are listed once
+            }
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
 }
