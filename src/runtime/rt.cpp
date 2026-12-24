@@ -378,8 +378,6 @@ static StrHdr *allocString(int64_t n) {
     return s;
 }
 
-// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
-// tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
 // A piece of at most this many bytes is copied with two fixed size moves instead of two calls.
 static constexpr int64_t kShortSliceBytes = 8;
 static_assert(kShortSliceBytes <= kStringTailBytes);
@@ -398,6 +396,8 @@ static StrHdr *shortString(const unsigned char *source, int64_t count) {
     return s;
 }
 
+// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
+// tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
 void *rt_string_slice(void *text, int64_t from, int64_t count) {
     stackHeadroom();
     const unsigned char *bytes =
