@@ -12,18 +12,18 @@
 // OUTPUT: true
 // OUTPUT: true
 // OUTPUT: <e> ş € 🙂</e>
-// OUTPUT: toString: "" is not an XML name
-// OUTPUT: toString: "a b" is not an XML name
-// OUTPUT: toString: "1a" is not an XML name
-// OUTPUT: toString: "a>" is not an XML name
-// OUTPUT: toString: "a/><x" is not an XML name
-// OUTPUT: toString: "x='1' y" is not an XML name
-// OUTPUT: toString: character U+0001 is not allowed in XML
-// OUTPUT: toString: character U+0000 is not allowed in XML
-// OUTPUT: toString: invalid UTF-8
-// OUTPUT: toString: <a> has the attribute 'k' twice
-// OUTPUT: toString: "not ok" is not an XML name
-// OUTPUT: toString: elements are nested deeper than 512
+// OUTPUT: toString: expected an XML name, found ""
+// OUTPUT: toString: expected an XML name, found "a b"
+// OUTPUT: toString: expected an XML name, found "1a"
+// OUTPUT: toString: expected an XML name, found "a>"
+// OUTPUT: toString: expected an XML name, found "a/><x"
+// OUTPUT: toString: expected an XML name, found "x='1' y"
+// OUTPUT: toString: expected a character XML allows, found U+0001
+// OUTPUT: toString: expected a character XML allows, found U+0000
+// OUTPUT: toString: expected UTF-8, found an invalid byte
+// OUTPUT: toString: expected one attribute 'k' in <a>, found a second one
+// OUTPUT: toString: expected an XML name, found "not ok"
+// OUTPUT: toString: expected at most 512 nested elements, found one more
 // OUTPUT: <a/>
 // OUTPUT: <a/>
 // OUTPUT: <a x="&#10;&#9;&#13; &quot;" y="'">\n <b>t&#13;</b> &lt;&amp;&gt;<c/>  </a>

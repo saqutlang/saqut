@@ -2,11 +2,14 @@
 // hold, which a name is made of, and where a byte offset is. Used by std/xml.sqt and
 // std/xmlparser.sqt; a program needs only `"xml"`.
 
-// The byte at `offset` as a number, -1 outside the text (the unchecked read is never outside it).
+// Whether the byte at `offset` is there and is `value`: false outside the text.
+export bool xmlIs(text : string, offset : int, value : int) {
+    return offset >= 0 && offset < text.byteLength && xmlByte(text, offset) == value;
+}
+
+// The byte at `offset` as a number; the caller keeps 0 <= offset < byteLength (the read is
+// unchecked).
 export int xmlByte(text : string, offset : int) {
-    if (offset < 0 || offset >= text.byteLength) {
-        return -1;
-    }
     return __string_byte(text, offset) as int;
 }
 
@@ -16,7 +19,7 @@ export string xmlSlice(text : string, start : int, stop : int) {
 }
 
 // The length of the sequence that starts with this byte, in text that is UTF-8.
-export int xmlWidth(lead : int) {
+int xmlWidth(lead : int) {
     if (lead < 128) {
         return 1;
     }
@@ -30,7 +33,7 @@ export int xmlWidth(lead : int) {
 }
 
 // The code point at `offset` of UTF-8 text.
-export int xmlCodeAt(text : string, offset : int) {
+int xmlCodeAt(text : string, offset : int) {
     let lead : int = xmlByte(text, offset);
     let width : int = xmlWidth(lead);
     if (width == 1) {
@@ -43,17 +46,17 @@ export int xmlCodeAt(text : string, offset : int) {
     return code;
 }
 
-// The bytes of the sequence at `offset` when they are UTF-8 (RFC 3629: no overlong form, no
-// surrogate, nothing above U+10FFFF), 0 when they are not.
-int xmlSequence(text : string, offset : int) {
+// Whether the bytes at `offset` are one UTF-8 sequence (RFC 3629: no overlong form, no
+// surrogate, nothing above U+10FFFF).
+bool xmlIsSequence(text : string, offset : int) {
     let lead : int = xmlByte(text, offset);
     let low : int = 128;
     let high : int = 191;
     if (lead < 128) {
-        return 1;
+        return true;
     }
-    if (lead < 194 || lead > 244) {
-        return 0;
+    if (lead < 194 || lead > 244 || offset + xmlWidth(lead) > text.byteLength) {
+        return false;
     }
     if (lead == 224) {
         low = 160;
@@ -66,16 +69,15 @@ int xmlSequence(text : string, offset : int) {
     }
     let second : int = xmlByte(text, offset + 1);
     if (second < low || second > high) {
-        return 0;
+        return false;
     }
-    let width : int = xmlWidth(lead);
-    for (let i : int = 2; i < width; i += 1) {
+    for (let i : int = 2; i < xmlWidth(lead); i += 1) {
         let next : int = xmlByte(text, offset + i);
         if (next < 128 || next > 191) {
-            return 0;
+            return false;
         }
     }
-    return width;
+    return true;
 }
 
 // The `Char` production: what a document may hold at all.
@@ -86,33 +88,52 @@ export bool xmlIsChar(code : int) {
     return code <= 55295 || (code >= 57344 && code <= 65533) || (code >= 65536 && code <= 1114111);
 }
 
-// The offset of the first byte that is not UTF-8 or starts a character XML does not allow, -1
+// The offset of the first byte that is not UTF-8 or starts a character XML does not allow, null
 // when the whole text is fine.
-export int xmlBadOffset(text : string) {
+export opt<int> xmlBadOffset(text : string) {
     let size : int = text.byteLength;
     let at : int = 0;
     while (at < size) {
-        let lead : int = __string_byte(text, at) as int;
+        let lead : int = xmlByte(text, at);
         if (lead >= 32 && lead < 128) {
             at += 1;
             continue;
         }
-        let width : int = xmlSequence(text, at);
-        if (width == 0 || !xmlIsChar(xmlCodeAt(text, at))) {
+        if (!xmlIsSequence(text, at) || !xmlIsChar(xmlCodeAt(text, at))) {
             return at;
         }
-        at += width;
+        at += xmlWidth(lead);
     }
-    return -1;
+    return null;
 }
 
-// What is wrong at an offset `xmlBadOffset` returned.
+// "expected .., found .." for an offset `xmlBadOffset` returned.
 export string xmlBadReason(text : string, offset : int) {
-    if (xmlSequence(text, offset) == 0) {
-        return "invalid UTF-8";
+    if (!xmlIsSequence(text, offset)) {
+        return "expected UTF-8, found an invalid byte";
+    }
+    return "expected a character XML allows, found U+" + xmlCodeName(xmlCodeAt(text, offset));
+}
+
+// What stands at `offset` of UTF-8 text, for a message.
+export string xmlFound(text : string, offset : int) {
+    if (offset >= text.byteLength) {
+        return "the end of the text";
     }
     let code : int = xmlCodeAt(text, offset);
-    return "character U+" + xmlCodeName(code) + " is not allowed in XML";
+    if (code == 10) {
+        return "a line break";
+    }
+    if (code == 32) {
+        return "a space";
+    }
+    if (code == 9) {
+        return "a tab";
+    }
+    if (code == 39) {
+        return "\"'\"";
+    }
+    return "'" + xmlSlice(text, offset, offset + xmlWidth(xmlByte(text, offset))) + "'";
 }
 
 // At least four upper case hex digits.
@@ -133,7 +154,7 @@ string xmlCodeName(code : int) {
 }
 
 // The `NameStartChar` production.
-export bool xmlIsNameStart(code : int) {
+bool xmlIsNameStart(code : int) {
     if (code < 128) {
         return (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 95 ||
                code == 58;
@@ -147,7 +168,7 @@ export bool xmlIsNameStart(code : int) {
 }
 
 // The `NameChar` production.
-export bool xmlIsNameChar(code : int) {
+bool xmlIsNameChar(code : int) {
     return xmlIsNameStart(code) || (code >= 48 && code <= 57) || code == 45 || code == 46 ||
            code == 183 || (code >= 768 && code <= 879) || (code >= 8255 && code <= 8256);
 }
@@ -167,7 +188,7 @@ export int xmlNameEnd(text : string, offset : int) {
 }
 
 export bool xmlIsName(text : string) {
-    return text.byteLength > 0 && xmlBadOffset(text) < 0 &&
+    return text.byteLength > 0 && xmlBadOffset(text) == null &&
            xmlNameEnd(text, 0) == text.byteLength;
 }
 
@@ -177,11 +198,11 @@ export string xmlPlace(text : string, offset : int) {
     let line : int = 1;
     let column : int = 1;
     let at : int = 0;
-    if (xmlByte(text, 0) == 239 && xmlByte(text, 1) == 187 && xmlByte(text, 2) == 191) {
+    if (xmlIs(text, 0, 239) && xmlIs(text, 1, 187) && xmlIs(text, 2, 191)) {
         at = 3;
     }
     while (at < offset && at < text.byteLength) {
-        let value : int = __string_byte(text, at) as int;
+        let value : int = xmlByte(text, at);
         if (value == 10) {
             line += 1;
             column = 1;

@@ -68,11 +68,11 @@ export Result<XmlNode> child(self : XmlNode, name : string) {
     if (found.length == 1) {
         return found[0];
     }
-    if (found.isEmpty()) {
-        return Error("<" + self.name + "> has no child <" + name + ">");
+    let count : string = "none";
+    if (!found.isEmpty()) {
+        count = found.length as string;
     }
-    return Error("<" + self.name + "> has " + (found.length as string) + " children <" + name +
-                 ">, expected one");
+    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count);
 }
 
 export opt<string> attribute(self : XmlNode, name : string) {
@@ -169,11 +169,15 @@ string xmlEscapeOf(value : int, inAttribute : bool) {
     return "";
 }
 
+Result<void> xmlCheckWritable(text : string) {
+    let bad : int = xmlBadOffset(text) else {
+        return;
+    };
+    return Error("toString: " + xmlBadReason(text, bad));
+}
+
 Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
-    let bad : int = xmlBadOffset(text);
-    if (bad >= 0) {
-        return Error("toString: " + xmlBadReason(text, bad));
-    }
+    xmlCheckWritable(text)?;
     let start : int = 0;
     for (let at : int = 0; at < text.byteLength; at += 1) {
         let escape : string = xmlEscapeOf(xmlByte(text, at), inAttribute);
@@ -193,7 +197,7 @@ Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
 
 Result<void> xmlWriteName(out : string[], name : string) {
     if (!xmlIsName(name)) {
-        return Error("toString: \"" + name + "\" is not an XML name");
+        return Error("toString: expected an XML name, found \"" + name + "\"");
     }
     out.push(name);
     return;
@@ -215,7 +219,8 @@ Result<void> xmlWriteStart(out : string[], node : XmlNode) {
     let twice : string = xmlRepeated(names) else {
         return;
     };
-    return Error("toString: <" + node.name + "> has the attribute '" + twice + "' twice");
+    return Error("toString: expected one attribute '" + twice + "' in <" + node.name +
+                 ">, found a second one");
 }
 
 // The element as XML, without a declaration and without added white space. An error when the tree
@@ -249,7 +254,8 @@ export Result<string> toString(self : XmlNode) {
         };
         entering = null;
         if (open.length >= xmlMaxDepth) {
-            return Error("toString: elements are nested deeper than " + (xmlMaxDepth as string));
+            return Error("toString: expected at most " + (xmlMaxDepth as string) +
+                         " nested elements, found one more");
         }
         xmlWriteStart(out, node)?;
         if (node.content.isEmpty()) {

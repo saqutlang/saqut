@@ -10,9 +10,9 @@
 // OUTPUT: []
 // OUTPUT: deep
 // OUTPUT: \n  Apple and <pear> & ]]]>\n  \n  deep\n
-// OUTPUT: <shop> has no child <table>
-// OUTPUT: <shop> has 2 children <item>, expected one
-// OUTPUT: line 1, column 6: expected a digit or ';' in a character reference
+// OUTPUT: expected one child <table> of <shop>, found none
+// OUTPUT: expected one child <item> of <shop>, found 2
+// OUTPUT: line 1, column 6: expected a digit in a character reference, found 'X'
 // OUTPUT: &<>'"AB€🙂�A\r
 // OUTPUT: [\t\n\r]
 // OUTPUT: [x y z w u   \n]

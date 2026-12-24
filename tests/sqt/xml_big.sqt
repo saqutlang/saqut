@@ -1,0 +1,56 @@
+// `xml`: a few megabytes of each shape that would cost the square of its size if something were
+// done once per piece so far: elements, attributes of one element, pieces of one text, one long
+// text and value. The limit of the runner (30 s) is far above what linear work needs.
+// NO_LEAK
+// OUTPUT: 2220007 bytes: 120000 parts, 0 attributes, text 720000, written 2160007
+// OUTPUT: 2288894 bytes: 0 parts, 200000 attributes, text 0, written 2288894
+// OUTPUT: line 1, column 2288894: expected one attribute 'k7', found a second one
+// OUTPUT: 2600007 bytes: 1 parts, 0 attributes, text 400000, written 1200007
+// OUTPUT: 2600007 bytes: 1 parts, 0 attributes, text 200000, written 200007
+// OUTPUT: 4800012 bytes: 1 parts, 1 attributes, text 1800000, written 5700012
+// OUTPUT: 4500021 bytes: 0 parts, 0 attributes, text 0, written 4
+// OUTPUT: 2000008 bytes: 0 parts, 1 attributes, text 0, written 2000008
+
+import { parseXml, XmlNode } from "xml";
+
+string repeated(piece : string, count : int) {
+    let pieces : string[] = [];
+    for (let i : int = 0; i < count; i += 1) {
+        pieces.push(piece);
+    }
+    return pieces.join("");
+}
+
+void read(document : string) {
+    let root : XmlNode = parseXml(document) catch e {
+        print(e.message);
+        return;
+    };
+    let written : string = root.toString() catch e {
+        print(e.message);
+        return;
+    };
+    print((document.byteLength as string) + " bytes: " + (root.content.length as string) +
+          " parts, " + (root.attributes.length as string) + " attributes, text " +
+          (root.text().byteLength as string) + ", written " + (written.byteLength as string));
+}
+
+string manyAttributes(count : int, last : string) {
+    let pieces : string[] = ["<a"];
+    for (let i : int = 0; i < count; i += 1) {
+        pieces.push(" k" + (i as string) + "=\"v\"");
+    }
+    pieces.push(last + "/>");
+    return pieces.join("");
+}
+
+void main() {
+    read("<a>" + repeated("<item id=\"1\">text &amp; more</item>\r\n", 60000) + "</a>");
+    read(manyAttributes(200000, ""));
+    read(manyAttributes(200000, " k7=\"again\""));
+    read("<a>" + repeated("x&amp;<!---->", 200000) + "</a>");
+    read("<a>" + repeated("<![CDATA[y]]>", 200000) + "</a>");
+    read("<a v=\"" + repeated("z&#10;\n", 300000) + "\">" + repeated("]] >&gt;\r", 300000) + "</a>");
+    read("<a><!--" + repeated("- ", 1500000) + "--><?p " + repeated("?", 1500000) + " ?></a>");
+    read("<" + repeated("n", 1000000) + " " + repeated("m", 1000000) + "='1'/>");
+}

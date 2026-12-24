@@ -1,0 +1,89 @@
+// `xml`: 512 elements in one another are read and written, 513 are an error, far more are the
+// same error; on `main` and on the small stack of a spawned thread. A tree built deeper than the
+// limit is refused by `toString`, never a stack overflow.
+// NO_LEAK
+// OUTPUT: text x, 3585 bytes
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: 3585 bytes, text x
+// OUTPUT: toString: expected at most 512 nested elements, found one more (text x)
+// OUTPUT: toString: expected at most 512 nested elements, found one more (text x)
+// OUTPUT: text x, 3585 bytes
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: line 1, column 1537: expected at most 512 nested elements, found one more
+// OUTPUT: 3585 bytes, text x
+// OUTPUT: toString: expected at most 512 nested elements, found one more (text x)
+// OUTPUT: toString: expected at most 512 nested elements, found one more (text x)
+
+import { parseXml, newXmlNode, XmlNode } from "xml";
+
+string nested(depth : int, innermost : string) {
+    let pieces : string[] = [];
+    for (let i : int = 0; i < depth; i += 1) {
+        pieces.push("<a>");
+    }
+    pieces.push(innermost);
+    for (let i : int = 0; i < depth; i += 1) {
+        pieces.push("</a>");
+    }
+    return pieces.join("");
+}
+
+string read(document : string) {
+    let root : XmlNode = parseXml(document) catch e {
+        return e.message;
+    };
+    let written : string = root.toString() catch e {
+        return e.message;
+    };
+    return "text " + root.text() + ", " + (written.byteLength as string) + " bytes";
+}
+
+XmlNode tower(depth : int) {
+    let top : XmlNode = newXmlNode("a");
+    top.addText("x");
+    for (let i : int = 1; i < depth; i += 1) {
+        let outer : XmlNode = newXmlNode("a");
+        outer.addChild(top);
+        top = outer;
+    }
+    return top;
+}
+
+string built(depth : int) {
+    let root : XmlNode = tower(depth);
+    let written : string = root.toString() catch e {
+        return e.message + " (text " + root.text() + ")";
+    };
+    return (written.byteLength as string) + " bytes, text " + root.text();
+}
+
+void attempts(out : channel<string>) {
+    out.send(read(nested(512, "x")));
+    out.send(read(nested(512, "<b/>")));
+    out.send(read(nested(513, "x")));
+    out.send(read(nested(100000, "")));
+    let open : string = nested(100000, "");
+    out.send(read(open.slice(0, 300000)));
+    out.send(built(512));
+    out.send(built(513));
+    out.send(built(100000));
+    out.close();
+}
+
+void main() {
+    let here : channel<string> = channel<string>(16);
+    attempts(here);
+    for (const line : string in here) {
+        print(line);
+    }
+    let there : channel<string> = channel<string>(1);
+    spawn attempts(there);
+    for (const line : string in there) {
+        print(line);
+    }
+}
