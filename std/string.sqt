@@ -17,6 +17,14 @@ bool isContinuation(text : string, offset : int) {
 // cost independent of the length.
 int letterOffset(text : string, index : int) : rt_string_letter_offset from "runtime";
 
+// The letter that starts at byte `start`: its width in bytes in the high 32 bits, its code point in
+// the low ones. The for-each over a string takes every letter but the ASCII ones from it.
+long letterAt(text : string, start : long) : rt_string_letter from "runtime";
+
+// Asked by a for-each before its first round, unless the header already says that every byte is a
+// letter: -1 when that is so, otherwise where the rounds stop.
+long letterLoopEntry(text : string) : rt_string_loop_entry from "runtime";
+
 // The byte offset of the code point `index` (0 ..= length); -1 when the text has fewer letters.
 int offsetOf(text : string, index : int) {
     let size : int = text.byteLength;
@@ -88,8 +96,8 @@ export string at(self : string, index : int) {
         __panic(1);
     }
     let stop : int = start + 1;
-    while (stop < self.byteLength && isContinuation(self, stop)) {
-        stop = stop + 1;
+    if (stop < self.byteLength && isContinuation(self, stop)) {
+        stop = start + (letterAt(self, start as long) >> 32) as int;
     }
     return __string_slice(self, start, stop - start);
 }
@@ -280,7 +288,9 @@ uint[] stringToCodePoints(text : string) {
         count = count + 1;
     }
     let points : uint[] = uint.create(count);
-    let at : int = 0;
+    // 0: reading the length checks the new array before the loop, so that the loop can load its
+    // data pointer once
+    let at : int = points.length - count;
     for (const point : uint in text) {
         __array_set_unchecked(points, at, point);
         at = at + 1;

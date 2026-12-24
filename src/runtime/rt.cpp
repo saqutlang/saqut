@@ -370,11 +370,10 @@ void rt_string_immortalize(void *string) {
 }
 
 // Every runtime string carries a zero tail of kStringTailBytes after its bytes (the NUL, three
-// more, and the flag of the letter table that follows, letters.h): an unchecked UTF-8 decoder that meets a truncated sequence at the end still reads
-// inside the block (DECISIONS.md L-3.11, docs/heavyir-lowering.md "String padding").
+// more, and the flag of the letter table that follows, letters.h): the for-each reads one byte past
+// the text and the copy of a short piece reads 8 bytes of a source that has fewer left.
 static StrHdr *allocString(int64_t n) {
-    // mutation 120: the old one-byte tail (only the NUL), so an unchecked decoder reads past the
-    // block
+    // mutation 120: the old one-byte tail (only the NUL), so the reads above leave the block
     int64_t tail = compilerMutation() == 120 ? 1 : kStringTailBytes;
     if (n < 0 || n > INT64_MAX / 2)
         rt_panic(PANIC_OVERFLOW, nullptr, 0, 0);
@@ -403,8 +402,8 @@ static StrHdr *shortString(const unsigned char *source, int64_t count) {
     return s;
 }
 
-// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (the zero
-// tail may be read, as for an unchecked decoder). One ASCII byte allocates nothing.
+// The bytes [from, from + count) of `text` as a string; the caller guarantees the range (a short
+// copy may read the zero tail). One ASCII byte allocates nothing.
 void *rt_string_slice(void *text, int64_t from, int64_t count) {
     stackHeadroom();
     const unsigned char *bytes =

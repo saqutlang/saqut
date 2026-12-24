@@ -371,6 +371,7 @@ enum : uint32_t {
     ReadOnly     = 1u << 6,  // only reads
     MinSize      = 1u << 7,
     InlineHint   = 1u << 8,  // the inliner may be more generous
+    Returns      = 1u << 9,  // every call returns: no unwinding, no endless loop
 };
 }
 

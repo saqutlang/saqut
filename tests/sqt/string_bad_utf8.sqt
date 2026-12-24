@@ -1,8 +1,8 @@
-// L-3.11: `bytes as string` does not validate. A string can end in half a sequence; the code point
-// decoder then reads only inside the string (it carries a zero tail), never past it. The numbers
-// for broken input follow the current decoder (a lead byte takes 2, 3 or 4 bytes, nothing is
-// checked); what matters is no crash, no read past the string, and that the
-// bytes round trip exactly.
+// L-3.11: `bytes as string` does not validate. A string can end in half a sequence; the letter loop
+// reads only inside the string, never past it. The numbers for broken input follow `length` and
+// `at` (K-87): a letter ends before the next byte that is not a continuation byte, and leading
+// continuation bytes are one letter that counts in place of the last one (`lone`). What matters
+// too is no crash and that the bytes round trip exactly.
 // OUTPUT: 3
 // OUTPUT: 2
 // OUTPUT: 2
@@ -22,16 +22,16 @@
 // OUTPUT: 2
 // OUTPUT: decoded
 // OUTPUT: 3
-// OUTPUT: 2
-// OUTPUT: 2
 // OUTPUT: 1
-// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 1
 // OUTPUT: decoded
 // OUTPUT: 4
+// OUTPUT: 4
+// OUTPUT: 4
 // OUTPUT: 1
-// OUTPUT: 1
-// OUTPUT: 1
-// OUTPUT: 1
+// OUTPUT: 4
 // OUTPUT: decoded
 int sum(text : string) {
     let total : int = 0;
