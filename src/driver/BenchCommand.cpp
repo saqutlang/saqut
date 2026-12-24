@@ -58,12 +58,13 @@ int benchCommand(const char *path, const backend::JitOptions &options,
         return 2;
     }
     std::string program = workspace.file("program"), errors = workspace.file("stderr");
-    ProfileBuild sampled{workspace.file("profiled"), workspace.file("samples"), {}, 0};
+    ProfileBuild sampled{workspace.file("profiled"), workspace.file("samples"), {}, 0, {}};
     backend::JitOptions build = options;
     if (profile) {
         build.profileOutput = sampled.samples;
         if (int code = sqtBuildProfiled(path, build, program.c_str(), sampled.program.c_str(),
-                                        sampled.files, sampled.compileMilliseconds))
+                                        sampled.files, sampled.compileMilliseconds,
+                                        sampled.clock))
             return code;
     } else if (int code = sqtBuild(path, build, program.c_str())) {
         return code;

@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 
 namespace saqut::driver {
 
@@ -17,6 +18,23 @@ namespace {
 constexpr size_t kEnoughSamples = 200;
 constexpr int kMostRuns = 10;
 constexpr double kMostMilliseconds = 10000; // of sampled runs: a slow program is not repeated
+
+constexpr const char *kStageNames[] = {"read and parse", "type check",    "HeavyIR, LightIR",
+                                       "to LLVM IR",     "LLVM optimize", "machine code",
+                                       "link"};
+static_assert(std::size(kStageNames) == static_cast<size_t>(CompileStage::Count));
+
+void printCompileStages(const ProfileBuild &build) {
+    printTime("compile", build.compileMilliseconds);
+    for (size_t i = 0; i < std::size(kStageNames); ++i)
+        std::printf("    %-20s %8.1f ms\n", kStageNames[i],
+                    build.clock.milliseconds(static_cast<CompileStage>(i)));
+    std::printf("    functions compiled   %8zu   (%zu yours, %zu std, %zu generated)\n",
+                build.clock.userFunctions + build.clock.standardFunctions +
+                    build.clock.generatedFunctions,
+                build.clock.userFunctions, build.clock.standardFunctions,
+                build.clock.generatedFunctions);
+}
 
 } // namespace
 
@@ -42,7 +60,7 @@ int reportProfile(const char *path, const ProfileBuild &build, const std::string
             break;
     }
     std::printf("\n");
-    printTime("compile", build.compileMilliseconds);
+    printCompileStages(build);
     std::printf("\n");
     return profile::printReport(path, build.program, build.files, samples, kEnoughSamples);
 }

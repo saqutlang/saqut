@@ -6,8 +6,10 @@
 #include "driver/OutputFile.h"
 #include "heavyir/RuntimeDeclarations.h"
 #include "lightir/Builder.h"
+#include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -71,8 +73,11 @@ int writeExecutable(const lir::Module &module, const backend::JitOptions &option
     if (std::getenv("SAQUT_KEEP_OBJ"))
         std::filesystem::copy_file(object, out + ".o",
                                    std::filesystem::copy_options::overwrite_existing, failed);
-    if (!linkExecutable(object, linked, profile))
-        return 1;
+    {
+        StageTimer timer(CompileStage::Link);
+        if (!linkExecutable(object, linked, profile))
+            return 1;
+    }
     if (std::rename(linked.c_str(), out.c_str()) != 0) {
         std::fprintf(stderr, "saqut: cannot write '%s': %s\n", out.c_str(), std::strerror(errno));
         return 2;
@@ -82,21 +87,40 @@ int writeExecutable(const lir::Module &module, const backend::JitOptions &option
 
 } // namespace
 
-int buildModule(const hir::Module &module, const backend::JitOptions &options,
-                const std::string &out) {
-    if (!checkEntryPoint(module))
-        return 1;
+namespace {
+
+// The LightIR of the executable; null: the error was reported.
+std::unique_ptr<lir::Module> lowerProgram(const hir::Module &module,
+                                          const backend::JitOptions &options) {
+    StageTimer timer(CompileStage::Lower);
     std::string error;
     auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty());
     if (!lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
-        return 1;
+        return nullptr;
+    }
+    if (CompileClock *clock = CompileClock::active()) {
+        size_t bodies = std::count_if(lowered->functions().begin(), lowered->functions().end(),
+                                      [](const auto &f) { return !f->isDeclaration(); });
+        clock->generatedFunctions = bodies - clock->userFunctions - clock->standardFunctions;
     }
     addEntryBridge(*lowered, options);
     if (auto errors = lir::verify(*lowered); !errors.empty()) {
         std::fprintf(stderr, "saqut: entry bridge: %s\n", errors[0].c_str());
-        return 1;
+        return nullptr;
     }
+    return lowered;
+}
+
+} // namespace
+
+int buildModule(const hir::Module &module, const backend::JitOptions &options,
+                const std::string &out) {
+    if (!checkEntryPoint(module))
+        return 1;
+    std::unique_ptr<lir::Module> lowered = lowerProgram(module, options);
+    if (!lowered)
+        return 1;
     return writeExecutable(*lowered, options, out);
 }
 
