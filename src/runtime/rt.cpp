@@ -1,4 +1,5 @@
 #include "support/DecimalText.h"
+#include "runtime/net.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/tsan.h"
@@ -117,6 +118,8 @@ bool strictLeaks() { return gStrictLeaks; }
 void setStrictLeaks(bool on) { gStrictLeaks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 void finishProgram(bool debugReport) {
+    if (gDebugChecks)
+        netReportUnclosed();
     drainHandles(); // before the last collection: what it releases may be cyclic
     finishCycles(currentMemory(), debugReport);
     Isolate *isolate = currentIsolate();

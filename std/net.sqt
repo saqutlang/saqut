@@ -1,0 +1,115 @@
+// `import { tcpListen, tcpConnect, Connection, Listener } from "net";`
+// TCP (docs/research/native-libraries.md §1). A thread that waits for the network parks; the
+// others go on. The bodies are C++ (src/runtime/ffi_net.cpp).
+
+long netListen(address : string, port : int, why : byte[]) : rt_net_listen from "runtime";
+long netAccept(listener : long, why : byte[]) : rt_net_accept from "runtime";
+long netConnect(host : string, port : int, timeout : int, why : byte[]) : rt_net_connect
+    from "runtime";
+bool netRead(connection : long, max : int, into : byte[], why : byte[]) : rt_net_read
+    from "runtime";
+bool netWrite(connection : long, data : byte[], why : byte[]) : rt_net_write from "runtime";
+// For std modules only (`http`): sends what was written, then the peer reads the end. A module
+// declares it for itself; user code cannot.
+bool netFinishWriting(connection : long, why : byte[]) : rt_net_finish_writing from "runtime";
+void netSetTimeout(connection : long, milliseconds : int) : rt_net_set_timeout from "runtime";
+void netClose(connection : long) : rt_net_close from "runtime";
+void netCloseListener(listener : long) : rt_net_close_listener from "runtime";
+int netLocalPort(listener : long) : rt_net_local_port from "runtime";
+string netRemoteAddress(connection : long) : rt_net_remote_address from "runtime";
+int netRemotePort(connection : long) : rt_net_remote_port from "runtime";
+// How many connections and listeners are open: the tests of `net` look for leaks with it.
+int netOpenCount() : rt_net_open_count from "runtime";
+
+// One TCP connection. `id` names it in the runtime and is never used again, so a copy of a closed
+// connection stays closed. Who opens it closes it.
+export struct Connection {
+    id : long;
+    remoteAddress : string;
+    remotePort : int;
+}
+
+// A listening socket; `port` is the real one, also after listening on port 0.
+export struct Listener {
+    id : long;
+    port : int;
+}
+
+// Listens on a numeric address: "127.0.0.1" (this machine only), "0.0.0.0" (all of IPv4), "::"
+// (all of IPv4 and IPv6). Names are not looked up. Port 0: the system picks a free one.
+export Result<Listener> tcpListen(address : string, port : int) {
+    let why : byte[] = [];
+    let id : long = netListen(address, port, why);
+    if (id < 0) {
+        return Error("tcpListen \"" + address + "\": " + why as string);
+    }
+    let server : Listener = {id = id, port = netLocalPort(id)};
+    return server;
+}
+
+Connection netConnectionOf(id : long) {
+    return {id = id, remoteAddress = netRemoteAddress(id), remotePort = netRemotePort(id)};
+}
+
+// Connects to a name or an address; the addresses of a name are tried in turn. `timeout` is the
+// most milliseconds for the lookup and all the attempts together, at least 1.
+export Result<Connection> tcpConnect(host : string, port : int, timeout : int) {
+    let why : byte[] = [];
+    let id : long = netConnect(host, port, timeout, why);
+    if (id < 0) {
+        return Error("tcpConnect \"" + host + "\": " + why as string);
+    }
+    return netConnectionOf(id);
+}
+
+// Waits for the next client; null once the listener is closed (by another thread, too).
+export Result<opt<Connection>> accept(self : Listener) {
+    let why : byte[] = [];
+    let id : long = netAccept(self.id, why);
+    if (id < 0) {
+        return Error("accept: " + why as string);
+    }
+    if (id == 0) {
+        return null;
+    }
+    return netConnectionOf(id);
+}
+
+// At least one and at most `max` bytes, as soon as there are any. An empty array: the peer has
+// finished. `max` below 1 is an error.
+export Result<byte[]> read(self : Connection, max : int) {
+    let data : byte[] = [];
+    let why : byte[] = [];
+    if (!netRead(self.id, max, data, why)) {
+        return Error("read: " + why as string);
+    }
+    return data;
+}
+
+// Writes all of `data`, waiting while the peer does not take it; two writes at once take turns.
+// After an error the connection is closed: how much went out is unknown.
+export Result<void> write(self : Connection, data : byte[]) {
+    let why : byte[] = [];
+    if (!netWrite(self.id, data, why)) {
+        return Error("write: " + why as string);
+    }
+    return;
+}
+
+// The longest time in milliseconds that a later `read` or `write` waits without any progress; 0
+// (the default) waits for ever. A timed out read leaves the connection open. With a negative value
+// `read` and `write` fail.
+export void setTimeout(self : Connection, milliseconds : int) {
+    netSetTimeout(self.id, milliseconds);
+}
+
+// Closes the connection; threads that wait in `read` or `write` wake up with an error. Closing it
+// again does nothing.
+export void close(self : Connection) {
+    netClose(self.id);
+}
+
+// Stops listening: a waiting `accept` returns null. Open connections go on.
+export void close(self : Listener) {
+    netCloseListener(self.id);
+}
