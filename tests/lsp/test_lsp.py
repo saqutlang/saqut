@@ -277,9 +277,11 @@ class LspTest(unittest.TestCase):
 
     def complete(self, uri, line, character, trigger=None):
         context = {"triggerKind": 2, "triggerCharacter": trigger} if trigger else {"triggerKind": 1}
-        return self.server.request("textDocument/completion", {
+        result = self.server.request("textDocument/completion", {
             "textDocument": {"uri": uri}, "position": {"line": line, "character": character},
             "context": context})["result"]
+        # a list that names more than it shows (`isIncomplete`) comes as an object
+        return result["items"] if isinstance(result, dict) else result
 
     def test_completion_trigger_characters(self):
         provider = self.server.capabilities["completionProvider"]

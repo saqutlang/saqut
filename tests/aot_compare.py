@@ -122,7 +122,9 @@ def compare(saqut, program, scratch):
             for attempt in range(3 if count > 1 else 1):
                 jit = execute([saqut, "run", str(program)] + mode, text, environment)
                 aot = execute([str(output)], text, compiled)
-                order = (count > 1, flag_line(text, "ANY_ORDER"))
+                # the kernel decides when a connection is ready, also for one worker
+                several = count > 1 or bool(imported & {"net", "http"})
+                order = (several, flag_line(text, "ANY_ORDER"))
                 if comparable(jit, *order) == comparable(aot, *order):
                     break
             else:
