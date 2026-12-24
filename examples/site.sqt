@@ -1,0 +1,72 @@
+// A small web site: serves a folder over HTTP (std/http.sqt).
+//   saqut run examples/site.sqt            serves examples/site on http://127.0.0.1:8080/
+//   saqut run examples/site.sqt -- DIR PORT  serves DIR; port 0 lets the system pick one
+// Ctrl+C stops it.
+import {
+    httpListen, fileResponse, textResponse, headerValue, matchPath, HttpServer, HttpExchange,
+    HttpRequest, HttpResponse
+} from "http";
+import { signals } from "process";
+import { args } from "sys";
+
+// Routing is a plain function from the request to the response.
+HttpResponse route(folder : string, request : HttpRequest) {
+    switch (request.method + " " + request.path) {
+        case "GET /health":
+            return textResponse(200, "ok\n");
+        case "POST /echo":
+            return textResponse(200, request.body as string);
+        case "GET /agent":
+            return textResponse(200, (headerValue(request.headers, "User-Agent") ?? "?") + "\n");
+        default:
+    }
+    let hello : string[] = matchPath("/hello/:name", request.path) ?? [];
+    if (hello.length == 1) {
+        return textResponse(200, "hello, " + hello[0] + "\n");
+    }
+    return fileResponse(folder, request);
+}
+
+void answer(folder : string, exchange : HttpExchange) {
+    exchange.reply(route(folder, exchange.request)) catch e {
+        print(e.message);
+    };
+}
+
+void stopOnInterrupt(server : HttpServer, interrupts : channel<int>) {
+    interrupts.receive();
+    server.close();
+}
+
+Result<void> run(folder : string, port : int) {
+    let server : HttpServer = httpListen("127.0.0.1", port)?;
+    print("serving " + folder + " on http://127.0.0.1:" + server.port.toString() + "/");
+    spawn stopOnInterrupt(copy server, signals([2])?);
+    while (true) {
+        let exchange : HttpExchange = server.accept()? else {
+            break;
+        };
+        spawn answer(folder, exchange);
+    }
+    return;
+}
+
+int main() {
+    let given : string[] = args();
+    let folder : string = "examples/site";
+    let port : int = 8080;
+    if (given.length > 0) {
+        folder = given[0];
+    }
+    if (given.length > 1) {
+        port = int.parse(given[1]) catch e {
+            print("bad port: " + given[1]);
+            return 1;
+        };
+    }
+    run(folder, port) catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
