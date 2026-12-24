@@ -58,7 +58,8 @@ run docs FS; has "case of a topic" $'fs\n=='
 for name in $pages; do
   run docs "$name"
   [ "$code" = 0 ] && [ -n "$out" ]; check "page $name" $? "$code $err"
-  prose=$(grep -v '^    ' "$WORK/.out")
+  # without the code between backticks: `int[](n : int)` is no link. A link around code still shows
+  prose=$(grep -v '^    ' "$WORK/.out" | sed 's/`[^`]*`//g')
   [ "$(head -c 3 "$WORK/.out")" != --- ] && ! grep -q -E '\]\(|<br|:::|<details|<summary|^```|^description:' <<<"$prose"
   check "page $name is plain text" $? "$(grep -m3 -E '\]\(|<br|:::|<details|<summary|^```|^description:' <<<"$prose")"
 done
