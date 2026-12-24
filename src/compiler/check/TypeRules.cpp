@@ -18,6 +18,8 @@ bool isWeakTarget(Ty type) {
 }
 
 const char *TypeResolver::constraintName(Constraint constraint) {
+    if (constraint == Constraint::Serializable)
+        return "Serializable";
     return constraint == Constraint::Comparable ? "Comparable" : "Equatable";
 }
 

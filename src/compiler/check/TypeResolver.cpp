@@ -1,6 +1,7 @@
 // TypeResolver: written types (see TypeRules.cpp for the rules on types).
 #include "compiler/check/TypeResolver.h"
 #include "compiler/check/NumericRules.h"
+#include "compiler/check/Serializable.h"
 #include "frontend/ForeignWordHints.h"
 #include "support/CompilerMutation.h"
 
@@ -294,10 +295,12 @@ std::vector<TypeParameterInfo *> TypeResolver::declareTypeParameters(const Synta
                 info->constraint = Constraint::Equatable;
             else if (name == "Comparable")
                 info->constraint = Constraint::Comparable;
+            else if (name == "Serializable")
+                info->constraint = Constraint::Serializable;
             else
                 report(DiagnosticCode::NotSupportedYet, *node->children[0],
                        "unknown constraint `" + std::string(name) + "`",
-                       "the built-in constraints are Equatable and Comparable");
+                       "the built-in constraints are Equatable, Comparable and Serializable");
         }
         result.push_back(info.get());
         program_.typeParameters.push_back(std::move(info));
@@ -317,6 +320,8 @@ const SyntaxNode *TypeResolver::typeParameterList(const SyntaxNode &declaration)
 bool TypeResolver::satisfies(Ty type, Constraint constraint) {
     if (constraint == Constraint::None)
         return true;
+    if (constraint == Constraint::Serializable)
+        return serializeProblem(type).empty();
     if (type.is(TyKind::TypeParameter)) {
         Constraint own = type.typeParameter()->constraint;
         return own == Constraint::Comparable ||

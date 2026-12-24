@@ -1,6 +1,7 @@
 // CallChecker: generic calls and the built-in functions (DECISIONS.md L-7.7, L-8.5).
 #include "compiler/check/BodyChecker.h"
 #include "compiler/check/NumericRules.h"
+#include "compiler/check/Serializable.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -180,6 +181,14 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
         }
         if (!TypeResolver::satisfies(bound, parameter->constraint) &&
             compilerMutation() != 93) { // mutation 93
+            if (parameter->constraint == TypeParameterInfo::Constraint::Serializable) {
+                report(DiagnosticCode::TypeMismatch, node,
+                       "`" + tyName(bound) + "` cannot be serialized: " + serializeProblem(bound) +
+                           " (needed by `" + parameter->name + "` of `" + target.name + "`)",
+                       "only numbers, bool, string, decimal, enums, structs, arrays and opts of "
+                       "them can be");
+                return std::nullopt;
+            }
             report(DiagnosticCode::TypeMismatch, node,
                    tyName(bound) + " is not " +
                        TypeResolver::constraintName(parameter->constraint) + " (needed by `" +

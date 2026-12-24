@@ -28,14 +28,14 @@ enum class TyKind {
     Double,
     Decimal,
     String,
-    Null,          // the type of a bare `null` before it meets an opt context
-    Array,         // element()
-    Optional,      // element() is the inner type
-    Struct,        // structInfo()
-    Function,      // element() is the return type, parameters()
-    Result,        // element() is the success type; the failure is the built-in struct Error
-    Weak,          // element() is a class type; a counted box that does not keep the target alive (ADR-5)
-    Enum,          // enumInfo(); an int32 at run time
+    Null,     // the type of a bare `null` before it meets an opt context
+    Array,    // element()
+    Optional, // element() is the inner type
+    Struct,   // structInfo()
+    Function, // element() is the return type, parameters()
+    Result,   // element() is the success type; the failure is the built-in struct Error
+    Weak, // element() is a class type; a counted box that does not keep the target alive (ADR-5)
+    Enum, // enumInfo(); an int32 at run time
     TypeParameter, // typeParameter(): `T` inside a generic declaration (DECISIONS.md L-7.7)
 };
 
@@ -103,7 +103,7 @@ struct ClassInfo; // ProgramInfo.h
 
 // `T` of a generic declaration and its constraint (DECISIONS.md L-7.10).
 struct TypeParameterInfo {
-    enum class Constraint { None, Equatable, Comparable };
+    enum class Constraint { None, Equatable, Comparable, Serializable };
     std::string name;
     Constraint constraint = Constraint::None;
     const frontend::SyntaxNode *node = nullptr;
@@ -150,7 +150,8 @@ bool isChannelTy(Ty type);
 // `channel<T>`, `mutex<T>`, `atomic<T>`: a handle both sides of a thread boundary share
 bool isHandleTy(Ty type);
 bool isMutexTy(Ty type);
-// A struct or array (or opt of one): a mutable heap value that `send` moves; false for strings and channels.
+// A struct or array (or opt of one): a mutable heap value that `send` moves; false for strings and
+// channels.
 bool isMovableTy(Ty type);
 // Values that are references counted by RC: string, array, struct, opt of those.
 bool isReferenceTy(Ty type);
