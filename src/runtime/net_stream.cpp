@@ -77,8 +77,8 @@ bool takeWriteTurn(NetRecord &record, std::string &why) {
                 why = kClosed;
                 return false;
             }
-            bool taken = record.writer.thread &&
-                         record.writer.thread->id.load() == record.writer.id;
+            bool taken =
+                record.writer.thread && record.writer.thread->id.load() == record.writer.id;
             // mutation 806: writers do not wait for each other
             if (!taken || compilerMutation() == 806) {
                 record.writer = self;

@@ -45,8 +45,7 @@ int64_t rt_net_listen(void *address, int32_t port, void *why) {
 
 int64_t rt_net_accept(int64_t listener, void *why) {
     stackHeadroom();
-    return guarded(why, int64_t(-1),
-                   [&](std::string &text) { return netAccept(listener, text); });
+    return guarded(why, int64_t(-1), [&](std::string &text) { return netAccept(listener, text); });
 }
 
 int64_t rt_net_connect(void *host, int32_t port, int32_t timeout, void *why) {
@@ -59,9 +58,8 @@ int64_t rt_net_connect(void *host, int32_t port, int32_t timeout, void *why) {
 bool rt_net_read(int64_t connection, int32_t max, void *into, void *why) {
     stackHeadroom();
     std::string bytes;
-    bool read = guarded(why, false, [&](std::string &text) {
-        return netRead(connection, max, bytes, text);
-    });
+    bool read = guarded(why, false,
+                        [&](std::string &text) { return netRead(connection, max, bytes, text); });
     if (read)
         fillBytes(into, bytes);
     return read;
@@ -69,9 +67,8 @@ bool rt_net_read(int64_t connection, int32_t max, void *into, void *why) {
 
 bool rt_net_write(int64_t connection, void *data, void *why) {
     stackHeadroom();
-    return guarded(why, false, [&](std::string &text) {
-        return netWrite(connection, bytesOf(data), text);
-    });
+    return guarded(why, false,
+                   [&](std::string &text) { return netWrite(connection, bytesOf(data), text); });
 }
 
 bool rt_net_finish_writing(int64_t connection, void *why) {

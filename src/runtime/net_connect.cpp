@@ -69,8 +69,7 @@ int64_t netConnect(const std::string &host, int port, int timeout, std::string &
         return -1;
     }
     // mutation 812: the connection waits for as long as the system does
-    int64_t deadline =
-        compilerMutation() == 812 ? kNoDeadline : nowNanos() + timeout * 1000000ll;
+    int64_t deadline = compilerMutation() == 812 ? kNoDeadline : nowNanos() + timeout * 1000000ll;
     std::vector<SocketAddress> addresses(1);
     if (!parseNumericAddress(host, port, addresses[0]) &&
         !resolveHost(host, port, deadline, addresses, why))

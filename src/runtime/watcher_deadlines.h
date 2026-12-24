@@ -21,7 +21,9 @@ class WatcherDeadlines {
     void remove(int64_t deadline, uint64_t ticket) { entries_.erase({deadline, ticket}); }
     void clear() { entries_.clear(); }
     // INT64_MAX: there is none.
-    int64_t earliest() const { return entries_.empty() ? INT64_MAX : entries_.begin()->first.first; }
+    int64_t earliest() const {
+        return entries_.empty() ? INT64_MAX : entries_.begin()->first.first;
+    }
     // The timeout of `epoll_wait`: -1 for none, rounded up so that it does not wake too early.
     int millisecondsUntilEarliest(int64_t now) const {
         if (entries_.empty())
