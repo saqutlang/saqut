@@ -572,6 +572,20 @@ std::string readInto(ArrayHeader *box, std::string_view data, std::string_view t
     return "";
 }
 
+void writeBytes(ArrayHeader *values, ArrayHeader *bytes, std::string_view type) {
+    Schema schema(type);
+    Writer writer(schema);
+    writer.out = kMagic;
+    uint64_t digest = digestOf(type);
+    writer.out.append(reinterpret_cast<const char *>(&digest), 8);
+    writer.value(schema.root(), valueSlot(values), values->desc->elem);
+    if (writer.out.size() > static_cast<size_t>(INT32_MAX)) // the longest array
+        rt_panic(PANIC_OOM, nullptr, 0, 0);
+    rt_array_reserve(bytes, static_cast<int64_t>(writer.out.size()));
+    std::memcpy(bytes->data, writer.out.data(), writer.out.size());
+    bytes->len = static_cast<int64_t>(writer.out.size());
+}
+
 } // namespace
 
 extern "C" {
@@ -581,20 +595,12 @@ using namespace saqut::rt;
 // Appends to the empty `byte[]` `out` the bytes of the one element of `box`.
 void rt_serialize_write(void *box, void *out, const void *typeText) {
     stackHeadroom();
-    auto *values = static_cast<ArrayHeader *>(box);
-    std::string_view type = stringBytes(typeText);
-    Schema schema(type);
-    Writer writer(schema);
-    writer.out = kMagic;
-    uint64_t digest = digestOf(type);
-    writer.out.append(reinterpret_cast<const char *>(&digest), 8);
-    writer.value(schema.root(), valueSlot(values), values->desc->elem);
-    if (writer.out.size() > static_cast<size_t>(INT32_MAX))
+    try {
+        writeBytes(static_cast<ArrayHeader *>(box), static_cast<ArrayHeader *>(out),
+                   stringBytes(typeText));
+    } catch (const std::bad_alloc &) {
         rt_panic(PANIC_OOM, nullptr, 0, 0);
-    auto *bytes = static_cast<ArrayHeader *>(out);
-    rt_array_reserve(out, static_cast<int64_t>(writer.out.size()));
-    std::memcpy(bytes->data, writer.out.data(), writer.out.size());
-    bytes->len = static_cast<int64_t>(writer.out.size());
+    }
 }
 
 // Reads `data` into the empty `box`; "" and one element, or the reason and nothing.
