@@ -1,5 +1,6 @@
 // Writing dates as text and reading them back; broken texts are errors, never panics.
 // OUTPUT: 2026-03-07T09:05:03.007+03:00
+// OUTPUT: 2026-03-07T09:05:03.007+03:00
 // OUTPUT: Sat, 07 Mar 2026 06:05:03 GMT
 // OUTPUT: Saturday 7 March 2026, 9:05:03.007 AM +03:00
 // OUTPUT: 26 03 Mar Sat 07/3 09 9 09 9 05 5 03 3
@@ -47,7 +48,7 @@ void show(value : Result<DateTime>) {
         print(error.message);
         return;
     };
-    print(date.toIsoString());
+    print(date.toString());
 }
 
 DateNames turkish() {
@@ -67,6 +68,7 @@ DateNames turkish() {
 Result<void> run() {
     let date : DateTime = newDateTime(2026, 3, 7, 9, 5, 3, 7, 180)?;
     print(date.toIsoString());
+    print(date.toString());
     print(date.toHttpDate());
     print(date.format("EEEE d MMMM yyyy, h:mm:ss.SSS a XXX"));
     print(date.format("yy MM MMM EEE dd/M HH H hh h mm m ss s"));

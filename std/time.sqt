@@ -376,6 +376,11 @@ export string toIsoString(self : DateTime) {
     return self.format("yyyy-MM-ddTHH:mm:ss.SSSXXX");
 }
 
+// What `print(date)` writes: `toIsoString`.
+export string toString(self : DateTime) {
+    return self.toIsoString();
+}
+
 // The date of HTTP headers, always in GMT and without milliseconds:
 // `Sun, 06 Nov 1994 08:49:37 GMT`.
 export string toHttpDate(self : DateTime) {
