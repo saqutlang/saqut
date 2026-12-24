@@ -1,10 +1,11 @@
 // The letters (code points) of a string and where they start (DECISIONS.md K-87).
 //
-// A string's block is {rc, desc, len, letters, bytes, tail, table}. The table makes `at` and `slice`
-// of a text that is not ASCII independent of its length: entry k (k = 1 ..= len / 256) is the number
-// of letters that start before byte k * 256. It has its room in every block (nothing for a text
-// under 256 bytes) and is written once, when it is first asked for; the byte kLetterTableFlag of the
-// tail says that it is there. A string several threads may read has it before they see it.
+// A string's block is {rc, desc, len, letters, bytes, tail, table}. The table makes `at` and
+// `slice` of a text that is not ASCII independent of its length: entry k (k = 1 ..= len / 256) is
+// the number of letters that start before byte k * 256. It has its room in every block (nothing for
+// a text under 256 bytes) and is written once, when it is first asked for; the byte
+// kLetterTableFlag of the tail says that it is there. A string several threads may read has it
+// before they see it.
 #pragma once
 
 #include "runtime/rt.h"
@@ -25,6 +26,9 @@ constexpr int64_t letterTableBytes(int64_t length) {
 int64_t countLetterStarts(const unsigned char *bytes, int64_t length);
 // Fills the `letterTableBytes(length)` bytes at `table`, which need no alignment.
 void writeLetterTable(const unsigned char *bytes, int64_t length, unsigned char *table);
+
+// The immortal one letter string of the ASCII byte `byte` (0 .. 127): no allocation, never counted.
+void *readyLetter(unsigned char byte);
 
 // The letter count and the table of a string that several threads will read: none of them writes.
 void indexLetters(ObjHeader *string);

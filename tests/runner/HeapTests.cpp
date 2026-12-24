@@ -71,6 +71,44 @@ void pageFillsAndEmpties() {
     heapDestroy(heap);
 }
 
+// The page emptied last is taken again as it is for the same size class and kind; for another one
+// it is set up anew.
+void emptiedPageIsTakenAgain() {
+    heapTrimSharedPool();
+    Heap *heap = heapCreate();
+    for (int round = 0; round < 100; ++round) {
+        void *block = heapAlloc(heap, 48, BlockKind::Object);
+        std::memset(block, 1, 48);
+        heapFree(block);
+    }
+    check(heapStats(heap).pages == 0 && (heapMallocMode() || heapStats(heap).idlePages == 1),
+          "one block allocated and freed in a loop keeps one idle page");
+    std::vector<unsigned char *> blocks;
+    for (int i = 0; i < 8; ++i)
+        blocks.push_back(static_cast<unsigned char *>(heapAlloc(heap, 48, BlockKind::Object)));
+    for (int i = 0; i < 8; ++i)
+        std::memset(blocks[i], i, 48);
+    bool own = true;
+    for (int i = 0; i < 8; ++i)
+        own = own && blocks[i][0] == i && blocks[i][47] == i;
+    check(own, "the blocks of a page taken again do not overlap");
+    for (unsigned char *block : blocks)
+        heapFree(block);
+    // another size class, then another kind, on the same page
+    for (BlockKind kind : {BlockKind::Object, BlockKind::Raw}) {
+        auto *first = static_cast<unsigned char *>(heapAlloc(heap, 200, kind));
+        auto *second = static_cast<unsigned char *>(heapAlloc(heap, 200, kind));
+        std::memset(first, 1, 200);
+        std::memset(second, 2, 200);
+        check(first[0] == 1 && first[199] == 1, "an idle page of another class is set up anew");
+        check(heapStats(heap).pages == 1, "the idle page is the one in use");
+        heapFree(first);
+        heapFree(second);
+    }
+    check(heapStats(heap).liveBlocks == 0 && heapStats(heap).pages == 0, "the page left again");
+    heapDestroy(heap);
+}
+
 // K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool
 // (at most kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first,
 // then the pool.
@@ -421,6 +459,7 @@ int heapTests() {
     sizeClasses();
     allocFreeReuse();
     pageFillsAndEmpties();
+    emptiedPageIsTakenAgain();
     idlePagesAreBounded();
     sharedPoolAcrossThreads();
     largeObjects();
