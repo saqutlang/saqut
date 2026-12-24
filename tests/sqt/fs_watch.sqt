@@ -116,7 +116,10 @@ Result<void> overflow() {
             print("overflow " + change.path);
             break;
         }
-        if (seen == 16500) { // past the default length of the queue
+        if (seen == 16000) { // the queue holds 16384: this one arrives after the report
+            writeFile("many/last", empty)?;
+        }
+        if (change.path == "many/last") {
             print("no overflow reported");
             break;
         }
