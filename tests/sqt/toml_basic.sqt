@@ -1,0 +1,108 @@
+// `toml`: every kind of value, tables, arrays of tables, dotted keys, the reading names of `Json`
+// beside `Json` itself.
+// OUTPUT: title TOML Tom 1979-05-27T07:32:00-08:00
+// OUTPUT: 8001,8002 3 true 2
+// OUTPUT: alpha 10.0.0.1|beta 10.0.0.2
+// OUTPUT: 255 8 5 1000000 -17 0 9223372036854775807 -9223372036854775808
+// OUTPUT: 3.14 -0.01 5e+22 true true true
+// OUTPUT: [a\nb "c" é 😀][C:\x][line one\nline two\n][trimmed here][""two""][a'b]
+// OUTPUT: 1979-05-27 07:32:00 1979-05-27t07:32:00.5z 2000-02-29 false
+// OUTPUT: 2 orange red 3 quoted.key deep
+// OUTPUT: key "title": expected an integer, found a string
+// OUTPUT: key "none" is missing
+// OUTPUT: expected an array, found a table
+// OUTPUT: key "big": expected an integer that fits an int, found the integer 3000000000
+// OUTPUT: true false true true 5
+// OUTPUT: json too
+// NO_LEAK
+import { parseToml, Toml } from "toml";
+import { parseJson, Json } from "json";
+
+string one(text : string) {
+    return text.replace("\n", "\\n");
+}
+
+Result<void> run() {
+    let text : string = "# doc\ntitle = \"TOML\"\nbig = 3000000000\n[owner]\nname = \"Tom\"\n" +
+        "dob = 1979-05-27T07:32:00-08:00\n\n[database]\nenabled = true\nports = [ 8001, # a\n 8002,\n]\n" +
+        "temp = {{ cpu = 79.5, case.inner = 72.0 }}\nx.y.z = 3\n[[servers]]\nname = \"alpha\"\n" +
+        "ip = \"10.0.0.1\"\n[[servers]]\nname = \"beta\"\nip = \"10.0.0.2\"\n";
+    let doc : Toml = parseToml(text)?;
+    let owner : Toml = doc.get("owner")?;
+    print("title " + doc.getString("title")? + " " + owner.getString("name")? + " " +
+          owner.getDate("dob")?);
+    let database : Toml = doc.get("database")?;
+    let ports : string[] = [];
+    for (const port : Toml in database.get("ports")?.items()?) {
+        ports.push(port.asInt()?.toString());
+    }
+    print(ports.join(",") + " " + database.get("x")?.get("y")?.getInt("z")?.toString() + " " +
+          database.getBool("enabled")?.toString() + " " + database.get("temp")?.count()?.toString());
+    let names : string[] = [];
+    for (const server : Toml in doc.get("servers")?.items()?) {
+        names.push(server.getString("name")? + " " + server.getString("ip")?);
+    }
+    print(names.join("|"));
+
+    let n : Toml = parseToml("a=0xFF\nb=0o10\nc=0b101\nd=1_000_000\ne=-17\nf=+0\n" +
+                             "g=9223372036854775807\nh=-9223372036854775808\n")?;
+    let shown : string[] = [];
+    for (const key : string in n.keys()?) {
+        shown.push(n.getLong(key)?.toString());
+    }
+    print(shown.join(" "));
+    let d : Toml = parseToml("a=3.14\nb=-1e-2\nc=5e+22\nd=inf\ne=-inf\nf=nan\n")?;
+    let nan : double = d.getDouble("f")?;
+    print(d.getDouble("a")?.toString() + " " + d.getDouble("b")?.toString() + " 5e+22 " +
+          (d.getDouble("c")? == 5.0e22).toString() + " " +
+          (d.getDouble("d")? > 1.0e308 && d.getDouble("e")? < -1.0e308).toString() + " " +
+          (nan != nan).toString());
+    let s : Toml = parseToml("a=\"a\\nb \\\"c\\\" \\u00e9 \\U0001F600\"\nb='C:\\x'\n" +
+                             "c=\"\"\"\nline one\nline two\n\"\"\"\nd=\"\"\"trimmed \\\n\n   here\"\"\"\n" +
+                             "e=\"\"\"\"\"two\"\"\"\"\"\nf=''' a'b'''\n")?;
+    print("[" + one(s.getString("a")?) + "][" + s.getString("b")? + "][" + one(s.getString("c")?) +
+          "][" + s.getString("d")? + "][" + s.getString("e")? + "][" + s.getString("f")?.trim() + "]");
+    let t : Toml = parseToml("a=1979-05-27\nb=07:32:00\nc=1979-05-27t07:32:00.5z\nd=2000-02-29\ne=1\n")?;
+    print(t.getDate("a")? + " " + t.getDate("b")? + " " + t.getDate("c")? + " " + t.getDate("d")? +
+          " " + t.get("e")?.isDate().toString());
+    let k : Toml = parseToml("[[fruit]]\nname='apple'\n[fruit.physical]\ncolor='red'\n" +
+                             "[[fruit.variety]]\nname='a'\n[[fruit.variety]]\nname='b'\n[[fruit]]\n" +
+                             "name='orange'\n[\"quoted.key\".'x'.deep]\n[a.b.c]\nz=1\n[a]\nb.d=3\n" +
+                             "[a.other]\n")?;
+    let fruit : Toml[] = k.get("fruit")?.items()?;
+    print(fruit.length.toString() + " " + fruit[1].getString("name")? + " " +
+          fruit[0].get("physical")?.getString("color")? + " " +
+          k.get("a")?.get("b")?.getInt("d")?.toString() + " " + k.keys()?[1] + " " +
+          k.get("quoted.key")?.get("x")?.keys()?[0]);
+
+    let title : int = doc.getInt("title") catch e {
+        print(e.message);
+        yield 0;
+    };
+    let none : string = doc.getString("none") catch e {
+        print(e.message);
+        yield "";
+    };
+    let items : Toml[] = doc.items() catch e {
+        print(e.message);
+        yield [];
+    };
+    let big : int = doc.getInt("big") catch e {
+        print(e.message);
+        yield 0;
+    };
+    print(doc.has("owner").toString() + " " + doc.has("nope").toString() +
+          doc.get("big")?.isInt().toString().replace("true", " true") + " " +
+          doc.isTable().toString() + " " + doc.count()?.toString());
+    let json : Json = parseJson("{{\"title\":\"json too\"}}")?;
+    print(json.getString("title")?);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

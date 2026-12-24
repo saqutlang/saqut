@@ -1,0 +1,35 @@
+// `toml` and `ini`: a tree crosses threads by copy; nothing leaks.
+// OUTPUT: thread 2 8001
+// OUTPUT: main 1
+// NO_LEAK
+import { parseToml, Toml } from "toml";
+import { parseIni, Ini } from "ini";
+
+void work(doc : Toml, ini : Ini, done : channel<string>) {
+    doc.set("added", 1);
+    let count : int = doc.count() catch e {
+        yield -1;
+    };
+    done.send(count.toString() + " " + (ini.get("s", "port") ?? ""));
+}
+
+Result<void> run() {
+    let doc : Toml = parseToml("x=1")?;
+    let ini : Ini = parseIni("[s]\nport=8001")?;
+    let done : channel<string> = channel<string>(1);
+    spawn work(copy doc, copy ini, done);
+    for (const said : string in done) {
+        print("thread " + said);
+        break;
+    }
+    print("main " + doc.count()?.toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

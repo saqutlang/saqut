@@ -188,6 +188,7 @@ enum PanicCode : int32_t {
     PANIC_LATIN1 = 17,           // `latin1.encode`: a letter above U+00FF
     PANIC_JSON_KIND = 18,        // `json`: set or push on a value of another kind
     PANIC_RANGE_ORDER = 19,      // `clamp`, `randomInt`: low > high; the text is set just before
+    PANIC_TOML_KIND = 20,        // `toml`: set or push on a value of another kind
 };
 
 const char *panicMessage(int32_t code);
