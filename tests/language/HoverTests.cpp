@@ -117,19 +117,18 @@ void constructors() {
 
 // DECISIONS.md L-1.1: a variable without a written type shows the type its value gave it.
 void inferredTypes() {
-    Case c = load(
-        {{"main.sqt", "import { $1size, $2made } from \"lib.sqt\";\n"
-                      "class Box<T> { public value : T; Box(value : T) { this.value = value; } }\n"
-                      "const $3limit = 3;\n"
-                      "let $4global = new Box(limit);\n"
-                      "int main() {\n"
-                      "  let $5flag = true, $6half = -0.5, $7word = \"w\";\n"
-                      "  let $8box = new Box<string>(word);\n"
-                      "  for (let $9i = 0; i < size; i += 1) {}\n"
-                      "  return made.value;\n}\n"},
-         {"lib.sqt", "export class Cell { public value : int = 0; Cell() {} }\n"
-                     "export const size = 2;\n"
-                     "export const made = new Cell();\n"}});
+    Case c = load({{"main.sqt", "import { $1size, $2made } from \"lib.sqt\";\n"
+                                "class Box<T> { public value : T; Box(value : T) { this.value = value; } }\n"
+                                "const $3limit = 3;\n"
+                                "let $4global = new Box(limit);\n"
+                                "int main() {\n"
+                                "  let $5flag = true, $6half = -0.5, $7word = \"w\";\n"
+                                "  let $8box = new Box<string>(word);\n"
+                                "  for (let $9i = 0; i < size; i += 1) {}\n"
+                                "  return made.value;\n}\n"},
+                   {"lib.sqt", "export class Cell { public value : int = 0; Cell() {} }\n"
+                               "export const size = 2;\n"
+                               "export const made = new Cell();\n"}});
     CHECK_EQ(hover(c, 1), "const size : int");
     CHECK_EQ(hover(c, 2), "const made : Cell");
     CHECK_EQ(hover(c, 3), "const limit : int");
