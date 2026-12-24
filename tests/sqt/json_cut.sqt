@@ -1,0 +1,41 @@
+// `json`: every sample cut at every byte, also in the middle of a letter, is a value or an error,
+// never a panic; what is accepted reads back to itself.
+// OUTPUT: cuts 251 accepted 11 errors 240 stable 11
+import { parseJson, Json } from "json";
+
+int main() {
+    let samples : string[] = [
+        "{{\"name\": \"Ada\", \"tags\": [\"a\\n\", \"é€😀\", -1.5e+10], \"ok\": true, \"no\": null}}",
+        "[[[[1,2],{{\"a\":{{\"b\":[]}}}}],false],\"\\ud83d\\ude00\\u0041\\\\\"]",
+        "  -0.125E-3  ",
+        "\"é😀 \\\"x\\\"\"",
+        "12345",
+        "[true,false,null,0,\"\"]\n",
+        "{{\"k\":1,\"l\":2,\"m\":3,\"n\":4,\"o\":5,\"p\":6,\"q\":7,\"r\":8,\"s\":9,\"t\":10}}"
+    ];
+    let cuts : int = 0;
+    let accepted : int = 0;
+    let errors : int = 0;
+    let stable : int = 0;
+    for (const sample : string in samples) {
+        let bytes : byte[] = sample as byte[];
+        for (let size : int = 0; size < bytes.length; size += 1) {
+            cuts += 1;
+            let part : string = bytes.slice(0, size) as string;
+            let value : Json = parseJson(part) catch e {
+                if (e.message.startsWith("line ")) {
+                    errors += 1;
+                }
+                continue;
+            };
+            accepted += 1;
+            let again : Json = parseJson(value.toString()) catch e { continue; };
+            if (again.toString() == value.toString()) {
+                stable += 1;
+            }
+        }
+    }
+    print("cuts " + (cuts as string) + " accepted " + (accepted as string) + " errors "
+          + (errors as string) + " stable " + (stable as string));
+    return 0;
+}

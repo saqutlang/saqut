@@ -1,0 +1,12 @@
+// A name is checked like a string.
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+int main() {
+    print("before");
+    let bytes : byte[] = [192, 128];
+    let o : Json = newJsonObject();
+    o.set(bytes as string, true);
+    print("not reached");
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: a JSON string must be valid UTF-8

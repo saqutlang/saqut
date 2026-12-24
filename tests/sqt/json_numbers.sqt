@@ -1,0 +1,91 @@
+// `json`: a number keeps its text; asking for a type never rounds or wraps without an error.
+// OUTPUT: 0 | 0 | 0 | 0
+// OUTPUT: -0 | 0 | 0 | -0
+// OUTPUT: 2147483647 | 2147483647 | 2147483647 | 2147483647
+// OUTPUT: -2147483648 | -2147483648 | -2147483648 | -2147483648
+// OUTPUT: 2147483648 | E the number 2147483648 does not fit an int | 2147483648 | 2147483648
+// OUTPUT: -2147483649 | E the number -2147483649 does not fit an int | -2147483649 | -2147483649
+// OUTPUT: 99999999999 | E the number 99999999999 does not fit an int | 99999999999 | 99999999999
+// OUTPUT: 9223372036854775807 | E the number 9223372036854775807 does not fit an int | 9223372036854775807 | 9223372036854775808
+// OUTPUT: 9223372036854775808 | E the number 9223372036854775808 does not fit an int | E the number 9223372036854775808 does not fit a long | 9223372036854775808
+// OUTPUT: 1.5 | E expected an int, found the number 1.5 | E expected a long, found the number 1.5 | 1.5
+// OUTPUT: 1.0 | E expected an int, found the number 1.0 | E expected a long, found the number 1.0 | 1
+// OUTPUT: 1e2 | E expected an int, found the number 1e2 | E expected a long, found the number 1e2 | 100
+// OUTPUT: 1E+2 | E expected an int, found the number 1E+2 | E expected a long, found the number 1E+2 | 100
+// OUTPUT: 1e400 | E expected an int, found the number 1e400 | E expected a long, found the number 1e400 | E the number 1e400 does not fit a double
+// OUTPUT: -1e400 | E expected an int, found the number -1e400 | E expected a long, found the number -1e400 | E the number -1e400 does not fit a double
+// OUTPUT: 1e-400 | E expected an int, found the number 1e-400 | E expected a long, found the number 1e-400 | E the number 1e-400 does not fit a double
+// OUTPUT: 0.0e-400 | E expected an int, found the number 0.0e-400 | E expected a long, found the number 0.0e-400 | 0
+// OUTPUT: 3.141592653589793238462643383279 | E expected an int, found the number 3.141592653589793238462643383279 | E expected a long, found the number 3.141592653589793238462643383279 | 3.141592653589793
+// OUTPUT: 1234567890123456789012345678901234567890123 | E the number 1234567890123456789012345678901234567890... does not fit an int | E the number 1234567890123456789012345678901234567890... does not fit a long | 1.2345678901234567e+42
+// OUTPUT: round trips: 14 of 14
+import { parseJson, newJsonArray, Json } from "json";
+
+void show(text : string) {
+    let value : Json = parseJson(text) catch e {
+        print(e.message);
+        return;
+    };
+    let a : string = "";
+    let i : int = value.asInt() catch e {
+        a = "E " + e.message;
+        yield 0;
+    };
+    if (a == "") {
+        a = i as string;
+    }
+    let b : string = "";
+    let l : long = value.asLong() catch e {
+        b = "E " + e.message;
+        yield 0;
+    };
+    if (b == "") {
+        b = l as string;
+    }
+    let c : string = "";
+    let d : double = value.asDouble() catch e {
+        c = "E " + e.message;
+        yield 0.0;
+    };
+    if (c == "") {
+        c = d as string;
+    }
+    print(value.toString() + " | " + a + " | " + b + " | " + c);
+}
+
+int main() {
+    let texts : string[] = ["0", "-0", "2147483647", "-2147483648", "2147483648", "-2147483649",
+                            "99999999999", "9223372036854775807", "9223372036854775808", "1.5",
+                            "1.0", "1e2", "1E+2", "1e400", "-1e400", "1e-400", "0.0e-400",
+                            "3.141592653589793238462643383279",
+                            "1234567890123456789012345678901234567890123"];
+    for (const text : string in texts) {
+        show(text);
+    }
+
+    // doubles written by `set` and `push` read back as the same double
+    let zero : double = 0.0;
+    let doubles : double[] = [0.1, 1.0, -0.0, 1e300, 1e-300, 5e-324, 1.7976931348623157e308,
+                              123456789.125, 1e21, 1e-7, 2.5, -3.75, 9007199254740993.0, zero];
+    let list : Json = newJsonArray();
+    for (const value : double in doubles) {
+        list.push(value);
+    }
+    let again : Json = parseJson(list.toString()) catch e {
+        print(e.message);
+        return 1;
+    };
+    let back_ : Json[] = again.items() catch e {
+        print(e.message);
+        return 1;
+    };
+    let same : int = 0;
+    for (let i : int = 0; i < doubles.length; i += 1) {
+        let back : double = back_[i].asDouble() ?? 12345.0;
+        if (back == doubles[i] && (back as string) == (doubles[i] as string)) {
+            same += 1;
+        }
+    }
+    print("round trips: " + (same as string) + " of " + (doubles.length as string));
+    return 0;
+}

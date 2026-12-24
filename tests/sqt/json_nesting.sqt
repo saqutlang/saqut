@@ -1,0 +1,91 @@
+// `json`: 512 levels are read and written, 513 are an error, also with a huge number of brackets,
+// on `main` and on a spawned thread.
+// OUTPUT: arrays 512 ok 1024
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: objects 512 ok
+// OUTPUT: line 1, column 2561: expected at most 512 levels of nesting, found one more
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: 512 siblings ok
+// OUTPUT: arrays 512 ok 1024
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: objects 512 ok
+// OUTPUT: line 1, column 2561: expected at most 512 levels of nesting, found one more
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: line 1, column 513: expected at most 512 levels of nesting, found one more
+// OUTPUT: 512 siblings ok
+// OUTPUT: built 512 1024 pretty true
+// OUTPUT: sent 1024 1024
+import { parseJson, newJsonArray, Json } from "json";
+
+string repeated(part : string, count : int) {
+    let parts : string[] = [];
+    for (let i : int = 0; i < count; i += 1) {
+        parts.push(part);
+    }
+    return parts.join("");
+}
+
+void show(text : string, what : string) {
+    let value : Json = parseJson(text) catch e {
+        print(e.message);
+        return;
+    };
+    print(what);
+}
+
+void all() {
+    let deep : string = repeated("[", 512) + repeated("]", 512);
+    let value : Json = parseJson(deep) catch e {
+        print(e.message);
+        return;
+    };
+    print("arrays 512 ok " + value.toString().length.toString());
+    show(repeated("[", 513) + repeated("]", 513), "513 accepted");
+    show(repeated("{{\"a\":", 511) + "{{}}" + repeated("}}", 511), "objects 512 ok");
+    show(repeated("{{\"a\":", 512) + "{{}}" + repeated("}}", 512), "objects 513 accepted");
+    show(repeated("[", 100000), "accepted");
+    show(repeated("[", 512) + "{{", "accepted");
+    show("[" + repeated("[],", 600) + "0]", "512 siblings ok");
+}
+
+void onThread(done : channel<bool>) {
+    all();
+    done.send(true);
+}
+
+void receive(values : channel<Json>, done : channel<bool>) {
+    let value : Json = values.receive() else {
+        done.send(false);
+        return;
+    };
+    let back : Json = parseJson(value.toString()) catch e {
+        print(e.message);
+        done.send(false);
+        return;
+    };
+    print("sent " + value.toString().length.toString() + " " + back.toString().length.toString());
+    done.send(true);
+}
+
+int main() {
+    all();
+    let done : channel<bool> = channel<bool>(1);
+    spawn onThread(done);
+    done.receive();
+
+    let root : Json = newJsonArray();
+    for (let i : int = 1; i < 512; i += 1) {
+        let outer : Json = newJsonArray();
+        outer.push(root);
+        root = outer;
+    }
+    let text : string = root.toString();
+    print("built 512 " + text.length.toString() + " pretty "
+          + (root.toPrettyString().byteLength > 500000).toString());
+    let values : channel<Json> = channel<Json>(1);
+    values.send(copy root);
+    spawn receive(values, done);
+    done.receive();
+    return 0;
+}

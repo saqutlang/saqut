@@ -1,0 +1,12 @@
+// Bytes that are not UTF-8 cannot become a JSON string.
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+int main() {
+    print("before");
+    let bytes : byte[] = [97, 255];
+    let a : Json = newJsonArray();
+    a.push(bytes as string);
+    print("not reached");
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: a JSON string must be valid UTF-8

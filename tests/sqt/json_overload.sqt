@@ -1,0 +1,11 @@
+// Members of std with one name and arity are told apart by the argument types; a type no member
+// takes is an error.
+// ERROR: no matching overload for set(string, byte); available: set(string, Json), set(string, string), set(string, int)
+import { newJsonObject, Json } from "json";
+
+int main() {
+    let o : Json = newJsonObject();
+    let small : byte = 1;
+    o.set("n", small);
+    return 0;
+}

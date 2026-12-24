@@ -1,0 +1,1058 @@
+// `import { parseJson, newJsonObject, newJsonArray, Json } from "json";`
+// JSON as RFC 8259 defines it, read and written strictly. A number keeps its text, so nothing is
+// rounded before the program asks for a type. Reading and writing are loops with their own stack:
+// nesting never uses the program's stack. Panic codes of `__panic`: 18 = wrong kind of value,
+// 19 = NaN or infinity, 20 = nested deeper than 512, 21 = a string that is not UTF-8.
+
+import { monotonicNanos } from "time";
+
+enum JsonKind {
+    Null,
+    Bool,
+    Number,
+    Text,
+    Array,
+    Object
+}
+
+// What an array or an object holds. `names` runs beside `values` in an object; `slots` is a hash
+// table of positions + 1 over the names, built once there are more than 8 of them, with its own
+// random `base` so that no chosen set of names collides.
+struct JsonContents {
+    values : Json[];
+    names : string[];
+    slots : int[];
+    base : long;
+}
+
+// One JSON value. `payload` is the string, the number as written, or "true" / "false".
+export struct Json {
+    tag : JsonKind;
+    payload : string;
+    contents : opt<JsonContents>;
+}
+
+Json jsonScalar(tag : JsonKind, payload : string) {
+    return {tag = tag, payload = payload, contents = null};
+}
+
+Json jsonContainer(tag : JsonKind) {
+    let contents : JsonContents = {values = [], names = [], slots = [], base = 0};
+    return {tag = tag, payload = "", contents = contents};
+}
+
+export Json newJsonObject() {
+    return jsonContainer(JsonKind.Object);
+}
+
+export Json newJsonArray() {
+    return jsonContainer(JsonKind.Array);
+}
+
+// The contents of an array or an object; any other value panics.
+JsonContents jsonContentsOf(value : Json) {
+    if (value.contents == null) {
+        __panic(18);
+    }
+    let none : JsonContents = {values = [], names = [], slots = [], base = 0};
+    return value.contents ?? none;
+}
+
+// ---- names of an object
+
+int jsonNameSlot(name : string, base : long, size : int) {
+    let hash : long = 0;
+    let length : int = name.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        hash = (hash * base + (__string_byte(name, i) as long) + 1) % 2147483647;
+    }
+    return (hash as int) & (size - 1);
+}
+
+// The position of `name`, null when the object has none.
+opt<int> jsonFindName(contents : JsonContents, name : string) {
+    let size : int = contents.slots.length;
+    if (size == 0) {
+        for (let i : int = 0; i < contents.names.length; i += 1) {
+            if (contents.names[i] == name) {
+                return i;
+            }
+        }
+        return null;
+    }
+    let at : int = jsonNameSlot(name, contents.base, size);
+    while (contents.slots[at] != 0) {
+        let position : int = contents.slots[at] - 1;
+        if (contents.names[position] == name) {
+            return position;
+        }
+        at = (at + 1) & (size - 1);
+    }
+    return null;
+}
+
+void jsonPlaceName(contents : JsonContents, position : int) {
+    let size : int = contents.slots.length;
+    let at : int = jsonNameSlot(contents.names[position], contents.base, size);
+    while (contents.slots[at] != 0) {
+        at = (at + 1) & (size - 1);
+    }
+    contents.slots[at] = position + 1;
+}
+
+// Adds a name the object does not have yet; the table stays at most half full.
+void jsonAddName(contents : JsonContents, name : string) {
+    contents.names.push(name);
+    let count : int = contents.names.length;
+    if (count <= 8) {
+        return;
+    }
+    if (contents.slots.length >= 2 * count) {
+        jsonPlaceName(contents, count - 1);
+        return;
+    }
+    let size : int = 32;
+    while (size < 4 * count) {
+        size = size * 2;
+    }
+    if (contents.base == 0) {
+        contents.base = 257 + monotonicNanos() % 2147480000;
+    }
+    contents.slots = int.create(size, 0);
+    for (let i : int = 0; i < count; i += 1) {
+        jsonPlaceName(contents, i);
+    }
+}
+
+// ---- UTF-8
+
+// The number of bytes of the UTF-8 sequence that starts at `at` (RFC 3629), 0 when it is not one.
+int jsonUtf8Width(text : string, at : int) {
+    let lead : int = __string_byte(text, at) as int;
+    if (lead < 128) {
+        return 1;
+    }
+    let width : int = 0;
+    let low : int = 128;
+    let high : int = 191;
+    if (lead >= 194 && lead <= 223) {
+        width = 2;
+    } else if (lead >= 224 && lead <= 239) {
+        width = 3;
+        if (lead == 224) {
+            low = 160; // below: overlong
+        }
+        if (lead == 237) {
+            high = 159; // above: a surrogate
+        }
+    } else if (lead >= 240 && lead <= 244) {
+        width = 4;
+        if (lead == 240) {
+            low = 144; // below: overlong
+        }
+        if (lead == 244) {
+            high = 143; // above: over U+10FFFF
+        }
+    } else {
+        return 0;
+    }
+    if (at + width > text.byteLength) {
+        return 0;
+    }
+    let second : int = __string_byte(text, at + 1) as int;
+    if (second < low || second > high) {
+        return 0;
+    }
+    for (let next : int = 2; next < width; next += 1) {
+        let value : int = __string_byte(text, at + next) as int;
+        if (value < 128 || value > 191) {
+            return 0;
+        }
+    }
+    return width;
+}
+
+// A string or a name the program puts into a value must be text that can be written.
+void jsonRequireUtf8(text : string) {
+    let at : int = 0;
+    while (at < text.byteLength) {
+        let width : int = jsonUtf8Width(text, at);
+        if (width == 0) {
+            __panic(21);
+        }
+        at = at + width;
+    }
+}
+
+// ---- reading text
+
+struct JsonReader {
+    text : string;
+    at : int;
+}
+
+// The byte at the reader, -1 at the end.
+int jsonPeekByte(reader : JsonReader) {
+    if (reader.at >= reader.text.byteLength) {
+        return -1;
+    }
+    return __string_byte(reader.text, reader.at) as int;
+}
+
+void jsonSkipSpace(reader : JsonReader) {
+    let next : int = jsonPeekByte(reader);
+    while (next == 32 || next == 10 || next == 13 || next == 9) {
+        reader.at = reader.at + 1;
+        next = jsonPeekByte(reader);
+    }
+}
+
+// `message` with the line and the column (in letters, both from 1) of the byte `offset`.
+string jsonLocated(reader : JsonReader, offset : int, message : string) {
+    let line : int = 1;
+    let column : int = 1;
+    for (let i : int = 0; i < offset; i += 1) {
+        let value : int = __string_byte(reader.text, i) as int;
+        if (value == 10) {
+            line = line + 1;
+            column = 1;
+        } else if (value < 128 || value >= 192) {
+            column = column + 1;
+        }
+    }
+    return "line " + (line as string) + ", column " + (column as string) + ": " + message;
+}
+
+// What stands at the reader, for a message.
+string jsonFoundAt(reader : JsonReader) {
+    let next : int = jsonPeekByte(reader);
+    if (next < 0) {
+        return "end of text";
+    }
+    if (next < 32 || next == 127) {
+        return "the byte " + (next as string);
+    }
+    let width : int = jsonUtf8Width(reader.text, reader.at);
+    if (width == 0) {
+        return "invalid UTF-8";
+    }
+    return "'" + __string_slice(reader.text, reader.at, width) + "'";
+}
+
+string jsonExpected(reader : JsonReader, wanted : string) {
+    return jsonLocated(reader, reader.at, "expected " + wanted + ", found " + jsonFoundAt(reader));
+}
+
+// ---- strings
+
+void jsonAppendRange(out : byte[], text : string, start : int, stop : int) {
+    for (let i : int = start; i < stop; i += 1) {
+        out.push(__string_byte(text, i));
+    }
+}
+
+void jsonAppendCodePoint(out : byte[], point : int) {
+    if (point < 128) {
+        out.push(point as byte);
+    } else if (point < 2048) {
+        out.push((192 + point / 64) as byte);
+        out.push((128 + point % 64) as byte);
+    } else if (point < 65536) {
+        out.push((224 + point / 4096) as byte);
+        out.push((128 + point / 64 % 64) as byte);
+        out.push((128 + point % 64) as byte);
+    } else {
+        out.push((240 + point / 262144) as byte);
+        out.push((128 + point / 4096 % 64) as byte);
+        out.push((128 + point / 64 % 64) as byte);
+        out.push((128 + point % 64) as byte);
+    }
+}
+
+// The value of the four hex digits at `at`, null when they are not there.
+opt<int> jsonHexUnit(text : string, at : int) {
+    if (at + 4 > text.byteLength) {
+        return null;
+    }
+    let value : int = 0;
+    for (let i : int = at; i < at + 4; i += 1) {
+        let code : int = __string_byte(text, i) as int;
+        let digit : int = -1;
+        if (code >= 48 && code <= 57) {
+            digit = code - 48;
+        } else if (code >= 97 && code <= 102) {
+            digit = code - 87;
+        } else if (code >= 65 && code <= 70) {
+            digit = code - 55;
+        }
+        if (digit < 0) {
+            return null;
+        }
+        value = value * 16 + digit;
+    }
+    return value;
+}
+
+// `\uXXXX`, or two of them for a surrogate pair, from the backslash at `at`; the offset after it.
+Result<int> jsonReadUnicodeEscape(reader : JsonReader, at : int, out : byte[]) {
+    let unit : int = jsonHexUnit(reader.text, at + 2) else {
+        return Error(jsonLocated(reader, at, "expected four hex digits after \\u, found other text"));
+    };
+    if (unit < 55296 || unit > 57343) {
+        jsonAppendCodePoint(out, unit);
+        return at + 6;
+    }
+    let lone : string = "expected a surrogate pair, found a lone surrogate";
+    let low : opt<int> = null;
+    if (unit <= 56319 && at + 8 <= reader.text.byteLength &&
+        (__string_byte(reader.text, at + 6) as int) == 92 &&
+        (__string_byte(reader.text, at + 7) as int) == 117) {
+        low = jsonHexUnit(reader.text, at + 8);
+    }
+    let second : int = low else {
+        return Error(jsonLocated(reader, at, lone));
+    };
+    if (second < 56320 || second > 57343) {
+        return Error(jsonLocated(reader, at, lone));
+    }
+    jsonAppendCodePoint(out, 65536 + (unit - 55296) * 1024 + (second - 56320));
+    return at + 12;
+}
+
+// The escape at the backslash `at`, appended to `out`; the offset after it.
+Result<int> jsonReadEscape(reader : JsonReader, at : int, out : byte[]) {
+    let kind : int = -1;
+    if (at + 1 < reader.text.byteLength) {
+        kind = __string_byte(reader.text, at + 1) as int;
+    }
+    if (kind == 117) {
+        return jsonReadUnicodeEscape(reader, at, out)?;
+    }
+    let value : int = -1;
+    if (kind == 34 || kind == 92 || kind == 47) {
+        value = kind;
+    } else if (kind == 98) {
+        value = 8;
+    } else if (kind == 102) {
+        value = 12;
+    } else if (kind == 110) {
+        value = 10;
+    } else if (kind == 114) {
+        value = 13;
+    } else if (kind == 116) {
+        value = 9;
+    }
+    if (value < 0) {
+        return Error(jsonLocated(reader, at, "expected a known escape, found an unknown one"));
+    }
+    out.push(value as byte);
+    return at + 2;
+}
+
+// The string that starts at the quote the reader stands on.
+Result<string> jsonReadString(reader : JsonReader) {
+    let start : int = reader.at + 1;
+    let at : int = start;
+    let plain : int = start; // where the bytes not yet copied to `out` begin
+    let out : byte[] = [];
+    let escaped : bool = false;
+    let size : int = reader.text.byteLength;
+    while (true) {
+        if (at >= size) {
+            reader.at = at;
+            return Error(jsonExpected(reader, "'\"' at the end of the string"));
+        }
+        let next : int = __string_byte(reader.text, at) as int;
+        if (next == 34) {
+            break;
+        }
+        if (next < 32) {
+            return Error(jsonLocated(reader, at, "expected an escape, found a raw control character in a string"));
+        }
+        if (next == 92) {
+            jsonAppendRange(out, reader.text, plain, at);
+            at = jsonReadEscape(reader, at, out)?;
+            plain = at;
+            escaped = true;
+            continue;
+        }
+        let width : int = jsonUtf8Width(reader.text, at);
+        if (width == 0) {
+            return Error(jsonLocated(reader, at, "expected UTF-8 text, found an invalid byte sequence"));
+        }
+        at = at + width;
+    }
+    reader.at = at + 1;
+    if (!escaped) {
+        return __string_slice(reader.text, start, at - start);
+    }
+    jsonAppendRange(out, reader.text, plain, at);
+    return out as string;
+}
+
+// ---- numbers and words
+
+bool jsonIsDigitByte(value : int) {
+    return value >= 48 && value <= 57;
+}
+
+// One digit or more.
+Result<void> jsonReadDigits(reader : JsonReader) {
+    if (!jsonIsDigitByte(jsonPeekByte(reader))) {
+        return Error(jsonExpected(reader, "a digit"));
+    }
+    while (jsonIsDigitByte(jsonPeekByte(reader))) {
+        reader.at = reader.at + 1;
+    }
+    return;
+}
+
+Result<Json> jsonReadNumber(reader : JsonReader) {
+    let start : int = reader.at;
+    if (jsonPeekByte(reader) == 45) {
+        reader.at = reader.at + 1;
+    }
+    if (jsonPeekByte(reader) == 48) {
+        reader.at = reader.at + 1;
+        if (jsonIsDigitByte(jsonPeekByte(reader))) {
+            return Error(jsonLocated(reader, start, "expected a number without leading zeros, found a leading zero"));
+        }
+    } else {
+        jsonReadDigits(reader)?;
+    }
+    if (jsonPeekByte(reader) == 46) {
+        reader.at = reader.at + 1;
+        jsonReadDigits(reader)?;
+    }
+    let exponent : int = jsonPeekByte(reader);
+    if (exponent == 101 || exponent == 69) {
+        reader.at = reader.at + 1;
+        let sign : int = jsonPeekByte(reader);
+        if (sign == 43 || sign == 45) {
+            reader.at = reader.at + 1;
+        }
+        jsonReadDigits(reader)?;
+    }
+    return jsonScalar(JsonKind.Number, __string_slice(reader.text, start, reader.at - start));
+}
+
+Result<Json> jsonReadWord(reader : JsonReader, word : string, tag : JsonKind) {
+    let length : int = word.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        if (jsonPeekByte(reader) != (__string_byte(word, i) as int)) {
+            return Error(jsonExpected(reader, "'" + word + "'"));
+        }
+        reader.at = reader.at + 1;
+    }
+    return jsonScalar(tag, word);
+}
+
+// A value that is neither an array nor an object.
+Result<Json> jsonReadScalar(reader : JsonReader) {
+    let next : int = jsonPeekByte(reader);
+    if (next == 34) {
+        let text : string = jsonReadString(reader)?;
+        return jsonScalar(JsonKind.Text, text);
+    }
+    if (next == 45 || jsonIsDigitByte(next)) {
+        return jsonReadNumber(reader)?;
+    }
+    if (next == 116) {
+        return jsonReadWord(reader, "true", JsonKind.Bool)?;
+    }
+    if (next == 102) {
+        return jsonReadWord(reader, "false", JsonKind.Bool)?;
+    }
+    if (next == 110) {
+        return jsonReadWord(reader, "null", JsonKind.Null)?;
+    }
+    if (next == 47) {
+        return Error(jsonLocated(reader, reader.at, "expected a value, found a comment"));
+    }
+    return Error(jsonExpected(reader, "a value"));
+}
+
+// ---- arrays and objects
+
+// `"name":` of the next member of `object`.
+Result<void> jsonReadName(reader : JsonReader, object : Json) {
+    if (jsonPeekByte(reader) != 34) {
+        return Error(jsonExpected(reader, "a name in double quotes"));
+    }
+    let start : int = reader.at;
+    let name : string = jsonReadString(reader)?;
+    let contents : JsonContents = jsonContentsOf(object);
+    if (jsonFindName(contents, name) != null) {
+        return Error(jsonLocated(reader, start, "expected a new name, found duplicate name \"" + name + "\""));
+    }
+    jsonSkipSpace(reader);
+    if (jsonPeekByte(reader) != 58) {
+        return Error(jsonExpected(reader, "':'"));
+    }
+    reader.at = reader.at + 1;
+    jsonAddName(contents, name);
+    return;
+}
+
+int jsonClosingByte(container : Json) {
+    if (container.tag == JsonKind.Array) {
+        return 93;
+    }
+    return 125;
+}
+
+// After a member: true when the container ends here, false when another member follows.
+Result<bool> jsonReadSeparator(reader : JsonReader, container : Json) {
+    jsonSkipSpace(reader);
+    let closing : int = jsonClosingByte(container);
+    if (jsonPeekByte(reader) == closing) {
+        reader.at = reader.at + 1;
+        return true;
+    }
+    if (jsonPeekByte(reader) != 44) {
+        if (closing == 93) {
+            return Error(jsonExpected(reader, "',' or ']'"));
+        }
+        return Error(jsonExpected(reader, "',' or '}}'"));
+    }
+    reader.at = reader.at + 1;
+    jsonSkipSpace(reader);
+    if (jsonPeekByte(reader) == closing) {
+        if (closing == 93) {
+            return Error(jsonExpected(reader, "a value after ','"));
+        }
+        return Error(jsonExpected(reader, "a name after ','"));
+    }
+    if (closing == 125) {
+        jsonReadName(reader, container)?;
+    }
+    return false;
+}
+
+// Goes into the `[` or `{` the reader stands on. A container that has members is pushed on
+// `open` (null: its first member is next), an empty one is complete.
+Result<opt<Json>> jsonReadOpening(reader : JsonReader, open : Json[]) {
+    if (open.length >= 512) {
+        return Error(jsonLocated(reader, reader.at, "expected at most 512 levels of nesting, found one more"));
+    }
+    let container : Json = newJsonArray();
+    if (jsonPeekByte(reader) == 123) {
+        container = newJsonObject();
+    }
+    reader.at = reader.at + 1;
+    jsonSkipSpace(reader);
+    if (jsonPeekByte(reader) == jsonClosingByte(container)) {
+        reader.at = reader.at + 1;
+        return container;
+    }
+    open.push(container);
+    if (container.tag == JsonKind.Object) {
+        jsonReadName(reader, container)?;
+    }
+    return null;
+}
+
+Result<Json> jsonReadDocument(reader : JsonReader) {
+    let open : Json[] = []; // the containers that are not closed yet, the outermost first
+    while (true) {
+        jsonSkipSpace(reader);
+        let next : int = jsonPeekByte(reader);
+        let value : Json = newJsonArray();
+        if (next == 91 || next == 123) {
+            value = jsonReadOpening(reader, open)? else {
+                continue;
+            };
+        } else {
+            value = jsonReadScalar(reader)?;
+        }
+        // puts the complete value where it belongs; closing a container completes another
+        while (true) {
+            if (open.length == 0) {
+                return value;
+            }
+            let container : Json = open[open.length - 1];
+            jsonContentsOf(container).values.push(value);
+            let closed : bool = jsonReadSeparator(reader, container)?;
+            if (!closed) {
+                break;
+            }
+            value = container;
+            open.removeAt(open.length - 1);
+        }
+    }
+    return Error("unreachable");
+}
+
+// The value the whole text holds. An error says the line, the column and what was expected.
+export Result<Json> parseJson(text : string) {
+    let reader : JsonReader = {text = text, at = 0};
+    if (text.byteLength >= 3 && (__string_byte(text, 0) as int) == 239 &&
+        (__string_byte(text, 1) as int) == 187 && (__string_byte(text, 2) as int) == 191) {
+        return Error("line 1, column 1: expected a value, found a byte order mark");
+    }
+    let value : Json = jsonReadDocument(reader)?;
+    jsonSkipSpace(reader);
+    if (reader.at < text.byteLength) {
+        return Error(jsonExpected(reader, "end of text"));
+    }
+    return value;
+}
+
+// ---- what a value is
+
+export bool isNull(self : Json) {
+    return self.tag == JsonKind.Null;
+}
+
+export bool isBool(self : Json) {
+    return self.tag == JsonKind.Bool;
+}
+
+export bool isNumber(self : Json) {
+    return self.tag == JsonKind.Number;
+}
+
+export bool isString(self : Json) {
+    return self.tag == JsonKind.Text;
+}
+
+export bool isArray(self : Json) {
+    return self.tag == JsonKind.Array;
+}
+
+export bool isObject(self : Json) {
+    return self.tag == JsonKind.Object;
+}
+
+// ---- reading a value
+
+// A number as written, cut when it is very long.
+string jsonShortNumber(text : string) {
+    if (text.byteLength <= 40) {
+        return text;
+    }
+    return __string_slice(text, 0, 40) + "...";
+}
+
+string jsonDescribe(value : Json) {
+    if (value.tag == JsonKind.Null) {
+        return "null";
+    }
+    if (value.tag == JsonKind.Number) {
+        return "the number " + jsonShortNumber(value.payload);
+    }
+    if (value.tag == JsonKind.Bool) {
+        return "a boolean";
+    }
+    if (value.tag == JsonKind.Text) {
+        return "a string";
+    }
+    if (value.tag == JsonKind.Array) {
+        return "an array";
+    }
+    return "an object";
+}
+
+string jsonMismatch(label : string, wanted : string, value : Json) {
+    return label + "expected " + wanted + ", found " + jsonDescribe(value);
+}
+
+// An integer is written without a point and without an exponent: `1.0` and `1e2` are not one.
+bool jsonIsWholeText(text : string) {
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        let code : int = __string_byte(text, i) as int;
+        if (code == 46 || code == 101 || code == 69) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Result<string> jsonTextOf(value : Json, label : string) {
+    if (value.tag != JsonKind.Text) {
+        return Error(jsonMismatch(label, "a string", value));
+    }
+    return value.payload;
+}
+
+Result<bool> jsonBoolOf(value : Json, label : string) {
+    if (value.tag != JsonKind.Bool) {
+        return Error(jsonMismatch(label, "a boolean", value));
+    }
+    return value.payload == "true";
+}
+
+Result<int> jsonIntOf(value : Json, label : string) {
+    if (value.tag != JsonKind.Number || !jsonIsWholeText(value.payload)) {
+        return Error(jsonMismatch(label, "an int", value));
+    }
+    let number : int = int.parse(value.payload) catch problem {
+        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit an int");
+    };
+    return number;
+}
+
+Result<long> jsonLongOf(value : Json, label : string) {
+    if (value.tag != JsonKind.Number || !jsonIsWholeText(value.payload)) {
+        return Error(jsonMismatch(label, "a long", value));
+    }
+    let number : long = long.parse(value.payload) catch problem {
+        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit a long");
+    };
+    return number;
+}
+
+// True when a digit other than 0 stands before the exponent.
+bool jsonIsNonZeroText(text : string) {
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        let code : int = __string_byte(text, i) as int;
+        if (code == 101 || code == 69) {
+            break;
+        }
+        if (code >= 49 && code <= 57) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The nearest double; a number too large or too small to be one is an error.
+Result<double> jsonDoubleOf(value : Json, label : string) {
+    if (value.tag != JsonKind.Number) {
+        return Error(jsonMismatch(label, "a number", value));
+    }
+    let problem : string = label + "the number " + jsonShortNumber(value.payload) +
+                           " does not fit a double";
+    let number : double = double.parse(value.payload) catch error {
+        return Error(problem);
+    };
+    if (number == 0.0 && jsonIsNonZeroText(value.payload)) {
+        return Error(problem);
+    }
+    return number;
+}
+
+export Result<string> asString(self : Json) {
+    return jsonTextOf(self, "");
+}
+
+export Result<bool> asBool(self : Json) {
+    return jsonBoolOf(self, "");
+}
+
+export Result<int> asInt(self : Json) {
+    return jsonIntOf(self, "");
+}
+
+export Result<long> asLong(self : Json) {
+    return jsonLongOf(self, "");
+}
+
+export Result<double> asDouble(self : Json) {
+    return jsonDoubleOf(self, "");
+}
+
+// ---- reading a field of an object
+
+string jsonFieldLabel(name : string) {
+    return "field \"" + name + "\": ";
+}
+
+// False also when the value is not an object.
+export bool has(self : Json, name : string) {
+    return self.tag == JsonKind.Object && jsonFindName(jsonContentsOf(self), name) != null;
+}
+
+export Result<Json> get(self : Json, name : string) {
+    if (self.tag != JsonKind.Object) {
+        return Error(jsonMismatch(jsonFieldLabel(name), "an object", self));
+    }
+    let contents : JsonContents = jsonContentsOf(self);
+    let position : int = jsonFindName(contents, name) else {
+        return Error("field \"" + name + "\" is missing");
+    };
+    return contents.values[position];
+}
+
+export Result<string> getString(self : Json, name : string) {
+    let value : Json = self.get(name)?;
+    return jsonTextOf(value, jsonFieldLabel(name))?;
+}
+
+export Result<bool> getBool(self : Json, name : string) {
+    let value : Json = self.get(name)?;
+    return jsonBoolOf(value, jsonFieldLabel(name))?;
+}
+
+export Result<int> getInt(self : Json, name : string) {
+    let value : Json = self.get(name)?;
+    return jsonIntOf(value, jsonFieldLabel(name))?;
+}
+
+export Result<long> getLong(self : Json, name : string) {
+    let value : Json = self.get(name)?;
+    return jsonLongOf(value, jsonFieldLabel(name))?;
+}
+
+export Result<double> getDouble(self : Json, name : string) {
+    let value : Json = self.get(name)?;
+    return jsonDoubleOf(value, jsonFieldLabel(name))?;
+}
+
+// ---- walking
+
+// The values of an array, the array's own list: `push` shows in it.
+export Result<Json[]> items(self : Json) {
+    if (self.tag != JsonKind.Array) {
+        return Error(jsonMismatch("", "an array", self));
+    }
+    return jsonContentsOf(self).values;
+}
+
+// The names of an object in the order they were read or set, a copy.
+export Result<string[]> keys(self : Json) {
+    if (self.tag != JsonKind.Object) {
+        return Error(jsonMismatch("", "an object", self));
+    }
+    let contents : JsonContents = jsonContentsOf(self);
+    return contents.names.slice(0, contents.names.length);
+}
+
+// The number of items of an array or of fields of an object, 0 for every other value.
+export int count(self : Json) {
+    if (self.tag != JsonKind.Array && self.tag != JsonKind.Object) {
+        return 0;
+    }
+    return jsonContentsOf(self).values.length;
+}
+
+// ---- writing: `set` puts a field into an object, `push` appends to an array. The value is not
+// copied: a later change of it shows in the container.
+
+export void set(self : Json, name : string, value : Json) {
+    if (self.tag != JsonKind.Object) {
+        __panic(18);
+    }
+    jsonRequireUtf8(name);
+    let contents : JsonContents = jsonContentsOf(self);
+    let position : int = jsonFindName(contents, name) else {
+        jsonAddName(contents, name);
+        contents.values.push(value);
+        return;
+    };
+    contents.values[position] = value;
+}
+
+export void push(self : Json, value : Json) {
+    if (self.tag != JsonKind.Array) {
+        __panic(18);
+    }
+    jsonContentsOf(self).values.push(value);
+}
+
+Json jsonText(value : string) {
+    jsonRequireUtf8(value);
+    return jsonScalar(JsonKind.Text, value);
+}
+
+Json jsonBool(value : bool) {
+    return jsonScalar(JsonKind.Bool, value.toString());
+}
+
+Json jsonDouble(value : double) {
+    if (value - value != 0.0) { // NaN and the infinities
+        __panic(19);
+    }
+    return jsonScalar(JsonKind.Number, value as string);
+}
+
+export void set(self : Json, name : string, value : string) {
+    self.set(name, jsonText(value));
+}
+
+export void set(self : Json, name : string, value : int) {
+    self.set(name, jsonScalar(JsonKind.Number, value as string));
+}
+
+export void set(self : Json, name : string, value : long) {
+    self.set(name, jsonScalar(JsonKind.Number, value as string));
+}
+
+export void set(self : Json, name : string, value : double) {
+    self.set(name, jsonDouble(value));
+}
+
+export void set(self : Json, name : string, value : bool) {
+    self.set(name, jsonBool(value));
+}
+
+export void setNull(self : Json, name : string) {
+    self.set(name, jsonScalar(JsonKind.Null, "null"));
+}
+
+export void push(self : Json, value : string) {
+    self.push(jsonText(value));
+}
+
+export void push(self : Json, value : int) {
+    self.push(jsonScalar(JsonKind.Number, value as string));
+}
+
+export void push(self : Json, value : long) {
+    self.push(jsonScalar(JsonKind.Number, value as string));
+}
+
+export void push(self : Json, value : double) {
+    self.push(jsonDouble(value));
+}
+
+export void push(self : Json, value : bool) {
+    self.push(jsonBool(value));
+}
+
+export void pushNull(self : Json) {
+    self.push(jsonScalar(JsonKind.Null, "null"));
+}
+
+// ---- writing text
+
+void jsonAppendText(out : byte[], text : string) {
+    jsonAppendRange(out, text, 0, text.byteLength);
+}
+
+// The letter after the backslash for a byte with a short escape, 0 for the others.
+int jsonShortEscape(value : int) {
+    if (value == 34 || value == 92) {
+        return value;
+    }
+    if (value == 10) {
+        return 110;
+    }
+    if (value == 13) {
+        return 114;
+    }
+    if (value == 9) {
+        return 116;
+    }
+    if (value == 8) {
+        return 98;
+    }
+    if (value == 12) {
+        return 102;
+    }
+    return 0;
+}
+
+void jsonWriteQuoted(out : byte[], text : string) {
+    out.push(34);
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        let value : int = __string_byte(text, i) as int;
+        let letter : int = jsonShortEscape(value);
+        if (letter != 0) {
+            out.push(92);
+            out.push(letter as byte);
+        } else if (value < 32) {
+            jsonAppendText(out, "\\u00");
+            if (value < 16) {
+                out.push(48);
+                jsonAppendText(out, value as<hexadecimal> string);
+            } else {
+                jsonAppendText(out, value as<hexadecimal> string);
+            }
+        } else {
+            out.push(value as byte);
+        }
+    }
+    out.push(34);
+}
+
+void jsonWriteScalar(out : byte[], value : Json) {
+    if (value.tag == JsonKind.Text) {
+        jsonWriteQuoted(out, value.payload);
+    } else if (value.tag == JsonKind.Null) {
+        jsonAppendText(out, "null");
+    } else {
+        jsonAppendText(out, value.payload);
+    }
+}
+
+// In the indented form: a new line, two spaces for each level.
+void jsonWriteBreak(out : byte[], pretty : bool, depth : int) {
+    if (!pretty) {
+        return;
+    }
+    out.push(10);
+    for (let i : int = 0; i < depth * 2; i += 1) {
+        out.push(32);
+    }
+}
+
+// A value that is complete at once is written whole; of a container with members the opening
+// bracket is written and the container goes on `open`, with the position 0 on `next`.
+void jsonWriteStart(out : byte[], value : Json, open : Json[], next : int[]) {
+    if (value.tag != JsonKind.Array && value.tag != JsonKind.Object) {
+        jsonWriteScalar(out, value);
+        return;
+    }
+    if (open.length >= 512) {
+        __panic(20); // also a value that holds itself ends here
+    }
+    if (value.tag == JsonKind.Array) {
+        out.push(91);
+    } else {
+        out.push(123);
+    }
+    if (jsonContentsOf(value).values.length == 0) {
+        out.push(jsonClosingByte(value) as byte);
+        return;
+    }
+    open.push(value);
+    next.push(0);
+}
+
+string jsonWriteJson(root : Json, pretty : bool) {
+    let out : byte[] = [];
+    let open : Json[] = [];
+    let next : int[] = [];
+    jsonWriteStart(out, root, open, next);
+    while (open.length > 0) {
+        let top : int = open.length - 1;
+        let container : Json = open[top];
+        let contents : JsonContents = jsonContentsOf(container);
+        let position : int = next[top];
+        if (position == contents.values.length) {
+            open.removeAt(top);
+            next.removeAt(top);
+            jsonWriteBreak(out, pretty, top);
+            out.push(jsonClosingByte(container) as byte);
+            continue;
+        }
+        if (position > 0) {
+            out.push(44);
+        }
+        jsonWriteBreak(out, pretty, top + 1);
+        if (container.tag == JsonKind.Object) {
+            jsonWriteQuoted(out, contents.names[position]);
+            out.push(58);
+            if (pretty) {
+                out.push(32);
+            }
+        }
+        next[top] = position + 1;
+        jsonWriteStart(out, contents.values[position], open, next);
+    }
+    return out as string;
+}
+
+// The value as JSON text without any white space; `parseJson` of it gives the same value.
+export string toString(self : Json) {
+    return jsonWriteJson(self, false);
+}
+
+// The same, one field or item per line, indented by two spaces.
+export string toPrettyString(self : Json) {
+    return jsonWriteJson(self, true);
+}

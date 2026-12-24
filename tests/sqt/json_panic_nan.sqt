@@ -1,0 +1,12 @@
+// JSON has no NaN.
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+int main() {
+    print("before");
+    let zero : double = 0.0;
+    let o : Json = newJsonObject();
+    o.set("n", zero / zero);
+    print("not reached");
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: a JSON number cannot be NaN or infinite

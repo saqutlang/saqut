@@ -1,0 +1,38 @@
+// Reads a list of people as JSON, then writes a JSON summary of it.
+//   saqut run examples/json.sqt
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+
+Result<string> summarize(text : string) {
+    let document : Json = parseJson(text)?;
+    let list : Json = document.get("people")?;
+    let people : Json[] = list.items()?;
+
+    let adults : Json = newJsonArray();
+    for (const person : Json in people) {
+        let name : string = person.getString("name")?;
+        // `age` may be left out: ask with `has`, so that a wrong type stays an error
+        if (person.has("age")) {
+            let age : int = person.getInt("age")?;
+            if (age >= 18) {
+                adults.push(name);
+            }
+        }
+    }
+
+    let summary : Json = newJsonObject();
+    summary.set("people", people.length);
+    summary.set("adults", adults);
+    return summary.toPrettyString();
+}
+
+int main() {
+    // in a saQut string `{` and `}` are written twice
+    let text : string = "{{\"people\": [{{\"name\": \"Ada\", \"age\": 36}}, " +
+                        "{{\"name\": \"Kim\", \"age\": 7}}, {{\"name\": \"Noor\"}}]}}";
+    let summary : string = summarize(text) catch e {
+        print(e.message);
+        return 1;
+    };
+    print(summary);
+    return 0;
+}

@@ -1,0 +1,98 @@
+// `json`: escapes, surrogate pairs, control characters, UTF-8 and the byte order mark.
+// OUTPUT: 34 92 47 8 12 10 13 9
+// OUTPUT: 0 127 2047 65535 65536 1114111
+// OUTPUT: 233 233 8364 128512
+// OUTPUT: 0 "\u0000\u0001\u001f\b\f\n\r\t\"\\/"
+// OUTPUT: line 1, column 2: expected an escape, found a raw control character in a string
+// OUTPUT: line 1, column 2: expected an escape, found a raw control character in a string
+// OUTPUT: line 1, column 2: expected a known escape, found an unknown one
+// OUTPUT: line 1, column 2: expected a known escape, found an unknown one
+// OUTPUT: line 1, column 2: expected a known escape, found an unknown one
+// OUTPUT: line 1, column 2: expected four hex digits after \u, found other text
+// OUTPUT: line 1, column 2: expected four hex digits after \u, found other text
+// OUTPUT: line 1, column 2: expected a surrogate pair, found a lone surrogate
+// OUTPUT: line 1, column 2: expected a surrogate pair, found a lone surrogate
+// OUTPUT: line 1, column 2: expected a surrogate pair, found a lone surrogate
+// OUTPUT: line 1, column 2: expected a surrogate pair, found a lone surrogate
+// OUTPUT: line 1, column 3: expected '"' at the end of the string, found end of text
+// OUTPUT: line 1, column 3: expected a known escape, found an unknown one
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 2: expected UTF-8 text, found an invalid byte sequence
+// OUTPUT: line 1, column 1: expected a value, found invalid UTF-8
+// OUTPUT: line 1, column 1: expected a value, found 'é'
+// OUTPUT: line 1, column 1: expected a value, found a byte order mark
+// OUTPUT: 65279
+import { parseJson, Json } from "json";
+
+void letters(json : string) {
+    let value : Json = parseJson(json) catch e {
+        print(e.message);
+        return;
+    };
+    let text : string = value.asString() ?? "";
+    let points : uint[] = text as uint[];
+    let line : string = "";
+    for (const point : uint in points) {
+        if (line != "") {
+            line = line + " ";
+        }
+        line = line + (point as string);
+    }
+    print(line);
+}
+
+void bad(text : string) {
+    let value : Json = parseJson(text) catch e {
+        print(e.message);
+        return;
+    };
+    print("accepted: " + text);
+}
+
+// `"` + the bytes + `"`
+void raw(bytes : int[]) {
+    let data : byte[] = [34];
+    for (const value : int in bytes) {
+        data.push(value as byte);
+    }
+    data.push(34);
+    bad(data as string);
+}
+
+int main() {
+    letters("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\"");
+    letters("\"\\u0000\\u007F\\u07fF\\uFFFF\\ud800\\udc00\\uDBFF\\uDFFF\"");
+    letters("\"é\\u00e9€😀\"");
+    let all : Json = parseJson("\"\\u0000\\u0001\\u001F\\b\\f\\n\\r\\t\\\"\\\\\\/\"") catch e { return 1; };
+    print("0 " + all.toString());
+    bad("\"\n\"");
+    bad("\"\t\"");
+    bad("\"\\x41\"");
+    bad("\"\\U0041\"");
+    bad("\"\\'\"");
+    bad("\"\\u12\"");
+    bad("\"\\u123g\"");
+    bad("\"\\ud800\"");
+    bad("\"\\udc00\"");
+    bad("\"\\ud800\\u0041\"");
+    bad("\"\\ud800x\"");
+    bad("\"a");
+    bad("\"a\\");
+    raw([255]);
+    raw([192, 175]);
+    raw([237, 160, 128]);
+    raw([244, 144, 128, 128]);
+    raw([128]);
+    raw([226, 130]);
+    let stray : byte[] = [255];
+    let mark : byte[] = [239, 187, 191, 49];
+    bad(stray as string);
+    bad("é");
+    bad(mark as string);
+    letters("\"\\ufeff\"");
+    return 0;
+}

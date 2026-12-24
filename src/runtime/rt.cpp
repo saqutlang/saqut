@@ -68,6 +68,14 @@ const char *panicMessage(int32_t code) {
         return "integer overflow";
     case PANIC_LATIN1:
         return "character does not fit in Latin-1";
+    case PANIC_JSON_KIND:
+        return "the JSON value is not of the kind this operation needs";
+    case PANIC_JSON_NUMBER:
+        return "a JSON number cannot be NaN or infinite";
+    case PANIC_JSON_DEPTH:
+        return "JSON is nested too deeply (limit 512)";
+    case PANIC_JSON_TEXT:
+        return "a JSON string must be valid UTF-8";
     case PANIC_DECIMAL_OVERFLOW:
         return "decimal overflow";
     case PANIC_DIV_ZERO:
