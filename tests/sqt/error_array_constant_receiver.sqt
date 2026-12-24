@@ -1,0 +1,28 @@
+// Only constants of one type show the element type of a method's array; a declaration still
+// needs it written (L-1.1), and so does everything that is not a method call (L-9.2).
+int main() {
+    let n : int = 1;
+    [].push(1);
+    print([1, 2.0].contains(1));
+    print([1, "a"].contains(1));
+    print([n, n].contains(1));
+    print([1 + 1].contains(1));
+    print([[1]].contains([1]));
+    print([1, 2][0]);
+    print([1, 2].length);
+    let a = [1, 2];
+    let b = [1, 2].map(int(x : int) { return x; });
+    return 0;
+}
+// ERROR: 5:5: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 6:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 7:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 8:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 9:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 10:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 10:12: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 10:26: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 11:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 12:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 13:9: error: `a` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]
+// ERROR: 14:9: error: `b` has no type: only a literal or `new T(...)` lets you leave it out [MissingTypeAnnotation]

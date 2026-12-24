@@ -1,0 +1,31 @@
+// A method of an array of constants works without a declaration: the constants show the type.
+int sum(values : int[]) {
+    let total : int = 0;
+    for (const value : int in values) { total += value; }
+    return total;
+}
+
+int main() {
+    let doubled : int[] = [1, 2].map(int(x : int) { return x * 2; });
+    print(sum(doubled));
+    print(sum(([3, -4]).filter(bool(x : int) { return x > 0; })));
+    print(["b", "a"].join("+"));
+    print(sum([1.5, 2.5].map(int(x : double) { return x as int; })));
+    print([true, false].contains(false).toString());
+    for (let i : int = 0; i < 3; i += 1) {
+        print(sum([10, 20].map(int(x : int) { return x + i; })));
+    }
+    if (true) {
+        print(["x"].map(string(s : string) { return s + s; }).join(""));
+    }
+    return 0;
+}
+// OUTPUT: 6
+// OUTPUT: 3
+// OUTPUT: b+a
+// OUTPUT: 3
+// OUTPUT: true
+// OUTPUT: 30
+// OUTPUT: 32
+// OUTPUT: 34
+// OUTPUT: xx

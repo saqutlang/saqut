@@ -1,6 +1,7 @@
 // MemberChecker: members of values, type names and enums (DECISIONS.md L-9, L-10).
 #include "compiler/BuiltinMembers.h"
 #include "compiler/check/BodyChecker.h"
+#include "compiler/check/InferredType.h"
 #include "support/CompilerMutation.h"
 #include <utility>
 
@@ -39,6 +40,20 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
     return acceptMember(node, name, std::move(lookup), asCall);
 }
 
+// The value a method is called on. There is no context there, but an array of constants shows its
+// element type itself: `[1, 2].map(...)`. A declaration still needs the type written (L-1.1).
+Ty MemberChecker::receiverType(const SyntaxNode &object) {
+    if (object.kind == NodeKind::Paren)
+        return record(object, receiverType(*object.children[0]));
+    bool constants = object.kind == NodeKind::ArrayLiteral && !object.children.empty();
+    for (const SyntaxNode *element : object.children)
+        constants = constants && (literalTypeOf(*element) != Ty::Error ||
+                                  compilerMutation() == 649); // mutation 649: any element
+    if (constants && compilerMutation() != 648) // mutation 648: constants show no type
+        return check_.calls.arrayArgument(object, Ty::Error);
+    return check_.expressions.checkValue(object, Ty::Error);
+}
+
 // `int.parse`, `int.max`: a member of a type name.
 MemberChecker::MemberLookup MemberChecker::typeMemberLookup(const SyntaxNode &node, Ty typeName,
                                                             const std::string &name, bool asCall) {
@@ -70,6 +85,7 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     const SyntaxNode &object = *node.children[0];
     MemberLookup lookup;
     Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
+              : asCall                      ? receiverType(object)
                                             : check_.expressions.checkValue(object, Ty::Error);
     if (base == Ty::Error)
         return found(std::nullopt);
@@ -262,8 +278,7 @@ void MemberChecker::probeMember(const SyntaxNode &node) {
         context_.probe(Probe::Kind::TypeMember, typeName);
         return;
     }
-    Ty base = object.kind == NodeKind::This ? checkThis(object, true)
-                                            : check_.expressions.checkValue(object, Ty::Error);
+    Ty base = object.kind == NodeKind::This ? checkThis(object, true) : receiverType(object);
     context_.probe(Probe::Kind::Member, base);
 }
 
