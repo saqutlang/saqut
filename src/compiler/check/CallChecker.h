@@ -58,6 +58,7 @@ class CallChecker : private CheckerPart {
     std::optional<IntrinsicSignature> intrinsicSignature(const frontend::SyntaxNode &node,
                                                          const FunctionInfo &intrinsic);
     Ty checkElementText(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkHash(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkIntrinsicArguments(const frontend::SyntaxNode &node, FunctionInfo &intrinsic,
                                const IntrinsicSignature &signature);
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
