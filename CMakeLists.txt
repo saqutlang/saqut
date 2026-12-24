@@ -33,6 +33,11 @@ list(FILTER RUNTIME_SOURCES EXCLUDE REGEX "/Experiment\\.cpp$")
 # runtime/RuntimeFunctions.def: without a previous declaration it is an error.
 set_source_files_properties(${RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werror=missing-declarations)
 
+# The HTTP/1.1 parser (DECISIONS.md K-148): third-party C, unchanged, part of the runtime
+set(LLHTTP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/llhttp")
+set(LLHTTP_SOURCES "${LLHTTP_DIR}/src/api.c" "${LLHTTP_DIR}/src/http.c" "${LLHTTP_DIR}/src/llhttp.c")
+set_source_files_properties(${LLHTTP_SOURCES} PROPERTIES COMPILE_OPTIONS -w)
+
 # Frontend (src/frontend/) LLVM'e bağımlı değildir: ayrı statik kütüphane saqutfrontend (aşağıda)
 list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
 # The sampler of `bench --profile` belongs to the profiled program only (saqutrt-profile, below)
@@ -78,7 +83,7 @@ add_custom_command(
 add_custom_target(saqut-foreign DEPENDS "${FOREIGN_HEADER}" "${FOREIGN_TABLE}")
 
 # Build settings are shared by three targets: saqut_core (the src/ objects), saqut (the CLI) and saqut-builder-tests
-add_library(saqut_core OBJECT ${SRC_FILES} "${STD_GENERATED}" "${DOCS_GENERATED}"
+add_library(saqut_core OBJECT ${SRC_FILES} ${LLHTTP_SOURCES} "${STD_GENERATED}" "${DOCS_GENERATED}"
             "${FOREIGN_TABLE}")
 target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_dependencies(saqut_core saqut-foreign)
@@ -149,7 +154,7 @@ endif()
 
 
 # Project headers
-target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${LLHTTP_DIR}/include")
 target_include_directories(saqut PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-compiler-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -237,8 +242,8 @@ endforeach()
 # Both saqut/runtime and the code produced by the JIT are instrumented.
 #####################################
 # The runtime static library for AOT (saqut build -> ld.lld obj libsaqutrt.a, driver/Linker.cpp)
-add_library(saqutrt STATIC ${RUNTIME_SOURCES})
-target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+add_library(saqutrt STATIC ${RUNTIME_SOURCES} ${LLHTTP_SOURCES})
+target_include_directories(saqutrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${LLHTTP_DIR}/include"
                            "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_dependencies(saqutrt saqut-foreign)
 # No debug info in the AOT runtime library: its discarded COMDAT functions would leave overlapping ranges at
@@ -248,8 +253,8 @@ add_dependencies(saqut_core saqutrt)
 
 # The runtime of the program `saqut bench --profile` runs (K-146): the same sources with frame
 # pointers, so that a sample leads back to its callers, and the sampler.
-add_library(saqutrt-profile STATIC ${RUNTIME_SOURCES} ${PROFILE_RUNTIME_SOURCES})
-target_include_directories(saqutrt-profile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src"
+add_library(saqutrt-profile STATIC ${RUNTIME_SOURCES} ${PROFILE_RUNTIME_SOURCES} ${LLHTTP_SOURCES})
+target_include_directories(saqutrt-profile PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${LLHTTP_DIR}/include"
                            "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_dependencies(saqutrt-profile saqut-foreign)
 target_compile_options(saqutrt-profile PRIVATE -fno-rtti -fPIC -g0 -fno-omit-frame-pointer)
@@ -376,6 +381,8 @@ target_link_libraries(saqut-protocol-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-tests PRIVATE saqutfrontend)
+# the parser of `http` on its own: no socket, every cut of every sample, random corruption
+add_test(NAME http-parser COMMAND saqut-tests http)
 target_link_libraries(saqut-docs-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes

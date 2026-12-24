@@ -52,6 +52,7 @@ static void checkTrue(const char *what, bool ok, const std::string &shown = "") 
 int runAllTests(const backend::JitOptions &opts, bool dumpLIR) {
     failures += lirFileTests();
     failures += heapTests();
+    failures += httpParserTests();
     failures += hirTests(opts);
     failures += debugTests(opts);
     failures += sqtTests(opts);

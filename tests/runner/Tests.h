@@ -9,6 +9,7 @@ namespace saqut::driver {
 int lirFileTests();                               // examples/*.lir, tests/neg/*.lir
 int hirTests(const backend::JitOptions &options); // tests/hir, tests/neg-hir, tests/rcopt
 int sqtTests(const backend::JitOptions &options); // tests/sqt
+int httpParserTests();                            // runtime/http_request_parser.h
 
 // Every suite and the built-in LightIR programs; the exit code of `saqut-tests all`.
 int runAllTests(const backend::JitOptions &options, bool dumpLIR);
