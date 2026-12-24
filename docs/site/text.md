@@ -57,6 +57,24 @@ C:\temp
 | `\"` | double quote |
 | `\\` | backslash |
 
+Braces are written twice. A single `{` or `}` in a text is kept for a later version of the language, so the compiler refuses it:
+
+```saqut title="braces.sqt"
+int main() {
+    print("{{ \"name\": \"Ada\" }}");
+    return 0;
+}
+```
+
+```text output
+{ "name": "Ada" }
+```
+
+| Written | Character |
+|---|---|
+| `{{` | `{` |
+| `}}` | `}` |
+
 ## Text and numbers
 
 To join a number to text, turn the number into text first:
