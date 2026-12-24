@@ -1,0 +1,37 @@
+// What a thread wakes waits with its worker; when that thread never yields, the other workers take
+// it (preemption is off).
+// PARALLEL
+// OUTPUT: 8
+
+import { setPreemption, sleep } from "thread";
+
+void receiver(start : channel<bool>, arrived : atomic<int>) {
+    start.receive();
+    arrived.add(1);
+}
+
+void waker(starts : channel<bool>[], arrived : atomic<int>, done : channel<bool>) {
+    for (const start : channel<bool> in starts) {
+        start.send(true);
+    }
+    while (arrived.get() < 8) {
+    }
+    done.send(true);
+}
+
+int main() {
+    let arrived : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(1);
+    let starts : channel<bool>[] = [];
+    for (let i : int = 0; i < 8; i += 1) {
+        let start : channel<bool> = channel<bool>(1);
+        starts.push(start);
+        spawn receiver(start, arrived);
+    }
+    sleep(20); // the receivers are parked
+    setPreemption(false);
+    spawn waker(copy starts, arrived, done);
+    done.receive();
+    print(arrived.get());
+    return 0;
+}

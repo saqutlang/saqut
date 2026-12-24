@@ -1,0 +1,31 @@
+// 32 pairs of threads exchange messages over channels of capacity 0, all at once.
+void echo(a : channel<int>, b : channel<int>) {
+    for (let i : int = 0; i < 20000; i += 1) {
+        let v : int = a.receive() ?? 0;
+        b.send(v + 1);
+    }
+}
+
+void drive(a : channel<int>, b : channel<int>, done : channel<bool>) {
+    let v : int = 0;
+    for (let i : int = 0; i < 20000; i += 1) {
+        a.send(v);
+        v = b.receive() ?? 0;
+    }
+    done.send(v > 0);
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(32);
+    for (let t : int = 0; t < 32; t += 1) {
+        let a : channel<int> = channel<int>(0);
+        let b : channel<int> = channel<int>(0);
+        spawn echo(a, b);
+        spawn drive(a, b, done);
+    }
+    for (let t : int = 0; t < 32; t += 1) {
+        done.receive();
+    }
+    print("ok");
+    return 0;
+}

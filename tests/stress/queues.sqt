@@ -1,0 +1,54 @@
+// Many pairs of threads pass messages while others yield, sleep and end: threads move between the
+// workers' own queues, the shared one and the sleepers.
+// OUTPUT: 48000 200
+
+import { sleep, yieldNow } from "thread";
+
+void echo(a : channel<int>, b : channel<int>) {
+    for (const v : int in a) {
+        b.send(v + 1);
+    }
+}
+
+void drive(a : channel<int>, b : channel<int>, done : channel<int>, id : int) {
+    let sum : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        a.send(0);
+        sum += b.receive() ?? 0;
+        if ((i + id) % 97 == 0) {
+            yieldNow();
+        }
+        if ((i + id) % 499 == 0) {
+            sleep(1);
+        }
+    }
+    a.close();
+    done.send(sum);
+}
+
+void brief(out : channel<int>) {
+    yieldNow();
+    out.send(1);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    let out : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 48; i += 1) {
+        let a : channel<int> = channel<int>(0);
+        let b : channel<int> = channel<int>(0);
+        spawn echo(a, b);
+        spawn drive(a, b, done, i);
+    }
+    let short : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        spawn brief(out);
+        short += out.receive() ?? 0;
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 48; i += 1) {
+        total += done.receive() ?? 0;
+    }
+    print((total as string) + " " + (short as string));
+    return 0;
+}

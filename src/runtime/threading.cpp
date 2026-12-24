@@ -95,6 +95,7 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     registerThread(scheduler, thread);
     if (owner) { // a callback joins the group of the thread that registered it
         thread->group = owner->group;
+        thread->grouped.store(true, std::memory_order_relaxed);
         thread->isCallback = true;
         if (saqut::compilerMutation() != 229) // mutation 229: callbacks have no birthplace
             thread->spawnSite = owner->spawnSite;
@@ -160,6 +161,7 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
         std::lock_guard<std::mutex> lock(scheduler.lock);
         scheduler.stop = false;
         scheduler.parallel = false;
+        scheduler.ownQueues = false;
         scheduler.nextId = 1;
         scheduler.workers.push_back(std::move(first));
         scheduler.slots[0].store(worker);
@@ -182,7 +184,7 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
     }
     scheduler.live.clear();
     scheduler.ready.clear();
-    scheduler.readyCount.store(0);
+    scheduler.readyCount.store(0); // the own queues go with their workers
     scheduler.sleepers.clear();
     scheduler.earliestWake.store(INT64_MAX);
     scheduler.liveThreads = 0;
@@ -207,8 +209,27 @@ void unparkThread(ThreadRef ref) {
         return; // its next park, or the loop that is parking it, sees the token
     stackHeadroom();
     Scheduler &scheduler = *thread->isolate->scheduler;
-    std::lock_guard<std::mutex> lock(scheduler.lock);
-    unparkLocked(scheduler, ref, currentThread()->worker);
+    Worker *waker = currentThread()->worker;
+    if (!hasOwnQueues(scheduler) || thread->grouped.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        unparkLocked(scheduler, ref, waker);
+        return;
+    }
+    ThreadState parked = ThreadState::Parked;
+    if (!thread->state.compare_exchange_strong(parked, ThreadState::Ready))
+        return;
+    // Won: it is in no queue, so only this call queues it. The record may have gone to another
+    // thread since the number was compared (a spurious wake-up, which every park allows).
+    int64_t woken = thread->id.load();
+    if (thread->grouped.load(std::memory_order_acquire)) {
+        // a callback group is queued under the lock; a panic in it may have dropped the thread
+        std::lock_guard<std::mutex> lock(scheduler.lock);
+        if (thread->id.load() == woken)
+            makeReady(scheduler, thread);
+        return;
+    }
+    queueWoken(*waker, thread);
+    wakeForLocalWork(scheduler);
 }
 
 int64_t spawnThreadWithArgument(Isolate *isolate, void (*entry)(int64_t), int64_t argument,
@@ -252,7 +273,8 @@ void rt_yield() {
     Worker *worker = self->worker;
     // nobody to yield to, and no reason to leave this worker
     if (scheduler.readyCount.load(std::memory_order_relaxed) == 0 &&
-        !worker->next.load(std::memory_order_relaxed) && !scheduler.stop &&
+        !worker->next.load(std::memory_order_relaxed) &&
+        worker->queued.load(std::memory_order_relaxed) == 0 && !scheduler.stop &&
         worker->index < usableWorkers(scheduler))
         return;
     if (saqut::compilerMutation() == 224) {

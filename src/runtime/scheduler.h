@@ -2,7 +2,9 @@
 // on its own stack; a green thread only ever switches to that loop, which queues, parks, puts to
 // sleep or buries it after its context has been saved. So a thread is never visible to another
 // worker while it still runs on its stack. `Scheduler::lock` guards everything here that is not
-// atomic; it is never held across a context switch.
+// atomic; it is never held across a context switch. With several workers each one also has its own
+// run queue (`Worker::queueLock`, taken after `lock`, never before it), so that waking, parking and
+// yielding need no shared lock (docs/research/scheduler-queues.md).
 #pragma once
 
 #include "runtime/isolate.h"
@@ -17,6 +19,8 @@ namespace saqut::rt {
 enum class SwitchReason : uint8_t { Yield, Park, Sleep, Finish, ProgramEnd };
 
 inline constexpr int kMaxWorkers = 256;
+// How often in a row a worker runs the thread in its slot while others wait.
+inline constexpr int kRunsFromNext = 32;
 
 struct Worker {
     Isolate *isolate = nullptr;
@@ -29,8 +33,15 @@ struct Worker {
     void *tsanFiber = nullptr;     // ThreadSanitizer: the loop's (tsan.h)
     const void *stackBottom = nullptr;
     size_t stackSize = 0;
+    // This worker's own ready threads. The running thread and the loop put threads in; this worker
+    // and idle ones take them out. `queued` mirrors the size for those who only look.
+    std::mutex queueLock;
+    std::deque<GreenThread *> queue; // guarded by `queueLock`
+    std::atomic<size_t> queued{0};
+    bool onDuty = false; // counted in `Scheduler::busy` (guarded by the scheduler lock)
+    uint64_t picks = 0;  // loop only: the shared queue and the own one take turns
     // The thread this worker runs next: who was woken by the running one waits here, so that two
-    // threads that message each other stay on one processor. Written under the scheduler lock.
+    // threads that message each other stay on one processor. Written under `queueLock`.
     std::atomic<GreenThread *> next{nullptr};
     std::atomic<uint64_t> nextSequence{0}; // counts what was put into `next`
     int runsFromNext = 0;                  // in a row: the queue gets its turn after a few
@@ -49,18 +60,23 @@ struct Scheduler {
     std::unordered_map<int64_t, GreenThread *> live; // the threads that have not ended, by number
     int64_t nextId = 1;
     std::atomic<int64_t> liveThreads{0};
-    int64_t callbackThreads = 0;   // live ones: a program that waits for one is not deadlocked
-    int64_t pendingBlocking = 0;   // blocking calls handed to the pool and not yet completed
-    int64_t pendingIo = 0;         // threads that wait for a descriptor (watcher.cpp)
-    int busy = 0;                  // workers that run a thread
-    int sleeping = 0;              // workers that wait on `idle`
+    int64_t callbackThreads = 0; // live ones: a program that waits for one is not deadlocked
+    int64_t pendingBlocking = 0; // blocking calls handed to the pool and not yet completed
+    int64_t pendingIo = 0;       // threads that wait for a descriptor (watcher.cpp)
+    int busy = 0; // workers that run threads and have not come back for more under the lock
+    // Sequentially consistent, as are the queue sizes and slots: whoever queues a thread then looks
+    // at these, a worker going to sleep writes these and then looks at the queues, so one of the
+    // two sees the other.
+    std::atomic<int> sleeping{0};  // workers that wait on `idle`
     uint64_t stamp = 0;            // source of GreenThread::readyStamp
-    int spinning = 0;              // workers that watch for work without sleeping (at most 1)
+    std::atomic<int> spinning{0};  // workers that watch for work without sleeping (at most 1)
     std::atomic<bool> stop{false}; // the first thread returned
     // `setMaxRunning`, SAQUT_WORKERS or the processors of the process; more than one only takes
     // effect once a language thread exists (`parallel`)
     std::atomic<int> workerLimit{1};
-    bool parallel = false;
+    std::atomic<bool> parallel{false};
+    // `usableWorkers() > 1`, kept here: every wake-up and switch asks
+    std::atomic<bool> ownQueues{false};
     bool pinned = false; // SAQUT_SCHED_SEED and measurement modes: one worker, whatever is set
     // the workers for those who must not take the lock (the spinning one)
     std::atomic<Worker *> slots[kMaxWorkers] = {};
@@ -85,14 +101,35 @@ void contextPrepare(GreenThread *thread, void (*entry)(GreenThread *));
 void switchToScheduler(SwitchReason reason);
 void workerLoop(Worker *worker);
 
+// The own queue of a worker (runtime/localqueue.cpp): no scheduler lock needed, except where said.
+inline bool hasOwnQueues(const Scheduler &scheduler) { // several workers
+    return scheduler.ownQueues.load(std::memory_order_relaxed);
+}
+void queueLocal(Worker &worker, GreenThread *thread);
+// Into the slot if it is empty, else at the end of the queue.
+void queueWoken(Worker &worker, GreenThread *thread);
+GreenThread *takeLocalQueue(Worker &worker);
+// Without the lock: takes it when a sleeping worker has to be woken.
+void wakeForLocalWork(Scheduler &scheduler);
+// Without the lock: the next thread from the own slot or queue when nothing shared is due; null:
+// the loop has to look under the lock.
+GreenThread *takeOwn(Scheduler &scheduler, Worker &worker);
+// Without the lock: does what a thread that yielded or parked asked for, when it touches nothing
+// shared. False: not such a case.
+bool settleOwn(Scheduler &scheduler, Worker &worker, GreenThread *thread);
+
 // The rest needs `scheduler.lock`.
-// The run queue and the slots (runtime/runqueue.cpp).
+// The run queues and the slots (runtime/runqueue.cpp).
 void countReady(Scheduler &scheduler);
 void queueReady(Scheduler &scheduler, GreenThread *thread);
-bool anyNext(const Scheduler &scheduler);
+// A slot or an own queue of any worker holds a thread.
+bool anyQueued(const Scheduler &scheduler);
 void wakeWorker(Scheduler &scheduler);
 void moveNextToQueue(Scheduler &scheduler, Worker &worker);
-// From the worker's slot or the queue; null: nothing to do.
+// Slot and own queue go to the shared queue: the worker stops, or there is one worker only.
+void flushLocal(Scheduler &scheduler, Worker &worker);
+// From the worker's slot, the queues of its own or the shared one, or another worker's queue;
+// null: nothing to do.
 GreenThread *takeWork(Scheduler &scheduler, Worker &worker);
 // Without the lock: a worker whose slot holds a thread that waits too long (null: none).
 Worker *spinForWork(Scheduler &scheduler, const Worker &self, uint64_t &sequence);

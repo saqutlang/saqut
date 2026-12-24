@@ -1,8 +1,8 @@
-// The ready threads (docs/ADR.md ADR-9/8): one queue for all workers, plus one slot per worker for
-// the thread its running one has just woken. An idle worker watches the slots for a moment before
-// it sleeps.
-#include "support/CompilerMutation.h"
+// The ready threads (docs/ADR.md ADR-9/8): one shared queue, and per worker an own queue plus a
+// slot for the thread its running one has just woken. A worker without work takes from the others;
+// an idle one watches them for a moment before it sleeps.
 #include "runtime/scheduler.h"
+#include "support/CompilerMutation.h"
 
 #include <cstdlib>
 
@@ -10,7 +10,6 @@ namespace saqut::rt {
 
 namespace {
 
-constexpr int kRunsFromNext = 32;
 constexpr int64_t kSpinNanos = 50000; // without any traffic the spinning worker goes to sleep
 constexpr int64_t kStealNanos = 5000; // a thread that waited this long in a slot is taken away
 
@@ -58,39 +57,81 @@ void queueReady(Scheduler &scheduler, GreenThread *thread) {
     countReady(scheduler);
 }
 
-bool anyNext(const Scheduler &scheduler) {
+// With the only worker there ever was nothing gets into a slot or an own queue: it pays nothing.
+bool anyQueued(const Scheduler &scheduler) {
+    if (scheduler.workers.size() == 1)
+        return false;
     for (const auto &worker : scheduler.workers)
-        if (worker->next.load(std::memory_order_relaxed))
+        if (worker->next.load() || worker->queued.load() != 0)
             return true;
     return false;
 }
 
 void wakeWorker(Scheduler &scheduler) {
-    if (scheduler.sleeping > 0 && scheduler.spinning == 0 &&
+    if (scheduler.sleeping.load() > 0 && scheduler.spinning.load() == 0 &&
         compilerMutation() != 225) // mutation 225: no worker is woken
         scheduler.idle.notify_one();
 }
 
 void moveNextToQueue(Scheduler &scheduler, Worker &worker) {
-    if (GreenThread *thread = worker.next.load(std::memory_order_relaxed)) {
-        worker.next.store(nullptr, std::memory_order_relaxed);
+    GreenThread *thread = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(worker.queueLock);
+        thread = worker.next.exchange(nullptr);
+    }
+    if (thread) {
         queueReady(scheduler, thread);
         wakeWorker(scheduler);
     }
 }
 
+void flushLocal(Scheduler &scheduler, Worker &worker) {
+    if (scheduler.workers.size() == 1)
+        return;
+    if (worker.next.load(std::memory_order_relaxed))
+        moveNextToQueue(scheduler, worker);
+    while (GreenThread *thread = takeLocalQueue(worker)) {
+        // mutation 741: the own queue of a worker that stops is forgotten
+        if (compilerMutation() != 741)
+            queueReady(scheduler, thread);
+        wakeWorker(scheduler);
+    }
+}
+
+namespace {
+
+GreenThread *takeFromOthers(Scheduler &scheduler, const Worker &self) {
+    for (const auto &other : scheduler.workers)
+        if (other.get() != &self && other->queued.load() != 0 &&
+            compilerMutation() != 742) // mutation 742: nothing is taken from another worker
+            if (GreenThread *thread = takeLocalQueue(*other))
+                return thread;
+    return nullptr;
+}
+
+} // namespace
+
 GreenThread *takeWork(Scheduler &scheduler, Worker &worker) {
-    GreenThread *next = worker.next.load(std::memory_order_relaxed);
-    if (next) {
-        if (worker.runsFromNext < kRunsFromNext || scheduler.ready.empty()) {
-            worker.next.store(nullptr, std::memory_order_relaxed);
-            ++worker.runsFromNext;
-            return next;
+    if (scheduler.workers.size() == 1)
+        return takeReady(scheduler);
+    if (worker.next.load()) {
+        if (worker.runsFromNext < kRunsFromNext ||
+            (scheduler.ready.empty() && worker.queued.load() == 0)) {
+            std::lock_guard<std::mutex> lock(worker.queueLock);
+            if (GreenThread *next = worker.next.exchange(nullptr)) {
+                ++worker.runsFromNext;
+                return next;
+            }
         }
         moveNextToQueue(scheduler, worker);
     }
     worker.runsFromNext = 0;
-    return takeReady(scheduler);
+    // the shared queue and the own one take turns: neither starves the other
+    bool sharedFirst = (++worker.picks & 1) != 0;
+    GreenThread *thread = sharedFirst ? takeReady(scheduler) : takeLocalQueue(worker);
+    if (!thread)
+        thread = sharedFirst ? takeLocalQueue(worker) : takeReady(scheduler);
+    return thread ? thread : takeFromOthers(scheduler, worker);
 }
 
 // Watches without the lock for work to show up. A thread in another worker's slot is left there
@@ -111,6 +152,10 @@ Worker *spinForWork(Scheduler &scheduler, const Worker &self, uint64_t &sequence
             Worker *other = scheduler.slots[i].load(std::memory_order_relaxed);
             if (other == &self)
                 continue;
+            if (other->queued.load(std::memory_order_relaxed) != 0) {
+                sequence = 0; // no slot to take: the caller looks at the queues
+                return nullptr;
+            }
             uint64_t current = other->nextSequence.load(std::memory_order_relaxed);
             if (current != seen[i]) {
                 seen[i] = current;
