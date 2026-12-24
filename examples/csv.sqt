@@ -1,0 +1,38 @@
+// Reads a table of orders, adds up the amounts per city and writes the result as CSV.
+import { parseCsv, newCsv, Csv, CsvRow } from "csv";
+
+Result<string> report(orders : string) {
+    let table : Csv = parseCsv(orders)?;
+    let cities : string[] = [];
+    let totals : decimal[] = [];
+    for (const row : CsvRow in table.rows()) {
+        let city : string = row.get("city")?;
+        let amount : decimal = decimal.parse(row.get("amount")?)?;
+        let at : int = cities.indexOf(city) ?? -1;
+        if (at < 0) {
+            cities.push(city);
+            totals.push(amount);
+        } else {
+            totals[at] += amount;
+        }
+    }
+    let rows : string[][] = [];
+    for (let i : int = 0; i < cities.length; i += 1) {
+        rows.push([cities[i], totals[i] as string]);
+    }
+    let summary : Csv = newCsv(["city", "total"], rows)?;
+    return summary.toString();
+}
+
+int main() {
+    let orders : string = "customer,city,amount\n" +
+                          "Ada,London,19.90\n" +
+                          "\"Turing, Alan\",Wilmslow,5\n" +
+                          "Grace,London,0.10\n";
+    let text : string = report(orders) catch e {
+        print(e.message);
+        return 1;
+    };
+    print(text);
+    return 0;
+}
