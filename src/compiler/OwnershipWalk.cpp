@@ -181,6 +181,16 @@ void Walker::assignment(const SyntaxNode &node) {
     const SyntaxNode &target = *node.children[0];
     walk(*node.children[1]);
     checkLockStore(node);
+    int moved = localOf(target);
+    // the thread takes the local's value; an assignment in the same argument list would take it
+    // away from under the `spawn`
+    if (moved >= 0 && state_.reachable &&
+        std::find(movedArguments_.begin(), movedArguments_.end(), moved) != movedArguments_.end() &&
+        compilerMutation() != 894) // mutation 894: a moved argument may be assigned
+        error(DiagnosticCode::UseAfterMove, target,
+              "`" + std::string(target.text) +
+                  "` is assigned after an earlier argument moved it to `spawn`",
+              "compute the later argument on its own line first");
     checkFrozenWrite(target);
     int index = localOf(target);
     if (index >= 0 && node.text == "=") {
@@ -264,12 +274,22 @@ void Walker::call(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
     // a method's receiver is used as a whole (`x.items.push`), a plain read of `x.items` is not
     walk(callee.kind == NodeKind::Member ? *callee.children[0] : callee);
+    size_t mark = movedArguments_.size();
     for (size_t i = 1; i < node.children.size(); ++i) {
         if (send || spawn)
             transfer(*node.children[i], send ? "send" : "spawn");
         else
             walk(*node.children[i]);
+        if (spawn) {
+            const SyntaxNode *value = node.children[i];
+            while (value->kind == NodeKind::Paren || value->kind == NodeKind::MoveArgument)
+                value = value->children[0];
+            int index = localOf(*value);
+            if (index >= 0 && state_.variables[index].movedBy != nullptr)
+                movedArguments_.push_back(index);
+        }
     }
+    movedArguments_.resize(mark);
     auto callback = program_.callbacks.find(&node);
     if (callback == program_.callbacks.end())
         return;

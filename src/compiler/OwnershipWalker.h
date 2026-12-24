@@ -251,6 +251,8 @@ class Walker {
     std::vector<ValueExpression> values_;
     size_t lambdaBase_ = 0; // variables below this index belong to the functions around a lambda
     int quiet_ = 0;
+    // locals the earlier arguments of the open `spawn`s moved
+    std::vector<int> movedArguments_;
     std::vector<size_t> lockFloors_; // per open `lock` block: the variables declared outside it
     // Outer variables a lambda body gave away: (index, held for good by a callback). Applied when
     // the walk leaves the lambda, whatever path inside it did it.
