@@ -1342,3 +1342,44 @@ opt<TimeRule> timeReadRule(text : string) {
     rule.daylight = daylight;
     return rule;
 }
+
+// ======== durations
+
+// A length of time for people: `345ms`, `3s`, `3.250s`, `2m 03s`, `1h 02m 03s`, `2d 00h 05m 00s`,
+// negative ones with `-`. From one minute on the milliseconds are left out (not rounded).
+export string formatDuration(millis : long) {
+    let sign : string = "";
+    if (millis < 0) {
+        sign = "-";
+    }
+    // the parts are taken before the sign is dropped: the smallest `long` has no positive one
+    let seconds : long = millis / 1000;
+    let rest : int = (millis % 1000) as int;
+    if (seconds < 0) {
+        seconds = -seconds;
+    }
+    if (rest < 0) {
+        rest = -rest;
+    }
+    if (seconds == 0) {
+        return sign + rest as string + "ms";
+    }
+    if (seconds < 60) {
+        if (rest == 0) {
+            return sign + seconds as string + "s";
+        }
+        return sign + seconds as string + "." + timePad(rest, 3) + "s";
+    }
+    let second : int = (seconds % 60) as int;
+    let minute : int = (seconds / 60 % 60) as int;
+    let hour : int = (seconds / 3600 % 24) as int;
+    let day : long = seconds / 86400;
+    if (day > 0) {
+        return sign + day as string + "d " + timePad(hour, 2) + "h " + timePad(minute, 2) + "m " +
+               timePad(second, 2) + "s";
+    }
+    if (hour > 0) {
+        return sign + hour as string + "h " + timePad(minute, 2) + "m " + timePad(second, 2) + "s";
+    }
+    return sign + minute as string + "m " + timePad(second, 2) + "s";
+}
