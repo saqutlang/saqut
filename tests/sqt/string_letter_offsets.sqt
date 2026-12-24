@@ -1,0 +1,66 @@
+// The byte offset of a letter is found eight bytes at a time (src/runtime/letters.cpp): `at` over
+// letters of 1 to 4 bytes must agree with the for-each at every index, whatever the alignment
+// (prefixes of 0 to 9 bytes), with and without the letter table (256 byte blocks), and in broken
+// UTF-8 that starts with continuation bytes.
+// OUTPUT: 1 165 0
+// OUTPUT: 3 405 0
+// OUTPUT: 12 1485 0
+// OUTPUT: 40 4845 0
+// OUTPUT: 1 0
+// OUTPUT: 700 0
+// Compares `at(i)` of every index with the for-each; the number of differences.
+int check(text : string) {
+    let index : int = 0;
+    let wrong : int = 0;
+    for (const letter : string in text) {
+        if (text.at(index) != letter) {
+            wrong += 1;
+        }
+        index += 1;
+    }
+    if (index != text.length) {
+        wrong += 1;
+    }
+    return wrong;
+}
+int main() {
+    let repeats : int[] = [1, 3, 12, 40];
+    for (const repeat : int in repeats) {
+        let body : string = "";
+        for (let r : int = 0; r < repeat; r += 1) {
+            body = body + "aé€👍bçd€€👍👍é";
+        }
+        let prefix : string = "";
+        let total : int = 0;
+        let wrong : int = 0;
+        for (let p : int = 0; p < 10; p += 1) {
+            let text : string = prefix + body;
+            total += text.length;
+            wrong += check(text);
+            prefix = prefix + "x";
+        }
+        print((repeat as string) + " " + (total as string) + " " + (wrong as string));
+    }
+    // two continuation bytes before the first letter count as one letter of their own
+    let bytes : byte[] = [128, 128, 97];
+    let start : string = bytes as string;
+    let differences : int = 0;
+    if (start.at(1) != "a") {
+        differences = 1;
+    }
+    print((start.length as string) + " " + (differences as string));
+    // the same start before a text longer than one table block
+    let padded : byte[] = [128, 128];
+    for (let i : int = 0; i < 700; i += 1) {
+        padded.push(98);
+    }
+    let text : string = padded as string;
+    let wrong : int = 0;
+    for (let i : int = 1; i < text.length; i += 1) {
+        if (text.at(i) != "b") {
+            wrong += 1;
+        }
+    }
+    print((text.length as string) + " " + (wrong as string));
+    return 0;
+}
