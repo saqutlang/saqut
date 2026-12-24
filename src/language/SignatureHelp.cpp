@@ -78,7 +78,7 @@ Signatures localFunction(const compiler::CheckedProgram &checked, const SyntaxNo
 
 Signatures builtinFunction(const std::string &name) {
     if (name == "print")
-        return {composedSignature("void print", {"value : string | int"})};
+        return {composedSignature("void print", {"any value"})};
     if (name == "Error")
         return {composedSignature("Error Error", {"message : string"})};
     if (name == "weak")

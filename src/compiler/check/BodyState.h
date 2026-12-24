@@ -65,6 +65,8 @@ struct BodyState {
     bool assigningField = false;       // it is the target of `x.f = v`
     int callArguments = -1; // the argument count of the member call being resolved (-1: not a call)
     const frontend::SyntaxNode *callbackLambda = nullptr; // the lambda of `onMessage`
+    const frontend::SyntaxNode *discarded = nullptr; // the `catch` / `else` used as a statement
+    const frontend::SyntaxNode *typedReceiver = nullptr;  // already checked (`print`)
 };
 
 } // namespace saqut::compiler

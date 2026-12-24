@@ -63,6 +63,7 @@ class CallChecker : private CheckerPart {
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);
+    std::optional<Ty> textMethodType(Ty type);
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                  bool spread);

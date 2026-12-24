@@ -326,11 +326,6 @@ hinted() { # name, declarations, the argument
   run check hinted.sqt
   [ "$code" = 0 ]; check "the print hint compiles: $1" $? "$(cat hinted.sqt) $err"
 }
-hinted bool 'const v : bool = true;' v
-hinted double 'const v : double = 1.5;' v
-hinted ulong 'const v : ulong = 1;' v
-hinted decimal 'const v : decimal = 1.5;' v
-hinted "an array" 'const v : bool[] = [true];' v
 hinted "an enum" 'enum Color { Red } const v : Color = Color.Red;' v
 hinted "an opt" $'const v : opt<bool> = null;\nconst vOther : bool = false;' v
 hinted "a struct" 'struct S { name : string; } const v : S = {name = "a"};' v

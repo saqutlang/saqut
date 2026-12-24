@@ -24,6 +24,7 @@ Val CastEmitter::emitCast(const frontend::SyntaxNode &node) {
     case CastAction::StringToCodePoints:
     case CastAction::BytesToString:
     case CastAction::ParseInteger:
+    case CastAction::BoolToString:
     case CastAction::FormatInteger:
     case CastAction::StringToDouble:
     case CastAction::DoubleToString:

@@ -537,6 +537,11 @@ export string toString(self : bool) {
     return "false";
 }
 
+// what `as string` of a bool calls (the compiler binds it by name)
+string boolText(value : bool) {
+    return value.toString();
+}
+
 // ---- `decimal` (K-138). `decimal.parse` accepts what `as decimal` accepts.
 export Result<decimal> parse(type : decimal, text : string) {
     let problem : long = __decimal_problem(text);

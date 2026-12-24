@@ -51,7 +51,7 @@ void names(CompletionItems &items, const Probe &probe) {
                            node->kind == NodeKind::Parameter ? SymbolKind::Parameter
                                                              : SymbolKind::Variable);
     addNames(items, *probe.module, false);
-    items.plain("print", "void print(value : string | int)", SymbolKind::Function);
+    items.plain("print", "void print(any value)", SymbolKind::Function);
     items.plain("Error", "Error Error(message : string)", SymbolKind::Function);
     items.plain("weak", "weak<T> weak(object : T)", SymbolKind::Function);
     for (const char *keyword : kKeywords)

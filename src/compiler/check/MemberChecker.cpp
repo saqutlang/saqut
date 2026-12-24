@@ -43,6 +43,10 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
 // The value a method is called on. There is no context there, but an array of constants shows its
 // element type itself: `[1, 2].map(...)`. A declaration still needs the type written (L-1.1).
 Ty MemberChecker::receiverType(const SyntaxNode &object) {
+    if (&object == body_.typedReceiver) {
+        body_.typedReceiver = nullptr;
+        return program_.types.at(&object);
+    }
     if (object.kind == NodeKind::Paren)
         return record(object, receiverType(*object.children[0]));
     bool constants = object.kind == NodeKind::ArrayLiteral && !object.children.empty();

@@ -232,6 +232,8 @@ struct EditorRecord {
 };
 
 struct TypedProgram {
+    // nodes the checker writes into a tree (`print(x)` becomes `print(x.toString())`)
+    frontend::SyntaxArena synthesized;
     StructInfo *channelStruct = nullptr; // std/channel.sqt: the type behind `channel<T>`
     std::unordered_map<std::string, StructInfo *> syncStructs; // std/sync.sqt, by class name
     std::unordered_set<const StructInfo *> usedAtomics;        // only these classes are compiled

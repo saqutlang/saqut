@@ -24,6 +24,8 @@ class MemberChecker : private CheckerPart {
     StructInfo *genericClassNamed(const frontend::SyntaxNode &type);
     Ty checkSuperCall(const frontend::SyntaxNode &node);
     static std::string fieldList(const StructInfo &info);
+    // the type of a value a method is called on
+    Ty receiverType(const frontend::SyntaxNode &object);
 
   private:
     Ty checkStandardOverload(const frontend::SyntaxNode &node,
@@ -37,7 +39,6 @@ class MemberChecker : private CheckerPart {
         bool decided = false;
     };
     static MemberLookup found(std::optional<MemberSignature> member);
-    Ty receiverType(const frontend::SyntaxNode &object);
     MemberLookup typeMemberLookup(const frontend::SyntaxNode &node, Ty typeName,
                                   const std::string &name, bool asCall);
     MemberLookup valueMemberLookup(const frontend::SyntaxNode &node, const std::string &name,
