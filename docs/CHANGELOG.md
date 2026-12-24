@@ -13,6 +13,7 @@
 | `exec` dizi sabitini tipsiz yazdırır | `saqut exec '[1, 2]'` | birleşti, denetlendi | bekliyor: komut satırı |
 | Editörde "kullanımları bul" projedeki öteki dosyalara da bakar | `area` üstünde Shift+F12 | birleşti, denetlendi | bekliyor: editör kurulumu |
 | Dizi gezen sayaçlı döngüler hızlandı (sınır denetimi döngüden önce bir kez; panic davranışı aynı) | `for (let i : int = 0; i < a.length; i += 1)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | ASCII metinde harf harf gezme ve `at` hızlandı | `for (const c : string in text)` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Editörde bayt/yazı dönüşümünün üstüne gelince UTF-8 denetimi olup olmadığı yazar | `bytes as string` | birleşti, denetlendi | anlatılmaz |
 
