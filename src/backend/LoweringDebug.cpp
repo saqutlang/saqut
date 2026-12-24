@@ -10,7 +10,7 @@ DebugInfo::DebugInfo(const LoweringContext &context, const lir::Module &source,
                      const TargetAttrs &target)
     : ctx_(context.llvm), out_(context.out), b_(context.builder), target_(target),
       dib_(std::make_unique<llvm::DIBuilder>(context.out)), lineTablesOnly_(source.lineTablesOnly),
-      profile_(source.profile) {
+      profile_(source.profile), forRemarks_(source.linesForRemarks) {
     for (auto &path : source.files) {
         auto slash = path.find_last_of('/');
         std::string dir = slash == std::string::npos ? "." : path.substr(0, slash);

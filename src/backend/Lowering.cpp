@@ -5,6 +5,7 @@
 #include "backend/LoweringDeclarations.h"
 #include "backend/LoweringFunction.h"
 #include "backend/LoweringGlobals.h"
+#include "support/CompilerMutation.h"
 
 #include <llvm/TargetParser/Triple.h>
 
@@ -29,7 +30,9 @@ class ModuleLowering {
         std::unique_ptr<DebugInfo> debug;
         if (!src_.files.empty())
             debug = std::make_unique<DebugInfo>(context_, src_, target_);
-        FunctionDeclarer declarer(context_, target_, debug != nullptr);
+        // mutation 920: the line information brings frame pointers and unwind tables with it
+        bool quiet = src_.linesForRemarks && compilerMutation() != 920;
+        FunctionDeclarer declarer(context_, target_, debug != nullptr && !quiet);
         for (auto &f : src_.functions())
             declarer.declare(*f);
         GlobalLowering globals(context_, values_);

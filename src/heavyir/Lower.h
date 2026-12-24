@@ -18,6 +18,8 @@ struct LowerOptions {
     // `bench --profile` (K-146): locations, names and definition lines only; the code is the same
     // as without them.
     bool profile = false;
+    // `ir --why`: locations and names only, for LLVM's optimization remarks. The code is the same.
+    bool linesForRemarks = false;
 };
 
 // The module must be verified (verify returns empty).

@@ -2,7 +2,10 @@
 // Philosophy: compilation may be slow, the generated code must be the fastest.
 #pragma once
 
+#include "backend/Remarks.h"
 #include "lightir/IR.h"
+
+#include <map>
 
 #include <memory>
 #include <string>
@@ -22,6 +25,9 @@ struct JitOptions {
     // AOT only, `bench --profile` (K-146): line information and frame pointers, and the program
     // samples itself into this file. Empty: not profiled.
     std::string profileOutput;
+    // `run --perf`: write /tmp/perf-<pid>.map, with these names for the symbols (backend/PerfMap.h).
+    bool perfMap = false;
+    std::map<std::string, std::string> perfNames;
 };
 
 class Jit {
@@ -61,5 +67,9 @@ bool emitObject(const lir::Module &m, const JitOptions &opts, const std::string 
 // assembly. The names must be functions the module defines.
 bool emitListing(const lir::Module &m, const JitOptions &opts, bool assembly,
                  const std::vector<std::string> &names, std::string &out, std::string &error);
+
+// `ir --why`: optimize as for emitListing and collect what LLVM says about it (backend/Remarks.h).
+bool collectRemarks(const lir::Module &m, const JitOptions &opts, std::vector<Remark> &remarks,
+                    std::string &error);
 
 } // namespace saqut::backend

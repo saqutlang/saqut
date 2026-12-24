@@ -1,6 +1,7 @@
 #include "backend/Jit.h"
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
+#include "backend/PerfMap.h"
 #include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
 
@@ -20,6 +21,7 @@
 #include <llvm/Object/ELFObjectFile.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
 #include <llvm/Bitcode/BitcodeReader.h>
+#include <llvm/IR/DiagnosticHandler.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/Linker/Linker.h>
 #include <llvm/Support/MemoryBuffer.h>
@@ -173,6 +175,8 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     auto jit = builder.create();
     if (!jit) { error = errStr(jit.takeError()); return nullptr; }
     I.jit = std::move(*jit);
+    if (opts.perfMap)
+        writePerfMap(*I.jit, opts.perfNames);
 
     if (opts.debugger)
         if (auto e = llvm::orc::enableDebuggerSupport(*I.jit)) { error = errStr(std::move(e)); return nullptr; }
@@ -365,7 +369,10 @@ struct HostCode {
     std::unique_ptr<llvm::Module> module;
 };
 
-bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error) {
+bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error,
+                   std::unique_ptr<llvm::DiagnosticHandler> handler = nullptr) {
+    if (handler)
+        code.context.setDiagnosticHandler(std::move(handler));
     static bool inited = [] {
         llvm::InitializeNativeTarget();
         llvm::InitializeNativeTargetAsmPrinter();
@@ -467,6 +474,12 @@ bool emitListing(const lir::Module &m, const JitOptions &opts, bool assembly,
         }
     out += text.str().str();
     return true;
+}
+
+bool collectRemarks(const lir::Module &m, const JitOptions &opts, std::vector<Remark> &remarks,
+                    std::string &error) {
+    HostCode code;
+    return buildHostCode(m, opts, code, error, remarkCollector(remarks));
 }
 
 void *Jit::lookup(const std::string &name, std::string &error) {

@@ -55,6 +55,9 @@ class DebugInfo {
     // `bench --profile`: the instructions that follow are decimal arithmetic. They are shown to
     // the profiler as inlined from a function of that name; the code does not change.
     bool marksDecimal() const { return profile_; }
+    // Joins and loop steps get no line, for the debugger's sake. `ir --why` wants a line there: a
+    // loop whose branch has none is reported nowhere.
+    bool unlinesJoins() const { return !forRemarks_; }
     void setDecimalLoc(const lir::SrcLoc &loc);
     void declareInstruction(const lir::Instruction &I, llvm::Value *address);
     void endFunction() { dib_->finalizeSubprogram(subprogram_); }
@@ -82,6 +85,7 @@ class DebugInfo {
     llvm::DISubprogram *decimalSubprogram_ = nullptr;
     const bool lineTablesOnly_; // names and lines, no types and no variables
     const bool profile_;
+    const bool forRemarks_;
     const lir::Function *current_ = nullptr;
 };
 

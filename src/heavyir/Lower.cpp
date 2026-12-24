@@ -29,11 +29,12 @@ class ModuleLowering {
                      runtime_, isolate_, debugTypes_, funcs_) {}
 
     std::unique_ptr<L::Module> run() {
-        if (opts_.debug || opts_.profile)
+        if (opts_.debug || opts_.profile || opts_.linesForRemarks)
             for (auto &f : hm_.files)
                 out_->addFile(f); // file indices are exactly the same
         out_->profile = opts_.profile;
-        out_->lineTablesOnly = opts_.profile && !opts_.debug;
+        out_->lineTablesOnly = (opts_.profile || opts_.linesForRemarks) && !opts_.debug;
+        out_->linesForRemarks = opts_.linesForRemarks;
         runtime_.declareRuntime();
         // module-level variables: one zero-initialized static each; the prefix keeps them apart
         // from functions with the same name
@@ -97,7 +98,7 @@ void ModuleLowering::declare(const Function &f) {
         for (auto &p : f.params)
             lf->dbgParams.push_back(debugTypes_.diOf(p->type));
     }
-    if (opts_.profile) {
+    if (opts_.profile || opts_.linesForRemarks) {
         lf->loc = {f.loc.file, f.definitionLine, 0};
         lf->dbgName = f.dbgName;
     }

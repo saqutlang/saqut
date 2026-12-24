@@ -7,6 +7,7 @@
 #include "driver/ImportHint.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
+#include "driver/SourceNames.h"
 #include "frontend/Diagnostic.h"
 #include "support/CompilerMutation.h"
 
@@ -117,7 +118,10 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
     }
-    return runModule(*module, options, dumpLIR, timing, arguments);
+    backend::JitOptions run = options;
+    if (run.perfMap)
+        run.perfNames = sourceNames(*module);
+    return runModule(*module, run, dumpLIR, timing, arguments);
 }
 
 int sqtCheck(const char *path) {

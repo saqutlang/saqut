@@ -446,6 +446,9 @@ public:
     // sample in it can be told from the code around it. `lineTablesOnly`: no types, no variables.
     bool profile = false;
     bool lineTablesOnly = false;
+    // `ir --why`: the line information must not change the code (no frame pointers, no unwind
+    // tables, which a debugger or a profiler would need).
+    bool linesForRemarks = false;
 
     explicit Module(std::string n) : name(std::move(n)) {}
 
