@@ -352,7 +352,7 @@
 
 ### L-9 Diziler
 - **9.1** `T[]` (iç içe `T[][]`); dizi referans tipidir.
-- **9.2** Sabit `[1, 2, 3]`; eleman tipi bağlamdan; `[]` yalnız tipi belli yerde; `[1, 2.0]` hata.
+- **9.2** Sabit `[1, 2, 3]`; eleman tipi bağlamdan; `[]` yalnız tipi belli yerde; `[1, 2.0]` hata. Üzerinde metot çağrılan ve bütün öğeleri aynı tipte sabit olan dizi, tipini öğelerinden alır (`[1, 2].map(...)`, mimar, 2026-12-24); bildirimde tip yine yazılır (L-1.1), `[1, 2].length` ve `[1, 2][0]` hata kalır.
 - **9.3** `a[i]`, `a[i] = v`; indeks `int`; sınır dışı panic.
 - **9.4** n elemanlı dizi: `T.create(n)` sıfır/boş dolu, `T.create(n, değer)`; negatif `n` panic; referans elemanlı tiplerde `create` hata. (#331'in kararı, issue kapandı)
 

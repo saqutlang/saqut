@@ -17,11 +17,16 @@
 | Yok sayılan `Result` uyarısı | `work();` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): hatalar sayfası |
 | Açılan `Result`/`opt` sonucu thread'e `copy`'siz gönderilir | `let c : Conn = accept()?; spawn serve(c);` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor): thread sayfası (gereksiz `copy` varsa silinir) |
 | Lambda dönüş tipi her tip olabilir | `Result<void>() { return; }`, `int[](x : int) {...}` | birleşti, denetlendi | yazıldı (site `beta` dalı, yayın bekliyor) |
+| Sabit dizinin metodu doğrudan çağrılır | `[1, 2].map(int(x : int) { return x * 2; })` | birleşti, denetlendi | bekliyor: diziler sayfasında bir cümle |
+| Başka dillerin sözcüklerine ne yazılacağı söylenir, editörde tek tıkla düzelir | `var x = 5;` → "write `let x = ...;`" (`var`, `auto`, `final`, `val`, `func`, `function`, `def`) | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| `check`, `run` ve `build` kendi dosyalarındaki unutulan ad için de import satırını yazar | `import it: import { eight } from "deep/numbers.sqt";` | birleşti, denetlendi | yazıldı (modüller) |
 
 **Düzeltilen hatalar** (sitede anlatılmaz, sürüm notuna yazılır)
 - Değer veren bir bloğun (`else`, `catch`, `if`, `switch`) içinde bir tane daha olunca derleyici çöküyordu; alpha.1'de de var.
 - Kurucudaki `private`/`protected` yok sayılıyordu, artık uygulanıyor (sınıflar sayfasında bir cümle: `static` gelene kadar `private` kuruculu sınıftan nesne üretilemez).
 - 100'den çok uyarı olan dosyada sonraki hata kayboluyor, derleyici iç hata veriyordu.
+- `--debug` ile, çalışırken hesaplanan `const` yazısı olan program doğru bitse de 4 koduyla çıkıyordu.
+- Bilinmeyen tip bir kez, kendi iletisiyle (`unknown type`) yazılıyor.
 - `virtual`, `super` gibi desteklenen sözcükler yanlış yerde yazılınca "not supported yet" denmiyor.
 
 Sitede ayrıca düzeltilecek: `bytes as string` UTF-8'dir ve denetlemez (tip dönüşümü sayfasında bir cümle).
