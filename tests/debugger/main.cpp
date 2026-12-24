@@ -502,6 +502,8 @@ int main() {
     let least : decimal = -170141183460469231731.687303715884105728;
     let owed : opt<decimal> = 0.000000000000000001;
     let sums : decimal[] = [2.5, -3];
+    let dm : mutex<decimal> = mutex<decimal>(-18.446744073709551617);
+    let da : atomic<decimal> = atomic<decimal>(170141183460469231731.687303715884105727);
     print(n as string);
     print(cents.toString() + least.toString() + (owed ?? 0).toString() + sums.toString());
     print(arr.length + p.x + strs.length + pts.length + ch.length + cm.length);
@@ -512,6 +514,9 @@ int main() {
     }
     lock (w as number) {
         print(number);
+    }
+    lock (dm as amount) {
+        print(amount.toString() + da.get().toString());
     }
     if (flag && done && c == Color.BLUE && o == null && op == null) {
         print((o2 ?? 0) + (r ?? 0) + (r2 ?? 0) + i);
@@ -569,7 +574,9 @@ void testValues() {
         {"cents", "19.9"},
         {"least", "-170141183460469231731.687303715884105728"},
         {"owed", "0.000000000000000001"},
-        {"sums", "decimal[2]"}};
+        {"sums", "decimal[2]"},
+        {"dm", "mutex (unlocked)"},
+        {"da", "atomic 170141183460469231731.687303715884105727"}};
     for (const auto &[name, value] : wanted)
         same(run.value(frame, name), value, name);
     std::string error;
@@ -582,6 +589,7 @@ void testValues() {
     same(evaluate("pts[0].y"), "8", "path");
     same(evaluate("b.name"), "\"dd\"", "field of the real class");
     same(evaluate("m.value.x"), "3", "inside a mutex");
+    same(evaluate("dm.value"), "-18.446744073709551617", "a decimal inside a mutex");
     same(evaluate("arr[3]"), "error: index 3 is out of range", "range");
     same(evaluate("p.z"), "error: no member 'z' in p", "member");
     same(evaluate("nothing"), "error: undefined variable 'nothing'", "name");

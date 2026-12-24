@@ -27,6 +27,7 @@ void announce() {
     gInformation.channelDescriptor = &rt::rt_desc_channel;
     gInformation.mutexDescriptor = &rt::rt_desc_mutex;
     gInformation.atomicDescriptor = &rt::rt_desc_atomic;
+    gInformation.decimalAtomicDescriptor = &rt::rt_desc_atomic_decimal;
     trapWithInformation(&gInformation);
 }
 

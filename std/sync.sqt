@@ -1,7 +1,7 @@
 // `mutex<T>` and `atomic<T>` (DECISIONS.md K-120/6, 22, K-121/13): the types behind the two keywords, loaded in every
 // program; users cannot name them. The objects are runtime handles (src/runtime/mutex.cpp, atomic.cpp): these methods only give the
 // typed surface of their operations. They are LLVM atomics; `add` and `sub` wrap in release and panic on overflow
-// under `--debug`.
+// under `--debug`. `atomic<decimal>` is the exception: a lock in the handle, and overflow always panics.
 
 export class __Mutex<T> {
     __Mutex() {
@@ -123,5 +123,35 @@ export class __Atomic_bool {
 
     public bool compareExchange(expected : bool, desired : bool) {
         return __atomic_cas(this, expected, desired);
+    }
+}
+
+// The value lives in the handle behind a lock (src/runtime/atomic_decimal.cpp). `add` and `sub`
+// panic on overflow in every build mode (K-138).
+export class __Atomic_decimal {
+    private value : decimal; // names the held type; the value itself lives in the handle
+
+    __Atomic_decimal(value : decimal) {
+        this.value = value;
+    }
+
+    public decimal get() {
+        return __atomic_get(this);
+    }
+
+    public void set(next : decimal) {
+        __atomic_set(this, next);
+    }
+
+    public bool compareExchange(expected : decimal, desired : decimal) {
+        return __atomic_cas(this, expected, desired);
+    }
+
+    public void add(amount : decimal) {
+        __atomic_add(this, amount);
+    }
+
+    public void sub(amount : decimal) {
+        __atomic_sub(this, amount);
     }
 }

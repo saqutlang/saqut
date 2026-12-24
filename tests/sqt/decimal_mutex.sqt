@@ -1,0 +1,52 @@
+// `mutex<decimal>`: the block's value is the protected one, every way out stores it, and four
+// workers lose nothing.
+// OUTPUT: -170141183460469231731.687303715884105728 170141183460469231731.687303715884105727
+// OUTPUT: 1 2 3 3.5
+// OUTPUT: 73786.9762948382064640000000000000 0
+
+const zero : decimal = 0;
+const step : decimal = 18.446744073709551616;
+
+void work(total : mutex<decimal>, done : channel<bool>) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        lock (total as t) { t += step + zero; }
+    }
+    done.send(true);
+}
+
+decimal bump(total : mutex<decimal>, early : bool) {
+    lock (total as t) {
+        t += 1;
+        if (early) { return t; }
+        t += 1;
+    }
+    lock (total as t) { return t; }
+}
+
+int main() {
+    let extreme : mutex<decimal> = mutex<decimal>(-170141183460469231731.687303715884105728);
+    lock (extreme as t) {
+        print(t.toString() + " " + (-(t + 0.000000000000000001)).toString());
+    }
+
+    let total : mutex<decimal> = mutex<decimal>(0);
+    let a : decimal = bump(total, true);
+    let b : decimal = bump(total, false);
+    for (let i : int = 0; i < 3; i += 1) {
+        lock (total as t) {
+            if (i < 2) { continue; }
+            break;
+        }
+    }
+    let c : decimal = 0;
+    lock (total as t) { c = t; t += 0.5; }
+    lock (total as t) { print(a.toString() + " " + (b - 1).toString() + " " + c.toString() + " " +
+                              t.toString()); }
+
+    let sum : mutex<decimal> = mutex<decimal>(0);
+    let done : channel<bool> = channel<bool>(4);
+    for (let i : int = 0; i < 4; i += 1) { spawn work(sum, done); }
+    for (let i : int = 0; i < 4; i += 1) { done.receive(); }
+    lock (sum as t) { print(t.toString() + "0000000000000 " + zero.toString()); }
+    return 0;
+}

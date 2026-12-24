@@ -4,6 +4,7 @@
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
+#include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/HandleEmitter.h"
 #include "compiler/emit/StringEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
@@ -67,6 +68,13 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     case Intrinsic::AtomicAdd:
     case Intrinsic::AtomicSub:
         result = handles_.emitHandleCall(target.intrinsic, arguments);
+        // `add` / `sub` of an `atomic<decimal>` answer false on overflow
+        if ((target.intrinsic == Intrinsic::AtomicAdd ||
+             target.intrinsic == Intrinsic::AtomicSub) &&
+            result.type == Ty::Bool) {
+            panicOnDecimalOverflow(node, result.value);
+            result = {nullptr, Own::Plain, Ty::Void};
+        }
         break;
     case Intrinsic::ElementText:
         result = strings_.emitElementText(node, arguments[0]);
@@ -77,6 +85,16 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     for (const Val &argument : arguments)
         counting_.releaseIfOwned(argument);
     return result;
+}
+
+// The runtime has released the lock; the panic is raised here, with a source position.
+void IntrinsicEmitter::panicOnDecimalOverflow(const frontend::SyntaxNode &node, hir::Value *fits) {
+    hir::Block *fine = builder_.declareBlock(context_.uniqueName("atomic.fits"));
+    hir::Block *overflow = builder_.declareBlock(context_.uniqueName("atomic.overflow"));
+    builder_.condBr(fits, fine, overflow);
+    flow_.startBlock(overflow);
+    callSites_.emitPanic(node, 16); // PANIC_DECIMAL_OVERFLOW (src/runtime/rt.h)
+    flow_.startBlock(fine);
 }
 
 void IntrinsicEmitter::emitArrayIntrinsic(Intrinsic kind, std::vector<Val> &arguments) {

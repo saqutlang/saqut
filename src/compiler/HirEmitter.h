@@ -98,8 +98,8 @@ class HirEmitter {
                                  locks_,    parameters_,  transfers_,    types_};
     emit::CastEmitter casts_{context_, expressions_, strings_, types_};
     emit::StringEmitter strings_{context_, callSites_, counting_, externs_, functions_, types_};
-    emit::IntrinsicEmitter intrinsics_{context_,     callSites_, conversions_, counting_,
-                                       expressions_, handles_,   strings_,     types_};
+    emit::IntrinsicEmitter intrinsics_{context_, callSites_, conversions_, counting_, expressions_,
+                                       flow_,    handles_,   strings_,     types_};
     emit::HandleEmitter handles_{context_, conversions_, counting_, flow_, optionals_, types_};
     emit::ResultEmitter results_{context_, conversions_, counting_, expressions_, flow_,
                                  locals_,  optionals_,   scopes_,   statements_,  types_};

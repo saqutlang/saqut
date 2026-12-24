@@ -1,0 +1,11 @@
+// `sub` of an `atomic<decimal>` panics on overflow in every build mode (K-138).
+// OUTPUT: -170141183460469231731.687303715884105728
+// PANIC: decimal overflow
+
+int main() {
+    let a : atomic<decimal> = atomic<decimal>(-170141183460469231731.687303715884105728);
+    print(a.get().toString());
+    a.sub(0.000000000000000001);
+    print(a.get().toString());
+    return 0;
+}

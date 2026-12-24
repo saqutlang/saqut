@@ -1,9 +1,12 @@
 // Rendering heap objects (Values.h): strings, arrays, classes and the handles of threads.
 #include "debugger/Values.h"
 
+#include "runtime/atomic.h"
 #include "runtime/channel.h"
 #include "runtime/mutex.h"
 #include "runtime/rt.h"
+#include "support/CompilerMutation.h"
+#include "support/DecimalText.h"
 
 #include <algorithm>
 
@@ -108,7 +111,8 @@ Values::Text Values::renderObject(uint64_t object, const DebugType *declared,
     uint64_t descriptor = header[1];
     if (descriptor == reinterpret_cast<uint64_t>(information_.channelDescriptor) ||
         descriptor == reinterpret_cast<uint64_t>(information_.mutexDescriptor) ||
-        descriptor == reinterpret_cast<uint64_t>(information_.atomicDescriptor))
+        descriptor == reinterpret_cast<uint64_t>(information_.atomicDescriptor) ||
+        descriptor == reinterpret_cast<uint64_t>(information_.decimalAtomicDescriptor))
         return renderHandle(object, descriptor, written, depth);
     std::string real = symbols_.typeNameOfDescriptor(descriptor);
     const DebugType *type = real.empty() ? nullptr : symbols_.types().named(real);
@@ -122,6 +126,13 @@ Values::Text Values::renderObject(uint64_t object, const DebugType *declared,
     std::string name = type == declared && !plain.empty() ? plain : writtenTypeName(type->name);
     uint64_t children = type->members.empty() ? 0 : reference(Kind::Members, object, type, name);
     return {summary(object, *type, name, depth), children};
+}
+
+Values::Text Values::renderDecimal(uint64_t address) {
+    __int128 value = 0;
+    if (!process_.read(address, &value, sizeof value))
+        return {kInvalid};
+    return {decimal::format(value)};
 }
 
 // A 64 bit slot of the runtime (the value of a mutex): only the written type says what it is.
@@ -141,6 +152,8 @@ Values::Text Values::renderSlot(uint64_t address, const std::string &written, in
     }
     if (word == 0)
         return {"null"};
+    if (written == "decimal") // in a box of its own: the field behind the object header
+        return renderDecimal(word + (compilerMutation() == 788 ? 24 : sizeof(rt::ObjHeader)));
     if (written == "string")
         return renderString(word, 1024);
     return renderObject(word, nullptr, written, depth);
@@ -152,6 +165,8 @@ Values::Text Values::renderHandle(uint64_t object, uint64_t descriptor, const st
     std::string inner = open != std::string::npos && written.back() == '>'
                             ? written.substr(open + 1, written.size() - open - 2)
                             : "";
+    if (descriptor == reinterpret_cast<uint64_t>(information_.decimalAtomicDescriptor))
+        return {"atomic " + renderDecimal(object + offsetof(rt::DecimalAtomic, value)).value};
     if (descriptor == reinterpret_cast<uint64_t>(information_.atomicDescriptor)) {
         Text value =
             renderSlot(object + rt::kAtomicValueOffset, inner.empty() ? "long" : inner, depth);

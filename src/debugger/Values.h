@@ -57,6 +57,7 @@ class Values {
     Text renderString(uint64_t object, size_t limit);
     Text renderArray(uint64_t object, const DebugType &type, const std::string &written);
     Text renderHandle(uint64_t object, uint64_t descriptor, const std::string &written, int depth);
+    Text renderDecimal(uint64_t address);
     Text renderSlot(uint64_t address, const std::string &written, int depth);
     std::string summary(uint64_t address, const DebugType &type, const std::string &written,
                         int depth);

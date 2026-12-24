@@ -1,7 +1,8 @@
 // Channels, mutexes and atomics (docs/ADR.md ADR-9/6). They are runtime objects; the typed
 // methods of the std classes become runtime calls, and a value travels as a 64 bit slot: a
 // reference as its bits, an integer widened, a double by its bits, and a value of more than one
-// word (an opt or Result of a number) in a box of its own.
+// word (a decimal, an opt or Result of a number) in a box of its own. `atomic<decimal>` is the
+// exception: its operations take the 128 bit value itself.
 #pragma once
 
 #include "compiler/emit/EmitterContext.h"
@@ -30,6 +31,7 @@ class HandleEmitter {
 
   private:
     Val receive(hir::Value *self, Ty element);
+    Val decimalAtomic(Intrinsic intrinsic, hir::Value *self, std::vector<Val> &arguments);
     void atomicStep(Intrinsic intrinsic, Ty element, hir::Value *self, hir::Value *amount);
 
     EmitterContext &context_;

@@ -206,6 +206,52 @@ inline Parse parse(std::string_view input, __int128 &out, bool separators) {
     return Parse::Ok;
 }
 
+// A number literal with an exponent (`1e3`, `-2.5E-4`), read exactly: the point is moved in the
+// text, never through `double`. The fraction digits of the moved form count, as if it had been
+// written that way. `input` is a literal the lexer accepted, with an optional `-`. `lenient` (a
+// mutation of the compiler) cuts the digits past the 18th.
+inline Parse parseExponent(std::string_view input, __int128 &out, bool lenient = false) {
+    size_t at = input.find_first_of("eE");
+    std::string_view number = input.substr(0, at), power = input.substr(at + 1);
+    bool negative = !number.empty() && number.front() == '-';
+    number.remove_prefix(negative);
+    if (!power.empty() && power.front() == '+')
+        power.remove_prefix(1);
+    long long exponent = 0;
+    auto read = std::from_chars(power.data(), power.data() + power.size(), exponent);
+    constexpr long long kFar = 1'000'000; // past every limit, and no overflow below
+    if (read.ec == std::errc::result_out_of_range || exponent > kFar || exponent < -kFar)
+        exponent = !power.empty() && power.front() == '-' ? -kFar : kFar;
+    std::string digits;
+    long long point = -1;
+    for (char c : number) {
+        if (c == '.')
+            point = static_cast<long long>(digits.size());
+        else if (c != '_')
+            digits += c;
+    }
+    long long count = static_cast<long long>(digits.size());
+    long long whole = (point < 0 ? count : point) + exponent; // digits before the new point
+    if (count - whole > static_cast<long long>(kScale) && !lenient)
+        return Parse::Precision;
+    size_t first = digits.find_first_not_of('0');
+    if (first == std::string::npos) {
+        out = 0;
+        return Parse::Ok;
+    }
+    if (whole - static_cast<long long>(first) > 21)
+        return Parse::Range; // at least 1e21
+    std::string plain = negative ? "-" : "";
+    for (long long i = 0; i < whole; ++i)
+        plain += i < count ? digits[static_cast<size_t>(i)] : '0';
+    plain += whole <= 0 ? "0." : ".";
+    for (long long i = whole; i < count && i < whole + static_cast<long long>(kScale); ++i)
+        plain += i < 0 ? '0' : digits[static_cast<size_t>(i)];
+    if (plain.back() == '.')
+        plain.pop_back();
+    return parse(plain, out, false);
+}
+
 // `double` -> `dec`: the number that `double as string` writes (std::to_chars without a precision:
 // the shortest text that reads back), cut toward zero after 18 fraction digits. So 0.1 is 0.1 and
 // not the binary value next to it. False for NaN, infinity and values that do not fit.

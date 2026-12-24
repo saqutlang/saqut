@@ -161,9 +161,7 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
         bool field = body_.currentClass != nullptr &&
                      body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
         report(DiagnosticCode::UndefinedName, node, "unknown name `" + std::string(node.text) + "`",
-               field ? "a field is reached with `this." + std::string(node.text) +
-                           "`"
-                     : "");
+               field ? "a field is reached with `this." + std::string(node.text) + "`" : "");
         return record(node, Ty::Error);
     }
     if (symbol->type.is(TyKind::Function) && !functionAllowed &&
@@ -292,11 +290,7 @@ Ty ExpressionChecker::checkDecimalLiteral(const SyntaxNode &node, bool negated) 
     if (result == decimal::Parse::Ok)
         return Ty::Decimal;
     std::string literal = (negated ? "-" : "") + std::string(node.text);
-    if (result == decimal::Parse::Syntax) {
-        report(DiagnosticCode::TypeMismatch, node,
-               "a literal with an exponent cannot be used as decimal: " + literal,
-               "write the digits out, for example `1000.0` or `0.001`");
-    } else if (result == decimal::Parse::Precision && compilerMutation() == 334) {
+    if (result == decimal::Parse::Precision && compilerMutation() == 334) {
         return Ty::Decimal; // mutation 334: too many digits are accepted
     } else if (result == decimal::Parse::Precision) {
         report(DiagnosticCode::LiteralOutOfRange, node,

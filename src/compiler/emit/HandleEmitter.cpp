@@ -42,7 +42,12 @@ hir::Value *HandleEmitter::toSlot(Val value) {
         type.is(TyKind::Struct) || (type.is(TyKind::Optional) && isNativeOptional(type)))
         return builder_.refBits(types_.hirType(type), value.value);
     Ty box = types_.syntheticStruct({{"value", type}});
-    hir::Value *object = builder_.objNew(types_.hirType(box), {{0, value.value}});
+    hir::Value *stored = value.value;
+    if (type == Ty::Decimal && compilerMutation() == 782) // mutation 782: the box cuts the fraction
+        stored =
+            builder_.conv(types_.hirType(type), builder_.conv(types_.hirType(type), stored, longT),
+                          types_.hirType(type));
+    hir::Value *object = builder_.objNew(types_.hirType(box), {{0, stored}});
     return builder_.refBits(types_.hirType(box), object);
 }
 
@@ -85,6 +90,8 @@ Val HandleEmitter::emitNewHandle(Ty type, const std::vector<Val> &arguments) {
             bits = builder_.callRuntime(
                 longT, "rt_channel_new",
                 {builder_.conv(types_.hirType(Ty::Int), arguments[0].value, longT), references});
+    } else if (context_.concrete(type.structInfo()->fields[0].type) == Ty::Decimal) {
+        bits = builder_.callRuntime(longT, "rt_dec_atomic_new", {arguments[0].value});
     } else {
         bits = builder_.callRuntime(longT, "rt_atomic_new", {toSlot(arguments[0])});
     }
@@ -113,6 +120,9 @@ Val HandleEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val> &argumen
                      ? context_.concrete(handle.parameters()[0])
                      : context_.concrete(handle.structInfo()->fields[0].type);
     hir::Value *self = builder_.refBits(types_.hirType(handle), arguments[0].value);
+    // `atomic<decimal>` does not fit the 64 bit slot: its operations take the value itself
+    if (!isChannelTy(handle) && !isMutexTy(handle) && element == Ty::Decimal)
+        return decimalAtomic(intrinsic, self, arguments);
     auto slot = [&](size_t index) {
         Val value = conversions_.convertTo(arguments[index], element);
         hir::Value *bits = toSlot(value);
@@ -159,6 +169,38 @@ Val HandleEmitter::emitHandleCall(Intrinsic intrinsic, std::vector<Val> &argumen
     case Intrinsic::AtomicSub:
         atomicStep(intrinsic, element, self, slot(1));
         break;
+    default:
+        break;
+    }
+    return {nullptr, Own::Plain, Ty::Void};
+}
+
+Val HandleEmitter::decimalAtomic(Intrinsic intrinsic, hir::Value *self,
+                                 std::vector<Val> &arguments) {
+    auto value = [&](size_t index) {
+        return conversions_.convertTo(arguments[index], Ty::Decimal).value;
+    };
+    hir::Type *voidT = builder_.voidType();
+    switch (intrinsic) {
+    case Intrinsic::AtomicGet:
+        return {builder_.callRuntime(types_.hirType(Ty::Decimal), "rt_dec_atomic_load", {self}),
+                Own::Plain, Ty::Decimal};
+    case Intrinsic::AtomicSet:
+        builder_.callRuntime(voidT, "rt_dec_atomic_store", {self, value(1)});
+        break;
+    case Intrinsic::AtomicCas: {
+        hir::Value *expected = value(1);
+        hir::Value *desired = value(2);
+        return {builder_.callRuntime(builder_.boolType(), "rt_dec_atomic_cas",
+                                     {self, expected, desired}),
+                Own::Plain, Ty::Bool};
+    }
+    case Intrinsic::AtomicAdd:
+        return {builder_.callRuntime(builder_.boolType(), "rt_dec_atomic_add", {self, value(1)}),
+                Own::Plain, Ty::Bool};
+    case Intrinsic::AtomicSub:
+        return {builder_.callRuntime(builder_.boolType(), "rt_dec_atomic_sub", {self, value(1)}),
+                Own::Plain, Ty::Bool};
     default:
         break;
     }

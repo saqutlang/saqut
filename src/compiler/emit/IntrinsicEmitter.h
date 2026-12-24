@@ -10,6 +10,7 @@ class CallSiteEmitter;
 class ConversionEmitter;
 class CountingEmitter;
 class ExpressionEmitter;
+class FlowEmitter;
 class HandleEmitter;
 class StringEmitter;
 class TypeEmitter;
@@ -18,16 +19,18 @@ class IntrinsicEmitter {
   public:
     IntrinsicEmitter(EmitterContext &context, CallSiteEmitter &callSites,
                      ConversionEmitter &conversions, CountingEmitter &counting,
-                     ExpressionEmitter &expressions, HandleEmitter &handles, StringEmitter &strings,
-                     TypeEmitter &types)
+                     ExpressionEmitter &expressions, FlowEmitter &flow, HandleEmitter &handles,
+                     StringEmitter &strings, TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
           callSites_(callSites), conversions_(conversions), counting_(counting),
-          expressions_(expressions), handles_(handles), strings_(strings), types_(types) {}
+          expressions_(expressions), flow_(flow), handles_(handles), strings_(strings),
+          types_(types) {}
     Val emitIntrinsic(const frontend::SyntaxNode &node, const FunctionInfo &target,
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes);
 
   private:
     void emitArrayIntrinsic(Intrinsic kind, std::vector<Val> &arguments);
+    void panicOnDecimalOverflow(const frontend::SyntaxNode &node, hir::Value *fits);
     Val emitStringIntrinsic(Intrinsic kind, const std::vector<Val> &arguments);
 
     EmitterContext &context_;
@@ -37,6 +40,7 @@ class IntrinsicEmitter {
     ConversionEmitter &conversions_;
     CountingEmitter &counting_;
     ExpressionEmitter &expressions_;
+    FlowEmitter &flow_;
     HandleEmitter &handles_;
     StringEmitter &strings_;
     TypeEmitter &types_;
