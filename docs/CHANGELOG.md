@@ -16,6 +16,11 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| Dosyayı parça parça okuma ve yazma, izleme, desenle arama, kilit, dosya bilgisi, geçici dosya | `openRead("a.log")?.readLine()`, `watch("src")`, `glob("*.sqt")` | birleşti | **yazılacak:** `fs` ve `path` sayfalarına ekler, `tail` ve `wordcount` örnekleriyle |
+| `encoding`: base64, hex, URL ve HTML kaçışı | `base64Encode(data)`, `urlDecode(text)?` | birleşti | **yazılacak:** yeni sayfa `encoding` |
+| `hash`: `sha256`, `sha512`, `md5`, `crc32`, HMAC, parça parça özet | `hexEncode(sha256(data))` | birleşti | **yazılacak:** yeni sayfa `hash`, `examples/sha256sum.sqt` ile |
+| `buffer`: ikili veri yazma ve okuma | `newBuffer().writeInt(5)`, `newBufferReader(data).readInt()?` | birleşti | **yazılacak:** yeni sayfa `buffer`, `examples/hexdump.sqt` ile |
+| Aynı adlı fonksiyonlarda struct ve dizi sabiti doğrudan yazılır | `exec("git", ["status"], {directory = dir})` | birleşti | **yazılacak:** `functions` sayfasında bir cümle |
 | Komut çalıştırmaya klasör, ortam ve zaman aşımı; sinyal gönderme, program bulma | `exec("make", [], options)`, `p.isRunning()`, `findProgram("git")` | birleşti | **yazılacak:** `process` sayfasına ekler, `examples/taskrunner.sqt` ile |
 | `os` ve `sys` tamamlandı: ev ve geçici klasör, açık kalma süresi, ortam değişkenleri | `homeDirectory()`, `allEnv()`, `setEnv("A", "1")` | birleşti | **yazılacak:** `os`, `sys` sayfalarına ekler, `examples/sysinfo.sqt` ile |
 | `math` tamamlandı (trigonometri, logaritma, bit işlemleri, `clamp`, `gcd`…) | `sin(x)`, `clamp(n, 0, 10)`, `countOnes(bits)` | birleşti | **yazılacak:** `math` sayfasına ekler |
@@ -40,6 +45,7 @@
 - `main`'in yığını taşınca ya da çok fazla thread açılınca, çıktı dosyaya veya boruya gidiyorsa önceki `print` satırları kayboluyordu.
 - `"x" + a.toString() + oku()?` gibi bir ifadede `oku()` hata verince (ya da `return`, `break`, `continue`, `yield` ile çıkılınca) önce hesaplanan değerlerin belleği geri verilmiyordu.
 - Alandan okunan bir değer ile `??` aynı çağrının argümanlarıysa derleyici iç hata verebiliyordu.
+- Bir argümandan sonra gelen `else`/`catch` bloğu o argümandaki değişkeni değiştirince program çöküyordu ya da yanlış değer okuyordu.
 - Alt süreç başlatılınca önceden kurulmuş `SIGCHLD` dinleyicisi siliniyordu.
 - Std'deki bir sınıfın hiç çağrılmayan metodu derleyiciyi çökertebiliyordu.
 - Bozuk UTF-8 içeren metinde `for..in`, `length` ve `at`'ten farklı sayıda harf veriyor, metnin sonundan taşabiliyordu; artık üçü aynı.
