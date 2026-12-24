@@ -1,13 +1,14 @@
 // A thread that overflows an `atomic<decimal>` dies of the panic: the lock of the handle is free
-// again and the value is what it was.
+// again and the value is what it was. The panic ends that thread only, so the program exits with 0
+// and the `not reached` line must not appear.
 // OUTPUT: 170141183460469231731
 // OUTPUT: 170141183460469231730
-// PANIC: decimal overflow
 import { sleep } from "thread";
 
 void broken(total : atomic<decimal>, started : channel<bool>) {
     started.send(true);
     total.add(1);
+    print("not reached");
 }
 
 int main() {
