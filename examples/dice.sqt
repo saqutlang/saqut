@@ -1,0 +1,35 @@
+// Dice with and without a seed, and how often each sum of two dice comes up:
+//   saqut run examples/dice.sqt
+import { Random, randomInt } from "random";
+
+void chart(title : string, counts : int[]) {
+    print(title);
+    for (let sum : int = 2; sum <= 12; sum += 1) {
+        let label : string = sum as string;
+        if (sum < 10) {
+            label = " " + label;
+        }
+        let bar : string = "";
+        for (let i : int = 0; i < counts[sum] / 100; i += 1) {
+            bar += "#";
+        }
+        print(label + " " + bar + " " + counts[sum].toString());
+    }
+}
+
+int main() {
+    // the same seed gives the same throws on every machine
+    let seeded : Random = new Random(2026);
+    let fixed : int[] = int.create(13, 0);
+    for (let i : int = 0; i < 10000; i += 1) {
+        fixed[seeded.randomInt(1, 6) + seeded.randomInt(1, 6)] += 1;
+    }
+    chart("seed 2026:", fixed);
+    // the module's generator is seeded by the system: other throws at every run
+    let free : int[] = int.create(13, 0);
+    for (let i : int = 0; i < 10000; i += 1) {
+        free[randomInt(1, 6) + randomInt(1, 6)] += 1;
+    }
+    chart("no seed:", free);
+    return 0;
+}

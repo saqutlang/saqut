@@ -1,0 +1,94 @@
+// std "math": the C library's functions, the constants and the special values.
+import { sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, exp, log, log2, log10, log1p,
+         expm1, cbrt, hypot, trunc, fract, sign, mod, clamp, lerp, toRadians, toDegrees, isNaN,
+         isInfinite, isFinite, abs, PI, E, INFINITY, NAN, INT_MIN, INT_MAX, LONG_MIN, LONG_MAX,
+         DOUBLE_MAX, DOUBLE_EPSILON } from "math";
+
+string near(value : double, expected : double) {
+    if (abs(value - expected) <= 0.000000000001 * (1.0 + abs(expected))) {
+        return "ok";
+    }
+    return "got " + (value as string) + " for " + (expected as string);
+}
+
+int main() {
+    print(near(sin(PI / 6.0), 0.5) + " " + near(cos(PI / 3.0), 0.5) + " "
+          + near(tan(PI / 4.0), 1.0));
+    print(near(asin(1.0), PI / 2.0) + " " + near(acos(0.0), PI / 2.0) + " "
+          + near(atan(1.0), PI / 4.0));
+    print(near(atan2(1.0, -1.0), 3.0 * PI / 4.0) + " " + near(atan2(-1.0, -1.0), -3.0 * PI / 4.0));
+    print(near(sinh(1.0), (E - 1.0 / E) / 2.0) + " " + near(cosh(1.0), (E + 1.0 / E) / 2.0) + " "
+          + near(tanh(1.0), sinh(1.0) / cosh(1.0)));
+    print(near(exp(1.0), E) + " " + near(log(E), 1.0) + " " + near(log2(1024.0), 10.0) + " "
+          + near(log10(1000.0), 3.0));
+    print(near(log1p(0.0000000001), 0.000000000099999999995) + " "
+          + near(expm1(0.0000000001), 0.000000000100000000005));
+    print(near(cbrt(-27.0), -3.0) + " " + near(hypot(3.0, 4.0), 5.0) + " "
+          + (isFinite(hypot(DOUBLE_MAX, 0.0))).toString());
+    // NaN, the infinities and the signed zero
+    print((isNaN(asin(2.0))).toString() + " " + (isNaN(log(-1.0))).toString() + " "
+          + (isNaN(sin(INFINITY))).toString() + " " + (isNaN(NAN)).toString() + " "
+          + (isNaN(1.0)).toString());
+    print((log(0.0) == -INFINITY).toString() + " " + (exp(1000.0) == INFINITY).toString() + " "
+          + (exp(-INFINITY)).toString());
+    print((isInfinite(-INFINITY)).toString() + " " + (isInfinite(NAN)).toString() + " "
+          + (isFinite(NAN)).toString() + " " + (isFinite(INFINITY)).toString() + " "
+          + (isFinite(-0.0)).toString());
+    print((1.0 / sin(-0.0)).toString() + " " + (1.0 / cbrt(-0.0)).toString() + " "
+          + (atan2(0.0, -1.0) == PI).toString() + " " + (atan2(-0.0, -1.0) == -PI).toString());
+    print((trunc(2.7)).toString() + " " + (trunc(-2.7)).toString() + " "
+          + (1.0 / trunc(-0.5)).toString() + " " + (trunc(INFINITY)).toString() + " "
+          + (isNaN(trunc(NAN))).toString());
+    print((fract(2.25)).toString() + " " + (fract(-1.25)).toString() + " "
+          + (fract(INFINITY)).toString() + " " + (isNaN(fract(NAN))).toString());
+    print((sign(-5)).toString() + " " + (sign(0)).toString() + " " + (sign(INT_MAX)).toString() + " "
+          + (sign(LONG_MIN)).toString() + " " + (sign(-0.5)).toString() + " "
+          + (sign(3.0)).toString() + " " + (sign(2.5 as decimal)).toString());
+    print((1.0 / sign(-0.0)).toString() + " " + (isNaN(sign(NAN))).toString());
+    print((mod(7, 3)).toString() + " " + (mod(-7, 3)).toString() + " " + (mod(7, -3)).toString() + " "
+          + (mod(-7, -3)).toString() + " " + (-7 % 3).toString());
+    print((mod(INT_MIN, -1)).toString() + " " + (mod(INT_MIN, 3)).toString() + " "
+          + (mod(INT_MAX, INT_MIN)).toString() + " " + (mod(LONG_MIN, -1 as long)).toString());
+    print((mod(-7.5, 2.0)).toString() + " " + (mod(7.5, -2.0)).toString() + " "
+          + (1.0 / mod(-4.0, 2.0)).toString() + " " + (1.0 / mod(4.0, -2.0)).toString());
+    print((isNaN(mod(1.0, 0.0))).toString() + " " + (isNaN(mod(INFINITY, 2.0))).toString() + " "
+          + (mod(5.0, INFINITY)).toString());
+    print((clamp(5, 1, 3)).toString() + " " + (clamp(-5, 1, 3)).toString() + " "
+          + (clamp(2, 1, 3)).toString() + " " + (clamp(2, 2, 2)).toString() + " "
+          + (clamp(LONG_MAX, LONG_MIN, 0 as long)).toString());
+    print((clamp(9.5, 0.0, 1.0)).toString() + " " + (isNaN(clamp(NAN, 0.0, 1.0))).toString() + " "
+          + (clamp(5.5 as decimal, 0 as decimal, 2 as decimal)).toString());
+    print((lerp(2.0, 4.0, 0.0)).toString() + " " + (lerp(2.0, 4.0, 1.0)).toString() + " "
+          + (lerp(2.0, 4.0, 0.25)).toString() + " " + (lerp(2.0, 4.0, 2.0)).toString());
+    print(near(toRadians(180.0), PI) + " " + near(toDegrees(PI / 2.0), 90.0));
+    print((INT_MIN).toString() + " " + (INT_MAX).toString() + " " + (LONG_MIN).toString() + " "
+          + (LONG_MAX).toString());
+    print((DOUBLE_MAX * 2.0 == INFINITY).toString() + " " + (1.0 + DOUBLE_EPSILON > 1.0).toString() + " "
+          + (1.0 + DOUBLE_EPSILON / 2.0 == 1.0).toString());
+    return 0;
+}
+// OUTPUT: ok ok ok
+// OUTPUT: ok ok ok
+// OUTPUT: ok ok
+// OUTPUT: ok ok ok
+// OUTPUT: ok ok ok ok
+// OUTPUT: ok ok
+// OUTPUT: ok ok true
+// OUTPUT: true true true true false
+// OUTPUT: true true 0
+// OUTPUT: true false false false true
+// OUTPUT: -inf -inf true true
+// OUTPUT: 2 -2 -inf inf true
+// OUTPUT: 0.25 -0.25 0 true
+// OUTPUT: -1 0 1 -1 -1 1 1
+// OUTPUT: -inf true
+// OUTPUT: 1 2 -2 -1 -1
+// OUTPUT: 0 1 -1 0
+// OUTPUT: 0.5 -0.5 inf -inf
+// OUTPUT: true true 5
+// OUTPUT: 3 1 2 2 0
+// OUTPUT: 1 false 2
+// OUTPUT: 2 4 2.5 6
+// OUTPUT: ok ok
+// OUTPUT: -2147483648 2147483647 -9223372036854775808 9223372036854775807
+// OUTPUT: true true true
