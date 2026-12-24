@@ -1,0 +1,89 @@
+// A child that ended takes its input with it: the descriptor is closed although `input` never is,
+// a later write fails like a write into its pipe did, and it cannot reach whoever got the same
+// number since. After `close` the write says so instead.
+// OUTPUT: write: Broken pipe
+// OUTPUT: write: Broken pipe
+// OUTPUT: write: Broken pipe
+// OUTPUT: untouched
+// OUTPUT: write: the input is closed
+// OUTPUT: write: the input is closed
+// OUTPUT: descriptors kept: 0
+// OUTPUT: write: Broken pipe
+// OUTPUT: end
+import { startProcess, Process } from "process";
+import { list } from "fs";
+import { encode, decode } from "utf8";
+import { sleep } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        let none : string[] = [];
+        yield none;
+    };
+    return names.length;
+}
+
+void late(p : Process) {
+    p.input.write(encode("late")) catch e {
+        print(e.message);
+    };
+}
+
+string rest(part : channel<byte[]>) {
+    let all : string = "";
+    for (const bytes : byte[] in part) {
+        all = all + decode(bytes) catch e {
+            yield e.message;
+        };
+    }
+    return all;
+}
+
+void drain(p : Process) {
+    rest(p.output);
+    rest(p.errorOutput);
+}
+
+Result<void> run() {
+    let none : string[] = [];
+    let first : Process = startProcess("true", none)?;
+    first.wait()?;
+    late(first);
+    late(first);
+    drain(first);
+    // the next child gets the free numbers: nothing of `first` reaches it
+    let cat : Process = startProcess("cat", none)?;
+    late(first);
+    cat.input.write(encode("untouched"))?;
+    cat.input.close();
+    print(rest(cat.output));
+    rest(cat.errorOutput);
+    cat.wait()?;
+    late(cat);
+    first.input.close();
+    late(first);
+    let before : int = descriptors();
+    for (let i : int = 0; i < 20; i += 1) {
+        let one : Process = startProcess("true", none)?;
+        one.wait()?;
+        drain(one);
+    }
+    for (let i : int = 0; i < 500 && descriptors() != before; i += 1) {
+        sleep(10);
+    }
+    print("descriptors kept: " + (descriptors() - before) as string);
+    // nobody calls `wait`: the input closes when the end is noticed
+    let alone : Process = startProcess("true", none)?;
+    drain(alone);
+    sleep(200);
+    late(alone);
+    print("end");
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

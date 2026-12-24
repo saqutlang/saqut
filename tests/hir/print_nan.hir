@@ -1,0 +1,13 @@
+; `print_f64` writes every NaN as `nan`, also the one with the sign bit (0/0 on x86).
+; OUTPUT: nan
+; OUTPUT: -inf
+
+extern void @print_f64(f64)
+
+func void @main() {
+  %nan = div f64 0.0, 0.0
+  call void @print_f64(f64 %nan)
+  %down = div f64 -1.0, 0.0
+  call void @print_f64(f64 %down)
+  ret void
+}

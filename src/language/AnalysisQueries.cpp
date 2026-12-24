@@ -2,6 +2,7 @@
 #include "compiler/TypeTable.h"
 #include "driver/StandardLibrary.h"
 #include "language/Analysis.h"
+#include "language/ConversionHover.h"
 #include "language/HoverText.h"
 #include "language/Index.h"
 #include "language/Signature.h"
@@ -48,6 +49,28 @@ std::optional<ImportedModule> importedAt(const compiler::CheckedProgram &checked
     return std::nullopt;
 }
 
+// Whether a file other than the declaring one can name what `node` declares.
+bool isShared(const compiler::CheckedProgram &checked, const SyntaxNode &node) {
+    using frontend::NodeKind;
+    switch (node.kind) {
+    case NodeKind::Parameter:
+    case NodeKind::TypeParameter:
+    case NodeKind::ForEachStatement:
+    case NodeKind::ForEachExpression:
+    case NodeKind::Catch:
+    case NodeKind::LockStatement:
+        return false;
+    case NodeKind::Declarator: // only a module level variable
+        for (const auto &module : checked.program().modules)
+            if (auto found = module->values.find(std::string(node.text));
+                found != module->values.end() && found->second->node == &node)
+                return true;
+        return false;
+    default:
+        return true;
+    }
+}
+
 } // namespace
 
 std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &file,
@@ -70,6 +93,8 @@ std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &fil
 }
 
 std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t offset) const {
+    if (auto conversion = conversionHoverAt(checked_, file, offset))
+        return conversion;
     if (auto imported = importedAt(checked_, file, offset))
         return Hover{imported->path, "module " + imported->written, {}};
     QueryTypes types(checked_);
@@ -86,6 +111,18 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     if (target != nullptr)
         hover.documentation = writer.documentation(*target);
     return hover;
+}
+
+std::optional<Location> Analysis::sharedDeclarationAt(const frontend::SourceFile &file,
+                                                      size_t offset) const {
+    std::vector<Occurrence> index = buildIndex(checked_);
+    const Occurrence *found = occurrenceAt(index, file.id(), offset);
+    frontend::SourceSpan name;
+    if (found == nullptr || found->declaration == nullptr ||
+        !isShared(checked_, *found->declaration) ||
+        !nameSpanOf(checked_, *found->declaration, name))
+        return std::nullopt;
+    return locationOf(checked_, name);
 }
 
 std::vector<Location> Analysis::referencesAt(const frontend::SourceFile &file,

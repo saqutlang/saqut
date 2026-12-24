@@ -314,6 +314,16 @@
 # 646 an unimported generic "takes no type arguments" (cli.sh)
 # 647 a literal typed by an unknown type is reported a second time
 # 648 `[1, 2].map(...)` needs a declaration again    649 any array literal types a receiver
+# Small gaps (#349), tests/sqt unless said:
+# 760 a converted value (`as byte[]`) is nobody's to give away   761 so is a loop's collected array
+# 762 a converted value still counts as part of its lock        763 `>=` does not close type arguments
+# 764 a NaN with its sign bit is written `-nan`                 765 the old `print` hint (tests/cli.sh)
+# 766 the input of an ended child stays open                    767 a write after it says `closed`
+# 768 no hover on the byte/string conversions (test_references.py, 769 and 770 too)
+# 769 references do not look at the files that import           770 nor at the editor's text there
+# 771 an `exec` array of literals has no type (tests/cli.sh)
+# 772 an interrupted `build`/`bench` leaves its directory (tests/interrupt.py, 773 too)
+# 773 an ignored signal ends the command again
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -358,7 +368,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 606 globals are checked in source order, not after what they name
 # 607 a cycle of globals that leaves a type unknown is silent
 # 608 `null`, array and struct literals are checked without a context
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 310 335) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 773)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -448,6 +458,9 @@ for n in $MUTATIONS; do
     57[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
     53[0-9]|54[0-7]) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    765|771) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    768|769|770) binary="$(dirname "$0")/../tests/lsp/test_references.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    772|773) binary="$(dirname "$0")/../tests/interrupt.py"; suite=$saqut; label='^interrupt tests' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac
   # a missing binary would look like a crash, and a crash counts as caught

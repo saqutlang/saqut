@@ -34,6 +34,13 @@ bool Walker::isValueExpression(NodeKind kind) {
     }
 }
 
+// `text as byte[]` / `as uint[]`: the conversion copies, so its result is a new array. Every other
+// conversion that can have a movable type hands on its operand.
+bool Walker::isCopyingConversion(const SyntaxNode &node) const {
+    return node.kind == NodeKind::Cast && typeOf(*node.children[0]) == Ty::String &&
+           isMovableTy(typeOf(node));
+}
+
 // Is the value of this expression one nobody else holds, as far as this function can tell?
 bool Walker::isOwned(const SyntaxNode &node) const {
     if (compilerMutation() == 196) // mutation 196: every expression counts as owned
@@ -44,6 +51,12 @@ bool Walker::isOwned(const SyntaxNode &node) const {
     case NodeKind::CopyArgument:
     case NodeKind::Null:
         return true;
+    case NodeKind::Cast: // mutation 760: a converted value is nobody's
+        return isCopyingConversion(node) ? compilerMutation() != 760 : isOwned(*node.children[0]);
+    case NodeKind::WhileExpression: // a loop collects what it yields into a new array
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
+        return compilerMutation() != 761; // mutation 761: the collected array is nobody's
     case NodeKind::Paren:
     case NodeKind::MoveArgument:
         return isOwned(*node.children[0]);

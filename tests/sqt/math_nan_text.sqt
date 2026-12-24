@@ -1,0 +1,19 @@
+// Every NaN is written `nan`, whatever its sign bit; infinities keep their sign.
+// OUTPUT: nan nan nan
+// OUTPUT: [nan, nan]
+// OUTPUT: nan
+// OUTPUT: inf -inf -0
+import { sqrt } from "math";
+
+int main() {
+    let negative : double = sqrt(-1.0);
+    let positive : double = -negative;
+    print((negative as string) + " " + positive.toString() + " " + (negative * 2.0) as string);
+    let both : double[] = [negative, positive];
+    print(both.toString());
+    print((negative as string + "").trim());
+    let zero : double = 0.0;
+    let up : double = 1.0 / zero;
+    print(up.toString() + " " + (-up).toString() + " " + (-zero).toString());
+    return 0;
+}

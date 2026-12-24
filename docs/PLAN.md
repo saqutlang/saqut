@@ -238,6 +238,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - **S24 SORU** Modül: kütüphane `main`'i sıradan fonksiyon; mutlak import yolu hata; dosya okunamazsa tip denetimi koşmaz; yeniden dışa verme yok. Onay?
 - **S25 SORU** Yayma (`...arr`) çağrının tek argümanı; yayılan dizi kopyalanmaz. Onay?
 - **S26 SORU** Uyarı listesi (#325, #309): ölü kod, etkisiz döngü, kullanılmayan değişken, gölgeleme; hangileri?
+- **S32 SORU** `run` uyarıları göstermiyor, `check` gösteriyor; DECISIONS.md bunu karara bağlamıyor, `tests/cli.sh` bugünkü hali sınıyor ("run does not warn"). `run`/`build` de uyarsın mı?
 - **S27 SORU** Comparable bugün yalnız sayı (`<` string'de yok). String sıralaması gelecek mi?
 
 ### Test, araç, dağıtım

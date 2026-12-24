@@ -281,9 +281,10 @@ class Exec {
 // `kill` work for as long as the program runs.
 struct Running {
     pid_t pid = -1;
-    int pidfd = -1;         // closed when the child was reaped
-    int in = -1;            // -1: closed by `input.close()`
-    int out = -1, err = -1; // until their channels take them
+    int pidfd = -1;          // closed when the child was reaped
+    int in = -1;             // -1: closed by `input.close()`
+    int out = -1, err = -1;  // until their channels take them
+    bool lostReader = false; // `in` was closed because the child ended
     int code = 0;
     bool reaped = false;
 };
@@ -311,6 +312,12 @@ void tryReap(Running &process) {
     process.reaped = true;
     closeDescriptor(process.pidfd);
     process.pidfd = -1;
+    // nobody will close an input that is never used again; mutation 766: it stays open
+    if (process.in >= 0 && compilerMutation() != 766) {
+        closeDescriptor(process.in); // wakes a `write` that waits for room
+        process.in = -1;
+        process.lostReader = true;
+    }
 }
 
 // On the watcher's thread: the child ended, whether or not somebody calls `wait`.
@@ -361,8 +368,8 @@ int writeInput(int64_t id, const std::string &data) {
             Running *process = find(id);
             if (process == nullptr)
                 return ESRCH;
-            if (process->in < 0)
-                return kErrorInputClosed;
+            if (process->in < 0) // an ended child fails a write as its pipe did: `EPIPE`
+                return process->lostReader && compilerMutation() != 767 ? EPIPE : kErrorInputClosed;
             HoldSigpipe hold;
             ssize_t count = write(process->in, data.data() + written, data.size() - written);
             if (count >= 0) {
@@ -517,7 +524,10 @@ void rt_process_close_input(int64_t id) {
     stackHeadroom();
     std::lock_guard<std::mutex> lock(processes().lock);
     Running *process = find(id);
-    if (process == nullptr || process->in < 0)
+    if (process == nullptr)
+        return;
+    process->lostReader = false; // the program closed it: that is what a write reports
+    if (process->in < 0)
         return;
     closeDescriptor(process->in); // wakes a `write` that waits for room
     process->in = -1;

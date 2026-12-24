@@ -34,6 +34,8 @@ class ExecProgram {
     const frontend::SyntaxNode *typeNode(compiler::Ty type);
     const frontend::SyntaxNode *print(const frontend::SyntaxNode *value);
     void printOptional(const frontend::SyntaxNode *value, compiler::Ty type);
+    // An array of literals has no type of its own: it goes into a variable that does.
+    void declareLiteralArray();
 
     std::unique_ptr<frontend::SourceFile> file_;
     std::unique_ptr<frontend::SourceFile> surroundingFile_;

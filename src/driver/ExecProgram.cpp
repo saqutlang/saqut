@@ -1,6 +1,7 @@
 // Tree building for `saqut exec` (driver/ExecProgram.h).
 #include "driver/ExecProgram.h"
 
+#include "compiler/check/InferredType.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::driver {
@@ -99,6 +100,29 @@ const char *typeName(TyKind kind) {
     }
 }
 
+// The type of an array of literals that are all alike (`[[1], [2]]`: int, two deep), as where a
+// generic works its type out; Error for any other array and for every other expression.
+struct LiteralArray {
+    Ty base = Ty::Error;
+    unsigned depth = 0;
+};
+
+LiteralArray literalArrayOf(const SyntaxNode &node) {
+    if (node.kind != NodeKind::ArrayLiteral || node.children.empty())
+        return {};
+    LiteralArray all;
+    for (const SyntaxNode *item : node.children) {
+        LiteralArray one = item->kind == NodeKind::ArrayLiteral
+                               ? literalArrayOf(*item)
+                               : LiteralArray{compiler::literalTypeOf(*item), 0};
+        if (one.base == Ty::Error ||
+            (all.base != Ty::Error && (one.base != all.base || one.depth + 1 != all.depth)))
+            return {};
+        all = {one.base, one.depth + 1};
+    }
+    return all;
+}
+
 // What has a `toString`: the simple types and arrays of them.
 bool isPrintable(Ty type) {
     if (type.is(TyKind::Array))
@@ -138,6 +162,7 @@ ExecProgram::ExecProgram(const std::string &text, frontend::DiagnosticSink &sink
         last->children = {zero};
     }
     body_->push_back(last);
+    declareLiteralArray();
 }
 
 // Parses the surrounding code and puts its declarations beside those of the text.
@@ -174,6 +199,23 @@ const SyntaxNode *ExecProgram::print(const SyntaxNode *value) {
     const SyntaxNode *text = node(NodeKind::Call, {}, {member});
     const SyntaxNode *call = node(NodeKind::Call, {}, {node(NodeKind::Name, "print", {}), text});
     return node(NodeKind::ExpressionStatement, {}, {call});
+}
+
+// `let v : T[] = [..];`: the value now has a type, and it is the name that is printed.
+void ExecProgram::declareLiteralArray() {
+    LiteralArray array = value_ != nullptr ? literalArrayOf(*value_) : LiteralArray{};
+    if (array.base == Ty::Error || compilerMutation() == 771) // mutation 771: no type is worked out
+        return;
+    const SyntaxNode *type = typeNode(array.base);
+    for (unsigned i = 0; i < array.depth; ++i)
+        type = node(NodeKind::ArrayType, {}, {type});
+    const SyntaxNode *declarator = node(NodeKind::Declarator, kValueName, {type, value_});
+    (*body_)[valueAt_] = node(NodeKind::Let, {}, {declarator});
+    const SyntaxNode *name = node(NodeKind::Name, kValueName, {});
+    value_ = name;
+    valueAt_ += 1;
+    body_->insert(body_->begin() + static_cast<long>(valueAt_),
+                  node(NodeKind::ExpressionStatement, {}, {name}));
 }
 
 // `let v : T = value else { print("null"); return; }; print(v.toString());`

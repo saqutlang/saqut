@@ -3,6 +3,7 @@
 
 #include "driver/BenchProfile.h"
 #include "driver/BenchRun.h"
+#include "driver/InterruptCleanup.h"
 #include "driver/SqtDriver.h"
 #include "support/CompilerMutation.h"
 
@@ -27,14 +28,18 @@ class Workspace {
         std::error_code ignored;
         std::string pattern =
             (std::filesystem::temp_directory_path(ignored) / "saqut-bench-XXXXXX").string();
-        if (mkdtemp(pattern.data()) != nullptr)
-            path_ = pattern;
+        if (mkdtemp(pattern.data()) == nullptr)
+            return;
+        path_ = pattern;
+        removeOnInterrupt(path_);
     }
     Workspace(const Workspace &) = delete;
     ~Workspace() {
         std::error_code ignored;
-        if (!path_.empty())
-            std::filesystem::remove_all(path_, ignored);
+        if (path_.empty())
+            return;
+        std::filesystem::remove_all(path_, ignored);
+        keepOnInterrupt();
     }
     bool made() const { return !path_.empty(); }
     std::string file(const char *name) const { return path_ + "/" + name; }

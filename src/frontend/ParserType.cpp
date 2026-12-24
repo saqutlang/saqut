@@ -23,7 +23,8 @@ const SyntaxNode *Parser::parseType(bool allowFunctionType) {
         advance();
     }
     SyntaxNode *named = nullptr;
-    if (weakType || isTypeKeyword(current().kind) || at(TokenKind::Void) || at(TokenKind::Identifier)) {
+    if (weakType || isTypeKeyword(current().kind) || at(TokenKind::Void) ||
+        at(TokenKind::Identifier)) {
         Token name = advance();
         named = makeNodeSpan(NodeKind::NamedType, name.span, name.text);
         if (at(TokenKind::Less))
@@ -68,6 +69,9 @@ const SyntaxNode *Parser::parseTypeArguments(SyntaxNode *named) {
     do {
         named->children.push_back(parseType());
     } while (accept(TokenKind::Comma));
+    // `Box<int>= v`: the lexer reads `>=`; here it is the closing `>` and the `=` after it
+    if (at(TokenKind::GreaterEqual) && compilerMutation() != 763) // mutation 763: not split
+        splitGreaterEqual();
     expect(TokenKind::Greater, "type argument closing `>`");
     named->span = spanFrom(named->span.begin);
     return named;

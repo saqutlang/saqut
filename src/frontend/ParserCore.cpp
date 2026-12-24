@@ -21,6 +21,20 @@ const Token &Parser::lookahead(size_t distance) const {
     return tokens_[index < tokens_.size() ? index : tokens_.size() - 1];
 }
 
+void Parser::splitGreaterEqual() {
+    Token &greater = tokens_[position_];
+    Token equal = greater;
+    size_t begin = greater.span.begin;
+    greater.kind = TokenKind::Greater;
+    greater.span = file_.span(begin, begin + 1);
+    greater.text = greater.text.substr(0, 1);
+    equal.kind = TokenKind::Equal;
+    equal.span = file_.span(begin + 1, equal.span.end);
+    equal.text = equal.text.substr(1);
+    equal.newlineBefore = false;
+    tokens_.insert(tokens_.begin() + static_cast<long>(position_) + 1, equal);
+}
+
 Token Parser::advance() {
     Token token = tokens_[position_];
     if (!atEnd()) {
