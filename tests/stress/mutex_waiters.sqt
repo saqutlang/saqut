@@ -1,0 +1,34 @@
+// Hundreds of threads fight for one mutex and give up their slice inside and outside of it.
+// OUTPUT: 60000
+
+import { yieldNow } from "thread";
+
+void worker(count : mutex<int>, done : channel<bool>, id : int) {
+    for (let i : int = 0; i < 200; i += 1) {
+        lock (count as value) {
+            value += 1;
+            if ((i + id) % 7 == 0) {
+                yieldNow();
+            }
+        }
+        if ((i + id) % 3 == 0) {
+            yieldNow();
+        }
+    }
+    done.send(true);
+}
+
+int main() {
+    let count : mutex<int> = mutex<int>(0);
+    let done : channel<bool> = channel<bool>(8);
+    for (let t : int = 0; t < 300; t += 1) {
+        spawn worker(count, done, t);
+    }
+    for (let t : int = 0; t < 300; t += 1) {
+        done.receive();
+    }
+    lock (count as value) {
+        print(value);
+    }
+    return 0;
+}

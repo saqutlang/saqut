@@ -2,8 +2,8 @@
 // the thread asked for when it switched back. Sleeping threads wait in a heap; a callback group
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
 #include "runtime/scheduler.h"
-#include "support/CompilerMutation.h"
 #include "runtime/tsan.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -57,9 +57,17 @@ void wakeSleepers(Scheduler &scheduler) {
     _exit(101);
 }
 
+// Counts itself as sleeping and then looks at the queues once more: whoever queued a thread without
+// the lock either sees the count and wakes it, or the thread is seen here.
 void sleepIdle(Scheduler &scheduler, std::unique_lock<std::mutex> &lock) {
     ++scheduler.sleeping;
-    if (scheduler.sleepers.empty()) {
+    bool work = false;
+    for (const auto &worker : scheduler.workers)
+        // a slot counts only while nobody spins: the spinning worker watches the slots
+        work = work || worker->queued.load() != 0 ||
+               (scheduler.spinning.load() == 0 && worker->next.load() != nullptr);
+    if (work) {
+    } else if (scheduler.sleepers.empty()) {
         scheduler.idle.wait(lock);
     } else {
         std::chrono::nanoseconds until(scheduler.sleepers.front()->wakeAtNanos);
@@ -75,11 +83,12 @@ GreenThread *steal(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Wor
     Worker *victim = spinForWork(scheduler, worker, sequence);
     lock.lock();
     --scheduler.spinning;
-    if (!victim || victim->nextSequence.load() != sequence)
+    if (!victim)
         return nullptr;
-    GreenThread *thread = victim->next.load(std::memory_order_relaxed);
-    victim->next.store(nullptr, std::memory_order_relaxed);
-    return thread;
+    std::lock_guard<std::mutex> slot(victim->queueLock);
+    if (victim->nextSequence.load(std::memory_order_relaxed) != sequence)
+        return nullptr;
+    return victim->next.exchange(nullptr);
 }
 
 // The next thread to run; waits for one. Null: the program is over.
@@ -88,8 +97,13 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
     for (;;) {
         if (scheduler.stop)
             return nullptr;
+        if (worker.onDuty) { // back under the lock: it runs nothing
+            worker.onDuty = false;
+            --scheduler.busy;
+        }
+        if (!hasOwnQueues(scheduler) || worker.index >= usableWorkers(scheduler))
+            flushLocal(scheduler, worker);
         if (worker.index >= usableWorkers(scheduler)) {
-            moveNextToQueue(scheduler, worker);
             if (!scheduler.ready.empty())
                 wakeWorker(scheduler);
             scheduler.inactive.wait(lock);
@@ -105,17 +119,18 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
         }
         if (next) {
             ++scheduler.busy;
+            worker.onDuty = true;
             // somebody has to watch what is left over
-            if (!scheduler.ready.empty() || anyNext(scheduler))
+            if (!scheduler.ready.empty() || anyQueued(scheduler))
                 wakeWorker(scheduler);
             return next;
         }
         // nothing runs, nothing is ready and nothing from outside can come
         if (scheduler.busy == 0 && scheduler.sleepers.empty() && scheduler.pendingBlocking == 0 &&
-            scheduler.callbackThreads == 0 && scheduler.pendingIo == 0 && !anyNext(scheduler))
+            scheduler.callbackThreads == 0 && scheduler.pendingIo == 0 && !anyQueued(scheduler))
             deadlock();
-        if (spun && scheduler.spinning == 0 && anyNext(scheduler)) {
-            spun = false; // a filled slot needs a watcher
+        if (spun && scheduler.spinning == 0 && anyQueued(scheduler)) {
+            spun = false; // a filled slot or queue needs a watcher
             continue;
         }
         sleepIdle(scheduler, lock);
@@ -143,8 +158,11 @@ void park(Scheduler &scheduler, GreenThread *thread) {
     // The other side of unparkThread: it stores the token and then reads the state, this stores
     // the state and then reads the token. Both sequentially consistent, so at least one of the two
     // sees the other's write, and the compare-and-swap lets only one of them queue the thread.
-    thread->state.store(ThreadState::Parked);
-    ThreadState parked = ThreadState::Parked;
+    // mutation 744: a group member parks like any other thread and is woken without the lock
+    ThreadState parked = thread->grouped.load() && compilerMutation() != 744
+                             ? ThreadState::ParkedMember
+                             : ThreadState::Parked;
+    thread->state.store(parked);
     if (compilerMutation() != 223 && // mutation 223: the token is not looked at again
         thread->unparkToken.load() &&
         thread->state.compare_exchange_strong(parked, ThreadState::Ready))
@@ -164,9 +182,9 @@ void sleepUntil(Scheduler &scheduler, GreenThread *thread) {
         wakeWorker(scheduler);
 }
 
-// What `thread` asked for when it switched to the loop. Its context is saved by now.
+// What `thread` asked for when it switched to the loop. Its context is saved by now. A finished
+// thread's record is given back by the caller, without the lock.
 void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
-    --scheduler.busy;
     switch (worker.reason) {
     case SwitchReason::Yield: // it keeps its baton and goes to the back of the queue
         if (compilerMutation() == 224)
@@ -184,7 +202,6 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
     case SwitchReason::Finish:
         retireThread(scheduler, thread);
         releaseBaton(scheduler, thread);
-        threadDestroy(thread);
         break;
     case SwitchReason::ProgramEnd:
         scheduler.stop = true;
@@ -211,10 +228,8 @@ void makeReady(Scheduler &scheduler, GreenThread *thread, Worker *waker) {
         }
         group->holder = thread;
     }
-    if (waker && !group && usableWorkers(scheduler) > 1 &&
-        !waker->next.load(std::memory_order_relaxed)) {
-        waker->next.store(thread, std::memory_order_relaxed);
-        waker->nextSequence.fetch_add(1, std::memory_order_relaxed);
+    if (waker && !group && hasOwnQueues(scheduler)) {
+        queueWoken(*waker, thread);
     } else {
         queueReady(scheduler, thread);
     }
@@ -256,8 +271,9 @@ void unparkLocked(Scheduler &scheduler, ThreadRef ref, Worker *waker) {
     if (thread->id.load() != ref.id)
         return;
     thread->unparkToken.store(true);
-    ThreadState parked = ThreadState::Parked;
-    if (thread->state.compare_exchange_strong(parked, ThreadState::Ready))
+    ThreadState seen = thread->state.load();
+    // if the state changes in between, the thread has run since the token was stored
+    if (isParked(seen) && thread->state.compare_exchange_strong(seen, ThreadState::Ready))
         makeReady(scheduler, thread, waker);
 }
 
@@ -289,9 +305,23 @@ void workerLoop(Worker *worker) {
     std::unique_lock<std::mutex> lock(scheduler.lock);
     while (GreenThread *next = pick(scheduler, lock, *worker)) {
         lock.unlock();
-        run(*worker, next);
+        // as long as only the own queue is concerned, the lock is left alone
+        do {
+            run(*worker, next);
+            if (!settleOwn(scheduler, *worker, next))
+                break;
+            next = takeOwn(scheduler, *worker);
+        } while (next);
         lock.lock();
+        if (!next)
+            continue;
+        bool finished = worker->reason == SwitchReason::Finish;
         settle(scheduler, *worker, next);
+        if (finished) { // unlisted by now: a late unpark finds another number on the record
+            lock.unlock();
+            threadDestroy(next);
+            lock.lock();
+        }
     }
     setWorkerOfThisOsThread(outer);
 }

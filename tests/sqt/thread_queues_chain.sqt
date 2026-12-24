@@ -1,0 +1,24 @@
+// Every thread spawns the next one and ends: chains of threads over several workers, each one born
+// on a worker and finished while its child starts.
+// OUTPUT: 80000
+
+void link(left : int, done : channel<int>) {
+    if (left == 0) {
+        done.send(10000);
+    } else {
+        spawn link(left - 1, done);
+    }
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn link(10000, done);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        total += done.receive() ?? 0;
+    }
+    print(total);
+    return 0;
+}

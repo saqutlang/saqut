@@ -3,8 +3,8 @@
 // finishing give the baton up, preemption and `yieldNow` keep it, so a callback runs only while the
 // registering thread is idle and never in the middle of a computation. The baton itself lives in
 // the scheduler (makeReady, releaseBaton).
-#include "support/CompilerMutation.h"
 #include "runtime/scheduler.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 
@@ -17,6 +17,7 @@ int64_t spawnCallbackThread(Isolate *isolate, void (*entry)(int64_t), int64_t ar
         std::lock_guard<std::mutex> lock(scheduler.lock);
         if (!owner->group) {
             owner->group = std::make_shared<CallbackGroup>();
+            owner->grouped.store(true, std::memory_order_release);
             owner->group->holder = owner;
             owner->group->members.push_back(currentRef());
         }

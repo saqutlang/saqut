@@ -6,6 +6,7 @@
 #include "runtime/graph.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -49,17 +50,61 @@ void store(Mutex &mutex, int64_t next) {
     releaseReference(old);
 }
 
+constexpr int kSpinsBeforePark = 100;
+
+// A moment of watching before the thread queues: a short `lock` block is left again sooner than a
+// park and a wake-up take. Not with one worker (the owner cannot run meanwhile), and not past a
+// queue (the waiting bit).
+bool spinForOwner(Mutex &mutex, uint64_t self) {
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    if (usableWorkers(scheduler) < 2)
+        return false;
+    for (int i = 0; i < kSpinsBeforePark; ++i) {
+        uint64_t seen = mutex.owner.load(std::memory_order_relaxed);
+        if (seen & kWaiting)
+            return false;
+        if (seen == 0 && mutex.owner.compare_exchange_weak(seen, self, std::memory_order_acquire,
+                                                           std::memory_order_relaxed))
+            return true;
+        __builtin_ia32_pause();
+    }
+    return false;
+}
+
+// Lists the thread and parks it until an unlock takes it out of the list again. A thread that was
+// woken before and lost the race goes to the front: it has waited longest.
+void waitInList(Mutex &mutex, std::unique_lock<std::mutex> &guard, bool wokenBefore) {
+    GreenThread *self = currentThread();
+    MutexWaiter waiter{currentRef(), self->group != nullptr};
+    self->mutexWoken.store(0, std::memory_order_relaxed);
+    if (wokenBefore)
+        mutex.waiting.push_front(waiter);
+    else
+        mutex.waiting.push_back(waiter);
+    while (self->mutexWoken.load(std::memory_order_relaxed) != waiter.thread.id) {
+        guard.unlock();
+        rt_park(); // an unpark since the unlock above left a token
+        guard.lock();
+    }
+}
+
 // The slow way in. The waiting bit is set and the thread listed while `lock` is held, and the
 // owner clears a word with that bit only under `lock` too. So the owner's one compare-and-swap
 // either fails on the bit, and it wakes a thread that is listed already, or comes first, and then
 // setting the bit fails and the waiter sees the free mutex: no wake-up is lost, on any number of
-// processors.
+// processors. An unlock wakes one waiter only, so: while the list is not empty, the owner's word
+// has the bit or a woken waiter has not looked yet. That waiter either takes the mutex, keeping
+// the bit for the rest of the list, or sets the bit again and waits.
 bool waitForOwner(Mutex &mutex, uint64_t self) {
     std::unique_lock<std::mutex> guard(mutex.lock);
     uint64_t seen = mutex.owner.load(std::memory_order_relaxed);
+    bool woken = false;
     for (;;) {
         if (seen == 0) {
-            if (mutex.owner.compare_exchange_weak(seen, self, std::memory_order_acquire,
+            // mutation 740: the threads still waiting are forgotten by the next unlock
+            bool others = !mutex.waiting.empty() && compilerMutation() != 740;
+            if (mutex.owner.compare_exchange_weak(seen, others ? self | kWaiting : self,
+                                                  std::memory_order_acquire,
                                                   std::memory_order_relaxed))
                 return true;
             continue;
@@ -71,20 +116,46 @@ bool waitForOwner(Mutex &mutex, uint64_t self) {
         if (compilerMutation() != 222 && !(seen & kWaiting) && // 222: the bit is not set
             !mutex.owner.compare_exchange_weak(seen, seen | kWaiting, std::memory_order_relaxed))
             continue;
-        mutex.waiting.push_back(currentRef());
-        guard.unlock();
-        rt_park(); // an unpark since the unlock above left a token
-        guard.lock();
+        waitInList(mutex, guard, woken);
+        woken = true;
         seen = mutex.owner.load(std::memory_order_relaxed);
     }
 }
 
-void wakeWaiting(Mutex &mutex) {
+// Under `mutex.lock`: tells a thread it is out of the list and wakes it.
+void wakeListed(ThreadRef waiter) {
+    std::atomic<int64_t> &woken = waiter.thread->mutexWoken;
+    int64_t seen = woken.load(std::memory_order_relaxed);
+    while (seen < waiter.id &&
+           !woken.compare_exchange_weak(seen, waiter.id, std::memory_order_relaxed)) {
+    }
+    unparkThread(waiter);
+}
+
+// Under `mutex.lock`: takes the first waiter out and wakes it. A member of a callback group may be
+// dropped (a panic of another member) before it gets to run, so the next one is woken as well.
+void wakeFirstWaiter(Mutex &mutex) {
+    while (!mutex.waiting.empty()) {
+        MutexWaiter waiter = mutex.waiting.front();
+        mutex.waiting.pop_front();
+        if (waiter.thread.thread->id.load() == waiter.thread.id) {
+            wakeListed(waiter.thread);
+            if (!waiter.grouped)
+                return;
+        }
+    }
+}
+
+void wakeAllWaiters(Mutex &mutex) {
+    for (const MutexWaiter &waiter : mutex.waiting)
+        wakeListed(waiter.thread);
+    mutex.waiting.clear();
+}
+
+void releaseContended(Mutex &mutex) {
     std::lock_guard<std::mutex> guard(mutex.lock);
     mutex.owner.store(0, std::memory_order_release);
-    for (ThreadRef waiter : mutex.waiting)
-        unparkThread(waiter);
-    mutex.waiting.clear();
+    wakeFirstWaiter(mutex);
 }
 
 } // namespace
@@ -116,9 +187,7 @@ void releaseHeld(Memory &memory) {
         { // only the threads that wait for this mutex have to look again
             std::lock_guard<std::mutex> guard(mutex->lock);
             mutex->poisoned = true;
-            for (ThreadRef waiter : mutex->waiting)
-                unparkThread(waiter);
-            mutex->waiting.clear();
+            wakeAllWaiters(*mutex);
         }
         if (mutex->references) {
             freeProtected(reinterpret_cast<ObjHeader *>(mutex->value));
@@ -157,7 +226,7 @@ int64_t rt_mutex_get(void *handle) {
     return mutex.value;
 }
 
-// Stores `next`, taking over its reference, and lets the waiting threads try again. Also how the
+// Stores `next`, taking over its reference, and lets a waiting thread try again. Also how the
 // first value gets in.
 void rt_mutex_unlock(void *handle, int64_t next) {
     stackHeadroom();
@@ -180,7 +249,7 @@ void rt_mutex_unlock(void *handle, int64_t next) {
     if (!(mine & kWaiting) && mutex.owner.compare_exchange_strong(
                                   mine, 0, std::memory_order_release, std::memory_order_relaxed))
         return;
-    wakeWaiting(mutex);
+    releaseContended(mutex);
 }
 
 // False: the owner died holding the lock (poisoned); the lock statement panics. `holds`: the block
@@ -192,7 +261,7 @@ bool rt_mutex_lock(void *handle, int64_t holds) {
     uint64_t free = 0;
     if (!mutex.owner.compare_exchange_strong(free, self, std::memory_order_acquire,
                                              std::memory_order_relaxed) &&
-        !waitForOwner(mutex, self))
+        !spinForOwner(mutex, self) && !waitForOwner(mutex, self))
         return false;
     currentMemory()->heldMutexes.push_back(
         reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(&mutex) | (holds != 0 ? 1 : 0)));

@@ -66,6 +66,7 @@ void becomeParallel(Scheduler &scheduler) {
     if (scheduler.parallel)
         return;
     scheduler.parallel = true;
+    scheduler.ownQueues.store(usableWorkers(scheduler) > 1);
     startWorkers(scheduler);
 }
 
@@ -73,6 +74,7 @@ void setWorkerLimit(Scheduler &scheduler, int64_t limit) {
     stackHeadroom();
     std::lock_guard<std::mutex> lock(scheduler.lock);
     scheduler.workerLimit = clampWorkers(limit);
+    scheduler.ownQueues.store(usableWorkers(scheduler) > 1);
     if (!scheduler.parallel)
         return;
     startWorkers(scheduler);

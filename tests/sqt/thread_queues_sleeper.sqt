@@ -1,0 +1,30 @@
+// Both workers are busy with threads of their own queues that only yield; a sleeping thread still
+// wakes up (preemption is off).
+// PARALLEL
+// OUTPUT: done
+
+import { setMaxRunning, setPreemption, sleep, yieldNow } from "thread";
+
+void spin(stop : atomic<int>, done : channel<bool>) {
+    while (stop.get() == 0) {
+        yieldNow();
+    }
+    done.send(true);
+}
+
+int main() {
+    setMaxRunning(2);
+    let stop : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(16);
+    for (let i : int = 0; i < 16; i += 1) {
+        spawn spin(stop, done);
+    }
+    setPreemption(false);
+    sleep(30);
+    stop.set(1);
+    for (let i : int = 0; i < 16; i += 1) {
+        done.receive();
+    }
+    print("done");
+    return 0;
+}

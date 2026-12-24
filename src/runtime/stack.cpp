@@ -2,11 +2,11 @@
 // aligned to its own size with the record at its lowest address. Records of spawned threads are
 // pooled and never unmapped, so a late unpark can always read one; a returned stack gives its
 // pages back. A fault in the guard region below the usable part is a stack overflow.
-#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/tsan.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <csignal>
@@ -99,6 +99,7 @@ void resetRecord(GreenThread *thread) {
     thread->joiners.clear();
     thread->held.clear();
     thread->group.reset();
+    thread->grouped.store(false);
     thread->panicEndsThread = thread->isCallback = thread->blockingDone = false;
     thread->waitingIo = thread->ioClosed = false;
     thread->blockedOn = nullptr;
@@ -169,12 +170,16 @@ void threadDestroy(GreenThread *thread) {
     }
     thread->group.reset();
     StackPool &pool = stackPool();
-    std::lock_guard<std::mutex> lock(pool.lock);
-    if (pool.warm.size() < config::kMaxIdleStacks) {
-        pool.warm.push_back(thread);
-        return;
+    {
+        std::lock_guard<std::mutex> lock(pool.lock);
+        if (pool.warm.size() < config::kMaxIdleStacks) {
+            pool.warm.push_back(thread);
+            return;
+        }
     }
+    // a system call that interrupts every processor: not under the lock the spawns wait for
     madvise(thread->guardHigh, thread->usableBytes, MADV_DONTNEED);
+    std::lock_guard<std::mutex> lock(pool.lock);
     pool.cold.push_back(thread);
 }
 

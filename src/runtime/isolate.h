@@ -31,7 +31,13 @@ inline constexpr bool kAsanFibers = true;
 inline constexpr bool kAsanFibers = false;
 #endif
 
-enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
+// `ParkedMember`: parked while in a callback group. Waking it takes the scheduler lock, because a
+// panic in the group may drop it; a plain `Parked` thread can be woken without the lock, and
+// whoever wins the change to `Ready` is the only one that can touch the record until it is queued.
+enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done, ParkedMember };
+inline bool isParked(ThreadState state) {
+    return state == ThreadState::Parked || state == ThreadState::ParkedMember;
+}
 
 struct GreenThread;
 struct Handle;
@@ -80,12 +86,16 @@ struct GreenThread {
     bool panicEndsThread = false; // a language thread: a panic ends only it (runtime/thread.cpp)
     std::shared_ptr<CallbackGroup> group; // null: no `onMessage` involved
     bool isCallback = false;
-    bool blockingDone = false;   // the blocking call handed to the pool has completed
-    bool waitingIo = false;      // registered with the descriptor watcher (watcher.cpp)
-    bool ioClosed = false;       // the descriptor was closed while it waited
-    int foreignError = 0;        // why the last foreign call of this thread failed (ffi.h)
-    Handle *blockedOn = nullptr; // the channel whose sender queue it waits in (channel.cpp)
+    std::atomic<bool> grouped{false}; // `group` is set; read by wakers without the lock
+    bool blockingDone = false;        // the blocking call handed to the pool has completed
+    bool waitingIo = false;           // registered with the descriptor watcher (watcher.cpp)
+    bool ioClosed = false;            // the descriptor was closed while it waited
+    int foreignError = 0;             // why the last foreign call of this thread failed (ffi.h)
+    Handle *blockedOn = nullptr;      // the channel whose sender queue it waits in (channel.cpp)
     int64_t blockedPlace = 0;
+    // the number of the thread an unlock took out of a mutex's wait list and woke. Only raised:
+    // a late write for a dropped thread cannot undo the one for a later thread on this record.
+    std::atomic<int64_t> mutexWoken{0};
     int64_t received = 0; // the value `rt_channel_receive` took (read right after it)
     // `file:line:column` of the `spawn` that started this thread (a callback thread: of the thread
     // that registered it), a constant string of the program; printed when it panics (K-128).

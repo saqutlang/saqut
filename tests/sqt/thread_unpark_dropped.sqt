@@ -1,0 +1,31 @@
+// A thread of a callback group is woken while another member of the group panics and drops it: the
+// waker must not queue the dead thread. (Mutations 744 and 745 hold the waker in that window.)
+// PARALLEL
+// OUTPUT: done
+
+import { sleep } from "thread";
+
+void owner(events : channel<int>, wake : channel<int>) {
+    events.onMessage(void(v : int) {
+        let x : int = v;
+        for (let i : int = 0; i < 200000; i += 1) {
+            x = (x * 7 + i) % 100003;
+        }
+        let data : int[] = [];
+        print(data[x]); // panics, while the waker of `owner` is still busy with it
+    });
+    wake.receive();
+    wake.receive();
+}
+
+int main() {
+    let events : channel<int> = channel<int>(1);
+    let wake : channel<int> = channel<int>(2);
+    spawn owner(events, wake);
+    sleep(30); // `owner` and its callback are parked
+    events.send(1);
+    wake.send(1);
+    sleep(30);
+    print("done");
+    return 0;
+}

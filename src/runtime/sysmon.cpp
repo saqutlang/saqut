@@ -25,6 +25,8 @@ void sysmonMain() {
             std::lock_guard<std::mutex> lock(scheduler.lock);
             int64_t now = nowNanos();
             bool waiting = scheduler.readyCount.load() != 0 || scheduler.earliestWake.load() <= now;
+            for (const auto &worker : scheduler.workers)
+                waiting = waiting || worker->queued.load() != 0;
             for (const auto &worker : scheduler.workers) {
                 GreenThread *current = worker->current.load(std::memory_order_relaxed);
                 if (!current || (!waiting && !worker->next.load(std::memory_order_relaxed)))

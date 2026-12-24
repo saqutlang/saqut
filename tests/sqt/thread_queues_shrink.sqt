@@ -1,0 +1,30 @@
+// The number of workers goes down while their own queues hold threads: none of them is lost.
+// OUTPUT: 64000
+
+import { setMaxRunning, yieldNow } from "thread";
+
+void child(count : atomic<int>, done : channel<bool>) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        count.add(1);
+        yieldNow();
+    }
+    done.send(true);
+}
+
+int main() {
+    let count : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(64);
+    for (let t : int = 0; t < 64; t += 1) {
+        spawn child(count, done);
+    }
+    for (let round : int = 0; round < 50; round += 1) {
+        setMaxRunning(1 + round % 4);
+        yieldNow();
+    }
+    setMaxRunning(1);
+    for (let t : int = 0; t < 64; t += 1) {
+        done.receive();
+    }
+    print(count.get());
+    return 0;
+}

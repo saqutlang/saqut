@@ -1,0 +1,65 @@
+; OUTPUT: 0
+; OUTPUT: 1
+; Sixteen threads make blocking calls at once, five each, while as many only yield and so stay in the
+; workers' own queues. All of them end.
+global i64 @stop
+
+extern void @print_i64(i64)
+
+func void @blocker() {
+  var i64 $i = 0
+  br loop
+  loop {
+    call_runtime void @rt_test_block(i64 2)
+    $i = add i64 $i, 1
+    %more = lt i64 $i, 5
+    br %more ? loop : done
+  }
+  done {
+    ret void
+  }
+}
+
+func void @yielder() {
+  br loop
+  loop {
+    call_runtime void @rt_yield()
+    %stop = global_load i64 @stop
+    %go = eq i64 %stop, 0
+    br %go ? loop : done
+  }
+  done {
+    ret void
+  }
+}
+
+func i64 @main() {
+  var i64 $i = 0
+  br spawn
+  spawn {
+    %b = fn_ref fn() -> void @blocker
+    %x = call_runtime i64 @rt_spawn(fn() -> void %b)
+    %y = fn_ref fn() -> void @yielder
+    %z = call_runtime i64 @rt_spawn(fn() -> void %y)
+    $i = add i64 $i, 1
+    %more = lt i64 $i, 16
+    br %more ? spawn : sleeping
+  }
+  sleeping {
+    call_runtime void @rt_sleep(i64 100)
+    global_store i64 @stop, 1
+    br wait
+  }
+  wait {
+    call_runtime void @rt_yield()
+    %alive = call_runtime i64 @rt_thread_count()
+    %gone = le i64 %alive, 1
+    br %gone ? report : wait
+  }
+  report {
+    call void @print_i64(i64 0)
+    %left = call_runtime i64 @rt_thread_count()
+    call void @print_i64(i64 %left)
+    ret i64 0
+  }
+}

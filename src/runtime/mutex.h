@@ -6,8 +6,8 @@
 #include "runtime/isolate.h"
 
 #include <atomic>
+#include <deque>
 #include <mutex>
-#include <vector>
 
 namespace saqut::rt {
 
@@ -15,13 +15,18 @@ struct Memory;
 
 inline constexpr uint64_t kWaiting = uint64_t(1) << 63;
 
+struct MutexWaiter {
+    ThreadRef thread;
+    bool grouped; // of a callback group: it may be dropped before it runs
+};
+
 struct Mutex : Handle {
     // The id of the green thread inside `lock` (0: free), with `kWaiting` set while others wait.
     // Free to taken and back is one compare-and-swap each; only the waiting bit leads to `lock`.
     std::atomic<uint64_t> owner{0};
-    std::mutex lock; // guards `waiting` and every change of the waiting bit
-    std::vector<ThreadRef> waiting;
-    bool poisoned = false; // the owner died inside (guarded by `lock`)
+    std::mutex lock;                 // guards `waiting` and every change of the waiting bit
+    std::deque<MutexWaiter> waiting; // an unlock takes the first one out and wakes it
+    bool poisoned = false;           // the owner died inside (guarded by `lock`)
     int64_t value = 0;
     bool references = false;
 };
