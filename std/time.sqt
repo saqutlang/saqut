@@ -315,3 +315,596 @@ export DateTime startOfDay(self : DateTime) {
     date.millisecond = 0;
     return date;
 }
+
+// ======== texts
+
+// The names a pattern writes and reads: 12 months (`MMMM`, `MMM`), 7 days of the week from Monday
+// (`EEEE`, `EEE`) and the two halves of the day (`a`). A shorter list is a mistake of the program
+// and panics when the missing name is needed.
+export struct DateNames {
+    months : string[];
+    shortMonths : string[];
+    weekdays : string[];
+    shortWeekdays : string[];
+    dayPeriods : string[];
+}
+
+export DateNames englishDateNames() {
+    let months : string[] = ["January", "February", "March", "April", "May", "June", "July",
+                             "August", "September", "October", "November", "December"];
+    let shortMonths : string[] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+                                  "Oct", "Nov", "Dec"];
+    let weekdays : string[] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                               "Saturday", "Sunday"];
+    let shortWeekdays : string[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let dayPeriods : string[] = ["AM", "PM"];
+    let names : DateNames = {months = months, shortMonths = shortMonths, weekdays = weekdays,
+                             shortWeekdays = shortWeekdays, dayPeriods = dayPeriods};
+    return names;
+}
+
+// The value as text. These runs of one letter stand for a part of the date:
+//   yyyy year, yy its last two digits    M MM month, MMM MMMM its name    d dd day of the month
+//   H HH hour 0-23, h hh hour 1-12       m mm minute     s ss second      SSS millisecond
+//   a AM or PM       EEE EEEE day of the week       XXX offset: +03:00, or Z for UTC
+// Text in '...' is written as it is, '' is one quote. Everything else, also a letter or a run of
+// letters that means nothing, is written as it is.
+export string format(self : DateTime, pattern : string) {
+    return self.format(pattern, englishDateNames());
+}
+
+// The same with other names for months, days and halves of the day.
+export string format(self : DateTime, pattern : string, names : DateNames) {
+    let value : DateTime = fromMillis(self.toMillis(), self.offset);
+    let pieces : string[] = [];
+    for (const piece : TimePiece in timePieces(pattern)) {
+        if (piece.isField) {
+            pieces.push(timeFieldText(value, piece.text, names));
+        } else {
+            pieces.push(piece.text);
+        }
+    }
+    return pieces.join("");
+}
+
+// RFC 3339 (ISO 8601): `2026-12-25T13:04:05.000+03:00`, `Z` for UTC. A year outside 0000 to 9999
+// is written with all its digits and is not read back.
+export string toIsoString(self : DateTime) {
+    return self.format("yyyy-MM-ddTHH:mm:ss.SSSXXX");
+}
+
+// The date of HTTP headers, always in GMT and without milliseconds:
+// `Sun, 06 Nov 1994 08:49:37 GMT`.
+export string toHttpDate(self : DateTime) {
+    return fromMillis(self.toMillis()).format("EEE, dd MMM yyyy HH:mm:ss 'GMT'");
+}
+
+// Reads an RFC 3339 date and time (`2026-12-25T13:04:05.5+03:00`; `T` may be `t` or a space,
+// UTC is `Z`, `z` or `+00:00`) or a date alone (`2026-12-25`, midnight UTC). A time needs its
+// seconds and its offset. Digits after the third of a fraction are dropped; there is no leap
+// second 60.
+export Result<DateTime> parseIsoDate(text : string) {
+    let scan : TimeScan = {caller = "parseIsoDate", text = text, at = 0};
+    let year : int = timeNumber(scan, 4, 4)?;
+    timeExpect(scan, "-")?;
+    let month : int = timeNumber(scan, 2, 2)?;
+    timeExpect(scan, "-")?;
+    let day : int = timeNumber(scan, 2, 2)?;
+    let hour : int = 0;
+    let minute : int = 0;
+    let second : int = 0;
+    let millisecond : int = 0;
+    let offset : int = 0;
+    if (scan.at < text.byteLength) {
+        let between : int = timeByte(text, scan.at);
+        if (between != 84 && between != 116 && between != 32) {
+            return Error(timeExpected(scan, "`T` or the end of the text"));
+        }
+        scan.at += 1;
+        hour = timeNumber(scan, 2, 2)?;
+        timeExpect(scan, ":")?;
+        minute = timeNumber(scan, 2, 2)?;
+        timeExpect(scan, ":")?;
+        second = timeNumber(scan, 2, 2)?;
+        if (timeByte(text, scan.at) == 46) {
+            scan.at += 1;
+            millisecond = timeFraction(scan)?;
+        }
+        offset = timeReadOffset(scan)?;
+        timeEnd(scan)?;
+    }
+    let value : DateTime = newDateTime(year, month, day, hour, minute, second, millisecond,
+                                       offset) catch error {
+        return Error("parseIsoDate: " + error.message);
+    };
+    return value;
+}
+
+// Reads the date of an HTTP header (RFC 9110): `Sun, 06 Nov 1994 08:49:37 GMT` and the two old
+// forms `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. The day of the week has
+// to be the one of the date.
+export Result<DateTime> parseHttpDate(text : string) {
+    let comma : int = text.indexOf(",") ?? -1;
+    if (comma == 3) {
+        return timeParse("parseHttpDate", text, "EEE, dd MMM yyyy HH:mm:ss 'GMT'",
+                         englishDateNames(), false);
+    }
+    if (comma > 3) {
+        return timeParse("parseHttpDate", text, "EEEE, dd-MMM-yy HH:mm:ss 'GMT'",
+                         englishDateNames(), true);
+    }
+    let single : string = text;
+    if (text.byteLength == 24 && timeByte(text, 8) == 32) {
+        single = __string_slice(text, 0, 8) + __string_slice(text, 9, 15);
+    }
+    return timeParse("parseHttpDate", single, "EEE MMM d HH:mm:ss yyyy", englishDateNames(),
+                     false);
+}
+
+// Reads a text written with a pattern of `format`; the whole text has to match. `M d H h m s`
+// take one or two digits, the others exactly as many as they have letters. A part the pattern
+// does not have is that of 1970-01-01 00:00:00.000 UTC; `yy` 69-99 is 19yy, 00-68 is 20yy. `h`
+// needs `a`. An error for a text that does not match, a date that does not exist, a day of the
+// week that is not the one of the date, parts that contradict each other and a quote in the
+// pattern that is not closed.
+export Result<DateTime> parseDateTime(text : string, pattern : string) {
+    return timeParse("parseDateTime", text, pattern, englishDateNames(), false);
+}
+
+// The same with other names.
+export Result<DateTime> parseDateTime(text : string, pattern : string, names : DateNames) {
+    return timeParse("parseDateTime", text, pattern, names, false);
+}
+
+// ---- helpers: writing
+
+// A part of a pattern: a run of letters that stands for a part of the date, or plain text.
+struct TimePiece {
+    isField : bool;
+    text : string;
+    closed : bool; // false: a quote without its second one
+}
+
+int timeByte(text : string, at : int) {
+    if (at >= text.byteLength) {
+        return -1; // behind the end: no byte has this value
+    }
+    return __string_byte(text, at) as int;
+}
+
+bool timeIsLetter(code : int) {
+    return code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+
+bool timeIsField(run : string) {
+    let first : int = timeByte(run, 0);
+    let length : int = run.byteLength;
+    if (first == 121) { // y
+        return length == 2 || length == 4;
+    }
+    if (first == 77) { // M
+        return length <= 4;
+    }
+    if (first == 100 || first == 72 || first == 104 || first == 109 || first == 115) { // d H h m s
+        return length <= 2;
+    }
+    if (first == 83 || first == 88) { // S X
+        return length == 3;
+    }
+    if (first == 69) { // E
+        return length == 3 || length == 4;
+    }
+    return first == 97 && length == 1; // a
+}
+
+TimePiece[] timePieces(pattern : string) {
+    let pieces : TimePiece[] = [];
+    let at : int = 0;
+    let size : int = pattern.byteLength;
+    while (at < size) {
+        let code : int = timeByte(pattern, at);
+        let stop : int = at + 1;
+        if (code == 39 && timeByte(pattern, at + 1) == 39) {
+            pieces.push({isField = false, text = "'", closed = true});
+            stop = at + 2;
+        } else if (code == 39) {
+            let text : string[] = [];
+            let closed : bool = false;
+            let from_ : int = at + 1;
+            stop = from_;
+            while (stop < size) {
+                if (timeByte(pattern, stop) != 39) {
+                    stop += 1;
+                } else if (timeByte(pattern, stop + 1) == 39) {
+                    text.push(__string_slice(pattern, from_, stop + 1 - from_));
+                    stop += 2;
+                    from_ = stop;
+                } else {
+                    closed = true;
+                    break;
+                }
+            }
+            text.push(__string_slice(pattern, from_, stop - from_));
+            pieces.push({isField = false, text = text.join(""), closed = closed});
+            stop += 1;
+        } else if (timeIsLetter(code)) {
+            while (timeByte(pattern, stop) == code) {
+                stop += 1;
+            }
+            let run : string = __string_slice(pattern, at, stop - at);
+            pieces.push({isField = timeIsField(run), text = run, closed = true});
+        } else {
+            while (stop < size && !timeIsLetter(timeByte(pattern, stop)) &&
+                   timeByte(pattern, stop) != 39) {
+                stop += 1;
+            }
+            pieces.push({isField = false, text = __string_slice(pattern, at, stop - at),
+                         closed = true});
+        }
+        at = stop;
+    }
+    return pieces;
+}
+
+// The number with at least `width` digits.
+string timePad(value : int, width : int) {
+    let sign : string = "";
+    let number : long = value as long;
+    if (number < 0) {
+        sign = "-";
+        number = -number;
+    }
+    let digits : string = number as string;
+    while (digits.byteLength < width) {
+        digits = "0" + digits;
+    }
+    return sign + digits;
+}
+
+string timeOffsetText(offset : int) {
+    if (offset == 0) {
+        return "Z";
+    }
+    let sign : string = "+";
+    let minutes : int = offset;
+    if (offset < 0) {
+        sign = "-";
+        minutes = -offset;
+    }
+    return sign + timePad(minutes / 60, 2) + ":" + timePad(minutes % 60, 2);
+}
+
+string timeFieldText(value : DateTime, field : string, names : DateNames) {
+    let first : int = timeByte(field, 0);
+    let width : int = field.byteLength;
+    if (first == 121) { // y
+        if (width == 2) {
+            return timePad(timeFloorModulo(value.year as long, 100) as int, 2);
+        }
+        return timePad(value.year, 4);
+    }
+    if (first == 77) { // M
+        if (width == 3) {
+            return names.shortMonths[value.month - 1];
+        }
+        if (width == 4) {
+            return names.months[value.month - 1];
+        }
+        return timePad(value.month, width);
+    }
+    if (first == 100) { // d
+        return timePad(value.day, width);
+    }
+    if (first == 72) { // H
+        return timePad(value.hour, width);
+    }
+    if (first == 104) { // h
+        return timePad((value.hour + 11) % 12 + 1, width);
+    }
+    if (first == 109) { // m
+        return timePad(value.minute, width);
+    }
+    if (first == 115) { // s
+        return timePad(value.second, width);
+    }
+    if (first == 83) { // S
+        return timePad(value.millisecond, 3);
+    }
+    if (first == 97) { // a
+        return names.dayPeriods[value.hour / 12];
+    }
+    if (first == 69) { // E
+        if (width == 3) {
+            return names.shortWeekdays[value.weekday() as int];
+        }
+        return names.weekdays[value.weekday() as int];
+    }
+    return timeOffsetText(value.offset);
+}
+
+// ---- helpers: reading
+
+// Where the reading of a text stands; `caller` starts the messages.
+struct TimeScan {
+    caller : string;
+    text : string;
+    at : int;
+}
+
+// "<caller>: line 1, column C: expected X, found Y", the column counted in letters.
+string timeExpected(scan : TimeScan, what : string) {
+    let column : int = 1;
+    for (let i : int = 0; i < scan.at; i += 1) {
+        let code : int = timeByte(scan.text, i);
+        if (code < 128 || code >= 192) {
+            column += 1;
+        }
+    }
+    let found : string = "the end of the text";
+    if (scan.at < scan.text.byteLength) {
+        let stop : int = scan.at + 1;
+        while (timeByte(scan.text, stop) >= 128 && timeByte(scan.text, stop) < 192) {
+            stop += 1;
+        }
+        found = "`" + __string_slice(scan.text, scan.at, stop - scan.at) + "`";
+    }
+    return scan.caller + ": line 1, column " + column as string + ": expected " + what +
+           ", found " + found;
+}
+
+bool timeMatches(scan : TimeScan, part : string) {
+    if (part.byteLength > scan.text.byteLength - scan.at) {
+        return false;
+    }
+    return __string_slice(scan.text, scan.at, part.byteLength) == part;
+}
+
+Result<void> timeExpect(scan : TimeScan, part : string) {
+    if (!timeMatches(scan, part)) {
+        return Error(timeExpected(scan, "`" + part + "`"));
+    }
+    scan.at += part.byteLength;
+    return;
+}
+
+Result<void> timeEnd(scan : TimeScan) {
+    if (scan.at < scan.text.byteLength) {
+        return Error(timeExpected(scan, "the end of the text"));
+    }
+    return;
+}
+
+bool timeIsDigit(code : int) {
+    return code >= 48 && code <= 57;
+}
+
+// From `least` to `most` digits (at most 4).
+Result<int> timeNumber(scan : TimeScan, least : int, most : int) {
+    let value : int = 0;
+    let count : int = 0;
+    while (count < most && timeIsDigit(timeByte(scan.text, scan.at))) {
+        value = value * 10 + timeByte(scan.text, scan.at) - 48;
+        scan.at += 1;
+        count += 1;
+    }
+    if (count < least) {
+        return Error(timeExpected(scan, "a digit"));
+    }
+    return value;
+}
+
+// The digits after the point of a second, as milliseconds.
+Result<int> timeFraction(scan : TimeScan) {
+    if (!timeIsDigit(timeByte(scan.text, scan.at))) {
+        return Error(timeExpected(scan, "a digit"));
+    }
+    let value : int = 0;
+    let place : int = 100;
+    while (timeIsDigit(timeByte(scan.text, scan.at))) {
+        value += (timeByte(scan.text, scan.at) - 48) * place;
+        place /= 10;
+        scan.at += 1;
+    }
+    return value;
+}
+
+// `Z`, `z`, `+hh:mm` or `-hh:mm`, in minutes.
+Result<int> timeReadOffset(scan : TimeScan) {
+    let code : int = timeByte(scan.text, scan.at);
+    if (code == 90 || code == 122) {
+        scan.at += 1;
+        return 0;
+    }
+    if (code != 43 && code != 45) {
+        return Error(timeExpected(scan, "`Z` or an offset like +03:00"));
+    }
+    scan.at += 1;
+    let start : int = scan.at;
+    let hours : int = timeNumber(scan, 2, 2)?;
+    timeExpect(scan, ":")?;
+    let minutes : int = timeNumber(scan, 2, 2)?;
+    if (hours > 23 || minutes > 59) {
+        scan.at = start;
+        return Error(timeExpected(scan, "an offset from 00:00 to 23:59"));
+    }
+    if (code == 45) {
+        return -(hours * 60 + minutes);
+    }
+    return hours * 60 + minutes;
+}
+
+// The longest of the names that stands here; its position in the list.
+Result<int> timeName(scan : TimeScan, names : string[], what : string) {
+    let best : int = -1;
+    let length : int = 0;
+    for (let i : int = 0; i < names.length; i += 1) {
+        if (names[i].byteLength > length && timeMatches(scan, names[i])) {
+            best = i;
+            length = names[i].byteLength;
+        }
+    }
+    if (best < 0) {
+        return Error(timeExpected(scan, what));
+    }
+    scan.at += length;
+    return best;
+}
+
+// The parts read so far, in the order of the constants below.
+struct TimeFields {
+    values : int[];
+    seen : bool[];
+}
+
+const timeYear : int = 0;
+const timeMonth : int = 1;
+const timeDay : int = 2;
+const timeHour : int = 3;
+const timeMinute : int = 4;
+const timeSecond : int = 5;
+const timeMillisecond : int = 6;
+const timeOffset : int = 7;
+const timeHalfHour : int = 8;
+const timePeriod : int = 9;
+const timeWeekday : int = 10;
+const timeShortYear : int = 11;
+
+Result<void> timeField(scan : TimeScan, field : string, names : DateNames, parts : TimeFields) {
+    let first : int = timeByte(field, 0);
+    let width : int = field.byteLength;
+    let start : int = scan.at;
+    let part : int = 0;
+    let value : int = 0;
+    let least : int = width;
+    if (width == 1) {
+        least = 1;
+    }
+    if (first == 121) { // y
+        part = timeYear;
+        if (width == 2) {
+            part = timeShortYear;
+        }
+        value = timeNumber(scan, width, width)?;
+    } else if (first == 77) { // M
+        part = timeMonth;
+        if (width == 3) {
+            value = timeName(scan, names.shortMonths, "the name of a month")? + 1;
+        } else if (width == 4) {
+            value = timeName(scan, names.months, "the name of a month")? + 1;
+        } else {
+            value = timeNumber(scan, least, 2)?;
+        }
+    } else if (first == 100) { // d
+        part = timeDay;
+        value = timeNumber(scan, least, 2)?;
+    } else if (first == 72) { // H
+        part = timeHour;
+        value = timeNumber(scan, least, 2)?;
+    } else if (first == 104) { // h
+        part = timeHalfHour;
+        value = timeNumber(scan, least, 2)?;
+        if (value < 1 || value > 12) {
+            scan.at = start;
+            return Error(timeExpected(scan, "an hour from 1 to 12"));
+        }
+    } else if (first == 109) { // m
+        part = timeMinute;
+        value = timeNumber(scan, least, 2)?;
+    } else if (first == 115) { // s
+        part = timeSecond;
+        value = timeNumber(scan, least, 2)?;
+    } else if (first == 83) { // S
+        part = timeMillisecond;
+        value = timeNumber(scan, 3, 3)?;
+    } else if (first == 97) { // a
+        part = timePeriod;
+        value = timeName(scan, names.dayPeriods, "AM or PM")?;
+    } else if (first == 69) { // E
+        part = timeWeekday;
+        if (width == 3) {
+            value = timeName(scan, names.shortWeekdays, "the name of a day")?;
+        } else {
+            value = timeName(scan, names.weekdays, "the name of a day")?;
+        }
+    } else {
+        part = timeOffset;
+        value = timeReadOffset(scan)?;
+    }
+    if (parts.seen[part] && parts.values[part] != value) {
+        scan.at = start;
+        return Error(timeExpected(scan, "the same value as before for `" + field + "`"));
+    }
+    parts.seen[part] = true;
+    parts.values[part] = value;
+    return;
+}
+
+// `recentYear`: a two digit year is the one not more than 50 years after this one (HTTP).
+Result<DateTime> timeParse(caller : string, text : string, pattern : string, names : DateNames,
+                           recentYear : bool) {
+    let scan : TimeScan = {caller = caller, text = text, at = 0};
+    let values : int[] = [1970, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let parts : TimeFields = {values = values, seen = bool.create(12)};
+    let pieces : TimePiece[] = timePieces(pattern);
+    for (const piece : TimePiece in pieces) {
+        if (!piece.closed) {
+            return Error(caller + ": the pattern \"" + pattern + "\" has a quote that is not " +
+                         "closed");
+        }
+    }
+    for (const piece : TimePiece in pieces) {
+        if (piece.isField) {
+            timeField(scan, piece.text, names, parts)?;
+        } else {
+            timeExpect(scan, piece.text)?;
+        }
+    }
+    timeEnd(scan)?;
+    return timeAssemble(caller, parts, recentYear);
+}
+
+Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : bool) {
+    let year : int = parts.values[timeYear];
+    if (parts.seen[timeShortYear]) {
+        let short_ : int = parts.values[timeShortYear];
+        let full : int = 2000 + short_;
+        if (recentYear) {
+            let present : int = utcNow().year;
+            full = present - present % 100 + short_;
+            if (full > present + 50) {
+                full -= 100;
+            }
+        } else if (short_ >= 69) {
+            full = 1900 + short_;
+        }
+        if (parts.seen[timeYear] && year != full) {
+            return Error(caller + ": `yyyy` and `yy` give different years");
+        }
+        year = full;
+    }
+    let hour : int = parts.values[timeHour];
+    if (parts.seen[timeHalfHour]) {
+        if (!parts.seen[timePeriod]) {
+            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)");
+        }
+        let full : int = parts.values[timeHalfHour] % 12 + parts.values[timePeriod] * 12;
+        if (parts.seen[timeHour] && hour != full) {
+            return Error(caller + ": `H` and `h` give different hours");
+        }
+        hour = full;
+    } else if (parts.seen[timePeriod] && (!parts.seen[timeHour] ||
+                                          hour / 12 != parts.values[timePeriod])) {
+        return Error(caller + ": AM or PM (`a`) does not agree with the hour");
+    }
+    let value : DateTime = newDateTime(year, parts.values[timeMonth], parts.values[timeDay], hour,
+                                       parts.values[timeMinute], parts.values[timeSecond],
+                                       parts.values[timeMillisecond], parts.values[timeOffset])
+        catch error {
+            return Error(caller + ": " + error.message);
+        };
+    if (parts.seen[timeWeekday] && value.weekday() as int != parts.values[timeWeekday]) {
+        return Error(caller + ": the day of the week is not that of the date " +
+                     value.format("yyyy-MM-dd"));
+    }
+    return value;
+}
