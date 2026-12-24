@@ -1,0 +1,33 @@
+// urlEncode against Python's urllib.parse.quote(s, safe=""), htmlEscape against html.escape
+// (with &#39; for &#x27;); what htmlUnescape does not know stays.
+// NO_LEAK
+// OUTPUT: enc [] true
+// OUTPUT: enc [a%20b] true
+// OUTPUT: enc [a%2Bb%3Dc%26d] true
+// OUTPUT: enc [%C3%A7ay%20%E2%98%95%20%F0%9D%84%9E] true
+// OUTPUT: enc [AZaz09-._~] true
+// OUTPUT: enc [%21%2A%27%28%29%3B%3A%40%26%3D%2B%24%2C%2F%3F%23%5B%5D%25] true
+// OUTPUT: &lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;
+// OUTPUT: true
+// OUTPUT: <>&"'' A€𝄞
+// OUTPUT: & &; &foo; &#; &#x; &#0; &#xD800; &#1114112; &#99999999999; &amp &nbsp; &< & &
+// OUTPUT: &lt; &amp;
+import { urlEncode, urlDecode, htmlEscape, htmlUnescape } from "encoding";
+
+int main() {
+    let samples : string[] = ["", "a b", "a+b=c&d", "çay ☕ 𝄞", "AZaz09-._~", "!*'();:@&=+$,/?#[]%"];
+    for (const text : string in samples) {
+        let coded : string = urlEncode(text);
+        let back : string = urlDecode(coded) catch e {
+            yield e.message;
+        };
+        print("enc [" + coded + "] " + (back == text).toString());
+    }
+    let page : string = "<a href=\"x\">'&'</a>";
+    print(htmlEscape(page));
+    print((htmlUnescape(htmlEscape(page)) == page).toString());
+    print(htmlUnescape("&lt;&gt;&amp;&quot;&#39;&#x27; &#65;&#x20AC;&#X1D11E;"));
+    print(htmlUnescape("& &; &foo; &#; &#x; &#0; &#xD800; &#1114112; &#99999999999; &amp &nbsp; &&lt; & &"));
+    print(htmlUnescape("&amp;lt; &amp;amp;"));
+    return 0;
+}

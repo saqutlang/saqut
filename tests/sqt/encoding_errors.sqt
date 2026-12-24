@@ -1,0 +1,103 @@
+// Every way a text can be refused, with its place, and the accepted edges.
+// NO_LEAK
+// OUTPUT: base64Decode: expected a base64 letter, found '!' at byte 4
+// OUTPUT: base64Decode: wrong padding at byte 3, expected 1 '=', found 0
+// OUTPUT: base64Decode: wrong length, one letter is left over at byte 0
+// OUTPUT: base64Decode: wrong padding at byte 2, expected 2 '=', found 1
+// OUTPUT: base64Decode: expected a base64 letter, found '=' at byte 2
+// OUTPUT: base64Decode: expected a base64 letter, found '=' at byte 1
+// OUTPUT: base64Decode: expected a base64 letter, found '=' at byte 0
+// OUTPUT: base64Decode: wrong padding at byte 0, expected 0 '=', found 1
+// OUTPUT: base64Decode: expected a base64 letter, found '=' at byte 2
+// OUTPUT: base64Decode: expected a base64 letter, found the byte 32 at byte 2
+// OUTPUT: base64Decode: expected a base64 letter, found the byte 10 at byte 4
+// OUTPUT: base64Decode: the unused bits of the last letter are not zero at byte 1
+// OUTPUT: base64Decode: the unused bits of the last letter are not zero at byte 2
+// OUTPUT: base64Decode: expected a base64 letter, found '-' at byte 0
+// OUTPUT: base64Decode: expected a base64 letter, found the byte 195 at byte 0
+// OUTPUT: base64UrlDecode: expected a base64 letter, found '+' at byte 0
+// OUTPUT: base64UrlDecode: wrong length, one letter is left over at byte 0
+// OUTPUT: base64UrlDecode: wrong padding at byte 2, expected 2 '=', found 1
+// OUTPUT: base64UrlDecode: the unused bits of the last letter are not zero at byte 1
+// OUTPUT: ok 66
+// OUTPUT: ok 66
+// OUTPUT: ok 666f
+// OUTPUT: ok 666f
+// OUTPUT: base64UrlDecode: wrong padding at byte 4, expected 0 '=', found 1
+// OUTPUT: hexDecode: expected a hexadecimal digit, found 'x' at byte 1
+// OUTPUT: hexDecode: wrong length, one digit is left over at byte 0
+// OUTPUT: hexDecode: wrong length, one digit is left over at byte 2
+// OUTPUT: hexDecode: expected a hexadecimal digit, found 'g' at byte 1
+// OUTPUT: hexDecode: expected a hexadecimal digit, found the byte 32 at byte 1
+// OUTPUT: ok abcdef0129
+// OUTPUT: urlDecode: expected two hexadecimal digits after '%' at byte 0
+// OUTPUT: urlDecode: expected two hexadecimal digits after '%' at byte 0
+// OUTPUT: urlDecode: expected two hexadecimal digits after '%' at byte 2
+// OUTPUT: urlDecode: expected two hexadecimal digits after '%' at byte 0
+// OUTPUT: urlDecode: expected two hexadecimal digits after '%' at byte 0
+// OUTPUT: urlDecode: the decoded bytes are not text: invalid UTF-8 at byte 0
+// OUTPUT: urlDecode: the decoded bytes are not text: invalid UTF-8 at byte 0
+// OUTPUT: urlDecode: the decoded bytes are not text: invalid UTF-8 at byte 0
+// OUTPUT: ok 612b62
+// OUTPUT: ok 2b2b00
+import { base64Decode, base64UrlDecode, hexDecode, urlDecode, hexEncode } from "encoding";
+
+void bytes(result : Result<byte[]>) {
+    let data : byte[] = result catch e {
+        print(e.message);
+        return;
+    };
+    print("ok " + hexEncode(data));
+}
+
+void text(result : Result<string>) {
+    let value : string = result catch e {
+        print(e.message);
+        return;
+    };
+    print("ok " + hexEncode(value as byte[]));
+}
+
+int main() {
+    bytes(base64Decode("Zm9v!A=="));
+    bytes(base64Decode("Zm9"));
+    bytes(base64Decode("Z"));
+    bytes(base64Decode("Zg="));
+    bytes(base64Decode("Zg==="));
+    bytes(base64Decode("Z==="));
+    bytes(base64Decode("===="));
+    bytes(base64Decode("="));
+    bytes(base64Decode("Zg=a"));
+    bytes(base64Decode("Zm 9"));
+    bytes(base64Decode("Zm9v\nYmFy"));
+    bytes(base64Decode("Zh=="));
+    bytes(base64Decode("Zm9="));
+    bytes(base64Decode("-_-_"));
+    bytes(base64Decode("çç"));
+    bytes(base64UrlDecode("+/8"));
+    bytes(base64UrlDecode("Z"));
+    bytes(base64UrlDecode("Zg="));
+    bytes(base64UrlDecode("Zh"));
+    bytes(base64UrlDecode("Zg"));
+    bytes(base64UrlDecode("Zg=="));
+    bytes(base64UrlDecode("Zm8"));
+    bytes(base64UrlDecode("Zm8="));
+    bytes(base64UrlDecode("Zm9v="));
+    bytes(hexDecode("0x12"));
+    bytes(hexDecode("1"));
+    bytes(hexDecode("abc"));
+    bytes(hexDecode("ag"));
+    bytes(hexDecode("a b"));
+    bytes(hexDecode("aBcDeF0129"));
+    text(urlDecode("%"));
+    text(urlDecode("%1"));
+    text(urlDecode("ab%g1"));
+    text(urlDecode("%1g"));
+    text(urlDecode("%%41"));
+    text(urlDecode("%C3"));
+    text(urlDecode("%FF"));
+    text(urlDecode("%ED%A0%80"));
+    text(urlDecode("a+b"));
+    text(urlDecode("%2B%2b%00"));
+    return 0;
+}
