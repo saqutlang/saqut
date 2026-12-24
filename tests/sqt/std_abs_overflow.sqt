@@ -6,4 +6,4 @@ int main() {
     print(abs(smallest));
     return 0;
 }
-// PANIC: panic: integer overflow at std/math.sqt:7:17
+// PANIC: panic: integer overflow at std/math.sqt:8:17
