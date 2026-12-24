@@ -98,6 +98,7 @@ std::string attrStr(uint32_t a) {
     add(FnAttr::NoReturn, "noreturn");
     add(FnAttr::ReadNone, "readnone");
     add(FnAttr::ReadOnly, "readonly");
+    add(FnAttr::Returns, "returns");
     add(FnAttr::MinSize, "minsize");
     return s;
 }
