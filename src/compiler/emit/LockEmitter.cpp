@@ -10,6 +10,7 @@
 #include "compiler/emit/LocalEmitter.h"
 #include "compiler/emit/LockGuardEmitter.h"
 #include "compiler/emit/OptionalEmitter.h"
+#include "compiler/emit/PendingValues.h"
 #include "compiler/emit/ScopeEmitter.h"
 #include "compiler/emit/StatementEmitter.h"
 #include "compiler/emit/TransferEmitter.h"
@@ -41,7 +42,13 @@ void LockEmitter::storeInNewMutex(const SyntaxNode &node, Val &mutex) {
     Ty mutexType = context_.concrete(mutex.type);
     bool splits = expressions_.mayBranch(argument); // the new handle then waits in a $variable
     Val handle = splits ? counting_.spill(mutex) : mutex;
-    Val value = expressions_.emitExpression(argument);
+    Val value;
+    {
+        PendingValues pending(state_, counting_);
+        if (mayLeaveEarly(argument) && compilerMutation() != 888) // mutation 888: the mutex leaks
+            pending.hold(handle);
+        value = expressions_.emitExpression(argument);
+    }
     if (splits)
         handle.value = builder_.optUnwrap(types_.hirType(mutexType), handle.value);
     context_.locate(node);
