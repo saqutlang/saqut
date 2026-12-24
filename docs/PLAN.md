@@ -149,16 +149,17 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
   - Belgede eksik: `readAll`'un UTF-8 denetlemediği, `--debug`'ın sonda yazdığı sayaç satırı.
 - **2.0'ın standart kütüphanesi (K-155; imzalar `docs/research/std-2.0.md`).** Her satır bir ajan ve bir dal; eldeki ajanlar bittikçe sırayla başlar.
   - Dalga 1: (a) `fs` + `path`; (b) `os` + `sys` + `process`; (c) `math` + `random`. Terminal (`read`, `setRaw`, `size`) sürüyor.
-  - Dalga 2: (d) `string` + `array` eksikleri; (e) `encoding` + `hash` + `buffer`; (f) `serialize` (derleyici + runtime); (g) `regex`; (h) `Map` + `Set` (sürümü soruldu).
+  - Dalga 2: (d) `string` + `array` eksikleri; (e) `encoding` + `hash` + `buffer`; (f) `serialize` (derleyici + runtime); (g) `regex`; (h) `Map` + `Set` (öne alındı).
+  - HTTP, Node düzeyine (K-158): dilimler `docs/research/std-2.0.md`'de; `Map` ve `fs`'in açık dosyası birleşince başlar.
   - Dalga 3: (i) `time`; (j) `args` + `log` + ini/.env/URL; (k) `toml`.
   - Her modül birleşirken: `docs/CHANGELOG.md` satırı, bir örnek program, sitede sayfa.
 - **std sınıflarında panic yeri:** `new Random(1).randomInt(6, 1)` panic'i çağıranın satırını değil `std/random.sqt`'yi gösterir; çağrı yeri yalnız std'nin serbest fonksiyonlarına veriliyor. Generic fonksiyon aşırı yüklenemediği için `shuffleWith(items, random)` ayrı ad.
-- **Sözlük ve küme: `Map<K, V>`, `Set<T>` (kullanıcı planlanmasını istedi, 2026-12-24; sürümü seçilmedi, mimarın önerisi 2.1).** Yalnız plan, kod başlamadı.
+- **Sözlük ve küme: `Map<K, V>`, `Set<T>` (kullanıcı planlanmasını istedi, 2026-12-24; 2.0'a giriyor, öncelikli: K-158).**
   - Yeni dil tipi gerekmez: saQut ile yazılmış generic sınıf olur (`new Set<string>()`, `new Map<string, int>()`). Denendi (2026-12-24): `class Bag<T : Equatable>` bugün aynı `string`'i ikinci kez almıyor.
   - `Set<T>`: aynı değer ikinci kez girmez. `add(x) : bool` (yeni mi), `has(x)`, `remove(x) : bool`, `length`, `items() : T[]`; gezme ekleme sırasıyla. Kullanıcı: saQut ile yazılmış olması ve o hızda olması yeter.
   - `Map<K, V>`: `set(k, v)`, `get(k) : opt<V>`, `has(k)`, `remove(k)`, `length`, `keys()`, `values()`; sıra ekleme sırası.
   - Dilden tek ihtiyaç: özet (hash) alınabilen tipler için yerleşik kısıt (`Hashable`: tam sayılar, `bool`, `string`, enum) ve onun ilkel fonksiyonu. Onsuz arama doğrusaldır. `double` anahtar olmaz (NaN kendine eşit değil).
-  - Sorulacak: struct'lar anahtar olabilsin mi (bugün `==` struct ve sınıfta yok; bu, struct eşitliği kararına bağlı); thread'e gönderme `copy`/`move` ile mi kalsın.
+  - Açık: struct'lar anahtar olabilsin mi (bugün `==` struct ve sınıfta yok; struct eşitliği kararına bağlı). İlk sürümde anahtar olamaz.
 - **Sembol (2.2; kullanıcı, 2026-12-24):** her biri yalnız kendine eşit değer (JavaScript'teki `Symbol`). Yapılabilir: içinde programda hiç yinelenmeyen, artan bir sayı (`atomic` sayaç). Bellek adresi olmaz: `copy` ile başka thread'e giden değerin adresi değişir, silinen nesnenin adresi yeniden kullanılır; sayı kopyayla taşınır. Böylece iki thread'e dağıtılan XML düğümlerinin aynı düğüm olup olmadığı da anlaşılır: düğüm içinde bir sembol taşır. `==` ve `Hashable` alır, sıralanmaz, metne çevrilince değeri değil açıklaması yazılır.
 - **`is` ve `string | int` gibi birleşik tipler:** 2.0'dan sonrası için konuşulan fikir, karar değil; sözcükler 2.0'dan önce ayrılıyor (K-150).
 - **CSV'den kalan (2026-12-24):** başka ayraçla yazma (`toString(";")`; Türkçe Excel `;` bekler) onaylı arayüzde yok, istenirse eklenir. Dil eksikleri: struct alanı gizlenemiyor (`row.` tamamlaması kütüphanenin iç alanlarını da gösteriyor); `if (x != null)` içinde `x` hâlâ `opt<T>`; dizi sabitinde sondaki virgül hata.
