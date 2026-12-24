@@ -22,6 +22,8 @@ class StandardLibrary : private CheckerPart {
     FunctionInfo *findPrimitive(const std::string &name);
     bool declareStandardMember(FunctionInfo &info, const frontend::SyntaxNode &node);
     FunctionInfo *standardMemberFor(Ty receiver, const std::string &name, bool typeName = false);
+    std::vector<FunctionInfo *> standardOverloadsFor(Ty receiver, const std::string &name,
+                                                     size_t count);
 
   private:
     FunctionInfo *declareIntrinsic(const std::string &name);

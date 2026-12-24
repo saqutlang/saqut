@@ -26,6 +26,8 @@ class MemberChecker : private CheckerPart {
     static std::string fieldList(const StructInfo &info);
 
   private:
+    Ty checkStandardOverload(const frontend::SyntaxNode &node,
+                             const std::vector<FunctionInfo *> &overloads);
     bool checkMemberArguments(const frontend::SyntaxNode &node, const MemberSignature &member);
     // A member found by name, before it is checked against how it is used. `decided`: `member`
     // is already the answer (nothing: reported).
