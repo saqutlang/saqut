@@ -2,6 +2,8 @@
 
 23 Aralık 2026. Tasarım önerisi; karar değildir, kod yazılmadı, uygulama beta'dan sonradır. Kararların kaynağı `docs/DECISIONS.md`.
 
+> **2026-12-24:** ayrıştırıcı kararı değişti: llhttp gömülür (DECISIONS.md K-148). §4'ün kuralları test listesi olarak kalır, §17'deki llhttp maddesi geçersizdir.
+
 **Kullanıcının verdiği kararlar:** önce TCP; HTTP/1.1 ayrıştırıcısı saQut'ta yazılır, llhttp gömülmez; site önce şifresiz HTTP ile açılır; OpenSSL gelince TLS eklenir; TCP'yi ve TLS'i C++ runtime'ı verir. Bu belgenin geri kalanı öneridir.
 
 ## Öneri özeti
