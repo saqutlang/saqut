@@ -1,7 +1,242 @@
-// `import { nowMillis, monotonicNanos } from "time";` (DECISIONS.md K-139).
+// `import { now, newDate, parseIsoDate, DateTime, nowMillis } from "time";` Clocks, the calendar,
+// date texts, time zones and durations (DECISIONS.md K-139, K-155).
+// The calendar is the Gregorian one, also before 1582; there are no leap seconds. An instant is a
+// number of milliseconds since 1970-01-01 UTC, negative before it. A `DateTime` is an instant as
+// the wall clock shows it at a fixed `offset` from UTC.
+// Time zones are read from the files of /usr/share/zoneinfo and follow the `TZ` variable.
+// A broken text or an unknown name is an error, never a panic. An instant that does not fit a
+// `long` (hundreds of millions of years away) is an arithmetic overflow like any other.
 
 // The wall clock: milliseconds since 1970-01-01 UTC. It can jump when the clock is set.
 export long nowMillis() : rt_time_now_millis from "runtime";
 
 // Nanoseconds since an arbitrary start; never goes back. For measuring how long something takes.
 export long monotonicNanos() : rt_time_monotonic_nanos from "runtime";
+
+// ======== the calendar
+
+// A date and a time of day. `offset` is in minutes, east of UTC is positive (+180 for +03:00).
+// `newDate` and `newDateTime` check the values; in a value built or changed by hand a month, day,
+// hour and so on outside its range counts into the next larger unit (month 13 is January of the
+// next year).
+export struct DateTime {
+    year : int;
+    month : int;
+    day : int;
+    hour : int;
+    minute : int;
+    second : int;
+    millisecond : int;
+    offset : int;
+}
+
+// The days of the week, `Monday as int` is 0.
+export enum Weekday {
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday
+}
+
+// The date and time of this moment in UTC.
+export DateTime utcNow() {
+    return fromMillis(nowMillis());
+}
+
+// The date and time of this moment in the time zone of the system.
+export DateTime now() {
+    let millis : long = nowMillis();
+    return fromMillis(millis, localOffset(millis));
+}
+
+// The instant as a date and time in UTC. Every `long` is accepted; far from 1970 the year leaves
+// the range 1 to 9999.
+export DateTime fromMillis(millis : long) {
+    return fromMillis(millis, 0);
+}
+
+// The instant as the wall clock shows it `offset` minutes east of UTC.
+export DateTime fromMillis(millis : long, offset : int) {
+    // split before the offset is added, so that nothing overflows at the ends of `long`
+    let days : long = timeFloorDivide(millis, 86400000);
+    let rest : long = timeFloorModulo(millis, 86400000) + offset as long * 60000;
+    days += timeFloorDivide(rest, 86400000);
+    rest = timeFloorModulo(rest, 86400000);
+    let time : int = rest as int;
+    let value : DateTime = timeDateOfDays(days);
+    value.hour = time / 3600000;
+    value.minute = time / 60000 % 60;
+    value.second = time / 1000 % 60;
+    value.millisecond = time % 1000;
+    value.offset = offset;
+    return value;
+}
+
+// The instant: milliseconds since 1970-01-01 UTC.
+export long toMillis(self : DateTime) {
+    let days : long = timeDays(self.year as long, self.month as long, self.day as long);
+    let rest : long = self.hour as long * 3600000 + self.minute as long * 60000 +
+                      self.second as long * 1000 + self.millisecond as long -
+                      self.offset as long * 60000;
+    // one day is moved toward 0 first, so that the ends of `long` do not overflow on the way
+    if (days > 0) {
+        days -= 1;
+        rest += 86400000;
+    } else if (days < 0) {
+        days += 1;
+        rest -= 86400000;
+    }
+    return days * 86400000 + rest;
+}
+
+export Weekday weekday(self : DateTime) {
+    let number : long = timeFloorModulo(timeDays(self.year as long, self.month as long,
+                                                 self.day as long) + 3, 7);
+    if (number == 0) {
+        return Weekday.Monday;
+    } else if (number == 1) {
+        return Weekday.Tuesday;
+    } else if (number == 2) {
+        return Weekday.Wednesday;
+    } else if (number == 3) {
+        return Weekday.Thursday;
+    } else if (number == 4) {
+        return Weekday.Friday;
+    } else if (number == 5) {
+        return Weekday.Saturday;
+    }
+    return Weekday.Sunday;
+}
+
+// The number of the day in its year: 1 for January 1st, up to 366.
+export int dayOfYear(self : DateTime) {
+    let date : DateTime = timeDateOfDays(timeDays(self.year as long, self.month as long,
+                                                  self.day as long));
+    return (timeDays(date.year as long, date.month as long, date.day as long) -
+            timeDays(date.year as long, 1, 1)) as int + 1;
+}
+
+export bool isLeapYear(year : int) {
+    return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+}
+
+// 28 to 31. A month outside 1 to 12 counts into the neighbouring years.
+export int daysInMonth(year : int, month : int) {
+    return (timeDays(year as long, month as long + 1, 1) -
+            timeDays(year as long, month as long, 1)) as int;
+}
+
+// Midnight UTC of a day. An error for a day that does not exist and a year outside 1 to 9999.
+export Result<DateTime> newDate(year : int, month : int, day : int) {
+    return newDateTime(year, month, day, 0, 0, 0, 0, 0);
+}
+
+// A date and a time of day in UTC.
+export Result<DateTime> newDateTime(year : int, month : int, day : int, hour : int,
+                                    minute : int, second : int) {
+    return newDateTime(year, month, day, hour, minute, second, 0, 0);
+}
+
+export Result<DateTime> newDateTime(year : int, month : int, day : int, hour : int,
+                                    minute : int, second : int, millisecond : int) {
+    return newDateTime(year, month, day, hour, minute, second, millisecond, 0);
+}
+
+// The same as the wall clock shows it `offset` minutes east of UTC (at most 23:59 either way).
+export Result<DateTime> newDateTime(year : int, month : int, day : int, hour : int,
+                                    minute : int, second : int, millisecond : int,
+                                    offset : int) {
+    if (year < 1 || year > 9999) {
+        return Error(timeOutside("a year", year, 1, 9999));
+    }
+    if (month < 1 || month > 12) {
+        return Error(timeOutside("a month", month, 1, 12));
+    }
+    if (day < 1 || day > daysInMonth(year, month)) {
+        return Error("expected a day from 1 to " + daysInMonth(year, month) as string +
+                     " for month " + month as string + " of " + year as string + ", found " +
+                     day as string);
+    }
+    if (hour < 0 || hour > 23) {
+        return Error(timeOutside("an hour", hour, 0, 23));
+    }
+    if (minute < 0 || minute > 59) {
+        return Error(timeOutside("a minute", minute, 0, 59));
+    }
+    if (second < 0 || second > 59) {
+        return Error(timeOutside("a second", second, 0, 59));
+    }
+    if (millisecond < 0 || millisecond > 999) {
+        return Error(timeOutside("a millisecond", millisecond, 0, 999));
+    }
+    if (offset < -1439 || offset > 1439) {
+        return Error(timeOutside("an offset", offset, -1439, 1439));
+    }
+    let value : DateTime = {year = year, month = month, day = day, hour = hour, minute = minute,
+                            second = second, millisecond = millisecond, offset = offset};
+    return value;
+}
+
+// ---- helpers: the calendar
+
+string timeOutside(what : string, found : int, low : int, high : int) {
+    return "expected " + what + " from " + low as string + " to " + high as string +
+           ", found " + found as string;
+}
+
+long timeFloorDivide(value : long, by : long) {
+    let quotient : long = value / by;
+    if (value % by < 0) {
+        quotient -= 1;
+    }
+    return quotient;
+}
+
+long timeFloorModulo(value : long, by : long) {
+    let rest : long = value % by;
+    if (rest < 0) {
+        rest += by;
+    }
+    return rest;
+}
+
+// The number of the day since 1970-01-01. The year starts in March here, so that the leap day is
+// the last one; a cycle of 400 years has 146097 days.
+long timeDays(year : long, month : long, day : long) {
+    let y : long = year + timeFloorDivide(month - 1, 12);
+    let m : long = timeFloorModulo(month - 1, 12) + 1;
+    if (m <= 2) {
+        y -= 1;
+    }
+    let era : long = timeFloorDivide(y, 400);
+    let yearOfEra : long = y - era * 400;
+    let dayOfYear : long = (153 * ((m + 9) % 12) + 2) / 5 + day - 1;
+    let dayOfEra : long = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+    return era * 146097 + dayOfEra - 719468;
+}
+
+// The reverse of `timeDays`; the time of day and the offset are 0.
+DateTime timeDateOfDays(days : long) {
+    let shifted : long = days + 719468;
+    let era : long = timeFloorDivide(shifted, 146097);
+    let dayOfEra : long = shifted - era * 146097;
+    let yearOfEra : long =
+        (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
+    let dayOfYear : long = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+    let fromMarch : long = (5 * dayOfYear + 2) / 153;
+    let day : long = dayOfYear - (153 * fromMarch + 2) / 5 + 1;
+    let month : long = fromMarch + 3;
+    if (month > 12) {
+        month -= 12;
+    }
+    let year : long = yearOfEra + era * 400;
+    if (month <= 2) {
+        year += 1;
+    }
+    let value : DateTime = {year = year as int, month = month as int, day = day as int, hour = 0,
+                            minute = 0, second = 0, millisecond = 0, offset = 0};
+    return value;
+}
