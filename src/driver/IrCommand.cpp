@@ -104,7 +104,7 @@ int explain(const hir::Module &module, const backend::JitOptions &options, const
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return 1;
     }
-    printWhy(remarks, scope, sourceNames(module));
+    printWhy(remarks, scope, publicSourceNames(module));
     return 0;
 }
 

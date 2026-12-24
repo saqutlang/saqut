@@ -153,6 +153,9 @@ run ir std.sqt --why
 [ -n "$(messages 3 std.sqt)" ]
 check "why: a call into the standard library" $? "$out"
 lacks "why: no line of the standard library" "string.sqt"
+has "why: a standard function the user calls is named" "'split'"
+has "why: and an inlined one" "inlined: 'trim'"
+lacks "why: not the helper behind \`as string\`" "formatInteger"
 mkdir lib
 cat > lib/other.sqt <<'SQT'
 export double total(list : double[]) {
