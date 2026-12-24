@@ -146,6 +146,10 @@ Tasarım notları (kural değil, ama aynı sözleşmeden):
 - Atama sırası "yeni sahiplen → eskiyi bırak → yaz"dır; `x = x.next` ve `a = a` bu sırayla doğru çalışır.
 - `&&`/`||` bloğu böler; `%geçici` blok-yereldir. Sahipli bir geçici, bölmeden önce `$`
   değişkene aktarılır (spill), yoksa sızar ya da doğrulayıcı hatası verir.
+- Sahipli bir değer, kendisinden sonraki bir operand hesaplanırken bekliyorsa ve o operand erken çıkabiliyorsa
+  (`?`, ya da içindeki bir blokta `return`/`break`/`continue`/`yield`; lambda gövdesi sayılmaz), değer o sürece
+  en içteki kapsamın yerelleri gibi listelenir: her çıkış yolu onu bırakır, operand bitince listeden alınır ve
+  sahiplik tüketene döner (`emit/PendingValues`). Ödünç değerler bu kurala girmez.
 
 ## d) Sahipli parametreler (`owned`, DECISIONS.md K-111)
 
