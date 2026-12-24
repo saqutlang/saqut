@@ -5,6 +5,8 @@
 // An operation that can fail returns a `Result` whose message names the operation, the path and the
 // reason of the system.
 
+import { dirname, basename, join } from "path";
+
 bool fsRead(path : string, offset : long, size : long, into : byte[]) : rt_fs_read from "runtime";
 bool fsWrite(path : string, data : byte[], mode : int) : rt_fs_write from "runtime";
 int fsKind(path : string) : rt_fs_kind from "runtime";
@@ -299,4 +301,264 @@ export Result<void> removeAll(path : string) {
         return Error(fsMessage("removeAll", path));
     }
     return;
+}
+
+// ======== information, links, permissions
+
+bool fsInfo(path : string, ofLink : int, into : long[]) : rt_fs_info from "runtime";
+bool fsChmod(path : string, mode : int) : rt_fs_chmod from "runtime";
+bool fsExecutable(path : string) : rt_fs_executable from "runtime";
+bool fsSetModified(path : string, milliseconds : long) : rt_fs_set_modified from "runtime";
+bool fsSymlink(target : string, path : string) : rt_fs_symlink from "runtime";
+bool fsHardLink(target : string, path : string) : rt_fs_hard_link from "runtime";
+bool fsReadLink(path : string, into : string[]) : rt_fs_read_link from "runtime";
+bool fsRealPath(path : string, into : string[]) : rt_fs_real_path from "runtime";
+bool fsMkdirAll(path : string) : rt_fs_mkdir_all from "runtime";
+bool fsTemporary(prefix : string, isDirectory : int, into : string[]) : rt_fs_temporary
+    from "runtime";
+bool fsWriteAtomic(path : string, data : byte[]) : rt_fs_write_atomic from "runtime";
+bool fsDiskSpace(path : string, into : long[]) : rt_fs_disk_space from "runtime";
+
+// What a path names. `Symlink` is only reported by `linkInfo`.
+export enum FileKind {
+    File,
+    Directory,
+    Symlink,
+    Other
+}
+
+// `modified` is in milliseconds since 1970 UTC; `mode` holds the permission bits (0 to 4095, the
+// usual octal 644 is 420); `owner` and `group` are the numbers of the system.
+export struct FileInfo {
+    size : long;
+    modified : long;
+    mode : int;
+    owner : int;
+    group : int;
+    kind : FileKind;
+}
+
+Result<FileInfo> fsInfoOf(operation : string, path : string, ofLink : int) {
+    let numbers : long[] = [];
+    if (!fsInfo(path, ofLink, numbers)) {
+        return Error(fsMessage(operation, path));
+    }
+    let kind : FileKind = FileKind.Other;
+    if (numbers[5] == 0) {
+        kind = FileKind.File;
+    } else if (numbers[5] == 1) {
+        kind = FileKind.Directory;
+    } else if (numbers[5] == 2) {
+        kind = FileKind.Symlink;
+    }
+    let info : FileInfo = {size = numbers[0], modified = numbers[1], mode = numbers[2] as int,
+                           owner = numbers[3] as int, group = numbers[4] as int, kind = kind};
+    return info;
+}
+
+// About what the path leads to: a symbolic link is followed.
+export Result<FileInfo> fileInfo(path : string) {
+    return fsInfoOf("fileInfo", path, 0);
+}
+
+// About the path itself: a symbolic link is not followed.
+export Result<FileInfo> linkInfo(path : string) {
+    return fsInfoOf("linkInfo", path, 1);
+}
+
+// The permission bits, 0 to 4095 (octal 755 is 493). A symbolic link is followed.
+export Result<void> setPermissions(path : string, mode : int) {
+    if (!fsChmod(path, mode)) {
+        return Error(fsMessage("setPermissions", path));
+    }
+    return;
+}
+
+// True for a file that this program may run.
+export bool isExecutable(path : string) {
+    return fsExecutable(path);
+}
+
+// Sets the time of the last change, in milliseconds since 1970 UTC.
+export Result<void> setModifiedTime(path : string, milliseconds : long) {
+    if (!fsSetModified(path, milliseconds)) {
+        return Error(fsMessage("setModifiedTime", path));
+    }
+    return;
+}
+
+// Makes `path` a symbolic link that points to `target`, taken as written.
+export Result<void> symlink(target : string, path : string) {
+    if (!fsSymlink(target, path)) {
+        return Error(fsMessageTwo("symlink", target, path));
+    }
+    return;
+}
+
+// Gives the file `target` a second name, `path`.
+export Result<void> hardLink(target : string, path : string) {
+    if (!fsHardLink(target, path)) {
+        return Error(fsMessageTwo("hardLink", target, path));
+    }
+    return;
+}
+
+// What the symbolic link points to, as it is written in the link.
+export Result<string> readLink(path : string) {
+    let found : string[] = [];
+    if (!fsReadLink(path, found)) {
+        return Error(fsMessage("readLink", path));
+    }
+    return found[0];
+}
+
+// The absolute path without symbolic links, `.` and `..`; the path must exist.
+export Result<string> realPath(path : string) {
+    let found : string[] = [];
+    if (!fsRealPath(path, found)) {
+        return Error(fsMessage("realPath", path));
+    }
+    return found[0];
+}
+
+// The directory with every missing parent; one that exists already is not an error.
+export Result<void> mkdirAll(path : string) {
+    if (!fsMkdirAll(path)) {
+        return Error(fsMessage("mkdirAll", path));
+    }
+    return;
+}
+
+Result<string> fsTemporaryOf(operation : string, prefix : string, isDirectory : int) {
+    let found : string[] = [];
+    if (!fsTemporary(prefix, isDirectory, found)) {
+        return Error(fsMessage(operation, prefix));
+    }
+    return found[0];
+}
+
+// Creates a new empty file, private to this user, in `TMPDIR` (or `/tmp`) and gives its path. The
+// name starts with `prefix`, which holds no `/`. The program removes it.
+export Result<string> createTempFile(prefix : string) {
+    return fsTemporaryOf("createTempFile", prefix, 0);
+}
+
+// The same for a directory; `removeAll` takes it away.
+export Result<string> createTempDirectory(prefix : string) {
+    return fsTemporaryOf("createTempDirectory", prefix, 1);
+}
+
+// Replaces the content without ever leaving half a file: the data goes to a new file in the same
+// directory, reaches the disk and takes the name. Permissions of an existing file are kept.
+export Result<void> writeFileAtomic(path : string, data : byte[]) {
+    if (!fsWriteAtomic(path, data)) {
+        return Error(fsMessage("writeFileAtomic", path));
+    }
+    return;
+}
+
+// Bytes of the file system that holds `path`: its size and what this user may still use.
+export struct DiskSpace {
+    total : long;
+    available : long;
+}
+
+export Result<DiskSpace> diskSpace(path : string) {
+    let numbers : long[] = [];
+    if (!fsDiskSpace(path, numbers)) {
+        return Error(fsMessage("diskSpace", path));
+    }
+    let space : DiskSpace = {total = numbers[0], available = numbers[1]};
+    return space;
+}
+
+// ======== copying a directory
+
+// `path` without the `/` at its end.
+string fsTrimSlashes(path : string) {
+    let size : int = path.byteLength;
+    while (size > 1 && (__string_byte(path, size - 1) as int) == 47) {
+        size = size - 1;
+    }
+    return __string_slice(path, 0, size);
+}
+
+// True when the name is taken, also by a link that leads nowhere.
+bool fsThere(path : string) {
+    let numbers : long[] = [];
+    return fsInfo(path, 1, numbers);
+}
+
+Result<void> fsCopyEntry(source : string, target : string, info : FileInfo) {
+    if (info.kind == FileKind.Symlink) {
+        let points : string = readLink(source)?;
+        symlink(points, target)?;
+    } else if (info.kind == FileKind.File) {
+        copyFile(source, target)?;
+        setPermissions(target, info.mode & 511)?;
+    } else {
+        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link");
+    }
+    return;
+}
+
+// Copies the directory `from_` and everything in it to `to`, which must not exist yet (its parent
+// must). Symbolic links are copied as links, permissions are kept. A directory cannot be copied
+// into itself. On an error what was copied so far stays.
+export Result<void> copyDirectory(from_ : string, to : string) {
+    let root : FileInfo = fileInfo(from_)?;
+    if (root.kind != FileKind.Directory) {
+        return Error("copyDirectory \"" + from_ + "\": not a directory");
+    }
+    let destination : string = fsTrimSlashes(to);
+    if (fsThere(destination)) {
+        return Error("copyDirectory \"" + to + "\": the destination exists already");
+    }
+    let source : string = realPath(from_)?;
+    let parent : string = realPath(dirname(destination))?;
+    let resolved : string = join([parent, basename(destination)]);
+    let below : string = join([source, "x"]);
+    if (resolved.startsWith(__string_slice(below, 0, below.byteLength - 1))) {
+        return Error("copyDirectory \"" + from_ + "\" to \"" + to
+                     + "\": a directory cannot be copied into itself");
+    }
+    // relative paths of the directories still to copy, and of those made with their permissions
+    let pending : string[] = [""];
+    let made : string[] = [];
+    let modes : int[] = [];
+    for (let next : int = 0; next < pending.length; next += 1) {
+        let inner : string = pending[next];
+        let here : string = fsBelow(from_, inner);
+        let there : string = fsBelow(destination, inner);
+        mkdir(there)?;
+        made.push(there);
+        let mode : FileInfo = fileInfo(here)?;
+        modes.push(mode.mode & 511);
+        for (const name : string in list(here)?) {
+            let info : FileInfo = linkInfo(fsBelow(here, name))?;
+            if (info.kind == FileKind.Directory) {
+                pending.push(fsBelow(inner, name));
+            } else {
+                fsCopyEntry(fsBelow(here, name), fsBelow(there, name), info)?;
+            }
+        }
+    }
+    // last, the deepest first: a directory without the write bit can then still be filled
+    for (let i : int = made.length - 1; i >= 0; i -= 1) {
+        setPermissions(made[i], modes[i])?;
+    }
+    return;
+}
+
+string fsBelow(directory : string, name : string) {
+    if (directory == "") {
+        return name;
+    }
+    if (name == "") {
+        return directory;
+    }
+    if ((__string_byte(directory, directory.byteLength - 1) as int) == 47) {
+        return directory + name;
+    }
+    return directory + "/" + name;
 }
