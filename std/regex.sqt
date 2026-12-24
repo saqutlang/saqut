@@ -1358,6 +1358,8 @@ opt<string> rxGroupText(machine : RxMachine, number : int) {
 }
 
 Match rxResult(machine : RxMachine) {
+    // a copy: a match that shares the array of its `Regex` could not be sent to another thread
+    let names : string[] = copy machine.regex.names;
     let low : int = machine.matched[0];
     let groups : opt<string>[] = [];
     for (let i : int = 1; i <= machine.regex.names.length; i += 1) {
@@ -1365,7 +1367,7 @@ Match rxResult(machine : RxMachine) {
     }
     return {text = __string_slice(machine.text, low, machine.endByte - low),
             start = machine.matched[machine.slots - 1], end = machine.endLetter, groups = groups,
-            names = machine.regex.names};
+            names = names};
 }
 
 // True when the pattern is found anywhere in `text`; write `^` and `$` to ask about the whole.
