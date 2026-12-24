@@ -1,0 +1,104 @@
+// std "fs": `glob`.
+// TEMP_DIR
+import { glob, mkdirAll, writeFile, symlink, realPath, setPermissions } from "fs";
+
+Result<void> show(pattern : string) {
+    let found : string[] = glob(pattern)?;
+    print(pattern + " -> " + found.join(" "));
+    return;
+}
+
+Result<void> run() {
+    mkdirAll("src/a/deep")?;
+    mkdirAll("src/b")?;
+    mkdirAll("src/.hidden")?;
+    let none : byte[] = [];
+    for (const name : string in ["src/main.sqt", "src/a/one.sqt", "src/a/deep/two.sqt",
+                                 "src/a/deep/note.txt", "src/b/three.sqt", "src/.hidden/x.sqt",
+                                 "src/.env", "README", "a1", "a2", "a-", "a]", "ağ", "a*"]) {
+        writeFile(name, none)?;
+    }
+    symlink("a", "src/link")?;
+    show("*")?;
+    show("a?")?;
+    show("a[0-9]")?;
+    show("a[!0-9]")?;
+    show("a[^12]")?;
+    show("a[]]")?;
+    show("a[-1]")?;
+    show("a[*]")?;
+    show("a[ç-ğ]")?;
+    show("ağ")?;
+    show("*.sqt")?;
+    show("src/*.sqt")?;
+    show("src/*/*.sqt")?;
+    show("src/**/*.sqt")?;
+    show("src/**/**/*.txt")?;
+    show("**/two.sqt")?;
+    show("**/deep")?;
+    show("src/a/**")?;
+    show("src/**/")?;
+    show("src/*/")?;
+    show("src/.*")?;
+    show("src/.hidden/*")?;
+    show("src//a/./one.sqt")?;
+    show("src/a/../b/*")?;
+    show("src/link/*.sqt")?;
+    show("missing/*")?;
+    show("src/nothing")?;
+    show("src/main.sqt/")?;
+    show("src/main.sqt/*")?;
+    show("")?;
+    show("**")?;
+    show("*n*o*.*")?;
+    let root : string = realPath(".")?;
+    let absolute : string[] = glob(root + "/a[12]")?;
+    if (absolute.join(" ") == root + "/a1 " + root + "/a2") {
+        print("absolute");
+    }
+    print(glob("/")?.join(" "));
+    show("a[1")?;
+    return;
+}
+
+void main() {
+    run() catch e {
+        print(e.message);
+    };
+}
+
+// OUTPUT: * -> README a* a- a1 a2 a] ağ src
+// OUTPUT: a? -> a* a- a1 a2 a] ağ
+// OUTPUT: a[0-9] -> a1 a2
+// OUTPUT: a[!0-9] -> a* a- a] ağ
+// OUTPUT: a[^12] -> a* a- a] ağ
+// OUTPUT: a[]] -> a]
+// OUTPUT: a[-1] -> a- a1
+// OUTPUT: a[*] -> a*
+// OUTPUT: a[ç-ğ] -> ağ
+// OUTPUT: ağ -> ağ
+// OUTPUT: *.sqt -> 
+// OUTPUT: src/*.sqt -> src/main.sqt
+// OUTPUT: src/*/*.sqt -> src/a/one.sqt src/b/three.sqt src/link/one.sqt
+// OUTPUT: src/**/*.sqt -> src/a/deep/two.sqt src/a/one.sqt src/b/three.sqt src/main.sqt
+// OUTPUT: src/**/**/*.txt -> src/a/deep/note.txt
+// OUTPUT: **/two.sqt -> src/a/deep/two.sqt
+// OUTPUT: **/deep -> src/a/deep
+// OUTPUT: src/a/** -> src/a src/a/deep src/a/deep/note.txt src/a/deep/two.sqt src/a/one.sqt
+// OUTPUT: src/**/ -> src src/a src/a/deep src/b
+// OUTPUT: src/*/ -> src/a src/b src/link
+// OUTPUT: src/.* -> src/.env src/.hidden
+// OUTPUT: src/.hidden/* -> src/.hidden/x.sqt
+// OUTPUT: src//a/./one.sqt -> src/a/./one.sqt
+// OUTPUT: src/a/../b/* -> src/a/../b/three.sqt
+// OUTPUT: src/link/*.sqt -> src/link/one.sqt
+// OUTPUT: missing/* -> 
+// OUTPUT: src/nothing -> 
+// OUTPUT: src/main.sqt/ -> 
+// OUTPUT: src/main.sqt/* -> 
+// OUTPUT:  -> 
+// OUTPUT: ** -> README a* a- a1 a2 a] ağ src src/a src/a/deep src/a/deep/note.txt src/a/deep/two.sqt src/a/one.sqt src/b src/b/three.sqt src/link src/main.sqt
+// OUTPUT: *n*o*.* -> 
+// OUTPUT: absolute
+// OUTPUT: /
+// OUTPUT: glob "a[1": `[` without `]`

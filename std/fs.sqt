@@ -623,3 +623,291 @@ export Result<channel<FileChange>> watch(path : string) {
     }
     return changes;
 }
+// ======== finding files by pattern
+
+// The letters of a text as code points: `?` and `[..]` take a whole letter, not a byte.
+int[] fsLetters(text : string) {
+    let letters : int[] = [];
+    let size : int = text.byteLength;
+    let at : int = 0;
+    while (at < size) {
+        let letter : int = __string_byte(text, at) as int;
+        let more : int = 0;
+        if (letter >= 240) {
+            letter = letter & 7;
+            more = 3;
+        } else if (letter >= 224) {
+            letter = letter & 15;
+            more = 2;
+        } else if (letter >= 192) {
+            letter = letter & 31;
+            more = 1;
+        }
+        at += 1;
+        while (more > 0 && at < size) {
+            letter = letter * 64 + ((__string_byte(text, at) as int) & 63);
+            at += 1;
+            more -= 1;
+        }
+        letters.push(letter);
+    }
+    return letters;
+}
+
+// Where the class that opens at `[` (position `at`) ends, just after its `]`; -1 when it does not.
+// A `]` directly after the `[`, `[!` or `[^` is a letter of the class.
+int fsClassEnd(pattern : int[], at : int) {
+    let next : int = at + 1;
+    if (next < pattern.length && (pattern[next] == 33 || pattern[next] == 94)) {
+        next += 1;
+    }
+    if (next < pattern.length && pattern[next] == 93) {
+        next += 1;
+    }
+    while (next < pattern.length) {
+        if (pattern[next] == 93) {
+            return next + 1;
+        }
+        next += 1;
+    }
+    return -1;
+}
+
+bool fsInClass(pattern : int[], at : int, stop : int, letter : int) {
+    let next : int = at + 1;
+    let negated : bool = pattern[next] == 33 || pattern[next] == 94;
+    if (negated) {
+        next += 1;
+    }
+    let found : bool = false;
+    while (next < stop - 1) {
+        if (next + 2 < stop - 1 && pattern[next + 1] == 45) { // a range such as a-z
+            found = found || (letter >= pattern[next] && letter <= pattern[next + 2]);
+            next += 3;
+        } else {
+            found = found || letter == pattern[next];
+            next += 1;
+        }
+    }
+    return found != negated;
+}
+
+// One name against one part of a pattern. A name that starts with `.` is matched only by a
+// pattern that starts with `.`.
+bool fsMatches(pattern : int[], name : int[]) {
+    if (name.length > 0 && name[0] == 46 && (pattern.length == 0 || pattern[0] != 46)) {
+        return false;
+    }
+    let p : int = 0;
+    let n : int = 0;
+    let star : int = -1; // the last `*`, and how much of the name it has taken
+    let taken : int = 0;
+    while (n < name.length) {
+        if (p < pattern.length && pattern[p] == 42) {
+            star = p;
+            taken = n;
+            p += 1;
+            continue;
+        }
+        let step : int = -1; // where the pattern goes on after taking the letter
+        if (p < pattern.length) {
+            if (pattern[p] == 91) {
+                let stop : int = fsClassEnd(pattern, p);
+                if (fsInClass(pattern, p, stop, name[n])) {
+                    step = stop;
+                }
+            } else if (pattern[p] == 63 || pattern[p] == name[n]) {
+                step = p + 1;
+            }
+        }
+        if (step >= 0) {
+            p = step;
+            n += 1;
+        } else if (star >= 0) {
+            taken += 1;
+            n = taken;
+            p = star + 1;
+        } else {
+            return false;
+        }
+    }
+    while (p < pattern.length && pattern[p] == 42) {
+        p += 1;
+    }
+    return p == pattern.length;
+}
+
+bool fsIsPattern(part : string) {
+    return part.contains("*") || part.contains("?") || part.contains("[");
+}
+
+bool fsClassesClosed(pattern : int[]) {
+    let at : int = 0;
+    while (at < pattern.length) {
+        if (pattern[at] == 91) {
+            at = fsClassEnd(pattern, at);
+            if (at < 0) {
+                return false;
+            }
+        } else {
+            at += 1;
+        }
+    }
+    return true;
+}
+
+bool fsBefore(a : string, b : string) {
+    let size : int = a.byteLength;
+    if (b.byteLength < size) {
+        size = b.byteLength;
+    }
+    for (let i : int = 0; i < size; i += 1) {
+        let x : int = __string_byte(a, i) as int;
+        let y : int = __string_byte(b, i) as int;
+        if (x != y) {
+            return x < y;
+        }
+    }
+    return a.byteLength < b.byteLength;
+}
+
+// The paths sorted by their bytes, each once.
+string[] fsSorted(paths : string[]) {
+    let from_ : string[] = paths;
+    for (let width : int = 1; width < from_.length; width *= 2) {
+        let to : string[] = [];
+        for (let low : int = 0; low < from_.length; low += width * 2) {
+            let left : int = low;
+            let middle : int = low + width;
+            if (middle > from_.length) {
+                middle = from_.length;
+            }
+            let right : int = middle;
+            let high : int = middle + width;
+            if (high > from_.length) {
+                high = from_.length;
+            }
+            while (left < middle || right < high) {
+                if (right >= high || (left < middle && !fsBefore(from_[right], from_[left]))) {
+                    to.push(from_[left]);
+                    left += 1;
+                } else {
+                    to.push(from_[right]);
+                    right += 1;
+                }
+            }
+        }
+        from_ = to;
+    }
+    let once : string[] = [];
+    for (const path : string in from_) {
+        if (once.length == 0 || once[once.length - 1] != path) {
+            once.push(path);
+        }
+    }
+    return once;
+}
+
+// The names in a directory ("" is the current one); one that cannot be read has none.
+string[] fsNames(directory : string) {
+    let names : string[] = [];
+    let path : string = directory;
+    if (path == "") {
+        path = ".";
+    }
+    let _listed : bool = fsList(path, names);
+    return names;
+}
+
+bool fsIsRealDirectory(path : string) {
+    let numbers : long[] = [];
+    return fsInfo(path, 1, numbers) && numbers[5] == 1;
+}
+
+// `**`: the directory itself and everything below it that is a directory; with `files`, the files
+// too. Hidden names and symbolic links are not entered.
+void fsDescend(start : string, files : bool, found : string[]) {
+    let pending : string[] = [start];
+    found.push(start);
+    for (let next : int = 0; next < pending.length; next += 1) {
+        for (const name : string in fsNames(pending[next])) {
+            if (name.startsWith(".")) {
+                continue;
+            }
+            let path : string = fsBelow(pending[next], name);
+            if (fsIsRealDirectory(path)) {
+                pending.push(path);
+                found.push(path);
+            } else if (files) {
+                found.push(path);
+            }
+        }
+    }
+}
+
+// The paths that exist and match, sorted. `*` takes any letters of one name, `?` one letter,
+// `[abc]`, `[a-z]` and `[!a-z]` one letter of a set, and a whole part `**` any number of
+// directories (at the end: everything below). Names that start with `.` need a pattern that does.
+// A pattern that ends in `/` gives only directories. Nothing that matches is an empty array; what
+// may not be read is left out.
+export Result<string[]> glob(pattern : string) {
+    let start : string = "";
+    if (pattern.startsWith("/")) {
+        start = "/";
+    }
+    let parts : string[] = [];
+    for (const part : string in pattern.split("/")) {
+        if (part == "") {
+            continue;
+        }
+        if (part == "**" && parts.length > 0 && parts[parts.length - 1] == "**") {
+            continue;
+        }
+        if (!fsClassesClosed(fsLetters(part))) {
+            return Error("glob \"" + pattern + "\": `[` without `]`");
+        }
+        parts.push(part);
+    }
+    let found : string[] = [start];
+    if (parts.length == 0) {
+        if (start == "") {
+            found = [];
+        }
+        return found;
+    }
+    let directoriesOnly : bool = pattern.endsWith("/");
+    for (let i : int = 0; i < parts.length; i += 1) {
+        let part : string = parts[i];
+        let last : bool = i == parts.length - 1;
+        let next : string[] = [];
+        for (const directory : string in found) {
+            if (part == "**") {
+                fsDescend(directory, last && !directoriesOnly, next);
+            } else if (fsIsPattern(part)) {
+                let wanted : int[] = fsLetters(part);
+                for (const name : string in fsNames(directory)) {
+                    if (fsMatches(wanted, fsLetters(name))) {
+                        let path : string = fsBelow(directory, name);
+                        if ((last && !directoriesOnly) || isDirectory(path)) {
+                            next.push(path);
+                        }
+                    }
+                }
+            } else {
+                let path : string = fsBelow(directory, part);
+                if (((last && !directoriesOnly) && fsThere(path)) || isDirectory(path)) {
+                    next.push(path);
+                }
+            }
+        }
+        found = next;
+    }
+    // `**` alone also reaches the start itself, which has no name
+    let matched : string[] = [];
+    for (const path : string in found) {
+        if (path != start) {
+            matched.push(path);
+        }
+    }
+    return fsSorted(matched);
+}
