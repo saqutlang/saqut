@@ -242,17 +242,17 @@ class CompletionTest(AutoImportCase):
             self.assertEqual(self.imported(items), [], source)
 
     def test_type_position_offers_types_only(self):
-        self.write("shapes.sqt", "export struct Shape { side : int; }\n"
-                   "export class Shade { }\nexport int shout() { return 1; }\n"
-                   "export enum Shine { A }\n")
-        _, _, _, items = self.complete(main_using("let s : Sh|"))
+        self.write("qshapes.sqt", "export struct Qshape { side : int; }\n"
+                   "export class Qshade { }\nexport int qshout() { return 1; }\n"
+                   "export enum Qshine { A }\n")
+        _, _, _, items = self.complete(main_using("let s : Qsh|"))
         self.assertEqual(sorted(i["label"] for i in self.imported(items)),
-                         ["Shade", "Shape", "Shine"])
-        result = self.choose(main_using("let s : Sha|pe = {side = 1};"), "Shape", "shapes.sqt",
-                             finish=lambda text: text.replace("Shapepe", "Shape"))
-        self.assertIn('import { Shape } from "shapes.sqt";', result)
-        _, _, _, items = self.complete(main_using("let s : Shade = new Sh|"), "n.sqt")
-        self.assertEqual([i["label"] for i in self.imported(items)], ["Shade"])
+                         ["Qshade", "Qshape", "Qshine"])
+        result = self.choose(main_using("let s : Qsha|pe = {side = 1};"), "Qshape", "qshapes.sqt",
+                             finish=lambda text: text.replace("Qshapepe", "Qshape"))
+        self.assertIn('import { Qshape } from "qshapes.sqt";', result)
+        _, _, _, items = self.complete(main_using("let s : Qshade = new Qsh|"), "n.sqt")
+        self.assertEqual([i["label"] for i in self.imported(items)], ["Qshade"])
 
     def test_same_name_in_two_files(self):
         for name in ("one.sqt", "two.sqt"):
