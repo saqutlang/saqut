@@ -28,6 +28,31 @@ static_assert(sizeof(StringBlock) == 32);
 
 bool startsLetter(unsigned char byte) { return (byte & 0xC0) != 0x80; }
 
+constexpr int64_t kReplacementLetter = 65533; // U+FFFD
+
+// The code point of the `width` bytes at `bytes`, all but the first of them continuation bytes;
+// U+FFFD unless they are one well-formed UTF-8 sequence of two to four bytes.
+int64_t codePointOf(const unsigned char *bytes, int64_t width) {
+    unsigned lead = bytes[0];
+    auto low = [&](int i) { return static_cast<unsigned>(bytes[i] & 0x3F); };
+    if (width == 2 && lead >= 0xC2 && lead <= 0xDF) // 0xC0 and 0xC1 are overlong
+        return (lead & 0x1F) << 6 | low(1);
+    if (width == 3 && lead >= 0xE0 && lead <= 0xEF) {
+        // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask
+        // 0x1F would be the same here: bit 4 of a 3-byte lead is always 0)
+        unsigned mask = compilerMutation() == 116 ? 0x3F : 0x0F;
+        unsigned code = (lead & mask) << 12 | low(1) << 6 | low(2);
+        bool surrogate = code >= 0xD800 && code <= 0xDFFF;
+        return code >= 0x800 && !surrogate ? code : kReplacementLetter;
+    }
+    // mutation 118: there is no 4-byte branch
+    if (width == 4 && lead >= 0xF0 && lead <= 0xF4 && compilerMutation() != 118) {
+        unsigned code = (lead & 0x07) << 18 | low(1) << 12 | low(2) << 6 | low(3);
+        return code >= 0x10000 && code <= 0x10FFFF ? code : kReplacementLetter;
+    }
+    return kReplacementLetter;
+}
+
 // The letter starts among 8 bytes, without a branch per byte: a continuation byte (10xxxxxx) has
 // bit 7 set and bit 6 clear; the multiplication adds up the eight marks in the top byte.
 int64_t startsInWord(const unsigned char *bytes) {
@@ -166,6 +191,41 @@ int32_t rt_string_letter_offset(void *text, int32_t index) {
         letter -= 1;
     }
     return static_cast<int32_t>(startOffset(string, letter));
+}
+
+// The letter that starts at byte `start` (inside the text) and is not one ASCII byte on its own:
+// its width in bytes in the high 32 bits, its code point in the low ones.
+int64_t rt_string_letter(void *text, int64_t start) {
+    stackHeadroom();
+    auto &string = *static_cast<StringBlock *>(text);
+    int64_t end = start + 1;
+    while (end < string.length && !startsLetter(string.bytes[end]))
+        ++end;
+    return (end - start) << 32 | codePointOf(string.bytes + start, end - start);
+}
+
+// What a for-each needs to know before its first round. Counts the letters when the header does not
+// have the count yet (as `length` does). -1 when there is a letter for every byte; otherwise the
+// byte offset where the rounds stop: the end of the text, or, when it begins with a continuation
+// byte and so has one letter less than it has pieces (letters.h), the last byte that starts a
+// letter (0 when none does).
+int64_t rt_string_loop_entry(void *text) {
+    stackHeadroom();
+    auto &string = *static_cast<StringBlock *>(text);
+    int64_t letters = string.letters;
+    if (letters < 0) {
+        letters = countLetterStarts(string.bytes, string.length);
+        if (string.header.rc >= 0)
+            string.letters = letters;
+    }
+    if (letters == string.length)
+        return -1;
+    if (startsLetter(string.bytes[0]))
+        return string.length;
+    for (int64_t end = string.length - 1; end > 0; --end)
+        if (startsLetter(string.bytes[end]))
+            return end;
+    return 0;
 }
 
 } // extern "C"

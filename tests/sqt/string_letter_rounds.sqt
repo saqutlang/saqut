@@ -1,0 +1,442 @@
+// The letter loop over a string agrees with `length` and `at` for every string, valid UTF-8 or not
+// (DECISIONS.md K-87, L-3.11): exactly `length` rounds, round i gives the bytes of `at(i)`; as
+// `uint` it gives the code point of a well-formed letter and U+FFFD (65533) for a broken one.
+// A line per case: rounds|width:code of every round. The expected lines come from a strict UTF-8
+// decoder outside saQut.
+// OUTPUT: 3|1:65533 1:97 1:98
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: 3|1:97 1:98 1:65533
+// OUTPUT: 3|1:65533 1:97 1:98
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: 3|1:97 1:98 1:65533
+// OUTPUT: 3|5:65533 1:97 1:98
+// OUTPUT: 3|1:97 5:65533 1:98
+// OUTPUT: 3|1:97 1:98 5:65533
+// OUTPUT: 3|1:65533 1:97 1:98
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: 3|1:97 1:98 1:65533
+// OUTPUT: 3|2:65533 1:97 1:98
+// OUTPUT: 3|1:97 2:65533 1:98
+// OUTPUT: 3|1:97 1:98 2:65533
+// OUTPUT: 3|1:65533 1:97 1:98
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: 3|1:97 1:98 1:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|2:65533 1:97 1:98
+// OUTPUT: 3|1:97 2:65533 1:98
+// OUTPUT: 3|1:97 1:98 2:65533
+// OUTPUT: 3|1:65533 1:97 1:98
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: 3|1:97 1:98 1:65533
+// OUTPUT: 2|1:65533 1:97
+// OUTPUT: 2|2:65533 1:98
+// OUTPUT: 2|1:97 2:65533
+// OUTPUT: 2|2:65533 1:97
+// OUTPUT: 2|3:65533 1:98
+// OUTPUT: 2|1:97 3:65533
+// OUTPUT: 3|2:65533 1:97 1:98
+// OUTPUT: 3|1:97 2:65533 1:98
+// OUTPUT: 3|1:97 1:98 2:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|6:65533 1:97 1:98
+// OUTPUT: 3|1:97 6:65533 1:98
+// OUTPUT: 3|1:97 1:98 6:65533
+// OUTPUT: 3|2:65533 1:97 1:98
+// OUTPUT: 3|1:97 2:65533 1:98
+// OUTPUT: 3|1:97 1:98 2:65533
+// OUTPUT: 3|2:65533 1:97 1:98
+// OUTPUT: 3|1:97 2:65533 1:98
+// OUTPUT: 3|1:97 1:98 2:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|3:65533 1:97 1:98
+// OUTPUT: 3|1:97 3:65533 1:98
+// OUTPUT: 3|1:97 1:98 3:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|4:65533 1:97 1:98
+// OUTPUT: 3|1:97 4:65533 1:98
+// OUTPUT: 3|1:97 1:98 4:65533
+// OUTPUT: 3|2:128 1:97 1:98
+// OUTPUT: 3|1:97 2:128 1:98
+// OUTPUT: 3|1:97 1:98 2:128
+// OUTPUT: 3|2:2047 1:97 1:98
+// OUTPUT: 3|1:97 2:2047 1:98
+// OUTPUT: 3|1:97 1:98 2:2047
+// OUTPUT: 3|3:2048 1:97 1:98
+// OUTPUT: 3|1:97 3:2048 1:98
+// OUTPUT: 3|1:97 1:98 3:2048
+// OUTPUT: 3|3:55295 1:97 1:98
+// OUTPUT: 3|1:97 3:55295 1:98
+// OUTPUT: 3|1:97 1:98 3:55295
+// OUTPUT: 3|3:57344 1:97 1:98
+// OUTPUT: 3|1:97 3:57344 1:98
+// OUTPUT: 3|1:97 1:98 3:57344
+// OUTPUT: 3|3:65535 1:97 1:98
+// OUTPUT: 3|1:97 3:65535 1:98
+// OUTPUT: 3|1:97 1:98 3:65535
+// OUTPUT: 3|4:65536 1:97 1:98
+// OUTPUT: 3|1:97 4:65536 1:98
+// OUTPUT: 3|1:97 1:98 4:65536
+// OUTPUT: 3|4:1114111 1:97 1:98
+// OUTPUT: 3|1:97 4:1114111 1:98
+// OUTPUT: 3|1:97 1:98 4:1114111
+// OUTPUT: 3|1:127 1:97 1:98
+// OUTPUT: 3|1:97 1:127 1:98
+// OUTPUT: 3|1:97 1:98 1:127
+// OUTPUT: 3|1:0 1:97 1:98
+// OUTPUT: 3|1:97 1:0 1:98
+// OUTPUT: 3|1:97 1:98 1:0
+// OUTPUT: 0|
+// OUTPUT: 0|
+// OUTPUT: 0|
+// OUTPUT: 1|1:65533
+// OUTPUT: 2|2:65533 1:97
+// OUTPUT: 1|1:65533
+// OUTPUT: 2|1:65533 1:97
+// OUTPUT: 3|1:97 1:65533 1:98
+// OUTPUT: two bytes 0
+// OUTPUT: random 0
+// OUTPUT: long 0
+// OUTPUT: break 3 65533
+// OUTPUT: continue 4
+// OUTPUT: nested 9 9
+// OUTPUT: kept 3 1 1 1
+// OUTPUT: yield 3 65533
+// OUTPUT: ascii 0
+
+// The code point the loop must give for the letter `b`: read by the number of bytes, then accepted
+// only when encoding it again gives the same bytes (so no overlong form passes).
+int expected(b : byte[]) {
+    let n : int = b.length;
+    let code : int = b[0] as int;
+    if (n == 1 && code < 128) {
+        return code;
+    }
+    if (n == 2) {
+        code = code % 32;
+    } else if (n == 3) {
+        code = code % 16;
+    } else if (n == 4) {
+        code = code % 8;
+    } else {
+        return 65533;
+    }
+    for (let k : int = 1; k < n; k += 1) {
+        code = code * 64 + (b[k] as int) % 64;
+    }
+    if (code > 1114111 || (code >= 55296 && code <= 57343)) {
+        return 65533;
+    }
+    let again : byte[] = [];
+    if (code < 128) {
+        again.push(code as byte);
+    } else if (code < 2048) {
+        again.push((192 + code / 64) as byte);
+        again.push((128 + code % 64) as byte);
+    } else if (code < 65536) {
+        again.push((224 + code / 4096) as byte);
+        again.push((128 + code / 64 % 64) as byte);
+        again.push((128 + code % 64) as byte);
+    } else {
+        again.push((240 + code / 262144) as byte);
+        again.push((128 + code / 4096 % 64) as byte);
+        again.push((128 + code / 64 % 64) as byte);
+        again.push((128 + code % 64) as byte);
+    }
+    if (again.length != n) {
+        return 65533;
+    }
+    for (let k : int = 0; k < n; k += 1) {
+        if (again[k] != b[k]) {
+            return 65533;
+        }
+    }
+    return code;
+}
+
+// The number of rounds that disagree with `length`, `at`, `as uint[]` and `split("")`.
+int mismatches(bytes : byte[]) {
+    let text : string = bytes as string;
+    let wrong : int = 0;
+    let letters : int = 0;
+    for (const piece : string in text) {
+        if (letters >= text.length || piece != text.at(letters)) {
+            wrong += 1;
+        }
+        letters += 1;
+    }
+    let points : uint[] = text as uint[];
+    let rounds : int = 0;
+    for (const point : uint in text) {
+        if (rounds >= text.length || (point as int) != expected(text.at(rounds) as byte[])) {
+            wrong += 1;
+        } else if (points[rounds] != point) {
+            wrong += 1;
+        }
+        rounds += 1;
+    }
+    if (letters != text.length || rounds != text.length || points.length != text.length ||
+        text.split("").length != text.length) {
+        wrong += 1;
+    }
+    return wrong;
+}
+
+void show(bytes : byte[]) {
+    let text : string = bytes as string;
+    let line : string = "";
+    let rounds : int = 0;
+    for (const point : uint in text) {
+        line = line + (text.at(rounds).byteLength as string) + ":" + (point as int as string) + " ";
+        rounds += 1;
+    }
+    print((rounds as string) + "|" + line.trim());
+    if (mismatches(bytes) != 0) {
+        print("MISMATCH");
+    }
+}
+
+// A fixed sequence of pseudo random numbers below `bound`.
+int next(state : long[], bound : int) {
+    state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
+    return (state[0] / 65536) as int % bound;
+}
+
+byte[] randomBytes(state : long[], length : int) {
+    // ASCII, continuation bytes and leads of every width come up often
+    let common : int[] = [0, 97, 127, 128, 143, 159, 160, 191, 192, 194, 195, 224, 226, 237, 239, 240, 244, 245, 255];
+    let bytes : byte[] = [];
+    for (let i : int = 0; i < length; i += 1) {
+        if (next(state, 4) == 0) {
+            bytes.push(next(state, 256) as byte);
+        } else {
+            bytes.push(common[next(state, common.length)] as byte);
+        }
+    }
+    return bytes;
+}
+
+int main() {
+    show([255, 97, 98]);
+    show([97, 255, 98]);
+    show([97, 98, 255]);
+    show([254, 97, 98]);
+    show([97, 254, 98]);
+    show([97, 98, 254]);
+    show([248, 128, 128, 128, 128, 97, 98]);
+    show([97, 248, 128, 128, 128, 128, 98]);
+    show([97, 98, 248, 128, 128, 128, 128]);
+    show([195, 97, 98]);
+    show([97, 195, 98]);
+    show([97, 98, 195]);
+    show([226, 130, 97, 98]);
+    show([97, 226, 130, 98]);
+    show([97, 98, 226, 130]);
+    show([226, 97, 98]);
+    show([97, 226, 98]);
+    show([97, 98, 226]);
+    show([240, 159, 145, 97, 98]);
+    show([97, 240, 159, 145, 98]);
+    show([97, 98, 240, 159, 145]);
+    show([240, 159, 97, 98]);
+    show([97, 240, 159, 98]);
+    show([97, 98, 240, 159]);
+    show([240, 97, 98]);
+    show([97, 240, 98]);
+    show([97, 98, 240]);
+    show([128, 97, 98]);
+    show([97, 128, 98]);
+    show([97, 98, 128]);
+    show([191, 191, 97, 98]);
+    show([97, 191, 191, 98]);
+    show([97, 98, 191, 191]);
+    show([97, 128, 97, 98]);
+    show([97, 97, 128, 98]);
+    show([97, 98, 97, 128]);
+    show([195, 167, 128, 97, 98]);
+    show([97, 195, 167, 128, 98]);
+    show([97, 98, 195, 167, 128]);
+    show([226, 130, 172, 128, 97, 98]);
+    show([97, 226, 130, 172, 128, 98]);
+    show([97, 98, 226, 130, 172, 128]);
+    show([240, 159, 145, 141, 128, 128, 97, 98]);
+    show([97, 240, 159, 145, 141, 128, 128, 98]);
+    show([97, 98, 240, 159, 145, 141, 128, 128]);
+    show([192, 128, 97, 98]);
+    show([97, 192, 128, 98]);
+    show([97, 98, 192, 128]);
+    show([193, 191, 97, 98]);
+    show([97, 193, 191, 98]);
+    show([97, 98, 193, 191]);
+    show([224, 128, 128, 97, 98]);
+    show([97, 224, 128, 128, 98]);
+    show([97, 98, 224, 128, 128]);
+    show([224, 159, 191, 97, 98]);
+    show([97, 224, 159, 191, 98]);
+    show([97, 98, 224, 159, 191]);
+    show([240, 128, 128, 128, 97, 98]);
+    show([97, 240, 128, 128, 128, 98]);
+    show([97, 98, 240, 128, 128, 128]);
+    show([240, 143, 191, 191, 97, 98]);
+    show([97, 240, 143, 191, 191, 98]);
+    show([97, 98, 240, 143, 191, 191]);
+    show([237, 160, 128, 97, 98]);
+    show([97, 237, 160, 128, 98]);
+    show([97, 98, 237, 160, 128]);
+    show([237, 191, 191, 97, 98]);
+    show([97, 237, 191, 191, 98]);
+    show([97, 98, 237, 191, 191]);
+    show([244, 144, 128, 128, 97, 98]);
+    show([97, 244, 144, 128, 128, 98]);
+    show([97, 98, 244, 144, 128, 128]);
+    show([245, 128, 128, 128, 97, 98]);
+    show([97, 245, 128, 128, 128, 98]);
+    show([97, 98, 245, 128, 128, 128]);
+    show([247, 191, 191, 191, 97, 98]);
+    show([97, 247, 191, 191, 191, 98]);
+    show([97, 98, 247, 191, 191, 191]);
+    show([194, 128, 97, 98]);
+    show([97, 194, 128, 98]);
+    show([97, 98, 194, 128]);
+    show([223, 191, 97, 98]);
+    show([97, 223, 191, 98]);
+    show([97, 98, 223, 191]);
+    show([224, 160, 128, 97, 98]);
+    show([97, 224, 160, 128, 98]);
+    show([97, 98, 224, 160, 128]);
+    show([237, 159, 191, 97, 98]);
+    show([97, 237, 159, 191, 98]);
+    show([97, 98, 237, 159, 191]);
+    show([238, 128, 128, 97, 98]);
+    show([97, 238, 128, 128, 98]);
+    show([97, 98, 238, 128, 128]);
+    show([239, 191, 191, 97, 98]);
+    show([97, 239, 191, 191, 98]);
+    show([97, 98, 239, 191, 191]);
+    show([240, 144, 128, 128, 97, 98]);
+    show([97, 240, 144, 128, 128, 98]);
+    show([97, 98, 240, 144, 128, 128]);
+    show([244, 143, 191, 191, 97, 98]);
+    show([97, 244, 143, 191, 191, 98]);
+    show([97, 98, 244, 143, 191, 191]);
+    show([127, 97, 98]);
+    show([97, 127, 98]);
+    show([97, 98, 127]);
+    show([0, 97, 98]);
+    show([97, 0, 98]);
+    show([97, 98, 0]);
+    show([]);
+    show([128]);
+    show([128, 128, 128]);
+    show([128, 97]);
+    show([128, 191, 97, 98]);
+    show([128, 195, 167]);
+    show([128, 97, 255, 128]);
+    show([97, 255, 98]);
+    let wrong : int = 0;
+    for (let a : int = 0; a < 256; a += 1) {
+        for (let b : int = 0; b < 256; b += 1) {
+            let two : byte[] = [a as byte, b as byte];
+            wrong += mismatches(two);
+        }
+    }
+    print("two bytes " + (wrong as string));
+    let state : long[] = [20261224];
+    wrong = 0;
+    for (let round : int = 0; round < 4000; round += 1) {
+        wrong += mismatches(randomBytes(state, 3 + next(state, 40)));
+    }
+    print("random " + (wrong as string));
+    // long texts have a letter table; some begin with continuation bytes
+    wrong = 0;
+    for (let round : int = 0; round < 60; round += 1) {
+        let bytes : byte[] = randomBytes(state, 300 + next(state, 900));
+        if (round % 2 == 0) {
+            bytes[0] = 128;
+            bytes[1] = 191;
+        }
+        wrong += mismatches(bytes);
+    }
+    print("long " + (wrong as string));
+    let broken : byte[] = [97, 255, 98, 226, 130];
+    let text : string = broken as string;
+    let seen : int = 0;
+    let last : int = 0;
+    for (const point : uint in text) {
+        seen += 1;
+        last = point as int;
+        if (last == 65533) {
+            seen += 1;
+            break;
+        }
+    }
+    print("break " + (seen as string) + " " + (last as string));
+    seen = 0;
+    for (const piece : string in text) {
+        if (piece.byteLength > 1) {
+            continue;
+        }
+        seen += piece.byteLength + 1;
+        if (piece == "b") {
+            seen -= 2;
+        }
+    }
+    print("continue " + (seen as string));
+    let leading : byte[] = [128, 97, 195, 98];
+    let outer : int = 0;
+    let inner : int = 0;
+    for (const a : string in leading as string) {
+        for (const b : uint in leading as string) {
+            inner += 1;
+        }
+        outer += a.byteLength * 3;
+    }
+    // 3 letters: [128], [97], [195]; the last byte is past `length`
+    print("nested " + (outer as string) + " " + (inner as string));
+    let kept : string[] = [];
+    for (const piece : string in leading as string) {
+        kept.push(piece);
+    }
+    print("kept " + (kept.length as string) + " " + (kept[0].byteLength as string) + " " +
+          (kept[1].byteLength as string) + " " + (kept[2].byteLength as string));
+    let points : uint[] = for (const point : uint in text) {
+        if (point as int == 98) {
+            yield point;
+        } else if (point as int == 65533) {
+            yield point;
+        }
+    };
+    print("yield " + (points.length as string) + " " + (points[0] as int as string));
+    let ascii : string = "";
+    for (let i : int = 0; i < 100; i += 1) {
+        ascii = ascii + "abc";
+    }
+    wrong = mismatches(ascii as byte[]);
+    print("ascii " + (wrong as string));
+    return 0;
+}

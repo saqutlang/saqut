@@ -98,11 +98,12 @@
 # 110 the globals are never released after main (leak)   111 the initializer function is never called
 # 112 a global read is not retained before a call that may reassign it   113 top-level code is ignored silently
 # 114 a module-level `let` without a value is accepted   115 a write to a global is not a use
-# String for-each (DECISIONS.md K-76, src/compiler/emit/StringLoopEmitter.cpp):
+# String for-each (DECISIONS.md K-76, src/compiler/emit/StringLoopEmitter.cpp; the decoder of 116 and 118 is in
+# src/runtime/letters.cpp):
 # 116 a 3-byte sequence is decoded with a 6-bit lead mask   117 a nested string for-each does not restart at 0
 # 118 the 4-byte branch is skipped (a 4-byte lead is decoded as 3 bytes)   119 `s.bytes()` is accepted outside a for-each
 # String conversions (DECISIONS.md L-3.10-3.13, K-76; src/runtime/rt.cpp, src/compiler/emit/StringEmitter.cpp, std/string.sqt):
-# 120 string allocation keeps the old 1 byte zero tail (an unchecked decoder reads past the block; ASan)
+# 120 string allocation keeps the old 1 byte zero tail (a short string copy reads past the block; ASan)
 # 121 `s as byte[]` makes the array one byte short   122 a hexadecimal/binary text is limited like a signed value (ffffffff as int panics)
 # 123 the one-letter string of a string for-each round is never released (leak)
 # Standard library (DECISIONS.md K-78; src/compiler/check/StandardLibrary.cpp):

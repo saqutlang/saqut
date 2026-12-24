@@ -32,6 +32,8 @@ SAQUT_PROFILE_KIND(Threads, "threads and locks")
 SAQUT_PROFILE_KIND(System, "files and system")
 
 SAQUT_PROFILE_RUNTIME(Letters, "rt_string_letter_offset")
+SAQUT_PROFILE_RUNTIME(Letters, "rt_string_letter")
+SAQUT_PROFILE_RUNTIME(Letters, "rt_string_loop_entry")
 SAQUT_PROFILE_RUNTIME(Letters, "saqut::rt::indexLetters")
 SAQUT_PROFILE_RUNTIME(Letters, "saqut::rt::writeLetterTable")
 SAQUT_PROFILE_RUNTIME(Letters, "saqut::rt::countLetterStarts")
