@@ -27,6 +27,8 @@ inline constexpr int kErrorRange = -6;
 inline constexpr int kErrorZeroArgument = -7;
 inline constexpr int kErrorOutputTooLarge = -8;
 inline constexpr int kErrorInputClosed = -9;
+inline constexpr int kErrorVariableName = -10;
+inline constexpr int kErrorZeroVariable = -11;
 
 // The longest array the language can index (`.length` is an `int`).
 inline constexpr int64_t kMaxArrayLength = INT32_MAX;

@@ -1,0 +1,70 @@
+// `os`: what can be checked without knowing the machine; a missing HOME and TMPDIR.
+// OUTPUT: home set
+// OUTPUT: /made/up
+// OUTPUT: home from the database
+// OUTPUT: home from the database
+// OUTPUT: /tmp
+// OUTPUT: /made/up
+// OUTPUT: /tmp
+// OUTPUT: uptime ok
+// OUTPUT: version ok
+// OUTPUT: kernel ok
+// OUTPUT: 3
+// OUTPUT: ids ok
+// OUTPUT: cpu ok
+import { homeDirectory, tempDirectory, uptime, osVersion, kernelVersion, loadAverage, userId,
+         groupId, cpuModel } from "os";
+import { setEnv, removeEnv } from "sys";
+import { sleep } from "thread";
+
+void home() {
+    let found : string = homeDirectory() ?? "";
+    if (found.startsWith("/")) {
+        print("home from the database");
+    }
+}
+
+Result<void> run() {
+    if (homeDirectory() != null) {
+        print("home set");
+    }
+    setEnv("HOME", "/made/up")?;
+    print(homeDirectory() ?? "none");
+    removeEnv("HOME")?;
+    home();
+    setEnv("HOME", "")?;
+    home();
+    removeEnv("TMPDIR")?;
+    print(tempDirectory());
+    setEnv("TMPDIR", "/made/up")?;
+    print(tempDirectory());
+    setEnv("TMPDIR", "")?;
+    print(tempDirectory());
+    let before : long = uptime();
+    sleep(30);
+    if (before > 0 && uptime() >= before + 20) {
+        print("uptime ok");
+    }
+    if (osVersion().length > 0 && !osVersion().contains("\"")) {
+        print("version ok");
+    }
+    if (kernelVersion().contains(".")) {
+        print("kernel ok");
+    }
+    print(loadAverage().length);
+    if (userId() >= 0 && groupId() >= 0) {
+        print("ids ok");
+    }
+    let cpu : string = cpuModel() ?? "unnamed";
+    if (cpu.length > 0 && !cpu.startsWith(":") && !cpu.startsWith(" ")) {
+        print("cpu ok");
+    }
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

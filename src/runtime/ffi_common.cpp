@@ -82,6 +82,10 @@ void *rt_ffi_error_reason() {
         return makeString("the output is too large for an array; use startProcess");
     case kErrorInputClosed:
         return makeString("the input is closed");
+    case kErrorVariableName:
+        return makeString("a variable name must not be empty or contain `=`");
+    case kErrorZeroVariable:
+        return makeString("the variable contains a zero byte");
     default:
         break;
     }
