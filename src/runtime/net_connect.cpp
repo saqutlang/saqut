@@ -31,7 +31,9 @@ int connectTo(const SocketAddress &address, int64_t deadline, std::string &why) 
             waited = awaitDescriptor();
         timedOut = waited == WaitResult::TimedOut;
         socklen_t size = sizeof error;
-        if (!timedOut && getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &error, &size) != 0)
+        if (waited != WaitResult::Ready)
+            error = EBADF; // the socket cannot be watched
+        else if (getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &error, &size) != 0)
             error = errno;
     }
     if (error != 0) {

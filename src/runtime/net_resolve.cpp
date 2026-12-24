@@ -47,14 +47,8 @@ Resolver &resolver() { // never destroyed: a query may still run when the proces
 void answer(Request &request, LookupFunction lookup) {
     addrinfo hints{}, *found = nullptr;
     hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_ADDRCONFIG;
     std::string port = std::to_string(request.port);
     int failure = lookup(request.host.c_str(), port.c_str(), &hints, &found);
-    // a machine with only the loopback has no "configured" address at all
-    if (failure != 0) {
-        hints.ai_flags = 0;
-        failure = lookup(request.host.c_str(), port.c_str(), &hints, &found);
-    }
     int systemError = errno;
     std::lock_guard<std::mutex> lock(request.lock);
     request.answered = true;
