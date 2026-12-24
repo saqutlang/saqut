@@ -1,0 +1,94 @@
+// `atomic<decimal>`: the operations of `atomic<long>` on all 128 bits. A read never sees half of
+// one value and half of another, and no addition of four workers is lost.
+// OUTPUT: 0 170141183460469231731.687303715884105727
+// OUTPUT: -170141183460469231731.687303715884105728 0.000000000000000001
+// OUTPUT: false true false true 5
+// OUTPUT: 737869.762948382064640000 0.00000000000004000
+// OUTPUT: 368934.88147419103232 4000
+// OUTPUT: torn 0
+
+const high : decimal = 123456789012.123456789012345678;
+const low : decimal = -98765432109.987654321098765432;
+const counter : atomic<decimal> = atomic<decimal>(0);
+
+void work(total : atomic<decimal>, tiny : atomic<decimal>, done : channel<bool>) {
+    for (let i : int = 0; i < 5000; i += 1) {
+        total.add(36.893488147419103232);
+        tiny.add(0.000000000000000001);
+        tiny.sub(-0.000000000000000001);
+        tiny.sub(0.000000000000000001);
+        tiny.add(0);
+    }
+    done.send(true);
+}
+
+void spin(total : atomic<decimal>, done : channel<bool>) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        let seen : decimal = counter.get();
+        for (let tries : int = 0; !counter.compareExchange(seen, seen + 1); tries += 1) {
+            seen = counter.get();
+        }
+    }
+    done.send(true);
+}
+
+void flip(cell : atomic<decimal>, done : channel<bool>) {
+    for (let i : int = 0; i < 20000; i += 1) {
+        cell.set(high);
+        cell.set(low);
+    }
+    done.send(true);
+}
+
+void watch(cell : atomic<decimal>, torn : atomic<int>, done : channel<bool>) {
+    for (let i : int = 0; i < 40000; i += 1) {
+        let seen : decimal = cell.get();
+        if (seen != high && seen != low) { torn.add(1); }
+    }
+    done.send(true);
+}
+
+int main() {
+    let a : atomic<decimal> = atomic<decimal>(0);
+    let first : decimal = a.get();
+    a.set(170141183460469231731.687303715884105726);
+    a.add(0.000000000000000001);
+    print(first.toString() + " " + a.get().toString());
+    a.set(-170141183460469231731.687303715884105727);
+    a.sub(0.000000000000000001);
+    let smallest : decimal = a.get();
+    a.set(0);
+    a.add(0.000000000000000001);
+    print(smallest.toString() + " " + a.get().toString());
+
+    // values that differ only in one half of the 128 bits
+    a.set(18.446744073709551617);
+    let lowHalf : bool = a.compareExchange(36.893488147419103233, 1);
+    let same : bool = a.compareExchange(18.446744073709551617, 36.893488147419103233);
+    let highHalf : bool = a.compareExchange(18.446744073709551617, 2);
+    let last : bool = a.compareExchange(36.893488147419103233, 5);
+    print(lowHalf.toString() + " " + same.toString() + " " + highHalf.toString() + " " +
+          last.toString() + " " + a.get().toString());
+
+    let done : channel<bool> = channel<bool>(8);
+    let total : atomic<decimal> = atomic<decimal>(0);
+    let tiny : atomic<decimal> = atomic<decimal>(0);
+    for (let i : int = 0; i < 4; i += 1) { spawn work(total, tiny, done); }
+    for (let i : int = 0; i < 4; i += 1) { done.receive(); }
+    print(total.get().toString() + "0000 " + (tiny.get() * 2).toString() + "000");
+    let expected : decimal = 0;
+    for (let i : int = 0; i < 20000; i += 1) { expected += 18.446744073709551616; }
+    for (let i : int = 0; i < 4; i += 1) { spawn spin(total, done); }
+    for (let i : int = 0; i < 4; i += 1) { done.receive(); }
+    print((total.get() - expected).toString() + " " + counter.get().toString());
+
+    let cell : atomic<decimal> = atomic<decimal>(high);
+    let torn : atomic<int> = atomic<int>(0);
+    spawn flip(cell, done);
+    spawn flip(cell, done);
+    spawn watch(cell, torn, done);
+    spawn watch(cell, torn, done);
+    for (let i : int = 0; i < 4; i += 1) { done.receive(); }
+    print("torn " + torn.get().toString());
+    return 0;
+}

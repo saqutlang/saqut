@@ -1,0 +1,23 @@
+// A thread that overflows an `atomic<decimal>` dies of the panic: the lock of the handle is free
+// again and the value is what it was.
+// OUTPUT: 170141183460469231731
+// OUTPUT: 170141183460469231730
+// PANIC: decimal overflow
+import { sleep } from "thread";
+
+void broken(total : atomic<decimal>, started : channel<bool>) {
+    started.send(true);
+    total.add(1);
+}
+
+int main() {
+    let total : atomic<decimal> = atomic<decimal>(170141183460469231731);
+    let started : channel<bool> = channel<bool>(0);
+    spawn broken(total, started);
+    started.receive();
+    sleep(100);
+    print(total.get().toString());
+    total.sub(1);
+    print(total.get().toString());
+    return 0;
+}

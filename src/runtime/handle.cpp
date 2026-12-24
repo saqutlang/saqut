@@ -3,11 +3,11 @@
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 
-#include "support/CompilerMutation.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
 #include "runtime/isolate.h"
 #include "runtime/letters.h"
+#include "support/CompilerMutation.h"
 
 #include <atomic>
 #include <cstring>
@@ -70,6 +70,7 @@ bool needsMark(const ObjHeader *o) { return !isHandle(o) && o->rc >= 0 && !(o->r
 const TypeDesc rt_desc_channel = handleDesc("channel");
 const TypeDesc rt_desc_mutex = handleDesc("mutex");
 const TypeDesc rt_desc_atomic = handleDesc("atomic");
+const TypeDesc rt_desc_atomic_decimal = handleDesc("atomic"); // tells the debugger the layout
 
 void handleBorn(Handle &handle, const TypeDesc &desc, void (*destroy)(Handle *)) {
     handle.header = {1, &desc};

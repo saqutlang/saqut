@@ -14,7 +14,7 @@ struct Handle {
     void (*destroy)(Handle *handle); // releases what the handle holds, then deletes it
 };
 
-extern const TypeDesc rt_desc_channel, rt_desc_mutex, rt_desc_atomic;
+extern const TypeDesc rt_desc_channel, rt_desc_mutex, rt_desc_atomic, rt_desc_atomic_decimal;
 
 // Fills the header of a new handle and counts it.
 void handleBorn(Handle &handle, const TypeDesc &desc, void (*destroy)(Handle *));

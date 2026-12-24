@@ -160,6 +160,13 @@ SAQUT_RUNTIME_FUNCTION(NONE, DEC, rt_f64_to_dec, F64)
 SAQUT_RUNTIME_FUNCTION(NONE, DEC, rt_string_to_dec_checked, STRING, STRING, I32, I32)
 SAQUT_RUNTIME_FUNCTION(NONE, I64, rt_dec_text_problem, STRING)
 SAQUT_RUNTIME_FUNCTION(NONE, I64, rt_double_text_problem, STRING)
+// `atomic<decimal>` (atomic_decimal.cpp): a lock in the handle
+SAQUT_CALL_RUNTIME(I64, rt_dec_atomic_new, DEC)
+SAQUT_CALL_RUNTIME(DEC, rt_dec_atomic_load, I64)
+SAQUT_CALL_RUNTIME(VOID, rt_dec_atomic_store, I64, DEC)
+SAQUT_CALL_RUNTIME(BOOL, rt_dec_atomic_cas, I64, DEC, DEC)
+SAQUT_CALL_RUNTIME(BOOL, rt_dec_atomic_add, I64, DEC)
+SAQUT_CALL_RUNTIME(BOOL, rt_dec_atomic_sub, I64, DEC)
 SAQUT_RUNTIME_FUNCTION(NONE, I64, rt_argc)
 SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_arg, I64)
 
