@@ -1,0 +1,58 @@
+// `cli`: the aligned help text, `--help` as a value of the result, the help of a subcommand and a
+// program that declares `-h` itself.
+// OUTPUT: Usage: backup [options] <command> <source> [dest] [files...]
+// OUTPUT:
+// OUTPUT: Copies a directory
+// OUTPUT:
+// OUTPUT: Arguments:
+// OUTPUT:   source  what to copy
+// OUTPUT:   dest    where
+// OUTPUT:           it goes
+// OUTPUT:   files
+// OUTPUT:
+// OUTPUT: Options:
+// OUTPUT:   -o, --output DIR  where to write
+// OUTPUT:       --dry         do nothing
+// OUTPUT:   -h, --help        show this help
+// OUTPUT:
+// OUTPUT: Commands:
+// OUTPUT:   restore  put it back
+// OUTPUT: true true
+// OUTPUT: Usage: backup restore [options]
+// OUTPUT:
+// OUTPUT: put it back
+// OUTPUT:
+// OUTPUT: Options:
+// OUTPUT:   -h, --host NAME  server
+// OUTPUT:       --help       show this help
+// OUTPUT: host x false
+// NO_LEAK
+import { newCli, Cli, CliResult } from "cli";
+
+Result<void> run() {
+    let cli : Cli = newCli("backup", "Copies a directory");
+    cli.option("output", "o", "DIR", "where to write");
+    cli.flag("dry", "", "do nothing");
+    cli.argument("source", "what to copy");
+    cli.optionalArgument("dest", "where\nit goes");
+    cli.restArguments("files", "");
+    let restore : Cli = cli.command("restore", "put it back");
+    restore.option("host", "h", "NAME", "server");
+    print(cli.help());
+    let asked : CliResult = cli.parse(["-h"])?;
+    let spelled : CliResult = cli.parse(["--help", "--dry"])?;
+    print(asked.wantsHelp().toString() + " " + spelled.wantsHelp().toString());
+    let sub : CliResult = cli.parse(["restore", "--help"])?;
+    print(sub.help());
+    let host : CliResult = cli.parse(["restore", "-h", "x"])?;
+    print("host " + (host.option("host") ?? "") + " " + host.wantsHelp().toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

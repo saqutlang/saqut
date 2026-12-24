@@ -1,0 +1,592 @@
+// `import { newCli, Cli, CliResult } from "cli";`
+// The command line of a program: options, flags, arguments, subcommands and the help text made from
+// them. The program declares what it takes and parses the words of `args()` of "sys". Nothing here
+// ends the program or prints. A mistake in the declarations is an error of `parse`, not a panic.
+// Panic codes: none.
+
+import { min, max } from "math";
+
+struct CliOption {
+    name : string;
+    short : string; // one letter, or ""
+    valueName : string; // "" for a flag
+    help : string;
+}
+
+enum CliNeed {
+    Required,
+    Optional,
+    Rest
+}
+
+struct CliArgument {
+    name : string;
+    need : CliNeed;
+    help : string;
+}
+
+// A command and what it takes. `problems` holds the mistakes made while declaring it.
+export struct Cli {
+    name : string;
+    description : string;
+    path : string; // the words that lead to it, as the help shows them
+    options : CliOption[];
+    arguments : CliArgument[];
+    commands : Cli[];
+    problems : string[];
+}
+
+// What `parse` found on a command line.
+export struct CliResult {
+    reached : Cli; // the deepest command the line named
+    commandNames : string[];
+    declared : string[]; // names of the arguments of `reached`
+    found : string[]; // values of the first `declared` arguments, in their order
+    restWords : string[];
+    optionNames : string[]; // one entry for every option or flag as it was given
+    optionValues : string[];
+    helpWanted : bool;
+}
+
+// A program called `name`; `description` is the line its help shows.
+export Cli newCli(name : string, description : string) {
+    return {name = name, description = description, path = name, options = [], arguments = [],
+            commands = [], problems = []};
+}
+
+// ======== declaring
+
+bool cliIsName(name : string) {
+    if (name == "" || name.startsWith("-") || name.contains("=")) {
+        return false;
+    }
+    for (const letter : uint in name) {
+        if (letter <= 32 || letter == 127) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void cliAddOption(cli : Cli, added : CliOption) {
+    if (!cliIsName(added.name)) {
+        cli.problems.push("\"" + added.name + "\" is not an option name");
+    }
+    if (added.short != "" && (added.short.length != 1 || !cliIsName(added.short))) {
+        cli.problems.push("the short form of --" + added.name + " must be one letter, found \"" +
+                          added.short + "\"");
+    }
+    for (const other : CliOption in cli.options) {
+        if (other.name == added.name) {
+            cli.problems.push("option --" + added.name + " declared twice");
+        }
+        if (added.short != "" && other.short == added.short) {
+            cli.problems.push("option -" + added.short + " declared twice");
+        }
+    }
+    cli.options.push(added);
+}
+
+// An option that takes a value: `--name VALUE`, `--name=VALUE`, `-n VALUE` or `-nVALUE`. `short`
+// may be "". `valueName` stands for the value in the help.
+export void option(self : Cli, name : string, short : string, valueName : string, help : string) {
+    if (valueName == "") {
+        self.problems.push("option --" + name + " needs a name for its value");
+    }
+    cliAddOption(self, {name = name, short = short, valueName = valueName, help = help});
+}
+
+// An option without a value: `--name` or `-n`; several short ones may be written as `-abc`.
+export void flag(self : Cli, name : string, short : string, help : string) {
+    cliAddOption(self, {name = name, short = short, valueName = "", help = help});
+}
+
+void cliAddArgument(cli : Cli, added : CliArgument) {
+    if (!cliIsName(added.name)) {
+        cli.problems.push("\"" + added.name + "\" is not an argument name");
+    }
+    for (const other : CliArgument in cli.arguments) {
+        if (other.name == added.name) {
+            cli.problems.push("argument " + added.name + " declared twice");
+        }
+        if (other.need == CliNeed.Rest) {
+            cli.problems.push("argument " + added.name + " comes after the rest of the arguments");
+        }
+        if (other.need == CliNeed.Optional && added.need == CliNeed.Required) {
+            cli.problems.push("required argument " + added.name + " comes after an optional one");
+        }
+    }
+    cli.arguments.push(added);
+}
+
+// The next positional argument; the command line must have it.
+export void argument(self : Cli, name : string, help : string) {
+    cliAddArgument(self, {name = name, need = CliNeed.Required, help = help});
+}
+
+// The next positional argument; the command line may leave it out.
+export void optionalArgument(self : Cli, name : string, help : string) {
+    cliAddArgument(self, {name = name, need = CliNeed.Optional, help = help});
+}
+
+// All positional arguments that are left, none or more; `rest()` of the result has them.
+export void restArguments(self : Cli, name : string, help : string) {
+    cliAddArgument(self, {name = name, need = CliNeed.Rest, help = help});
+}
+
+// A subcommand with its own options and arguments. It is recognised as the first positional word.
+export Cli command(self : Cli, name : string, description : string) {
+    if (!cliIsName(name)) {
+        self.problems.push("\"" + name + "\" is not a command name");
+    }
+    for (const other : Cli in self.commands) {
+        if (other.name == name) {
+            self.problems.push("command " + name + " declared twice");
+        }
+    }
+    let child : Cli = newCli(name, description);
+    child.path = self.path + " " + name;
+    self.commands.push(child);
+    return child;
+}
+
+// ======== suggestions
+
+// The number of letters to add, remove or change to turn `left` into `right`.
+int cliDistance(left : string, right : string) {
+    let a : uint[] = left as uint[];
+    let b : uint[] = right as uint[];
+    let row : int[] = int.create(b.length + 1, 0);
+    for (let j : int = 0; j <= b.length; j += 1) {
+        row[j] = j;
+    }
+    for (let i : int = 1; i <= a.length; i += 1) {
+        let diagonal : int = row[0];
+        row[0] = i;
+        for (let j : int = 1; j <= b.length; j += 1) {
+            let above : int = row[j];
+            let cost : int = 1;
+            if (a[i - 1] == b[j - 1]) {
+                cost = 0;
+            }
+            row[j] = min(min(above + 1, row[j - 1] + 1), diagonal + cost);
+            diagonal = above;
+        }
+    }
+    return row[b.length];
+}
+
+// ", did you mean <prefix><candidate>?" for the closest candidate, "" when none is close.
+string cliSuggest(word : string, candidates : string[], prefix : string) {
+    if (word.length > 40) {
+        return "";
+    }
+    let best : string = "";
+    let bestDistance : int = 3;
+    for (const candidate : string in candidates) {
+        let distance : int = cliDistance(word, candidate);
+        if (distance < bestDistance && distance < candidate.length) {
+            best = candidate;
+            bestDistance = distance;
+        }
+    }
+    if (best == "") {
+        return "";
+    }
+    return ", did you mean " + prefix + best + "?";
+}
+
+// ======== parsing
+
+struct CliReader {
+    words : string[];
+    at : int;
+    optionsEnded : bool;
+    found : CliResult;
+    position : int; // how many declared arguments have a value
+}
+
+opt<CliOption> cliLong(cli : Cli, name : string) {
+    for (const each : CliOption in cli.options) {
+        if (each.name == name) {
+            return each;
+        }
+    }
+    return null;
+}
+
+opt<CliOption> cliShort(cli : Cli, letter : string) {
+    for (const each : CliOption in cli.options) {
+        if (each.short == letter) {
+            return each;
+        }
+    }
+    return null;
+}
+
+void cliRecord(reader : CliReader, name : string, value : string) {
+    reader.found.optionNames.push(name);
+    reader.found.optionValues.push(value);
+}
+
+// The word after an option that takes a value.
+Result<string> cliTakeValue(reader : CliReader, shown : string) {
+    if (reader.at >= reader.words.length) {
+        return Error("option " + shown + " needs a value");
+    }
+    let value : string = reader.words[reader.at];
+    let cli : Cli = reader.found.reached;
+    let isOption : bool = value == "--";
+    if (value.startsWith("--") && value != "--") {
+        let name : string = value.slice(2, value.length).split("=")[0];
+        isOption = cliLong(cli, name) != null || name == "help";
+    } else if (value.length > 1 && value.startsWith("-") && !isOption) {
+        isOption = cliShort(cli, value.at(1)) != null;
+    }
+    if (isOption) {
+        return Error("option " + shown + " needs a value, found " + value);
+    }
+    reader.at += 1;
+    return value;
+}
+
+// `--name` or `--name=value`.
+Result<void> cliReadLong(reader : CliReader, word : string) {
+    let cli : Cli = reader.found.reached;
+    let body : string = word.slice(2, word.length);
+    let name : string = body;
+    let attached : opt<string> = null;
+    let equals : opt<int> = body.indexOf("=");
+    if (equals != null) {
+        let at : int = equals ?? 0;
+        name = body.slice(0, at);
+        attached = body.slice(at + 1, body.length);
+    }
+    let known : opt<CliOption> = cliLong(cli, name);
+    if (known == null) {
+        if (name == "help" && attached == null) {
+            reader.found.helpWanted = true;
+            return;
+        }
+        let names : string[] = ["help"];
+        for (const each : CliOption in cli.options) {
+            names.push(each.name);
+        }
+        return Error("unknown option --" + name + cliSuggest(name, names, "--"));
+    }
+    let used : CliOption = known else {
+        return;
+    };
+    if (used.valueName == "") {
+        if (attached != null) {
+            return Error("option --" + name + " takes no value");
+        }
+        cliRecord(reader, name, "");
+        return;
+    }
+    let value : string = attached else {
+        cliRecord(reader, name, cliTakeValue(reader, "--" + name)?);
+        return;
+    };
+    cliRecord(reader, name, value);
+    return;
+}
+
+// `-a`, `-abc`, `-ovalue` or `-o value`.
+Result<void> cliReadShort(reader : CliReader, word : string) {
+    let cli : Cli = reader.found.reached;
+    let length : int = word.length;
+    for (let i : int = 1; i < length; i += 1) {
+        let letter : string = word.at(i);
+        let known : opt<CliOption> = cliShort(cli, letter);
+        if (known == null) {
+            if (letter == "h") {
+                reader.found.helpWanted = true;
+                continue;
+            }
+            let extra : string = "";
+            if (length > 2 && i == 1) {
+                let name : string = word.slice(1, length);
+                if (cliLong(cli, name) != null || name == "help") {
+                    extra = ", did you mean --" + name + "?";
+                }
+            }
+            return Error("unknown option -" + letter + extra);
+        }
+        let used : CliOption = known else {
+            return;
+        };
+        if (used.valueName == "") {
+            cliRecord(reader, used.name, "");
+            continue;
+        }
+        if (i + 1 < length) {
+            cliRecord(reader, used.name, word.slice(i + 1, length));
+        } else {
+            cliRecord(reader, used.name, cliTakeValue(reader, "-" + letter)?);
+        }
+        return;
+    }
+    return;
+}
+
+// True when `word` names a subcommand, which the reader then goes into.
+bool cliEnterCommand(reader : CliReader, word : string) {
+    if (reader.optionsEnded || reader.position > 0 || reader.found.restWords.length > 0) {
+        return false;
+    }
+    for (const child : Cli in reader.found.reached.commands) {
+        if (child.name == word) {
+            reader.found.reached = child;
+            reader.found.commandNames.push(word);
+            return true;
+        }
+    }
+    return false;
+}
+
+Result<void> cliReadPositional(reader : CliReader, word : string) {
+    if (cliEnterCommand(reader, word)) {
+        return;
+    }
+    let cli : Cli = reader.found.reached;
+    if (reader.position < cli.arguments.length && cli.arguments[reader.position].need != CliNeed.Rest) {
+        reader.found.found.push(word);
+        reader.position += 1;
+        return;
+    }
+    if (reader.position < cli.arguments.length) {
+        reader.found.restWords.push(word);
+        return;
+    }
+    if (cli.commands.length > 0 && cli.arguments.length == 0) {
+        let names : string[] = [];
+        for (const child : Cli in cli.commands) {
+            names.push(child.name);
+        }
+        return Error("unknown command '" + word + "'" + cliSuggest(word, names, ""));
+    }
+    return Error("unexpected argument '" + word + "'");
+}
+
+// A word such as `-5` is an argument when no option is called `5`.
+bool cliIsNegativeNumber(cli : Cli, word : string) {
+    let second : string = word.at(1);
+    return second.isDigit() && cliShort(cli, second) == null;
+}
+
+// The mistakes of the declarations, of this command and of the ones below it.
+opt<string> cliProblem(root : Cli) {
+    let open : Cli[] = [root];
+    while (open.length > 0) {
+        let cli : Cli = open[open.length - 1];
+        open.removeAt(open.length - 1);
+        if (cli.problems.length > 0) {
+            return cli.path + ": " + cli.problems[0];
+        }
+        for (const child : Cli in cli.commands) {
+            open.push(child);
+        }
+    }
+    return null;
+}
+
+// Reads the words of a command line, usually `args()` of "sys". Options of a command are accepted
+// after its name, those of the command above it before. Everything after `--` is an argument.
+// `--help` and `-h` (unless declared) only make `wantsHelp()` true; then missing arguments are no
+// error. An error names the word that is wrong.
+export Result<CliResult> parse(self : Cli, words : string[]) {
+    let problem : opt<string> = cliProblem(self);
+    if (problem != null) {
+        return Error("command line declaration of " + (problem ?? ""));
+    }
+    let found : CliResult = {reached = self, commandNames = [], declared = [], found = [],
+                             restWords = [], optionNames = [], optionValues = [], helpWanted = false};
+    let reader : CliReader = {words = words, at = 0, optionsEnded = false, found = found,
+                              position = 0};
+    while (reader.at < words.length) {
+        let word : string = words[reader.at];
+        reader.at += 1;
+        if (!reader.optionsEnded && word == "--") {
+            reader.optionsEnded = true;
+        } else if (reader.optionsEnded || word.length < 2 || !word.startsWith("-") ||
+                   cliIsNegativeNumber(found.reached, word)) {
+            cliReadPositional(reader, word)?;
+        } else if (word.startsWith("--")) {
+            cliReadLong(reader, word)?;
+        } else {
+            cliReadShort(reader, word)?;
+        }
+    }
+    let reached : Cli = found.reached;
+    for (const each : CliArgument in reached.arguments) {
+        found.declared.push(each.name);
+    }
+    if (!found.helpWanted && reader.position < reached.arguments.length &&
+        reached.arguments[reader.position].need == CliNeed.Required) {
+        return Error("missing argument <" + reached.arguments[reader.position].name + ">");
+    }
+    return found;
+}
+
+// ======== the result
+
+// The value of an option, the last one when it was given several times; null when it was not.
+export opt<string> option(self : CliResult, name : string) {
+    for (let i : int = self.optionNames.length - 1; i >= 0; i -= 1) {
+        if (self.optionNames[i] == name) {
+            return self.optionValues[i];
+        }
+    }
+    return null;
+}
+
+// Every value of an option that was given several times, in order.
+export string[] values(self : CliResult, name : string) {
+    let all : string[] = [];
+    for (let i : int = 0; i < self.optionNames.length; i += 1) {
+        if (self.optionNames[i] == name) {
+            all.push(self.optionValues[i]);
+        }
+    }
+    return all;
+}
+
+// True when the flag or option was given. Flags are asked by their long name.
+export bool flag(self : CliResult, name : string) {
+    return self.optionNames.contains(name);
+}
+
+// How many times it was given, for example 3 for `-vvv`.
+export int count(self : CliResult, name : string) {
+    let count : int = 0;
+    for (const each : string in self.optionNames) {
+        if (each == name) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+// A positional argument by its name. An error when it was left out or there is no such argument;
+// a required one is always there.
+export Result<string> argument(self : CliResult, name : string) {
+    let at : int = self.declared.indexOf(name) else {
+        return Error("argument: there is no argument \"" + name + "\"");
+    };
+    if (at >= self.found.length) {
+        return Error("missing argument <" + name + ">");
+    }
+    return self.found[at];
+}
+
+// True when the positional argument `name` was given.
+export bool has(self : CliResult, name : string) {
+    let at : int = self.declared.indexOf(name) else {
+        return false;
+    };
+    return at < self.found.length;
+}
+
+// The words that `restArguments` took, in order.
+export string[] rest(self : CliResult) {
+    return self.restWords;
+}
+
+// The subcommand that was named, "remote add" for one inside another; null when there was none.
+export opt<string> command(self : CliResult) {
+    if (self.commandNames.length == 0) {
+        return null;
+    }
+    return self.commandNames.join(" ");
+}
+
+// True when `--help` or `-h` was given: print `help()` and stop.
+export bool wantsHelp(self : CliResult) {
+    return self.helpWanted;
+}
+
+// The help of the command the line named, so `backup restore --help` shows that of `restore`.
+export string help(self : CliResult) {
+    return self.reached.help();
+}
+
+// ======== the help text
+
+// Two aligned columns under a title.
+void cliSection(out : string[], title : string, names : string[], texts : string[]) {
+    if (names.length == 0) {
+        return;
+    }
+    let width : int = 0;
+    for (const name : string in names) {
+        width = max(width, name.length);
+    }
+    out.push("");
+    out.push(title + ":");
+    for (let i : int = 0; i < names.length; i += 1) {
+        let text : string = texts[i].replace("\n", "\n" + " ".repeat(width + 4));
+        out.push(("  " + names[i].padEnd(width, " ") + "  " + text).trimEnd());
+    }
+}
+
+string cliArgumentShown(argument : CliArgument) {
+    if (argument.need == CliNeed.Required) {
+        return "<" + argument.name + ">";
+    }
+    if (argument.need == CliNeed.Optional) {
+        return "[" + argument.name + "]";
+    }
+    return "[" + argument.name + "...]";
+}
+
+// The help text: usage, description, arguments, options and commands, without a final newline.
+export string help(self : Cli) {
+    let usage : string = "Usage: " + self.path + " [options]";
+    if (self.commands.length > 0) {
+        usage = usage + " <command>";
+    }
+    let argumentNames : string[] = [];
+    let argumentTexts : string[] = [];
+    for (const each : CliArgument in self.arguments) {
+        usage = usage + " " + cliArgumentShown(each);
+        argumentNames.push(each.name);
+        argumentTexts.push(each.help);
+    }
+    let out : string[] = [usage];
+    if (self.description != "") {
+        out.push("");
+        out.push(self.description);
+    }
+    cliSection(out, "Arguments", argumentNames, argumentTexts);
+    let optionNames : string[] = [];
+    let optionTexts : string[] = [];
+    for (const each : CliOption in self.options) {
+        let shown : string = "    --" + each.name;
+        if (each.short != "") {
+            shown = "-" + each.short + ", --" + each.name;
+        }
+        if (each.valueName != "") {
+            shown = shown + " " + each.valueName;
+        }
+        optionNames.push(shown);
+        optionTexts.push(each.help);
+    }
+    if (cliLong(self, "help") == null) {
+        if (cliShort(self, "h") == null) {
+            optionNames.push("-h, --help");
+        } else {
+            optionNames.push("    --help");
+        }
+        optionTexts.push("show this help");
+    }
+    cliSection(out, "Options", optionNames, optionTexts);
+    let commandNames : string[] = [];
+    let commandTexts : string[] = [];
+    for (const child : Cli in self.commands) {
+        commandNames.push(child.name);
+        commandTexts.push(child.description);
+    }
+    cliSection(out, "Commands", commandNames, commandTexts);
+    return out.join("\n");
+}

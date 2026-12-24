@@ -1,0 +1,104 @@
+// `cli`: every wrong command line and every wrong declaration is an error with a message.
+// OUTPUT: unknown option --verbos, did you mean --verbose?
+// OUTPUT: unknown option --zzzzzz
+// OUTPUT: unknown option -x
+// OUTPUT: unknown option -v, did you mean --verbose?
+// OUTPUT: option --output needs a value
+// OUTPUT: option -o needs a value
+// OUTPUT: option --output needs a value, found --verbose
+// OUTPUT: option -o needs a value, found --
+// OUTPUT: option --verbose takes no value
+// OUTPUT: missing argument <source>
+// OUTPUT: unexpected argument 'b'
+// OUTPUT: unknown command 'restor', did you mean restore?
+// OUTPUT: unknown option --force
+// OUTPUT: missing argument <from>
+// OUTPUT: argument: there is no argument "nope"
+// OUTPUT: command line declaration of t: option --a declared twice
+// OUTPUT: command line declaration of t: option -a declared twice
+// OUTPUT: command line declaration of t: argument x declared twice
+// OUTPUT: command line declaration of t: required argument y comes after an optional one
+// OUTPUT: command line declaration of t: argument y comes after the rest of the arguments
+// OUTPUT: command line declaration of t: the short form of --long must be one letter, found "ab"
+// OUTPUT: command line declaration of t: "-x" is not an option name
+// OUTPUT: command line declaration of t c: option --a declared twice
+// OUTPUT: command line declaration of t: command c declared twice
+// NO_LEAK
+import { newCli, Cli, CliResult } from "cli";
+
+void fails(cli : Cli, words : string[]) {
+    let given : CliResult = cli.parse(words) catch e {
+        print(e.message);
+        return;
+    };
+    print("accepted");
+}
+
+int main() {
+    let cli : Cli = newCli("t", "");
+    cli.option("output", "o", "FILE", "");
+    cli.flag("verbose", "", "");
+    cli.argument("source", "");
+    fails(cli, ["--verbos"]);
+    fails(cli, ["--zzzzzz"]);
+    fails(cli, ["-x"]);
+    fails(cli, ["-verbose"]);
+    fails(cli, ["s", "--output"]);
+    fails(cli, ["s", "-o"]);
+    fails(cli, ["--output", "--verbose", "s"]);
+    fails(cli, ["-o", "--", "s"]);
+    fails(cli, ["--verbose=1", "s"]);
+    fails(cli, ["--verbose"]);
+    fails(cli, ["a", "b"]);
+    let commands : Cli = newCli("t", "");
+    let restore : Cli = commands.command("restore", "");
+    restore.argument("from", "");
+    fails(commands, ["restor"]);
+    fails(commands, ["--force"]);
+    fails(commands, ["restore"]);
+    let given : CliResult = cli.parse(["s"]) catch e {
+        print(e.message);
+        return 1;
+    };
+    let nope : string = given.argument("nope") catch e {
+        yield e.message;
+    };
+    print(nope);
+
+    let a : Cli = newCli("t", "");
+    a.flag("a", "", "");
+    a.flag("a", "", "");
+    fails(a, []);
+    let b : Cli = newCli("t", "");
+    b.flag("a", "a", "");
+    b.flag("b", "a", "");
+    fails(b, []);
+    let c : Cli = newCli("t", "");
+    c.argument("x", "");
+    c.argument("x", "");
+    fails(c, []);
+    let d : Cli = newCli("t", "");
+    d.optionalArgument("x", "");
+    d.argument("y", "");
+    fails(d, []);
+    let e : Cli = newCli("t", "");
+    e.restArguments("x", "");
+    e.optionalArgument("y", "");
+    fails(e, []);
+    let f : Cli = newCli("t", "");
+    f.flag("long", "ab", "");
+    fails(f, []);
+    let g : Cli = newCli("t", "");
+    g.flag("-x", "", "");
+    fails(g, []);
+    let h : Cli = newCli("t", "");
+    let inner : Cli = h.command("c", "");
+    inner.flag("a", "", "");
+    inner.flag("a", "", "");
+    fails(h, []);
+    let i : Cli = newCli("t", "");
+    i.command("c", "");
+    i.command("c", "");
+    fails(i, []);
+    return 0;
+}
