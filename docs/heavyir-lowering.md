@@ -389,6 +389,19 @@ Yalnız `shareable` tiplerin `retain`/`release`'i işarete bakar (`rc < 0` → `
 modülde `shareable` varsa string'inkiler de `rc < 0 && rc != -1` dalını taşır. `shareable` içermeyen modülün üretilen
 kodu bu mekanizma yokmuş gibidir. Grup sayacı atomiktir; sıfırda graf döngüleriyle birlikte bırakılır.
 
+## Dizi döngüsü sürümleme (`src/backend/ArrayLoopVersioning.*`)
+
+Yalnız `-O2`/`-O3`, `--debug` olmadan; LLVM boru hattında vektörleştiriciden hemen önce.
+
+- **Aday:** en içteki döngü; içinde çağrı, `volatile`/atomik erişim (yoklama), sınıfsız ya da `arrayheader` store yok.
+  Böyle bir döngü sürerken hiçbir dizinin boyu ve veri adresi değişemez (yeşil thread'ler yalnız yoklamada araya girer).
+- **Denetim:** `index u>= length → panic`; `index` döngü sayacının doğrusal işlevi (sabit adım), `length` döngüde değişmez.
+- **Kanıt (döngünün önünde):** başlık okunan dizi işaretçileri boş değil; başlıklar bir kez okunur; her denetimin ilk ve
+  son indeksi `[0, length)` içinde (32 bit indekste ayrıca `<= INT32_MAX`, sarma olmaz). Adım sayısı SCEV'den; o
+  bilemezse latch'in `next < bound` biçiminden (`bound <= MAX - adım + 1` şartıyla).
+- **Sonuç:** kanıt tutarsa denetimsiz ve başlığı önden okunmuş kopya, tutmazsa yazıldığı gibi döngü. Denetim hiçbir
+  zaman silinmez: sınır dışına çıkan program aynı erişimde, aynı etkilerden sonra panic verir.
+
 ## Bilinen sınırlar
 
 - **Döngüsel referanslar sızar.** RC döngülerinde ne yapılacağı açık soru (`PLAN.md`). Örn. `A.next = B`, `B.next = A`

@@ -20,6 +20,7 @@ struct SqtExpectations {
     // `load ptr` or `load i64` (the array header fields: data pointer, length), so the data pointer
     // of an array is loaded once, outside the write loop. Use int/uint element types in such tests.
     std::vector<std::string> noLoopLoads;
+    std::vector<std::string> uncheckedLoops; // functions with a loop copy without checks
     // `// NO_FUNCTION: .trim(`: the optimized LLVM IR defines no function whose header contains
     // this text (a std function nothing calls is not compiled).
     std::vector<std::string> noFunctions;

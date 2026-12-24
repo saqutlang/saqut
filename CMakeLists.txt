@@ -202,6 +202,7 @@ llvm_config(${target}
     linker
     transformutils
     ipo
+    instcombine
     scalaropts
     target
     targetparser

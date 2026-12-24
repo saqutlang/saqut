@@ -1,0 +1,16 @@
+// `j += 2` steps over the bound near the top of `int`: the counter wraps and the index leaves.
+int sum(values : int[], first : int, n : int) {
+    let total : int = 0;
+    for (let j : int = first; j < n; j += 2) {
+        total = total + values[j - first];
+    }
+    return total;
+}
+int main() {
+    print(sum([1, 2, 3, 4, 5], 2147483642, 2147483646));
+    print(sum([1, 2, 3, 4, 5], 2147483644, 2147483647));
+    return 0;
+}
+// OUTPUT: 4
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_wrapped_counter.sqt:5:25

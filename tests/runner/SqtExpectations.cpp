@@ -19,6 +19,7 @@ bool readListed(const std::string &line, SqtExpectations &expected) {
         {"// NO_CALLS: @", &SqtExpectations::noCalls},
         {"// NO_FUNCTION: ", &SqtExpectations::noFunctions},
         {"// NO_LOOP_LOADS: @", &SqtExpectations::noLoopLoads},
+        {"// UNCHECKED_LOOP: @", &SqtExpectations::uncheckedLoops},
         {"// NO_RUNTIME_CALL: ", &SqtExpectations::noRuntimeCall},
         {"// RUNTIME_CALL: ", &SqtExpectations::runtimeCall},
         {"// MAY_CYCLE: ", &SqtExpectations::mayCycle},

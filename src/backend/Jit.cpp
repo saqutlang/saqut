@@ -1,4 +1,5 @@
 #include "backend/Jit.h"
+#include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
 #include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
@@ -28,6 +29,8 @@
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/FileSystem.h>
 #include <llvm/Passes/PassBuilder.h>
+#include <llvm/Transforms/InstCombine/InstCombine.h>
+#include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Instrumentation/AddressSanitizer.h>
 #include <llvm/Transforms/Instrumentation/ThreadSanitizer.h>
 #include <llvm/Support/CommandLine.h>
@@ -315,6 +318,13 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
                       llvm::ThinOrFullLTOPhase phase) {
                     mpm.addPass(CallbackCallerSimplificationPass(
                         pb.buildFunctionSimplificationPipeline(level, phase)));
+                });
+            // in front of the vectorizer: a loop without checks and header reads can be vectorized
+            pb.registerVectorizerStartEPCallback(
+                [](llvm::FunctionPassManager &fpm, llvm::OptimizationLevel) {
+                    fpm.addPass(ArrayLoopVersioningPass());
+                    fpm.addPass(llvm::SimplifyCFGPass());
+                    fpm.addPass(llvm::InstCombinePass());
                 });
         }
         if (opts.optLevel == 0) {

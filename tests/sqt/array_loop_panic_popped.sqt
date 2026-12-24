@@ -1,0 +1,24 @@
+// A call in the loop shortens the array (recursive and not in tail position, so a call stays): every step reads the
+// length again and the panic comes.
+void shorten(values : int[], times : int) {
+    if (times > 0) {
+        shorten(values, times - 1);
+        values.pop();
+    }
+}
+int sum(values : int[], n : int) {
+    let total : int = 0;
+    for (let j : int = 0; j < n; j += 1) {
+        shorten(values, j / 1);
+        total = total + values[j];
+    }
+    return total;
+}
+int main() {
+    print(sum([1, 2, 3, 4], 2));
+    print(sum([1, 2, 3, 4], 3));
+    return 0;
+}
+// OUTPUT: 3
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_popped.sqt:13:25

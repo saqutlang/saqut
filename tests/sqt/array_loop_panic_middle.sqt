@@ -1,0 +1,16 @@
+// The second array is the short one: the panic is at its access, half way through the loop.
+void transfer(target : int[], source : int[], n : int) {
+    for (let j : int = 0; j < n; j += 1) {
+        target[j] = source[j];
+    }
+}
+int main() {
+    let target : int[] = int.create(8);
+    print("start");
+    transfer(target, [1, 2, 3, 4], 8);
+    print("after");
+    return 0;
+}
+// OUTPUT: start
+// PANIC: panic: array index out of bounds
+// PANIC_AT: array_loop_panic_middle.sqt:4:21
