@@ -117,9 +117,6 @@ FunctionInfo *StandardLibrary::declareRuntimePrimitive(const std::string &name) 
         // what `decimal.parse` answers before it converts (std/string.sqt)
         {"__decimal_problem", hir::RuntimeId::rt_dec_text_problem},
         {"__double_problem", hir::RuntimeId::rt_double_text_problem},
-        // the IEEE 754 form of a `double` (std/buffer.sqt)
-        {"__double_bits", hir::RuntimeId::rt_bits_of_f64},
-        {"__double_of_bits", hir::RuntimeId::rt_f64_of_bits},
         {"__cc_collect", hir::RuntimeId::rt_cc_collect},
         {"__cc_set_mode", hir::RuntimeId::rt_cc_set_mode},
         {"__cc_stat", hir::RuntimeId::rt_cc_stat},

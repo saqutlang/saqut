@@ -4,6 +4,7 @@
 // asked for. Reading past the end is an Error and leaves the position where it was.
 // Panic codes: none.
 
+import { bitsOf, fromBits } from "math";
 import { decode } from "utf8";
 
 // Bytes being written.
@@ -74,7 +75,7 @@ export void writeLong(self : Buffer, value : long) {
 
 // The eight bytes of the IEEE 754 form.
 export void writeDouble(self : Buffer, value : double) {
-    bufferPut(self, __double_bits(value) as ulong, 8);
+    bufferPut(self, bitsOf(value), 8);
 }
 
 // The bytes as they are, without a length.
@@ -156,7 +157,7 @@ export Result<long> readLong(self : BufferReader) {
 
 export Result<double> readDouble(self : BufferReader) {
     let bits : ulong = bufferTake(self, "readDouble", 8)?;
-    return __double_of_bits(bits as long);
+    return fromBits(bits);
 }
 
 // The next `count` bytes as a new array; a negative count is an error.
