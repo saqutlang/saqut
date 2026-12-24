@@ -1,0 +1,264 @@
+// `import { parseXml, XmlNode } from "xml";`
+// XML 1.0, well-formed, non-validating, UTF-8 only. There is no DTD: a DOCTYPE is refused and no
+// entity is ever defined or fetched. Namespaces are not resolved: `a:b` is a name like any other
+// and `xmlns` an ordinary attribute. Elements nest at most 512 deep. The reader is in
+// std/xmlparser.sqt, the character rules in std/xmlchars.sqt.
+
+import { xmlDocument } from "xmlparser";
+import { xmlSlice, xmlByte, xmlBadOffset, xmlBadReason, xmlIsName, xmlRepeated } from "xmlchars";
+
+export const xmlMaxDepth : int = 512;
+
+export struct XmlAttribute {
+    name : string;
+    value : string;
+}
+
+// One piece of the content of an element, in document order: a child element, or a run of
+// character data (then `element` is null).
+export struct XmlPart {
+    text : string;
+    element : opt<XmlNode>;
+}
+
+// An element. Comments, processing instructions and the XML declaration are not kept.
+export struct XmlNode {
+    name : string;
+    attributes : XmlAttribute[];
+    content : XmlPart[];
+}
+
+// The root element of a document. The error says the line, the column (in characters) and what
+// was expected.
+export Result<XmlNode> parseXml(text : string) {
+    return xmlDocument(text);
+}
+
+// ---- reading
+
+// The child elements, in document order.
+export XmlNode[] children(self : XmlNode) {
+    let found : XmlNode[] = [];
+    for (const part : XmlPart in self.content) {
+        let child : XmlNode = part.element else {
+            continue;
+        };
+        found.push(child);
+    }
+    return found;
+}
+
+// The child elements of this name (not their descendants).
+export XmlNode[] children(self : XmlNode, name : string) {
+    let found : XmlNode[] = [];
+    for (const part : XmlPart in self.content) {
+        let child : XmlNode = part.element else {
+            continue;
+        };
+        if (child.name == name) {
+            found.push(child);
+        }
+    }
+    return found;
+}
+
+// The one child of this name; none and more than one are errors.
+export Result<XmlNode> child(self : XmlNode, name : string) {
+    let found : XmlNode[] = self.children(name);
+    if (found.length == 1) {
+        return found[0];
+    }
+    if (found.isEmpty()) {
+        return Error("<" + self.name + "> has no child <" + name + ">");
+    }
+    return Error("<" + self.name + "> has " + (found.length as string) + " children <" + name +
+                 ">, expected one");
+}
+
+export opt<string> attribute(self : XmlNode, name : string) {
+    for (const attribute : XmlAttribute in self.attributes) {
+        if (attribute.name == name) {
+            return attribute.value;
+        }
+    }
+    return null;
+}
+
+// All character data of the element and its descendants, in document order, white space included.
+// Does not recurse; a tree made to contain itself never ends.
+export string text(self : XmlNode) {
+    let pieces : string[] = [];
+    let open : XmlNode[] = [self];
+    let next : int[] = [0];
+    while (!open.isEmpty()) {
+        let top : int = open.length - 1;
+        let at : int = next[top];
+        if (at >= open[top].content.length) {
+            __array_pop(open);
+            __array_pop(next);
+            continue;
+        }
+        next[top] = at + 1;
+        let part : XmlPart = open[top].content[at];
+        let inner : XmlNode = part.element else {
+            pieces.push(part.text);
+            continue;
+        };
+        open.push(inner);
+        next.push(0);
+    }
+    return pieces.join("");
+}
+
+// ---- building
+
+// An element without attributes and content. The name is checked by `toString`.
+export XmlNode newXmlNode(name : string) {
+    let attributes : XmlAttribute[] = [];
+    let content : XmlPart[] = [];
+    return {name = name, attributes = attributes, content = content};
+}
+
+// Adds the attribute, or gives the one of this name a new value.
+export void setAttribute(self : XmlNode, name : string, value : string) {
+    for (const attribute : XmlAttribute in self.attributes) {
+        if (attribute.name == name) {
+            attribute.value = value;
+            return;
+        }
+    }
+    self.attributes.push({name = name, value = value});
+}
+
+export void addText(self : XmlNode, text : string) {
+    if (text.byteLength > 0) {
+        self.content.push({text = text, element = null});
+    }
+}
+
+export void addChild(self : XmlNode, child : XmlNode) {
+    self.content.push({text = "", element = child});
+}
+
+// ---- writing
+
+// What a byte is written as; empty: as it is. A reader turns a written CR into a line feed, and
+// white space in an attribute value into spaces, so those are written as references.
+string xmlEscapeOf(value : int, inAttribute : bool) {
+    if (value == 38) {
+        return "&amp;";
+    }
+    if (value == 60) {
+        return "&lt;";
+    }
+    if (value == 62) {
+        return "&gt;";
+    }
+    if (value == 13) {
+        return "&#13;";
+    }
+    if (inAttribute && value == 34) {
+        return "&quot;";
+    }
+    if (inAttribute && value == 9) {
+        return "&#9;";
+    }
+    if (inAttribute && value == 10) {
+        return "&#10;";
+    }
+    return "";
+}
+
+Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
+    let bad : int = xmlBadOffset(text);
+    if (bad >= 0) {
+        return Error("toString: " + xmlBadReason(text, bad));
+    }
+    let start : int = 0;
+    for (let at : int = 0; at < text.byteLength; at += 1) {
+        let escape : string = xmlEscapeOf(xmlByte(text, at), inAttribute);
+        if (escape.byteLength > 0) {
+            out.push(xmlSlice(text, start, at));
+            out.push(escape);
+            start = at + 1;
+        }
+    }
+    if (start == 0) {
+        out.push(text);
+    } else {
+        out.push(xmlSlice(text, start, text.byteLength));
+    }
+    return;
+}
+
+Result<void> xmlWriteName(out : string[], name : string) {
+    if (!xmlIsName(name)) {
+        return Error("toString: \"" + name + "\" is not an XML name");
+    }
+    out.push(name);
+    return;
+}
+
+// `<name a="v"`, without the closing `>` or `/>`.
+Result<void> xmlWriteStart(out : string[], node : XmlNode) {
+    out.push("<");
+    xmlWriteName(out, node.name)?;
+    let names : string[] = [];
+    for (const attribute : XmlAttribute in node.attributes) {
+        names.push(attribute.name);
+        out.push(" ");
+        xmlWriteName(out, attribute.name)?;
+        out.push("=\"");
+        xmlWriteText(out, attribute.value, true)?;
+        out.push("\"");
+    }
+    let twice : string = xmlRepeated(names) else {
+        return;
+    };
+    return Error("toString: <" + node.name + "> has the attribute '" + twice + "' twice");
+}
+
+// The element as XML, without a declaration and without added white space. An error when the tree
+// cannot be written well-formed: a name that is no XML name, a character XML does not allow (also
+// as a reference), invalid UTF-8, an attribute twice, nesting deeper than 512.
+export Result<string> toString(self : XmlNode) {
+    let out : string[] = [];
+    let open : XmlNode[] = [];
+    let next : int[] = [];
+    let entering : opt<XmlNode> = self;
+    while (true) {
+        let node : XmlNode = entering else {
+            if (open.isEmpty()) {
+                break;
+            }
+            let top : int = open.length - 1;
+            let at : int = next[top];
+            if (at >= open[top].content.length) {
+                out.push("</" + open[top].name + ">");
+                __array_pop(open);
+                __array_pop(next);
+                continue;
+            }
+            next[top] = at + 1;
+            let part : XmlPart = open[top].content[at];
+            entering = part.element;
+            if (entering == null) {
+                xmlWriteText(out, part.text, false)?;
+            }
+            continue;
+        };
+        entering = null;
+        if (open.length >= xmlMaxDepth) {
+            return Error("toString: elements are nested deeper than " + (xmlMaxDepth as string));
+        }
+        xmlWriteStart(out, node)?;
+        if (node.content.isEmpty()) {
+            out.push("/>");
+        } else {
+            out.push(">");
+            open.push(node);
+            next.push(0);
+        }
+    }
+    return out.join("");
+}
