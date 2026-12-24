@@ -6,6 +6,7 @@
 // reason of the system.
 
 import { dirname, basename, join } from "path";
+import { sleep } from "thread";
 
 bool fsRead(path : string, offset : long, size : long, into : byte[]) : rt_fs_read from "runtime";
 bool fsWrite(path : string, data : byte[], mode : int) : rt_fs_write from "runtime";
@@ -250,6 +251,31 @@ export Result<void> truncate(self : File, size : long) {
 // Waits until what was written is really on the disk.
 export Result<void> sync(self : File) {
     fsControl(self, "sync", 3, 0)?;
+    return;
+}
+
+// Takes the lock of the file if nobody else holds it; false when another one does. The lock is
+// exclusive and advisory (it keeps out who asks for it, not who just writes), belongs to the open
+// file (threads that share a `File` share it) and ends with `unlock`, `close` or the program.
+export Result<bool> tryLock(self : File) {
+    return fsControl(self, "tryLock", 4, 0)? == 1;
+}
+
+// Like `tryLock`, but waits until the lock is free. The waiting thread sleeps and asks again (at
+// most 32 milliseconds apart); who waits longer is not served first.
+export Result<void> lock(self : File) {
+    let pause : int = 1;
+    while (fsControl(self, "lock", 4, 0)? == 0) {
+        sleep(pause);
+        if (pause < 32) {
+            pause = pause * 2;
+        }
+    }
+    return;
+}
+
+export Result<void> unlock(self : File) {
+    fsControl(self, "unlock", 5, 0)?;
     return;
 }
 
