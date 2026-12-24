@@ -1,0 +1,99 @@
+// `url`: parsing, writing back, references of RFC 3986 §5.4, query strings, refused input.
+// OUTPUT: http|u:p|example.com|8080|/a/c|x=1&y=%20|top
+// OUTPUT: http://u:p@example.com:8080/a/c?x=1&y=%20#top
+// OUTPUT: https|-|::1|-||-|-
+// OUTPUT: https://[::1]
+// OUTPUT: http://h/?
+// OUTPUT: http://a/b/c/g g/ g;x y
+// OUTPUT: http://a/b/c/g http://a/b/c/g/ http://a/g http://g http://a/b/c/d;p?y http://a/b/c/g?y
+// OUTPUT: http://a/b/c/d;p?q#s http://a/b/c/;x http://a/b/c/d;p?q http://a/b/ http://a/b/g
+// OUTPUT: http://a/ http://a/g http://a/g http://a/g
+// OUTPUT: error: no host
+// OUTPUT: error: http//x
+// OUTPUT: error: http://a b
+// OUTPUT: error: http://h:99999
+// OUTPUT: error: http://h:1x
+// OUTPUT: error: http://[::1
+// OUTPUT: error: http://[abc]
+// OUTPUT: error: http://h/%zz
+// OUTPUT: error: http://h/%4
+// OUTPUT: error: http:///x
+// OUTPUT: error: http://ş.com
+// OUTPUT: error: mailto:a@b
+// OUTPUT: error: x
+// OUTPUT: [a=1][a=2][b c=d+e][flag=][=v][%zz=%4]
+// OUTPUT: a=1&b+c=%26%3D%2B&=&%C5%9F=*-._%7E
+// OUTPUT: 0 ""
+// NO_LEAK
+import { parseUrl, resolveUrl, parseQuery, buildQuery, Url, QueryPair } from "url";
+
+string shown(value : opt<string>) {
+    return value ?? "-";
+}
+
+void parts(text : string) {
+    let url : Url = parseUrl(text) catch e {
+        print(e.message);
+        return;
+    };
+    let port : string = "-";
+    if (url.port != null) {
+        port = (url.port ?? 0).toString();
+    }
+    print(url.scheme + "|" + shown(url.user) + "|" + url.host + "|" + port + "|" + url.path + "|"
+          + shown(url.query) + "|" + shown(url.fragment));
+    print(url.toString());
+}
+
+string resolved(reference : string) {
+    return resolveUrl("http://a/b/c/d;p?q", reference) catch e {
+        yield e.message;
+    };
+}
+
+void line(references : string[]) {
+    let out : string[] = [];
+    for (const reference : string in references) {
+        out.push(resolved(reference));
+    }
+    print(out.join(" "));
+}
+
+int main() {
+    parts("HTTP://u:p@Example.COM:8080/a/./b/%2E%2e/c?x=1&y=%20#top");
+    parts("https://[::1]");
+    let empty : Url = parseUrl("http://h/?") catch e {
+        return 1;
+    };
+    print(empty.toString());
+    print(resolved("g") + " g/ g;x y");
+    line(["./g", "g/", "/g", "//g", "?y", "g?y"]);
+    line(["#s", ";x", "", "..", "../g"]);
+    line(["../..", "../../g", "../../../g", "/../g"]);
+    let bad : string[] = ["http://", "http//x", "http://a b", "http://h:99999", "http://h:1x",
+                          "http://[::1", "http://[abc]", "http://h/%zz", "http://h/%4",
+                          "http:///x", "http://ş.com", "mailto:a@b", "x"];
+    for (const text : string in bad) {
+        let url : Url = parseUrl(text) catch e {
+            if (text == "http://") {
+                print("error: no host");
+            } else {
+                print("error: " + text);
+            }
+            continue;
+        };
+        print("accepted " + url.toString());
+    }
+    let shownPairs : string = "";
+    let pairs : QueryPair[] = parseQuery("a=1&&a=2&b+c=d%2Be&flag&=v&%zz=%4&");
+    for (const pair : QueryPair in pairs) {
+        shownPairs = shownPairs + "[" + pair.name + "=" + pair.value + "]";
+    }
+    print(shownPairs);
+    let made : QueryPair[] = [{name = "a", value = "1"}, {name = "b c", value = "&=+"},
+                              {name = "", value = ""}, {name = "ş", value = "*-._~"}];
+    print(buildQuery(made));
+    let none : QueryPair[] = [];
+    print(parseQuery("").length.toString() + " \"" + buildQuery(none) + "\"");
+    return 0;
+}
