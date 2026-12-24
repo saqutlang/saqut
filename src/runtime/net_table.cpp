@@ -5,7 +5,9 @@
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
+#include <cerrno>
 #include <cstdio>
+#include <sys/socket.h>
 #include <unordered_map>
 
 namespace saqut::rt {
@@ -58,6 +60,17 @@ bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachm
         return false;
     record->attachment = attachment;
     return true;
+}
+
+bool netIsQuiet(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return false;
+    std::lock_guard<std::mutex> lock(record->lock);
+    char byte;
+    return record->descriptor >= 0 &&
+           recv(record->descriptor, &byte, 1, MSG_PEEK | MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK);
 }
 
 std::shared_ptr<NetAttachment> netAttachment(int64_t connection) {

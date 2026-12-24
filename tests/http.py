@@ -18,6 +18,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with `-I`
+import http_client
+
 SERVER = r"""
 import { httpListen, fileResponse, textResponse, headerValue, matchPath, HttpServer, HttpExchange,
          HttpRequest, HttpResponse, HttpHeader } from "http";
@@ -691,6 +694,12 @@ def main():
                                capture_output=True, timeout=300)
         check("build", 0, built.returncode)
         aot = [str(binary)]
+        client = work / "client.sqt"
+        client.write_text(http_client.CLIENT)
+        fetcher = work / "client"
+        built = subprocess.run([saqut, "build", str(client), "-o", str(fetcher)],
+                               capture_output=True, timeout=300)
+        check("build of the client", (0, b""), (built.returncode, built.stderr))
         with ThreadPoolExecutor(4) as pool:
             jobs = []
             if wanted:
@@ -698,6 +707,9 @@ def main():
                 for name in wanted:
                     if name in by_name:
                         jobs.append(pool.submit(guarded, name, by_name[name], run, site))
+                    elif name == "client":
+                        jobs.append(pool.submit(guarded, name, http_client.run_clients,
+                                                [str(fetcher)], work, check))
                     elif name == "shared":
                         jobs.append(pool.submit(guarded, name, serve_all, run, site, name))
             else:
@@ -707,6 +719,8 @@ def main():
                 jobs.append(pool.submit(guarded, "aot", serve_all, aot, site, "aot"))
                 jobs += [pool.submit(guarded, "aot " + f.__name__, f, aot, site)
                          for f in (times_of_requests, close_while_busy)]
+                jobs.append(pool.submit(guarded, "client", http_client.run_clients,
+                                        [str(fetcher)], work, check))
             for job in jobs:
                 job.result()
     finally:

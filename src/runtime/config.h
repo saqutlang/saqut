@@ -63,6 +63,7 @@ inline constexpr int kHttpReplyMillis = 60000;
 inline constexpr int kHttpLingerMillis = 1000;
 inline constexpr int kHttpConnectionLimit = 1024;
 inline constexpr size_t kHttpReadBytes = size_t(16) << 10;
+inline constexpr int kHttpIdlePerHost = 8; // kept client connections of one host and port
 
 // `send` / `spawn` move a struct or array only when nothing outside it refers to it (K-120/24c). false only to
 // measure what the check costs (bench/send_*.sqt): without it an alias can reach another thread's data.

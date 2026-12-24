@@ -1,0 +1,120 @@
+// The client against a server in the same program: fetch, streaming, several threads at once, a
+// thread that leaves early, errors as values. Nothing is left open (kept connections included).
+// OUTPUT: 200 text/plain; charset=utf-8 GET /a?q=1
+// OUTPUT: 404 GET /missing
+// OUTPUT: 200 POST /p data
+// OUTPUT: 160
+// OUTPUT: 200 GET /s
+// OUTPUT: httpFetch "https://example.com/": https is not supported
+// OUTPUT: httpFetch "nonsense": parseUrl: expected `scheme://`
+// OUTPUT: read: `max` must be at least 1
+// NO_LEAK
+import { httpListen, httpGet, httpFetch, httpOpen, textResponse, headerValue, HttpServer,
+         HttpExchange, HttpResponse, HttpFetch, HttpIncoming } from "http";
+
+void serve(server : HttpServer) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        let text : string = exchange.request.method + " " + exchange.request.path;
+        if (exchange.request.query != "") {
+            text = text + "?" + exchange.request.query;
+        }
+        if (!exchange.request.body.isEmpty()) {
+            text = text + " " + exchange.request.body as string;
+        }
+        let status : int = 200;
+        if (exchange.request.path == "/missing") {
+            status = 404;
+        }
+        exchange.reply(textResponse(status, text)) catch e {
+            print(e.message);
+        };
+    }
+}
+
+void repeat(url : string, done : channel<int>) {
+    let good : int = 0;
+    for (let i : int = 0; i < 20; i += 1) {
+        let response : HttpResponse = httpGet(url) catch e {
+            print(e.message);
+            done.send(good);
+            return;
+        };
+        if (response.status == 200) {
+            good += 1;
+        }
+    }
+    done.send(good);
+}
+
+string shortened(message : string) {
+    let parts : string[] = message.split(";");
+    let words : string[] = parts[0].split(" at the start");
+    return words[0];
+}
+
+Result<void> run(base : string) {
+    let first : HttpResponse = httpGet(base + "/a?q=1")?;
+    print(first.status.toString() + " " + (headerValue(first.headers, "content-type") ?? "?")
+          + " " + first.body as string);
+    let second : HttpResponse = httpGet(base + "/missing")?;
+    print(second.status.toString() + " " + second.body as string);
+    let request : HttpFetch = {url = base + "/p", method = "POST", body = "data" as byte[]};
+    let third : HttpResponse = httpFetch(request)?;
+    print(third.status.toString() + " " + third.body as string);
+    let done : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn repeat(base + "/t", copy done);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        total += done.receive() ?? 0;
+    }
+    print(total.toString());
+    let fetch : HttpFetch = {url = base + "/s"};
+    let incoming : HttpIncoming = httpOpen(fetch)?;
+    let all : byte[] = [];
+    while (true) {
+        let part : byte[] = incoming.read(2)?;
+        if (part.isEmpty()) {
+            break;
+        }
+        for (const b : byte in part) {
+            all.push(b);
+        }
+    }
+    incoming.close();
+    print(incoming.status.toString() + " " + all as string);
+    let bad : string[] = ["https://example.com/", "nonsense"];
+    for (const url : string in bad) {
+        let none : HttpResponse = httpGet(url) catch e {
+            print(shortened(e.message));
+            continue;
+        };
+    }
+    let other : HttpIncoming = httpOpen(fetch)?;
+    let nothing : byte[] = other.read(0) catch e {
+        let parts : string[] = e.message.split(": ");
+        print("read: " + parts[parts.length - 1]);
+        yield [];
+    };
+    other.close();
+    return;
+}
+
+int main() {
+    let server : HttpServer = httpListen("127.0.0.1", 0) catch e {
+        print(e.message);
+        return 1;
+    };
+    spawn serve(copy server);
+    run("http://127.0.0.1:" + server.port.toString()) catch e {
+        print(e.message);
+    };
+    server.close();
+    return 0;
+}

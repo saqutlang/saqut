@@ -26,6 +26,8 @@ void netCloseConnection(int64_t connection);
 void netCloseListener(int64_t listener);
 
 // Empty / 0 when there is no such record.
+// True: an open connection with nothing to read: not closed by the peer, no stray bytes.
+bool netIsQuiet(int64_t connection);
 int netLocalPort(int64_t listener);
 std::string netRemoteAddress(int64_t connection);
 int netRemotePort(int64_t connection);

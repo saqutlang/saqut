@@ -1,11 +1,13 @@
 // `import { httpListen, fileResponse, HttpServer, HttpExchange } from "http";`
-// An HTTP/1.1 server (docs/research/native-libraries.md §4, §5). Reading, checking and framing
-// are C++ (src/runtime/http_*.cpp, with llhttp); what is not hot or security critical is here.
+// An HTTP/1.1 server and client (docs/research/native-libraries.md §4, §5). Reading, checking and
+// framing are C++ (src/runtime/http_*.cpp, with llhttp); what is not hot or security critical is here.
 
 import { isDirectory, isFile, readFile } from "fs";
 import { extension } from "path";
+import { parseUrl, resolveUrl, Url } from "url";
+import { monotonicNanos } from "time";
 
-long httpOpen(address : string, port : int, why : byte[]) : rt_http_open from "runtime";
+long httpServerOpen(address : string, port : int, why : byte[]) : rt_http_open from "runtime";
 int httpPort(server : long) : rt_http_port from "runtime";
 long httpNextConnection(server : long) : rt_http_next_connection from "runtime";
 void httpServe(connection : long) : rt_http_serve from "runtime";
@@ -70,7 +72,7 @@ void httpAcceptConnections(server : long) {
 // connection is closed after 60 s; at most 1024 connections are open at once.
 export Result<HttpServer> httpListen(address : string, port : int) {
     let why : byte[] = [];
-    let id : long = httpOpen(address, port, why);
+    let id : long = httpServerOpen(address, port, why);
     if (id < 0) {
         return Error("httpListen \"" + address + "\": " + why as string);
     }
@@ -335,4 +337,297 @@ export HttpResponse fileResponse(root : string, request : HttpRequest) {
     };
     let headers : HttpHeader[] = [{name = "Content-Type", value = httpContentType(file)}];
     return {status = 200, headers = headers, body = body};
+}
+
+// ======== client
+
+long httpSend(host : string, port : int, head : string, body : byte[], flags : int, timeout : int,
+              why : byte[]) : rt_http_client_send from "runtime";
+int httpHead(response : long, texts : string[]) : rt_http_client_head from "runtime";
+bool httpReadBody(response : long, max : int, into : byte[], why : byte[]) : rt_http_client_read
+    from "runtime";
+bool httpReadAll(response : long, limit : int, into : byte[], why : byte[])
+    : rt_http_client_read_all from "runtime";
+void httpEnd(response : long) : rt_http_client_close from "runtime";
+
+// What to ask for. Only `url` (`http://...`) is needed. `method` is "GET" without it. `Host`,
+// `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade` and `Expect` are written by the
+// library and must not be among `headers`. `timeout` is in milliseconds (30000) and `maxRedirects`
+// (5) says how many redirects are followed; 0 gives the redirect back as it is. `maxBody` (16 MiB)
+// bounds the body that `httpFetch` collects.
+export struct HttpFetch {
+    url : string;
+    method : opt<string>;
+    headers : opt<HttpHeader[]>;
+    body : opt<byte[]>;
+    timeout : opt<int>;
+    maxRedirects : opt<int>;
+    maxBody : opt<int>;
+}
+
+// A response whose body is still to be read; `url` is the address after the redirects.
+export struct HttpIncoming {
+    id : long;
+    status : int;
+    headers : HttpHeader[];
+    url : string;
+}
+
+// What goes out now; redirects change it.
+struct HttpOutgoing {
+    url : Url;
+    method : string;
+    headers : HttpHeader[];
+    body : byte[];
+}
+
+bool httpIsToken(text : string) {
+    if (text == "") {
+        return false;
+    }
+    let marks : string = "!#$%&'*+-.^_`|~";
+    for (const value : byte in text as byte[]) {
+        let code : int = value as int;
+        let letter : bool = code >= 65 && code <= 90 || code >= 97 && code <= 122;
+        if (!letter && !(code >= 48 && code <= 57)) {
+            let one : byte[] = [value];
+            if (code > 126 || !marks.contains(one as string)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// CR or LF in a value would let data add fields of its own.
+bool httpIsValue(text : string) {
+    for (const value : byte in text as byte[]) {
+        let code : int = value as int;
+        if (code < 32 && code != 9 || code == 127) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Result<void> httpCheckFields(headers : HttpHeader[]) {
+    let written : string[] = ["host", "content-length", "connection", "transfer-encoding",
+                             "upgrade", "expect"];
+    for (const header : HttpHeader in headers) {
+        if (!httpIsToken(header.name)) {
+            return Error("bad header name");
+        }
+        if (!httpIsValue(header.value)) {
+            return Error("control character in the value of header `" + header.name + "`");
+        }
+        for (const name : string in written) {
+            if (httpSameName(header.name, name)) {
+                return Error("header `" + header.name + "` is written by the library");
+            }
+        }
+    }
+    return;
+}
+
+Result<Url> httpClientUrl(text : string) {
+    let url : Url = parseUrl(text)?;
+    if (url.scheme == "https") {
+        return Error("https is not supported; put a proxy that speaks TLS (such as nginx) " +
+                     "between this program and the server and use http://");
+    }
+    if (url.scheme != "http") {
+        return Error("only http:// addresses can be fetched, not " + url.scheme + "://");
+    }
+    if (url.user != null) {
+        return Error("a user in the address is not supported; send an Authorization header");
+    }
+    return url;
+}
+
+int httpPortOf(url : Url) {
+    return url.port ?? 80;
+}
+
+// The request line and the fields, with the empty line that ends them.
+string httpRequestHead(out : HttpOutgoing) {
+    let url : Url = copy out.url;
+    let target : string = url.path;
+    if (target == "") {
+        target = "/";
+    }
+    if (url.query != null) {
+        target = target + "?" + (url.query ?? "");
+    }
+    let host : string = url.host;
+    if (host.contains(":")) {
+        host = "[" + host + "]";
+    }
+    if (httpPortOf(url) != 80) {
+        host = host + ":" + httpPortOf(url).toString();
+    }
+    let lines : string[] = [out.method + " " + target + " HTTP/1.1", "Host: " + host,
+                           "Connection: keep-alive"];
+    for (const header : HttpHeader in out.headers) {
+        lines.push(header.name + ": " + header.value);
+    }
+    if (!out.body.isEmpty() || out.method == "POST" || out.method == "PUT"
+        || out.method == "PATCH") {
+        lines.push("Content-Length: " + out.body.length.toString());
+    }
+    return lines.join("\r\n") + "\r\n\r\n";
+}
+
+Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWhole : bool) {
+    if (out.url.host.contains("%")) {
+        return Error("a `%` in the host is not supported");
+    }
+    let flags : int = 0;
+    if (out.method == "HEAD") {
+        flags = 1;
+    }
+    if (out.method == "HEAD" || out.method == "GET") {
+        flags = flags | 2;
+    }
+    if (boundWhole) {
+        flags = flags | 4;
+    }
+    let why : byte[] = [];
+    let id : long = httpSend(out.url.host, httpPortOf(out.url), httpRequestHead(out), out.body,
+                             flags, timeout, why);
+    if (id < 0) {
+        return Error(why as string);
+    }
+    let texts : string[] = [];
+    let status : int = httpHead(id, texts);
+    let headers : HttpHeader[] = [];
+    for (let i : int = 0; i + 1 < texts.length; i += 2) {
+        headers.push({name = texts[i], value = texts[i + 1]});
+    }
+    let incoming : HttpIncoming = {id = id, status = status, headers = headers,
+                                   url = out.url.toString()};
+    return incoming;
+}
+
+// Changes `out` for the redirect that `status` and `location` ask for.
+Result<void> httpRedirect(out : HttpOutgoing, status : int, location : string) {
+    let next : Url = httpClientUrl(resolveUrl(out.url.toString(), location)?)?;
+    let toGet : bool = status == 303 && out.method != "HEAD"
+        || (status == 301 || status == 302) && out.method == "POST";
+    let elsewhere : bool = next.host != out.url.host || httpPortOf(next) != httpPortOf(out.url);
+    let kept : HttpHeader[] = [];
+    for (const header : HttpHeader in out.headers) {
+        let secret : bool = httpSameName(header.name, "authorization")
+            || httpSameName(header.name, "cookie")
+            || httpSameName(header.name, "proxy-authorization");
+        let ofBody : bool = httpSameName(header.name, "content-type")
+            || httpSameName(header.name, "content-encoding");
+        if (!(elsewhere && secret) && !(toGet && ofBody)) {
+            kept.push(header);
+        }
+    }
+    out.headers = kept;
+    if (toGet) {
+        out.method = "GET";
+        let none : byte[] = [];
+        out.body = none;
+    }
+    out.url = next;
+    return;
+}
+
+// The first response that is not a redirect to follow.
+Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
+    let method : string = fetch.method ?? "GET";
+    if (!httpIsToken(method) || method == "CONNECT") {
+        return Error("bad method \"" + method + "\"");
+    }
+    let none : HttpHeader[] = [];
+    let headers : HttpHeader[] = fetch.headers ?? none;
+    httpCheckFields(headers)?;
+    let timeout : int = fetch.timeout ?? 30000;
+    let left : int = fetch.maxRedirects ?? 5;
+    if (timeout <= 0 || left < 0) {
+        return Error("`timeout` must be positive and `maxRedirects` must not be negative");
+    }
+    let empty : byte[] = [];
+    let out : HttpOutgoing = {url = httpClientUrl(fetch.url)?, method = method,
+                              headers = headers, body = fetch.body ?? empty};
+    let limit : int = left;
+    let started : long = monotonicNanos();
+    while (true) {
+        let spent : long = (monotonicNanos() - started) / 1000000;
+        if (spent >= timeout as long) {
+            return Error("timed out");
+        }
+        let incoming : HttpIncoming = httpExchangeOnce(out, timeout - (spent as int),
+                                                       boundWhole)?;
+        let status : int = incoming.status;
+        let moves : bool = status == 301 || status == 302 || status == 303 || status == 307
+            || status == 308;
+        let location : opt<string> = headerValue(incoming.headers, "location");
+        if (!moves || location == null || limit == 0) {
+            return incoming;
+        }
+        // a short body is read, so that the connection can be used again
+        let skipped : byte[] = [];
+        let ignored : byte[] = [];
+        httpReadAll(incoming.id, 65536, skipped, ignored);
+        httpEnd(incoming.id);
+        if (left == 0) {
+            return Error("more than " + limit.toString() + " redirects");
+        }
+        left -= 1;
+        httpRedirect(out, status, location ?? "")?;
+    }
+    return Error("unreachable");
+}
+
+// Sends the request and returns as soon as the header section of the response is there; the body
+// is read with `read`. Redirects are followed. `timeout` bounds the way to the header section and
+// then every `read` separately. Close what you open.
+export Result<HttpIncoming> httpOpen(fetch : HttpFetch) {
+    let incoming : HttpIncoming = httpFollow(fetch, false) catch e {
+        return Error("httpOpen \"" + fetch.url + "\": " + e.message);
+    };
+    return incoming;
+}
+
+// The next part of the body, at most `max` bytes; an empty array: it has ended.
+export Result<byte[]> read(self : HttpIncoming, max : int) {
+    let data : byte[] = [];
+    let why : byte[] = [];
+    if (!httpReadBody(self.id, max, data, why)) {
+        return Error("read \"" + self.url + "\": " + why as string);
+    }
+    return data;
+}
+
+// Ends the response. A connection whose body was not read to the end is closed.
+export void close(self : HttpIncoming) {
+    httpEnd(self.id);
+}
+
+// Sends the request and collects the whole response. A status such as 404 is not an error;
+// `timeout` bounds everything together.
+export Result<HttpResponse> httpFetch(fetch : HttpFetch) {
+    let incoming : HttpIncoming = httpFollow(fetch, true) catch e {
+        return Error("httpFetch \"" + fetch.url + "\": " + e.message);
+    };
+    let body : byte[] = [];
+    let why : byte[] = [];
+    let limit : int = fetch.maxBody ?? 16777216;
+    let fine : bool = httpReadAll(incoming.id, limit, body, why);
+    httpEnd(incoming.id);
+    if (!fine) {
+        return Error("httpFetch \"" + fetch.url + "\": " + why as string);
+    }
+    let response : HttpResponse = {status = incoming.status, headers = incoming.headers,
+                                   body = body};
+    return response;
+}
+
+// `httpFetch` of the address with `GET`.
+export Result<HttpResponse> httpGet(url : string) {
+    let fetch : HttpFetch = {url = url};
+    return httpFetch(fetch);
 }
