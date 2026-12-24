@@ -81,6 +81,10 @@ def check(name, expected, got):
         print("  [FAIL] terminal: %s: expected %r, got %r" % (name, expected, got))
 
 
+# an ASan build takes these signals before the program does
+SIGNALS_TO_PROGRAM = "handle_sigbus=0:handle_sigfpe=0"
+
+
 class Terminal:
     """A program on a new pseudo-terminal, which is its controlling one."""
 
@@ -100,7 +104,8 @@ class Terminal:
         streams = {"stdin": self.slave, "stdout": self.slave, "stderr": self.slave}
         streams.update(dict(redirect))
         self.process = subprocess.Popen(command, preexec_fn=controlling,
-                                        env=dict(os.environ, **(environment or {})), **streams)
+                                        env=dict(os.environ, ASAN_OPTIONS=SIGNALS_TO_PROGRAM,
+                                                 **(environment or {})), **streams)
 
     def resize(self, columns, rows):
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
