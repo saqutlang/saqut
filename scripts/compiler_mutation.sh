@@ -425,7 +425,7 @@ for n in $MUTATIONS; do
   # the editor rules: their own test binary, built next to saqut
   case $n in 28[0-7]|42[0-9]|43[01]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 57[3-8]) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
-  case $n in 623) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
+  case $n in 617|623) binary="$(dirname "$SQ")/saqut-language-tests"; suite=; label='language tests'; marker=': failed: ' ;; esac
   case $n in 62[1245]|633) binary="$(dirname "$SQ")/frontendtest"; suite=; label='frontend tests' ;; esac
   case $n in 30[0-4]) binary="$(dirname "$SQ")/saqut-adapter-tests"; suite=; label='debug adapter checks'; marker='\[FAIL\]' ;; esac
   case $n in 289|29[0-9]) binary="$(dirname "$SQ")/saqut-debugger-tests"; suite=; label='debugger tests' ;; esac
