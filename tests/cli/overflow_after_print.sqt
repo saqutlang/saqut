@@ -1,0 +1,12 @@
+// The line printed before the overflow must not stay in the buffer of stdout. Run by
+// tests/sqt_cli.sh through a pipe.
+
+// Multiply and add: a release build (where `int` wraps, K-80) cannot turn this into a loop.
+int deep(n : int) {
+    return deep(n + 1) * 3 + 1;
+}
+
+int main() {
+    print("before");
+    return deep(0);
+}
