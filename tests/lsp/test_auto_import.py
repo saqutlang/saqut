@@ -300,13 +300,13 @@ class CompletionTest(AutoImportCase):
         self.server.alive()
 
     def test_created_changed_and_deleted_files(self):
-        uri, text, offset, items = self.complete(main_using("fres|"))
-        self.assertEqual(self.imported(items, "fresh"), [])
-        path = self.write("new.sqt", "export int fresh() { return 1; }\n")
+        uri, text, offset, items = self.complete(main_using("qfres|"))
+        self.assertEqual(self.imported(items, "qfresh"), [])
+        path = self.write("new.sqt", "export int qfresh() { return 1; }\n")
         found = lambda: [i["label"] for i in self.imported(self.complete_raw(uri, text, offset))]
-        self.assertIn("fresh", found())
-        path.write_text("export int freshest() { return 1; }\n")
-        self.assertEqual(found(), ["freshest"])
+        self.assertIn("qfresh", found())
+        path.write_text("export int qfreshest() { return 1; }\n")
+        self.assertEqual(found(), ["qfreshest"])
         path.unlink()
         self.assertEqual(found(), [])
 
