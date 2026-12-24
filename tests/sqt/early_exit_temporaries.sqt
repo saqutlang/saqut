@@ -1,0 +1,409 @@
+// An owned value that waits while a later operand is evaluated is released when that operand leaves
+// (`?`, `return`, `break`, `continue`, `yield`): every place that holds operands, on the failing
+// and on the succeeding path, and the values are used again afterwards.
+// DEBUG: on
+// NO_LEAK
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: 3
+// OUTPUT: 5
+// OUTPUT: 2
+// OUTPUT: calls 22 20
+// OUTPUT: members 2 2
+// OUTPUT: literals 6 4
+// OUTPUT: stores 2 2
+// OUTPUT: nested 14 14
+// OUTPUT: objects 2 2
+// OUTPUT: loops 1 2 3 4 5
+// OUTPUT: blocks 4 4
+// OUTPUT: threads 2 2
+// OUTPUT: after p0 p0 1
+
+struct Box {
+    pieces : string[];
+    name : string;
+    table : string[];
+}
+
+struct Pair {
+    left : string;
+    right : string[];
+}
+
+interface Shown {
+    string show(a : string, b : string);
+}
+
+class Base implements Shown {
+    public name : string;
+
+    Base(name : string, more : string) {
+        this.name = name + more;
+    }
+
+    public virtual string show(a : string, b : string) {
+        return this.name + a + b;
+    }
+}
+
+class Derived extends Base {
+    Derived(name : string, more : string) {
+        super(name + "d", more);
+    }
+
+    public override string show(a : string, b : string) {
+        return "D" + this.name + a + b;
+    }
+}
+
+class Guarded {
+    public text : string;
+
+    Guarded(flag : opt<string>) {
+        this.text = "t" + "u";
+        this.text = this.text + (flag else { return; });
+    }
+}
+
+string text(n : int) {
+    return "s" + n.toString();
+}
+
+string[] list(n : int) {
+    return ["l" + n.toString()];
+}
+
+Result<string> give(bad : bool) {
+    if (bad) {
+        return Error("no " + text(1));
+    }
+    return "g" + text(2);
+}
+
+Result<int> index(bad : bool) {
+    if (bad) {
+        return Error("no index");
+    }
+    return 0;
+}
+
+void take(a : string[], b : string) {
+}
+
+void three(a : string, b : string[], c : string) {
+}
+
+T second<T>(a : string, b : T) {
+    return b;
+}
+
+int count(...parts : string[]) {
+    return parts.length;
+}
+
+Box makeBox() {
+    return { pieces = list(1), name = text(1), table = list(2) };
+}
+
+// calls: plain, generic, variadic, builtin, std members, a lambda value, a function argument
+Result<void> receiver(box : Box, bad : bool) {
+    box.pieces.push(give(bad)?);
+    return;
+}
+
+Result<void> arguments(box : Box, bad : bool) {
+    take(box.pieces, give(bad)?);
+    return;
+}
+
+Result<void> temporaries(box : Box, bad : bool) {
+    take(["a" + box.pieces.length.toString()], give(bad)?);
+    return;
+}
+
+Result<void> generic(box : Box, bad : bool) {
+    print(second(text(3) + box.name, give(bad)?).length);
+    return;
+}
+
+Result<void> variadic(box : Box, bad : bool) {
+    count(text(1), box.name + "v", give(bad)?);
+    count(...list(3)) + count(...list(4)) + give(bad)?.length;
+    return;
+}
+
+Result<void> variadicSpread(box : Box, bad : bool) {
+    count(text(1), text(2), give(bad)? + box.name);
+    return;
+}
+
+Result<void> firstFails(box : Box, bad : bool) {
+    three(give(bad)?, list(1), give(false)?);
+    return;
+}
+
+Result<void> secondFails(box : Box, bad : bool) {
+    three(give(false)?, list(1), give(bad)?);
+    return;
+}
+
+Result<void> apply(f : string(string, string), box : Box, bad : bool) {
+    f(box.name + "f", give(bad)?);
+    return;
+}
+
+Result<void> lambdas(box : Box, bad : bool) {
+    apply(string(a : string, b : string) { return a + b; }, box, bad)?;
+    let keep : string = box.name + "k";
+    apply(string(a : string, b : string) { return keep + a + give(false) catch e { return e.message; } + b; }, box, bad)?;
+    return;
+}
+
+Result<string> concat(box : Box, bad : bool) {
+    return "x" + box.pieces.length.toString() + give(bad)?;
+}
+
+Result<void> printed(box : Box, bad : bool) {
+    print((text(4) + give(bad)?).length);
+    return;
+}
+
+// std members and builtins with several operands
+Result<void> members(box : Box, bad : bool) {
+    let a : bool = (text(1) + box.name).startsWith(give(bad)?);
+    let b : string = (box.name + "abc").slice(index(bad)?, 1);
+    let c : string = list(2).join(give(bad)?);
+    box.pieces.insert(index(bad)?, text(5) + give(bad)?);
+    box.pieces.removeAt(0);
+    let d : string[] = (box.name + ",q").split(give(bad)?);
+    let e : string = (text(6) + "z").replace(text(6), give(bad)?);
+    return;
+}
+
+// literals, also partly filled ones
+Result<string[]> arrayLiteral(box : Box, bad : bool) {
+    let a : string[] = ["q" + box.pieces.length.toString(), box.name, give(bad)?, text(7)];
+    return a;
+}
+
+Result<void> structLiteral(box : Box, bad : bool) {
+    let p : Pair = { left = text(1) + box.name, right = [text(2), give(bad)?] };
+    print(p.right.length);
+    return;
+}
+
+Result<void> wrapped(box : Box, bad : bool) {
+    let a : opt<string>[] = [text(1), give(bad)?];
+    let b : Result<string>[] = [text(2), Error(text(3)), give(bad)?];
+    let c : string[][] = [box.pieces, list(1), [give(bad)?]];
+    let d : Pair[] = [{ left = text(1), right = [give(bad)?] }];
+    let e : string[] = string.create(index(bad)? + 1, text(2) + give(bad)?);
+    return;
+}
+
+// assignments through an index or a field
+Result<void> stores(box : Box, bad : bool) {
+    box.table[index(bad)?] = text(1) + "i";
+    box.table[0] = give(bad)?;
+    list(1)[index(bad)?] = text(2);
+    makeBox().name = give(bad)?;
+    box.name = give(bad)?;
+    box.table[index(bad)?] += text(3);
+    makeBox().table[0] += give(bad)?;
+    makeBox().pieces[index(bad)?] += give(bad)?;
+    box.name += give(bad)?;
+    box.name = "p0";
+    return;
+}
+
+// deep: a value waits at several levels
+string glue(a : string, b : string) {
+    return a + b;
+}
+
+Result<void> deep(box : Box, bad : bool) {
+    glue(text(1), glue(box.name + "n", glue(text(2), give(bad)?)));
+    return;
+}
+
+Result<void> both(box : Box, bad : bool) {
+    glue(glue(text(1), give(false)?) + text(2), glue(text(3) + box.name, give(bad)?));
+    return;
+}
+
+Result<void> borrowedDeep(box : Box, bad : bool) {
+    take(box.pieces, glue(box.table[0], give(bad)?));
+    return;
+}
+
+Result<void> nestedResult(box : Box, bad : bool) {
+    glue(text(1) + box.name, give(bad) catch e { return e; });
+    return;
+}
+
+Result<void> coalesced(box : Box, bad : bool) {
+    glue(text(1) + box.name, give(true) ?? give(bad)?);
+    return;
+}
+
+// classes: constructor arguments, `super`, virtual and interface calls, a new mutex
+Result<void> constructed(box : Box, bad : bool) {
+    let b : Base = new Base(text(1) + box.name, give(bad)?);
+    let d : Base = new Derived(box.name, give(bad)?);
+    let s : Shown = d;
+    b.show(text(2), give(bad)?);
+    d.show(box.name + "v", give(bad)?);
+    s.show(text(3), give(bad)?);
+    new Base(text(1), "x").show(text(2), give(bad)?);
+    let m : mutex<string> = mutex<string>(give(bad)?);
+    let n : mutex<string> = mutex<string>(text(1) + give(bad)?);
+    let g : Guarded = new Guarded(if (bad) { yield null; } else { yield text(8); });
+    return;
+}
+
+// a `?` inside a lambda body leaves the lambda only; inside a yield block it leaves the function
+Result<void> feed(f : Result<string>(string), box : Box) {
+    take(box.pieces, f(box.name + "l")?);
+    return;
+}
+
+Result<void> inLambda(box : Box, bad : bool) {
+    feed(Result<string>(a : string) { return glue(a, give(bad)?); }, box)?;
+    return;
+}
+
+Result<void> inYield(box : Box, bad : bool) {
+    glue(text(1) + box.name, if (box.name == "p0") { yield glue(text(2), give(bad)?); } else { yield "no"; });
+    return;
+}
+
+// loops: `break` and `continue` from a `catch` operand while values wait
+void loops() {
+    let kept : string[] = [];
+    for (let i : int = 0; i < 6; i += 1) {
+        kept.push(glue(text(i) + "w", give(i == 0) catch e { continue; }));
+        take(list(i), glue(text(i), give(i == 5) catch e { break; }));
+    }
+    let line : string = "loops";
+    for (const value : string in kept) {
+        line = line + " " + value.slice(1, 2);
+    }
+    print(line);
+    let j : int = 0;
+    while (j < 4) {
+        j += 1;
+        let all : string[] = [text(j), list(j)[0] + text(j), give(j > 2) catch e { break; }];
+    }
+    for (const s : string in list(1)) {
+        three(s + "a", list(2), give(true) catch e { continue; });
+    }
+}
+
+// value blocks: `yield` out of an inner form, `return` out of a `switch`, loop expressions
+string[] blocks(box : Box, n : int) {
+    let out : string[] = [];
+    let a : string = glue(text(1) + box.name, switch (n) {
+        case 1: yield glue(text(2), give(true) catch e { yield "c"; });
+        case 2: return out;
+        default:
+            yield glue(text(3), if (n > 3) { return out; } else { yield "d"; });
+    });
+    out.push(a);
+    let b : string[] = for (let i : int = 0; i < 4; i += 1) {
+        yield glue(text(i) + box.name, give(i == 1) catch e { continue; });
+    };
+    let c : string[] = [text(9), if (n == 1) { yield glue(text(4), give(true) ?? "e"); } else { yield "f"; }];
+    switch (glue(text(5), "s")) {
+        case "s5s":
+            take(list(1), give(true) catch e { return out; });
+        default:
+            out.push("never");
+    }
+    out.push("never");
+    return out;
+}
+
+// values that cross to a thread while a later argument leaves
+void worker(a : string[], b : string, done : channel<int>) {
+    done.send(a.length + b.length);
+}
+
+Result<void> threads(box : Box, bad : bool) {
+    let done : channel<int> = channel<int>(8);
+    let mine : string[] = [text(1)];
+    spawn worker(copy box.pieces, give(bad)?, done);
+    spawn worker(move mine, give(bad)?, done);
+    spawn worker(list(2), glue(text(1), give(bad)?), done);
+    let out : channel<string[]> = channel<string[]>(1);
+    let sent : string[] = [text(3)];
+    out.send(move sent);
+    let other : channel<string> = channel<string>(1);
+    other.send(glue(text(1), give(bad)?));
+    let small : channel<string> = channel<string>(index(bad)? + 1);
+    done.receive();
+    done.receive();
+    done.receive();
+    return;
+}
+
+void report(r : Result<void>, seen : int[]) {
+    r catch e {
+        seen[0] += 1;
+        return;
+    };
+    seen[1] += 1;
+}
+
+int main() {
+    let box : Box = { pieces = ["p0"], name = "p0", table = ["p0"] };
+    let calls : int[] = [0, 0];
+    let members_ : int[] = [0, 0];
+    let literals : int[] = [0, 0];
+    let stored : int[] = [0, 0];
+    let nested : int[] = [0, 0];
+    let objects : int[] = [0, 0];
+    let spawned : int[] = [0, 0];
+    for (const bad : bool in [false, true, false, true]) {
+        report(receiver(box, bad), calls);
+        report(arguments(box, bad), calls);
+        report(temporaries(box, bad), calls);
+        report(generic(box, bad), calls);
+        report(variadic(box, bad), calls);
+        report(variadicSpread(box, bad), calls);
+        report(firstFails(box, bad), calls);
+        report(secondFails(box, bad), calls);
+        report(lambdas(box, bad), calls);
+        concat(box, bad) catch e { calls[0] += 1; yield ""; };
+        report(printed(box, bad), calls);
+        report(members(box, bad), members_);
+        arrayLiteral(box, bad) catch e { literals[0] += 1; yield []; };
+        report(structLiteral(box, bad), literals);
+        report(wrapped(box, bad), literals);
+        report(stores(box, bad), stored);
+        report(deep(box, bad), nested);
+        report(both(box, bad), nested);
+        report(borrowedDeep(box, bad), nested);
+        report(nestedResult(box, bad), nested);
+        report(coalesced(box, bad), nested);
+        report(inLambda(box, bad), nested);
+        report(inYield(box, bad), nested);
+        report(constructed(box, bad), objects);
+        report(threads(box, bad), spawned);
+    }
+    print("calls " + calls[0].toString() + " " + calls[1].toString());
+    print("members " + members_[0].toString() + " " + members_[1].toString());
+    print("literals " + literals[0].toString() + " " + literals[1].toString());
+    print("stores " + stored[0].toString() + " " + stored[1].toString());
+    print("nested " + nested[0].toString() + " " + nested[1].toString());
+    print("objects " + objects[0].toString() + " " + objects[1].toString());
+    loops();
+    let produced : int = 0;
+    for (let n : int = 1; n <= 4; n += 1) {
+        produced += blocks(box, n).length + blocks(box, n).length;
+    }
+    print("blocks " + produced.toString() + " " + produced.toString());
+    print("threads " + spawned[0].toString() + " " + spawned[1].toString());
+    print("after " + box.pieces[0] + " " + box.name + " " + box.table.length.toString());
+    return 0;
+}
