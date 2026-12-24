@@ -1,0 +1,47 @@
+// Keeps a computed list in a file and reads it back: `serialize` writes compact bytes,
+// `deserialize<T>` gives the value again, or an error for any other bytes.
+import { serialize, deserialize } from "serialize";
+import { readFile, writeFile, removeFile } from "fs";
+
+struct City {
+    name : string;
+    people : int;
+    area : double;
+    twin : opt<string>;
+}
+
+Result<void> save(path : string, cities : City[]) {
+    writeFile(path, serialize<City[]>(cities))?;
+    return;
+}
+
+Result<City[]> load(path : string) {
+    let data : byte[] = readFile(path)?;
+    return deserialize<City[]>(data)?;
+}
+
+Result<void> run(path : string) {
+    let cities : City[] = [
+        {name = "London", people = 8800000, area = 1572.0, twin = "Berlin"},
+        {name = "Wilmslow", people = 26000, area = 17.5, twin = null}
+    ];
+    save(path, cities)?;
+    for (const city : City in load(path)?) {
+        print(city.name + ": " + city.people.toString() + " people, twin " + (city.twin ?? "none"));
+    }
+    writeFile(path, serialize("not a list of cities"))?;
+    let wrong : City[] = load(path) catch e {
+        print(e.message);
+        yield [];
+    };
+    removeFile(path)?;
+    return;
+}
+
+int main() {
+    run("cities.cache") catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

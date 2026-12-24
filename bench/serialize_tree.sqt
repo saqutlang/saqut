@@ -1,0 +1,128 @@
+// The same tree written and read back with `serialize` and with `json` (DECISIONS.md K-157). Both
+// rounds go from structs to bytes and back to structs.
+import { serialize, deserialize } from "serialize";
+import { parseJson, newJsonObject, newJsonArray, Json } from "json";
+import { monotonicNanos } from "time";
+
+struct Tree {
+    id : int;
+    name : string;
+    score : double;
+    used : bool;
+    samples : int[];
+    kids : Tree[];
+}
+
+Tree build(depth : int, next : int[]) {
+    let id : int = next[0];
+    next[0] = id + 1;
+    let node : Tree = {id = id, name = "node " + id.toString(), score = (id as double) / 7.0,
+                       used = id % 3 == 0, samples = [id, id * 2, id * 3, id * 4], kids = []};
+    if (depth > 0) {
+        for (let i : int = 0; i < 4; i += 1) {
+            node.kids.push(build(depth - 1, next));
+        }
+    }
+    return node;
+}
+
+long total(node : Tree) {
+    let sum : long = (node.id + node.samples[3] + node.name.byteLength) as long;
+    for (const kid : Tree in node.kids) {
+        sum += total(kid);
+    }
+    return sum;
+}
+
+Json toJson(node : Tree) {
+    let object : Json = newJsonObject();
+    object.set("id", node.id);
+    object.set("name", node.name);
+    object.set("score", node.score);
+    object.set("used", node.used);
+    let samples : Json = newJsonArray();
+    for (const sample : int in node.samples) {
+        samples.push(sample);
+    }
+    object.set("samples", samples);
+    let kids : Json = newJsonArray();
+    for (const kid : Tree in node.kids) {
+        kids.push(toJson(kid));
+    }
+    object.set("kids", kids);
+    return object;
+}
+
+Result<Tree> fromJson(value : Json) {
+    let samples : int[] = [];
+    let list : Json = value.get("samples")?;
+    for (const sample : Json in list.items()) {
+        samples.push(sample.asInt()?);
+    }
+    let kids : Tree[] = [];
+    let children : Json = value.get("kids")?;
+    for (const kid : Json in children.items()) {
+        kids.push(fromJson(kid)?);
+    }
+    let node : Tree = {id = value.getInt("id")?, name = value.getString("name")?,
+                       score = value.getDouble("score")?, used = value.getBool("used")?,
+                       samples = samples, kids = kids};
+    return node;
+}
+
+string milliseconds(nanos : long) {
+    let tenths : long = nanos / 100000;
+    return (tenths / 10).toString() + "." + (tenths % 10).toString() + " ms";
+}
+
+Result<void> run() {
+    let next : int[] = [0];
+    let tree : Tree = build(7, next);
+    let rounds : int = 20;
+    print(next[0].toString() + " nodes, " + rounds.toString() + " rounds, checksum " +
+          total(tree).toString());
+
+    let write : long = 0;
+    let read : long = 0;
+    let size : int = 0;
+    let check : long = 0;
+    for (let i : int = 0; i < rounds; i += 1) {
+        let begin : long = monotonicNanos();
+        let data : byte[] = serialize(tree);
+        let middle : long = monotonicNanos();
+        let back : Tree = deserialize<Tree>(data)?;
+        read += monotonicNanos() - middle;
+        write += middle - begin;
+        size = data.length;
+        check = total(back);
+    }
+    print("serialize  write " + milliseconds(write / (rounds as long)) + "  read " +
+          milliseconds(read / (rounds as long)) + "  " + size.toString() + " bytes  checksum " +
+          check.toString());
+
+    write = 0;
+    read = 0;
+    for (let i : int = 0; i < rounds; i += 1) {
+        let begin : long = monotonicNanos();
+        let text : string = toJson(tree).toString()?;
+        let data : byte[] = text as byte[];
+        let middle : long = monotonicNanos();
+        let back : Tree = fromJson(parseJson(data as string)?)?;
+        read += monotonicNanos() - middle;
+        write += middle - begin;
+        size = data.length;
+        check = total(back);
+    }
+    print("json       write " + milliseconds(write / (rounds as long)) + "  read " +
+          milliseconds(read / (rounds as long)) + "  " + size.toString() + " bytes  checksum " +
+          check.toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
