@@ -27,7 +27,7 @@ int main() {
     for (const key : string in found) {
         total += o.getLong(key) ?? 0;
     }
-    print("read " + o.count().toString() + " " + elements.length.toString() + " " + total.toString());
+    print("read " + (o.count() ?? 0).toString() + " " + elements.length.toString() + " " + total.toString());
     let written : string = value.toString();
     let again : Json = parseJson(written) catch e { return 1; };
     print("same " + (again.toString() == written).toString() + " " + written.byteLength.toString());

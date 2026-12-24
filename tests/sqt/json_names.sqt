@@ -28,7 +28,7 @@ int main() {
         print(e.message);
         return 1;
     };
-    print(o.count().toString() + " " + names[0] + " " + names[999] + " " + (o.getInt("n500") ?? 0).toString());
+    print((o.count() ?? 0).toString() + " " + names[0] + " " + names[999] + " " + (o.getInt("n500") ?? 0).toString());
 
     for (const again : string in ["k3", "k11"]) {
         let text : string = "{{";

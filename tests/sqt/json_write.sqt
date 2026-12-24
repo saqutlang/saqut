@@ -92,6 +92,6 @@ int main() {
     names.set("a\tb", 1);
     names.set("", 2);
     print(names.toString());
-    print(names.count().toString() + " " + (names.getInt("a\tb") ?? 0).toString());
+    print((names.count() ?? 0).toString() + " " + (names.getInt("a\tb") ?? 0).toString());
     return 0;
 }

@@ -12,7 +12,7 @@
 // OUTPUT: field "x" is missing
 // OUTPUT: true false false false
 // OUTPUT: name,age,big,tags,more,gone,ok
-// OUTPUT: 7 2 1 0 0
+// OUTPUT: 7 2 1 expected an array or an object, found null expected an array or an object, found a boolean
 // OUTPUT: a
 // OUTPUT: expected an int, found a string
 // OUTPUT: 5000000000
@@ -29,6 +29,13 @@ string intText(value : Json, name : string) {
         return e.message;
     };
     return number as string;
+}
+
+string countText(value : Json) {
+    let count : int = value.count() catch e {
+        return e.message;
+    };
+    return count.toString();
 }
 
 string boolText(value : bool) {
@@ -86,8 +93,8 @@ int main() {
     let more : Json = user.get("more") catch e { return 1; };
     let gone : Json = user.get("gone") catch e { return 1; };
     let okValue : Json = user.get("ok") catch e { return 1; };
-    print(user.count().toString() + " " + tags.count().toString() + " " + more.count().toString()
-          + " " + gone.count().toString() + " " + okValue.count().toString());
+    print(countText(user) + " " + countText(tags) + " " + countText(more) + " " + countText(gone)
+          + " " + countText(okValue));
     let elements : Json[] = tags.items() catch e { return 1; };
     for (const item : Json in elements) {
         let s : string = item.asString() catch e {

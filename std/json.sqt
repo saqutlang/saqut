@@ -820,10 +820,10 @@ export Result<string[]> keys(self : Json) {
     return contents.names.slice(0, contents.names.length);
 }
 
-// The number of items of an array or of fields of an object, 0 for every other value.
-export int count(self : Json) {
+// The number of items of an array or of fields of an object.
+export Result<int> count(self : Json) {
     if (self.tag != JsonKind.Array && self.tag != JsonKind.Object) {
-        return 0;
+        return Error(jsonMismatch("", "an array or an object", self));
     }
     return jsonContentsOf(self).values.length;
 }
