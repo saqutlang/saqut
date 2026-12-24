@@ -8,6 +8,7 @@
 #include "driver/IrCommand.h"
 #include "driver/LirDriver.h"
 #include "driver/SqtDriver.h"
+#include "driver/TraceCommand.h"
 #include "driver/Usage.h"
 #include "runtime/Experiment.h"
 #include "support/CompilerMutation.h"
@@ -131,6 +132,8 @@ int build(const Request &request) {
     openStandardDescriptors();
     if (request.isHeavyIr())
         return hirBuild(request.file, request.line.options, output);
+    if (request.line.trace)
+        return traceBuild(request.file, request.line.options, output);
     return sqtBuild(request.file, request.line.options, output);
 }
 

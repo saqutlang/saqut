@@ -36,6 +36,7 @@ std::optional<std::string> vectorizeReason(const std::string &name) {
         {"NoConditionLoadForEarlyExitLoop",
          "it can leave from the middle (a break, a return or a failed runtime check)"},
         {"NoInductionVariable", "no counter that grows by a fixed step was found"},
+        {"NoIntegerInductionVariable", "it has no whole-number counter"},
         {"NoCFGForSelect", "its branches cannot be turned into a choice between values"},
         {"CantReorderFPOps",
          "adding floating-point numbers in another order could change the result"},

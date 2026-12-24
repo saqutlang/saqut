@@ -83,6 +83,11 @@ int main() {
     print(count(d, 1.0) as string);
     return 0;
 }
+void shifted(a : int[], b : int[]) {
+    for (let i : int = 1; i < a.length; i += 1) {
+        a[i] = a[i - 1] + b[i];
+    }
+}
 SQT
 run ir loops.sqt --why
 check "why: ends well" "$code" "exit $code, $err"
@@ -104,6 +109,14 @@ messages 3 loops.sqt | grep -q '^+ vectorized' && messages 3 loops.sqt | grep -q
 check "why: two loops on one line, one of each" $? "$(messages 3 loops.sqt)"
 [ -n "$(messages 20 loops.sqt)" ] && [ "$(messages 20 loops.sqt | sort | uniq -d)" = "" ]
 check "why: a generic function is told once" $? "$(messages 20 loops.sqt)"
+lines=$(grep -n '^void shifted' loops.sqt | cut -d: -f1)
+loop=$((lines + 1))
+! messages $((loop + 1)) loops.sqt | grep -q "values at a time"
+check "why: the copies of a loop report on its first line" $? "$out"
+[ "$(messages "$loop" loops.sqt | grep -c 'vectorized: ')" -le 1 ] &&
+    ! { messages "$loop" loops.sqt | grep -q '^+ vectorized: [0-9]' &&
+        messages "$loop" loops.sqt | grep -q '^- not vectorized'; }
+check "why: one verdict for one loop" $? "$(messages "$loop" loops.sqt)"
 ! grep -qE 'sqt\.|<std>|format\.sqt|rt_|NoDefinition' .out
 check "why: no symbol, no standard library, no runtime" $? "$out"
 grep -vE '^( *[0-9]+ \| |        [+-] |[^ ]+$)' .out | grep -q .
@@ -246,6 +259,105 @@ run --help
 has "help: how to use --perf" "perf record saqut run app.sqt --perf"
 has "help: --why" "--why"
 has "help: --trace" "--trace"
+
+# ======== build --trace
+cat > traced.sqt <<'SQT'
+import { total } from "lib/other.sqt";
+int aVeryLongFunctionNameThatDoesNotFitIntoItsColumnAtAllNoMatterWhat(a : int[]) {
+    let s : int = 0;
+    for (let i : int = 0; i < a.length; i += 1) { s += a[i] * 3; }
+    for (let i : int = 0; i < a.length; i += 1) { s += a[i] * 5; }
+    for (let i : int = 0; i < a.length; i += 1) { s += a[i] * 7; }
+    return s;
+}
+T twice<T>(value : T) { return value; }
+int main() {
+    let a : int[] = [];
+    for (let i : int = 0; i < 100; i += 1) { a.push(i); }
+    let d : double[] = [1.0];
+    print(aVeryLongFunctionNameThatDoesNotFitIntoItsColumnAtAllNoMatterWhat(a) as string);
+    print(total(d) as string);
+    print(twice(1) as string);
+    print(twice("a"));
+    return 0;
+}
+SQT
+# the rows of a section: rows <title start>
+rows() {
+    awk -v title="$1" 'index($0, title) == 1 { on = 1; next } /^$/ { on = 0 } on' .out
+}
+# the times of a section, one per line
+times() { rows "$1" | sed -nE 's/.* ([0-9]+\.[0-9]) ms.*/\1/p'; }
+run build traced.sqt -o plain
+run build traced.sqt -o traced --trace
+[ "$code" = 0 ] && [ -z "$err" ]
+check "trace: ends well" $? "exit $code, $err"
+cmp -s plain traced
+check "trace: the executable is the same" $? "differs"
+[ "$(./traced)" = "$(./plain)" ]
+check "trace: the program is built" $? "$(./traced)"
+has "trace: the total" "compile time "
+has "trace: what the percentages are of" "percentages are of this"
+has "trace: what the function times leave out" "LLVM optimization only, not machine code"
+for stage in "read and parse" "type check" "HeavyIR, LightIR" "to LLVM IR" "LLVM optimize" \
+    "machine code" link other; do
+  rows stages | grep -q "^  $stage  "
+  check "trace: stage $stage" $? "$out"
+done
+for section in "slowest LLVM passes" "slowest functions"; do
+  count=$(rows "$section" | wc -l)
+  [ "$count" -ge 1 ] && [ "$count" -le 8 ]
+  check "trace: at most eight in $section" $? "$count rows"
+  [ "$(times "$section")" = "$(times "$section" | sort -rn)" ]
+  check "trace: slowest first in $section" $? "$(times "$section")"
+done
+[ "$(rows "slowest LLVM passes" | wc -l)" = 8 ]
+check "trace: eight passes" $? "$out"
+[ "$(awk 'length($0) > 80' .out | wc -l)" = 0 ]
+check "trace: eighty columns" $? "$(awk 'length($0) > 80' .out)"
+rows "slowest functions" | grep -q '^  aVeryLongFunctionName\.\.\. traced.sqt:2 '
+check "trace: a long name is cut, the place stays" $? "$(rows "slowest functions")"
+rows "slowest functions" | grep -qE '^  main +traced\.sqt:10 '
+check "trace: main with its place" $? "$(rows "slowest functions")"
+rows "slowest functions" | grep -qE ' std +[0-9]'
+check "trace: a standard library function says std" $? "$(rows "slowest functions")"
+# nothing is counted twice: the passes are inside the optimization stage
+optimize=$(rows stages | sed -nE 's/^  LLVM optimize +([0-9.]+) ms.*/\1/p')
+listed=$(times "slowest LLVM passes" | awk '{ s += $1 } END { print s }')
+awk -v a="$listed" -v b="$optimize" 'BEGIN { exit !(a <= b + 0.5) }'
+check "trace: passes add up to no more than their stage" $? "$listed of $optimize"
+awk -v total="$(times stages | awk '{ s += $1 } END { print s }')" \
+    -v whole="$(sed -nE 's/^compile time ([0-9.]+) ms.*/\1/p' .out)" \
+    'BEGIN { d = total - whole; exit !(d > -1 && d < 1) }'
+check "trace: the stages make the total" $? "$out"
+grep -q '█' .out && ! grep -q $'\033' .out
+check "trace: blocks, and no colors into a pipe" $? "$out"
+LC_ALL=C run build traced.sqt -o traced --trace
+grep -q '#' .out && ! grep -q '█' .out
+check "trace: # where the locale is not UTF-8" $? "$out"
+[ "$(awk 'length($0) > 80' .out | wc -l)" = 0 ]
+check "trace: eighty columns with #" $? "$out"
+terminal() { script -qec "$SAQUT build traced.sqt -o traced --trace" /dev/null >.tty 2>&1; }
+terminal
+grep -q $'\033\[' .tty
+check "trace: colors on a terminal" $? "$(cat .tty)"
+NO_COLOR=1 terminal
+grep -q 'compile time' .tty && ! grep -q $'\033\[' .tty
+check "trace: NO_COLOR" $? "$(cat .tty)"
+run build empty.sqt -o empty --trace
+[ "$code" = 0 ] && [ -x empty ] && [[ "$out" == *"slowest functions"* ]]
+check "trace: an empty program" $? "exit $code, $out $err"
+run build wrong.sqt -o wrong --trace
+[ "$code" = 1 ] && [ -z "$out" ] && [ ! -e wrong ]
+check "trace: a program with an error" $? "exit $code, $out"
+refused "trace: not run" "--trace belongs to build" run traced.sqt --trace
+refused "trace: not ir" "--trace belongs to build" ir traced.sqt --trace
+refused "trace: not check" "--trace belongs to build" check traced.sqt --trace
+refused "trace: not bench" "--trace belongs to build" bench traced.sqt --trace
+printf 'func i64 @main() {\nentry:\n  ret 0\n}\n' > low.hir
+refused "trace: not an .hir file" "--trace belongs to build" build low.hir -o never --trace
+[ ! -e never ]
+check "a refused flag writes nothing" $? "never exists"
 
 echo "llvm tools: $checks checks, $failures failed"
 [ "$failures" = 0 ]

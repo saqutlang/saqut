@@ -1,6 +1,7 @@
 #include "backend/Jit.h"
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
+#include "backend/PassTimes.h"
 #include "backend/PerfMap.h"
 #include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
@@ -27,6 +28,7 @@
 #include <llvm/Linker/Linker.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/IR/Module.h>
+#include <llvm/IR/PassInstrumentation.h>
 #include <llvm/IR/InstIterator.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Verifier.h>
@@ -293,7 +295,10 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
         pto.SLPVectorization = true;
         pto.LoopUnrolling = true;
         pto.LoopInterleaving = true;
-        llvm::PassBuilder pb(tm, pto);
+        llvm::PassInstrumentationCallbacks instrumentation;
+        if (opts.passTimes)
+            opts.passTimes->watch(instrumentation);
+        llvm::PassBuilder pb(tm, pto, std::nullopt, opts.passTimes ? &instrumentation : nullptr);
         pb.registerModuleAnalyses(mam);
         pb.registerCGSCCAnalyses(cgam);
         pb.registerFunctionAnalyses(fam);

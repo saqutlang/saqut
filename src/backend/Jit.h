@@ -13,6 +13,8 @@
 
 namespace saqut::backend {
 
+class PassTimes;
+
 struct JitOptions {
     unsigned optLevel = 3;  // 0..3 (LLVM pass pipeline)
     bool dumpLLVM = false;  // write the optimized LLVM IR to stderr
@@ -28,6 +30,8 @@ struct JitOptions {
     // `run --perf`: write /tmp/perf-<pid>.map, with these names for the symbols (backend/PerfMap.h).
     bool perfMap = false;
     std::map<std::string, std::string> perfNames;
+    // `build --trace`: time the optimization passes into this (backend/PassTimes.h).
+    PassTimes *passTimes = nullptr;
 };
 
 class Jit {
