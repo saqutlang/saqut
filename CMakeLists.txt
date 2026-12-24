@@ -402,6 +402,9 @@ if(Python3_FOUND)
     # what of `net` is seen from outside: the `--debug` line, no free descriptor, eight workers
     add_test(NAME net COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/net.py" $<TARGET_FILE:saqut>)
     set_tests_properties(net PROPERTIES TIMEOUT 600)
+    # `http` against raw sockets: smuggling, times, limits, leaks, under run and ahead of time
+    add_test(NAME http COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(http PROPERTIES TIMEOUT 600)
 endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)
