@@ -1,0 +1,53 @@
+// A conversion that copies (`string as byte[]` / `uint[]`) and a loop expression make a new value:
+// the variable owns it, so it can be sent and put into a protected value without `copy`.
+// OUTPUT: 2 2 2 3 3
+// OUTPUT: 2 4
+struct Store {
+    name : string;
+    data : byte[];
+    steps : int[];
+}
+
+int main() {
+    let text : string = "hi";
+    let bytes : channel<byte[]> = channel<byte[]>(4);
+    let b : byte[] = text as byte[];
+    bytes.send(b);
+    bytes.send((text as byte[]));
+    let points : channel<uint[]> = channel<uint[]>(1);
+    let u : uint[] = [];
+    u = text as uint[];
+    points.send(u);
+    let numbers : channel<int[]> = channel<int[]>(2);
+    let counted : int[] = for (let i : int = 0; i < 3; i += 1) {
+        yield i;
+    };
+    numbers.send(counted);
+    let more : bool = false;
+    let repeated : int[] = while (more) {
+        yield 1;
+    };
+    counted = [];
+    counted = for (const x : int in [1, 2, 3]) {
+        yield x;
+    };
+    numbers.send(counted);
+    let first : byte[] = bytes.receive() ?? [];
+    let second : byte[] = bytes.receive() ?? [];
+    let third : uint[] = points.receive() ?? [];
+    let fourth : int[] = numbers.receive() ?? [];
+    let fifth : int[] = numbers.receive() ?? [];
+    print(first.length as string + " " + second.length as string + " " + third.length as string
+          + " " + fourth.length as string + " " + fifth.length as string);
+
+    let store : Store = {name = "ab", data = [], steps = []};
+    let guarded : mutex<Store> = mutex<Store>(copy store);
+    lock (guarded as s) {
+        s.data = s.name as byte[];
+        s.steps = for (let i : int = 0; i < 4; i += 1) {
+            yield i;
+        };
+        print(s.data.length as string + " " + s.steps.length as string);
+    }
+    return 0;
+}

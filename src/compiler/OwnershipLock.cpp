@@ -2,8 +2,8 @@
 // and only values nobody else holds are put into it: otherwise two threads would share a writable
 // object. Both directions are compile errors; the rule is strict where the body of a called
 // function would have to be trusted.
-#include "support/CompilerMutation.h"
 #include "compiler/OwnershipWalker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler::ownership {
 
@@ -38,6 +38,9 @@ void Walker::lockBlock(const SyntaxNode &node) {
 // Which lock blocks' values the expression may refer into.
 Locks Walker::derived(const SyntaxNode &node) const {
     if (lockFloors_.empty() || node.kind == NodeKind::CopyArgument)
+        return 0;
+    // mutation 762: a copying conversion of a protected string still refers into the lock
+    if (isCopyingConversion(node) && compilerMutation() != 762)
         return 0;
     if (node.kind == NodeKind::Name) {
         int index = localOf(node);
@@ -101,6 +104,12 @@ bool Walker::isFresh(const SyntaxNode &node) const {
     case NodeKind::CopyArgument:
     case NodeKind::Null:
         return true;
+    case NodeKind::Cast:
+        return isCopyingConversion(node) ? compilerMutation() != 762 : isFresh(*node.children[0]);
+    case NodeKind::WhileExpression: // new arrays, but their elements may be held elsewhere
+    case NodeKind::ForExpression:
+    case NodeKind::ForEachExpression:
+        return type.is(TyKind::Array) && !isHeld(type.element());
     case NodeKind::Call: { // `receive` and `T.create`; another function could return an alias
         const SyntaxNode &callee = *node.children[0];
         if (callee.kind != NodeKind::Member)

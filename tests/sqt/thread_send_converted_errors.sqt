@@ -1,0 +1,22 @@
+// A conversion that keeps the type hands on the same value: it is as borrowed as its operand. A
+// converted value is still moved by its send, and a loop's array of borrowed type stays protected.
+// ERROR: 9:14: error: `this value` is not owned here; write `copy this value` [SendNotOwned]
+// ERROR: 11:14: error: `b` is borrowed; write `copy b` [SendNotOwned]
+// ERROR: 17:11: error: `c` is used after it was moved by `send` [UseAfterMove]
+
+
+void forward(a : byte[], out : channel<byte[]>) {
+    out.send(a as byte[]);
+    let b : byte[] = a as byte[];
+    out.send(b);
+}
+
+void twice(text : string, out : channel<byte[]>) {
+    let c : byte[] = text as byte[];
+    out.send(c);
+    print(c.length as string);
+}
+
+int main() {
+    return 0;
+}

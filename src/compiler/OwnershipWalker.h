@@ -2,8 +2,8 @@
 // Ownership*.cpp.
 #pragma once
 
-#include "support/CompilerMutation.h"
 #include "compiler/Ownership.h"
+#include "support/CompilerMutation.h"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -153,6 +153,7 @@ class Walker {
     // Is the value of this expression one nobody else holds, as far as this function can tell?
     bool isOwned(const SyntaxNode &node) const;
     bool yieldsOwned(const SyntaxNode &node) const;
+    bool isCopyingConversion(const SyntaxNode &node) const;
     static bool isValueExpression(NodeKind kind);
     static std::string sourceText(const SyntaxNode &node);
     // One argument of `send` / `spawn`.
