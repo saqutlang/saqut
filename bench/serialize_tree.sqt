@@ -56,12 +56,12 @@ Json toJson(node : Tree) {
 Result<Tree> fromJson(value : Json) {
     let samples : int[] = [];
     let list : Json = value.get("samples")?;
-    for (const sample : Json in list.items()) {
+    for (const sample : Json in list.items()?) {
         samples.push(sample.asInt()?);
     }
     let kids : Tree[] = [];
     let children : Json = value.get("kids")?;
-    for (const kid : Json in children.items()) {
+    for (const kid : Json in children.items()?) {
         kids.push(fromJson(kid)?);
     }
     let node : Tree = {id = value.getInt("id")?, name = value.getString("name")?,
