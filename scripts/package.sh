@@ -71,6 +71,8 @@ licence GCC-RUNTIME-LIBRARY-EXCEPTION.txt $share/licenses/libstdc++/RUNTIME.LIBR
   $share/licenses/gcc/RUNTIME.LIBRARY.EXCEPTION $share/doc/libstdc++6/copyright
 licence GPL-3.0.txt $share/licenses/spdx/GPL-3.0-only.txt $share/common-licenses/GPL-3
 licence LGPL-2.1.txt $share/licenses/spdx/LGPL-2.1-only.txt $share/common-licenses/LGPL-2.1
+# compiled into saqut and into every program that imports `http`
+licence llhttp.txt third_party/llhttp/LICENSE
 for soname in "$libraries"/*.so*; do
   case $(basename "$soname") in
     libz.so*) licence zlib.txt $share/licenses/zlib/LICENSE $share/licenses/zlib-ng/LICENSE.md $share/doc/zlib1g/copyright ;;

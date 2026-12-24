@@ -36,6 +36,11 @@ WaitResult awaitDescriptor();
 // waits for it, so it does not count for the deadlock check. False: it cannot be watched.
 bool watchOnce(int descriptor, void (*action)(int64_t), int64_t argument);
 
+// Calls `action` once, on the watcher's OS thread, when `deadline` (a `nowNanos()` time) passes.
+// No green thread waits for it. The ticket cancels it; an action that has been taken already runs.
+uint64_t scheduleAt(int64_t deadline, void (*action)(int64_t), int64_t argument);
+void cancelScheduled(uint64_t ticket);
+
 // Wakes the waiters as if the descriptor had become ready: what they wait for is in a buffer now.
 void wakeWaiters(int descriptor);
 

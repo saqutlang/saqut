@@ -22,6 +22,7 @@ Uninstall
   Remove the directory and the symbolic link.
 
 Licences
-  saQut: LICENSE. Third-party libraries in lib/saqut: licenses/.
+  saQut: LICENSE. Third-party libraries in lib/saqut, and llhttp (part of every
+  program that imports "http"): licenses/.
   The parts under the GPL (with the GCC Runtime Library Exception) and the LGPL are built from the
   sources of the build system's distribution. Upstream: https://gcc.gnu.org and https://sourceware.org/glibc

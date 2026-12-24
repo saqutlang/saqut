@@ -1,0 +1,79 @@
+// `request` and `reply` of an exchange (http_server.h). Whoever takes the exchange out of the
+// table wins: a second reply and a passed reply time find nothing.
+#include "runtime/http_server.h"
+
+#include "runtime/http_response.h"
+#include "runtime/http_state.h"
+#include "runtime/net.h"
+#include "runtime/watcher.h"
+#include "support/CompilerMutation.h"
+
+namespace saqut::rt {
+
+namespace {
+
+constexpr const char *kOver = "the exchange is over: answered already, or its time ran out";
+
+bool claim(int64_t id, HttpExchange &exchange) {
+    std::lock_guard<std::mutex> lock(httpTable().lock);
+    auto found = httpTable().exchanges.find(id);
+    if (found == httpTable().exchanges.end())
+        return false;
+    exchange = std::move(found->second);
+    cancelScheduled(exchange.timer);
+    // mutation 864: an exchange can be answered twice
+    if (compilerMutation() == 864)
+        found->second = exchange;
+    else
+        httpTable().exchanges.erase(found);
+    exchange.keepAlive = exchange.keepAlive && !exchange.server->closed;
+    return true;
+}
+
+// True: the connection waits for its next request.
+bool keep(const HttpExchange &exchange) {
+    auto connection = std::static_pointer_cast<HttpConnection>(netAttachment(exchange.connection));
+    if (!connection)
+        return false;
+    std::lock_guard<std::mutex> lock(httpTable().lock);
+    if (exchange.server->closed)
+        return false;
+    connection->answered = true;
+    exchange.server->reading.insert(exchange.connection);
+    return true;
+}
+
+} // namespace
+
+bool httpTakeRequest(int64_t id, HttpRequestData &request) {
+    std::lock_guard<std::mutex> lock(httpTable().lock);
+    auto found = httpTable().exchanges.find(id);
+    if (found == httpTable().exchanges.end())
+        return false;
+    request = std::move(found->second.request);
+    return true;
+}
+
+int64_t httpReply(int64_t id, int status, const HttpFields &fields, const std::string &body,
+                  std::string &why) {
+    if (!checkResponse(status, fields, why))
+        return -1; // the exchange stays: the handler may answer properly
+    HttpExchange exchange;
+    if (!claim(id, exchange)) {
+        why = kOver;
+        return -1;
+    }
+    const HttpTimes &times = exchange.server->times;
+    netSetTimeout(exchange.connection, times.replyMillis);
+    std::string response =
+        serializeResponse(status, fields, body, exchange.head, !exchange.keepAlive);
+    if (!netWrite(exchange.connection, response, why))
+        return -1;
+    // mutation 865: the connection is kept although one side said `close`
+    if ((exchange.keepAlive || compilerMutation() == 865) && keep(exchange))
+        return exchange.connection;
+    httpLingerClose(exchange.connection, times.lingerMillis);
+    return 0;
+}
+
+} // namespace saqut::rt

@@ -54,6 +54,15 @@ inline constexpr size_t kResolverThreads = 4;
 // of `accept` while the process has no free descriptor.
 inline constexpr size_t kNetReadChunkBytes = size_t(256) << 10;
 inline constexpr int kAcceptBackoffLimitMillis = 1000;
+// `http` (docs/research/native-libraries.md §5): a whole request, an idle kept connection, the
+// time a handler has to reply (and each step of writing the reply), the drain of the two-step
+// close, open connections per server, and the bytes asked for at once.
+inline constexpr int kHttpRequestMillis = 30000;
+inline constexpr int kHttpIdleMillis = 60000;
+inline constexpr int kHttpReplyMillis = 60000;
+inline constexpr int kHttpLingerMillis = 1000;
+inline constexpr int kHttpConnectionLimit = 1024;
+inline constexpr size_t kHttpReadBytes = size_t(16) << 10;
 
 // `send` / `spawn` move a struct or array only when nothing outside it refers to it (K-120/24c). false only to
 // measure what the check costs (bench/send_*.sqt): without it an alias can reach another thread's data.

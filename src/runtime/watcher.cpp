@@ -40,7 +40,13 @@ struct Watcher {
     pid_t owner = 0; // a forked child has no watcher thread and starts its own
     std::unordered_map<int, std::vector<Waiter>> waiting;                   // by descriptor
     std::unordered_map<int, std::pair<void (*)(int64_t), int64_t>> actions; // `watchOnce`
-    WatcherDeadlines deadlines;
+    WatcherDeadlines deadlines; // of waits, and (descriptor -1) of `scheduleAt`
+    struct Timer {
+        int64_t deadline;
+        void (*action)(int64_t);
+        int64_t argument;
+    };
+    std::unordered_map<uint64_t, Timer> timers; // `scheduleAt`, by ticket
     int alarm = -1; // an eventfd: an earlier deadline than the one slept for has arrived
     int64_t sleepingUntil = kNoDeadline;
     uint64_t lastTicket = 0;
@@ -85,10 +91,21 @@ void rearm(std::unordered_map<int, std::vector<Waiter>>::iterator entry) {
     epoll_ctl(watcher().epoll, EPOLL_CTL_MOD, entry->first, &event);
 }
 
-// Under the watcher's lock: ends the waits whose deadline has passed.
-void expire() {
+using Actions = std::vector<std::pair<void (*)(int64_t), int64_t>>;
+
+// Under the watcher's lock: ends the waits whose deadline has passed; the actions of the timers
+// that are due are left in `actions`.
+void expire(Actions &actions) {
     WatcherDeadlines::Due due;
     while (watcher().deadlines.takeDue(nowNanos(), due)) {
+        if (due.descriptor < 0) {
+            auto timer = watcher().timers.find(due.ticket);
+            if (timer == watcher().timers.end())
+                continue;
+            actions.emplace_back(timer->second.action, timer->second.argument);
+            watcher().timers.erase(timer);
+            continue;
+        }
         auto found = watcher().waiting.find(due.descriptor);
         if (found == watcher().waiting.end())
             continue;
@@ -125,7 +142,7 @@ void dispatch(int descriptor, uint32_t events) {
 
 void watcherThread(int epoll, int alarm) {
     epoll_event events[64];
-    std::vector<std::pair<void (*)(int64_t), int64_t>> due;
+    Actions due;
     for (;;) {
         int timeout;
         {
@@ -155,7 +172,7 @@ void watcherThread(int epoll, int alarm) {
                 due.push_back(action->second);
                 watcher().actions.erase(action);
             }
-            expire(); // after the events: what is ready counts as ready
+            expire(due); // after the events: what is ready counts as ready
         }
         for (auto [action, argument] : due) // outside the lock: an action may close descriptors
             action(argument);
@@ -191,19 +208,20 @@ void startWatcher() {
     state.waiting.clear();
     state.actions.clear();
     state.deadlines.clear();
+    state.timers.clear();
     state.alarm = alarm;
     state.sleepingUntil = kNoDeadline;
     std::thread(watcherThread, epoll, alarm).detach();
 }
 
 // Under the watcher's lock. The watcher thread is told when it would sleep too long.
-void addDeadline(int descriptor, const Waiter &waiter) {
-    if (waiter.deadline == kNoDeadline)
+void addDeadline(int descriptor, int64_t deadline, uint64_t ticket) {
+    if (deadline == kNoDeadline)
         return;
-    watcher().deadlines.add(waiter.deadline, waiter.ticket, descriptor);
+    watcher().deadlines.add(deadline, ticket, descriptor);
     // mutation 801: an earlier deadline does not wake the watcher
-    if (waiter.deadline < watcher().sleepingUntil && compilerMutation() != 801) {
-        watcher().sleepingUntil = waiter.deadline;
+    if (deadline < watcher().sleepingUntil && compilerMutation() != 801) {
+        watcher().sleepingUntil = deadline;
         uint64_t one = 1;
         ssize_t rung = write(watcher().alarm, &one, sizeof one);
         (void)rung; // a full counter rings already
@@ -222,7 +240,7 @@ WaitResult enter(int descriptor, const Waiter &waiter) {
         return WaitResult::Ready;
     if (epoll_ctl(watcher().epoll, added ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, descriptor, &event) ==
         0) {
-        addDeadline(descriptor, waiter);
+        addDeadline(descriptor, waiter.deadline, waiter.ticket);
         return WaitResult::Ready;
     }
     WaitResult result = errno == EPERM ? WaitResult::NotPollable : WaitResult::Invalid;
@@ -292,6 +310,26 @@ bool watchOnce(int descriptor, void (*action)(int64_t), int64_t argument) {
         return false;
     watcher().actions[descriptor] = {action, argument};
     return true;
+}
+
+uint64_t scheduleAt(int64_t deadline, void (*action)(int64_t), int64_t argument) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(watcher().mutex);
+    startWatcher();
+    uint64_t ticket = ++watcher().lastTicket;
+    watcher().timers[ticket] = {deadline, action, argument};
+    addDeadline(-1, deadline, ticket);
+    return ticket;
+}
+
+void cancelScheduled(uint64_t ticket) {
+    stackHeadroom();
+    std::lock_guard<std::mutex> lock(watcher().mutex);
+    auto timer = watcher().timers.find(ticket);
+    if (timer == watcher().timers.end())
+        return;
+    watcher().deadlines.remove(timer->second.deadline, ticket);
+    watcher().timers.erase(timer);
 }
 
 void wakeWaiters(int descriptor) {

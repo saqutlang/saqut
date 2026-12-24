@@ -17,8 +17,16 @@ namespace saqut::rt {
 
 enum class NetKind : uint8_t { Listener, Connection };
 
+// What a std module above `net` keeps with a connection (`http`): it dies with the record.
+struct NetAttachment {
+    virtual ~NetAttachment() = default;
+    // The connection has been closed, by whoever; called once, with no lock held.
+    virtual void closed() = 0;
+};
+
 struct NetRecord {
     std::mutex lock;
+    std::shared_ptr<NetAttachment> attachment;
     NetKind kind = NetKind::Connection;
     int descriptor = -1; // -1: closed
     const Transport *transport = nullptr;
@@ -35,6 +43,9 @@ struct NetRecord {
 int64_t netAdd(const std::shared_ptr<NetRecord> &record);
 // Null: there is none (any more) of this kind.
 std::shared_ptr<NetRecord> netFind(int64_t id, NetKind kind);
+// False: the connection is closed already.
+bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachment);
+std::shared_ptr<NetAttachment> netAttachment(int64_t connection);
 // Wakes everybody who waits on it and closes it; nothing happens the second time.
 void netRemove(int64_t id, NetKind kind);
 // Under the record's lock: the threads that wait for the write turn look again.

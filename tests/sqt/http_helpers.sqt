@@ -1,0 +1,29 @@
+// headerValue, textResponse, matchPath.
+// OUTPUT: 42,y
+// OUTPUT: null null null null 1
+// OUTPUT: text/plain 1 none
+// OUTPUT: 201 a text/plain; charset=utf-8
+import { matchPath, headerValue, textResponse, HttpHeader, HttpResponse } from "http";
+
+string found(pattern : string, path : string) {
+    let names : string[] = matchPath(pattern, path) else {
+        return "null";
+    };
+    return names.length.toString();
+}
+
+int main() {
+    let two : string[] = matchPath("/users/:id/x/:n", "/users/42/x/y") ?? [];
+    print(two.join(","));
+    print(found("/users/:id", "/users/") + " " + found("/users/:id", "/users/1/2") + " "
+          + found("/users/:id", "/groups/1") + " " + found("/a", "/a/") + " "
+          + found("/:x", "/.."));
+    let headers : HttpHeader[] = [{name = "content-type", value = "text/plain"},
+                                  {name = "x-a", value = "1"}, {name = "x-a", value = "2"}];
+    print((headerValue(headers, "Content-Type") ?? "none") + " "
+          + (headerValue(headers, "X-A") ?? "none") + " " + (headerValue(headers, "x") ?? "none"));
+    let response : HttpResponse = textResponse(201, "a");
+    print(response.status.toString() + " " + response.body as string + " "
+          + (headerValue(response.headers, "content-type") ?? "none"));
+    return 0;
+}

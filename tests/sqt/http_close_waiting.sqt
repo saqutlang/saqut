@@ -1,0 +1,54 @@
+// close() from another thread wakes a waiting accept() and closes the connection that was still
+// sending its request; the handler that panicked leaves nothing that close() waits for.
+// OUTPUT: first: /p
+// OUTPUT: accept: null
+// OUTPUT: unfinished: 0 bytes
+// STDERR: array index out of bounds
+import { httpListen, HttpServer, HttpExchange } from "http";
+import { tcpConnect, Connection } from "net";
+import { sleep } from "thread";
+
+void stop(server : HttpServer) {
+    sleep(100);
+    server.close();
+}
+
+void broken(exchange : HttpExchange) {
+    let none : int[] = [];
+    print(none[1].toString());
+}
+
+Result<void> run() {
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    let slow : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    slow.write("GET / HT" as byte[])?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    c.write("GET /p HTTP/1.1\r\nHost: t\r\n\r\n" as byte[])?;
+    let first : HttpExchange = server.accept()? else {
+        return Error("closed");
+    };
+    print("first: " + first.request.path);
+    spawn broken(move first);
+    spawn stop(copy server);
+    let none : HttpExchange = server.accept()? else {
+        print("accept: null");
+        slow.setTimeout(3000);
+        let rest : byte[] = slow.read(100) catch e {
+            print(e.message);
+            yield [];
+        };
+        print("unfinished: " + rest.length.toString() + " bytes");
+        slow.close();
+        c.close();
+        return;
+    };
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

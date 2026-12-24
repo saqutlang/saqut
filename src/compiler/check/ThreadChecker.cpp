@@ -112,8 +112,11 @@ void ThreadChecker::checkSpawn(const SyntaxNode &node) {
         return;
     auto target = program_.callTargets.find(&call);
     if (target == program_.callTargets.end() || target->second->builtin ||
-        target->second->primitive || target->second->module->isStandard ||
-        target->second->variadic) {
+        target->second->primitive || target->second->variadic ||
+        // a std module may start threads of its own functions (`http`), user code only of the
+        // program's; mutation 866: not even a std module may
+        (target->second->module->isStandard &&
+         (!module_->isStandard || compilerMutation() == 866))) {
         report(DiagnosticCode::InvalidSpawn, node,
                "`spawn` needs a function of the program, without `...` parameters");
         return;

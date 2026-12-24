@@ -1,5 +1,5 @@
 // saqut-tests: the test suites of the compiler (not part of the `saqut` binary).
-//   saqut-tests [all|sqt|hir] [options]     default: all
+//   saqut-tests [all|sqt|hir|http] [options]     default: all
 // options: -O0..-O3  --debug  --no-rc-opt  --dump-lir  --dump-llvm  --alloc=malloc
 #include "runner/Tests.h"
 
@@ -50,6 +50,8 @@ int main(int argc, char **argv) {
         return driver::sqtTests(options) ? 1 : 0;
     if (!std::strcmp(suite, "hir"))
         return driver::hirTests(options) ? 1 : 0;
-    std::fprintf(stderr, "saqut-tests: unknown suite '%s' (all/sqt/hir)\n", suite);
+    if (!std::strcmp(suite, "http"))
+        return driver::httpParserTests() ? 1 : 0;
+    std::fprintf(stderr, "saqut-tests: unknown suite '%s' (all/sqt/hir/http)\n", suite);
     return 2;
 }

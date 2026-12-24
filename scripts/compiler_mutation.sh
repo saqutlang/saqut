@@ -413,7 +413,30 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 732 an inner loop is let through under `.length`    733 assigning the array is let through
 # 735 a falling loop's last step is left out of the proof            (734 is unused)
 # 736 --debug splits the new loop shapes too
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 773) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825)" # 129 was never defined
+# `http`, the parser (src/runtime/http_request_parser.cpp, http_head_check.cpp, http_target.cpp;
+# saqut-tests http):
+# 830 a second space in the request line passes       831 any protocol version passes
+# 832 control bytes reach the path                    833 an encoded `..` reaches the path
+# 834 two `Host` fields pass                          835 HTTP/1.1 needs no `Host`
+# 836 any text is a host                              837 HTTP/1.0 may send `Transfer-Encoding`
+# 838 a coding before `chunked` passes                839 a `Content-Length` above the limit passes
+# 840 every expectation is `100-continue`             841 an HTTP/1.0 connection is kept
+# 842 a chunked body has no limit                     843 chunk lines and trailers have no limit
+# 844 any number of empty lines come first            845 bare LF and CR are left to llhttp
+# 846 any number of header lines                      847 the request line has no limit
+# 848 the header section has no limit
+# `http`, the server (src/runtime/http_*.cpp; tests/http.py):
+# 849 a closed connection stays counted               850 there is no connection limit
+# 851 `close` leaves unfinished requests              852 `close` does not wake `accept`
+# 853 a request has no reply time                     854 the close is one step
+# 855 an idle connection has the time of a request    856 early bytes of the next request are lost
+# 857 `100 Continue` is not sent                      858 every piece restarts the request time
+# 859 any number is a status                          860 CR and LF pass into the response
+# 861 a handler writes the framing fields             862 204 and 304 carry a body
+# 863 the answer to HEAD carries the body             864 an exchange can be answered twice
+# 865 a `close` connection is kept
+# 866 a std module may not start threads of its own functions (ThreadChecker.cpp)
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 773) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 866)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -489,6 +512,7 @@ for n in $MUTATIONS; do
   case $n in 31[0-9]|32[0-4]|335) suite=hir; label='hir tests' ;; esac # `dec`: only tests/hir and tests/neg-hir
   case $n in 342) suite=hir; label='hir tests' ;; esac # the blocking pool
   case $n in 217|218|706|707) suite=all; label='heap tests' ;; esac # the page heap: only the C++ heap tests see it
+  case $n in 83[0-9]|84[0-8]) suite=http; label='^http parser tests' ;; esac
   [ -z "$suite" ] || binary="$(dirname "$saqut")/saqut-tests"
   # input over a real descriptor: the shell tests, run with the same saqut
   case $n in
@@ -502,6 +526,7 @@ for n in $MUTATIONS; do
     64[0-356]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     644) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     57[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    849|85[0-9]|86[0-5]) binary="$(dirname "$0")/../tests/http.py"; suite=$saqut; label='^http tests' ;;
     808|819) binary="$(dirname "$0")/../tests/net.py"; suite=$saqut; label='^net tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
     53[0-9]|54[0-7]) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
