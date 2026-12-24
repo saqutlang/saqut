@@ -588,3 +588,38 @@ string fsBelow(directory : string, name : string) {
     }
     return directory + "/" + name;
 }
+
+// ======== watching
+
+export enum FileChangeKind {
+    Created,
+    Changed,
+    Removed,
+    Renamed,
+    Overflow
+}
+
+// `path` begins with the watched path. `oldPath` is the name before a `Renamed`, else null.
+export struct FileChange {
+    path : string;
+    oldPath : opt<string>;
+    kind : FileChangeKind;
+}
+
+bool fsWatch(path : string, changes : channel<FileChange>, sample : FileChange[])
+    : rt_fs_watch from "runtime";
+
+// The changes of a directory (or of one file) as they happen: `for (const change : FileChange in
+// watch(path)?)`. Only the directory itself is watched, not what is inside its subdirectories.
+// Moving a name in is `Created`, out is `Removed`; a rename inside is one `Renamed`. `Changed`
+// covers content and attributes and may come more than once. `Overflow`: changes were lost
+// because they came faster than they were received, so look at the directory again. The channel
+// ends when the watched path is removed or moved away, and `close` ends the watching.
+export Result<channel<FileChange>> watch(path : string) {
+    let changes : channel<FileChange> = channel<FileChange>(1);
+    let sample : FileChange[] = [{path = "", oldPath = null, kind = FileChangeKind.Created}];
+    if (!fsWatch(path, changes, sample)) {
+        return Error(fsMessage("watch", path));
+    }
+    return changes;
+}

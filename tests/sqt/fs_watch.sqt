@@ -1,0 +1,172 @@
+// std "fs": `watch`.
+// TEMP_DIR
+import { watch, FileChange, FileChangeKind, writeFile, appendFile, mkdir, renameFile, removeFile,
+         removeAll, createFile, setPermissions } from "fs";
+import { sleep, setMaxRunning } from "thread";
+
+string name(kind : FileChangeKind) {
+    if (kind == FileChangeKind.Created) {
+        return "created";
+    }
+    if (kind == FileChangeKind.Changed) {
+        return "changed";
+    }
+    if (kind == FileChangeKind.Removed) {
+        return "removed";
+    }
+    if (kind == FileChangeKind.Renamed) {
+        return "renamed";
+    }
+    return "overflow";
+}
+
+void next(changes : channel<FileChange>) {
+    let received : opt<FileChange> = changes.receive();
+    let change : FileChange = received else {
+        print("(closed)");
+        return;
+    };
+    let line : string = name(change.kind) + " " + change.path;
+    let before : string = change.oldPath ?? "";
+    if (before != "") {
+        line = line + " from " + before;
+    }
+    print(line);
+}
+
+Result<void> names() {
+    mkdir("d")?;
+    mkdir("outside")?;
+    let changes : channel<FileChange> = watch("d")?;
+    createFile("d/a")?;
+    next(changes);
+    appendFile("d/a", "x" as byte[])?;
+    next(changes);
+    setPermissions("d/a", 384)?;
+    next(changes);
+    renameFile("d/a", "d/b")?;
+    next(changes);
+    renameFile("d/b", "outside/b")?;
+    next(changes);
+    renameFile("outside/b", "d/c")?;
+    next(changes);
+    mkdir("d/sub")?;
+    next(changes);
+    // nothing of what happens inside the subdirectory
+    createFile("d/sub/deep")?;
+    removeFile("d/c")?;
+    next(changes);
+    removeAll("d")?;
+    next(changes);
+    next(changes);
+    next(changes);
+    changes.close();
+    return;
+}
+
+Result<void> oneFile() {
+    createFile("f")?;
+    let changes : channel<FileChange> = watch("f")?;
+    appendFile("f", "x" as byte[])?;
+    next(changes);
+    renameFile("f", "g")?;
+    next(changes);
+    next(changes);
+    return;
+}
+
+void reader(changes : channel<FileChange>, done : channel<int>) {
+    let count : int = 0;
+    for (const change : FileChange in changes) {
+        count += 1;
+    }
+    done.send(count);
+}
+
+// A waiting reader keeps no worker; closing the channel ends its loop.
+Result<void> closing() {
+    setMaxRunning(1);
+    mkdir("w")?;
+    let changes : channel<FileChange> = watch("w")?;
+    let done : channel<int> = channel<int>(1);
+    spawn reader(changes, done);
+    sleep(20);
+    print("running");
+    createFile("w/a")?;
+    sleep(50);
+    changes.close();
+    print((done.receive() ?? -1) as string);
+    createFile("w/b")?;
+    next(changes);
+    return;
+}
+
+// More changes than the system queues: it says so.
+Result<void> overflow() {
+    mkdir("many")?;
+    let changes : channel<FileChange> = watch("many")?;
+    let empty : byte[] = [];
+    for (let i : int = 0; i < 20000; i += 1) {
+        writeFile("many/" + (i as string), empty)?;
+    }
+    let seen : int = 0;
+    for (const change : FileChange in changes) {
+        seen += 1;
+        if (change.kind == FileChangeKind.Overflow) {
+            print("overflow " + change.path);
+            break;
+        }
+        if (seen == 16500) { // past the default length of the queue
+            print("no overflow reported");
+            break;
+        }
+    }
+    if (seen < 20000) {
+        print("fewer than the files");
+    }
+    changes.close();
+    return;
+}
+
+string failed(result : Result<channel<FileChange>>) {
+    let _changes : channel<FileChange> = result catch e {
+        return e.message;
+    };
+    return "no error";
+}
+
+Result<void> run() {
+    names()?;
+    oneFile()?;
+    closing()?;
+    overflow()?;
+    print(failed(watch("missing")));
+    return;
+}
+
+void main() {
+    run() catch e {
+        print("failed: " + e.message);
+    };
+}
+
+// OUTPUT: created d/a
+// OUTPUT: changed d/a
+// OUTPUT: changed d/a
+// OUTPUT: renamed d/b from d/a
+// OUTPUT: removed d/b
+// OUTPUT: created d/c
+// OUTPUT: created d/sub
+// OUTPUT: removed d/c
+// OUTPUT: removed d/sub
+// OUTPUT: removed d
+// OUTPUT: (closed)
+// OUTPUT: changed f
+// OUTPUT: removed f
+// OUTPUT: (closed)
+// OUTPUT: running
+// OUTPUT: 1
+// OUTPUT: (closed)
+// OUTPUT: overflow many
+// OUTPUT: fewer than the files
+// OUTPUT: watch "missing": No such file or directory
