@@ -1,0 +1,53 @@
+// `xml`: every sample cut after every byte, also inside a UTF-8 character, is an error or a value,
+// never a panic. What is accepted can be written and read again.
+// NO_LEAK
+// OUTPUT: 63 bytes, accepted 1
+// OUTPUT: 96 bytes, accepted 3
+// OUTPUT: 34 bytes, accepted 3
+// OUTPUT: 37 bytes, accepted 2
+// OUTPUT: 40 bytes, accepted 0
+
+import { parseXml, XmlNode } from "xml";
+
+// true: accepted
+bool accepts(text : string) {
+    let root : XmlNode = parseXml(text) catch e {
+        if (!e.message.startsWith("line ")) {
+            print("no position: " + e.message);
+        }
+        return false;
+    };
+    let written : string = root.toString() catch e {
+        print(e.message);
+        yield "";
+    };
+    let again : XmlNode = parseXml(written) catch e {
+        print("does not read back: " + e.message);
+        return true;
+    };
+    if ((again.toString() ?? "") != written) {
+        print("changed: " + written);
+    }
+    return true;
+}
+
+void cut(document : string) {
+    let data : byte[] = document as byte[];
+    let accepted : int = 0;
+    for (let length : int = 0; length <= data.length; length += 1) {
+        let part : byte[] = data.slice(0, length);
+        if (accepts(part as string)) {
+            accepted += 1;
+        }
+    }
+    print((data.length as string) + " bytes, accepted " + (accepted as string));
+}
+
+void main() {
+    let mark : byte[] = [239, 187, 191];
+    cut((mark as string) + "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\r\n<a/>");
+    cut("<!-- c --><?p d?>\n<ş:a x='1 &amp; &#x20AC;' y=\"'\">t€ &lt;\r\n<b/><![CDATA[<]]]]></ş:a>\n<!---->");
+    cut("<a><b c='d'>e</b><f>🙂</f></a>  ");
+    cut("<a>&#65;&quot;&apos;&gt;]] ></a><?z?>");
+    cut("<!DOCTYPE a [<!ENTITY x 'y'>]><a>&x;</a>");
+}

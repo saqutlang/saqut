@@ -1,0 +1,91 @@
+// `xml`: documents damaged at random (a fixed seed, so always the same ones) are an error or a
+// value, never a panic; what is accepted is written and read back without change.
+// NO_LEAK
+// OUTPUT: refused 27554, accepted 2446, broken 0
+
+import { parseXml, XmlNode } from "xml";
+
+struct Random {
+    state : long;
+}
+
+int next(random : Random, bound : int) {
+    random.state = (random.state * 48271) % 2147483647;
+    return (random.state % (bound as long)) as int;
+}
+
+// A byte that means something to the reader, or any byte at all.
+byte pick(random : Random) {
+    let marks : byte[] = "<>/&;#x!?-[]=\"' \n\r\t:aD1" as byte[];
+    if (next(random, 5) == 0) {
+        return next(random, 256) as byte;
+    }
+    return marks[next(random, marks.length)];
+}
+
+byte[] damage(random : Random, data : byte[]) {
+    let result : byte[] = data.slice(0, data.length);
+    let changes : int = 1 + next(random, 4);
+    for (let i : int = 0; i < changes; i += 1) {
+        if (result.isEmpty()) {
+            break;
+        }
+        let at : int = next(random, result.length);
+        let kind : int = next(random, 4);
+        if (kind == 0) {
+            result[at] = pick(random);
+        } else if (kind == 1) {
+            result.removeAt(at);
+        } else if (kind == 2) {
+            result.insert(at, pick(random));
+        } else { // a piece of the text once more, somewhere else
+            let length : int = 1 + next(random, 12);
+            let from_ : int = next(random, result.length);
+            for (let j : int = 0; j < length && from_ + j < result.length; j += 1) {
+                result.insert(at, result[from_ + j]);
+            }
+        }
+    }
+    return result;
+}
+
+// 0: refused, 1: accepted and stable, 2: broken
+int judge(text : string) {
+    let root : XmlNode = parseXml(text) catch e {
+        if (e.message.startsWith("line ")) {
+            return 0;
+        }
+        print(e.message);
+        return 2;
+    };
+    let written : string = root.toString() catch e {
+        print(e.message);
+        return 2;
+    };
+    let again : XmlNode = parseXml(written) catch e {
+        print(e.message + " in " + written);
+        return 2;
+    };
+    if ((again.toString() ?? "") != written || again.text() != root.text()) {
+        print("changed: " + written);
+        return 2;
+    }
+    return 1;
+}
+
+void main() {
+    let samples : string[] = [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a x=\"1\" y='2'><b>t &amp; u</b><b/></a>",
+        "<!-- c --><ş:a k='&#x20AC;&#10;'><![CDATA[<x>]]><?p q?>€🙂<!----></ş:a>",
+        "<r>\r\n  <i n='a b'>&lt;&gt;&apos;&quot;</i>\r\n</r>\r\n"
+    ];
+    let random : Random = {state = 20261224};
+    let counts : int[] = [0, 0, 0];
+    for (let round : int = 0; round < 30000; round += 1) {
+        let sample : byte[] = samples[round % samples.length] as byte[];
+        let kind : int = judge(damage(random, sample) as string);
+        counts[kind] += 1;
+    }
+    print("refused " + (counts[0] as string) + ", accepted " + (counts[1] as string) +
+          ", broken " + (counts[2] as string));
+}

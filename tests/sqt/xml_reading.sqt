@@ -1,0 +1,117 @@
+// `xml`: what a well-formed document gives. Elements, attributes of both quote kinds, text, CDATA,
+// comments, processing instructions, the declaration, a byte order mark, references, the line end
+// and attribute value normalization, namespaces kept as written, names in any script.
+// NO_LEAK
+// OUTPUT: shop
+// OUTPUT: [yes][he said "hi"][it's](null)(null)
+// OUTPUT: (item item box)
+// OUTPUT: (item item)(box)()
+// OUTPUT: Apple and <pear> & ]]]>
+// OUTPUT: []
+// OUTPUT: deep
+// OUTPUT: \n  Apple and <pear> & ]]]>\n  \n  deep\n
+// OUTPUT: expected one child <table> of <shop>, found none
+// OUTPUT: expected one child <item> of <shop>, found 2
+// OUTPUT: line 1, column 6: expected a digit in a character reference, found 'X'
+// OUTPUT: &<>'"AB€🙂�A\r
+// OUTPUT: [\t\n\r]
+// OUTPUT: [x y z w u   \n]
+// OUTPUT: 1\n2\n3\n\n4\t5\n6
+// OUTPUT: x:a [urn:x][7](null)
+// OUTPUT: (x:b)(b)
+// OUTPUT: ş:ğ.ü-1 [ç]€
+// OUTPUT: abc
+
+import { parseXml, newXmlNode, XmlNode } from "xml";
+
+// Line ends and tabs made visible.
+string visible(text : string) {
+    return text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t");
+}
+
+string value(found : opt<string>) {
+    let text : string = found else {
+        return "(null)";
+    };
+    return "[" + visible(text) + "]";
+}
+
+string names(nodes : XmlNode[]) {
+    let found : string[] = [];
+    for (const node : XmlNode in nodes) {
+        found.push(node.name);
+    }
+    return "(" + found.join(" ") + ")";
+}
+
+Result<void> show() {
+    let mark : byte[] = [239, 187, 191];
+    let document : string = (mark as string) + "<?xml version=\"1.0\" encoding=\"utf-8\" standalone='yes'?>\n" +
+        "<!-- before --><?pi data ?>\n" +
+        "<shop open=\"yes\" note='he said \"hi\"' other=\"it's\">\n" +
+        "  <item id=\"1\">Apple<!-- c --> and <![CDATA[<pear> & ]]]>]]<![CDATA[>]]></item>\n" +
+        "  <item id='2'/><?again?>\n" +
+        "  <box><item id=\"3\">deep</item></box>\n" +
+        "</shop>\n<!-- after --><?last?>  ";
+    let shop : XmlNode = parseXml(document)?;
+    print(shop.name);
+    print(value(shop.attribute("open")) + value(shop.attribute("note")) +
+          value(shop.attribute("other")) + value(shop.attribute("absent")) +
+          value(shop.attribute("Open")));
+    print(names(shop.children()));
+    print(names(shop.children("item")) + names(shop.children("box")) + names(shop.children("no")));
+    let items : XmlNode[] = shop.children("item");
+    print(visible(items[0].text()));
+    print("[" + items[1].text() + "]");
+    print(shop.child("box")?.child("item")?.text());
+    print(visible(shop.text()));
+    let missing : XmlNode = shop.child("table") catch e {
+        print(e.message);
+        yield shop;
+    };
+    let several : XmlNode = shop.child("item") catch e {
+        print(e.message);
+        yield shop;
+    };
+    return;
+}
+
+Result<void> references() {
+    let capital : XmlNode = parseXml("<a>&#X43;</a>") catch e {
+        print(e.message);
+        yield newXmlNode("none");
+    };
+    let node : XmlNode = parseXml("<a v='&#9;&#10;&#13;'>&amp;&lt;&gt;&apos;&quot;&#65;&#x42;" +
+                                  "&#x20AC;&#128578;&#xFFFD;&#0065;&#13;</a>")?;
+    print(visible(node.text()));
+    print(value(node.attribute("v")));
+    return;
+}
+
+// XML 1.0 §2.11 and §3.3.3.
+Result<void> normalization() {
+    let node : XmlNode = parseXml(
+        "<a v='x\ty\nz\r\nw\ru  &#32;&#10;'>1\r\n2\r3\n\r4\t<![CDATA[5\r\n6]]></a>")?;
+    print(value(node.attribute("v")));
+    print(visible(node.text()));
+    return;
+}
+
+Result<void> names_() {
+    let node : XmlNode = parseXml("<x:a xmlns:x=\"urn:x\" x:id=\"7\"><x:b/><y:b/><b/></x:a>")?;
+    print(node.name + " " + value(node.attribute("xmlns:x")) + value(node.attribute("x:id")) +
+          value(node.attribute("id")));
+    print(names(node.children("x:b")) + names(node.children("b")));
+    let other : XmlNode = parseXml("<ş:ğ.ü-1 İ='ç' _a='_' a1·='·'>€</ş:ğ.ü-1>")?;
+    print(other.name + " " + value(other.attribute("İ")) + other.text());
+    print(parseXml("<a ></a >")?.name + parseXml("<b\n/>")?.name +
+          parseXml("<c d\n=\n'1' ></c\n>")?.name);
+    return;
+}
+
+void main() {
+    show() catch e { print("unexpected: " + e.message); };
+    references() catch e { print("unexpected: " + e.message); };
+    normalization() catch e { print("unexpected: " + e.message); };
+    names_() catch e { print("unexpected: " + e.message); };
+}

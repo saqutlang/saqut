@@ -1,0 +1,1112 @@
+// `import { parseXml, newXmlNode, XmlNode } from "xml";`
+// XML 1.0, well-formed, non-validating, UTF-8 only. There is no DTD: a DOCTYPE is refused and no
+// entity is ever defined or fetched (no XXE, no "billion laughs"). Namespaces are not resolved:
+// `a:b` is a name like any other and `xmlns` an ordinary attribute. Elements nest at most 512
+// deep. Nothing recurses (open elements are a list), so depth never costs stack, and every byte
+// is read a bounded number of times. Panic codes: none.
+
+export struct XmlAttribute {
+    name : string;
+    value : string;
+}
+
+// One piece of the content of an element, in document order: a child element, or a run of
+// character data (then `element` is null).
+export struct XmlPart {
+    text : string;
+    element : opt<XmlNode>;
+}
+
+// An element. Comments, processing instructions and the XML declaration are not kept.
+export struct XmlNode {
+    name : string;
+    attributes : XmlAttribute[];
+    content : XmlPart[];
+}
+
+// The root element of a document. The error says the line, the column (in characters) and what
+// was expected.
+export Result<XmlNode> parseXml(text : string) {
+    return xmlDocument(text);
+}
+
+// ---- reading
+
+// The child elements, in document order.
+export XmlNode[] children(self : XmlNode) {
+    let found : XmlNode[] = [];
+    for (const part : XmlPart in self.content) {
+        let child : XmlNode = part.element else {
+            continue;
+        };
+        found.push(child);
+    }
+    return found;
+}
+
+// The child elements of this name (not their descendants).
+export XmlNode[] children(self : XmlNode, name : string) {
+    let found : XmlNode[] = [];
+    for (const part : XmlPart in self.content) {
+        let child : XmlNode = part.element else {
+            continue;
+        };
+        if (child.name == name) {
+            found.push(child);
+        }
+    }
+    return found;
+}
+
+// The one child of this name; none and more than one are errors.
+export Result<XmlNode> child(self : XmlNode, name : string) {
+    let found : XmlNode[] = self.children(name);
+    if (found.length == 1) {
+        return found[0];
+    }
+    let count : string = "none";
+    if (!found.isEmpty()) {
+        count = found.length as string;
+    }
+    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count);
+}
+
+// The value of the attribute of this name, null when the element has none.
+export opt<string> attribute(self : XmlNode, name : string) {
+    for (const attribute : XmlAttribute in self.attributes) {
+        if (attribute.name == name) {
+            return attribute.value;
+        }
+    }
+    return null;
+}
+
+// All character data of the element and its descendants, in document order, white space included.
+// Does not recurse; a tree made to contain itself never ends.
+export string text(self : XmlNode) {
+    let pieces : string[] = [];
+    let open : XmlNode[] = [self];
+    let next : int[] = [0];
+    while (!open.isEmpty()) {
+        let top : int = open.length - 1;
+        let at : int = next[top];
+        if (at >= open[top].content.length) {
+            __array_pop(open);
+            __array_pop(next);
+            continue;
+        }
+        next[top] = at + 1;
+        let part : XmlPart = open[top].content[at];
+        let inner : XmlNode = part.element else {
+            pieces.push(part.text);
+            continue;
+        };
+        open.push(inner);
+        next.push(0);
+    }
+    return pieces.join("");
+}
+
+// ---- building
+
+// An element without attributes and content. The name is checked by `toString`.
+export XmlNode newXmlNode(name : string) {
+    let attributes : XmlAttribute[] = [];
+    let content : XmlPart[] = [];
+    return {name = name, attributes = attributes, content = content};
+}
+
+// Adds the attribute, or gives the one of this name a new value.
+export void setAttribute(self : XmlNode, name : string, value : string) {
+    for (const attribute : XmlAttribute in self.attributes) {
+        if (attribute.name == name) {
+            attribute.value = value;
+            return;
+        }
+    }
+    self.attributes.push({name = name, value = value});
+}
+
+// Puts character data at the end of the content; the empty text adds nothing.
+export void addText(self : XmlNode, text : string) {
+    if (text.byteLength > 0) {
+        self.content.push({text = text, element = null});
+    }
+}
+
+// Puts the element itself (not a copy) at the end of the content.
+export void addChild(self : XmlNode, child : XmlNode) {
+    self.content.push({text = "", element = child});
+}
+
+// ---- writing
+
+// What a byte is written as; empty: as it is. A reader turns a written CR into a line feed, and
+// white space in an attribute value into spaces, so those are written as references.
+string xmlEscapeOf(value : int, inAttribute : bool) {
+    if (value == 38) {
+        return "&amp;";
+    }
+    if (value == 60) {
+        return "&lt;";
+    }
+    if (value == 62) {
+        return "&gt;";
+    }
+    if (value == 13) {
+        return "&#13;";
+    }
+    if (inAttribute && value == 34) {
+        return "&quot;";
+    }
+    if (inAttribute && value == 9) {
+        return "&#9;";
+    }
+    if (inAttribute && value == 10) {
+        return "&#10;";
+    }
+    return "";
+}
+
+Result<void> xmlCheckWritable(text : string) {
+    let bad : int = xmlBadOffset(text) else {
+        return;
+    };
+    return Error("toString: " + xmlBadReason(text, bad));
+}
+
+Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
+    xmlCheckWritable(text)?;
+    let start : int = 0;
+    for (let at : int = 0; at < text.byteLength; at += 1) {
+        let escape : string = xmlEscapeOf(xmlByte(text, at), inAttribute);
+        if (escape.byteLength > 0) {
+            out.push(xmlSlice(text, start, at));
+            out.push(escape);
+            start = at + 1;
+        }
+    }
+    if (start == 0) {
+        out.push(text);
+    } else {
+        out.push(xmlSlice(text, start, text.byteLength));
+    }
+    return;
+}
+
+Result<void> xmlWriteName(out : string[], name : string) {
+    if (!xmlIsName(name)) {
+        return Error("toString: expected an XML name, found \"" + name + "\"");
+    }
+    out.push(name);
+    return;
+}
+
+// `<name a="v"`, without the closing `>` or `/>`.
+Result<void> xmlWriteStart(out : string[], node : XmlNode) {
+    out.push("<");
+    xmlWriteName(out, node.name)?;
+    let names : string[] = [];
+    for (const attribute : XmlAttribute in node.attributes) {
+        names.push(attribute.name);
+        out.push(" ");
+        xmlWriteName(out, attribute.name)?;
+        out.push("=\"");
+        xmlWriteText(out, attribute.value, true)?;
+        out.push("\"");
+    }
+    let twice : string = xmlRepeated(names) else {
+        return;
+    };
+    return Error("toString: expected one attribute '" + twice + "' in <" + node.name +
+                 ">, found a second one");
+}
+
+// The element as XML, without a declaration and without added white space. An error when the tree
+// cannot be written well-formed: a name that is no XML name, a character XML does not allow (also
+// as a reference), invalid UTF-8, an attribute twice, nesting deeper than 512.
+export Result<string> toString(self : XmlNode) {
+    let out : string[] = [];
+    let open : XmlNode[] = [];
+    let next : int[] = [];
+    let entering : opt<XmlNode> = self;
+    while (true) {
+        let node : XmlNode = entering else {
+            if (open.isEmpty()) {
+                break;
+            }
+            let top : int = open.length - 1;
+            let at : int = next[top];
+            if (at >= open[top].content.length) {
+                out.push("</" + open[top].name + ">");
+                __array_pop(open);
+                __array_pop(next);
+                continue;
+            }
+            next[top] = at + 1;
+            let part : XmlPart = open[top].content[at];
+            entering = part.element;
+            if (entering == null) {
+                xmlWriteText(out, part.text, false)?;
+            }
+            continue;
+        };
+        entering = null;
+        if (open.length >= xmlMaxDepth) {
+            return Error("toString: expected at most " + (xmlMaxDepth as string) +
+                         " nested elements, found one more");
+        }
+        xmlWriteStart(out, node)?;
+        if (node.content.isEmpty()) {
+            out.push("/>");
+        } else {
+            out.push(">");
+            open.push(node);
+            next.push(0);
+        }
+    }
+    return out.join("");
+}
+
+// ======== the reader: tags and content
+
+struct XmlOpen {
+    node : XmlNode;
+    start : int;
+    pieces : string[];
+}
+
+// ---- tags
+
+// The attributes of a start tag up to `>` or `/>`; `starts` gets where each of them begins.
+Result<XmlAttribute[]> xmlAttributes(reader : XmlReader, starts : int[]) {
+    let attributes : XmlAttribute[] = [];
+    while (true) {
+        let spaces : int = xmlPassSpace(reader);
+        if (xmlIs(reader.source, reader.at, 62) || xmlIs(reader.source, reader.at, 47)) {
+            break;
+        }
+        if (reader.at >= reader.source.byteLength || spaces == 0) {
+            return Error(xmlExpected(reader, reader.at, "a space, '>' or '/>'"));
+        }
+        starts.push(reader.at);
+        let name : string = xmlName(reader)?;
+        xmlPassSpace(reader);
+        xmlExpect(reader, "=")?;
+        xmlPassSpace(reader);
+        let text : string = xmlAttributeValue(reader)?;
+        attributes.push({name = name, value = text});
+    }
+    return attributes;
+}
+
+Result<void> xmlNoRepeatedAttribute(reader : XmlReader, attributes : XmlAttribute[],
+                                    starts : int[]) {
+    let names : string[] = [];
+    for (const attribute : XmlAttribute in attributes) {
+        names.push(attribute.name);
+    }
+    let twice : string = xmlRepeated(names) else {
+        return;
+    };
+    let seen : int = 0;
+    for (let i : int = 0; i < names.length; i += 1) {
+        if (names[i] == twice) {
+            seen += 1;
+            if (seen == 2) {
+                return Error(xmlError(reader, starts[i], "expected one attribute '" + twice +
+                                                             "', found a second one"));
+            }
+        }
+    }
+    return;
+}
+
+// Puts the text run in work into the element as one part.
+void xmlFlushText(open : XmlOpen) {
+    if (open.pieces.isEmpty()) {
+        return;
+    }
+    let text : string = open.pieces.join("");
+    open.pieces.clear();
+    if (text.byteLength > 0) {
+        open.node.content.push({text = text, element = null});
+    }
+}
+
+// A start tag, the reader at its `<`: the element joins its parent and, unless it is `<a/>`,
+// the list of open elements.
+Result<XmlNode> xmlStartTag(reader : XmlReader, open : XmlOpen[]) {
+    let start : int = reader.at;
+    if (open.length >= xmlMaxDepth) {
+        return Error(xmlError(reader, start, "expected at most " + (xmlMaxDepth as string) +
+                                                 " nested elements, found one more"));
+    }
+    reader.at += 1;
+    let name : string = xmlName(reader)?;
+    let starts : int[] = [];
+    let attributes : XmlAttribute[] = xmlAttributes(reader, starts)?;
+    xmlNoRepeatedAttribute(reader, attributes, starts)?;
+    let content : XmlPart[] = [];
+    let node : XmlNode = {name = name, attributes = attributes, content = content};
+    if (!open.isEmpty()) {
+        let parent : XmlOpen = open[open.length - 1];
+        xmlFlushText(parent);
+        parent.node.content.push({text = "", element = node});
+    }
+    if (xmlIs(reader.source, reader.at, 47)) {
+        reader.at += 1;
+        xmlExpect(reader, ">")?;
+    } else {
+        xmlExpect(reader, ">")?;
+        let pieces : string[] = [];
+        open.push({node = node, start = start, pieces = pieces});
+    }
+    return node;
+}
+
+Result<void> xmlEndTag(reader : XmlReader, open : XmlOpen[]) {
+    let start : int = reader.at;
+    let top : XmlOpen = open[open.length - 1];
+    reader.at += 2;
+    let name : string = xmlName(reader)?;
+    if (name != top.node.name) {
+        return Error(xmlError(reader, start, "expected </" + top.node.name + ">, found </" + name +
+                                                 "> (<" + top.node.name + "> starts at " +
+                                                 xmlPlace(reader.source, top.start) + ")"));
+    }
+    xmlPassSpace(reader);
+    xmlExpect(reader, ">")?;
+    xmlFlushText(top);
+    __array_pop(open);
+    return;
+}
+
+// ---- content
+
+Result<void> xmlCharacterData(reader : XmlReader, open : XmlOpen) {
+    let start : int = reader.at;
+    while (reader.at < reader.source.byteLength) {
+        let value : int = xmlByte(reader.source, reader.at);
+        if (value == 60 || value == 38) {
+            break;
+        }
+        if (value == 93 && xmlLooksAt(reader, "]]>")) {
+            return Error(xmlError(reader, reader.at, "expected ]]&gt; in text, found ']]>'"));
+        }
+        reader.at += 1;
+    }
+    open.pieces.push(xmlSlice(reader.source, start, reader.at));
+    return;
+}
+
+Result<void> xmlCdata(reader : XmlReader, open : XmlOpen) {
+    let start : int = reader.at + 9;
+    let at : int = xmlFind(reader.source, "]]>", start) else {
+        return Error(xmlError(reader, reader.at, "expected ']]>' to close this CDATA section, " +
+                                                     "found the end of the text"));
+    };
+    open.pieces.push(xmlSlice(reader.source, start, at));
+    reader.at = at + 3;
+    return;
+}
+
+// `<!` that is not a comment and, outside the root element, not a CDATA section either.
+Result<void> xmlRefuseDeclaration(reader : XmlReader, expected : string) {
+    if (xmlLooksAt(reader, "<!DOCTYPE")) {
+        return Error(xmlError(reader, reader.at, "expected " + expected + ", found a DOCTYPE " +
+                                                     "(DTDs and entity definitions are not " +
+                                                     "supported)"));
+    }
+    if (xmlLooksAt(reader, "<![CDATA[")) {
+        return Error(xmlError(reader, reader.at, "expected " + expected + ", found a CDATA " +
+                                                     "section (only inside the root element)"));
+    }
+    return Error(xmlError(reader, reader.at, "expected " + expected + ", found another '<!'"));
+}
+
+// What starts with `<` or `&`, or a run of text, inside the innermost open element.
+Result<void> xmlContent(reader : XmlReader, open : XmlOpen[]) {
+    let top : XmlOpen = open[open.length - 1];
+    if (reader.at >= reader.source.byteLength) {
+        return Error(xmlError(reader, reader.at, "expected </" + top.node.name +
+                                                     ">, found the end of the text (<" +
+                                                     top.node.name + "> starts at " +
+                                                     xmlPlace(reader.source, top.start) + ")"));
+    }
+    let value : int = xmlByte(reader.source, reader.at);
+    if (value == 38) {
+        // not `push(xmlReference(reader)?)`: the compiler leaks `top.pieces` there on failure
+        let piece : string = xmlReference(reader)?;
+        top.pieces.push(piece);
+    } else if (value != 60) {
+        xmlCharacterData(reader, top)?;
+    } else if (xmlIs(reader.source, reader.at + 1, 47)) {
+        xmlEndTag(reader, open)?;
+    } else if (xmlLooksAt(reader, "<!--")) {
+        xmlComment(reader)?;
+    } else if (xmlLooksAt(reader, "<![CDATA[")) {
+        xmlCdata(reader, top)?;
+    } else if (xmlLooksAt(reader, "<!")) {
+        xmlRefuseDeclaration(reader, "a comment or a CDATA section")?;
+    } else if (xmlLooksAt(reader, "<?")) {
+        xmlInstruction(reader)?;
+    } else {
+        xmlStartTag(reader, open)?;
+    }
+    return;
+}
+
+// White space, comments and processing instructions around the root element; `expected` is what
+// the caller waits for after them.
+Result<void> xmlOutside(reader : XmlReader, expected : string) {
+    while (true) {
+        xmlPassSpace(reader);
+        if (xmlLooksAt(reader, "<!--")) {
+            xmlComment(reader)?;
+        } else if (xmlLooksAt(reader, "<?")) {
+            xmlInstruction(reader)?;
+        } else if (xmlLooksAt(reader, "<!")) {
+            xmlRefuseDeclaration(reader, expected)?;
+        } else {
+            break;
+        }
+    }
+    return;
+}
+
+Result<XmlNode> xmlRoot(reader : XmlReader) {
+    let at : int = reader.at;
+    let next : int = at + 1;
+    if (!xmlIs(reader.source, at, 60) || xmlNameEnd(reader.source, next) == next) {
+        return Error(xmlExpected(reader, at, "the root element"));
+    }
+    let open : XmlOpen[] = [];
+    let root : XmlNode = xmlStartTag(reader, open)?;
+    while (!open.isEmpty()) {
+        xmlContent(reader, open)?;
+    }
+    return root;
+}
+
+// Line ends become `\n` (XML 1.0 §2.11).
+string xmlLineEnds(text : string) {
+    if (xmlFind(text, "\r", 0) == null) {
+        return text;
+    }
+    return text.replace("\r\n", "\n").replace("\r", "\n");
+}
+
+Result<void> xmlCheckCharacters(reader : XmlReader) {
+    let bad : int = xmlBadOffset(reader.source) else {
+        return;
+    };
+    return Error(xmlError(reader, bad, xmlBadReason(reader.source, bad)));
+}
+
+Result<XmlNode> xmlDocument(text : string) {
+    let reader : XmlReader = {source = xmlLineEnds(text), at = 0};
+    xmlCheckCharacters(reader)?;
+    if (xmlIs(text, 0, 239) && xmlIs(text, 1, 187) && xmlIs(text, 2, 191)) { // byte order mark
+        reader.at = 3;
+    }
+    if (xmlLooksAt(reader, "<?xml") &&
+        (xmlSpaceAt(reader.source, reader.at + 5) || xmlIs(reader.source, reader.at + 5, 63))) {
+        xmlDeclaration(reader)?;
+    }
+    xmlOutside(reader, "the root element")?;
+    let root : XmlNode = xmlRoot(reader)?;
+    let end : string = "the end of the text (only one root element is allowed)";
+    xmlOutside(reader, end)?;
+    if (reader.at < reader.source.byteLength) {
+        return Error(xmlExpected(reader, reader.at, end));
+    }
+    return root;
+}
+
+// ======== the reader: names, comments, declaration, references, values
+
+struct XmlReader {
+    source : string;
+    at : int;
+}
+
+string xmlError(reader : XmlReader, offset : int, what : string) {
+    return xmlPlace(reader.source, offset) + ": " + what;
+}
+
+// "line L, column C: expected X, found Y" with Y read from the text at `offset`.
+string xmlExpected(reader : XmlReader, offset : int, expected : string) {
+    return xmlError(reader, offset, "expected " + expected + ", found " +
+                                        xmlFound(reader.source, offset));
+}
+
+bool xmlLooksAt(reader : XmlReader, word : string) {
+    if (reader.at + word.byteLength > reader.source.byteLength) {
+        return false;
+    }
+    for (let i : int = 0; i < word.byteLength; i += 1) {
+        if (xmlByte(reader.source, reader.at + i) != xmlByte(word, i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether there is a white space byte at `offset`.
+bool xmlSpaceAt(text : string, offset : int) {
+    if (offset >= text.byteLength) {
+        return false;
+    }
+    let value : int = xmlByte(text, offset);
+    return value == 32 || value == 10 || value == 9 || value == 13;
+}
+
+// The number of white space bytes passed.
+int xmlPassSpace(reader : XmlReader) {
+    let start : int = reader.at;
+    while (xmlSpaceAt(reader.source, reader.at)) {
+        reader.at += 1;
+    }
+    return reader.at - start;
+}
+
+// The offset of the next `first` at or after `start`.
+opt<int> xmlFindByte(text : string, first : int, start : int) {
+    if (start >= text.byteLength) {
+        return null;
+    }
+    let at : int = __bytes_find(text, first as byte, start);
+    if (at < 0) {
+        return null;
+    }
+    return at;
+}
+
+// The offset of the next `word` at or after `start`.
+opt<int> xmlFind(text : string, word : string, start : int) {
+    let first : int = xmlByte(word, 0);
+    let from_ : int = start;
+    while (true) {
+        let at : int = xmlFindByte(text, first, from_) else {
+            break;
+        };
+        let reader : XmlReader = {source = text, at = at};
+        if (xmlLooksAt(reader, word)) {
+            return at;
+        }
+        from_ = at + 1;
+    }
+    return null;
+}
+
+Result<void> xmlExpect(reader : XmlReader, word : string) {
+    if (!xmlLooksAt(reader, word)) {
+        return Error(xmlExpected(reader, reader.at, "'" + word + "'"));
+    }
+    reader.at += word.byteLength;
+    return;
+}
+
+Result<string> xmlName(reader : XmlReader) {
+    let start : int = reader.at;
+    let stop : int = xmlNameEnd(reader.source, start);
+    if (stop == start) {
+        return Error(xmlExpected(reader, start, "a name"));
+    }
+    reader.at = stop;
+    return xmlSlice(reader.source, start, stop);
+}
+
+// ---- comments, processing instructions, the XML declaration
+
+Result<void> xmlComment(reader : XmlReader) {
+    let start : int = reader.at;
+    let at : int = xmlFind(reader.source, "--", start + 4) else {
+        return Error(xmlError(reader, start,
+                              "expected '-->' to close this comment, found the end of the text"));
+    };
+    if (!xmlIs(reader.source, at + 2, 62)) {
+        return Error(xmlError(reader, at, "expected '-->', found '--' inside a comment"));
+    }
+    reader.at = at + 3;
+    return;
+}
+
+bool xmlIsReservedTarget(target : string) {
+    return target.byteLength == 3 && (xmlByte(target, 0) | 32) == 120 &&
+           (xmlByte(target, 1) | 32) == 109 && (xmlByte(target, 2) | 32) == 108;
+}
+
+Result<void> xmlInstruction(reader : XmlReader) {
+    let start : int = reader.at;
+    reader.at += 2;
+    let target : string = xmlName(reader)?;
+    if (xmlIsReservedTarget(target)) {
+        return Error(xmlError(reader, start, "expected a processing instruction, found '<?" +
+                                                 target + "' (the XML declaration is only " +
+                                                 "allowed at the start of the text)"));
+    }
+    if (!xmlLooksAt(reader, "?>") && xmlPassSpace(reader) == 0) {
+        return Error(xmlExpected(reader, reader.at, "a space or '?>'"));
+    }
+    let at : int = xmlFind(reader.source, "?>", reader.at) else {
+        return Error(xmlError(reader, start, "expected '?>' to close this processing " +
+                                                 "instruction, found the end of the text"));
+    };
+    reader.at = at + 2;
+    return;
+}
+
+// The opening quote at the reader, as its byte.
+Result<int> xmlQuote(reader : XmlReader, expected : string) {
+    if (!xmlIs(reader.source, reader.at, 34) && !xmlIs(reader.source, reader.at, 39)) {
+        return Error(xmlExpected(reader, reader.at, expected));
+    }
+    return xmlByte(reader.source, reader.at);
+}
+
+// `= "value"` of the declaration.
+Result<string> xmlDeclarationValue(reader : XmlReader) {
+    xmlPassSpace(reader);
+    xmlExpect(reader, "=")?;
+    xmlPassSpace(reader);
+    let quote : int = xmlQuote(reader, "a quoted value")?;
+    let start : int = reader.at + 1;
+    let mark : string = "\"";
+    if (quote == 39) {
+        mark = "'";
+    }
+    let stop : int = xmlFind(reader.source, mark, start) else {
+        return Error(xmlError(reader, reader.at,
+                              "expected the closing quote, found the end of the text"));
+    };
+    reader.at = stop + 1;
+    return xmlSlice(reader.source, start, stop);
+}
+
+bool xmlIsUtf8Name(name : string) {
+    return name.byteLength == 5 && (xmlByte(name, 0) | 32) == 117 &&
+           (xmlByte(name, 1) | 32) == 116 && (xmlByte(name, 2) | 32) == 102 &&
+           xmlByte(name, 3) == 45 && xmlByte(name, 4) == 56;
+}
+
+// `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`; the last two may be left out.
+Result<void> xmlDeclaration(reader : XmlReader) {
+    reader.at += 5;
+    xmlPassSpace(reader);
+    xmlExpect(reader, "version")?;
+    let at : int = reader.at;
+    let version : string = xmlDeclarationValue(reader)?;
+    if (version != "1.0") {
+        return Error(xmlError(reader, at, "expected version 1.0, found '" + version + "'"));
+    }
+    let spaces : int = xmlPassSpace(reader);
+    if (spaces > 0 && xmlLooksAt(reader, "encoding")) {
+        reader.at += 8;
+        at = reader.at;
+        let encoding : string = xmlDeclarationValue(reader)?;
+        if (!xmlIsUtf8Name(encoding)) {
+            return Error(xmlError(reader, at, "expected the encoding UTF-8, found '" + encoding +
+                                                  "'"));
+        }
+        spaces = xmlPassSpace(reader);
+    }
+    if (spaces > 0 && xmlLooksAt(reader, "standalone")) {
+        reader.at += 10;
+        at = reader.at;
+        let standalone : string = xmlDeclarationValue(reader)?;
+        if (standalone != "yes" && standalone != "no") {
+            return Error(xmlError(reader, at, "expected standalone 'yes' or 'no', found '" +
+                                                  standalone + "'"));
+        }
+        xmlPassSpace(reader);
+    }
+    xmlExpect(reader, "?>")?;
+    return;
+}
+
+// ---- references
+
+// The UTF-8 text of a code point XML allows.
+string xmlEncode(code : int) {
+    let bytes : byte[] = [];
+    if (code < 128) {
+        bytes.push(code as byte);
+    } else if (code < 2048) {
+        bytes.push((192 | (code >> 6)) as byte);
+        bytes.push((128 | (code & 63)) as byte);
+    } else if (code < 65536) {
+        bytes.push((224 | (code >> 12)) as byte);
+        bytes.push((128 | ((code >> 6) & 63)) as byte);
+        bytes.push((128 | (code & 63)) as byte);
+    } else {
+        bytes.push((240 | (code >> 18)) as byte);
+        bytes.push((128 | ((code >> 12) & 63)) as byte);
+        bytes.push((128 | ((code >> 6) & 63)) as byte);
+        bytes.push((128 | (code & 63)) as byte);
+    }
+    return bytes as string;
+}
+
+// The value of the digit at `offset`, null when there is none of this radix.
+opt<int> xmlDigit(text : string, offset : int, radix : int) {
+    if (offset >= text.byteLength) {
+        return null;
+    }
+    let value : int = xmlByte(text, offset);
+    if (value >= 48 && value <= 57) {
+        return value - 48;
+    }
+    if (radix == 16 && (value | 32) >= 97 && (value | 32) <= 102) {
+        return (value | 32) - 87;
+    }
+    return null;
+}
+
+// `&#...;` or `&#x...;`, the reader at the `&`.
+Result<string> xmlCharacterReference(reader : XmlReader) {
+    let start : int = reader.at;
+    let radix : int = 10;
+    reader.at += 2;
+    if (xmlIs(reader.source, reader.at, 120)) {
+        radix = 16;
+        reader.at += 1;
+    }
+    let code : int = 0;
+    let digits : int = 0;
+    while (true) {
+        let digit : int = xmlDigit(reader.source, reader.at, radix) else {
+            break;
+        };
+        if (code <= 1114111) { // above it stays above: the number cannot overflow
+            code = code * radix + digit;
+        }
+        digits += 1;
+        reader.at += 1;
+    }
+    if (digits == 0) {
+        return Error(xmlExpected(reader, reader.at, "a digit in a character reference"));
+    }
+    if (!xmlIs(reader.source, reader.at, 59)) {
+        return Error(xmlExpected(reader, reader.at, "a digit or ';' in a character reference"));
+    }
+    reader.at += 1;
+    if (!xmlIsChar(code)) {
+        return Error(xmlError(reader, start, "expected a character XML allows, found " +
+                                                 xmlSlice(reader.source, start, reader.at)));
+    }
+    return xmlEncode(code);
+}
+
+// The text a reference stands for, the reader at the `&`. Only the five predefined names exist.
+Result<string> xmlReference(reader : XmlReader) {
+    if (xmlIs(reader.source, reader.at + 1, 35)) {
+        return xmlCharacterReference(reader);
+    }
+    let start : int = reader.at;
+    let stop : int = xmlNameEnd(reader.source, start + 1);
+    if (stop == start + 1) {
+        return Error(xmlExpected(reader, start + 1,
+                                 "a name or '#' after '&' (write &amp; for the character)"));
+    }
+    if (!xmlIs(reader.source, stop, 59)) {
+        return Error(xmlExpected(reader, stop, "';' after a reference"));
+    }
+    let name : string = xmlSlice(reader.source, start + 1, stop);
+    reader.at = stop + 1;
+    if (name == "amp") {
+        return "&";
+    }
+    if (name == "lt") {
+        return "<";
+    }
+    if (name == "gt") {
+        return ">";
+    }
+    if (name == "apos") {
+        return "'";
+    }
+    if (name == "quot") {
+        return "\"";
+    }
+    return Error(xmlError(reader, start, "expected &amp; &lt; &gt; &apos; or &quot;, found &" +
+                                             name + "; (there is no DTD to define more)"));
+}
+
+// A quoted value with the white space written in it turned into spaces (XML 1.0 §3.3.3; what a
+// character reference gives stays as it is).
+Result<string> xmlAttributeValue(reader : XmlReader) {
+    let quote : int = xmlQuote(reader, "a quoted attribute value")?;
+    let open : int = reader.at;
+    reader.at += 1;
+    let pieces : string[] = [];
+    let start : int = reader.at;
+    while (true) {
+        if (reader.at >= reader.source.byteLength) {
+            return Error(xmlError(reader, open, "expected the closing quote of this value, " +
+                                                    "found the end of the text"));
+        }
+        let value : int = xmlByte(reader.source, reader.at);
+        if (value == quote) {
+            break;
+        }
+        if (value == 60) {
+            return Error(xmlError(reader, reader.at,
+                                  "expected &lt; in an attribute value, found '<'"));
+        }
+        if (value == 38 || value == 9 || value == 10) {
+            pieces.push(xmlSlice(reader.source, start, reader.at));
+            if (value == 38) {
+                // not `push(xmlReference(reader)?)`: the compiler leaks `pieces` there on failure
+                let piece : string = xmlReference(reader)?;
+                pieces.push(piece);
+            } else {
+                pieces.push(" ");
+                reader.at += 1;
+            }
+            start = reader.at;
+        } else {
+            reader.at += 1;
+        }
+    }
+    let last : string = xmlSlice(reader.source, start, reader.at);
+    reader.at += 1;
+    if (pieces.isEmpty()) {
+        return last;
+    }
+    pieces.push(last);
+    return pieces.join("");
+}
+
+// ======== the characters of XML 1.0 (fifth edition) over UTF-8 text
+
+const xmlMaxDepth : int = 512;
+
+// Whether the byte at `offset` is there and is `value`: false outside the text.
+bool xmlIs(text : string, offset : int, value : int) {
+    return offset >= 0 && offset < text.byteLength && xmlByte(text, offset) == value;
+}
+
+// The byte at `offset` as a number; the caller keeps 0 <= offset < byteLength (the read is
+// unchecked).
+int xmlByte(text : string, offset : int) {
+    return __string_byte(text, offset) as int;
+}
+
+// The bytes [start, stop); the caller keeps 0 <= start <= stop <= byteLength.
+string xmlSlice(text : string, start : int, stop : int) {
+    return __string_slice(text, start, stop - start);
+}
+
+// The length of the sequence that starts with this byte, in text that is UTF-8.
+int xmlWidth(lead : int) {
+    if (lead < 128) {
+        return 1;
+    }
+    if (lead < 224) {
+        return 2;
+    }
+    if (lead < 240) {
+        return 3;
+    }
+    return 4;
+}
+
+// The code point at `offset` of UTF-8 text.
+int xmlCodeAt(text : string, offset : int) {
+    let lead : int = xmlByte(text, offset);
+    let width : int = xmlWidth(lead);
+    if (width == 1) {
+        return lead;
+    }
+    let code : int = lead & (127 >> width);
+    for (let i : int = 1; i < width; i += 1) {
+        code = (code << 6) | (xmlByte(text, offset + i) & 63);
+    }
+    return code;
+}
+
+// Whether the bytes at `offset` are one UTF-8 sequence (RFC 3629: no overlong form, no
+// surrogate, nothing above U+10FFFF).
+bool xmlIsSequence(text : string, offset : int) {
+    let lead : int = xmlByte(text, offset);
+    let low : int = 128;
+    let high : int = 191;
+    if (lead < 128) {
+        return true;
+    }
+    if (lead < 194 || lead > 244 || offset + xmlWidth(lead) > text.byteLength) {
+        return false;
+    }
+    if (lead == 224) {
+        low = 160;
+    } else if (lead == 237) {
+        high = 159;
+    } else if (lead == 240) {
+        low = 144;
+    } else if (lead == 244) {
+        high = 143;
+    }
+    let second : int = xmlByte(text, offset + 1);
+    if (second < low || second > high) {
+        return false;
+    }
+    for (let i : int = 2; i < xmlWidth(lead); i += 1) {
+        let next : int = xmlByte(text, offset + i);
+        if (next < 128 || next > 191) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The `Char` production: what a document may hold at all.
+bool xmlIsChar(code : int) {
+    if (code < 32) {
+        return code == 9 || code == 10 || code == 13;
+    }
+    return code <= 55295 || (code >= 57344 && code <= 65533) || (code >= 65536 && code <= 1114111);
+}
+
+// The offset of the first byte that is not UTF-8 or starts a character XML does not allow, null
+// when the whole text is fine.
+opt<int> xmlBadOffset(text : string) {
+    let size : int = text.byteLength;
+    let at : int = 0;
+    while (at < size) {
+        let lead : int = xmlByte(text, at);
+        if (lead >= 32 && lead < 128) {
+            at += 1;
+            continue;
+        }
+        if (!xmlIsSequence(text, at) || !xmlIsChar(xmlCodeAt(text, at))) {
+            return at;
+        }
+        at += xmlWidth(lead);
+    }
+    return null;
+}
+
+// "expected .., found .." for an offset `xmlBadOffset` returned.
+string xmlBadReason(text : string, offset : int) {
+    if (!xmlIsSequence(text, offset)) {
+        return "expected UTF-8, found an invalid byte";
+    }
+    return "expected a character XML allows, found U+" + xmlCodeName(xmlCodeAt(text, offset));
+}
+
+// What stands at `offset` of UTF-8 text, for a message.
+string xmlFound(text : string, offset : int) {
+    if (offset >= text.byteLength) {
+        return "the end of the text";
+    }
+    let code : int = xmlCodeAt(text, offset);
+    if (code == 10) {
+        return "a line break";
+    }
+    if (code == 32) {
+        return "a space";
+    }
+    if (code == 9) {
+        return "a tab";
+    }
+    if (code == 39) {
+        return "\"'\"";
+    }
+    return "'" + xmlSlice(text, offset, offset + xmlWidth(xmlByte(text, offset))) + "'";
+}
+
+// At least four upper case hex digits.
+string xmlCodeName(code : int) {
+    let digits : byte[] = [];
+    let rest : int = code;
+    while (rest > 0 || digits.length < 4) {
+        let digit : int = rest % 16;
+        if (digit < 10) {
+            digits.push((48 + digit) as byte);
+        } else {
+            digits.push((55 + digit) as byte);
+        }
+        rest = rest / 16;
+    }
+    digits.reverse();
+    return digits as string;
+}
+
+// The `NameStartChar` production.
+bool xmlIsNameStart(code : int) {
+    if (code < 128) {
+        return (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || code == 95 ||
+               code == 58;
+    }
+    return (code >= 192 && code <= 214) || (code >= 216 && code <= 246) ||
+           (code >= 248 && code <= 767) || (code >= 880 && code <= 893) ||
+           (code >= 895 && code <= 8191) || (code >= 8204 && code <= 8205) ||
+           (code >= 8304 && code <= 8591) || (code >= 11264 && code <= 12271) ||
+           (code >= 12289 && code <= 55295) || (code >= 63744 && code <= 64975) ||
+           (code >= 65008 && code <= 65533) || (code >= 65536 && code <= 983039);
+}
+
+// The `NameChar` production.
+bool xmlIsNameChar(code : int) {
+    return xmlIsNameStart(code) || (code >= 48 && code <= 57) || code == 45 || code == 46 ||
+           code == 183 || (code >= 768 && code <= 879) || (code >= 8255 && code <= 8256);
+}
+
+// The offset after the name that starts at `offset`; `offset` itself when none starts there. The
+// text must be UTF-8.
+int xmlNameEnd(text : string, offset : int) {
+    let size : int = text.byteLength;
+    if (offset >= size || !xmlIsNameStart(xmlCodeAt(text, offset))) {
+        return offset;
+    }
+    let at : int = offset + xmlWidth(xmlByte(text, offset));
+    while (at < size && xmlIsNameChar(xmlCodeAt(text, at))) {
+        at += xmlWidth(xmlByte(text, at));
+    }
+    return at;
+}
+
+bool xmlIsName(text : string) {
+    return text.byteLength > 0 && xmlBadOffset(text) == null &&
+           xmlNameEnd(text, 0) == text.byteLength;
+}
+
+// "line L, column C" of a byte offset, both from 1; a column is a character. A byte order mark is
+// not a column.
+string xmlPlace(text : string, offset : int) {
+    let line : int = 1;
+    let column : int = 1;
+    let at : int = 0;
+    if (xmlIs(text, 0, 239) && xmlIs(text, 1, 187) && xmlIs(text, 2, 191)) {
+        at = 3;
+    }
+    while (at < offset && at < text.byteLength) {
+        let value : int = xmlByte(text, at);
+        if (value == 10) {
+            line += 1;
+            column = 1;
+        } else if (value < 128 || value >= 192) {
+            column += 1;
+        }
+        at += 1;
+    }
+    return "line " + (line as string) + ", column " + (column as string);
+}
+
+// The first name that is there twice, null when all are different. Sorts a copy: an element with
+// very many attributes must not cost the square of their number.
+opt<string> xmlRepeated(names : string[]) {
+    if (names.length < 2) {
+        return null;
+    }
+    let sorted : string[] = names.slice(0, names.length);
+    sorted.sort();
+    for (let i : int = 1; i < sorted.length; i += 1) {
+        if (sorted[i] == sorted[i - 1]) {
+            return sorted[i];
+        }
+    }
+    return null;
+}

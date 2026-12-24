@@ -1,0 +1,263 @@
+// `xml`: every way a text is not well-formed, with the message it gives. Line and column count
+// from 1, a column is a character.
+// NO_LEAK
+// OUTPUT: line 1, column 1: expected the root element, found the end of the text
+// OUTPUT: line 2, column 3: expected the root element, found the end of the text
+// OUTPUT: line 1, column 24: expected the root element, found the end of the text
+// OUTPUT: line 1, column 1: expected the root element, found 'x'
+// OUTPUT: line 1, column 5: expected the end of the text (only one root element is allowed), found 'x'
+// OUTPUT: line 1, column 5: expected the end of the text (only one root element is allowed), found '<'
+// OUTPUT: line 1, column 8: expected the end of the text (only one root element is allowed), found '<'
+// OUTPUT: line 1, column 1: expected the root element, found '<'
+// OUTPUT: line 1, column 1: expected the root element, found '<'
+// OUTPUT: line 1, column 1: expected the root element, found '<'
+// OUTPUT: line 1, column 1: expected the root element, found '<'
+// OUTPUT: line 1, column 1: expected the root element, found a CDATA section (only inside the root element)
+// OUTPUT: line 1, column 5: expected the end of the text (only one root element is allowed), found a CDATA section (only inside the root element)
+// OUTPUT: line 1, column 1: expected the root element, found '&'
+// OUTPUT: line 1, column 4: expected </a>, found the end of the text (<a> starts at line 1, column 1)
+// OUTPUT: line 1, column 3: expected a space, '>' or '/>', found the end of the text
+// OUTPUT: line 1, column 4: expected a space, '>' or '/>', found the end of the text
+// OUTPUT: line 1, column 4: expected '>', found the end of the text
+// OUTPUT: line 1, column 4: expected '>', found a space
+// OUTPUT: line 1, column 4: expected </a>, found </b> (<a> starts at line 1, column 1)
+// OUTPUT: line 3, column 1: expected </b>, found </a> (<b> starts at line 2, column 3)
+// OUTPUT: line 1, column 6: expected </a>, found </b> (<a> starts at line 1, column 1)
+// OUTPUT: line 1, column 4: expected </a>, found </A> (<a> starts at line 1, column 1)
+// OUTPUT: line 1, column 6: expected a name, found a space
+// OUTPUT: line 1, column 8: expected '>', found 'b'
+// OUTPUT: line 1, column 5: expected a name, found '>'
+// OUTPUT: line 1, column 5: expected a name, found a space
+// OUTPUT: line 1, column 10: expected one attribute 'x', found a second one
+// OUTPUT: line 2, column 4: expected one attribute 'x', found a second one
+// OUTPUT: line 1, column 9: expected a space, '>' or '/>', found 'y'
+// OUTPUT: line 1, column 5: expected '=', found '/'
+// OUTPUT: line 1, column 6: expected a quoted attribute value, found '/'
+// OUTPUT: line 1, column 6: expected a quoted attribute value, found '1'
+// OUTPUT: line 1, column 6: expected the closing quote of this value, found the end of the text
+// OUTPUT: line 1, column 7: expected &lt; in an attribute value, found '<'
+// OUTPUT: line 1, column 8: expected a name or '#' after '&' (write &amp; for the character), found "'"
+// OUTPUT: line 1, column 7: expected &amp; &lt; &gt; &apos; or &quot;, found &no; (there is no DTD to define more)
+// OUTPUT: line 1, column 4: expected a name, found '='
+// OUTPUT: line 1, column 4: expected a name, found '1'
+// OUTPUT: line 1, column 4: expected &amp; &lt; &gt; &apos; or &quot;, found &x; (there is no DTD to define more)
+// OUTPUT: line 1, column 4: expected &amp; &lt; &gt; &apos; or &quot;, found &AMP; (there is no DTD to define more)
+// OUTPUT: line 1, column 5: expected a name or '#' after '&' (write &amp; for the character), found a space
+// OUTPUT: line 1, column 5: expected a name or '#' after '&' (write &amp; for the character), found '<'
+// OUTPUT: line 1, column 8: expected ';' after a reference, found '<'
+// OUTPUT: line 1, column 6: expected a digit in a character reference, found ';'
+// OUTPUT: line 1, column 7: expected a digit in a character reference, found ';'
+// OUTPUT: line 1, column 7: expected a digit or ';' in a character reference, found 'a'
+// OUTPUT: line 1, column 8: expected a digit or ';' in a character reference, found '<'
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#0;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#8;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#xB;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#xD800;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#xDFFF;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#xFFFE;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#x110000;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#99999999999999999999;
+// OUTPUT: line 1, column 4: expected a character XML allows, found &#x100000041;
+// OUTPUT: line 1, column 1: expected the root element, found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 2, column 1: expected the root element, found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 1, column 1: expected the root element, found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 1, column 1: expected the root element, found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 1, column 4: expected a comment or a CDATA section, found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 1, column 5: expected the end of the text (only one root element is allowed), found a DOCTYPE (DTDs and entity definitions are not supported)
+// OUTPUT: line 1, column 1: expected the root element, found another '<!'
+// OUTPUT: line 1, column 1: expected the root element, found another '<!'
+// OUTPUT: line 1, column 4: expected '-->' to close this comment, found the end of the text
+// OUTPUT: line 1, column 4: expected '-->' to close this comment, found the end of the text
+// OUTPUT: line 1, column 11: expected '-->', found '--' inside a comment
+// OUTPUT: line 1, column 11: expected '-->', found '--' inside a comment
+// OUTPUT: line 1, column 4: expected ']]>' to close this CDATA section, found the end of the text
+// OUTPUT: line 1, column 4: expected ']]>' to close this CDATA section, found the end of the text
+// OUTPUT: line 1, column 4: expected a comment or a CDATA section, found another '<!'
+// OUTPUT: line 1, column 4: expected ]]&gt; in text, found ']]>'
+// OUTPUT: line 1, column 4: expected '?>' to close this processing instruction, found the end of the text
+// OUTPUT: line 1, column 6: expected a name, found a space
+// OUTPUT: line 1, column 8: expected a space or '?>', found '+'
+// OUTPUT: line 1, column 4: expected a processing instruction, found '<?xml' (the XML declaration is only allowed at the start of the text)
+// OUTPUT: line 1, column 2: expected a processing instruction, found '<?xml' (the XML declaration is only allowed at the start of the text)
+// OUTPUT: line 1, column 5: expected a processing instruction, found '<?XML' (the XML declaration is only allowed at the start of the text)
+// OUTPUT: line 1, column 6: expected 'version', found '?'
+// OUTPUT: line 1, column 7: expected 'version', found '?'
+// OUTPUT: line 1, column 7: expected 'version', found 'e'
+// OUTPUT: line 1, column 14: expected version 1.0, found '1.1'
+// OUTPUT: line 1, column 15: expected a quoted value, found '1'
+// OUTPUT: line 1, column 15: expected the closing quote, found the end of the text
+// OUTPUT: line 1, column 29: expected the encoding UTF-8, found 'ISO-8859-9'
+// OUTPUT: line 1, column 29: expected the encoding UTF-8, found 'UTF-16'
+// OUTPUT: line 1, column 20: expected '?>', found 'e'
+// OUTPUT: line 1, column 31: expected standalone 'yes' or 'no', found 'maybe'
+// OUTPUT: line 1, column 37: expected '?>', found 'e'
+// OUTPUT: line 1, column 20: expected '?>', found '>'
+// OUTPUT: line 1, column 4: expected a character XML allows, found U+0001
+// OUTPUT: line 1, column 7: expected a character XML allows, found U+000B
+// OUTPUT: line 1, column 5: expected a character XML allows, found U+000C
+// OUTPUT: line 1, column 8: expected a character XML allows, found U+001F
+// OUTPUT: line 1, column 4: expected a character XML allows, found U+FFFE
+// OUTPUT: line 1, column 4: expected a character XML allows, found U+FFFF
+// OUTPUT: line 1, column 4: expected UTF-8, found an invalid byte
+// OUTPUT: line 2, column 1: expected UTF-8, found an invalid byte
+// OUTPUT: line 1, column 4: expected UTF-8, found an invalid byte
+// OUTPUT: line 1, column 4: expected UTF-8, found an invalid byte
+// OUTPUT: line 1, column 4: expected UTF-8, found an invalid byte
+// OUTPUT: line 1, column 5: expected UTF-8, found an invalid byte
+// OUTPUT: line 1, column 1: expected UTF-8, found an invalid byte
+
+import { parseXml, XmlNode } from "xml";
+
+void refuse(text : string) {
+    let root : XmlNode = parseXml(text) catch e {
+        print(e.message);
+        return;
+    };
+    print("ACCEPTED " + root.name);
+}
+
+// no root, more than one root, text outside it
+void outside() {
+    refuse("");
+    refuse("  \n  ");
+    refuse("<!-- only a comment -->");
+    refuse("x<a/>");
+    refuse("<a/>x");
+    refuse("<a/><b/>");
+    refuse("<a></a></a>");
+    refuse("</a>");
+    refuse("< a/>");
+    refuse("<1a/>");
+    refuse("<-a/>");
+    refuse("<![CDATA[x]]><a/>");
+    refuse("<a/><![CDATA[x]]>");
+    refuse("&amp;<a/>");
+}
+
+void tags() {
+    refuse("<a>");
+    refuse("<a");
+    refuse("<a ");
+    refuse("<a/");
+    refuse("<a/ >");
+    refuse("<a></b>");
+    refuse("<a>\n  <b>\n</a>");
+    refuse("<a>ş€</b>");
+    refuse("<a></A>");
+    refuse("<a></ a>");
+    refuse("<a></a b>");
+    refuse("<a><></a>");
+    refuse("<a>< b/></a>");
+}
+
+void attributes() {
+    refuse("<a x='1' x=\"2\"/>");
+    refuse("<a x='1' y='2'\n   x='3'></a>");
+    refuse("<a x='1'y='2'/>");
+    refuse("<a x/>");
+    refuse("<a x=/>");
+    refuse("<a x=1/>");
+    refuse("<a x='1/>");
+    refuse("<a x='<'/>");
+    refuse("<a x='&'/>");
+    refuse("<a x='&no;'/>");
+    refuse("<a ='1'/>");
+    refuse("<a 1='1'/>");
+}
+
+void references() {
+    refuse("<a>&x;</a>");
+    refuse("<a>&AMP;</a>");
+    refuse("<a>& </a>");
+    refuse("<a>&</a>");
+    refuse("<a>&amp</a>");
+    refuse("<a>&#;</a>");
+    refuse("<a>&#x;</a>");
+    refuse("<a>&#1a;</a>");
+    refuse("<a>&#65</a>");
+    refuse("<a>&#0;</a>");
+    refuse("<a>&#8;</a>");
+    refuse("<a>&#xB;</a>");
+    refuse("<a>&#xD800;</a>");
+    refuse("<a>&#xDFFF;</a>");
+    refuse("<a>&#xFFFE;</a>");
+    refuse("<a>&#x110000;</a>");
+    refuse("<a>&#99999999999999999999;</a>");
+    refuse("<a>&#x100000041;</a>");
+}
+
+// No DTD at all: nothing is ever defined or fetched.
+void doctype() {
+    refuse("<!DOCTYPE a><a/>");
+    refuse("<?xml version='1.0'?>\n<!DOCTYPE a SYSTEM \"file:///etc/passwd\"><a/>");
+    refuse("<!DOCTYPE a [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><a>&x;</a>");
+    refuse("<!DOCTYPE l [<!ENTITY l1 \"lol\"><!ENTITY l2 \"&l1;&l1;&l1;\">]><l>&l2;</l>");
+    refuse("<a><!DOCTYPE a></a>");
+    refuse("<a/><!DOCTYPE a>");
+    refuse("<!doctype a><a/>");
+    refuse("<!ENTITY x 'y'><a/>");
+}
+
+void sections() {
+    refuse("<a><!-- x </a>");
+    refuse("<a><!-->");
+    refuse("<a><!-- a -- b --></a>");
+    refuse("<a><!-- a ---></a>");
+    refuse("<a><![CDATA[x</a>");
+    refuse("<a><![CDATA[x]]</a>");
+    refuse("<a><![cdata[x]]></a>");
+    refuse("<a>]]></a>");
+    refuse("<a><?pi </a>");
+    refuse("<a><? pi?></a>");
+    refuse("<a><?pi+?></a>");
+    refuse("<a><?xml version='1.0'?></a>");
+    refuse(" <?xml version='1.0'?><a/>");
+    refuse("<a/><?XML?>");
+}
+
+void declaration() {
+    refuse("<?xml?><a/>");
+    refuse("<?xml ?><a/>");
+    refuse("<?xml encoding='UTF-8'?><a/>");
+    refuse("<?xml version='1.1'?><a/>");
+    refuse("<?xml version=1.0?><a/>");
+    refuse("<?xml version='1.0?><a/>");
+    refuse("<?xml version='1.0' encoding='ISO-8859-9'?><a/>");
+    refuse("<?xml version='1.0' encoding='UTF-16'?><a/>");
+    refuse("<?xml version='1.0'encoding='UTF-8'?><a/>");
+    refuse("<?xml version='1.0' standalone='maybe'?><a/>");
+    refuse("<?xml version='1.0' standalone='no' encoding='UTF-8'?><a/>");
+    refuse("<?xml version='1.0'><a/>");
+}
+
+string bytes(data : byte[]) {
+    return data as string;
+}
+
+// not UTF-8, or a character XML does not allow: wherever it stands
+void characters() {
+    refuse("<a>\x01</a>");
+    refuse("<a x='\x0B'/>");
+    refuse("<a/>\x0C");
+    refuse("<a><!--\x1F--></a>");
+    refuse(bytes([60, 97, 62, 239, 191, 190, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 239, 191, 191, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 128, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 10, 197, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 192, 175, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 237, 160, 128, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 62, 244, 144, 128, 128, 60, 47, 97, 62]));
+    refuse(bytes([60, 97, 47, 62, 226, 130]));
+    refuse(bytes([255, 254, 60, 0]));
+}
+
+void main() {
+    outside();
+    tags();
+    attributes();
+    references();
+    doctype();
+    sections();
+    declaration();
+    characters();
+}

@@ -1,0 +1,37 @@
+// Reads a small XML document, changes it and writes it again. Run it with
+// `saqut run examples/xml.sqt`.
+
+import { parseXml, newXmlNode, XmlNode } from "xml";
+
+Result<void> show() {
+    let library : XmlNode = parseXml(
+        "<library>\n" +
+        "  <book id=\"1\" lang=\"tr\"><title>Saatleri Ayarlama Enstitüsü</title></book>\n" +
+        "  <book id=\"2\"><title>Dune &amp; co</title></book>\n" +
+        "</library>")?;
+
+    for (const book : XmlNode in library.children("book")) {
+        let title : XmlNode = book.child("title")?;
+        print(title.text());
+        // an attribute may be absent: `attribute` gives null then
+        let language : string = book.attribute("lang") else {
+            continue;
+        };
+        print("  language: " + language);
+    }
+
+    let added : XmlNode = newXmlNode("book");
+    added.setAttribute("id", "3");
+    let title : XmlNode = newXmlNode("title");
+    title.addText("<Emma>");
+    added.addChild(title);
+    library.addChild(added);
+    print(library.toString()?);
+    return;
+}
+
+void main() {
+    show() catch e {
+        print(e.message);
+    };
+}
