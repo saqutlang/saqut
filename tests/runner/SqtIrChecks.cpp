@@ -182,8 +182,8 @@ void checkCompiledCode(const SqtExpectations &expected, const std::string &name,
         checkRuntimeCalls(expected, name, run(llvm).err, report);
     if (!expected.mayCycle.empty())
         checkCycleVerdicts(expected, name, run(cycles).err, report);
-    if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() || !expected.noFunctions.empty() ||
-        !expected.uncheckedLoops.empty())
+    if (!expected.noCalls.empty() || !expected.noLoopLoads.empty() ||
+        !expected.noFunctions.empty() || !expected.uncheckedLoops.empty())
         checkFunctions(expected, name, run(llvm).err, report);
 #if !defined(SAQUT_ASAN_BUILD) && !defined(SAQUT_TSAN_BUILD)
     if (expected.maxIrLines != 0) {

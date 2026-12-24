@@ -53,7 +53,8 @@ void readHeaders(llvm::IRBuilder<> &builder, const ArrayLoopPlan &plan, Proof &p
 }
 
 // The first and the last index of `check` both lie in [0, length). Between them the index is
-// monotone, so every iteration does; a 32-bit index that stays in [0, INT32_MAX] never wraps.
+// monotone, so every iteration does. A first index inside an array leaves room in i64 for the
+// rest of the way; a 32-bit index that also stays below INT32_MAX never wraps.
 llvm::Value *indexStaysInside(llvm::IRBuilder<> &builder, const BoundsCheck &check,
                               llvm::Value *start, llvm::Value *backedgeCount, Proof &proof) {
     llvm::Value *first = builder.CreateSExt(start, builder.getInt64Ty());
@@ -61,20 +62,22 @@ llvm::Value *indexStaysInside(llvm::IRBuilder<> &builder, const BoundsCheck &che
                                              : check.step;          // is taken for a rising one
     llvm::Value *last =
         builder.CreateAdd(first, builder.CreateMul(backedgeCount, builder.getInt64(step)));
-    llvm::Value *low = step >= 0 ? first : last;
-    llvm::Value *high = step >= 0 ? last : first;
     llvm::Value *length = proof.headerValues.count(check.length)
                               ? static_cast<llvm::Value *>(proof.headerValues[check.length])
                               : check.length;
-    llvm::Value *below = compilerMutation() == 721 // mutation 721: the length itself passes
-                             ? builder.CreateICmpSLE(high, length)
-                             : builder.CreateICmpSLT(high, length);
-    llvm::Value *inside = below;
-    if (compilerMutation() != 722) // mutation 722: a negative first index passes
-        inside = builder.CreateAnd(inside, builder.CreateICmpSGE(low, builder.getInt64(0)));
-    if (check.narrow == 32)
-        inside =
-            builder.CreateAnd(inside, builder.CreateICmpSLE(high, builder.getInt64(INT32_MAX)));
+    // unsigned: a negative index is above every length
+    llvm::CmpInst::Predicate below = llvm::CmpInst::ICMP_ULT;
+    if (compilerMutation() == 721) // mutation 721: the length itself passes
+        below = llvm::CmpInst::ICMP_ULE;
+    if (compilerMutation() == 722) // mutation 722: a negative first index passes
+        below = llvm::CmpInst::ICMP_SLT;
+    llvm::Value *inside = builder.CreateAnd(builder.CreateICmp(below, first, length),
+                                            builder.CreateICmp(below, last, length));
+    if (check.narrow == 32) {
+        llvm::Value *largest = builder.getInt64(INT32_MAX);
+        inside = builder.CreateAnd(inside, builder.CreateICmpSLE(first, largest));
+        inside = builder.CreateAnd(inside, builder.CreateICmpSLE(last, largest));
+    }
     return inside;
 }
 
