@@ -424,3 +424,5 @@ add_test(NAME process COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/process.sh
 # break the sampler
 add_test(NAME profile COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile.sh" $<TARGET_FILE:saqut>)
 set_tests_properties(profile PROPERTIES TIMEOUT 900)
+# `ir --why`, `run --perf`, `build --trace`: what they show, and that they change no code
+add_test(NAME llvm_tools COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/llvm_tools.sh" $<TARGET_FILE:saqut>)
