@@ -16,8 +16,10 @@ static void nameTemporaries(hir::Module &module) {
     }
 }
 
-HirEmitter::HirEmitter(const TypedProgram &program, hir::Module &module)
-    : context_(program, module) {}
+HirEmitter::HirEmitter(const TypedProgram &program, hir::Module &module, bool forDebugger)
+    : context_(program, module) {
+    context_.forDebugger = forDebugger;
+}
 
 void HirEmitter::emit() {
     callSites_.markSiteFunctions();

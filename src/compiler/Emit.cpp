@@ -11,7 +11,7 @@
 namespace saqut::compiler {
 
 std::unique_ptr<hir::Module> emitProgram(const CheckedProgram &checked,
-                                         frontend::DiagnosticSink &sink) {
+                                         frontend::DiagnosticSink &sink, bool forDebugger) {
     if (checked.hasErrors())
         throw std::logic_error("emitProgram: the program has errors");
     const SourceModule &entry = checked.sources().modules[0];
@@ -24,7 +24,7 @@ std::unique_ptr<hir::Module> emitProgram(const CheckedProgram &checked,
     TypeTable emitted(&checked.types()); // the checked result stays as it is
     TypeTable::Use use(emitted);
     try {
-        HirEmitter emitter(checked.program(), *module);
+        HirEmitter emitter(checked.program(), *module, forDebugger);
         emitter.emit();
     } catch (const std::exception &failure) {
         return internalError(failure.what());

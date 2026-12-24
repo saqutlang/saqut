@@ -74,7 +74,8 @@ int execCommand(const std::string &text, const backend::JitOptions &options, boo
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
-    std::unique_ptr<hir::Module> module = compiler::emitProgram(checked, internal);
+    std::unique_ptr<hir::Module> module =
+        compiler::emitProgram(checked, internal, options.debugger);
     printDiagnostics(internal, checked.sources());
     if (module == nullptr)
         return 1;

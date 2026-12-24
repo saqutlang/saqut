@@ -29,9 +29,10 @@ struct EmitterContext {
     hir::Module &module;
     hir::Builder builder;
     PanicRoots roots{builder};
-    FunctionState state;  // valid for the body being emitted
-    unsigned counter = 0; // makes names unique across the module
-    unsigned fileId = 0;  // the HIR file of the last located node
+    FunctionState state;      // valid for the body being emitted
+    bool forDebugger = false; // the module is built for --debug
+    unsigned counter = 0;     // makes names unique across the module
+    unsigned fileId = 0;      // the HIR file of the last located node
 
   private:
     struct FileEntry {

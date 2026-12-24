@@ -79,8 +79,8 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
                             CheckOptions options = {});
 
 // HeavyIR of a checked program without errors (std::logic_error otherwise). Null on an internal
-// compiler error, which is reported to `sink`.
+// compiler error, which is reported to `sink`. `forDebugger`: the module is built for --debug.
 std::unique_ptr<hir::Module> emitProgram(const CheckedProgram &checked,
-                                         frontend::DiagnosticSink &sink);
+                                         frontend::DiagnosticSink &sink, bool forDebugger = false);
 
 } // namespace saqut::compiler

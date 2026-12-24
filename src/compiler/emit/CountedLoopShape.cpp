@@ -183,6 +183,11 @@ std::optional<CountedShape> CountedLoopShapes::ofFor(const SyntaxNode &node) {
     const SyntaxNode &body = *node.children[3];
     if (assignsName(body, variable) || !boundIsFixed(*shape.bound, variable, body))
         return std::nullopt;
+    // a debugger keeps the loops it has always seen: a body emitted twice would give a breakpoint
+    // two places, and `a.length` would move the polls
+    bool newShape = shape.needsRoom() || shape.bound->kind == NodeKind::Member;
+    if (context_.forDebugger && newShape && compilerMutation() != 736) // mutation 736
+        return std::nullopt;
     // the loop as written is emitted beside the split one: only a plain body may be emitted twice
     if (shape.needsRoom() && !cannotResize(body, {}))
         return std::nullopt;
@@ -210,6 +215,8 @@ std::optional<CountedShape> CountedLoopShapes::ofWhile(const SyntaxNode &node) {
     CountedShape shape;
     shape.bound = condition.children[1];
     if (!boundIsFixed(*shape.bound, variable, body))
+        return std::nullopt;
+    if (context_.forDebugger && shape.bound->kind == NodeKind::Member)
         return std::nullopt;
     return shape;
 }

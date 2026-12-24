@@ -45,7 +45,7 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 }
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
-               std::vector<std::string> *files, bool warnings) {
+               std::vector<std::string> *files, bool warnings, bool forDebugger) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     if (!loader.load(path)) {
@@ -66,7 +66,7 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
-    module = compiler::emitProgram(checked, internal);
+    module = compiler::emitProgram(checked, internal, forDebugger);
     printDiagnostics(internal, checked.sources());
     return module == nullptr ? 1 : 0;
 }
@@ -74,7 +74,7 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module))
+    if (int code = sqtCompile(path, module, nullptr, false, options.debugger))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -100,7 +100,7 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
         return 2;
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files;
-    if (int code = sqtCompile(path, module, &files))
+    if (int code = sqtCompile(path, module, &files, false, options.debugger))
         return code;
     if (!checkOutputPath(outPath, files)) // an imported file is a source too
         return 2;
@@ -113,7 +113,7 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
                      double &compileMilliseconds) {
     auto begin = std::chrono::steady_clock::now();
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module, &files))
+    if (int code = sqtCompile(path, module, &files, false, options.debugger))
         return code;
     applyRcOpt(*module, options);
     backend::JitOptions plain = options;
@@ -127,7 +127,7 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module))
+    if (int code = sqtCompile(path, module, nullptr, false, true))
         return code;
     backend::JitOptions options;
     options.optLevel = 0;
