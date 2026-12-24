@@ -1,8 +1,10 @@
 // The analysis half of ArrayLoopVersioning: see ArrayLoopPlan.h.
 #include "backend/ArrayLoopPlan.h"
+#include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
 #include <llvm/Analysis/ScalarEvolutionExpressions.h>
+#include <llvm/IR/CFG.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/IntrinsicInst.h>
@@ -65,14 +67,16 @@ bool isHeaderLoad(llvm::LoadInst &load, const llvm::Loop &loop, llvm::DominatorT
 }
 
 // The block only reports an out-of-range index and ends the thread.
-bool isPanicBlock(const llvm::BasicBlock &block) {
+bool isBoundsPanic(const llvm::BasicBlock &block) {
     if (!llvm::isa<llvm::UnreachableInst>(block.getTerminator()))
         return false;
     for (const llvm::Instruction &instruction : block)
         if (auto *call = llvm::dyn_cast<llvm::CallInst>(&instruction))
             if (const llvm::Function *callee = call->getCalledFunction())
-                if (callee->getName() == "rt_panic")
-                    return true;
+                if (callee->getName() == "rt_panic") {
+                    auto *code = llvm::dyn_cast<llvm::ConstantInt>(call->getArgOperand(0));
+                    return code != nullptr && code->getZExtValue() == rt::PANIC_BOUNDS;
+                }
     return false;
 }
 
@@ -161,7 +165,7 @@ bool describeCheck(llvm::BasicBlock &block, ArrayLoopPlan &plan, llvm::ScalarEvo
     check.branch = branch;
     check.inLoopSuccessor = firstLeaves ? 1 : 0;
     llvm::BasicBlock *out = branch->getSuccessor(firstLeaves ? 0 : 1);
-    if (plan.loop->contains(out) || !isPanicBlock(*out))
+    if (plan.loop->contains(out) || !isBoundsPanic(*out))
         return false;
     // the condition under which the loop goes on, as `index u< length`
     llvm::CmpInst::Predicate goesOn =
@@ -179,6 +183,15 @@ bool describeCheck(llvm::BasicBlock &block, ArrayLoopPlan &plan, llvm::ScalarEvo
     if (!hoisted && !plan.loop->isLoopInvariant(check.length))
         return false;
     return describeIndex(index, *plan.loop, evolution, check);
+}
+
+// The bounds checks of the loop, proved or not.
+unsigned countBoundsChecks(const llvm::Loop &loop) {
+    unsigned count = 0;
+    for (llvm::BasicBlock *block : loop.blocks())
+        for (llvm::BasicBlock *next : llvm::successors(block))
+            count += !loop.contains(next) && isBoundsPanic(*next);
+    return count;
 }
 
 } // namespace
@@ -204,7 +217,9 @@ bool planArrayLoop(llvm::Loop &loop, llvm::ScalarEvolution &evolution, llvm::Dom
         if (describeCheck(*block, plan, evolution, check))
             plan.checks.push_back(check);
     }
-    return !plan.checks.empty();
+    // a check that stays keeps the loop from being vectorized: a second copy of such a loop (a
+    // merge) costs compile time and gains nothing that could be measured
+    return !plan.checks.empty() && plan.checks.size() == countBoundsChecks(loop);
 }
 
 } // namespace saqut::backend
