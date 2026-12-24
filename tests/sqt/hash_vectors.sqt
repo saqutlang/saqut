@@ -1,0 +1,132 @@
+// The examples of RFC 1321, FIPS 180 (NIST) and RFC 4231 (HMAC), with keys around the block
+// size. Expected values from Python's hashlib, hmac and zlib.crc32 (FNV-1a by its definition).
+// NO_LEAK
+// OUTPUT: 0
+// OUTPUT: 14695981039346656037
+// OUTPUT: d41d8cd98f00b204e9800998ecf8427e
+// OUTPUT: da39a3ee5e6b4b0d3255bfef95601890afd80709
+// OUTPUT: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+// OUTPUT: cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
+// OUTPUT: 891568578
+// OUTPUT: 16654208175385433931
+// OUTPUT: 900150983cd24fb0d6963f7d28e17f72
+// OUTPUT: a9993e364706816aba3e25717850c26c9cd0d89d
+// OUTPUT: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+// OUTPUT: ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f
+// OUTPUT: 538287487
+// OUTPUT: 3299956450659309876
+// OUTPUT: f96b697d7cb7938d525a2f31aaf161d0
+// OUTPUT: c12252ceda8be8994d5fa0290a47231c1d16aae3
+// OUTPUT: f7846f55cf23e14eebeab5b4e1550cad5b509e3348fbc4efa3a1413d393cb650
+// OUTPUT: 107dbf389d9e9f71a3a95f6c055b9251bc5268c2be16d6c13492ea45b0199f3309e16455ab1e96118e8a905d5597b72038ddb372a89826046de66687bb420e7c
+// OUTPUT: 387596127
+// OUTPUT: 15938330361360308021
+// OUTPUT: 8215ef0796a20bcaaae116d3876c664a
+// OUTPUT: 84983e441c3bd26ebaae4aa1f95129e5e54670f1
+// OUTPUT: 248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+// OUTPUT: 204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c33596fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445
+// OUTPUT: b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+// OUTPUT: 87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854
+// OUTPUT: 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+// OUTPUT: 164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737
+// OUTPUT: 773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe
+// OUTPUT: fa73b0089d56a284efb0f0756c890be9b1b5dbdd8ee81a3655f83e33b2279d39bf3e848279a722c806b485a47e67c807b946a337bee8942674278859e13292fb
+// OUTPUT: 82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b
+// OUTPUT: b0ba465637458c6990e5a8c5f61d4af7e576d97ff94b872de76f8050361ee3dba91ca5c11aa25eb4d679275cc5788063a5f19741120c4f2de2adebeb10a298dd
+// OUTPUT: 60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54
+// OUTPUT: 80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598
+// OUTPUT: 9b09ffa71b942fcb27635fbcd5b0e944bfdc63644f0713938a7f51535c3a35e2
+// OUTPUT: e37b6a775dc87dbaa4dfa9f96e5e3ffddebd71f8867289865df5a32d20cdc944b6022cac3c4982b10d5eeb55c3e4de15134676fb6de0446065c97440fa8c6a58
+// OUTPUT: b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad
+// OUTPUT: b936cee86c9f87aa5d3c6f2e84cb5a4239a5fe50480a6ec66b70ab5b1f4ac6730c6c515421b327ec1d69402e53dfb49ad7381eb067b338fd7b0cb22247225d47
+// OUTPUT: 3b7a8d453e76edb519238a515105a57508d0f169f480ebeee120a9e7803289fa
+// OUTPUT: 6ed28c40a2fc6376678d938d10d76973426f6a335d34f614308e84bee1e0825504b4fd8a29ec9e2a4bfef2f8da5c4b39937713a46ef9f1a70bfd7378a062ac34
+// OUTPUT: c2d7d4c2256ddb097409ec0c67e1d58fa1a007fc6932cac0d892a525d08af7cc
+// OUTPUT: 004646c6234e37d4677ef416a14488e43eb08e3733d4bc71d39084fcac3b3564892ef9eb8870c2834caadf62b660035904c707aca855e50e87c94cf0f233d129
+// OUTPUT: ef699a99d6d629d2b2f2e5e926dd5fa0bc0706e2d3a5961f88ba803ac78a0e6c
+// OUTPUT: 9592ecd80ce4ede3e27656eda4ba50730bb9f3220571039ccd3970f290c3aed45ae9ec0522d64471f8628a1a57e686d758a1881724e54a67a9f8868d425caa02
+// OUTPUT: e60a395e9403dbd3a14c852109e7736ce7f0663123870d670d27d097a9226a51
+// OUTPUT: 1a960aeb80731a01e1b88da7d4379138aed9e5778f86ca8d9b1fce9d1f5dea33ac12e8ff60126388cbbd55eae65f426e0aa2a3bbda1a5fc589f61c00a21fbc98
+// OUTPUT: true
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: true
+import { crc32, fnv1a, md5, sha1, sha256, sha512, hmacSha256, hmacSha512, constantTimeEquals } from "hash";
+import { hexEncode, hexDecode } from "encoding";
+
+void all(text : string) {
+    let data : byte[] = text as byte[];
+    print(crc32(data).toString());
+    print(fnv1a(data).toString());
+    print(hexEncode(md5(data)));
+    print(hexEncode(sha1(data)));
+    print(hexEncode(sha256(data)));
+    print(hexEncode(sha512(data)));
+}
+
+Result<void> mac(key : string, data : string) {
+    let k : byte[] = hexDecode(key)?;
+    let d : byte[] = hexDecode(data)?;
+    print(hexEncode(hmacSha256(k, d)));
+    print(hexEncode(hmacSha512(k, d)));
+    return;
+}
+
+int main() {
+    all("");
+    all("abc");
+    all("message digest");
+    all("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq");
+    mac("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+        "4869205468657265") catch e {
+        print(e.message);
+    };
+    mac("4a656665",
+        "7768617420646f2079612077616e7420666f72206e6f7468696e673f") catch e {
+        print(e.message);
+    };
+    mac("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd") catch e {
+        print(e.message);
+    };
+    mac("0102030405060708090a0b0c0d0e0f10111213141516171819",
+        "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd") catch e {
+        print(e.message);
+    };
+    mac("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "54657374205573696e67204c6172676572205468616e20426c6f636b2d53697a65204b6579202d2048617368204b6579204669727374") catch e {
+        print(e.message);
+    };
+    mac("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "5468697320697320612074657374207573696e672061206c6172676572207468616e20626c6f636b2d73697a65206b657920616e642061206c6172676572207468616e20626c6f636b2d73697a6520646174612e20546865206b6579206e6565647320746f20626520686173686564206265666f7265206265696e6720757365642062792074686520484d414320616c676f726974686d2e") catch e {
+        print(e.message);
+    };
+    mac("",
+        "") catch e {
+        print(e.message);
+    };
+    mac("6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+        "6d") catch e {
+        print(e.message);
+    };
+    mac("6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+        "6d") catch e {
+        print(e.message);
+    };
+    mac("6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+        "6d") catch e {
+        print(e.message);
+    };
+    mac("6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b",
+        "6d") catch e {
+        print(e.message);
+    };
+    print(constantTimeEquals([1, 2, 3], [1, 2, 3]).toString());
+    print(constantTimeEquals([1, 2, 3], [1, 2, 4]).toString());
+    print(constantTimeEquals([0, 2, 3], [1, 2, 3]).toString());
+    print(constantTimeEquals([1, 2], [1, 2, 3]).toString());
+    let none : byte[] = [];
+    print(constantTimeEquals(none, none).toString());
+    return 0;
+}

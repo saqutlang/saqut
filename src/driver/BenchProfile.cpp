@@ -8,7 +8,6 @@
 
 #include <cstdio>
 #include <filesystem>
-#include <iterator>
 
 namespace saqut::driver {
 
@@ -19,14 +18,9 @@ constexpr size_t kEnoughSamples = 200;
 constexpr int kMostRuns = 10;
 constexpr double kMostMilliseconds = 10000; // of sampled runs: a slow program is not repeated
 
-constexpr const char *kStageNames[] = {"read and parse", "type check",    "HeavyIR, LightIR",
-                                       "to LLVM IR",     "LLVM optimize", "machine code",
-                                       "link"};
-static_assert(std::size(kStageNames) == static_cast<size_t>(CompileStage::Count));
-
 void printCompileStages(const ProfileBuild &build) {
     printTime("compile", build.compileMilliseconds);
-    for (size_t i = 0; i < std::size(kStageNames); ++i)
+    for (size_t i = 0; i < kStageNames.size(); ++i)
         std::printf("    %-20s %8.1f ms\n", kStageNames[i],
                     build.clock.milliseconds(static_cast<CompileStage>(i)));
     std::printf("    functions compiled   %8zu   (%zu yours, %zu std, %zu generated)\n",

@@ -1,0 +1,59 @@
+// The SHA-256 of files, in the format of `sha256sum`:
+//     saqut examples/sha256sum.sqt -- README.md LICENSE
+// Without a file it reads stdin, shown as `-`. Large files are read piece by piece.
+import { readFile } from "fs";
+import { read } from "stdin";
+import { write } from "stderr";
+import { args } from "sys";
+import { newSha256, Sha256 } from "hash";
+import { hexEncode } from "encoding";
+
+Result<string> ofFile(path : string) {
+    let hash : Sha256 = newSha256();
+    let offset : long = 0;
+    while (true) {
+        let data : byte[] = readFile(path, offset, 65536)?;
+        if (data.length == 0) {
+            break;
+        }
+        hash.update(data);
+        offset += data.length as long;
+    }
+    return hexEncode(hash.digest());
+}
+
+Result<string> ofInput() {
+    let hash : Sha256 = newSha256();
+    while (true) {
+        let data : byte[] = read(65536)?;
+        if (data.length == 0) {
+            break;
+        }
+        hash.update(data);
+    }
+    return hexEncode(hash.digest());
+}
+
+int main() {
+    let paths : string[] = args();
+    if (paths.length == 0) {
+        paths.push("-");
+    }
+    let failed : int = 0;
+    for (const path : string in paths) {
+        let sum : Result<string> = if (path == "-") {
+            yield ofInput();
+        } else {
+            yield ofFile(path);
+        };
+        let text : string = sum catch problem {
+            write("sha256sum: " + problem.message + "\n") catch unused {
+                failed = 1;
+            };
+            failed = 1;
+            continue;
+        };
+        print(text + "  " + path);
+    }
+    return failed;
+}

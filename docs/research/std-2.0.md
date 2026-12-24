@@ -152,7 +152,7 @@ Bugün var: sunucu, `accept`/`reply`, bağlantıyı açık tutma, sınırlar ve 
 Biçim: `server.accept()`, `exchange.reply(...)` gibi noktayla çağrılan fonksiyonlar; veri düz struct'ta kalır, çünkü thread'e gönderilir.
 
 ## 2.0'dan sonra
-TLS (HTTPS 2.0'a girsin mi: kullanıcıda); sıkıştırma (gzip, zstd: gömülecek C kütüphanesi ister); YAML; imza ve şifreleme (OpenSSL ile); paylaşımlı bellek; dinamik kütüphane.
+TLS ve HTTPS (K-158: şimdilik nginx gibi bir ön sunucu); sıkıştırma (gzip, zstd: gömülecek C kütüphanesi ister); YAML; imza ve şifreleme (OpenSSL ile); paylaşımlı bellek; dinamik kütüphane.
 
 ## `serialize`
 

@@ -1,6 +1,8 @@
 #include "backend/Jit.h"
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
+#include "backend/PassTimes.h"
+#include "backend/PerfMap.h"
 #include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
 #include "backend/Lowering.h"
@@ -21,10 +23,12 @@
 #include <llvm/Object/ELFObjectFile.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
 #include <llvm/Bitcode/BitcodeReader.h>
+#include <llvm/IR/DiagnosticHandler.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/Linker/Linker.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/IR/Module.h>
+#include <llvm/IR/PassInstrumentation.h>
 #include <llvm/IR/InstIterator.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/Verifier.h>
@@ -174,6 +178,8 @@ std::unique_ptr<Jit> Jit::create(const JitOptions &opts, std::string &error) {
     auto jit = builder.create();
     if (!jit) { error = errStr(jit.takeError()); return nullptr; }
     I.jit = std::move(*jit);
+    if (opts.perfMap)
+        writePerfMap(*I.jit, opts.perfNames);
 
     if (opts.debugger)
         if (auto e = llvm::orc::enableDebuggerSupport(*I.jit)) { error = errStr(std::move(e)); return nullptr; }
@@ -289,7 +295,10 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
         pto.SLPVectorization = true;
         pto.LoopUnrolling = true;
         pto.LoopInterleaving = true;
-        llvm::PassBuilder pb(tm, pto);
+        llvm::PassInstrumentationCallbacks instrumentation;
+        if (opts.passTimes)
+            opts.passTimes->watch(instrumentation);
+        llvm::PassBuilder pb(tm, pto, std::nullopt, opts.passTimes ? &instrumentation : nullptr);
         pb.registerModuleAnalyses(mam);
         pb.registerCGSCCAnalyses(cgam);
         pb.registerFunctionAnalyses(fam);
@@ -402,7 +411,10 @@ bool selectHost(const JitOptions &opts, HostCode &code, TargetAttrs &target, std
     return true;
 }
 
-bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error) {
+bool buildHostCode(const lir::Module &m, const JitOptions &opts, HostCode &code, std::string &error,
+                   std::unique_ptr<llvm::DiagnosticHandler> handler = nullptr) {
+    if (handler)
+        code.context.setDiagnosticHandler(std::move(handler));
     TargetAttrs target;
     if (!selectHost(opts, code, target, error))
         return false;
@@ -479,6 +491,12 @@ bool emitListing(const lir::Module &m, const JitOptions &opts, bool assembly,
         }
     out += text.str().str();
     return true;
+}
+
+bool collectRemarks(const lir::Module &m, const JitOptions &opts, std::vector<Remark> &remarks,
+                    std::string &error) {
+    HostCode code;
+    return buildHostCode(m, opts, code, error, remarkCollector(remarks));
 }
 
 void *Jit::lookup(const std::string &name, std::string &error) {

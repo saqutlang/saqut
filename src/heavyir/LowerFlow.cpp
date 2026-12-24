@@ -29,7 +29,7 @@ void BlockFlow::enter(L::BasicBlock *bb) {
             c_.pos = i;
 }
 void BlockFlow::applyLoc() {
-    if (opts_.debug && loc_.valid())
+    if ((opts_.debug || opts_.linesForRemarks) && loc_.valid())
         b_.setLoc(loc_.file, loc_.line, loc_.col);
     else
         b_.clearLoc();

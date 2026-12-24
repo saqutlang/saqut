@@ -23,6 +23,8 @@ struct CommandLine {
     bool dumpHir = false;
     bool timing = false;
     bool profile = false; // `bench --profile`
+    bool why = false;     // `ir --why`
+    bool trace = false;   // `build --trace`
 };
 
 // Reads argv; switches of the runtime (--cycles, --preempt) take effect at once. A value is the

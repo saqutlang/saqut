@@ -1,0 +1,62 @@
+// Runs a few commands, each with its own directory and environment, and reports how each went.
+// usage: saqut run examples/taskrunner.sqt
+import { exec, ExecResult } from "process";
+import { EnvEntry, allEnv } from "sys";
+import { monotonicNanos } from "time";
+
+struct Task {
+    name : string;
+    command : string;
+    directory : string;
+    extra : EnvEntry[]; // variables on top of those of this program
+    timeout : int; // milliseconds
+}
+
+EnvEntry[] environmentWith(extra : EnvEntry[]) {
+    let all : EnvEntry[] = allEnv();
+    for (const entry : EnvEntry in extra) {
+        all.push(entry); // the last of two equal names counts
+    }
+    return all;
+}
+
+// Whether the task ran and ended with 0.
+bool run(task : Task) {
+    let arguments : string[] = ["-c", task.command];
+    let started : long = monotonicNanos();
+    let result : ExecResult = exec("sh", arguments, {directory = task.directory,
+                                                     environment = environmentWith(task.extra),
+                                                     timeout = task.timeout}) catch e {
+        print(task.name + ": failed: " + e.message);
+        return false;
+    };
+    let milliseconds : long = (monotonicNanos() - started) / 1000000;
+    print(task.name + ": exit " + result.code.toString() + " in " + milliseconds.toString() + " ms");
+    let output : string = (result.output as string).trim();
+    if (output != "") {
+        print("  " + output.replace("\n", "\n  "));
+    }
+    return result.code == 0;
+}
+
+int main() {
+    let none : EnvEntry[] = [];
+    let greeting : EnvEntry[] = [{name = "GREETING", value = "hello"}];
+    let tasks : Task[] = [
+        {name = "where", command = "pwd", directory = "/tmp", extra = none, timeout = 5000},
+        {name = "greet", command = "echo $GREETING", directory = ".", extra = greeting,
+         timeout = 5000},
+        {name = "check", command = "echo looking; exit 3", directory = ".", extra = none,
+         timeout = 5000},
+        {name = "slow", command = "sleep 10", directory = ".", extra = none, timeout = 200},
+        {name = "lost", command = "true", directory = "/no/such/place", extra = none,
+         timeout = 5000}];
+    let passed : int = 0;
+    for (const task : Task in tasks) {
+        if (run(task)) {
+            passed += 1;
+        }
+    }
+    print(passed.toString() + " of " + tasks.length.toString() + " tasks passed");
+    return 0;
+}

@@ -84,6 +84,18 @@ void *rt_ffi_error_reason() {
         return makeString("the input is closed");
     case kErrorNotTerminal:
         return makeString("standard input is not a terminal");
+    case kErrorVariableName:
+        return makeString("a variable name must not be empty or contain `=`");
+    case kErrorZeroVariable:
+        return makeString("the variable contains a zero byte");
+    case kErrorFileClosed:
+        return makeString("the file is closed");
+    case kErrorMaximum:
+        return makeString("`max` must be at least 1");
+    case kErrorLineTooLong:
+        return makeString("the line is too long for a string");
+    case kErrorPrefix:
+        return makeString("the prefix contains a `/`");
     default:
         break;
     }

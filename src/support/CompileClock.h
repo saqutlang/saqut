@@ -20,6 +20,11 @@ enum class CompileStage {
     Count,
 };
 
+// The names `bench --profile` and `build --trace` report the stages by.
+inline constexpr std::array<const char *, static_cast<size_t>(CompileStage::Count)> kStageNames = {
+    "read and parse", "type check",   "HeavyIR, LightIR", "to LLVM IR",
+    "LLVM optimize",  "machine code", "link"};
+
 class CompileClock {
   public:
     CompileClock() { active() = this; }

@@ -150,6 +150,10 @@ Tasarım notları (kural değil, ama aynı sözleşmeden):
   (`?`, ya da içindeki bir blokta `return`/`break`/`continue`/`yield`; lambda gövdesi sayılmaz), değer o sürece
   en içteki kapsamın yerelleri gibi listelenir: her çıkış yolu onu bırakır, operand bitince listeden alınır ve
   sahiplik tüketene döner (`emit/PendingValues`). Ödünç değerler bu kurala girmez.
+- Operandlar soldan sağa okunur: sonraki bir operanddaki blok atama (ya da `send`/`spawn`) yapıyorsa, önceki
+  değişken okuması o anda kopyalanır ve ödünç referans retain edilir (`keepAsRead`); eski değer kullanılana kadar yaşar.
+  `x op= blok` de, blok hedefi atıyorsa, `x = x op blok` gibi eski hedefi önce okur; çağrılı sağ taraf hedefi
+  en son okur. `spawn`'a taşınan bir yerel, aynı argüman listesinde sonradan atanamaz (derleme hatası).
 
 ## d) Sahipli parametreler (`owned`, DECISIONS.md K-111)
 

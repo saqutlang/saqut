@@ -1,0 +1,275 @@
+// std "fs": information, permissions, times, links, temporary names, atomic writing, disk space
+// and copying a directory.
+// TEMP_DIR
+import { readFile, writeFile, mkdir, mkdirAll, list, walk, removeAll, removeFile, existsFile,
+         isDirectory, modifiedTime, fileInfo, linkInfo, FileInfo, FileKind, setPermissions,
+         isExecutable, setModifiedTime, symlink, readLink, hardLink, realPath, createTempFile,
+         createTempDirectory, writeFileAtomic, diskSpace, DiskSpace, copyDirectory } from "fs";
+import { basename, dirname } from "path";
+
+void report(result : Result<void>) {
+    result catch e {
+        print(e.message);
+        return;
+    };
+    print("ok");
+}
+
+string text(path : string) {
+    let data : byte[] = readFile(path) catch e {
+        return e.message;
+    };
+    return data as string;
+}
+
+string flag(value : bool) {
+    if (value) {
+        return "yes";
+    }
+    return "no";
+}
+
+string kind(value : FileKind) {
+    if (value == FileKind.File) {
+        return "file";
+    }
+    if (value == FileKind.Directory) {
+        return "directory";
+    }
+    if (value == FileKind.Symlink) {
+        return "symlink";
+    }
+    return "other";
+}
+
+string about(result : Result<FileInfo>) {
+    let info : FileInfo = result catch e {
+        return e.message;
+    };
+    return kind(info.kind) + " " + (info.size as string) + " " + (info.mode as string);
+}
+
+string failedstring(result : Result<string>) {
+    let _value : string = result catch e {
+        return e.message;
+    };
+    return "no error";
+}
+
+string failedDiskSpace(result : Result<DiskSpace>) {
+    let _value : DiskSpace = result catch e {
+        return e.message;
+    };
+    return "no error";
+}
+
+string failedFileInfo(result : Result<FileInfo>) {
+    let _value : FileInfo = result catch e {
+        return e.message;
+    };
+    return "no error";
+}
+
+Result<void> information() {
+    writeFile("f", "hello" as byte[])?;
+    setPermissions("f", 420)?;
+    print(about(fileInfo("f")));
+    symlink("f", "l")?;
+    print(about(fileInfo("l")));
+    print(kind(linkInfo("l")?.kind) + " " + readLink("l")?);
+    print(about(fileInfo("missing")));
+    print(kind(fileInfo(".")?.kind) + " " + kind(fileInfo("/dev/null")?.kind));
+    print(flag(fileInfo("f")?.owner == fileInfo(".")?.owner));
+    print(flag(isExecutable("f")) + " " + flag(isExecutable(".")) + " " + flag(isExecutable("missing")));
+    setPermissions("f", 493)?;
+    print(flag(isExecutable("f")) + " " + flag(isExecutable("l")) + " " + about(fileInfo("f")));
+    report(setPermissions("f", -1));
+    report(setPermissions("f", 4096));
+    report(setPermissions("missing", 420));
+    setModifiedTime("f", 1234567890123)?;
+    print(modifiedTime("f")? as string);
+    print(fileInfo("f")?.modified as string);
+    setModifiedTime("f", -1500)?;
+    print(modifiedTime("f")? as string);
+    report(setModifiedTime("missing", 0));
+    return;
+}
+
+Result<void> links() {
+    hardLink("f", "h")?;
+    writeFile("h", "changed" as byte[])?;
+    print(text("f"));
+    report(hardLink("missing", "h2"));
+    report(symlink("f", "l"));
+    symlink("nowhere", "dangling")?;
+    print(readLink("dangling")? + " " + about(fileInfo("dangling")));
+    print(kind(linkInfo("dangling")?.kind));
+    print(failedstring(readLink("f")));
+    let real : string = realPath("./l")?;
+    print(basename(real) + " " + flag(real == realPath(".")? + "/f"));
+    print(failedstring(realPath("dangling")));
+    return;
+}
+
+Result<void> directories() {
+    mkdirAll("a/b/c")?;
+    mkdirAll("a/b/c")?;
+    print(flag(isDirectory("a/b/c")));
+    mkdirAll("a/b/c/")?;
+    report(mkdirAll("f/x"));
+    report(mkdirAll("f"));
+    report(mkdirAll(""));
+    return;
+}
+
+Result<void> temporary() {
+    let first : string = createTempFile("saqut-test-")?;
+    let second : string = createTempFile("saqut-test-")?;
+    print(flag(first != second) + " " + flag(basename(first).startsWith("saqut-test-")));
+    print(about(fileInfo(first)));
+    let directory : string = createTempDirectory("saqut-test-")?;
+    print(flag(isDirectory(directory)) + " " + (fileInfo(directory)?.mode as string));
+    removeFile(first)?;
+    removeFile(second)?;
+    removeAll(directory)?;
+    print(failedstring(createTempFile("a/b")));
+    return;
+}
+
+Result<void> atomic() {
+    mkdir("at")?;
+    writeFileAtomic("at/new", "one" as byte[])?;
+    print(text("at/new"));
+    setPermissions("at/new", 416)?;
+    writeFileAtomic("at/new", "two" as byte[])?;
+    print(text("at/new") + " " + about(fileInfo("at/new")));
+    symlink("new", "at/link")?;
+    writeFileAtomic("at/link", "three" as byte[])?;
+    print(text("at/new") + " " + kind(linkInfo("at/link")?.kind));
+    writeFileAtomic("at/new", "" as byte[])?;
+    print("[" + text("at/new") + "]");
+    mkdir("at/d")?;
+    report(writeFileAtomic("at/d", "x" as byte[]));
+    report(writeFileAtomic("at/new/", "x" as byte[]));
+    report(writeFileAtomic("at/none/x", "x" as byte[]));
+    report(writeFileAtomic("/dev/null", "x" as byte[]));
+    report(writeFileAtomic("", "x" as byte[]));
+    // /dev/full is a device: refused before anything is made
+    report(writeFileAtomic("/dev/full", "x" as byte[]));
+    print(list("at")?.join(" "));
+    return;
+}
+
+Result<void> copies() {
+    mkdirAll("src/sub/deep")?;
+    writeFile("src/a", "A" as byte[])?;
+    writeFile("src/sub/deep/b", "B" as byte[])?;
+    writeFile("src/run", "R" as byte[])?;
+    setPermissions("src/run", 448)?;
+    symlink("sub", "src/to-sub")?;
+    symlink("/nowhere", "src/broken")?;
+    mkdir("src/locked")?;
+    writeFile("src/locked/c", "C" as byte[])?;
+    setPermissions("src/locked", 320)?;
+    copyDirectory("src", "dst/")?;
+    print(walk("dst")?.join(" "));
+    print(text("dst/a") + text("dst/sub/deep/b") + text("dst/locked/c"));
+    print((fileInfo("dst/run")?.mode as string) + " " + (fileInfo("dst/locked")?.mode as string));
+    print(readLink("dst/to-sub")? + " " + readLink("dst/broken")?);
+    setPermissions("src/locked", 448)?;
+    setPermissions("dst/locked", 448)?;
+    report(copyDirectory("src", "dst"));
+    report(copyDirectory("src", "src"));
+    report(copyDirectory("src", "src/inside"));
+    report(copyDirectory("src", "src/sub/deep/inside"));
+    report(copyDirectory("src", "src/to-sub/inside"));
+    report(copyDirectory("src/a", "x"));
+    report(copyDirectory("missing", "x"));
+    report(copyDirectory("src", "no/parent"));
+    // a name that only starts like the source is another directory
+    report(copyDirectory("src", "src2"));
+    print(flag(existsFile("src/inside")) + " " + flag(existsFile("x")));
+    return;
+}
+
+Result<void> run() {
+    information()?;
+    links()?;
+    directories()?;
+    temporary()?;
+    atomic()?;
+    copies()?;
+    let space : DiskSpace = diskSpace(".")?;
+    print(flag(space.total > 0 && space.available >= 0 && space.available <= space.total));
+    print(failedDiskSpace(diskSpace("missing")));
+    let zero : byte[] = [97, 0, 98];
+    let parts : string[] = failedFileInfo(fileInfo(zero as string)).split(": ");
+    print(parts[parts.length - 1]);
+    return;
+}
+
+void main() {
+    run() catch e {
+        print("failed: " + e.message);
+    };
+}
+
+// OUTPUT: file 5 420
+// OUTPUT: file 5 420
+// OUTPUT: symlink f
+// OUTPUT: fileInfo "missing": No such file or directory
+// OUTPUT: directory other
+// OUTPUT: yes
+// OUTPUT: no no no
+// OUTPUT: yes yes file 5 493
+// OUTPUT: setPermissions "f": Invalid argument
+// OUTPUT: setPermissions "f": Invalid argument
+// OUTPUT: setPermissions "missing": No such file or directory
+// OUTPUT: 1234567890123
+// OUTPUT: 1234567890123
+// OUTPUT: -1500
+// OUTPUT: setModifiedTime "missing": No such file or directory
+// OUTPUT: changed
+// OUTPUT: hardLink "missing" to "h2": No such file or directory
+// OUTPUT: symlink "f" to "l": File exists
+// OUTPUT: nowhere fileInfo "dangling": No such file or directory
+// OUTPUT: symlink
+// OUTPUT: readLink "f": Invalid argument
+// OUTPUT: f yes
+// OUTPUT: realPath "dangling": No such file or directory
+// OUTPUT: yes
+// OUTPUT: mkdirAll "f/x": Not a directory
+// OUTPUT: mkdirAll "f": Not a directory
+// OUTPUT: mkdirAll "": Invalid argument
+// OUTPUT: yes yes
+// OUTPUT: file 0 384
+// OUTPUT: yes 448
+// OUTPUT: createTempFile "a/b": the prefix contains a `/`
+// OUTPUT: one
+// OUTPUT: two file 3 416
+// OUTPUT: three symlink
+// OUTPUT: []
+// OUTPUT: writeFileAtomic "at/d": Is a directory
+// OUTPUT: writeFileAtomic "at/new/": Not a directory
+// OUTPUT: writeFileAtomic "at/none/x": No such file or directory
+// OUTPUT: writeFileAtomic "/dev/null": not a regular file
+// OUTPUT: writeFileAtomic "": No such file or directory
+// OUTPUT: writeFileAtomic "/dev/full": not a regular file
+// OUTPUT: d link new
+// OUTPUT: dst/a dst/broken dst/locked dst/locked/c dst/run dst/sub dst/sub/deep dst/sub/deep/b dst/to-sub
+// OUTPUT: ABC
+// OUTPUT: 448 320
+// OUTPUT: sub /nowhere
+// OUTPUT: copyDirectory "dst": the destination exists already
+// OUTPUT: copyDirectory "src": the destination exists already
+// OUTPUT: copyDirectory "src" to "src/inside": a directory cannot be copied into itself
+// OUTPUT: copyDirectory "src" to "src/sub/deep/inside": a directory cannot be copied into itself
+// OUTPUT: copyDirectory "src" to "src/to-sub/inside": a directory cannot be copied into itself
+// OUTPUT: copyDirectory "src/a": not a directory
+// OUTPUT: fileInfo "missing": No such file or directory
+// OUTPUT: realPath "no": No such file or directory
+// OUTPUT: ok
+// OUTPUT: no no
+// OUTPUT: yes
+// OUTPUT: diskSpace "missing": No such file or directory
+// OUTPUT: the path contains a zero byte

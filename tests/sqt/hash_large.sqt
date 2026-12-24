@@ -1,0 +1,49 @@
+// 1 MB (bytes (i*31+7)%256) through every digest and encoder; expected values from Python's
+// hashlib, hmac, zlib.crc32 and base64.
+// NO_LEAK
+// OUTPUT: 3559177665
+// OUTPUT: 4027255970485904165
+// OUTPUT: 3f2c8bd9cfde6550fdff4b36617c3261
+// OUTPUT: 95421610b8ddd86c86e3269bfd24d2a79199245f
+// OUTPUT: 06b7bbfb7824aa03382051691630eb26de85102d1b08a81e907ec0744cd8a286
+// OUTPUT: bbd88befcaa6abb0735609ac35e1dfbb5ab8064dca98effd5d493ccb0a0244cd88d5a01e86696eb17f0e7c087f89dd7f06161ecefd1776a74dfc60a27e89bc06
+// OUTPUT: 2b0cafee1032e2cbb1ba3170cb28491128557713de7225a41b233497b0f53882
+// OUTPUT: 5b3ad5602ea832c5d3255bb9bb811ef8eda4350bd95cb44f6769ff55a09dbd7c11c59c678c5d0e784b42c8800a7edfe14337d6037b0bf76ac1fe04a43d6ab0cb
+// OUTPUT: 32f87a805b3d4c1b870f1c5b24611db87d1eec1e6f593b5b2f401e8a92168dd9
+// OUTPUT: true true true
+import { crc32, fnv1a, md5, sha1, sha256, sha512, hmacSha256, hmacSha512, constantTimeEquals } from "hash";
+import { hexEncode, hexDecode, base64Encode, base64Decode, urlEncode, urlDecode, htmlEscape, htmlUnescape } from "encoding";
+
+byte[] data(size : int) {
+    let out : byte[] = byte.create(size);
+    for (let i : int = 0; i < size; i += 1) {
+        out[i] = ((i * 31 + 7) % 256) as byte;
+    }
+    return out;
+}
+
+Result<void> run() {
+    let bytes : byte[] = data(1048576);
+    print(crc32(bytes).toString());
+    print(fnv1a(bytes).toString());
+    print(hexEncode(md5(bytes)));
+    print(hexEncode(sha1(bytes)));
+    print(hexEncode(sha256(bytes)));
+    print(hexEncode(sha512(bytes)));
+    print(hexEncode(hmacSha256("key" as byte[], bytes)));
+    print(hexEncode(hmacSha512(bytes, "key" as byte[])));
+    let coded : string = base64Encode(bytes);
+    print(hexEncode(sha256(coded as byte[])));
+    let text : string = base64Encode(bytes) + "<&>";
+    print(constantTimeEquals(base64Decode(coded)?, bytes).toString() + " " +
+          (urlDecode(urlEncode(text))? == text).toString() + " " +
+          (htmlUnescape(htmlEscape(text)) == text).toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

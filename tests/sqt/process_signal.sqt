@@ -1,0 +1,111 @@
+// `pid`, `isRunning`, `signal`, `sendSignal`, `parentPid`, the constants; ended processes, numbers
+// that are refused.
+// OUTPUT: pid ok true
+// OUTPUT: 143
+// OUTPUT: false
+// OUTPUT: signal to an ended one: nothing
+// OUTPUT: signal: a signal number is from 1 to 64, not 0
+// OUTPUT: signal: a signal number is from 1 to 64, not 65
+// OUTPUT: false 0
+// OUTPUT: got usr1
+// OUTPUT: stopped true
+// OUTPUT: 130
+// OUTPUT: sendSignal 0: a process number is positive
+// OUTPUT: sendSignal -1: a process number is positive
+// OUTPUT: a signal number is from 1 to 64, not -3
+// OUTPUT: no such process
+// OUTPUT: parent ok
+// OUTPUT: 1 2 3 9 10 12 13 15 17 18 19 28
+// OUTPUT: child signal arrives
+import { startProcess, exec, Process, ExecResult, signals, pid, parentPid, sendSignal, SIGHUP,
+         SIGINT, SIGQUIT, SIGKILL, SIGUSR1, SIGUSR2, SIGPIPE, SIGTERM, SIGCHLD, SIGCONT, SIGSTOP,
+         SIGWINCH } from "process";
+import { sleep } from "thread";
+
+void send(number : int, signal_ : int) {
+    sendSignal(number, signal_) catch e {
+        print(e.message);
+    };
+}
+
+void toProcess(p : Process, number : int) {
+    p.signal(number) catch e {
+        print(e.message);
+    };
+}
+
+int code(p : Process) {
+    let value : int = p.wait() catch e {
+        print(e.message);
+        return -1;
+    };
+    return value;
+}
+
+Result<void> run() {
+    let halfMinute : string[] = ["30"];
+    let sleeper : Process = startProcess("sleep", halfMinute)?;
+    if (sleeper.pid() > 0 && sleeper.pid() != pid()) {
+        print("pid ok " + sleeper.isRunning().toString());
+    }
+    toProcess(sleeper, SIGTERM);
+    print(code(sleeper));
+    print(sleeper.isRunning().toString());
+    toProcess(sleeper, SIGTERM);
+    print("signal to an ended one: nothing");
+    toProcess(sleeper, 0);
+    toProcess(sleeper, 65);
+    // ended, and nobody waited: not running
+    let none : string[] = [];
+    let quick : Process = startProcess("true", none)?;
+    sleep(300);
+    print(quick.isRunning().toString() + " " + code(quick).toString());
+    let script : string[] = ["-c", "trap 'echo got usr1; exit 0' USR1; echo ready; while :; do sleep 0.05; done"];
+    let trap : Process = startProcess("sh", script)?;
+    let ready : byte[] = trap.output.receive() ?? [];
+    toProcess(trap, SIGUSR1);
+    print(((trap.output.receive() ?? ready) as string).trim());
+    let other : Process = startProcess("sleep", halfMinute)?;
+    send(other.pid(), SIGSTOP);
+    sleep(50);
+    print("stopped " + other.isRunning().toString());
+    send(other.pid(), SIGCONT);
+    send(other.pid(), SIGINT);
+    print(code(other));
+    send(0, SIGCHLD);
+    send(-1, SIGCHLD);
+    sendSignal(pid(), -3) catch e {
+        print(e.message.slice(e.message.indexOf(":") ?? 0, e.message.length).replace(": ", ""));
+    };
+    sendSignal(2000000000, SIGTERM) catch e {
+        if (e.message.endsWith("No such process")) {
+            print("no such process");
+        }
+    };
+    let asked : string[] = ["-c", "echo $PPID"];
+    let shell : ExecResult = exec("sh", asked)?;
+    if ((shell.output as string).trim() == pid().toString() && parentPid() > 0) {
+        print("parent ok");
+    }
+    print(SIGHUP.toString() + " " + SIGINT.toString() + " " + SIGQUIT.toString() + " " +
+          SIGKILL.toString() + " " + SIGUSR1.toString() + " " + SIGUSR2.toString() + " " +
+          SIGPIPE.toString() + " " + SIGTERM.toString() + " " + SIGCHLD.toString() + " " +
+          SIGCONT.toString() + " " + SIGSTOP.toString() + " " + SIGWINCH.toString());
+    return;
+}
+
+// the listener is there before the first process is started
+int main() {
+    let children : channel<int> = signals([SIGCHLD]) catch e {
+        print(e.message);
+        return 1;
+    };
+    run() catch e {
+        print(e.message);
+    };
+    if ((children.receive() ?? 0) == SIGCHLD) {
+        print("child signal arrives");
+    }
+    children.close();
+    return 0;
+}
