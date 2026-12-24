@@ -61,7 +61,7 @@ void main() {
 // ERROR: 39:15: error: cannot assign Base to Derived variable `derived` [TypeMismatch]
 // ERROR: 40:21: error: `Empty` is generic: write its type arguments [TypeMismatch]
 // ERROR: 41:23: error: `null` alone has no type [TypeMismatch]
-// ERROR: 42:23: error: unknown or unsupported type `Nothing` [NotSupportedYet]
+// ERROR: 42:23: error: unknown type `Nothing` [UndefinedType]
 // ERROR: 43:16: error: argument 1 of `overloaded`: expected long, found int [TypeMismatch]
 // ERROR: 45:9: error: `twice` is already declared in this scope [DuplicateDeclaration]
 // ERROR: 46:16: error: unknown name `self` [UndefinedName]

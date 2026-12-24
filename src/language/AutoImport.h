@@ -42,8 +42,8 @@ class ImportHints {
   private:
     ProjectIndex &index_;
     DocumentStore &documents_;
-    const frontend::SourceFile *file_ = nullptr; // the file `candidates_` and `tree_` belong to
-    std::vector<ImportCandidate> candidates_;
+    const frontend::SourceFile *file_ = nullptr; // the file `files_` and `tree_` belong to
+    std::vector<driver::ModuleFile> files_;
     std::optional<frontend::SyntaxTree> tree_;
 };
 

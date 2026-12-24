@@ -366,13 +366,29 @@ class QuickFixTest(AutoImportCase):
             "textDocument": {"uri": uri}, "range": diagnostic["range"],
             "context": {"diagnostics": [diagnostic]}})["result"]
 
-    def fix(self, text, titles):
-        uri, diagnostics = self.diagnose(text)
+    def fix(self, text, titles, name="main.sqt"):
+        uri, diagnostics = self.diagnose(text, name)
         found = self.actions(uri, diagnostics[0])
         self.assertEqual([a["title"] for a in found], titles, diagnostics)
         for action in found:
             self.assertEqual(action["kind"], "quickfix")
         return uri, diagnostics, found
+
+    def test_foreign_words(self):
+        for word, keyword in (("var", "let"), ("auto", "let"), ("final", "const"),
+                              ("val", "const")):
+            text = main_using("%s x = 1;" % word)
+            name = word + ".sqt"  # a document is opened once
+            uri, _, found = self.fix(text, ["Write `%s` instead" % keyword], name)
+            self.check(name, apply(text, found[0]["edit"]["changes"][uri]))
+
+    def test_foreign_word_without_a_shown_type(self):
+        text = main_using("var x = main();")
+        uri, _, found = self.fix(text, ["Write `let` instead"])
+        fixed = apply(text, found[0]["edit"]["changes"][uri])
+        self.assertIn("let x = main();", fixed)
+        _, diagnostics = self.diagnose(fixed, "fixed.sqt")
+        self.assertIn("has no type", diagnostics[0]["message"])
 
     def test_capability(self):
         self.assertEqual(self.server.capabilities["codeActionProvider"],
@@ -388,7 +404,7 @@ class QuickFixTest(AutoImportCase):
         text = main_using("let n : JSONNode = new JSONNode();")
         uri, diagnostics, found = self.fix(text, ['Import `JSONNode` from "json.sqt"'])
         self.assertEqual(diagnostics[0]["message"],
-                         "unknown or unsupported type `JSONNode`\n"
+                         "unknown type `JSONNode`\n"
                          'import it: import { JSONNode } from "json.sqt";')
         self.check("main.sqt", apply(text, found[0]["edit"]["changes"][uri]))
 
@@ -401,7 +417,7 @@ class QuickFixTest(AutoImportCase):
     def test_not_exported(self):
         self.write("json.sqt", "class JSONNode { }\n")
         _, diagnostics, _ = self.fix(main_using("let n : JSONNode = null;"), [])
-        self.assertEqual(diagnostics[0]["message"], "unknown or unsupported type `JSONNode`\n"
+        self.assertEqual(diagnostics[0]["message"], "unknown type `JSONNode`\n"
                          "`JSONNode` is in json.sqt but is not exported")
 
     def test_nothing_is_made_up(self):
@@ -437,6 +453,28 @@ class CommandLineHintTest(unittest.TestCase):
             self.assertIn('  hint: import it: import { readFile } from "fs";', errors)
             errors = self.run_saqut(command, main_using("let n : JSONNode = null;"))
             self.assertNotIn("import it", errors)
+
+    def test_the_editor_and_the_command_line_agree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            (root / "b.sqt").write_text("export int twice() { return 2; }\n")
+            (root / "a.sqt").write_text("export int twice() { return 2; }\n"
+                                        "export int once() { return 1; }\n")
+            path = root / "main.sqt"
+            text = ('import { once } from "a.sqt";\nimport { x } from "b.sqt";\n'
+                    + main_using("twice(); once();"))
+            path.write_text(text)
+            errors = subprocess.run([SAQUT, "check", str(path)], capture_output=True,
+                                    text=True).stderr
+            server = Server(SAQUT)
+            self.addCleanup(server.kill)
+            server.open(uri_of(path), text)
+            found = server.wait_for(uri_of(path), lambda p: bool(p["diagnostics"]))
+            hint = [d["message"].split("\n")[1] for d in found
+                    if "twice" in d["message"]][0]
+            self.assertEqual(hint, 'import it: import { twice } from "a.sqt"; or import '
+                                   '{ twice } from "b.sqt";')
+            self.assertIn("  hint: " + hint, errors)
 
     def test_type_of_a_standard_module(self):
         errors = self.run_saqut(["check"], main_using("let s : CycleStats = null;"))

@@ -29,12 +29,12 @@ class CallChecker : private CheckerPart {
     // `new Box(7)` of a generic class without written type arguments (DECISIONS.md L-7.7). Nothing:
     // the constructor does not take these arguments, and the caller goes on as for a written type.
     std::optional<Ty> checkInferredNew(const frontend::SyntaxNode &node, StructInfo &generic);
+    Ty arrayArgument(const frontend::SyntaxNode &argument, Ty hint);
 
   private:
     static const FunctionInfo *onlyCandidateFor(size_t count,
                                                 const std::vector<FunctionInfo *> &overloads);
     static Ty parameterAt(const FunctionInfo &function, size_t index);
-    Ty arrayArgument(const frontend::SyntaxNode &argument, Ty hint);
     std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
                                          const FunctionInfo &target, const Ty *receiver,
                                          TypeBindings &bindings);

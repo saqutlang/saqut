@@ -1,0 +1,27 @@
+// `var`, `val`, `final`, `auto`, `def`, `func` and `function` are not reserved: as names of
+// variables, functions and types they mean what they always did.
+struct func { def : int; }
+
+func make(val : int) { return {def = val}; }
+
+int def(var : int) { return var + 1; }
+
+int function(auto : int) { return auto; }
+
+int main() {
+    let val : int = 1;
+    val = 2;
+    let var : int = def(val);
+    let final : int = function(var);
+    let auto : func = make(final);
+    var += auto.def;
+    print(var);
+    for (final = 0; final < 2; final += 1) {
+        def(final);
+    }
+    for (const def : int in [final, var]) { print(def); }
+    return 0;
+}
+// OUTPUT: 6
+// OUTPUT: 2
+// OUTPUT: 6

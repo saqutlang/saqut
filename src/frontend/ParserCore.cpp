@@ -70,14 +70,15 @@ SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kin
 
 // No second diagnostic at the same position: cuts the flood a single mistake would cause (step 5).
 void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
-                   std::string suggestion) {
+                   std::string suggestion, SourceSpan fixSpan, std::string_view fixText) {
     // The lexer reports into the same sink, so its last diagnostic counts as well.
     bool sinkHasSameOffset =
         !sink_.diagnostics().empty() && sink_.diagnostics().back().span.begin == span.begin;
     if ((span.begin == lastDiagnosticOffset_ || sinkHasSameOffset) && frontendMutation() != 40)
         return;
     lastDiagnosticOffset_ = span.begin;
-    sink_.error(code, span, std::move(message), std::move(suggestion));
+    sink_.report({Severity::Error, code, span, std::move(message), std::move(suggestion), fixSpan,
+                  std::string(fixText)});
 }
 
 void Parser::warning(DiagnosticCode code, SourceSpan span, std::string message) {

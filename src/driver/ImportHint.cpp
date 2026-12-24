@@ -3,6 +3,8 @@
 
 #include "support/CompilerMutation.h"
 
+#include <filesystem>
+
 namespace saqut::driver {
 
 using frontend::DiagnosticCode;
@@ -25,7 +27,7 @@ std::optional<MissingName> missingName(const frontend::Diagnostic &diagnostic) {
     static constexpr Shape kShapes[] = {
         {DiagnosticCode::UndefinedName, "unknown name `", Wanted::Any},
         {DiagnosticCode::UndefinedFunction, "unknown function `", Wanted::Function},
-        {DiagnosticCode::NotSupportedYet, "unknown or unsupported type `", Wanted::Type}};
+        {DiagnosticCode::UndefinedType, "unknown type `", Wanted::Type}};
     std::string_view message = diagnostic.message;
     for (const Shape &shape : kShapes) {
         if (diagnostic.code != shape.code || !message.starts_with(shape.start))
@@ -94,12 +96,39 @@ std::string importHint(const std::string &name, const std::vector<ImportSource> 
     return result.empty() ? result : result + " but is not exported";
 }
 
-std::vector<ImportSource> standardImportSources(const MissingName &missing) {
+std::optional<std::string> writtenImportPath(const std::string &name) {
+    std::string result;
+    for (char c : name) {
+        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < ' ')
+            return std::nullopt;
+        result += c;
+        if (c == '{' || c == '}')
+            result += c; // `{{` is a literal brace
+    }
+    return result;
+}
+
+std::optional<std::string> importPathFrom(const std::string &importer, const std::string &target) {
+    std::filesystem::path directory = std::filesystem::path(importer).parent_path();
+    return writtenImportPath(
+        compilerMutation() == 544 // mutation 544: the file name alone is written
+            ? std::filesystem::path(target).filename().string()
+            : std::filesystem::path(target).lexically_relative(directory).generic_string());
+}
+
+std::vector<ImportSource> importSources(const MissingName &missing, const std::string &importer,
+                                        const std::vector<ModuleFile> &files) {
     std::vector<ImportSource> result;
-    for (const StandardModule &module : standardModules())
-        for (const ModuleName &name : module.names)
+    auto add = [&](const std::vector<ModuleName> &names, const std::string &written) {
+        for (const ModuleName &name : names)
             if (name.name == missing.name && accepts(missing.wanted, name.kind))
-                result.push_back({module.name, true});
+                result.push_back({written, name.exported});
+    };
+    for (const StandardModule &module : standardModules())
+        add(module.names, module.name);
+    for (const ModuleFile &file : files)
+        if (std::optional<std::string> written = importPathFrom(importer, file.path))
+            add(*file.names, *written);
     return result;
 }
 

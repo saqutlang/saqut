@@ -31,6 +31,9 @@ struct Diagnostic {
     SourceSpan span;
     std::string message;
     std::string suggestion; // empty: no hint
+    // A replacement an editor can apply; an empty text means there is none.
+    SourceSpan fixSpan = {};
+    std::string fixText = {};
 };
 
 class DiagnosticSink {

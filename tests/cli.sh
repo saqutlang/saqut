@@ -405,6 +405,62 @@ run check hint_unknown.sqt; expect "missing type: no invented type" 1 'write `a 
 printf 'int main() {\n    let a = 3000000000;\n    return 0;\n}\n' >hint_wide.sqt
 run check hint_wide.sqt; expect "wide literal: the hint writes the type" 1 'write the type: `let a : long = ...`'
 
+# words of other languages: the hint says what to write, where the program is wrong anyway
+body() { printf 'int f() { return 1; }\nint main() {\n%s\nreturn 0;\n}\n' "$1" >foreign.sqt; run check foreign.sqt; }
+body 'var x = 1;';       expect "var: let" 1 'hint: `var` is not a saQut keyword: write `let x = ...;`'
+body 'auto x = -2.5;';   expect "auto: let" 1 'write `let x = ...;`'
+body 'final x = "s";';   expect "final: const" 1 '`final` is not a saQut keyword: write `const x = ...;`'
+body 'val x = new Box();'; expect "val: const" 1 'write `const x = ...;`'
+body 'var x = f();';     expect "var of a call: the type" 1 'write `let x : type = ...;`'
+body 'var x = 1 + 1;';   expect "var of a sum: the type" 1 'write `let x : type = ...;`'
+body 'var x = 1e5;';     expect "var of 1e5: the type" 1 'write `let x : type = ...;`'
+body 'val x : int = 1;'; expect "val with a type" 1 'write `const x : type = ...;`'
+body 'final x;';         expect "final without a value" 1 'write `let x : type;`'
+body 'for (var i = 0; i < 3; i += 1) {}'; expect "var in a for header" 1 'write `let i = ...;`'
+body 'for (val e : int in [1]) {}'; expect "val in a for-each" 1 '`val` is not a saQut keyword: write `const`'
+[ "$(grep -c ' error: ' .err)" = 1 ]; check "val in a for-each: one error" $? "$err"
+printf 'var x = 1' >foreign.sqt; run check foreign.sqt; expect "var at the end of the file" 1 'write `let x = ...;`'
+printf 'int main() { var x' >foreign.sqt; run check foreign.sqt; expect "half a line" 1 'write `let x : type;`'
+body 'let x : int = 1 let y : int = 2;'; expect "another missing ; keeps its hint" 1 'hint: add `;`'
+body 'print(1) var x = 1;'; expect "var behind an expression: its own ; first" 1 'hint: add `;`'
+for word in func function def; do
+  printf '%s f(a : int) { }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word: the return type comes first" 1 'hint: a function starts with its return type: `int f(a : int) { ... }`'
+  printf '%s f(a, b) { return a; }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word without types" 1 "\`$word\` does not start a saQut function"
+  printf '%s f() : int { return 1; }\nint main() { return 0; }\n' $word >foreign.sqt
+  run check foreign.sqt; expect "$word with a type behind" 1 'a function starts with its return type'
+done
+printf 'def f(x):\n    return x\nint main() { return 0; }\n' >foreign.sqt
+run check foreign.sqt; expect "python def" 1 'a function starts with its return type'
+
+# a forgotten name of a file the program imports already: the editor's hint, on the command line
+mkdir -p own/deep
+printf 'export int seven() { return 7; }\nexport int eight() { return 8; }\nint hidden() { return 0; }\n' >own/deep/numbers.sqt
+printf 'export int nine() { return 9; }\n' >own/elsewhere.sqt
+own() { printf 'import { seven } from "deep/numbers.sqt";\nint main() { return %s + seven(); }\n' "$1" >own/app.sqt; run check own/app.sqt; }
+own 'eight()';  expect "own file: the hint" 1 'hint: import it: import { eight } from "deep/numbers.sqt";'
+own 'hidden()'; expect "own file: a private name" 1 '`hidden` is in deep/numbers.sqt but is not exported'
+own 'nine()';   expect "a file the program does not import" 1 "unknown function \`nine\`"
+[[ "$err" != *elsewhere* && "$err" != *hint* ]]; check "a file the program does not import is not read" $? "$err"
+own 'eight()'; run run own/app.sqt; expect "own file: run has the hint too" 1 'import { eight } from "deep/numbers.sqt";'
+printf 'export int back() { return missing(); }\n' >own/deep/back.sqt
+printf 'import { back } from "deep/back.sqt";\nexport int missing() { return 1; }\nint main() { return back(); }\n' >own/app.sqt
+run check own/app.sqt; expect "the path is relative to the file that needs it" 1 'import { missing } from "../app.sqt";'
+
+# an unknown type: one message, its import hint where a known file has it
+printf 'export struct Point { x : int; }\nexport class Box<T> { public v : T; Box(v : T) { this.v = v; } }\nexport enum Shade { Dark }\nexport interface Show { string show(); }\nexport int one() { return 1; }\n' >own/shapes.sqt
+typed() { printf 'import { one } from "shapes.sqt";\nint main() { %s return one(); }\n' "$1" >own/app.sqt; run check own/app.sqt; }
+for name in Point Shade Show; do
+  typed "let v : $name = {x = 1};"; expect "unimported $name" 1 "unknown type \`$name\` [UndefinedType]"$'\n'"  hint: import it: import { $name } from \"shapes.sqt\";"
+  [ "$(grep -c ' error: ' .err)" = 1 ]; check "unimported $name: one error" $? "$err"
+done
+typed 'let b : Box<int> = new Box(1);'; expect "unimported generic class" 1 'hint: import it: import { Box } from "shapes.sqt";'
+[[ "$err" != *"type arguments"* && "$err" != *"declare it first"* ]]; check "unimported generic class: says unknown" $? "$err"
+typed 'let p : Piont[] = [{x = 1}];'; expect "misspelt type" 1 'unknown type `Piont`'
+[[ "$err" != *hint* ]]; check "misspelt type: no hint is made up" $? "$err"
+typed 'let n : int<int> = 1;'; expect "a primitive with arguments" 1 '`int` takes no type arguments'
+
 # the diagnostic limit: warnings never hide an error
 { echo 'int main() {'; for _ in $(seq 110); do echo ';;'; done; echo 'let a : int = "x"; return a; }'; } > many.sqt
 for command in check run build; do

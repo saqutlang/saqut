@@ -1,8 +1,10 @@
 // Top-level parsing: SourceUnit, function, struct, class, enum, import, export (issue #311
 // step 4, #309 round 2). Function vs. expression is decided by a token scan (the `Type name (`
 // pattern).
+#include "frontend/ForeignWordHints.h"
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::frontend {
 
@@ -190,6 +192,37 @@ SyntaxNode *Parser::parseExport(bool topLevel) {
     return declaration;
 }
 
+// `def name(...)` and its like with a header saQut cannot read: the errors below would not say
+// why. A readable header is left to the type checker, `def` may be the name of a struct.
+void Parser::checkForeignFunctionHeader() {
+    if (!at(TokenKind::Identifier) || !isForeignFunctionWord(current().text) ||
+        lookahead(1).kind != TokenKind::Identifier || lookahead(2).kind != TokenKind::LeftParen ||
+        compilerMutation() == 642) // mutation 642: a foreign function header gets no hint
+        return;
+    size_t depth = 0, index = 2;
+    bool typed = true, colon = false, empty = true;
+    for (; lookahead(index).kind != TokenKind::EndOfFile; ++index) {
+        TokenKind kind = lookahead(index).kind;
+        if (depth == 1 && (kind == TokenKind::Comma || kind == TokenKind::RightParen)) {
+            typed = typed && (colon || empty);
+            colon = false;
+            empty = true;
+        } else if (depth >= 1) {
+            empty = false;
+            colon = colon || (depth == 1 && kind == TokenKind::Colon);
+        }
+        if (kind == TokenKind::LeftParen)
+            ++depth;
+        else if (kind == TokenKind::RightParen && --depth == 0)
+            break;
+    }
+    if (typed && depth == 0 && lookahead(index + 1).kind == TokenKind::LeftBrace)
+        return;
+    error(DiagnosticCode::LegacyFunctionSyntax, spanOf(current()),
+          "`" + std::string(current().text) + "` does not start a saQut function",
+          std::string(foreignFunctionHint()));
+}
+
 // `Type name(name : type, ...) { }`; `legacy` is the old `fn name() : type { }` spelling
 // (diagnostic + hint, the tree is still built).
 SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
@@ -200,6 +233,7 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
               "the `fn` spelling was removed: functions are written C++ style",
               "`ReturnType name(parameter : type) { ... }`");
     } else {
+        checkForeignFunctionHeader();
         returnType = parseType();
     }
     Token name = advance(); // looksLikeFunction Identifier guaranteed it

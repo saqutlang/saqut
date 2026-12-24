@@ -1,6 +1,7 @@
 // TypeResolver: written types (see TypeRules.cpp for the rules on types).
 #include "compiler/check/TypeResolver.h"
 #include "compiler/check/NumericRules.h"
+#include "frontend/ForeignWordHints.h"
 #include "support/CompilerMutation.h"
 
 namespace saqut::compiler {
@@ -9,6 +10,19 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 using Constraint = TypeParameterInfo::Constraint;
+
+namespace {
+
+const std::unordered_map<std::string, Ty> &primitiveTypes() {
+    static const std::unordered_map<std::string, Ty> names = {
+        {"void", Ty::Void},      {"bool", Ty::Bool},     {"byte", Ty::Byte},
+        {"int", Ty::Int},        {"uint", Ty::Uint},     {"long", Ty::Long},
+        {"ulong", Ty::Ulong},    {"double", Ty::Double}, {"string", Ty::String},
+        {"decimal", Ty::Decimal}};
+    return names;
+}
+
+} // namespace
 
 Ty TypeResolver::resolveType(const SyntaxNode &typeNode) {
     if (typeNode.kind == NodeKind::Missing)
@@ -92,11 +106,7 @@ Ty TypeResolver::resolveOptionalType(const SyntaxNode &typeNode) {
 
 // A type written as a single word: a primitive, a struct, a class or an enum.
 Ty TypeResolver::resolveNamedType(const SyntaxNode &typeNode) {
-    static const std::unordered_map<std::string, Ty> names = {
-        {"void", Ty::Void},      {"bool", Ty::Bool},     {"byte", Ty::Byte},
-        {"int", Ty::Int},        {"uint", Ty::Uint},     {"long", Ty::Long},
-        {"ulong", Ty::Ulong},    {"double", Ty::Double}, {"string", Ty::String},
-        {"decimal", Ty::Decimal}};
+    const std::unordered_map<std::string, Ty> &names = primitiveTypes();
     auto it = names.find(std::string(typeNode.text));
     auto userStruct = module_->structs.find(std::string(typeNode.text));
     if (it == names.end() && userStruct != module_->structs.end()) {
@@ -112,11 +122,30 @@ Ty TypeResolver::resolveNamedType(const SyntaxNode &typeNode) {
     if (it == names.end() && userEnum != module_->enums.end())
         return Ty::enumOf(userEnum->second);
     if (it == names.end()) {
-        report(DiagnosticCode::NotSupportedYet, typeNode,
-               "unknown or unsupported type `" + std::string(typeNode.text) + "`");
+        reportUnknownType(typeNode);
         return Ty::Error;
     }
     return it->second;
+}
+
+void TypeResolver::reportUnknownType(const SyntaxNode &typeNode) {
+    context_.unknownTypeReported = true;
+    report(DiagnosticCode::UndefinedType, typeNode,
+           "unknown type `" + std::string(typeNode.text) + "`",
+           frontend::isForeignFunctionWord(typeNode.text) &&
+                   compilerMutation() != 643 // mutation 643: `func f()` gets no hint
+               ? std::string(frontend::foreignFunctionHint())
+               : std::string());
+}
+
+// A primitive, a declared type or a type parameter in scope.
+bool TypeResolver::isTypeName(std::string_view name) const {
+    for (const TypeParameterInfo *parameter : body_.typeParameters)
+        if (parameter->name == name)
+            return true;
+    std::string key(name);
+    return primitiveTypes().count(key) != 0 || module_->structs.count(key) != 0 ||
+           module_->enums.count(key) != 0;
 }
 
 // A parameter type may be a function type (5.2); its own parameters are parameter types again,
@@ -145,6 +174,11 @@ Ty TypeResolver::resolveParameterType(const SyntaxNode &typeNode) {
 Ty TypeResolver::resolveGenericType(const SyntaxNode &typeNode) {
     auto found = module_->structs.find(std::string(typeNode.text));
     StructInfo *info = found == module_->structs.end() ? nullptr : found->second;
+    // mutation 646: an unknown generic name "takes no type arguments"
+    if (info == nullptr && !isTypeName(typeNode.text) && compilerMutation() != 646) {
+        reportUnknownType(typeNode);
+        return Ty::Error;
+    }
     if (info == nullptr || info->typeParameters.empty()) {
         report(DiagnosticCode::TypeMismatch, typeNode,
                "`" + std::string(typeNode.text) + "` takes no type arguments");
