@@ -1,0 +1,38 @@
+// Array bench: 400 x 400 double matrix multiplication, ROUNDS times (bounds checks, array reloads, SIMD).
+double[] matrix(n : int, step : int) {
+    let m : double[] = double.create(n * n);
+    for (let i : int = 0; i < n * n; i += 1) {
+        m[i] = ((i * step % 10) as double) * 0.5;
+    }
+    return m;
+}
+
+int multiply(a : double[], b : double[], n : int) {
+    let c : double[] = double.create(n * n);
+    for (let i : int = 0; i < n; i += 1) {
+        for (let k : int = 0; k < n; k += 1) {
+            let factor : double = a[i * n + k];
+            for (let j : int = 0; j < n; j += 1) {
+                c[i * n + j] = c[i * n + j] + factor * b[k * n + j];
+            }
+        }
+    }
+    let sum : double = 0.0;
+    for (let i : int = 0; i < n * n; i += 1) {
+        sum = sum + c[i];
+    }
+    return sum as int;
+}
+
+int main() {
+    let n : int = 400;
+    let a : double[] = matrix(n, 7);
+    let b : double[] = matrix(n, 3);
+    let total : int = 0;
+    for (let r : int = 0; r < 7; r += 1) {
+        a[r] = r as double;
+        total = total + multiply(a, b, n) % 1000;
+    }
+    print(total);
+    return 0;
+}
