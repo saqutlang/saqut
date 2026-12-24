@@ -1,0 +1,83 @@
+// Deadlines that pass while data arrives: every read gives data or `timed out`, no byte is lost and
+// no thread stays asleep. Many waits with long deadlines stand beside it.
+// OUTPUT: 3000
+// OUTPUT: 100
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { sleep } from "thread";
+
+void send(c : Connection, count : int) {
+    for (let i : int = 0; i < count; i += 1) {
+        c.write("x" as byte[]) catch e {
+            return;
+        };
+        if (i % 3 == 0) {
+            sleep(1);
+        }
+    }
+}
+
+void idle(c : Connection, done : channel<int>) {
+    c.setTimeout(60000);
+    let part : byte[] = c.read(1) catch e {
+        yield [];
+    };
+    done.send(part.length);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let done : channel<int> = channel<int>(100);
+    let writers : Connection[] = [];
+    let readers : Connection[] = [];
+    for (let i : int = 0; i < 100; i += 1) {
+        let a : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+        let b : Connection = server.accept()? else {
+            return Error("closed");
+        };
+        spawn idle(copy b, done);
+        writers.push(a);
+        readers.push(b);
+    }
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    s.setTimeout(1);
+    spawn send(copy c, 3000);
+    let total : int = 0;
+    while (total < 3000) {
+        let part : byte[] = s.read(1000) catch e {
+            if (e.message != "read: timed out") {
+                return Error(e.message);
+            }
+            yield [];
+        };
+        total += part.length;
+    }
+    print(total as string);
+    for (let i : int = 0; i < 100; i += 1) {
+        writers[i].write("y" as byte[])?;
+    }
+    let woken : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        woken += done.receive() ?? 0;
+    }
+    print(woken as string);
+    for (let i : int = 0; i < 100; i += 1) {
+        writers[i].close();
+        readers[i].close();
+    }
+    c.close();
+    s.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

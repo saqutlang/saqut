@@ -1,0 +1,91 @@
+// Echo over IPv4 on port 0; closing twice; a stale copy of a closed connection or listener.
+// OUTPUT: 127.0.0.1 true true
+// OUTPUT: hello
+// OUTPUT: read: the connection is closed
+// OUTPUT: write: the connection is closed
+// OUTPUT: read: the connection is closed
+// OUTPUT: accept ended
+// OUTPUT: stale accept: null
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+void echo(c : Connection) {
+    while (true) {
+        let part : byte[] = c.read(16384) catch e {
+            break;
+        };
+        if (part.isEmpty()) {
+            break;
+        }
+        c.write(part) catch e {
+            break;
+        };
+    }
+    c.close();
+}
+
+void serve(server : Listener, done : channel<int>) {
+    while (true) {
+        let c : Connection = server.accept() catch e {
+            print(e.message);
+            break;
+        } else {
+            break;
+        };
+        spawn echo(c);
+    }
+    done.send(1);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let done : channel<int> = channel<int>(1);
+    spawn serve(copy server, done);
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    print(c.remoteAddress + " " + yes(c.remotePort == server.port) + " "
+          + yes(server.port > 0));
+    c.write("hello" as byte[])?;
+    let answer : byte[] = c.read(100)?;
+    print(answer as string);
+    let stale : Connection = copy c;
+    c.close();
+    c.close();
+    c.read(1) catch e {
+        print(e.message);
+        yield [];
+    };
+    stale.write("x" as byte[]) catch e {
+        print(e.message);
+    };
+    stale.setTimeout(5);
+    stale.read(1) catch e {
+        print(e.message);
+        yield [];
+    };
+    stale.close();
+    server.close();
+    server.close();
+    done.receive();
+    print("accept ended");
+    let other : Connection = server.accept()? else {
+        print("stale accept: null");
+        return;
+    };
+    other.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

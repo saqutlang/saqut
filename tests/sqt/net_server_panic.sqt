@@ -1,0 +1,57 @@
+// A serving thread that panics dies alone: its connection stays open, the server goes on.
+// OUTPUT: read: timed out
+// OUTPUT: served
+// OUTPUT: 2
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { openCount } from "netprobe";
+import { sleep } from "thread";
+
+void handle(c : Connection) {
+    let part : byte[] = c.read(64) catch e {
+        yield [];
+    };
+    if (part.length == 1) {
+        print(part[5] as string);
+    }
+    c.write("served" as byte[]) catch e {
+    };
+    c.close();
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    spawn handle(s);
+    c.write("x" as byte[])?;
+    c.setTimeout(300);
+    c.read(10) catch e {
+        print(e.message);
+        yield [];
+    };
+    let d : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let t : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    spawn handle(t);
+    d.write("ok" as byte[])?;
+    let answer : byte[] = d.read(64)?;
+    print(answer as string);
+    d.close();
+    c.close();
+    server.close();
+    sleep(20);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    print((openCount() + 1) as string);
+    return 0;
+}

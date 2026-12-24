@@ -1,0 +1,64 @@
+// A write far larger than the socket buffers to a slow reader arrives whole and in order. Its
+// timeout is the longest wait without progress, not the time of the whole write.
+// OUTPUT: 16000000 0
+// OUTPUT: written
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { sleep } from "thread";
+
+void send(c : Connection, done : channel<string>) {
+    let data : byte[] = byte.create(16000000, 0);
+    for (let i : int = 0; i < data.length; i += 1) {
+        data[i] = (i % 251) as byte;
+    }
+    c.setTimeout(600);
+    let result : string = "written";
+    c.write(data) catch e {
+        result = e.message;
+    };
+    c.close();
+    done.send(result);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let done : channel<string> = channel<string>(1);
+    spawn send(c, done);
+    let total : int = 0;
+    let wrong : int = 0;
+    let reads : int = 0;
+    s.setTimeout(3000);
+    while (true) {
+        let part : byte[] = s.read(65536)?;
+        if (part.isEmpty()) {
+            break;
+        }
+        for (const b : byte in part) {
+            if (b != (total % 251) as byte) {
+                wrong += 1;
+            }
+            total += 1;
+        }
+        reads += 1;
+        if (reads % 4 == 0) {
+            sleep(20);
+        }
+    }
+    print(total as string + " " + wrong as string);
+    print(done.receive() ?? "nothing");
+    s.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

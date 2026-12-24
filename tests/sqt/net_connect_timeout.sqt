@@ -1,0 +1,28 @@
+// An address that does not answer (a listener with a full queue): the timeout ends the attempt.
+// OUTPUT: tcpConnect "127.0.0.1": timed out
+// OUTPUT: true
+// NO_LEAK
+import { tcpConnect, Connection } from "net";
+import { deafPort } from "netprobe";
+import { monotonicNanos } from "time";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+int main() {
+    let port : int = deafPort() as int;
+    let before : long = monotonicNanos();
+    let c : Connection = tcpConnect("127.0.0.1", port, 300) catch e {
+        print(e.message);
+        let waited : long = (monotonicNanos() - before) / 1000000;
+        print(yes(waited >= 300 && waited < 2000));
+        return 0;
+    };
+    print("connected");
+    c.close();
+    return 0;
+}

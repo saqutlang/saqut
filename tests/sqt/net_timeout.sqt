@@ -1,0 +1,86 @@
+// A read times out and leaves the connection open; an earlier deadline than the one the watcher
+// sleeps for is kept; a write that makes no progress times out and closes.
+// OUTPUT: read: timed out
+// OUTPUT: true
+// OUTPUT: late
+// OUTPUT: write: timed out
+// OUTPUT: write: the connection is closed
+// OUTPUT: long wait ended: read: timed out
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { sleep } from "thread";
+import { monotonicNanos } from "time";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+void longWait(c : Connection, done : channel<string>) {
+    c.setTimeout(1500);
+    let text : string = "data";
+    c.read(10) catch e {
+        text = e.message;
+        yield [];
+    };
+    done.send(text);
+}
+
+// Sends in case the deadline is never reached: the program then prints the wrong line, not hangs.
+void sendLate(c : Connection, after : int) {
+    sleep(after);
+    c.write("late" as byte[]) catch e {
+    };
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let d : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let t : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let done : channel<string> = channel<string>(1);
+    spawn longWait(copy d, done);
+    sleep(50);
+    c.setTimeout(100);
+    spawn sendLate(copy s, 1000);
+    let before : long = monotonicNanos();
+    c.read(10) catch e {
+        print(e.message);
+        yield [];
+    };
+    let waited : long = (monotonicNanos() - before) / 1000000;
+    print(yes(waited >= 100 && waited < 900));
+    c.setTimeout(0);
+    let late : byte[] = c.read(10)?;
+    print(late as string);
+
+    c.setTimeout(200);
+    let big : byte[] = byte.create(16000000, 0);
+    c.write(big) catch e {
+        print(e.message);
+    };
+    c.write(big) catch e {
+        print(e.message);
+    };
+    print("long wait ended: " + (done.receive() ?? "nothing"));
+    s.close();
+    t.close();
+    d.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

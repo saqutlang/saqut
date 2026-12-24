@@ -1,0 +1,40 @@
+// A server that closed its side first gets the same port again at once. A child process does not
+// inherit a socket: the peer reads the end although the child lives.
+// OUTPUT: restarted
+// OUTPUT: end
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { startProcess, Process } from "process";
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let args : string[] = ["5"];
+    let child : Process = startProcess("sleep", args)?;
+    s.close();
+    c.setTimeout(2000);
+    let end : byte[] = c.read(10)?;
+    c.close();
+    let port : int = server.port;
+    server.close();
+    let again : Listener = tcpListen("127.0.0.1", port)?;
+    print("restarted");
+    again.close();
+    if (end.isEmpty()) {
+        print("end");
+    }
+    child.kill();
+    child.wait()?;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

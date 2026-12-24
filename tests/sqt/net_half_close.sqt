@@ -1,0 +1,50 @@
+// A finished writing direction: the peer reads the end and can still answer.
+// OUTPUT: all
+// OUTPUT: end
+// OUTPUT: write: writing has been finished
+// OUTPUT: answer
+// OUTPUT: end
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { finishWriting } from "netprobe";
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    s.setTimeout(2000);
+    c.setTimeout(2000);
+    c.write("all" as byte[])?;
+    finishWriting(c)?;
+    finishWriting(c)?;
+    let first : byte[] = s.read(10)?;
+    print(first as string);
+    let end : byte[] = s.read(10)?;
+    if (end.isEmpty()) {
+        print("end");
+    }
+    c.write("more" as byte[]) catch e {
+        print(e.message);
+    };
+    s.write("answer" as byte[])?;
+    let answer : byte[] = c.read(10)?;
+    print(answer as string);
+    s.close();
+    let last : byte[] = c.read(10)?;
+    if (last.isEmpty()) {
+        print("end");
+    }
+    c.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

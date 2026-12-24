@@ -392,6 +392,9 @@ if(Python3_FOUND)
     endif()
     add_test(NAME aot COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/aot_compare.py" $<TARGET_FILE:saqut> ${AOT_SUBSET})
     set_tests_properties(aot PROPERTIES TIMEOUT 900)
+    # what of `net` is seen from outside: the `--debug` line, no free descriptor, eight workers
+    add_test(NAME net COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/net.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(net PROPERTIES TIMEOUT 600)
 endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)

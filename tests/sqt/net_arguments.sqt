@@ -1,0 +1,82 @@
+// Arguments that are refused: addresses, ports, timeouts, `max`, an address in use, nobody there.
+// OUTPUT: tcpListen "localhost": not a numeric IP address
+// OUTPUT: tcpListen "1": not a numeric IP address
+// OUTPUT: tcpListen "256.0.0.1": not a numeric IP address
+// OUTPUT: tcpListen "": not a numeric IP address
+// OUTPUT: tcpListen "127.0.0.1": the port must be between 0 and 65535
+// OUTPUT: tcpListen "127.0.0.1": the port must be between 0 and 65535
+// OUTPUT: tcpListen "127.0.0.1": Address already in use
+// OUTPUT: tcpConnect "127.0.0.1": the port must be between 1 and 65535
+// OUTPUT: tcpConnect "127.0.0.1": the port must be between 1 and 65535
+// OUTPUT: tcpConnect "127.0.0.1": the timeout must be positive
+// OUTPUT: tcpConnect "127.0.0.1": the timeout must be positive
+// OUTPUT: tcpConnect "": not a host name or address
+// OUTPUT: read: `max` must be at least 1
+// OUTPUT: read: `max` must be at least 1
+// OUTPUT: read: the timeout must not be negative
+// OUTPUT: write: the timeout must not be negative
+// OUTPUT: tcpConnect "127.0.0.1": Connection refused
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+void listenOn(address : string, port : int) {
+    let server : Listener = tcpListen(address, port) catch e {
+        print(e.message);
+        return;
+    };
+    print("listening");
+    server.close();
+}
+
+void connectTo(host : string, port : int, timeout : int) {
+    let c : Connection = tcpConnect(host, port, timeout) catch e {
+        print(e.message);
+        return;
+    };
+    print("connected");
+    c.close();
+}
+
+void readSome(c : Connection, max : int) {
+    c.read(max) catch e {
+        print(e.message);
+        yield [];
+    };
+}
+
+Result<void> run() {
+    listenOn("localhost", 0);
+    listenOn("1", 0);
+    listenOn("256.0.0.1", 0);
+    listenOn("", 0);
+    listenOn("127.0.0.1", -1);
+    listenOn("127.0.0.1", 65536);
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    listenOn("127.0.0.1", server.port);
+    connectTo("127.0.0.1", 0, 100);
+    connectTo("127.0.0.1", 70000, 100);
+    connectTo("127.0.0.1", server.port, 0);
+    connectTo("127.0.0.1", server.port, -5);
+    connectTo("", server.port, 100);
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    readSome(c, 0);
+    readSome(c, -1);
+    c.setTimeout(-1);
+    readSome(c, 10);
+    c.write("x" as byte[]) catch e {
+        print(e.message);
+    };
+    c.close();
+    let port : int = server.port;
+    server.close();
+    connectTo("127.0.0.1", port, 2000);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
