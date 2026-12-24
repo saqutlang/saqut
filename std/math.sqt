@@ -330,3 +330,132 @@ export const LONG_MAX : long = 9223372036854775807;
 export const DOUBLE_MAX : double = 1.7976931348623157e308;
 // The distance from 1.0 to the next larger `double`.
 export const DOUBLE_EPSILON : double = 2.220446049250313e-16;
+
+// ---- whole numbers and bits
+
+// The greatest common divisor, never negative; gcd(0, 0) is 0. Like `abs`, a result that does not
+// fit (the smallest value) overflows: a panic under `--debug`, else that value.
+export int gcd(a : int, b : int) {
+    let x : int = a;
+    let y : int = b;
+    while (y != 0) {
+        if (y == -1) {
+            return 1; // the smallest value % -1 would panic
+        }
+        let rest : int = x % y;
+        x = y;
+        y = rest;
+    }
+    return abs(x);
+}
+
+export long gcd(a : long, b : long) {
+    let x : long = a;
+    let y : long = b;
+    while (y != 0) {
+        if (y == -1) {
+            return 1;
+        }
+        let rest : long = x % y;
+        x = y;
+        y = rest;
+    }
+    return abs(x);
+}
+
+// The least common multiple, never negative; 0 when one of the two is 0. A result that does not
+// fit overflows like `*`: a panic under `--debug`, else it wraps.
+export int lcm(a : int, b : int) {
+    if (a == 0 || b == 0) {
+        return 0;
+    }
+    return abs(a / gcd(a, b) * b);
+}
+
+export long lcm(a : long, b : long) {
+    if (a == 0 || b == 0) {
+        return 0;
+    }
+    return abs(a / gcd(a, b) * b);
+}
+
+// How many bits are 1. (No multiplication: nothing here may overflow under `--debug`.)
+export int countOnes(value : uint) {
+    let v : uint = value - ((value >> 1) & 0x55555555);
+    v = (v & 0x33333333) + ((v >> 2) & 0x33333333);
+    v = (v + (v >> 4)) & 0x0F0F0F0F;
+    v = v + (v >> 8);
+    v = v + (v >> 16);
+    return (v & 63) as int;
+}
+
+export int countOnes(value : ulong) {
+    return countOnes(value as<wrap> uint) + countOnes((value >> 32) as<wrap> uint);
+}
+
+// How many 0 bits are above the highest 1; the width of the type for 0.
+export int leadingZeros(value : uint) {
+    let v : uint = value;
+    v = v | (v >> 1);
+    v = v | (v >> 2);
+    v = v | (v >> 4);
+    v = v | (v >> 8);
+    v = v | (v >> 16);
+    return 32 - countOnes(v);
+}
+
+export int leadingZeros(value : ulong) {
+    let v : ulong = value;
+    v = v | (v >> 1);
+    v = v | (v >> 2);
+    v = v | (v >> 4);
+    v = v | (v >> 8);
+    v = v | (v >> 16);
+    v = v | (v >> 32);
+    return 64 - countOnes(v);
+}
+
+// How many 0 bits are below the lowest 1; the width of the type for 0.
+export int trailingZeros(value : uint) {
+    if (value == 0) {
+        return 32;
+    }
+    return countOnes((value - 1) & ~value);
+}
+
+export int trailingZeros(value : ulong) {
+    if (value == 0) {
+        return 64;
+    }
+    return countOnes((value - 1) & ~value);
+}
+
+// The bits moved `count` places up, those that fall out come back below. `count` is taken modulo
+// the width; a negative one rotates the other way.
+export uint rotateLeft(value : uint, count : int) {
+    let places : uint = (count & 31) as uint;
+    if (places == 0) {
+        return value;
+    }
+    return (value << places) | (value >> (32 - places));
+}
+
+export ulong rotateLeft(value : ulong, count : int) {
+    let places : ulong = (count & 63) as ulong;
+    if (places == 0) {
+        return value;
+    }
+    return (value << places) | (value >> (64 - places));
+}
+
+export uint rotateRight(value : uint, count : int) {
+    return rotateLeft(value, 32 - (count & 31));
+}
+
+export ulong rotateRight(value : ulong, count : int) {
+    return rotateLeft(value, 64 - (count & 63));
+}
+
+// The 64 bits of a `double` (IEEE 754), and the `double` with these bits.
+export ulong bitsOf(value : double) : rt_math_bits_of from "runtime";
+export double fromBits(bits : ulong) : rt_math_from_bits from "runtime";

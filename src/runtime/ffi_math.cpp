@@ -1,6 +1,7 @@
 // The foreign functions of std/math.sqt: the C library's, with the rules of IEEE 754 for NaN,
 // infinity and signed zero.
 #include "ForeignPrototypes.h"
+#include "runtime/RuntimeFunctions.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
@@ -141,6 +142,16 @@ double rt_math_fract(double value) {
     stackHeadroom();
     double whole = 0;
     return std::modf(value, &whole);
+}
+
+uint64_t rt_math_bits_of(double value) {
+    stackHeadroom();
+    return static_cast<uint64_t>(rt_bits_of_f64(value));
+}
+
+double rt_math_from_bits(uint64_t bits) {
+    stackHeadroom();
+    return rt_f64_of_bits(static_cast<int64_t>(bits));
 }
 
 // The two limits of the range panic that follows (std/math.sqt, std/random.sqt).
