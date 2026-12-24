@@ -138,3 +138,86 @@ export string extension(path : string) {
     }
     return "";
 }
+
+// The names of a path one by one: `/a/b/` is `/`, `a`, `b`. The path is taken as it is written
+// (`.` and `..` stay); the empty path has none.
+export string[] split(path : string) {
+    let parts : string[] = [];
+    if (isAbsolute(path)) {
+        parts.push("/");
+    }
+    let size : int = path.byteLength;
+    let at : int = 0;
+    while (at < size) {
+        let stop : int = at;
+        while (stop < size && !isSlashAt(path, stop)) {
+            stop = stop + 1;
+        }
+        if (stop > at) {
+            parts.push(__string_slice(path, at, stop - at));
+        }
+        at = stop + 1;
+    }
+    return parts;
+}
+
+// The names of a normalized path that is used as a directory or a target: `.` is none.
+string[] pathNames(path : string) {
+    let names : string[] = [];
+    for (const name : string in split(normalize(path))) {
+        if (name != "." && name != "/") {
+            names.push(name);
+        }
+    }
+    return names;
+}
+
+// The way from the directory `from_` to `to`, by the text alone: `relative("a/b", "a/c")` is
+// `../c`, the same directory is `.`. An error when one path is absolute and the other is not, or
+// when `from_` goes above the common part with `..`, whose name is then unknown.
+export Result<string> relative(from_ : string, to : string) {
+    let what : string = "relative \"" + from_ + "\" to \"" + to + "\": ";
+    if (isAbsolute(from_) != isAbsolute(to)) {
+        return Error(what + "one path is absolute and the other is not");
+    }
+    let start : string[] = pathNames(from_);
+    let target : string[] = pathNames(to);
+    let same : int = 0;
+    while (same < start.length && same < target.length && start[same] == target[same]) {
+        same = same + 1;
+    }
+    let steps : string[] = [];
+    for (let i : int = same; i < start.length; i += 1) {
+        if (start[i] == "..") {
+            return Error(what + "the name behind `..` is not known");
+        }
+        steps.push("..");
+    }
+    for (let i : int = same; i < target.length; i += 1) {
+        steps.push(target[i]);
+    }
+    if (steps.length == 0) {
+        return ".";
+    }
+    return steps.join("/");
+}
+
+// The last name without its extension: `a/b.tar.gz` gives `b.tar`.
+export string stem(path : string) {
+    let name : string = basename(path);
+    return __string_slice(name, 0, name.byteLength - extension(path).byteLength);
+}
+
+// The path with another extension, given with or without its dot; an empty one takes it away.
+// A path without a last name (empty, ending in `/`, `.` or `..`) stays as it is.
+export string withExtension(path : string, extension_ : string) {
+    let name : string = basename(path);
+    if (name == "" || name == "." || name == "..") {
+        return path;
+    }
+    let base : string = __string_slice(path, 0, path.byteLength - extension(path).byteLength);
+    if (extension_ == "" || (__string_byte(extension_, 0) as int) == 46) {
+        return base + extension_;
+    }
+    return base + "." + extension_;
+}

@@ -152,6 +152,11 @@ printf 'int left(n : int, step : int(int)) { if (n < 2) { return step(n); } retu
 calls=$("$SAQUT" "$WORK/tree.sqt" --dump-llvm 2>&1 | sed -n '/^define.*@sqt.main()/,/^}/p' | grep -cE 'call .*@sqt\.(left|right)\(')
 [ "$calls" -le 4 ]; check "recursive higher order functions are not forced into their caller" $? "calls in main: $calls"
 
+# the generator of std "random" is seeded by the system: two runs differ (mutation 961)
+printf 'import { randomLong } from "random";\nint main() { print(randomLong(0, 9000000000000000).toString()); return 0; }\n' > "$WORK/chance.sqt"
+first=$("$SAQUT" "$WORK/chance.sqt"); second=$("$SAQUT" "$WORK/chance.sqt")
+[ -n "$first" ] && [ "$first" != "$second" ]; check "random is seeded anew at every run" $? "$first $second"
+
 # sys, terminal and os as the command line and the environment decide them (K-139, K-140)
 cat > "$WORK/args.sqt" <<'SQT'
 import { args, env } from "sys";

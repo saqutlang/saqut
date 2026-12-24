@@ -1,0 +1,93 @@
+// std "random": the kernel's generator: lengths, ranges, the form of a UUID.
+import { secureBytes, secureInt, uuid } from "random";
+import { INT_MIN, INT_MAX } from "math";
+
+bool looksLikeUuid(text : string) {
+    let bytes : byte[] = text as byte[];
+    if (bytes.length != 36 || bytes[14] != 52) { // '4'
+        return false;
+    }
+    if (bytes[19] != 56 && bytes[19] != 57 && bytes[19] != 97 && bytes[19] != 98) { // 8 9 a b
+        return false;
+    }
+    for (let i : int = 0; i < 36; i += 1) {
+        let c : int = bytes[i] as int;
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (c != 45) {
+                return false;
+            }
+        } else if (!((c >= 48 && c <= 57) || (c >= 97 && c <= 102))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Result<bool> check() {
+    print((secureBytes(0)?.length).toString() + " " + (secureBytes(1)?.length).toString() + " "
+          + (secureBytes(256)?.length).toString() + " " + (secureBytes(257)?.length).toString());
+    // every part of a long answer is filled: 300000 bytes, the last 64 bytes are not all zero
+    let large : byte[] = secureBytes(300000)?;
+    let tail : bool = false;
+    for (let i : int = large.length - 64; i < large.length; i += 1) {
+        tail = tail || large[i] != 0;
+    }
+    print((large.length).toString() + " " + (tail).toString());
+    let seen : int[] = [0, 0, 0];
+    for (let i : int = 0; i < 3000; i += 1) {
+        seen[secureInt(-1, 1)? + 1] += 1;
+    }
+    print((seen[0] > 800).toString() + " " + (seen[1] > 800).toString() + " "
+          + (seen[2] > 800).toString());
+    print((secureInt(7, 7)?).toString() + " " + (secureInt(INT_MAX, INT_MAX)?).toString() + " "
+          + (secureInt(INT_MIN, INT_MIN)?).toString());
+    let negative : bool = false;
+    let positive : bool = false;
+    for (let i : int = 0; i < 200; i += 1) {
+        let value : int = secureInt(INT_MIN, INT_MAX)?;
+        negative = negative || value < 0;
+        positive = positive || value > 0;
+    }
+    print((negative).toString() + " " + (positive).toString());
+    let first : string = uuid()?;
+    let ok : bool = true;
+    for (let i : int = 0; i < 200; i += 1) {
+        let next : string = uuid()?;
+        ok = ok && looksLikeUuid(next) && next != first;
+    }
+    print((looksLikeUuid(first)).toString() + " " + (ok).toString());
+    return true;
+}
+
+void worker(results : channel<int>) {
+    let data : byte[] = secureBytes(100000) catch e {
+        results.send(-1);
+        return;
+    };
+    results.send(data.length);
+}
+
+int main() {
+    check() catch e {
+        print(e.message);
+        return 1;
+    };
+    let results : channel<int> = channel<int>(4);
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn worker(results);
+    }
+    for (let i : int = 0; i < 4; i += 1) {
+        print((results.receive() ?? -2).toString());
+    }
+    return 0;
+}
+// OUTPUT: 0 1 256 257
+// OUTPUT: 300000 true
+// OUTPUT: true true true
+// OUTPUT: 7 2147483647 -2147483648
+// OUTPUT: true true
+// OUTPUT: true true
+// OUTPUT: 100000
+// OUTPUT: 100000
+// OUTPUT: 100000
+// OUTPUT: 100000

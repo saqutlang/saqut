@@ -344,6 +344,10 @@
 # 772 an interrupted `build`/`bench` leaves its directory (tests/interrupt.py, 773 too)
 # 773 an ignored signal ends the command again
 # 774 a signal is not held back while the directory is made (tests/interrupt.py)
+# std "math" and "random" (src/runtime/ffi_math.cpp, ffi_random.cpp; tests/sqt/math_*, random_*):
+# 960 `atan2` swaps its arguments                    961 every run has the same seed (tests/sqt_cli.sh)
+# 962 the methods of a std class are not roots of what is compiled (a crash of the compiler)
+# 963 a large `secureBytes` answer is zeros
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -445,6 +449,12 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 884 a bare name is told about the construct
 # 895 the standard library's compiled functions are the user's   896 the sampling executable's
 #     compilation is counted too
+# std `fs` (#349), tests/sqt/fs_*:
+# 940 the number of a closed `File` is used again   941 a write keeps what `readLine` read ahead
+# 943 the lock of a `File` is not kept
+# 945 a child process inherits an open file
+# 946 `watch` drops an overflow without saying  947 `watch` reports the halves of a rename apart     942 writeFileAtomic loses the permissions
+# 944 writeFileAtomic replaces a symbolic link instead of its target
 # well-formed letters the for-each decodes itself (StringLoopEmitter.cpp):
 # 890 a continuation byte behind a 2-byte letter is not looked for
 # 891 a surrogate is taken for a 3-byte letter
@@ -457,7 +467,13 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 904 `setRaw` drops what was typed (TCSAFLUSH)   905 `setRaw(true)` twice saves the raw setting
 # 906 an unsubscribed signal is not guarded again 907 `size` asks standard output only
 # (terminal_mode.cpp, ffi_terminal.cpp, ffi_stdin.cpp; tests/terminal.py)
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907)" # 129 was never defined
+# std os, sys, process (tests/sqt/os_*, process_*):
+# 950 a timeout does not kill the group                   951 the given environment is ignored
+# 952 the directory of `ProcessOptions` is ignored        953 an ended process still `isRunning`
+# 954 `setEnv` does not reach children                    955 a `SIGCHLD` listener is replaced
+# 956 a timeout looks like a kill                         957 `findProgram` accepts any file
+# 958 the program is searched in the parent's `PATH`      959 `removeEnv` removes nothing
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 940 941 942 943 944 945 946 947 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 950 959)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -538,7 +554,7 @@ for n in $MUTATIONS; do
   # input over a real descriptor: the shell tests, run with the same saqut
   case $n in
     374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;;
-    380|381|384) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
+    380|381|384|961) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
     46[0-9]|47[0-2]|605) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     48[0-9]|49[0-2]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
     50[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;

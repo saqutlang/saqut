@@ -1,5 +1,7 @@
-// `import { osName, osArch, osHostname, osUser } from "os";` The machine and this process
-// (DECISIONS.md K-139). The bodies are C++ (src/runtime/ffi_system.cpp).
+// `import { osName, osArch, osHostname, osUser, homeDirectory } from "os";` The machine and this
+// process (DECISIONS.md K-139). The bodies are C++ (src/runtime/ffi_system.cpp, ffi_machine.cpp).
+import { readFile } from "fs";
+import { env } from "sys";
 
 // "linux".
 export string osName() : rt_os_name from "runtime";
@@ -28,3 +30,92 @@ export long memoryAvailable() : rt_os_memory_available from "runtime";
 
 // The memory of this program that is in RAM (resident set).
 export long processMemory() : rt_os_process_memory from "runtime";
+
+bool homeInto(into : string[]) : rt_os_home from "runtime";
+
+// The home directory of the user: `HOME`, or what the user database says when `HOME` is not set or
+// empty. Null when neither has one.
+export opt<string> homeDirectory() {
+    let home : string = env("HOME") ?? "";
+    if (home != "") {
+        return home;
+    }
+    let found : string[] = [];
+    if (!homeInto(found)) {
+        return null;
+    }
+    return found[0];
+}
+
+// Where temporary files go: `TMPDIR`, or "/tmp" when it is not set or empty. It is not checked
+// that the directory exists.
+export string tempDirectory() {
+    let directory : string = env("TMPDIR") ?? "";
+    if (directory != "") {
+        return directory;
+    }
+    return "/tmp";
+}
+
+// How long ago the machine started, in milliseconds, the time asleep included.
+export long uptime() : rt_os_uptime_millis from "runtime";
+
+// The part of `text` after `before`, up to the end of that line; null when no line starts so.
+opt<string> osLineValue(text : string, before : string) {
+    for (const line : string in text.split("\n")) {
+        if (line.startsWith(before)) {
+            return line.slice(before.length, line.length);
+        }
+    }
+    return null;
+}
+
+// The whole of a text file of the system; null when it cannot be read.
+opt<string> osFileText(path : string) {
+    let data : byte[] = readFile(path) catch e {
+        return null;
+    };
+    return data as string;
+}
+
+// The name and version of the distribution (`PRETTY_NAME` of os-release), for example
+// "Arch Linux"; "Linux" when the system does not say.
+export string osVersion() {
+    let text : string = osFileText("/etc/os-release") ?? osFileText("/usr/lib/os-release") ?? "";
+    let name : string = osLineValue(text, "PRETTY_NAME=") ?? "Linux";
+    if (name.length >= 2 && (name.startsWith("\"") || name.startsWith("'"))) {
+        return name.slice(1, name.length - 1);
+    }
+    return name;
+}
+
+// The release of the running kernel, for example "6.12.1-arch1-1".
+export string kernelVersion() : rt_os_kernel_version from "runtime";
+
+void loadInto(into : double[]) : rt_os_load_average from "runtime";
+
+// The average number of running or waiting tasks over the last 1, 5 and 15 minutes; empty when the
+// system does not say.
+export double[] loadAverage() {
+    let loads : double[] = [];
+    loadInto(loads);
+    return loads;
+}
+
+// The number of the user who runs the program.
+export int userId() : rt_os_user_id from "runtime";
+
+// The number of the group of the user who runs the program.
+export int groupId() : rt_os_group_id from "runtime";
+
+// The name of the processor as /proc/cpuinfo writes it; null when it names none (some machines).
+export opt<string> cpuModel() {
+    let text : string = osFileText("/proc/cpuinfo") ?? "";
+    let rest : string = osLineValue(text, "model name") else {
+        return null;
+    };
+    let colon : int = rest.indexOf(":") else {
+        return null;
+    };
+    return rest.slice(colon + 1, rest.length).trim();
+}

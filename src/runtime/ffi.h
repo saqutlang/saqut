@@ -27,10 +27,19 @@ inline constexpr int kErrorRange = -6;
 inline constexpr int kErrorZeroArgument = -7;
 inline constexpr int kErrorOutputTooLarge = -8;
 inline constexpr int kErrorInputClosed = -9;
-inline constexpr int kErrorNotTerminal = -10;
+inline constexpr int kErrorNotTerminal = -13;
+inline constexpr int kErrorVariableName = -10;
+inline constexpr int kErrorZeroVariable = -11;
+inline constexpr int kErrorTimedOut = -12; // the std wrapper writes the text, it knows the time
+inline constexpr int kErrorFileClosed = -14;
+inline constexpr int kErrorMaximum = -15;
+inline constexpr int kErrorLineTooLong = -16;
+inline constexpr int kErrorPrefix = -17;
 
 // The longest array the language can index (`.length` is an `int`).
 inline constexpr int64_t kMaxArrayLength = INT32_MAX;
+
+struct OpenFile; // ffi_fs_file.cpp
 
 // One file operation: its inputs, the function that does it and what it found.
 struct FileJob final : BlockingJob {
@@ -39,6 +48,7 @@ struct FileJob final : BlockingJob {
     int64_t offset = 0, size = -1; // -1: to the end
     int64_t number = 0;            // the mode on the way in, the answer on the way out
     int error = 0;
+    std::shared_ptr<OpenFile> file; // the operations of `File`
     void (*work)(FileJob &) = nullptr;
     void run() override;
 };

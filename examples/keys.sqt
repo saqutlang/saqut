@@ -29,8 +29,8 @@ string keyName(key : byte[]) {
 Result<void> run() {
     let screen : Size = size()?;
     print("terminal: " + (screen.columns as string) + " x " + (screen.rows as string));
+    setRaw(true)?; // before the invitation: a key pressed at once is not echoed
     print("press keys; q or Ctrl+C ends");
-    setRaw(true)?;
     while (true) {
         let key : byte[] = read(16)?;
         if (key.length == 0) {

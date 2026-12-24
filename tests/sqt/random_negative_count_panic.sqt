@@ -1,0 +1,9 @@
+// std "random": a negative count is a panic.
+import { randomBytes } from "random";
+
+int main() {
+    print(randomBytes(-1).length);
+    return 0;
+}
+// PANIC: panic: invalid array capacity
+// PANIC_AT: random_negative_count_panic.sqt:5:11

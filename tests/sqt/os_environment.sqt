@@ -1,0 +1,116 @@
+// `sys`: set, read, list and remove variables; bad names; threads at the same time.
+// OUTPUT: none
+// OUTPUT: one
+// OUTPUT: two=2
+// OUTPUT: []
+// OUTPUT: 1
+// OUTPUT: none
+// OUTPUT: 0
+// OUTPUT: setEnv "": a variable name must not be empty or contain `=`
+// OUTPUT: setEnv "A=B": a variable name must not be empty or contain `=`
+// OUTPUT: removeEnv "": a variable name must not be empty or contain `=`
+// OUTPUT: removeEnv "A=B": a variable name must not be empty or contain `=`
+// OUTPUT: value: the variable contains a zero byte
+// OUTPUT: name: the variable contains a zero byte
+// OUTPUT: 200 200
+// OUTPUT: path ok
+import { env, setEnv, removeEnv, allEnv, executablePath, EnvEntry } from "sys";
+import { isFile } from "fs";
+
+string zero() {
+    let bytes : byte[] = [65, 0, 66];
+    return bytes as string;
+}
+
+int count(name : string) {
+    let found : int = 0;
+    for (const entry : EnvEntry in allEnv()) {
+        if (entry.name == name) {
+            found += 1;
+        }
+    }
+    return found;
+}
+
+void bad(name : string) {
+    setEnv(name, "x") catch e {
+        print(e.message);
+    };
+}
+
+void badRemove(name : string) {
+    removeEnv(name) catch e {
+        print(e.message);
+    };
+}
+
+void writer(number : int, done : channel<int>) {
+    let name : string = "SAQUT_T" + number.toString();
+    for (let i : int = 0; i < 50; i += 1) {
+        setEnv(name, i.toString()) catch e {
+            print(e.message);
+        };
+        setEnv(name + "_" + i.toString(), "v") catch e {
+            print(e.message);
+        };
+        let seen : string = env(name) ?? "";
+        let all : EnvEntry[] = allEnv();
+        if (seen == i.toString() && all.length > i) {
+            done.send(1);
+        }
+    }
+}
+
+Result<void> run() {
+    print(env("SAQUT_V") ?? "none");
+    setEnv("SAQUT_V", "one")?;
+    print(env("SAQUT_V") ?? "none");
+    setEnv("SAQUT_V", "two=2")?;
+    print(env("SAQUT_V") ?? "none");
+    setEnv("SAQUT_V", "")?;
+    print("[" + (env("SAQUT_V") ?? "none") + "]");
+    print(count("SAQUT_V"));
+    removeEnv("SAQUT_V")?;
+    removeEnv("SAQUT_V")?;
+    print(env("SAQUT_V") ?? "none");
+    print(count("SAQUT_V"));
+    bad("");
+    bad("A=B");
+    badRemove("");
+    badRemove("A=B");
+    setEnv("SAQUT_Z", zero()) catch e {
+        print("value: the variable contains a zero byte");
+    };
+    setEnv(zero(), "a") catch e {
+        print("name: the variable contains a zero byte");
+    };
+    let done : channel<int> = channel<int>(512);
+    for (let n : int = 0; n < 4; n += 1) {
+        spawn writer(n, done);
+    }
+    let good : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        good += done.receive() ?? 0;
+    }
+    let kept : int = 0;
+    for (let n : int = 0; n < 4; n += 1) {
+        for (let i : int = 0; i < 50; i += 1) {
+            if (env("SAQUT_T" + n.toString() + "_" + i.toString()) != null) {
+                kept += 1;
+            }
+        }
+    }
+    print(good.toString() + " " + kept.toString());
+    let path : string = executablePath()?;
+    if (path.startsWith("/") && isFile(path)) {
+        print("path ok");
+    }
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}
