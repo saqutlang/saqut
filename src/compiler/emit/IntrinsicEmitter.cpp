@@ -98,7 +98,7 @@ Val IntrinsicEmitter::emitSerialize(Intrinsic kind, const std::vector<Val> &argu
     Ty box = context_.concrete(arguments[0].type);
     hir::Value *values = builder_.refBits(types_.hirType(box), arguments[0].value);
     hir::Value *data = builder_.refBits(types_.hirType(Ty::arrayOf(Ty::Byte)), arguments[1].value);
-    hir::Value *type = builder_.constString(serializeSchema(context_.concrete(box.element())));
+    hir::Value *type = builder_.stringConst(serializeSchema(context_.concrete(box.element())));
     if (kind == Intrinsic::SerializeWrite) {
         builder_.callRuntime(types_.hirType(Ty::Void), "rt_serialize_write", {values, data, type});
         return {nullptr, Own::Plain, Ty::Void};
