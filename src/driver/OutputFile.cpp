@@ -1,6 +1,7 @@
 // Output paths of `build` (driver/OutputFile.h).
 #include "driver/OutputFile.h"
 
+#include "driver/InterruptCleanup.h"
 #include "support/CompilerMutation.h"
 
 #include <cerrno>
@@ -48,8 +49,10 @@ bool checkOutputPath(const std::string &path, const std::vector<std::string> &so
 
 BuildDirectory::~BuildDirectory() {
     std::error_code ignored;
-    if (!path_.empty())
-        fs::remove_all(path_, ignored);
+    if (path_.empty())
+        return;
+    fs::remove_all(path_, ignored);
+    keepOnInterrupt();
 }
 
 bool BuildDirectory::create(const std::string &output) {
@@ -57,6 +60,7 @@ bool BuildDirectory::create(const std::string &output) {
     if (mkdtemp(pattern.data()) == nullptr)
         return refuse(output, std::strerror(errno));
     path_ = pattern;
+    removeOnInterrupt(path_);
     return true;
 }
 
