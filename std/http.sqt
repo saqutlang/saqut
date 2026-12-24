@@ -2,6 +2,9 @@
 // An HTTP/1.1 server (docs/research/native-libraries.md §4, §5). Reading, checking and framing
 // are C++ (src/runtime/http_*.cpp, with llhttp); what is not hot or security critical is here.
 
+import { isDirectory, isFile, readFile } from "fs";
+import { extension } from "path";
+
 long httpOpen(address : string, port : int, why : byte[]) : rt_http_open from "runtime";
 int httpPort(server : long) : rt_http_port from "runtime";
 long httpNextConnection(server : long) : rt_http_next_connection from "runtime";
@@ -126,4 +129,174 @@ export Result<void> reply(self : HttpExchange, response : HttpResponse) {
 // closed. Requests already accepted can still be answered.
 export void close(self : HttpServer) {
     httpClose(self.id);
+}
+
+// ---- helpers
+
+int httpLowerByte(text : string, at : int) {
+    let byte_ : int = __string_byte(text, at) as int;
+    if (byte_ >= 65 && byte_ <= 90) {
+        return byte_ + 32;
+    }
+    return byte_;
+}
+
+bool httpSameName(left : string, right : string) {
+    if (left.byteLength != right.byteLength) {
+        return false;
+    }
+    for (let i : int = 0; i < left.byteLength; i += 1) {
+        if (httpLowerByte(left, i) != httpLowerByte(right, i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The value of the first field of this name, in any case of letters; null if there is none.
+export opt<string> headerValue(headers : HttpHeader[], name : string) {
+    for (const header : HttpHeader in headers) {
+        if (httpSameName(header.name, name)) {
+            return header.value;
+        }
+    }
+    return null;
+}
+
+// A plain text response (UTF-8).
+export HttpResponse textResponse(status : int, text : string) {
+    let headers : HttpHeader[] = [{name = "Content-Type", value = "text/plain; charset=utf-8"}];
+    return {status = status, headers = headers, body = text as byte[]};
+}
+
+// The segments of `path` that the names of `pattern` (`/users/:id`) stand for; null when the
+// path does not have the shape of the pattern. A name matches one segment that is not empty.
+export opt<string[]> matchPath(pattern : string, path : string) {
+    let wanted : string[] = pattern.split("/");
+    let given : string[] = path.split("/");
+    if (wanted.length != given.length) {
+        return null;
+    }
+    let found : string[] = [];
+    for (let i : int = 0; i < wanted.length; i += 1) {
+        if (wanted[i].startsWith(":")) {
+            if (given[i] == "") {
+                return null;
+            }
+            found.push(given[i]);
+        } else if (wanted[i] != given[i]) {
+            return null;
+        }
+    }
+    return found;
+}
+
+// ---- files
+
+string httpContentType(path : string) {
+    let kind : string = extension(path);
+    let text : string = "; charset=utf-8";
+    if (httpSameName(kind, ".html") || httpSameName(kind, ".htm")) {
+        return "text/html" + text;
+    }
+    if (httpSameName(kind, ".css")) {
+        return "text/css" + text;
+    }
+    if (httpSameName(kind, ".js") || httpSameName(kind, ".mjs")) {
+        return "text/javascript" + text;
+    }
+    if (httpSameName(kind, ".json")) {
+        return "application/json" + text;
+    }
+    if (httpSameName(kind, ".svg")) {
+        return "image/svg+xml" + text;
+    }
+    if (httpSameName(kind, ".txt")) {
+        return "text/plain" + text;
+    }
+    if (httpSameName(kind, ".xml")) {
+        return "application/xml" + text;
+    }
+    if (httpSameName(kind, ".png")) {
+        return "image/png";
+    }
+    if (httpSameName(kind, ".jpg") || httpSameName(kind, ".jpeg")) {
+        return "image/jpeg";
+    }
+    if (httpSameName(kind, ".gif")) {
+        return "image/gif";
+    }
+    if (httpSameName(kind, ".webp")) {
+        return "image/webp";
+    }
+    if (httpSameName(kind, ".ico")) {
+        return "image/x-icon";
+    }
+    if (httpSameName(kind, ".woff")) {
+        return "font/woff";
+    }
+    if (httpSameName(kind, ".woff2")) {
+        return "font/woff2";
+    }
+    if (httpSameName(kind, ".pdf")) {
+        return "application/pdf";
+    }
+    if (httpSameName(kind, ".wasm")) {
+        return "application/wasm";
+    }
+    return "application/octet-stream";
+}
+
+// False for a path that does not start at the root of the site, climbs out of it (`..`), holds a
+// zero byte or names a hidden file or directory (`.env`, `.git`).
+bool httpServable(path : string) {
+    if (!path.startsWith("/")) {
+        return false;
+    }
+    for (let i : int = 0; i < path.byteLength; i += 1) {
+        if (__string_byte(path, i) as int == 0) {
+            return false;
+        }
+    }
+    let names : string[] = path.split("/");
+    for (const name : string in names) {
+        if (name.startsWith(".")) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The file of `request.path` below the directory `root`, `index.html` for a directory. Only `GET`
+// and `HEAD` (405 otherwise); 404 for what is not there, is hidden (a name that starts with `.`)
+// or cannot be read. The file is read into memory as a whole. Symbolic links below `root` are
+// followed, also out of it.
+export HttpResponse fileResponse(root : string, request : HttpRequest) {
+    if (request.method != "GET" && request.method != "HEAD") {
+        let refused : HttpResponse = textResponse(405, "method not allowed\n");
+        refused.headers.push({name = "Allow", value = "GET, HEAD"});
+        return refused;
+    }
+    if (!httpServable(request.path)) {
+        return textResponse(404, "not found\n");
+    }
+    let base : string = root;
+    if (base == "") {
+        base = ".";
+    }
+    let file : string = base + request.path;
+    if (isDirectory(file)) {
+        if (!file.endsWith("/")) {
+            file = file + "/";
+        }
+        file = file + "index.html";
+    }
+    if (!isFile(file)) {
+        return textResponse(404, "not found\n");
+    }
+    let body : byte[] = readFile(file) catch e {
+        return textResponse(404, "not found\n");
+    };
+    let headers : HttpHeader[] = [{name = "Content-Type", value = httpContentType(file)}];
+    return {status = 200, headers = headers, body = body};
 }
