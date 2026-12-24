@@ -1,0 +1,79 @@
+// std "random": `new Random(seed)` is xoshiro256** seeded by splitmix64. The expected numbers were
+// made with a separate Python writing of the two published algorithms (unbounded integers cut to
+// 64 bits; a range takes the high bits of each number and draws again while above the span).
+import { Random, shuffleWith, pickWith } from "random";
+import { INT_MIN, INT_MAX, LONG_MIN, LONG_MAX } from "math";
+
+void first(seed : ulong) {
+    let random : Random = new Random(seed);
+    for (let i : int = 0; i < 5; i += 1) {
+        print((random.nextUlong()).toString());
+    }
+}
+
+int main() {
+    first(0);
+    first(42);
+    first(18446744073709551615);
+    let random : Random = new Random(7);
+    let dice : int[] = [];
+    for (let i : int = 0; i < 10; i += 1) {
+        dice.push(random.randomInt(1, 6));
+    }
+    print(dice.toString());
+    random = new Random(7);
+    print((random.randomDouble()).toString() + " " + (random.randomDouble()).toString() + " "
+          + (random.randomDouble()).toString());
+    let items : int[] = [0, 1, 2, 3, 4, 5, 6, 7];
+    shuffleWith(items, new Random(7));
+    print(items.toString());
+    random = new Random(7);
+    print((random.randomLong(LONG_MIN, LONG_MAX)).toString());
+    random = new Random(7);
+    let bytes : byte[] = random.randomBytes(3);
+    print((bytes.length).toString() + " " + (bytes[0]).toString());
+    // the same seed, the same sequence; ends of ranges; empty things
+    let one : Random = new Random(99);
+    let two : Random = new Random(99);
+    let same : bool = true;
+    for (let i : int = 0; i < 1000; i += 1) {
+        same = same && one.randomInt(INT_MIN, INT_MAX) == two.randomInt(INT_MIN, INT_MAX);
+        same = same && one.randomBool() == two.randomBool();
+    }
+    print((same).toString());
+    print((one.randomInt(3, 3)).toString() + " " + (one.randomLong(LONG_MIN, LONG_MIN)).toString() + " "
+          + (one.randomInt(INT_MAX, INT_MAX)).toString());
+    print((one.randomBytes(0).length).toString());
+    let empty : string[] = [];
+    print((pickWith(empty, one) == null).toString());
+    shuffleWith(empty, one);
+    let single : string[] = ["x"];
+    shuffleWith(single, one);
+    print((single[0]).toString() + " " + (pickWith(single, one) ?? "?").toString());
+    return 0;
+}
+// OUTPUT: 11091344671253066420
+// OUTPUT: 13793997310169335082
+// OUTPUT: 1900383378846508768
+// OUTPUT: 7684712102626143532
+// OUTPUT: 13521403990117723737
+// OUTPUT: 1546998764402558742
+// OUTPUT: 6990951692964543102
+// OUTPUT: 12544586762248559009
+// OUTPUT: 17057574109182124193
+// OUTPUT: 18295552978065317476
+// OUTPUT: 10328197420357168392
+// OUTPUT: 14156678507024973869
+// OUTPUT: 9357971779955476126
+// OUTPUT: 13791585006304312367
+// OUTPUT: 10463432026814718762
+// OUTPUT: [6, 3, 1, 1, 4, 2, 5, 6, 4, 5]
+// OUTPUT: 0.7005764821796896 0.2787512294737843 0.8396274618764198
+// OUTPUT: [6, 3, 4, 1, 7, 0, 2, 5]
+// OUTPUT: 3699983033973700186
+// OUTPUT: 3 90
+// OUTPUT: true
+// OUTPUT: 3 -9223372036854775808 2147483647
+// OUTPUT: 0
+// OUTPUT: true
+// OUTPUT: x x

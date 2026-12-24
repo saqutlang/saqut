@@ -1,0 +1,11 @@
+// std "random": low above high is a panic naming both limits (in a method: at the std line).
+import { Random } from "random";
+
+int main() {
+    let random : Random = new Random(1);
+    print("before");
+    print(random.randomInt(6, 1));
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: low (6) is greater than high (1)

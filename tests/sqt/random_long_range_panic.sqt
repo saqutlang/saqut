@@ -1,0 +1,9 @@
+// std "random": the module's ranges panic at the call, naming both limits.
+import { randomLong } from "random";
+
+int main() {
+    print(randomLong(1, 0).toString());
+    return 0;
+}
+// PANIC: panic: low (1) is greater than high (0)
+// PANIC_AT: random_long_range_panic.sqt:5:11
