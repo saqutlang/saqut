@@ -101,7 +101,7 @@ void resetRecord(GreenThread *thread) {
     thread->group.reset();
     thread->grouped.store(false);
     thread->panicEndsThread = thread->isCallback = thread->blockingDone = false;
-    thread->waitingIo = thread->ioClosed = false;
+    thread->waitingIo = thread->ioClosed = thread->ioTimedOut = false;
     thread->blockedOn = nullptr;
     thread->spawnSite = nullptr;
     thread->received = 0;

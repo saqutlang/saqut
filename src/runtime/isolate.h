@@ -90,6 +90,7 @@ struct GreenThread {
     bool blockingDone = false;        // the blocking call handed to the pool has completed
     bool waitingIo = false;           // registered with the descriptor watcher (watcher.cpp)
     bool ioClosed = false;            // the descriptor was closed while it waited
+    bool ioTimedOut = false;          // the deadline of its wait passed
     int foreignError = 0;             // why the last foreign call of this thread failed (ffi.h)
     Handle *blockedOn = nullptr;      // the channel whose sender queue it waits in (channel.cpp)
     int64_t blockedPlace = 0;

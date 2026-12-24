@@ -1,0 +1,78 @@
+// Echo over loopback: many connections that send small messages and wait for the answer. A thread
+// per connection on both sides. Prints the number of bytes that came back.
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+void serveOne(c : Connection) {
+    while (true) {
+        let part : byte[] = c.read(256) catch e {
+            break;
+        };
+        if (part.isEmpty()) {
+            break;
+        }
+        c.write(part) catch e {
+            break;
+        };
+    }
+    c.close();
+}
+
+void serve(server : Listener) {
+    while (true) {
+        let c : Connection = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        spawn serveOne(c);
+    }
+}
+
+void client(port : int, messages : int, done : channel<int>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 30000) catch e {
+        print(e.message);
+        done.send(0);
+        return;
+    };
+    let message : byte[] = byte.create(64, 7 as byte);
+    let total : int = 0;
+    for (let i : int = 0; i < messages; i += 1) {
+        c.write(message) catch e {
+            break;
+        };
+        let got : int = 0;
+        while (got < message.length) {
+            let part : byte[] = c.read(256) catch e {
+                yield [];
+            };
+            if (part.isEmpty()) {
+                break;
+            }
+            got += part.length;
+        }
+        total += got;
+    }
+    c.close();
+    done.send(total);
+}
+
+int main() {
+    let connections : int = 200;
+    let messages : int = 500;
+    let server : Listener = tcpListen("127.0.0.1", 0) catch e {
+        print(e.message);
+        return 1;
+    };
+    spawn serve(copy server);
+    let done : channel<int> = channel<int>(connections);
+    for (let i : int = 0; i < connections; i += 1) {
+        spawn client(server.port, messages, done);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < connections; i += 1) {
+        total += done.receive() ?? 0;
+    }
+    print(total as string);
+    server.close();
+    return 0;
+}

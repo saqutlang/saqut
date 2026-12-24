@@ -1,0 +1,74 @@
+// Far more connections than workers, all served and all waiting at once.
+// OUTPUT: 400 80200
+// OUTPUT: 0
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { openCount } from "netprobe";
+
+void serveOne(c : Connection) {
+    let part : byte[] = c.read(64) catch e {
+        yield [];
+    };
+    c.write(part) catch e {
+    };
+    c.close();
+}
+
+void serve(server : Listener) {
+    while (true) {
+        let c : Connection = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        spawn serveOne(c);
+    }
+}
+
+void client(port : int, number : int, go : channel<int>, done : channel<int>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 10000) catch e {
+        done.send(-1000000);
+        return;
+    };
+    go.receive();
+    c.write((number as string) as byte[]) catch e {
+    };
+    let answer : byte[] = c.read(64) catch e {
+        yield [];
+    };
+    done.send(int.parse(answer as string) catch e {
+        yield -1000000;
+    });
+    c.close();
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    spawn serve(copy server);
+    let go : channel<int> = channel<int>(400);
+    let done : channel<int> = channel<int>(400);
+    for (let i : int = 1; i <= 400; i += 1) {
+        spawn client(server.port, i, go, done);
+    }
+    for (let i : int = 0; i < 400; i += 1) {
+        go.send(1);
+    }
+    let sum : int = 0;
+    let count : int = 0;
+    for (let i : int = 0; i < 400; i += 1) {
+        sum += done.receive() ?? -1000000;
+        count += 1;
+    }
+    print(count as string + " " + sum as string);
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    print(openCount() as string);
+    return 0;
+}

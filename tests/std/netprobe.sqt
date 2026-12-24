@@ -1,0 +1,35 @@
+// TEST ONLY: what the tests of `net` need besides the module (tests/runner/NetProbes.cpp).
+import { Connection } from "net";
+
+bool finishProbe(connection : long, why : byte[]) : rt_net_finish_writing from "runtime";
+int openProbe() : rt_net_open_count from "runtime";
+
+// The half close that std modules have.
+export Result<void> finishWriting(c : Connection) {
+    let why : byte[] = [];
+    if (!finishProbe(c.id, why)) {
+        return Error("finishWriting: " + why as string);
+    }
+    return;
+}
+
+// Connections and listeners in the runtime's table.
+export int openCount() {
+    return openProbe();
+}
+
+// From now on names are looked up here: "slow.test" answers 127.0.0.1 after 1.5 s, "fail.test"
+// does not exist, "multi.test" is 127.0.0.2 and then 127.0.0.1.
+export void fakeNames() {
+    let ignored : long = __net_fake_names(0);
+}
+
+// The port of a listener on 127.0.0.1 whose queue is full: a new connection gets no answer.
+export long deafPort() {
+    return __net_deaf_port(0);
+}
+
+// How many open sockets a child process of this program would inherit.
+export long inheritableSockets() {
+    return __net_inheritable(0);
+}

@@ -1,0 +1,80 @@
+// Names: the caller leaves at its deadline while the lookup goes on; slow lookups do not stop file
+// operations; a name without address; every address is tried.
+// OUTPUT: tcpConnect "slow.test": timed out
+// OUTPUT: true
+// OUTPUT: file read true
+// OUTPUT: tcpConnect "slow.test": timed out
+// OUTPUT: tcpConnect "slow.test": timed out
+// OUTPUT: tcpConnect "slow.test": timed out
+// OUTPUT: tcpConnect "slow.test": timed out
+// OUTPUT: tcpConnect "fail.test": Name or service not known
+// OUTPUT: 127.0.0.1
+// OUTPUT: 127.0.0.1
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { fakeNames } from "netprobe";
+import { readFile } from "fs";
+import { monotonicNanos } from "time";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+void slow(port : int, done : channel<string>) {
+    let text : string = "connected";
+    let c : Connection = tcpConnect("slow.test", port, 200) catch e {
+        done.send(e.message);
+        return;
+    };
+    done.send(text);
+    c.close();
+}
+
+Result<void> named(server : Listener, host : string) {
+    let c : Connection = tcpConnect(host, server.port, 5000)?;
+    print(c.remoteAddress);
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    c.close();
+    s.close();
+    return;
+}
+
+Result<void> run() {
+    fakeNames();
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let done : channel<string> = channel<string>(4);
+    let before : long = monotonicNanos();
+    slow(server.port, done);
+    print(done.receive() ?? "nothing");
+    print(yes((monotonicNanos() - before) / 1000000 < 1200));
+    for (let i : int = 0; i < 4; i += 1) {
+        spawn slow(server.port, done);
+    }
+    let start : long = monotonicNanos();
+    readFile("/proc/self/status")?;
+    print("file read " + yes((monotonicNanos() - start) / 1000000 < 1000));
+    for (let i : int = 0; i < 4; i += 1) {
+        print(done.receive() ?? "nothing");
+    }
+    tcpConnect("fail.test", server.port, 5000) catch e {
+        print(e.message);
+        yield {id = 0 as long, remoteAddress = "", remotePort = 0};
+    };
+    named(server, "multi.test")?;
+    named(server, "127.0.0.1")?;
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

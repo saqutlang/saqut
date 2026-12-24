@@ -15,6 +15,10 @@
 5. **TLS sonradan aynı `Connection`'ın arkasına girer.** Bağlantıyla yazılmış kod değişmez, yalnız açan satır değişir (`tcpListen` → `tlsListen`). Bunun TCP'den istediği altı şey §3'te.
 6. **OpenSSL gömülmez**, ilk kullanımda sistemden `dlopen` ile açılır.
 
+## Yapılan: TCP (24 Aralık 2026)
+
+§1'deki `net` modülü ve §3'ün TCP'den istedikleri yazıldı (`std/net.sqt`, `src/runtime/net_*.{h,cpp}`, `ffi_net.cpp`; bekçide bitiş anı `watcher_deadlines.h`; testler `tests/sqt/net_*.sqt`, `tests/net.py`; `bench/tcp_echo.sqt`). HTTP ve TLS kodu yoktur. Tasarımdan ayrılan ya da tasarımın söylemediği yerler: ad çözümlemede `runBlocking` bitiş anı almadı, sorgu kendi 4 thread'lik havuzunda koşar ve çağıran bir `eventfd`'yi bekçide süreyle bekler; `tcpConnect` süresi 1'den küçükse hatadır; `setTimeout`'a negatif değer verilirse `read` ve `write` hata döner; hata dönen `write` bağlantıyı runtime'da kapatır; bir `read` en çok 256 KiB verir; yazmayı bitirme (yarım kapatma) kullanıcıya açık değildir, std modülü `rt_net_finish_writing`'i kendisi bildirir (`net.sqt`'teki `netFinishWriting` gibi); dinleyici kaydında sertifika alanı henüz yoktur (TLS ile eklenir); `--debug` satırı `main` bittiğinde yazılır, `exit()` ve panik yolunda yazılmaz. Callback grubu paniğiyle `write` içinde düşen thread sırayı bırakmış sayılır, ama o sırada bekleyen ikinci yazıcı ancak `close` ile uyanır.
+
 ## 1. `net` arayüzü
 
 ```saqut

@@ -122,7 +122,8 @@ for word in if for while switch enum interface class struct let const opt null s
 done
 
 # every name the standard library exports is found
-EXPECTED_MISSING=""
+# `net` comes after the release that the site describes (docs/CHANGELOG.md); its page removes these
+EXPECTED_MISSING="Connection Listener accept setTimeout tcpConnect tcpListen"
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)

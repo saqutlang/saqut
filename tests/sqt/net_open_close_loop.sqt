@@ -1,0 +1,52 @@
+// Opening and closing in a loop leaves no descriptor and no record behind.
+// OUTPUT: true
+// OUTPUT: 0
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { list } from "fs";
+import { openCount } from "netprobe";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+Result<void> round() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    c.write("x" as byte[])?;
+    s.read(1)?;
+    s.close();
+    c.close();
+    tcpConnect("127.0.0.1", 1, 200) catch e {
+        server.close();
+        return;
+    };
+    server.close();
+    return;
+}
+
+Result<void> run() {
+    round()?;
+    let before : string[] = list("/proc/self/fd")?;
+    for (let i : int = 0; i < 500; i += 1) {
+        round()?;
+    }
+    let after : string[] = list("/proc/self/fd")?;
+    print(yes(after.length <= before.length));
+    print(openCount() as string);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

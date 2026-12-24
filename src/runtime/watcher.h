@@ -14,7 +14,10 @@ enum class WaitResult : uint8_t {
     NotPollable, // epoll refuses the descriptor: a regular file, /dev/null
     Invalid,     // not an open descriptor
     Closed,      // `closeDescriptor` ran while this thread waited
+    TimedOut,    // the deadline of this wait passed first
 };
+
+inline constexpr int64_t kNoDeadline = INT64_MAX;
 
 // Parks the running green thread until `descriptor` is ready. Every waiter of a ready descriptor
 // wakes: with a blocking descriptor the caller makes sure that only one thread reads (or writes)
@@ -24,7 +27,9 @@ WaitResult waitForDescriptor(int descriptor, IoDirection direction);
 // The two halves of `waitForDescriptor`, for a caller that decides to wait under a lock of its own:
 // register while holding it, release it, then park. A `wakeWaiters` in between is not lost.
 // Unless `armDescriptor` returns `Ready` the thread is not registered and must not wait.
-WaitResult armDescriptor(int descriptor, IoDirection direction);
+// `deadline` is a `nowNanos()` time after which the wait ends with `TimedOut`. Readiness, the
+// deadline and a close are decided under one lock: a waiter is woken exactly once.
+WaitResult armDescriptor(int descriptor, IoDirection direction, int64_t deadline = kNoDeadline);
 WaitResult awaitDescriptor();
 
 // Calls `action` once, on the watcher's OS thread, when `descriptor` can be read. No green thread

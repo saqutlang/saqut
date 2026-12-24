@@ -14,5 +14,6 @@ int sqtTests(const backend::JitOptions &options); // tests/sqt
 int runAllTests(const backend::JitOptions &options, bool dumpLIR);
 // The pipe primitives of the watcher tests (runner/WatcherProbes.cpp).
 void registerWatcherProbes();
+void registerNetProbes();
 
 } // namespace saqut::driver

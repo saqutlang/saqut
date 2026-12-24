@@ -1,0 +1,57 @@
+// A new connection reuses the descriptor of a closed one, never its id: an old copy cannot reach
+// it. The number of a listener is not a connection.
+// OUTPUT: true
+// OUTPUT: write: the connection is closed
+// OUTPUT: fresh
+// OUTPUT: read: the connection is closed
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+string yes(value : bool) {
+    if (value) {
+        return "true";
+    }
+    return "false";
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let old : Connection = copy c;
+    c.close();
+    s.close();
+    let next : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let peer : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    print(yes(next.id != old.id && peer.id != old.id));
+    old.write("intruder" as byte[]) catch e {
+        print(e.message);
+    };
+    old.close();
+    next.write("fresh" as byte[])?;
+    peer.setTimeout(2000);
+    let got : byte[] = peer.read(100)?;
+    print(got as string);
+    let fake : Connection = {id = server.id, remoteAddress = "", remotePort = 0};
+    fake.setTimeout(100);
+    fake.read(1) catch e {
+        print(e.message);
+        yield [];
+    };
+    next.close();
+    peer.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

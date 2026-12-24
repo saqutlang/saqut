@@ -1,0 +1,72 @@
+// `close` by another thread wakes a waiting `read`, `write` and `accept`; a second reader and a
+// second writer in line wake too.
+// ANY_ORDER
+// OUTPUT: read: the connection is closed
+// OUTPUT: read: the connection is closed
+// OUTPUT: write: the connection is closed
+// OUTPUT: write: the connection is closed
+// OUTPUT: accept: null
+// OUTPUT: done
+// NO_LEAK
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { sleep } from "thread";
+
+void reader(c : Connection, done : channel<string>) {
+    let text : string = "read returned";
+    c.read(10) catch e {
+        text = e.message;
+        yield [];
+    };
+    done.send(text);
+}
+
+void writer(c : Connection, done : channel<string>) {
+    let text : string = "write returned";
+    let data : byte[] = byte.create(16000000, 0);
+    c.write(data) catch e {
+        text = e.message;
+    };
+    done.send(text);
+}
+
+void acceptor(server : Listener, done : channel<string>) {
+    let c : Connection = server.accept() catch e {
+        done.send(e.message);
+        return;
+    } else {
+        done.send("accept: null");
+        return;
+    };
+    done.send("accepted");
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    let done : channel<string> = channel<string>(5);
+    spawn reader(copy c, done);
+    spawn reader(copy c, done);
+    spawn writer(copy c, done);
+    spawn writer(copy c, done);
+    spawn acceptor(copy server, done);
+    sleep(100);
+    c.close();
+    server.close();
+    for (let i : int = 0; i < 5; i += 1) {
+        print(done.receive() ?? "nothing");
+    }
+    s.close();
+    print("done");
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

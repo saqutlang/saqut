@@ -68,10 +68,12 @@ Result<void> run() {
         one.wait()?;
         drain(one);
     }
-    for (let i : int = 0; i < 500 && descriptors() != before; i += 1) {
+    for (let i : int = 0; i < 500 && descriptors() > before; i += 1) {
         sleep(10);
     }
-    print("descriptors kept: " + (descriptors() - before) as string);
+    // below 0: the end of an earlier child was still being noticed when `before` was counted
+    let kept : int = descriptors() - before;
+    print("descriptors kept: " + (if (kept > 0) { yield kept; } else { yield 0; }) as string);
     // nobody calls `wait`: the input closes when the end is noticed
     let alone : Process = startProcess("true", none)?;
     drain(alone);

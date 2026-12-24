@@ -117,7 +117,8 @@ void realFiles() {
         // these need the harness of the sqt runner (test modules and primitives)
         std::string stem = entry.path().stem().string();
         if (stem == "foreach_index_std" || stem == "std_primitive_probe" || stem == "foreign_abi" ||
-            stem.rfind("thread_watch", 0) == 0)
+            stem.rfind("thread_watch", 0) == 0 ||
+            text->find("from \"netprobe\"") != std::string::npos)
             continue;
         auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
         for (const auto &problem : analysis->problems())

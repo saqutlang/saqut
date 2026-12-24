@@ -119,6 +119,7 @@ void registerProbePrimitive() {
     compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
     driver::registerWatcherProbes();
+    driver::registerNetProbes();
     const std::pair<const char *, void *> abiProbes[] = {
         {"sqt_abi_raw", reinterpret_cast<void *>(&sqtAbiRaw)},
         {"sqt_abi_raw_byte", reinterpret_cast<void *>(&sqtAbiRaw)},

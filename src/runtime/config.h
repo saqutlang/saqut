@@ -47,6 +47,14 @@ inline constexpr int kSysmonIntervalMillis = 10;
 // Blocking calls (K-107): OS threads of the process-wide pool.
 inline constexpr size_t kBlockingPoolThreads = 2;
 
+// Name resolution for `tcpConnect` (`getaddrinfo` blocks and cannot be cancelled): threads of its
+// own, so that a slow name server does not stop the file operations of the blocking pool.
+inline constexpr size_t kResolverThreads = 4;
+// `net`: the most bytes one `read` takes from the socket, and the longest pause between two tries
+// of `accept` while the process has no free descriptor.
+inline constexpr size_t kNetReadChunkBytes = size_t(256) << 10;
+inline constexpr int kAcceptBackoffLimitMillis = 1000;
+
 // `send` / `spawn` move a struct or array only when nothing outside it refers to it (K-120/24c). false only to
 // measure what the check costs (bench/send_*.sqt): without it an alias can reach another thread's data.
 inline constexpr bool kTransferUniquenessCheck = true;
