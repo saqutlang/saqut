@@ -12,6 +12,7 @@
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
+#include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -56,7 +57,7 @@ void reportThreadPanic(int32_t code, const char *file, int32_t line, int32_t col
 
 void interrupted(int) {
     if (gInterrupts.fetch_add(1) >= 1)
-        _exit(130); // the second Ctrl-C forces the exit (K-120/6)
+        endProcess(130); // the second Ctrl-C forces the exit (K-120/6)
 }
 
 } // namespace
@@ -109,11 +110,13 @@ void rt_wait_threads() {
     if (scheduler.liveThreads <= 1)
         return;
     // a program that listens to Ctrl-C (`signals`) keeps its channel
+    std::unique_lock<std::mutex> handlers(signalHandlerLock());
     struct sigaction current{};
     sigaction(SIGINT, nullptr, &current);
     // mutation 411: the runtime takes Ctrl-C away from the program
-    if (current.sa_handler == SIG_DFL || current.sa_handler == SIG_IGN || compilerMutation() == 411)
+    if (isDefaultAction(current) || current.sa_handler == SIG_IGN || compilerMutation() == 411)
         std::signal(SIGINT, interrupted);
+    handlers.unlock();
     {
         std::lock_guard<std::mutex> lock(scheduler.lock);
         scheduler.mainWaits = true;

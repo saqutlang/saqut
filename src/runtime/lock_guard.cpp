@@ -9,6 +9,7 @@
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/mutex.h"
+#include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
 #include <cstdio>
@@ -51,7 +52,7 @@ bool isNew(const ObjHeader *o) { return !isHandle(o) && o->rc >= 0 && !(o->rc & 
 
 [[noreturn]] void broken(const char *what) {
     std::fprintf(stderr, "saqut runtime: internal error: %s in the value of a mutex\n", what);
-    _exit(102);
+    endProcess(102);
 }
 
 } // namespace

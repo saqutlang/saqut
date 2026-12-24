@@ -1,0 +1,11 @@
+// std "math": `lcm` follows the overflow rule of the language: under `--debug` it panics.
+// DEBUG: on
+// OUTPUT: before
+// PANIC: panic: integer overflow
+import { lcm } from "math";
+
+int main() {
+    print("before");
+    print(lcm(100000, 300007));
+    return 0;
+}

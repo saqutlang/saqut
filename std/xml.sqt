@@ -436,9 +436,7 @@ Result<void> xmlContent(reader : XmlReader, open : XmlOpen[]) {
     }
     let value : int = xmlByte(reader.source, reader.at);
     if (value == 38) {
-        // not `push(xmlReference(reader)?)`: the compiler leaks `top.pieces` there on failure
-        let piece : string = xmlReference(reader)?;
-        top.pieces.push(piece);
+        top.pieces.push(xmlReference(reader)?);
     } else if (value != 60) {
         xmlCharacterData(reader, top)?;
     } else if (xmlIs(reader.source, reader.at + 1, 47)) {
@@ -858,9 +856,7 @@ Result<string> xmlAttributeValue(reader : XmlReader) {
         if (value == 38 || value == 9 || value == 10) {
             pieces.push(xmlSlice(reader.source, start, reader.at));
             if (value == 38) {
-                // not `push(xmlReference(reader)?)`: the compiler leaks `pieces` there on failure
-                let piece : string = xmlReference(reader)?;
-                pieces.push(piece);
+                pieces.push(xmlReference(reader)?);
             } else {
                 pieces.push(" ");
                 reader.at += 1;

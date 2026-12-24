@@ -12,6 +12,7 @@
 #include "compiler/emit/MemberEmitter.h"
 #include "compiler/emit/ObjectEmitter.h"
 #include "compiler/emit/OperatorEmitter.h"
+#include "compiler/emit/PendingValues.h"
 #include "compiler/emit/ResultEmitter.h"
 #include "compiler/emit/ScopeEmitter.h"
 #include "compiler/emit/StructEmitter.h"
@@ -246,9 +247,11 @@ bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
 }
 
 // Left-to-right evaluation. A value computed before an operand that may split the block is spilled;
-// one borrowed out of a container is retained before an operand with a call (rule 2).
+// one borrowed out of a container is retained before an operand with a call (rule 2). An owned one
+// is listed for release before an operand that can leave.
 std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxNode *> &nodes) {
     std::vector<Val> values;
+    PendingValues pending(state_, counting_);
     bool spilled = false;
     for (const SyntaxNode *node : nodes) {
         // A function value (a lambda or a function-typed name) has no side effect and is
@@ -266,6 +269,9 @@ std::vector<Val> ExpressionEmitter::emitOperands(const std::vector<const SyntaxN
                 earlier = counting_.spill(earlier);
             spilled = true;
         }
+        if (mayLeaveEarly(*node))
+            for (const Val &earlier : values)
+                pending.hold(earlier);
         values.push_back(emitExpression(*node));
     }
     if (spilled) // a boxed spill slot is read back in the block where the operands are used

@@ -88,6 +88,11 @@ void ModuleLowering::declare(const Function &f) {
         lf->args[i]->name = f.params[i]->name;
     if (f.alwaysInline)
         lf->attrs |= L::FnAttr::AlwaysInline;
+    // The for-each over a string calls this for letters that are not ASCII (runtime/letters.h).
+    // It writes nothing and always returns, so a loop around it (`as uint[]`) keeps its loads
+    // outside.
+    if (f.isExtern && f.name == "rt_string_letter")
+        lf->attrs |= L::FnAttr::ReadOnly | L::FnAttr::Returns;
     if (opts_.debug) {
         lf->loc = {f.loc.file, f.loc.line, f.loc.col};
         lf->dbgName = f.dbgName;

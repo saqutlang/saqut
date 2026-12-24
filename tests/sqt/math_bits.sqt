@@ -1,0 +1,71 @@
+// std "math": whole numbers and bits.
+import { gcd, lcm, countOnes, leadingZeros, trailingZeros, rotateLeft, rotateRight, bitsOf,
+         fromBits, isNaN, INT_MIN, INT_MAX, LONG_MIN } from "math";
+
+void threadedGcd(results : channel<int>) {
+    results.send(gcd(1071, 462));
+}
+
+int main() {
+    print((gcd(12, 18)).toString() + " " + (gcd(-12, 18)).toString() + " "
+          + (gcd(12, -18)).toString() + " " + (gcd(0, 5)).toString() + " " + (gcd(5, 0)).toString() + " "
+          + (gcd(0, 0)).toString() + " " + (gcd(17, 13)).toString());
+    print((gcd(INT_MIN, -1)).toString() + " " + (gcd(INT_MIN, 6)).toString() + " "
+          + (gcd(INT_MIN, INT_MIN)).toString() + " " + (gcd(LONG_MIN, 6 as long)).toString());
+    print((lcm(4, 6)).toString() + " " + (lcm(-4, 6)).toString() + " " + (lcm(0, 6)).toString() + " "
+          + (lcm(0, 0)).toString() + " " + (lcm(7, 7)).toString() + " "
+          + (lcm(100000 as long, 300007 as long)).toString());
+    // the overflow of the language: wraps without --debug
+    print((lcm(100000, 300007)).toString() + " " + (gcd(INT_MIN, 0)).toString());
+    let odd : uint = 2147483649;
+    let top : uint = 2147483648;
+    let topWide : ulong = 9223372036854775808;
+    let zero : uint = 0;
+    let all : uint = 4294967295;
+    print((countOnes(zero)).toString() + " " + (countOnes(all)).toString() + " "
+          + (countOnes(odd)).toString());
+    print((leadingZeros(zero)).toString() + " " + (leadingZeros(all)).toString() + " "
+          + (leadingZeros(1 as uint)).toString());
+    print((trailingZeros(zero)).toString() + " " + (trailingZeros(all)).toString() + " "
+          + (trailingZeros(top)).toString());
+    let none : ulong = 0;
+    let full : ulong = 18446744073709551615;
+    print((countOnes(none)).toString() + " " + (countOnes(full)).toString() + " "
+          + (leadingZeros(none)).toString() + " " + (leadingZeros(1 as ulong)).toString() + " "
+          + (trailingZeros(none)).toString() + " "
+          + (trailingZeros(topWide)).toString());
+    let high : uint = 0x80000001;
+    print((rotateLeft(high, 1)).toString() + " " + (rotateRight(high, 1)).toString() + " "
+          + (rotateLeft(high, 0)).toString() + " " + (rotateLeft(high, 32)).toString() + " "
+          + (rotateLeft(high, 33)).toString() + " " + (rotateLeft(high, -1)).toString());
+    let wide : ulong = 0x8000000000000001;
+    print((rotateLeft(wide, 1)).toString() + " " + (rotateRight(wide, 1)).toString() + " "
+          + (rotateRight(wide, 64)).toString() + " " + (rotateRight(wide, -63)).toString() + " "
+          + (rotateLeft(wide, INT_MIN)).toString() + " " + (rotateRight(wide, INT_MIN)).toString());
+    // every bit position
+    for (let i : uint = 0; i < 64; i += 1) {
+        let one : ulong = (1 as ulong) << (i as ulong);
+        if (countOnes(one) != 1 || trailingZeros(one) != i as int
+            || leadingZeros(one) != 63 - (i as int)) {
+            print("bad bit" + " " + (i).toString());
+        }
+    }
+    print((bitsOf(1.0)).toString() + " " + (bitsOf(-0.0)).toString() + " "
+          + (fromBits(4607182418800017408)).toString() + " " + (isNaN(fromBits(full))).toString());
+    let results : channel<int> = channel<int>(1);
+    spawn threadedGcd(results);
+    print(results.receive() ?? 0);
+    return 0;
+}
+// OUTPUT: 6 6 6 5 5 0 1
+// OUTPUT: 1 2 -2147483648 2
+// OUTPUT: 12 12 0 0 7 30000700000
+// OUTPUT: 64071072 -2147483648
+// OUTPUT: 0 32 2
+// OUTPUT: 32 0 31
+// OUTPUT: 32 0 31
+// OUTPUT: 0 64 64 63 64 63
+// OUTPUT: 3 3221225472 2147483649 2147483649 3 3221225472
+// OUTPUT: 3 13835058055282163712 9223372036854775809 13835058055282163712 9223372036854775809 9223372036854775809
+// OUTPUT: 4607182418800017408 9223372036854775808 1 true
+// OUTPUT: 21

@@ -1,6 +1,7 @@
 // See InterruptCleanup.h. Everything the handler calls is async-signal-safe.
 #include "driver/InterruptCleanup.h"
 
+#include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
 #include <atomic>
@@ -60,6 +61,7 @@ void interrupted(int number) {
     if (getpid() == gOwner)
         for (int i = gCount.load(); i-- > 0;)
             removeDirectory(gDirectories[i]);
+    rt::restoreTerminal(); // a program that `bench` runs may have made it raw
     std::signal(number, SIG_DFL);
     raise(number); // delivered when the handler returns
 }

@@ -1,8 +1,8 @@
 // A string made by `+` from a cut UTF-8 sequence (240 159 is the start of a 4-byte letter) ends with
-// the cut sequence; the for-each decoder reads up to 3 bytes after the lead and must stay inside the
-// block: every runtime allocation carries the 4 byte zero tail (L-3.11). ASan sees a missing tail.
+// the cut sequence: the for-each gives U+FFFD for it and takes nothing from behind the end
+// (L-3.11, runtime/letters.h).
 // OUTPUT: 120
-// OUTPUT: 126976
+// OUTPUT: 65533
 // OUTPUT: 3 2
 // OUTPUT: 120 3
 int main() {

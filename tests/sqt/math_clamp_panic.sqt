@@ -1,0 +1,11 @@
+// std "math": `clamp` with low above high is a panic at the call, naming both limits.
+import { clamp } from "math";
+
+int main() {
+    print("before");
+    print(clamp(1, 5, -2));
+    return 0;
+}
+// OUTPUT: before
+// PANIC: panic: low (5) is greater than high (-2)
+// PANIC_AT: math_clamp_panic.sqt:6:11
