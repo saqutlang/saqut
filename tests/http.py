@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with `-I`
+sys.dont_write_bytecode = True
 import http_client
 import http_stream
 
