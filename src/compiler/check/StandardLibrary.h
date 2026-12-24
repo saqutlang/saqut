@@ -29,6 +29,7 @@ class StandardLibrary : private CheckerPart {
     FunctionInfo *declareIntrinsic(const std::string &name);
     FunctionInfo *declareRuntimePrimitive(const std::string &name);
     FunctionInfo *declareTestPrimitive(const std::string &name);
+    bool fitsReceiver(FunctionInfo &member, Ty receiver);
 
     Members members_;
 

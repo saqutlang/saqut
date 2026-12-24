@@ -1,0 +1,66 @@
+// A table with aligned columns: `saqut run examples/table.sqt`. `padStart` / `padEnd` count
+// letters, not bytes, so "Gülşen" lines up like "Ada".
+class Item {
+    public name : string;
+    public city : string;
+    public count : int;
+    public price : decimal;
+    Item(name : string, city : string, count : int, price : decimal) {
+        this.name = name;
+        this.city = city;
+        this.count = count;
+        this.price = price;
+    }
+}
+
+// The width of a column: its longest cell.
+int widest(cells : string[]) {
+    let widths : int[] = cells.map(int(cell : string) { return cell.length; });
+    return widths.max() ?? 0;
+}
+
+// Text to the left, numbers to the right; the first row is the heading.
+void printTable(rows : string[][], numeric : bool[]) {
+    let widths : int[] = [];
+    for (let column : int = 0; column < numeric.length; column += 1) {
+        let cells : string[] = [];
+        for (const row : string[] in rows) {
+            cells.push(row[column]);
+        }
+        widths.push(widest(cells));
+    }
+    for (let r : int = 0; r < rows.length; r += 1) {
+        let cells : string[] = [];
+        for (let column : int = 0; column < numeric.length; column += 1) {
+            let cell : string = rows[r][column];
+            if (numeric[column]) {
+                cells.push(cell.padStart(widths[column], " "));
+            } else {
+                cells.push(cell.padEnd(widths[column], " "));
+            }
+        }
+        print(cells.join(" | "));
+        if (r == 0) {
+            let lines : string[] = widths.map(string(width : int) { return "-".repeat(width); });
+            print(lines.join("-+-"));
+        }
+    }
+}
+
+int main() {
+    let items : Item[] = [
+        new Item("Ada", "İzmir", 3, 12.50), new Item("Gülşen", "Iğdır", 12, 4.25),
+        new Item("Jürgen", "Weißenfels", 1, 199.90), new Item("Σοφία", "Αθήνα", 7, 8.00)
+    ];
+    items.sort(int(a : Item, b : Item) { return a.name.compare(b.name); });
+    let rows : string[][] = [["name", "city", "count", "price"].map(string(title : string) {
+        return title.toUpper();
+    })];
+    for (const item : Item in items) {
+        rows.push([item.name, item.city.toUpper("tr"), item.count.toString(), item.price.toString()]);
+    }
+    printTable(rows, [false, false, true, true]);
+    let counts : int[] = items.map(int(item : Item) { return item.count; });
+    print("total count: " + counts.sum().toString());
+    return 0;
+}
