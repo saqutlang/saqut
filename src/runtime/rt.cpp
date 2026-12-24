@@ -120,8 +120,10 @@ void finishProgram(bool debugReport) {
     drainHandles(); // before the last collection: what it releases may be cyclic
     finishCycles(currentMemory(), debugReport);
     Isolate *isolate = currentIsolate();
-    for (void *string : isolate->immortalStrings) // after the last thing that could read them
+    for (void *string : isolate->immortalStrings) { // after the last thing that could read them
+        noteCollectedObject(string);
         rt_free(string);
+    }
     isolate->immortalStrings.clear();
 }
 void noteCreatedObject() {

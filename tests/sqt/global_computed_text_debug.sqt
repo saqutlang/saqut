@@ -1,0 +1,20 @@
+// A computed `const` string is freed when the program ends and counts as checked there: with
+// --debug the program once ended with code 4 although nothing was wrong. Based on: K-126.
+// DEBUG: on
+// OUTPUT: ab
+// OUTPUT: 3 çağ
+// OUTPUT: literal
+
+const joined : string = "a".toString() + "b";
+const length : string = joined.length.toString() + "";
+const letters : string = (joined.length + 1).toString() + " çağ";
+const plain : string = "literal";
+let changing : string = "x" + joined;
+
+int main() {
+    print(joined);
+    print(letters);
+    print(plain);
+    changing = changing + length;
+    return 0;
+}
