@@ -1,0 +1,77 @@
+// `log`: the form of a line, levels, fields, escaping (no second line can be forged), a file that
+// is appended to. The time is checked by its shape and against the clock's year.
+// OUTPUT: 6
+// OUTPUT: true INFO  plain
+// OUTPUT: true WARN  two\nlines\r\tand \x1b[31m red \x00 end
+// OUTPUT: true ERROR x port=8080 name="a b" empty="" q="say \"hi\" \\" ok=true big=5000000000 r=1.5 bad_key_=1
+// OUTPUT: true INFO  base
+// OUTPUT: true DEBUG now shown user=ada
+// OUTPUT: true INFO  appended
+// OUTPUT: false true true
+// OUTPUT: openAppend
+// NO_LEAK
+import { newLogger, logToFile, Logger, LogLevel } from "log";
+import { createTempDirectory, readFile, removeAll } from "fs";
+import { decode } from "utf8";
+import { nowMillis } from "time";
+
+// `[YYYY-MM-DDTHH:MM:SSZ] ` at the start, with a year the clock can have now.
+bool stamped(line : string) {
+    if (line.length < 23 || !line.startsWith("[") || line.slice(11, 12) != "T" ||
+        line.slice(20, 23) != "Z] ") {
+        return false;
+    }
+    let year : int = line.slice(1, 5) as int;
+    let expected : long = 1970 + nowMillis() / 31556952000;
+    return (year as long) >= expected - 1 && (year as long) <= expected + 1;
+}
+
+Result<void> run(folder : string) {
+    let path : string = folder + "/app.log";
+    let log : Logger = logToFile(path)?;
+    log.debug("dropped");
+    log.info("plain");
+    let forged : byte[] = [116, 119, 111, 10, 108, 105, 110, 101, 115, 13, 9, 97, 110, 100, 32, 27,
+                           91, 51, 49, 109, 32, 114, 101, 100, 32, 0, 32, 101, 110, 100];
+    log.warn(forged as string);
+    let big : long = 5000000000;
+    log.with("port", 8080).with("name", "a b").with("empty", "").with("q", "say \"hi\" \\")
+        .with("ok", true).with("big", big).with("r", 1.5).with("bad key=", 1).error("x");
+    log.info("base");
+    let chatty : Logger = logToFile(path, LogLevel.Debug)?;
+    chatty.with("user", "ada").debug("now shown");
+    log.close();
+    chatty.close();
+    let again : Logger = logToFile(path)?;
+    again.info("appended");
+    let quiet : Logger = newLogger(LogLevel.Error);
+    let off : bool = quiet.isEnabled(LogLevel.Warn);
+    let on : bool = quiet.isEnabled(LogLevel.Error);
+    again.close();
+    let text : string = decode(readFile(path)?)?;
+    let lines : string[] = text.split("\n");
+    print(lines.length - 1);
+    for (let i : int = 0; i < lines.length - 1; i += 1) {
+        print(stamped(lines[i]).toString() + " " + lines[i].slice(23, lines[i].length));
+    }
+    print(off.toString() + " " + on.toString() + " " + text.endsWith("\n").toString());
+    let missing : Logger = logToFile(folder + "/no/such.log") catch e {
+        print(e.message.split(" ")[0]);
+        return;
+    };
+    return;
+}
+
+int main() {
+    let folder : string = createTempDirectory("saqut-log") catch e {
+        print(e.message);
+        return 1;
+    };
+    run(folder) catch e {
+        print(e.message);
+    };
+    removeAll(folder) catch e {
+        print(e.message);
+    };
+    return 0;
+}
