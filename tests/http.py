@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with `-I`
 import http_client
+import http_stream
 
 SERVER = r"""
 import { httpListen, fileResponse, textResponse, headerValue, matchPath, HttpServer, HttpExchange,
@@ -700,6 +701,12 @@ def main():
         built = subprocess.run([saqut, "build", str(client), "-o", str(fetcher)],
                                capture_output=True, timeout=300)
         check("build of the client", (0, b""), (built.returncode, built.stderr))
+        stream = work / "stream.sqt"
+        stream.write_text(http_stream.SERVER)
+        streamer = work / "stream"
+        built = subprocess.run([saqut, "build", str(stream), "-o", str(streamer)],
+                               capture_output=True, timeout=300)
+        check("build of the streaming server", (0, b""), (built.returncode, built.stderr))
         with ThreadPoolExecutor(4) as pool:
             jobs = []
             if wanted:
@@ -710,6 +717,9 @@ def main():
                     elif name == "client":
                         jobs.append(pool.submit(guarded, name, http_client.run_clients,
                                                 [str(fetcher)], work, check))
+                    elif name == "stream":
+                        jobs.append(pool.submit(guarded, name, http_stream.run_stream,
+                                                [str(streamer)], check))
                     elif name == "shared":
                         jobs.append(pool.submit(guarded, name, serve_all, run, site, name))
             else:
@@ -721,6 +731,8 @@ def main():
                          for f in (times_of_requests, close_while_busy)]
                 jobs.append(pool.submit(guarded, "client", http_client.run_clients,
                                         [str(fetcher)], work, check))
+                jobs.append(pool.submit(guarded, "stream", http_stream.run_stream,
+                                        [str(streamer)], check))
             for job in jobs:
                 job.result()
     finally:

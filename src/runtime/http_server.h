@@ -16,7 +16,8 @@ namespace saqut::rt {
 using HttpFields = std::vector<std::pair<std::string, std::string>>;
 
 // The id of a listening server, -1 with the reason in `why`.
-int64_t httpOpen(const std::string &address, int port, std::string &why);
+int64_t httpOpen(const std::string &address, int port, const std::vector<int64_t> &settings,
+                 std::string &why);
 int httpPort(int64_t server);
 // Waits for the next connection, and for room below the connection limit; 0: the server closed.
 int64_t httpNextConnection(int64_t server);
@@ -30,6 +31,15 @@ bool httpTakeRequest(int64_t exchange, HttpRequestData &request);
 // connection, which `httpServe` reads the next request from.
 int64_t httpReply(int64_t exchange, int status, const HttpFields &fields, const std::string &body,
                   std::string &why);
+// At most `max` bytes of a streamed request body; none: it has ended.
+bool httpReadBody(int64_t exchange, int64_t max, std::string &into, std::string &why);
+
+// Sends the header section and leaves the body to `httpBodyWrite`; false: the reason in `why`.
+bool httpStart(int64_t exchange, int status, const HttpFields &fields, std::string &why);
+bool httpBodyWrite(int64_t exchange, const std::string &data, std::string &why);
+// Like `httpReply`: the connection to read the next request from, 0, or -1.
+int64_t httpBodyClose(int64_t exchange, std::string &why);
+
 // Stops listening, closes what waits for a request; a waiting `accept` returns.
 void httpClose(int64_t server);
 

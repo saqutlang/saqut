@@ -68,6 +68,7 @@ bool awaitRoom(const std::shared_ptr<HttpServerState> &server) {
 bool adopt(const std::shared_ptr<HttpServerState> &server, int64_t id) {
     auto connection = std::make_shared<HttpConnection>();
     connection->server = server;
+    connection->parser.setLimits(server->limits);
     connection->id = id;
     if (!netAttach(id, connection))
         return true; // closed already: its reader finds nothing
@@ -84,9 +85,24 @@ bool adopt(const std::shared_ptr<HttpServerState> &server, int64_t id) {
     return !closed;
 }
 
+// `settings`: body bytes, header bytes, request and idle milliseconds, connections, streaming;
+// -1 leaves the default.
+void applySettings(HttpServerState &server, const std::vector<int64_t> &settings) {
+    auto value = [&](size_t at, int64_t standard) {
+        return at < settings.size() && settings[at] >= 0 ? settings[at] : standard;
+    };
+    server.limits.bodyBytes = value(0, server.limits.bodyBytes);
+    server.limits.headerBytes = value(1, server.limits.headerBytes);
+    server.times.requestMillis = value(2, server.times.requestMillis);
+    server.times.idleMillis = value(3, server.times.idleMillis);
+    server.connectionLimit = value(4, server.connectionLimit);
+    server.streamBodies = value(5, 0) != 0;
+}
+
 } // namespace
 
-int64_t httpOpen(const std::string &address, int port, std::string &why) {
+int64_t httpOpen(const std::string &address, int port, const std::vector<int64_t> &settings,
+                 std::string &why) {
     int64_t listener = netListen(address, port, why);
     if (listener < 0)
         return -1;
@@ -96,6 +112,7 @@ int64_t httpOpen(const std::string &address, int port, std::string &why) {
     server->times = {config::kHttpRequestMillis, config::kHttpIdleMillis, config::kHttpReplyMillis,
                      config::kHttpLingerMillis};
     server->connectionLimit = config::kHttpConnectionLimit;
+    applySettings(*server, settings);
     applyTestSettings(*server);
     std::lock_guard<std::mutex> lock(httpTable().lock);
     int64_t id = ++httpTable().lastServer;
