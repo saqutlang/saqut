@@ -108,7 +108,7 @@ Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     Ty type = context_.typeOf(node);
     Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
     context_.locate(node);
-    // a `Result<void>` gives no value: no slot
+    // a `Result<void>` or a statement gives no value: no slot
     hir::Var *slot = nullptr;
     if (type != Ty::Void) {
         slot = locals_.declareLocal(type, isCatch ? "catch.value" : "coalesce.value");
@@ -125,6 +125,8 @@ Val ResultEmitter::emitResultChoice(const SyntaxNode &node, bool isCatch) {
     Val success = takeResultValue(left);
     if (slot != nullptr)
         counting_.storeRaw(slot, counting_.makeOwned(conversions_.convertTo(success, type)));
+    else if (success.value != nullptr && compilerMutation() != 968) // mutation 968: it leaks
+        counting_.releaseIfOwned(success);
     builder_.br(flow_.useLazy(end));
     flow_.startBlock(failed);
     size_t depth = state_.scopes.size();
