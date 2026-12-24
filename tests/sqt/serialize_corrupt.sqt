@@ -1,0 +1,69 @@
+// Damaged data is an error, never a panic or a leak: every byte of a valid input replaced by every
+// other value, and the input cut at every length.
+// OUTPUT: cut: all refused
+// OUTPUT: changed: 16830 tries
+// OUTPUT: this is not serialized data
+// OUTPUT: the data was written from another type
+// OUTPUT: 1 byte(s) left after the value
+import { serialize, deserialize } from "serialize";
+enum Color { Red, Green }
+struct Node {
+    name : string; color : Color; ok : bool; next : opt<Node>; twin : opt<Node>;
+    marks : int[]; flags : bool[]; colors : Color[]; words : opt<string>[]; ratio : opt<double>;
+}
+
+void report(data : byte[]) {
+    let back : Node = deserialize<Node>(data) catch e {
+        print(e.message.replace("deserialize: ", "").split(" at byte ")[0]);
+        return;
+    };
+    print("accepted");
+}
+
+int main() {
+    let word : opt<string> = "w";
+    let none : opt<string> = null;
+    let a : Node = {name = "a", color = Color.Green, ok = true, next = null, twin = null,
+                    marks = [1], flags = [true], colors = [Color.Red], words = [word, none],
+                    ratio = 0.5};
+    let b : Node = {name = "b", color = Color.Red, ok = false, next = a, twin = a, marks = a.marks,
+                    flags = a.flags, colors = a.colors, words = a.words, ratio = null};
+    a.next = b;
+    let data : byte[] = serialize(b);
+
+    let cut : byte[] = [];
+    let refused : int = 0;
+    for (let length : int = 0; length < data.length; length += 1) {
+        let part : Result<Node> = deserialize<Node>(cut);
+        let node : Node = part catch e {
+            refused += 1;
+            cut.push(data[length]);
+            continue;
+        };
+        cut.push(data[length]);
+    }
+    if (refused == data.length) { print("cut: all refused"); }
+    else { print("cut: " + refused.toString() + " of " + data.length.toString()); }
+
+    let tries : int = 0;
+    for (let at : int = 0; at < data.length; at += 1) {
+        let original : byte = data[at];
+        for (let value : int = 0; value < 256; value += 1) {
+            if (value == original as int) { continue; }
+            data[at] = value as byte;
+            tries += 1;
+            let changed : Result<Node> = deserialize<Node>(data);
+            let node : Node = changed catch e { continue; };
+        }
+        data[at] = original;
+    }
+    print("changed: " + tries.toString() + " tries");
+
+    report([]);
+    data[5] = (data[5] as int ^ 1) as byte;
+    report(data);
+    data[5] = (data[5] as int ^ 1) as byte;
+    data.push(0);
+    report(data);
+    return 0;
+}

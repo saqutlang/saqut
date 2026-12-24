@@ -1,0 +1,27 @@
+// What is not plain data is a compile error that names the field.
+// ERROR: 18:22: error: `Holder` cannot be serialized: Holder.items[].owner : Panel is a class (needed by `T` of `serialize`) [TypeMismatch]
+// ERROR: 19:22: error: `Panel` cannot be serialized: Panel is a class (needed by `T` of `serialize`) [TypeMismatch]
+// ERROR: 20:22: error: `W` cannot be serialized: W.f : channel<int> is a channel (needed by `T` of `serialize`) [TypeMismatch]
+// ERROR: 21:22: error: `Peer` cannot be serialized: Peer.link : Connection is a handle of the operating system (needed by `T` of `serialize`) [TypeMismatch]
+// ERROR: 27:40: error: `T` cannot be serialized: T is a type parameter without the constraint `Serializable` (needed by `T` of `serialize`) [TypeMismatch]
+// ERROR: 23:29: error: `Panel` cannot be serialized: Panel is a class (needed by `T` of `deserialize`) [TypeMismatch]
+// ERROR: 24:27: error: the type `T` of `deserialize` cannot be worked out from the arguments [TypeMismatch]
+import { serialize, deserialize } from "serialize";
+import { Connection } from "net";
+class Panel { public x : int = 0; }
+struct Node { owner : Panel; }
+struct Holder { items : Node[]; }
+struct W { f : channel<int>; }
+struct Peer { link : opt<Connection>; }
+int main() { let p : Panel = new Panel(); let w : W = {f = channel<int>(1)};
+    let n : Node = {owner = p}; let h : Holder = {items = [n]}; let q : Peer = {link = null};
+    let a : byte[] = serialize(h);
+    let b : byte[] = serialize(p);
+    let c : byte[] = serialize(w);
+    let f : byte[] = serialize(q);
+    wrap<int>(1);
+    let d : Result<Panel> = deserialize<Panel>(a);
+    let e : Result<int> = deserialize(a);
+    return 0;
+}
+void wrap<T>(v : T) { let d : byte[] = serialize(v); }

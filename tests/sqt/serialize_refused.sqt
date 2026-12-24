@@ -1,0 +1,49 @@
+// Crafted data: each refusal of the reader.
+// OUTPUT: a bool is neither 0 nor 1
+// OUTPUT: unknown enum value 2
+// OUTPUT: a length is larger than the rest of the data
+// OUTPUT: a reference to an object that is not there
+// OUTPUT: a reference to an object that is not there
+// OUTPUT: null where a value is needed
+// OUTPUT: a bool is neither 0 nor 1
+// OUTPUT: the data ends too early
+// OUTPUT: a number is too long
+import { serialize, deserialize } from "serialize";
+enum Color { Red, Green }
+struct Two { a : int[]; b : Color[]; }
+
+void why<T : Serializable>(data : byte[]) {
+    let back : Result<T> = deserialize<T>(data);
+    let value : T = back catch e {
+        print(e.message.replace("deserialize: ", "").split(" at byte ")[0]);
+        return;
+    };
+    print("accepted");
+}
+
+// the header of the type, then `tail`
+byte[] with(header : byte[], tail : byte[]) {
+    let out : byte[] = [];
+    for (let i : int = 0; i < 12; i += 1) { out.push(header[i]); }
+    for (const b : byte in tail) { out.push(b); }
+    return out;
+}
+
+int main() {
+    let flag : byte[] = serialize(true);
+    why<bool>(with(flag, [2]));
+    let color : byte[] = serialize(Color.Red);
+    why<Color>(with(color, [2, 0, 0, 0]));
+    let numbers : byte[] = serialize<int[]>([]);
+    why<int[]>(with(numbers, [1, 255, 255, 255, 255, 7]));
+    let two : byte[] = serialize<Two>({a = [], b = []});
+    why<Two>(with(two, [1, 1, 0, 9]));
+    // `b` names the int[] of `a`: the same layout, another type
+    why<Two>(with(two, [1, 1, 0, 3]));
+    why<Two>(with(two, [1, 0]));
+    let flags : byte[] = serialize<bool[]>([]);
+    why<bool[]>(with(flags, [1, 2, 1, 5]));
+    why<int[]>(with(numbers, [1]));
+    why<int[]>(with(numbers, [128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128]));
+    return 0;
+}

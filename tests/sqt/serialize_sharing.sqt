@@ -1,0 +1,50 @@
+// A struct or array reached twice is written once and stays one; cycles come back as cycles.
+// OUTPUT: 9 9 true
+// OUTPUT: 2 1 2 1
+// OUTPUT: true 6 6
+// OUTPUT: 3 root
+// OUTPUT: true
+import { serialize, deserialize } from "serialize";
+struct Item { n : int; }
+struct Two { first : Item; second : Item; a : int[]; b : int[]; }
+struct Ring { n : int; next : opt<Ring>; }
+struct Tree { name : string; kids : Tree[]; parent : opt<Tree>; }
+
+int main() {
+    let item : Item = {n = 1};
+    let numbers : int[] = [4];
+    let two : Two = {first = item, second = item, a = numbers, b = numbers};
+    let data : byte[] = serialize(two);
+    let back : Two = deserialize<Two>(data) catch e { print(e.message); return 1; };
+    back.first.n = 9;
+    back.a.push(5);
+    print(back.first.n.toString() + " " + back.second.n.toString() + " " +
+          (back.b.length == 2).toString());
+
+    let a : Ring = {n = 1, next = null};
+    let b : Ring = {n = 2, next = a};
+    a.next = b;
+    let ring : Ring = deserialize<Ring>(serialize(b)) catch e { print(e.message); return 1; };
+    let second : Ring = ring.next else { return 2; };
+    let third : Ring = second.next else { return 2; };
+    let fourth : Ring = third.next else { return 2; };
+    print(ring.n.toString() + " " + second.n.toString() + " " + third.n.toString() + " " +
+          fourth.n.toString());
+
+    let self : Ring = {n = 5, next = null};
+    self.next = self;
+    let own : Ring = deserialize<Ring>(serialize(self)) catch e { print(e.message); return 1; };
+    let again : Ring = own.next else { return 3; };
+    again.n = 6;
+    print((own.n == 6).toString() + " " + again.n.toString() + " " + own.n.toString());
+
+    let root : Tree = {name = "root", kids = [], parent = null};
+    for (let i : int = 0; i < 3; i += 1) {
+        root.kids.push({name = "kid", kids = [], parent = root});
+    }
+    let tree : Tree = deserialize<Tree>(serialize(root)) catch e { print(e.message); return 1; };
+    let up : Tree = tree.kids[2].parent else { return 4; };
+    print(tree.kids.length.toString() + " " + up.name);
+    print((serialize(tree).length == serialize(root).length).toString());
+    return 0;
+}

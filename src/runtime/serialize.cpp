@@ -396,7 +396,7 @@ class Reader {
         const char *byte = take(1);
         if (byte && static_cast<unsigned char>(*byte) > 1 &&
             compilerMutation() != 976) // mutation 976: any byte is a bool
-            fail("a bool or null mark is neither 0 nor 1");
+            fail("a null mark is neither 0 nor 1");
         return byte && *byte != 0;
     }
     // Checks `count` scalars lying at `bytes`.
