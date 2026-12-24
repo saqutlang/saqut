@@ -2,6 +2,7 @@
 #include "compiler/TypeTable.h"
 #include "driver/StandardLibrary.h"
 #include "language/Analysis.h"
+#include "language/ConversionHover.h"
 #include "language/HoverText.h"
 #include "language/Index.h"
 #include "language/Signature.h"
@@ -70,6 +71,8 @@ std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &fil
 }
 
 std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t offset) const {
+    if (auto conversion = conversionHoverAt(checked_, file, offset))
+        return conversion;
     if (auto imported = importedAt(checked_, file, offset))
         return Hover{imported->path, "module " + imported->written, {}};
     QueryTypes types(checked_);
