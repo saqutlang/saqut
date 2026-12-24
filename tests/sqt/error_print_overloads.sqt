@@ -17,3 +17,11 @@ int main() {
     print(o);
     return 0;
 }
+// ERROR: 10:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
+// ERROR: 11:11: error: a named function is not a value: `nothing` [InvalidFunctionValue]
+// ERROR: 12:5: error: print takes exactly one argument, found 0 [WrongArgumentCount]
+// ERROR: 13:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
+// ERROR: 14:11: error: `null` alone has no type [TypeMismatch]
+// ERROR: 15:5: error: unknown function `print2` [UndefinedFunction]
+// ERROR: 16:11: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 17:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]

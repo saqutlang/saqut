@@ -11,3 +11,5 @@ int main() {
     print(missing);
     return 0;
 }
+// ERROR: 10:5: error: `print` cannot write Color: it has no `toString()` [NoMatchingOverload]
+// ERROR: 11:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]

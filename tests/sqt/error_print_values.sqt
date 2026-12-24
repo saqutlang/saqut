@@ -38,3 +38,15 @@ int main() {
     print(1, 2);
     return 0;
 }
+// ERROR: 20:5: error: `print` cannot write T: it has no `toString()` [NoMatchingOverload]
+// ERROR: 24:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
+// ERROR: 25:11: error: `toString` is private to `Hidden` [InvalidOperandType]
+// ERROR: 26:5: error: `print` cannot write Number: its `toString()` gives int, not string [NoMatchingOverload]
+// ERROR: 27:5: error: `print` cannot write Silent: it has no `toString()` [NoMatchingOverload]
+// ERROR: 28:5: error: `print` cannot write Color: it has no `toString()` [NoMatchingOverload]
+// ERROR: 30:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 34:5: error: `print` cannot write Json: its `toString()` gives Result<string>, not string [NoMatchingOverload]
+// ERROR: 35:5: error: `print` cannot write Result<Json>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 36:11: error: `null` alone has no type [TypeMismatch]
+// ERROR: 37:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 38:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
