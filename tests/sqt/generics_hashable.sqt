@@ -1,0 +1,36 @@
+// The built-in `Hashable` constraint in user code: it gives `==` and lets a `Map` be keyed by `T`.
+import { Map } from "map";
+
+enum Kind { A, B }
+
+int occurrences<T : Hashable>(items : T[], wanted : T) {
+    let counts : Map<T, int> = new Map<T, int>();
+    for (const item : T in items) {
+        counts.set(item, counts.getOr(item, 0) + 1);
+    }
+    let total : int = 0;
+    for (const key : T in counts.keys()) {
+        if (key == wanted) {
+            total += counts.getOr(key, 0);
+        }
+    }
+    return total;
+}
+
+int main() {
+    print(occurrences([1, 2, 1, 1], 1));
+    print(occurrences(["a", "b", "a"], "a"));
+    print(occurrences([true, false], false));
+    print(occurrences([Kind.B, Kind.B], Kind.B));
+    let bytes : byte[] = [255, 255, 0];
+    print(occurrences(bytes, 255));
+    let big : uint[] = [4294967295];
+    print(occurrences(big, 4294967295));
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 1

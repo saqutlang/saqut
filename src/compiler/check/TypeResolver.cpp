@@ -204,7 +204,8 @@ Ty TypeResolver::resolveGenericType(const SyntaxNode &typeNode) {
         if (!satisfies(argument, constraint) && compilerMutation() != 92) { // mutation 92
             report(DiagnosticCode::TypeMismatch, *typeNode.children[i],
                    tyName(argument) + " is not " + constraintName(constraint) + " (needed by `" +
-                       info->typeParameters[i]->name + "` of `" + info->name + "`)");
+                       info->typeParameters[i]->name + "` of `" + info->name + "`)" +
+                       constraintReason(argument, constraint));
             return Ty::Error;
         }
         arguments.push_back(argument);
@@ -294,10 +295,12 @@ std::vector<TypeParameterInfo *> TypeResolver::declareTypeParameters(const Synta
                 info->constraint = Constraint::Equatable;
             else if (name == "Comparable")
                 info->constraint = Constraint::Comparable;
+            else if (name == "Hashable")
+                info->constraint = Constraint::Hashable;
             else
                 report(DiagnosticCode::NotSupportedYet, *node->children[0],
                        "unknown constraint `" + std::string(name) + "`",
-                       "the built-in constraints are Equatable and Comparable");
+                       "the built-in constraints are Equatable, Comparable and Hashable");
         }
         result.push_back(info.get());
         program_.typeParameters.push_back(std::move(info));
@@ -313,15 +316,20 @@ const SyntaxNode *TypeResolver::typeParameterList(const SyntaxNode &declaration)
     return nullptr;
 }
 
-// DECISIONS.md L-7.10: Equatable = `==`/`!=` work, Comparable = also `<`, `<=`, `>`, `>=`.
+// DECISIONS.md L-7.10: Equatable = `==`/`!=` work, Comparable = also `<`, `<=`, `>`, `>=`,
+// Hashable (K-158) = `==`/`!=` work and the value can be a key of a `Map`.
 bool TypeResolver::satisfies(Ty type, Constraint constraint) {
     if (constraint == Constraint::None)
         return true;
     if (type.is(TyKind::TypeParameter)) {
         Constraint own = type.typeParameter()->constraint;
-        return own == Constraint::Comparable ||
-               (constraint == Constraint::Equatable && own == Constraint::Equatable);
+        if (constraint == Constraint::Equatable) // mutation 981: Hashable does not give `==`
+            return own != Constraint::None &&
+                   (own != Constraint::Hashable || compilerMutation() != 981);
+        return own == constraint;
     }
+    if (constraint == Constraint::Hashable) // mutation 980: a double is accepted as a key
+        return isHashable(type) || (type == Ty::Double && compilerMutation() == 980);
     return constraint == Constraint::Comparable ? isComparable(type) : isEquatable(type);
 }
 

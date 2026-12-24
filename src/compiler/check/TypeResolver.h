@@ -39,6 +39,7 @@ class TypeResolver : private CheckerPart {
     static MethodInfo *findMethod(const StructInfo *type, const std::string &name);
     static bool isClassSubtype(Ty target, Ty actual);
     static const char *constraintName(TypeParameterInfo::Constraint constraint);
+    static std::string constraintReason(Ty type, TypeParameterInfo::Constraint constraint);
 
   private:
     Ty resolveArrayType(const frontend::SyntaxNode &typeNode);

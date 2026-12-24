@@ -75,6 +75,7 @@ FunctionInfo *StandardLibrary::declareIntrinsic(const std::string &name) {
                        {"__array_push_reserved", Intrinsic::ArrayPushReserved},
                        {"__string_copy", Intrinsic::StringCopy},
                        {"__element_text", Intrinsic::ElementText},
+                       {"__hash", Intrinsic::Hash},
                        {"__bytes_find", Intrinsic::BytesFind},
                        {"__foreach_index", Intrinsic::ForeachIndex},
                        {"__array_fill", Intrinsic::ArrayFill},

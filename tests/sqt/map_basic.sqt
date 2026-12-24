@@ -1,0 +1,153 @@
+// The members of `Map` and the edges: empty, one key, order, enum / bool / byte / long keys,
+// optional values, nesting, references, changes during `forEach`.
+import { Map, Entry } from "map";
+
+enum Color { Red, Green = 5, Blue }
+
+class Box {
+    public value : int;
+
+    Box(value : int) {
+        this.value = value;
+    }
+}
+
+int main() {
+    let ages : Map<string, int> = new Map<string, int>();
+    print(ages.length());
+    print((ages.has("Ada")).toString());
+    print(ages.get("Ada") ?? -1);
+    print((ages.remove("Ada")).toString());
+    print(ages.keys().length + ages.values().length + ages.entries().length);
+    ages.set("Ada", 36);
+    ages.set("Grace", 45);
+    ages.set("", 1);
+    ages.set("Ada", 37);
+    print(ages.keys().join("|"));
+    print(ages.values().toString());
+    print((ages.remove("Ada")).toString());
+    ages.set("Ada", 38);
+    print(ages.keys().join("|"));
+    for (const entry : Entry<string, int> in ages.entries()) {
+        print(entry.key + "=" + entry.value.toString());
+    }
+    let first : Entry<string, int>[] = ages.entries();
+    first[0].value = 999;
+    print(ages.getOr("Grace", 0));
+    ages.clear();
+    print(ages.length());
+    ages.set("again", 1);
+    print(ages.length());
+
+    let colors : Map<Color, string> = new Map<Color, string>();
+    colors.set(Color.Blue, "b");
+    colors.set(Color.Red, "r");
+    print(colors.getOr(Color.Blue, "?") + colors.getOr(Color.Green, "?"));
+    let flags : Map<bool, int> = new Map<bool, int>();
+    flags.set(true, 1);
+    flags.set(false, 0);
+    print(flags.getOr(true, -1) + flags.getOr(false, -1) * 10);
+    let small : Map<byte, int> = new Map<byte, int>();
+    for (let i : int = 0; i < 256; i += 1) {
+        small.set(i as byte, i);
+    }
+    print(small.length());
+    print(small.getOr(255, -1));
+    let wide : Map<long, int> = new Map<long, int>();
+    wide.set(-9223372036854775808, 1);
+    wide.set(9223372036854775807, 2);
+    wide.set(0, 3);
+    print(wide.getOr(-9223372036854775808, 0) + wide.getOr(9223372036854775807, 0) * 10);
+    let unsigned : Map<ulong, int> = new Map<ulong, int>();
+    unsigned.set(18446744073709551615, 4);
+    print(unsigned.getOr(18446744073709551615, 0));
+
+    // a missing key and a stored null are told apart
+    let optional : Map<string, opt<int>> = new Map<string, opt<int>>();
+    optional.set("a", null);
+    let held : opt<opt<int>> = optional.get("a");
+    print((held != null).toString());
+    let inner : opt<int> = held else {
+        return 1;
+    };
+    print((inner == null).toString());
+    print((optional.get("b") == null).toString());
+
+    // a value that is a reference is the same object inside and outside
+    let lists : Map<string, int[]> = new Map<string, int[]>();
+    lists.set("a", [1]);
+    let list : int[] = lists.getOr("a", []);
+    list.push(2);
+    let got : int[] = lists.get("a") else {
+        return 1;
+    };
+    got.push(3);
+    print(lists.getOr("a", []).toString());
+    let boxes : Map<int, Box> = new Map<int, Box>();
+    boxes.set(1, new Box(5));
+    boxes.getOr(1, new Box(0)).value = 6;
+    print(boxes.getOr(1, new Box(0)).value);
+
+    let nested : Map<string, Map<string, int>> = new Map<string, Map<string, int>>();
+    nested.set("x", new Map<string, int>());
+    nested.getOr("x", new Map<string, int>()).set("y", 7);
+    print(nested.getOr("x", new Map<string, int>()).getOr("y", 0));
+
+    // `forEach` walks the map as it was when it was called
+    let changing : Map<int, int> = new Map<int, int>();
+    for (let i : int = 0; i < 20; i += 1) {
+        changing.set(i, i);
+    }
+    let seen : int = 0;
+    let sum : int = 0;
+    changing.forEach(void(key : int, value : int) {
+        seen += 1;
+        sum += value;
+        changing.set(key + 100, 1);
+        changing.set(19, 1000);
+        changing.remove(key + 1);
+        changing.remove(key);
+    });
+    print(seen);
+    print(sum);
+    print(changing.length());
+    changing.forEach(void(key : int, value : int) {
+        changing.clear();
+        seen += 1;
+    });
+    print(seen);
+    print(changing.length());
+    return 0;
+}
+// OUTPUT: 0
+// OUTPUT: false
+// OUTPUT: -1
+// OUTPUT: false
+// OUTPUT: 0
+// OUTPUT: Ada|Grace|
+// OUTPUT: [37, 45, 1]
+// OUTPUT: true
+// OUTPUT: Grace||Ada
+// OUTPUT: Grace=45
+// OUTPUT: =1
+// OUTPUT: Ada=38
+// OUTPUT: 45
+// OUTPUT: 0
+// OUTPUT: 1
+// OUTPUT: b?
+// OUTPUT: 1
+// OUTPUT: 256
+// OUTPUT: 255
+// OUTPUT: 21
+// OUTPUT: 4
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: [1, 2, 3]
+// OUTPUT: 6
+// OUTPUT: 7
+// OUTPUT: 20
+// OUTPUT: 190
+// OUTPUT: 20
+// OUTPUT: 40
+// OUTPUT: 0
