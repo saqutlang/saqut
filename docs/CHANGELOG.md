@@ -16,6 +16,7 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| `Map` ve `Set`: anahtarla bulma, ekleme sırasıyla gezme | `counts.set("elma", counts.getOr("elma", 0) + 1)` | birleşti | **yazılacak:** yeni sayfa `map` (ikisi birlikte), `examples/wordfreq.sqt` ile |
 | Dosyayı parça parça okuma ve yazma, izleme, desenle arama, kilit, dosya bilgisi, geçici dosya | `openRead("a.log")?.readLine()`, `watch("src")`, `glob("*.sqt")` | birleşti | **yazılacak:** `fs` ve `path` sayfalarına ekler, `tail` ve `wordcount` örnekleriyle |
 | `encoding`: base64, hex, URL ve HTML kaçışı | `base64Encode(data)`, `urlDecode(text)?` | birleşti | **yazılacak:** yeni sayfa `encoding` |
 | `hash`: `sha256`, `sha512`, `md5`, `crc32`, HMAC, parça parça özet | `hexEncode(sha256(data))` | birleşti | **yazılacak:** yeni sayfa `hash`, `examples/sha256sum.sqt` ile |
