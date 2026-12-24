@@ -265,8 +265,7 @@ Ty CallChecker::checkPrint(const SyntaxNode &node) {
     const SyntaxNode *receiver = &argument;
     while (receiver->kind == NodeKind::Paren)
         receiver = receiver->children[0];
-    SyntaxNode *member =
-        program_.synthesized.create(NodeKind::Member, argument.span, "toString");
+    SyntaxNode *member = program_.synthesized.create(NodeKind::Member, argument.span, "toString");
     member->children = {receiver};
     SyntaxNode *call = program_.synthesized.create(NodeKind::Call, argument.span);
     call->children = {member};
