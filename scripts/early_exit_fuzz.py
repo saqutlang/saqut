@@ -232,8 +232,13 @@ class Case:
             def store(s):
                 if bad:
                     raise Leave("error", "no" + tag)
+                # a block of the value that assigns an element: `+=` reads the old one first
+                old = s["table"]
+                early = "box.table[0] = " in value or "box.pieces[0] = " in value
                 result = evaluate(s)
-                s["table"] = s["table"] + result if kind == 3 else result
+                if kind == 3:
+                    result = (old if early else s["table"]) + result
+                s["table"] = result
 
             return f'box.table[place({str(bad).lower()}, "{tag}")?] {compound} {value};', store
         if kind == 4:

@@ -47,6 +47,20 @@
 // OUTPUT: s1ps6
 // OUTPUT: s2 s7
 // OUTPUT: s1-cs2
+// OUTPUT: s1+a
+// OUTPUT: s1+a+bgs2
+// OUTPUT: 3
+// OUTPUT: g+g
+// OUTPUT: s4+fgs2 11
+// OUTPUT: 0
+// OUTPUT: 5
+// OUTPUT: s6+l
+// OUTPUT: s1+a
+// OUTPUT: no s1
+// OUTPUT: c1 3
+// OUTPUT: c1+m 6
+// OUTPUT: s8 shared
+// OUTPUT: s9
 // OUTPUT: s3 ms2 ygs2
 // OUTPUT: 1
 // OUTPUT: no s1
@@ -153,6 +167,72 @@ void parameter(s : string, a : string[]) {
     show(a, maybe() else { a = [text(7)]; yield a[0]; });
 }
 
+// `x op= value` whose block assigns the target reads the old target first, like `x = x op value`
+let total : string = "g";
+
+class Tally {
+    public sum : int;
+    public text : string;
+
+    Tally() {
+        this.sum = 1;
+        this.text = "c";
+        this.text += (absent() else { this.text = "changed"; yield 1; }).toString();
+        this.sum += (absent() else { this.sum = 100; yield 2; });
+        print(this.text + " " + this.sum.toString());
+    }
+
+    public void add() {
+        this.text += maybe() else { this.text = "other"; yield "+m"; };
+        this.sum += (absent() else { this.sum = 50; yield 3; });
+        print(this.text + " " + this.sum.toString());
+    }
+}
+
+Result<void> compound(bad : bool) {
+    let s : string = text(1);
+    s += maybe() else { s = text(2); yield "+a"; };
+    print(s);
+    s += (maybe() else { s = text(3); yield "+b"; }) + give(bad)?;
+    print(s);
+    let n : int = 1;
+    n += (absent() else { n = 10; yield 2; });
+    print(n);
+    total += maybe() else { total = "reset"; yield "+g"; };
+    print(total);
+    let box : Box = { pieces = ["p"], name = text(4), count = 5 };
+    let other : Box = box;
+    box.name += (maybe() else { other.name = "seen"; yield "+f"; }) + give(bad)?;
+    box.count += (absent() else { box.count = 70; yield 6; });
+    print(box.name + " " + box.count.toString());
+    let words : string[] = [text(5), "w"];
+    let at : int = 0;
+    words[at] += (maybe() else { words[0] = "gone"; yield "+e"; }) + give(bad)?;
+    words[at + 1] += maybe() else { words = []; at = 7; yield "+d"; };
+    print(words.length);
+    let counts : int[] = [1];
+    counts[0] += (absent() else { counts[0] = 30; yield 4; });
+    print(counts[0]);
+    let hit : string = text(6);
+    hit += maybe() else { hit = text(7); yield "+l"; };
+    print(hit);
+    return;
+}
+
+// `share`: the thread keeps the value read before the block assigned the variable
+void reader(a : shared<string[]>, b : string, done : channel<int>) {
+    print(a[0] + " " + b);
+    done.send(1);
+}
+
+void shared_argument() {
+    let done : channel<int> = channel<int>(1);
+    let mine : string[] = [text(8)];
+        spawn reader(share mine, maybe() else { mine = [text(9)]; yield "shared"; }, done);
+    done.receive();
+    print(mine[0]);
+}
+
 int main() {
     let local : string[] = [text(1)];
     show(local, maybe() else { local = [text(2)]; yield "local"; });
@@ -242,6 +322,12 @@ int main() {
     let captured : string = text(1);
     run(string(x : string) { return captured + x + (maybe() else { captured = text(2); yield "c"; }) + captured; });
 
+    compound(false) catch e { print(e.message); };
+    total = "g";
+    compound(true) catch e { print(e.message); };
+    let tally : Tally = new Tally();
+    tally.add();
+    shared_argument();
     parameters(box, holder, false) catch e { print(e.message); };
     parameters(box, holder, true) catch e { print(e.message); };
     leaves(box, false) catch e { print(e.message); };
