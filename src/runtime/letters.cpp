@@ -38,10 +38,7 @@ int64_t codePointOf(const unsigned char *bytes, int64_t width) {
     if (width == 2 && lead >= 0xC2 && lead <= 0xDF) // 0xC0 and 0xC1 are overlong
         return (lead & 0x1F) << 6 | low(1);
     if (width == 3 && lead >= 0xE0 && lead <= 0xEF) {
-        // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask
-        // 0x1F would be the same here: bit 4 of a 3-byte lead is always 0)
-        unsigned mask = compilerMutation() == 116 ? 0x3F : 0x0F;
-        unsigned code = (lead & mask) << 12 | low(1) << 6 | low(2);
+        unsigned code = (lead & 0x0F) << 12 | low(1) << 6 | low(2);
         bool surrogate = code >= 0xD800 && code <= 0xDFFF;
         return code >= 0x800 && !surrogate ? code : kReplacementLetter;
     }

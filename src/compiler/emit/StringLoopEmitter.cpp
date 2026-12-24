@@ -145,34 +145,43 @@ void StringLoopEmitter::emitLoopEntry(hir::Value *text, hir::Var *length,
     flow_.startBlock(ready);
 }
 
+// The byte `offset` bytes behind `index`. The caller reads it only when every byte before it from
+// `index` on is inside the text, so it is at worst the zero that follows the text.
+hir::Value *StringLoopEmitter::byteBehind(hir::Value *text, hir::Var *index, int offset) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    return builder_.stringGetUnchecked(
+        text, builder_.addWrap(longT, index, builder_.constSigned(longT, offset)));
+}
+
 // The letter that starts at byte `index` of `text`: `current` gets the code point, `width` the
-// number of bytes. An ASCII byte with no continuation byte behind it is decided here (in a text
-// with a letter for every byte there is no need to look); every other letter is read by the
-// runtime. Leaves the insertion point in the join block.
+// number of bytes. Decided here: an ASCII byte with no continuation byte behind it (in a text with
+// a letter for every byte there is no need to look) and a well-formed letter of 2 or 3 bytes. Every
+// other letter, and every doubt, is read by the runtime. Leaves the insertion point in the join
+// block.
 void StringLoopEmitter::emitLetter(hir::Value *text, hir::Var *index, hir::Var *everyByteStarts,
                                    hir::Var *width, hir::Var *current) {
     hir::Type *longT = types_.hirType(Ty::Long);
     hir::Type *byteT = types_.hirType(Ty::Byte);
     hir::Type *wideT = types_.hirType(Ty::Uint);
     hir::Block *low = builder_.declareBlock(context_.uniqueName("each.letter.low"));
+    hir::Block *look = builder_.declareBlock(context_.uniqueName("each.letter.look"));
     hir::Block *one = builder_.declareBlock(context_.uniqueName("each.letter.ascii"));
+    hir::Block *high = builder_.declareBlock(context_.uniqueName("each.letter.high"));
     hir::Block *other = builder_.declareBlock(context_.uniqueName("each.letter.other"));
     hir::Block *done = builder_.declareBlock(context_.uniqueName("each.letter.done"));
-    hir::Value *lead = builder_.stringGetUnchecked(text, index);
-    builder_.condBr(builder_.compare(Op::Lt, byteT, lead, builder_.constInt(byteT, 0x80)), low,
-                    other);
-    hir::Block *look = builder_.declareBlock(context_.uniqueName("each.letter.look"));
+    builder_.condBr(
+        builder_.compare(Op::Lt, byteT, byteBehind(text, index, 0), builder_.constInt(byteT, 0x80)),
+        low, high);
     flow_.startBlock(low);
     builder_.condBr(everyByteStarts, one, look);
     flow_.startBlock(look);
-    hir::Value *next = builder_.stringGetUnchecked(
-        text, builder_.addWrap(longT, index, builder_.constSigned(longT, 1)));
-    builder_.condBr(isContinuationByte(next), other, one);
+    builder_.condBr(isContinuationByte(byteBehind(text, index, 1)), other, one);
     flow_.startBlock(one);
-    builder_.assignTo(builder_.conv(byteT, builder_.stringGetUnchecked(text, index), wideT),
-                      current);
+    builder_.assignTo(builder_.conv(byteT, byteBehind(text, index, 0), wideT), current);
     builder_.assignTo(builder_.copy(longT, builder_.constSigned(longT, 1)), width);
     builder_.br(done);
+    flow_.startBlock(high);
+    emitWellFormed(text, index, width, current, other, done);
     flow_.startBlock(other);
     hir::Function *letterAt =
         externs_.externFunction("rt_string_letter", longT, {types_.hirType(Ty::String), longT});
@@ -181,6 +190,77 @@ void StringLoopEmitter::emitLetter(hir::Value *text, hir::Var *index, hir::Var *
     builder_.assignTo(builder_.shiftRight(longT, letter, builder_.constSigned(longT, 32)), width);
     builder_.br(done);
     flow_.startBlock(done);
+}
+
+// The well-formed letters of 2 and 3 bytes (RFC 3629), with a lead byte of 0x80 or more at `index`.
+// Branches to `done` with the letter, or to `other` when it is not certainly one of them.
+void StringLoopEmitter::emitWellFormed(hir::Value *text, hir::Var *index, hir::Var *width,
+                                       hir::Var *current, hir::Block *other, hir::Block *done) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *byteT = types_.hirType(Ty::Byte);
+    hir::Type *wideT = types_.hirType(Ty::Uint);
+    auto block = [&](const char *name) { return builder_.declareBlock(context_.uniqueName(name)); };
+    auto wide = [&](uint64_t value) { return builder_.constInt(wideT, value); };
+    // the bits `mask` of the byte at `offset`, moved up by `shift`
+    auto bits = [&](int offset, uint64_t mask, uint64_t shift) {
+        hir::Value *byte = builder_.conv(byteT, byteBehind(text, index, offset), wideT);
+        return builder_.shiftLeft(wideT, builder_.bitAnd(wideT, byte, wide(mask)), wide(shift));
+    };
+    auto leadBelow = [&](uint64_t value) {
+        return builder_.compare(Op::Lt, byteT, byteBehind(text, index, 0),
+                                builder_.constInt(byteT, value));
+    };
+    auto finish = [&](int64_t bytes) {
+        builder_.assignTo(builder_.copy(longT, builder_.constSigned(longT, bytes)), width);
+        builder_.br(done);
+    };
+    // goes on in a new block when the byte at `offset` is (or is not) a continuation byte
+    auto require = [&](int offset, bool continuation) {
+        hir::Block *next = block("each.letter.next");
+        hir::Value *is = isContinuationByte(byteBehind(text, index, offset));
+        builder_.condBr(is, continuation ? next : other, continuation ? other : next);
+        flow_.startBlock(next);
+    };
+
+    hir::Block *lead2 = block("each.letter.lead2");
+    hir::Block *two = block("each.letter.two");
+    hir::Block *above = block("each.letter.above");
+    hir::Block *three = block("each.letter.three");
+    builder_.condBr(leadBelow(0xC2), other, lead2); // a stray continuation byte, C0 or C1
+    flow_.startBlock(lead2);
+    builder_.condBr(leadBelow(0xE0), two, above);
+
+    flow_.startBlock(two); // 110xxxxx 10xxxxxx
+    require(1, true);
+    // mutation 890: a continuation byte too many behind a 2-byte letter is not looked for
+    if (compilerMutation() != 890)
+        require(2, false);
+    builder_.assignTo(builder_.bitOr(wideT, bits(0, 0x1F, 6), bits(1, 0x3F, 0)), current);
+    finish(2);
+
+    flow_.startBlock(above);
+    builder_.condBr(leadBelow(0xF0), three, other);
+    flow_.startBlock(three); // 1110xxxx 10xxxxxx 10xxxxxx
+    require(1, true);
+    require(2, true);
+    require(3, false);
+    // mutation 116: a 3-byte sequence takes its lead bits with a 6-bit mask (the 2-byte mask 0x1F
+    // would be the same here: bit 4 of a 3-byte lead is always 0)
+    uint64_t leadMask = compilerMutation() == 116 ? 0x3F : 0x0F;
+    builder_.assignTo(builder_.bitOr(wideT,
+                                     builder_.bitOr(wideT, bits(0, leadMask, 12), bits(1, 0x3F, 6)),
+                                     bits(2, 0x3F, 0)),
+                      current);
+    hir::Block *longEnough = block("each.letter.long");
+    hir::Block *scalar = block("each.letter.scalar");
+    builder_.condBr(builder_.compare(Op::Lt, wideT, current, wide(0x800)), other, longEnough);
+    flow_.startBlock(longEnough);
+    hir::Value *high = builder_.bitAnd(wideT, current, wide(0xF800));
+    // mutation 891: a surrogate is taken for a letter
+    builder_.condBr(builder_.compare(Op::Eq, wideT, high, wide(0xD800)),
+                    compilerMutation() == 891 ? scalar : other, scalar);
+    flow_.startBlock(scalar);
+    finish(3);
 }
 
 } // namespace saqut::compiler::emit

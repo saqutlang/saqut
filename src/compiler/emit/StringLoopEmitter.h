@@ -37,6 +37,9 @@ class StringLoopEmitter {
     void emitLoopEntry(hir::Value *text, hir::Var *length, hir::Var *everyByteStarts);
     void emitLetter(hir::Value *text, hir::Var *index, hir::Var *everyByteStarts, hir::Var *width,
                     hir::Var *current);
+    void emitWellFormed(hir::Value *text, hir::Var *index, hir::Var *width, hir::Var *current,
+                        hir::Block *other, hir::Block *done);
+    hir::Value *byteBehind(hir::Value *text, hir::Var *index, int offset);
     hir::Value *isContinuationByte(hir::Value *byte);
 
     void emitRound(const frontend::SyntaxNode &node, Ty element, hir::Value *item,
