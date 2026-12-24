@@ -70,6 +70,8 @@ void readSingle(const std::string &line, SqtExpectations &expected) {
         expected.noLeak = true;
     else if (line == "// ANY_ORDER")
         expected.anyOrder = true;
+    else if (line == "// KERNEL_ORDER")
+        expected.kernelOrder = true;
     else if (takeDirective(line, "// DEBUG: ", value))
         expected.debug = value == "on";
     else if (takeDirective(line, "// EXIT: ", value)) {
