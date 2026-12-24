@@ -3,7 +3,6 @@
 // pooled and never unmapped, so a late unpark can always read one; a returned stack gives its
 // pages back. A fault in the guard region below the usable part is a stack overflow.
 #include "runtime/cycles.h"
-#include "runtime/RuntimeFunctions.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/tsan.h"
@@ -117,7 +116,11 @@ void resetRecord(GreenThread *thread) {
 [[noreturn]] void overflowPanics() {
     if (kAsanFibers)
         asanUnpoisonStack(currentThread()->stackTop - 64 * 1024, 64 * 1024);
-    rt_panic(PANIC_STACK_OVERFLOW, nullptr, 0, 0);
+    threadHandlePanic(PANIC_STACK_OVERFLOW, nullptr, 0, 0); // returns for `main` only
+    // not `rt_panic`: a debugger has reported the fault and would stop there once more
+    std::fflush(stdout);
+    std::fprintf(stderr, "panic: %s at <unknown>:0:0\n", panicMessage(PANIC_STACK_OVERFLOW));
+    _exit(101);
 }
 
 thread_local stack_t tlsPreviousStack{};
