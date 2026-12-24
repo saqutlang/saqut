@@ -33,6 +33,9 @@
 - Biten bir alt sürecin `input` tanıtıcısı program sonuna kadar açık kalıyordu.
 - Yarıda kesilen `build` ve `bench` geçici klasörünü bırakıyordu.
 - `main`'in yığını taşınca ya da çok fazla thread açılınca, çıktı dosyaya veya boruya gidiyorsa önceki `print` satırları kayboluyordu.
+- `"x" + a.toString() + oku()?` gibi bir ifadede `oku()` hata verince (ya da `return`, `break`, `continue`, `yield` ile çıkılınca) önce hesaplanan değerlerin belleği geri verilmiyordu.
+- Alandan okunan bir değer ile `??` aynı çağrının argümanlarıysa derleyici iç hata verebiliyordu.
+- Bozuk UTF-8 içeren metinde `for..in`, `length` ve `at`'ten farklı sayıda harf veriyor, metnin sonundan taşabiliyordu; artık üçü aynı.
 
 ## 2.0.0-beta.1 (2026-12-24)
 
