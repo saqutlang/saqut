@@ -311,11 +311,11 @@ class CompletionTest(AutoImportCase):
         self.assertEqual(found(), [])
 
     def test_editor_text_counts(self):
-        uri, text, offset, _ = self.complete(main_using("uns|"))
+        uri, text, offset, _ = self.complete(main_using("qunsa|"))
         other = self.open("other.sqt", "int a() { return 1; }\n")
-        self.server.change(other, 2, "export int unsaved() { return 1; }\n")
+        self.server.change(other, 2, "export int qunsaved() { return 1; }\n")
         labels = [i["label"] for i in self.imported(self.complete_raw(uri, text, offset))]
-        self.assertEqual(labels, ["unsaved"])
+        self.assertEqual(labels, ["qunsaved"])
         self.server.notify("textDocument/didClose", {"textDocument": {"uri": other}})
         self.assertEqual(self.imported(self.complete_raw(uri, text, offset)), [])
 
