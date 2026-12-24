@@ -1,7 +1,6 @@
 // std "fs": `File` — opening, reading, lines, writing, position, size, closing, threads.
 // TEMP_DIR
 import { openRead, openWrite, openAppend, openUpdate, File, readFile, writeFile, mkdir } from "fs";
-import { exec, ExecResult } from "process";
 
 string text(data : byte[]) {
     return data as string;
@@ -150,15 +149,21 @@ Result<void> shared_() {
     return;
 }
 
-// A child process does not inherit an open file.
+// The descriptor is closed by `exec` (O_CLOEXEC), read from /proc: it is the one at position 12345.
 Result<void> inherited() {
     let file : File = openWrite("secret-handle")?;
-    let listing : ExecResult = exec("ls", ["-l", "/proc/self/fd"])?;
-    let seen : string = listing.output as string;
-    if (seen.contains("secret-handle")) {
-        print("inherited");
-    } else {
-        print("not inherited");
+    file.seek(12345)?;
+    for (let i : int = 3; i < 200; i += 1) {
+        let data : byte[] = readFile("/proc/self/fdinfo/" + (i as string)) catch e {
+            continue;
+        };
+        let text_ : string = data as string;
+        if (!text_.contains("pos:\t12345")) {
+            continue;
+        }
+        // octal digits with a leading 0: eight of them when the bit 02000000 is set
+        let flags : string = text_.split("flags:\t")[1].split("\n")[0];
+        print(flags.byteLength);
     }
     file.close();
     return;
@@ -200,6 +205,10 @@ void main() {
 }
 
 
+
+
+
+
 // OUTPUT: [one] 4
 // OUTPUT: <tw> 6
 // OUTPUT: [oCR] 9
@@ -223,7 +232,7 @@ void main() {
 // OUTPUT: 100000 [end] (end)
 // OUTPUT: 99994 <>
 // OUTPUT: 200 (end)
-// OUTPUT: not inherited
+// OUTPUT: 8
 // OUTPUT: openRead "missing": No such file or directory
 // OUTPUT: openUpdate "missing": No such file or directory
 // OUTPUT: openRead "dir": Is a directory
