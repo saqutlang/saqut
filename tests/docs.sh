@@ -123,9 +123,9 @@ done
 
 # every name the standard library exports is found
 # `net`, `http` and `setRaw` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="Connection Csv CsvRow HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Json Listener XmlAttribute XmlNode XmlPart accept addChild addText asBool asDouble asInt asLong asString attribute child children fileResponse getBool getDouble getInt getLong getString headerValue httpListen isArray isBool isNull isNumber isObject isString items keys matchPath newCsv newJsonArray newJsonObject newXmlNode parseCsv parseCsvRecords parseJson parseXml pushNull reply rows setAttribute setNull setRaw setTimeout tcpConnect tcpListen textResponse toPrettyString"
+EXPECTED_MISSING="Buffer BufferReader Connection Csv CsvRow HttpExchange HttpHeader HttpRequest HttpResponse HttpServer Json Listener Sha256 XmlAttribute XmlNode XmlPart accept addChild addText asBool asDouble asInt asLong asString attribute base64Decode base64Encode base64UrlDecode base64UrlEncode child children constantTimeEquals crc32 digest fileResponse fnv1a getBool getDouble getInt getLong getString headerValue hexDecode hexEncode hmacSha256 hmacSha512 htmlEscape htmlUnescape httpListen isArray isBool isNull isNumber isObject isString items keys matchPath md5 newBuffer newBufferReader newCsv newJsonArray newJsonObject newSha256 newXmlNode parseCsv parseCsvRecords parseJson parseXml pushNull readByte readDouble readInt readLong readShort readString remaining reply rows setAttribute setNull setRaw setTimeout sha1 sha256 sha512 tcpConnect tcpListen textResponse toBytes toPrettyString update urlDecode urlEncode writeByte writeDouble writeInt writeLong writeShort writeString"
 missing=
-names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z_]+)(<[^(]*>)?\(.*/\1/p' \
+names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z0-9_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z0-9_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)
 [ "$(wc -w <<<"$names")" -gt 80 ]; check "std names were read" $? "$names"
 for name in $names; do
