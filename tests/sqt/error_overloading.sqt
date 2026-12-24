@@ -1,11 +1,11 @@
-struct Point { x : int; }
+struct Point { x : int; } struct Other { x : int; }
 void f(x : int) { }
 void f(x : long) { }
 int f(y : int) { return 0; }
 void g(x : int) { }
 void g(x : string) { }
 void h(p : Point) { }
-void h(n : int) { }
+void h(o : Other) { }
 int main() {
     f(true);
     g(1, 2);

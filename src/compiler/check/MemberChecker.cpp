@@ -253,15 +253,23 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
 }
 
 // Several std members of one name and arity: exactly one takes exactly the argument types, as with
-// overloaded functions. A literal takes its context only where every candidate agrees.
+// overloaded functions. A number literal takes its context only where every candidate agrees.
 Ty MemberChecker::checkStandardOverload(const SyntaxNode &node,
                                         const std::vector<FunctionInfo *> &overloads) {
     const SyntaxNode &callee = *node.children[0];
     std::vector<Ty> arguments = {overloads.front()->parameters[0]};
+    std::vector<size_t> deferred;
     for (size_t i = 1; i < node.children.size(); ++i) {
         Ty shared = CallChecker::sharedParameter(overloads, i);
-        arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
+        if (shared == Ty::Error && CallChecker::compositeLiteral(*node.children[i]) != nullptr) {
+            deferred.push_back(i);
+            arguments.push_back(Ty::Error);
+        } else {
+            arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
+        }
     }
+    if (!deferred.empty())
+        check_.calls.checkDeferredLiterals(node, overloads, arguments, deferred, 1);
     for (Ty argument : arguments)
         if (argument == Ty::Error)
             return Ty::Error;
