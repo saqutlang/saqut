@@ -290,7 +290,9 @@ export Result<string> xmlAttributeValue(reader : XmlReader) {
         if (value == 38 || value == 9 || value == 10) {
             pieces.push(xmlSlice(reader.source, start, reader.at));
             if (value == 38) {
-                pieces.push(xmlReference(reader)?);
+                // not `push(xmlReference(reader)?)`: the compiler leaks `pieces` there on failure
+                let piece : string = xmlReference(reader)?;
+                pieces.push(piece);
             } else {
                 pieces.push(" ");
                 reader.at += 1;

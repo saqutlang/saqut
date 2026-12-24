@@ -153,7 +153,11 @@ Result<void> xmlCdata(reader : XmlReader, open : XmlOpen) {
     return;
 }
 
+// `<!` that is not a comment and, outside the root element, not a CDATA section either.
 Result<void> xmlRefuseDeclaration(reader : XmlReader) {
+    if (xmlLooksAt(reader, "<![CDATA[")) {
+        return Error(xmlError(reader, reader.at, "CDATA is only allowed inside the root element"));
+    }
     if (xmlLooksAt(reader, "<!DOCTYPE")) {
         return Error(xmlError(reader, reader.at, "a DOCTYPE is not allowed: DTDs and entity " +
                                                      "definitions are not supported"));
@@ -172,7 +176,9 @@ Result<void> xmlContent(reader : XmlReader, open : XmlOpen[]) {
                                                      xmlPlace(reader.source, top.start) + ")"));
     }
     if (value == 38) {
-        top.pieces.push(xmlReference(reader)?);
+        // not `push(xmlReference(reader)?)`: the compiler leaks `top.pieces` there on failure
+        let piece : string = xmlReference(reader)?;
+        top.pieces.push(piece);
     } else if (value != 60) {
         xmlCharacterData(reader, top)?;
     } else if (xmlByte(reader.source, reader.at + 1) == 47) {
@@ -239,7 +245,8 @@ export Result<XmlNode> xmlDocument(text : string) {
     if (xmlByte(text, 0) == 239 && xmlByte(text, 1) == 187 && xmlByte(text, 2) == 191) { // byte order mark
         reader.at = 3;
     }
-    if (xmlLooksAt(reader, "<?xml") && xmlIsSpace(xmlByte(reader.source, reader.at + 5))) {
+    let after : int = xmlByte(reader.source, reader.at + 5);
+    if (xmlLooksAt(reader, "<?xml") && (xmlIsSpace(after) || after == 63)) {
         xmlDeclaration(reader)?;
     }
     xmlOutside(reader)?;
