@@ -158,8 +158,11 @@ void park(Scheduler &scheduler, GreenThread *thread) {
     // The other side of unparkThread: it stores the token and then reads the state, this stores
     // the state and then reads the token. Both sequentially consistent, so at least one of the two
     // sees the other's write, and the compare-and-swap lets only one of them queue the thread.
-    thread->state.store(ThreadState::Parked);
-    ThreadState parked = ThreadState::Parked;
+    // mutation 744: a group member parks like any other thread and is woken without the lock
+    ThreadState parked = thread->grouped.load() && compilerMutation() != 744
+                             ? ThreadState::ParkedMember
+                             : ThreadState::Parked;
+    thread->state.store(parked);
     if (compilerMutation() != 223 && // mutation 223: the token is not looked at again
         thread->unparkToken.load() &&
         thread->state.compare_exchange_strong(parked, ThreadState::Ready))
@@ -268,8 +271,9 @@ void unparkLocked(Scheduler &scheduler, ThreadRef ref, Worker *waker) {
     if (thread->id.load() != ref.id)
         return;
     thread->unparkToken.store(true);
-    ThreadState parked = ThreadState::Parked;
-    if (thread->state.compare_exchange_strong(parked, ThreadState::Ready))
+    ThreadState seen = thread->state.load();
+    // if the state changes in between, the thread has run since the token was stored
+    if (isParked(seen) && thread->state.compare_exchange_strong(seen, ThreadState::Ready))
         makeReady(scheduler, thread, waker);
 }
 

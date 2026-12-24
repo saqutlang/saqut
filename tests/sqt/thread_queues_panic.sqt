@@ -1,0 +1,38 @@
+// A thread wakes its siblings, which wait in its worker's own queue, and panics at once: they run
+// all the same (preemption is off).
+// OUTPUT: 8
+
+import { setPreemption, sleep } from "thread";
+
+void sibling(start : channel<bool>, done : channel<bool>) {
+    start.receive();
+    done.send(true);
+}
+
+void failing(starts : channel<bool>[]) {
+    for (const start : channel<bool> in starts) {
+        start.send(true);
+    }
+    let data : int[] = [];
+    print(data[0]);
+}
+
+int main() {
+    let done : channel<bool> = channel<bool>(8);
+    let starts : channel<bool>[] = [];
+    for (let i : int = 0; i < 8; i += 1) {
+        let start : channel<bool> = channel<bool>(1);
+        starts.push(start);
+        spawn sibling(start, done);
+    }
+    sleep(20); // the siblings are parked
+    setPreemption(false);
+    spawn failing(copy starts);
+    let count : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        done.receive();
+        count += 1;
+    }
+    print(count);
+    return 0;
+}

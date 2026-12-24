@@ -31,7 +31,13 @@ inline constexpr bool kAsanFibers = true;
 inline constexpr bool kAsanFibers = false;
 #endif
 
-enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done };
+// `ParkedMember`: parked while in a callback group. Waking it takes the scheduler lock, because a
+// panic in the group may drop it; a plain `Parked` thread can be woken without the lock, and
+// whoever wins the change to `Ready` is the only one that can touch the record until it is queued.
+enum class ThreadState : uint8_t { Ready, Running, Parked, Sleeping, Done, ParkedMember };
+inline bool isParked(ThreadState state) {
+    return state == ThreadState::Parked || state == ThreadState::ParkedMember;
+}
 
 struct GreenThread;
 struct Handle;

@@ -72,7 +72,7 @@ std::vector<Thread> Engine::listThreads() {
         Thread thread;
         thread.id = remote.id;
         thread.state = stateText(remote.state);
-        if (static_cast<rt::ThreadState>(remote.state) == rt::ThreadState::Parked)
+        if (rt::isParked(static_cast<rt::ThreadState>(remote.state)))
             thread.state = waitingState(remote);
         std::string entry = session.symbols.nameAt(remote.entry);
         thread.name = remote.id == 1 ? "main" : !entry.empty() ? entry : "thread";

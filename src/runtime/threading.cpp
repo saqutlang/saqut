@@ -11,6 +11,7 @@
 #include "support/CompilerMutation.h"
 
 #include <cstdlib>
+#include <ctime>
 
 #ifdef SAQUT_ASAN_BUILD
 #include <sanitizer/common_interface_defs.h>
@@ -124,6 +125,32 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
 
 void finishPanicked(void *) { finishThread(true); }
 
+// Test builds: mutations 744 and 745 hold a waker between winning a thread and queueing it, so that
+// another member of a group can panic meanwhile (not on a callback thread: the panicking one has to
+// run). 745 changes nothing else.
+void widenWakeWindow([[maybe_unused]] GreenThread *thread) {
+    int mutation = saqut::compilerMutation();
+    if ((mutation == 744 || mutation == 745) && !thread->isCallback) {
+        timespec wait{0, 5000000};
+        nanosleep(&wait, nullptr);
+    }
+}
+
+// Mutation 744 only: what was done when a group member could be won without the lock. The number
+// read here is that of a dropped thread (0) when the drop came first, and the dead record is
+// queued.
+bool wokeDroppedMember(Scheduler &scheduler, GreenThread *thread) {
+    if (saqut::compilerMutation() != 744)
+        return false;
+    int64_t woken = thread->id.load();
+    if (!thread->grouped.load())
+        return false;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    if (thread->id.load() == woken)
+        makeReady(scheduler, thread);
+    return true;
+}
+
 } // namespace
 
 void switchToScheduler(SwitchReason reason) {
@@ -205,29 +232,28 @@ void unparkThread(ThreadRef ref) {
     if (thread->id.load() != ref.id)
         return;
     thread->unparkToken.store(true);
-    if (thread->state.load() != ThreadState::Parked)
+    ThreadState state = thread->state.load();
+    if (!isParked(state))
         return; // its next park, or the loop that is parking it, sees the token
     stackHeadroom();
     Scheduler &scheduler = *thread->isolate->scheduler;
     Worker *waker = currentThread()->worker;
-    if (!hasOwnQueues(scheduler) || thread->grouped.load(std::memory_order_acquire)) {
+    if (!hasOwnQueues(scheduler) || state == ThreadState::ParkedMember) {
         std::lock_guard<std::mutex> lock(scheduler.lock);
         unparkLocked(scheduler, ref, waker);
         return;
     }
+    // Fails when it has become a member meanwhile: it has run since the token was stored.
     ThreadState parked = ThreadState::Parked;
     if (!thread->state.compare_exchange_strong(parked, ThreadState::Ready))
         return;
-    // Won: it is in no queue, so only this call queues it. The record may have gone to another
-    // thread since the number was compared (a spurious wake-up, which every park allows).
-    int64_t woken = thread->id.load();
-    if (thread->grouped.load(std::memory_order_acquire)) {
-        // a callback group is queued under the lock; a panic in it may have dropped the thread
-        std::lock_guard<std::mutex> lock(scheduler.lock);
-        if (thread->id.load() == woken)
-            makeReady(scheduler, thread);
+    // Won: it was parked outside any group, is in no queue and cannot run, so it cannot join one;
+    // nothing but this call touches the record until it is queued. (The record may have gone to
+    // another thread since the number was compared: then that one gets a spurious wake-up, which
+    // every park allows, and the same holds for it.)
+    widenWakeWindow(thread);
+    if (wokeDroppedMember(scheduler, thread))
         return;
-    }
     queueWoken(*waker, thread);
     wakeForLocalWork(scheduler);
 }
