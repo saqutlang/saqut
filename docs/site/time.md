@@ -286,7 +286,7 @@ int main() {
 1782907200000
 180
 2026-07-01T15:00:00.000+03:00
-zoneOffset "Mars/Base": readFile "/usr/share/zoneinfo/Mars/Base": No such file or directory
+zoneOffset "Mars/Base": unknown time zone
 ```
 
 For the computer's own zone:
