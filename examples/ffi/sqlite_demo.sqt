@@ -1,0 +1,33 @@
+// saqut run sqlite_demo.sqt
+import { openDatabase, value, nullValue, Database, Rows } from "sqlite.sqt";
+
+Result<void> work() {
+    let db : Database = openDatabase(":memory:")?;
+    db.execute("create table person (id integer primary key, name text, age int)", [])?;
+    db.transaction(Result<void>() {
+        db.execute("insert into person (name, age) values (?, ?)",
+                   [value("Ada O'Brien"), value(36)])?;
+        db.execute("insert into person (name, age) values (?, ?)",
+                   [value("Çağrı 🚀"), nullValue()])?;
+        return;
+    })?;
+
+    let rows : Rows = db.query("select id, name, age from person where id >= ? order by id",
+                               [value(1)])?;
+    while (rows.next()?) {
+        let age : string = "unknown";
+        if (!rows.isNull(2)?) {
+            age = rows.getInt(2)? as string;
+        }
+        print((rows.getLong(0)? as string) + " " + rows.getText(1)? + " " + age);
+    }
+    db.close();
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message + " (" + e.code + ")");
+    };
+    return 0;
+}
