@@ -1,0 +1,42 @@
+// The addresses of an `optional` block are asked from the runtime by their place among its symbols,
+// the `frees` functions among them: each function and each `frees` finds its own.
+// OUTPUT: false
+// OUTPUT: made 1 new 2 7 true 2
+// STDERR: is not loaded
+// OUTPUT: made 3 3
+// EXIT: 0
+extern optional "libsaqutprobe.so" as probe {
+    struct Named {
+        name : string;
+        number : int;
+        note : opt<string>;
+    }
+    string probe_made(number : int) frees probe_give_back;
+    Named probe_new_named(number : int) frees probe_give_named;
+    int probe_int(v : int);
+    int probe_given_back();
+}
+
+int main() {
+    let early : channel<bool> = channel<bool>(1);
+    spawn before(early);
+    let ran : bool = early.receive() ?? false;
+    print(ran as string);
+    probe.load() catch e {
+        print(e.message);
+        return 1;
+    };
+    let text : string = probe_made(1);
+    let named : Named = probe_new_named(2);
+    print(text + " " + named.name + " " + (probe_int(7) as string) + " " +
+          ((probe_given_back() > 0) as string) + " " + (probe_given_back() as string));
+    print(probe_made(3) + " " + (probe_given_back() as string));
+    return 0;
+}
+
+// a call before `load()` ends the thread that makes it
+void before(ran : channel<bool>) {
+    ran.send(false);
+    probe_int(1);
+    ran.send(true);
+}
