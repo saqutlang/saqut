@@ -45,7 +45,6 @@ bool replaceStandardOutput(const std::string &target) {
         if (pipe(ends) != 0)
             return false;
         close(ends[0]);
-        std::signal(SIGPIPE, SIG_DFL);
     } else {
         ends[1] = open(target.c_str(), O_WRONLY);
     }
@@ -54,6 +53,9 @@ bool replaceStandardOutput(const std::string &target) {
 
 int runInThisProcess(const std::string &path, const backend::JitOptions &options,
                      const RunSetup &setup) {
+    // A shell or a CI runner may hand SIGPIPE down as ignored; a write that raises it would then
+    // only fail and the test could not see it (mutations 347 and 809).
+    std::signal(SIGPIPE, SIG_DFL);
     if (setup.cycles == "off")
         rt::setCycleMode(rt::CycleMode::Off);
     else if (setup.cycles == "manual")
