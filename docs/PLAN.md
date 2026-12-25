@@ -232,7 +232,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
     2. `errno`: çağrı dönüşünde saklanıp okutulacak; yazımı yok.
     3. Kütüphane dosyasında `saqut check` "no main function" der (FFI'ye özgü değil, komut davranışı: kullanıcıya sorulur).
   - **2.0'a girer (K-176).** Kalan: ödünç tutamaç birikmesi, ASan, `v2`'ye birleşme, sitede C kütüphanesi sayfası ve modül sayfaları, sonra yeni beta (yayım onayı kullanıcıdan).
-  - **SDL iptal (K-175):** SDL3 modülü yazılmayacak; imza taslağı `deneysel-sdl` dalında durur. Aşağıda geçen `SDL_*` adları yalnız eski örneklerdir. Sıradaki bağlama MySQL.
+  - **SDL iptal (K-175):** SDL3 modülü yazılmayacak; imza taslağı `deneysel-sdl` dalında durur. Aşağıda geçen `SDL_*` adları yalnız eski örneklerdir. MySQL bağlaması durduruldu (kullanıcı, 2026-12-25); yalnız kullanıcının sözüyle başlar.
   - **Dilim 4 tasarımı: blok içi `struct` (mimar, 2026-12-25):** struct saQut tarafında sıradan bir değerdir, C yerleşimi yalnız sınırda kurulur; saQut nesnesinin adresi C'ye hiç verilmez.
     1. Yazım: `struct SDL_FRect { x : f32; y : f32; w : f32; h : f32; }`. Alan sırası C'deki sıradır, hizalama ve boşluklar SysV x86-64 kuralıyla hesaplanır. Alan tipleri: blok tipleri, iç içe blok struct'ı. saQut kodu `f32`'yi `double`, `i8/i16`'yı `int` görür; yaratma ve okuma öteki struct'lar gibidir.
     2. `f(r : SDL_FRect)`: C'ye geçici bir kopyanın adresi gider, C'nin yazdığı atılır. `f(out r : SDL_FRect)`: kopya gider, dönünce geri okunur. `opt<…>` parametre `null` ise NULL. Dönüş `SDL_FRect` ya da `opt<SDL_FRect>`: C'nin verdiği adresten kopyalanır, bellek C'de kalır; `frees f` varsa kopyadan sonra bırakılır.
