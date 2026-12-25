@@ -7,6 +7,7 @@
 // OUTPUT: 6
 // OUTPUT: 3
 // OUTPUT: 9 4
+// OUTPUT: 5
 extern "libsaqutprobe.so" {
     void probe_outs(out a : bool, out b : byte, out c : int, out d : uint, out e : long,
                     out f : ulong, out g : double, out h : f32, out i : i8, out j : i16,
@@ -63,5 +64,13 @@ int main() {
     probe_divide(out + 0, 2, out out, out left);
     print(((rounds + 1) as string));
     print(((out + 5) as string) + " " + (out as string));
+    // the bound of the loop changes inside it
+    let bound : int = 10000;
+    let turns : int = 0;
+    for (let n : int = 0; n < bound; n += 1) {
+        probe_divide(5, 1, out bound, out left);
+        turns += 1;
+    }
+    print(turns as string);
     return 0;
 }
