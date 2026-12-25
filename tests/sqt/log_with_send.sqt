@@ -1,0 +1,84 @@
+// `log`: a logger made by `with` shares nothing with its parent, so it can be given to a thread
+// while the parent stays in use; lines of loggers of one parent are never mixed.
+// OUTPUT: 1500 1500
+// OUTPUT: 1 1 1
+// NO_LEAK
+import { logToFile, Logger } from "log";
+import { createTempDirectory, readFile, removeAll } from "fs";
+import { decode } from "utf8";
+
+void work(log : Logger, done : channel<int>) {
+    for (let i : int = 0; i < 250; i += 1) {
+        log.info("abcdefghijklmnopqrstuvwxyz".repeat(20));
+    }
+    done.send(1);
+}
+
+Result<Logger> chained(path : string) {
+    return logToFile(path)?.with("a", 1).with("b", true);
+}
+
+void once(log : Logger, done : channel<int>) {
+    log.info("once");
+    done.send(1);
+}
+
+Result<void> run(folder : string) {
+    let path : string = folder + "/t.log";
+    let log : Logger = logToFile(path)?;
+    let done : channel<int> = channel<int>(8);
+    for (let n : int = 0; n < 6; n += 1) {
+        // straight from the call, and through a local, in a loop
+        if (n % 2 == 0) {
+            spawn work(log.with("thread", n), done);
+        } else {
+            let mine : Logger = log.with("thread", "t").with("n", n);
+            spawn work(move mine, done);
+        }
+    }
+    let finished : int = 0;
+    for (const one : int in done) {
+        finished += one;
+        if (finished == 6) {
+            break;
+        }
+    }
+    let lines : string[] = decode(readFile(path)?)?.split("\n");
+    let whole : int = 0;
+    for (const line : string in lines) {
+        if (line.startsWith("[") &&
+            line.contains(" INFO  " + "abcdefghijklmnopqrstuvwxyz".repeat(20) + " thread=")) {
+            whole += 1;
+        }
+    }
+    print((lines.length - 1).toString() + " " + whole.toString());
+
+    // the parent is still usable; a logger made from a temporary parent can go too
+    let other : string = folder + "/o.log";
+    spawn once(chained(other)?, done);
+    for (const one : int in done) {
+        break;
+    }
+    log.with("x", "").info("parent");
+    log.close();
+    let parent : string = decode(readFile(path)?)?;
+    let child : string = decode(readFile(other)?)?;
+    print((parent.split(" parent x=\"\"").length - 1).toString() + " " +
+          (child.split(" once a=1 b=true").length - 1).toString() + " " +
+          (child.split("\n").length - 1).toString());
+    return;
+}
+
+int main() {
+    let folder : string = createTempDirectory("saqut-log") catch e {
+        print(e.message);
+        return 1;
+    };
+    run(folder) catch e {
+        print(e.message);
+    };
+    removeAll(folder) catch e {
+        print(e.message);
+    };
+    return 0;
+}

@@ -114,10 +114,21 @@ string logValue(value : string) {
 
 // ======== fields
 
+// The same open file in a struct of its own. A logger must share nothing with the one it was made
+// from, or it could not be moved to a thread; the file is named by its id, which stays the same.
+opt<File> logSameFile(file : opt<File>) {
+    let held : File = file else {
+        return null;
+    };
+    let same : File = {id = held.id, path = held.path};
+    return same;
+}
+
 // A new logger whose lines end with `key=value` after those of `self`; `self` stays as it is.
 export Logger with(self : Logger, key : string, value : string) {
     let fields : string = self.fields + " " + logKey(key) + "=" + logValue(value);
-    return {level = self.level, fields = fields, file = self.file, colored = self.colored};
+    return {level = self.level, fields = fields, file = logSameFile(self.file),
+            colored = self.colored};
 }
 
 export Logger with(self : Logger, key : string, value : int) {
