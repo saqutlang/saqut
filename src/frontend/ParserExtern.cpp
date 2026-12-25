@@ -1,0 +1,170 @@
+// `extern "libfoo.so" { ... }`: the functions of a C library, declared without bodies
+// (DECISIONS.md K-164, K-170). `extern`, `out` and the words of the block are ordinary names
+// everywhere else. What later versions add is named here and refused.
+#include "frontend/Parser.h"
+#include "support/CompilerMutation.h"
+
+namespace saqut::frontend {
+
+namespace {
+
+constexpr std::string_view kLater = " is not in this version of saQut";
+
+} // namespace
+
+bool Parser::looksLikeExternBlock() const {
+    if (!at(TokenKind::Identifier) || current().text != "extern")
+        return false;
+    const Token &next = lookahead(1);
+    return next.kind == TokenKind::StringLiteral ||
+           (next.kind == TokenKind::Identifier && next.text == "optional");
+}
+
+SyntaxNode *Parser::parseExternBlock() {
+    size_t begin = advance().span.begin; // `extern`
+    SyntaxNode *block = makeNode(NodeKind::ExternBlock, begin);
+    if (at(TokenKind::Identifier)) { // `optional`
+        error(DiagnosticCode::NotSupportedYet, spanOf(current()),
+              "`extern optional`" + std::string(kLater),
+              "remove `optional`: the program then needs the library to start");
+        while (!at(TokenKind::LeftBrace) && !atEnd())
+            advance();
+        skipGroup();
+        block->span = spanFrom(begin);
+        return block;
+    }
+    do {
+        if (!at(TokenKind::StringLiteral)) {
+            error(DiagnosticCode::ExpectedToken, spanOf(current()),
+                  "a library name in quotes was expected, found: " + describe(current()));
+            break;
+        }
+        block->children.push_back(parseLiteral(NodeKind::String));
+    } while (accept(TokenKind::Comma));
+    if (expect(TokenKind::LeftBrace, "`extern \"library\" { ... }`")) {
+        while (!at(TokenKind::RightBrace) && !atEnd()) {
+            size_t mark = progressMark();
+            if (const SyntaxNode *function = parseExternItem())
+                block->children.push_back(function);
+            ensureProgress(mark);
+        }
+        expect(TokenKind::RightBrace, "the end of an `extern` block");
+    }
+    block->span = spanFrom(begin);
+    return block;
+}
+
+// Refuses what starts at the current token and skips it: to its `;` or past its braces.
+const SyntaxNode *Parser::rejectExternItem(const std::string &what, const std::string &hint) {
+    error(DiagnosticCode::NotSupportedYet, spanOf(current()), what + std::string(kLater), hint);
+    while (!atEnd() && !at(TokenKind::RightBrace)) {
+        if (at(TokenKind::LeftBrace)) {
+            skipGroup();
+            accept(TokenKind::Semicolon);
+            break;
+        }
+        if (at(TokenKind::LeftParen)) {
+            skipGroup();
+            continue;
+        }
+        if (advance().kind == TokenKind::Semicolon)
+            break;
+    }
+    return nullptr;
+}
+
+const SyntaxNode *Parser::parseExternItem() {
+    if (at(TokenKind::Struct))
+        return rejectExternItem("a `struct` in an `extern` block", "");
+    if (at(TokenKind::Identifier)) { // no C type has these names
+        if (current().text == "handle")
+            return rejectExternItem("`handle`", "");
+        if (current().text == "borrowed")
+            return rejectExternItem("`borrowed`", "");
+    }
+    size_t begin = current().span.begin;
+    const SyntaxNode *returnType = parseType(false);
+    if (returnType->kind == NodeKind::Missing || !at(TokenKind::Identifier)) {
+        if (returnType->kind != NodeKind::Missing)
+            error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                  "the name of the C function was expected, found: " + describe(current()),
+                  "`int name(value : int);`");
+        skipExternRest();
+        return nullptr;
+    }
+    Token name = advance();
+    SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
+    const SyntaxNode *parameters = parseExternParameters();
+    if (at(TokenKind::Identifier) && current().text == "frees")
+        return rejectExternItem("`frees`", "the returned text is copied; C keeps its own");
+    if (at(TokenKind::LeftBrace)) {
+        error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+              "a function of an `extern` block has no body",
+              "end the declaration with `;`: the code is in the library");
+        skipGroup();
+    } else {
+        expect(TokenKind::Semicolon, "`;` after a function of an `extern` block");
+    }
+    SyntaxNode *body = makeNode(NodeKind::ForeignBody, previousEnd_, name.text);
+    function->children = {returnType, parameters, body};
+    function->span = spanFrom(begin);
+    return function;
+}
+
+void Parser::skipExternRest() {
+    while (!atEnd() && !at(TokenKind::RightBrace)) {
+        if (at(TokenKind::LeftParen) || at(TokenKind::LeftBrace)) {
+            skipGroup();
+            continue;
+        }
+        if (advance().kind == TokenKind::Semicolon)
+            break;
+    }
+}
+
+const SyntaxNode *Parser::parseExternParameters() {
+    SyntaxNode *list = makeNode(NodeKind::ParameterList, current().span.begin);
+    if (!expect(TokenKind::LeftParen, "parameter list"))
+        return list;
+    if (!at(TokenKind::RightParen)) {
+        do {
+            size_t begin = current().span.begin;
+            bool out = false;
+            if (at(TokenKind::Ellipsis)) {
+                error(DiagnosticCode::NotSupportedYet, spanOf(current()),
+                      "a variadic C function" + std::string(kLater));
+                advance();
+                continue;
+            }
+            if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Identifier) {
+                if (current().text == "closes") {
+                    error(DiagnosticCode::NotSupportedYet, spanOf(current()),
+                          "`closes`" + std::string(kLater));
+                    advance();
+                } else if (current().text == "out") {
+                    advance();
+                    out = true;
+                }
+            }
+            if (!at(TokenKind::Identifier)) {
+                error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                      "a parameter name was expected, found: " + describe(current()),
+                      "write `name : type`");
+                break;
+            }
+            SyntaxNode *parameter = makeNode(NodeKind::Parameter, begin, advance().text);
+            parameter->modifier = out ? "out" : "";
+            if (expect(TokenKind::Colon, "`name : type`"))
+                parameter->children = {parseType()};
+            else
+                parameter->children = {makeMissing()};
+            parameter->span = spanFrom(begin);
+            list->children.push_back(parameter);
+        } while (accept(TokenKind::Comma));
+    }
+    expect(TokenKind::RightParen, "parameter list closing");
+    list->span = spanFrom(list->span.begin);
+    return list;
+}
+
+} // namespace saqut::frontend

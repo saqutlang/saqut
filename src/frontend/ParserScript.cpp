@@ -43,7 +43,7 @@ bool Parser::startsDeclaration() const {
     case TokenKind::Private:
         return true;
     default:
-        return looksLikeFunction() || looksLikeGenericFunction();
+        return looksLikeExternBlock() || looksLikeFunction() || looksLikeGenericFunction();
     }
 }
 

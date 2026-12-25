@@ -55,6 +55,13 @@ class Parser {
     void deferBodies() { deferBodies_ = true; }
     // Parses the skipped body `block` into its children.
     void parseDeferred(SyntaxNode &block);
+    // ParserExtern.cpp: `extern "library" { ... }`
+    bool looksLikeExternBlock() const;
+    SyntaxNode *parseExternBlock();
+    const SyntaxNode *parseExternItem();
+    const SyntaxNode *parseExternParameters();
+    const SyntaxNode *rejectExternItem(const std::string &what, const std::string &hint);
+    void skipExternRest();
     // ParserScript.cpp
     const SyntaxNode *parseScript(std::vector<const SyntaxNode *> &statements);
     void clampEmptyNodes(const SyntaxNode *root);
@@ -109,6 +116,8 @@ class Parser {
     const SyntaxNode *parsePostfix();
     const SyntaxNode *parseCastSuffix(const SyntaxNode *operand);
     const SyntaxNode *parseCallArguments(const SyntaxNode *callee);
+    // `out` followed by a name, a literal or `this`; `out(x)` and `out - 1` stay what they were
+    bool startsOutOperand() const;
     // ParserTypeArguments.cpp: `name<int, string>(`
     bool atExplicitTypeArguments(std::string_view name) const;
     const SyntaxNode *parseExplicitTypeArguments(const SyntaxNode *name);

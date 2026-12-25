@@ -126,6 +126,12 @@ SyntaxNode *Parser::parseDeclaration(bool topLevel) {
     case TokenKind::Import:
         break;
     default:
+        if (looksLikeExternBlock()) {
+            if (!topLevel)
+                error(DiagnosticCode::MisplacedDeclaration, spanOf(current()),
+                      "`extern` blocks are only allowed at file level");
+            return parseExternBlock();
+        }
         if (!looksLikeFunction() && !looksLikeGenericFunction())
             return nullptr;
         break;
@@ -180,6 +186,12 @@ SyntaxNode *Parser::parseExport(bool topLevel) {
         declaration = parseDeclaration(topLevel);
     } else {
         declaration = parseDeclaration(topLevel);
+        if (declaration != nullptr && declaration->kind == NodeKind::ExternBlock) {
+            error(DiagnosticCode::InvalidExport, keyword.span,
+                  "an `extern` block cannot be exported",
+                  "export a function or class of this file that calls it");
+            return declaration;
+        }
         if (declaration == nullptr) {
             error(DiagnosticCode::InvalidExport, keyword.span,
                   "a declaration was expected after `export`, found: " + describe(current()),

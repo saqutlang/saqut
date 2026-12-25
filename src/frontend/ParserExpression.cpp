@@ -230,6 +230,22 @@ const SyntaxNode *Parser::parsePostfix() {
     return expression;
 }
 
+bool Parser::startsOutOperand() const {
+    switch (lookahead(1).kind) {
+    case TokenKind::Identifier:
+    case TokenKind::IntegerLiteral:
+    case TokenKind::DoubleLiteral:
+    case TokenKind::StringLiteral:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::Null:
+    case TokenKind::This:
+        return true;
+    default:
+        return false;
+    }
+}
+
 const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
     advance(); // (
     SyntaxNode *call = makeNode(NodeKind::Call, callee->span.begin);
@@ -243,6 +259,13 @@ const SyntaxNode *Parser::parseCallArguments(const SyntaxNode *callee) {
                     makeNode(modifier.kind == TokenKind::Move ? NodeKind::MoveArgument
                                                               : NodeKind::CopyArgument,
                              modifier.span.begin);
+                argument->children = {value};
+                call->children.push_back(argument);
+            } else if (at(TokenKind::Identifier) && current().text == "out" &&
+                       startsOutOperand()) { // `f(out x)`: an `extern` function writes `x`
+                size_t outBegin = advance().span.begin;
+                const SyntaxNode *value = parseExpression();
+                SyntaxNode *argument = makeNode(NodeKind::OutArgument, outBegin);
                 argument->children = {value};
                 call->children.push_back(argument);
             } else if (at(TokenKind::Ellipsis)) { // `sum(...numbers)`

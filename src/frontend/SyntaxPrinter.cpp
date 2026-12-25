@@ -69,6 +69,9 @@ bool printNode(const SyntaxNode &node, std::string &out) {
             return false;
         out += ")";
         return true;
+    case NodeKind::OutArgument:
+        out += "out ";
+        return printNode(*node.children[0], out);
     case NodeKind::ShareArgument:
         out += "share ";
         return printNode(*node.children[0], out);

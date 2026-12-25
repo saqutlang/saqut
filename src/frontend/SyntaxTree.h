@@ -30,6 +30,8 @@
 //   ClassInterfaces?, members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]
 //   MemberGroup access [members...] Method [return type | Missing (constructor), ParameterList,
 //   block | Missing (interface)] text=name, modifier   Interface(exported) text=name [Method...]
+//   ExternBlock [String names..., Function(body ForeignBody)...]; an `out` parameter has
+//   modifier "out"   OutArgument [expression] (`out x` in a call)
 //   Super (`super`) Generics (DECISIONS.md L-7.7, 7.10): a Function gets TypeParameters as its 4th
 //   child, a Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
 //   text=name [constraint type?]
