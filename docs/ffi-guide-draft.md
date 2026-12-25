@@ -162,7 +162,7 @@ void worker(db : MYSQL) {
     if (mysql_query(db, "delete from sessions") != 0) {
         print(mysql_error(db));
     }
-    mysql_close(db);
+    db.close();
 }
 
 void start(db : MYSQL) {
@@ -170,9 +170,30 @@ void start(db : MYSQL) {
 }
 ```
 
-`BELİRSİZ`: bu yalnız bloğun dosyasında yazılabiliyor. Sınıf nesneleri thread'ler arasında taşınmaz ve
-tutamaç tipi dışarı verilemez; `Database` kullanan başka bir dosya bağlantıyı başka thread'e veremez.
-Her thread kendi bağlantısını açar ya da bağlantının sahibi thread'e kanaldan istek gönderilir.
+Class thread'ler arasında gitmez (K-166). Başka dosyadaki kod da bağlantıyı verebilsin diye saran class
+paketleyip açar: tutamacı taşıyan bir struct çıkarır, struct gider, alan thread onu yeni class'a sarar.
+
+```saqut
+// database.sqt, extern bloğunun dosyası
+export struct Link {
+    db : MYSQL; // dışarıdaki kod taşır, içini kullanamaz
+}
+
+export class Database {
+    private db : MYSQL;
+    constructor(link : Link) { this.db = link.db; }
+    public Link unwrap() { return {db = this.db}; }
+}
+```
+
+```saqut
+// main.sqt
+void worker(link : Link) {
+    let database : Database = new Database(link); // açar, yeniden sarar
+}
+
+spawn worker(database.unwrap());                  // paketler, sahiplik alana geçer
+```
 
 SDL penceresi gibi yalnız belli bir thread'de kullanılabilen şeylerde sorumluluk sizdedir.
 
