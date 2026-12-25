@@ -103,6 +103,9 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
             if (builtin != program_.builtinMembers.end() &&
                 builtin->second == BuiltinMember::ForeignClose)
                 return calls_.emitForeignClose(node);
+            if (builtin != program_.builtinMembers.end() &&
+                builtin->second == BuiltinMember::ForeignLoad)
+                return calls_.emitForeignLoad(node);
             return members_.emitMethodCall(node);
         }
         return calls_.emitCall(node);

@@ -1,0 +1,61 @@
+// `extern optional`: nothing is loaded before `main`; `load()` says what is missing, gives the same
+// answer again, and a block that is loaded works from any thread.
+// OUTPUT: started
+// OUTPUT: missing NotFound true
+// OUTPUT: true true
+// OUTPUT: 1 7
+// OUTPUT: 200
+extern optional "libsaqutnothing.so.3" as nothing {
+    void probe_nothing();
+}
+extern optional "libsaqutprobe.so" as probe {
+    int probe_version();
+    handle Box close(box) { probe_close(box); }
+    Box probe_open(tag : int);
+    int probe_tag(box : Box);
+    void probe_close(closes box : Box);
+}
+
+Result<void> start() {
+    probe.load()?;
+    return;
+}
+
+void worker(done : channel<int>) {
+    probe.load() catch e {};
+    done.send(probe_version());
+}
+
+int main() {
+    print("started");
+    let message : string = "";
+    let kind : ErrorType = ErrorType.Other;
+    nothing.load() catch e {
+        message = e.message;
+        kind = e.type;
+    };
+    print("missing " + kind.toString() + " " +
+          (message.contains("libsaqutnothing.so.3 (system)") as string));
+    let again : string = "";
+    nothing.load() catch e {
+        again = e.message;
+    };
+    let first : bool = true;
+    start() catch e {
+        first = false;
+    };
+    print(((again == message) as string) + " " + (first as string));
+    let box : Box = probe_open(7);
+    print((probe_version() as string) + " " + (probe_tag(box) as string));
+    box.close();
+    let done : channel<int> = channel<int>(16);
+    for (let i : int = 0; i < 200; i += 1) {
+        spawn worker(done);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum as string);
+    return 0;
+}

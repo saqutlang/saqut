@@ -10,6 +10,8 @@
 namespace saqut::compiler::emit {
 
 class CellEmitter;
+class ConversionEmitter;
+class ErrorEmitter;
 class FunctionDeclarations;
 class LambdaEmitter;
 class LocalEmitter;
@@ -18,12 +20,12 @@ class TypeEmitter;
 
 class ForeignEmitter {
   public:
-    ForeignEmitter(EmitterContext &context, CellEmitter &cells, FunctionDeclarations &functions,
-                   LambdaEmitter &lambdas, LocalEmitter &locals, ScopeEmitter &scopes,
-                   TypeEmitter &types)
+    ForeignEmitter(EmitterContext &context, CellEmitter &cells, ConversionEmitter &conversions,
+                   ErrorEmitter &errors, FunctionDeclarations &functions, LambdaEmitter &lambdas,
+                   LocalEmitter &locals, ScopeEmitter &scopes, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder), cells_(cells),
-          functions_(functions), lambdas_(lambdas), locals_(locals), scopes_(scopes),
-          types_(types) {}
+          conversions_(conversions), errors_(errors), functions_(functions), lambdas_(lambdas),
+          locals_(locals), scopes_(scopes), types_(types) {}
     // The globals and the function that loads the libraries; nothing without `extern` blocks.
     void emitLoader();
     hir::Function *loader() const { return loader_; }
@@ -32,12 +34,18 @@ class ForeignEmitter {
                  const std::vector<const frontend::SyntaxNode *> &argumentNodes,
                  const std::vector<Val> &arguments);
 
+    // `name.load()`: a `Result<void>`.
+    Val emitLoad(const frontend::SyntaxNode &node);
     // `handle.close()`.
     void emitClose(const frontend::SyntaxNode &node, const Val &handle);
 
   private:
     // Per `handle` type: what the runtime calls at a panic, and what makes a value of a pointer.
     void emitHandleHelpers();
+    // The pointers of a block; `optional` ones are filled by a function of their own.
+    void declarePointers(const TypedProgram::ExternLibrary &library);
+    void emitBlockOpening(const TypedProgram::ExternLibrary &library, const char *open);
+    hir::Function *emitOptionalLoader(size_t index);
     void emitCloserThunk(const StructInfo &handle);
     void emitMaker(const StructInfo &handle);
     Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType);
@@ -55,6 +63,8 @@ class ForeignEmitter {
     const TypedProgram &program_;
     hir::Builder &builder_;
     CellEmitter &cells_;
+    ConversionEmitter &conversions_;
+    ErrorEmitter &errors_;
     FunctionDeclarations &functions_;
     LambdaEmitter &lambdas_;
     LocalEmitter &locals_;
@@ -63,6 +73,14 @@ class ForeignEmitter {
     hir::Function *loader_ = nullptr;
     std::vector<hir::Function *> makers_;  // by handle type
     std::vector<hir::Function *> closers_; // by handle type; null without a closer
+    std::unordered_map<size_t, hir::Function *> optionalLoaders_; // by library
+    // the failure functions of `load()` calls, emitted after the bodies
+    std::vector<std::pair<hir::Function *, const frontend::SyntaxNode *>> loadResults_;
+
+  public:
+    void emitLoadResults();
+
+  private:
     std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> pointers_;
 };
 

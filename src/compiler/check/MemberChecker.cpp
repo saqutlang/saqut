@@ -83,12 +83,30 @@ MemberChecker::MemberLookup MemberChecker::typeMemberLookup(const SyntaxNode &no
     return lookup;
 }
 
+// The name of an `extern optional` block of this file, unless a local hides it.
+bool MemberChecker::isExternName(const SyntaxNode &node) {
+    std::string name(node.text);
+    return module_->externNames.count(name) != 0 &&
+           check_.scopes.resolveName(node, name, false) == nullptr;
+}
+
 // `x.name`: a field or method of the value's class or struct, a std member or a built-in one.
 MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &node,
                                                              const std::string &name, bool asCall,
                                                              bool writes) {
     const SyntaxNode &object = *node.children[0];
     MemberLookup lookup;
+    if (object.kind == NodeKind::Name && isExternName(object)) {
+        if (!asCall || name != "load") {
+            report(DiagnosticCode::InvalidOperandType, node,
+                   "`" + std::string(object.text) + "` has one member: `load()`");
+            return found(std::nullopt);
+        }
+        program_.builtinMembers[&node] = BuiltinMember::ForeignLoad;
+        program_.externLoads[&node] = module_->externNames.at(std::string(object.text));
+        return found(
+            MemberSignature{BuiltinMember::ForeignLoad, true, Ty::resultOf(Ty::Void), {}, 0});
+    }
     Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
               : asCall                      ? receiverType(object)
                                             : check_.expressions.checkValue(object, Ty::Error);

@@ -176,6 +176,15 @@ void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     for (const SyntaxNode *item : block.children)
         if (item->kind == NodeKind::Function)
             registerExtern(resolveExternSignature(*item), *item, library.functions);
+    library.optional = !block.text.empty();
+    if (library.optional) {
+        std::string alias(block.text);
+        if (module_->externNames.count(alias) != 0 || module_->functions.count(alias) != 0 ||
+            module_->values.count(alias) != 0 || module_->structs.count(alias) != 0)
+            report(DiagnosticCode::DuplicateDeclaration, block,
+                   "`" + alias + "` is defined twice in this file");
+        module_->externNames.emplace(alias, program_.externLibraries.size());
+    }
     if (!library.names.empty())
         program_.externLibraries.push_back(std::move(library));
 }

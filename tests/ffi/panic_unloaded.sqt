@@ -1,0 +1,9 @@
+// PANIC: the C function `probe_version` is not loaded: call `load()` of its `extern optional` block
+extern optional "libsaqutprobe.so" as probe {
+    int probe_version();
+}
+
+int main() {
+    print(probe_version() as string);
+    return 0;
+}

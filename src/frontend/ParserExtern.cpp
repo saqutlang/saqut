@@ -23,16 +23,9 @@ bool Parser::looksLikeExternBlock() const {
 SyntaxNode *Parser::parseExternBlock() {
     size_t begin = advance().span.begin; // `extern`
     SyntaxNode *block = makeNode(NodeKind::ExternBlock, begin);
-    if (at(TokenKind::Identifier)) { // `optional`
-        error(DiagnosticCode::NotSupportedYet, spanOf(current()),
-              "`extern optional`" + std::string(kLater),
-              "remove `optional`: the program then needs the library to start");
-        while (!at(TokenKind::LeftBrace) && !atEnd())
-            advance();
-        skipGroup();
-        block->span = spanFrom(begin);
-        return block;
-    }
+    bool optional = at(TokenKind::Identifier); // looksLikeExternBlock saw `optional`
+    if (optional)
+        advance();
     do {
         if (!at(TokenKind::StringLiteral)) {
             error(DiagnosticCode::ExpectedToken, spanOf(current()),
@@ -41,6 +34,14 @@ SyntaxNode *Parser::parseExternBlock() {
         }
         block->children.push_back(parseLiteral(NodeKind::String));
     } while (accept(TokenKind::Comma));
+    if (optional) { // `as name`: `name.load()` loads the block
+        if (accept(TokenKind::As) && at(TokenKind::Identifier))
+            block->text = advance().text;
+        else
+            error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                  "an `extern optional` block has a name: `as name`",
+                  "`extern optional \"library\" as name { ... }`");
+    }
     if (expect(TokenKind::LeftBrace, "`extern \"library\" { ... }`")) {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();

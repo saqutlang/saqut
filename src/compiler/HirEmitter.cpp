@@ -33,6 +33,7 @@ void HirEmitter::emit() {
     for (size_t i = 0; i < functions_.pendingCount(); ++i)
         bodies_.emitFunction(functions_.pendingBody(i));
     context_.state.bindings.clear();
+    foreign_.emitLoadResults();
     spawns_.emitSpawnThunks();
     callbacks_.emitCallbackLoops();
     bodies_.emitMainWrapper();

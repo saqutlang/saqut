@@ -209,6 +209,8 @@ struct UseNode {
 // One file = one module (DECISIONS.md K-45). Its names: own declarations and imported ones (an
 // import adds the exporter's entity under the alias).
 struct ModuleScope {
+    // `as name` of the file's `extern optional` blocks: index into TypedProgram::externLibraries
+    std::unordered_map<std::string, size_t> externNames;
     size_t index = 0; // 0 = the entry file
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;
@@ -306,9 +308,12 @@ struct TypedProgram {
         std::vector<std::string> names; // tried in this order
         std::string location;           // "file:line" of the block
         std::vector<FunctionInfo *> functions;
+        bool optional = false; // loaded by `load()`, not before `main`
     };
     std::vector<ExternLibrary> externLibraries;
     std::vector<StructInfo *> externHandles;
+    // the `name.load()` calls (by their member node): index into externLibraries
+    std::unordered_map<const frontend::SyntaxNode *, size_t> externLoads;
     std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
     std::vector<std::unique_ptr<ModuleScope>> modules;     // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;

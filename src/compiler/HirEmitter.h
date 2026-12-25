@@ -87,7 +87,8 @@ class HirEmitter {
                              counting_,  expressions_, externs_,   foreign_,
                              functions_, intrinsics_,  lambdas_,   locals_,
                              lockGuard_, objects_,     results_,   types_};
-    emit::ForeignEmitter foreign_{context_, cells_, functions_, lambdas_, locals_, scopes_, types_};
+    emit::ForeignEmitter foreign_{context_, cells_,  conversions_, errors_, functions_,
+                                  lambdas_, locals_, scopes_,      types_};
     emit::ArrayEmitter arrays_{context_, conversions_, counting_,  expressions_, flow_,
                                locals_,  lockGuard_,   operators_, types_};
     emit::MemberEmitter members_{context_,  arrays_,    calls_,       callbacks_, conversions_,

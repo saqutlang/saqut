@@ -13,6 +13,7 @@
 namespace saqut::compiler {
 
 enum class BuiltinMember {
+    ForeignLoad,      // name.load() of an `extern optional` block
     ForeignClose,     // handle.close() of an `extern` handle that has a closer
     ArrayLength,      // a.length : int (read only)
     ArrayPush,        // a.push(v : T) : void

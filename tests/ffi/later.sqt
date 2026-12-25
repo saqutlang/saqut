@@ -3,7 +3,6 @@
 // ERROR: `frees` is not in this version of saQut
 // ERROR: `borrowed` is not in this version of saQut
 // ERROR: a variadic C function is not in this version of saQut
-// ERROR: `extern optional` is not in this version of saQut
 // ERROR: a function of an `extern` block has no body
 // ERROR: an `extern` block cannot be exported
 extern "liba.so" {
@@ -12,9 +11,6 @@ extern "liba.so" {
     borrowed string other();
     int printf(format : string, ...);
     int body() { return 0; }
-}
-extern optional "libb.so" as b {
-    void later();
 }
 export extern "libc.so.6" {
     int getpid();

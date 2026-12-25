@@ -8,6 +8,7 @@
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
+#include "support/CompilerMutation.h"
 
 #include <cfloat>
 #include <cmath>
@@ -212,6 +213,10 @@ void invoke(int64_t function, int32_t count, Spill &call) {
     call.registers.stack = call.stack;
     call.registers.stackCount = spilled;
     call.registers.function = reinterpret_cast<void *>(function);
+    // mutation 1084: a function that is not loaded is called
+    if (function == 0 && compilerMutation() != 1084)
+        fail("the C function `" + functionName() +
+             "` is not loaded: call `load()` of its `extern optional` block first");
     // every check has passed: the handles the call closes are gone from here on
     for (uint64_t mask = arguments.closeMask; mask != 0; mask &= mask - 1)
         foreignHandleRetire(static_cast<int64_t>(arguments.cells[__builtin_ctzll(mask)]));

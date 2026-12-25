@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <dlfcn.h>
 #include <link.h>
+#include <map>
 #include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -33,12 +34,26 @@ struct Block {
 };
 
 // Filled and read only before `main`, on one thread.
+struct Outcome {
+    std::vector<void *> addresses;
+    std::string failure; // empty: loaded
+};
+
 struct Loader {
+    std::map<std::string, Outcome> optional; // of the `load()`ed blocks, by their place
     SearchFolders folders;
     Block block;
     std::vector<void *> addresses; // of the block opened last, in the order of its symbols
     std::string failures;
 };
+
+// what the last `load()` of this OS thread found wrong; read right after it
+thread_local std::string tFailure;
+
+std::mutex &optionalLock() {
+    static std::mutex *lock = new std::mutex();
+    return *lock;
+}
 
 Loader &loader() {
     static Loader *instance = new Loader();
@@ -173,6 +188,36 @@ void rt_foreign_library(void *names, void *location) {
 void rt_foreign_symbol(void *name) { loader().block.symbols.emplace_back(stringText(name)); }
 
 void rt_foreign_open() { openBlock(); }
+
+// `load()` of an `extern optional` block. The lock is held from here to `rt_foreign_opened`: the
+// block is described and opened through shared state, and the calls between them neither yield nor
+// run saQut code.
+void rt_foreign_begin_optional() { optionalLock().lock(); }
+
+// The first answer is kept, loaded or not, so a second `load()` gives the same one.
+void rt_foreign_open_optional() {
+    Loader &state = loader();
+    auto found = state.optional.find(state.block.location);
+    if (found == state.optional.end()) {
+        state.failures.clear();
+        openBlock();
+        found =
+            state.optional.emplace(state.block.location, Outcome{state.addresses, state.failures})
+                .first;
+    }
+    state.addresses = found->second.addresses;
+    state.failures = found->second.failure;
+}
+
+int64_t rt_foreign_opened() {
+    bool loaded = loader().failures.empty();
+    tFailure = loader().failures;
+    loader().failures.clear();
+    optionalLock().unlock();
+    return loaded;
+}
+
+void *rt_foreign_failure() { return makeString(("cannot load the C library:" + tFailure).c_str()); }
 
 int64_t rt_foreign_address(int32_t index) {
     return reinterpret_cast<int64_t>(loader().addresses[static_cast<size_t>(index)]);

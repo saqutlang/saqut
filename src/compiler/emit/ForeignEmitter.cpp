@@ -2,6 +2,8 @@
 #include "compiler/emit/ForeignEmitter.h"
 
 #include "compiler/emit/CellEmitter.h"
+#include "compiler/emit/ConversionEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/LambdaEmitter.h"
 #include "compiler/emit/LocalEmitter.h"
 #include "compiler/emit/ScopeEmitter.h"
@@ -22,42 +24,110 @@ hir::Value *ForeignEmitter::number(int64_t value) {
     return builder_.constSigned(types_.hirType(Ty::Int), value);
 }
 
+void ForeignEmitter::declarePointers(const TypedProgram::ExternLibrary &library) {
+    for (const FunctionInfo *function : library.functions) {
+        std::string symbol = "sqt.extern." + function->module->symbolPrefix() + function->name;
+        pointers_[function] = builder_.declareGlobal(symbol, types_.hirType(Ty::Long));
+    }
+}
+
+// The candidates of a block are tried and its pointers stored; `open` is the runtime function that
+// does the trying.
+void ForeignEmitter::emitBlockOpening(const TypedProgram::ExternLibrary &library,
+                                      const char *open) {
+    std::string names;
+    for (const std::string &name : library.names)
+        names += (names.empty() ? "" : "\n") + name;
+    runtime(builder_.voidType(), "rt_foreign_library",
+            {builder_.stringConst(names), builder_.stringConst(library.location)});
+    for (const FunctionInfo *function : library.functions)
+        runtime(builder_.voidType(), "rt_foreign_symbol",
+                {builder_.stringConst(function->externName)});
+    runtime(builder_.voidType(), open, {});
+    for (size_t i = 0; i < library.functions.size(); ++i)
+        builder_.globalStore(pointers_.at(library.functions[i]),
+                             runtime(types_.hirType(Ty::Long), "rt_foreign_address",
+                                     {number(static_cast<int64_t>(i))}));
+}
+
+// `i64 load()`: opens an `extern optional` block; 0 when it cannot be.
+hir::Function *ForeignEmitter::emitOptionalLoader(size_t index) {
+    hir::Function *loader = builder_.declareFunction("sqt.extern.load." + std::to_string(index),
+                                                     types_.hirType(Ty::Long), {});
+    context_.state = {};
+    builder_.beginFunction(loader);
+    builder_.clearCurrentLocation();
+    runtime(builder_.voidType(), "rt_foreign_begin_optional", {});
+    emitBlockOpening(program_.externLibraries[index], "rt_foreign_open_optional");
+    builder_.ret(runtime(types_.hirType(Ty::Long), "rt_foreign_opened", {}));
+    builder_.endFunction();
+    return loader;
+}
+
 void ForeignEmitter::emitLoader() {
     emitHandleHelpers(); // a block may declare handles and no function
-    if (program_.externLibraries.empty())
+    bool startup = !closers_.empty();
+    for (size_t i = 0; i < program_.externLibraries.size(); ++i) {
+        const TypedProgram::ExternLibrary &library = program_.externLibraries[i];
+        declarePointers(library);
+        if (library.optional)
+            optionalLoaders_[i] = emitOptionalLoader(i);
+        else
+            startup = true;
+    }
+    if (!startup)
         return;
     loader_ = builder_.declareFunction("sqt.load_libraries", builder_.voidType(), {});
     context_.state = {};
     builder_.beginFunction(loader_);
     builder_.clearCurrentLocation();
-    hir::Type *longT = types_.hirType(Ty::Long);
     for (size_t type = 0; type < closers_.size(); ++type)
         if (closers_[type] != nullptr)
             runtime(
                 builder_.voidType(), "rt_foreign_handle_type",
                 {number(static_cast<int64_t>(type)), builder_.functionReference(closers_[type])});
-    for (const TypedProgram::ExternLibrary &library : program_.externLibraries) {
-        std::string names;
-        for (const std::string &name : library.names)
-            names += (names.empty() ? "" : "\n") + name;
-        runtime(builder_.voidType(), "rt_foreign_library",
-                {builder_.stringConst(names), builder_.stringConst(library.location)});
-        for (const FunctionInfo *function : library.functions)
-            runtime(builder_.voidType(), "rt_foreign_symbol",
-                    {builder_.stringConst(function->externName)});
-        runtime(builder_.voidType(), "rt_foreign_open", {});
-        for (size_t i = 0; i < library.functions.size(); ++i) {
-            const FunctionInfo *function = library.functions[i];
-            std::string symbol = "sqt.extern." + function->module->symbolPrefix() + function->name;
-            hir::GlobalVariable *global = builder_.declareGlobal(symbol, longT);
-            pointers_[function] = global;
-            builder_.globalStore(
-                global, runtime(longT, "rt_foreign_address", {number(static_cast<int64_t>(i))}));
-        }
-    }
+    for (const TypedProgram::ExternLibrary &library : program_.externLibraries)
+        if (!library.optional)
+            emitBlockOpening(library, "rt_foreign_open");
     runtime(builder_.voidType(), "rt_foreign_loaded", {});
     builder_.retVoid();
     builder_.endFunction();
+}
+
+Val ForeignEmitter::emitLoad(const SyntaxNode &node) {
+    Ty type = Ty::resultOf(Ty::Void);
+    size_t library = program_.externLoads.at(node.children[0]);
+    hir::Function *result =
+        builder_.declareFunction("sqt.extern.load_result." + std::to_string(loadResults_.size()),
+                                 types_.hirType(type), {types_.hirType(Ty::Long)}, {"ok"});
+    loadResults_.push_back({result, &node});
+    hir::Value *ok = builder_.call(optionalLoaders_.at(library), {});
+    return {builder_.call(result, {ok}), Own::Owned, type};
+}
+
+// `Result<void> result(i64 ok)` for every `load()` call: its Error names the place of the call.
+void ForeignEmitter::emitLoadResults() {
+    Ty type = Ty::resultOf(Ty::Void);
+    for (auto &[function, node] : loadResults_) {
+        hir::Type *longT = types_.hirType(Ty::Long);
+        context_.state = {};
+        builder_.beginFunction(function);
+        builder_.clearCurrentLocation();
+        hir::Block *loaded = builder_.declareBlock("loaded");
+        hir::Block *missing = builder_.declareBlock("missing");
+        builder_.condBr(builder_.compare(hir::Op::Ne, longT, function->params[0].get(),
+                                         builder_.constSigned(longT, 0)),
+                        loaded, missing);
+        builder_.placeBlock(loaded);
+        builder_.setInsertionBlock(loaded);
+        builder_.ret(types_.zeroValue(type)); // the zero struct is success
+        builder_.placeBlock(missing);
+        builder_.setInsertionBlock(missing);
+        hir::Value *message = runtime(types_.hirType(Ty::String), "rt_foreign_failure", {});
+        Val error = errors_.newError(*node, message, rt::ErrorKind::NotFound);
+        builder_.ret(conversions_.resultFailure(type, error).value);
+        builder_.endFunction();
+    }
 }
 
 // A number or bool as the 64-bit word the runtime takes.

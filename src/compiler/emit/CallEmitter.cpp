@@ -22,6 +22,12 @@ namespace saqut::compiler::emit {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+// `name.load()` of an `extern optional` block.
+Val CallEmitter::emitForeignLoad(const SyntaxNode &node) {
+    context_.locate(node);
+    return foreign_.emitLoad(node);
+}
+
 // `handle.close()` of an `extern` handle.
 Val CallEmitter::emitForeignClose(const SyntaxNode &node) {
     Val handle = expressions_.emitExpression(*node.children[0]->children[0]);

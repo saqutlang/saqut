@@ -28,6 +28,7 @@ class MemberChecker : private CheckerPart {
     Ty receiverType(const frontend::SyntaxNode &object);
 
   private:
+    bool isExternName(const frontend::SyntaxNode &node);
     Ty checkStandardOverload(const frontend::SyntaxNode &node,
                              const std::vector<FunctionInfo *> &overloads);
     bool checkMemberArguments(const frontend::SyntaxNode &node, const MemberSignature &member);
