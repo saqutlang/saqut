@@ -1,0 +1,76 @@
+// toUpper / toLower use Unicode's own tables, never the computer's language; "tr" and "az" only
+// when asked. Expected values are what Python's str.upper() / str.lower() give.
+// DEBUG: on
+// OUTPUT: ISTANBUL İSTANBUL İSTANBUL ISTANBUL
+// OUTPUT: istanbul istanbul ıistanbul i̇stanbul
+// OUTPUT: PİŞMAN ILIK IĞDIR | ılık iğde
+// OUTPUT: STRASSE GRÜẞE ÄÖÜ | straße grüße äöü
+// OUTPUT: ΟΔΟΣ ΣΟΦΊΑ | οδος σοφία ας. σ ασα ας' aσ'b
+// OUTPUT: ПРИВЕТ МИР | привет мир
+// OUTPUT: FFIǄǄΪ́ | ǆ ﬁ
+// OUTPUT: 😀A𐐀 | 😀a𐐨 中
+// OUTPUT: 0 [] [] 3 3
+// OUTPUT: 255 65 66 254 | 4
+// OUTPUT: true true true false false
+// OUTPUT: true false false false true true
+// OUTPUT: true true true true false false false
+
+void turkish() {
+    print("istanbul".toUpper() + " " + "istanbul".toUpper("tr") + " " + "istanbul".toUpper("az") +
+          " " + "istanbul".toUpper("de"));
+    print("ISTANBUL".toLower() + " " + "İSTANBUL".toLower("tr") + " " + "IİSTANBUL".toLower("az") +
+          " " + "İSTANBUL".toLower("TR"));
+    print("pişman".toUpper("tr") + " " + "ılık".toUpper("tr") + " " + "ığdır".toUpper() + " | " +
+          "ILIK".toLower("tr") + " " + "İĞDE".toLower("tr"));
+}
+
+void alphabets() {
+    print("straße".toUpper() + " " + "grüẞe".toUpper() + " " + "äöü".toUpper() + " | " +
+          "STRAẞE".toLower() + " " + "GRÜßE".toLower() + " " + "ÄÖÜ".toLower());
+    print("οδος σοφία".toUpper() + " | " + "ΟΔΟΣ ΣΟΦΊΑ".toLower() + " " + "ΑΣ.".toLower() + " " +
+          "Σ".toLower() + " " + "ΑΣΑ".toLower() + " " + "ΑΣ'".toLower() + " " + "AΣ'B".toLower());
+    print("привет мир".toUpper() + " | " + "ПРИВЕТ МИР".toLower());
+    print("ﬃǆǅΐ".toUpper() + " | " + "Ǆ ﬁ".toLower());
+    print("😀a𐐨".toUpper() + " | " + "😀A𐐀 中".toLower());
+}
+
+// bytes that are not UTF-8 stay as they are
+void invalid() {
+    let empty : string = "";
+    let cut : byte[] = [195, 97, 98];
+    let text : string = cut as string;
+    print(empty.toUpper().byteLength.toString() + " [" + empty.toLower() + "] [" +
+          empty.toUpper("tr") + "] " + text.toUpper().byteLength.toString() + " " +
+          text.toLower("tr").byteLength.toString());
+    let stray : byte[] = [255, 97, 98, 254];
+    let upper : byte[] = (stray as string).toUpper() as byte[];
+    let mixed : byte[] = [226, 130, 195, 169];
+    print(upper[0].toString() + " " + upper[1].toString() + " " + upper[2].toString() + " " +
+          upper[3].toString() + " | " + (mixed as string).toUpper().byteLength.toString() + "");
+}
+
+void ignoringCase() {
+    print("IĞDIR".equalsIgnoreCase("iğdir").toString() + " " +
+          "ΟΔΟΣ".equalsIgnoreCase("οδος").toString() + " " + "".equalsIgnoreCase("").toString() +
+          " " + "straße".equalsIgnoreCase("STRASSE").toString() + " " +
+          "ab".equalsIgnoreCase("abc").toString());
+    print("I".equalsIgnoreCase("i").toString() + " " + "İ".equalsIgnoreCase("i").toString() + " " +
+          "ı".equalsIgnoreCase("i").toString() + " " + "ı".equalsIgnoreCase("I").toString() + " " +
+          "İ".equalsIgnoreCase("İ").toString() + " " + "ẞ".equalsIgnoreCase("ß").toString());
+}
+
+void letters() {
+    print("a".isLetter().toString() + " " + "ğ".isLetter().toString() + " " +
+          "中".isLetter().toString() + " " + "Ω1".isLetter().toString() + " " +
+          "1a".isLetter().toString() + " " + "😀".isLetter().toString() + " " +
+          "".isLetter().toString());
+}
+
+int main() {
+    turkish();
+    alphabets();
+    invalid();
+    ignoringCase();
+    letters();
+    return 0;
+}

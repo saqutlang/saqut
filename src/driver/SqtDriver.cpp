@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 
 namespace saqut::driver {
@@ -82,6 +83,10 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files, bool warnings, bool forDebugger) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
+    // tests/std_bodies.sh: every body of the standard library is parsed and checked
+    bool lazyStandard = std::getenv("SAQUT_CHECK_ALL_STD") == nullptr;
+    if (lazyStandard)
+        loader.deferStandardBodies();
     bool loaded;
     {
         StageTimer timer(CompileStage::Parse);
@@ -95,6 +100,7 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     compiler::CheckOptions options;
     // mutation 572: every command warns
     options.warnings = warnings || compilerMutation() == 572;
+    options.lazyStandard = lazyStandard;
     compiler::CheckedProgram checked = [&] {
         StageTimer timer(CompileStage::Check);
         return compiler::checkProgram(loader.takeSources(), std::move(sink), options);

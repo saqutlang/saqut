@@ -1,0 +1,10 @@
+// A std member with several argument counts: a call that fits none reports the arguments, not a
+// missing member.
+// ERROR: 5:24: error: `indexOf` takes 1 argument(s), found 0 [WrongArgumentCount]
+int main() {
+    let x : opt<int> = "a".indexOf();
+    let a : int[] = [1];
+// ERROR: 8:5: error: function `sort` takes 0 argument(s), found 2 [WrongArgumentCount]
+    a.sort(1, 2);
+    return 0;
+}

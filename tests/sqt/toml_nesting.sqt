@@ -1,0 +1,50 @@
+// `toml`: 512 levels are read and written, one more is an error; deep hostile input does not crash.
+// OUTPUT: ok ok
+// OUTPUT: line 1, column 514: expected at most 512 levels of nesting, found one more
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: true
+// OUTPUT: 5000 k4999
+// NO_LEAK
+import { parseToml, Toml } from "toml";
+
+string nested(levels : int) {
+    return "a=" + "[".repeat(levels) + "]".repeat(levels);
+}
+
+bool tooDeep(text : string) {
+    let doc : Toml = parseToml(text) catch e {
+        return e.message.contains("at most 512 levels");
+    };
+    return false;
+}
+
+Result<void> run() {
+    let doc : Toml = parseToml(nested(511))?;
+    let back : Toml = parseToml(doc.toString()?)?;
+    print("ok ok");
+    let over : Toml = parseToml(nested(512)) catch e {
+        print(e.message);
+        yield doc;
+    };
+    print(tooDeep("a=" + "[".repeat(100000)).toString());
+    print(tooDeep("a=" + "{{b=".repeat(100000)).toString());
+    print(tooDeep("[" + "a.".repeat(100000) + "a]").toString());
+    print(tooDeep("a.".repeat(100000) + "a=1").toString());
+    let many : string[] = [];
+    for (let i : int = 0; i < 5000; i += 1) {
+        many.push("k" + i.toString() + "=" + i.toString() + "\n");
+    }
+    let wide : Toml = parseToml(many.join(""))?;
+    print(wide.count()?.toString() + " " + wide.keys()?[4999]);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

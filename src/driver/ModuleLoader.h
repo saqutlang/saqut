@@ -31,6 +31,9 @@ class ModuleLoader {
     explicit ModuleLoader(frontend::DiagnosticSink &sink, SourceReader reader = readSourceFromDisk)
         : sink_(sink), reader_(std::move(reader)) {}
 
+    // The bodies of the standard modules are skipped and parsed when the checker needs them
+    // (compiler/CheckOptions::lazyStandard).
+    void deferStandardBodies() { deferStandardBodies_ = true; }
     // False when the entry file itself cannot be read (nothing was loaded).
     // `standardEntry`: an entry named std/<module>.sqt is that standard module (an editor opens
     // the library itself).
@@ -58,6 +61,7 @@ class ModuleLoader {
     bool loadStandardEntry(const std::string &path);
 
     frontend::DiagnosticSink &sink_;
+    bool deferStandardBodies_ = false;
     SourceReader reader_;
     compiler::SourceSet sources_;
     std::unordered_map<std::string, size_t> byCanonicalPath_;

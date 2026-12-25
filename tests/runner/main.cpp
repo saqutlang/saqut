@@ -1,5 +1,6 @@
 // saqut-tests: the test suites of the compiler (not part of the `saqut` binary).
 //   saqut-tests [all|sqt|hir|http] [options]     default: all
+//   saqut-tests sqt/2/4                          the second of four parts of `sqt`
 // options: -O0..-O3  --debug  --no-rc-opt  --dump-lir  --dump-llvm  --alloc=malloc
 #include "runner/Tests.h"
 
@@ -48,6 +49,9 @@ int main(int argc, char **argv) {
         return driver::runAllTests(options, dumpLIR);
     if (!std::strcmp(suite, "sqt"))
         return driver::sqtTests(options) ? 1 : 0;
+    unsigned part = 0, parts = 0;
+    if (std::sscanf(suite, "sqt/%u/%u", &part, &parts) == 2 && part >= 1 && part <= parts)
+        return driver::sqtTests(options, part - 1, parts) ? 1 : 0;
     if (!std::strcmp(suite, "hir"))
         return driver::hirTests(options) ? 1 : 0;
     if (!std::strcmp(suite, "http"))

@@ -19,6 +19,7 @@ void buildModuleScopes(const std::vector<SourceModule> &modules, TypedProgram &p
         scope->file = modules[i].file;
         scope->unit = modules[i].unit;
         scope->isStandard = modules[i].isStandard;
+        scope->tree = modules[i].tree;
         program.modules.push_back(std::move(scope));
     }
     for (size_t i = 0; i < modules.size(); ++i)
@@ -45,6 +46,7 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
          (!options.editor || compilerMutation() == 280))) // mutation 280: broken is not checked
         return checked;
     checked.program_->editor = options.editor;
+    checked.program_->lazyStandard = options.lazyStandard && !options.editor;
     checked.program_->wantsWarnings = options.editor || options.warnings;
     // the errors so far come from loading; warnings are not counted, the sink may drop them
     // mutation 623: a warning of loading counts as a syntax error

@@ -213,6 +213,8 @@ Ty FlowChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
 
 // `x else { ... }`: the value of x, or what the block yields when x is null.
 Ty FlowChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
+    bool discarded = body_.discarded == &node;
+    body_.discarded = nullptr;
     Ty inner = checkOptionalOperand(*node.children[0], hint, "else");
     YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
     if (inner != Ty::Error) {
@@ -221,12 +223,18 @@ Ty FlowChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
     }
     body_.function.yields.push_back(context);
     std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
-    checkValueBranch(*node.children[1]);
+    bool dropped = false; // a statement whose block may end: there is no value to give
+    if (discarded)
+        dropped = !checkBlock(*node.children[1], true);
+    else
+        checkValueBranch(*node.children[1]);
     check_.scopes.restoreAssignments(before);
     context = body_.function.yields.back();
     body_.function.yields.pop_back();
     if (inner == Ty::Error)
         return Ty::Error;
+    if (dropped)
+        return context.failed ? Ty::Error : Ty::Void;
     return finishYield(context, node, true);
 }
 

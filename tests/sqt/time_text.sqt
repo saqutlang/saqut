@@ -1,0 +1,129 @@
+// Writing dates as text and reading them back; broken texts are errors, never panics.
+// OUTPUT: 2026-03-07T09:05:03.007+03:00
+// OUTPUT: 2026-03-07T09:05:03.007+03:00
+// OUTPUT: Sat, 07 Mar 2026 06:05:03 GMT
+// OUTPUT: Saturday 7 March 2026, 9:05:03.007 AM +03:00
+// OUTPUT: 26 03 Mar Sat 07/3 09 9 09 9 05 5 03 3
+// OUTPUT: 7 Mart 2026 Cumartesi Cmt Mar ÖÖ
+// OUTPUT: 1772863503007 180 true
+// OUTPUT: o'clock 2026 'x' yyy MMMMM SS q T - ç !
+// OUTPUT: open quote 2026
+// OUTPUT: 12 AM 12 PM 1 PM
+// OUTPUT: 2026-12-25T00:00:00.000Z
+// OUTPUT: 2026-12-25T13:04:05.500Z
+// OUTPUT: 2026-12-25T13:04:05.123+05:45
+// OUTPUT: 2026-12-25T13:04:05.000-23:59
+// OUTPUT: parseIsoDate: line 1, column 1: expected a digit, found the end of the text
+// OUTPUT: parseIsoDate: line 1, column 7: expected a digit, found `-`
+// OUTPUT: parseIsoDate: line 1, column 11: expected `T` or the end of the text, found `x`
+// OUTPUT: parseIsoDate: line 1, column 17: expected `:`, found the end of the text
+// OUTPUT: parseIsoDate: line 1, column 20: expected `Z` or an offset like +03:00, found the end of the text
+// OUTPUT: parseIsoDate: line 1, column 21: expected a digit, found `Z`
+// OUTPUT: parseIsoDate: line 1, column 21: expected an offset from 00:00 to 23:59, found `2`
+// OUTPUT: parseIsoDate: line 1, column 21: expected the end of the text, found ` `
+// OUTPUT: parseIsoDate: expected a day from 1 to 28 for month 2 of 2026, found 29
+// OUTPUT: parseIsoDate: expected a second from 0 to 59, found 60
+// OUTPUT: parseIsoDate: line 1, column 5: expected `-`, found `ç`
+// OUTPUT: 1994-11-06T08:49:37.000Z
+// OUTPUT: 1994-11-06T08:49:37.000Z
+// OUTPUT: 1994-11-06T08:49:37.000Z
+// OUTPUT: parseHttpDate: the day of the week is not that of the date 1994-11-06
+// OUTPUT: parseHttpDate: line 1, column 27: expected `GMT`, found `U`
+// OUTPUT: parseHttpDate: line 1, column 1: expected the name of a day, found the end of the text
+// OUTPUT: 2069-01-01T00:00:00.000Z 1969-01-01T00:00:00.000Z
+// OUTPUT: 1970-01-01T15:30:00.000Z
+// OUTPUT: 2026-03-07T00:00:00.000Z
+// OUTPUT: parseDateTime: an hour from 1 to 12 (`h`) needs AM or PM (`a`)
+// OUTPUT: parseDateTime: AM or PM (`a`) does not agree with the hour
+// OUTPUT: parseDateTime: line 1, column 6: expected the same value as before for `MM`, found `0`
+// OUTPUT: parseDateTime: the pattern "yyyy 'x" has a quote that is not closed
+// OUTPUT: parseDateTime: line 1, column 1: expected an hour from 1 to 12, found `1`
+// OUTPUT: parseDateTime: line 1, column 5: expected the end of the text, found `5`
+// NO_LEAK
+import { newDateTime, parseIsoDate, parseHttpDate, parseDateTime, englishDateNames, DateNames,
+         DateTime } from "time";
+
+void show(value : Result<DateTime>) {
+    let date : DateTime = value catch error {
+        print(error.message);
+        return;
+    };
+    print(date.toString());
+}
+
+DateNames turkish() {
+    let months : string[] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
+                             "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    let shortMonths : string[] = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl",
+                                  "Eki", "Kas", "Ara"];
+    let weekdays : string[] = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma",
+                               "Cumartesi", "Pazar"];
+    let shortWeekdays : string[] = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+    let dayPeriods : string[] = ["ÖÖ", "ÖS"];
+    let names : DateNames = {months = months, shortMonths = shortMonths, weekdays = weekdays,
+                             shortWeekdays = shortWeekdays, dayPeriods = dayPeriods};
+    return names;
+}
+
+Result<void> run() {
+    let date : DateTime = newDateTime(2026, 3, 7, 9, 5, 3, 7, 180)?;
+    print(date.toIsoString());
+    print(date.toString());
+    print(date.toHttpDate());
+    print(date.format("EEEE d MMMM yyyy, h:mm:ss.SSS a XXX"));
+    print(date.format("yy MM MMM EEE dd/M HH H hh h mm m ss s"));
+    let own : string = date.format("d MMMM yyyy EEEE EEE MMM a", turkish());
+    print(own);
+    let pattern : string = "d MMMM yyyy EEEE H:mm:ss.SSS XXX";
+    let back : DateTime = parseDateTime(date.format(pattern, turkish()), pattern, turkish())?;
+    print(back.toMillis() as string + " " + back.offset as string + " " +
+          (back.toMillis() == date.toMillis()).toString());
+    print(date.format("'o''clock' yyyy '''x''' yyy MMMMM SS q T - ç !"));
+    print(date.format("'open quote' yyyy"));
+    print(newDateTime(2026, 1, 1, 0, 0, 0)?.format("h a") + " " +
+          newDateTime(2026, 1, 1, 12, 0, 0)?.format("h a") + " " +
+          newDateTime(2026, 1, 1, 13, 0, 0)?.format("h a"));
+
+    show(parseIsoDate("2026-12-25"));
+    show(parseIsoDate("2026-12-25t13:04:05.5z"));
+    show(parseIsoDate("2026-12-25 13:04:05.123999+05:45"));
+    show(parseIsoDate("2026-12-25T13:04:05-23:59"));
+    show(parseIsoDate(""));
+    show(parseIsoDate("2026-1-05"));
+    show(parseIsoDate("2026-12-25x"));
+    show(parseIsoDate("2026-12-25T13:04"));
+    show(parseIsoDate("2026-12-25T13:04:05"));
+    show(parseIsoDate("2026-12-25T13:04:05.Z"));
+    show(parseIsoDate("2026-12-25T13:04:05+24:00"));
+    show(parseIsoDate("2026-12-25T13:04:05Z "));
+    show(parseIsoDate("2026-02-29"));
+    show(parseIsoDate("2026-12-31T23:59:60Z"));
+    show(parseIsoDate("2026ç12"));
+
+    show(parseHttpDate("Sun, 06 Nov 1994 08:49:37 GMT"));
+    show(parseHttpDate("Sunday, 06-Nov-94 08:49:37 GMT"));
+    show(parseHttpDate("Sun Nov  6 08:49:37 1994"));
+    show(parseHttpDate("Mon, 06 Nov 1994 08:49:37 GMT"));
+    show(parseHttpDate("Sun, 06 Nov 1994 08:49:37 UTC"));
+    show(parseHttpDate(""));
+
+    print(parseDateTime("69", "yy")?.addYears(100).toIsoString() + " " +
+          parseDateTime("69", "yy")?.toIsoString());
+    show(parseDateTime("3:30 PM", "h:mm a"));
+    show(parseDateTime("7/3/2026", "d/M/yyyy"));
+    show(parseDateTime("3:30", "h:mm"));
+    show(parseDateTime("15 AM", "HH a"));
+    show(parseDateTime("03 / 04", "MM / MM"));
+    show(parseDateTime("2026", "yyyy 'x"));
+    show(parseDateTime("13 PM", "hh a"));
+    show(parseDateTime("20265", "yyyy"));
+    return;
+}
+
+int main() {
+    run() catch error {
+        print(error.message);
+        return 1;
+    };
+    return 0;
+}

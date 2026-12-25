@@ -1,0 +1,55 @@
+// `log`: many threads write to one file through copies of one logger; no line is cut or mixed.
+// OUTPUT: 2000 2000
+// NO_LEAK
+import { logToFile, Logger } from "log";
+import { createTempDirectory, readFile, removeAll } from "fs";
+import { decode } from "utf8";
+
+void work(log : Logger, name : int, done : channel<int>) {
+    let mine : Logger = log.with("thread", name);
+    for (let i : int = 0; i < 250; i += 1) {
+        mine.info("abcdefghijklmnopqrstuvwxyz".repeat(20));
+    }
+    done.send(1);
+}
+
+Result<void> run(folder : string) {
+    let path : string = folder + "/t.log";
+    let log : Logger = logToFile(path)?;
+    let done : channel<int> = channel<int>(8);
+    for (let n : int = 0; n < 8; n += 1) {
+        spawn work(copy log, n, done);
+    }
+    let finished : int = 0;
+    for (const one : int in done) {
+        finished += one;
+        if (finished == 8) {
+            break;
+        }
+    }
+    log.close();
+    let lines : string[] = decode(readFile(path)?)?.split("\n");
+    let whole : int = 0;
+    for (const line : string in lines) {
+        if (line.startsWith("[") && line.contains(" INFO  " + "abcdefghijklmnopqrstuvwxyz".repeat(20) +
+                                                  " thread=")) {
+            whole += 1;
+        }
+    }
+    print((lines.length - 1).toString() + " " + whole.toString());
+    return;
+}
+
+int main() {
+    let folder : string = createTempDirectory("saqut-log") catch e {
+        print(e.message);
+        return 1;
+    };
+    run(folder) catch e {
+        print(e.message);
+    };
+    removeAll(folder) catch e {
+        print(e.message);
+    };
+    return 0;
+}

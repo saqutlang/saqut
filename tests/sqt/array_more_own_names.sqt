@@ -1,0 +1,30 @@
+// The new member names stay free for the program's own functions, variables and fields, and
+// `range` and `fromCodePoint` are only the std ones after an import.
+// OUTPUT: 10 7 range 3 2 lines
+// OUTPUT: 6 1
+struct Totals {
+    sum : int;
+    lines : string;
+}
+int sum(values : int[]) {
+    return 10;
+}
+int sort(value : int) {
+    return value;
+}
+string range(start : int, stop : int) {
+    return "range";
+}
+struct Pair {
+    first : int;
+    second : int;
+}
+int main() {
+    let totals : Totals = {sum = 3, lines = "lines"};
+    let pair : Pair = {first = 2, second = 0};
+    let values : int[] = [1, 2, 3];
+    print(sum(values) as string + " " + sort(7) as string + " " + range(1, 2) + " " +
+          totals.sum as string + " " + pair.first as string + " " + totals.lines);
+    print(values.sum() as string + " " + (values.min() ?? 0) as string);
+    return 0;
+}

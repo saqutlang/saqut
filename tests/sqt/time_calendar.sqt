@@ -1,0 +1,102 @@
+// The calendar: leap years, days before 1970, the edges of the years 1 to 9999. The numbers are
+// those of Python's datetime.
+// OUTPUT: false true false true false
+// OUTPUT: 28 29 28 29 31 30
+// OUTPUT: -2203977600000 2 59 1900-02-28T00:00:00.000Z
+// OUTPUT: 951696000000 0 59 2000-02-28T00:00:00.000Z
+// OUTPUT: 4107456000000 6 59 2100-02-28T00:00:00.000Z
+// OUTPUT: -86400000 2 365 1969-12-31T00:00:00.000Z
+// OUTPUT: 253402214400000 4 365 9999-12-31T00:00:00.000Z
+// OUTPUT: -62135596800000 0 1 0001-01-01T00:00:00.000Z
+// OUTPUT: 1969-12-31T23:59:59.999Z 1970-01-01T02:59:59.999+03:00 1969-12-31T18:59:59.999-05:00
+// OUTPUT: 0000-12-31T23:59:59.999Z 10000-01-01T00:00:00.000Z
+// OUTPUT: 292278994-08-17T07:12:55.807Z -292275055-05-16T16:47:04.192Z
+// OUTPUT: 292278994-08-17T07:12:55.807Z same
+// OUTPUT: expected a day from 1 to 28 for month 2 of 1900, found 29
+// OUTPUT: ok
+// OUTPUT: expected a year from 1 to 9999, found 0
+// OUTPUT: expected a year from 1 to 9999, found 10000
+// OUTPUT: expected a month from 1 to 12, found 13
+// OUTPUT: expected a day from 1 to 31 for month 1 of 2026, found 0
+// OUTPUT: expected an hour from 0 to 23, found 24
+// OUTPUT: expected a minute from 0 to 59, found 60
+// OUTPUT: expected a second from 0 to 59, found 60
+// OUTPUT: expected a millisecond from 0 to 999, found 1000
+// OUTPUT: expected an offset from -1439 to 1439, found 1440
+// OUTPUT: 2027-02-01T01:00:00.000Z
+// OUTPUT: now ok
+// NO_LEAK
+import { newDate, newDateTime, fromMillis, utcNow, nowMillis, isLeapYear, daysInMonth,
+         DateTime, Weekday } from "time";
+
+void show(value : Result<DateTime>) {
+    let date : DateTime = value catch error {
+        print(error.message);
+        return;
+    };
+    print("ok");
+}
+
+Result<void> day(year : int, month : int, number : int) {
+    let date : DateTime = newDate(year, month, number)?;
+    let millis : long = date.toMillis();
+    print(millis as string + " " + date.weekday() as int as string + " " +
+          date.dayOfYear() as string + " " + fromMillis(millis).toIsoString());
+    return;
+}
+
+Result<void> run() {
+    print(isLeapYear(1900).toString() + " " + isLeapYear(2000).toString() + " " +
+          isLeapYear(2100).toString() + " " + isLeapYear(2024).toString() + " " +
+          isLeapYear(2026).toString());
+    print(daysInMonth(1900, 2) as string + " " + daysInMonth(2000, 2) as string + " " +
+          daysInMonth(2100, 2) as string + " " + daysInMonth(2024, 2) as string + " " +
+          daysInMonth(2026, 13) as string + " " + daysInMonth(2026, -1) as string);
+    day(1900, 2, 28)?;
+    day(2000, 2, 28)?;
+    day(2100, 2, 28)?;
+    day(1969, 12, 31)?;
+    day(9999, 12, 31)?;
+    day(1, 1, 1)?;
+    print(fromMillis(-1).toIsoString() + " " + fromMillis(-1, 180).toIsoString() + " " +
+          fromMillis(-1, -300).toIsoString());
+    print(fromMillis(-62135596800001).toIsoString() + " " +
+          fromMillis(253402300800000).toIsoString());
+    print(fromMillis(9223372036854775807).toIsoString() + " " +
+          fromMillis(-9223372036854775808).toIsoString());
+    let last : DateTime = fromMillis(9223372036854775807);
+    let same : string = "other";
+    if (last.toMillis() == 9223372036854775807) {
+        same = "same";
+    }
+    print(last.toIsoString() + " " + same);
+    show(newDate(1900, 2, 29));
+    show(newDate(2000, 2, 29));
+    show(newDate(0, 1, 1));
+    show(newDate(10000, 1, 1));
+    show(newDate(2026, 13, 1));
+    show(newDate(2026, 1, 0));
+    show(newDateTime(2026, 1, 1, 24, 0, 0));
+    show(newDateTime(2026, 1, 1, 0, 60, 0));
+    show(newDateTime(2026, 1, 1, 0, 0, 60));
+    show(newDateTime(2026, 1, 1, 0, 0, 0, 1000));
+    show(newDateTime(2026, 1, 1, 0, 0, 0, 0, 1440));
+    // a value built by hand counts into the next units and never panics
+    let wild : DateTime = {year = 2026, month = 14, day = 0, hour = 25, minute = 0, second = 0,
+                           millisecond = 0, offset = 0};
+    print(wild.toIsoString());
+    let before : long = nowMillis();
+    let present : long = utcNow().toMillis();
+    if (present >= before && present <= nowMillis()) {
+        print("now ok");
+    }
+    return;
+}
+
+int main() {
+    run() catch error {
+        print(error.message);
+        return 1;
+    };
+    return 0;
+}

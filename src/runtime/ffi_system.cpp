@@ -133,6 +133,11 @@ bool rt_terminal_is_tty() {
     return compilerMutation() == 381 || isatty(STDOUT_FILENO) == 1; // mutation 381: always a tty
 }
 
+bool rt_terminal_error_is_tty() {
+    stackHeadroom();
+    return isatty(STDERR_FILENO) == 1;
+}
+
 int64_t rt_time_now_millis() {
     stackHeadroom();
     return clockNanos(CLOCK_REALTIME) / 1000000;

@@ -1,0 +1,11 @@
+// A comparison that empties the array it sorts: the sort works on its copy and then panics.
+// PANIC: panic: array length changed during for-each
+int main() {
+    let words : string[] = ["c", "b", "a"];
+    words.sort(int(a : string, b : string) {
+        words.clear();
+        return a.compare(b);
+    });
+    print("not reached");
+    return 0;
+}

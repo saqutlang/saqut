@@ -242,8 +242,7 @@ SyntaxNode *Parser::parseFunction(size_t begin, bool legacy) {
     if (legacy) {
         returnType = accept(TokenKind::Colon) ? parseType() : makeMissing();
     }
-    const SyntaxNode *body =
-        !legacy && at(TokenKind::Colon) ? parseForeignBody() : parseBlockOrRecover();
+    const SyntaxNode *body = !legacy && at(TokenKind::Colon) ? parseForeignBody() : parseBody();
     SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
     function->children = {returnType, parameters, body};
     if (typeParameters != nullptr)
@@ -391,7 +390,7 @@ SyntaxNode *Parser::parseMethod(size_t begin, std::string_view access) {
     }
     Token name = advance();
     const SyntaxNode *parameters = parseParameterList();
-    const SyntaxNode *body = accept(TokenKind::Semicolon) ? makeMissing() : parseBlockOrRecover();
+    const SyntaxNode *body = accept(TokenKind::Semicolon) ? makeMissing() : parseBody();
     SyntaxNode *method = makeNode(NodeKind::Method, begin, name.text);
     method->access = access;
     method->children = {returnType, parameters, body};

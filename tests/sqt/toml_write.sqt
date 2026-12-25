@@ -1,0 +1,65 @@
+// `toml`: writing a parsed and a built tree; what is written reads back to the same text.
+// OUTPUT: a = 1\n"b c" = "x\ny\u0001"\narr = [1, [2.5, {k = true}], []]\nd = 1979-05-27\nempty = []\n\n[t.u]\nv = inf\n\n[[list]]\nn = 1\n\n[list.sub]\n\n[[list]]\n\n[e]\n
+// OUTPUT: true
+// OUTPUT: name = "x"\nn = 3\nbig = 5000000000\nr = 2.0\nsmall = 0.5\non = false\nl = [1, "two", 3.5, true, 4]\n\n[sub]\n
+// OUTPUT: [1, "two", 3.5, true, 4]
+// OUTPUT: toString: more than 512 levels of nesting (a value inside itself?)
+// OUTPUT: toString: a string is not valid UTF-8
+// NO_LEAK
+import { parseToml, newTomlTable, newTomlArray, Toml } from "toml";
+
+string one(text : string) {
+    return text.replace("\n", "\\n");
+}
+
+Result<void> run() {
+    let doc : Toml = parseToml("a=1\n'b c'=\"x\\ny\\u0001\"\narr=[1,[2.5,{{k=true}}],[]]\n" +
+                               "d=1979-05-27\nempty=[]\n[t.u]\nv=+inf\n[[list]]\nn=1\n[list.sub]\n" +
+                               "[[list]]\n[e]\n")?;
+    let text : string = doc.toString()?;
+    print(one(text));
+    print((parseToml(text)?.toString()? == text).toString());
+
+    let built : Toml = newTomlTable();
+    built.set("name", "x");
+    built.set("sub", newTomlTable());
+    built.set("n", 3);
+    let big : long = 5000000000;
+    built.set("big", big);
+    built.set("r", 2.0);
+    built.set("small", 0.5);
+    built.set("on", false);
+    let list : Toml = newTomlArray();
+    list.push(1);
+    list.push("two");
+    list.push(3.5);
+    list.push(true);
+    let wide : long = 4;
+    list.push(wide);
+    built.set("l", list);
+    print(one(built.toString()?));
+    print(list.toString()?);
+    let looped : Toml = newTomlArray();
+    looped.push(looped);
+    let loopedText : string = looped.toString() catch e {
+        print(e.message);
+        yield "";
+    };
+    looped.items()?.removeAt(0);
+    let bad : byte[] = [255];
+    let wrong : Toml = newTomlTable();
+    wrong.set("k", bad as string);
+    let wrongText : string = wrong.toString() catch e {
+        print(e.message);
+        yield "";
+    };
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

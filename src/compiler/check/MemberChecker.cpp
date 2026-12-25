@@ -43,6 +43,10 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
 // The value a method is called on. There is no context there, but an array of constants shows its
 // element type itself: `[1, 2].map(...)`. A declaration still needs the type written (L-1.1).
 Ty MemberChecker::receiverType(const SyntaxNode &object) {
+    if (&object == body_.typedReceiver) {
+        body_.typedReceiver = nullptr;
+        return program_.types.at(&object);
+    }
     if (object.kind == NodeKind::Paren)
         return record(object, receiverType(*object.children[0]));
     bool constants = object.kind == NodeKind::ArrayLiteral && !object.children.empty();
@@ -139,8 +143,10 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     lookup.available = availableValueMembers(base);
     for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
         for (const FunctionInfo *function : functions)
-            if (!function->typeMember && function->parameters[0] == base)
+            if (!function->typeMember && function->parameters[0] == base) {
                 lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+                break; // overloads of one name are listed once
+            }
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
 }

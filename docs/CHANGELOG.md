@@ -16,6 +16,19 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| `time` tamamlandı: takvim, tarih yazma ve okuma, saat dilimleri, süreler | `now().format("dd.MM.yyyy HH:mm")`, `parseIsoDate(text)?`, `date.addMonths(1)` | birleşti | **yazılacak:** `time` sayfası, `examples/calendar.sqt` ile |
+| `cli`: seçenek, bayrak, alt komut ve yardım metni | `let cli : Cli = newCli("greet", "Says hello");` | birleşti | **yazılacak:** yeni sayfa `cli` (adı komut satırı sayfasıyla karışmasın), `examples/greet_cli.sqt` ile |
+| `log`: düzeyli, zaman damgalı günlük; dosyaya ya da stderr'e | `newLogger(LogLevel.Info).with("port", 80).info("ready")` | birleşti | **yazılacak:** yeni sayfa `log` |
+| Ayar dosyaları: `ini`, `dotenv`, `toml` | `parseToml(text)?.getInt("port")?`, `loadEnvFile(".env")?` | birleşti | **yazılacak:** bir sayfa, `examples/config.sqt` ile |
+| `mapOf(entries)`; `Map` thread'e gönderilince ipucu `entries()` der | `mapOf(channel.receive())` | birleşti | **yazılacak:** `map` sayfası |
+| Kullanılmayan std fonksiyonları derlenirken atlanır | — | birleşti | anlatılmaz (sürüm notu: derleme süresi) |
+| `print` metni olan her değeri yazar; kendi sınıfının `toString()`'ini de | `print(true)`, `print([1, 2])`, `print(user)` | birleşti | **yazılacak:** ilk program ve sınıflar sayfası; `print(x.toString())` yazan örnekler sadeleşir |
+| `bool as string` | `true as string` | birleşti | **yazılacak:** dönüşümler sayfası |
+| Tek başına yazılan `catch` ve `else` bloğu `yield` istemez | `save() catch e { print(e.message); };` | birleşti | **yazılacak:** `errors` sayfası, `fs` sayfasındaki cümle |
+| HTTP istemcisi: yönlendirme, zaman aşımı, bağlantıyı yeniden kullanma, parça parça okuma | `httpGet("http://localhost:8080/")?` | birleşti | **yazılacak:** `http` sayfası (HTTPS yok, önüne nginx) |
+| HTTP sunucusu parça parça gönderir ve alır, sınırları ayarlanır | `exchange.start(200, headers)?`, `body.write(data)?`, `exchange.read(65536)?` | birleşti | **yazılacak:** `http` sayfası |
+| `url`: adres ve sorgu ayrıştırma, kurma | `parseUrl(text)?`, `parseQuery("a=1&b=2")?` | birleşti | **yazılacak:** yeni sayfa `url` |
+| Metin ve dizi ekleri: `toUpper`, `padStart`, `repeat`, `lines`, `words`; `sort(compare)`, `min`, `max`, `sum`, `chunk`, `zip` | `"istanbul".toUpper("tr")` → `İSTANBUL` | birleşti | **yazılacak:** `string-members` ve `array-members` sayfalarına ekler, `examples/table.sqt` ile |
 | LLVM ne yaptı, derleme süresi nereye gitti | `saqut ir x.sqt --why`, `saqut run x.sqt --perf`, `saqut build x.sqt --trace` | birleşti | **yazılacak:** `cli` sayfasına üç başlık. Not: "vectorized" yazan döngü çalışırken yine tek tek yürüyebilir (diziler üst üste binerse) |
 | `Map` ve `Set`: anahtarla bulma, ekleme sırasıyla gezme | `counts.set("elma", counts.getOr("elma", 0) + 1)` | birleşti | **yazılacak:** yeni sayfa `map` (ikisi birlikte), `examples/wordfreq.sqt` ile |
 | Dosyayı parça parça okuma ve yazma, izleme, desenle arama, kilit, dosya bilgisi, geçici dosya | `openRead("a.log")?.readLine()`, `watch("src")`, `glob("*.sqt")` | birleşti | **yazılacak:** `fs` ve `path` sayfalarına ekler, `tail` ve `wordcount` örnekleriyle |

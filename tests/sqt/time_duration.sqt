@@ -1,0 +1,23 @@
+// Lengths of time as text, also at the ends of `long`.
+// OUTPUT: 0ms 1ms 999ms 1s 1.001s 59.999s
+// OUTPUT: 1m 00s 1m 01s 1h 00m 00s 1h 02m 03s 1d 00h 00m 00s 2d 00h 05m 00s
+// OUTPUT: -5ms -1.500s -1h 02m 03s
+// OUTPUT: 106751991167d 07h 12m 55s -106751991167d 07h 12m 55s
+// NO_LEAK
+import { formatDuration } from "time";
+
+string row(values : long[]) {
+    let texts : string[] = [];
+    for (const value : long in values) {
+        texts.push(formatDuration(value));
+    }
+    return texts.join(" ");
+}
+
+int main() {
+    print(row([0, 1, 999, 1000, 1001, 59999]));
+    print(row([60000, 61999, 3600000, 3723000, 86400000, 173100000]));
+    print(row([-5, -1500, -3723000]));
+    print(row([9223372036854775807, -9223372036854775808]));
+    return 0;
+}

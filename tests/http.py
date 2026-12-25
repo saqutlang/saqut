@@ -140,7 +140,9 @@ class Server:
     """One server process; `times` is SAQUT_HTTP_TEST_TIMES."""
 
     def __init__(self, command, site, times="", workers=None):
-        environment = dict(os.environ, SAQUT_HTTP_TEST_TIMES=times)
+        # an ASan build keeps freed memory back, which `case_leaks` would take for growth
+        environment = dict(os.environ, SAQUT_HTTP_TEST_TIMES=times,
+                           ASAN_OPTIONS="quarantine_size_mb=1:thread_local_quarantine_size_kb=64")
         if workers:
             environment["SAQUT_WORKERS"] = str(workers)
         self.process = subprocess.Popen(command + [str(site)], env=environment,
