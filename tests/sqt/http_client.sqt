@@ -8,6 +8,8 @@
 // OUTPUT: httpFetch "https://example.com/": https is not supported
 // OUTPUT: httpFetch "nonsense": parseUrl: expected `scheme://`
 // OUTPUT: read: `max` must be at least 1
+// OUTPUT: httpFetch "http://127.0.0.1:1/": `maxBody` must be at least 0
+// OUTPUT: httpOpen "http://127.0.0.1:1/": `maxBody` must be at least 0
 // NO_LEAK
 import { httpListen, httpGet, httpFetch, httpOpen, textResponse, headerValue, HttpServer,
          HttpExchange, HttpResponse, HttpFetch, HttpIncoming } from "http";
@@ -116,5 +118,13 @@ int main() {
         print(e.message);
     };
     server.close();
+    // a negative `maxBody` is refused before anything is sent
+    let endless : HttpFetch = {url = "http://127.0.0.1:1/", maxBody = -1};
+    httpFetch(endless) catch e {
+        print(e.message);
+    };
+    httpOpen(endless) catch e {
+        print(e.message);
+    };
     return 0;
 }

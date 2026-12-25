@@ -681,6 +681,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     if (timeout <= 0 || left < 0) {
         return Error("`timeout` must be positive and `maxRedirects` must not be negative", ErrorType.InvalidArgument);
     }
+    httpSetting("maxBody", fetch.maxBody, 0)?; // as the server's: a negative one is no limit
     let empty : byte[] = [];
     let out : HttpOutgoing = {url = httpClientUrl(fetch.url)?, method = method,
                               headers = headers, body = fetch.body ?? empty};
