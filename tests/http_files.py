@@ -3,7 +3,7 @@ against a server written in saQut. Part of tests/http.py."""
 import os
 import time
 
-from http_stream import Reader, Server, request, upload
+from http_raw import Reader, Server, request, upload
 
 SERVER = r"""
 import { httpListen, textResponse, headerValue, cookies, setCookie, parseMultipart, mimeType,

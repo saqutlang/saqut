@@ -1,12 +1,10 @@
 """The client half of "http" against servers of its own over 127.0.0.1: a program written in saQut
 fetches, this file answers with the exact bytes a case wants. Part of tests/http.py."""
 import os
-import socket
 import socketserver
 import subprocess
 import threading
 import time
-from pathlib import Path
 
 CLIENT = r"""
 import { httpFetch, httpOpen, headerValue, HttpFetch, HttpHeader, HttpResponse,
@@ -122,7 +120,6 @@ class Peer(socketserver.ThreadingTCPServer):
     def handle_error(self, request, client_address):
         pass
 
-
 class Handler(socketserver.BaseRequestHandler):
     def handle(self):
         self.server.connections += 1
@@ -164,10 +161,8 @@ def run_clients(command, work, check):
         check("client exit " + str(arguments)[:80], (0, b""), (done.returncode, done.stderr))
         return done.stdout.decode("utf-8", "replace")
 
-    basic(run, check)
-    broken(run, check)
-    redirects(run, check)
-    connections(run, check)
+    for cases in (basic, broken, redirects, connections):
+        cases(run, check)
     limits(run, work, check)
 
 
