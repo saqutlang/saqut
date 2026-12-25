@@ -108,6 +108,8 @@ main goes on
 panic: array index out of bounds at dies.sqt:3:14 (thread spawned at dies.sqt:8:5)
 ```
 
+The files and connections that the dead thread owns are closed. See [what stops when](/what-stops-when/).
+
 ## Waiting inside a lock
 
 Other threads that want the same lock wait as long as you are inside. Do the slow work outside the `lock` block.

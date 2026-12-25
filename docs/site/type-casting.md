@@ -153,6 +153,29 @@ int main() {
 invalid UTF-8 at byte 2
 ```
 
+## bool to text, and hexadecimal
+
+`as string` also works on a `bool` and gives `true` or `false`. `as<hexadecimal>` writes a whole number in base 16 or reads it; a negative number shows the bits it is stored as.
+
+```saqut title="boolstr.sqt"
+int main() {
+    let ok : bool = 3 > 2;
+    let text : string = "ok: " + (ok as string);
+    print(text);
+    print(255 as<hexadecimal> string);
+    print("7f" as<hexadecimal> int);
+    print(-1 as<hexadecimal> string);
+    return 0;
+}
+```
+
+```text output
+ok: true
+ff
+127
+ffffffff
+```
+
 ## Common mistakes
 
 Text that is not exactly a number causes a panic. Spaces and `+` are not accepted:

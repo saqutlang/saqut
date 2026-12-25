@@ -1,5 +1,5 @@
 ---
-title: "utf8 and latin1"
+title: "encoding, utf8 and latin1"
 description: "Turn text into bytes and bytes into text."
 ---
 
@@ -64,4 +64,80 @@ int main() {
 
 ```text panic
 panic: character does not fit in Latin-1
+```
+
+## The encoding module: base64, hex, URL and HTML
+
+Sometimes bytes or text must go where only some characters are allowed. The `encoding` module converts between the forms.
+
+| Signature | What it gives |
+|---|---|
+| `string base64Encode(data : byte[])` | **base64**: bytes written with letters, digits, `+`, `/` and `=` |
+| `Result<byte[]> base64Decode(text : string)` | back to bytes; spaces, line breaks and wrong padding are errors |
+| `string base64UrlEncode(data : byte[])` | the form for addresses and file names: `-` and `_`, no `=` |
+| `Result<byte[]> base64UrlDecode(text : string)` | back to bytes, with or without `=` |
+| `string hexEncode(data : byte[])` | two lower case hexadecimal digits for each byte |
+| `Result<byte[]> hexDecode(text : string)` | back to bytes; an odd number of digits or another character is an error |
+| `string urlEncode(text : string)` | text for one part of a web address; a space becomes `%20` |
+| `Result<string> urlDecode(text : string)` | back to text; `+` stays `+` |
+| `string htmlEscape(text : string)` | `& < > " '` written so that a web page shows them as text |
+| `string htmlUnescape(text : string)` | the reverse; unknown names stay as they are |
+
+```saqut title="base.sqt"
+import { base64Encode, base64Decode, base64UrlEncode, base64UrlDecode, hexEncode, hexDecode } from "encoding";
+
+Result<void> work() {
+    let data : byte[] = [251, 255, 0];
+    print(base64Encode(data));
+    print(base64UrlEncode(data));
+    print(base64Decode("+/8A")?.toString());
+    print(base64UrlDecode("-_8A")?.toString());
+    print(hexEncode(data));
+    print(hexDecode("FBff00")?.toString());
+    hexDecode("abc")?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
++/8A
+-_8A
+[251, 255, 0]
+[251, 255, 0]
+fbff00
+[251, 255, 0]
+hexDecode: wrong length, one digit is left over at byte 2
+```
+
+```saqut title="web.sqt"
+import { urlEncode, urlDecode, htmlEscape, htmlUnescape } from "encoding";
+
+Result<void> work() {
+    print(urlEncode("tea & milk"));
+    print(urlDecode("tea%20%26%20milk")?);
+    print(htmlEscape("<a href=\"x\">A & B</a>"));
+    print(htmlUnescape("&lt;b&gt; &#x41; &unknown;"));
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+tea%20%26%20milk
+tea & milk
+&lt;a href=&quot;x&quot;&gt;A &amp; B&lt;/a&gt;
+<b> A &unknown;
 ```

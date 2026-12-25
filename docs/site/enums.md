@@ -58,6 +58,29 @@ int main() {
 1
 ```
 
+## Writing an enum value
+
+`toString()` gives the name of a value, and `print` writes it the same way, also inside an array:
+
+```saqut title="enumprint.sqt"
+enum Color { Red, Green, Blue }
+
+int main() {
+    let c : Color = Color.Green;
+    print(c);
+    print("color: " + c.toString());
+    let all : Color[] = [Color.Red, Color.Blue];
+    print(all);
+    return 0;
+}
+```
+
+```text output
+Green
+color: Green
+[Red, Blue]
+```
+
 ## Common mistakes
 
 ```saqut title="missing.sqt"

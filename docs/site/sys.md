@@ -40,3 +40,49 @@ not set
 apple
 two words
 ```
+
+## Changing variables and finding the program
+
+- `struct EnvEntry { name : string; value : string; }`
+- `EnvEntry[] allEnv()`<br />every environment variable, in no particular order
+- `Result<void> setEnv(name : string, value : string)`<br />sets one for this program and for programs it starts afterwards
+- `Result<void> removeEnv(name : string)`<br />removes it; a missing one is not an error
+- `Result<string> executablePath()`<br />the file that is running; with `saqut run` that is saqut itself
+
+Libraries of the system inside your program, for example the time zone, keep seeing the values the program was started with.
+
+```saqut title="more.sqt"
+import { env, allEnv, setEnv, removeEnv, executablePath, EnvEntry } from "sys";
+
+Result<void> work() {
+    setEnv("GREETING", "hello")?;
+    print(env("GREETING") ?? "not set");
+    let found : bool = false;
+    for (const entry : EnvEntry in allEnv()) {
+        if (entry.name == "GREETING") {
+            found = entry.value == "hello";
+        }
+    }
+    print(found.toString());
+    removeEnv("GREETING")?;
+    print(env("GREETING") ?? "not set");
+    print((executablePath()? != "").toString());
+    setEnv("A=B", "x")?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+hello
+true
+not set
+true
+setEnv "A=B": a variable name must not be empty or contain `=`
+```

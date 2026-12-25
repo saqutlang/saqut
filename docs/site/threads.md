@@ -48,3 +48,4 @@ Threads are in beta.
 4. [Sending values](/sending-values/): who owns a value
 5. [Locks and atomics](/locks/): data that several threads change
 6. [Common thread mistakes](/thread-mistakes/)
+7. [What stops when](/what-stops-when/): what a panic ends and closes

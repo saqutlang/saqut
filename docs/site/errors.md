@@ -3,7 +3,7 @@ title: "Errors"
 description: "Expected failures are returned as Result values; mistakes in the program panic."
 ---
 
-saQut has two kinds of failure. A failure you **expect** (bad input, a division by zero you can foresee) is returned as a value of type **`Result<T>`**: either a `T` or an error. A **mistake** in the program (an index outside an array) stops it with a **panic**.
+saQut has two kinds of failure. A failure you **expect** (bad input, a division by zero you can foresee) is returned as a value of type **`Result<T>`**: either a `T` or an error. A **mistake** in the program (an index outside an array) stops with a **panic**.
 
 ```saqut title="first.sqt"
 Result<int> divide(a : int, b : int) {
@@ -143,9 +143,34 @@ warn.sqt:9:5: warning: the `Result<void>` of this call is ignored: a failure wou
 
 A warning does not stop the program. Handle the error with `catch`, `?` or `??`.
 
+## catch and else as statements
+
+You saw `catch` used as a statement above: `save(-1) catch e { ... };`. The block needs no `yield`, and a success value is dropped. The same works with `else` for a call that gives an [optional](/optional/): the block runs when there is no value.
+
+```saqut title="elsestmt.sqt"
+int main() {
+    let numbers : int[] = [4];
+    numbers.pop() else {
+        print("nothing to remove");
+    };
+    numbers.pop() else {
+        print("nothing to remove");
+    };
+    print("go on");
+    return 0;
+}
+```
+
+```text output
+nothing to remove
+go on
+```
+
+`else` is only for optional values; for a `Result` use `catch`.
+
 ## panic
 
-A panic cannot be caught; there is no `try`. The program ends with exit code 101. Prevent it by checking first.
+A panic cannot be caught; there is no `try`. In `main` it ends the program with exit code 101. In a thread started with [`spawn`](/spawn/) it ends only that thread. Prevent it by checking first. The whole list is in [what stops when](/what-stops-when/).
 
 ```saqut title="panic.sqt"
 int main() {

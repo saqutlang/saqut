@@ -42,7 +42,8 @@ syntax is frozen.
 | Standalone executables | Experimental |
 | Debug information for gdb and lldb | Experimental |
 | Files, paths, standard input and output, encodings, system information, time, other programs and signals | Beta |
-| Calling your own C code, networking | Planned |
+| `Map`, `Set`, JSON, CSV, XML, regular expressions, TCP and HTTP | Beta |
+| Calling C libraries from saQut | Planned |
 | Single-file installation | Planned |
 
 What the next release brings is on the [roadmap](/roadmap/).

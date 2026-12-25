@@ -165,7 +165,7 @@ pear
 0
 ```
 
-A started program keeps running after yours ends. Call `kill` if you want it stopped.
+A started program keeps running after yours ends. Call `kill` if you want it stopped. The same is true when the thread that started it dies of a panic: the program is not killed, but its pipes are closed. If it writes to its output after that, the signal `SIGPIPE` can end it ([what stops when](/what-stops-when/)).
 
 ```saqut title="stop.sqt"
 import { startProcess, Process } from "process";
@@ -222,3 +222,103 @@ int main() {
 ```
 
 To try it with the keyboard, delete the `exec` line, run the program and press `Ctrl+C`.
+
+## Directory, environment and timeout
+
+`exec` and `startProcess` also take options.
+
+- `struct ProcessOptions { directory : opt<string>; environment : opt<EnvEntry[]>; timeout : opt<int>; }`
+- `Result<ExecResult> exec(program : string, args : string[], options : ProcessOptions)`
+- `Result<ExecResult> exec(program : string, args : string[], input : byte[], options : ProcessOptions)`
+- `Result<Process> startProcess(program : string, args : string[], options : ProcessOptions)`
+
+Every field may be left out. `directory` is only for the started program. `environment` is its **whole** environment (`EnvEntry` is from [`sys`](/sys/)); without it the program gets yours. `timeout` is in milliseconds: when it passes, the program and what it started are killed, and `Ctrl+C` in the terminal does not reach a program with a timeout. After a timeout `exec` returns an error and the output is lost; with `startProcess` the output that had arrived stays.
+
+```saqut title="options.sqt"
+import { exec, ExecResult, ProcessOptions } from "process";
+import { mkdir } from "fs";
+
+Result<void> work() {
+    mkdir("sub")?;
+    let options : ProcessOptions = {directory = "sub"};
+    let where : ExecResult = exec("pwd", [], options)?;
+    print((where.output as string).trim().endsWith("/sub").toString());
+
+    let clean : ProcessOptions = {environment = []};
+    let env : ExecResult = exec("env", [], clean)?;
+    print(env.output.length);
+
+    let quick : ProcessOptions = {timeout = 100};
+    exec("sleep", ["30"], quick)?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+true
+0
+exec "sleep": timed out after 100 ms
+```
+
+## Looking after a started program
+
+Members of `Process` besides those above:
+
+- `int pid()`<br />its process number
+- `bool isRunning()`<br />has it not ended yet
+- `Result<void> signal(number : int)`<br />sends a signal to it; nothing happens if it has ended
+
+Other functions:
+
+- `Result<void> sendSignal(pid : int, number : int)`<br />sends a signal to a process by number. The number may have been reused after that process ended; for a program you started use `signal`.
+- `int parentPid()`<br />the number of the process that started yours
+- `opt<string> findProgram(name : string)`<br />the path `exec` would run, or `null`
+
+Signal numbers have names you can import: `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGKILL`, `SIGUSR1`, `SIGUSR2`, `SIGPIPE`, `SIGTERM`, `SIGCHLD`, `SIGCONT`, `SIGSTOP`, `SIGWINCH`.
+
+```saqut title="signals.sqt"
+import { startProcess, sendSignal, parentPid, findProgram, Process, SIGTERM } from "process";
+
+Result<void> work() {
+    let sleeper : Process = startProcess("sleep", ["30"])?;
+    print((sleeper.pid() > 0).toString());
+    print(sleeper.isRunning().toString());
+    sleeper.signal(SIGTERM)?;
+    print(sleeper.wait()?);
+    print(sleeper.isRunning().toString());
+
+    let other : Process = startProcess("sleep", ["30"])?;
+    sendSignal(other.pid(), SIGTERM)?;
+    print(other.wait()?);
+
+    print((parentPid() > 0).toString());
+    print((findProgram("sh") != null).toString());
+    print(findProgram("no-such-program") ?? "not found");
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+true
+true
+143
+false
+143
+true
+true
+not found
+```

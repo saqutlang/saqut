@@ -146,3 +146,80 @@ a-b-c
 ```
 
 Changing the number of elements of an array while a member or `for..in` is walking over it panics. `T.create(n)` and `T.create(n, value)` make an array for basic types; a negative `n` panics. `join` exists on `string[]`.
+
+## More members
+
+| Member | Gives | Fails |
+|---|---|---|
+| `sort(compare)` | sorts by your function: negative means the first goes first | |
+| `swap(i, j)` | exchanges two elements | panic if out of range |
+| `binarySearch(x)` | index in an array sorted ascending, `opt<int>`; meaningless if not sorted | |
+| `lastIndexOf(x)`, `findLast(f)` | from the end; `opt` | |
+| `equals(other)` | same length and equal elements | |
+| `min()`, `max()`, `minBy(key)`, `maxBy(key)` | smallest or largest; `opt<T>` | |
+| `sum()` | for number arrays | |
+| `take(n)`, `skip(n)` | the first `n`, or all after them | panic if `n` is negative |
+| `chunk(size)` | pieces of `size` elements | panic if `size` is below 1 |
+| `partition(f)` | two arrays: those `f` accepts, then the rest | |
+| `flatMap(f)` | the arrays `f` gives, joined | |
+| `distinct()` | without repeats; slow for very large arrays | |
+| `zip(other)` | pairs of the two arrays, as long as the shorter one | |
+
+`Equatable` or `Comparable` elements are needed by the members that compare. `zip` gives `Pair<A, B>` values with `first` and `second`; `int[] range(start, stop)` gives the numbers from `start` up to, not including, `stop`. Import both names when you use them: `import { range, Pair } from "array";`.
+
+```saqut title="arr.sqt"
+import { range, Pair } from "array";
+
+int main() {
+    let a : int[] = [3, 1, 4, 1, 5];
+    a.sort(int(x : int, y : int) { return y - x; });
+    print(a.toString());
+    a.swap(0, 4);
+    print(a.toString());
+    a.sort();
+    print(a.binarySearch(4) ?? -1);
+    print(a.lastIndexOf(1) ?? -1);
+    print(a.findLast(bool(n : int) { return n < 4; }) ?? -1);
+    print(a.equals([1, 1, 3, 4, 5]).toString());
+    print(a.min() ?? 0);
+    print(a.max() ?? 0);
+    print(a.minBy(int(n : int) { return -n; }) ?? 0);
+    print(a.maxBy(int(n : int) { return -n; }) ?? 0);
+    print(a.sum());
+    print(a.take(2).toString());
+    print(a.skip(3).toString());
+    print(a.chunk(2).length);
+    let parts : int[][] = a.partition(bool(n : int) { return n > 2; });
+    print(parts[0].toString() + " " + parts[1].toString());
+    print(a.flatMap(int[](n : int) { return [n, n]; }).length);
+    print(a.distinct().toString());
+    let pairs : Pair<int, string>[] = a.zip(["a", "b"]);
+    print(pairs[1].first);
+    print(pairs[1].second);
+    print(range(2, 6).toString());
+    return 0;
+}
+```
+
+```text output
+[5, 4, 3, 1, 1]
+[1, 4, 3, 1, 5]
+3
+1
+3
+true
+1
+5
+5
+1
+14
+[1, 1]
+[4, 5]
+3
+[3, 4, 5] [1, 1]
+10
+[1, 3, 4, 5]
+1
+b
+[2, 3, 4, 5]
+```

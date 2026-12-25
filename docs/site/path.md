@@ -40,3 +40,40 @@ false
 photos/cat.png
 /
 ```
+
+## Splitting and changing names
+
+- `string[] split(path : string)`<br />the names one by one; a leading `/` is its own piece
+- `Result<string> relative(from_ : string, to : string)`<br />the way from one directory to another, by the text alone
+- `string stem(path : string)`<br />the last name without its extension
+- `string withExtension(path : string, extension_ : string)`<br />another extension; an empty one removes it
+
+```saqut title="more.sqt"
+import { split, relative, stem, withExtension } from "path";
+
+Result<void> work() {
+    print(split("/a/b/c.txt").join(" | "));
+    print(relative("a/b", "a/c")?);
+    print(stem("a/b.tar.gz"));
+    print(withExtension("photos/cat.png", "jpg"));
+    print(withExtension("photos/cat.png", ""));
+    relative("/a", "b")?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+/ | a | b | c.txt
+../c
+b.tar
+photos/cat.jpg
+photos/cat
+relative "/a" to "b": one path is absolute and the other is not
+```

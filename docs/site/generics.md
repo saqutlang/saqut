@@ -100,6 +100,51 @@ age
 7
 ```
 
+## Writing the type yourself
+
+The compiler works out `T` from the arguments. When there is no argument that shows it, write it between `<` and `>` after the function name. `deserialize<City>(data)` from the [`serialize`](/serialize/) module is such a call.
+
+```saqut title="explicit.sqt"
+import { serialize, deserialize } from "serialize";
+
+T[] emptyList<T>() {
+    let list : T[] = [];
+    return list;
+}
+
+int main() {
+    let names : string[] = emptyList<string>();
+    names.push("Ada");
+    let data : byte[] = serialize<string[]>(names);
+    let back : string[] = deserialize<string[]>(data) ?? emptyList<string>();
+    print(back.toString());
+    return 0;
+}
+```
+
+```text output
+["Ada"]
+```
+
+`Serializable` is a third constraint: numbers, `bool`, text, `decimal`, enums, structs, arrays and optionals of them. Classes, functions, channels, locks and atomics are not serializable.
+
+```saqut title="serializable.sqt"
+import { serialize } from "serialize";
+
+int sizeOf<T : Serializable>(value : T) {
+    return serialize(value).length;
+}
+
+int main() {
+    print(sizeOf<int[]>([1, 2, 3]) > 0);
+    return 0;
+}
+```
+
+```text output
+true
+```
+
 ## Common mistake
 
 ```saqut title="noconstraint.sqt"
