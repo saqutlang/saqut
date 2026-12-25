@@ -1,6 +1,8 @@
 // AOT: HeavyIR module -> object file -> executable linked with the runtime (driver/Linker.h).
 #include "driver/HirDriver.h"
 
+#include "backend/CpuTarget.h"
+
 #include "driver/HirSource.h"
 #include "driver/Linker.h"
 #include "driver/OutputFile.h"
@@ -45,6 +47,16 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
     builder.ret(result);
     auto *main = module.addFunction("main", types.i32(), {types.i32(), types.ptr()});
     builder.setInsertPoint(main->addBlock("entry"));
+    // Before anything else: nothing of the target's instructions has run yet.
+    // mutation 1028: no start-up check
+    if (const backend::CpuTarget *cpu = options.cpu; cpu && cpu->needs && compilerMutation() != 1028) {
+        std::string needs = cpu->needs;
+        if (cpu->isNative)
+            needs += std::string(" (") + cpu->tune + ")";
+        builder.call(hir::declareRuntimeFunction(module, hir::RuntimeId::rt_cpu_require),
+                     {builder.i64(static_cast<int64_t>(cpu->required)),
+                      module.addString("saqut.cpu.needs", needs, true)});
+    }
     if (profile) // the sampler starts before the runtime has any thread
         builder.call(hir::declareRuntimeFunction(module, hir::RuntimeId::rt_profile_start),
                      {module.addString("saqut.profile.output", options.profileOutput, true)});

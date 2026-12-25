@@ -1,6 +1,7 @@
 #include "backend/Jit.h"
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
+#include "backend/CpuTarget.h"
 #include "backend/PassTimes.h"
 #include "backend/PerfMap.h"
 #include "support/CompileClock.h"
@@ -8,6 +9,7 @@
 #include "backend/Lowering.h"
 
 #include "runtime/Experiment.h"
+#include "runtime/cpu_features.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -378,6 +380,17 @@ struct HostCode {
     std::unique_ptr<llvm::Module> module;
 };
 
+// `--cpu`: the level and the listed features instead of everything this computer has.
+void restrictTo(const CpuTarget &cpu, llvm::orc::JITTargetMachineBuilder &builder) {
+    builder.setCPU(cpu.level);
+    builder.getFeatures() = llvm::SubtargetFeatures();
+#define SAQUT_CPU_FEATURE(identifier, llvmName, word, bit, state)                                  \
+    if (cpu.extra & rt::cpuFeatureBit(rt::CpuFeature::identifier))                                 \
+        builder.getFeatures().AddFeature(llvmName);
+#include "runtime/CpuFeatures.def"
+#undef SAQUT_CPU_FEATURE
+}
+
 // The target machine and the attributes the functions get for it.
 bool selectHost(const JitOptions &opts, HostCode &code, TargetAttrs &target, std::string &error) {
     StageTimer timer(CompileStage::Translate);
@@ -392,6 +405,10 @@ bool selectHost(const JitOptions &opts, HostCode &code, TargetAttrs &target, std
     (void)inited;
     auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
     if (!jtmb) { error = errStr(jtmb.takeError()); return false; }
+    if (opts.cpu) {
+        restrictTo(*opts.cpu, *jtmb);
+        target.tune = opts.cpu->tune;
+    }
     jtmb->setRelocationModel(llvm::Reloc::PIC_); // for PIE executables
     // The model the JIT links with. Left unset, the builder assumes a JIT and picks the large one:
     // bigger frames, so a recursion overflows much earlier in the executable than under `run`.

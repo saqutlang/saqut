@@ -1,6 +1,7 @@
 // Command dispatch and what each command accepts (driver/Commands.h).
 #include "driver/Commands.h"
 
+#include "backend/CpuTarget.h"
 #include "driver/BenchCommand.h"
 #include "driver/DocsCommand.h"
 #include "driver/ExecCommand.h"
@@ -67,9 +68,44 @@ int checkToolFlags(const Request &request) {
     return 0;
 }
 
+int checkCpuFlag(const Request &request) {
+    const CommandLine &line = request.line;
+    if (!line.cpu)
+        return 0;
+    // mutation 1030: `run` drops --cpu silently
+    if (request.command != "build" && request.command != "ir" &&
+        !(compilerMutation() == 1030 && request.command == "run"))
+        return mistake("--cpu belongs to build and ir: saqut build <file.sqt> -o <output> --cpu v3 "
+                       "(run, bench and exec use this computer's processor)");
+#ifndef __x86_64__
+    return mistake("--cpu chooses among x86-64 processors; this saqut builds for another kind");
+#endif
+    if (!backend::findCpuTarget(line.cpu)) {
+        std::fprintf(stderr, "saqut: unknown --cpu '%s' (%s)\n", line.cpu,
+                     backend::cpuTargetNames().c_str());
+        return 2;
+    }
+    return 0;
+}
+
+// `build` without --cpu runs on every x86-64 (K-167); `ir` keeps this computer's processor.
+backend::JitOptions withTarget(const Request &request) {
+    backend::JitOptions options = request.line.options;
+    if (request.line.cpu)
+        options.cpu = backend::findCpuTarget(request.line.cpu);
+#ifdef __x86_64__
+    // mutation 1027: `build` without --cpu builds for this computer
+    else if (request.command == "build" && compilerMutation() != 1027)
+        options.cpu = &backend::defaultCpuTarget();
+#endif
+    return options;
+}
+
 int checkFlags(const Request &request) {
     const CommandLine &line = request.line;
     if (int code = checkToolFlags(request))
+        return code;
+    if (int code = checkCpuFlag(request))
         return code;
     if (line.outPath && request.command != "build")
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
@@ -131,10 +167,10 @@ int build(const Request &request) {
     const char *output = request.line.outPath ? request.line.outPath : "a.out";
     openStandardDescriptors();
     if (request.isHeavyIr())
-        return hirBuild(request.file, request.line.options, output);
+        return hirBuild(request.file, withTarget(request), output);
     if (request.line.trace)
-        return traceBuild(request.file, request.line.options, output);
-    return sqtBuild(request.file, request.line.options, output);
+        return traceBuild(request.file, withTarget(request), output);
+    return sqtBuild(request.file, withTarget(request), output);
 }
 
 int check(const Request &request) {
@@ -152,7 +188,7 @@ int inspect(const Request &request) {
         return 2;
     }
     if (request.command == "ir")
-        return irCommand(request.file, line.options, line.function, line.assembly, line.why);
+        return irCommand(request.file, withTarget(request), line.function, line.assembly, line.why);
     openStandardDescriptors();
     return benchCommand(request.file, line.options, line.programArgs, line.profile);
 }
