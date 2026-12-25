@@ -18,6 +18,7 @@ struct TargetAttrs {
     std::string dataLayout; // the module's DataLayout (required for atomic alignment and DWARF struct offsets)
     std::string cpu;        // e.g. "znver4", "neoverse-n1"
     std::string features;   // e.g. "+avx2,+fma,..."
+    std::string tune;       // the processor to schedule for, if not `cpu` (`--cpu`)
     bool optimized = true;  // the "optimized" flag in DWARF
 };
 

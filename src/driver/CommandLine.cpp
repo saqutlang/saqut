@@ -149,7 +149,7 @@ void takeProgramArguments(int argc, char **argv, int first, CommandLine &line) {
             line.programArgs.emplace_back(argv[i]);
 }
 
-// `-o <output>`, `--fn <name>`: a value, exactly once; a flag is not a value.
+// `-o <output>`, `--fn <name>`, `--cpu <name>`: a value, exactly once; a flag is not a value.
 std::optional<int> parseValue(int argc, char **argv, int &i, const char *&value,
                               const char *wanted) {
     const char *flag = argv[i];
@@ -206,6 +206,8 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
             code = parseValue(argc, argv, i, line.outPath, "a file name: -o <output>");
         else if (is(argv[i], "--fn"))
             code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
+        else if (is(argv[i], "--cpu"))
+            code = parseValue(argc, argv, i, line.cpu, "a processor name: --cpu <name>");
         else if (line.command == "exec" && !line.file && !looksLikeFlag(argv[i]))
             line.file = argv[i]; // the program text, which may start with `-` (`-3`)
         else if (argv[i][0] == '-') {
