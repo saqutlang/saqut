@@ -1,0 +1,6 @@
+// TEST ONLY (not embedded in the binary): the memory the process holds, the same as
+// `processMemory()` of `os` except under ASan, where it counts the live heap blocks only.
+// `import { heldMemory } from "memprobe";`
+export long heldMemory() {
+    return __heldMemory(0);
+}

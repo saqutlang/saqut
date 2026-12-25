@@ -13,6 +13,10 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
+#ifdef SAQUT_ASAN_BUILD
+#include <sanitizer/allocator_interface.h>
+#endif
+
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
@@ -91,6 +95,20 @@ ProcessResult runIsolated(const std::string &path, const backend::JitOptions &op
 
 extern "C" int64_t sqtTestProbe(int64_t n) { return n + 1; }
 
+namespace saqut::rt {
+extern "C" int64_t rt_os_process_memory();
+}
+
+// What the process holds, for tests of growth (tests/std/memprobe.sqt): the resident set; under
+// ASan the bytes of the live heap blocks, because there a freed block stays resident in quarantine.
+extern "C" int64_t sqtHeldMemory(int64_t) {
+#ifdef SAQUT_ASAN_BUILD
+    return static_cast<int64_t>(__sanitizer_get_current_allocated_bytes());
+#else
+    return saqut::rt::rt_os_process_memory();
+#endif
+}
+
 // The bodies of tests/std/abiprobe.sqt: C++ as a foreign function is written, a narrow argument
 // arrives as 32 bits.
 extern "C" {
@@ -122,6 +140,8 @@ void registerProbePrimitive() {
     }
     compiler::registerTestPrimitive({"__probe", "sqt_test_probe"});
     rt::registerSymbol("sqt_test_probe", reinterpret_cast<void *>(&sqtTestProbe));
+    compiler::registerTestPrimitive({"__heldMemory", "sqt_held_memory"});
+    rt::registerSymbol("sqt_held_memory", reinterpret_cast<void *>(&sqtHeldMemory));
     driver::registerWatcherProbes();
     driver::registerNetProbes();
     const std::pair<const char *, void *> abiProbes[] = {

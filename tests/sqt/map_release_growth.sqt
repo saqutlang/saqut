@@ -1,0 +1,22 @@
+// Two million adds and removes around three keys: the table of a set does not grow with them.
+// (Apart from map_release.sqt, because the measurement needs a module only saqut-tests has.)
+import { Set } from "set";
+import { heldMemory } from "memprobe";
+
+int main() {
+    let window : Set<int> = new Set<int>();
+    for (let i : int = 0; i < 1000; i += 1) {
+        window.add(i);
+        window.remove(i - 3);
+    }
+    let before : long = heldMemory();
+    for (let i : int = 1000; i < 2000000; i += 1) {
+        window.add(i);
+        window.remove(i - 3);
+    }
+    print((heldMemory() - before < 8000000).toString());
+    print(window.length());
+    return 0;
+}
+// OUTPUT: true
+// OUTPUT: 3

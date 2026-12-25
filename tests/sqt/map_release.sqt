@@ -1,8 +1,8 @@
 // A removed, replaced or cleared key and value is released at once: a weak reference to the value
-// finds nothing. The loop of adds and removes ends without a leak.
+// finds nothing. The loop of adds and removes ends without a leak. That the table does not grow
+// with the churn is measured by map_release_growth.sqt.
 import { Map } from "map";
 import { Set } from "set";
-import { processMemory } from "os";
 
 class Node {
     public id : int;
@@ -56,18 +56,6 @@ int main() {
         set.remove("v" + i.toString());
     }
     print(set.length());
-    // two million adds and removes around three keys: the table does not grow with them
-    let window : Set<int> = new Set<int>();
-    for (let i : int = 0; i < 1000; i += 1) {
-        window.add(i);
-        window.remove(i - 3);
-    }
-    let before : long = processMemory();
-    for (let i : int = 1000; i < 2000000; i += 1) {
-        window.add(i);
-        window.remove(i - 3);
-    }
-    print((processMemory() - before < 8000000).toString());
     return 0;
 }
 // OUTPUT: alive 1
@@ -77,4 +65,3 @@ int main() {
 // OUTPUT: gone
 // OUTPUT: 50
 // OUTPUT: 0
-// OUTPUT: true
