@@ -21,6 +21,17 @@ HEAD = '''extern "libnothing.so" {
     borrowed Box probe_borrow();
     void probe_close(closes box : Box);
     void probe_sizes(data : byte[], out length : c_ulong);
+    // A rectangle.
+    struct Rect {
+        x : f32;
+        w : u16;
+    }
+    struct Event(64) {
+        type : uint at 0;
+        name : opt<string> at 8;
+    }
+    void probe_grow(out rect : Rect);
+    Event probe_event();
 }
 extern optional "libnothing.so" as extra {
     int probe_extra();
@@ -79,6 +90,27 @@ class ExternTest(unittest.TestCase):
     def test_hover_of_a_borrowed_result(self):
         self.assertIn("borrowed Box probe_borrow()", self.hover("let other : Box = probe_bor|row();"))
 
+    def test_hover_of_a_struct_of_a_block(self):
+        value = self.hover("let rect : Re|ct = {x = 1.0, w = 2};")
+        self.assertIn("struct Rect", value)
+        self.assertIn("A rectangle.", value)
+
+    def test_hover_of_a_sized_struct(self):
+        self.assertIn("struct Event(64)", self.hover("let event : Eve|nt = probe_event();"))
+
+    def test_hover_of_a_field_says_what_c_holds(self):
+        rect = "let rect : Rect = {x = 1.0, w = 2};\n    "
+        self.assertIn("Rect.w : u16", self.hover(rect + "let wide : int = rect.w|;"))
+        self.assertIn("Event.name : opt<string> at 8",
+                      self.hover("let name : opt<string> = probe_event().na|me;"))
+
+    def test_a_struct_offers_its_fields(self):
+        rect = "let rect : Rect = {x = 1.0, w = 2};\n    "
+        self.assertEqual(sorted(self.labels(rect + "rect.|")), ["w", "x"])
+
+    def test_a_struct_literal_offers_the_fields(self):
+        self.assertEqual(sorted(self.labels("let rect : Rect = {x = 1.0, |};")), ["w", "x"])
+
     def test_functions_are_offered(self):
         labels = self.labels("probe_|")
         for name in ["probe_open", "probe_close", "probe_sizes", "probe_extra"]:
@@ -103,7 +135,7 @@ class ExternTest(unittest.TestCase):
         names = [symbol["name"] for symbol in self.server.request(
             "textDocument/documentSymbol", {"textDocument": {"uri": uri_of(path)}})["result"]]
         self.assertEqual(names, ["Box", "probe_open", "probe_borrow", "probe_close", "probe_sizes",
-                                 "probe_extra"])
+                                 "Rect", "Event", "probe_grow", "probe_event", "probe_extra"])
 
 
 if __name__ == "__main__":

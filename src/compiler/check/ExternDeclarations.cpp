@@ -214,6 +214,10 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
         signature->result = type->kind;
         signature->resultHandle = type->handle;
         info->returnType = type->type;
+    } else if (isStructArray(result, *module_)) {
+        info->returnType = Ty::Error;
+        report(DiagnosticCode::NotSupportedYet, result,
+               "an array of structs is not in this version of saQut");
     } else if (result.kind != NodeKind::Missing) {
         info->returnType = Ty::Error;
         report(DiagnosticCode::TypeMismatch, result,

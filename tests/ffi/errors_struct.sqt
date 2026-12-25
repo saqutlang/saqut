@@ -5,6 +5,7 @@
 // ERROR: field `x` is already defined in `Twice`
 // ERROR: type `Rect` is already defined
 // ERROR: an array of structs is not in this version of saQut
+// ERROR: errors_struct.sqt:41:5: error: an array of structs
 // ERROR: `closes` takes a handle
 // ERROR: `frees` is written after a function that returns
 // ERROR: a parameter of a C function cannot have this type
@@ -37,6 +38,7 @@ extern "libsaqutprobe.so" {
     void fill(out v : Rect);
     void fillMaybe(out v : opt<Rect>);
     void odd(v : opt<int>);
+    Rect[] all();
 }
 
 export int area(rect : Rect) {

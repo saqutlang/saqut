@@ -88,6 +88,8 @@ std::string SignatureWriter::member(const SyntaxNode &declaration) const {
         const SyntaxNode &written = *declaration.children[0];
         type = " : " + slice(written, written.span.end);
     }
+    if (declaration.kind == NodeKind::Field && declaration.hasValue) // of a sized C struct
+        type += " at " + std::to_string(declaration.integerValue);
     return owner + std::string(declaration.text) + type;
 }
 

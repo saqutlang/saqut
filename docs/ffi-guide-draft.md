@@ -1,15 +1,16 @@
 # C kütüphanesi kullanmak (FFI kılavuzu)
 
-**TASLAK. FFI `ffi` dalında kodlandı (dilim 1–3). §2'deki zlib örneği ve §6'daki taşıma örneği
-çalıştırıldı; SDL ve MySQL örnekleri çalıştırılmadı.**
+**TASLAK. FFI `ffi` dalında kodlandı (dilim 1–4). §2'deki zlib örneği ve §6'daki taşıma örneği
+çalıştırıldı; §6’daki SDL örneği başsız sürücüyle çalıştırıldı; §1’deki pencere örneği ve MySQL
+örneği çalıştırılmadı.**
 
 ## Bugün çalışan
 
 - Tipler: `void bool byte int uint long ulong double`, blokta `f32 i8 i16 u16 c_long c_ulong size_t`,
   `string`, `opt<string>`, `byte/int/uint/long/ulong/double` dizileri ve bunların `opt<…>` hâli,
-  `handle`, `opt<Ad>`. En çok 32 parametre. Sayılar kendiliğinden dönüşmez: `int` bir değeri `c_ulong`
+  `handle`, `opt<Ad>`, blok içi `struct` ve `opt<…>` hâli (§5a). En çok 32 parametre. Sayılar kendiliğinden dönüşmez: `int` bir değeri `c_ulong`
   parametreye `n as ulong` diye yazın.
-- `out x` sayı, `bool` ve tutamaç içindir; `x` **yerel değişken** olmalı ve tipi parametreninkiyle
+- `out x` sayı, `bool`, tutamaç ve blok `struct`’ı içindir; `x` **yerel değişken** olmalı ve tipi parametreninkiyle
   **birebir** aynı olmalı. Sayıda giriş-çıkıştır: C önce değişkenin değerini okur, dönüşte yazılan değer
   değişkene geçer. Tutamaçta C'ye `NULL` verilir, değişkenin eski tutamacı kapanmaz, yalnız yerine yenisi
   yazılır; sahiplik dönüşte başlar, `NULL` kuralı dönüşteki gibidir (`opt` değilse panic).
@@ -25,7 +26,7 @@
 - Hata bilgisi (`errno`, `SDL_GetError`): başarısız çağrının hemen ardından, arada döngü ya da saQut
   fonksiyonu çağırmadan okuyun.
 - Paylaşılan (`shared`) dizi C'ye verilemez: derleme hatası; `copy` ile kopya alın.
-- Henüz yok: blok içi `struct`, variadic, geri çağrı.
+- Henüz yok: variadic, geri çağrı, sabit boyutlu dizi alanı, struct dizisi, struct’ı değerle geçirmek.
 
 ## 1. extern bloğu ve sarmalayıcı
 
@@ -87,7 +88,7 @@ Blokta kullanılan sözcükler:
 | `out ad : tip` | C'nin sonucu yazdığı parametre (sayı, `bool`, tutamaç) |
 | `string` | `const char*`; dönen metin kopyalanır, `frees f` denirse `f` ile bırakılır |
 | sayı dizisi | çağrı süresince dizinin verisinin adresi; uzunluk ayrı parametredir. C'nin yazacağı tampon `byte.create(n)` ile açılır, yazılan kadarı `slice` ile alınır |
-| blok içi `struct` | **henüz yok**; tasarımı ayrı dilimdir |
+| `struct Ad { … }`, `struct Ad(boyut) { … at ofset; }` | C yerleşimli struct (§5a) |
 | `f32 i8 i16 u16 c_long c_ulong size_t` | yalnız blokta geçen C tipleri; saQut tarafında `double`, `int`, `long`, `ulong`; sığmayan değer panic |
 
 ## 2. Tam bir örnek: zlib
@@ -277,6 +278,8 @@ yanında saQut koduyla yazılır; C fonksiyonuna ek argüman verebilir. Kapatıc
   işaretli bir fonksiyona verilmesi panic verir.
 - C aynı açık işaretçiyi yeniden döndürürse aynı tutamaçtır. Kapatma başlayınca adres serbesttir: C onu
   yeniden verirse yeni tutamaçtır.
+- Aynı işaretçi ikinci kez dönünce oluşan ikinci değer de aynı tutamaçtır: sahibi olan thread hangisini
+  `move` ederse sahiplik gider. Sahibi olmayan thread'in (kopyayı alanın) `move` etmesi sahipliği taşımaz.
 - `borrowed` dönen tutamaç C'nindir. Aynı işaretçi bir de sahipli dönerse tutamaç sahipli olur.
 - Kapatıcıyı runtime, tutamacın sahibi olan thread **panic** ile ölünce çağırır (K-162), son açılandan
   başlayarak. Thread **normal** bitince çağrılmaz: kapatmak sizin işinizdir.
@@ -284,6 +287,81 @@ yanında saQut koduyla yazılır; C fonksiyonuna ek argüman verebilir. Kapatıc
   yazılması gereken bir şey varsa (örneğin sıkıştırılmış dosya) önce kendiniz kapatın.
 - Bir kapatıcı beklerken (kanal, uyku) aynı gruptaki geri çağrı panik ederse o kapatma yarım kalır ve
   yeniden çalıştırılmaz: o C nesnesi kapanmadan kalır.
+
+## 5a. C struct'ı
+
+Blok içinde yazılan `struct`, saQut tarafında öteki struct'lar gibidir; C yerleşimi yalnız çağrı sınırında
+kurulur. Alanlar C başlığındaki **sırayla** yazılır; hizalama ve boşlukları derleyici hesaplar (SysV
+x86-64). saQut nesnesinin adresi C'ye hiç verilmez, C'ye her zaman bir kopya gider.
+
+| Yazım | C'ye giden | Geri gelen |
+|---|---|---|
+| `f(r : Ad)` | kopyanın adresi | hiçbir şey: C'nin yazdığı atılır |
+| `f(r : opt<Ad>)` | `null` ise `NULL` | hiçbir şey |
+| `f(out r : Ad)` | kopyanın adresi | değişkene **yeni** bir struct yazılır |
+| `f(out r : opt<Ad>)` | `null` ise `NULL` | `null` ise `null` kalır |
+| `Ad f()` / `opt<Ad> f()` | | C'nin verdiği adresten kopya; bellek C'nindir |
+| `Ad f() frees g` | | kopyadan sonra `g(adres)` |
+
+- `out` eski nesneyi değiştirmez: aynı struct'ı tutan başka bir değişken eski değeri görür. `out` için
+  değişkenin önceden değeri olmalıdır.
+- Alan tipleri: blok tipleri (saQut'ta `f32` → `double`, `i8`/`i16`/`u16` → `int`) ve aynı dosyanın blok
+  struct'ları. Sığmayan sayı çağrıda panic verir.
+- `string` ve `opt<string>` alan yalnız **C'den gelen** struct'ta olur (`MYSQL_FIELD.name`); metin
+  kopyalanır. Böyle bir struct'ı parametre ya da `out` yazmak derleme hatasıdır. `string` alan `NULL`
+  gelirse panic.
+- Blok struct'ı dosyanın dışına çıkmaz: `export` edilen imzada, `public` üyede ve `export struct` alanında
+  yazılamaz.
+- Union ya da büyük struct: boyutu ve her alanın yerini elle yazın, `offsetof`/`sizeof` ile başlıktan
+  bakın. Yazmadığınız baytlar C'ye sıfır gider. Üst üste binen alanların hepsi okunur; C'ye giderken
+  **bildirim sırasıyla** yazılır, sonraki öncekini ezer. Bir alanı değiştirip göndermek istediğinizde
+  üstüne binen sonraki alanlar onu ezebilir: gönderilecek biçim için ayrı bir struct bildirmek en
+  güvenlisidir. `string` alan başka bir alanın üstüne binemez.
+
+SDL3 (başsız sürücüyle çalıştırıldı):
+
+```saqut
+extern "libSDL3.so.0" {
+    struct SDL_FRect {
+        x : f32;
+        y : f32;
+        w : f32;
+        h : f32;
+    }
+    struct SDL_Event(128) {
+        type : uint at 0;
+        timestamp : ulong at 8;
+        code : int at 20;
+    }
+    bool SDL_Init(flags : uint);
+    void SDL_Quit();
+    bool SDL_PushEvent(event : SDL_Event);
+    bool SDL_PollEvent(out event : SDL_Event);
+    bool SDL_GetRectIntersectionFloat(a : SDL_FRect, b : SDL_FRect, out result : SDL_FRect);
+}
+
+int main() {
+    let a : SDL_FRect = {x = 0.0, y = 0.0, w = 10.0, h = 10.0};
+    let b : SDL_FRect = {x = 4.0, y = 6.0, w = 10.0, h = 10.0};
+    let both : SDL_FRect = {x = 0.0, y = 0.0, w = 0.0, h = 0.0};
+    SDL_GetRectIntersectionFloat(a, b, out both);
+    print((both.w as string) + " x " + (both.h as string));
+
+    if (!SDL_Init(32 as uint)) {
+        return 1;
+    }
+    let sent : SDL_Event = {type = 32768 as uint, timestamp = 0 as ulong, code = 42};
+    SDL_PushEvent(sent);
+    let got : SDL_Event = {type = 0 as uint, timestamp = 0 as ulong, code = 0};
+    while (SDL_PollEvent(out got)) {
+        if (got.type == 32768 as uint) {
+            print(got.code as string);
+        }
+    }
+    SDL_Quit();
+    return 0;
+}
+```
 
 ## 6. Tutamacı başka thread'e vermek
 
@@ -418,7 +496,7 @@ denenmedi.
 | Yüklenmemiş `optional` bloktan çağrı | thread ölür | her yoldan önce `load()` |
 | Kapatılmış tutamacı kullanma (ikinci `close()` dışında) | thread ölür | kapattıktan sonra kullanmayın |
 | `borrowed` tutamacı kapatma | thread ölür | ödünç tutamacı kapatmayın; sahibi C'dir |
-| `opt` olmayan yere `NULL` dönmesi | thread ölür | `NULL` dönebilen her dönüşü `opt<…>` yazın |
+| `opt` olmayan yere `NULL` dönmesi (struct'ın `string` alanı dahil) | thread ölür; aynı çağrının verdiği tutamaçlar da kapatılır | `NULL` dönebilen her dönüşü `opt<…>` yazın |
 | C tipine sığmayan sayı; metinde sıfır baytı | thread ölür | çağırmadan önce aralığı ve metni denetleyin |
 | C çağrısı uzun sürer | kimse ölmez, yalnız o thread bekler | süre sınırını kütüphanenin ayarıyla verin |
 | C'nin içinde çökme: geçersiz adres, `abort()`, iki kez bırakma | program ölür, yakalanamaz | tutamacı tek yerden kapatın; güvenmediğiniz kütüphaneyi ayrı süreçte çalıştırın (§10) |
@@ -452,6 +530,7 @@ Uzun yaşayan yardımcı için `startProcess` kullanılır; girdi ve çıktı bo
 
 ## 11. Bu sürümde olmayanlar
 
-Geri çağrı (C'nin saQut fonksiyonunu çağırması), C'nin sakladığı tampon, struct'ı değerle geçirmek
+Geri çağrı (C'nin saQut fonksiyonunu çağırması), C'nin sakladığı tampon ya da struct (`z_stream`),
+sabit boyutlu dizi alanı, struct dizisi, struct'ı değerle geçirmek
 (aşama 2); başlıktan üretici (aşama 3). Başka işletim sistemi thread'inden gelen geri çağrı, `va_list`,
 Windows: yok.
