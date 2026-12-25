@@ -61,7 +61,7 @@ void ForEachEmitter::emitClassForEach(const SyntaxNode &node) {
         Val stale = objects_.emitWalkerCall(*loop.stale, scopes_.readBinding({walker, made.type}));
         builder_.condBr(stale.value, changed, check);
         flow_.startBlock(changed);
-        callSites_.emitPanic(node, 20, state_.siteFile != nullptr); // PANIC_WALK_CHANGED (rt.h)
+        callSites_.emitPanic(node, 22, state_.siteFile != nullptr); // PANIC_WALK_CHANGED (rt.h)
         flow_.startBlock(check);
         context_.locate(node);
     }

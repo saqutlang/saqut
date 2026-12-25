@@ -3,7 +3,7 @@
 // added. A removed entry becomes null at once, so its key and value are released; the table is
 // rebuilt when the holes outnumber the entries or the index gets three quarters full.
 // Panic codes of `__panic`: 1 = a broken table (a bug of this module), 2 = too many entries,
-// 4 = a walker has no current entry, 20 = the table changed while it was walked.
+// 4 = a walker has no current entry, 22 = the table changed while it was walked.
 
 // One key of a `Map` with its value, as `entries()` returns them.
 export struct Entry<K, V> {
@@ -30,7 +30,7 @@ export class MapIterator<K : Hashable, V> {
     // Moves to the next key. False when there is none left.
     public bool next() {
         if (this.stale()) {
-            __panic(20);
+            __panic(22);
         }
         while (this.position < this.items.length) {
             let item : opt<Entry<K, V>> = this.items[this.position];
@@ -243,8 +243,8 @@ export class Map<K : Hashable, V> {
         return result;
     }
 
-    // Keys with their values in the order they were added. Changing an entry of the result does
-    // not change the map.
+    // Keys with their values in the order they were added. Setting `key` or `value` of an entry does
+    // not change the map; a value that is a struct or an array is the same one as in the map.
     public Entry<K, V>[] entries() {
         let result : Entry<K, V>[] = [];
         for (const item : opt<Entry<K, V>> in this.items) {

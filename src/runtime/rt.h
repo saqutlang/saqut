@@ -188,7 +188,7 @@ enum PanicCode : int32_t {
     PANIC_LATIN1 = 17,           // `latin1.encode`: a letter above U+00FF
     PANIC_JSON_KIND = 18,        // `json`: set or push on a value of another kind
     PANIC_RANGE_ORDER = 19,      // `clamp`, `randomInt`: low > high; the text is set just before
-    PANIC_WALK_CHANGED = 20,     // `Map`/`Set`: a key was added or removed during a walk (K-161)
+    PANIC_WALK_CHANGED = 22,     // `Map`/`Set`: a key was added or removed during a walk (K-161)
 };
 
 const char *panicMessage(int32_t code);
