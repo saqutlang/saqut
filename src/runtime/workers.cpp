@@ -14,6 +14,20 @@ namespace saqut::rt {
 
 namespace {
 
+// Under the lock, after `usableWorkers` may have grown or shrunk: starts, stops and wakes workers.
+void applyWorkerCount(Scheduler &scheduler) {
+    scheduler.ownQueues.store(usableWorkers(scheduler) > 1);
+    if (!scheduler.parallel)
+        return;
+    startWorkers(scheduler);
+    for (const auto &worker : scheduler.workers) // the surplus ones stop at their next safepoint
+        if (worker->index >= usableWorkers(scheduler))
+            if (GreenThread *running = worker->current.load(std::memory_order_relaxed))
+                __atomic_store_n(&running->preempt, (uint8_t)1, __ATOMIC_RELAXED);
+    scheduler.idle.notify_all();
+    scheduler.inactive.notify_all();
+}
+
 int clampWorkers(int64_t count) { return (int)std::clamp<int64_t>(count, 1, kMaxWorkers); }
 
 // SAQUT_WORKERS=n (tests, benches), else the processors the process may run on.
@@ -46,7 +60,9 @@ void configureWorkers(Scheduler &scheduler) {
 int usableWorkers(const Scheduler &scheduler) {
     if (!scheduler.parallel || scheduler.pinned)
         return 1;
-    return scheduler.workerLimit.load(std::memory_order_relaxed);
+    return std::min(scheduler.workerLimit.load(std::memory_order_relaxed) +
+                        scheduler.blockedInForeign.load(std::memory_order_relaxed),
+                    kMaxWorkers);
 }
 
 void startWorkers(Scheduler &scheduler) {
@@ -74,16 +90,26 @@ void setWorkerLimit(Scheduler &scheduler, int64_t limit) {
     stackHeadroom();
     std::lock_guard<std::mutex> lock(scheduler.lock);
     scheduler.workerLimit = clampWorkers(limit);
-    scheduler.ownQueues.store(usableWorkers(scheduler) > 1);
-    if (!scheduler.parallel)
+    applyWorkerCount(scheduler);
+}
+
+void standInFor(Scheduler &scheduler, Worker &worker) {
+    worker.stoodInFor.store(true);
+    // the call may have returned meanwhile; it then has not seen the flag
+    if (worker.foreignSince.load() == 0) {
+        worker.stoodInFor.store(false);
         return;
-    startWorkers(scheduler);
-    for (const auto &worker : scheduler.workers) // the surplus ones stop at their next safepoint
-        if (worker->index >= usableWorkers(scheduler))
-            if (GreenThread *running = worker->current.load(std::memory_order_relaxed))
-                __atomic_store_n(&running->preempt, (uint8_t)1, __ATOMIC_RELAXED);
-    scheduler.idle.notify_all();
-    scheduler.inactive.notify_all();
+    }
+    ++scheduler.blockedInForeign;
+    applyWorkerCount(scheduler);
+}
+
+void standInEnds(Scheduler &scheduler, Worker &worker) {
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    if (!worker.stoodInFor.exchange(false))
+        return;
+    --scheduler.blockedInForeign;
+    applyWorkerCount(scheduler);
 }
 
 } // namespace saqut::rt

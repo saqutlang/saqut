@@ -5,6 +5,7 @@
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/scheduler.h"
+#include "support/CompilerMutation.h"
 
 #include <atomic>
 #include <ctime>
@@ -14,10 +15,29 @@ namespace saqut::rt {
 
 namespace {
 
+// A worker that has been inside one C call for more than an interval cannot run anything else:
+// another OS thread runs what waits (DECISIONS.md K-163). Short calls, however many, start none.
+void standInForLongCalls(Isolate &isolate) {
+    Scheduler &scheduler = *isolate.scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    int64_t now = nowNanos();
+    size_t count = scheduler.workers.size(); // the stand-ins join the end
+    for (size_t i = 0; i < count; ++i) {
+        Worker &worker = *scheduler.workers[i];
+        int64_t since = worker.foreignSince.load();
+        // mutation 1086: a long C call keeps its worker for itself
+        if (since != 0 && !worker.stoodInFor.load() &&
+            now - since >= (int64_t)config::kSysmonIntervalMillis * 1000000ll &&
+            compilerMutation() != 1086)
+            standInFor(scheduler, worker);
+    }
+}
+
 void sysmonMain() {
     for (;;) {
         timespec interval{0, (long)config::kSysmonIntervalMillis * 1000000L};
         nanosleep(&interval, nullptr);
+        forEachIsolate(standInForLongCalls);
         if (!runtimePreemptionOn())
             continue; // setPreemption(false): cooperative scheduling only
         forEachIsolate([](Isolate &isolate) {

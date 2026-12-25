@@ -1,0 +1,56 @@
+// A C call that lasts more than 10 ms gets a stand-in (K-163), also with one worker
+// (tests/ffi.sh runs this with SAQUT_WORKERS=1 too): the others go on, the stand-ins are used
+// again, and many short calls start none.
+// OUTPUT: 1 1
+// OUTPUT: 3
+// OUTPUT: true
+// OUTPUT: 4000 true
+extern "libsaqutprobe.so" {
+    int probe_wait_for(flag : int);
+    void probe_raise(flag : int);
+    int probe_os_threads();
+    c_long probe_count(add : c_long);
+}
+
+void raiser(flag : int) {
+    probe_raise(flag);
+}
+
+void waiter(flag : int, done : channel<int>) {
+    done.send(probe_wait_for(flag));
+}
+
+void short(done : channel<int>) {
+    probe_count(1 as long);
+    done.send(1);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(8);
+    // a spawned thread waits in C, `main` must still run
+    spawn waiter(0, done);
+    spawn raiser(0);
+    let first : int = done.receive() ?? -1;
+    // `main` waits in C
+    spawn raiser(1);
+    print((first as string) + " " + (probe_wait_for(1) as string));
+    let before : int = probe_os_threads();
+    let ok : int = 0;
+    for (let i : int = 2; i < 5; i += 1) {
+        spawn waiter(i, done);
+        spawn raiser(i);
+        ok += done.receive() ?? 0;
+    }
+    print(ok as string);
+    print((probe_os_threads() <= before + 2) as string);
+    let many : channel<int> = channel<int>(64);
+    for (let i : int = 0; i < 4000; i += 1) {
+        spawn short(many);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 4000; i += 1) {
+        sum += many.receive() ?? 0;
+    }
+    print((sum as string) + " " + ((probe_os_threads() <= before + 4) as string));
+    return 0;
+}

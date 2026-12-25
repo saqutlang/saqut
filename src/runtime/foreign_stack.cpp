@@ -60,7 +60,12 @@ void runOnForeignStack(void (*function)(void *), void *argument) {
     void *fakeStack = nullptr;
     __sanitizer_start_switch_fiber(&fakeStack, worker.stackBottom, worker.stackSize);
 #endif
+    Scheduler &scheduler = *self->isolate->scheduler;
+    worker.foreignSince.store(nowNanos()); // the sysmon thread watches how long this takes
     callOnStack(reinterpret_cast<void *>(top), enter, &call);
+    worker.foreignSince.store(0);
+    if (worker.stoodInFor.load())
+        standInEnds(scheduler, worker);
 #ifdef SAQUT_ASAN_BUILD
     __sanitizer_finish_switch_fiber(fakeStack, nullptr, nullptr);
 #endif

@@ -186,3 +186,34 @@ void probe_give_back(char *text) {
 }
 int probe_given_back(void) { return given_back; }
 char *probe_made_or(int number) { return probe_made(number); }
+
+// A call that returns only when another thread has raised the flag (or gives up after a while):
+// with one worker that thread can only run if something stands in for the caller's.
+#include <dirent.h>
+#include <time.h>
+
+static int flags[8];
+static double seconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec + now.tv_nsec * 1e-9;
+}
+int probe_wait_for(int flag) {
+    double limit = seconds() + 5;
+    while (!__atomic_load_n(&flags[flag], __ATOMIC_ACQUIRE))
+        if (seconds() > limit)
+            return 0;
+    return 1;
+}
+void probe_raise(int flag) { __atomic_store_n(&flags[flag], 1, __ATOMIC_RELEASE); }
+
+// The OS threads of the process.
+int probe_os_threads(void) {
+    DIR *tasks = opendir("/proc/self/task");
+    int count = 0;
+    struct dirent *entry;
+    while ((entry = readdir(tasks)) != NULL)
+        count += entry->d_name[0] != '.';
+    closedir(tasks);
+    return count;
+}

@@ -43,7 +43,7 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees two_blocks missing panic_*; do
+for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees long_calls two_blocks missing panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"
@@ -53,6 +53,12 @@ for program in values out arrays strings deep threads errors_of_thread handles o
   capture "./$program"
   verify "built $program" "$program.sqt"
 done
+
+# one worker: nothing else would run while C does
+SAQUT_WORKERS=1 capture "$SAQUT" run long_calls.sqt
+verify "run long_calls with one worker" long_calls.sqt
+SAQUT_WORKERS=1 capture ./long_calls
+verify "built long_calls with one worker" long_calls.sqt
 
 for program in errors errors_handles later; do
   capture "$SAQUT" check "$program.sqt"

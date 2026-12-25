@@ -46,6 +46,10 @@ struct Worker {
     std::atomic<uint64_t> nextSequence{0}; // counts what was put into `next`
     int runsFromNext = 0;                  // in a row: the queue gets its turn after a few
     std::thread osThread;                  // not of the first worker
+    // K-163: when the `extern` call this worker is inside began (0: none), and whether another
+    // worker stands in for it
+    std::atomic<int64_t> foreignSince{0};
+    std::atomic<bool> stoodInFor{false};
 };
 
 struct Scheduler {
@@ -74,6 +78,7 @@ struct Scheduler {
     // `setMaxRunning`, SAQUT_WORKERS or the processors of the process; more than one only takes
     // effect once a language thread exists (`parallel`)
     std::atomic<int> workerLimit{1};
+    std::atomic<int> blockedInForeign{0}; // workers in a long C call, each with a stand-in (K-163)
     std::atomic<bool> parallel{false};
     // `usableWorkers() > 1`, kept here: every wake-up and switch asks
     std::atomic<bool> ownQueues{false};
@@ -144,6 +149,10 @@ int usableWorkers(const Scheduler &scheduler);
 void becomeParallel(Scheduler &scheduler);
 void startWorkers(Scheduler &scheduler);
 void setWorkerLimit(Scheduler &scheduler, int64_t limit);
+// The C call of `worker` has lasted too long: one worker more may run. Under `scheduler.lock`.
+void standInFor(Scheduler &scheduler, Worker &worker);
+// The call is over: the surplus worker stops at its next safepoint and sleeps until it is needed.
+void standInEnds(Scheduler &scheduler, Worker &worker);
 // Removes `thread` from the live ones: joiners and a waiting `main` wake up.
 void retireThread(Scheduler &scheduler, GreenThread *thread);
 
