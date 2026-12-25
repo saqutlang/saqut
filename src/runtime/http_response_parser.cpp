@@ -26,8 +26,11 @@ struct HttpResponseParser::Engine {
     std::string name, value, body, failure;
     bool headRequest = false, headComplete = false, complete = false;
     int interim = 0;
-    // Bytes of the header section, and of framing since the last byte of decoded body.
-    size_t headBytes = 0, framingBytes = 0, pieceBody = 0;
+    size_t headBytes = 0;
+    // Positions in the bytes after the header section: how far they were read, and where the last
+    // byte of decoded body ended. The limit then holds wherever the bytes are cut.
+    size_t bodyRead = 0, bodyAnchor = 0;
+    const char *piece = nullptr;
 
     static Engine &of(llhttp_t *parser) { return *static_cast<Engine *>(parser->data); }
     static const llhttp_settings_t &settings();
@@ -36,6 +39,14 @@ struct HttpResponseParser::Engine {
         if (failure.empty())
             failure = reason;
         return -1;
+    }
+    // Chunk lines and trailers: what lies between two bytes of body.
+    bool framingTooLong(size_t position) {
+        // mutation 988: chunk extensions and trailers of a response have no limit
+        if (position - bodyAnchor <= kHeadBytes || compilerMutation() == 988)
+            return false;
+        fail("a chunk line or the trailers are too long");
+        return true;
     }
     static int onHeaderName(llhttp_t *parser, const char *at, size_t length) {
         if (!of(parser).headComplete) // trailers are dropped
@@ -80,8 +91,12 @@ struct HttpResponseParser::Engine {
         return engine.headRequest ? 1 : 0;
     }
     static int onBody(llhttp_t *parser, const char *at, size_t length) {
-        of(parser).body.append(at, length);
-        of(parser).pieceBody += length;
+        Engine &engine = of(parser);
+        size_t position = engine.bodyRead + static_cast<size_t>(at - engine.piece);
+        if (engine.framingTooLong(position))
+            return -1;
+        engine.bodyAnchor = position + length;
+        engine.body.append(at, length);
         return 0;
     }
     static int onMessageComplete(llhttp_t *parser) {
@@ -139,7 +154,7 @@ size_t HttpResponseParser::feed(const char *data, size_t size) {
                 break;
             }
         }
-        engine.pieceBody = 0;
+        engine.piece = data + taken;
         llhttp_errno_t error = llhttp_execute(&engine.parser, data + taken, piece);
         if (error != HPE_OK && error != HPE_PAUSED) {
             const char *reason = llhttp_get_error_reason(&engine.parser);
@@ -151,10 +166,8 @@ size_t HttpResponseParser::feed(const char *data, size_t size) {
                           : llhttp_get_error_pos(&engine.parser) - (data + taken);
         taken += used;
         if (!head) {
-            engine.framingBytes = engine.pieceBody ? 0 : engine.framingBytes + used;
-            // mutation 988: chunk extensions and trailers of a response have no limit
-            if (engine.framingBytes > kHeadBytes && compilerMutation() != 988)
-                engine.fail("a chunk line or the trailers are too long");
+            engine.bodyRead += used;
+            engine.framingTooLong(engine.bodyRead);
         }
     }
     return taken;
