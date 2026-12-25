@@ -68,8 +68,11 @@ Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
     for (const SyntaxNode *initializer : node.children)
         ok = checkFieldInitializer(*initializer, hint, given) && ok;
     std::string missing;
+    // `Error` needs only its message: `type` is Other and `code` "" (DECISIONS.md K-169)
+    bool isError = hint.structInfo() == program_.errorStruct;
     for (size_t i = 0; i < info.fields.size(); ++i)
-        if (!given[i] && !info.fields[i].type.is(TyKind::Optional))
+        if (!given[i] && !info.fields[i].type.is(TyKind::Optional) &&
+            !(isError && info.fields[i].name != "message"))
             missing += (missing.empty() ? "" : ", ") + info.fields[i].name;
     if (!missing.empty() && compilerMutation() != 57) { // mutation 57: a missing field is accepted
         report(DiagnosticCode::TypeMismatch, node,
@@ -95,6 +98,13 @@ bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode,
                "`" + info.name + "` has no field `" + name + "`",
                "available: " + MemberChecker::fieldList(info));
         ok = false;
+        if (!initializer->children.empty())
+            checkValue(*initializer->children[0], Ty::Error);
+        return false;
+    }
+    if (name == "stack" && hint.structInfo() == program_.errorStruct) {
+        report(DiagnosticCode::TypeMismatch, *initializer,
+               "the `stack` of an Error cannot be given: the program records it");
         if (!initializer->children.empty())
             checkValue(*initializer->children[0], Ty::Error);
         return false;

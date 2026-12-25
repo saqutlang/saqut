@@ -1087,10 +1087,10 @@ int integerProblem(text : string, radix : ulong, prefix : byte, positiveLimit : 
 export Result<byte> parse(type : byte, text : string) {
     let problem : int = integerProblem(text, 10, 0, 255, 0);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return parseInteger(text, 10, 0, 255, 0) as<wrap> byte;
 }
@@ -1098,10 +1098,10 @@ export Result<byte> parse(type : byte, text : string) {
 export Result<int> parse(type : int, text : string) {
     let problem : int = integerProblem(text, 10, 0, 2147483647, 2147483648);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return parseInteger(text, 10, 0, 2147483647, 2147483648) as<wrap> int;
 }
@@ -1109,10 +1109,10 @@ export Result<int> parse(type : int, text : string) {
 export Result<uint> parse(type : uint, text : string) {
     let problem : int = integerProblem(text, 10, 0, 4294967295, 0);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return parseInteger(text, 10, 0, 4294967295, 0) as<wrap> uint;
 }
@@ -1120,10 +1120,10 @@ export Result<uint> parse(type : uint, text : string) {
 export Result<long> parse(type : long, text : string) {
     let problem : int = integerProblem(text, 10, 0, 9223372036854775807, 9223372036854775808);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return parseInteger(text, 10, 0, 9223372036854775807, 9223372036854775808) as<wrap> long;
 }
@@ -1131,10 +1131,10 @@ export Result<long> parse(type : long, text : string) {
 export Result<ulong> parse(type : ulong, text : string) {
     let problem : int = integerProblem(text, 10, 0, 18446744073709551615, 0);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return parseInteger(text, 10, 0, 18446744073709551615, 0);
 }
@@ -1143,10 +1143,10 @@ export Result<ulong> parse(type : ulong, text : string) {
 export Result<double> parse(type : double, text : string) {
     let problem : long = __double_problem(text);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     return text as double;
 }
@@ -1192,13 +1192,13 @@ string boolText(value : bool) {
 export Result<decimal> parse(type : decimal, text : string) {
     let problem : long = __decimal_problem(text);
     if (problem == 10) {
-        return Error("the text is not a valid number");
+        return Error("the text is not a valid number", ErrorType.InvalidData);
     }
     if (problem == 11) {
-        return Error("the number does not fit the target type");
+        return Error("the number does not fit the target type", ErrorType.InvalidData);
     }
     if (problem == 12) {
-        return Error("the number has more than 18 digits after the point");
+        return Error("the number has more than 18 digits after the point", ErrorType.InvalidData);
     }
     return text as decimal;
 }

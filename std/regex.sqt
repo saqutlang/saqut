@@ -360,7 +360,7 @@ int[] rxCategory(c : int) {
 Result<int> rxEscapedLetter(parser : RxParser, start : int) {
     let c : int = rxPeek(parser, 0);
     if (c < 0) {
-        return Error(rxAt(start, "'\\' at the end of the pattern"));
+        return Error(rxAt(start, "'\\' at the end of the pattern"), ErrorType.InvalidArgument);
     }
     parser.at += 1;
     if (c == 110) {
@@ -382,14 +382,14 @@ Result<int> rxEscapedLetter(parser : RxParser, start : int) {
         let high : int = rxHexValue(rxPeek(parser, 0));
         let low : int = rxHexValue(rxPeek(parser, 1));
         if (high < 0 || low < 0) {
-            return Error(rxAt(start, "'\\x' needs two hex digits"));
+            return Error(rxAt(start, "'\\x' needs two hex digits"), ErrorType.InvalidArgument);
         }
         parser.at += 2;
         return high * 16 + low;
     }
     if (c == 117) { // \u{1F600}
         if (rxPeek(parser, 0) != 123) {
-            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"));
+            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"), ErrorType.InvalidArgument);
         }
         parser.at += 1;
         let value : int = 0;
@@ -400,19 +400,19 @@ Result<int> rxEscapedLetter(parser : RxParser, start : int) {
             parser.at += 1;
         }
         if (digits == 0 || digits > 6 || rxPeek(parser, 0) != 125) {
-            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"));
+            return Error(rxAt(start, "'\\u' is written '\\u{{hex}}'"), ErrorType.InvalidArgument);
         }
         parser.at += 1;
         if (value > 1114111 || (value >= 55296 && value <= 57343)) {
-            return Error(rxAt(start, "not a code point"));
+            return Error(rxAt(start, "not a code point"), ErrorType.InvalidArgument);
         }
         return value;
     }
     if (rxIsDigit(c)) {
-        return Error(rxAt(start, "back references are not supported"));
+        return Error(rxAt(start, "back references are not supported"), ErrorType.Unsupported);
     }
     if (rxIsAsciiLetter(c)) {
-        return Error(rxAt(start, "unknown escape " + rxQuoted(parser, start, parser.at)));
+        return Error(rxAt(start, "unknown escape " + rxQuoted(parser, start, parser.at)), ErrorType.InvalidArgument);
     }
     return c;
 }
@@ -458,7 +458,7 @@ Result<RxNode> rxBracket(parser : RxParser) {
     while (true) {
         let c : int = rxPeek(parser, 0);
         if (c < 0) {
-            return Error(rxAt(start, "missing ']'"));
+            return Error(rxAt(start, "missing ']'"), ErrorType.InvalidArgument);
         }
         if (c == 93 && !first) {
             parser.at += 1;
@@ -476,7 +476,7 @@ Result<RxNode> rxBracket(parser : RxParser) {
         parser.at += 1;
         let high : int = rxClassItem(parser, sets)?;
         if (low < 0 || high < 0 || high < low) {
-            return Error(rxAt(itemAt, "bad range " + rxQuoted(parser, itemAt, parser.at)));
+            return Error(rxAt(itemAt, "bad range " + rxQuoted(parser, itemAt, parser.at)), ErrorType.InvalidArgument);
         }
         rxAddRange(literals, low, high);
     }
@@ -501,7 +501,7 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
     let start : int = parser.at;
     parser.at += 1;
     if (parser.depth >= rxMaxDepth) {
-        return Error(rxAt(start, "more than 512 groups inside each other"));
+        return Error(rxAt(start, "more than 512 groups inside each other"), ErrorType.LimitReached);
     }
     let capture : bool = true;
     let name : string = "";
@@ -509,7 +509,7 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
         let c : int = rxPeek(parser, 1);
         let behind : bool = c == 60 && (rxPeek(parser, 2) == 61 || rxPeek(parser, 2) == 33);
         if (c == 61 || c == 33 || behind) {
-            return Error(rxAt(start, "look ahead and look behind are not supported"));
+            return Error(rxAt(start, "look ahead and look behind are not supported"), ErrorType.Unsupported);
         }
         if (c == 58) {
             capture = false;
@@ -524,21 +524,21 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
                 parser.at += 1;
             }
             if (parser.at == begin || rxPeek(parser, 0) != 62) {
-                return Error(rxAt(begin, "bad group name"));
+                return Error(rxAt(begin, "bad group name"), ErrorType.InvalidArgument);
             }
             name = rxText(parser, begin, parser.at);
             parser.at += 1;
             if (parser.names.contains(name)) {
-                return Error(rxAt(begin, "the group name '" + name + "' is used twice"));
+                return Error(rxAt(begin, "the group name '" + name + "' is used twice"), ErrorType.InvalidArgument);
             }
         } else {
-            return Error(rxAt(start, "not supported: " + rxQuoted(parser, start, start + 3)));
+            return Error(rxAt(start, "not supported: " + rxQuoted(parser, start, start + 3)), ErrorType.Unsupported);
         }
     }
     let number : int = 0;
     if (capture) {
         if (parser.groups >= rxMaxGroups) {
-            return Error(rxAt(start, "more than 1000 groups"));
+            return Error(rxAt(start, "more than 1000 groups"), ErrorType.LimitReached);
         }
         parser.groups += 1;
         number = parser.groups;
@@ -548,7 +548,7 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
     let inside : RxNode = rxAlternatives(parser)?;
     parser.depth -= 1;
     if (rxPeek(parser, 0) != 41) {
-        return Error(rxAt(start, "missing ')'"));
+        return Error(rxAt(start, "missing ')'"), ErrorType.InvalidArgument);
     }
     parser.at += 1;
     if (!capture) {
@@ -650,10 +650,10 @@ Result<opt<RxNode>> rxQuantifier(parser : RxParser) {
             min = 0;
         }
         if (min > rxMaxRepeat || max > rxMaxRepeat) {
-            return Error(rxAt(start, "a repetition count above 100000"));
+            return Error(rxAt(start, "a repetition count above 100000"), ErrorType.LimitReached);
         }
         if (max >= 0 && max < min) {
-            return Error(rxAt(start, "the smaller count of a repetition comes first"));
+            return Error(rxAt(start, "the smaller count of a repetition comes first"), ErrorType.InvalidArgument);
         }
         repeat.min = min;
         repeat.max = max;
@@ -664,7 +664,7 @@ Result<opt<RxNode>> rxQuantifier(parser : RxParser) {
         repeat.lazy = true;
         parser.at += 1;
     } else if (rxPeek(parser, 0) == 43) {
-        return Error(rxAt(start, "possessive repetition is not supported"));
+        return Error(rxAt(start, "possessive repetition is not supported"), ErrorType.Unsupported);
     }
     return repeat;
 }
@@ -679,7 +679,7 @@ Result<RxNode> rxSequenceOf(parser : RxParser) {
         let start : int = parser.at;
         let early : opt<RxNode> = rxQuantifier(parser)?;
         if (early != null) {
-            return Error(rxAt(start, "nothing to repeat"));
+            return Error(rxAt(start, "nothing to repeat"), ErrorType.InvalidArgument);
         }
         let atom : RxNode = rxAtom(parser)?;
         // a group without a capture can hold one bare assertion, which cannot be repeated either
@@ -689,14 +689,14 @@ Result<RxNode> rxSequenceOf(parser : RxParser) {
         if (repeat != null) {
             let outer : RxNode = repeat ?? rxNode(rxRepeat, 0);
             if (bare) {
-                return Error(rxAt(at, "nothing to repeat"));
+                return Error(rxAt(at, "nothing to repeat"), ErrorType.InvalidArgument);
             }
             outer.children.push(atom);
             atom = outer;
             let again : int = parser.at;
             let second : opt<RxNode> = rxQuantifier(parser)?;
             if (second != null) {
-                return Error(rxAt(again, "a repetition cannot be repeated, use a group"));
+                return Error(rxAt(again, "a repetition cannot be repeated, use a group"), ErrorType.InvalidArgument);
             }
         }
         sequence.children.push(atom);
@@ -889,14 +889,14 @@ export Result<Regex> compileRegex(pattern : string, flags : string) {
         } else if (flag == "s") {
             dotAll = true;
         } else {
-            return Error("unknown flag '" + flag + "', the flags are i, m and s");
+            return Error("unknown flag '" + flag + "', the flags are i, m and s", ErrorType.InvalidArgument);
         }
     }
     let parser : RxParser = {letters = pattern as uint[], at = 0, depth = 0, fold = fold,
                              groups = 0, names = [], classes = []};
     let tree : RxNode = rxAlternatives(parser)?;
     if (parser.at < parser.letters.length) {
-        return Error(rxAt(parser.at, "')' without '('"));
+        return Error(rxAt(parser.at, "')' without '('"), ErrorType.InvalidArgument);
     }
     let regex : Regex = {ops = [], first = [], second = [], classes = parser.classes, word = [],
                          names = parser.names, multiline = multiline, depth = 0};
@@ -917,7 +917,7 @@ export Result<Regex> compileRegex(pattern : string, flags : string) {
     let cells : long = waiting * (2 * parser.groups + 3) as long;
     if (compiler.full || size * (regex.depth + 1) as long > rxMaxStates as long ||
         cells > rxMaxCells as long) {
-        return Error(rxAt(0, "the pattern is too large once its repetitions are written out"));
+        return Error(rxAt(0, "the pattern is too large once its repetitions are written out"), ErrorType.LimitReached);
     }
     if (boundary) {
         regex.word = rxRangeTable(regexWordRanges());

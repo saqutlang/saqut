@@ -1,0 +1,9 @@
+// The failing functions of errorinfo_wrapping.sqt and errorinfo_stack.sqt: another file.
+Result<int> failInside() {
+    return Error("module", ErrorType.AlreadyExists, "EEXIST");
+}
+
+export Result<int> failExisting() {
+    let value : int = failInside()?;
+    return value;
+}

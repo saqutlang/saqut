@@ -1,0 +1,153 @@
+// Attempts to break the fields of Error: nested wrapping, rewrapping in `catch`, Errors in
+// classes, arrays, generics, methods, modules, threads and `Result<void>` (DECISIONS.md K-169).
+// NO_LEAK
+// MAY_CYCLE: sqt.Error no
+// MAY_CYCLE: sqt.ErrorTrail no
+// OUTPUT: c: b: a
+// OUTPUT: Closed EPIPE
+// OUTPUT: a
+// OUTPUT: [] Other
+// OUTPUT: again: inner NotFound
+// OUTPUT: held LimitReached
+// OUTPUT: 2 TimedOut
+// OUTPUT: generic InvalidData
+// OUTPUT: method Unsupported
+// OUTPUT: module AlreadyExists EEXIST
+// OUTPUT: thread: up: down PermissionDenied EACCES
+// OUTPUT: void Closed
+// OUTPUT: switch closed
+// OUTPUT: owned 100
+// OUTPUT: shared one
+import { failExisting } from "modules/errorinfo_helper.sqt";
+import { sleep } from "thread";
+
+class Holder {
+    public kept : Error;
+    public Holder(kept : Error) {
+        this.kept = kept;
+    }
+    public Result<int> fail() {
+        return Error("method", ErrorType.Unsupported);
+    }
+    public Result<int> pass() {
+        let value : int = this.fail()?;
+        return value;
+    }
+}
+
+Result<int> failData() {
+    return Error("generic", ErrorType.InvalidData);
+}
+
+Result<T> passThrough<T>(value : T, bad : bool) {
+    if (bad) {
+        let ignored : int = failData()?;
+    }
+    return value;
+}
+
+Result<int> rewrap() {
+    let value : int = failData() catch e {
+        return Error("again: inner", Error("x", ErrorType.NotFound));
+    };
+    return value;
+}
+
+Result<void> closed() {
+    return Error("void", ErrorType.Closed);
+}
+
+Result<void> passVoid() {
+    closed()?;
+    return;
+}
+
+Result<int> denied() {
+    return Error("down", ErrorType.PermissionDenied, "EACCES");
+}
+
+Result<int> up() {
+    let value : int = denied() catch e {
+        return Error("up: " + e.message, e);
+    };
+    return value;
+}
+
+void worker(results : channel<Error>) {
+    up() catch e {
+        results.send(copy e);
+    };
+}
+
+// The owned message of an Error must be released when a later argument leaves through `?`.
+Result<int> failingArgument(i : int) {
+    let e : Error = Error("owned " + i.toString(), ErrorType.Other, failingCode()?);
+    return e.message.length;
+}
+
+Result<string> failingCode() {
+    return Error("no code");
+}
+
+int main() {
+    let a : Error = Error("a", ErrorType.Closed, "EPIPE");
+    let b : Error = Error("b: " + a.message, a);
+    let c : Error = Error("c: " + b.message, b);
+    print(c.message);
+    print(c.type.toString() + " " + c.code);
+    let first : Error = c.cause else {
+        return 1;
+    };
+    let root : Error = first.cause else {
+        return 1;
+    };
+    print(root.message);
+    let empty : Error = Error("");
+    print("[" + empty.message + "] " + empty.type.toString());
+    rewrap() catch e {
+        print(e.message + " " + e.type.toString());
+    };
+    let holder : Holder = new Holder(Error("held", ErrorType.LimitReached));
+    print(holder.kept.message + " " + holder.kept.type.toString());
+    let list : Error[] = [Error("one"), Error("two", ErrorType.TimedOut)];
+    print(list.length.toString() + " " + list[1].type.toString());
+    passThrough<int>(1, true) catch e {
+        print(e.message + " " + e.type.toString());
+        yield 0;
+    };
+    holder.pass() catch e {
+        print(e.message + " " + e.type.toString());
+        yield 0;
+    };
+    failExisting() catch e {
+        print(e.message + " " + e.type.toString() + " " + e.code);
+        yield 0;
+    };
+    let results : channel<Error> = channel<Error>(1);
+    spawn worker(results);
+    let received : Error = results.receive() else {
+        return 1;
+    };
+    print("thread: " + received.message + " " + received.type.toString() + " " + received.code);
+    passVoid() catch e {
+        print(e.message + " " + e.type.toString());
+    };
+    switch (a.type) {
+    case ErrorType.Closed:
+        print("switch closed");
+    default:
+        print("other");
+    }
+    let count : int = 0;
+    for (let i = 0; i < 100; i += 1) {
+        failingArgument(i) catch e {
+            count += 1;
+            yield 0;
+        };
+    }
+    print("owned " + count.toString());
+    let shared : Error = list[0];
+    list[0] = Error("replaced");
+    print("shared " + shared.message);
+    return 0;
+}

@@ -19,6 +19,7 @@
 #include "compiler/emit/CountedLoopEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
 #include "compiler/emit/EmitterContext.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/ExternEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
@@ -86,12 +87,12 @@ class HirEmitter {
                              locals_,      lockGuard_, objects_,   results_,     types_};
     emit::ArrayEmitter arrays_{context_, conversions_, counting_,  expressions_, flow_,
                                locals_,  lockGuard_,   operators_, types_};
-    emit::MemberEmitter members_{context_,     arrays_,   calls_,       callbacks_,
-                                 conversions_, counting_, expressions_, flow_,
-                                 functions_,   handles_,  lockGuard_,   objects_,
-                                 results_,     switches_, texts_,       types_};
-    emit::StructEmitter structs_{context_,   constructors_, conversions_, counting_, expressions_,
-                                 lockGuard_, operators_,    optionals_,   types_};
+    emit::MemberEmitter members_{context_,  arrays_,    calls_,       callbacks_, conversions_,
+                                 counting_, errors_,    expressions_, flow_,      functions_,
+                                 handles_,  lockGuard_, objects_,     results_,   switches_,
+                                 texts_,    types_};
+    emit::StructEmitter structs_{context_,     constructors_, conversions_, counting_,  errors_,
+                                 expressions_, lockGuard_,    operators_,   optionals_, types_};
     emit::ConstructorEmitter constructors_{context_,   conversions_, counting_,  expressions_,
                                            functions_, locals_,      operators_, parameters_,
                                            scopes_,    types_};
@@ -100,18 +101,21 @@ class HirEmitter {
                                  parameters_, transfers_,   types_};
     emit::CastEmitter casts_{context_, expressions_, strings_, types_};
     emit::StringEmitter strings_{context_, callSites_, counting_, externs_, functions_, types_};
-    emit::IntrinsicEmitter intrinsics_{context_, callSites_, conversions_, counting_, expressions_,
-                                       flow_,    handles_,   strings_,     texts_,    types_};
+    emit::IntrinsicEmitter intrinsics_{context_, callSites_,   conversions_, counting_,
+                                       errors_,  expressions_, flow_,        handles_,
+                                       strings_, texts_,       types_};
     emit::TextEmitter texts_{context_, counting_,  flow_,    locals_,
                              objects_, optionals_, strings_, types_};
     emit::HandleEmitter handles_{context_, conversions_, counting_, flow_, optionals_, types_};
-    emit::ResultEmitter results_{context_, conversions_, counting_, expressions_, flow_,
-                                 locals_,  optionals_,   scopes_,   statements_,  types_};
+    emit::ErrorEmitter errors_{context_, counting_, optionals_, types_};
+    emit::ResultEmitter results_{context_,     conversions_, counting_, errors_,
+                                 expressions_, flow_,        locals_,   optionals_,
+                                 scopes_,      statements_,  types_};
     emit::ChoiceEmitter choices_{context_,   conversions_, counting_,   expressions_,
                                  flow_,      forEach_,     locals_,     loops_,
                                  optionals_, scopes_,      statements_, types_};
-    emit::SwitchEmitter switches_{context_, conversions_, counting_,   expressions_, flow_,
-                                  locals_,  scopes_,      statements_, types_};
+    emit::SwitchEmitter switches_{context_, conversions_, counting_, errors_,     expressions_,
+                                  flow_,    locals_,      scopes_,   statements_, types_};
     emit::StatementEmitter statements_{
         context_,     arrays_,    cells_,   choices_, constructors_, conversions_, counting_,
         expressions_, flow_,      forEach_, globals_, lambdas_,      locals_,      locks_,

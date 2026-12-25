@@ -1,5 +1,6 @@
 // `request` and `reply` of an exchange (http_server.h). Whoever takes the exchange out of the
 // table wins: a second reply and a passed reply time find nothing.
+#include "runtime/ffi.h"
 #include "runtime/http_server.h"
 
 #include "runtime/http_response.h"
@@ -32,7 +33,8 @@ bool httpClaim(int64_t id, HttpExchange &exchange, std::string &why) {
     std::lock_guard<std::mutex> lock(httpTable().lock);
     auto found = httpTable().exchanges.find(id);
     if (found == httpTable().exchanges.end()) {
-        why = "the exchange is over: answered already, or its time ran out";
+        why = failedBecause(kErrorClosed,
+                            "the exchange is over: answered already, or its time ran out");
         return false;
     }
     if (found->second.reading) {

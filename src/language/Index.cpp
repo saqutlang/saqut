@@ -110,7 +110,7 @@ void IndexWalker::name(const SyntaxNode &node, const SyntaxNode *call) {
         }
     }
     const SyntaxNode *declaration = moduleDeclaration(*module_, node.text);
-    if (declaration != nullptr ||
+    if (declaration != nullptr || node.text == "ErrorType" || // built in (K-169)
         (call != nullptr && (node.text == "print" || node.text == "weak" || node.text == "Error")))
         add(node, declaration, call);
 }
@@ -181,6 +181,8 @@ void IndexWalker::walk(const SyntaxNode &node, const SyntaxNode *call) {
     case NodeKind::NamedType:
         if (const SyntaxNode *type = typeDeclaration(node.text))
             add(node, type, nullptr, constructorOf(call));
+        else if (node.text == "Error" || node.text == "ErrorType") // built in: a hover only
+            add(node, nullptr);
         break;
     case NodeKind::Member:
         member(node, call);

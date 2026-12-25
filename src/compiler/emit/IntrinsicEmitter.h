@@ -9,6 +9,7 @@ namespace saqut::compiler::emit {
 class CallSiteEmitter;
 class ConversionEmitter;
 class CountingEmitter;
+class ErrorEmitter;
 class ExpressionEmitter;
 class FlowEmitter;
 class HandleEmitter;
@@ -20,10 +21,11 @@ class IntrinsicEmitter {
   public:
     IntrinsicEmitter(EmitterContext &context, CallSiteEmitter &callSites,
                      ConversionEmitter &conversions, CountingEmitter &counting,
-                     ExpressionEmitter &expressions, FlowEmitter &flow, HandleEmitter &handles,
-                     StringEmitter &strings, TextEmitter &texts, TypeEmitter &types)
+                     ErrorEmitter &errors, ExpressionEmitter &expressions, FlowEmitter &flow,
+                     HandleEmitter &handles, StringEmitter &strings, TextEmitter &texts,
+                     TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
-          callSites_(callSites), conversions_(conversions), counting_(counting),
+          callSites_(callSites), conversions_(conversions), counting_(counting), errors_(errors),
           expressions_(expressions), flow_(flow), handles_(handles), strings_(strings),
           texts_(texts), types_(types) {}
     Val emitHash(const Val &value);
@@ -42,6 +44,7 @@ class IntrinsicEmitter {
     CallSiteEmitter &callSites_;
     ConversionEmitter &conversions_;
     CountingEmitter &counting_;
+    ErrorEmitter &errors_;
     ExpressionEmitter &expressions_;
     FlowEmitter &flow_;
     HandleEmitter &handles_;

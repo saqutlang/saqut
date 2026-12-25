@@ -1,0 +1,104 @@
+// The errors of std carry a `type` and the system's `code`; their texts are unchanged
+// (DECISIONS.md K-169).
+// TEMP_DIR
+// NO_LEAK
+// OUTPUT: read NotFound [ENOENT]
+// OUTPUT: readFile "missing": No such file or directory
+// OUTPUT: again AlreadyExists [EEXIST]
+// OUTPUT: rmdir InvalidArgument [ENOTEMPTY]
+// OUTPUT: directory InvalidArgument [EISDIR]
+// OUTPUT: chdir NotFound [ENOENT]
+// OUTPUT: address InvalidArgument []
+// OUTPUT: port InvalidArgument []
+// OUTPUT: refused ConnectionFailed [ECONNREFUSED]
+// OUTPUT: exec NotFound [ENOENT]
+// OUTPUT: timeout TimedOut []
+// OUTPUT: json InvalidData []
+// OUTPUT: int InvalidData []
+// OUTPUT: regex InvalidArgument []
+// OUTPUT: silent TimedOut []
+// OUTPUT: closed Closed []
+// OUTPUT: https Unsupported []
+// OUTPUT: https cause Unsupported []
+import { readFile, mkdir, rmdir, writeFile } from "fs";
+import { tcpConnect, tcpListen, Listener, Connection } from "net";
+import { httpFetch } from "http";
+import { exec, chdir } from "process";
+import { parseJson } from "json";
+import { compileRegex } from "regex";
+
+void show(what : string, e : Error) {
+    print(what + " " + e.type.toString() + " [" + e.code + "]");
+}
+
+int main() {
+    readFile("missing") catch e {
+        show("read", e);
+        print(e.message);
+    };
+    mkdir("made") catch e {
+        show("mkdir", e);
+    };
+    mkdir("made") catch e {
+        show("again", e);
+    };
+    writeFile("made/a", []) catch e {
+        show("write", e);
+    };
+    rmdir("made") catch e {
+        show("rmdir", e);
+    };
+    readFile("made") catch e {
+        show("directory", e);
+    };
+    chdir("nowhere") catch e {
+        show("chdir", e);
+    };
+    tcpListen("999", 1) catch e {
+        show("address", e);
+    };
+    tcpConnect("127.0.0.1", 0, 100) catch e {
+        show("port", e);
+    };
+    // nothing listens on port 1 of this machine
+    tcpConnect("127.0.0.1", 1, 1000) catch e {
+        show("refused", e);
+    };
+    exec("no-such-program-at-all", []) catch e {
+        show("exec", e);
+    };
+    exec("sleep", ["5"], {timeout = 50}) catch e {
+        show("timeout", e);
+    };
+    parseJson("[") catch e {
+        show("json", e);
+    };
+    int.parse("x") catch e {
+        show("int", e);
+    };
+    compileRegex("(") catch e {
+        show("regex", e);
+    };
+    let server : Listener = tcpListen("127.0.0.1", 0) catch e {
+        return 1;
+    };
+    let client : Connection = tcpConnect("127.0.0.1", server.port, 1000) catch e {
+        return 1;
+    };
+    client.setTimeout(50);
+    client.read(10) catch e {
+        show("silent", e);
+    };
+    client.close();
+    client.read(10) catch e {
+        show("closed", e);
+    };
+    server.close();
+    // the accept side never answers
+    httpFetch({url = "https://example.invalid/"}) catch e {
+        show("https", e);
+        let cause : Error = e.cause ?? Error("none");
+        show("https cause", cause);
+    };
+    return 0;
+}

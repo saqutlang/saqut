@@ -1,5 +1,6 @@
 // A response body that is written piece by piece (http_server.h): in chunks, against a declared
 // length, or until the close. A handler that stays silent for the reply time loses the connection.
+#include "runtime/ffi.h"
 #include "runtime/http_server.h"
 
 #include "runtime/http_response.h"
@@ -27,7 +28,7 @@ bool take(int64_t id, size_t adding, HttpOutgoingBody &body, std::string &why) {
     std::lock_guard<std::mutex> lock(httpTable().lock);
     auto found = httpTable().bodies.find(id);
     if (found == httpTable().bodies.end()) {
-        why = kClosedBody;
+        why = failedBecause(kErrorClosed, kClosedBody);
         return false;
     }
     HttpOutgoingBody &held = found->second;
@@ -36,13 +37,14 @@ bool take(int64_t id, size_t adding, HttpOutgoingBody &body, std::string &why) {
         return false;
     }
     if (held.bodiless && adding > 0) {
-        why = "this status has no body";
+        why = failedBecause(kErrorArgument, "this status has no body");
         return false;
     }
     // mutation 994: more than the declared length is sent
     if (held.framing >= 0 && !held.bodiless && compilerMutation() != 994 &&
         static_cast<int64_t>(adding) > held.framing - held.written) {
-        why = "more than the declared Content-Length of " + std::to_string(held.framing);
+        why = failedBecause(kErrorArgument, "more than the declared Content-Length of " +
+                                                std::to_string(held.framing));
         return false;
     }
     held.busy = true;
@@ -123,8 +125,9 @@ int64_t httpBodyClose(int64_t id, std::string &why) {
     if (!body.discarded && !body.bodiless) {
         // mutation 996: a body shorter than declared is taken for complete
         if (body.framing >= 0 && body.written < body.framing && compilerMutation() != 996) {
-            why = "only " + std::to_string(body.written) + " of the declared " +
-                  std::to_string(body.framing) + " bytes were written";
+            why = failedBecause(kErrorArgument,
+                                "only " + std::to_string(body.written) + " of the declared " +
+                                    std::to_string(body.framing) + " bytes were written");
             netCloseConnection(exchange.connection);
             return -1;
         }

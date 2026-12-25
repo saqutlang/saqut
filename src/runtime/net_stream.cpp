@@ -1,6 +1,7 @@
 // `read`, `write` and the half close of a connection (net.h). Every operation tries first and only
 // then waits: a transport may hold bytes while its socket is silent. A timeout is the longest wait
 // without progress; a deadline that passes gets one more try, so data that is there is not lost.
+#include "runtime/ffi.h"
 #include "runtime/net.h"
 
 #include "runtime/RuntimeFunctions.h"
@@ -35,11 +36,11 @@ Progress advance(NetRecord &record, Step step, TransportStep &done, int64_t &dea
     {
         std::lock_guard<std::mutex> lock(record.lock);
         if (record.descriptor < 0) {
-            why = kClosed;
+            why = failedBecause(kErrorClosed, kClosed);
             return Progress::Failed;
         }
         if (record.timeoutMillis < 0) {
-            why = "the timeout must not be negative";
+            why = failedBecause(kErrorArgument, "the timeout must not be negative");
             return Progress::Failed;
         }
         done = step(record.descriptor);
@@ -50,7 +51,7 @@ Progress advance(NetRecord &record, Step step, TransportStep &done, int64_t &dea
             return Progress::Failed;
         }
         if (expired) {
-            why = "timed out";
+            why = failedBecause(kErrorTimedOut, "timed out");
             return Progress::Failed;
         }
         if (deadline == 0)
@@ -74,14 +75,14 @@ bool takeWriteTurn(NetRecord &record, std::string &why) {
         {
             std::lock_guard<std::mutex> lock(record.lock);
             if (record.descriptor < 0) {
-                why = kClosed;
+                why = failedBecause(kErrorClosed, kClosed);
                 return false;
             }
             bool taken = record.writer.thread != nullptr;
             // mutation 825: the next writer goes on where the dropped one stopped
             if (taken && record.writer.thread->id.load() != record.writer.id) {
                 if (compilerMutation() != 825) {
-                    why = "an earlier write was cut off";
+                    why = failedBecause(kErrorClosed, "an earlier write was cut off");
                     return false;
                 }
                 taken = false;
@@ -141,12 +142,12 @@ bool writeAll(NetRecord &record, const std::string &data, std::string &why) {
 bool netRead(int64_t id, int64_t max, std::string &into, std::string &why) {
     // mutation 818: a `max` below 1 reads nothing, which looks like the end
     if (max < 1 && compilerMutation() != 818) {
-        why = "`max` must be at least 1";
+        why = failedBecause(kErrorArgument, "`max` must be at least 1");
         return false;
     }
     std::shared_ptr<NetRecord> record = netFind(id, NetKind::Connection);
     if (!record) {
-        why = kClosed;
+        why = failedBecause(kErrorClosed, kClosed);
         return false;
     }
     size_t size = static_cast<size_t>(
@@ -171,7 +172,7 @@ bool netRead(int64_t id, int64_t max, std::string &into, std::string &why) {
 bool netWrite(int64_t id, const std::string &data, std::string &why) {
     std::shared_ptr<NetRecord> record = netFind(id, NetKind::Connection);
     if (!record) {
-        why = kClosed;
+        why = failedBecause(kErrorClosed, kClosed);
         return false;
     }
     if (!takeWriteTurn(*record, why)) {
@@ -185,7 +186,7 @@ bool netWrite(int64_t id, const std::string &data, std::string &why) {
     }
     bool sent = !finished && writeAll(*record, data, why);
     if (finished)
-        why = "writing has been finished";
+        why = failedBecause(kErrorClosed, "writing has been finished");
     giveWriteTurn(*record);
     // how much went out is unknown: the stream is of no use any more; mutation 817: it stays
     if (!sent && !finished && compilerMutation() != 817)
@@ -196,7 +197,7 @@ bool netWrite(int64_t id, const std::string &data, std::string &why) {
 bool netFinishWriting(int64_t id, std::string &why) {
     std::shared_ptr<NetRecord> record = netFind(id, NetKind::Connection);
     if (!record) {
-        why = kClosed;
+        why = failedBecause(kErrorClosed, kClosed);
         return false;
     }
     if (!takeWriteTurn(*record, why)) { // a write under way goes out first
@@ -207,7 +208,7 @@ bool netFinishWriting(int64_t id, std::string &why) {
     {
         std::lock_guard<std::mutex> lock(record->lock);
         if (record->descriptor < 0) {
-            why = kClosed;
+            why = failedBecause(kErrorClosed, kClosed);
             ended = false;
         } else if (!record->writingFinished) {
             TransportStep done = record->transport->finishWriting(record->descriptor);

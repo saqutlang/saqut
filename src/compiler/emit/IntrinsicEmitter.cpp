@@ -3,6 +3,7 @@
 #include "compiler/emit/CallSiteEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/HandleEmitter.h"
@@ -45,6 +46,12 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     case Intrinsic::StringCopy:
         result = emitStringIntrinsic(target.intrinsic, arguments);
         break;
+    case Intrinsic::SystemError: {
+        hir::Value *message = counting_.makeOwned(arguments[0]).value;
+        arguments[0].own = Own::Plain; // the Error holds it now
+        result = errors_.systemError(node, message);
+        break;
+    }
     case Intrinsic::Hash:
         result = emitHash(arguments[0]);
         break;

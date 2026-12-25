@@ -308,24 +308,65 @@ Ty CallChecker::checkPrint(const SyntaxNode &node) {
     return Ty::Void;
 }
 
-// `Error("message")`: a value of the built-in Error struct.
+// `Error(message)`, `Error(message, kind)`, `Error(message, kind, code)` and `Error(message,
+// cause)`: a value of the built-in Error struct (DECISIONS.md K-169). The emitter tells the forms
+// apart by the type of the second argument.
 Ty CallChecker::checkErrorCall(const SyntaxNode &node) {
+    const std::string forms =
+        "write `Error(\"message\")`, `Error(\"message\", ErrorType.NotFound)`, "
+        "`Error(\"message\", ErrorType.NotFound, \"code\")` or "
+        "`Error(\"message\", cause)`";
     size_t count = node.children.size() - 1;
-    if (count != 1) {
+    if (count < 1 || count > 3) {
         report(DiagnosticCode::WrongArgumentCount, node,
-               "`Error` takes 1 argument (the message), found " + std::to_string(count));
+               "`Error` takes 1 to 3 arguments, found " + std::to_string(count), forms);
         for (size_t i = 1; i < node.children.size(); ++i)
             check_.expressions.checkValue(*node.children[i], Ty::Error);
         return Ty::Error;
     }
+    bool valid = true;
     Ty message = check_.expressions.checkValue(*node.children[1], Ty::String);
     if (message != Ty::Error && message != Ty::String) {
         report(DiagnosticCode::TypeMismatch, *node.children[1],
-               "the message of `Error` must be a string, found " + tyName(message));
-        return Ty::Error;
+               "the message of `Error` must be a string, found " + tyName(message), forms);
+        valid = false;
+    }
+    Ty second = Ty::Error;
+    if (count >= 2) {
+        second = check_.expressions.checkValue(*node.children[2], Ty::Error);
+        bool isKind = second == Ty::enumOf(program_.errorTypeEnum);
+        bool isCause = second == types_.errorType();
+        if (second == Ty::Error) {
+            valid = false;
+        } else if (!isKind && !isCause) {
+            std::string hint = forms;
+            if (second == Ty::optionalOf(types_.errorType()))
+                hint = "unwrap the cause first: it may be null";
+            else if (second == Ty::String)
+                hint = "a code comes third: `Error(\"message\", ErrorType.Other, \"code\")`";
+            report(DiagnosticCode::TypeMismatch, *node.children[2],
+                   "the second argument of `Error` must be an ErrorType or the Error it wraps, "
+                   "found " +
+                       tyName(second),
+                   hint);
+            valid = false;
+        }
+    }
+    if (count == 3) {
+        Ty code = check_.expressions.checkValue(*node.children[3], Ty::String);
+        if (second == types_.errorType()) {
+            report(DiagnosticCode::WrongArgumentCount, *node.children[3],
+                   "a wrapped Error gives its own code: `Error(\"message\", cause)` takes "
+                   "nothing else");
+            valid = false;
+        } else if (code != Ty::Error && code != Ty::String) {
+            report(DiagnosticCode::TypeMismatch, *node.children[3],
+                   "the code of `Error` must be a string, found " + tyName(code), forms);
+            valid = false;
+        }
     }
     program_.errorCalls.insert(&node);
-    return message == Ty::Error ? Ty::Error : types_.errorType();
+    return !valid || message == Ty::Error ? Ty::Error : types_.errorType();
 }
 
 // `weak(x)`: a weak reference to the class object x (docs/ADR.md ADR-5). x must be a class value,

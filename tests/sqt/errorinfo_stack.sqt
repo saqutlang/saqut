@@ -1,0 +1,204 @@
+// `stack` is the path of an Error: where it was built and every `?` it passed (DECISIONS.md
+// K-169). One Error on two paths keeps them apart; a deep path is cut off and says so.
+// NO_LEAK
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: outer (errorinfo_stack.sqt:73:19)
+// OUTPUT: -- two paths from one stored Result
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: left (errorinfo_stack.sqt:78:19)
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: right (errorinfo_stack.sqt:83:19)
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: -- one Error object passed twice
+// OUTPUT: main (errorinfo_stack.sqt:162:26)
+// OUTPUT: takeShared (errorinfo_stack.sqt:92:19)
+// OUTPUT: main (errorinfo_stack.sqt:162:26)
+// OUTPUT: takeShared (errorinfo_stack.sqt:92:19)
+// OUTPUT: main (errorinfo_stack.sqt:162:26)
+// OUTPUT: -- a cause keeps its own path
+// OUTPUT: wrapped (errorinfo_stack.sqt:133:16)
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: -- generic, method, module, literal
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: generic (errorinfo_stack.sqt:114:19)
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: Box.open (errorinfo_stack.sqt:121:23)
+// OUTPUT: failInside (errorinfo_helper.sqt:3:12)
+// OUTPUT: failExisting (errorinfo_helper.sqt:7:23)
+// OUTPUT: literal (errorinfo_stack.sqt:127:21)
+// OUTPUT: -- deep
+// OUTPUT: 33
+// OUTPUT: deep (errorinfo_stack.sqt:98:16)
+// OUTPUT: deep (errorinfo_stack.sqt:100:19)
+// OUTPUT: deep (errorinfo_stack.sqt:100:19)
+// OUTPUT: ... 9969 more `?` not recorded
+// OUTPUT: 33 ... 4970 more `?` not recorded
+// OUTPUT: -- thread
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: outer (errorinfo_stack.sqt:73:19)
+// OUTPUT: origin (errorinfo_stack.sqt:64:12)
+// OUTPUT: middle (errorinfo_stack.sqt:68:19)
+// OUTPUT: outer (errorinfo_stack.sqt:73:19)
+import { failExisting } from "modules/errorinfo_helper.sqt";
+
+// "f (/a/b/x.sqt:1:2)" as "f (x.sqt:1:2)": the runner passes the full path of the file.
+string short(text : string) {
+    let lines : string[] = [];
+    for (const line : string in text.split("\n")) {
+        let parts : string[] = line.split("/");
+        if (parts.length == 1) {
+            lines.push(line);
+        } else {
+            lines.push(line.split("(")[0] + "(" + parts[parts.length - 1]);
+        }
+    }
+    return lines.join("\n");
+}
+
+Result<int> origin() {
+    return Error("boom");
+}
+
+Result<int> middle() {
+    let v : int = origin()?;
+    return v;
+}
+
+Result<int> outer() {
+    let v : int = middle()?;
+    return v;
+}
+
+Result<int> left(r : Result<int>) {
+    let v : int = r?;
+    return v;
+}
+
+Result<int> right(r : Result<int>) {
+    let v : int = r?;
+    return v;
+}
+
+Result<int> give(e : Error) {
+    return e;
+}
+
+Result<int> takeShared(e : Error) {
+    let v : int = give(e)?;
+    return v;
+}
+
+Result<int> deep(n : int) {
+    if (n == 0) {
+        return Error("bottom");
+    }
+    let v : int = deep(n - 1)?;
+    return v;
+}
+
+Result<void> loop(n : int) {
+    let r : Result<int> = origin();
+    for (let i = 0; i < n; i += 1) {
+        r = left(r);
+    }
+    let v : int = r?;
+    return;
+}
+
+Result<T> generic<T>(value : T) {
+    let v : int = origin()?;
+    return value;
+}
+
+class Box {
+    public Box() {}
+    public Result<int> open() {
+        let v : int = origin()?;
+        return v;
+    }
+}
+
+Result<int> literal() {
+    let e : Error = {message = "literal"};
+    return e;
+}
+
+Result<int> wrapped() {
+    let v : int = origin() catch e {
+        return Error("outer", e);
+    };
+    return v;
+}
+
+string path(r : Result<int>) {
+    let text : string = "";
+    let v : int = r catch e {
+        text = e.stack;
+        yield 0;
+    };
+    return short(text);
+}
+
+void worker(results : channel<string>, moved : channel<Error>) {
+    outer() catch e {
+        results.send(short(e.stack));
+        moved.send(copy e);
+    };
+}
+
+int main() {
+    print(path(outer()));
+    print("-- two paths from one stored Result");
+    let stored : Result<int> = middle();
+    print(path(left(stored)));
+    print(path(right(stored)));
+    print(path(stored));
+    print("-- one Error object passed twice");
+    let shared : Error = Error("shared");
+    print(path(takeShared(shared)));
+    print(path(takeShared(shared)));
+    print(short(shared.stack));
+    print("-- a cause keeps its own path");
+    wrapped() catch e {
+        print(short(e.stack));
+        let cause : Error = e.cause ?? Error("none");
+        print(short(cause.stack));
+        yield 0;
+    };
+    print("-- generic, method, module, literal");
+    let text : string = "";
+    generic<string>("x") catch e {
+        print(short(e.stack));
+        yield "";
+    };
+    let box : Box = new Box();
+    print(path(box.open()));
+    print(path(failExisting()));
+    print(path(literal()));
+    print("-- deep");
+    let lines : string[] = path(deep(10000)).split("\n");
+    print(lines.length);
+    print(lines[0]);
+    print(lines[1]);
+    print(lines[31]);
+    print(lines[32]);
+    loop(5000) catch e {
+        let all : string[] = e.stack.split("\n");
+        print(all.length.toString() + " " + all[32]);
+    };
+    print("-- thread");
+    let results : channel<string> = channel<string>(1);
+    let moved : channel<Error> = channel<Error>(1);
+    spawn worker(results, moved);
+    print(results.receive() ?? "");
+    let received : Error = moved.receive() else {
+        return 1;
+    };
+    print(short(received.stack));
+    return 0;
+}

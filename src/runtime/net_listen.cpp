@@ -1,4 +1,5 @@
 // `tcpListen` and `accept` (net.h).
+#include "runtime/ffi.h"
 #include "runtime/net.h"
 
 #include "runtime/RuntimeFunctions.h"
@@ -123,12 +124,12 @@ int64_t addAccepted(int descriptor, const SocketAddress &peer) {
 int64_t netListen(const std::string &address, int port, std::string &why) {
     // mutation 821: the port is cut to 16 bits
     if ((port < 0 || port > 65535) && compilerMutation() != 821) {
-        why = "the port must be between 0 and 65535";
+        why = failedBecause(kErrorArgument, "the port must be between 0 and 65535");
         return -1;
     }
     SocketAddress wanted;
     if (!parseNumericAddress(address, port, wanted)) {
-        why = "not a numeric IP address";
+        why = failedBecause(kErrorArgument, "not a numeric IP address");
         return -1;
     }
     int descriptor = listenOn(wanted);
@@ -173,7 +174,7 @@ int64_t netAccept(int64_t id, std::string &why) {
         }
     }
     if (compilerMutation() == 807) { // mutation 807: a closed listener is an error
-        why = "the listener is closed";
+        why = failedBecause(kErrorClosed, "the listener is closed");
         return -1;
     }
     return 0;

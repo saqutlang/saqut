@@ -153,30 +153,30 @@ export Result<DateTime> newDateTime(year : int, month : int, day : int, hour : i
                                     minute : int, second : int, millisecond : int,
                                     offset : int) {
     if (year < 1 || year > 9999) {
-        return Error(timeOutside("a year", year, 1, 9999));
+        return Error(timeOutside("a year", year, 1, 9999), ErrorType.InvalidArgument);
     }
     if (month < 1 || month > 12) {
-        return Error(timeOutside("a month", month, 1, 12));
+        return Error(timeOutside("a month", month, 1, 12), ErrorType.InvalidArgument);
     }
     if (day < 1 || day > daysInMonth(year, month)) {
         return Error("expected a day from 1 to " + daysInMonth(year, month) as string +
                      " for month " + month as string + " of " + year as string + ", found " +
-                     day as string);
+                     day as string, ErrorType.InvalidArgument);
     }
     if (hour < 0 || hour > 23) {
-        return Error(timeOutside("an hour", hour, 0, 23));
+        return Error(timeOutside("an hour", hour, 0, 23), ErrorType.InvalidArgument);
     }
     if (minute < 0 || minute > 59) {
-        return Error(timeOutside("a minute", minute, 0, 59));
+        return Error(timeOutside("a minute", minute, 0, 59), ErrorType.InvalidArgument);
     }
     if (second < 0 || second > 59) {
-        return Error(timeOutside("a second", second, 0, 59));
+        return Error(timeOutside("a second", second, 0, 59), ErrorType.InvalidArgument);
     }
     if (millisecond < 0 || millisecond > 999) {
-        return Error(timeOutside("a millisecond", millisecond, 0, 999));
+        return Error(timeOutside("a millisecond", millisecond, 0, 999), ErrorType.InvalidArgument);
     }
     if (offset < -1439 || offset > 1439) {
-        return Error(timeOutside("an offset", offset, -1439, 1439));
+        return Error(timeOutside("an offset", offset, -1439, 1439), ErrorType.InvalidArgument);
     }
     let value : DateTime = {year = year, month = month, day = day, hour = hour, minute = minute,
                             second = second, millisecond = millisecond, offset = offset};
@@ -406,7 +406,7 @@ export Result<DateTime> parseIsoDate(text : string) {
     if (scan.at < text.byteLength) {
         let between : int = timeByte(text, scan.at);
         if (between != 84 && between != 116 && between != 32) {
-            return Error(timeExpected(scan, "`T` or the end of the text"));
+            return Error(timeExpected(scan, "`T` or the end of the text"), ErrorType.InvalidData);
         }
         scan.at += 1;
         hour = timeNumber(scan, 2, 2)?;
@@ -423,7 +423,7 @@ export Result<DateTime> parseIsoDate(text : string) {
     }
     let value : DateTime = newDateTime(year, month, day, hour, minute, second, millisecond,
                                        offset) catch error {
-        return Error("parseIsoDate: " + error.message);
+        return Error("parseIsoDate: " + error.message, error);
     };
     return value;
 }
@@ -669,7 +669,7 @@ bool timeMatches(scan : TimeScan, part : string) {
 
 Result<void> timeExpect(scan : TimeScan, part : string) {
     if (!timeMatches(scan, part)) {
-        return Error(timeExpected(scan, "`" + part + "`"));
+        return Error(timeExpected(scan, "`" + part + "`"), ErrorType.InvalidData);
     }
     scan.at += part.byteLength;
     return;
@@ -677,7 +677,7 @@ Result<void> timeExpect(scan : TimeScan, part : string) {
 
 Result<void> timeEnd(scan : TimeScan) {
     if (scan.at < scan.text.byteLength) {
-        return Error(timeExpected(scan, "the end of the text"));
+        return Error(timeExpected(scan, "the end of the text"), ErrorType.InvalidData);
     }
     return;
 }
@@ -696,7 +696,7 @@ Result<int> timeNumber(scan : TimeScan, least : int, most : int) {
         count += 1;
     }
     if (count < least) {
-        return Error(timeExpected(scan, "a digit"));
+        return Error(timeExpected(scan, "a digit"), ErrorType.InvalidData);
     }
     return value;
 }
@@ -704,7 +704,7 @@ Result<int> timeNumber(scan : TimeScan, least : int, most : int) {
 // The digits after the point of a second, as milliseconds.
 Result<int> timeFraction(scan : TimeScan) {
     if (!timeIsDigit(timeByte(scan.text, scan.at))) {
-        return Error(timeExpected(scan, "a digit"));
+        return Error(timeExpected(scan, "a digit"), ErrorType.InvalidData);
     }
     let value : int = 0;
     let place : int = 100;
@@ -724,7 +724,7 @@ Result<int> timeReadOffset(scan : TimeScan) {
         return 0;
     }
     if (code != 43 && code != 45) {
-        return Error(timeExpected(scan, "`Z` or an offset like +03:00"));
+        return Error(timeExpected(scan, "`Z` or an offset like +03:00"), ErrorType.InvalidData);
     }
     scan.at += 1;
     let start : int = scan.at;
@@ -733,7 +733,7 @@ Result<int> timeReadOffset(scan : TimeScan) {
     let minutes : int = timeNumber(scan, 2, 2)?;
     if (hours > 23 || minutes > 59) {
         scan.at = start;
-        return Error(timeExpected(scan, "an offset from 00:00 to 23:59"));
+        return Error(timeExpected(scan, "an offset from 00:00 to 23:59"), ErrorType.InvalidData);
     }
     if (code == 45) {
         return -(hours * 60 + minutes);
@@ -752,7 +752,7 @@ Result<int> timeName(scan : TimeScan, names : string[], what : string) {
         }
     }
     if (best < 0) {
-        return Error(timeExpected(scan, what));
+        return Error(timeExpected(scan, what), ErrorType.InvalidData);
     }
     scan.at += length;
     return best;
@@ -813,7 +813,7 @@ Result<void> timeField(scan : TimeScan, field : string, names : DateNames, parts
         value = timeNumber(scan, least, 2)?;
         if (value < 1 || value > 12) {
             scan.at = start;
-            return Error(timeExpected(scan, "an hour from 1 to 12"));
+            return Error(timeExpected(scan, "an hour from 1 to 12"), ErrorType.InvalidData);
         }
     } else if (first == 109) { // m
         part = timeMinute;
@@ -840,7 +840,7 @@ Result<void> timeField(scan : TimeScan, field : string, names : DateNames, parts
     }
     if (parts.seen[part] && parts.values[part] != value) {
         scan.at = start;
-        return Error(timeExpected(scan, "the same value as before for `" + field + "`"));
+        return Error(timeExpected(scan, "the same value as before for `" + field + "`"), ErrorType.InvalidData);
     }
     parts.seen[part] = true;
     parts.values[part] = value;
@@ -857,7 +857,7 @@ Result<DateTime> timeParse(caller : string, text : string, pattern : string, nam
     for (const piece : TimePiece in pieces) {
         if (!piece.closed) {
             return Error(caller + ": the pattern \"" + pattern + "\" has a quote that is not " +
-                         "closed");
+                         "closed", ErrorType.InvalidData);
         }
     }
     for (const piece : TimePiece in pieces) {
@@ -886,33 +886,33 @@ Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : 
             full = 1900 + short_;
         }
         if (parts.seen[timeYear] && year != full) {
-            return Error(caller + ": `yyyy` and `yy` give different years");
+            return Error(caller + ": `yyyy` and `yy` give different years", ErrorType.InvalidData);
         }
         year = full;
     }
     let hour : int = parts.values[timeHour];
     if (parts.seen[timeHalfHour]) {
         if (!parts.seen[timePeriod]) {
-            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)");
+            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)", ErrorType.InvalidData);
         }
         let full : int = parts.values[timeHalfHour] % 12 + parts.values[timePeriod] * 12;
         if (parts.seen[timeHour] && hour != full) {
-            return Error(caller + ": `H` and `h` give different hours");
+            return Error(caller + ": `H` and `h` give different hours", ErrorType.InvalidData);
         }
         hour = full;
     } else if (parts.seen[timePeriod] && (!parts.seen[timeHour] ||
                                           hour / 12 != parts.values[timePeriod])) {
-        return Error(caller + ": AM or PM (`a`) does not agree with the hour");
+        return Error(caller + ": AM or PM (`a`) does not agree with the hour", ErrorType.InvalidData);
     }
     let value : DateTime = newDateTime(year, parts.values[timeMonth], parts.values[timeDay], hour,
                                        parts.values[timeMinute], parts.values[timeSecond],
                                        parts.values[timeMillisecond], parts.values[timeOffset])
         catch error {
-            return Error(caller + ": " + error.message);
+            return Error(caller + ": " + error.message, error);
         };
     if (parts.seen[timeWeekday] && value.weekday() as int != parts.values[timeWeekday]) {
         return Error(caller + ": the day of the week is not that of the date " +
-                     value.format("yyyy-MM-dd"));
+                     value.format("yyyy-MM-dd"), ErrorType.InvalidData);
     }
     return value;
 }
@@ -933,7 +933,7 @@ export int localOffset(millis : long) {
 // An error for a name with `..` or a leading `/` and when /usr/share/zoneinfo has no such zone.
 export Result<int> zoneOffset(name : string, millis : long) {
     if (!timeIsZoneName(name)) {
-        return Error("zoneOffset \"" + name + "\": expected a zone name like Europe/Istanbul");
+        return Error("zoneOffset \"" + name + "\": expected a zone name like Europe/Istanbul", ErrorType.InvalidArgument);
     }
     let zone : TimeZone = timeLoadZone("/usr/share/zoneinfo/" + name) catch error {
         let reason : string = error.message;
@@ -942,7 +942,7 @@ export Result<int> zoneOffset(name : string, millis : long) {
             || reason.endsWith("Not a directory")) {
             reason = "unknown time zone";
         }
-        return Error("zoneOffset \"" + name + "\": " + reason);
+        return Error("zoneOffset \"" + name + "\": " + reason, ErrorType.InvalidArgument);
     };
     return timeZoneOffset(zone, millis);
 }
@@ -1041,7 +1041,7 @@ Result<TimeZone> timeLoadZone(path : string) {
     let zone : TimeZone = timeCachedZone(path) else {
         let data : byte[] = readFile(path)?;
         let read : TimeZone = timeReadZone(data) catch error {
-            return Error("\"" + path + "\": " + error.message);
+            return Error("\"" + path + "\": " + error.message, error);
         };
         timeKeepZone(path, read);
         return read;
@@ -1186,13 +1186,13 @@ long timeBig(data : byte[], at : int, size : int) {
 Result<int[]> timeZoneHeader(data : byte[], at : int) {
     if (data.length - at < 44 || data[at] as int != 84 || data[at + 1] as int != 90 ||
         data[at + 2] as int != 105 || data[at + 3] as int != 102) { // "TZif"
-        return Error("not a time zone file");
+        return Error("not a time zone file", ErrorType.InvalidData);
     }
     let counts : int[] = [];
     for (let i : int = 0; i < 6; i += 1) {
         let count : long = timeBig(data, at + 20 + i * 4, 4);
         if (count < 0 || count > data.length as long) {
-            return Error("the time zone file is damaged");
+            return Error("the time zone file is damaged", ErrorType.InvalidData);
         }
         counts.push(count as int);
     }
@@ -1208,7 +1208,7 @@ Result<TimeZone> timeReadZone(data : byte[]) {
         let skip : long = counts[3] as long * 5 + counts[4] as long * 6 + counts[5] as long +
                           counts[2] as long * 8 + counts[1] as long + counts[0] as long;
         if (skip > (data.length - 44) as long) {
-            return Error("the time zone file is damaged");
+            return Error("the time zone file is damaged", ErrorType.InvalidData);
         }
         let second : int = 44 + skip as int;
         counts = timeZoneHeader(data, second)?;
@@ -1221,7 +1221,7 @@ Result<TimeZone> timeReadZone(data : byte[]) {
                       counts[5] as long + counts[2] as long * (width + 4) as long +
                       counts[1] as long + counts[0] as long;
     if (types == 0 || size > (data.length - at) as long) {
-        return Error("the time zone file is damaged");
+        return Error("the time zone file is damaged", ErrorType.InvalidData);
     }
     let indexes : int = at + times * width;
     let records : int = indexes + times;
@@ -1231,7 +1231,7 @@ Result<TimeZone> timeReadZone(data : byte[]) {
         let instant : long = timeBig(data, at + i * width, width);
         let type_ : int = data[indexes + i] as int;
         if (type_ >= types || i > 0 && instant <= transitions[i - 1]) {
-            return Error("the time zone file is damaged");
+            return Error("the time zone file is damaged", ErrorType.InvalidData);
         }
         transitions.push(instant);
         offsets.push(timeBig(data, records + type_ * 6, 4) as int);

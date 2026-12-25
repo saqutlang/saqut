@@ -9,6 +9,7 @@
 #include "runtime/resources.h"
 #include "runtime/rt.h"
 
+#include <cerrno>
 #include <new>
 
 namespace saqut::rt {
@@ -42,6 +43,7 @@ extern "C" {
 
 int64_t rt_http_open(void *address, int32_t port, void *settings, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     int64_t server = -1;
     try {
@@ -50,7 +52,7 @@ int64_t rt_http_open(void *address, int32_t port, void *settings, void *why) {
         server =
             httpOpen(std::string(stringBytes(address)), port, {values, values + header->len}, text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (server < 0)
         fillBytes(why, text);
@@ -108,12 +110,13 @@ bool rt_http_request(int64_t exchange, void *texts, void *body) {
 // `fields`: name and value of every field of the response.
 int64_t rt_http_reply(int64_t exchange, int32_t status, void *fields, void *body, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     int64_t result = -1;
     try {
         result = httpReply(exchange, status, pairsOf(fields), bytesOfArray(body), text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (result < 0)
         fillBytes(why, text);
@@ -122,12 +125,13 @@ int64_t rt_http_reply(int64_t exchange, int32_t status, void *fields, void *body
 
 bool rt_http_read_body(int64_t exchange, int32_t max, void *into, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string data, text;
     bool fine = false;
     try {
         fine = httpReadBody(exchange, max, data, text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     fillBytes(fine ? into : why, fine ? data : text);
     return fine;
@@ -135,12 +139,13 @@ bool rt_http_read_body(int64_t exchange, int32_t max, void *into, void *why) {
 
 bool rt_http_start(int64_t exchange, int32_t status, void *fields, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     bool fine = false;
     try {
         fine = httpStart(exchange, status, pairsOf(fields), text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (!fine)
         fillBytes(why, text);
@@ -149,12 +154,13 @@ bool rt_http_start(int64_t exchange, int32_t status, void *fields, void *why) {
 
 bool rt_http_body_write(int64_t exchange, void *data, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     bool fine = false;
     try {
         fine = httpBodyWrite(exchange, bytesOfArray(data), text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (!fine)
         fillBytes(why, text);
@@ -163,6 +169,7 @@ bool rt_http_body_write(int64_t exchange, void *data, void *why) {
 
 int64_t rt_http_body_close(int64_t exchange, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     int64_t result = httpBodyClose(exchange, text);
     if (result < 0)
@@ -172,6 +179,7 @@ int64_t rt_http_body_close(int64_t exchange, void *why) {
 
 int64_t rt_http_upgrade(int64_t exchange, void *fields, void *why) {
     stackHeadroom();
+    setForeignError(0);
     std::string text;
     int64_t result = -1;
     try {
@@ -179,7 +187,7 @@ int64_t rt_http_upgrade(int64_t exchange, void *fields, void *why) {
         if (result > 0)
             resourceOpened(netCloseConnection, result);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (result < 0)
         fillBytes(why, text);

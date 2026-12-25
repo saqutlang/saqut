@@ -11,6 +11,8 @@ using frontend::SyntaxNode;
 namespace {
 
 const SyntaxNode *enumMemberNode(const compiler::EnumInfo &info, std::string_view name) {
+    if (info.node == nullptr) // the built-in `ErrorType` (K-169)
+        return nullptr;
     for (const SyntaxNode *member : info.node->children)
         if (member->text == name)
             return member;
@@ -51,8 +53,10 @@ const SyntaxNode *IndexWalker::memberDeclaration(const SyntaxNode &node,
 
 void IndexWalker::member(const SyntaxNode &node, const SyntaxNode *call) {
     const SyntaxNode *declaration = memberDeclaration(node, call);
-    // no declaration: only the built-in members the checker accepted are names of something
-    if (declaration != nullptr || checked_.program().builtinMembers.count(&node) != 0)
+    // no declaration: only the built-in members the checker accepted, and the fields of the
+    // built-in Error, are names of something
+    if (declaration != nullptr || checked_.program().builtinMembers.count(&node) != 0 ||
+        checked_.program().fieldIndices.count(&node) != 0)
         add(node, declaration, call);
 }
 

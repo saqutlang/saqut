@@ -52,7 +52,8 @@ void names(CompletionItems &items, const Probe &probe) {
                                                              : SymbolKind::Variable);
     addNames(items, *probe.module, false);
     items.plain("print", "void print(any value)", SymbolKind::Function);
-    items.plain("Error", "Error Error(message : string)", SymbolKind::Function);
+    items.plain("Error", "Error Error(message : string, type : ErrorType, code : string)",
+                SymbolKind::Function);
     items.plain("weak", "weak<T> weak(object : T)", SymbolKind::Function);
     for (const char *keyword : kKeywords)
         items.plain(keyword, "keyword", SymbolKind::Keyword);

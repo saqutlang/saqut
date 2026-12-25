@@ -108,20 +108,20 @@ Result<byte[]> encodingFromBase64(name : string, text : string, urlSafe : bool) 
     for (let i : int = 0; i < letters; i += 1) {
         if (encodingBase64Value(data[i] as int, urlSafe) < 0) {
             return Error(name + ": expected a base64 letter, found " +
-                         encodingShown(data[i] as int) + " at byte " + (i as string));
+                         encodingShown(data[i] as int) + " at byte " + (i as string), ErrorType.InvalidData);
         }
     }
     let padding : int = size - letters;
     let rest : int = letters % 4;
     if (rest == 1) {
         return Error(name + ": wrong length, one letter is left over at byte " +
-                     ((letters - 1) as string));
+                     ((letters - 1) as string), ErrorType.InvalidData);
     }
     // the standard form is always padded; the URL safe form may leave the padding out
     let wanted : int = (4 - rest) % 4;
     if (padding != wanted && (!urlSafe || padding != 0)) {
         return Error(name + ": wrong padding at byte " + (letters as string) + ", expected " +
-                     (wanted as string) + " '=', found " + (padding as string));
+                     (wanted as string) + " '=', found " + (padding as string), ErrorType.InvalidData);
     }
     let out : byte[] = [];
     let bits : int = 0;
@@ -137,7 +137,7 @@ Result<byte[]> encodingFromBase64(name : string, text : string, urlSafe : bool) 
     }
     if (bits != 0) {
         return Error(name + ": the unused bits of the last letter are not zero at byte " +
-                     ((letters - 1) as string));
+                     ((letters - 1) as string), ErrorType.InvalidData);
     }
     return out;
 }
@@ -208,12 +208,12 @@ export Result<byte[]> hexDecode(text : string) {
     for (let i : int = 0; i < size; i += 1) {
         if (encodingHexValue(data[i] as int) < 0) {
             return Error("hexDecode: expected a hexadecimal digit, found " +
-                         encodingShown(data[i] as int) + " at byte " + (i as string));
+                         encodingShown(data[i] as int) + " at byte " + (i as string), ErrorType.InvalidData);
         }
     }
     if (size % 2 != 0) {
         return Error("hexDecode: wrong length, one digit is left over at byte " +
-                     ((size - 1) as string));
+                     ((size - 1) as string), ErrorType.InvalidData);
     }
     let out : byte[] = [];
     for (let i : int = 0; i < size; i += 2) {
@@ -267,13 +267,13 @@ export Result<string> urlDecode(text : string) {
         }
         if (high < 0 || low < 0) {
             return Error("urlDecode: expected two hexadecimal digits after '%' at byte " +
-                         (at as string));
+                         (at as string), ErrorType.InvalidData);
         }
         out.push((high * 16 + low) as byte);
         at += 3;
     }
     let result : string = decode(out) catch problem {
-        return Error("urlDecode: the decoded bytes are not text: " + problem.message);
+        return Error("urlDecode: the decoded bytes are not text: " + problem.message, problem);
     };
     return result;
 }

@@ -118,7 +118,7 @@ string bufferShort(name : string, reader : BufferReader, wanted : int) {
 // The next `width` bytes as one number, in the order of the reader.
 Result<ulong> bufferTake(reader : BufferReader, name : string, width : int) {
     if (reader.at < 0 || width > reader.remaining()) {
-        return Error(bufferShort(name, reader, width));
+        return Error(bufferShort(name, reader, width), ErrorType.InvalidData);
     }
     let bits : ulong = 0;
     for (let i : int = 0; i < width; i += 1) {
@@ -164,10 +164,10 @@ export Result<double> readDouble(self : BufferReader) {
 export Result<byte[]> readBytes(self : BufferReader, count : int) {
     if (count < 0) {
         return Error("readBytes: a negative count (" + (count as string) + ") at byte " +
-                     (self.at as string));
+                     (self.at as string), ErrorType.InvalidArgument);
     }
     if (self.at < 0 || count > self.remaining()) {
-        return Error(bufferShort("readBytes", self, count));
+        return Error(bufferShort("readBytes", self, count), ErrorType.InvalidData);
     }
     let out : byte[] = byte.create(count);
     for (let i : int = 0; i < count; i += 1) {
@@ -182,20 +182,20 @@ export Result<byte[]> readBytes(self : BufferReader, count : int) {
 export Result<string> readString(self : BufferReader) {
     let start : int = self.at;
     if (start < 0 || self.remaining() < 4) {
-        return Error(bufferShort("readString", self, 4));
+        return Error(bufferShort("readString", self, 4), ErrorType.InvalidData);
     }
     let size : int = self.readInt()?;
     if (size < 0 || size > self.remaining()) {
         self.at = start;
         return Error("readString: the length " + (size as string) + " at byte " +
                      (start as string) + " does not fit, " + (self.remaining() - 4) as string +
-                     " bytes follow it");
+                     " bytes follow it", ErrorType.InvalidData);
     }
     let data : byte[] = self.readBytes(size)?;
     let text : string = decode(data) catch problem {
         self.at = start;
         return Error("readString: the string at byte " + (start as string) +
-                     " is not text: " + problem.message);
+                     " is not text: " + problem.message, problem);
     };
     return text;
 }

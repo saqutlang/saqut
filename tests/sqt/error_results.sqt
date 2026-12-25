@@ -16,7 +16,7 @@ int main() {
     let c : int = parse("1");
     let d : string = parse("1") ?? "x";
     let f : int = 5?;
-    let g : int = parse("1") catch e { yield e.code; };
+    let g : int = parse("1") catch e { yield e.line; };
     let h : Result<void> = parse("1");
     return 0;
 }
@@ -27,5 +27,5 @@ int main() {
 // ERROR: 16:19: error: cannot initialize int variable `c` with Result<int> [TypeMismatch]
 // ERROR: 17:36: error: the fallback of `??` must be int, found string [TypeMismatch]
 // ERROR: 18:19: error: `?` needs a Result, found int [TypeMismatch]
-// ERROR: 19:46: error: `Error` has no field `code` [UndefinedName]
+// ERROR: 19:46: error: `Error` has no field `line` [UndefinedName]
 // ERROR: 20:28: error: cannot initialize Result<void> variable `h` with Result<int> [TypeMismatch]

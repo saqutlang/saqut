@@ -63,7 +63,7 @@ int firstInvalid(data : byte[]) {
 export Result<string> decode(data : byte[]) {
     let bad : int = firstInvalid(data);
     if (bad >= 0) {
-        return Error("invalid UTF-8 at byte " + (bad as string));
+        return Error("invalid UTF-8 at byte " + (bad as string), ErrorType.InvalidData);
     }
     return data as string;
 }

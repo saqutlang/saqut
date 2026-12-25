@@ -46,7 +46,7 @@ export Result<Listener> tcpListen(address : string, port : int) {
     let why : byte[] = [];
     let id : long = netListen(address, port, why);
     if (id < 0) {
-        return Error("tcpListen \"" + address + "\": " + why as string);
+        return __systemError("tcpListen \"" + address + "\": " + why as string);
     }
     let server : Listener = {id = id, port = netLocalPort(id)};
     netOwnListener([server]);
@@ -66,7 +66,7 @@ export Result<Connection> tcpConnect(host : string, port : int, timeout : int) {
     let why : byte[] = [];
     let id : long = netConnect(host, port, timeout, why);
     if (id < 0) {
-        return Error("tcpConnect \"" + host + "\": " + why as string);
+        return __systemError("tcpConnect \"" + host + "\": " + why as string);
     }
     return netConnectionOf(id);
 }
@@ -76,7 +76,7 @@ export Result<opt<Connection>> accept(self : Listener) {
     let why : byte[] = [];
     let id : long = netAccept(self.id, why);
     if (id < 0) {
-        return Error("accept: " + why as string);
+        return __systemError("accept: " + why as string);
     }
     if (id == 0) {
         return null;
@@ -90,7 +90,7 @@ export Result<byte[]> read(self : Connection, max : int) {
     let data : byte[] = [];
     let why : byte[] = [];
     if (!netRead(self.id, max, data, why)) {
-        return Error("read: " + why as string);
+        return __systemError("read: " + why as string);
     }
     return data;
 }
@@ -100,7 +100,7 @@ export Result<byte[]> read(self : Connection, max : int) {
 export Result<void> write(self : Connection, data : byte[]) {
     let why : byte[] = [];
     if (!netWrite(self.id, data, why)) {
-        return Error("write: " + why as string);
+        return __systemError("write: " + why as string);
     }
     return;
 }
@@ -127,7 +127,7 @@ export void close(self : Listener) {
 export Result<string> localAddress(self : Connection) {
     let address : byte[] = [];
     if (!netLocalAddress(self.id, address)) {
-        return Error("localAddress: the connection is closed");
+        return Error("localAddress: the connection is closed", ErrorType.Closed);
     }
     return address as string;
 }
@@ -138,7 +138,7 @@ export Result<string[]> lookup(name : string) {
     let addresses : string[] = [];
     let why : byte[] = [];
     if (!netLookup(name, addresses, why)) {
-        return Error("lookup \"" + name + "\": " + why as string);
+        return __systemError("lookup \"" + name + "\": " + why as string);
     }
     return addresses;
 }

@@ -1,6 +1,7 @@
 // A request body that is read by the handler (http_server.h, `streamBodies`), and what happens to
 // the part nobody read. While `read` runs the exchange cannot be answered, so the parser of the
 // connection has one user at a time.
+#include "runtime/ffi.h"
 #include "runtime/http_server.h"
 
 #include "runtime/config.h"
@@ -39,12 +40,14 @@ bool advanceBody(HttpConnection &connection, int64_t deadline, std::string &why)
         }
         std::string data;
         if (!httpReadUntil(connection.id, deadline, data)) {
-            why = nowNanos() >= deadline ? "timed out" : "the connection is closed";
+            why = nowNanos() >= deadline ? failedBecause(kErrorTimedOut, "timed out")
+                                         : failedBecause(kErrorClosed, "the connection is closed");
             netCloseConnection(connection.id);
             return false;
         }
         if (data.empty()) {
-            why = "the client closed the connection before the body was complete";
+            why = failedBecause(kErrorClosed,
+                                "the client closed the connection before the body was complete");
             netCloseConnection(connection.id);
             return false;
         }
@@ -52,7 +55,7 @@ bool advanceBody(HttpConnection &connection, int64_t deadline, std::string &why)
     }
     if (parser.state() != HttpParseState::Refused)
         return true;
-    why = parser.refusal().reason;
+    why = failedBecause(kErrorData, parser.refusal().reason);
     return false;
 }
 
@@ -61,7 +64,7 @@ bool readSome(HttpConnection &connection, size_t max, std::string &into, std::st
     HttpRequestParser &parser = connection.parser;
     for (;;) {
         if (parser.state() == HttpParseState::Refused) {
-            why = parser.refusal().reason;
+            why = failedBecause(kErrorData, parser.refusal().reason);
             return false;
         }
         std::string &pending = parser.request().body;
@@ -82,7 +85,7 @@ bool readSome(HttpConnection &connection, size_t max, std::string &into, std::st
 
 bool httpReadBody(int64_t id, int64_t max, std::string &into, std::string &why) {
     if (max < 1) {
-        why = "`max` must be at least 1";
+        why = failedBecause(kErrorArgument, "`max` must be at least 1");
         return false;
     }
     int64_t connectionId;
@@ -91,7 +94,8 @@ bool httpReadBody(int64_t id, int64_t max, std::string &into, std::string &why) 
         auto found = httpTable().exchanges.find(id);
         if (found == httpTable().exchanges.end() || found->second.reading) {
             why = found == httpTable().exchanges.end()
-                      ? "the exchange is over: answered already, or its time ran out"
+                      ? failedBecause(kErrorClosed,
+                                      "the exchange is over: answered already, or its time ran out")
                       : "another thread is reading the request body";
             return false;
         }
@@ -108,7 +112,7 @@ bool httpReadBody(int64_t id, int64_t max, std::string &into, std::string &why) 
     if (connection)
         fine = readSome(*connection, static_cast<size_t>(max), into, why);
     else
-        why = "the connection is closed";
+        why = failedBecause(kErrorClosed, "the connection is closed");
     std::lock_guard<std::mutex> lock(httpTable().lock);
     auto found = httpTable().exchanges.find(id);
     if (found != httpTable().exchanges.end()) {

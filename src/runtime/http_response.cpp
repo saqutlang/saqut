@@ -1,5 +1,6 @@
 // The bytes of a response (http_response.h).
 #include "runtime/http_response.h"
+#include "runtime/ffi.h"
 
 #include "runtime/http_target.h"
 #include "support/CompilerMutation.h"
@@ -118,23 +119,24 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why, int64
         *length = -1;
     // mutation 859: any number is a status
     if ((status < 200 || status > 599) && compilerMutation() != 859) {
-        why = "the status must be between 200 and 599";
+        why = failedBecause(kErrorArgument, "the status must be between 200 and 599");
         return false;
     }
     for (const auto &[name, value] : fields) {
         if (!isToken(name)) {
-            why = "bad header name";
+            why = failedBecause(kErrorArgument, "bad header name");
             return false;
         }
         // mutation 860: CR and LF pass into the response
         if (!isFieldValue(value) && compilerMutation() != 860) {
-            why = "control character in the value of header `" + name + "`";
+            why = failedBecause(kErrorArgument,
+                                "control character in the value of header `" + name + "`");
             return false;
         }
         if (length && equalsIgnoringCase(name, "content-length")) {
             if (*length >= 0 || value.empty() || value.size() > 18 ||
                 value.find_first_not_of("0123456789") != std::string::npos) {
-                why = "bad Content-Length";
+                why = failedBecause(kErrorArgument, "bad Content-Length");
                 return false;
             }
             *length = std::stoll(value);
@@ -143,7 +145,8 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why, int64
         for (const char *reserved : {"content-length", "connection", "transfer-encoding"})
             // mutation 861: a handler may write the fields that frame the response
             if (equalsIgnoringCase(name, reserved) && compilerMutation() != 861) {
-                why = "header `" + name + "` is written by the library";
+                why = failedBecause(kErrorArgument,
+                                    "header `" + name + "` is written by the library");
                 return false;
             }
     }

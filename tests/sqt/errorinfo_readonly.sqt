@@ -1,0 +1,11 @@
+// The path of an Error is the program's to write (DECISIONS.md K-169).
+int main() {
+    let e : Error = Error("m");
+    e.stack = "mine";
+    let f : Error = {message = "m", stack = "mine"};
+    e.stack += "x";
+    return 0;
+}
+// ERROR: 4:5: error: `stack` cannot be assigned [AssignToConst]
+// ERROR: 5:37: error: the `stack` of an Error cannot be given: the program records it [TypeMismatch]
+// ERROR: 6:5: error: `stack` cannot be assigned [AssignToConst]

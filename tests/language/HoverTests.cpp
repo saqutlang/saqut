@@ -47,6 +47,21 @@ void signatures() {
     CHECK(!references.empty() && references[0].span.begin == c.at(1));
 }
 
+// The built-in Error and ErrorType (DECISIONS.md K-169).
+void errorHovers() {
+    Case c = load({{"main.sqt", "int main() {\n"
+                                "  let e : Error = Error(\"m\", $1ErrorType.$2NotFound);\n"
+                                "  print(e.$3stack + e.$4code + e.$5message);\n"
+                                "  let k : ErrorType = e.$6type;\n"
+                                "  return 0;\n}\n"}});
+    CHECK(hover(c, 1).rfind("enum ErrorType { Other, NotFound", 0) == 0);
+    CHECK_EQ(hover(c, 2), "ErrorType.NotFound = 1");
+    CHECK_EQ(hover(c, 3), "stack : string");
+    CHECK_EQ(hover(c, 4), "code : string");
+    CHECK_EQ(hover(c, 5), "message : string");
+    CHECK_EQ(hover(c, 6), "type : ErrorType");
+}
+
 void declarationFirst() {
     Case c =
         load({{"main.sqt", "int main() { return $1later(); }\nint $2later() { return 1; }\n"}});
@@ -117,18 +132,19 @@ void constructors() {
 
 // DECISIONS.md L-1.1: a variable without a written type shows the type its value gave it.
 void inferredTypes() {
-    Case c = load({{"main.sqt", "import { $1size, $2made } from \"lib.sqt\";\n"
-                                "class Box<T> { public value : T; Box(value : T) { this.value = value; } }\n"
-                                "const $3limit = 3;\n"
-                                "let $4global = new Box(limit);\n"
-                                "int main() {\n"
-                                "  let $5flag = true, $6half = -0.5, $7word = \"w\";\n"
-                                "  let $8box = new Box<string>(word);\n"
-                                "  for (let $9i = 0; i < size; i += 1) {}\n"
-                                "  return made.value;\n}\n"},
-                   {"lib.sqt", "export class Cell { public value : int = 0; Cell() {} }\n"
-                               "export const size = 2;\n"
-                               "export const made = new Cell();\n"}});
+    Case c = load(
+        {{"main.sqt", "import { $1size, $2made } from \"lib.sqt\";\n"
+                      "class Box<T> { public value : T; Box(value : T) { this.value = value; } }\n"
+                      "const $3limit = 3;\n"
+                      "let $4global = new Box(limit);\n"
+                      "int main() {\n"
+                      "  let $5flag = true, $6half = -0.5, $7word = \"w\";\n"
+                      "  let $8box = new Box<string>(word);\n"
+                      "  for (let $9i = 0; i < size; i += 1) {}\n"
+                      "  return made.value;\n}\n"},
+         {"lib.sqt", "export class Cell { public value : int = 0; Cell() {} }\n"
+                     "export const size = 2;\n"
+                     "export const made = new Cell();\n"}});
     CHECK_EQ(hover(c, 1), "const size : int");
     CHECK_EQ(hover(c, 2), "const made : Cell");
     CHECK_EQ(hover(c, 3), "const limit : int");
@@ -144,6 +160,7 @@ void inferredTypes() {
 void testHover() {
     inferredTypes();
     signatures();
+    errorHovers();
     declarationFirst();
     generics();
     sameNames();

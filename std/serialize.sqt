@@ -17,7 +17,7 @@ export Result<T> deserialize<T : Serializable>(data : byte[]) {
     let box : T[] = [];
     let problem : string = __serialize_read(box, data);
     if (problem != "") {
-        return Error("deserialize: " + problem);
+        return Error("deserialize: " + problem, ErrorType.InvalidData);
     }
     return box[0];
 }

@@ -298,7 +298,7 @@ opt<int> jsonHexUnit(text : string, at : int) {
 // `\uXXXX`, or two of them for a surrogate pair, from the backslash at `at`; the offset after it.
 Result<int> jsonReadUnicodeEscape(reader : JsonReader, at : int, out : byte[]) {
     let unit : int = jsonHexUnit(reader.text, at + 2) else {
-        return Error(jsonLocated(reader, at, "expected four hex digits after \\u, found other text"));
+        return Error(jsonLocated(reader, at, "expected four hex digits after \\u, found other text"), ErrorType.InvalidData);
     };
     if (unit < 55296 || unit > 57343) {
         jsonAppendCodePoint(out, unit);
@@ -312,10 +312,10 @@ Result<int> jsonReadUnicodeEscape(reader : JsonReader, at : int, out : byte[]) {
         low = jsonHexUnit(reader.text, at + 8);
     }
     let second : int = low else {
-        return Error(jsonLocated(reader, at, lone));
+        return Error(jsonLocated(reader, at, lone), ErrorType.InvalidData);
     };
     if (second < 56320 || second > 57343) {
-        return Error(jsonLocated(reader, at, lone));
+        return Error(jsonLocated(reader, at, lone), ErrorType.InvalidData);
     }
     jsonAppendCodePoint(out, 65536 + (unit - 55296) * 1024 + (second - 56320));
     return at + 12;
@@ -345,7 +345,7 @@ Result<int> jsonReadEscape(reader : JsonReader, at : int, out : byte[]) {
         value = 9;
     }
     if (value < 0) {
-        return Error(jsonLocated(reader, at, "expected a known escape, found an unknown one"));
+        return Error(jsonLocated(reader, at, "expected a known escape, found an unknown one"), ErrorType.InvalidData);
     }
     out.push(value as byte);
     return at + 2;
@@ -362,14 +362,14 @@ Result<string> jsonReadString(reader : JsonReader) {
     while (true) {
         if (at >= size) {
             reader.at = at;
-            return Error(jsonExpected(reader, "'\"' at the end of the string"));
+            return Error(jsonExpected(reader, "'\"' at the end of the string"), ErrorType.InvalidData);
         }
         let next : int = __string_byte(reader.text, at) as int;
         if (next == 34) {
             break;
         }
         if (next < 32) {
-            return Error(jsonLocated(reader, at, "expected an escape, found a raw control character in a string"));
+            return Error(jsonLocated(reader, at, "expected an escape, found a raw control character in a string"), ErrorType.InvalidData);
         }
         if (next == 92) {
             jsonAppendRange(out, reader.text, plain, at);
@@ -380,7 +380,7 @@ Result<string> jsonReadString(reader : JsonReader) {
         }
         let width : int = jsonUtf8Width(reader.text, at);
         if (width == 0) {
-            return Error(jsonLocated(reader, at, "expected UTF-8 text, found an invalid byte sequence"));
+            return Error(jsonLocated(reader, at, "expected UTF-8 text, found an invalid byte sequence"), ErrorType.InvalidData);
         }
         at = at + width;
     }
@@ -401,7 +401,7 @@ bool jsonIsDigitByte(value : int) {
 // One digit or more.
 Result<void> jsonReadDigits(reader : JsonReader) {
     if (!jsonIsDigitByte(jsonPeekByte(reader))) {
-        return Error(jsonExpected(reader, "a digit"));
+        return Error(jsonExpected(reader, "a digit"), ErrorType.InvalidData);
     }
     while (jsonIsDigitByte(jsonPeekByte(reader))) {
         reader.at = reader.at + 1;
@@ -417,7 +417,7 @@ Result<Json> jsonReadNumber(reader : JsonReader) {
     if (jsonPeekByte(reader) == 48) {
         reader.at = reader.at + 1;
         if (jsonIsDigitByte(jsonPeekByte(reader))) {
-            return Error(jsonLocated(reader, start, "expected a number without leading zeros, found a leading zero"));
+            return Error(jsonLocated(reader, start, "expected a number without leading zeros, found a leading zero"), ErrorType.InvalidData);
         }
     } else {
         jsonReadDigits(reader)?;
@@ -442,7 +442,7 @@ Result<Json> jsonReadWord(reader : JsonReader, word : string, tag : JsonKind) {
     let length : int = word.byteLength;
     for (let i : int = 0; i < length; i += 1) {
         if (jsonPeekByte(reader) != (__string_byte(word, i) as int)) {
-            return Error(jsonExpected(reader, "'" + word + "'"));
+            return Error(jsonExpected(reader, "'" + word + "'"), ErrorType.InvalidData);
         }
         reader.at = reader.at + 1;
     }
@@ -469,9 +469,9 @@ Result<Json> jsonReadScalar(reader : JsonReader) {
         return jsonReadWord(reader, "null", JsonKind.Null)?;
     }
     if (next == 47) {
-        return Error(jsonLocated(reader, reader.at, "expected a value, found a comment"));
+        return Error(jsonLocated(reader, reader.at, "expected a value, found a comment"), ErrorType.InvalidData);
     }
-    return Error(jsonExpected(reader, "a value"));
+    return Error(jsonExpected(reader, "a value"), ErrorType.InvalidData);
 }
 
 // ---- arrays and objects
@@ -479,17 +479,17 @@ Result<Json> jsonReadScalar(reader : JsonReader) {
 // `"name":` of the next member of `object`.
 Result<void> jsonReadName(reader : JsonReader, object : Json) {
     if (jsonPeekByte(reader) != 34) {
-        return Error(jsonExpected(reader, "a name in double quotes"));
+        return Error(jsonExpected(reader, "a name in double quotes"), ErrorType.InvalidData);
     }
     let start : int = reader.at;
     let name : string = jsonReadString(reader)?;
     let contents : JsonContents = jsonContentsOf(object);
     if (jsonFindName(contents, name) != null) {
-        return Error(jsonLocated(reader, start, "expected a new name, found duplicate name \"" + name + "\""));
+        return Error(jsonLocated(reader, start, "expected a new name, found duplicate name \"" + name + "\""), ErrorType.InvalidData);
     }
     jsonSkipSpace(reader);
     if (jsonPeekByte(reader) != 58) {
-        return Error(jsonExpected(reader, "':'"));
+        return Error(jsonExpected(reader, "':'"), ErrorType.InvalidData);
     }
     reader.at = reader.at + 1;
     jsonAddName(contents, name);
@@ -513,17 +513,17 @@ Result<bool> jsonReadSeparator(reader : JsonReader, container : Json) {
     }
     if (jsonPeekByte(reader) != 44) {
         if (closing == 93) {
-            return Error(jsonExpected(reader, "',' or ']'"));
+            return Error(jsonExpected(reader, "',' or ']'"), ErrorType.InvalidData);
         }
-        return Error(jsonExpected(reader, "',' or '}}'"));
+        return Error(jsonExpected(reader, "',' or '}}'"), ErrorType.InvalidData);
     }
     reader.at = reader.at + 1;
     jsonSkipSpace(reader);
     if (jsonPeekByte(reader) == closing) {
         if (closing == 93) {
-            return Error(jsonExpected(reader, "a value after ','"));
+            return Error(jsonExpected(reader, "a value after ','"), ErrorType.InvalidData);
         }
-        return Error(jsonExpected(reader, "a name after ','"));
+        return Error(jsonExpected(reader, "a name after ','"), ErrorType.InvalidData);
     }
     if (closing == 125) {
         jsonReadName(reader, container)?;
@@ -535,7 +535,7 @@ Result<bool> jsonReadSeparator(reader : JsonReader, container : Json) {
 // `open` (null: its first member is next), an empty one is complete.
 Result<opt<Json>> jsonReadOpening(reader : JsonReader, open : Json[]) {
     if (open.length >= 512) {
-        return Error(jsonLocated(reader, reader.at, "expected at most 512 levels of nesting, found one more"));
+        return Error(jsonLocated(reader, reader.at, "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
     }
     let container : Json = newJsonArray();
     if (jsonPeekByte(reader) == 123) {
@@ -582,7 +582,7 @@ Result<Json> jsonReadDocument(reader : JsonReader) {
             open.removeAt(open.length - 1);
         }
     }
-    return Error("unreachable");
+    return Error("unreachable", ErrorType.InvalidData);
 }
 
 // The value the whole text holds. An error says the line, the column and what was expected.
@@ -590,12 +590,12 @@ export Result<Json> parseJson(text : string) {
     let reader : JsonReader = {text = text, at = 0};
     if (text.byteLength >= 3 && (__string_byte(text, 0) as int) == 239 &&
         (__string_byte(text, 1) as int) == 187 && (__string_byte(text, 2) as int) == 191) {
-        return Error("line 1, column 1: expected a value, found a byte order mark");
+        return Error("line 1, column 1: expected a value, found a byte order mark", ErrorType.InvalidData);
     }
     let value : Json = jsonReadDocument(reader)?;
     jsonSkipSpace(reader);
     if (reader.at < text.byteLength) {
-        return Error(jsonExpected(reader, "end of text"));
+        return Error(jsonExpected(reader, "end of text"), ErrorType.InvalidData);
     }
     return value;
 }
@@ -696,14 +696,14 @@ bool jsonIsWholeText(text : string) {
 
 Result<string> jsonTextOf(value : Json, label : string) {
     if (value.tag != JsonKind.Text) {
-        return Error(jsonMismatch(label, "a string", value));
+        return Error(jsonMismatch(label, "a string", value), ErrorType.InvalidData);
     }
     return value.payload;
 }
 
 Result<bool> jsonBoolOf(value : Json, label : string) {
     if (value.tag != JsonKind.Bool) {
-        return Error(jsonMismatch(label, "a boolean", value));
+        return Error(jsonMismatch(label, "a boolean", value), ErrorType.InvalidData);
     }
     return value.payload == "true";
 }
@@ -711,10 +711,10 @@ Result<bool> jsonBoolOf(value : Json, label : string) {
 Result<int> jsonIntOf(value : Json, label : string) {
     if (value.tag != JsonKind.Number || !jsonIsFiniteText(value.payload) ||
         !jsonIsWholeText(value.payload)) {
-        return Error(jsonMismatch(label, "an int", value));
+        return Error(jsonMismatch(label, "an int", value), ErrorType.InvalidData);
     }
     let number : int = int.parse(value.payload) catch problem {
-        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit an int");
+        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit an int", ErrorType.InvalidData);
     };
     return number;
 }
@@ -722,10 +722,10 @@ Result<int> jsonIntOf(value : Json, label : string) {
 Result<long> jsonLongOf(value : Json, label : string) {
     if (value.tag != JsonKind.Number || !jsonIsFiniteText(value.payload) ||
         !jsonIsWholeText(value.payload)) {
-        return Error(jsonMismatch(label, "a long", value));
+        return Error(jsonMismatch(label, "a long", value), ErrorType.InvalidData);
     }
     let number : long = long.parse(value.payload) catch problem {
-        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit a long");
+        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit a long", ErrorType.InvalidData);
     };
     return number;
 }
@@ -749,7 +749,7 @@ bool jsonIsNonZeroText(text : string) {
 // the program stored is given back as it is.
 Result<double> jsonDoubleOf(value : Json, label : string) {
     if (value.tag != JsonKind.Number) {
-        return Error(jsonMismatch(label, "a number", value));
+        return Error(jsonMismatch(label, "a number", value), ErrorType.InvalidData);
     }
     if (!jsonIsFiniteText(value.payload)) {
         return jsonSpecialDouble(value.payload);
@@ -757,10 +757,10 @@ Result<double> jsonDoubleOf(value : Json, label : string) {
     let problem : string = label + "the number " + jsonShortNumber(value.payload) +
                            " does not fit a double";
     let number : double = double.parse(value.payload) catch error {
-        return Error(problem);
+        return Error(problem, ErrorType.InvalidData);
     };
     if (number == 0.0 && jsonIsNonZeroText(value.payload)) {
-        return Error(problem);
+        return Error(problem, ErrorType.InvalidData);
     }
     return number;
 }
@@ -798,11 +798,11 @@ export bool has(self : Json, name : string) {
 
 export Result<Json> get(self : Json, name : string) {
     if (self.tag != JsonKind.Object) {
-        return Error(jsonMismatch(jsonFieldLabel(name), "an object", self));
+        return Error(jsonMismatch(jsonFieldLabel(name), "an object", self), ErrorType.InvalidData);
     }
     let contents : JsonContents = jsonContentsOf(self);
     let position : int = jsonFindName(contents, name) else {
-        return Error("field \"" + name + "\" is missing");
+        return Error("field \"" + name + "\" is missing", ErrorType.InvalidData);
     };
     return contents.values[position];
 }
@@ -837,7 +837,7 @@ export Result<double> getDouble(self : Json, name : string) {
 // The values of an array, the array's own list: `push` shows in it.
 export Result<Json[]> items(self : Json) {
     if (self.tag != JsonKind.Array) {
-        return Error(jsonMismatch("", "an array", self));
+        return Error(jsonMismatch("", "an array", self), ErrorType.InvalidData);
     }
     return jsonContentsOf(self).values;
 }
@@ -845,7 +845,7 @@ export Result<Json[]> items(self : Json) {
 // The names of an object in the order they were read or set, a copy.
 export Result<string[]> keys(self : Json) {
     if (self.tag != JsonKind.Object) {
-        return Error(jsonMismatch("", "an object", self));
+        return Error(jsonMismatch("", "an object", self), ErrorType.InvalidData);
     }
     let contents : JsonContents = jsonContentsOf(self);
     return contents.names.slice(0, contents.names.length);
@@ -854,7 +854,7 @@ export Result<string[]> keys(self : Json) {
 // The number of items of an array or of fields of an object.
 export Result<int> count(self : Json) {
     if (self.tag != JsonKind.Array && self.tag != JsonKind.Object) {
-        return Error(jsonMismatch("", "an array or an object", self));
+        return Error(jsonMismatch("", "an array or an object", self), ErrorType.InvalidData);
     }
     return jsonContentsOf(self).values.length;
 }
@@ -1000,14 +1000,14 @@ void jsonWriteQuoted(out : byte[], text : string) {
 Result<void> jsonWriteScalar(out : byte[], value : Json) {
     if (value.tag == JsonKind.Text) {
         if (!jsonIsUtf8(value.payload)) {
-            return Error("the string is not valid UTF-8");
+            return Error("the string is not valid UTF-8", ErrorType.InvalidData);
         }
         jsonWriteQuoted(out, value.payload);
     } else if (value.tag == JsonKind.Null) {
         jsonAppendText(out, "null");
     } else {
         if (value.tag == JsonKind.Number && !jsonIsFiniteText(value.payload)) {
-            return Error("NaN and infinity cannot be written");
+            return Error("NaN and infinity cannot be written", ErrorType.InvalidData);
         }
         jsonAppendText(out, value.payload);
     }
@@ -1033,7 +1033,7 @@ Result<void> jsonWriteStart(out : byte[], value : Json, open : Json[], next : in
         return;
     }
     if (open.length >= 512) { // also a value that holds itself ends here
-        return Error("nested deeper than 512 levels");
+        return Error("nested deeper than 512 levels", ErrorType.LimitReached);
     }
     if (value.tag == JsonKind.Array) {
         out.push(91);
@@ -1073,7 +1073,7 @@ string jsonPlace(open : Json[], next : int[]) {
 // `"name":` of the member at `position` of an object.
 Result<void> jsonWriteName(out : byte[], name : string, pretty : bool) {
     if (!jsonIsUtf8(name)) {
-        return Error("toString: a name is not valid UTF-8");
+        return Error("toString: a name is not valid UTF-8", ErrorType.InvalidData);
     }
     jsonWriteQuoted(out, name);
     out.push(58);
@@ -1088,7 +1088,7 @@ Result<string> jsonWriteJson(root : Json, pretty : bool) {
     let open : Json[] = [];
     let next : int[] = [];
     jsonWriteStart(out, root, open, next) catch problem {
-        return Error("toString: " + problem.message);
+        return Error("toString: " + problem.message, problem);
     };
     while (open.length > 0) {
         let top : int = open.length - 1;
@@ -1111,7 +1111,7 @@ Result<string> jsonWriteJson(root : Json, pretty : bool) {
         }
         next[top] = position + 1;
         jsonWriteStart(out, contents.values[position], open, next) catch problem {
-            return Error("toString: " + jsonPlace(open, next) + problem.message);
+            return Error("toString: " + jsonPlace(open, next) + problem.message, problem);
         };
     }
     return out as string;

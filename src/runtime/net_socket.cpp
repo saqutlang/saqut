@@ -1,5 +1,6 @@
 // The helpers of net_socket.h.
 #include "runtime/net_socket.h"
+#include "runtime/ffi.h"
 
 #include "support/CompilerMutation.h"
 
@@ -84,7 +85,8 @@ void sendWithoutDelay(int descriptor) {
 
 std::string errorText(int error) {
     char buffer[256];
-    return strerror_r(error, buffer, sizeof buffer); // the GNU form returns the text
+    // the GNU form returns the text; every caller reports it, so the Error gets the errno too
+    return failedBecause(error, strerror_r(error, buffer, sizeof buffer));
 }
 
 } // namespace saqut::rt

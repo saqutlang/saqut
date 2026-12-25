@@ -2,6 +2,7 @@
 #include "compiler/emit/ResultEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/LocalEmitter.h"
@@ -35,12 +36,20 @@ hir::Value *ResultEmitter::resultError(Ty resultType, hir::Value *result) {
                                   builder_.fieldGet(types_.hirType(resultType), result, 1));
 }
 
-// `Error("message")`: a new Error object (+1).
+// `Error(...)`: a new Error object (+1). A wrapping one takes its type and code from the cause.
 Val ResultEmitter::emitErrorCall(const SyntaxNode &node) {
-    Val message = counting_.makeOwned(expressions_.emitExpression(*node.children[1]));
+    std::vector<const SyntaxNode *> arguments(node.children.begin() + 1, node.children.end());
+    std::vector<Val> values = expressions_.emitOperands(arguments); // in source order
+    bool wraps = values.size() == 2 && context_.typeOf(*arguments[1]) == types_.errorTy();
     context_.locate(node);
-    Ty type = types_.errorTy();
-    return {builder_.objNew(types_.hirType(type), {{0, message.value}}), Own::Owned, type};
+    hir::Value *message = counting_.makeOwned(values[0]).value;
+    if (wraps)
+        return errors_.wrap(node, message, counting_.makeOwned(values[1]).value);
+    hir::Value *kind =
+        values.size() > 1 ? values[1].value : errors_.kindValue(rt::ErrorKind::Other);
+    hir::Value *code =
+        values.size() > 2 ? counting_.makeOwned(values[2]).value : builder_.stringConst("");
+    return errors_.newError(node, message, kind, code, nullptr);
 }
 
 // `weak(x)`: a new weak box for the class object (+1); the target's count does not change.
@@ -94,6 +103,9 @@ Val ResultEmitter::emitPropagate(const SyntaxNode &node) {
     builder_.condBr(condition, failed, ok);
     flow_.startBlock(failed);
     Val error{resultError(left.type, left.value), Own::Borrowed, types_.errorTy()};
+    // mutation 1043: `?` leaves no place on the path
+    if (compilerMutation() != 1043)
+        error = errors_.through(node, error.value);
     Val returned = conversions_.resultFailure(context_.concrete(state_.info->returnType), error);
     counting_.releaseIfOwned(left);
     scopes_.releaseScopes(0);

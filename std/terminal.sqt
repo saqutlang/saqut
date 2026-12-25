@@ -24,7 +24,7 @@ export struct Size {
 // back (only SIGKILL cannot be followed). An error when standard input is not a terminal.
 export Result<void> setRaw(on : bool) {
     if (!changeRaw(on)) {
-        return Error("setRaw: " + reason());
+        return __systemError("setRaw: " + reason());
     }
     return;
 }

@@ -30,6 +30,14 @@ std::string method(std::string_view name, const compiler::MemberSignature &membe
 std::string builtinMember(const compiler::CheckedProgram &checked, const SyntaxNode &node) {
     Ty base = typeOfNode(checked, *node.children[0]);
     std::string name(node.text);
+    Ty own = typeOfNode(checked, node);
+    if (own.is(TyKind::Enum) && own.enumInfo()->node == nullptr) // `ErrorType.NotFound`
+        for (const auto &member : own.enumInfo()->members)
+            if (member.name == name && node.children[0]->text == own.enumInfo()->name)
+                return own.enumInfo()->name + "." + name + " = " + std::to_string(member.value);
+    if (base.is(TyKind::Struct) && base.structInfo() == checked.program().errorStruct &&
+        name == "stack")
+        return "stack : string";
     if (base == Ty::Error)
         return {};
     if (base.is(TyKind::Enum) && name == "from")
@@ -50,7 +58,14 @@ std::string builtin(const compiler::CheckedProgram &checked, const Occurrence &o
     if (node.kind == NodeKind::Member)
         return builtinMember(checked, node);
     if (node.text == "Error")
-        return "Error Error(message : string)";
+        return "Error Error(message : string, type : ErrorType, code : string)\n"
+               "Error Error(message : string, cause : Error)";
+    if (node.text == "ErrorType") {
+        std::string members;
+        for (const auto &member : checked.program().errorTypeEnum->members)
+            members += (members.empty() ? "" : ", ") + member.name;
+        return "enum ErrorType { " + members + " }";
+    }
     if (node.text == "weak")
         return "weak<T> weak(object : T)";
     if (occurrence.call != nullptr) {

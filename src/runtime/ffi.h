@@ -35,6 +35,12 @@ inline constexpr int kErrorFileClosed = -14;
 inline constexpr int kErrorMaximum = -15;
 inline constexpr int kErrorLineTooLong = -16;
 inline constexpr int kErrorPrefix = -17;
+// The reasons of `net` and `http`, which write their own text: only the ErrorType comes from
+// these (error_codes.cpp).
+inline constexpr int kErrorClosed = -18;
+inline constexpr int kErrorArgument = -19;
+inline constexpr int kErrorNoHost = -20;
+inline constexpr int kErrorData = -21;
 
 // The longest array the language can index (`.length` is an `int`).
 inline constexpr int64_t kMaxArrayLength = INT32_MAX;
@@ -58,6 +64,8 @@ std::shared_ptr<FileJob> fileJob(const void *path, void (*work)(FileJob &));
 // Runs it on the pool unless it has failed already; true on success.
 bool runFileJob(const std::shared_ptr<FileJob> &job);
 void setForeignError(int error);
+// Sets the reason and returns `text`: `why = failedBecause(kErrorClosed, "...")`.
+std::string failedBecause(int error, std::string text);
 void fillBytes(void *array, std::string_view bytes);
 void fillStrings(void *array, const std::vector<std::string> &strings);
 

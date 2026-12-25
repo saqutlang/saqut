@@ -68,6 +68,21 @@ void builtinMembers() {
     CHECK(has(connection, "remoteAddress") && !has(connection, "netRead"));
 }
 
+// The built-in Error and ErrorType have no declaration in any file (DECISIONS.md K-169).
+void errorMembers() {
+    auto members = complete("int main() { let e : Error = Error(\"m\"); e.$1\n}");
+    CHECK(has(members, "message") && has(members, "type") && has(members, "code"));
+    CHECK(has(members, "cause") && has(members, "stack"));
+    for (const Completion &item : members)
+        CHECK(item.name != "stack" || item.detail == "string");
+    auto kinds = complete("int main() { let t : ErrorType = ErrorType.$1");
+    CHECK(has(kinds, "Other") && has(kinds, "NotFound") && has(kinds, "LimitReached"));
+    auto names = complete("int main() { let t : $1");
+    CHECK(has(names, "Error") && has(names, "ErrorType"));
+    auto literal = complete("int main() { let e : Error = {$1");
+    CHECK(has(literal, "message") && has(literal, "code") && !has(literal, "stack"));
+}
+
 void scopes() {
     auto list = complete("const top : int = 1;\n"
                          "int helper(param : int) {\n"
@@ -176,6 +191,7 @@ void testCompletions() {
     inferredMembers();
     members();
     builtinMembers();
+    errorMembers();
     scopes();
     importNames();
 }
