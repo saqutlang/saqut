@@ -123,6 +123,87 @@ Use useOf(const std::vector<Token> &tokens, size_t index, Scope scope) {
     return Use::NotAName;
 }
 
+// A word of the language (not of K-150) standing where only a declared name can stand. No program
+// that compiles has one there, so reading it as a name changes no program.
+bool isKeywordName(const std::vector<Token> &tokens, size_t index, Scope scope, bool topLevel) {
+    TokenKind kind = tokens[index].kind;
+    TokenKind previous = index == 0 ? TokenKind::EndOfFile : tokens[index - 1].kind;
+    TokenKind next = tokens[index + 1].kind;
+    switch (previous) {
+    case TokenKind::Dot:
+        return false;
+    case TokenKind::Let:
+    case TokenKind::Const:
+    case TokenKind::Class:
+    case TokenKind::Struct:
+    case TokenKind::Enum:
+    case TokenKind::Interface:
+        return true;
+    default:
+        break;
+    }
+    bool literal = kind == TokenKind::True || kind == TokenKind::False || kind == TokenKind::Null;
+    bool listed = previous == TokenKind::LeftParen || previous == TokenKind::Comma ||
+                  previous == TokenKind::Ellipsis; // `case false, true:` lists values
+    if (next == TokenKind::Colon && !literal && (listed || scope == Scope::Members))
+        return true; // a parameter or a field
+    // `Type name(`: only at file level and among members, where no expression can stand
+    return (topLevel || scope == Scope::Members) && next == TokenKind::LeftParen && index > 0 &&
+           !tokens[index].newlineBefore && endsType(previous);
+}
+
+// Whether this later use of a keyword that was declared as a name means that name: only where the
+// keyword itself could not be written.
+bool isUseOfKeywordName(const std::vector<Token> &tokens, size_t index, bool function) {
+    TokenKind kind = tokens[index].kind;
+    TokenKind previous = index == 0 ? TokenKind::EndOfFile : tokens[index - 1].kind;
+    switch (kind) {
+    case TokenKind::This:
+    case TokenKind::True:
+    case TokenKind::False:
+    case TokenKind::Null:
+    case TokenKind::Return:
+    case TokenKind::Break:
+    case TokenKind::Continue:
+    case TokenKind::Else:
+        return false;
+    default:
+        break;
+    }
+    if (isTypeKeyword(kind) && (previous == TokenKind::Colon || previous == TokenKind::As ||
+                                previous == TokenKind::Less || previous == TokenKind::New))
+        return false;
+    switch (tokens[index + 1].kind) {
+    case TokenKind::LeftParen:
+        return function;
+    case TokenKind::Semicolon:
+    case TokenKind::RightParen:
+    case TokenKind::RightBracket:
+    case TokenKind::Comma:
+    case TokenKind::Dot:
+    case TokenKind::Equal:
+    case TokenKind::PlusEqual:
+    case TokenKind::MinusEqual:
+    case TokenKind::EqualEqual:
+    case TokenKind::BangEqual:
+    case TokenKind::Less:
+    case TokenKind::LessEqual:
+    case TokenKind::Plus:
+    case TokenKind::Minus:
+    case TokenKind::Star:
+    case TokenKind::Slash:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void reportReservedName(const Token &token, std::string hint, DiagnosticSink &sink) {
+    sink.error(DiagnosticCode::UnsupportedSyntax, token.span,
+               "`" + std::string(token.text) + "` is a reserved word and cannot be a name",
+               std::move(hint));
+}
+
 } // namespace
 
 bool isLaterWord(TokenKind kind) {
@@ -149,8 +230,8 @@ bool isLaterWord(TokenKind kind) {
 }
 
 std::unordered_set<TokenKind> readLaterWordNames(std::vector<Token> &tokens, DiagnosticSink &sink) {
-    std::unordered_set<TokenKind> bare, members;
-    std::vector<size_t> memberDeclarations;
+    std::unordered_set<TokenKind> bare, members, keywords, functions;
+    std::vector<size_t> memberDeclarations, keywordDeclarations;
     std::vector<Scope> scopes;
     for (size_t index = 0; index < tokens.size(); ++index) {
         const Token &token = tokens[index];
@@ -164,8 +245,17 @@ std::unordered_set<TokenKind> readLaterWordNames(std::vector<Token> &tokens, Dia
                    !scopes.empty()) {
             scopes.pop_back();
         }
-        if (!isLaterWord(token.kind))
+        if (!isLaterWord(token.kind)) {
+            if (token.kind != TokenKind::Identifier && keywordKind(token.text) == token.kind &&
+                isKeywordName(tokens, index, scope, scopes.empty())) {
+                reportReservedName(token, "the word is reserved: choose another name", sink);
+                keywords.insert(token.kind);
+                keywordDeclarations.push_back(index);
+                if (tokens[index + 1].kind == TokenKind::LeftParen)
+                    functions.insert(token.kind);
+            }
             continue;
+        }
         Use use = useOf(tokens, index, scope);
         if (use == Use::MemberName) {
             members.insert(token.kind);
@@ -177,10 +267,18 @@ std::unordered_set<TokenKind> readLaterWordNames(std::vector<Token> &tokens, Dia
         std::string hint = "the word is reserved: choose another name";
         if (compilerMutation() == 884) // mutation 884: a name is told about the construct
             hint = std::string(reservedWordHint(token.kind));
-        sink.error(DiagnosticCode::UnsupportedSyntax, token.span,
-                   "`" + std::string(token.text) + "` is a reserved word and cannot be a name",
-                   std::move(hint));
+        reportReservedName(token, std::move(hint), sink);
     }
+    for (size_t index = 0; index < tokens.size(); ++index) {
+        TokenKind kind = tokens[index].kind;
+        if (keywords.count(kind) == 0)
+            continue;
+        bool afterDot = index > 0 && tokens[index - 1].kind == TokenKind::Dot;
+        if (afterDot || isUseOfKeywordName(tokens, index, functions.count(kind) != 0))
+            tokens[index].kind = TokenKind::Identifier;
+    }
+    for (size_t index : keywordDeclarations)
+        tokens[index].kind = TokenKind::Identifier;
     for (size_t index : memberDeclarations)
         tokens[index].kind = TokenKind::Identifier;
     if (compilerMutation() == 881) // mutation 881: a reported name stays a reserved word

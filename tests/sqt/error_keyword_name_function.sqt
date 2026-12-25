@@ -1,0 +1,9 @@
+// ERROR: `spawn` is a reserved word and cannot be a name
+void spawn(count : int) {
+    print(count);
+}
+
+int main() {
+    spawn(1);
+    return 0;
+}

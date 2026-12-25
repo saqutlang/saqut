@@ -1,0 +1,8 @@
+// A word of the language as a variable name: one error that says why.
+// ERROR: `copy` is a reserved word and cannot be a name
+int main() {
+    let copy : int = 1;
+    copy = copy + 1;
+    print(copy);
+    return 0;
+}

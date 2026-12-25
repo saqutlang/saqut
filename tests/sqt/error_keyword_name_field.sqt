@@ -1,0 +1,14 @@
+// ERROR: `move` is a reserved word and cannot be a name
+class Piece {
+    public move : int;
+
+    Piece() {
+        this.move = 1;
+    }
+}
+
+int main() {
+    let piece : Piece = new Piece();
+    print(piece.move);
+    return 0;
+}

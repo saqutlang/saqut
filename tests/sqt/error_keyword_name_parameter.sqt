@@ -1,0 +1,9 @@
+// ERROR: `from` is a reserved word and cannot be a name
+int twice(a : int, from : int) {
+    return from * 2 + a;
+}
+
+int main() {
+    print(twice(1, 2));
+    return 0;
+}
