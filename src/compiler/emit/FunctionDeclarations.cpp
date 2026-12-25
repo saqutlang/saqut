@@ -132,6 +132,7 @@ hir::Function *FunctionDeclarations::methodFunction(FunctionInfo &method, Ty cla
         parameters.push_back(types_.hirType(substitute(method.parameters[i], bindings)));
         names.push_back(method.parameterNames[i]);
     }
+    callSites_.addSiteParameters(method, parameters, names);
     hir::Function *function = builder_.declareFunction(
         definition->name + "." + method.name,
         types_.hirType(substitute(method.returnType, bindings)), parameters, names);

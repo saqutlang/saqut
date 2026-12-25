@@ -7,6 +7,7 @@
 
 namespace saqut::compiler::emit {
 
+class CallSiteEmitter;
 class CellEmitter;
 class ConstructorEmitter;
 class ConversionEmitter;
@@ -21,13 +22,13 @@ class TypeEmitter;
 
 class ObjectEmitter {
   public:
-    ObjectEmitter(EmitterContext &context, CellEmitter &cells, ConstructorEmitter &constructors,
-                  ConversionEmitter &conversions, CountingEmitter &counting,
-                  ExpressionEmitter &expressions, FunctionDeclarations &functions,
-                  HandleEmitter &handles, LockEmitter &locks, ParameterEmitter &parameters,
-                  TransferEmitter &transfers, TypeEmitter &types)
+    ObjectEmitter(EmitterContext &context, CallSiteEmitter &callSites, CellEmitter &cells,
+                  ConstructorEmitter &constructors, ConversionEmitter &conversions,
+                  CountingEmitter &counting, ExpressionEmitter &expressions,
+                  FunctionDeclarations &functions, HandleEmitter &handles, LockEmitter &locks,
+                  ParameterEmitter &parameters, TransferEmitter &transfers, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
-          state_(context.state), cells_(cells), constructors_(constructors),
+          state_(context.state), callSites_(callSites), cells_(cells), constructors_(constructors),
           conversions_(conversions), counting_(counting), expressions_(expressions),
           functions_(functions), handles_(handles), locks_(locks), parameters_(parameters),
           transfers_(transfers), types_(types) {}
@@ -51,6 +52,7 @@ class ObjectEmitter {
     const TypedProgram &program_;
     hir::Builder &builder_;
     FunctionState &state_;
+    CallSiteEmitter &callSites_;
     CellEmitter &cells_;
     ConstructorEmitter &constructors_;
     ConversionEmitter &conversions_;
