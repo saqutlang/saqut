@@ -1,0 +1,27 @@
+// saqut run zlib_demo.sqt
+import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib.sqt";
+import { encode } from "utf8";
+
+Result<void> work() {
+    let text : byte[] = encode("hello hello hello hello hello\n");
+    let packed : byte[] = compress(text, 9);
+    let back : byte[] = decompress(packed, 1000000)?;
+    print("memory " + (text.length as string) + " -> " + (packed.length as string)
+          + " same=" + (back.equals(text) as string));
+
+    let writer : GzWriter = openGzWriter("hello.gz", 6)?;
+    writer.write(text)?;
+    writer.close()?;
+    let reader : GzReader = openGzReader("hello.gz")?;
+    let read : byte[] = reader.readAll(1000000)?;
+    reader.close();
+    print("file same=" + (read.equals(text) as string));
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}

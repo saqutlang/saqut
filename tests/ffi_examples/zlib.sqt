@@ -1,0 +1,250 @@
+import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib_module.sqt";
+import { encode } from "utf8";
+import { readFile, writeFile } from "fs";
+import { randomBytes } from "random";
+
+// a string with a zero byte can only be made from bytes
+string withZero(before : string, after : string) {
+    let bytes : byte[] = before as byte[];
+    bytes.push(0);
+    return (bytes.concat(after as byte[])) as string;
+}
+
+void check(name : string, good : bool) {
+    if (!good) {
+        print("FAIL " + name);
+    }
+}
+
+// true when unpacking fails with this kind of Error
+bool refused(data : byte[], limit : int, type : ErrorType) {
+    let good : bool = false;
+    let unused : byte[] = decompress(data, limit) catch e {
+        good = e.type == type;
+        yield [];
+    };
+    return good;
+}
+
+Result<void> round(name : string, data : byte[]) {
+    for (const level : int in [-1, 0, 1, 9, 100, -100]) {
+        let packed : byte[] = compress(data, level);
+        let back : byte[] = decompress(packed, data.length)?;
+        check(name + " round " + (level as string), back.equals(data));
+    }
+    return;
+}
+
+Result<void> memory() {
+    let empty : byte[] = [];
+    round("empty", empty)?;
+    round("one", [0])?;
+    let repeated : byte[] = byte.create(1048576, 7);
+    round("1MB repeated", repeated)?;
+    let noise : byte[] = randomBytes(1048576);
+    round("1MB random", noise)?;
+    round("unicode", encode("Çiğ köfte, şişli İstanbul 🚀👩‍👩‍👧"))?;
+
+    let packed : byte[] = compress(repeated, 6);
+    check("small", packed.length < 4096);
+    check("limit exact", decompress(packed, 1048576)?.length == 1048576);
+    check("limit one less", refused(packed, 1048575, ErrorType.LimitReached));
+    check("limit zero", refused(packed, 0, ErrorType.LimitReached));
+    check("limit huge", decompress(packed, 2147483647)?.length == 1048576);
+    check("limit negative", refused(packed, -1, ErrorType.InvalidArgument));
+    check("empty input", refused(empty, 100, ErrorType.InvalidData));
+    check("cut", refused(packed.slice(0, packed.length / 2), 2000000, ErrorType.InvalidData));
+    check("cut by one", refused(packed.slice(0, packed.length - 1), 2000000,
+                                ErrorType.InvalidData));
+    let damaged : byte[] = packed.slice(0, packed.length);
+    damaged[damaged.length - 1] = damaged[damaged.length - 1] ^ 1;
+    check("damaged checksum", refused(damaged, 2000000, ErrorType.InvalidData));
+    check("not zlib", refused(encode("this is not compressed"), 100, ErrorType.InvalidData));
+    check("bytes after", refused(packed.concat([1, 2, 3]), 2000000, ErrorType.InvalidData));
+    return;
+}
+
+bool readFails(path : string, type : ErrorType) {
+    let good : bool = false;
+    let reader : GzReader = openGzReader(path) catch e {
+        return e.type == type;
+    };
+    let unused : byte[] = reader.readAll(2000000) catch e {
+        good = e.type == type;
+        yield [];
+    };
+    reader.close();
+    return good;
+}
+
+Result<void> save(path : string, data : byte[], level : int) {
+    let writer : GzWriter = openGzWriter(path, level)?;
+    writer.write(data)?;
+    writer.close()?;
+    return;
+}
+
+Result<byte[]> load(path : string) {
+    let reader : GzReader = openGzReader(path)?;
+    let data : byte[] = reader.readAll(2000000)?;
+    reader.close();
+    return data;
+}
+
+Result<void> files() {
+    let big : byte[] = randomBytes(1048576);
+    save("big.gz", big, -1)?;
+    check("file 1MB", load("big.gz")?.equals(big));
+    save("empty.gz", [], 6)?;
+    check("file empty", load("empty.gz")?.length == 0);
+    let text : byte[] = encode("Türkçe metin ığüşöç 🎉\n");
+    save("ours.gz", text, 9)?;
+    check("file unicode", load("ours.gz")?.equals(text));
+    save("path ü 🚀.gz", text, 0)?;
+    check("unicode path", load("path ü 🚀.gz")?.equals(text));
+    check("theirs", load("theirs.txt.gz")?.equals(readFile("theirs.txt")?));
+
+    let good : byte[] = readFile("big.gz")?;
+    writeFile("half.gz", good.slice(0, good.length / 2))?;
+    check("cut file", readFails("half.gz", ErrorType.InvalidData));
+    writeFile("notrailer.gz", good.slice(0, good.length - 4))?;
+    check("cut trailer", readFails("notrailer.gz", ErrorType.InvalidData));
+    let bad : byte[] = good.slice(0, good.length);
+    bad[bad.length - 6] = bad[bad.length - 6] ^ 1;
+    writeFile("bad.gz", bad)?;
+    check("damaged file", readFails("bad.gz", ErrorType.InvalidData));
+    writeFile("garbage.gz", encode("this is not gzip at all"))?;
+    check("not gzip", readFails("garbage.gz", ErrorType.InvalidData));
+    writeFile("nothing.gz", [])?;
+    check("file of no bytes", readFails("nothing.gz", ErrorType.InvalidData));
+    check("no such file", readFails("none.gz", ErrorType.NotFound));
+    check("zero byte path", readFails(withZero("a", "b"), ErrorType.InvalidArgument));
+    let bad1 : bool = false;
+    let w1 : GzWriter = openGzWriter("/no/such/dir/x.gz", 6) catch e {
+        bad1 = true;
+        yield openGzWriter("spare.gz", 6)?;
+    };
+    check("no such folder", bad1);
+    w1.close()?;
+    let bad2 : bool = false;
+    let w2 : GzWriter = openGzWriter("x.gz", 10) catch e {
+        bad2 = e.type == ErrorType.InvalidArgument;
+        yield w1;
+    };
+    check("level 10", bad2);
+    return;
+}
+
+Result<void> closed() {
+    let writer : GzWriter = openGzWriter("closed.gz", 6)?;
+    writer.close()?;
+    writer.close()?;
+    let good : bool = false;
+    writer.write([1]) catch e {
+        good = e.type == ErrorType.Closed;
+    };
+    check("write after close", good);
+    let reader : GzReader = openGzReader("ours.gz")?;
+    check("read zero", reader.read(0)?.length == 0);
+    check("read part", reader.read(3)?.length == 3);
+    let negative : bool = false;
+    let unused : byte[] = reader.read(-1) catch e {
+        negative = e.type == ErrorType.InvalidArgument;
+        yield [];
+    };
+    check("read negative", negative);
+    let limited : bool = false;
+    let unused2 : byte[] = reader.readAll(3) catch e {
+        limited = e.type == ErrorType.LimitReached;
+        yield [];
+    };
+    check("readAll limit", limited);
+    reader.close();
+    reader.close();
+    let after : bool = false;
+    let unused3 : byte[] = reader.read(1) catch e {
+        after = e.type == ErrorType.Closed;
+        yield [];
+    };
+    check("read after close", after);
+    return;
+}
+
+void worker(number : int, done : channel<bool>) {
+    let data : byte[] = byte.create(200000, number as byte);
+    let path : string = "thread" + (number as string) + ".gz";
+    let good : bool = true;
+    for (let i : int = 0; i < 5; i += 1) {
+        save(path, data, 6) catch e {
+            good = false;
+        };
+        let back : byte[] = load(path) catch e {
+            yield [];
+        };
+        let unpacked : byte[] = decompress(compress(data, 1), data.length) catch e {
+            yield [];
+        };
+        good = good && back.equals(data) && unpacked.equals(data);
+    }
+    done.send(good);
+}
+
+// dies with the writer open: its closer has to flush the file
+void dies(done : channel<bool>) {
+    let writer : GzWriter = openGzWriter("panic.gz", 6) catch e {
+        print(e.message);
+        yield openGzWriter("spare.gz", 6) catch f {
+            return;
+        };
+    };
+    writer.write(encode("written before the panic\n")) catch e {
+        print(e.message);
+    };
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> threads() {
+    let done : channel<bool> = channel<bool>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn worker(i, done);
+    }
+    for (let i : int = 0; i < 8; i += 1) {
+        check("thread " + (i as string), done.receive() ?? false);
+    }
+    spawn dies(done);
+    // the closer runs when the thread is gone
+    let text : byte[] = encode("written before the panic\n");
+    let found : bool = false;
+    for (let i : int = 0; i < 500; i += 1) {
+        sleep(10);
+        let data : byte[] = load("panic.gz") catch e {
+            yield [];
+        };
+        if (data.equals(text)) {
+            found = true;
+            break;
+        }
+    }
+    check("closed by the panic", found);
+    return;
+}
+
+import { sleep } from "thread";
+
+int main() {
+    memory() catch e {
+        print("FAIL memory: " + e.message);
+    };
+    files() catch e {
+        print("FAIL files: " + e.message);
+    };
+    closed() catch e {
+        print("FAIL closed: " + e.message);
+    };
+    threads() catch e {
+        print("FAIL threads: " + e.message);
+    };
+    print("done");
+    return 0;
+}

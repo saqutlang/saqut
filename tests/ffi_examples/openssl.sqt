@@ -1,0 +1,152 @@
+import { sha256, sha512, md5, sha3_256, digest, newHasher, hmacSha256, secureBytes, hex,
+         Hasher, Algorithm } from "openssl_module.sqt";
+import { sha256 as stdSha256, sha512 as stdSha512, md5 as stdMd5,
+         hmacSha256 as stdHmac } from "hash";
+import { encode } from "utf8";
+import { writeFile } from "fs";
+import { sleep } from "thread";
+
+void check(name : string, good : bool) {
+    if (!good) {
+        print("FAIL " + name);
+    }
+}
+
+Result<void> against(name : string, data : byte[]) {
+    check(name + " sha256", sha256(data)?.equals(stdSha256(data)));
+    check(name + " sha512", sha512(data)?.equals(stdSha512(data)));
+    check(name + " md5", md5(data)?.equals(stdMd5(data)));
+    check(name + " hmac data", hmacSha256(encode("key"), data)?.equals(stdHmac(encode("key"), data)));
+    check(name + " hmac key", hmacSha256(data, encode("m"))?.equals(stdHmac(data, encode("m"))));
+    // fed in pieces of 0, 1, 2, ... bytes
+    for (const algorithm : Algorithm in [Algorithm.Sha256, Algorithm.Sha512, Algorithm.Md5,
+                                         Algorithm.Sha3_256]) {
+        let hasher : Hasher = newHasher(algorithm)?;
+        let at : int = 0;
+        let step : int = 0;
+        while (at < data.length) {
+            let end : int = at + step;
+            if (end > data.length) {
+                end = data.length;
+            }
+            hasher.update(data.slice(at, end))?;
+            at = end;
+            step += 1;
+        }
+        check(name + " pieces", hasher.finish()?.equals(digest(algorithm, data)?));
+    }
+    // the script compares these with sha256sum, sha512sum, md5sum and openssl
+    writeFile(name + ".bin", data)?;
+    print("SUM sha256 " + name + " " + hex(sha256(data)?));
+    print("SUM sha512 " + name + " " + hex(sha512(data)?));
+    print("SUM md5 " + name + " " + hex(md5(data)?));
+    print("SUM sha3-256 " + name + " " + hex(sha3_256(data)?));
+    print("SUM hmac " + name + " " + hex(hmacSha256(encode("key"), data)?));
+    return;
+}
+
+Result<void> closed() {
+    let hasher : Hasher = newHasher(Algorithm.Sha256)?;
+    let first : byte[] = hasher.finish()?;
+    check("nothing fed", first.equals(stdSha256([])));
+    let update : bool = false;
+    hasher.update([1]) catch e {
+        update = e.type == ErrorType.Closed;
+    };
+    check("update after finish", update);
+    let again : bool = false;
+    let unused : byte[] = hasher.finish() catch e {
+        again = e.type == ErrorType.Closed;
+        yield [];
+    };
+    check("finish twice", again);
+    hasher.close();
+    let other : Hasher = newHasher(Algorithm.Md5)?;
+    other.close();
+    other.close();
+    let after : bool = false;
+    other.update([1]) catch e {
+        after = e.type == ErrorType.Closed;
+    };
+    check("update after close", after);
+    return;
+}
+
+Result<void> chance() {
+    check("no bytes", secureBytes(0)?.length == 0);
+    let a : byte[] = secureBytes(32)?;
+    check("32 bytes", a.length == 32 && !a.equals(secureBytes(32)?));
+    check("1MB of chance", secureBytes(1048576)?.length == 1048576);
+    let negative : bool = false;
+    let unused : byte[] = secureBytes(-1) catch e {
+        negative = e.type == ErrorType.InvalidArgument;
+        yield [];
+    };
+    check("negative count", negative);
+    check("hex", hex([0, 1, 127, 128, 255]) == "00017f80ff" && hex([]) == "");
+    return;
+}
+
+void worker(number : int, done : channel<bool>) {
+    let data : byte[] = byte.create(1000 + number, number as byte);
+    let good : bool = true;
+    for (let i : int = 0; i < 200; i += 1) {
+        let got : byte[] = sha256(data) catch e {
+            yield [];
+        };
+        good = good && got.equals(stdSha256(data));
+    }
+    done.send(good);
+}
+
+void dies() {
+    let hasher : Hasher = newHasher(Algorithm.Sha256) catch e {
+        return;
+    };
+    hasher.update([1, 2, 3]) catch e {
+        print(e.message);
+    };
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> threads() {
+    let done : channel<bool> = channel<bool>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn worker(i, done);
+    }
+    for (let i : int = 0; i < 8; i += 1) {
+        check("thread " + (i as string), done.receive() ?? false);
+    }
+    for (let i : int = 0; i < 50; i += 1) {
+        spawn dies();
+    }
+    sleep(100);
+    check("after the panics", sha256([1, 2, 3])?.equals(stdSha256([1, 2, 3])));
+    return;
+}
+
+int main() {
+    let million : byte[] = byte.create(1048576);
+    for (let i : int = 0; i < million.length; i += 1) {
+        million[i] = (i % 251) as byte;
+    }
+    let names : string[] = ["empty", "abc", "unicode", "million"];
+    let inputs : byte[][] = [byte.create(0), encode("abc"), encode("Ağaç İğne şö 🚀👩‍👩‍👧"), million];
+    for (let i : int = 0; i < names.length; i += 1) {
+        against(names[i], inputs[i]) catch e {
+            print("FAIL " + names[i] + ": " + e.message);
+        };
+    }
+    closed() catch e {
+        print("FAIL closed: " + e.message);
+    };
+    chance() catch e {
+        print("FAIL chance: " + e.message);
+    };
+    threads() catch e {
+        print("FAIL threads: " + e.message);
+    };
+    print("done");
+    return 0;
+}

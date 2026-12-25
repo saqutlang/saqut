@@ -1,0 +1,515 @@
+// SQLite for saQut. Needs libsqlite3.so.0 at run time.
+//
+//   openDatabase(path) -> Result<Database>          ":memory:" for one in memory
+//   db.execute(sql, values)  -> Result<int>         the number of changed rows
+//   db.query(sql, values)    -> Result<Rows>        rows.next(), rows.getInt(0), ...
+//   db.transaction(work)     -> Result<void>        commits, or rolls back when `work` fails
+//   db.lastInsertId(), db.close()
+//
+// Values go to the `?` marks with `value(x)` and `nullValue()`, never into the SQL text:
+//   db.execute("insert into t values (?, ?)", [value(1), value("O'Brien")])?;
+//
+// A failure carries SQLite's message, and its extended result code in `Error.code`.
+// One call takes one statement. A database stays in the thread that opened it.
+//
+// The pointers that SQLite returns for texts and blobs are taken as `long` and copied with
+// `memcpy` at once, because a `string` result would stop at the first zero byte.
+
+extern "libsqlite3.so.0" {
+    handle Db close(db) { sqlite3_close_v2(db); }
+    handle Stmt close(statement) { sqlite3_finalize(statement); }
+
+    int sqlite3_open_v2(path : string, out db : opt<Db>, flags : int, vfs : opt<string>);
+    int sqlite3_close_v2(closes db : Db);
+    int sqlite3_busy_timeout(db : Db, milliseconds : int);
+    string sqlite3_errmsg(db : Db);
+    int sqlite3_extended_errcode(db : Db);
+    int sqlite3_total_changes(db : Db);
+    long sqlite3_last_insert_rowid(db : Db);
+    int sqlite3_get_autocommit(db : Db);
+
+    int sqlite3_prepare_v2(db : Db, sql : byte[], length : int, out statement : opt<Stmt>,
+                           out tail : long);
+    int sqlite3_finalize(closes statement : Stmt);
+    int sqlite3_step(statement : Stmt);
+
+    int sqlite3_bind_parameter_count(statement : Stmt);
+    int sqlite3_bind_int(statement : Stmt, index : int, value : int);
+    int sqlite3_bind_int64(statement : Stmt, index : int, value : long);
+    int sqlite3_bind_double(statement : Stmt, index : int, value : double);
+    int sqlite3_bind_null(statement : Stmt, index : int);
+    // the last parameter is the destructor; -1 is SQLITE_TRANSIENT: SQLite copies at once
+    int sqlite3_bind_text(statement : Stmt, index : int, text : byte[], length : int,
+                          destructor : long);
+    int sqlite3_bind_blob(statement : Stmt, index : int, data : byte[], length : int,
+                          destructor : long);
+
+    int sqlite3_column_count(statement : Stmt);
+    string sqlite3_column_name(statement : Stmt, column : int);
+    int sqlite3_column_type(statement : Stmt, column : int);
+    long sqlite3_column_int64(statement : Stmt, column : int);
+    double sqlite3_column_double(statement : Stmt, column : int);
+    long sqlite3_column_text(statement : Stmt, column : int);
+    long sqlite3_column_blob(statement : Stmt, column : int);
+    int sqlite3_column_bytes(statement : Stmt, column : int);
+}
+
+extern "libc.so.6" {
+    long memcpy(target : byte[], source : long, length : size_t);
+    size_t strlen(text : long);
+}
+
+const sqliteOk : int = 0;
+const sqliteRow : int = 100;
+const sqliteDone : int = 101;
+const openReadWriteCreate : int = 6;
+const transient : long = -1;
+
+export enum ColumnType { Integer, Real, Text, Blob, Null }
+
+// ======== values for the `?` marks
+
+export struct Value {
+    type : ColumnType;
+    integer : long;
+    real : double;
+    bytes : byte[];
+}
+
+export Value value(number : int) {
+    return {type = ColumnType.Integer, integer = number as long, real = 0.0, bytes = []};
+}
+
+export Value value(number : long) {
+    return {type = ColumnType.Integer, integer = number, real = 0.0, bytes = []};
+}
+
+export Value value(number : double) {
+    return {type = ColumnType.Real, integer = 0, real = number, bytes = []};
+}
+
+export Value value(text : string) {
+    return {type = ColumnType.Text, integer = 0, real = 0.0, bytes = text as byte[]};
+}
+
+// a blob; the bytes are copied when the statement is run
+export Value value(data : byte[]) {
+    return {type = ColumnType.Blob, integer = 0, real = 0.0, bytes = data};
+}
+
+export Value nullValue() {
+    return {type = ColumnType.Null, integer = 0, real = 0.0, bytes = []};
+}
+
+// ======== errors
+
+Error sqliteError(what : string, message : string, code : int) {
+    let primary : int = code & 255;
+    let type : ErrorType = ErrorType.Other;
+    if (primary == 1 || primary == 25) { // SQLITE_ERROR, SQLITE_RANGE
+        type = ErrorType.InvalidArgument;
+    }
+    if (primary == 5 || primary == 6) { // SQLITE_BUSY, SQLITE_LOCKED
+        type = ErrorType.TimedOut;
+    }
+    if (primary == 3 || primary == 8 || primary == 23) { // PERM, READONLY, AUTH
+        type = ErrorType.PermissionDenied;
+    }
+    if (primary == 11 || primary == 19 || primary == 26) { // CORRUPT, CONSTRAINT, NOTADB
+        type = ErrorType.InvalidData;
+    }
+    if (code == 1555 || code == 2067) { // a primary key or unique constraint
+        type = ErrorType.AlreadyExists;
+    }
+    if (primary == 14) { // SQLITE_CANTOPEN
+        type = ErrorType.NotFound;
+    }
+    return Error(what + ": " + message, type, code as string);
+}
+
+// Read right after the failing call.
+Error databaseError(what : string, db : Db) {
+    let code : int = sqlite3_extended_errcode(db);
+    let message : string = sqlite3_errmsg(db);
+    return sqliteError(what, message, code);
+}
+
+bool hasZeroByte(data : byte[]) {
+    for (const value : byte in data) {
+        if (value == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ======== statements
+
+// Shared by a `Rows` and its `Database`, so that closing either one finalizes the statement.
+struct Slot {
+    statement : opt<Stmt>;
+}
+
+void finalize(slot : Slot) {
+    let statement : Stmt = slot.statement else {
+        return;
+    };
+    slot.statement = null;
+    statement.close();
+}
+
+// The first statement in `sql`; `null` when there is only space or a comment. `rest` receives
+// what follows it.
+Result<opt<Stmt>> prepare(db : Db, sql : byte[], rest : byte[]) {
+    let statement : opt<Stmt> = null;
+    let tail : long = 0;
+    let code : int = sqlite3_prepare_v2(db, sql, sql.length, out statement, out tail);
+    if (code != sqliteOk) {
+        return databaseError("prepare", db);
+    }
+    // `tail` points into `sql`, which ends with a zero byte
+    let left : int = strlen(tail) as int;
+    for (let i : int = sql.length - 1 - left; i < sql.length - 1; i += 1) {
+        rest.push(sql[i]);
+    }
+    return statement;
+}
+
+Result<void> bind(db : Db, statement : Stmt, values : Value[]) {
+    let expected : int = sqlite3_bind_parameter_count(statement);
+    if (expected != values.length) {
+        return Error("bind: the statement has " + (expected as string) + " parameters, "
+                     + (values.length as string) + " values were given",
+                     ErrorType.InvalidArgument);
+    }
+    for (let i : int = 0; i < values.length; i += 1) {
+        let item : Value = values[i];
+        let index : int = i + 1;
+        let code : int = sqliteOk;
+        if (item.type == ColumnType.Integer) {
+            code = sqlite3_bind_int64(statement, index, item.integer);
+        } else if (item.type == ColumnType.Real) {
+            code = sqlite3_bind_double(statement, index, item.real);
+        } else if (item.type == ColumnType.Text) {
+            code = sqlite3_bind_text(statement, index, item.bytes, item.bytes.length, transient);
+        } else if (item.type == ColumnType.Blob) {
+            code = sqlite3_bind_blob(statement, index, item.bytes, item.bytes.length, transient);
+        } else {
+            code = sqlite3_bind_null(statement, index);
+        }
+        if (code != sqliteOk) {
+            return databaseError("bind", db);
+        }
+    }
+    return;
+}
+
+// A prepared and bound statement. `sql` holds exactly one.
+Result<Stmt> statementFor(db : Db, sql : string, values : Value[]) {
+    let text : byte[] = sql as byte[];
+    if (hasZeroByte(text)) {
+        return Error("the SQL text holds a zero byte", ErrorType.InvalidArgument);
+    }
+    text.push(0);
+    let rest : byte[] = byte.create(0);
+    let first : opt<Stmt> = prepare(db, text, rest)?;
+    let statement : Stmt = first else {
+        return Error("there is no statement in the SQL text", ErrorType.InvalidArgument);
+    };
+    rest.push(0);
+    let unused : byte[] = byte.create(0);
+    // what follows may only be space and comments
+    let second : opt<Stmt> = prepare(db, rest, unused) catch e {
+        statement.close();
+        return Error("only one statement can be run at a time", ErrorType.InvalidArgument);
+    };
+    if (second != null) {
+        let extra : Stmt = second else {
+            return Error("unreachable");
+        };
+        extra.close();
+        statement.close();
+        return Error("only one statement can be run at a time", ErrorType.InvalidArgument);
+    }
+    bind(db, statement, values) catch e {
+        statement.close();
+        return e;
+    };
+    return statement;
+}
+
+// ======== rows
+
+export class Rows {
+    private db : Db;
+    private slot : Slot;
+    private onRow : bool;
+
+    Rows(db : Db, slot : Slot) {
+        this.db = db;
+        this.slot = slot;
+        this.onRow = false;
+    }
+
+    // Goes to the next row; `false` after the last one, and the statement is then finished.
+    public Result<bool> next() {
+        let statement : Stmt = this.slot.statement else {
+            return Error("next: the rows are closed", ErrorType.Closed);
+        };
+        let code : int = sqlite3_step(statement);
+        if (code == sqliteRow) {
+            this.onRow = true;
+            return true;
+        }
+        this.onRow = false;
+        if (code == sqliteDone) {
+            finalize(this.slot);
+            return false;
+        }
+        let error : Error = databaseError("step", this.db);
+        finalize(this.slot);
+        return error;
+    }
+
+    public Result<int> columnCount() {
+        let statement : Stmt = this.slot.statement else {
+            return Error("columnCount: the rows are closed", ErrorType.Closed);
+        };
+        return sqlite3_column_count(statement);
+    }
+
+    public Result<string> columnName(column : int) {
+        let statement : Stmt = this.slot.statement else {
+            return Error("columnName: the rows are closed", ErrorType.Closed);
+        };
+        if (column < 0 || column >= sqlite3_column_count(statement)) {
+            return Error("no column " + (column as string), ErrorType.InvalidArgument);
+        }
+        return sqlite3_column_name(statement, column);
+    }
+
+    // the statement, when there is a row and the column exists
+    private Result<Stmt> at(column : int) {
+        let statement : Stmt = this.slot.statement else {
+            return Error("the rows are closed", ErrorType.Closed);
+        };
+        if (!this.onRow) {
+            return Error("there is no current row: call next() first", ErrorType.InvalidArgument);
+        }
+        if (column < 0 || column >= sqlite3_column_count(statement)) {
+            return Error("no column " + (column as string), ErrorType.InvalidArgument);
+        }
+        return statement;
+    }
+
+    // The type of the value in the current row.
+    public Result<ColumnType> columnType(column : int) {
+        let statement : Stmt = this.at(column)?;
+        let code : int = sqlite3_column_type(statement, column);
+        if (code == 1) {
+            return ColumnType.Integer;
+        }
+        if (code == 2) {
+            return ColumnType.Real;
+        }
+        if (code == 3) {
+            return ColumnType.Text;
+        }
+        if (code == 4) {
+            return ColumnType.Blob;
+        }
+        return ColumnType.Null;
+    }
+
+    public Result<bool> isNull(column : int) {
+        return this.columnType(column)? == ColumnType.Null;
+    }
+
+    // The getters do not convert: a value of another type, NULL included, is an Error.
+    private Result<void> expect(column : int, wanted : ColumnType) {
+        let found : ColumnType = this.columnType(column)?;
+        if (found != wanted) {
+            return Error("column " + (column as string) + " holds another type or NULL",
+                         ErrorType.InvalidData);
+        }
+        return;
+    }
+
+    public Result<long> getLong(column : int) {
+        this.expect(column, ColumnType.Integer)?;
+        let statement : Stmt = this.at(column)?;
+        return sqlite3_column_int64(statement, column);
+    }
+
+    public Result<int> getInt(column : int) {
+        let number : long = this.getLong(column)?;
+        if (number < -2147483648 || number > 2147483647) {
+            return Error("column " + (column as string) + " does not fit in an int",
+                         ErrorType.InvalidData);
+        }
+        return number as int;
+    }
+
+    // an integer column is accepted too
+    public Result<double> getDouble(column : int) {
+        let found : ColumnType = this.columnType(column)?;
+        if (found != ColumnType.Real && found != ColumnType.Integer) {
+            return Error("column " + (column as string) + " holds another type or NULL",
+                         ErrorType.InvalidData);
+        }
+        let statement : Stmt = this.at(column)?;
+        return sqlite3_column_double(statement, column);
+    }
+
+    private Result<byte[]> copyOf(column : int, type : ColumnType) {
+        this.expect(column, type)?;
+        let statement : Stmt = this.at(column)?;
+        let pointer : long = 0;
+        if (type == ColumnType.Text) {
+            pointer = sqlite3_column_text(statement, column);
+        } else {
+            pointer = sqlite3_column_blob(statement, column);
+        }
+        let size : int = sqlite3_column_bytes(statement, column);
+        let data : byte[] = byte.create(size);
+        if (size > 0) {
+            if (pointer == 0) {
+                return databaseError("column", this.db);
+            }
+            memcpy(data, pointer, data.length as ulong);
+        }
+        return data;
+    }
+
+    public Result<string> getText(column : int) {
+        let data : byte[] = this.copyOf(column, ColumnType.Text)?;
+        return data as string;
+    }
+
+    public Result<byte[]> getBytes(column : int) {
+        return this.copyOf(column, ColumnType.Blob);
+    }
+
+    public void close() {
+        this.onRow = false;
+        finalize(this.slot);
+    }
+}
+
+// ======== the database
+
+export class Database {
+    private db : opt<Db>;
+    private open : Slot[];
+
+    Database(db : Db) {
+        this.db = db;
+        this.open = [];
+    }
+
+    // Runs one statement to its end; rows that it gives are dropped.
+    public Result<int> execute(sql : string, values : Value[]) {
+        let db : Db = this.db else {
+            return Error("execute: the database is closed", ErrorType.Closed);
+        };
+        let before : int = sqlite3_total_changes(db);
+        let statement : Stmt = statementFor(db, sql, values)?;
+        while (true) {
+            let code : int = sqlite3_step(statement);
+            if (code == sqliteDone) {
+                statement.close();
+                return sqlite3_total_changes(db) - before;
+            }
+            if (code != sqliteRow) {
+                let error : Error = databaseError("execute", db);
+                statement.close();
+                return error;
+            }
+        }
+        return 0;
+    }
+
+    public Result<Rows> query(sql : string, values : Value[]) {
+        let db : Db = this.db else {
+            return Error("query: the database is closed", ErrorType.Closed);
+        };
+        let statement : Stmt = statementFor(db, sql, values)?;
+        // forget the statements that are finished
+        let still : Slot[] = [];
+        for (const old : Slot in this.open) {
+            if (old.statement != null) {
+                still.push(old);
+            }
+        }
+        let slot : Slot = {statement = statement};
+        still.push(slot);
+        this.open = still;
+        return new Rows(db, slot);
+    }
+
+    // `work` runs between BEGIN and COMMIT. When it returns an Error, or the commit fails,
+    // everything is rolled back and that Error is returned.
+    public Result<void> transaction(work : Result<void>()) {
+        this.execute("BEGIN", [])?;
+        work() catch e {
+            this.rollback();
+            return e;
+        };
+        this.execute("COMMIT", []) catch e {
+            this.rollback();
+            return e;
+        };
+        return;
+    }
+
+    // SQLite may already have rolled back by itself; then there is nothing to do.
+    private void rollback() {
+        let db : Db = this.db else {
+            return;
+        };
+        if (sqlite3_get_autocommit(db) == 0) {
+            this.execute("ROLLBACK", []) catch e {
+                return;
+            };
+        }
+    }
+
+    public Result<long> lastInsertId() {
+        let db : Db = this.db else {
+            return Error("lastInsertId: the database is closed", ErrorType.Closed);
+        };
+        return sqlite3_last_insert_rowid(db);
+    }
+
+    // Finalizes the statements that are still open, then closes. A second call does nothing.
+    public void close() {
+        let db : Db = this.db else {
+            return;
+        };
+        this.db = null;
+        for (const slot : Slot in this.open) {
+            finalize(slot);
+        }
+        this.open = [];
+        db.close();
+    }
+}
+
+// Opens or creates the file. A locked database is waited for, up to 5 seconds.
+export Result<Database> openDatabase(path : string) {
+    if (hasZeroByte(path as byte[])) {
+        return Error("open: the path holds a zero byte", ErrorType.InvalidArgument);
+    }
+    let db : opt<Db> = null;
+    let code : int = sqlite3_open_v2(path, out db, openReadWriteCreate, null);
+    let opened : Db = db else {
+        return sqliteError("open " + path, "out of memory", code);
+    };
+    if (code != sqliteOk) {
+        let error : Error = databaseError("open " + path, opened);
+        opened.close();
+        return error;
+    }
+    sqlite3_busy_timeout(opened, 5000);
+    return new Database(opened);
+}
