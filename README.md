@@ -178,7 +178,8 @@ See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for saniti
 | VS Code extension: language server and debugger | Beta |
 | Standalone executables (`saqut build`) | Beta |
 | Debug information (DWARF) for gdb and lldb | Experimental |
-| Networking, calling your own C libraries | Planned |
+| Networking: TCP, HTTP server and client | Beta |
+| Calling your own C libraries | Planned |
 
 "Stable" means implemented and covered by tests, not that the syntax is frozen.
 
