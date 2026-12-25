@@ -22,6 +22,7 @@
 | Ayar dosyaları: `ini`, `dotenv`, `toml` | `parseToml(text)?.getInt("port")?`, `loadEnvFile(".env")?` | birleşti | **yazılacak:** bir sayfa, `examples/config.sqt` ile |
 | `mapOf(entries)`; `Map` thread'e gönderilince ipucu `entries()` der | `mapOf(channel.receive())` | birleşti | **yazılacak:** `map` sayfası |
 | Kullanılmayan std fonksiyonları derlenirken atlanır | — | birleşti | anlatılmaz (sürüm notu: derleme süresi) |
+| `regex`: arama, gruplar, değiştirme, bölme; süre her desende sınırlı, Unicode | `compileRegex("(?<year>\\d+)")?.find(text)` | birleşti | **yazılacak:** yeni sayfa `regex`, `examples/grep.sqt` ile; en başta: metinde `\` ve `{` iki kez yazılır |
 | `print` metni olan her değeri yazar; kendi sınıfının `toString()`'ini de | `print(true)`, `print([1, 2])`, `print(user)` | birleşti | **yazılacak:** ilk program ve sınıflar sayfası; `print(x.toString())` yazan örnekler sadeleşir |
 | `bool as string` | `true as string` | birleşti | **yazılacak:** dönüşümler sayfası |
 | Tek başına yazılan `catch` ve `else` bloğu `yield` istemez | `save() catch e { print(e.message); };` | birleşti | **yazılacak:** `errors` sayfası, `fs` sayfasındaki cümle |
