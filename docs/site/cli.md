@@ -235,6 +235,119 @@ entry:
 
 With `--asm` you see the instructions of the processor instead. A method is written with its class: `--fn Dog.speak`.
 
+## What the compiler optimized
+
+`ir --why` does not print the code. It tells, line by line, what was made faster and what could not be. A `+` line is something done, a `-` line is something not done. Take this program:
+
+```saqut title="why.sqt"
+void addInto(target : int[], source : int[]) {
+    for (let i = 0; i < target.length; i += 1) {
+        target[i] += source[i];
+    }
+}
+
+int main() {
+    let a : int[] = [1, 2, 3, 4];
+    let b : int[] = [10, 20, 30, 40];
+    addInto(a, b);
+    print(a.toString());
+    return 0;
+}
+```
+
+```text output
+[11, 22, 33, 44]
+```
+
+```sh
+saqut ir why.sqt --why
+```
+
+```text
+why.sqt
+    2 | for (let i = 0; i < target.length; i += 1) {
+        + moved out of the loop: work that is the same in every round
+        - a value is read again in every round: the loop may change it
+        + vectorized: 8 values at a time
+    3 | target[i] += source[i];
+        + moved out of the loop: work that is the same in every round
+        - a value is read again in every round: it is only read under a condition
+        - a value is read again in every round: the loop may change it
+   10 | addInto(a, b);
+        - not inlined: 'addInto' is too big (LLVM's cost 430, limit 325)
+   11 | print(a.toString());
+        + inlined: 'toString<int>' is copied here instead of being called
+```
+
+One word needs care. **Vectorized** means the loop handles several elements in one step. A loop marked this way can still go one element at a time while the program runs: that happens when the arrays it works on overlap in memory, which the program checks before the loop starts.
+
+`--why` belongs to `ir` and does not go with `--asm` or `--debug`.
+
+## Function names for perf
+
+`perf` is a Linux tool that measures where a running program spends its processor time. It is installed separately. By itself it cannot name the functions of your program, because their machine code is made while `saqut` runs. `--perf` writes those names where `perf` looks for them, in `/tmp/perf-<number>.map`. With the `work.sqt` program from above:
+
+```sh
+perf record saqut run work.sqt --perf
+perf report --stdio --sort symbol
+```
+
+The first lines of the report look like this; the rest is left out:
+
+```text
+     9.12%  [.] countLetters
+     7.35%  [.] rt_string_eq
+     5.51%  [.] rt_string_slice
+     4.94%  [.] rt_release_dead
+     4.27%  [.] saqut::rt::heapAllocSlow(saqut::rt::Heap*, unsigned long, saqut::rt::BlockKind)
+     4.20%  [.] main
+     3.08%  [.] rt_new
+     2.67%  [.] rt_string_loop_entry
+```
+
+`countLetters` and `main` are your functions; names that start with `rt_` or `saqut::` belong to saQut itself. Your numbers will differ. `--perf` belongs to `run`.
+
+## Where the compile time goes
+
+`build --trace` makes the executable as usual and then prints how long each step of compiling took, and which parts of the optimization and which functions took longest:
+
+```sh
+saqut build app.sqt -o app --trace
+```
+
+```text
+compile time 75.8 ms; percentages are of this
+
+stages
+  read and parse                                  3.9 ms   5.2%  █
+  type check                                      1.2 ms   1.6%
+  HeavyIR, LightIR                                0.5 ms   0.6%
+  to LLVM IR                                      1.7 ms   2.2%
+  LLVM optimize                                   9.7 ms  12.8%  ██
+  machine code                                    8.5 ms  11.2%  ██
+  link                                           49.2 ms  64.9%  █████████
+  other                                           1.1 ms   1.5%
+
+slowest LLVM passes (optimization only)
+  simplifycfg                                     2.8 ms   3.6%  █
+  instcombine                                     0.9 ms   1.2%
+  inline                                          0.5 ms   0.6%
+  indvars                                         0.3 ms   0.4%
+  early-cse                                       0.3 ms   0.4%
+  loop-unroll-full                                0.3 ms   0.4%
+  sroa                                            0.3 ms   0.4%
+  ipsccp                                          0.3 ms   0.4%
+
+slowest functions (LLVM optimization only, not machine code)
+  square                   app.sqt:1              3.8 ms   5.0%  █
+  main                     app.sqt:5              3.4 ms   4.5%  █
+  saqut.entry              compiler               0.4 ms   0.5%
+  saqut_entry              compiler               0.4 ms   0.5%
+  main                     compiler               0.3 ms   0.4%
+```
+
+The times differ from run to run and from computer to computer. `--trace` belongs to `build`.
+
 ## Flags
 
 | Flag | What it does |
@@ -244,6 +357,9 @@ With `--asm` you see the instructions of the processor instead. A method is writ
 | `--fn <name>` | only this function (`ir`) |
 | `--asm` | processor instructions (`ir`) |
 | `--profile` | where the time goes (`bench`) |
+| `--why` | what was optimized and what was not (`ir`) |
+| `--perf` | function names for Linux `perf` (`run`) |
+| `--trace` | where the compile time went (`build`) |
 | `--debug` | debug information and extra checks while running |
 | `--` | what follows goes to your program |
 | `--help`, `--version` | the help text, the version |
