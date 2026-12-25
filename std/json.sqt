@@ -1000,14 +1000,14 @@ void jsonWriteQuoted(out : byte[], text : string) {
 Result<void> jsonWriteScalar(out : byte[], value : Json) {
     if (value.tag == JsonKind.Text) {
         if (!jsonIsUtf8(value.payload)) {
-            return Error("the string is not valid UTF-8", ErrorType.InvalidData);
+            return Error("the string is not valid UTF-8", ErrorType.InvalidArgument);
         }
         jsonWriteQuoted(out, value.payload);
     } else if (value.tag == JsonKind.Null) {
         jsonAppendText(out, "null");
     } else {
         if (value.tag == JsonKind.Number && !jsonIsFiniteText(value.payload)) {
-            return Error("NaN and infinity cannot be written", ErrorType.InvalidData);
+            return Error("NaN and infinity cannot be written", ErrorType.InvalidArgument);
         }
         jsonAppendText(out, value.payload);
     }
@@ -1073,7 +1073,7 @@ string jsonPlace(open : Json[], next : int[]) {
 // `"name":` of the member at `position` of an object.
 Result<void> jsonWriteName(out : byte[], name : string, pretty : bool) {
     if (!jsonIsUtf8(name)) {
-        return Error("toString: a name is not valid UTF-8", ErrorType.InvalidData);
+        return Error("toString: a name is not valid UTF-8", ErrorType.InvalidArgument);
     }
     jsonWriteQuoted(out, name);
     out.push(58);

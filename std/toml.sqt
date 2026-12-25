@@ -1390,7 +1390,7 @@ Result<void> tomlWriteQuoted(out : byte[], text : string) {
         let value : int = __string_byte(text, at) as int;
         let width : int = tomlUtf8Width(text, at);
         if (width == 0) {
-            return Error("toString: a string is not valid UTF-8", ErrorType.InvalidData);
+            return Error("toString: a string is not valid UTF-8", ErrorType.InvalidArgument);
         }
         if (value == 34 || value == 92) {
             out.push(92);
@@ -1579,7 +1579,7 @@ export Result<string> toString(self : Toml) {
         waiting.removeAt(waiting.length - 1);
         tomlWriteSection(out, section, waiting)?;
         if (out.length > 100000000) {
-            return Error("toString: the text would be longer than 100 MB", ErrorType.InvalidData);
+            return Error("toString: the text would be longer than 100 MB", ErrorType.LimitReached);
         }
     }
     return out as string;

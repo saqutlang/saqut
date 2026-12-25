@@ -68,7 +68,11 @@ export Result<XmlNode> child(self : XmlNode, name : string) {
     if (!found.isEmpty()) {
         count = found.length as string;
     }
-    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count, ErrorType.InvalidData);
+    let type_ : ErrorType = ErrorType.InvalidData;
+    if (found.isEmpty()) {
+        type_ = ErrorType.NotFound;
+    }
+    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count, type_);
 }
 
 // The value of the attribute of this name, null when the element has none.
@@ -172,7 +176,7 @@ Result<void> xmlCheckWritable(text : string) {
     let bad : int = xmlBadOffset(text) else {
         return;
     };
-    return Error("toString: " + xmlBadReason(text, bad), ErrorType.InvalidData);
+    return Error("toString: " + xmlBadReason(text, bad), ErrorType.InvalidArgument);
 }
 
 Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
@@ -196,7 +200,7 @@ Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
 
 Result<void> xmlWriteName(out : string[], name : string) {
     if (!xmlIsName(name)) {
-        return Error("toString: expected an XML name, found \"" + name + "\"", ErrorType.InvalidData);
+        return Error("toString: expected an XML name, found \"" + name + "\"", ErrorType.InvalidArgument);
     }
     out.push(name);
     return;
@@ -219,7 +223,7 @@ Result<void> xmlWriteStart(out : string[], node : XmlNode) {
         return;
     };
     return Error("toString: expected one attribute '" + twice + "' in <" + node.name +
-                 ">, found a second one", ErrorType.InvalidData);
+                 ">, found a second one", ErrorType.InvalidArgument);
 }
 
 // The element as XML, without a declaration and without added white space. An error when the tree
@@ -254,7 +258,7 @@ export Result<string> toString(self : XmlNode) {
         entering = null;
         if (open.length >= xmlMaxDepth) {
             return Error("toString: expected at most " + (xmlMaxDepth as string) +
-                         " nested elements, found one more", ErrorType.InvalidData);
+                         " nested elements, found one more", ErrorType.LimitReached);
         }
         xmlWriteStart(out, node)?;
         if (node.content.isEmpty()) {
@@ -340,7 +344,7 @@ Result<XmlNode> xmlStartTag(reader : XmlReader, open : XmlOpen[]) {
     let start : int = reader.at;
     if (open.length >= xmlMaxDepth) {
         return Error(xmlError(reader, start, "expected at most " + (xmlMaxDepth as string) +
-                                                 " nested elements, found one more"), ErrorType.InvalidData);
+                                                 " nested elements, found one more"), ErrorType.LimitReached);
     }
     reader.at += 1;
     let name : string = xmlName(reader)?;

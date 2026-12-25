@@ -256,7 +256,7 @@ Result<void> iniPair(section : IniSection, line : string, number : int, at : int
 export Result<Ini> parseIni(text : string) {
     let zero : byte[] = [0];
     if (text.contains(zero as string)) {
-        return Error("parseIni: the text has a zero byte", ErrorType.InvalidArgument);
+        return Error("parseIni: the text has a zero byte", ErrorType.InvalidData);
     }
     let mark : byte[] = [239, 187, 191];
     let ini : Ini = newIni();
