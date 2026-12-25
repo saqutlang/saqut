@@ -37,6 +37,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
 2. **MCP sunucusu (2.1).**
 3. **Getter ve setter (2.1)**; `defer` (2.1 önerisi).
+   **Terminal ekranı (2.1, K-178; `tui` dalı):** 1) çizim, klavye, fare, boyut değişimi, terminali her durumda geri verme; 2) klasör ve dosyanın sınıf/fonksiyonları (`saqut lsp`'den); 3) komutlar: `run`, `build`, `bench`, `check`; 4) çalışan programın bellek, işlemci ve thread ölçüleri (`/proc`). 2.0'dan sonra, ayrı iş: son 30 `extern` çağrısı (runtime yalnız `--tui` verilince kaydeder, verilmezse üretilen kod aynı kalır), ekranın `saqut` komutuna bağlanması ve açılış süresinin ölçülmesi.
 4. **İyileştirme özeti, grafikle.**
 5. **LSP eksikleri:** import edenlerde de "kullanımları bul", yeniden adlandırma.
 6. **HTTPS/TLS:** 2.0'da yok, önünde nginx çalışır; FFI gelince sistemdeki OpenSSL ile yapılıp yapılamayacağı bakılır.
