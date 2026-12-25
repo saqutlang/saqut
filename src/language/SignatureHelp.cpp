@@ -192,6 +192,9 @@ Signatures builtinMember(const std::string &name,
 }
 
 Signatures valueMethod(const compiler::CheckedProgram &checked, Ty base, const std::string &name) {
+    // a mutex has no members (MemberChecker); mutation 1119: their signatures are shown
+    if (compiler::isMutexTy(base) && compilerMutation() != 1119)
+        return {};
     if (base.is(TyKind::Struct)) {
         const compiler::MethodInfo *method = findClassMethod(base.structInfo(), name);
         if (method == nullptr || method->function == nullptr)

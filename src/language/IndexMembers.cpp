@@ -1,6 +1,7 @@
 // What the name after a `.` (or a field initializer) means: from the checker's call targets, and
 // otherwise from the type of the object, so a call with wrong arguments still finds its method.
 #include "language/IndexWalker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::language {
 
@@ -43,7 +44,11 @@ const SyntaxNode *IndexWalker::memberDeclaration(const SyntaxNode &node,
         structure = type->second.structInfo();
     else if (object.kind == NodeKind::This)
         structure = class_;
-    if (structure == nullptr)
+    // a mutex has no members (MemberChecker); mutation 1120: hover shows its std method
+    if (structure == nullptr ||
+        (compiler::isMutexTy(type != program.types.end() ? type->second
+                                                         : compiler::Ty(compiler::Ty::Error)) &&
+         structure != class_ && compilerMutation() != 1120))
         return nullptr;
     if (const compiler::MethodInfo *method = findClassMethod(structure, node.text))
         return method->node;
