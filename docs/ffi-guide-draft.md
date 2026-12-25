@@ -1,6 +1,31 @@
 # C kütüphanesi kullanmak (FFI kılavuzu)
 
-**TASLAK. FFI 2.0'da yok; kodlaması 2.0'dan sonra. Örnekler çalıştırılmadı.**
+**TASLAK. FFI'nin 1. dilimi `ffi` dalında kodlandı (aşağıda "Dilim 1'de çalışan"); kalan bölümlerdeki
+örnekler tasarımdır, çalıştırılmadı.**
+
+## Dilim 1'de çalışan
+
+```saqut
+extern "libz.so.1", "libz.so" {        // adlar sırayla denenir
+    c_ulong compressBound(sourceLen : c_ulong);
+    int compress2(dest : byte[], out destLen : c_ulong, source : byte[], sourceLen : c_ulong,
+                  level : int);
+}
+
+// çağrıda da `out` yazılır; değişken önce C'ye gider, dönüşte yazılır
+let status : int = compress2(dest, out length, source, size, 6);
+```
+
+- Tipler: `void bool byte int uint long ulong double`, blokta `f32 i8 i16 u16 c_long c_ulong size_t`,
+  `string`, `opt<string>`, `byte/int/uint/long/ulong/double` dizileri. `out` yalnız sayı ve `bool`.
+  En çok 32 parametre.
+- Blok fonksiyonu dışarı açılamaz, değer olarak kullanılamaz, aşırı yüklenemez, doğrudan `spawn` edilemez.
+- C çağrısı büyük (işletim sistemi) yığınında koşar; dönene kadar o OS thread'ini tutar.
+- `saqut build` çalışma anında gereken kütüphaneleri stderr'e yazar: `needs at run time: libz.so.1`.
+- Henüz yok (derleyici "bu sürümde yok" der): `handle`, `closes`, blok içi `struct`, `extern optional`,
+  `frees`, `borrowed`, variadic. Geri çağrı ve uzun çağrıda yeni OS thread'i açma (§7) de yok.
+- `errno`, `SDL_GetError` gibi thread'e bağlı hata bilgisi: iki çağrı arasında saQut thread'i başka OS
+  thread'ine geçebilir; bu dilimde güvence yok.
 
 Dayanak: `DECISIONS.md` K-162, K-163, K-164; `PLAN.md` "Kullanıcı FFI'si"; `FAILURES.md`. Planda yazımı
 belli olmayan yerler `BELİRSİZ` diye işaretlidir.
@@ -224,6 +249,8 @@ böylece eski sürümde ana blok yine yüklenir.
 
 ## 7. Uzun süren C çağrısı
 
+**Dilim 1'de yok:** bu bölümdeki 10 ms kuralı dilim 2'dir.
+
 C çağrısı, onu yapan saQut thread'inin o anda üzerinde çalıştığı işletim sistemi thread'inde yapılır ve
 bitene kadar onu tutar. Ötekiler durmasın diye runtime şunu yapar: tek bir çağrı 10 milisaniyeyi geçerse,
 bekleyen işler için yeni bir işletim sistemi thread'i açar. Çağrı dönünce fazla olan uyur, sonra yeniden
@@ -251,7 +278,7 @@ denenmedi.
 | C çağrısı uzun sürer | kimse ölmez, yalnız o thread bekler | süre sınırını kütüphanenin ayarıyla verin |
 | C'nin içinde çökme: geçersiz adres, `abort()`, iki kez bırakma | program ölür, yakalanamaz | tutamacı tek yerden kapatın; güvenmediğiniz kütüphaneyi ayrı süreçte çalıştırın (§9) |
 | İmza yanlış (eksik parametre, yanlış tip) | program ölür ya da sessizce yanlış sonuç | imzayı başlık dosyasından bakın; sarmalayıcıyı küçük girdiyle deneyin |
-| C, green thread yığınını taşırır (`spawn`: 256 KiB) | program ölür | ağır kütüphane işini `main`'de yapın (8 MiB) |
+| C, büyük yığını da taşırır (sonsuz özyineleme) | program ölür | girdiyi sınırlayın |
 
 "Thread ölür" satırları `main`'de olursa **program** ölür. Thread ölünce sahip olduğu tutamaçların
 kapatıcıları çalışır. `lock` içinde ölürse mutex zehirlenir ve sonraki her `lock` panic verir.
