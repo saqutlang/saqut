@@ -1,0 +1,103 @@
+// A literal that `int` cannot hold picks the overload that can; `long` wins over `ulong`.
+// OUTPUT: int 2147483647
+// OUTPUT: long 2147483648
+// OUTPUT: int -2147483648
+// OUTPUT: long -2147483649
+// OUTPUT: long 5000000000
+// OUTPUT: long 9223372036854775807
+// OUTPUT: ulong 9223372036854775808
+// OUTPUT: long -9223372036854775808
+// OUTPUT: ulong 18446744073709551615
+// OUTPUT: int 5
+// OUTPUT: long -5000000000
+// OUTPUT: two long int 5000000000 1
+// OUTPUT: two int long 1 5000000000
+// OUTPUT: pair long long 5000000000 6000000000
+// OUTPUT: named long x 5000000000
+// OUTPUT: uint 3000000000
+// OUTPUT: many long 2
+// OUTPUT: box 5000000000 7000000000
+// OUTPUT: [5000000000,-5000000000,1]
+import { Json, newJsonArray } from "json";
+
+void take(value : int) {
+    print("int " + value as string);
+}
+void take(value : long) {
+    print("long " + value as string);
+}
+void take(value : ulong) {
+    print("ulong " + value as string);
+}
+void two(a : long, b : int) {
+    print("two long int " + a as string + " " + b as string);
+}
+void two(a : int, b : long) {
+    print("two int long " + a as string + " " + b as string);
+}
+void pair(a : long, b : long) {
+    print("pair long long " + a as string + " " + b as string);
+}
+void pair(a : ulong, b : ulong) {
+    print("pair ulong ulong");
+}
+void named(name : string, value : long) {
+    print("named long " + name + " " + value as string);
+}
+void named(name : int, value : long) {
+    print("named int");
+}
+void unsigned(value : int) {
+    print("int");
+}
+void unsigned(value : uint) {
+    print("uint " + value as string);
+}
+void many(first : string, ...rest : long[]) {
+    print("many long " + rest.length as string);
+}
+void many(first : string, ...rest : int[]) {
+    print("many int");
+}
+
+class Box {
+    value : long;
+
+    Box(value : long) {
+        this.value = value;
+    }
+
+    public void show(more : long) {
+        print("box " + this.value as string + " " + more as string);
+    }
+}
+
+int main() {
+    take(2147483647);
+    take(2147483648);
+    take(-2147483648);
+    take(-2147483649);
+    take((5000000000));
+    take(9223372036854775807);
+    take(9223372036854775808);
+    take(-9223372036854775808);
+    take(18446744073709551615);
+    take(5);
+    take(-(5000000000));
+    two(5000000000, 1);
+    two(1, 5000000000);
+    pair(5000000000, 6000000000);
+    named("x", 5000000000);
+    unsigned(3000000000);
+    many("a", 5000000000, 6000000000);
+    new Box(5000000000).show(7000000000);
+    let array : Json = newJsonArray();
+    array.push(5000000000);
+    array.push(-5000000000);
+    array.push(1);
+    let text : string = array.toString() catch e {
+        return 1;
+    };
+    print(text);
+    return 0;
+}

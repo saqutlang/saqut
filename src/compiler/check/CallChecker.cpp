@@ -170,19 +170,15 @@ const SyntaxNode *CallChecker::compositeLiteral(const SyntaxNode &argument) {
     }
 }
 
-namespace {
-
 // Whether a literal of this kind can be a value of the type at all. Field names and elements are
 // not looked at: choosing by them would be a guess.
-bool canBe(const SyntaxNode &literal, Ty type) {
+bool CallChecker::canBe(const SyntaxNode &literal, Ty type) {
     if (type.is(TyKind::Optional))
         type = type.element();
     if (literal.kind == NodeKind::ArrayLiteral)
         return type.is(TyKind::Array);
     return type.is(TyKind::Struct) && type.structInfo()->classInfo == nullptr;
 }
-
-} // namespace
 
 // The candidates left by the argument count, the types of the other arguments and the kinds of the
 // literals must agree on a literal's type; otherwise it is checked without one and reported.
@@ -237,7 +233,7 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
     std::string name(node.children[0]->text);
     std::vector<Ty> arguments;
-    std::vector<size_t> deferred;
+    std::vector<size_t> deferred, wide;
     bool spread = false;
     for (size_t i = 1; i < node.children.size(); ++i)
         spread = spread || node.children[i]->kind == NodeKind::SpreadArgument;
@@ -252,12 +248,17 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
         if (literal != nullptr && given == Ty::Error && !spread) {
             deferred.push_back(i - 1);
             arguments.push_back(Ty::Error);
+        } else if (only == nullptr && !spread && isWideLiteral(argument)) {
+            wide.push_back(i - 1);
+            arguments.push_back(Ty::Error);
         } else if (array || (only != nullptr && (literal != nullptr || isLiteralLike(argument)))) {
             arguments.push_back(checkArgumentValue(argument, given));
         } else {
             arguments.push_back(argumentType(argument));
         }
     }
+    if (!wide.empty() && !checkWideLiterals(node, overloads, arguments, wide, 0))
+        return Ty::Error;
     if (!deferred.empty())
         checkDeferredLiterals(node, overloads, arguments, deferred, 0);
     for (Ty argument : arguments)
@@ -342,11 +343,11 @@ bool CallChecker::acceptsArguments(const FunctionInfo &candidate, const std::vec
     return true;
 }
 
-std::string CallChecker::signatureOf(const FunctionInfo &function) {
+std::string CallChecker::signatureOf(const FunctionInfo &function, size_t skipped) {
     std::string text = function.name + "(";
-    for (size_t i = 0; i < function.parameters.size(); ++i) {
+    for (size_t i = skipped; i < function.parameters.size(); ++i) {
         bool spread = function.variadic && i + 1 == function.parameters.size();
-        text += (i == 0 ? "" : ", ") + std::string(spread ? "..." : "") +
+        text += (i == skipped ? "" : ", ") + std::string(spread ? "..." : "") +
                 tyName(function.parameters[i]);
     }
     return text + ")";

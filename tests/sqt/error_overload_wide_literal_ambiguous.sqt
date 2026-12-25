@@ -1,0 +1,11 @@
+// Neither `long` nor `ulong` against `uint`: the literal does not choose.
+// ERROR: ambiguous call: the literal 3000000000 fits several candidates: take(uint), take(long)
+void take(value : uint) {
+}
+void take(value : long) {
+}
+
+int main() {
+    take(3000000000);
+    return 0;
+}

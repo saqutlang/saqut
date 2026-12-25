@@ -1,0 +1,11 @@
+// No candidate holds the literal: it is reported as before.
+// ERROR: the literal -5000000000 does not fit int
+void take(value : int) {
+}
+void take(value : ulong) {
+}
+
+int main() {
+    take(-5000000000);
+    return 0;
+}

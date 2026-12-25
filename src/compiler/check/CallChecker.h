@@ -35,6 +35,10 @@ class CallChecker : private CheckerPart {
     // Struct and array literals of an overloaded call whose type the argument count and shared
     // parameters do not give. `deferred` names them by parameter position (`arguments` holds the
     // others' types); parameter i is written as `node.children[i + 1 - receivers]`.
+    static bool isWideLiteral(const frontend::SyntaxNode &argument); // too large for `int`
+    bool checkWideLiterals(const frontend::SyntaxNode &node,
+                           const std::vector<FunctionInfo *> &overloads, std::vector<Ty> &arguments,
+                           const std::vector<size_t> &wide, size_t receivers);
     void checkDeferredLiterals(const frontend::SyntaxNode &node,
                                const std::vector<FunctionInfo *> &overloads,
                                std::vector<Ty> &arguments, const std::vector<size_t> &deferred,
@@ -75,7 +79,9 @@ class CallChecker : private CheckerPart {
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                  bool spread);
-    static std::string signatureOf(const FunctionInfo &function);
+    // `skipped`: the leading receiver parameters that are not written in a call
+    static std::string signatureOf(const FunctionInfo &function, size_t skipped = 0);
+    static bool canBe(const frontend::SyntaxNode &literal, Ty type);
     Ty checkLocalCall(const frontend::SyntaxNode &node, const Symbol &symbol);
     Ty checkErrorCall(const frontend::SyntaxNode &node);
     Ty checkWeakCall(const frontend::SyntaxNode &node);

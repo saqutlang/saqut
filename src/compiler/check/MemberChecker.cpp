@@ -284,16 +284,21 @@ Ty MemberChecker::checkStandardOverload(const SyntaxNode &node,
                                         const std::vector<FunctionInfo *> &overloads) {
     const SyntaxNode &callee = *node.children[0];
     std::vector<Ty> arguments = {overloads.front()->parameters[0]};
-    std::vector<size_t> deferred;
+    std::vector<size_t> deferred, wide;
     for (size_t i = 1; i < node.children.size(); ++i) {
         Ty shared = CallChecker::sharedParameter(overloads, i);
         if (shared == Ty::Error && CallChecker::compositeLiteral(*node.children[i]) != nullptr) {
             deferred.push_back(i);
             arguments.push_back(Ty::Error);
+        } else if (shared == Ty::Error && CallChecker::isWideLiteral(*node.children[i])) {
+            wide.push_back(i);
+            arguments.push_back(Ty::Error);
         } else {
             arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
         }
     }
+    if (!wide.empty() && !check_.calls.checkWideLiterals(node, overloads, arguments, wide, 1))
+        return Ty::Error;
     if (!deferred.empty())
         check_.calls.checkDeferredLiterals(node, overloads, arguments, deferred, 1);
     for (Ty argument : arguments)
