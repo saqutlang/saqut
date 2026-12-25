@@ -106,15 +106,17 @@ add_executable(saqut-docs-tests ${DOCS_TEST_SOURCES} $<TARGET_OBJECTS:saqut_core
 add_executable(saqut-compiler-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/compiler/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # The protocol layer of the language server and the message framing
 add_executable(saqut-protocol-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/protocol/main.cpp" $<TARGET_OBJECTS:saqut_core>)
+# The start-up check of `build --cpu` over made-up processors (tests/cpu.sh runs real executables)
+add_executable(saqut-cpu-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpu/main.cpp" $<TARGET_OBJECTS:saqut_core>)
 # __jit_debug_descriptor of the LLVM library must be read through the GOT: a direct access makes the
 # linker copy the variable into our executable, and gdb/lldb would look at the original.
 set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/src/debugger/Debuggee.cpp" PROPERTIES COMPILE_OPTIONS -fPIC)
 # The debugger engine used directly (src/debugger/Debugger.h); it starts itself as the debuggee
 add_executable(saqut-debugger-tests "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/main.cpp"
                "${CMAKE_CURRENT_SOURCE_DIR}/tests/debugger/sweep.cpp" $<TARGET_OBJECTS:saqut_core>)
-set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
+set(SAQUT_COMPILE_TARGETS saqut_core saqut saqut-cpu-tests saqut-builder-tests saqut-compiler-tests saqut-language-tests
     saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests saqut-docs-tests)
-set(SAQUT_LINK_TARGETS saqut saqut-builder-tests saqut-compiler-tests saqut-language-tests
+set(SAQUT_LINK_TARGETS saqut saqut-cpu-tests saqut-builder-tests saqut-compiler-tests saqut-language-tests
     saqut-protocol-tests saqut-debugger-tests saqut-adapter-tests saqut-tests saqut-docs-tests)
 enable_testing()
 add_test(NAME builder COMMAND saqut-builder-tests WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -166,6 +168,7 @@ target_include_directories(saqut-docs-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_include_directories(saqut-protocol-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-debugger-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-adapter-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(saqut-cpu-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(saqut-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_include_directories(saqut-builder-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
@@ -383,6 +386,11 @@ target_link_libraries(saqut-language-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-protocol-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-debugger-tests PRIVATE saqutfrontend)
 target_link_libraries(saqut-adapter-tests PRIVATE saqutfrontend)
+target_link_libraries(saqut-cpu-tests PRIVATE saqutfrontend)
+add_test(NAME cpu-features COMMAND saqut-cpu-tests)
+# `build --cpu` executables on QEMU's processors; 77: no QEMU, the other processors are not tested
+add_test(NAME cpu COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cpu.sh" $<TARGET_FILE:saqut>)
+set_tests_properties(cpu PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
 target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 # the parser of `http` on its own: no socket, every cut of every sample, random corruption
 add_test(NAME http-parser COMMAND saqut-tests http)

@@ -582,5 +582,32 @@ run check "$TESTS/sqt/error_map_send.sqt"
 [[ "$err" == *'hint: send its contents: `entries()`'* && "$err" == *'hint: send its contents: `items()`'* ]]
 check "sending a Map or a Set says what to send instead" $? "$err"
 
+# `--cpu` (K-167): build and ir only, one known name, once; tests/cpu.sh runs what it builds
+if [ "$(uname -m)" = x86_64 ]; then
+  names="v1, v2, v3, v4, native, skylake, znver3"
+  run build app.sqt -o cpu.elf --cpu; expect "--cpu without a name" 2 "--cpu needs a processor name"
+  run build app.sqt --cpu -o cpu.elf; expect "--cpu followed by a flag" 2 "--cpu needs a processor name"
+  run build app.sqt -o cpu.elf --cpu v1 --cpu v2; expect "--cpu twice" 2 "--cpu is given twice"
+  for wrong in V3 x86-64-v3 haswell v5 v; do
+    run build app.sqt -o cpu.elf --cpu $wrong; expect "--cpu $wrong" 2 "unknown --cpu '$wrong' ($names)"
+  done
+  [ ! -e cpu.elf ]; check "a refused --cpu builds nothing" $? ""
+  for command in "run app.sqt" "app.sqt" "bench app.sqt" "exec 1" "check app.sqt" "docs"; do
+    # shellcheck disable=SC2086
+    run $command --cpu v1; expect "--cpu with $command" 2 "--cpu belongs to build and ir"
+    [ -z "$out" ]; check "--cpu with $command: nothing runs" $? "$out"
+  done
+  run run args.sqt -- --cpu v9; [ "$code" = 0 ] && [ "$out" = $'<--cpu>\n<v9>' ]; check "--cpu after -- is the program's" $? "$code $out $err"
+  for flags in "-O0" "--debug" "-O0 --debug" "--trace"; do
+    # shellcheck disable=SC2086
+    run build app.sqt -o cpu.elf --cpu v2 $flags; [ "$code" = 0 ] && ./cpu.elf >/dev/null; [ $? = 3 ]; check "build --cpu v2 $flags" $? "$code $err"
+  done
+  run build --cpu native app.sqt -o cpu.elf; [ "$code" = 0 ] && ./cpu.elf >/dev/null; [ $? = 3 ]; check "--cpu before the file" $? "$code $err"
+  run ir ir.sqt --fn add --cpu v3; [[ "$out" == *'"target-cpu"="x86-64-v3"'* ]]; check "ir --cpu v3" $? "$out $err"
+  run ir ir.sqt --fn add --cpu znver3; [[ "$out" == *'"target-features"="+sse4a"'* && "$out" == *'"tune-cpu"="znver3"'* ]]; check "ir --cpu znver3" $? "$out $err"
+  run ir ir.sqt --fn add; [[ "$out" != *'"tune-cpu"'* && "$out" != *'"target-cpu"="x86-64'* ]]; check "ir without --cpu: this computer's processor" $? "$out"
+  run ir ir.sqt --cpu v9; expect "ir --cpu v9" 2 "unknown --cpu 'v9'"
+fi
+
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))

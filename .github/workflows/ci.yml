@@ -98,3 +98,31 @@ jobs:
             -p MemoryMax=10G -p MemorySwapMax=0 -p OOMPolicy=continue \
             env SHARD=${{ matrix.shard }}/4 PATH="$PATH" \
             scripts/compiler_mutation.sh build-mutation/saqut build-asan-mutation/saqut
+
+  # `build --cpu` executables on QEMU's processors (tests/cpu.sh, DECISIONS.md K-167). QEMU does not
+  # emulate AVX-512: v4 runs only if the runner's own processor has it, and the log says which.
+  cpu:
+    needs: llvm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: LLVM cache
+        uses: actions/cache/restore@v4
+        with:
+          path: llvm-install-shared
+          key: llvm-linux-${{ hashFiles('scripts/ci/build-llvm.sh') }}
+          fail-on-cache-miss: true
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev qemu-user
+          echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
+      - name: Derle
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target saqut saqut-cpu-tests
+      - name: Processor targets
+        run: |
+          qemu-x86_64 --version
+          ./build/saqut-cpu-tests
+          tests/cpu.sh build/saqut
