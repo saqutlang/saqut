@@ -26,6 +26,7 @@ enum class CastAction {
     StringToCodePoints, // string -> uint[]: a copy of the code points
     BytesToString,      // byte[] -> string: no validation, no repair, no panic (L-3.11)
     ParseInteger,       // string -> integer: the valid leading part, 0 when there is none (L-3.5)
+    BoolToString,       // bool -> string: "true" / "false", what `toString()` gives
     FormatInteger,      // integer -> string: decimal, or the bit pattern for hexadecimal/binary
     StringToDouble,     // string -> double: the one runtime call (L-3.13)
     DoubleToString,     // double -> string: shortest text that reads back the same (L-3.13)

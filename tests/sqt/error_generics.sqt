@@ -97,7 +97,7 @@ int useKeyed(bad : Keyed<Pair<int, int>>, good : Keyed<string>) {
 // ERROR: 29:12: error: operator `==` cannot be applied to T [InvalidOperandType]
 // ERROR: 33:12: error: operator `<` cannot be applied to T [InvalidOperandType]
 // ERROR: 37:12: error: operator `+` cannot be applied to T [InvalidOperandType]
-// ERROR: 41:5: error: no matching overload for print(T); available: print(string), print(int) [NoMatchingOverload]
+// ERROR: 41:5: error: `print` cannot write T: it has no `toString()` [NoMatchingOverload]
 // ERROR: 45:12: error: the type `T` of `make` cannot be worked out from the arguments [TypeMismatch]
 // ERROR: 66:5: error: the type `T` of `first` cannot be worked out from the arguments [TypeMismatch]
 // ERROR: 67:25: error: argument 2 of `countEqual`: expected int, found string [TypeMismatch]

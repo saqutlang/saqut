@@ -149,7 +149,7 @@ class SignatureHelpTest(unittest.TestCase):
         result = self.body("let c : Result<Color> = Color.from(|")
         self.assertHelp(result, ["Result<Color> from(int)"], 0, 0)
         result = self.body("print(|")
-        self.assertHelp(result, ["void print(value : string | int)"], 0, 0)
+        self.assertHelp(result, ["void print(any value)"], 0, 0)
         result = self.body("let c : channel<int> = channel<int>(|")
         self.assertHelp(result, ["channel<T>(capacity : int)"], 0, 0)
 

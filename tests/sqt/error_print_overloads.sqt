@@ -1,25 +1,27 @@
+struct Plain {
+    name : string;
+}
+enum Color { Red }
+void nothing() {
+}
 int main() {
-    let b : byte = 1;
-    let l : long = 2;
-    let d : double = 1.5;
-    let u : uint = 3;
-    print(b);
-    print(l);
-    print(d);
-    print(true);
-    print(u);
+    let o : opt<int> = 1;
+    let plain : Plain = {name = "a"};
+    print(plain);
+    print(nothing);
     print();
     print(1, 2);
     print(null);
     print2(1);
+    print(nothing());
+    print(o);
     return 0;
 }
-// ERROR: 6:5: error: no matching overload for print(byte); available: print(string), print(int) [NoMatchingOverload]
-// ERROR: 7:5: error: no matching overload for print(long); available: print(string), print(int) [NoMatchingOverload]
-// ERROR: 8:5: error: no matching overload for print(double); available: print(string), print(int) [NoMatchingOverload]
-// ERROR: 9:5: error: no matching overload for print(bool); available: print(string), print(int) [NoMatchingOverload]
-// ERROR: 10:5: error: no matching overload for print(uint); available: print(string), print(int) [NoMatchingOverload]
-// ERROR: 11:5: error: print takes exactly one argument, found 0 [WrongArgumentCount]
-// ERROR: 12:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
-// ERROR: 13:11: error: `null` alone has no type [TypeMismatch]
-// ERROR: 14:5: error: unknown function `print2` [UndefinedFunction]
+// ERROR: 10:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
+// ERROR: 11:11: error: a named function is not a value: `nothing` [InvalidFunctionValue]
+// ERROR: 12:5: error: print takes exactly one argument, found 0 [WrongArgumentCount]
+// ERROR: 13:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
+// ERROR: 14:11: error: `null` alone has no type [TypeMismatch]
+// ERROR: 15:5: error: unknown function `print2` [UndefinedFunction]
+// ERROR: 16:11: error: a void call has no value to use [VoidValueUsed]
+// ERROR: 17:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]

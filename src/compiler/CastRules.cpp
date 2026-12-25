@@ -60,6 +60,8 @@ CastRule stringRule(Ty source, Ty target, std::string_view mode) {
         return {CastAction::FormatInteger, false, "", ""};
     if (!mode.empty())
         return {CastAction::Invalid, false, "", ""};
+    if (source == Ty::Bool && target == Ty::String)
+        return {CastAction::BoolToString, false, "", ""};
     if (source == Ty::String && target == Ty::arrayOf(Ty::Byte))
         return {CastAction::StringToBytes, false, "", ""};
     if (source == Ty::String && target == Ty::arrayOf(Ty::Uint))

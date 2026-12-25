@@ -189,41 +189,57 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
 
 namespace {
 
-// What has a `toString`: the simple types and arrays of them.
-bool hasText(Ty type) {
-    if (type.is(TyKind::Array))
-        return hasText(type.element());
-    return isNumericTy(type) || type == Ty::Bool || type == Ty::String;
-}
-
-// A way to print a value of this type that compiles.
+// What to write instead of a `print` of a value that has no text.
 std::string printHint(Ty type) {
-    if (hasText(type))
-        return "convert explicitly: `print(value.toString())`";
     if (type.is(TyKind::Enum))
         return "convert explicitly: `print(value as int)`";
-    if (type.is(TyKind::Optional) && hasText(type.element()))
-        return "say what a missing value prints: `print((value ?? other).toString())`";
-    if (type.is(TyKind::Result) && hasText(type.element()))
-        return "open the Result first: `print((value?).toString())`";
+    if (type.is(TyKind::Optional))
+        return "say what a missing value prints: `print(value ?? other)`";
+    if (type.is(TyKind::Result))
+        return "open the Result first: `print(value?)`";
+    if (type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr)
+        return "give the class a method `public string toString()`, or print a field";
     if (type.is(TyKind::Struct))
         return "print a part that has a text, for example a field: `print(value.name)`";
-    return "`print` takes a string or an int";
+    return "`print` takes a value that has a `toString()`";
 }
 
 } // namespace
 
+// What `value.toString()` gives for a value of this type; nothing if there is no such method.
+std::optional<Ty> CallChecker::textMethodType(Ty type) {
+    if (type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr) {
+        MethodInfo *method = TypeResolver::findMethod(type.structInfo(), "toString");
+        if (method == nullptr)
+            return std::nullopt;
+        FunctionInfo bound = TypeResolver::boundSignature(*method->function, type);
+        if (!bound.parameters.empty())
+            return std::nullopt;
+        return bound.returnType;
+    }
+    body_.callArguments = 0;
+    FunctionInfo *member = standard_.standardMemberFor(type, "toString");
+    body_.callArguments = -1;
+    if (member == nullptr)
+        return std::nullopt;
+    // the one generic `toString` is that of the arrays, and it gives a string
+    return member->typeParameters.empty() ? member->returnType : Ty::String;
+}
+
+// `print(x)` of anything but a string or an int is `print(x.toString())`: the call is written into
+// the tree, so every later stage sees an ordinary method call (ownership, locks, panics).
 Ty CallChecker::checkPrint(const SyntaxNode &node) {
     size_t argumentCount = node.children.size() - 1;
     if (argumentCount != 1) {
         report(DiagnosticCode::WrongArgumentCount, node,
                "print takes exactly one argument, found " + std::to_string(argumentCount),
-               "available: print(string), print(int)");
+               "available: print(value)");
         for (size_t i = 1; i < node.children.size(); ++i)
             check_.expressions.checkValue(*node.children[i], Ty::Error);
         return Ty::Error;
     }
-    Ty type = check_.expressions.checkValue(*node.children[1], Ty::Error);
+    const SyntaxNode &argument = *node.children[1];
+    Ty type = check_.members.receiverType(argument);
     if (type == Ty::Error)
         return Ty::Error;
     for (auto &builtin : program_.builtins) {
@@ -232,14 +248,38 @@ Ty CallChecker::checkPrint(const SyntaxNode &node) {
             return Ty::Void;
         }
     }
-    report(DiagnosticCode::NoMatchingOverload, node,
-           "no matching overload for print(" + std::string(tyName(type)) +
-               "); available: print(string), print(int)",
-           // mutation 765: the old hint, which does not compile for a bool
-           compilerMutation() == 765
-               ? std::string("convert explicitly, for example `print(value as int)`")
-               : printHint(type));
-    return Ty::Error;
+    std::optional<Ty> text = textMethodType(type);
+    // mutation 967: a `toString` that gives no plain string is taken too
+    if (!text || (*text != Ty::String && compilerMutation() != 967)) {
+        bool fails = text && text->is(TyKind::Result);
+        report(DiagnosticCode::NoMatchingOverload, node,
+               "`print` cannot write " + tyName(type) + ": " +
+                   (text ? "its `toString()` gives " + tyName(*text) + ", not string"
+                         : "it has no `toString()`"),
+               // mutation 765: the old hint, which does not compile for most types
+               compilerMutation() == 765
+                   ? std::string("convert explicitly, for example `print(value as int)`")
+               : fails ? std::string("open the Result first: `print(value.toString()?)`")
+                       : printHint(type));
+        return Ty::Error;
+    }
+    const SyntaxNode *receiver = &argument;
+    while (receiver->kind == NodeKind::Paren)
+        receiver = receiver->children[0];
+    SyntaxNode *member = program_.synthesized.create(NodeKind::Member, argument.span, "toString");
+    member->children = {receiver};
+    SyntaxNode *call = program_.synthesized.create(NodeKind::Call, argument.span);
+    call->children = {member};
+    body_.typedReceiver = receiver->kind == NodeKind::This ? nullptr : receiver;
+    Ty written = check_.expressions.checkValue(*call, Ty::Error);
+    body_.typedReceiver = nullptr;
+    if (written == Ty::Error)
+        return Ty::Error;
+    const_cast<SyntaxNode &>(node).children[1] = call;
+    for (auto &builtin : program_.builtins)
+        if (builtin->parameters[0] == Ty::String)
+            program_.callTargets[&node] = builtin.get();
+    return Ty::Void;
 }
 
 // `Error("message")`: a value of the built-in Error struct.
