@@ -79,6 +79,9 @@ export Result<byte[]> decompress(data : byte[], maxSize : int) {
             size = maxSize;
         }
     }
+    if (size == 0) {
+        size = 1; // with no room at all, older versions of zlib call sound data damaged
+    }
     while (true) {
         let dest : byte[] = byte.create(size);
         let length : ulong = dest.length as ulong;
@@ -89,13 +92,17 @@ export Result<byte[]> decompress(data : byte[], maxSize : int) {
                 return Error("decompress: there are bytes after the compressed data",
                              ErrorType.InvalidData, zDataError as string);
             }
+            if (length > (maxSize as ulong)) {
+                return Error("decompress: the result is larger than " + (maxSize as string)
+                             + " bytes", ErrorType.LimitReached);
+            }
             return dest.slice(0, length as int);
         }
         if (code != zBufError) {
             return Error("decompress: the data is damaged or incomplete (zlib code "
                          + (code as string) + ")", ErrorType.InvalidData, code as string);
         }
-        if (size == maxSize) {
+        if (size >= maxSize) {
             return Error("decompress: the result is larger than " + (maxSize as string)
                          + " bytes", ErrorType.LimitReached, code as string);
         }
@@ -162,7 +169,9 @@ export class GzReader {
         this.file = file;
     }
 
-    // At most `count` unpacked bytes; an empty array at the end of the file.
+    // At most `count` unpacked bytes; an empty array at the end of the file. A file that lacks only
+    // some of its last 8 bytes (checksum and length) is an Error with newer versions of zlib; older
+    // ones give the whole data and say nothing.
     public Result<byte[]> read(count : int) {
         let file : GzFile = this.file else {
             return Error("read: the gzip file is closed", ErrorType.Closed);
