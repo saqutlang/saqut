@@ -76,7 +76,7 @@ run docs readfile; has "member, any case" "Page: fs (fs)"; has "its section" "Re
 [[ "$out" != *"Asking about a path"* ]]; check "only its section" $? "$out"
 run docs fs.readFile; has "qualified member" "Page: fs (fs)"
 run docs FS.READFILE; has "qualified, upper case" "Page: fs (fs)"
-run docs push; has "a member of two tables" "`push` is in 2 places"
+run docs push; has "a member of two tables" "\`push\` is in 2 places"
 run docs array-members.push; has "a member of a table" "Page: array-members"
 run docs isEmpty; has "several places" '`isEmpty` is in 2 places:'
 has "several places: first" "saqut docs array-members.isEmpty"
