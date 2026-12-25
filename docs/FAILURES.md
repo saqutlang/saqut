@@ -12,7 +12,9 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | `spawn` ile açılan thread'de panic: dizi sınırı, sıfıra bölme, yığın taşması | **o thread ölür**, açık dosya ve soketleri kapanır (K-162), HTTP istemcisi 500 alır | önce denetle (`i < a.length`, `b != 0`) |
 | O thread'in `onMessage` geri çağrısında panic | **o thread ölür**, öteki geri çağrılarıyla birlikte | aynı |
 | `main`'de ya da `main`'in geri çağrısında panic | **program ölür** (101), öteki thread'ler de | riskli işi `spawn` ile ayrı thread'e ver |
-| Ölen thread'in kanala yazmasını bekleyen tek thread `main` | **program ölür** (101): `all green threads are asleep (deadlock)` | çalışan thread'den `Result` gönder; panic'e bırakma |
+| `lock` bloğunun içinde panic | **o thread ölür**, mutex zehirlenir: onu sonra kilitleyen her thread de panic verir; `main` kilitlerse **program ölür** | panic verebilecek işi `lock`'tan önce yap |
+| `main` ölen thread'in kanala yazmasını bekliyor, başka çalışan yok | **program ölür** (101): `all green threads are asleep (deadlock)` | thread'den `Result` gönder; panic'e bırakma |
+| Aynısı, ama başka bir thread ağda bekliyor (`accept`) | **kimse ölmez, `main` sonsuza kadar bekler**: kilitlenme görülmez | aynı |
 | Başlatılan ayrı süreç çöker (`startProcess`, `exec`) | **hata bile değil**: çıkış kodu gelir, program sürer | kodu denetle |
 
 ## `extern` ile C kütüphanesi (TASARIM; kod 2.0'dan sonra yazılacak, denenmedi)
