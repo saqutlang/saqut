@@ -1,6 +1,5 @@
 // A `Set` is not an array: the error names `items()`, not `as`.
 // ERROR: cannot initialize string[] variable `list` with Set<string>
-// ERROR: take its contents: `items()`
 import { Set } from "set";
 
 int main() {

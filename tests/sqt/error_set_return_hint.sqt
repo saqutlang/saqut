@@ -1,5 +1,4 @@
 // ERROR: returns string[], found Set<string>
-// ERROR: take its contents: `items()`
 import { Set } from "set";
 
 string[] names() {

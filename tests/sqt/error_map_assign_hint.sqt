@@ -1,5 +1,4 @@
 // ERROR: cannot assign Map<string, int> to string[] variable `list`
-// ERROR: take its contents: `keys()`, `values()` or `entries()`
 import { Map } from "map";
 
 int main() {

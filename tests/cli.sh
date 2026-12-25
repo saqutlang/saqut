@@ -114,6 +114,12 @@ run check uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "the warnin
 # the hint of a reserved word
 printf 'static int count = 0;\nint main() { return 0; }\n' > static.sqt
 run check static.sqt; expect "static says what to write instead" 1 "hint: there are no static members: instead of a static method write a function at file level"
+printf 'int main() { let copy : int = 1; return copy; }\n' > keyword.sqt
+run check keyword.sqt; expect "a keyword as a name says it is reserved" 1 "hint: the word is reserved: choose another name"
+printf 'import { Set } from "set";\nint main() { let a : string[] = new Set<string>(); return a.length; }\n' > set_hint.sqt
+run check set_hint.sqt; expect "a Set for an array names items()" 1 'hint: take its contents: `items()`'
+printf 'import { Map } from "map";\nstring[] f() { return new Map<string, int>(); }\nint main() { return 0; }\n' > map_hint.sqt
+run check map_hint.sqt; expect "a Map for an array names keys()" 1 'hint: take its contents: `keys()`, `values()` or `entries()`'
 
 # build
 run build app.sqt -o app.elf; [ "$code" = 0 ] && [ -z "$out$err" ] && [ -x app.elf ]; check "build" $? "$code $out $err"
