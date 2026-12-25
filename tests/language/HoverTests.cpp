@@ -47,6 +47,21 @@ void signatures() {
     CHECK(!references.empty() && references[0].span.begin == c.at(1));
 }
 
+// The built-in Error and ErrorType (DECISIONS.md K-169).
+void errorHovers() {
+    Case c = load({{"main.sqt", "int main() {\n"
+                                "  let e : Error = Error(\"m\", $1ErrorType.$2NotFound);\n"
+                                "  print(e.$3stack + e.$4code + e.$5message);\n"
+                                "  let k : ErrorType = e.$6type;\n"
+                                "  return 0;\n}\n"}});
+    CHECK(hover(c, 1).rfind("enum ErrorType { Other, NotFound", 0) == 0);
+    CHECK_EQ(hover(c, 2), "ErrorType.NotFound = 1");
+    CHECK_EQ(hover(c, 3), "stack : string");
+    CHECK_EQ(hover(c, 4), "code : string");
+    CHECK_EQ(hover(c, 5), "message : string");
+    CHECK_EQ(hover(c, 6), "type : ErrorType");
+}
+
 void declarationFirst() {
     Case c =
         load({{"main.sqt", "int main() { return $1later(); }\nint $2later() { return 1; }\n"}});
@@ -144,6 +159,7 @@ void inferredTypes() {
 void testHover() {
     inferredTypes();
     signatures();
+    errorHovers();
     declarationFirst();
     generics();
     sameNames();

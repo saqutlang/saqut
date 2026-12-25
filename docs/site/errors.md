@@ -107,6 +107,72 @@ int main() {
 age cannot be negative
 ```
 
+## What an Error knows
+
+An `Error` carries more than its text:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `message` | `string` | what went wrong |
+| `type` | `ErrorType` | the kind of failure, to decide what to do |
+| `code` | `string` | the code of the system or the library, such as `"ENOENT"`; `""` when there is none |
+| `cause` | `opt<Error>` | the error that was wrapped |
+| `stack` | `string` | the path of the error: where it was built, then every `?` it passed |
+
+`ErrorType` has the values `Other`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `TimedOut`, `Closed`, `ConnectionFailed`, `InvalidData`, `InvalidArgument`, `Unsupported` and `LimitReached`. An `Error` is built in one of four ways:
+
+- `Error("message")`: the type is `ErrorType.Other`.
+- `Error("message", ErrorType.NotFound)`
+- `Error("message", ErrorType.NotFound, "code")`
+- `Error("message", cause)`: wraps another error and takes its `type` and `code`.
+
+```saqut title="why.sqt"
+Result<int> port(text : string) {
+    let number : int = int.parse(text)?;
+    if (number > 65535) {
+        return Error("port out of range", ErrorType.InvalidArgument, "E_PORT");
+    }
+    return number;
+}
+
+Result<int> settings() {
+    let value : int = port("99999") catch e {
+        return Error("reading the settings", e);
+    };
+    return value;
+}
+
+Result<int> start() {
+    let value : int = settings()?;
+    return value;
+}
+
+int main() {
+    start() catch e {
+        print(e.message);
+        print(e.type);
+        print(e.code);
+        print(e.stack);
+        let cause : Error = e.cause ?? Error("none");
+        print(cause.message);
+        print(cause.stack);
+    };
+    return 0;
+}
+```
+
+```text output
+reading the settings
+InvalidArgument
+E_PORT
+settings (why.sqt:11:16)
+start (why.sqt:17:23)
+port out of range
+port (why.sqt:4:16)
+```
+
+`stack` is not the call stack: it lists only the places this error went through, each as `function (file:line:column)`. A very long path is cut off after 32 places and says how many were left out. `cause`, `stack` and the errors of the standard library need no debug build.
+
 ## Ignoring a Result
 
 A call whose `Result` nobody looks at is allowed, but the failure is lost. This program prints `done` although `save` failed:

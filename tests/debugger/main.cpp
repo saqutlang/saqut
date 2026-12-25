@@ -562,7 +562,7 @@ void testValues() {
         {"op", "null"},
         {"os", "\"q\""},
         {"r", "5"},
-        {"r2", "Error {message = \"neg\"}"},
+        {"r2", "Error {message = \"neg\", type = 0, code = \"\", cause = null, stack = ErrorTrail {…}}"},
         {"ch", "channel (length 1, capacity 3)"},
         {"m", "mutex (unlocked)"},
         {"a", "atomic 11"},

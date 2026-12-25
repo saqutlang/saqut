@@ -30,13 +30,23 @@ void methods(CompletionItems &items, const compiler::StructInfo *type,
     }
 }
 
+// A field of a built-in struct has no declaration to show: its type is the detail.
+void field(CompletionItems &items, const compiler::FieldInfo &info) {
+    if (info.node != nullptr) {
+        items.declared(info.name, info.node, SymbolKind::Field);
+        return;
+    }
+    bool written = info.name == "stack"; // kept as a list, read as its text (K-169)
+    items.plain(info.name, compiler::tyName(written ? Ty::String : info.type), SymbolKind::Field);
+}
+
 void structMembers(CompletionItems &items, const compiler::StructInfo &type,
                    const compiler::StructInfo *from) {
     const compiler::ClassInfo *details = type.classInfo;
     for (size_t i = 0; i < type.fields.size(); ++i)
         if (details == nullptr || i >= details->fieldAccess.size() ||
             visible(details->fieldAccess[i], details->fieldOwner[i], from))
-            items.declared(type.fields[i].name, type.fields[i].node, SymbolKind::Field);
+            field(items, type.fields[i]);
     methods(items, &type, from);
 }
 
@@ -106,8 +116,13 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
 
 void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked, Ty type) {
     if (type.is(TyKind::Enum)) {
-        for (const frontend::SyntaxNode *member : type.enumInfo()->node->children)
-            items.declared(std::string(member->text), member, SymbolKind::EnumMember);
+        const compiler::EnumInfo &info = *type.enumInfo();
+        if (info.node != nullptr)
+            for (const frontend::SyntaxNode *member : info.node->children)
+                items.declared(std::string(member->text), member, SymbolKind::EnumMember);
+        else // the built-in `ErrorType`
+            for (const auto &member : info.members)
+                items.plain(member.name, info.name, SymbolKind::EnumMember);
         items.plain("from", "Result<" + compiler::tyName(type) + "> from(int)", SymbolKind::Method);
         return;
     }
@@ -119,8 +134,10 @@ void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked
 void fieldNames(CompletionItems &items, Ty type) {
     if (!type.is(TyKind::Struct))
         return;
-    for (const compiler::FieldInfo &field : type.structInfo()->fields)
-        items.declared(field.name, field.node, SymbolKind::Field);
+    for (const compiler::FieldInfo &info : type.structInfo()->fields)
+        // the program records the `stack` of an Error: a literal cannot give it
+        if (info.node != nullptr || info.name != "stack")
+            field(items, info);
 }
 
 } // namespace saqut::language
