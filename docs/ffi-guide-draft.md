@@ -195,6 +195,8 @@ void worker(link : Link) {
 spawn worker(database.unwrap());                  // paketler, sahiplik alana geçer
 ```
 
+Verdikten sonra eski `Database` kullanılmaz: tutamaç artık onun değildir, kullanım panic olur.
+
 SDL penceresi gibi yalnız belli bir thread'de kullanılabilen şeylerde sorumluluk sizdedir.
 
 ## 6. İsteğe bağlı kütüphane: optional ve load()
