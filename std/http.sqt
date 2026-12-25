@@ -67,6 +67,7 @@ export struct HttpExchange {
 }
 
 void httpOwnServer(server : HttpServer[]) : rt_resource_http_server from "runtime";
+void httpOwnExchange(exchange : HttpExchange[]) : rt_resource_http_exchange from "runtime";
 
 // Reads one request of a connection; the thread that replies starts the next one.
 void httpRead(connection : long) {
@@ -148,7 +149,8 @@ export Result<HttpServer> httpListen(address : string, port : int, options : Htt
 
 // Waits for the next request of any connection; null once the server is closed. A request that
 // is not allowed is answered by the server and never arrives here. Answer within 60 s, or the
-// connection is closed.
+// connection is closed. When the thread that has the exchange dies of a panic before it answered,
+// the client gets a 500 at once.
 export Result<opt<HttpExchange>> accept(self : HttpServer) {
     while (true) {
         let id : long = httpNextExchange(self.id);
@@ -167,6 +169,7 @@ export Result<opt<HttpExchange>> accept(self : HttpServer) {
         let request : HttpRequest = {method = texts[0], path = texts[1], query = texts[2],
                                      headers = headers, body = body};
         let exchange : HttpExchange = {id = id, request = request, address = texts[3]};
+        httpOwnExchange([exchange]);
         return exchange;
     }
     return null;

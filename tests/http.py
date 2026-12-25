@@ -66,6 +66,10 @@ void answer(folder : string, exchange : HttpExchange, server : HttpServer) {
     } else if (path == "/panic") {
         let none : int[] = [];
         print(none[1].toString());
+    } else if (path == "/late-panic") {
+        sleep(400);
+        let none : int[] = [];
+        print(none[1].toString());
     } else if (path == "/inject") {
         let response : HttpResponse = textResponse(200, "x");
         response.headers.push({name = "X-User", value = request.body as string});
@@ -569,9 +573,15 @@ def times_of_requests(command, site):
                 took = time.monotonic() - start
                 check(target + ": after the reply time (%.2f s)" % took, True, 0.8 < took < 2.5)
 
+        def panicked():
+            with server.connect() as connection:
+                start = time.monotonic()
+                connection.sendall(get("/panic"))
+                dead_handler("/panic", Reader(connection), start)
+
         with ThreadPoolExecutor(8) as pool:
             jobs = [pool.submit(f) for f in (slow_bytes, silent_new, idle, body_too_slow)]
-            jobs += [pool.submit(no_reply, t) for t in ("/silent", "/panic")]
+            jobs += [pool.submit(no_reply, "/silent"), pool.submit(panicked)]
             for job in jobs:
                 job.result()
         check("after panic: serving", 200, fetch(server, get("/")).status)
@@ -592,14 +602,14 @@ def connection_limit(command, site):
             check("limit: served when one goes", 200, Reader(fourth).reply().status)
         for connection in held:
             connection.close()
-        # connections a dead handler left behind free their places at the reply time
-    with Server(command, site, "8000,8000,700,300,2") as server:
+        # connections of dead handlers free their places at once
+    with Server(command, site, "8000,8000,8000,300,2") as server:
         stuck = [server.connect() for _ in range(2)]
         for connection in stuck:
             connection.sendall(get("/panic"))
         start = time.monotonic()
         check("limit after panics: served", 200, fetch(server, get("/show")).status)
-        check("limit after panics: at the reply time", True, time.monotonic() - start < 4)
+        check("limit after panics: before the reply time", True, time.monotonic() - start < 4)
         server.stop("limit after panics")
         for connection in stuck:
             connection.close()
@@ -639,6 +649,51 @@ def panic_then_close(command, site):
         connection.close()
 
 
+def dead_handler(name, reader, start):
+    """The answer to a request whose handler died: a 500 that says nothing, then the close."""
+    reply = reader.reply()
+    check(name + ": 500", (500, "close", b"Internal Server Error\n"),
+          (reply.status, reply.headers.get("connection"), reply.body))
+    check(name + ": closed", True, reader.ended())
+    took = time.monotonic() - start
+    check(name + ": long before the reply time (%.2f s)" % took, True, took < 4)
+
+
+def dead_handlers(command, site):
+    # the reply time is 8 s: whatever ends sooner was not ended by it
+    with Server(command, site, "8000,8000,8000,300") as server:
+        with server.connect() as connection:
+            reader = Reader(connection)
+            connection.sendall(get("/show/1"))
+            check("kept: first", 200, reader.reply().status)
+            start = time.monotonic()
+            connection.sendall(get("/panic"))
+            dead_handler("panic on a kept connection", reader, start)
+        with server.connect() as connection:
+            start = time.monotonic()
+            connection.sendall(get("/panic", method="HEAD"))
+            reader = Reader(connection)
+            reply = reader.reply(head=True)
+            check("HEAD panic: 500", (500, "close"),
+                  (reply.status, reply.headers.get("connection")))
+            check("HEAD panic: no body", True, reader.ended())
+            check("HEAD panic: soon", True, time.monotonic() - start < 4)
+        with server.connect() as connection:
+            # a client that is gone before the handler dies
+            connection.sendall(get("/late-panic"))
+        with server.connect() as connection:
+            # one that resets the connection
+            connection.sendall(get("/late-panic"))
+            time.sleep(0.1)
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        time.sleep(1.0)
+        start = time.monotonic()
+        check("panics with no client: serving", 200, fetch(server, get("/show")).status)
+        out, err = server.stop("dead handlers")
+        check("dead handlers: all four died", 4, err.count("array index out of bounds"))
+        check("dead handlers: nothing left to wait for", True, time.monotonic() - start < 4)
+
+
 def second_reply(command, site):
     with Server(command, site) as server:
         check("twice: one answer", b"first", fetch(server, get("/twice")).body)
@@ -675,7 +730,7 @@ def serve_all(command, site, label, workers=None):
 
 
 ALONE = [times_of_requests, connection_limit, close_while_busy, panic_then_close, second_reply,
-         late_reply]
+         late_reply, dead_handlers]
 
 
 def guarded(name, function, *arguments):

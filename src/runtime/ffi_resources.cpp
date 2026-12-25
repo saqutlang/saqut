@@ -37,6 +37,7 @@ void rt_resource_file(void *value) { own(value, rt_fs_file_close); }
 void rt_resource_connection(void *value) { own(value, netCloseConnection); }
 void rt_resource_listener(void *value) { own(value, netCloseListener); }
 void rt_resource_http_server(void *value) { own(value, httpClose); }
+void rt_resource_http_exchange(void *value) { own(value, httpAbandon); }
 void rt_resource_http_body(void *value) { own(value, httpAbandon); }
 void rt_resource_http_incoming(void *value) { own(value, httpClientClose); }
 void rt_resource_process(void *value) { own(value, processAbandon); }

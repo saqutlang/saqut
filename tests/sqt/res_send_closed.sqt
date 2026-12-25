@@ -1,0 +1,39 @@
+// A `send` into a closed channel gives `false`: the handle never left, so the sender's panic
+// still closes it.
+// OUTPUT: sent: false
+// OUTPUT: closed
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+void sender(port : int, out : channel<Connection>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    print("sent: " + out.send(move c).toString());
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let out : channel<Connection> = channel<Connection>(1);
+    out.close();
+    spawn sender(server.port, out);
+    let s : Connection = server.accept()? else {
+        return Error("closed");
+    };
+    s.setTimeout(20000);
+    let part : byte[] = s.read(16)?;
+    print("closed");
+    s.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

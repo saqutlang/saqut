@@ -121,6 +121,12 @@ Result<void> answer(exchange : HttpExchange, server : HttpServer) {
         exchange.reply(textResponse(200, total.toString() + " " + sum.toString()))?;
     } else if (path == "/ignore") {
         exchange.reply(textResponse(200, "ignored " + exchange.request.body.length.toString()))?;
+    } else if (path == "/halfpanic" || path == "/unreadpanic") {
+        if (path == "/halfpanic") {
+            let part : byte[] = exchange.read(3)?;
+        }
+        let empty : int[] = [];
+        say(empty[0].toString());
     } else if (path == "/first") {
         let part : byte[] = exchange.read(3)?;
         exchange.reply(textResponse(200, part as string))?;
@@ -337,6 +343,24 @@ def uploads(command, check):
                   server.line(10))
 
 
+def dead_uploads(command, check):
+    """The handler dies while the body is still coming: a 500 and the close, well before the
+    reply time (60 s)."""
+    with Server(command, ("streamBodies", 1, "maxBody", 5000000)) as server:
+        for path, sent in (("/halfpanic", b"abc"), ("/unreadpanic", b"abc"),
+                           ("/unreadpanic", b"a" * 1000000)):
+            label = "%s after %d bytes" % (path, len(sent))
+            with server.connect(timeout=10) as connection:
+                head = request(path, "POST", b"Content-Length: 4000000\r\n")
+                connection.sendall(head + sent)
+                reader = Reader(connection)
+                status, headers, body = reader.reply()
+                check(label, (500, "close", b"Internal Server Error\n"),
+                      (status, headers.get("connection"), body))
+                check(label + ": closed", b"", reader.rest())
+            check(label + ": the panic", True, b"array index out of bounds" in server.line(10))
+
+
 def options(command, check):
     with Server(command, ("maxBody", 10, "maxHeaderBytes", 200, "requestTimeout", 500,
                           "idleTimeout", 900, "maxConnections", 2)) as server:
@@ -388,4 +412,5 @@ def options(command, check):
 def run_stream(command, check):
     responses(command, check)
     uploads(command, check)
+    dead_uploads(command, check)
     options(command, check)

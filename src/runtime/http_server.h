@@ -43,7 +43,8 @@ int64_t httpBodyClose(int64_t exchange, std::string &why);
 // Answers 101 and hands the connection over to `net`: its id, or -1 with `why`.
 int64_t httpUpgrade(int64_t exchange, const HttpFields &fields, std::string &why);
 
-// The thread that wrote a started response died: its connection is closed.
+// The thread that had the exchange (or its body) died: a response that has not started is a 500,
+// a started one loses its connection.
 void httpAbandon(int64_t exchange);
 
 // Stops listening, closes what waits for a request; a waiting `accept` returns.

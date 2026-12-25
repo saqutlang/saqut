@@ -1,6 +1,6 @@
-// A handler that dies in the middle of a response: the connection is closed, the body is not
-// ended. A dead owner of a fetched response closes it. (A request that nobody has started to
-// answer is closed at the reply time, as before: tests/http.py.)
+// A handler that dies before its response: the client gets a 500. In the middle of one: the
+// connection is closed, the body is not ended. A dead owner of a fetched response closes it.
+// OUTPUT: 500: true, silent: true, ended by close: true
 // OUTPUT: 200: true, part: true, ended: false
 // OUTPUT: fetched: got[] closed
 // STDERR: array index out of bounds
@@ -37,6 +37,10 @@ void boom() {
     print(none[0]);
 }
 
+void early(exchange : HttpExchange) {
+    boom();
+}
+
 void midway(exchange : HttpExchange) {
     let body : HttpBody = exchange.start(200, []) catch e {
         return;
@@ -53,7 +57,11 @@ void serve(server : HttpServer) {
         } else {
             return;
         };
-        spawn midway(move exchange);
+        if (exchange.request.path == "/early") {
+            spawn early(move exchange);
+        } else {
+            spawn midway(move exchange);
+        }
     }
 }
 
@@ -77,6 +85,10 @@ void fetcher(url : string) {
 Result<void> run() {
     let server : HttpServer = httpListen("127.0.0.1", 0)?;
     spawn serve(copy server);
+    let first : string = ask(server.port, "/early")?;
+    print("500: " + first.contains("HTTP/1.1 500 ").toString() + ", silent: "
+        + (!first.contains("array") && !first.contains(".sqt")).toString() + ", ended by close: "
+        + first.endsWith("] closed").toString());
     let second : string = ask(server.port, "/midway")?;
     print("200: " + second.contains("HTTP/1.1 200 ").toString() + ", part: "
         + second.contains("part").toString() + ", ended: "

@@ -726,7 +726,6 @@ void rt_process_close_input(int64_t id) {
 } // extern "C"
 
 void processAbandon(int64_t id) {
-    rt_process_close_input(id);
     int64_t outputs[2] = {0, 0};
     {
         std::lock_guard<std::mutex> lock(processes().lock);
@@ -735,8 +734,10 @@ void processAbandon(int64_t id) {
             outputs[1] = process->errSource;
         }
     }
+    // the outputs first: a child that reads the end of its input finds them closed already
     for (int64_t source : outputs)
         sourceStop(source);
+    rt_process_close_input(id);
 }
 
 extern "C" {

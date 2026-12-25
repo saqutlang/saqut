@@ -142,7 +142,7 @@ Ayar fonksiyonu yoktur (`setNoDelay` gibi); gerçek ihtiyaç çıkarsa eklenir.
 - **Tanıtıcı bitince (`EMFILE`, `ENFILE`):** bağlantı çekirdek kuyruğunda kalır ve `epoll` hazır demeyi sürdürür (denendi); hemen yeniden denemek işlemciyi boşa döndürür. `accept` 5 ms'den 1 s'ye uzayan aralıklarla dener, hata vermez.
 - **Bağlantı sınırı `net`'te yoktur.** Kabul eden kod sınırı kendisi koyar; `http` koyar (§5).
 - **Çok çekirdek:** tek dinleyici, tek kabul eden thread; `spawn` edilen thread'leri zamanlayıcı çekirdeklere dağıtır. `SO_REUSEPORT` ile çekirdek başına dinleyici şimdi yapılmaz.
-- **Panic:** işleyen thread ölürse bağlantı açık kalır (§5'teki kurtarma `http` içindir).
+- **Panic:** işleyen thread ölürse runtime bağlantıyı kapatır (K-162): yanıt başlamadıysa önce 500 gider, başladıysa bağlantı hemen kapanır.
 
 ## 2. Runtime: ne hazır, ne eksik
 
@@ -307,7 +307,7 @@ HttpResponse route(request : HttpRequest) {
 - `content-length`'i ve `connection`'ı kütüphane yazar; kullanıcı bunları ya da `transfer-encoding`'i verirse `reply` hata döner. `HEAD`, 204 ve 304'te gövde gönderilmez. İçinde CR ya da LF olan başlık reddedilir: yoksa kullanıcı verisi yanıta başlık ekleyebilirdi.
 - **Kapatma iki adımlıdır:** önce yazma yönü kapanır, kısa süre okunur, sonra bağlantı kapanır (RFC 9112 §9.6). Denendi: okunmamış veri varken hemen kapatınca istemci yanıt yerine `Connection reset by peer` gördü, iki adımda yanıtı okudu. `net`'te std'nin kullanacağı bir "yazmayı bitir" fonksiyonu gerekir.
 - **İşleyiş:** bağlantıyı okuyan thread isteği `accept`'e verip biter. `reply` yanıtı yazar ve bağlantı kalıcıysa sonraki isteği okuyan yeni thread'i başlatır. Yanıtı bekleyen ayrı thread yoktur ve yanıt sırası kendiliğinden doğrudur.
-- **`reply` hiç çağrılmazsa** (panic ya da unutma) bağlantı ortada kalır. Kayda bir son tarih konur: istek teslim edilince kurulur, `reply` ile kalkar, dolarsa bekçi bağlantıyı kapatır. Bekleyen thread olmadan çalışan bu süre, bekçideki zaman aşımının ikinci kullanımıdır. Açık nokta: denemede sunucu, açık bağlantı sayacı sıfırlanınca kapandı; bekçi saQut kodu çalıştıramadığı için bu yolla kapanan bağlantı sayacı düşürmez. Sayaç `net` kaydında tutulmalıdır, yoksa bir panikten sonra `server.close()` bitmez.
+- **`reply` hiç çağrılmazsa** (unutma) bağlantı ortada kalır; panic’te süre beklenmez, 500 hemen gider (K-162). Kayda bir son tarih konur: istek teslim edilince kurulur, `reply` ile kalkar, dolarsa bekçi bağlantıyı kapatır. Bekleyen thread olmadan çalışan bu süre, bekçideki zaman aşımının ikinci kullanımıdır. Açık nokta: denemede sunucu, açık bağlantı sayacı sıfırlanınca kapandı; bekçi saQut kodu çalıştıramadığı için bu yolla kapanan bağlantı sayacı düşürmez. Sayaç `net` kaydında tutulmalıdır, yoksa bir panikten sonra `server.close()` bitmez.
 - **Süreler (öneri):** isteğin tamamı 30 s, boş kalıcı bağlantı 60 s, `reply` 60 s. İsteğe toplam süre konur; yalnız "ilerleme" ölçülseydi saniyede bir bayt gönderen istemci bağlantıyı sonsuza dek tutardı.
 - **Bağlantı sınırı (öneri):** 1.024; dolunca yeni bağlantı kabul edilmez, çekirdek kuyruğunda bekler.
 

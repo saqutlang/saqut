@@ -5,6 +5,7 @@
 #include "runtime/http_response.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -46,6 +47,7 @@ bool httpClaim(int64_t id, HttpExchange &exchange, std::string &why) {
     else
         httpTable().exchanges.erase(found);
     exchange.keepAlive = exchange.keepAlive && !exchange.server->closed;
+    resourceForget(httpAbandon, id); // `resourceForget` takes a leaf lock
     return true;
 }
 
@@ -58,18 +60,36 @@ int64_t httpFinishResponse(const HttpExchange &exchange) {
 }
 
 void httpAbandon(int64_t id) {
-    int64_t connection, timer;
+    HttpExchange exchange;
+    bool started = false;
     {
         std::lock_guard<std::mutex> lock(httpTable().lock);
-        auto body = httpTable().bodies.find(id);
-        if (body == httpTable().bodies.end())
+        if (auto found = httpTable().exchanges.find(id); found != httpTable().exchanges.end()) {
+            // a `read` of the body may have been cut off: the answer can still go out
+            exchange = std::move(found->second);
+            httpTable().exchanges.erase(found);
+        } else if (auto body = httpTable().bodies.find(id); body != httpTable().bodies.end()) {
+            started = true;
+            exchange = std::move(body->second.exchange);
+            httpTable().bodies.erase(body);
+        } else {
             return;
-        connection = body->second.exchange.connection;
-        timer = body->second.exchange.timer;
-        httpTable().bodies.erase(body);
+        }
     }
-    cancelScheduled(timer);
-    netCloseConnection(connection);
+    cancelScheduled(exchange.timer);
+    if (started)
+        return netCloseConnection(exchange.connection);
+    if (compilerMutation() == 1009) // mutation 1009: no 500, the connection is just closed
+        return netCloseConnection(exchange.connection);
+    // every wait below is bounded: by the reply time, then by the linger time
+    netSetTimeout(exchange.connection, exchange.server->times.replyMillis);
+    std::string why;
+    // nothing about the panic goes to the client
+    if (netWrite(exchange.connection,
+                 serializeResponse(500, {{"Content-Type", "text/plain; charset=utf-8"}},
+                                   "Internal Server Error\n", exchange.head, true),
+                 why))
+        httpLingerClose(exchange.connection, exchange.server->times.lingerMillis);
 }
 
 bool httpTakeRequest(int64_t id, HttpRequestData &request) {
