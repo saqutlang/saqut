@@ -8,6 +8,7 @@
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/process.h"
+#include "runtime/process_orphan.h"
 #include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
@@ -236,13 +237,6 @@ int64_t deadlineIn(int milliseconds) {
     return milliseconds > 0 ? nowNanos() + int64_t{milliseconds} * 1000000 : kNoDeadline;
 }
 
-// On the watcher's thread: a child of a dead `exec` ended.
-void reapAbandoned(int64_t ticket) {
-    int pidfd = static_cast<int>(ticket >> 32);
-    reapChild(static_cast<pid_t>(ticket & 0xffffffff));
-    close(pidfd);
-}
-
 // One `exec`: the pipes and the pidfd in an epoll descriptor of its own, which the watcher waits
 // for; so writing the input and reading both outputs happen at the same time.
 class Exec : public Abandonable {
@@ -264,8 +258,8 @@ class Exec : public Abandonable {
     Exec(const Exec &) = delete;
     Exec &operator=(const Exec &) = delete;
 
-    // The thread died while the child ran: the pipes close, the child is left to run and is
-    // reaped when it ends (K-139).
+    // The thread died while the child ran: the pipes close, the child is left to run (until its
+    // time limit, if it has one) and is reaped when it ends (K-139).
     void abandon() override {
         if (epoll_ >= 0)
             closeDescriptor(epoll_);
@@ -274,9 +268,8 @@ class Exec : public Abandonable {
         closeAndForget(child_.out);
         closeAndForget(child_.err);
         if (child_.pid > 0 && !reaped_) {
-            int64_t ticket = (static_cast<int64_t>(child_.pidfd) << 32) | child_.pid;
-            if (watchOnce(child_.pidfd, reapAbandoned, ticket))
-                child_.pidfd = -1;
+            orphanChild(child_.pid, child_.pidfd, settings_.ownGroup, deadline_);
+            child_.pidfd = -1; // no longer this object's to close
         }
         child_.pid = -1; // no longer this object's to kill
         // the object itself stays with the dead frame: its buffers need not
@@ -288,7 +281,7 @@ class Exec : public Abandonable {
     int run(std::vector<std::string> &arguments, bool withInput) {
         if (int error = spawnChild(arguments, withInput, settings_, child_))
             return error;
-        int64_t deadline = deadlineIn(timeout_);
+        deadline_ = deadlineIn(timeout_);
         epoll_ = epoll_create1(EPOLL_CLOEXEC);
         if (epoll_ < 0)
             return errno;
@@ -303,13 +296,13 @@ class Exec : public Abandonable {
                 return errno;
         }
         while (!reaped_) {
-            if (deadline != kNoDeadline && nowNanos() >= deadline)
+            if (deadline_ != kNoDeadline && nowNanos() >= deadline_)
                 // a child that ended in time did not time out, however late this thread runs
                 return hasEnded(child_.pid) ? finish() : kErrorTimedOut;
             epoll_event events[4];
             int count = epoll_wait(epoll_, events, 4, 0);
             if (count <= 0) {
-                WaitResult waited = armDescriptor(epoll_, IoDirection::Read, deadline);
+                WaitResult waited = armDescriptor(epoll_, IoDirection::Read, deadline_);
                 if (waited == WaitResult::Ready)
                     waited = awaitDescriptor();
                 if (waited != WaitResult::Ready && waited != WaitResult::TimedOut)
@@ -400,6 +393,7 @@ class Exec : public Abandonable {
 
     SpawnSettings settings_;
     int timeout_;
+    int64_t deadline_ = kNoDeadline;
     Child child_;
     int epoll_ = -1;
     bool reaped_ = false;

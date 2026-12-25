@@ -1,0 +1,122 @@
+// The time limit of an `exec` holds after its thread died: the child and its group are killed and
+// the child is reaped. A child that ended before the limit leaves what it started alone.
+// TEMP_DIR
+// OUTPUT: expired: child gone true, group gone true, descriptors back true
+// OUTPUT: early: child gone true, group lives true, descriptors back true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { exec, ExecResult, ProcessOptions } from "process";
+import { list, existsFile, readFile } from "fs";
+import { sleep } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(10);
+    }
+    return false;
+}
+
+// No event tells that another process did something: the path is looked at again.
+bool becomes(path : string, there : bool) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (existsFile(path) == there) {
+            return true;
+        }
+        sleep(10);
+    }
+    return false;
+}
+
+// Killed, or reaped by init and gone: a process without a command line.
+bool ended(pid : string) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (!existsFile("/proc/" + pid)) {
+            return true;
+        }
+        let status : byte[] = readFile("/proc/" + pid + "/status") catch e {
+            return true;
+        };
+        if ((status as string).contains("State:\tZ")) {
+            return true;
+        }
+        sleep(10);
+    }
+    return false;
+}
+
+string number(path : string) {
+    let data : byte[] = readFile(path) catch e {
+        print(e.message);
+        yield [];
+    };
+    return (data as string).trim();
+}
+
+void group(script : string, limit : int, go : channel<int>, die : channel<int>) {
+    go.onMessage(void(v : int) {
+        let options : ProcessOptions = {timeout = limit};
+        let r : ExecResult = exec("sh", ["-c", script], options) catch e {
+            print(e.message);
+            return;
+        };
+        print("exec returned");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+// The thread dies when the child has said its number.
+void start(script : string, limit : int) {
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    spawn group(script, limit, go, die);
+    becomes("pid", true);
+    die.send(0);
+}
+
+Result<void> run() {
+    // a child that takes a while, so that the runtime opens what it waits with: not counted
+    let warm : int = exec("sleep", ["0.2"])?.code;
+    let before : int = descriptors();
+
+    start("sleep 60 >/dev/null 2>&1 & echo $! > grand; echo $$ > pid.new; mv pid.new pid; wait",
+          3000);
+    let child : string = number("pid");
+    let grand : string = number("grand");
+    let childGone : bool = becomes("/proc/" + child, false);
+    print("expired: child gone " + childGone.toString() + ", group gone "
+          + ended(grand).toString() + ", descriptors back " + settles(before).toString());
+
+    exec("rm", ["pid"])?;
+    // ends as soon as its output breaks; what it started looks at the group after the limit
+    start("trap '' PIPE; (sleep 6; : > survived) >/dev/null 2>&1 & echo $$ > pid.new; "
+              + "mv pid.new pid; while echo x 2>/dev/null; do sleep 0.02; done",
+          4000);
+    child = number("pid");
+    childGone = becomes("/proc/" + child, false);
+    print("early: child gone " + childGone.toString() + ", group lives "
+          + becomes("survived", true).toString() + ", descriptors back "
+          + settles(before).toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
