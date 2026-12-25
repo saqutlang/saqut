@@ -40,6 +40,9 @@ bool httpBodyWrite(int64_t exchange, const std::string &data, std::string &why);
 // Like `httpReply`: the connection to read the next request from, 0, or -1.
 int64_t httpBodyClose(int64_t exchange, std::string &why);
 
+// Answers 101 and hands the connection over to `net`: its id, or -1 with `why`.
+int64_t httpUpgrade(int64_t exchange, const HttpFields &fields, std::string &why);
+
 // Stops listening, closes what waits for a request; a waiting `accept` returns.
 void httpClose(int64_t server);
 

@@ -2,10 +2,11 @@
 // An HTTP/1.1 server and client (docs/research/native-libraries.md §4, §5). Reading, checking and
 // framing are C++ (src/runtime/http_*.cpp, with llhttp); what is not hot or security critical is here.
 
-import { isDirectory, isFile, readFile } from "fs";
+import { isDirectory, isFile, readFile, fileInfo, openRead, File, FileInfo } from "fs";
 import { extension } from "path";
-import { parseUrl, resolveUrl, Url } from "url";
+import { parseUrl, resolveUrl, parseQuery, Url, QueryPair } from "url";
 import { monotonicNanos } from "time";
+import { Connection } from "net";
 
 long httpServerOpen(address : string, port : int, settings : long[], why : byte[])
     : rt_http_open from "runtime";
@@ -15,6 +16,10 @@ bool httpBegin(exchange : long, status : int, fields : string[], why : byte[]) :
     from "runtime";
 bool httpPush(body : long, data : byte[], why : byte[]) : rt_http_body_write from "runtime";
 long httpFinish(body : long, why : byte[]) : rt_http_body_close from "runtime";
+long httpSwitch(exchange : long, fields : string[], why : byte[]) : rt_http_upgrade
+    from "runtime";
+string httpPeer(connection : long) : rt_net_remote_address from "runtime";
+int httpPeerPort(connection : long) : rt_net_remote_port from "runtime";
 int httpPort(server : long) : rt_http_port from "runtime";
 long httpNextConnection(server : long) : rt_http_next_connection from "runtime";
 void httpServe(connection : long) : rt_http_serve from "runtime";
@@ -53,10 +58,12 @@ export struct HttpServer {
     port : int;
 }
 
-// One request and the way to answer it.
+// One request and the way to answer it; `address` is the numeric address of the client (of the
+// proxy, when there is one).
 export struct HttpExchange {
     id : long;
     request : HttpRequest;
+    address : string;
 }
 
 // Reads one request of a connection; the thread that replies starts the next one.
@@ -151,12 +158,12 @@ export Result<opt<HttpExchange>> accept(self : HttpServer) {
             continue; // its time ran out before anybody asked for it
         }
         let headers : HttpHeader[] = [];
-        for (let i : int = 3; i + 1 < texts.length; i += 2) {
+        for (let i : int = 4; i + 1 < texts.length; i += 2) {
             headers.push({name = texts[i], value = texts[i + 1]});
         }
         let request : HttpRequest = {method = texts[0], path = texts[1], query = texts[2],
                                      headers = headers, body = body};
-        let exchange : HttpExchange = {id = id, request = request};
+        let exchange : HttpExchange = {id = id, request = request, address = texts[3]};
         return exchange;
     }
     return null;
@@ -197,6 +204,29 @@ export Result<byte[]> read(self : HttpExchange, max : int) {
         return Error("read: " + why as string);
     }
     return data;
+}
+
+// Answers `101 Switching Protocols` with `headers` (`Upgrade` among them; `Connection: Upgrade` is
+// written by the library) and hands the connection over: read, write and close it with the
+// functions of "net". Only for a request with `Upgrade` and `Connection: upgrade`; bytes that the
+// client sent before the answer are an error.
+export Result<Connection> upgrade(self : HttpExchange, headers : HttpHeader[]) {
+    let asked : string = headerValue(self.request.headers, "connection") ?? "";
+    let listed : bool = false;
+    for (const part : string in asked.split(",")) {
+        listed = listed || httpSameName(part.trim(), "upgrade");
+    }
+    if (!listed || headerValue(self.request.headers, "upgrade") == null) {
+        return Error("upgrade: the request does not ask for one");
+    }
+    let why : byte[] = [];
+    let id : long = httpSwitch(self.id, httpFlat(headers), why);
+    if (id < 0) {
+        return Error("upgrade: " + why as string);
+    }
+    let connection : Connection = {id = id, remoteAddress = httpPeer(id),
+                                   remotePort = httpPeerPort(id)};
+    return connection;
 }
 
 // The body of a response that `start` began.
@@ -308,56 +338,30 @@ export opt<string[]> matchPath(pattern : string, path : string) {
 
 // ---- files
 
-string httpContentType(path : string) {
+// The content type that the extension of `path` stands for, "application/octet-stream" for an
+// unknown one.
+export string mimeType(path : string) {
     let kind : string = extension(path);
-    let text : string = "; charset=utf-8";
-    if (httpSameName(kind, ".html") || httpSameName(kind, ".htm")) {
-        return "text/html" + text;
+    let texts : string[] = [".html", "text/html", ".htm", "text/html", ".css", "text/css",
+        ".js", "text/javascript", ".mjs", "text/javascript", ".json", "application/json",
+        ".svg", "image/svg+xml", ".txt", "text/plain", ".xml", "application/xml",
+        ".csv", "text/csv", ".md", "text/markdown"];
+    let others : string[] = [".png", "image/png", ".jpg", "image/jpeg", ".jpeg", "image/jpeg",
+        ".gif", "image/gif", ".webp", "image/webp", ".avif", "image/avif",
+        ".ico", "image/x-icon", ".woff", "font/woff", ".woff2", "font/woff2", ".ttf", "font/ttf",
+        ".otf", "font/otf", ".pdf", "application/pdf", ".wasm", "application/wasm",
+        ".zip", "application/zip", ".gz", "application/gzip", ".tar", "application/x-tar",
+        ".mp3", "audio/mpeg", ".ogg", "audio/ogg", ".wav", "audio/wav", ".mp4", "video/mp4",
+        ".webm", "video/webm"];
+    for (let i : int = 0; i < texts.length; i += 2) {
+        if (httpSameName(kind, texts[i])) {
+            return texts[i + 1] + "; charset=utf-8";
+        }
     }
-    if (httpSameName(kind, ".css")) {
-        return "text/css" + text;
-    }
-    if (httpSameName(kind, ".js") || httpSameName(kind, ".mjs")) {
-        return "text/javascript" + text;
-    }
-    if (httpSameName(kind, ".json")) {
-        return "application/json" + text;
-    }
-    if (httpSameName(kind, ".svg")) {
-        return "image/svg+xml" + text;
-    }
-    if (httpSameName(kind, ".txt")) {
-        return "text/plain" + text;
-    }
-    if (httpSameName(kind, ".xml")) {
-        return "application/xml" + text;
-    }
-    if (httpSameName(kind, ".png")) {
-        return "image/png";
-    }
-    if (httpSameName(kind, ".jpg") || httpSameName(kind, ".jpeg")) {
-        return "image/jpeg";
-    }
-    if (httpSameName(kind, ".gif")) {
-        return "image/gif";
-    }
-    if (httpSameName(kind, ".webp")) {
-        return "image/webp";
-    }
-    if (httpSameName(kind, ".ico")) {
-        return "image/x-icon";
-    }
-    if (httpSameName(kind, ".woff")) {
-        return "font/woff";
-    }
-    if (httpSameName(kind, ".woff2")) {
-        return "font/woff2";
-    }
-    if (httpSameName(kind, ".pdf")) {
-        return "application/pdf";
-    }
-    if (httpSameName(kind, ".wasm")) {
-        return "application/wasm";
+    for (let i : int = 0; i < others.length; i += 2) {
+        if (httpSameName(kind, others[i])) {
+            return others[i + 1];
+        }
     }
     return "application/octet-stream";
 }
@@ -448,7 +452,7 @@ export HttpResponse fileResponse(root : string, request : HttpRequest) {
     let body : byte[] = readFile(file) catch e {
         return textResponse(404, "not found\n");
     };
-    let headers : HttpHeader[] = [{name = "Content-Type", value = httpContentType(file)}];
+    let headers : HttpHeader[] = [{name = "Content-Type", value = mimeType(file)}];
     return {status = 200, headers = headers, body = body};
 }
 
@@ -743,4 +747,479 @@ export Result<HttpResponse> httpFetch(fetch : HttpFetch) {
 export Result<HttpResponse> httpGet(url : string) {
     let fetch : HttpFetch = {url = url};
     return httpFetch(fetch);
+}
+
+// ======== files with ranges and validators
+
+// The date of `milliseconds` since 1970 in the form of RFC 9110 §5.6.7.
+string httpDate(milliseconds : long) {
+    let seconds : long = milliseconds / 1000;
+    if (seconds < 0) {
+        seconds = 0;
+    }
+    let days : int = (seconds / 86400) as int;
+    let left : int = (seconds % 86400) as int;
+    // the civil date of a day number (H. Hinnant, "chrono-compatible low-level date algorithms")
+    let shifted : int = days + 719468;
+    let era : int = shifted / 146097;
+    let dayOfEra : int = shifted - era * 146097;
+    let yearOfEra : int = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
+    let dayOfYear : int = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+    let marchMonth : int = (5 * dayOfYear + 2) / 153;
+    let day : int = dayOfYear - (153 * marchMonth + 2) / 5 + 1;
+    let month : int = marchMonth + 3;
+    if (marchMonth >= 10) {
+        month = marchMonth - 9;
+    }
+    let year : int = yearOfEra + era * 400;
+    if (month <= 2) {
+        year += 1;
+    }
+    let weekdays : string[] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    let months : string[] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                             "Nov", "Dec"];
+    return weekdays[(days + 4) % 7] + ", " + httpTwo(day) + " " + months[month - 1] + " "
+        + year.toString() + " " + httpTwo(left / 3600) + ":" + httpTwo(left / 60 % 60) + ":"
+        + httpTwo(left % 60) + " GMT";
+}
+
+string httpTwo(number : int) {
+    if (number < 10) {
+        return "0" + number.toString();
+    }
+    return number.toString();
+}
+
+// True when `list` (`If-None-Match`) names `tag`.
+bool httpNamesTag(list : string, tag : string) {
+    for (const part : string in list.split(",")) {
+        let one : string = part.trim();
+        if (one.startsWith("W/")) {
+            one = one.slice(2, one.length);
+        }
+        if (one == "*" || one == tag) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The digits of `text` as a number, -1 when it is none.
+long httpNumber(text : string) {
+    let data : byte[] = text as byte[];
+    if (data.isEmpty() || data.length > 18) {
+        return -1;
+    }
+    let number : long = 0;
+    for (const value : byte in data) {
+        if (value as int < 48 || value as int > 57) {
+            return -1;
+        }
+        number = number * 10 + ((value as int) - 48) as long;
+    }
+    return number;
+}
+
+// The first and last byte that `Range` asks of a file of `size` bytes. null: no usable range, so
+// the whole file; first above last: a range that the file cannot satisfy.
+opt<long[]> httpRange(field : string, size : long) {
+    if (!field.startsWith("bytes=") || field.contains(",")) {
+        return null;
+    }
+    let parts : string[] = field.slice(6, field.length).trim().split("-");
+    if (parts.length != 2) {
+        return null;
+    }
+    let first : long = httpNumber(parts[0]);
+    let last : long = httpNumber(parts[1]);
+    let found : long[] = [1, 0];
+    if (parts[0] == "") {
+        if (last < 0) {
+            return null;
+        }
+        if (last > 0 && size > 0) {
+            found = [size - last, size - 1];
+            if (found[0] < 0) {
+                found[0] = 0;
+            }
+        }
+        return found;
+    }
+    if (first < 0 || parts[1] != "" && (last < 0 || last < first)) {
+        return null;
+    }
+    if (first < size) {
+        if (parts[1] == "" || last >= size) {
+            last = size - 1;
+        }
+        found = [first, last];
+    }
+    return found;
+}
+
+// Sends the file at `path` without holding it in memory: `GET` and `HEAD`, one `Range` (206, or
+// 416), `ETag` and `Last-Modified` (304), the content type from the extension unless `headers`
+// gives one. An error before anything was sent (no such file) leaves the exchange to answer.
+// `path` is used as it is: check what comes from a request (`fileResponse` does).
+export Result<void> replyFile(self : HttpExchange, path : string, headers : HttpHeader[]) {
+    if (self.request.method != "GET" && self.request.method != "HEAD") {
+        let refused : HttpResponse = textResponse(405, "method not allowed\n");
+        refused.headers.push({name = "Allow", value = "GET, HEAD"});
+        return self.reply(refused);
+    }
+    if (!isFile(path)) {
+        return Error("replyFile \"" + path + "\": not a file");
+    }
+    let info : FileInfo = fileInfo(path)?;
+    let tag : string = "\"" + (info.size as<hexadecimal> string) + "-"
+        + (info.modified as<hexadecimal> string) + "\"";
+    let date : string = httpDate(info.modified);
+    let fields : HttpHeader[] = [{name = "ETag", value = tag},
+                                 {name = "Last-Modified", value = date},
+                                 {name = "Accept-Ranges", value = "bytes"}];
+    for (const header : HttpHeader in headers) {
+        fields.push(header);
+    }
+    let known : opt<string> = headerValue(self.request.headers, "if-none-match");
+    let since : opt<string> = headerValue(self.request.headers, "if-modified-since");
+    let fresh : bool = false;
+    if (known != null) {
+        fresh = httpNamesTag(known ?? "", tag);
+    } else if (since != null) {
+        fresh = (since ?? "") == date;
+    }
+    if (fresh) {
+        let nothing : byte[] = [];
+        let unchanged : HttpResponse = {status = 304, headers = fields, body = nothing};
+        return self.reply(unchanged);
+    }
+    if (headerValue(headers, "content-type") == null) {
+        fields.push({name = "Content-Type", value = mimeType(path)});
+    }
+    let status : int = 200;
+    let start : long = 0;
+    let length : long = info.size;
+    let asked : opt<string> = headerValue(self.request.headers, "range");
+    let condition : opt<string> = headerValue(self.request.headers, "if-range");
+    let applies : bool = condition == null || (condition ?? "") == tag || (condition ?? "") == date;
+    if (asked != null && applies && self.request.method == "GET") {
+        let range : opt<long[]> = httpRange(asked ?? "", info.size);
+        if (range != null) {
+            let ends : long[] = range ?? [];
+            if (ends[0] > ends[1]) {
+                let refused : HttpResponse = textResponse(416, "range not satisfiable\n");
+                refused.headers.push({name = "Content-Range",
+                                      value = "bytes */" + info.size.toString()});
+                return self.reply(refused);
+            }
+            status = 206;
+            start = ends[0];
+            length = ends[1] - ends[0] + 1;
+            fields.push({name = "Content-Range", value = "bytes " + start.toString() + "-"
+                         + ends[1].toString() + "/" + info.size.toString()});
+        }
+    }
+    fields.push({name = "Content-Length", value = length.toString()});
+    let file : File = openRead(path)?;
+    let sent : Result<void> = httpSendPart(self, status, fields, file, start, length);
+    file.close();
+    return sent;
+}
+
+export Result<void> replyFile(self : HttpExchange, path : string) {
+    let none : HttpHeader[] = [];
+    return self.replyFile(path, none);
+}
+
+Result<void> httpSendPart(exchange : HttpExchange, status : int, fields : HttpHeader[],
+                          file : File, start : long, length : long) {
+    file.seek(start)?;
+    let body : HttpBody = exchange.start(status, fields)?;
+    let left : long = length;
+    if (exchange.request.method == "HEAD") {
+        left = 0;
+    }
+    while (left > 0) {
+        let size : int = 65536;
+        if (left < 65536) {
+            size = left as int;
+        }
+        let part : byte[] = file.read(size)?;
+        if (part.isEmpty()) {
+            break; // the file became shorter: `close` reports it
+        }
+        body.write(part)?;
+        left -= part.length as long;
+    }
+    return body.close();
+}
+
+// ======== what requests carry
+
+// The pairs of the query string, decoded.
+export QueryPair[] queryPairs(self : HttpRequest) {
+    return parseQuery(self.query);
+}
+
+// The media type of `Content-Type`, in lower case and without parameters.
+string httpMediaType(headers : HttpHeader[]) {
+    let field : string = headerValue(headers, "content-type") ?? "";
+    let parts : string[] = field.split(";");
+    let data : byte[] = parts[0].trim() as byte[];
+    for (let i : int = 0; i < data.length; i += 1) {
+        if (data[i] as int >= 65 && data[i] as int <= 90) {
+            data[i] = ((data[i] as int) + 32) as byte;
+        }
+    }
+    return data as string;
+}
+
+// The pairs of an `application/x-www-form-urlencoded` body, decoded.
+export Result<QueryPair[]> formPairs(self : HttpRequest) {
+    let kind : string = httpMediaType(self.headers);
+    if (kind != "application/x-www-form-urlencoded") {
+        return Error("formPairs: expected application/x-www-form-urlencoded, found \"" + kind
+                     + "\"");
+    }
+    return parseQuery(self.body as string);
+}
+
+// The cookies that the client sent, in order and as they are (no decoding).
+export QueryPair[] cookies(request : HttpRequest) {
+    let found : QueryPair[] = [];
+    for (const header : HttpHeader in request.headers) {
+        if (!httpSameName(header.name, "cookie")) {
+            continue;
+        }
+        for (const part : string in header.value.split(";")) {
+            let pieces : string[] = part.trim().split("=");
+            if (pieces.length < 2 || pieces[0] == "") {
+                continue;
+            }
+            let name : string = pieces.removeAt(0);
+            let value : string = pieces.join("=");
+            if (value.length >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                value = value.slice(1, value.length - 1);
+            }
+            found.push({name = name, value = value});
+        }
+    }
+    return found;
+}
+
+// The attributes of a cookie; every field may be left out. `maxAge` is in seconds, `sameSite` is
+// "Strict", "Lax" or "None".
+export struct CookieOptions {
+    path : opt<string>;
+    domain : opt<string>;
+    maxAge : opt<int>;
+    httpOnly : opt<bool>;
+    secure : opt<bool>;
+    sameSite : opt<string>;
+}
+
+// Printable ASCII without what `forbidden` holds.
+bool httpIsCookieText(text : string, forbidden : string) {
+    let refused : byte[] = forbidden as byte[];
+    for (const value : byte in text as byte[]) {
+        if (value as int < 32 || value as int >= 127 || refused.contains(value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The `Set-Cookie` header for a response. An error for a name or value that a cookie cannot hold:
+// encode such a value first (`urlEncode` of "encoding").
+export Result<HttpHeader> setCookie(name : string, value : string, options : CookieOptions) {
+    if (!httpIsToken(name)) {
+        return Error("setCookie: bad cookie name \"" + name + "\"");
+    }
+    if (!httpIsCookieText(value, " \",;\\")) {
+        return Error("setCookie \"" + name + "\": the value holds a space, quote, comma, "
+                     + "semicolon, backslash or control byte");
+    }
+    let text : string = name + "=" + value;
+    let path : string = options.path ?? "";
+    let domain : string = options.domain ?? "";
+    if (!httpIsCookieText(path, ";") || !httpIsCookieText(domain, " ;,")) {
+        return Error("setCookie \"" + name + "\": bad `path` or `domain`");
+    }
+    if (path != "") {
+        text = text + "; Path=" + path;
+    }
+    if (domain != "") {
+        text = text + "; Domain=" + domain;
+    }
+    if (options.maxAge != null) {
+        text = text + "; Max-Age=" + (options.maxAge ?? 0).toString();
+    }
+    if (options.httpOnly ?? false) {
+        text = text + "; HttpOnly";
+    }
+    if (options.secure ?? false) {
+        text = text + "; Secure";
+    }
+    let site : string = options.sameSite ?? "";
+    if (site != "") {
+        if (site != "Strict" && site != "Lax" && site != "None") {
+            return Error("setCookie \"" + name + "\": `sameSite` is Strict, Lax or None");
+        }
+        text = text + "; SameSite=" + site;
+    }
+    let header : HttpHeader = {name = "Set-Cookie", value = text};
+    return header;
+}
+
+// ======== multipart/form-data (RFC 7578)
+
+// One field of a form; `fileName` is there for a file.
+export struct FormPart {
+    name : string;
+    fileName : opt<string>;
+    contentType : opt<string>;
+    data : byte[];
+}
+
+// The first position at or after `start` where `mark` begins, or -1.
+int httpFindBytes(data : byte[], mark : byte[], start : int) {
+    for (let i : int = start; i + mark.length <= data.length; i += 1) {
+        let at : int = 0;
+        while (at < mark.length && data[i + at] == mark[at]) {
+            at += 1;
+        }
+        if (at == mark.length) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+string httpBytes(data : byte[], start : int, stop : int) {
+    let part : byte[] = [];
+    for (let i : int = start; i < stop; i += 1) {
+        part.push(data[i]);
+    }
+    return part as string;
+}
+
+// The value of the parameter `name` in `form-data; a="b"; c=d`; null when it is not there.
+opt<string> httpParameter(field : string, name : string) {
+    let data : byte[] = field as byte[];
+    let i : int = 0;
+    while (i < data.length && data[i] as int != 59) {
+        i += 1;
+    }
+    while (i < data.length) {
+        i += 1;
+        let from_ : int = i;
+        while (i < data.length && data[i] as int != 61 && data[i] as int != 59) {
+            i += 1;
+        }
+        let key : string = httpBytes(data, from_, i).trim();
+        let value : byte[] = [];
+        if (i < data.length && data[i] as int == 61) {
+            i += 1;
+            if (i < data.length && data[i] as int == 34) {
+                i += 1;
+                while (i < data.length && data[i] as int != 34) {
+                    if (data[i] as int == 92 && i + 1 < data.length
+                        && (data[i + 1] as int == 34 || data[i + 1] as int == 92)) {
+                        i += 1;
+                    }
+                    value.push(data[i]);
+                    i += 1;
+                }
+                while (i < data.length && data[i] as int != 59) {
+                    i += 1;
+                }
+            } else {
+                while (i < data.length && data[i] as int != 59) {
+                    value.push(data[i]);
+                    i += 1;
+                }
+            }
+        }
+        if (httpSameName(key, name)) {
+            return value as string;
+        }
+    }
+    return null;
+}
+
+// The header section of one part.
+Result<FormPart> httpPartHead(text : string) {
+    let fields : HttpHeader[] = [];
+    for (const line : string in text.split("\r\n")) {
+        let pieces : string[] = line.split(":");
+        if (pieces.length < 2) {
+            return Error("parseMultipart: bad header line \"" + line + "\"");
+        }
+        let name : string = pieces.removeAt(0);
+        fields.push({name = name, value = pieces.join(":").trim()});
+    }
+    let disposition : string = headerValue(fields, "content-disposition") ?? "";
+    let name : opt<string> = httpParameter(disposition, "name");
+    if (!disposition.startsWith("form-data") || name == null) {
+        return Error("parseMultipart: a part without `Content-Disposition: form-data; name=`");
+    }
+    let nothing : byte[] = [];
+    let part : FormPart = {name = name ?? "", data = nothing};
+    part.fileName = httpParameter(disposition, "filename");
+    part.contentType = headerValue(fields, "content-type");
+    return part;
+}
+
+// The parts of a `multipart/form-data` body that is in memory (at most 1000). On a server with
+// `streamBodies` read the body first and put it into `request.body`.
+export Result<FormPart[]> parseMultipart(request : HttpRequest) {
+    if (httpMediaType(request.headers) != "multipart/form-data") {
+        return Error("parseMultipart: the Content-Type is not multipart/form-data");
+    }
+    let boundary : string = httpParameter(headerValue(request.headers, "content-type") ?? "",
+                                          "boundary") ?? "";
+    if (boundary == "" || boundary.byteLength > 70) {
+        return Error("parseMultipart: missing or too long boundary");
+    }
+    let data : byte[] = copy request.body;
+    let first : byte[] = ("--" + boundary) as byte[];
+    let next : byte[] = ("\r\n--" + boundary) as byte[];
+    let blank : byte[] = "\r\n\r\n" as byte[];
+    let at : int = 0;
+    if (httpFindBytes(data, first, 0) != 0) {
+        at = httpFindBytes(data, next, 0); // behind a preamble
+        if (at < 0) {
+            return Error("parseMultipart: the boundary is not in the body");
+        }
+        at += 2;
+    }
+    at += first.length;
+    let parts : FormPart[] = [];
+    while (true) {
+        if (at + 2 > data.length) {
+            return Error("parseMultipart: the body ends in the middle");
+        }
+        let mark : string = httpBytes(data, at, at + 2);
+        if (mark == "--") {
+            return parts;
+        }
+        if (mark != "\r\n" || parts.length >= 1000) {
+            return Error("parseMultipart: bad delimiter or more than 1000 parts");
+        }
+        let head : int = httpFindBytes(data, blank, at + 2);
+        if (head < 0 || head - at > 8192) {
+            return Error("parseMultipart: the header section of a part does not end");
+        }
+        let part : FormPart = httpPartHead(httpBytes(data, at + 2, head))?;
+        let stop : int = httpFindBytes(data, next, head + 4);
+        if (stop < 0) {
+            return Error("parseMultipart: the last boundary is missing");
+        }
+        for (let i : int = head + 4; i < stop; i += 1) {
+            part.data.push(data[i]);
+        }
+        parts.push(part);
+        at = stop + next.length;
+    }
+    return parts;
 }

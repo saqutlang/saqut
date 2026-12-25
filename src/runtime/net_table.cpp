@@ -87,6 +87,16 @@ void netWakeWriters(NetRecord &record) {
     record.writersWaiting.clear();
 }
 
+std::shared_ptr<NetAttachment> netDetach(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return nullptr;
+    std::lock_guard<std::mutex> lock(record->lock);
+    std::shared_ptr<NetAttachment> attachment = std::move(record->attachment);
+    record->attachment = nullptr;
+    return attachment;
+}
+
 void netRemove(int64_t id, NetKind kind) {
     std::shared_ptr<NetRecord> record = netFind(id, kind);
     if (!record)

@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with `-I`
 sys.dont_write_bytecode = True
 import http_client
+import http_files
 import http_stream
 
 SERVER = r"""
@@ -708,6 +709,12 @@ def main():
         built = subprocess.run([saqut, "build", str(stream), "-o", str(streamer)],
                                capture_output=True, timeout=300)
         check("build of the streaming server", (0, b""), (built.returncode, built.stderr))
+        files = work / "files.sqt"
+        files.write_text(http_files.SERVER)
+        giver = work / "giver"
+        built = subprocess.run([saqut, "build", str(files), "-o", str(giver)],
+                               capture_output=True, timeout=300)
+        check("build of the file server", (0, b""), (built.returncode, built.stderr))
         with ThreadPoolExecutor(4) as pool:
             jobs = []
             if wanted:
@@ -717,10 +724,13 @@ def main():
                         jobs.append(pool.submit(guarded, name, by_name[name], run, site))
                     elif name == "client":
                         jobs.append(pool.submit(guarded, name, http_client.run_clients,
-                                                [str(fetcher)], work, check))
+                                                [saqut, "run", str(client), "--"], work, check))
                     elif name == "stream":
                         jobs.append(pool.submit(guarded, name, http_stream.run_stream,
-                                                [str(streamer)], check))
+                                                [saqut, "run", str(stream), "--"], check))
+                    elif name == "files":
+                        jobs.append(pool.submit(guarded, name, http_files.run_files,
+                                                [saqut, "run", str(files), "--"], work, check))
                     elif name == "shared":
                         jobs.append(pool.submit(guarded, name, serve_all, run, site, name))
             else:
@@ -734,6 +744,8 @@ def main():
                                         [str(fetcher)], work, check))
                 jobs.append(pool.submit(guarded, "stream", http_stream.run_stream,
                                         [str(streamer)], check))
+                jobs.append(pool.submit(guarded, "files", http_files.run_files, [str(giver)],
+                                        work, check))
             for job in jobs:
                 job.result()
     finally:

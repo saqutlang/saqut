@@ -22,6 +22,7 @@ struct HttpRequestData {
     std::string query; // as sent, without the `?`
     std::vector<std::pair<std::string, std::string>> headers; // names in lower case
     std::string body;
+    std::string address; // of the peer, filled when the request is handed over
     bool http10 = false;
     bool keepAlive = false;
 };

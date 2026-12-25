@@ -46,6 +46,8 @@ std::shared_ptr<NetRecord> netFind(int64_t id, NetKind kind);
 // False: the connection is closed already.
 bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachment);
 std::shared_ptr<NetAttachment> netAttachment(int64_t connection);
+// Takes the attachment away without closing the connection; `closed` will not be called.
+std::shared_ptr<NetAttachment> netDetach(int64_t connection);
 // Wakes everybody who waits on it and closes it; nothing happens the second time.
 void netRemove(int64_t id, NetKind kind);
 // Under the record's lock: the threads that wait for the write turn look again.

@@ -58,11 +58,16 @@ int64_t httpFinishResponse(const HttpExchange &exchange) {
 }
 
 bool httpTakeRequest(int64_t id, HttpRequestData &request) {
-    std::lock_guard<std::mutex> lock(httpTable().lock);
-    auto found = httpTable().exchanges.find(id);
-    if (found == httpTable().exchanges.end())
-        return false;
-    request = std::move(found->second.request);
+    int64_t connection;
+    {
+        std::lock_guard<std::mutex> lock(httpTable().lock);
+        auto found = httpTable().exchanges.find(id);
+        if (found == httpTable().exchanges.end())
+            return false;
+        request = std::move(found->second.request);
+        connection = found->second.connection;
+    }
+    request.address = netRemoteAddress(connection); // no `net` call under the lock
     return true;
 }
 

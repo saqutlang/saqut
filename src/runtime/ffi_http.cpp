@@ -80,14 +80,14 @@ int64_t rt_http_accept(int64_t server) {
     return httpAccept(server);
 }
 
-// `texts` <- method, path, query, then name and value of every field.
+// `texts` <- method, path, query, address, then name and value of every field.
 bool rt_http_request(int64_t exchange, void *texts, void *body) {
     stackHeadroom();
     HttpRequestData request;
     if (!httpTakeRequest(exchange, request))
         return false;
     std::vector<std::string> strings = {std::move(request.method), std::move(request.path),
-                                        std::move(request.query)};
+                                        std::move(request.query), std::move(request.address)};
     for (auto &[name, value] : request.headers) {
         strings.push_back(std::move(name));
         strings.push_back(std::move(value));
@@ -157,6 +157,20 @@ int64_t rt_http_body_close(int64_t exchange, void *why) {
     stackHeadroom();
     std::string text;
     int64_t result = httpBodyClose(exchange, text);
+    if (result < 0)
+        fillBytes(why, text);
+    return result;
+}
+
+int64_t rt_http_upgrade(int64_t exchange, void *fields, void *why) {
+    stackHeadroom();
+    std::string text;
+    int64_t result = -1;
+    try {
+        result = httpUpgrade(exchange, pairsOf(fields), text);
+    } catch (const std::bad_alloc &) {
+        text = "out of memory";
+    }
     if (result < 0)
         fillBytes(why, text);
     return result;
