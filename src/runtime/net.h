@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace saqut::rt {
 
@@ -24,6 +25,11 @@ bool netFinishWriting(int64_t connection, std::string &why);
 void netSetTimeout(int64_t connection, int milliseconds);
 void netCloseConnection(int64_t connection);
 void netCloseListener(int64_t listener);
+
+// The numeric addresses of `host`; false with `why`.
+bool netLookup(const std::string &host, std::vector<std::string> &addresses, std::string &why);
+// Empty when there is no such connection.
+std::string netLocalAddress(int64_t connection);
 
 // Empty / 0 when there is no such record.
 // True: an open connection with nothing to read: not closed by the peer, no stray bytes.

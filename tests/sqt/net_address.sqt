@@ -1,0 +1,42 @@
+// The addresses of both ends and `lookup`.
+// OUTPUT: 127.0.0.1 127.0.0.1
+// OUTPUT: 127.0.0.1
+// OUTPUT: ::1
+// OUTPUT: true
+// OUTPUT: lookup "": not a host name or address
+// OUTPUT: true
+// OUTPUT: localAddress: the connection is closed
+// NO_LEAK
+import { tcpListen, tcpConnect, lookup, Connection, Listener } from "net";
+
+Result<void> run() {
+    let listener : Listener = tcpListen("127.0.0.1", 0)?;
+    let connection : Connection = tcpConnect("127.0.0.1", listener.port, 2000)?;
+    print(connection.localAddress()? + " " + connection.remoteAddress);
+    print(lookup("127.0.0.1")?.join(" "));
+    print(lookup("::1")?.join(" "));
+    print((lookup("localhost")?.length > 0).toString());
+    let empty : string[] = lookup("") catch e {
+        print(e.message);
+        yield [];
+    };
+    let unknown : string[] = lookup("no-such-host.invalid") catch e {
+        print(e.message.startsWith("lookup \"no-such-host.invalid\": ").toString());
+        yield [];
+    };
+    connection.close();
+    let gone : string = connection.localAddress() catch e {
+        print(e.message);
+        yield "";
+    };
+    listener.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
