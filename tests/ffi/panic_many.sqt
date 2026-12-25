@@ -1,0 +1,33 @@
+// Very many threads that panic in an `extern` call: the runtime leaves nothing behind, neither a
+// message nor a buffer (a panic runs no destructor).
+// OUTPUT: true
+// STDERR: the C function `probe_null` returned NULL
+extern "libsaqutprobe.so" {
+    string probe_null();
+    c_long probe_resident_kb();
+}
+
+void dies(done : channel<int>) {
+    done.send(1);
+    let text : string = probe_null();
+}
+
+void many(rounds : int) {
+    let done : channel<int> = channel<int>(500);
+    for (let round : int = 0; round < rounds; round += 1) {
+        for (let i : int = 0; i < 500; i += 1) {
+            spawn dies(done);
+        }
+        for (let i : int = 0; i < 500; i += 1) {
+            done.receive();
+        }
+    }
+}
+
+int main() {
+    many(40); // the pools are as large as they get
+    let before : long = probe_resident_kb();
+    many(400);
+    print((probe_resident_kb() - before < 12000) as string);
+    return 0;
+}

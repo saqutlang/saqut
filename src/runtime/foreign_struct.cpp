@@ -134,9 +134,12 @@ int64_t rt_foreign_unpack_text(int64_t base, int64_t offset, int32_t optional) {
 
 // A `string` field, after every handle of the call is owned.
 void rt_foreign_require_field(int64_t text, void *name) {
-    if (text == 0)
-        foreignFail("the C function `" + foreignFunctionName() + "` left NULL in the field `" +
-                    std::string(stringBytes(name)) + "`; declare it `opt<string>` to accept that");
+    if (text == 0) {
+        setForeignPanic("the C function `" + foreignFunctionName() + "` left NULL in the field `" +
+                        std::string(stringBytes(name)) +
+                        "`; declare it `opt<string>` to accept that");
+        foreignFail();
+    }
 }
 
 // The object read from `base`, as reference bits; a NULL struct has none.

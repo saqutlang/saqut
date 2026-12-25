@@ -109,10 +109,7 @@ void foreignRaise(int32_t code) {
     rt_panic(code, call.file ? stringText(call.file) : nullptr, call.line, call.column);
 }
 
-void foreignFail(const std::string &what) {
-    setForeignPanic(what);
-    foreignRaise(PANIC_FOREIGN);
-}
+void foreignFail() { foreignRaise(PANIC_FOREIGN); }
 
 uint64_t foreignIntegerBits(int64_t value, ForeignKind kind) {
     int64_t low = 0, high = 0;
@@ -217,9 +214,11 @@ void invoke(int64_t function, int32_t count, Spill &call) {
     call.registers.stackCount = spilled;
     call.registers.function = reinterpret_cast<void *>(function);
     // mutation 1084: a function that is not loaded is called
-    if (function == 0 && compilerMutation() != 1084)
-        foreignFail("the C function `" + foreignFunctionName() +
-                    "` is not loaded: call `load()` of its `extern optional` block first");
+    if (function == 0 && compilerMutation() != 1084) {
+        setForeignPanic("the C function `" + foreignFunctionName() +
+                        "` is not loaded: call `load()` of its `extern optional` block first");
+        foreignFail();
+    }
     // every check has passed: the handles the call closes are gone from here on
     for (uint64_t mask = arguments.closeMask; mask != 0; mask &= mask - 1)
         foreignHandleRetire(static_cast<int64_t>(arguments.cells[__builtin_ctzll(mask)]));
@@ -250,13 +249,17 @@ void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
     int64_t pointer = 0;
     if (value != nullptr) {
         ForeignHandle handle = foreignHandle(static_cast<ObjHeader *>(value));
-        if (!handle.live)
-            foreignFail("the handle was already closed");
+        if (!handle.live) {
+            setForeignPanic("the handle was already closed");
+            foreignFail();
+        }
         pointer = handle.pointer;
         if (closes) {
-            if (handle.borrowed)
-                foreignFail(
+            if (handle.borrowed) {
+                setForeignPanic(
                     "the handle is borrowed: it belongs to the C library and cannot be closed");
+                foreignFail();
+            }
             ForeignFrame &call = frame();
             call.cells[index] = static_cast<uint64_t>(handle.id);
             call.closeMask |= uint64_t{1} << index;
@@ -286,15 +289,19 @@ void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
         auto *array = static_cast<ArrayHeader *>(reference);
         // a frozen array is read by other threads and C may write what it is given (K-171). The
         // types refuse a `shared` array already; this holds should a frozen one get past them.
-        if (array->rc < 0)
-            foreignFail("a frozen (shared) array cannot be passed to the C function `" +
-                        foreignFunctionName() +
-                        "`: C may write into it; pass a copy (`copy values`)");
+        if (array->rc < 0) {
+            setForeignPanic("a frozen (shared) array cannot be passed to the C function `" +
+                            foreignFunctionName() +
+                            "`: C may write into it; pass a copy (`copy values`)");
+            foreignFail();
+        }
         address = array->len > 0 ? array->data : empty;
     } else if (reference != nullptr) {
-        if (stringBytes(reference).find('\0') != std::string_view::npos)
-            foreignFail("a string with a zero byte cannot be passed to the C function `" +
-                        foreignFunctionName() + "`");
+        if (stringBytes(reference).find('\0') != std::string_view::npos) {
+            setForeignPanic("a string with a zero byte cannot be passed to the C function `" +
+                            foreignFunctionName() + "`");
+            foreignFail();
+        }
         address = stringText(reference);
     }
     place(index, reinterpret_cast<uint64_t>(address), false);
@@ -351,9 +358,18 @@ int64_t rt_foreign_call_string(int64_t function, int32_t count) {
 
 // A `string` result, after every handle of the call is owned.
 void rt_foreign_require_text(int64_t text) {
-    if (text == 0)
-        foreignFail("the C function `" + foreignFunctionName() +
-                    "` returned NULL; declare it `opt<string>` to accept that");
+    // mutation 1130: the message is still alive at the panic, which leaves it behind
+    if (text == 0 && compilerMutation() == 1130) {
+        std::string alive = "the C function `" + foreignFunctionName() +
+                            "` returned NULL; declare it `opt<string>` to accept that";
+        setForeignPanic(alive);
+        foreignFail();
+    }
+    if (text == 0) {
+        setForeignPanic("the C function `" + foreignFunctionName() +
+                        "` returned NULL; declare it `opt<string>` to accept that");
+        foreignFail();
+    }
 }
 
 int64_t rt_foreign_written(int32_t index, int32_t kind) {

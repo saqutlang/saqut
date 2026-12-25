@@ -11,7 +11,10 @@ namespace saqut::rt {
 
 // Panics at the call site of the running `extern` call.
 [[noreturn]] void foreignRaise(int32_t code);
-[[noreturn]] void foreignFail(const std::string &what);
+// The message is set apart from the panic: a panic leaves the frames without running a destructor,
+// so no `std::string` may be alive at it. `setForeignPanic(...)` ends its temporaries with its
+// statement; then `foreignFail()`.
+[[noreturn]] void foreignFail();
 std::string foreignFunctionName();
 
 // The bits of a value as C holds it, checked against the range of its C type.
