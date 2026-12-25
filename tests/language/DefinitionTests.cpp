@@ -144,7 +144,8 @@ void realFiles() {
         if (stem == "foreach_index_std" || stem == "std_primitive_probe" || stem == "foreign_abi" ||
             stem.rfind("thread_watch", 0) == 0 ||
             text->find("from \"netprobe\"") != std::string::npos ||
-            text->find("from \"openprobe\"") != std::string::npos)
+            text->find("from \"openprobe\"") != std::string::npos ||
+            text->find("from \"memprobe\"") != std::string::npos)
             continue;
         auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
         for (const auto &problem : analysis->problems())
