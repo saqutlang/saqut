@@ -64,6 +64,13 @@ jobs:
             timeout 14400 ./build-tsan/saqut-tests sqt > sqt.log 2>&1 || echo "exit $?"
           grep -F "[FAIL]" sqt.log | cut -c1-200 | head -40 || true
           tail -3 sqt.log
+      - name: Programs that call C
+        if: ${{ !cancelled() }}
+        run: |
+          for workers in 1 4; do
+            TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=$workers \
+              timeout 1800 bash tests/ffi.sh build-tsan/saqut build-tsan/ffi | tail -5
+          done
       - name: Reports
         if: ${{ !cancelled() }}
         run: |
