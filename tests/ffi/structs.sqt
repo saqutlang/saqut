@@ -38,6 +38,7 @@ extern "libsaqutprobe.so" {
     void probe_close(closes box : Box);
     void probe_rect_and_null_box(out v : Rect, out made : Box, out none : opt<Box>);
     int probe_tag(box : Box);
+    void probe_leave_open(box : Box);
 }
 
 struct Holder {
@@ -163,5 +164,6 @@ int main() {
     let empty : opt<Box>;
     probe_rect_and_null_box(out target, out box, out empty);
     print("box " + ((target.w as int) as string) + " " + (probe_tag(box) as string));
+    probe_leave_open(box);
     return 0;
 }

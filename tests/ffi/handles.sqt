@@ -16,6 +16,7 @@ extern "libsaqutprobe.so" {
     int probe_tag(box : opt<Box>);
     void probe_close(closes box : Box);
     string probe_closed();
+    void probe_leave_open(box : Box);
     int probe_double_closes();
 }
 
@@ -30,6 +31,7 @@ class Holder {
 void leaves(done : channel<int>) {
     let box : Box = probe_open(7);
     done.send(probe_tag(box));
+    probe_leave_open(box);
 }
 
 int early(stop : bool) {
@@ -71,5 +73,6 @@ int main() {
     }
     print(probe_closed() + " " + (probe_double_closes() as string));
     let kept : Box = probe_open(8); // still open when `main` returns: nothing closes it
+    probe_leave_open(kept);
     return 0;
 }

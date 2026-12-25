@@ -11,6 +11,7 @@ extern "libsaqutprobe.so" {
     handle Bad close(bad) {
         let none : int[] = [];
         if (probe_tag_bad(bad) == 50) {
+            probe_leave_open_bad(bad); // this closer never gets to close it
             print(none[0] as string);
         }
         probe_close_bad(bad);
@@ -23,6 +24,8 @@ extern "libsaqutprobe.so" {
     void probe_close(closes box : Box);
     void probe_close_bad(closes bad : Bad);
     string probe_closed();
+    void probe_leave_open(box : Box);
+    void probe_leave_open_bad(bad : Bad);
     void probe_forget_closed();
     c_long probe_busy(rounds : c_long);
 }
@@ -101,6 +104,9 @@ int main() {
     started.receive();
     settle();
     print(probe_closed());
+    // left open: a normal end closes nothing
+    probe_leave_open(stays);
+    probe_leave_open(shown.box);
     return 0;
 }
 

@@ -18,6 +18,7 @@ extern "libsaqutprobe.so" {
     int probe_tag(box : Box);
     void probe_close(closes box : Box);
     string probe_closed();
+    void probe_leave_open(box : Box);
     void probe_forget_closed();
     c_long probe_busy(rounds : c_long);
 }
@@ -153,6 +154,7 @@ int main() {
     gone.receive();
     tag = seen.receive() ?? -1;
     print("not mine " + (tag as string) + " " + quiet());
+    probe_leave_open(owned); // open for the rest of the program
 
     let inner : Box = probe_open(7);
     let message : Message = {box = probe_again(inner)};

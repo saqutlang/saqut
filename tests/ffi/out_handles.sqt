@@ -19,6 +19,7 @@ extern "libsaqutprobe.so" {
     int probe_saw_null(out made : opt<Box>);
     int probe_tag(box : opt<Box>);
     string probe_closed();
+    void probe_leave_open(box : opt<Box>);
     void probe_forget_closed();
     c_long probe_busy(rounds : c_long);
     int probe_double_closes();
@@ -30,6 +31,7 @@ void run(body : void()) {
 
 int reopen(box : Box) {
     probe_open_out(10, out box); // the parameter gets a copy; the caller keeps its own
+    probe_leave_open(box);
     return probe_tag(box);
 }
 
@@ -52,14 +54,18 @@ int main() {
     let status : int = probe_open_out(1, out box);
     print((status as string) + " " + (probe_tag(box) as string));
     let first : Box = box;
+    probe_leave_open(first); // every old handle of an `out` variable stays open
     status = probe_open_out(2, out box);
     print((status as string) + " " + (probe_tag(box) as string) + " " + (probe_tag(first) as string));
+    probe_leave_open(box);
     let maybe : opt<Box> = first;
     status = probe_open_out_maybe(-1, out maybe);
     print((status as string) + " " + ((maybe == null) as string));
     let one : Box;
     let two : opt<Box>;
     probe_open_two(out one, out two);
+    probe_leave_open(one);
+    probe_leave_open(two);
     let tags : string = (probe_tag(one) as string) + " " + (probe_tag(two) as string);
     print(tags + " " + ((probe_saw_null(out two) != 0) as string));
     probe_forget_closed();
@@ -70,18 +76,23 @@ int main() {
     }
     print(probe_closed() + " " + (probe_double_closes() as string));
     let kept : Box = probe_open(9);
+    probe_leave_open(kept);
     let inside : int = reopen(kept);
     let held : Box = probe_open(0);
+    probe_leave_open(held);
     run(void() {
         probe_open_out(11, out held);
     });
     print((probe_tag(kept) as string) + " " + (inside as string) + " " + (probe_tag(held) as string));
+    probe_leave_open(held);
     let done : channel<int> = channel<int>(1);
     let sent : Box;
     probe_open_out(12, out sent);
+    probe_leave_open(sent); // the receiver ends normally: nothing closes it
     spawn takes(move sent, done);
     let received : int = done.receive() ?? -1;
     probe_open_out(13, out sent); // the moved variable has a value again
+    probe_leave_open(sent);
     print((received as string) + " " + (probe_tag(sent) as string));
     probe_forget_closed();
     spawn dies(done);

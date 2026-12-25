@@ -146,17 +146,38 @@ long probe_last_error(void) { return last_error; }
 struct box {
     int tag;
     int open;
+    struct box *held; // the next of the boxes the library still holds (`hold`)
+    int listed;
 };
 static char closed_tags[4096];
 static int double_closes;
-static struct box shared_box = {99, 1};
+static struct box shared_box = {99, 1, NULL, 0};
 
+// A box that is closed (kept, so that a second close is seen) or that a test leaves open on purpose
+// stays reachable, so the leak checker does not count it. Every other box that stays open is one.
+static struct box *held_boxes;
+static void hold(struct box *box) { // under `shared`
+    if (box->listed)
+        return;
+    box->listed = 1;
+    box->held = held_boxes;
+    held_boxes = box;
+}
+// The test leaves this box open: that is what it looks at.
+void probe_leave_open(struct box *box) {
+    if (box == NULL)
+        return;
+    pthread_mutex_lock(&shared);
+    hold(box);
+    pthread_mutex_unlock(&shared);
+}
 struct box *probe_open(int tag) {
     if (tag < 0)
         return NULL;
     struct box *made = malloc(sizeof *made);
     made->tag = tag;
     made->open = 1;
+    made->listed = 0;
     return made;
 }
 struct box *probe_same(void) { return &shared_box; }
@@ -171,6 +192,7 @@ void probe_close(struct box *box) {
         double_closes += 1;
     } else {
         box->open = 0; // kept allocated, so that a second close is seen
+        hold(box);
         size_t used = strlen(closed_tags);
         snprintf(closed_tags + used, sizeof closed_tags - used, "%d;", box->tag);
     }
@@ -198,6 +220,7 @@ int probe_double_closes(void) {
 // The same boxes under a second handle type, for a closer that fails.
 struct box *probe_open_bad(int tag) { return probe_open(tag); }
 int probe_tag_bad(struct box *box) { return probe_tag(box); }
+void probe_leave_open_bad(struct box *box) { probe_leave_open(box); }
 void probe_close_bad(struct box *box) { probe_close(box); }
 
 // Text the caller owns (`frees`), and how many were given back.
@@ -725,7 +748,7 @@ void probe_fill_or_skip(uint8_t *data, int length) {
 
 // A box the library keeps for itself, as `sqlite3_db_handle` or `SDL_GetRenderer` return theirs;
 // `probe_library_box` hands the same address out as the caller's.
-static struct box library_box = {77, 1};
+static struct box library_box = {77, 1, NULL, 0};
 struct box *probe_borrow(void) { return &library_box; }
 struct box *probe_library_box(void) { return &library_box; }
 
