@@ -7,6 +7,7 @@
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/foreign_stack.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 #include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
@@ -221,6 +222,13 @@ void *rt_foreign_failure() { return makeString(("cannot load the C library:" + t
 
 int64_t rt_foreign_address(int32_t index) {
     return reinterpret_cast<int64_t>(loader().addresses[static_cast<size_t>(index)]);
+}
+
+// Before `main` of a program with `extern` blocks runs anything (K-172).
+void rt_foreign_reserve_main() {
+    Scheduler &scheduler = *currentIsolate()->scheduler;
+    std::lock_guard<std::mutex> lock(scheduler.lock);
+    scheduler.reserveMain = true;
 }
 
 void rt_foreign_loaded() {

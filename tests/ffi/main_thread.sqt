@@ -1,0 +1,105 @@
+// With an `extern` block `main` runs on the main thread of the process, whatever it waits for and
+// whatever the other threads do (K-172). Run with the default workers and with one.
+// OUTPUT: start 0
+// OUTPUT: woke 0
+// OUTPUT: while another thread waits in C 1 0
+// OUTPUT: computing 1 0
+// OUTPUT: waiting in C 1 0
+// OUTPUT: limits 0
+import { cpuCount, setMaxRunning, sleep, yieldNow } from "thread";
+
+extern "libsaqutprobe.so" {
+    bool probe_on_main_thread();
+    int probe_wait_for(flag : int);
+    void probe_raise(flag : int);
+    int probe_flag(flag : int);
+    c_long probe_busy(rounds : c_long);
+}
+
+int away() {
+    if (probe_on_main_thread()) {
+        return 0;
+    }
+    return 1;
+}
+
+void echo(input : channel<int>, output : channel<int>) {
+    for (const value : int in input) {
+        probe_busy(20000 as long);
+        output.send(value);
+    }
+    output.send(-1);
+}
+
+// computes without end until told, so that every worker has something to do
+void burn(done : channel<int>) {
+    while (probe_flag(7) == 0) {
+        probe_busy(100000 as long);
+    }
+    done.send(1);
+}
+
+void waits(flag : int, done : channel<int>) {
+    done.send(probe_wait_for(flag));
+}
+
+void raises(flag : int) {
+    probe_raise(flag);
+}
+
+int main() {
+    print("start " + (away() as string));
+    let input : channel<int> = channel<int>(4);
+    let output : channel<int> = channel<int>(4);
+    let done : channel<int> = channel<int>(8);
+    let burned : channel<int> = channel<int>(8);
+    spawn echo(input, output);
+    for (let i : int = 0; i < cpuCount() && i < 3; i += 1) {
+        spawn burn(burned);
+    }
+    let wrong : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        input.send(i);
+        output.receive();
+        wrong += away();
+        if (i % 10 == 0) {
+            sleep(3);
+            wrong += away();
+        }
+        yieldNow();
+        wrong += away();
+    }
+    print("woke " + (wrong as string));
+    // a thread is deep inside a long C call while `main` sleeps, wakes and lets it go: that needs
+    // `main` to run although the call has not returned
+    spawn waits(0, done);
+    sleep(30);
+    wrong = away();
+    probe_raise(0);
+    let answered : int = done.receive() ?? -1;
+    print("while another thread waits in C " + (answered as string) + " " + (wrong as string));
+    // `main` computes without a pause; the others go on: one raises the flag it waits for
+    spawn raises(1);
+    let sum : long = 0 as long;
+    while (probe_flag(1) == 0) {
+        sum += probe_busy(1000 as long);
+        wrong += away();
+    }
+    print("computing 1 " + (wrong as string));
+    // `main` waits in C for another thread
+    spawn raises(2);
+    let raised : int = probe_wait_for(2);
+    print("waiting in C " + (raised as string) + " " + (away() as string));
+    wrong = 0;
+    setMaxRunning(1);
+    sleep(5);
+    wrong += away();
+    setMaxRunning(4);
+    sleep(5);
+    wrong += away();
+    probe_raise(7);
+    input.close();
+    output.receive();
+    print("limits " + (wrong as string));
+    return 0;
+}

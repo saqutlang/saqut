@@ -43,7 +43,7 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees borrowed optional_arrays out_handles double_close reuse reuse_many long_calls two_blocks missing panic_*; do
+for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks borrowed optional_arrays out_handles double_close reuse reuse_many long_calls two_blocks missing panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"
@@ -52,6 +52,13 @@ for program in values out arrays strings deep threads errors_of_thread handles o
   check "build $program names the library" $? "exit $code, stdout: $out, stderr: $err"
   capture "./$program"
   verify "built $program" "$program.sqt"
+done
+
+for program in main_thread main_thread_callbacks panic_deadlock; do
+  SAQUT_WORKERS=1 capture "$SAQUT" run $program.sqt
+  verify "run $program with one worker" $program.sqt
+  SAQUT_WORKERS=1 capture ./$program
+  verify "built $program with one worker" $program.sqt
 done
 
 # one worker: nothing else would run while C does

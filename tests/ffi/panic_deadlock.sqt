@@ -1,0 +1,17 @@
+// With `main` on a worker of its own, nobody left to run is still seen.
+// PANIC: all green threads are asleep (deadlock)
+extern "libsaqutprobe.so" {
+    int probe_version();
+}
+
+void waits(input : channel<int>) {
+    input.receive();
+}
+
+int main() {
+    let input : channel<int> = channel<int>(1);
+    let never : channel<int> = channel<int>(1);
+    spawn waits(input);
+    never.receive();
+    return 0;
+}

@@ -204,6 +204,8 @@ void schedulerRun(Isolate *isolate, size_t usableBytes, void (*entry)(void *), v
         scheduler.stop = false;
         scheduler.parallel = false;
         scheduler.ownQueues = false;
+        scheduler.reserveMain = false;
+        scheduler.mainReady.store(nullptr);
         scheduler.nextId = 1;
         scheduler.workers.push_back(std::move(first));
         scheduler.slots[0].store(worker);
@@ -253,7 +255,8 @@ void unparkThread(ThreadRef ref) {
     stackHeadroom();
     Scheduler &scheduler = *thread->isolate->scheduler;
     Worker *waker = currentThread()->worker;
-    if (!hasOwnQueues(scheduler) || state == ThreadState::ParkedMember) {
+    if (!hasOwnQueues(scheduler) || state == ThreadState::ParkedMember ||
+        keptApart(scheduler, thread, *waker)) {
         std::lock_guard<std::mutex> lock(scheduler.lock);
         unparkLocked(scheduler, ref, waker);
         return;
@@ -312,8 +315,11 @@ void rt_yield() {
     __atomic_store_n(&self->preempt, (uint8_t)0, __ATOMIC_RELAXED);
     Scheduler &scheduler = *self->isolate->scheduler;
     Worker *worker = self->worker;
+    bool apart = mainReserved(scheduler) && worker->index == 0;
+    if (apart && isMainThread(self) && !scheduler.stop)
+        return; // its worker runs nothing else
     // nobody to yield to, and no reason to leave this worker
-    if (scheduler.readyCount.load(std::memory_order_relaxed) == 0 &&
+    if (!apart && scheduler.readyCount.load(std::memory_order_relaxed) == 0 &&
         !worker->next.load(std::memory_order_relaxed) &&
         worker->queued.load(std::memory_order_relaxed) == 0 && !scheduler.stop &&
         worker->index < usableWorkers(scheduler))

@@ -60,8 +60,10 @@ void configureWorkers(Scheduler &scheduler) {
 int usableWorkers(const Scheduler &scheduler) {
     if (!scheduler.parallel || scheduler.pinned)
         return 1;
+    // `main`'s own worker comes on top: the limit is for the threads beside it
     return std::min(scheduler.workerLimit.load(std::memory_order_relaxed) +
-                        scheduler.blockedInForeign.load(std::memory_order_relaxed),
+                        scheduler.blockedInForeign.load(std::memory_order_relaxed) +
+                        (scheduler.reserveMain ? 1 : 0),
                     kMaxWorkers);
 }
 
@@ -83,6 +85,15 @@ void becomeParallel(Scheduler &scheduler) {
         return;
     scheduler.parallel = true;
     scheduler.ownQueues.store(usableWorkers(scheduler) > 1);
+    if (mainReserved(scheduler)) { // `main` may be waiting for its turn: it gets its own place
+        auto &ready = scheduler.ready;
+        auto main = std::find_if(ready.begin(), ready.end(), isMainThread);
+        if (main != ready.end()) {
+            scheduler.mainReady.store(*main);
+            ready.erase(main);
+            countReady(scheduler);
+        }
+    }
     startWorkers(scheduler);
 }
 

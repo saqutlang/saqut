@@ -286,3 +286,9 @@ void probe_fill_or_skip(uint8_t *data, int length) {
 static struct box library_box = {77, 1};
 struct box *probe_borrow(void) { return &library_box; }
 struct box *probe_library_box(void) { return &library_box; }
+
+// The thread `main` of the process: what SDL and other libraries want their calls on.
+#include <sys/syscall.h>
+#include <unistd.h>
+bool probe_on_main_thread(void) { return syscall(SYS_gettid) == getpid(); }
+int probe_flag(int flag) { return __atomic_load_n(&flags[flag], __ATOMIC_ACQUIRE); }

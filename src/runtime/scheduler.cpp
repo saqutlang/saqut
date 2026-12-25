@@ -77,6 +77,19 @@ void sleepIdle(Scheduler &scheduler, std::unique_lock<std::mutex> &lock) {
     --scheduler.sleeping;
 }
 
+// The first worker when it is `main`'s own: it has nothing to do until `main` can run again. It is
+// not among the `sleeping` ones, which are woken for any thread.
+void sleepReserved(Scheduler &scheduler, std::unique_lock<std::mutex> &lock) {
+    if (scheduler.mainReady.load() != nullptr)
+        return;
+    if (scheduler.sleepers.empty()) {
+        scheduler.mainIdle.wait(lock);
+    } else {
+        std::chrono::nanoseconds until(scheduler.sleepers.front()->wakeAtNanos);
+        scheduler.mainIdle.wait_until(lock, std::chrono::steady_clock::time_point(until));
+    }
+}
+
 GreenThread *steal(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Worker &worker) {
     ++scheduler.spinning;
     lock.unlock();
@@ -102,7 +115,8 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
             worker.onDuty = false;
             --scheduler.busy;
         }
-        if (!hasOwnQueues(scheduler) || worker.index >= usableWorkers(scheduler))
+        bool reserved = mainReserved(scheduler) && worker.index == 0;
+        if (!hasOwnQueues(scheduler) || worker.index >= usableWorkers(scheduler) || reserved)
             flushLocal(scheduler, worker);
         if (worker.index >= usableWorkers(scheduler)) {
             if (!scheduler.ready.empty())
@@ -112,7 +126,8 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
         }
         wakeSleepers(scheduler);
         GreenThread *next = takeWork(scheduler, worker);
-        if (!next && usableWorkers(scheduler) > 1 && scheduler.spinning == 0 && !spun) {
+        if (!next && !reserved && usableWorkers(scheduler) > 1 && scheduler.spinning == 0 &&
+            !spun) {
             next = steal(scheduler, lock, worker);
             spun = next == nullptr;
             if (!next)
@@ -127,14 +142,19 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
             return next;
         }
         // nothing runs, nothing is ready and nothing from outside can come
-        if (scheduler.busy == 0 && scheduler.sleepers.empty() && scheduler.pendingBlocking == 0 &&
-            scheduler.callbackThreads == 0 && scheduler.pendingIo == 0 && !anyQueued(scheduler))
+        if (scheduler.busy == 0 && scheduler.ready.empty() &&
+            scheduler.mainReady.load() == nullptr && scheduler.sleepers.empty() &&
+            scheduler.pendingBlocking == 0 && scheduler.callbackThreads == 0 &&
+            scheduler.pendingIo == 0 && !anyQueued(scheduler))
             deadlock();
         if (spun && scheduler.spinning == 0 && anyQueued(scheduler)) {
             spun = false; // a filled slot or queue needs a watcher
             continue;
         }
-        sleepIdle(scheduler, lock);
+        if (reserved)
+            sleepReserved(scheduler, lock);
+        else
+            sleepIdle(scheduler, lock);
         spun = false;
     }
 }
@@ -208,6 +228,7 @@ void settle(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
         scheduler.stop = true;
         scheduler.idle.notify_all();
         scheduler.inactive.notify_all();
+        scheduler.mainIdle.notify_all();
         for (const auto &other : scheduler.workers) // back to their loops at the next safepoint
             if (GreenThread *running = other->current.load(std::memory_order_relaxed))
                 __atomic_store_n(&running->preempt, (uint8_t)1, __ATOMIC_RELAXED);
@@ -229,7 +250,7 @@ void makeReady(Scheduler &scheduler, GreenThread *thread, Worker *waker) {
         }
         group->holder = thread;
     }
-    if (waker && !group && hasOwnQueues(scheduler)) {
+    if (waker && !group && hasOwnQueues(scheduler) && !keptApart(scheduler, thread, *waker)) {
         queueWoken(*waker, thread);
     } else {
         queueReady(scheduler, thread);
@@ -259,6 +280,10 @@ void releaseBaton(Scheduler &scheduler, GreenThread *thread) {
     GreenThread *next = group->waiting.front();
     group->waiting.pop_front();
     group->holder = next;
+    if (mainReserved(scheduler) && isMainThread(next)) {
+        queueReady(scheduler, next);
+        return;
+    }
     auto at = std::upper_bound(
         scheduler.ready.begin(), scheduler.ready.end(), next,
         [](const GreenThread *a, const GreenThread *b) { return a->readyStamp < b->readyStamp; });

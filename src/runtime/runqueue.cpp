@@ -53,6 +53,12 @@ void countReady(Scheduler &scheduler) {
 }
 
 void queueReady(Scheduler &scheduler, GreenThread *thread) {
+    // mutation 1092: `main` is queued like any thread and may move to another OS thread
+    if (mainReserved(scheduler) && isMainThread(thread) && compilerMutation() != 1092) {
+        scheduler.mainReady.store(thread);
+        scheduler.mainIdle.notify_one();
+        return;
+    }
     scheduler.ready.push_back(thread);
     countReady(scheduler);
 }
@@ -112,6 +118,8 @@ GreenThread *takeFromOthers(Scheduler &scheduler, const Worker &self) {
 } // namespace
 
 GreenThread *takeWork(Scheduler &scheduler, Worker &worker) {
+    if (mainReserved(scheduler) && worker.index == 0 && compilerMutation() != 1092)
+        return scheduler.mainReady.exchange(nullptr);
     if (scheduler.workers.size() == 1)
         return takeReady(scheduler);
     if (worker.next.load()) {

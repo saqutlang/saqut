@@ -74,14 +74,13 @@ hir::Function *ForeignEmitter::emitOptionalLoader(size_t index) {
 
 void ForeignEmitter::emitLoader() {
     emitHandleHelpers(); // a block may declare handles and no function
-    bool startup = !closers_.empty();
+    // a program with an `extern` block, of any kind, starts by keeping `main` where it is (K-172)
+    bool startup = !closers_.empty() || !program_.externLibraries.empty();
     for (size_t i = 0; i < program_.externLibraries.size(); ++i) {
         const TypedProgram::ExternLibrary &library = program_.externLibraries[i];
         declarePointers(library);
         if (library.optional)
             optionalLoaders_[i] = emitOptionalLoader(i);
-        else
-            startup = true;
     }
     if (!startup)
         return;
@@ -89,6 +88,7 @@ void ForeignEmitter::emitLoader() {
     context_.state = {};
     builder_.beginFunction(loader_);
     builder_.clearCurrentLocation();
+    runtime(builder_.voidType(), "rt_foreign_reserve_main", {});
     for (size_t type = 0; type < closers_.size(); ++type)
         if (closers_[type] != nullptr)
             runtime(

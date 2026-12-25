@@ -84,7 +84,8 @@ GreenThread *takeOwn(Scheduler &scheduler, Worker &worker) {
 }
 
 bool settleOwn(Scheduler &scheduler, Worker &worker, GreenThread *thread) {
-    if (!hasOwnQueues(scheduler) || thread->grouped.load(std::memory_order_relaxed))
+    if (!hasOwnQueues(scheduler) || thread->grouped.load(std::memory_order_relaxed) ||
+        keptApart(scheduler, thread, worker))
         return false;
     if (worker.reason == SwitchReason::Yield && compilerMutation() != 224) {
         thread->state.store(ThreadState::Ready);

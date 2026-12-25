@@ -1,0 +1,40 @@
+// `main` with a callback thread (one group, one baton) and threads it waits for, again and again:
+// `main` stays on the main thread, and a `load()` block is enough for that.
+// OUTPUT: 200 0
+// OUTPUT: 0
+import { sleep } from "thread";
+
+extern optional "libsaqutprobe.so" as probe {
+    bool probe_on_main_thread();
+}
+
+void send(output : channel<int>, value : int) {
+    output.send(value);
+}
+
+int main() {
+    probe.load() catch e {
+        print(e.message);
+        return 1;
+    };
+    let ticks : channel<int> = channel<int>(4);
+    let seen : int = 0;
+    ticks.onMessage(void(v : int) {
+        seen += 1;
+    });
+    let results : channel<int> = channel<int>(4);
+    let wrong : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        spawn send(results, i);
+        ticks.send(i);
+        results.receive();
+        if (!probe_on_main_thread()) {
+            wrong += 1;
+        }
+    }
+    sleep(5);
+    print((seen as string) + " " + (wrong as string));
+    ticks.close();
+    print(wrong as string);
+    return 0;
+}

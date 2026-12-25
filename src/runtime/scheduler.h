@@ -87,8 +87,29 @@ struct Scheduler {
     std::atomic<Worker *> slots[kMaxWorkers] = {};
     std::atomic<int> started{0};
     bool mainWaits = false; // `main` returned and is parked until the other threads are done
+    // A program with `extern` blocks (K-172): `main` runs on the first worker, which is the main OS
+    // thread of the process, and that worker runs nothing else. `main` is then never in the ready
+    // queues: when it can run it waits in `mainReady` (scheduler lock), its worker on `mainIdle`.
+    bool reserveMain = false;
+    std::atomic<GreenThread *> mainReady{nullptr};
+    std::condition_variable mainIdle;
     std::vector<std::unique_ptr<Worker>> workers;
 };
+
+// `main` has its worker to itself. Without a language thread there is one worker anyway, and
+// with a pinned scheduler (one worker, whatever is set) everything runs on it.
+inline bool mainReserved(const Scheduler &scheduler) {
+    return scheduler.reserveMain && scheduler.parallel.load(std::memory_order_relaxed) &&
+           !scheduler.pinned;
+}
+inline bool isMainThread(const GreenThread *thread) {
+    return thread->id.load(std::memory_order_relaxed) == 1;
+}
+// `main` with a worker of its own, or anything running on that worker: neither goes into or comes
+// from the queues of single workers.
+inline bool keptApart(const Scheduler &scheduler, const GreenThread *thread, const Worker &worker) {
+    return mainReserved(scheduler) && (worker.index == 0 || isMainThread(thread));
+}
 
 int64_t nowNanos();
 // The worker whose loop runs on the calling OS thread (null: none). Not to be kept across a switch.

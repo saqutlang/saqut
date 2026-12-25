@@ -22,7 +22,8 @@ void standInForLongCalls(Isolate &isolate) {
     std::lock_guard<std::mutex> lock(scheduler.lock);
     int64_t now = nowNanos();
     size_t count = scheduler.workers.size(); // the stand-ins join the end
-    for (size_t i = 0; i < count; ++i) {
+    // `main`'s own worker has nothing waiting behind it: no stand-in for its calls
+    for (size_t i = mainReserved(scheduler) ? 1 : 0; i < count; ++i) {
         Worker &worker = *scheduler.workers[i];
         int64_t since = worker.foreignSince.load();
         // mutation 1086: a long C call keeps its worker for itself
@@ -49,6 +50,9 @@ void sysmonMain() {
                 waiting = waiting || worker->queued.load() != 0;
             for (const auto &worker : scheduler.workers) {
                 GreenThread *current = worker->current.load(std::memory_order_relaxed);
+                if (mainReserved(scheduler) && worker->index == 0 && current &&
+                    isMainThread(current))
+                    continue;
                 if (!current || (!waiting && !worker->next.load(std::memory_order_relaxed)))
                     continue;
                 if (now - worker->sliceStartNanos.load(std::memory_order_relaxed) <
