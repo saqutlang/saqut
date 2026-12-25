@@ -79,6 +79,11 @@ bool isStructArray(const SyntaxNode &type, const ModuleScope &module) {
     return type.kind == NodeKind::ArrayType && structType(*type.children[0], module).has_value();
 }
 
+// Of `S` or `opt<S>`.
+const CLayout &structLayout(Ty type) {
+    return *(type.is(TyKind::Optional) ? type.element() : type).structInfo()->layout;
+}
+
 // The type of a parameter; nothing when C cannot take it.
 std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &module) {
     if (auto handle = handleType(type, module))
@@ -255,6 +260,11 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                    std::string(out ? "an `out` parameter" : "a parameter") +
                        " of a C function cannot have this type",
                    out ? "`out` takes a number, bool, handle or struct" : kParameterHint);
+        // mutation 1101: C is given the address of a saQut text
+        if (structure && structLayout(type->type).text && compilerMutation() != 1101)
+            report(DiagnosticCode::TypeMismatch, written,
+                   "C is given no struct with a `string` field: it may keep the address",
+                   "such a struct only comes from C, as a result");
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(type ? type->type : Ty::Error);
         signature->parameters.push_back(

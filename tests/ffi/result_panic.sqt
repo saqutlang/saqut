@@ -7,6 +7,7 @@
 // OUTPUT: 36;
 // OUTPUT: 37;
 // OUTPUT: 38;
+// OUTPUT: 39;
 // OUTPUT: 33;
 // STDERR: the C function `probe_open_half` left NULL in an `out` parameter
 // STDERR: the C function `probe_open_other_half` left NULL in an `out` parameter
@@ -15,6 +16,7 @@
 // STDERR: the C function `probe_null_text_and_box` returned NULL
 // STDERR: the C function `probe_rect_and_no_box` returned NULL
 // STDERR: the C function `probe_rect_and_null_box` left NULL in an `out` parameter
+// STDERR: the C function `probe_nameless` left NULL in the field `Named.name`
 extern "libsaqutprobe.so" {
     handle Box close(box) { probe_close(box); }
     struct Rect {
@@ -23,6 +25,12 @@ extern "libsaqutprobe.so" {
         w : f32;
         h : f32;
     }
+    struct Named {
+        name : string;
+        number : int;
+        note : opt<string>;
+    }
+    Named probe_nameless(out made : Box);
     Rect probe_rect_and_no_box(out made : Box);
     void probe_rect_and_null_box(out v : Rect, out made : Box, out none : Box);
 
@@ -78,6 +86,12 @@ void outStruct() {
     print("not reached");
 }
 
+void nameless() {
+    let made : Box;
+    let named : Named = probe_nameless(out made);
+    print("not reached");
+}
+
 // waits for the dying thread to have closed what it owned
 void settle(expected : string) {
     for (let i : int = 0; i < 100000 && probe_closed() != expected; i += 1) {
@@ -102,6 +116,8 @@ int main() {
     settle("37;");
     spawn outStruct();
     settle("38;");
+    spawn nameless();
+    settle("39;");
     // the result of the call is used only when nothing of it panics
     spawn returned();
     settle("33;");

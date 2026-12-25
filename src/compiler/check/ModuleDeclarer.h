@@ -36,6 +36,7 @@ class ModuleDeclarer : private CheckerPart {
     void resolveExternStruct(StructInfo &info);
     void layOutExternStruct(StructInfo &info);
     void checkOffsets(const StructInfo &info);
+    void rejectOverlappingText(const StructInfo &info);
 
     void checkMain(const frontend::SyntaxNode &unit);
 

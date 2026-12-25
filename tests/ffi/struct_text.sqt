@@ -1,0 +1,55 @@
+// A `string` field of a struct that comes from C is a copy (docs/PLAN.md "Dilim 4"); `opt<string>`
+// takes a NULL. With `frees` the struct is given back after the copy.
+// OUTPUT: number 1 ğ 1 odd
+// OUTPUT: number 2 ğ 2 null
+// OUTPUT: number 1 ğ
+// OUTPUT: 1 number 3 ğ
+// OUTPUT: none true
+// OUTPUT: new 7 1
+// OUTPUT: 200 number 8 ğ
+extern "libsaqutprobe.so" {
+    struct Named {
+        name : string;
+        number : int;
+        note : opt<string>;
+    }
+    struct Wrapped {
+        tag : byte;
+        inner : Named;
+    }
+    struct Big(4096) {
+        name : string at 0;
+        number : int at 8;
+    }
+
+    Named probe_named(number : int);
+    opt<Named> probe_new_named(number : int) frees probe_give_named;
+    Wrapped probe_wrapped(number : int);
+    int probe_given_back();
+}
+
+void show(value : Named) {
+    let note : string = value.note ?? "null";
+    print(value.name + " " + (value.number as string) + " " + note);
+}
+
+int main() {
+    let first : Named = probe_named(1);
+    show(first);
+    show(probe_named(2));
+    print(first.name);
+    let wrapped : Wrapped = probe_wrapped(3);
+    print((wrapped.tag as string) + " " + wrapped.inner.name);
+    let none : opt<Named> = probe_new_named(-1);
+    print("none " + ((none == null) as string));
+    let made : opt<Named> = probe_new_named(7);
+    let owned : Named = made else {
+        return 1;
+    };
+    print(owned.name + " " + (probe_given_back() as string));
+    for (let i : int = 0; i < 199; i += 1) {
+        probe_new_named(i);
+    }
+    print((probe_given_back() as string) + " " + probe_named(8).name);
+    return 0;
+}

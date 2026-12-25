@@ -42,7 +42,15 @@ Val ForeignEmitter::unpackStruct(const StructInfo &info, hir::Value *address, ui
         Val value;
         if (member.kind == ForeignKind::Struct)
             value = unpackStruct(*type.structInfo(), address, offset, required);
-        else if (member.kind == ForeignKind::Float32 || member.kind == ForeignKind::Float64)
+        else if (member.kind == ForeignKind::String || member.kind == ForeignKind::OptionalString) {
+            bool optional = member.kind == ForeignKind::OptionalString;
+            hir::Value *bits =
+                runtime(longT, "rt_foreign_unpack_text",
+                        {address, builder_.constSigned(longT, offset), number(optional ? 1 : 0)});
+            if (!optional)
+                required.push_back({bits, true, 0, info.name + "." + info.fields[i].name});
+            value = {builder_.bitsRef(types_.hirType(type), bits), Own::Owned, type};
+        } else if (member.kind == ForeignKind::Float32 || member.kind == ForeignKind::Float64)
             value = {runtime(types_.hirType(Ty::Double), "rt_foreign_unpack_real", operands),
                      Own::Plain, type};
         else

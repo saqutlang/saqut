@@ -57,6 +57,7 @@ class ForeignEmitter {
         hir::Value *value; // the number of a handle, the bits of a copied text or a C address
         bool text;
         int flags;
+        std::string field = {}; // of a struct: the field that holds the text
     };
     // `required`: null where NULL is allowed.
     Val makeHandle(int32_t type, hir::Value *pointer, Ty resultType, int flags,

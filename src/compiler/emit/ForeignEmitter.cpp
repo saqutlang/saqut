@@ -272,7 +272,10 @@ void ForeignEmitter::store(const Binding &binding, const Val &value) {
 
 void ForeignEmitter::require(const std::vector<Required> &required) {
     for (const Required &what : required)
-        if (what.text)
+        if (what.text && !what.field.empty())
+            runtime(builder_.voidType(), "rt_foreign_require_field",
+                    {what.value, builder_.stringConst(what.field)});
+        else if (what.text)
             runtime(builder_.voidType(), "rt_foreign_require_text", {what.value});
         else
             runtime(builder_.voidType(), "rt_foreign_require_handle",

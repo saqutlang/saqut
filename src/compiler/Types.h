@@ -127,6 +127,7 @@ struct CLayout {
     std::vector<Member> members;
     uint32_t size = 0; // 0 until laid out
     uint32_t alignment = 0;
+    bool text = false; // a `string` somewhere in it: it only comes from C
 };
 
 struct StructInfo {

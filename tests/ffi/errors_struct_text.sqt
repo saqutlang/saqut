@@ -1,0 +1,28 @@
+// A struct with a `string` comes from C only: C could keep the address of a saQut text.
+// ERROR: C is given no struct with a `string` field: it may keep the address
+// ERROR: errors_struct_text.sqt:20:19
+// ERROR: errors_struct_text.sqt:21:20
+// ERROR: errors_struct_text.sqt:22:23
+// ERROR: errors_struct_text.sqt:23:24
+// ERROR: the field `name` holds a `string` and cannot lie over `number`
+extern "libsaqutprobe.so" {
+    struct Named {
+        name : string;
+    }
+    struct Outer {
+        inner : Named;
+    }
+    struct Over(8) {
+        name : string at 0;
+        number : int at 4;
+    }
+
+    void take(v : Named);
+    void maybe(v : opt<Outer>);
+    void fill(out v : Named);
+    void outer(out v : opt<Outer>);
+}
+
+int main() {
+    return 0;
+}

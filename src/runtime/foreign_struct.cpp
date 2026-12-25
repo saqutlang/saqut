@@ -121,6 +121,24 @@ double rt_foreign_unpack_real(int64_t base, int64_t offset, int32_t kind) {
     return base == 0 ? 0 : foreignRealFromBits(load(at(base, offset), widthOf(what)), what);
 }
 
+// A copy of the text whose address C holds at `base + offset`, as reference bits; 0 for NULL. The
+// object of a NULL struct is dropped again: its texts are empty, or `null` where they may be.
+int64_t rt_foreign_unpack_text(int64_t base, int64_t offset, int32_t optional) {
+    const char *text = "";
+    if (base != 0)
+        std::memcpy(&text, at(base, offset), sizeof text);
+    else if (optional)
+        text = nullptr;
+    return text == nullptr ? 0 : reinterpret_cast<int64_t>(makeString(text));
+}
+
+// A `string` field, after every handle of the call is owned.
+void rt_foreign_require_field(int64_t text, void *name) {
+    if (text == 0)
+        foreignFail("the C function `" + foreignFunctionName() + "` left NULL in the field `" +
+                    std::string(stringBytes(name)) + "`; declare it `opt<string>` to accept that");
+}
+
 // The object read from `base`, as reference bits; a NULL struct has none.
 int64_t rt_foreign_keep(void *object, int64_t base) {
     if (base != 0)

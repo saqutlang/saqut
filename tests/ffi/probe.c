@@ -628,6 +628,54 @@ struct large {
 };
 void probe_touch_large(struct large *v) { v->rest[sizeof v->rest - 1] = 9; }
 
+// Structs that hold text, as `MYSQL_FIELD` does.
+struct named {
+    const char *name;
+    int number;
+    const char *note;
+};
+struct wrapped {
+    uint8_t tag;
+    struct named inner;
+};
+static char name_buffer[64];
+static struct named kept_named = {name_buffer, 0, NULL};
+// C's own memory, written again by every call: the texts have to be copies.
+struct named *probe_named(int number) {
+    if (number < 0)
+        return NULL;
+    snprintf(name_buffer, sizeof name_buffer, "number %d ğ", number);
+    kept_named.number = number;
+    kept_named.note = number % 2 ? "odd" : NULL;
+    return &kept_named;
+}
+struct wrapped *probe_wrapped(int number) {
+    static struct wrapped kept;
+    kept.tag = 1;
+    kept.inner = *probe_named(number);
+    return &kept;
+}
+struct named *probe_nameless(struct box **made) {
+    static struct named kept = {NULL, 5, NULL};
+    *made = probe_open(39);
+    return &kept;
+}
+// A struct the caller gives back, its text with it.
+struct named *probe_new_named(int number) {
+    if (number < 0)
+        return NULL;
+    struct named *made = malloc(sizeof *made);
+    char *name = malloc(32);
+    snprintf(name, 32, "new %d", number);
+    *made = (struct named){name, number, NULL};
+    return made;
+}
+void probe_give_named(struct named *value) {
+    free((char *)value->name);
+    free(value);
+    probe_give_back(NULL);
+}
+
 // -1 for NULL, else the sum: an optional array.
 long probe_sum_or_null(const int *data, int length) {
     if (data == NULL)

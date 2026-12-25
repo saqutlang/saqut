@@ -73,12 +73,22 @@ uint32_t widthOf(ForeignKind kind) {
 // The largest C struct an `extern` block declares.
 constexpr uint64_t kMaxStructSize = 1 << 20;
 
+bool holdsText(ForeignKind kind, Ty type) {
+    if (kind == ForeignKind::Struct)
+        return type.structInfo()->layout->text;
+    return kind == ForeignKind::String || kind == ForeignKind::OptionalString;
+}
+
 uint32_t alignUp(uint32_t value, uint32_t alignment) {
     return (value + alignment - 1) / alignment * alignment;
 }
 
 // The type of a field as C holds it; nothing when a C struct cannot hold it.
 std::optional<externs::CType> fieldType(const SyntaxNode &type, const ModuleScope &module) {
+    if (externs::isWord(type, "string"))
+        return externs::CType{ForeignKind::String, Ty::String};
+    if (externs::isOptionalString(type))
+        return externs::CType{ForeignKind::OptionalString, Ty::optionalOf(Ty::String)};
     if (type.kind != NodeKind::NamedType || !type.children.empty())
         return std::nullopt;
     auto found = module.structs.find(std::string(type.text));
@@ -126,8 +136,8 @@ void ModuleDeclarer::resolveExternStruct(StructInfo &info) {
             else
                 report(DiagnosticCode::TypeMismatch, written,
                        "a field of a `struct` of an `extern` block cannot have this type",
-                       "a number, bool, a C type such as `f32`, or another struct of this file's "
-                       "blocks");
+                       "a number, bool, a C type such as `f32`, `string`, `opt<string>`, or "
+                       "another struct of this file's blocks");
         }
         if (info.fieldIndex(name) >= 0) {
             report(DiagnosticCode::DuplicateDeclaration, *field,
@@ -183,6 +193,7 @@ void ModuleDeclarer::layOutExternStruct(StructInfo &info) {
             align = inner.layout->alignment;
         }
         module_ = info.module; // where this struct is reported
+        layout.text = layout.text || holdsText(member.kind, info.fields[i].type);
         alignment = std::max(alignment, std::max(align, 1u));
         const SyntaxNode &written = *info.fields[i].node;
         if (!sized) {
@@ -210,6 +221,35 @@ void ModuleDeclarer::layOutExternStruct(StructInfo &info) {
                        " bytes");
     }
     layout.size = static_cast<uint32_t>(std::min<uint64_t>(size, kMaxStructSize));
+    if (sized)
+        rejectOverlappingText(info);
+}
+
+// The member of a C union that was not written holds whatever the other one left there: read as an
+// address of text it would end the program.
+void ModuleDeclarer::rejectOverlappingText(const StructInfo &info) {
+    const CLayout &layout = *info.layout;
+    auto end = [&](size_t i) {
+        const CLayout::Member &member = layout.members[i];
+        return member.offset + (member.kind == ForeignKind::Struct
+                                    ? info.fields[i].type.structInfo()->layout->size
+                                    : widthOf(member.kind));
+    };
+    for (size_t i = 0; i < layout.members.size(); ++i) {
+        if (!holdsText(layout.members[i].kind, info.fields[i].type))
+            continue;
+        for (size_t other = 0; other < layout.members.size(); ++other)
+            // mutation 1100: a text may lie over another field
+            if (other != i && layout.members[other].offset < end(i) &&
+                layout.members[i].offset < end(other) && compilerMutation() != 1100) {
+                report(DiagnosticCode::UnsupportedSyntax, *info.fields[i].node,
+                       "the field `" + info.fields[i].name +
+                           "` holds a `string` and cannot lie "
+                           "over `" +
+                           info.fields[other].name + "`");
+                return;
+            }
+    }
 }
 
 } // namespace saqut::compiler
