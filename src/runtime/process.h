@@ -1,6 +1,7 @@
 // Child processes (ffi_process.cpp): starting one with pipes on its three streams.
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <sys/types.h>
@@ -40,7 +41,11 @@ int reapChild(pid_t pid);
 void closeAndForget(int &descriptor);
 
 // A `channel<byte[]>` (made by std, not used yet) that gives what `descriptor` has to read; it
-// owns the descriptor. `sample` is an empty `byte[]`, for its descriptor of the type.
-void readChannelFrom(void *channel, int descriptor, const void *sample);
+// owns the descriptor; the number of the source (sources.h). `sample` is an empty `byte[]`, for its
+// descriptor of the type.
+int64_t readChannelFrom(void *channel, int descriptor, const void *sample);
+
+// The thread that had the `Process` died: our ends of its pipes are closed. The child lives on.
+void processAbandon(int64_t id);
 
 } // namespace saqut::rt

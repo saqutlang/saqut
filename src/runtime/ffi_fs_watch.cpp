@@ -6,7 +6,9 @@
 #include "runtime/channel.h"
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
+#include "runtime/sources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -38,9 +40,14 @@ class Watch final : public ChannelSource {
   public:
     Watch(int descriptor, std::string root, const TypeDesc *desc)
         : descriptor_(descriptor), root_(std::move(root)), desc_(desc) {}
-    ~Watch() override { Watch::stop(); }
+    ~Watch() override {
+        sourceRemove(id);
+        Watch::stop();
+    }
     Watch(const Watch &) = delete;
     Watch &operator=(const Watch &) = delete;
+
+    int64_t id = 0; // sources.h
 
     bool pull(int64_t &value) override {
         rt_yield(); // events that never stop must not keep the worker to itself
@@ -205,8 +212,10 @@ bool rt_fs_watch(void *path, void *channel, void *sample) {
         return false;
     auto *array = static_cast<ArrayHeader *>(sample);
     const TypeDesc *desc = (*static_cast<ObjHeader **>(array->data))->desc;
-    static_cast<Channel *>(static_cast<Handle *>(channel))->source =
-        new Watch(descriptor, std::move(root), desc);
+    auto *watch = new Watch(descriptor, std::move(root), desc);
+    static_cast<Channel *>(static_cast<Handle *>(channel))->source = watch;
+    watch->id = sourceAdd(watch);
+    resourceOwn(sourceStop, watch->id, nullptr);
     return true;
 }
 

@@ -66,6 +66,8 @@ export struct HttpExchange {
     address : string;
 }
 
+void httpOwnServer(server : HttpServer[]) : rt_resource_http_server from "runtime";
+
 // Reads one request of a connection; the thread that replies starts the next one.
 void httpRead(connection : long) {
     httpServe(connection);
@@ -124,6 +126,7 @@ Result<HttpServer> httpStartServer(address : string, port : int, options : HttpS
     }
     spawn httpAcceptConnections(id);
     let server : HttpServer = {id = id, port = httpPort(id)};
+    httpOwnServer([server]);
     return server;
 }
 
@@ -206,6 +209,8 @@ export Result<byte[]> read(self : HttpExchange, max : int) {
     return data;
 }
 
+void httpOwnConnection(connection : Connection[]) : rt_resource_connection from "runtime";
+
 // Answers `101 Switching Protocols` with `headers` (`Upgrade` among them; `Connection: Upgrade` is
 // written by the library) and hands the connection over: read, write and close it with the
 // functions of "net". Only for a request with `Upgrade` and `Connection: upgrade`; bytes that the
@@ -226,6 +231,7 @@ export Result<Connection> upgrade(self : HttpExchange, headers : HttpHeader[]) {
     }
     let connection : Connection = {id = id, remoteAddress = httpPeer(id),
                                    remotePort = httpPeerPort(id)};
+    httpOwnConnection([connection]);
     return connection;
 }
 
@@ -233,6 +239,8 @@ export Result<Connection> upgrade(self : HttpExchange, headers : HttpHeader[]) {
 export struct HttpBody {
     id : long;
 }
+
+void httpOwnBody(body : HttpBody[]) : rt_resource_http_body from "runtime";
 
 // Sends status and fields now; the body follows with `write` and ends with `close`. Without a
 // `Content-Length` among the fields it goes out in chunks (to HTTP/1.0: until the close), with one
@@ -244,6 +252,7 @@ export Result<HttpBody> start(self : HttpExchange, status : int, headers : HttpH
         return Error("start: " + why as string);
     }
     let body : HttpBody = {id = self.id};
+    httpOwnBody([body]);
     return body;
 }
 
@@ -490,6 +499,8 @@ export struct HttpIncoming {
     url : string;
 }
 
+void httpOwnIncoming(response : HttpIncoming[]) : rt_resource_http_incoming from "runtime";
+
 // What goes out now; redirects change it.
 struct HttpOutgoing {
     url : Url;
@@ -622,6 +633,7 @@ Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWh
     }
     let incoming : HttpIncoming = {id = id, status = status, headers = headers,
                                    url = out.url.toString()};
+    httpOwnIncoming([incoming]);
     return incoming;
 }
 

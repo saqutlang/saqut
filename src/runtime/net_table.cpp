@@ -2,6 +2,7 @@
 #include "runtime/net_table.h"
 
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -117,6 +118,7 @@ void netRemove(int64_t id, NetKind kind) {
             netWakeWriters(*record);
         }
     }
+    resourceForget(kind == NetKind::Connection ? netCloseConnection : netCloseListener, id);
     if (attachment)
         attachment->closed();
     std::lock_guard<std::mutex> lock(table().lock);

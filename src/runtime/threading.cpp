@@ -5,6 +5,8 @@
 #include "runtime/blocking.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/graph.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/tsan.h"
@@ -92,6 +94,10 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
     thread->argument = argument;
     thread->panicEndsThread = withArgument != nullptr;
     thread->spawnSite = spawnSite;
+    // the handles that came with the arguments are the new thread's before it can run or die
+    if (withArgument && !shared && argument != 0 && resourcesListed())
+        forEachSlot(reinterpret_cast<ObjHeader *>(argument),
+                    [&](ObjHeader **slot) { resourceClaim(*slot, memory); });
     std::lock_guard<std::mutex> lock(scheduler.lock);
     registerThread(scheduler, thread);
     if (owner) { // a callback joins the group of the thread that registered it
@@ -116,8 +122,17 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
 [[noreturn]] void finishThread(bool panicked) {
     GreenThread *self = currentThread();
     // after a panic the frames were never unwound: the heap is reclaimed as a whole (ADR-9/10)
-    if (panicked)
+    if (panicked) {
         dropSpawnArgument(self);
+        // the group is gone (threadHandlePanic): close its handles while no lock is held; a
+        // closer may park. Mutation 1008: a panic leaves them open.
+        if (compilerMutation() != 1008)
+            resourceCloseAll(self->memory);
+    } else if (self->memory->users == 1) {
+        if (compilerMutation() == 1006) // mutation 1006: a normal end closes too
+            resourceCloseAll(self->memory);
+        resourceDisown(self->memory);
+    }
     releaseMemory(self->isolate, self->memory, !panicked);
     switchToScheduler(SwitchReason::Finish);
     std::abort();

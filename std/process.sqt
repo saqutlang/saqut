@@ -173,6 +173,8 @@ void processKill(id : long) : rt_process_kill from "runtime";
 int processWait(id : long) : rt_process_wait from "runtime";
 int processTimeout(id : long) : rt_process_timeout from "runtime";
 
+void processOwn(process : Process[]) : rt_resource_process from "runtime";
+
 // Starts a program like `exec` does, and returns while it runs.
 export Result<Process> startProcess(program : string, args : string[]) {
     let options : ProcessOptions = {};
@@ -198,6 +200,7 @@ export Result<Process> startProcess(program : string, args : string[], options :
     processAttach(id, output, errorOutput, sample);
     let process : Process = {id = id, input = {id = id}, output = output,
                              errorOutput = errorOutput};
+    processOwn([process]);
     return process;
 }
 

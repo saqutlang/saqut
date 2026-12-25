@@ -7,6 +7,7 @@
 #include "runtime/ffi.h"
 #include "runtime/ffi_file.h"
 #include "runtime/heap.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
@@ -316,6 +317,7 @@ void rt_fs_file_close(int64_t id) {
         job->file = found->second;
         table().files.erase(found);
     }
+    resourceForget(rt_fs_file_close, id);
     runFileJob(job);
 }
 

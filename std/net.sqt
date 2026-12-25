@@ -37,6 +37,9 @@ export struct Listener {
     port : int;
 }
 
+void netOwnConnection(connection : Connection[]) : rt_resource_connection from "runtime";
+void netOwnListener(listener : Listener[]) : rt_resource_listener from "runtime";
+
 // Listens on a numeric address: "127.0.0.1" (this machine only), "0.0.0.0" (all of IPv4), "::"
 // (all of IPv4 and IPv6). Names are not looked up. Port 0: the system picks a free one.
 export Result<Listener> tcpListen(address : string, port : int) {
@@ -46,11 +49,15 @@ export Result<Listener> tcpListen(address : string, port : int) {
         return Error("tcpListen \"" + address + "\": " + why as string);
     }
     let server : Listener = {id = id, port = netLocalPort(id)};
+    netOwnListener([server]);
     return server;
 }
 
 Connection netConnectionOf(id : long) {
-    return {id = id, remoteAddress = netRemoteAddress(id), remotePort = netRemotePort(id)};
+    let connection : Connection = {id = id, remoteAddress = netRemoteAddress(id),
+                                   remotePort = netRemotePort(id)};
+    netOwnConnection([connection]);
+    return connection;
 }
 
 // Connects to a name or an address; the addresses of a name are tried in turn. `timeout` is the

@@ -7,6 +7,7 @@
 #include "runtime/http_response.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/scheduler.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
@@ -76,6 +77,7 @@ void httpExpireExchange(int64_t exchange) {
             httpTable().bodies.erase(body);
         }
     }
+    resourceForget(httpAbandon, exchange);
     netCloseConnection(connection);
 }
 

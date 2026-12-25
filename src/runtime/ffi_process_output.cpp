@@ -7,6 +7,7 @@
 #include "runtime/pipe_source.h"
 #include "runtime/process.h"
 #include "runtime/rt.h"
+#include "runtime/sources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -55,7 +56,9 @@ namespace {
 
 class Output final : public PipeSource {
   public:
-    Output(int descriptor, const TypeDesc *desc) : PipeSource(descriptor), desc_(desc) {}
+    Output(int descriptor, const TypeDesc *desc)
+        : PipeSource(descriptor), desc_(desc), id(sourceAdd(this)) {}
+    ~Output() override { sourceRemove(id); }
 
   private:
     int64_t make(const char *bytes, size_t count) override {
@@ -65,13 +68,18 @@ class Output final : public PipeSource {
     }
 
     const TypeDesc *desc_;
+
+  public:
+    const int64_t id;
 };
 
 } // namespace
 
-void readChannelFrom(void *channel, int descriptor, const void *sample) {
+int64_t readChannelFrom(void *channel, int descriptor, const void *sample) {
     auto &target = *static_cast<Channel *>(static_cast<Handle *>(channel));
-    target.source = new Output(descriptor, static_cast<const ArrayHeader *>(sample)->desc);
+    auto *source = new Output(descriptor, static_cast<const ArrayHeader *>(sample)->desc);
+    target.source = source;
+    return source->id;
 }
 
 } // namespace saqut::rt

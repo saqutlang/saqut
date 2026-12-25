@@ -10,6 +10,7 @@
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
@@ -49,8 +50,7 @@ bool uniqueGraph(ObjHeader *root) {
         forEachSlot(nodeOf(visitedList[i]), [&](ObjHeader **slot) {
             ObjHeader *child = *slot;
             if (isString(child)) {
-                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1 &&
-                    compilerMutation() != 216)
+                if (child->rc >= 0 && (child->rc & RC_COUNT_MASK) == 1 && compilerMutation() != 216)
                     child->rc |= RC_MOVED;
                 else if (child->rc >= 0)
                     sharedStrings.push_back(slot);
@@ -176,18 +176,37 @@ extern "C" {
 
 using namespace saqut::rt;
 
-// `value` is about to be moved to another thread and the sender holds one reference of it.
-void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
-    stackHeadroom();
-    auto *root = reinterpret_cast<ObjHeader *>(value);
+} // extern "C"
+
+namespace {
+
+// False: there is nothing to check.
+bool checkUnique(ObjHeader *root, void *file, int32_t line, int32_t col) {
     if (!config::kTransferUniquenessCheck || !root || !isNode(root))
-        return;
+        return false;
     bool unique = uniqueGraph(root);
-    if (!unique &&
-        saqut::compilerMutation() != 203) // mutation 203: a shared graph is moved
+    if (!unique && saqut::compilerMutation() != 203) // mutation 203: a shared graph is moved
         rt_panic_at(file, PANIC_SHARED, line, col);
     if (unique)
         separateStrings();
+    return true;
+}
+
+} // namespace
+
+extern "C" {
+
+// `value` is about to be moved to another thread and the sender holds one reference of it. The
+// handles it carries go with it (resources.h).
+void rt_transfer_check(int64_t value, void *file, int32_t line, int32_t col) {
+    stackHeadroom();
+    auto *root = reinterpret_cast<ObjHeader *>(value);
+    if (!checkUnique(root, file, line, col) || !resourcesListed())
+        return;
+    std::vector<const ObjHeader *> nodes;
+    for (const TransferVisit &visited : scratch().transferVisited)
+        nodes.push_back(static_cast<ObjHeader *>(visited.node));
+    resourceSend(root, nodes);
 }
 
 // `share value`: the first time like a move, a later time (a loop) only another reference.
@@ -196,7 +215,7 @@ void rt_share_freeze(int64_t value, void *file, int32_t line, int32_t col) {
     auto *root = reinterpret_cast<ObjHeader *>(value);
     if (!root || root->rc < 0)
         return;
-    rt_transfer_check(value, file, line, col);
+    checkUnique(root, file, line, col); // shared, not moved: the handles stay where they are
     freezeGraph(root);
 }
 

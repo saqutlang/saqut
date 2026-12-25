@@ -10,6 +10,7 @@
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/sigpipe.h"
+#include "runtime/sources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -381,10 +382,11 @@ class Exec {
 // `kill` work for as long as the program runs.
 struct Running {
     pid_t pid = -1;
-    int pidfd = -1;          // closed when the child was reaped
-    int in = -1;             // -1: closed by `input.close()`
-    int out = -1, err = -1;  // until their channels take them
-    bool lostReader = false; // `in` was closed because the child ended
+    int pidfd = -1;                       // closed when the child was reaped
+    int in = -1;                          // -1: closed by `input.close()`
+    int out = -1, err = -1;               // until their channels take them
+    int64_t outSource = 0, errSource = 0; // then these (sources.h)
+    bool lostReader = false;              // `in` was closed because the child ended
     int code = 0;
     bool reaped = false;
     bool ownGroup = false;
@@ -689,8 +691,8 @@ void rt_process_attach(int64_t id, void *output, void *errorOutput, void *sample
     Running *process = find(id);
     if (process == nullptr || process->out < 0)
         return;
-    readChannelFrom(output, process->out, sample);
-    readChannelFrom(errorOutput, process->err, sample);
+    process->outSource = readChannelFrom(output, process->out, sample);
+    process->errSource = readChannelFrom(errorOutput, process->err, sample);
     process->out = process->err = -1;
 }
 
@@ -720,6 +722,24 @@ void rt_process_close_input(int64_t id) {
     closeDescriptor(process->in); // wakes a `write` that waits for room
     process->in = -1;
 }
+
+} // extern "C"
+
+void processAbandon(int64_t id) {
+    rt_process_close_input(id);
+    int64_t outputs[2] = {0, 0};
+    {
+        std::lock_guard<std::mutex> lock(processes().lock);
+        if (Running *process = find(id)) {
+            outputs[0] = process->outSource;
+            outputs[1] = process->errSource;
+        }
+    }
+    for (int64_t source : outputs)
+        sourceStop(source);
+}
+
+extern "C" {
 
 // The number of a started process; it stays after the process has ended.
 int32_t rt_process_id_of(int64_t id) {

@@ -5,6 +5,7 @@
 #include "runtime/config.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/scheduler.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
@@ -191,6 +192,7 @@ void httpClose(int64_t id) {
             waiting.swap(server->accepting);
         httpTable().servers.erase(id);
     }
+    resourceForget(httpClose, id);
     netCloseListener(listener);
     for (int64_t connection : connections)
         netCloseConnection(connection);

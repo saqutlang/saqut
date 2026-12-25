@@ -162,12 +162,15 @@ export struct File {
     path : string;
 }
 
+void fsOwn(file : File[]) : rt_resource_file from "runtime";
+
 Result<File> fsOpenFile(operation : string, path : string, mode : int) {
     let id : long = fsOpen(path, mode);
     if (id < 0) {
         return Error(fsMessage(operation, path));
     }
     let file : File = {id = id, path = path};
+    fsOwn([file]);
     return file;
 }
 

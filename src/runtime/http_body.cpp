@@ -5,6 +5,7 @@
 #include "runtime/http_response.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -17,8 +18,8 @@ namespace {
 constexpr const char *kClosedBody = "the body is closed, or its time ran out";
 
 void arm(HttpOutgoingBody &body, int64_t id) {
-    body.exchange.timer = scheduleAt(httpDeadline(body.exchange.server->times.replyMillis),
-                                     httpExpireExchange, id);
+    body.exchange.timer =
+        scheduleAt(httpDeadline(body.exchange.server->times.replyMillis), httpExpireExchange, id);
 }
 
 // Takes the record for one writer; false with `why`.
@@ -62,9 +63,7 @@ bool httpStart(int64_t id, int status, const HttpFields &fields, std::string &wh
     HttpExchange &exchange = body.exchange;
     body.bodiless = status == 204 || status == 304;
     body.discarded = exchange.head;
-    body.framing = length >= 0       ? length
-                   : exchange.http10 ? kHttpUntilClose
-                                     : kHttpChunked;
+    body.framing = length >= 0 ? length : exchange.http10 ? kHttpUntilClose : kHttpChunked;
     if (body.framing == kHttpUntilClose || httpBodyNeverComes(exchange.connection))
         exchange.keepAlive = false;
     netSetTimeout(exchange.connection, exchange.server->times.replyMillis);
@@ -98,6 +97,7 @@ bool httpBodyWrite(int64_t id, const std::string &data, std::string &why) {
         return sent;
     if (!sent) { // the client is gone: `net` has closed the connection
         httpTable().bodies.erase(found);
+        resourceForget(httpAbandon, id);
         return false;
     }
     found->second.busy = false;
@@ -114,6 +114,7 @@ int64_t httpBodyClose(int64_t id, std::string &why) {
         std::lock_guard<std::mutex> lock(httpTable().lock);
         httpTable().bodies.erase(id);
     }
+    resourceForget(httpAbandon, id);
     HttpExchange &exchange = body.exchange;
     if (!body.discarded && !body.bodiless) {
         // mutation 996: a body shorter than declared is taken for complete
@@ -123,8 +124,7 @@ int64_t httpBodyClose(int64_t id, std::string &why) {
             netCloseConnection(exchange.connection);
             return -1;
         }
-        if (body.framing == kHttpChunked &&
-            !netWrite(exchange.connection, "0\r\n\r\n", why))
+        if (body.framing == kHttpChunked && !netWrite(exchange.connection, "0\r\n\r\n", why))
             return -1;
     }
     exchange.keepAlive = exchange.keepAlive && !exchange.server->closed;

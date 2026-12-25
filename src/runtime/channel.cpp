@@ -13,6 +13,7 @@
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/resources.h"
 #include "support/CompilerMutation.h"
 
 #include <deque>
@@ -24,6 +25,12 @@ namespace saqut::rt {
 namespace {
 
 using Lock = std::unique_lock<std::mutex>;
+
+// The handles that came with `value` are the running thread's now.
+void claim(const Channel &channel, int64_t value) {
+    if (channel.references && resourcesListed())
+        resourceClaim(reinterpret_cast<ObjHeader *>(value), currentMemory());
+}
 
 void releaseItems(const Channel &channel, const std::deque<int64_t> &items) {
     if (channel.references)
@@ -129,6 +136,7 @@ bool rt_channel_send(void *handle, int64_t value) {
     // a channel with a source is not sent to: a parked `receive` would not see it
     if (channel.source != nullptr) {
         guard.unlock();
+        claim(channel, value); // the send failed: they never left
         if (channel.references)
             releaseReference(reinterpret_cast<ObjHeader *>(value));
         return false;
@@ -138,6 +146,7 @@ bool rt_channel_send(void *handle, int64_t value) {
         waitForRoom(channel, guard);
     if (channel.closed) {
         guard.unlock();
+        claim(channel, value); // the send failed: they never left
         if (channel.references)
             releaseReference(reinterpret_cast<ObjHeader *>(value));
         return false;
@@ -181,6 +190,7 @@ bool rt_channel_receive(void *handle) {
         wake(channel);
     }
     self->received = channel.items.front();
+    claim(channel, self->received);
     channel.items.pop_front();
     ++channel.taken;
     wake(channel);

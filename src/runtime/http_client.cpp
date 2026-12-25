@@ -5,6 +5,7 @@
 #include "runtime/config.h"
 #include "runtime/http_client_pool.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/scheduler.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
@@ -225,6 +226,7 @@ void httpClientClose(int64_t id) {
         busy = incoming->busy;
         table().responses.erase(found);
     }
+    resourceForget(httpClientClose, id);
     if (busy) { // wakes the reader, which releases the record itself
         int64_t connection = incoming->connection.exchange(0);
         if (connection)

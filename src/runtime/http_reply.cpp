@@ -57,6 +57,21 @@ int64_t httpFinishResponse(const HttpExchange &exchange) {
     return 0;
 }
 
+void httpAbandon(int64_t id) {
+    int64_t connection, timer;
+    {
+        std::lock_guard<std::mutex> lock(httpTable().lock);
+        auto body = httpTable().bodies.find(id);
+        if (body == httpTable().bodies.end())
+            return;
+        connection = body->second.exchange.connection;
+        timer = body->second.exchange.timer;
+        httpTable().bodies.erase(body);
+    }
+    cancelScheduled(timer);
+    netCloseConnection(connection);
+}
+
 bool httpTakeRequest(int64_t id, HttpRequestData &request) {
     int64_t connection;
     {
