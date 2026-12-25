@@ -129,7 +129,8 @@ void IntrinsicEmitter::panicOnDecimalOverflow(const frontend::SyntaxNode &node, 
     hir::Block *overflow = builder_.declareBlock(context_.uniqueName("atomic.overflow"));
     builder_.condBr(fits, fine, overflow);
     flow_.startBlock(overflow);
-    callSites_.emitPanic(node, 16); // PANIC_DECIMAL_OVERFLOW (src/runtime/rt.h)
+    // PANIC_DECIMAL_OVERFLOW (src/runtime/rt.h), inside `add` / `sub`: at their caller
+    callSites_.emitPanic(node, 16, state_.siteFile != nullptr);
     flow_.startBlock(fine);
 }
 

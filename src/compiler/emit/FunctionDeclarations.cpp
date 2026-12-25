@@ -75,6 +75,12 @@ hir::Function *FunctionDeclarations::standardFunction(const std::string &name) {
     return function;
 }
 
+void FunctionDeclarations::addSiteParameters(const FunctionInfo &info,
+                                             std::vector<hir::Type *> &parameters,
+                                             std::vector<std::string> &names) {
+    callSites_.addSiteParameters(info, parameters, names);
+}
+
 // One copy of a generic function per set of (concrete) type arguments.
 hir::Function *FunctionDeclarations::functionInstance(FunctionInfo &info,
                                                       const std::vector<Ty> &arguments) {

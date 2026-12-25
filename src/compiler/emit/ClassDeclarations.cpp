@@ -70,6 +70,7 @@ void ClassDeclarations::declareClasses() {
             parameters.push_back(types_.hirType(method->parameters[i]));
             names.push_back(method->parameterNames[i]);
         }
+        functions_.addSiteParameters(*method, parameters, names);
         hir::Function *function =
             builder_.declareFunction(classSymbol(type) + "." + method->name,
                                      types_.hirType(method->returnType), parameters, names);
