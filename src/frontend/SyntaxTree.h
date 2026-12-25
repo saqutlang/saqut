@@ -21,17 +21,17 @@
 //   NamedType text=name [type arguments...]   ArrayType [element type]
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
-//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   SpawnStatement [call]   Return
-//   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
-//   [Parameter...] Function(exported) text=name [return type, ParameterList,
-//   block | ForeignBody]   ForeignBody text=C symbol [String source] (`: symbol from "source";`)
-//   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
-//   in `access`, not in text)   Class(exported) text=name [ClassBase?, ClassInterfaces?,
-//   members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]   MemberGroup access
-//   [members...] Method [return type | Missing (constructor), ParameterList, block | Missing
-//   (interface)] text=name, modifier   Interface(exported) text=name [Method...]   Super (`super`)
-//   Generics (DECISIONS.md L-7.7, 7.10): a Function gets TypeParameters as its 4th child, a
-//   Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
+//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]
+//   SpawnStatement [call]   Return [expression?]   Yield [expression] Parameter text=name, variadic
+//   [type|Missing]   ParameterList [Parameter...] Function(exported) text=name [return type,
+//   ParameterList, block | ForeignBody]   ForeignBody text=C symbol [String source] (`: symbol from
+//   "source";`) Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the
+//   access level is in `access`, not in text)   Class(exported) text=name [ClassBase?,
+//   ClassInterfaces?, members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]
+//   MemberGroup access [members...] Method [return type | Missing (constructor), ParameterList,
+//   block | Missing (interface)] text=name, modifier   Interface(exported) text=name [Method...]
+//   Super (`super`) Generics (DECISIONS.md L-7.7, 7.10): a Function gets TypeParameters as its 4th
+//   child, a Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
 //   text=name [constraint type?]
 //   Enum(exported) text=name [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import
 //   [ImportSpecifier..., String(path)]   ImportSpecifier text=name (with `as`: the second child is

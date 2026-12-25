@@ -24,8 +24,8 @@ class ForEachEmitter {
   public:
     ForEachEmitter(EmitterContext &context, CallSiteEmitter &callSites, CellEmitter &cells,
                    CountingEmitter &counting, ExpressionEmitter &expressions, FlowEmitter &flow,
-                   FunctionDeclarations &functions, LocalEmitter &locals,
-                   ObjectEmitter &objects, OptionalEmitter &optionals, ScopeEmitter &scopes, StatementEmitter &statements,
+                   FunctionDeclarations &functions, LocalEmitter &locals, ObjectEmitter &objects,
+                   OptionalEmitter &optionals, ScopeEmitter &scopes, StatementEmitter &statements,
                    StringLoopEmitter &stringLoops, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), callSites_(callSites), cells_(cells), counting_(counting),

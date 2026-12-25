@@ -152,13 +152,12 @@ Val ObjectEmitter::emitClassMethodCall(const SyntaxNode &node) {
 
 Val ObjectEmitter::emitWalkerCall(const MethodInfo &method, const Val &receiver) {
     Ty receiverType = context_.concrete(receiver.type);
-    Ty ownerType = receiverType.structInfo() == method.owner ? receiverType
-                                                             : Ty::structOf(method.owner);
-    Ty returnType = context_.concrete(substitute(method.function->returnType,
-                                                 bindingsOf(ownerType)));
+    Ty ownerType =
+        receiverType.structInfo() == method.owner ? receiverType : Ty::structOf(method.owner);
+    Ty returnType =
+        context_.concrete(substitute(method.function->returnType, bindingsOf(ownerType)));
     Val self{receiver.value, receiver.own, receiverType};
-    hir::Instruction *call =
-        dispatchCall(method, types_.hirType(returnType), self, ownerType, {});
+    hir::Instruction *call = dispatchCall(method, types_.hirType(returnType), self, ownerType, {});
     counting_.releaseIfOwned(self);
     return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
 }

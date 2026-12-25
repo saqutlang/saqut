@@ -58,16 +58,14 @@ void ForEachEmitter::emitClassForEach(const SyntaxNode &node) {
     if (loop.stale != nullptr && compilerMutation() != 871) { // mutation 871: the panic is in std
         hir::Block *changed = builder_.declareBlock(context_.uniqueName("each.changed"));
         hir::Block *check = builder_.declareBlock(context_.uniqueName("each.check"));
-        Val stale =
-            objects_.emitWalkerCall(*loop.stale, scopes_.readBinding({walker, made.type}));
+        Val stale = objects_.emitWalkerCall(*loop.stale, scopes_.readBinding({walker, made.type}));
         builder_.condBr(stale.value, changed, check);
         flow_.startBlock(changed);
         callSites_.emitPanic(node, 20, state_.siteFile != nullptr); // PANIC_WALK_CHANGED (rt.h)
         flow_.startBlock(check);
         context_.locate(node);
     }
-    Val more =
-        objects_.emitWalkerCall(*loop.next, scopes_.readBinding({walker, made.type}));
+    Val more = objects_.emitWalkerCall(*loop.next, scopes_.readBinding({walker, made.type}));
     builder_.condBr(more.value, body, end);
     flow_.startBlock(body);
     hir::Block *next = compilerMutation() == 873 ? end : step; // mutation 873
