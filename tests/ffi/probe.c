@@ -108,8 +108,18 @@ __attribute__((noinline)) int probe_deep(int kilobytes) {
     return probe_deep(kilobytes - 1) + block[64];
 }
 
+// What several threads share is behind this lock, which ThreadSanitizer sees; the library itself
+// is not instrumented. Text of shared state is returned in a copy of the calling thread.
+#include <pthread.h>
+static pthread_mutex_t shared = PTHREAD_MUTEX_INITIALIZER;
+
 static long counted;
-long probe_count(long add) { return __atomic_add_fetch(&counted, add, __ATOMIC_RELAXED); }
+long probe_count(long add) {
+    pthread_mutex_lock(&shared);
+    long now = counted += add;
+    pthread_mutex_unlock(&shared);
+    return now;
+}
 
 // Works long enough for other threads to be asked to run meanwhile.
 long probe_busy(long rounds) {
@@ -156,17 +166,34 @@ int probe_tag(struct box *box) { return box == NULL ? -1 : box->tag; }
 void probe_close(struct box *box) {
     if (box == &shared_box)
         return;
+    pthread_mutex_lock(&shared);
     if (!box->open) {
-        __atomic_add_fetch(&double_closes, 1, __ATOMIC_RELAXED);
-        return;
+        double_closes += 1;
+    } else {
+        box->open = 0; // kept allocated, so that a second close is seen
+        size_t used = strlen(closed_tags);
+        snprintf(closed_tags + used, sizeof closed_tags - used, "%d;", box->tag);
     }
-    box->open = 0; // kept allocated, so that a second close is seen
-    size_t used = strlen(closed_tags);
-    snprintf(closed_tags + used, sizeof closed_tags - used, "%d;", box->tag);
+    pthread_mutex_unlock(&shared);
 }
-const char *probe_closed(void) { return closed_tags; }
-void probe_forget_closed(void) { closed_tags[0] = 0; }
-int probe_double_closes(void) { return double_closes; }
+const char *probe_closed(void) {
+    static __thread char copy[sizeof closed_tags];
+    pthread_mutex_lock(&shared);
+    strcpy(copy, closed_tags);
+    pthread_mutex_unlock(&shared);
+    return copy;
+}
+void probe_forget_closed(void) {
+    pthread_mutex_lock(&shared);
+    closed_tags[0] = 0;
+    pthread_mutex_unlock(&shared);
+}
+int probe_double_closes(void) {
+    pthread_mutex_lock(&shared);
+    int count = double_closes;
+    pthread_mutex_unlock(&shared);
+    return count;
+}
 
 // The same boxes under a second handle type, for a closer that fails.
 struct box *probe_open_bad(int tag) { return probe_open(tag); }
@@ -230,17 +257,23 @@ struct slot {
 static struct slot pool[3];
 
 struct slot *probe_pool_take(int owner) {
-    for (int i = 0; i < 3; ++i) {
-        int free_slot = 0;
-        if (__atomic_compare_exchange_n(&pool[i].busy, &free_slot, 1, 0, __ATOMIC_ACQ_REL,
-                                        __ATOMIC_RELAXED)) {
+    struct slot *taken = NULL;
+    pthread_mutex_lock(&shared);
+    for (int i = 0; i < 3 && taken == NULL; ++i)
+        if (!__atomic_load_n(&pool[i].busy, __ATOMIC_ACQUIRE)) {
             pool[i].owner = owner;
-            return &pool[i];
+            __atomic_store_n(&pool[i].busy, 1, __ATOMIC_RELEASE);
+            taken = &pool[i];
         }
-    }
-    return NULL;
+    pthread_mutex_unlock(&shared);
+    return taken;
 }
-int probe_pool_owner(struct slot *slot) { return slot->owner; }
+int probe_pool_owner(struct slot *slot) {
+    pthread_mutex_lock(&shared);
+    int owner = slot->owner;
+    pthread_mutex_unlock(&shared);
+    return owner;
+}
 // Releases the slot and stays in C until another thread has it (or for a while): the address is
 // given out again while its last owner is still here.
 void probe_pool_give(struct slot *slot) {
