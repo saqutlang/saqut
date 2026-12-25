@@ -1,0 +1,59 @@
+// `dotenv`: names, `export`, quotes, escapes, comments, values over several lines, no expansion.
+// OUTPUT: A=[1]
+// OUTPUT: B=[two words]
+// OUTPUT: C=[a#b]
+// OUTPUT: D=[x]
+// OUTPUT: E=[]
+// OUTPUT: F=[]
+// OUTPUT: G=[line\nnext\t"q" $H \]
+// OUTPUT: H=[raw\n ${A} #]
+// OUTPUT: I=[first\nsecond]
+// OUTPUT: export=[5]
+// OUTPUT: J=[$A ${B}]
+// OUTPUT: A=[2]
+// OUTPUT: K=[#x]
+// OUTPUT: line 1, column 1: expected a name, found '1'
+// OUTPUT: line 2, column 3: expected '=', found end of line
+// OUTPUT: line 1, column 3: expected the closing quote, found end of text
+// OUTPUT: line 1, column 7: expected end of line after the closing quote, found 'x'
+// OUTPUT: line 1, column 4: expected one of \n \r \t \" \\ \$, found another escape
+// OUTPUT: line 1, column 2: expected '=', found '-'
+// OUTPUT: parseEnvFile: the text has a zero byte
+// OUTPUT: 0 0
+// NO_LEAK
+import { parseEnvFile } from "dotenv";
+import { EnvEntry } from "sys";
+
+void show(text : string) {
+    let entries : EnvEntry[] = parseEnvFile(text) catch e {
+        print(e.message);
+        return;
+    };
+    for (const entry : EnvEntry in entries) {
+        print(entry.name + "=[" + entry.value.replace("\n", "\\n").replace("\t", "\\t") + "]");
+    }
+}
+
+int count(text : string) {
+    let entries : EnvEntry[] = parseEnvFile(text) catch e {
+        print(e.message);
+        return -1;
+    };
+    return entries.length;
+}
+
+int main() {
+    show("A=1\r\n  B = two words  # comment\nC=a#b\nexport D=x\nE=\nF= # only a comment\n" +
+         "G=\"line\\nnext\\t\\\"q\\\" \\$H \\\\\"\nH='raw\\n ${{A}} #' # c\nI=\"first\r\nsecond\"\n" +
+         "export=5\nJ=$A ${{B}}\n\n  # nothing\nA=2\nK=#x");
+    show("1A=2");
+    show("\nAB\n");
+    show("A=\"abc");
+    show("A='b' x");
+    show("A=\"\\q\"");
+    show("A-B=1");
+    let zero : byte[] = [65, 61, 0];
+    show(zero as string);
+    print(count("").toString() + " " + count("\n\n# c\n").toString());
+    return 0;
+}

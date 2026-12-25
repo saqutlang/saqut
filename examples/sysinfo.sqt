@@ -1,0 +1,48 @@
+// What the program can learn about the machine it runs on.
+// usage: saqut run examples/sysinfo.sqt
+import { osName, osArch, osHostname, osUser, osVersion, kernelVersion, cpuModel, loadAverage,
+         uptime, userId, groupId, homeDirectory, tempDirectory, memoryTotal,
+         memoryAvailable } from "os";
+import { env, executablePath } from "sys";
+import { pid, parentPid, findProgram } from "process";
+import { cpuCount } from "thread";
+
+void line(label : string, value : string) {
+    print(label + ": " + value);
+}
+
+string gibibytes(bytes : long) {
+    let tenths : long = bytes * 10 / (1024 * 1024 * 1024);
+    return (tenths / 10).toString() + "." + (tenths % 10).toString() + " GiB";
+}
+
+string duration(milliseconds : long) {
+    let minutes : long = milliseconds / 60000;
+    return (minutes / 60).toString() + " h " + (minutes % 60).toString() + " min";
+}
+
+int main() {
+    line("system", osVersion() + " (" + osName() + " " + kernelVersion() + ", " + osArch() + ")");
+    line("host", osHostname());
+    line("processor", (cpuModel() ?? "unknown") + ", " + cpuCount().toString() + " threads");
+    line("memory", gibibytes(memoryAvailable()) + " free of " + gibibytes(memoryTotal()));
+    line("up for", duration(uptime()));
+    let loads : string = "";
+    for (const load : double in loadAverage()) {
+        loads = loads + load.toString() + " ";
+    }
+    line("load", loads.trim());
+    line("user", (osUser() ?? "unknown") + " (" + userId().toString() + ":" +
+                     groupId().toString() + ")");
+    line("home", homeDirectory() ?? "none");
+    line("temporary files", tempDirectory());
+    line("shell", env("SHELL") ?? "none");
+    line("git", findProgram("git") ?? "not installed");
+    let path : string = executablePath() catch e {
+        print(e.message);
+        return 1;
+    };
+    line("running", path + " (process " + pid().toString() + ", started by " +
+                        parentPid().toString() + ")");
+    return 0;
+}

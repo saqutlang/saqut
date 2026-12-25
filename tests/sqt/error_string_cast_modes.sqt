@@ -15,7 +15,7 @@ int main() {
     let j : bool = s as bool;
     let k : byte[] = n as byte[];
     let l : int[] = s as int[];
-    let m : string = true as string;
+    let m : string = true as int;
     let o : uint[] = s as byte[];
     let p : string = (s as byte[]) as<hexadecimal> string;
     let q : int = s as<hexadecimal> long;
@@ -32,7 +32,7 @@ int main() {
 // ERROR: 15:20: error: cannot convert string to bool [InvalidCast]
 // ERROR: 16:22: error: cannot convert int to byte[] [InvalidCast]
 // ERROR: 17:21: error: cannot convert string to int[] [InvalidCast]
-// ERROR: 18:22: error: cannot convert bool to string [InvalidCast]
+// ERROR: 18:22: error: cannot convert bool to int [InvalidCast]
 // ERROR: 19:22: error: cannot initialize uint[] variable `o` with byte[] [TypeMismatch]
 // ERROR: 20:22: error: `as<hexadecimal>` converts only between a string and an integer [InvalidCastMode]
 // ERROR: 21:19: error: cannot initialize int variable `q` with long [TypeMismatch]

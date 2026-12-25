@@ -44,6 +44,9 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
     case Intrinsic::StringCopy:
         result = emitStringIntrinsic(target.intrinsic, arguments);
         break;
+    case Intrinsic::Hash:
+        result = emitHash(arguments[0]);
+        break;
     case Intrinsic::Panic:
         if (compilerMutation() != 132) // mutation 132: the std range checks never panic
             callSites_.emitPanic(node, static_cast<int>(argumentNodes[0]->integerValue),
@@ -227,6 +230,25 @@ Val IntrinsicEmitter::emitStringIntrinsic(Intrinsic kind, const std::vector<Val>
         break;
     }
     return result;
+}
+
+// `__hash(x)`: a string by its bytes, everything else by its value widened to 64 bits.
+Val IntrinsicEmitter::emitHash(const Val &value) {
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Value *hash = nullptr;
+    if (value.type == Ty::String) {
+        hash = builder_.callRuntime(longT, "rt_hash_string", {value.value});
+    } else {
+        hir::Type *sourceT = types_.hirType(value.type);
+        hir::Value *wide = value.value;
+        if (value.type == Ty::Bool)
+            wide = builder_.select(longT, value.value, builder_.constSigned(longT, 1),
+                                   builder_.constSigned(longT, 0));
+        else if (sourceT != longT)
+            wide = builder_.convWrap(sourceT, value.value, longT);
+        hash = builder_.callRuntime(longT, "rt_hash_integer", {wide});
+    }
+    return {builder_.convWrap(longT, hash, types_.hirType(Ty::Ulong)), Own::Plain, Ty::Ulong};
 }
 
 } // namespace saqut::compiler::emit

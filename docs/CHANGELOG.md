@@ -16,6 +16,31 @@
 | Çok çekirdekte kilit ve mesajlaşma hızlandı | aynı `mutex`'i bekleyen, birbirine kanaldan yazan çok sayıda thread | birleşti, denetlendi (TSan temiz) | anlatılmaz (sürüm notu) |
 | HTTP sunucusu: `http` modülü (llhttp ile; klasör sunma, `matchPath`, süreler ve sınırlar) | `httpListen("0.0.0.0", 8080)?`, `fileResponse("public", exchange.request)` | birleşti | **yazılacak:** yeni `http` sayfası, `examples/site.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | TCP: `net` modülü (dinleme, bağlanma, zaman aşımı, IPv6, ad çözme; `--debug` kapatılmayan bağlantıyı söyler) | `let c : Connection = tcpConnect("example.com", 80, 5000)?;` | birleşti | **yazılacak:** yeni `net` sayfası (yazılınca `tests/docs.sh`'teki altı ad silinir) |
+| `time` tamamlandı: takvim, tarih yazma ve okuma, saat dilimleri, süreler | `now().format("dd.MM.yyyy HH:mm")`, `parseIsoDate(text)?`, `date.addMonths(1)` | birleşti | **yazılacak:** `time` sayfası, `examples/calendar.sqt` ile |
+| `cli`: seçenek, bayrak, alt komut ve yardım metni | `let cli : Cli = newCli("greet", "Says hello");` | birleşti | **yazılacak:** yeni sayfa `cli` (adı komut satırı sayfasıyla karışmasın), `examples/greet_cli.sqt` ile |
+| `log`: düzeyli, zaman damgalı günlük; dosyaya ya da stderr'e | `newLogger(LogLevel.Info).with("port", 80).info("ready")` | birleşti | **yazılacak:** yeni sayfa `log` |
+| Ayar dosyaları: `ini`, `dotenv`, `toml` | `parseToml(text)?.getInt("port")?`, `loadEnvFile(".env")?` | birleşti | **yazılacak:** bir sayfa, `examples/config.sqt` ile |
+| `mapOf(entries)`; `Map` thread'e gönderilince ipucu `entries()` der | `mapOf(channel.receive())` | birleşti | **yazılacak:** `map` sayfası |
+| Kullanılmayan std fonksiyonları derlenirken atlanır | — | birleşti | anlatılmaz (sürüm notu: derleme süresi) |
+| `serialize` ve `deserialize`: struct'ı bayta çevirip geri alma; bozuk ya da başka tipin verisi `Error` | `serialize(city)`, `deserialize<City>(data)?` | birleşti | **yazılacak:** yeni sayfa `serialize`, `examples/cache.sqt` ile |
+| Generic çağrıda tip yazılabilir | `deserialize<City>(data)`, `first<int>(list)` | birleşti | **yazılacak:** generic sayfası; `Serializable` kısıtı |
+| `regex`: arama, gruplar, değiştirme, bölme; süre her desende sınırlı, Unicode | `compileRegex("(?<year>\\d+)")?.find(text)` | birleşti | **yazılacak:** yeni sayfa `regex`, `examples/grep.sqt` ile; en başta: metinde `\` ve `{` iki kez yazılır |
+| `print` metni olan her değeri yazar; kendi sınıfının `toString()`'ini de | `print(true)`, `print([1, 2])`, `print(user)` | birleşti | **yazılacak:** ilk program ve sınıflar sayfası; `print(x.toString())` yazan örnekler sadeleşir |
+| `bool as string` | `true as string` | birleşti | **yazılacak:** dönüşümler sayfası |
+| Tek başına yazılan `catch` ve `else` bloğu `yield` istemez | `save() catch e { print(e.message); };` | birleşti | **yazılacak:** `errors` sayfası, `fs` sayfasındaki cümle |
+| HTTP istemcisi: yönlendirme, zaman aşımı, bağlantıyı yeniden kullanma, parça parça okuma | `httpGet("http://localhost:8080/")?` | birleşti | **yazılacak:** `http` sayfası (HTTPS yok, önüne nginx) |
+| HTTP sunucusu parça parça gönderir ve alır, sınırları ayarlanır | `exchange.start(200, headers)?`, `body.write(data)?`, `exchange.read(65536)?` | birleşti | **yazılacak:** `http` sayfası |
+| `url`: adres ve sorgu ayrıştırma, kurma | `parseUrl(text)?`, `parseQuery("a=1&b=2")?` | birleşti | **yazılacak:** yeni sayfa `url` |
+| Metin ve dizi ekleri: `toUpper`, `padStart`, `repeat`, `lines`, `words`; `sort(compare)`, `min`, `max`, `sum`, `chunk`, `zip` | `"istanbul".toUpper("tr")` → `İSTANBUL` | birleşti | **yazılacak:** `string-members` ve `array-members` sayfalarına ekler, `examples/table.sqt` ile |
+| LLVM ne yaptı, derleme süresi nereye gitti | `saqut ir x.sqt --why`, `saqut run x.sqt --perf`, `saqut build x.sqt --trace` | birleşti | **yazılacak:** `cli` sayfasına üç başlık. Not: "vectorized" yazan döngü çalışırken yine tek tek yürüyebilir (diziler üst üste binerse) |
+| `Map` ve `Set`: anahtarla bulma, ekleme sırasıyla gezme | `counts.set("elma", counts.getOr("elma", 0) + 1)` | birleşti | **yazılacak:** yeni sayfa `map` (ikisi birlikte), `examples/wordfreq.sqt` ile |
+| Dosyayı parça parça okuma ve yazma, izleme, desenle arama, kilit, dosya bilgisi, geçici dosya | `openRead("a.log")?.readLine()`, `watch("src")`, `glob("*.sqt")` | birleşti | **yazılacak:** `fs` ve `path` sayfalarına ekler, `tail` ve `wordcount` örnekleriyle |
+| `encoding`: base64, hex, URL ve HTML kaçışı | `base64Encode(data)`, `urlDecode(text)?` | birleşti | **yazılacak:** yeni sayfa `encoding` |
+| `hash`: `sha256`, `sha512`, `md5`, `crc32`, HMAC, parça parça özet | `hexEncode(sha256(data))` | birleşti | **yazılacak:** yeni sayfa `hash`, `examples/sha256sum.sqt` ile |
+| `buffer`: ikili veri yazma ve okuma | `newBuffer().writeInt(5)`, `newBufferReader(data).readInt()?` | birleşti | **yazılacak:** yeni sayfa `buffer`, `examples/hexdump.sqt` ile |
+| Aynı adlı fonksiyonlarda struct ve dizi sabiti doğrudan yazılır | `exec("git", ["status"], {directory = dir})` | birleşti | **yazılacak:** `functions` sayfasında bir cümle |
+| Komut çalıştırmaya klasör, ortam ve zaman aşımı; sinyal gönderme, program bulma | `exec("make", [], options)`, `p.isRunning()`, `findProgram("git")` | birleşti | **yazılacak:** `process` sayfasına ekler, `examples/taskrunner.sqt` ile |
+| `os` ve `sys` tamamlandı: ev ve geçici klasör, açık kalma süresi, ortam değişkenleri | `homeDirectory()`, `allEnv()`, `setEnv("A", "1")` | birleşti | **yazılacak:** `os`, `sys` sayfalarına ekler, `examples/sysinfo.sqt` ile |
 | `math` tamamlandı (trigonometri, logaritma, bit işlemleri, `clamp`, `gcd`…) | `sin(x)`, `clamp(n, 0, 10)`, `countOnes(bits)` | birleşti | **yazılacak:** `math` sayfasına ekler |
 | Rastgele sayılar: hızlı ve güvenli olan ayrı | `randomInt(1, 6)`, `new Random(2026)`, `secureBytes(32)`, `uuid()` | birleşti | **yazılacak:** yeni `random` sayfası, `examples/dice.sqt` örneğiyle (parola için yalnız `secure…`) |
 | Terminalden tuş tuş okuma, terminal boyutu | `import { read } from "stdin";`, `import { setRaw, size, Size } from "terminal";` | birleşti, denetlendi | **yazılacak:** yeni `terminal` sayfası, `examples/keys.sqt` örneğiyle (Ctrl+C'nin bayt 3 geldiği yazsın) |
@@ -38,6 +63,8 @@
 - `main`'in yığını taşınca ya da çok fazla thread açılınca, çıktı dosyaya veya boruya gidiyorsa önceki `print` satırları kayboluyordu.
 - `"x" + a.toString() + oku()?` gibi bir ifadede `oku()` hata verince (ya da `return`, `break`, `continue`, `yield` ile çıkılınca) önce hesaplanan değerlerin belleği geri verilmiyordu.
 - Alandan okunan bir değer ile `??` aynı çağrının argümanlarıysa derleyici iç hata verebiliyordu.
+- Bir argümandan sonra gelen `else`/`catch` bloğu o argümandaki değişkeni değiştirince program çöküyordu ya da yanlış değer okuyordu.
+- Alt süreç başlatılınca önceden kurulmuş `SIGCHLD` dinleyicisi siliniyordu.
 - Std'deki bir sınıfın hiç çağrılmayan metodu derleyiciyi çökertebiliyordu.
 - Bozuk UTF-8 içeren metinde `for..in`, `length` ve `at`'ten farklı sayıda harf veriyor, metnin sonundan taşabiliyordu; artık üçü aynı.
 

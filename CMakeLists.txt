@@ -387,11 +387,15 @@ target_link_libraries(saqut-tests PRIVATE saqutfrontend)
 # the parser of `http` on its own: no socket, every cut of every sample, random corruption
 add_test(NAME http-parser COMMAND saqut-tests http)
 # the programs of tests/sqt and tests/hir; ci.yml runs them in a step of its own
-add_test(NAME sqt COMMAND saqut-tests sqt)
+foreach(part 1 2 3 4)
+    add_test(NAME sqt-${part} COMMAND saqut-tests sqt/${part}/4)
+    set_tests_properties(sqt-${part} PROPERTIES TIMEOUT 900)
+endforeach()
 add_test(NAME hir COMMAND saqut-tests hir)
-set_tests_properties(sqt hir PROPERTIES TIMEOUT 900)
+set_tests_properties(hir PROPERTIES TIMEOUT 900)
 target_link_libraries(saqut-docs-tests PRIVATE saqutfrontend)
 add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh" $<TARGET_FILE:saqut>)
+add_test(NAME std-bodies COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_bodies.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes
 add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
 # `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)
@@ -424,3 +428,5 @@ add_test(NAME process COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/process.sh
 # break the sampler
 add_test(NAME profile COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/profile.sh" $<TARGET_FILE:saqut>)
 set_tests_properties(profile PROPERTIES TIMEOUT 900)
+# `ir --why`, `run --perf`, `build --trace`: what they show, and that they change no code
+add_test(NAME llvm_tools COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/llvm_tools.sh" $<TARGET_FILE:saqut>)

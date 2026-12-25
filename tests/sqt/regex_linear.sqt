@@ -1,0 +1,33 @@
+// `regex` never backtracks: patterns that take a backtracking matcher for ever stay linear on a
+// hundred thousand letters.
+// OUTPUT: false false false false
+// OUTPUT: true 0 100000
+// OUTPUT: true 100000
+import { compileRegex, Regex, Match } from "regex";
+
+Result<void> run() {
+    let parts : string[] = [];
+    for (let i : int = 0; i < 100000; i += 1) {
+        parts.push("a");
+    }
+    let text : string = parts.join("");
+    let first : bool = compileRegex("(a*)*b")?.matches(text);
+    let second : bool = compileRegex("(a|a)*c")?.matches(text);
+    let third : bool = compileRegex("(?:a+)+b")?.matches(text);
+    let fourth : bool = compileRegex("a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?b")?.matches(text);
+    print(first.toString() + " " + second.toString() + " " + third.toString() + " " + fourth.toString());
+    let all : Match = compileRegex("^(a|a)*$")?.find(text) else {
+        return;
+    };
+    print("true " + (all.start as string) + " " + (all.end as string));
+    print("true " + (compileRegex("a")?.findAll(text).length as string));
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

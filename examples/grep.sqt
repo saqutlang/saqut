@@ -1,0 +1,98 @@
+// Prints the lines that hold a match of a regular expression, with their numbers. On a terminal
+// the matches are coloured.
+//   saqut examples/grep.sqt -- [-i] PATTERN [FILE]     without FILE it reads standard input
+// It ends with 0 when a line matched, 1 when none did and 2 on an error, like `grep`.
+import { compileRegex, Regex, Match } from "regex";
+import { args } from "sys";
+import { readFile } from "fs";
+import { readLine } from "stdin";
+import { isTTY } from "terminal";
+import { decode } from "utf8";
+
+// The line with every match in red. Empty matches have nothing to colour.
+string coloured(regex : Regex, line : string) {
+    let parts : string[] = [];
+    let done : int = 0;
+    for (const found : Match in regex.findAll(line)) {
+        if (found.start == found.end) {
+            continue;
+        }
+        parts.push(line.slice(done, found.start));
+        parts.push("\x1b[1;31m" + found.text + "\x1b[0m");
+        done = found.end;
+    }
+    parts.push(line.slice(done, line.length));
+    return parts.join("");
+}
+
+// Prints the line when it matches and says whether it did.
+bool show(regex : Regex, number : int, line : string, colour : bool) {
+    if (!regex.matches(line)) {
+        return false;
+    }
+    let text : string = line;
+    if (colour) {
+        text = coloured(regex, line);
+    }
+    print((number as string) + ":" + text);
+    return true;
+}
+
+// Returns whether any line matched.
+Result<bool> search(regex : Regex, path : opt<string>) {
+    let colour : bool = isTTY();
+    let any : bool = false;
+    let number : int = 0;
+    let file : string = path ?? "";
+    if (path != null) {
+        let lines : string[] = decode(readFile(file)?)?.split("\n");
+        // a line feed at the end of the file ends its last line, it does not start another
+        if (lines.length > 0 && lines[lines.length - 1] == "") {
+            lines.pop();
+        }
+        for (const line : string in lines) {
+            number += 1;
+            any = show(regex, number, line, colour) || any;
+        }
+        return any;
+    }
+    // standard input: line by line, so that a pipe is answered while it is still open
+    while (true) {
+        let next : opt<string> = readLine()?;
+        let line : string = next else {
+            break;
+        };
+        number += 1;
+        any = show(regex, number, line, colour) || any;
+    }
+    return any;
+}
+
+int main() {
+    let words : string[] = args();
+    let flags : string = "";
+    if (words.length > 0 && words[0] == "-i") {
+        flags = "i";
+        words = words.slice(1, words.length);
+    }
+    if (words.length < 1 || words.length > 2) {
+        print("usage: grep [-i] PATTERN [FILE]");
+        return 2;
+    }
+    let path : opt<string> = null;
+    if (words.length == 2) {
+        path = words[1];
+    }
+    let regex : Regex = compileRegex(words[0], flags) catch e {
+        print(e.message);
+        return 2;
+    };
+    let any : bool = search(regex, path) catch e {
+        print(e.message);
+        return 2;
+    };
+    if (any) {
+        return 0;
+    }
+    return 1;
+}

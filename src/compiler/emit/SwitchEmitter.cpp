@@ -85,7 +85,8 @@ void SwitchEmitter::emitSwitchCases(const SyntaxNode &node, hir::Var *slot, Ty t
     size_t depth = state_.scopes.size();
     auto body = [&](const SyntaxNode &item) {
         if (slot != nullptr)
-            state_.yieldTargets.push_back({slot, type, false, &end, depth});
+            // a `yield` leaves the switch: the subject's scope dies with the case's
+            state_.yieldTargets.push_back({slot, type, false, &end, depth - 1});
         statements_.emitBlock(*item.children.back(), true);
         if (slot != nullptr)
             state_.yieldTargets.pop_back();

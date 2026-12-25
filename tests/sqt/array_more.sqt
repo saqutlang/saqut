@@ -1,0 +1,158 @@
+// The array members of std-2.0, with class, struct and string elements. Run under --debug so that
+// a lost or doubled reference count shows.
+// DEBUG: on
+// OUTPUT: ["a", "c", "bb", "dd", "ccc"]
+// OUTPUT: bo5 cy5 al9 di9
+// OUTPUT: [] [1] [1, 1, 1]
+// OUTPUT: 5
+// OUTPUT: 2 0 null null
+// OUTPUT: 4 null 5 null
+// OUTPUT: x3 x1 true false true
+// OUTPUT: 1 5 null apple pear
+// OUTPUT: al al null null
+// OUTPUT: 6 6000000000 4 0.3 0 7 8
+// OUTPUT: [1, 2] [1, 2, 3, 4, 5] [3, 4, 5] [] [] []
+// OUTPUT: [[1, 2], [3, 4], [5]] [[1, 2, 3, 4, 5]] []
+// OUTPUT: [[2, 4], [1, 3, 5]] [[], []]
+// OUTPUT: ["a", "b", "c"] [] ["b", "a"]
+// OUTPUT: 2 1:a 2:bb
+// OUTPUT: [3, 4, 5] [] [] [1, 2, 3, 4, 5]
+// OUTPUT: al=9 2
+import { range, Pair } from "array";
+
+class Player {
+    public name : string;
+    public score : int;
+    Player(name : string, score : int) {
+        this.name = name;
+        this.score = score;
+    }
+}
+
+string names(players : Player[]) {
+    let text : string = "";
+    for (const player : Player in players) {
+        text = text + " " + player.name + player.score as string;
+    }
+    return text.trim();
+}
+
+Player[] team() {
+    return [new Player("al", 9), new Player("bo", 5), new Player("cy", 5), new Player("di", 9)];
+}
+
+string index(found : opt<int>) {
+    let value : int = found ?? -1;
+    if (value < 0) {
+        return "null";
+    }
+    return value as string;
+}
+
+string player(found : opt<Player>) {
+    if (found == null) {
+        return "null";
+    }
+    return (found ?? new Player("?", 0)).name;
+}
+
+void sorting() {
+    let words : string[] = ["ccc", "a", "bb", "c", "dd"];
+    words.sort(int(a : string, b : string) {
+        return a.byteLength - b.byteLength;
+    });
+    print(words.toString());
+    let players : Player[] = team();
+    players.sort(int(a : Player, b : Player) {
+        return a.score - b.score;
+    });
+    print(names(players));
+    let none : int[] = [];
+    let one : int[] = [1];
+    let same : int[] = [1, 1, 1];
+    none.sort(int(a : int, b : int) { return 1; });
+    one.sort(int(a : int, b : int) { return 1; });
+    same.sort(int(a : int, b : int) { return -1; });
+    print(none.toString() + " " + one.toString() + " " + same.toString());
+    // a comparison that contradicts itself: a wrong order, no lost element
+    let many : string[] = ["a", "b", "c", "d", "e"];
+    many.sort(int(a : string, b : string) { return -1; });
+    print(many.distinct().length as string);
+}
+
+void searching() {
+    let sorted : int[] = [1, 3, 5, 5, 5, 9];
+    let none : int[] = [];
+    print(index(sorted.binarySearch(5)) + " " + index(sorted.binarySearch(1)) + " " +
+          index(sorted.binarySearch(10)) + " " + index(none.binarySearch(1)));
+    print(index(sorted.lastIndexOf(5)) + " " + index(sorted.lastIndexOf(4)) + " " +
+          index(sorted.lastIndexOf(9)) + " " + index(none.lastIndexOf(1)));
+    let words : string[] = ["x1", "y2", "x3"];
+    let last : string = words.findLast(bool(w : string) { return w.startsWith("x"); }) ?? "-";
+    let first : string = words.findLast(bool(w : string) { return w.endsWith("1"); }) ?? "-";
+    let head : string[] = words.take(3);
+    print(last + " " + first + " " + words.equals(head).toString() + " " +
+          words.equals(words.take(2)).toString() + " " + none.equals([]).toString());
+    let fruit : string[] = ["pear", "apple", "fig"];
+    print(index(sorted.min()) + " " + index(sorted.take(5).max()) + " " + index(none.max()) + " " +
+          (fruit.min() ?? "-") + " " + (fruit.max() ?? "-"));
+    let players : Player[] = team();
+    let nobody : Player[] = [];
+    print(player(players.maxBy(int(p : Player) { return p.score; })) + " " +
+          player(players.minBy(int(p : Player) { return 0 - p.score * 2 + p.name.byteLength; })) + " " +
+          player(nobody.maxBy(int(p : Player) { return p.score; })) + " " +
+          player(players.findLast(bool(p : Player) { return p.score > 10; })));
+}
+
+void adding() {
+    let small : int[] = [1, 2, 3];
+    let large : long[] = [3000000000, 3000000000];
+    let real : double[] = [1.5, 2.5];
+    let exact : decimal[] = [0.1, 0.2];
+    let none : int[] = [];
+    let unsigned : uint[] = [3, 4];
+    let bigger : ulong[] = [8];
+    print(small.sum() as string + " " + large.sum() as string + " " + real.sum() as string + " " +
+          exact.sum() as string + " " + none.sum() as string + " " + unsigned.sum() as string + " " +
+          bigger.sum() as string);
+}
+
+void parts() {
+    let numbers : int[] = [1, 2, 3, 4, 5];
+    let none : int[] = [];
+    print(numbers.take(2).toString() + " " + numbers.take(99).toString() + " " +
+          numbers.skip(2).toString() + " " + numbers.skip(99).toString() + " " +
+          numbers.take(0).toString() + " " + none.skip(0).toString());
+    print(numbers.chunk(2).toString() + " " + numbers.chunk(2147483647).toString() + " " +
+          none.chunk(3).toString());
+    let halves : int[][] = numbers.partition(bool(n : int) { return n % 2 == 0; });
+    print(halves.toString() + " " + none.partition(bool(n : int) { return true; }).toString());
+    let text : string[] = ["a b", "", "c"];
+    let repeated : string[] = ["b", "a", "b", "b", "a"];
+    print(text.flatMap(string[](line : string) { return line.words(); }).toString() + " " +
+          none.distinct().toString() + " " + repeated.distinct().toString());
+    let words : string[] = ["a", "bb"];
+    let pairs : Pair<int, string>[] = numbers.zip(words);
+    print(pairs.length as string + " " + pairs[0].first as string + ":" + pairs[0].second + " " +
+          pairs[1].first as string + ":" + pairs[1].second);
+    print(range(3, 6).toString() + " " + range(6, 3).toString() + " " + range(0, 0).toString() +
+          " " + numbers.toString());
+}
+
+void classPairs() {
+    let players : Player[] = team();
+    let scores : int[] = [1, 2];
+    let pairs : Pair<Player, int>[] = players.zip(scores);
+    players.swap(0, 1);
+    print(pairs[0].first.name + "=" + pairs[0].first.score as string + " " +
+          players.chunk(3).length as string);
+}
+
+int main() {
+    sorting();
+    searching();
+    adding();
+    parts();
+    classPairs();
+    return 0;
+}

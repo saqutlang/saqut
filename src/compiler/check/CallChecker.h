@@ -32,6 +32,15 @@ class CallChecker : private CheckerPart {
     // the constructor does not take these arguments, and the caller goes on as for a written type.
     std::optional<Ty> checkInferredNew(const frontend::SyntaxNode &node, StructInfo &generic);
     Ty arrayArgument(const frontend::SyntaxNode &argument, Ty hint);
+    // Struct and array literals of an overloaded call whose type the argument count and shared
+    // parameters do not give. `deferred` names them by parameter position (`arguments` holds the
+    // others' types); parameter i is written as `node.children[i + 1 - receivers]`.
+    void checkDeferredLiterals(const frontend::SyntaxNode &node,
+                               const std::vector<FunctionInfo *> &overloads,
+                               std::vector<Ty> &arguments, const std::vector<size_t> &deferred,
+                               size_t receivers);
+    // The literal behind `copy`, `share`, `move` and parentheses; null when there is none.
+    static const frontend::SyntaxNode *compositeLiteral(const frontend::SyntaxNode &argument);
 
   private:
     static const FunctionInfo *onlyCandidateFor(size_t count,
@@ -55,11 +64,13 @@ class CallChecker : private CheckerPart {
     std::optional<IntrinsicSignature> intrinsicSignature(const frontend::SyntaxNode &node,
                                                          const FunctionInfo &intrinsic);
     Ty checkElementText(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    Ty checkHash(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkIntrinsicArguments(const frontend::SyntaxNode &node, FunctionInfo &intrinsic,
                                const IntrinsicSignature &signature);
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);
+    std::optional<Ty> textMethodType(Ty type);
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                  bool spread);

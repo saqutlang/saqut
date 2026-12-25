@@ -1,0 +1,212 @@
+// `import { Map, Entry } from "map";` (DECISIONS.md K-158). A hash table written in saQut: an
+// open addressed index (`slots`) into the entries (`items`), which stay in the order the keys were
+// added. A removed entry becomes null at once, so its key and value are released; the table is
+// rebuilt when the holes outnumber the entries or the index gets three quarters full.
+// Panic codes of `__panic`: 1 = a broken table (a bug of this module), 2 = too many entries.
+
+// One key of a `Map` with its value, as `entries()` returns them.
+export struct Entry<K, V> {
+    key : K;
+    value : V;
+}
+
+// A dictionary from keys to values. Keys are integers, `byte`, `bool`, `string` or enum values;
+// walking it gives them in the order they were first added. `set`, `get`, `has` and `remove`
+// take constant time on average.
+export class Map<K : Hashable, V> {
+    // 0: free, -1: a removed key, otherwise the position in `items` + 1
+    private slots : int[];
+    private items : opt<Entry<K, V>>[];
+    private live : int;
+
+    Map() {
+        this.slots = [];
+        this.items = [];
+        this.live = 0;
+    }
+
+    // Where `key` is in the index, or -1.
+    private int slotOf(key : K) {
+        if (this.live == 0) {
+            return -1;
+        }
+        let mask : int = this.slots.length - 1;
+        let at : int = (__hash(key) & (mask as ulong)) as int;
+        while (true) {
+            let held : int = this.slots[at];
+            if (held == 0) {
+                return -1;
+            }
+            if (held > 0 && this.entryAt(held - 1).key == key) {
+                return at;
+            }
+            at = (at + 1) & mask;
+        }
+        return -1;
+    }
+
+    private Entry<K, V> entryAt(position : int) {
+        let entry : Entry<K, V> = this.items[position] else {
+            __panic(1);
+            return this.entryAt(position);
+        };
+        return entry;
+    }
+
+    // Drops the holes of `items` and builds an index that is at most half full with `wanted` keys.
+    private void rebuild(wanted : int) {
+        let capacity : int = 8;
+        while (wanted as long * 2 > capacity as long) {
+            if (capacity == 1073741824) {
+                __panic(2);
+            }
+            capacity = capacity * 2;
+        }
+        let kept : opt<Entry<K, V>>[] = [];
+        __array_reserve(kept, this.live);
+        let slots : int[] = int.create(capacity);
+        let mask : int = capacity - 1;
+        for (const item : opt<Entry<K, V>> in this.items) {
+            let entry : Entry<K, V> = item else {
+                continue;
+            };
+            kept.push(entry);
+            let at : int = (__hash(entry.key) & (mask as ulong)) as int;
+            while (slots[at] != 0) {
+                at = (at + 1) & mask;
+            }
+            slots[at] = kept.length;
+        }
+        this.items = kept;
+        this.slots = slots;
+    }
+
+    // Stores `value` under `key`. A key that is already there keeps its place in the order.
+    public void set(key : K, value : V) {
+        let found : int = this.slotOf(key);
+        if (found >= 0) {
+            this.entryAt(this.slots[found] - 1).value = value;
+            return;
+        }
+        if ((this.items.length as long + 1) * 4 > this.slots.length as long * 3) {
+            this.rebuild(this.live + 1);
+        }
+        let mask : int = this.slots.length - 1;
+        let at : int = (__hash(key) & (mask as ulong)) as int;
+        while (this.slots[at] > 0) {
+            at = (at + 1) & mask;
+        }
+        let entry : Entry<K, V> = {key = key, value = value};
+        this.items.push(entry);
+        this.slots[at] = this.items.length;
+        this.live = this.live + 1;
+    }
+
+    // The value stored under `key`, or null when the key is not there.
+    public opt<V> get(key : K) {
+        let found : int = this.slotOf(key);
+        if (found < 0) {
+            return null;
+        }
+        return this.entryAt(this.slots[found] - 1).value;
+    }
+
+    // The value stored under `key`, or `fallback` when the key is not there.
+    public V getOr(key : K, fallback : V) {
+        let found : int = this.slotOf(key);
+        if (found < 0) {
+            return fallback;
+        }
+        return this.entryAt(this.slots[found] - 1).value;
+    }
+
+    // True when `key` is in the map.
+    public bool has(key : K) {
+        return this.slotOf(key) >= 0;
+    }
+
+    // Removes `key` and its value. False when the key was not there.
+    public bool remove(key : K) {
+        let found : int = this.slotOf(key);
+        if (found < 0) {
+            return false;
+        }
+        this.items[this.slots[found] - 1] = null;
+        this.slots[found] = -1;
+        this.live = this.live - 1;
+        if (this.live == 0) {
+            this.clear();
+        } else if (this.items.length > 8 && this.items.length - this.live > this.live) {
+            this.rebuild(this.live);
+        }
+        return true;
+    }
+
+    // The number of keys.
+    public int length() {
+        return this.live;
+    }
+
+    // Removes every key and releases the memory of the table.
+    public void clear() {
+        this.slots = [];
+        this.items = [];
+        this.live = 0;
+    }
+
+    // The keys in the order they were added, as a new array.
+    public K[] keys() {
+        let result : K[] = [];
+        for (const item : opt<Entry<K, V>> in this.items) {
+            let entry : Entry<K, V> = item else {
+                continue;
+            };
+            result.push(entry.key);
+        }
+        return result;
+    }
+
+    // The values in the order their keys were added, as a new array.
+    public V[] values() {
+        let result : V[] = [];
+        for (const item : opt<Entry<K, V>> in this.items) {
+            let entry : Entry<K, V> = item else {
+                continue;
+            };
+            result.push(entry.value);
+        }
+        return result;
+    }
+
+    // Keys with their values in the order they were added. Changing an entry of the result does
+    // not change the map.
+    public Entry<K, V>[] entries() {
+        let result : Entry<K, V>[] = [];
+        for (const item : opt<Entry<K, V>> in this.items) {
+            let entry : Entry<K, V> = item else {
+                continue;
+            };
+            let copied : Entry<K, V> = {key = entry.key, value = entry.value};
+            result.push(copied);
+        }
+        return result;
+    }
+
+    // Calls `action` with every key and value, in the order they were added. It walks the map as
+    // it was when `forEach` was called: `action` may change the map, the walk does not see it.
+    public void forEach(action : void(K, V)) {
+        for (const entry : Entry<K, V> in this.entries()) {
+            action(entry.key, entry.value);
+        }
+    }
+}
+
+// A new map with the keys and values of `entries`, in their order. A key that repeats keeps the
+// place where it came first and the value that came last.
+export Map<K, V> mapOf<K : Hashable, V>(entries : Entry<K, V>[]) {
+    let result : Map<K, V> = new Map<K, V>();
+    for (const entry : Entry<K, V> in entries) {
+        result.set(entry.key, entry.value);
+    }
+    return result;
+}

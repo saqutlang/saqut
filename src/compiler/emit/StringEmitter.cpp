@@ -61,6 +61,9 @@ Val StringEmitter::emitStringConversion(const frontend::SyntaxNode &node, CastAc
     case CastAction::BytesToString:
         result.value = emitBytesToString(value.value);
         break;
+    case CastAction::BoolToString:
+        result.value = builder_.call(functions_.standardFunction("boolText"), {value.value});
+        break;
     case CastAction::FormatInteger:
         result = emitFormatInteger(value, from, mode);
         break;

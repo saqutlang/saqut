@@ -42,8 +42,11 @@ Val ChoiceEmitter::emitOptionalChoice(const SyntaxNode &node, bool isElseBlock) 
     Ty inner = optionalType.element();
     Val left = counting_.spill(expressions_.emitExpression(*node.children[0]));
     context_.locate(node);
-    hir::Var *slot = locals_.declareLocal(type, isElseBlock ? "else.value" : "coalesce.value");
-    builder_.markVariableArtificial(slot);
+    hir::Var *slot = nullptr; // an `else` statement keeps no value
+    if (type != Ty::Void) {
+        slot = locals_.declareLocal(type, isElseBlock ? "else.value" : "coalesce.value");
+        builder_.markVariableArtificial(slot);
+    }
     hir::Block *present = builder_.declareBlock(context_.uniqueName("opt.some"));
     hir::Block *absent = builder_.declareBlock(context_.uniqueName("opt.none"));
     LazyBlock end{context_.uniqueName("opt.end"), nullptr};
@@ -55,10 +58,13 @@ Val ChoiceEmitter::emitOptionalChoice(const SyntaxNode &node, bool isElseBlock) 
               inner};
     if (compilerMutation() == 49 && value.own == Own::Borrowed) // mutation 49: no retain
         value.own = Own::Owned;
-    counting_.storeSlotBorrow(slot, conversions_.convertTo(value, type));
+    if (slot != nullptr)
+        counting_.storeSlotBorrow(slot, conversions_.convertTo(value, type));
+    else if (compilerMutation() != 968)
+        counting_.releaseIfOwned(value);
     builder_.br(flow_.useLazy(end));
     flow_.startBlock(absent);
-    if (state_.localStamps.count(slot) != 0)
+    if (slot != nullptr && state_.localStamps.count(slot) != 0)
         counting_.clearStamp(slot); // this path holds an owned value, not a temporary borrow
     if (isElseBlock) {
         state_.yieldTargets.push_back({slot, type, false, &end, state_.scopes.size()});
@@ -71,6 +77,8 @@ Val ChoiceEmitter::emitOptionalChoice(const SyntaxNode &node, bool isElseBlock) 
     if (!state_.terminated)
         builder_.br(flow_.useLazy(end));
     flow_.finishValueForm(end);
+    if (slot == nullptr)
+        return {nullptr, Own::Plain, type};
     Val result = counting_.readSlot(slot, type);
     auto stamp = state_.localStamps.find(slot);
     if (stamp != state_.localStamps.end())
@@ -146,6 +154,14 @@ void ChoiceEmitter::emitYield(const SyntaxNode &node) {
     const YieldTarget target = state_.yieldTargets.back();
     Val value = expressions_.emitExpression(*node.children[0]);
     context_.locate(node);
+    if (target.slot == nullptr) { // a `catch` / `else` statement drops the value
+        counting_.releaseIfOwned(value);
+        if (compilerMutation() != 969) // mutation 969: the branch locals stay alive (leak)
+            scopes_.releaseScopes(target.scopeDepth);
+        builder_.br(flow_.useLazy(*target.end));
+        state_.terminated = true;
+        return;
+    }
     Ty wanted = target.isLoop ? target.type.element() : target.type;
     value = counting_.makeOwned(conversions_.convertTo(value, wanted));
     if (target.isLoop) {

@@ -165,19 +165,25 @@ void StatementEmitter::emitAssignment(const SyntaxNode &node) {
     }
     const Binding *binding = scopes_.findBinding(std::string(node.children[0]->text));
     auto *variable = static_cast<hir::Var *>(binding->value); // null for a captured name
-    Val value =
-        conversions_.convertTo(expressions_.emitExpression(*node.children[1]), binding->type);
+    Val current{};
+    Val value;
+    if (node.text != "=" && expressions_.assignsTarget(*node.children[1], *node.children[0]))
+        std::tie(current, value) = expressions_.emitAfterTarget(
+            [&] { return scopes_.readBinding(*binding); }, *node.children[1]);
+    else
+        value = expressions_.emitExpression(*node.children[1]);
+    value = conversions_.convertTo(value, binding->type);
     context_.locate(node);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
         if (compilerMutation() == 24) // mutation 24: `x op= y` behaves like `x = y`
             op.clear();
         if (!op.empty()) {
-            Val current = scopes_.readBinding(*binding);
+            if (current.value == nullptr)
+                current = scopes_.readBinding(*binding);
             Val combined = operators_.applyBinary(op, binding->type, current, value);
             counting_.releaseIfOwned(value);
-            if (binding->cell)
-                counting_.releaseIfOwned(current);
+            counting_.releaseIfOwned(current);
             value = combined;
         }
     }

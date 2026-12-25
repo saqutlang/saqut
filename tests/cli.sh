@@ -5,6 +5,7 @@ SAQUT=$(realpath "${1:-build/saqut}")
 export ASAN_OPTIONS=verify_asan_link_order=0
 WORK=$(mktemp -d)
 trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT
+TESTS=$(cd "$(dirname "$0")" && pwd)
 cd "$WORK" || exit 1
 failures=0
 checks=0
@@ -326,11 +327,6 @@ hinted() { # name, declarations, the argument
   run check hinted.sqt
   [ "$code" = 0 ]; check "the print hint compiles: $1" $? "$(cat hinted.sqt) $err"
 }
-hinted bool 'const v : bool = true;' v
-hinted double 'const v : double = 1.5;' v
-hinted ulong 'const v : ulong = 1;' v
-hinted decimal 'const v : decimal = 1.5;' v
-hinted "an array" 'const v : bool[] = [true];' v
 hinted "an enum" 'enum Color { Red } const v : Color = Color.Red;' v
 hinted "an opt" $'const v : opt<bool> = null;\nconst vOther : bool = false;' v
 hinted "a struct" 'struct S { name : string; } const v : S = {name = "a"};' v
@@ -517,6 +513,11 @@ check "110 errors and one more: stops with 100 and the note" $? "$code $(tail -3
 { echo 'int main() {'; for _ in $(seq 100); do echo 'x = 1;'; done; echo 'return 0; }'; } > exact.sqt
 run check exact.sqt; [ "$code" = 1 ] && [ "$(grep -c ' error: ' .err)" = 100 ] && [[ "$err" != *"too many"* ]]
 check "exactly 100 errors: no note" $? "$code $(tail -3 .err)"
+
+# a `Map` or a `Set` stays in its thread: the hint names what travels (K-160)
+run check "$TESTS/sqt/error_map_send.sqt"
+[[ "$err" == *'hint: send its contents: `entries()`'* && "$err" == *'hint: send its contents: `items()`'* ]]
+check "sending a Map or a Set says what to send instead" $? "$err"
 
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))

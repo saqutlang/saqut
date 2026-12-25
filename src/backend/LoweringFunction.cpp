@@ -106,7 +106,7 @@ void FunctionBodyLowering::lowerBlocks(const Function &f) {
         bool joins = !headers.count(bb.get()) && previous.valid() && compilerMutation() != 295;
         for (auto &I : bb->insts) {
             joins = joins && sameLocation(I->loc, previous);
-            if (joins && debug_)
+            if (joins && debug_ && debug_->unlinesJoins())
                 debug_->setNoStatement();
             else if (debug_ && debug_->marksDecimal() && isDecimalArithmetic(*I))
                 debug_->setDecimalLoc(I->loc);

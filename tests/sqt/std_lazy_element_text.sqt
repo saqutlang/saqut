@@ -1,0 +1,20 @@
+// The std bodies are checked as far as the program reaches them. An array of decimals shown as
+// text reaches `toString` of `decimal` only through `__element_text`; a generic member, a string
+// compared with `<` and a conversion reach theirs the same way.
+// OUTPUT: [1.5, 2]
+// OUTPUT: [["a"], []]
+// OUTPUT: [true] 2
+// OUTPUT: true 41
+int main() {
+    let prices : decimal[] = [1.5, 2];
+    print(prices.toString());
+    let words : string[][] = [["a"], []];
+    print(words.toString());
+    let flags : bool[] = [true];
+    let letters : uint[] = "ab" as uint[];
+    print(flags.toString() + " " + letters.length as string);
+    let text : string = "a";
+    let number : int = "41" as int;
+    print((text < "b").toString() + " " + number as string);
+    return 0;
+}

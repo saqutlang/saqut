@@ -75,6 +75,7 @@ FunctionInfo *StandardLibrary::declareIntrinsic(const std::string &name) {
                        {"__array_push_reserved", Intrinsic::ArrayPushReserved},
                        {"__string_copy", Intrinsic::StringCopy},
                        {"__element_text", Intrinsic::ElementText},
+                       {"__hash", Intrinsic::Hash},
                        {"__bytes_find", Intrinsic::BytesFind},
                        {"__foreach_index", Intrinsic::ForeachIndex},
                        {"__array_fill", Intrinsic::ArrayFill},
@@ -221,30 +222,35 @@ FunctionInfo *StandardLibrary::standardMemberFor(Ty receiver, const std::string 
     auto found = members_.find(name);
     if (found == members_.end())
         return nullptr;
+    // members of one name may differ in their parameter count (`toString()`, `toString(n)`): the
+    // count of the call picks one; a call that fits none gets the first one of the receiver, so
+    // that the report is about the arguments
+    bool byCount = body_.callArguments >= 0 && found->second.size() > 1 &&
+                   sameNameDifferentArity(found->second);
+    FunctionInfo *otherCount = nullptr;
     for (FunctionInfo *member : found->second) {
         if (member->typeMember != typeName &&
             compilerMutation() != 145) // mutation 145: a value calls a type member
             continue;
-        // members of one name may differ in their parameter count (`toString()`, `toString(n)`)
-        if (body_.callArguments >= 0 &&
-            static_cast<int>(member->parameters.size()) - 1 != body_.callArguments &&
-            found->second.size() > 1 && sameNameDifferentArity(found->second))
+        if (!fitsReceiver(*member, receiver))
             continue;
-        if (member->typeParameters.empty()) {
-            if (member->parameters[0] == receiver)
-                return member;
-            continue;
-        }
-        // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the
-        // type
-        TypeBindings bindings;
-        types_.unify(member->parameters[0], receiver, *member, bindings);
-        if (compilerMutation() == 130) // mutation 130: a generic member fits every receiver
+        if (!byCount || static_cast<int>(member->parameters.size()) - 1 == body_.callArguments)
             return member;
-        if (substitute(member->parameters[0], bindings) == receiver)
-            return member;
+        if (otherCount == nullptr)
+            otherCount = member;
     }
-    return nullptr;
+    return otherCount;
+}
+
+bool StandardLibrary::fitsReceiver(FunctionInfo &member, Ty receiver) {
+    if (member.typeParameters.empty())
+        return member.parameters[0] == receiver;
+    // a generic member (`T first<T>(self : T[])`) fits when its receiver shape binds to the type
+    TypeBindings bindings;
+    types_.unify(member.parameters[0], receiver, member, bindings);
+    if (compilerMutation() == 130) // mutation 130: a generic member fits every receiver
+        return true;
+    return substitute(member.parameters[0], bindings) == receiver;
 }
 
 // The members a call of `name` with `count` arguments may mean: same name, receiver and count,

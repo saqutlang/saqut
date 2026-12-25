@@ -1,0 +1,49 @@
+// Only a statement may leave `yield` out: where the value is used the block still has to give one,
+// and a `yield` in a statement is checked like any other.
+Result<int> number() {
+    return 1;
+}
+Result<void> nothing() {
+    return;
+}
+opt<int> maybe() {
+    return null;
+}
+void take(value : int) {
+}
+int used() {
+    return number() catch e {
+    };
+}
+int main() {
+    let a : int = number() catch e {
+    };
+    take(number() catch e {
+    });
+    let b : int = maybe() else {
+    };
+    let c : int = 0;
+    c = number() catch e {
+        if (c > 0) {
+            yield 1;
+        }
+    };
+    number() catch e {
+        yield "text";
+    };
+    maybe() else {
+        yield true;
+    };
+    nothing() catch e {
+        yield 1;
+    };
+    return 0;
+}
+// ERROR: 15:29: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 19:36: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 21:27: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 23:32: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 26:26: error: this branch does not give a value: end it with `yield` [MissingReturn]
+// ERROR: 32:9: error: the branches give different types: int and string [TypeMismatch]
+// ERROR: 35:9: error: the branches give different types: int and bool [TypeMismatch]
+// ERROR: 38:9: error: a `Result<void>` has no value: its `catch` block cannot `yield` one [VoidValueUsed]

@@ -54,9 +54,9 @@ std::string builtin(const compiler::CheckedProgram &checked, const Occurrence &o
     if (occurrence.call != nullptr) {
         auto target = checked.program().callTargets.find(occurrence.call);
         if (target != checked.program().callTargets.end() && target->second->builtin)
-            return "void print(value : " + compiler::tyName(target->second->parameters[0]) + ")";
+            return "void print(any value)";
     }
-    return node.text == "print" ? "void print(value : string | int)" : std::string();
+    return node.text == "print" ? "void print(any value)" : std::string();
 }
 
 // `// T = int` lines of a call of a generic function.

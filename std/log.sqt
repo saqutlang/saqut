@@ -1,0 +1,218 @@
+// `import { newLogger, logToFile, Logger, LogLevel } from "log";`
+// Lines of the form `[2026-12-25T02:10:00Z] INFO  message key=value`, written to standard error or
+// appended to a file. One line is written by one write, so lines of different threads never mix,
+// and control characters are escaped, so a text cannot forge a second line.
+// Panic codes: none.
+
+import { utcNow } from "time";
+import { env } from "sys";
+import { write as logWriteStderr } from "stderr";
+import { isErrorTTY } from "terminal";
+import { openAppend, File } from "fs";
+
+export enum LogLevel {
+    Debug,
+    Info,
+    Warn,
+    Error
+}
+
+// Where the lines go and from which level on. Plain data: it may be sent to a thread. `fields`
+// is the text that `with` collected.
+export struct Logger {
+    level : LogLevel;
+    fields : string;
+    file : opt<File>;
+    colored : bool;
+}
+
+// A logger to standard error that drops what is below `level`. The level word is colored when
+// standard error is a terminal and `NO_COLOR` is not set to something.
+export Logger newLogger(level : LogLevel) {
+    let off : string = env("NO_COLOR") ?? "";
+    return {level = level, fields = "", file = null, colored = off == "" && isErrorTTY()};
+}
+
+// A logger that appends to the file at `path`, creating it; from `Info` on, without colors.
+export Result<Logger> logToFile(path : string) {
+    return logToFile(path, LogLevel.Info);
+}
+
+export Result<Logger> logToFile(path : string, level : LogLevel) {
+    let file : File = openAppend(path)?;
+    let logger : Logger = {level = level, fields = "", file = file, colored = false};
+    return logger;
+}
+
+// ======== escaping
+
+void logAppend(out : byte[], text : string) {
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        out.push(__string_byte(text, i));
+    }
+}
+
+void logAppendHex(out : byte[], value : int) {
+    let digits : string = "0123456789abcdef";
+    logAppend(out, "\\x");
+    out.push(__string_byte(digits, value / 16));
+    out.push(__string_byte(digits, value % 16));
+}
+
+// `text` without control characters: `\n`, `\r`, `\t` and `\xNN` stand for them. With `quoted`,
+// quotes and backslashes are escaped too.
+string logEscaped(text : string, quoted : bool) {
+    let out : byte[] = [];
+    let length : int = text.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        let value : int = __string_byte(text, i) as int;
+        if (value == 10) {
+            logAppend(out, "\\n");
+        } else if (value == 13) {
+            logAppend(out, "\\r");
+        } else if (value == 9) {
+            logAppend(out, "\\t");
+        } else if (value < 32 || value == 127) {
+            logAppendHex(out, value);
+        } else if (quoted && (value == 34 || value == 92)) {
+            out.push(92);
+            out.push(value as byte);
+        } else {
+            out.push(value as byte);
+        }
+    }
+    return out as string;
+}
+
+// A key is one word: spaces, `=` and control characters become `_`.
+string logKey(key : string) {
+    let out : byte[] = [];
+    let length : int = key.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        let value : int = __string_byte(key, i) as int;
+        if (value <= 32 || value == 61 || value == 127 || value == 34) {
+            out.push(95);
+        } else {
+            out.push(value as byte);
+        }
+    }
+    if (out.length == 0) {
+        return "_";
+    }
+    return out as string;
+}
+
+string logValue(value : string) {
+    let plain : bool = value != "" && !value.contains(" ") && !value.contains("=") &&
+                       !value.contains("\"");
+    if (plain) {
+        return logEscaped(value, false);
+    }
+    return "\"" + logEscaped(value, true) + "\"";
+}
+
+// ======== fields
+
+// A new logger whose lines end with `key=value` after those of `self`; `self` stays as it is.
+export Logger with(self : Logger, key : string, value : string) {
+    let fields : string = self.fields + " " + logKey(key) + "=" + logValue(value);
+    return {level = self.level, fields = fields, file = self.file, colored = self.colored};
+}
+
+export Logger with(self : Logger, key : string, value : int) {
+    return self.with(key, value.toString());
+}
+
+export Logger with(self : Logger, key : string, value : long) {
+    return self.with(key, value.toString());
+}
+
+export Logger with(self : Logger, key : string, value : double) {
+    return self.with(key, value.toString());
+}
+
+export Logger with(self : Logger, key : string, value : bool) {
+    return self.with(key, value.toString());
+}
+
+// ======== writing
+
+string logLevelName(level : LogLevel) {
+    switch (level) {
+        case LogLevel.Debug: { return "DEBUG"; }
+        case LogLevel.Info: { return "INFO "; }
+        case LogLevel.Warn: { return "WARN "; }
+        case LogLevel.Error: { return "ERROR"; }
+    }
+    return "";
+}
+
+// The level word, between the codes of its color when `colored`.
+string logLevelShown(level : LogLevel, colored : bool) {
+    let name : string = logLevelName(level);
+    if (!colored) {
+        return name;
+    }
+    let codes : string[] = ["90", "32", "33", "31"];
+    let escape : byte[] = [27];
+    let start : string = escape as string;
+    return start + "[" + codes[level as int] + "m" + name + start + "[0m";
+}
+
+// Writes to standard error. When that fails there is no place left to say so.
+void logToErrors(line : string) {
+    logWriteStderr(line) catch e {
+        // empty on purpose: standard error is the last place to report to, and a logger must not
+        // end the program because nobody is listening
+        return;
+    };
+}
+
+void logWrite(logger : Logger, level : LogLevel, message : string) {
+    if ((level as int) < (logger.level as int)) {
+        return;
+    }
+    let time : string = utcNow().format("yyyy-MM-ddTHH:mm:ss'Z'");
+    let line : string = "[" + time + "] " + logLevelShown(level, logger.colored) + " " +
+                        logEscaped(message, false) + logger.fields + "\n";
+    let file : File = logger.file else {
+        logToErrors(line);
+        return;
+    };
+    file.write(line as byte[]) catch e {
+        logToErrors("log: " + logEscaped(e.message, false) + "\n" + line);
+    };
+}
+
+// Writes `message` at the level `Debug`; nothing when the logger begins higher. A line that cannot
+// be written to the file goes to standard error with the reason; the program goes on.
+export void debug(self : Logger, message : string) {
+    logWrite(self, LogLevel.Debug, message);
+}
+
+export void info(self : Logger, message : string) {
+    logWrite(self, LogLevel.Info, message);
+}
+
+export void warn(self : Logger, message : string) {
+    logWrite(self, LogLevel.Warn, message);
+}
+
+export void error(self : Logger, message : string) {
+    logWrite(self, LogLevel.Error, message);
+}
+
+// True when lines of `level` are written: to skip the work of making a message nobody sees.
+export bool isEnabled(self : Logger, level : LogLevel) {
+    return (level as int) >= (self.level as int);
+}
+
+// Closes the file of the logger (and of the loggers made from it with `with`); standard error
+// stays open.
+export void close(self : Logger) {
+    let file : File = self.file else {
+        return;
+    };
+    file.close();
+}

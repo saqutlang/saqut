@@ -1,0 +1,18 @@
+// `cli`: `values` of a name that was never declared is a mistake of the program.
+// OUTPUT: before
+// PANIC: panic: the name is not defined on this Cli
+import { newCli, Cli, CliResult } from "cli";
+
+int main() {
+    let cli : Cli = newCli("t", "");
+    cli.option("output", "o", "FILE", "");
+    cli.flag("verbose", "v", "");
+    cli.argument("source", "");
+    let given : CliResult = cli.parse(["s"]) catch e {
+        print(e.message);
+        return 1;
+    };
+    print("before");
+    print(given.values("v").join(","));
+    return 0;
+}

@@ -43,6 +43,10 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
 // The value a method is called on. There is no context there, but an array of constants shows its
 // element type itself: `[1, 2].map(...)`. A declaration still needs the type written (L-1.1).
 Ty MemberChecker::receiverType(const SyntaxNode &object) {
+    if (&object == body_.typedReceiver) {
+        body_.typedReceiver = nullptr;
+        return program_.types.at(&object);
+    }
     if (object.kind == NodeKind::Paren)
         return record(object, receiverType(*object.children[0]));
     bool constants = object.kind == NodeKind::ArrayLiteral && !object.children.empty();
@@ -139,8 +143,10 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     lookup.available = availableValueMembers(base);
     for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
         for (const FunctionInfo *function : functions)
-            if (!function->typeMember && function->parameters[0] == base)
+            if (!function->typeMember && function->parameters[0] == base) {
                 lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+                break; // overloads of one name are listed once
+            }
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
 }
@@ -253,15 +259,23 @@ Ty MemberChecker::checkMethodCall(const SyntaxNode &node) {
 }
 
 // Several std members of one name and arity: exactly one takes exactly the argument types, as with
-// overloaded functions. A literal takes its context only where every candidate agrees.
+// overloaded functions. A number literal takes its context only where every candidate agrees.
 Ty MemberChecker::checkStandardOverload(const SyntaxNode &node,
                                         const std::vector<FunctionInfo *> &overloads) {
     const SyntaxNode &callee = *node.children[0];
     std::vector<Ty> arguments = {overloads.front()->parameters[0]};
+    std::vector<size_t> deferred;
     for (size_t i = 1; i < node.children.size(); ++i) {
         Ty shared = CallChecker::sharedParameter(overloads, i);
-        arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
+        if (shared == Ty::Error && CallChecker::compositeLiteral(*node.children[i]) != nullptr) {
+            deferred.push_back(i);
+            arguments.push_back(Ty::Error);
+        } else {
+            arguments.push_back(check_.calls.checkArgumentValue(*node.children[i], shared));
+        }
     }
+    if (!deferred.empty())
+        check_.calls.checkDeferredLiterals(node, overloads, arguments, deferred, 1);
     for (Ty argument : arguments)
         if (argument == Ty::Error)
             return Ty::Error;

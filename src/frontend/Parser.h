@@ -21,7 +21,9 @@ namespace saqut::frontend {
 std::unordered_set<std::string_view> readGenericNames(const std::vector<Token> &tokens);
 
 // Parses a file (lexer included); the root is a SourceUnit. Diagnostics go to `sink`.
-SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink);
+// `deferBodies`: the bodies of functions and methods are only skipped (the standard library, of
+// which a program uses little); `SyntaxTree::parseBody` parses one when it is needed.
+SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink, bool deferBodies = false);
 // Parses a single expression (tests, expression goldens, later the LSP); extra tokens are
 // diagnosed.
 SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink);
@@ -46,10 +48,13 @@ struct ParserStatistics {
 
 class Parser {
   public:
-    Parser(const SourceFile &file, DiagnosticSink &sink, const std::vector<Token> &allTokens);
+    Parser(const SourceFile &file, DiagnosticSink &sink, std::vector<Token> allTokens);
 
     const SyntaxNode *parseSourceUnit();
     const SyntaxNode *parseSingleExpression();
+    void deferBodies() { deferBodies_ = true; }
+    // Parses the skipped body `block` into its children.
+    void parseDeferred(SyntaxNode &block);
     // ParserScript.cpp
     const SyntaxNode *parseScript(std::vector<const SyntaxNode *> &statements);
     void clampEmptyNodes(const SyntaxNode *root);
@@ -142,6 +147,7 @@ class Parser {
     const SyntaxNode *parseLock();
     const SyntaxNode *parseBlock();
     const SyntaxNode *parseBlockOrRecover();
+    const SyntaxNode *parseBody(); // of a function or method: may be skipped
     SyntaxNode *parseLetOrConst(bool requireSemicolon);
     const SyntaxNode *parseDeclarator(bool isConst);
     const SyntaxNode *parseSimpleStatement(bool requireSemicolon);
@@ -198,7 +204,7 @@ class Parser {
     bool skipTypeTokens(size_t &index) const;
 
     const SourceFile &file_;
-    DiagnosticSink &sink_;
+    DiagnosticSink *sink_;      // parseDeferred reports into its own
     std::vector<Token> tokens_; // without trivia, EndOfFile at the end
     size_t position_ = 0;
     size_t previousEnd_ = 0;
@@ -206,7 +212,8 @@ class Parser {
     std::unordered_set<TokenKind> memberWords_; // words of K-150 the file has as members
     // names that are generic functions here: declared in this file or imported
     std::unordered_set<std::string_view> genericNames_;
-    bool script_ = false; // the last statement needs no `;`
+    bool script_ = false;                       // the last statement needs no `;`
+    bool deferBodies_ = false;
     size_t lastDiagnosticOffset_ = static_cast<size_t>(-1);
     SyntaxArena arena_;
     ParserStatistics statistics_;

@@ -186,6 +186,8 @@ Ty CallChecker::checkIntrinsicCall(const SyntaxNode &node, FunctionInfo &intrins
     case Intrinsic::SerializeWrite:
     case Intrinsic::SerializeRead:
         return checkSerialize(node, intrinsic);
+    case Intrinsic::Hash:
+        return checkHash(node, intrinsic);
     default:
         break;
     }
@@ -280,6 +282,25 @@ Ty CallChecker::checkElementText(const SyntaxNode &node, FunctionInfo &intrinsic
         return Ty::Error;
     uses_.recordCallTarget(node, intrinsic);
     return Ty::String;
+}
+
+// `__hash(x)`: `x` is of a Hashable type, the emitter picks the hash of its type.
+Ty CallChecker::checkHash(const SyntaxNode &node, FunctionInfo &intrinsic) {
+    if (node.children.size() != 2) {
+        report(DiagnosticCode::WrongArgumentCount, node, "`__hash` takes 1 argument");
+        return Ty::Error;
+    }
+    Ty type = checkArgumentValue(*node.children[1], Ty::Error);
+    if (type == Ty::Error)
+        return Ty::Error;
+    if (!TypeResolver::satisfies(type, TypeParameterInfo::Constraint::Hashable)) {
+        report(DiagnosticCode::TypeMismatch, *node.children[1],
+               tyName(type) + " is not Hashable" +
+                   TypeResolver::constraintReason(type, TypeParameterInfo::Constraint::Hashable));
+        return Ty::Error;
+    }
+    uses_.recordCallTarget(node, intrinsic);
+    return Ty::Ulong;
 }
 
 Ty CallChecker::checkIntrinsicArguments(const SyntaxNode &node, FunctionInfo &intrinsic,

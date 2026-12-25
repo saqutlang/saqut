@@ -2,6 +2,7 @@
 // system for is answered from memory (/proc included), so they run on the green thread; only the
 // user database, which may have to go over a network, is asked on the blocking pool.
 #include "ForeignPrototypes.h"
+#include "runtime/environment.h"
 #include "runtime/ffi.h"
 #include "runtime/ffi_file.h"
 #include "runtime/heap.h"
@@ -111,14 +112,14 @@ int64_t rt_os_process_memory() {
 bool rt_sys_env(void *name, void *into) {
     stackHeadroom();
     std::string_view wanted = stringBytes(name);
-    // a name with `=` or a zero byte is no variable: `getenv` would answer for another one
-    if (compilerMutation() != 380 && // mutation 380: the name is passed to getenv as it is
+    // a name with `=` or a zero byte is no variable: the lookup would answer for another one
+    if (compilerMutation() != 380 && // mutation 380: the name is looked up as it is
         (wanted.find('=') != std::string_view::npos || wanted.find('\0') != std::string_view::npos))
         return false;
-    const char *value = std::getenv(std::string(wanted).c_str());
-    if (value == nullptr)
+    auto value = environmentValue(wanted);
+    if (!value)
         return false;
-    fillStrings(into, {value});
+    fillStrings(into, {*value});
     return true;
 }
 
@@ -130,6 +131,11 @@ void rt_sys_args(void *into) {
 bool rt_terminal_is_tty() {
     stackHeadroom();
     return compilerMutation() == 381 || isatty(STDOUT_FILENO) == 1; // mutation 381: always a tty
+}
+
+bool rt_terminal_error_is_tty() {
+    stackHeadroom();
+    return isatty(STDERR_FILENO) == 1;
 }
 
 int64_t rt_time_now_millis() {

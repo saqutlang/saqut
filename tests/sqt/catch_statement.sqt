@@ -1,0 +1,178 @@
+// `f() catch e { ... };` and `x else { ... };` as statements: the block needs no `yield`, the value
+// of a success is dropped and released, a `yield` that is written is checked and dropped too.
+// OUTPUT: taken stays true
+// OUTPUT: failed: no s
+// OUTPUT: loop 3
+// OUTPUT: left early
+// OUTPUT: broke at 2
+// OUTPUT: nested inner
+// OUTPUT: global 2
+// OUTPUT: some yields 2
+// OUTPUT: borrowed 1
+// OUTPUT: else 2
+// OUTPUT: done
+// NO_LEAK
+struct Pair {
+    name : string;
+    values : int[];
+}
+class Box {
+    public name : string = "box";
+}
+
+Result<string> text(ok : bool) {
+    if (!ok) {
+        return Error("no s");
+    }
+    return "s" + "s";
+}
+Result<int[]> numbers(ok : bool) {
+    if (!ok) {
+        return Error("no a");
+    }
+    return [1, 2, 3];
+}
+Result<Box> box(ok : bool) {
+    if (!ok) {
+        return Error("no c");
+    }
+    return new Box();
+}
+Result<Pair> pair(ok : bool) {
+    if (!ok) {
+        return Error("no p");
+    }
+    return {name = "p" + "p", values = [4]};
+}
+Result<int> number(ok : bool) {
+    if (!ok) {
+        return Error("no n");
+    }
+    return 7;
+}
+opt<string> maybe(present : bool) {
+    if (present) {
+        return "m" + "m";
+    }
+    return null;
+}
+
+let failures : int = 0;
+
+string early() {
+    for (let i : int = 0; i < 3; i += 1) {
+        let held : string = "h" + i.toString();
+        text(i < 1) catch e {
+            return "left early";
+        };
+    }
+    return "stayed";
+}
+
+int main() {
+    let taken : bool = true;
+    text(true) catch e {
+        taken = false;
+    };
+    numbers(true) catch e {
+        taken = false;
+    };
+    box(true) catch e {
+        taken = false;
+    };
+    pair(true) catch e {
+        taken = false;
+    };
+    number(true) catch e {
+        taken = false;
+    };
+    print("taken stays " + (taken as string));
+    text(false) catch e {
+        print("failed: " + e.message);
+    };
+
+    let count : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        numbers(i % 2 == 0) catch e {
+            count += 0;
+        };
+        pair(i % 2 == 0) catch e {
+            let message : string = e.message + "!";
+        };
+        (box(i % 2 == 0) catch e {
+        });
+        if (i < 3) {
+            count += 1;
+        }
+    }
+    print("loop " + count.toString());
+    print(early());
+
+    let last : int = 0;
+    for (let i : int = 0; i < 5; i += 1) {
+        last = i;
+        let held : int[] = [i];
+        numbers(i < 2) catch e {
+            break;
+        };
+    }
+    print("broke at " + last.toString());
+
+    text(false) catch outer {
+        let kept : string = "nested ";
+        numbers(false) catch inner {
+            text(true) catch e {
+            };
+            print(kept + "inner");
+        };
+    };
+
+    number(false) catch e {
+        failures += 1;
+    };
+    text(false) catch e {
+        failures += 1;
+    };
+    print("global " + failures.toString());
+
+    let some : int = 0;
+    for (let i : int = 0; i < 4; i += 1) {
+        let held : string = "y" + i.toString();
+        text(false) catch e {
+            if (i % 2 == 0) {
+                some += 1;
+                yield held;
+            }
+        };
+        text(false) catch e {
+            if (i > 100) {
+                yield "z" + "z";
+            }
+        };
+    }
+    print("some yields " + some.toString());
+
+    let ready : Result<string> = text(true);
+    ready catch e {
+        print("never");
+    };
+    let again : string = ready catch e {
+        yield "";
+    };
+    print("borrowed " + (again.length - 1).toString());
+
+    let absent : int = 0;
+    for (let i : int = 0; i < 4; i += 1) {
+        maybe(i % 2 == 0) else {
+            absent += 1;
+        };
+        maybe(false) else {
+            if (i > 100) {
+                yield "w" + "w";
+            }
+        };
+    }
+    print("else " + absent.toString());
+    print("done");
+    return 0;
+}

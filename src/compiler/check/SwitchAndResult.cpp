@@ -84,6 +84,8 @@ Ty FlowChecker::checkPropagate(const SyntaxNode &node) {
 
 // `x catch e { ... }`: the success value of x, or what the block yields; `e` is the Error.
 Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
+    bool discarded = body_.discarded == &node;
+    body_.discarded = nullptr;
     Ty operand = check_.expressions.checkValue(*node.children[0],
                                                hint == Ty::Error ? Ty::Error : Ty::resultOf(hint));
     Ty inner = Ty::Error;
@@ -104,8 +106,11 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     if (!node.text.empty())
         check_.scopes.declare(node, std::string(node.text), {types_.errorType(), true, false});
     std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
+    bool dropped = false; // a statement whose block may end: there is no value to give
     if (inner == Ty::Void)
         checkBlock(*node.children[1], true); // the block may simply end
+    else if (discarded)
+        dropped = !checkBlock(*node.children[1], true);
     else
         checkValueBranch(*node.children[1]);
     check_.scopes.restoreAssignments(before);
@@ -114,6 +119,8 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     body_.function.yields.pop_back();
     if (inner == Ty::Error || inner == Ty::Void)
         return inner;
+    if (dropped)
+        return context.failed ? Ty::Error : Ty::Void;
     return finishYield(context, node, true);
 }
 

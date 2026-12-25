@@ -1,0 +1,63 @@
+// `regex`: every piece of the syntax, one first match per pattern. In a saQut string a brace of a
+// pattern is written twice.
+// OUTPUT: . [a] null
+// OUTPUT: classes [cab] [xyz] []a-] [42] [a_1] [  ] [ab] [ -] [aé]
+// OUTPUT: anchors [ab] [cd] null [ab] null [cd]
+// OUTPUT: boundary [cat] null [at] null []
+// OUTPUT: greedy [aaaa] [] [aaaa] [a] [aa] [aa] [aaa] [aaaa] [aaa]
+// OUTPUT: lazy [] [a] [] [aa] [aa] [<a>]
+// OUTPUT: choice [ab] [a] [abab] [abc]
+// OUTPUT: escapes [a.b\] [Aé😀] true [a{,x}] [a{]
+// OUTPUT: rounds [] [] [aaab] [aaa|]
+// OUTPUT: flags [HeLLo] [ÇŞ] [b] [a
+// OUTPUT: b] null
+// NO_LEAK
+import { compileRegex, Regex, Match } from "regex";
+
+string first(pattern : string, text : string, flags : string) {
+    let regex : Regex = compileRegex(pattern, flags) catch e {
+        return e.message;
+    };
+    let found : Match = regex.find(text) else {
+        return "null";
+    };
+    return "[" + found.text + "]";
+}
+
+string one(pattern : string, text : string) {
+    return first(pattern, text, "");
+}
+
+int main() {
+    print(". " + one(".", "a") + " " + one(".", "\n"));
+    print("classes " + one("[abc]+", "xxcab") + " " + one("[^abc]+", "abxyzc") + " " +
+          one("[]a-]+", "x]a-") + " " + one("\\d+", "ab42cd") + " " + one("\\w+", "+a_1+") + " " +
+          one("\\s+", "a  b") + " " + one("\\D+", "1ab2") + " " + one("\\W+", "a -b") + " " +
+          one("\\S+", " aé "));
+    print("anchors " + one("^ab", "abcd") + " " + one("cd$", "abcd\n") + " " + one("^cd", "abcd") +
+          " " + first("^ab$", "xx\nab\nyy", "m") + " " + one("ab$", "ab\n\n") + " " +
+          first("cd$", "cd\nxx", "m"));
+    print("boundary " + one("\\bcat\\b", "a cat.") + " " + one("\\bcat\\b", "concat") + " " +
+          one("\\Bat", "cat") + " " + one("\\Bcat", "a cat") + " " + one("\\B", ""));
+    print("greedy " + one("a*", "aaaa") + " " + one("b*", "aaaa") + " " + one("a+", "aaaa") + " " +
+          one("a?", "aaaa") + " " + one("a{{2}}", "aaaa") + " " + one("a{{,2}}", "aaaa") + " " +
+          one("a{{3}}", "aaaa") + " " + one("a{{2,}}", "aaaa") + " " + one("a{{1,3}}", "aaaa"));
+    print("lazy " + one("a*?", "aaaa") + " " + one("a+?", "aaaa") + " " + one("a??", "aaaa") + " " +
+          one("a{{2,}}?", "aaaa") + " " + one("a{{2,3}}?", "aaaa") + " " + one("<.*?>", "<a><b>"));
+    print("choice " + one("ab|a", "ab") + " " + one("a|ab", "ab") + " " + one("(?:ab)+", "ababa") +
+          " " + one("a(?:x|b|bc)c", "abc"));
+    let controls : bool = one("\\t\\r\\n\\f\\v", "\t\r\n\x0c\x0b").byteLength == 7;
+    print("escapes " + one("a\\.b\\\\", "a.b\\") + " " + one("\\x41\\u{{e9}}\\u{{1F600}}", "Aé😀") +
+          " " + controls.toString() + " " + one("a{{,x}}", "a{{,x}}") + " " + one("a{{", "a{{"));
+    let empty : Regex = compileRegex("(a*)*") catch e {
+        return 1;
+    };
+    let found : Match = empty.find("aaa") else {
+        return 1;
+    };
+    print("rounds " + one("(?:|a)*", "aaa") + " " + one("(?:a|)*?", "aaa") + " " +
+          one("(a*)*b", "aaab") + " [" + found.text + "|" + (found.groups[0] ?? "-") + "]");
+    print("flags " + first("hello", "say HeLLo", "i") + " " + first("çş", "ÇŞ", "i") + " " +
+          first("^b$", "a\nb\nc", "m") + " " + first("a.b", "a\nb", "s") + " " + one("a.b", "a\nb"));
+    return 0;
+}

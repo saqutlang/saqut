@@ -1,0 +1,53 @@
+// base64, base64Url and hex for every length 0..300 (bytes (i*31+7)%256). Expected: SHA-256 of the
+// concatenated texts of Python's base64.b64encode, urlsafe_b64encode (padding stripped), bytes.hex.
+// NO_LEAK
+// OUTPUT: b64 9d95f6c025dc32e4ff60b3a03829acc169f17e5e8c15c02d8fb81165dede5643
+// OUTPUT: url c8fa43b8f49024b71a5b5806caa16c1a010c7230cb563eb1889f72c0855fd962
+// OUTPUT: hex ba35363d637904065336f03371481f887c66fc7aa456b848211b14b598c787d4
+// OUTPUT: back 301
+import { base64Encode, base64Decode, base64UrlEncode, base64UrlDecode, hexEncode, hexDecode } from "encoding";
+import { sha256, constantTimeEquals } from "hash";
+
+byte[] data(size : int) {
+    let out : byte[] = byte.create(size);
+    for (let i : int = 0; i < size; i += 1) {
+        out[i] = ((i * 31 + 7) % 256) as byte;
+    }
+    return out;
+}
+
+string sum(text : string) {
+    return hexEncode(sha256(text as byte[]));
+}
+
+Result<void> run() {
+    let plain : string[] = [];
+    let url : string[] = [];
+    let hex : string[] = [];
+    let back : int = 0;
+    for (let n : int = 0; n <= 300; n += 1) {
+        let bytes : byte[] = data(n);
+        let a : string = base64Encode(bytes);
+        let b : string = base64UrlEncode(bytes);
+        let c : string = hexEncode(bytes);
+        plain.push(a);
+        url.push(b);
+        hex.push(c);
+        if (constantTimeEquals(base64Decode(a)?, bytes) && constantTimeEquals(base64UrlDecode(b)?, bytes) &&
+            constantTimeEquals(hexDecode(c)?, bytes)) {
+            back += 1;
+        }
+    }
+    print("b64 " + sum(plain.join("")));
+    print("url " + sum(url.join("")));
+    print("hex " + sum(hex.join("")));
+    print("back " + back.toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

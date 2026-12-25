@@ -4,6 +4,9 @@
 // True when standard output is a terminal, not a file or a pipe.
 export bool isTTY() : rt_terminal_is_tty from "runtime";
 
+// True when standard error is a terminal.
+export bool isErrorTTY() : rt_terminal_error_is_tty from "runtime";
+
 bool changeRaw(on : bool) : rt_terminal_set_raw from "runtime";
 int sizeInto(into : int[]) : rt_terminal_size from "runtime";
 string reason() : rt_ffi_error_reason from "runtime";

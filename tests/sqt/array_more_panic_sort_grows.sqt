@@ -1,0 +1,14 @@
+// A comparison that changes the length of the array it sorts panics; nothing is read or written
+// outside the array.
+// OUTPUT: 3
+// PANIC: panic: array length changed during for-each
+int main() {
+    let numbers : int[] = [3, 2, 1];
+    print(numbers.length);
+    numbers.sort(int(a : int, b : int) {
+        numbers.push(0);
+        return a - b;
+    });
+    print("not reached");
+    return 0;
+}

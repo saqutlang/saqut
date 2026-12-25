@@ -20,7 +20,20 @@ bool isWeakTarget(Ty type) {
 const char *TypeResolver::constraintName(Constraint constraint) {
     if (constraint == Constraint::Serializable)
         return "Serializable";
+    if (constraint == Constraint::Hashable)
+        return "Hashable";
     return constraint == Constraint::Comparable ? "Comparable" : "Equatable";
+}
+
+// What to write after "... is not Hashable (needed by ...)": why the type cannot be a key.
+std::string TypeResolver::constraintReason(Ty type, Constraint constraint) {
+    if (constraint != Constraint::Hashable)
+        return "";
+    if (type.is(TyKind::TypeParameter))
+        return ": declare `" + std::string(tyName(type)) + " : Hashable`";
+    if (type == Ty::Double)
+        return ": NaN is not equal to itself";
+    return ": only integers, `byte`, `bool`, `string` and enum values can be keys";
 }
 
 // The one implicit step: a T may be written where an opt<T> is expected (DECISIONS.md L-6.8).
@@ -119,7 +132,15 @@ bool TypeResolver::requireSendable(const SyntaxNode &at, Ty type, const std::str
         message = "`copy` cannot be applied to " + subject;
     else if (use == "spawn")
         message = subject + " cannot be a spawn argument" + detail;
-    report(DiagnosticCode::NotSendable, at, message, "only plain data crosses a thread boundary");
+    std::string hint = "only plain data crosses a thread boundary";
+    // DECISIONS.md K-160: a `Map` or a `Set` stays; its contents travel as an array
+    if (isClass && type.structInfo()->module->isStandard) {
+        if (type.structInfo()->name == "Map")
+            hint = "send its contents: `entries()`";
+        else if (type.structInfo()->name == "Set")
+            hint = "send its contents: `items()`";
+    }
+    report(DiagnosticCode::NotSendable, at, message, hint);
     return false;
 }
 

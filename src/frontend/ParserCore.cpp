@@ -9,14 +9,12 @@
 
 namespace saqut::frontend {
 
-Parser::Parser(const SourceFile &file, DiagnosticSink &sink, const std::vector<Token> &allTokens)
-    : file_(file), sink_(sink) {
-    for (const Token &token : allTokens)
-        if (!token.isTrivia())
-            tokens_.push_back(token);
+Parser::Parser(const SourceFile &file, DiagnosticSink &sink, std::vector<Token> allTokens)
+    : file_(file), sink_(&sink), tokens_(std::move(allTokens)) {
+    std::erase_if(tokens_, [](const Token &token) { return token.isTrivia(); });
     if (tokens_.empty() || tokens_.back().kind != TokenKind::EndOfFile)
         tokens_.push_back(Token{});
-    memberWords_ = readLaterWordNames(tokens_, sink_);
+    memberWords_ = readLaterWordNames(tokens_, sink);
     genericNames_ = readGenericNames(tokens_);
 }
 
@@ -98,16 +96,16 @@ void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
                    std::string suggestion, SourceSpan fixSpan, std::string_view fixText) {
     // The lexer reports into the same sink, so its last diagnostic counts as well.
     bool sinkHasSameOffset =
-        !sink_.diagnostics().empty() && sink_.diagnostics().back().span.begin == span.begin;
+        !sink_->diagnostics().empty() && sink_->diagnostics().back().span.begin == span.begin;
     if ((span.begin == lastDiagnosticOffset_ || sinkHasSameOffset) && frontendMutation() != 40)
         return;
     lastDiagnosticOffset_ = span.begin;
-    sink_.report({Severity::Error, code, span, std::move(message), std::move(suggestion), fixSpan,
-                  std::string(fixText)});
+    sink_->report({Severity::Error, code, span, std::move(message), std::move(suggestion), fixSpan,
+                   std::string(fixText)});
 }
 
 void Parser::warning(DiagnosticCode code, SourceSpan span, std::string message) {
-    sink_.warning(code, span, std::move(message));
+    sink_->warning(code, span, std::move(message));
 }
 
 // Recursion depth limit: when exceeded a diagnostic is reported and parsing jumps to the end of the
@@ -120,10 +118,10 @@ bool Parser::enterDepth() {
     if (depth_ <= limit)
         return true;
     // Reported directly: the same-offset dedup must never swallow this diagnostic.
-    sink_.error(DiagnosticCode::NestingTooDeep, spanOf(current()),
-                "nesting is too deep (limit " + std::to_string(kMaxNestingDepth) +
-                    " levels); parsing stops here",
-                "split the expression or block into smaller parts");
+    sink_->error(DiagnosticCode::NestingTooDeep, spanOf(current()),
+                 "nesting is too deep (limit " + std::to_string(kMaxNestingDepth) +
+                     " levels); parsing stops here",
+                 "split the expression or block into smaller parts");
     jumpToEnd();
     return false;
 }
@@ -155,16 +153,51 @@ void Parser::clampEmptyNodes(const SyntaxNode *root) {
     }
 }
 
-SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink) {
-    std::vector<Token> tokens = lexAll(file, sink);
-    Parser parser(file, sink, tokens);
+SyntaxTree parseSourceUnit(const SourceFile &file, DiagnosticSink &sink, bool deferBodies) {
+    auto parser = std::make_shared<Parser>(file, sink, lexSignificant(file, sink));
+    if (deferBodies)
+        parser->deferBodies();
     SyntaxTree tree;
-    tree.root = parser.parseSourceUnit();
-    parser.clampEmptyNodes(tree.root);
-    tree.arena = parser.takeArena();
-    tree.progressGuardTrips = parser.statistics().progressGuardTrips;
-    tree.maxDepth = parser.statistics().maxDepth;
+    tree.root = parser->parseSourceUnit();
+    parser->clampEmptyNodes(tree.root);
+    tree.arena = parser->takeArena();
+    tree.progressGuardTrips = parser->statistics().progressGuardTrips;
+    tree.maxDepth = parser->statistics().maxDepth;
+    if (deferBodies)
+        tree.deferred = std::move(parser);
     return tree;
+}
+
+void SyntaxTree::parseBody(const SyntaxNode &block) {
+    if (block.deferred && deferred)
+        deferred->parseDeferred(const_cast<SyntaxNode &>(block));
+}
+
+const SyntaxNode *Parser::parseBody() {
+    if (!deferBodies_ || !at(TokenKind::LeftBrace))
+        return parseBlockOrRecover();
+    size_t begin = current().span.begin;
+    skipGroup();
+    SyntaxNode *block = makeNode(NodeKind::Block, begin);
+    block->deferred = true;
+    return block;
+}
+
+// The token is found by its place in the text: a split `>=` moves the ones behind it. The nodes go
+// to the arena of this parser, which lives as long as the tree.
+void Parser::parseDeferred(SyntaxNode &block) {
+    auto found = std::lower_bound(
+        tokens_.begin(), tokens_.end(), block.span.begin,
+        [](const Token &token, size_t offset) { return token.span.begin < offset; });
+    position_ = static_cast<size_t>(found - tokens_.begin());
+    depth_ = 0;
+    // a mistake here is one of the library itself; the test that checks all of std reports it
+    DiagnosticSink unused;
+    sink_ = &unused;
+    block.children = parseBlock()->children;
+    block.deferred = false;
+    clampEmptyNodes(&block);
+    sink_ = nullptr;
 }
 
 SyntaxTree parseSingleExpression(const SourceFile &file, DiagnosticSink &sink) {

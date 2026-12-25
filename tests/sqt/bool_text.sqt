@@ -1,0 +1,108 @@
+// `print(x)` is `print(x.toString())` for every value that has a text, and a bool converts to a
+// string with `as` (the text of its `toString()`).
+// OUTPUT: true
+// OUTPUT: false
+// OUTPUT: true|false
+// OUTPUT: false
+// OUTPUT: true
+// OUTPUT: [true, false]
+// OUTPUT: 2.5
+// OUTPUT: 7
+// OUTPUT: 1.5
+// OUTPUT: [1, 2]
+// OUTPUT: ["a"]
+// OUTPUT: []
+// OUTPUT: named
+// OUTPUT: named
+// OUTPUT: self
+// OUTPUT: box 5
+// OUTPUT: derived
+// OUTPUT: true
+// OUTPUT: false
+// OUTPUT: true
+// OUTPUT: 3
+// OUTPUT: true
+// OUTPUT: [1]
+// NO_LEAK
+interface Named {
+    string toString();
+}
+class Person implements Named {
+    public string toString() {
+        return "named";
+    }
+    public void show() {
+        print(this);
+    }
+}
+class Own {
+    public string toString() {
+        return "se" + "lf";
+    }
+    public void show() {
+        print((this));
+    }
+}
+class Box<T> {
+    item : T;
+    public Box(item : T) {
+        this.item = item;
+    }
+    public string toString() {
+        return "box 5";
+    }
+}
+class Base {
+    public virtual string toString() {
+        return "base";
+    }
+}
+class Derived extends Base {
+    public override string toString() {
+        return "derived";
+    }
+}
+
+bool negate(value : bool) {
+    return !value;
+}
+T same<T>(value : T) {
+    return value;
+}
+const ready : bool = true;
+
+int main() {
+    let flag : bool = true;
+    print(flag);
+    print(negate(flag));
+    print((flag as string) + "|" + (negate(flag) as string));
+    print(flag && false);
+    print((ready));
+    print([true, false]);
+    print(2.5);
+    print(7 as long);
+    print(1.50 as decimal);
+    print([1, 2]);
+    print(["a"]);
+    let empty : int[] = [];
+    print(empty);
+    let named : Named = new Person();
+    print(named);
+    new Person().show();
+    new Own().show();
+    print(new Box<int>(5));
+    let base : Base = new Derived();
+    print(base);
+    for (let i : int = 0; i < 2; i += 1) {
+        print(i == 0);
+    }
+    print(same(true));
+    print(same(3));
+    print(same(true) as string);
+    let guarded : mutex<int[]> = mutex<int[]>([]);
+    lock (guarded as values) {
+        values.push(1);
+        print(values);
+    }
+    return 0;
+}

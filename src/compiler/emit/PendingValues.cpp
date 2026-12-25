@@ -40,10 +40,9 @@ void PendingValues::hold(const Val &value) {
     for (const Entry &entry : entries_)
         if (entry.value == value.value)
             return;
-    hir::Var *variable =
-        value.value->vkind == hir::ValueKind::Var
-            ? static_cast<hir::Var *>(value.value)
-            : counting_.aliasOf(value.type, value.value, "pending"); // an owned %parameter
+    hir::Var *variable = value.value->vkind == hir::ValueKind::Var
+                             ? static_cast<hir::Var *>(value.value)
+                             : counting_.keepInVariable(value); // a retained or owned %parameter
     Ty slot = state_.boxed.count(variable) != 0 ? Ty::optionalOf(value.type) : value.type;
     if (value.stamp != nullptr) // K-109: a temporary borrow is released under its stamp
         state_.localStamps[variable] = value.stamp;

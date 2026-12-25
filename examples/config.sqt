@@ -1,0 +1,40 @@
+// Reads the same settings from an INI file, a `.env` file and a TOML file.
+import { parseIni, Ini } from "ini";
+import { parseEnvFile } from "dotenv";
+import { parseToml, Toml } from "toml";
+import { EnvEntry } from "sys";
+
+Result<void> run() {
+    let ini : Ini = parseIni("; the server\n[server]\nhost = localhost\nport = 8080\n")?;
+    print("ini    " + (ini.get("server", "host") ?? "?") + ":" + (ini.get("server", "port") ?? "?"));
+    ini.set("server", "port", "9090");
+    print(ini.toString()?);
+
+    let entries : EnvEntry[] = parseEnvFile("# secrets stay out of git\nexport DB_HOST=db\n" +
+                                            "DB_PASSWORD='p#ss $word'\n")?;
+    for (const entry : EnvEntry in entries) {
+        print("env    " + entry.name + " = " + entry.value);
+    }
+
+    let text : string = "name = \"shop\"\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n" +
+                        "[[user]]\nname = \"Ada\"\nsince = 2026-12-25\n";
+    let config : Toml = parseToml(text)?;
+    let server : Toml = config.get("server")?;
+    print("toml   " + config.getString("name")? + " port " + server.getInt("port")?.toString());
+    for (const user : Toml in config.get("user")?.items()?) {
+        print("user   " + user.getString("name")? + " since " + user.getDate("since")?);
+    }
+    server.set("port", 9090);
+    print(config.toString()?);
+
+    // a mistake says where it is
+    let wrong : Toml = parseToml("port = 80\nport = 81\n")?;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print("error: " + e.message);
+    };
+    return 0;
+}

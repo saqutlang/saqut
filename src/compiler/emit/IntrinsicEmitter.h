@@ -25,6 +25,7 @@ class IntrinsicEmitter {
           callSites_(callSites), conversions_(conversions), counting_(counting),
           expressions_(expressions), flow_(flow), handles_(handles), strings_(strings),
           types_(types) {}
+    Val emitHash(const Val &value);
     Val emitIntrinsic(const frontend::SyntaxNode &node, const FunctionInfo &target,
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes);
 

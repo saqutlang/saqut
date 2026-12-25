@@ -1,0 +1,79 @@
+// `regex`: a wrong pattern or flag is an Error that names the column; huge and deeply nested
+// patterns are refused, nothing crashes.
+// OUTPUT: ( => invalid pattern at column 1: missing ')'
+// OUTPUT: a) => invalid pattern at column 2: ')' without '('
+// OUTPUT: [ab => invalid pattern at column 1: missing ']'
+// OUTPUT: [] => invalid pattern at column 1: missing ']'
+// OUTPUT: [z-a] => invalid pattern at column 2: bad range 'z-a'
+// OUTPUT: [\d-z] => invalid pattern at column 2: bad range '\d-z'
+// OUTPUT: *a => invalid pattern at column 1: nothing to repeat
+// OUTPUT: a|+ => invalid pattern at column 3: nothing to repeat
+// OUTPUT: ^* => invalid pattern at column 2: nothing to repeat
+// OUTPUT: a** => invalid pattern at column 3: a repetition cannot be repeated, use a group
+// OUTPUT: a*+ => invalid pattern at column 2: possessive repetition is not supported
+// OUTPUT: a{3,2} => invalid pattern at column 2: the smaller count of a repetition comes first
+// OUTPUT: a{100001} => invalid pattern at column 2: a repetition count above 100000
+// OUTPUT: (a)\1 => invalid pattern at column 4: back references are not supported
+// OUTPUT: a(?=b) => invalid pattern at column 2: look ahead and look behind are not supported
+// OUTPUT: (?<!a) => invalid pattern at column 1: look ahead and look behind are not supported
+// OUTPUT: (?i)a => invalid pattern at column 1: not supported: '(?i'
+// OUTPUT: (?<1>a) => invalid pattern at column 4: bad group name
+// OUTPUT: (?<a>)(?<a>) => invalid pattern at column 10: the group name 'a' is used twice
+// OUTPUT: a\ => invalid pattern at column 2: '\' at the end of the pattern
+// OUTPUT: \q => invalid pattern at column 1: unknown escape '\q'
+// OUTPUT: \x4 => invalid pattern at column 1: '\x' needs two hex digits
+// OUTPUT: \u{} => invalid pattern at column 1: '\u' is written '\u{hex}'
+// OUTPUT: \u{D800} => invalid pattern at column 1: not a code point
+// OUTPUT: çş( => invalid pattern at column 3: missing ')'
+// OUTPUT: unknown flag 'x', the flags are i, m and s
+// OUTPUT: large invalid pattern at column 8: a repetition cannot be repeated, use a group
+// OUTPUT: large invalid pattern at column 1: the pattern is too large once its repetitions are written out
+// OUTPUT: large invalid pattern at column 1: the pattern is too large once its repetitions are written out
+// OUTPUT: empty rounds true true
+// OUTPUT: deep invalid pattern at column 513: more than 512 groups inside each other
+// OUTPUT: deep invalid pattern at column 1537: more than 512 groups inside each other
+// OUTPUT: at the limit true
+// OUTPUT: groups invalid pattern at column 3001: more than 1000 groups
+// NO_LEAK
+import { compileRegex, Regex } from "regex";
+
+string tried(pattern : string) {
+    let regex : Regex = compileRegex(pattern) catch e {
+        return e.message;
+    };
+    return regex.matches("aaaa").toString();
+}
+
+string times(part : string, count : int) {
+    let parts : string[] = [];
+    for (let i : int = 0; i < count; i += 1) {
+        parts.push(part);
+    }
+    return parts.join("");
+}
+
+int main() {
+    let patterns : string[] = ["(", "a)", "[ab", "[]", "[z-a]", "[\\d-z]", "*a", "a|+", "^*", "a**",
+        "a*+", "a{{3,2}}", "a{{100001}}", "(a)\\1", "a(?=b)", "(?<!a)", "(?i)a", "(?<1>a)",
+        "(?<a>)(?<a>)", "a\\", "\\q", "\\x4", "\\u{{}}", "\\u{{D800}}", "çş("];
+    for (const pattern : string in patterns) {
+        print(pattern + " => " + tried(pattern));
+    }
+    compileRegex("a", "ix") catch e {
+        print(e.message);
+        return rest();
+    };
+    return 1;
+}
+
+int rest() {
+    print("large " + tried("a{{1000}}{{1000}}"));
+    print("large " + tried("(?:a{{1000}}){{1000}}"));
+    print("large " + tried("(?:(?:a{{300}}){{300}}){{100000}}"));
+    print("empty rounds " + tried("(?:){{100000}}") + " " + tried("(?:(?:(?:){{100000}}){{100000}}){{100000}}"));
+    print("deep " + tried(times("(", 100000) + "a" + times(")", 100000)));
+    print("deep " + tried(times("(?:", 100000)));
+    print("at the limit " + tried(times("(?:", 512) + "a" + times(")", 512)));
+    print("groups " + tried(times("(a)", 1001)));
+    return 0;
+}

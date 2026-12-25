@@ -1,0 +1,70 @@
+// The bytes of a file in hexadecimal and as text, 16 to a line (like `hexdump -C`):
+//     saqut examples/hexdump.sqt -- LICENSE
+import { readFile } from "fs";
+import { args } from "sys";
+import { hexEncode } from "encoding";
+
+// `value` as 8 hexadecimal digits.
+string address(value : long) {
+    let digits : string = value as<hexadecimal> string;
+    while (digits.byteLength < 8) {
+        digits = "0" + digits;
+    }
+    return digits;
+}
+
+void line(offset : long, data : byte[]) {
+    let hex : string[] = [];
+    let shown : byte[] = [];
+    for (let i : int = 0; i < 16; i += 1) {
+        if (i == 8) {
+            hex.push("");
+        }
+        if (i >= data.length) {
+            hex.push("  ");
+            continue;
+        }
+        hex.push(hexEncode([data[i]]));
+        let code : int = data[i] as int;
+        if (code >= 32 && code < 127) {
+            shown.push(data[i]);
+        } else {
+            shown.push(46); // '.'
+        }
+    }
+    print(address(offset) + "  " + hex.join(" ") + "  |" + shown as string + "|");
+}
+
+// A part at a time, so that a large file does not have to fit into memory.
+Result<void> dump(path : string) {
+    let offset : long = 0;
+    while (true) {
+        let data : byte[] = readFile(path, offset, 4096)?;
+        if (data.length == 0) {
+            break;
+        }
+        for (let at : int = 0; at < data.length; at += 16) {
+            let stop : int = at + 16;
+            if (stop > data.length) {
+                stop = data.length;
+            }
+            line(offset + at as long, data.slice(at, stop));
+        }
+        offset += data.length as long;
+    }
+    print(address(offset));
+    return;
+}
+
+int main() {
+    let paths : string[] = args();
+    if (paths.length != 1) {
+        print("usage: saqut hexdump.sqt -- <file>");
+        return 2;
+    }
+    dump(paths[0]) catch problem {
+        print("hexdump: " + problem.message);
+        return 1;
+    };
+    return 0;
+}

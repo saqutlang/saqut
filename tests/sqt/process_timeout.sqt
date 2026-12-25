@@ -1,0 +1,133 @@
+// A timeout kills the program and what it started, says so, and leaves no zombie; one that is not
+// reached changes nothing; threads wait at the same time.
+// OUTPUT: exec "sh": timed out after 300 ms
+// OUTPUT: grandchild gone
+// OUTPUT: no zombie
+// OUTPUT: exec "sh": timed out after 200 ms
+// OUTPUT: exec "cat": timed out after 100 ms
+// OUTPUT: in time 3
+// OUTPUT: leftover lives
+// OUTPUT: before
+// OUTPUT: wait: timed out after 300 ms
+// OUTPUT: wait: timed out after 300 ms
+// OUTPUT: grandchild gone
+// OUTPUT: 0
+// OUTPUT: not waited for: gone
+// OUTPUT: 8 timed out
+import { exec, startProcess, Process, ProcessOptions, ExecResult, pid } from "process";
+import { readFile, removeAll, isDirectory } from "fs";
+import { sleep } from "thread";
+import { encode } from "utf8";
+
+// Whether the process whose number is in the file still runs (a zombie does not).
+bool alive(file : string) {
+    let number : string = (readFile(file) catch e {
+        print(e.message);
+        yield encode("0");
+    } as string).trim();
+    for (let i : int = 0; i < 100; i += 1) {
+        let status : byte[] = readFile("/proc/" + number + "/stat") catch e {
+            return false;
+        };
+        if ((status as string).contains(") Z ")) {
+            return false;
+        }
+        sleep(10);
+    }
+    return true;
+}
+
+void timesOut(program : string, args : string[], milliseconds : int) {
+    let result : ExecResult = exec(program, args, {timeout = milliseconds}) catch e {
+        print(e.message);
+        return;
+    };
+    print("no timeout " + result.code.toString());
+}
+
+void worker(done : channel<int>) {
+    let halfMinute : string[] = ["30"];
+    let result : ExecResult = exec("sleep", halfMinute, {timeout = 200}) catch e {
+        done.send(1);
+        return;
+    };
+    print("no timeout " + result.code.toString());
+}
+
+void waited(p : Process) {
+    let code : int = p.wait() catch e {
+        print(e.message);
+        return;
+    };
+    print(code);
+}
+
+Result<void> run(root : string) {
+    let file : string = root + "/number";
+    let script : string[] = ["-c", "sleep 30 & echo $! > " + file + "; wait"];
+    timesOut("sh", script, 300);
+    if (!alive(file)) {
+        print("grandchild gone");
+    }
+    let zombies : string[] = ["-c", "ps -o stat= --ppid " + pid().toString() + " | grep -c Z"];
+    if ((exec("sh", zombies)?.output as string).trim() == "0") {
+        print("no zombie");
+    }
+    let chatty : string[] = ["-c", "while :; do echo x; sleep 0.01; done"];
+    timesOut("sh", chatty, 200);
+    let none : string[] = [];
+    timesOut("cat", ["/dev/zero"], 100);
+    let quick : string[] = ["-c", "sleep 30 & echo $! > " + file + "; exit 3"];
+    let r : ExecResult = exec("sh", quick, {timeout = 20000})?;
+    print("in time " + r.code.toString());
+    let number : string = (readFile(file)? as string).trim();
+    if (isDirectory("/proc/" + number)) {
+        print("leftover lives");
+        exec("kill", [number])?;
+    }
+    let talking : string[] = ["-c", "sleep 30 & echo $! > " + file + "; echo before; wait"];
+    let p : Process = startProcess("sh", talking, {timeout = 300})?;
+    for (const part : byte[] in p.output) {
+        print((part as string).trim());
+    }
+    waited(p);
+    waited(p);
+    if (!alive(file)) {
+        print("grandchild gone");
+    }
+    let done : Process = startProcess("true", none, {timeout = 100})?;
+    sleep(200);
+    print(done.wait()?);
+    let forgotten : string[] = ["-c", "echo $$ > " + file + "; exec sleep 30"];
+    startProcess("sh", forgotten, {timeout = 200})?;
+    sleep(400);
+    if (!alive(file)) {
+        print("not waited for: gone");
+    }
+    let finished : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn worker(finished);
+    }
+    let count : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        count += finished.receive() ?? 0;
+    }
+    print(count.toString() + " timed out");
+    return;
+}
+
+int main() {
+    let temporary : string[] = ["-d"];
+    let made : ExecResult = exec("mktemp", temporary) catch e {
+        print(e.message);
+        return 1;
+    };
+    let root : string = (made.output as string).trim();
+    run(root) catch e {
+        print(e.message);
+    };
+    removeAll(root) catch e {
+        print(e.message);
+    };
+    return 0;
+}
