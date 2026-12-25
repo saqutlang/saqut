@@ -1,4 +1,4 @@
-// A literal that `int` cannot hold, under `as long`, `as ulong` and `as double`, is read by the
+// A literal that `int` cannot hold, under `as uint`, `as long`, `as ulong` and `as double`, is read by the
 // target: also negative, in parentheses, at the limits, in a constant, a field default, a loop, a
 // function and an overloaded call. A literal `int` holds is converted as before.
 // OUTPUT: 5000000000 5000000000 5e+09
@@ -9,6 +9,7 @@
 // OUTPUT: long 10000000000 5000000000 5000000000
 // OUTPUT: 15000000000 5e+09
 // OUTPUT: 7 -7 7
+// OUTPUT: 2147483648 3000000000 4294967295
 const big : long = 5000000000 as long;
 
 class Holder {
@@ -49,5 +50,7 @@ int main() {
     }
     print(total.toString() + " " + (5000000000 as long as double).toString());
     print((7 as long).toString() + " " + (-7 as long).toString() + " " + (7 as double).toString());
+    print((2147483648 as uint).toString() + " " + (3000000000 as uint).toString() + " " +
+          (4294967295 as uint).toString());
     return 0;
 }

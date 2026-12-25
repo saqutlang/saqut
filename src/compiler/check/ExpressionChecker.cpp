@@ -369,6 +369,8 @@ Ty ExpressionChecker::wideCastContext(const SyntaxNode &node) {
         compilerMutation() == 1017) // mutation 1017: the literal is an `int` under `as`
         return Ty::Error;
     std::string_view target = node.children[1]->text;
+    if (target == "uint")
+        return Ty::Uint;
     if (target == "long")
         return Ty::Long;
     if (target == "ulong")
@@ -393,7 +395,8 @@ Ty ExpressionChecker::checkCast(const SyntaxNode &node) {
     bool exact = isLiteralLike(*node.children[0]) && node.children[1]->text == "decimal" &&
                  compilerMutation() != 333; // mutation 333: the literal is a double first
     // A literal that `int` cannot hold is read by the target in the same way, when the cast has no
-    // mode. A `double` takes it as a `long`, or as a `ulong` when only that holds it.
+    // mode (`uint`, `long`, `ulong`). A `double` takes it as a `long`, or as a `ulong` when only
+    // that holds it.
     Ty context = exact ? Ty::Decimal : wideCastContext(node);
     Ty source = checkValue(*node.children[0], context);
     Ty target = types_.resolveType(*node.children[1]);

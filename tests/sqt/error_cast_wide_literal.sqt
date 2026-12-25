@@ -1,5 +1,5 @@
 // Under `as`, a wide literal the target cannot hold stays an error; a mode, a target other than
-// `long`, `ulong` and `double`, and an expression leave the literal an `int`.
+// `uint`, `long`, `ulong` and `double`, and an expression leave the literal an `int`.
 int main() {
     print(5000000000 as int);
     print(5000000000 as uint);
@@ -12,10 +12,12 @@ int main() {
     print(5000000000 as<truncate> long);
     print((5000000000 + 1) as long);
     print(5000000000 as string);
+    print(-3000000000 as uint);
+    print(4294967296 as uint);
     return 0;
 }
 // ERROR: 4:11: error: the literal 5000000000 does not fit int [LiteralOutOfRange]
-// ERROR: 5:11: error: the literal 5000000000 does not fit int [LiteralOutOfRange]
+// ERROR: 5:11: error: the literal 5000000000 does not fit uint [LiteralOutOfRange]
 // ERROR: 6:11: error: the literal 10000000000000000000 does not fit long [LiteralOutOfRange]
 // ERROR: 7:11: error: number too large (maximum 18446744073709551615) [NumberTooLarge]
 // ERROR: 8:12: error: the literal -5000000000 does not fit ulong [LiteralOutOfRange]
@@ -25,3 +27,5 @@ int main() {
 // ERROR: 12:11: error: the literal 5000000000 does not fit int [LiteralOutOfRange]
 // ERROR: 13:12: error: the literal 5000000000 does not fit int [LiteralOutOfRange]
 // ERROR: 14:11: error: the literal 5000000000 does not fit int [LiteralOutOfRange]
+// ERROR: 15:12: error: the literal -3000000000 does not fit uint [LiteralOutOfRange]
+// ERROR: 16:11: error: the literal 4294967296 does not fit uint [LiteralOutOfRange]
