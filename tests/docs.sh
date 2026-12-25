@@ -123,8 +123,7 @@ for word in if for while switch enum interface class struct let const opt null s
 done
 
 # every name the standard library exports is found
-# `net`, `http` and `setRaw` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="HttpExchange HttpRequest HttpServer Pair fileResponse formPairs fromCodePoint loadEnvFile mimeType parseEnvFile pickWith queryPairs readByte readDouble readInt readLong readShort replyFile setCookie shuffleWith"
+EXPECTED_MISSING=""
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z0-9_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z0-9_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)

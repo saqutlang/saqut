@@ -86,6 +86,13 @@ void wrapping() {
           has(out, "`f(first, second)`") && has(out, "`g(third, fourth)`"), out);
 }
 
+void generics() {
+    Library pages({{"one", "- `void shuffle<T>(items : T[])`\n- `struct Pair<A, B>`\n"}},
+                  "= Standard Library\none\n");
+    check("a generic function has a name", findMember(pages, "shuffle").size() == 1);
+    check("a generic struct has a name", findMember(pages, "Pair").size() == 1);
+}
+
 void searching() {
     std::string filler;
     for (int i = 0; i < 130; ++i)
@@ -134,6 +141,7 @@ int main() {
     rendering();
     wrapping();
     searching();
+    generics();
     std::printf("docs unit: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

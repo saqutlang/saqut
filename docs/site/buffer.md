@@ -61,7 +61,15 @@ The number 7 appears as `7, 0, 0, 0`: the lowest byte comes first. This order is
 - `BufferReader newBufferReader(data : byte[], bigEndian : bool)`
 - `int remaining()`<br />bytes not read yet
 
-Each of these returns a [`Result`](/errors/): `readByte()`, `readShort()` (0 to 65535), `readInt()`, `readLong()`, `readDouble()`, `readBytes(count : int)`, `readString()`.
+Each of these returns a [`Result`](/errors/):
+
+- `Result<byte> readByte()`
+- `Result<int> readShort()`<br />0 to 65535
+- `Result<int> readInt()`
+- `Result<long> readLong()`
+- `Result<double> readDouble()`
+- `Result<byte[]> readBytes(count : int)`
+- `Result<string> readString()`
 
 ```saqut title="all.sqt"
 import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";

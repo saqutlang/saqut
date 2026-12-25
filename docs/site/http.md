@@ -40,6 +40,8 @@ Start it with `saqut run first.sqt`, then open `http://127.0.0.1:8080/` in a bro
 - `httpListen(address, port)` opens the server. `127.0.0.1` means only your own computer can reach it; `0.0.0.0` opens it to the network. With port `0` the system picks a free port, and `server.port` tells which.
 - `server.accept()` waits for the next request. It gives `null` after `server.close()`, so the loop ends.
 - `exchange.request` is what was asked; `exchange.reply(...)` answers it.
+- `struct HttpServer`<br />a listening server; `port` is the port it really got
+- `struct HttpExchange`<br />one request and the way to answer it
 
 The other examples on this page send requests to their own server, so that you can run them and see the result. `spawn serve(copy server)` runs the server in another [thread](/threads/) while `main` acts as the client.
 
@@ -168,6 +170,7 @@ GET /users/42/posts -> 404 not found
 - `textResponse(status, text)` makes a plain text response.
 - `headerValue(headers, name)` gives the first header of that name, in any letter case, or `null`. The names of a request's headers are in lower case.
 - `matchPath("/users/:id", path)` gives the pieces that stand where the `:names` are, or `null` when the path has another shape.
+- `struct HttpRequest`<br />what was asked: `method`, `path`, `query`, `headers`, `body`
 
 `exchange.address` is the numeric address of the client (of the proxy, when there is one).
 
@@ -242,9 +245,9 @@ int main() {
 
 ## Files
 
-`fileResponse(folder, request)` answers with a file below the folder: `index.html` for a folder, 404 for what is not there or has a name starting with `.`, and only `GET` and `HEAD`. It reads the whole file into memory.
+- `HttpResponse fileResponse(root : string, request : HttpRequest)`<br />answers with a file below the folder: `index.html` for a folder, 404 for what is not there or has a name starting with `.`, and only `GET` and `HEAD`. It reads the whole file into memory.
 
-`exchange.replyFile(path)` sends a file piece by piece, so a large file does not fill the memory. It also handles `Range` (a part of the file, status 206) and `ETag` / `Last-Modified` (status 304 when the client already has the file). A second argument adds headers. The path is used as it is, so never build it directly from the request.
+- `Result<void> replyFile(path : string)`, `Result<void> replyFile(path : string, headers : HttpHeader[])`<br />sends a file piece by piece, so a large file does not fill the memory. It also handles `Range` (a part of the file, status 206) and `ETag` / `Last-Modified` (status 304 when the client already has the file). A second argument adds headers. The path is used as it is, so never build it directly from the request.
 
 ```saqut title="files.sqt"
 import { httpListen, httpFetch, fileResponse, mimeType, headerValue, HttpServer,
@@ -330,11 +333,14 @@ image/png
 application/octet-stream
 ```
 
-`mimeType(path)` is the content type that the extension stands for.
+- `string mimeType(path : string)`<br />the content type that the extension stands for.
 
 ## Forms
 
-A browser sends a simple form as `application/x-www-form-urlencoded`. `request.formPairs()` decodes it, and `request.queryPairs()` decodes the part of the address after `?`. Both give an array of `QueryPair` from the [url](/url/) module.
+A browser sends a simple form as `application/x-www-form-urlencoded`. These two methods of a request decode it. Both give an array of `QueryPair` from the [url](/url/) module.
+
+- `Result<QueryPair[]> formPairs()`<br />the fields of the form in the body
+- `QueryPair[] queryPairs()`<br />the part of the address after `?`
 
 ```saqut title="form.sqt"
 import { httpListen, httpFetch, textResponse, HttpServer, HttpExchange, HttpRequest, HttpResponse,
@@ -402,7 +408,10 @@ form city=İzmir
 
 A **cookie** is a small value that the server asks the browser to keep and send back with later requests.
 
-`cookies(request)` gives the cookies the client sent. `setCookie(name, value, options)` builds the `Set-Cookie` header. `CookieOptions` has `path`, `domain`, `maxAge` (seconds), `httpOnly`, `secure` and `sameSite` (`"Strict"`, `"Lax"`, `"None"`); all may be left out.
+- `QueryPair[] cookies(request : HttpRequest)`<br />the cookies the client sent
+- `Result<HttpHeader> setCookie(name : string, value : string, options : CookieOptions)`<br />builds the `Set-Cookie` header
+
+`CookieOptions` has `path`, `domain`, `maxAge` (seconds), `httpOnly`, `secure` and `sameSite` (`"Strict"`, `"Lax"`, `"None"`); all may be left out.
 
 ```saqut title="cookie.sqt"
 import { httpListen, httpFetch, textResponse, headerValue, cookies, setCookie, HttpServer,

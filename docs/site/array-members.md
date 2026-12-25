@@ -167,6 +167,8 @@ Changing the number of elements of an array while a member or `for..in` is walki
 
 `Equatable` or `Comparable` elements are needed by the members that compare. `zip` gives `Pair<A, B>` values with `first` and `second`; `int[] range(start, stop)` gives the numbers from `start` up to, not including, `stop`. Import both names when you use them: `import { range, Pair } from "array";`.
 
+- `struct Pair<A, B>`<br />`first : A`, `second : B`; what `zip` gives
+
 ```saqut title="arr.sqt"
 import { range, Pair } from "array";
 
