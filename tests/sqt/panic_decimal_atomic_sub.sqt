@@ -1,6 +1,7 @@
 // `sub` of an `atomic<decimal>` panics on overflow in every build mode (K-138).
 // OUTPUT: -170141183460469231731.687303715884105728
 // PANIC: decimal overflow
+// PANIC_AT: panic_decimal_atomic_sub.sqt:9:5
 
 int main() {
     let a : atomic<decimal> = atomic<decimal>(-170141183460469231731.687303715884105728);

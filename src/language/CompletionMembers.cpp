@@ -100,7 +100,8 @@ bool hasText(Ty type) {
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe) {
     Ty base = probe.subject;
-    if (base == Ty::Error)
+    // a mutex has no members (MemberChecker); mutation 1118: they are offered
+    if (base == Ty::Error || (compiler::isMutexTy(base) && compilerMutation() != 1118))
         return;
     if (base.is(TyKind::Struct) && base.structInfo()->externHandle) { // its field has no name
         if (base.structInfo()->closer != nullptr)

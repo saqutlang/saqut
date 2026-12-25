@@ -547,7 +547,15 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # Listed empty pages of the page heap (tests/runner/HeapTests.cpp):
 # 1060 every empty page leaves its list   1061 `heapAdopt` moves empty pages too
 # 1062 a reused page stays counted as listed
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 1040 1044) $(seq 1060 1062) $(seq 480 496)" # 129 was never defined
+# 1110 an `atomic<decimal>` overflow points into std/sync.sqt
+# 1111 the debugger shows the `stack` of an Error as a structure (tests/dap)
+# 1112 `ir --why` leaves a reason in LLVM's words (tests/llvm_tools.sh)
+# 1114 a heading over a signature names nothing   1115 an entry of `saqut docs` runs to the end
+# 1116 a mutex has the members of its std class   1117 `__Mutex` and its like can be imported
+# 1118 completion offers them                     1119 signature help shows them
+# 1120 hover shows them
+# 1121 `read` without streamBodies keeps the error type of an earlier call
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 1040 1044) $(seq 1060 1062) $(seq 480 496) 1110 1111 1112 1114 1115 $(seq 1116 1120) 1121" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -648,10 +656,10 @@ for n in $MUTATIONS; do
     374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;;
     380|381|384|961) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
     46[0-9]|47[0-2]|605) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    48[0-9]|49[0-6]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
+    48[0-9]|49[0-6]|111[45]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
     50[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     51[0-8]|52[0-3]|89[56]) binary="$(dirname "$0")/../tests/profile.sh"; suite=$saqut; label='profile: ' ;;
-    92[0-9]|93[0-6]) binary="$(dirname "$0")/../tests/llvm_tools.sh"; suite=$saqut; label='llvm tools: ' ;;
+    92[0-9]|93[0-6]|1112) binary="$(dirname "$0")/../tests/llvm_tools.sh"; suite=$saqut; label='llvm tools: ' ;;
     1019|102[01]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     1016) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     620) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
@@ -666,6 +674,9 @@ for n in $MUTATIONS; do
     765|771) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     768|769|770) binary="$(dirname "$0")/../tests/lsp/test_references.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     77[2-4]) binary="$(dirname "$0")/../tests/interrupt.py"; suite=$saqut; label='^interrupt tests' ;;
+    1111) binary="$(dirname "$0")/../tests/dap/test_dap.py"; suite=$saqut; label='dap tests'; marker='^FAIL' ;;
+    1118|1120) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    1119) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac
   # a missing binary would look like a crash, and a crash counts as caught

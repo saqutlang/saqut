@@ -1,0 +1,9 @@
+// The classes behind `channel`, `mutex` and `atomic` have no names outside std/: imported, they
+// would be built with `new` and used past every rule of the keyword.
+// ERROR: 6:10: error: `__Mutex` is not declared in std/sync.sqt
+// ERROR: 6:19: error: `__Atomic_int` is not declared in std/sync.sqt
+// ERROR: 7:10: error: `__Channel` is not declared in std/channel.sqt
+import { __Mutex, __Atomic_int } from "sync";
+import { __Channel } from "channel";
+
+void main() {}

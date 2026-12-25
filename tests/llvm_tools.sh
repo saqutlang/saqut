@@ -178,6 +178,22 @@ has "why: the imported file of the program" "lib/other.sqt"
 [ -n "$(messages 3 lib/other.sqt)" ] && [ -n "$(messages 5 two.sqt)" ]
 check "why: two files, each with its lines" $? "$out"
 
+# a loop with a second way out: the reasons are told in words, not in LLVM's
+cat > lock.sqt <<'SQT'
+int main() {
+    let counter : mutex<long> = mutex<long>(0 as long);
+    for (let i : int = 0; i < 1000; i += 1) {
+        lock (counter as value) {
+            value += 1 as long;
+        }
+    }
+    return 0;
+}
+SQT
+run ir lock.sqt --why
+has "why: a loop that leaves and writes" "leave from the middle (a break, a return or a failed runtime check) and it writes to memory"
+lacks "why: not LLVM's own words" "early exit"
+
 # the code that is analysed is the code that is built
 plain() { grep -vE '^(!|;|source_filename|[[:space:]]*#dbg|$)' | sed -E 's/,? ![a-z.]+ ![0-9]+//g; s/ ![0-9]+//g'; }
 for file in loops.sqt two.sqt; do
@@ -267,6 +283,7 @@ refused "perf: not exec" "--perf belongs to run" exec "print(1);" --perf
 run --help
 has "help: how to use --perf" "perf record saqut run app.sqt --perf"
 has "help: --why" "--why"
+has "help: check also warns" "report errors and warnings, run nothing"
 has "help: --trace" "--trace"
 
 # ======== build --trace

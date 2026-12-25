@@ -31,6 +31,9 @@ class FunctionDeclarations {
     void declareFunctions();
     void declareOne(FunctionInfo &info);
     hir::Function *standardFunction(const std::string &name);
+    // the hidden call site parameters of a std method that needs them
+    void addSiteParameters(const FunctionInfo &info, std::vector<hir::Type *> &parameters,
+                           std::vector<std::string> &names);
     hir::Function *functionInstance(FunctionInfo &info, const std::vector<Ty> &arguments);
     hir::Function *methodFunction(FunctionInfo &method, Ty classType);
     hir::Function *classInit(Ty classType);

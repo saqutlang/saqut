@@ -290,7 +290,7 @@ string processSignalProblem(number : int) {
 export Result<void> signal(self : Process, number : int) {
     let problem : string = processSignalProblem(number);
     if (problem != "") {
-        return Error("signal: " + problem);
+        return Error("signal: " + problem, ErrorType.InvalidArgument);
     }
     if (!processSignal(self.id, number)) {
         return __systemError("signal: " + processReason());
@@ -308,7 +308,7 @@ export Result<void> sendSignal(pid : int, number : int) {
     }
     let problem : string = processSignalProblem(number);
     if (problem != "") {
-        return Error(what + problem);
+        return Error(what + problem, ErrorType.InvalidArgument);
     }
     if (!processSendSignal(pid, number)) {
         return __systemError(what + processReason());

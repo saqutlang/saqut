@@ -3,6 +3,7 @@
 
 #include "runtime/atomic.h"
 #include "runtime/channel.h"
+#include "runtime/error_trail.h"
 #include "runtime/mutex.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
@@ -98,6 +99,34 @@ Values::Text Values::renderArray(uint64_t object, const DebugType &type,
                             : reference(Kind::Elements, object, element,
                                         written.empty() ? writtenTypeName(type.name) : written);
     return {name, children, length};
+}
+
+// The list is newest first; the text starts at the place that built the Error
+// (runtime/error_trail.cpp writes `e.stack` the same way).
+Values::Text Values::renderTrail(uint64_t object) {
+    std::vector<std::string> places;
+    while (object != 0 && places.size() <= rt::kErrorTrailLimit) {
+        rt::ErrorTrail entry;
+        if (!process_.read(object, &entry, sizeof entry))
+            return {kInvalid};
+        if (entry.skipped > 0) {
+            places.push_back("... " + std::to_string(entry.skipped) + " more `?` not recorded");
+        } else {
+            uint64_t header[3] = {}; // rc, desc, len of the string
+            auto site = reinterpret_cast<uint64_t>(entry.site);
+            if (!process_.read(site, header) || header[2] > 4096)
+                return {kInvalidObject};
+            std::string place(header[2], '\0');
+            if (!place.empty() && !process_.read(site + 32, place.data(), place.size()))
+                return {kInvalid};
+            places.push_back(std::move(place));
+        }
+        object = reinterpret_cast<uint64_t>(entry.before);
+    }
+    std::string text;
+    for (auto place = places.rbegin(); place != places.rend(); ++place)
+        text += (text.empty() ? "" : "\n") + *place;
+    return {validUtf8(escaped(text))};
 }
 
 // An obj: the descriptor in its header says what it really is.

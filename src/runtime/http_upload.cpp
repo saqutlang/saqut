@@ -96,11 +96,15 @@ bool httpReadBody(int64_t id, int64_t max, std::string &into, std::string &why) 
             why = found == httpTable().exchanges.end()
                       ? failedBecause(kErrorClosed,
                                       "the exchange is over: answered already, or its time ran out")
-                      : "another thread is reading the request body";
+                      : failedBecause(0, "another thread is reading the request body");
             return false;
         }
         if (!found->second.server->streamBodies) {
-            why = "the server does not stream bodies: the body is in `request.body`";
+            // mutation 1121: the error keeps the reason of an earlier call
+            why = compilerMutation() == 1121
+                      ? "the server does not stream bodies: the body is in `request.body`"
+                      : failedBecause(kErrorArgument, "the server does not stream bodies: the body "
+                                                      "is in `request.body`");
             return false;
         }
         found->second.reading = true;

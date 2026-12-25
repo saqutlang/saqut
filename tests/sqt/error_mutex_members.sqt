@@ -1,0 +1,30 @@
+// The value of a `mutex` is reached through `lock` only: the methods of the std class behind the
+// keyword, which the statement calls, are no members of it for user code.
+// ERROR: 14:21: error: `mutex<int[]>` has no member `get`
+// ERROR: 18:11: error: `mutex<int>` has no member `lock`
+// ERROR: 19:5: error: `mutex<int>` has no member `unlock`
+// ERROR: 21:19: error: `mutex<int>` has no member `get`
+// ERROR: 23:55: error: `mutex<int>` has no member `get`
+// ERROR: 28:11: error: `mutex<int>` has no member `unlock`
+// STDERR: hint: use `lock (m as value) { ... }`
+struct Holder {
+    m : mutex<int>;
+}
+void open(m : mutex<int[]>, holder : Holder, maybe : opt<mutex<int>>) {
+    let a : int[] = m.get() else { return; };
+    a.push(2);
+    let plain : mutex<int> = holder.m;
+    // the calls a `lock` makes
+    print(plain.lock());
+    plain.unlock(5);
+    // the member of a field, without calling it
+    let f : int = holder.m.get;
+    // through a value that was narrowed
+    let narrow : mutex<int> = maybe else { return; }; narrow.get();
+    lock (plain as value) {
+        value += 1;
+    }
+    let again : int = 0;
+          plain.unlock(again);
+}
+void main() {}

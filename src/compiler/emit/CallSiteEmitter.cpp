@@ -75,6 +75,14 @@ void CallSiteEmitter::markSiteFunctions() {
             walksTable(program_, *info->node) &&
             compilerMutation() != 1015) // mutation 1015: a change in `forEach` points into std
             siteFunctions_.insert(info.get());
+    // `add` / `sub` of an `atomic<decimal>` panic on overflow (K-138): at the caller. The class
+    // is hidden, so no user class or interface can put these methods in a table.
+    for (auto &info : program_.methods)
+        if (info->module->isStandard && info->methodOf != nullptr &&
+            info->methodOf->name == "__Atomic_decimal" &&
+            (info->name == "add" || info->name == "sub") &&
+            compilerMutation() != 1110) // mutation 1110: the overflow points into std/sync.sqt
+            siteFunctions_.insert(info.get());
     bool changed = true;
     while (changed) {
         changed = false;

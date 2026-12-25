@@ -17,6 +17,10 @@ std::string argument(const Remark &remark, const char *key) {
     return found == remark.arguments.end() ? std::string() : found->second;
 }
 
+// A loop with a second way out, the start of several reasons below.
+#define SAQUT_EARLY_EXIT                                                                           \
+    "it can leave from the middle (a break, a return or a failed runtime check)"
+
 // LLVM's words for why a loop is not vectorized, by remark name.
 std::optional<std::string> vectorizeReason(const std::string &name) {
     static constexpr std::pair<std::string_view, std::string_view> reasons[] = {
@@ -31,10 +35,24 @@ std::optional<std::string> vectorizeReason(const std::string &name) {
          "maximum"},
         {"CantVectorizeLibcall",
          "it contains a call that cannot be made for several values at once"},
-        {"UnknownLatchExitCountEarlyExitLoop",
-         "it can leave from the middle (a break, a return or a failed runtime check)"},
-        {"NoConditionLoadForEarlyExitLoop",
-         "it can leave from the middle (a break, a return or a failed runtime check)"},
+        {"UnknownLatchExitCountEarlyExitLoop", SAQUT_EARLY_EXIT},
+        {"NoConditionLoadForEarlyExitLoop", SAQUT_EARLY_EXIT},
+        {"WritesInEarlyExitLoop", SAQUT_EARLY_EXIT " and it writes to memory"},
+        {"RecurrencesInEarlyExitLoop",
+         SAQUT_EARLY_EXIT " and it carries a value from one round to the next"},
+        {"UnsafeOperationsEarlyExitLoop",
+         SAQUT_EARLY_EXIT " and some of its work must not run before that is known"},
+        {"EarlyExitLoopWithStridedFaultOnlyFirstLoad",
+         SAQUT_EARLY_EXIT " and it does not read memory one value after the other"},
+        {"EarlyExitLoadInvariantAddress",
+         SAQUT_EARLY_EXIT " on a value read from the same place in every round"},
+        {"EarlyExitTooManySuccessors", SAQUT_EARLY_EXIT " through a branch with several ways"},
+        {"CantVectorizeInstruction",
+         "it contains an operation that cannot be done for several values at once"},
+        {"CantVectorizeInstructionReturnType",
+         "it makes a kind of value that cannot be held several at once"},
+        {"NonSimpleLoad",
+         "it contains a read that must be done one at a time (atomic or volatile)"},
         {"NoInductionVariable", "no counter that grows by a fixed step was found"},
         {"NoIntegerInductionVariable", "it has no whole-number counter"},
         {"NoCFGForSelect", "its branches cannot be turned into a choice between values"},
@@ -42,10 +60,12 @@ std::optional<std::string> vectorizeReason(const std::string &name) {
          "adding floating-point numbers in another order could change the result"},
         {"CFGNotUnderstood", "the shape of its branches is not supported (such as a second exit)"},
         {"LoopContainsSwitch", "it contains a switch"},
+        {"LoopContainsUnsupportedSwitch", "it contains a switch"},
         {"VectorizationNotBeneficial", "LLVM estimates that it would not be faster"},
     };
     for (const auto &[known, words] : reasons)
-        if (name == known)
+        // mutation 1112: a reason is left in LLVM's words
+        if (name == known && !(name == "WritesInEarlyExitLoop" && compilerMutation() == 1112))
             return std::string(words);
     return std::nullopt;
 }
@@ -119,6 +139,8 @@ std::optional<RemarkText> invariantText(const Remark &remark) {
             false, "a value is read again in every round: it is only read under a condition"};
     return RemarkText{remark.kind == Remark::Kind::Passed, remark.message};
 }
+
+#undef SAQUT_EARLY_EXIT
 
 } // namespace
 

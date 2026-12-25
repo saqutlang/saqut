@@ -93,6 +93,50 @@ void generics() {
     check("a generic struct has a name", findMember(pages, "Pair").size() == 1);
 }
 
+// The new form of a reference page: a heading over a `saqut signature` block names an entry.
+void entries() {
+    auto block = [](const std::string &code) {
+        return "\n```saqut signature\n" + code + "\n```\n";
+    };
+    std::string page = "## Reference\n\n### Server" + block("struct Server {}") +
+                       "serverBody\n\n- `notListed` is prose\n\n#### Server.accept" +
+                       block("int accept()") + "acceptBody\n\n### Fetch struct" +
+                       block("struct Fetch {}") + "fetchBody\n\n#### Fetch.accept" +
+                       block("int accept()") +
+                       "otherBody\n\n### Plain\n\nno signature\n\n"
+                       "## Guide\n\nguideBody\n\n- `int old()`\n";
+    Library pages({{"web", page.c_str()}}, "= Standard Library\nweb\n");
+    Answer method = answer(pages, "server.accept", false);
+    check("a method by its whole name, alone",
+          has(method.out, "acceptBody") && !has(method.out, "serverBody") &&
+              !has(method.out, "fetchBody"),
+          method.out);
+    Answer type = answer(pages, "Server", false);
+    check("a type with its methods and no more",
+          has(type.out, "serverBody") && has(type.out, "acceptBody") && !has(type.out, "fetchBody"),
+          type.out);
+    Answer both = answer(pages, "accept", false);
+    check("a method name alone finds every type",
+          has(both.out, "is in 2 places") && has(both.out, "saqut docs Server.accept") &&
+              has(both.out, "saqut docs Fetch.accept"),
+          both.out);
+    check("the page as qualifier", findMember(pages, "web.accept").size() == 2);
+    check("the first word of a heading", findMember(pages, "Fetch").size() == 1);
+    check("a heading without a signature is no name", findMember(pages, "Plain").empty());
+    check("a list inside an entry declares nothing", findMember(pages, "notListed").empty());
+    Answer old = answer(pages, "old", false);
+    check("an entry hides a list that names it again",
+          findMember(pages, "Fetch.accept").size() == 1 && findMember(pages, "Server").size() == 1);
+    Library cased({{"web", "### Get\n\n```saqut signature\nstruct Get {}\n```\n\n### get\n\n"
+                           "```saqut signature\nint get()\n```\n\n## Guide\n\n- `get()`\n"}},
+                  "= Standard Library\nweb\n");
+    check("the case picks between two names", findMember(cased, "Get").size() == 1 &&
+                                                  findMember(cased, "web.get").size() == 1 &&
+                                                  findMember(cased, "GET").size() == 2);
+    check("a list outside entries still does",
+          has(old.out, "guideBody") && !has(old.out, "acceptBody"), old.out);
+}
+
 void searching() {
     std::string filler;
     for (int i = 0; i < 130; ++i)
@@ -141,6 +185,7 @@ int main() {
     rendering();
     wrapping();
     searching();
+    entries();
     generics();
     std::printf("docs unit: %d checks, %d failed\n", checks, failures);
     return failures != 0;

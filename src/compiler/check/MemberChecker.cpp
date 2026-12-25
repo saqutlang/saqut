@@ -112,6 +112,14 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
                                             : check_.expressions.checkValue(object, Ty::Error);
     if (base == Ty::Error)
         return found(std::nullopt);
+    // the value of a mutex is reached through `lock` only: the methods of the std class behind it
+    // are what that statement calls, not the user's (mutation 1116: they are)
+    if (isMutexTy(base) && !module_->isStandard && compilerMutation() != 1116) {
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + tyName(base) + "` has no member `" + name + "`",
+               "use `lock (m as value) { ... }`");
+        return found(std::nullopt);
+    }
     // built in members of `channel<T>`, though the type behind it is a std class
     bool channelMember = isChannelTy(base) && valueMember(base, name).has_value();
     if (!channelMember && base.is(TyKind::Struct) && base.structInfo()->classInfo != nullptr) {

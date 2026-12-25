@@ -140,7 +140,11 @@ void ModuleDeclarer::importNames(ModuleScope &module, bool types) {
 
 bool ModuleDeclarer::importType(const SyntaxNode &specifier, const ModuleScope &from,
                                 const std::string &name, const std::string &alias) {
-    bool visible = from.exportedTypes.count(name) != 0;
+    // `__Mutex`, `__Channel`, ...: the classes behind the keywords, which have no names of their
+    // own outside std/ (mutation 1117: they can be imported)
+    bool hidden = from.isStandard && !module_->isStandard && name.starts_with("__") &&
+                  compilerMutation() != 1117;
+    bool visible = from.exportedTypes.count(name) != 0 && !hidden;
     if (compilerMutation() == 72) // mutation 72: a private struct or enum can be imported
         visible = visible || (from.ownNames.count(name) != 0 &&
                               (from.structs.count(name) != 0 || from.enums.count(name) != 0));
@@ -186,7 +190,7 @@ void ModuleDeclarer::importValue(const SyntaxNode &specifier, const ModuleScope 
             report(DiagnosticCode::InvalidImport, specifier,
                    "`" + name + "` is a member of a type, not a function you can import",
                    "call it on a value: `value." + name + "(...)`");
-        else if (from.ownNames.count(name) != 0)
+        else if (from.ownNames.count(name) != 0 && !(from.isStandard && name.starts_with("__")))
             report(DiagnosticCode::InvalidImport, specifier,
                    "`" + name + "` is not exported by " + from.file->name(),
                    "mark it with `export` in that file");

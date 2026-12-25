@@ -71,8 +71,8 @@ Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, Ty resultType,
                                std::vector<Required> *required) {
     // nothing can end a handle of such a type: it is C's, as a `borrowed` one is
     const StructInfo &info = *program_.externHandles[type];
-    // mutation 1121: it is kept in the table
-    if (info.closer == nullptr && !info.closedByFunction && compilerMutation() != 1121)
+    // mutation 1129: it is kept in the table
+    if (info.closer == nullptr && !info.closedByFunction && compilerMutation() != 1129)
         flags |= rt::kHandleBorrowed;
     hir::Value *id = builder_.callRuntime(types_.hirType(Ty::Long), "rt_foreign_handle_result",
                                           {pointer, number(type), number(flags)});

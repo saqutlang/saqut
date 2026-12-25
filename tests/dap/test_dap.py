@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Tests of `saqut dap` over its real stdin/stdout: test_dap.py <saqut> [test name...]."""
 import os
 import sys
@@ -198,6 +199,33 @@ def test_panic(directory):
     adapter.event("terminated")
     adapter.ok("disconnect")
     assert adapter.close() == 0
+
+
+def test_error_stack(directory):
+    source = """Result<int> fail() {
+    return Error("boom");
+}
+Result<int> pass() {
+    let n : int = fail()?;
+    return n;
+}
+int main() {
+    let e : Error = Error("none");
+    pass() catch error { e = error; };
+    print(e.stack);
+    return 0;
+}
+"""
+    adapter = start(directory, source, [12])
+    stop = adapter.event("stopped")
+    top = frames(adapter, stop["threadId"])["stackFrames"][0]
+    error = named(scope(adapter, top["id"]), "e")
+    stack = named(variables(adapter, error["variablesReference"]), "stack")
+    assert stack["value"].startswith('"fail (') and "\\npass (" in stack["value"], stack
+    assert stack["type"] == "string" and stack["variablesReference"] == 0, stack
+    adapter.ok("continue", {"threadId": stop["threadId"]})
+    finish(adapter)
+    assert stack["value"] == '"%s"' % adapter.output["stdout"].strip().replace("\n", "\\n"), stack
 
 
 def test_standard_frame(directory):

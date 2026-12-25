@@ -188,8 +188,8 @@ int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t flags) {
     // mutation 1090: a borrowed handle is taken for an owned one
     if (compilerMutation() == 1090)
         borrowed = false;
-    // mutation 1120: what C keeps goes into the table too
-    if (borrowed && fitsInNumber(pointer, type) && compilerMutation() != 1120) {
+    // mutation 1128: what C keeps goes into the table too
+    if (borrowed && fitsInNumber(pointer, type) && compilerMutation() != 1128) {
         auto record = all.pointers.find({pointer, type});
         if (record != all.pointers.end())
             return record->second;

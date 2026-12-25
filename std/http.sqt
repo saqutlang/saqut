@@ -681,6 +681,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     if (timeout <= 0 || left < 0) {
         return Error("`timeout` must be positive and `maxRedirects` must not be negative", ErrorType.InvalidArgument);
     }
+    httpSetting("maxBody", fetch.maxBody, 0)?; // as the server's: a negative one is no limit
     let empty : byte[] = [];
     let out : HttpOutgoing = {url = httpClientUrl(fetch.url)?, method = method,
                               headers = headers, body = fetch.body ?? empty};
@@ -882,10 +883,13 @@ export Result<void> replyFile(self : HttpExchange, path : string, headers : Http
         refused.headers.push({name = "Allow", value = "GET, HEAD"});
         return self.reply(refused);
     }
+    // nothing there is `NotFound` (or what the system says); something that is no file is not
+    let info : FileInfo = fileInfo(path) catch e {
+        return Error("replyFile \"" + path + "\": not a file", e.type);
+    };
     if (!isFile(path)) {
         return Error("replyFile \"" + path + "\": not a file", ErrorType.InvalidArgument);
     }
-    let info : FileInfo = fileInfo(path)?;
     let tag : string = "\"" + (info.size as<hexadecimal> string) + "-"
         + (info.modified as<hexadecimal> string) + "\"";
     let date : string = httpDate(info.modified);
@@ -1169,7 +1173,7 @@ Result<FormPart> httpPartHead(text : string) {
     for (const line : string in text.split("\r\n")) {
         let pieces : string[] = line.split(":");
         if (pieces.length < 2) {
-            return Error("parseMultipart: bad header line \"" + line + "\"");
+            return Error("parseMultipart: bad header line \"" + line + "\"", ErrorType.InvalidData);
         }
         let name : string = pieces.removeAt(0);
         fields.push({name = name, value = pieces.join(":").trim()});
@@ -1177,7 +1181,7 @@ Result<FormPart> httpPartHead(text : string) {
     let disposition : string = headerValue(fields, "content-disposition") ?? "";
     let name : opt<string> = httpParameter(disposition, "name");
     if (!disposition.startsWith("form-data") || name == null) {
-        return Error("parseMultipart: a part without `Content-Disposition: form-data; name=`");
+        return Error("parseMultipart: a part without `Content-Disposition: form-data; name=`", ErrorType.InvalidData);
     }
     let nothing : byte[] = [];
     let part : FormPart = {name = name ?? "", data = nothing};
@@ -1190,12 +1194,12 @@ Result<FormPart> httpPartHead(text : string) {
 // `streamBodies` read the body first and put it into `request.body`.
 export Result<FormPart[]> parseMultipart(request : HttpRequest) {
     if (httpMediaType(request.headers) != "multipart/form-data") {
-        return Error("parseMultipart: the Content-Type is not multipart/form-data");
+        return Error("parseMultipart: the Content-Type is not multipart/form-data", ErrorType.InvalidData);
     }
     let boundary : string = httpParameter(headerValue(request.headers, "content-type") ?? "",
                                           "boundary") ?? "";
     if (boundary == "" || boundary.byteLength > 70) {
-        return Error("parseMultipart: missing or too long boundary");
+        return Error("parseMultipart: missing or too long boundary", ErrorType.InvalidData);
     }
     let data : byte[] = copy request.body;
     let first : byte[] = ("--" + boundary) as byte[];
@@ -1205,7 +1209,7 @@ export Result<FormPart[]> parseMultipart(request : HttpRequest) {
     if (httpFindBytes(data, first, 0) != 0) {
         at = httpFindBytes(data, next, 0); // behind a preamble
         if (at < 0) {
-            return Error("parseMultipart: the boundary is not in the body");
+            return Error("parseMultipart: the boundary is not in the body", ErrorType.InvalidData);
         }
         at += 2;
     }
@@ -1213,23 +1217,23 @@ export Result<FormPart[]> parseMultipart(request : HttpRequest) {
     let parts : FormPart[] = [];
     while (true) {
         if (at + 2 > data.length) {
-            return Error("parseMultipart: the body ends in the middle");
+            return Error("parseMultipart: the body ends in the middle", ErrorType.InvalidData);
         }
         let mark : string = httpBytes(data, at, at + 2);
         if (mark == "--") {
             return parts;
         }
         if (mark != "\r\n" || parts.length >= 1000) {
-            return Error("parseMultipart: bad delimiter or more than 1000 parts");
+            return Error("parseMultipart: bad delimiter or more than 1000 parts", ErrorType.InvalidData);
         }
         let head : int = httpFindBytes(data, blank, at + 2);
         if (head < 0 || head - at > 8192) {
-            return Error("parseMultipart: the header section of a part does not end");
+            return Error("parseMultipart: the header section of a part does not end", ErrorType.InvalidData);
         }
         let part : FormPart = httpPartHead(httpBytes(data, at + 2, head))?;
         let stop : int = httpFindBytes(data, next, head + 4);
         if (stop < 0) {
-            return Error("parseMultipart: the last boundary is missing");
+            return Error("parseMultipart: the last boundary is missing", ErrorType.InvalidData);
         }
         for (let i : int = head + 4; i < stop; i += 1) {
             part.data.push(data[i]);

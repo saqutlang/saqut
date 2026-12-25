@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """End to end tests of `saqut lsp`. usage: python3 test_lsp.py <path-to-saqut> [unittest args]"""
 import glob
 import os
@@ -313,6 +314,14 @@ class LspTest(unittest.TestCase):
         for word in ("is", "match", "union", "abstract", "constructor", "async", "await", "try",
                      "throw", "finally", "operator", "typeof", "instanceof", "macro", "defer"):
             self.assertNotIn(word, offered)
+
+    def test_a_mutex_offers_no_members(self):
+        lines = ["int main() {", "    let m : mutex<int[]> = mutex<int[]>([1]);", "    m.get();",
+                 "    return 0;", "}", ""]
+        uri = self.open("m.sqt", "\n".join(lines))
+        self.assertEqual([i["label"] for i in self.complete(uri, 2, 6, ".")], [])
+        where = {"textDocument": {"uri": uri}, "position": {"line": 2, "character": 7}}
+        self.assertIsNone(self.server.request("textDocument/hover", where)["result"])
 
     def test_completion_of_an_import_path(self):
         (self.root / "geo").mkdir()

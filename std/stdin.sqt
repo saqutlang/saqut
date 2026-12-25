@@ -30,7 +30,7 @@ export Result<opt<string>> readLine() {
 // ended. Nothing is lost between this and `readLine`. `max` below 1 is an error.
 export Result<byte[]> read(max : int) {
     if (max < 1) {
-        return Error("read: `max` must be at least 1");
+        return Error("read: `max` must be at least 1", ErrorType.InvalidArgument);
     }
     let data : byte[] = [];
     if (fetchSome(max, data) == 2) {

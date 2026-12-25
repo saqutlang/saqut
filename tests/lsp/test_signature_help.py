@@ -153,6 +153,10 @@ class SignatureHelpTest(unittest.TestCase):
         result = self.body("let c : channel<int> = channel<int>(|")
         self.assertHelp(result, ["channel<T>(capacity : int)"], 0, 0)
 
+    def test_a_mutex_has_no_members(self):
+        for name in ("get", "lock", "unlock"):
+            self.assertIsNone(self.body("let m : mutex<int> = mutex<int>(1);\n    m.%s(|" % name), name)
+
     def test_nothing_to_show(self):
         for line in ("if (|", "while (a, |", "let x : int = (1 + |", "nope(|", "add(nope(|",
                      "add(1, 2)|;", "// add(|", "let v : int = x > (|"):

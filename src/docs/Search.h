@@ -26,10 +26,12 @@ const Page *findPage(const Library &library, std::string_view word);
 struct Place {
     const Page *page;
     Part part;
-    std::string name; // as the page writes it
+    std::string name;    // as the page writes it
+    std::string command; // what `saqut docs` takes to show this place alone
 };
 
-// Where a signature names `word` (`readFile`, or `fs.readFile`), one place per part of a page.
+// Where a signature names `word` (`readFile`, `fs.readFile` or `HttpServer.accept`): one place per
+// entry, and one per part of a page for the names listed outside entries.
 std::vector<Place> findMember(const Library &library, std::string_view word);
 
 // The pages about a word that names neither a page nor a member (`struct`, `mutex`): by title, else

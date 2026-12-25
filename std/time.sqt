@@ -857,7 +857,7 @@ Result<DateTime> timeParse(caller : string, text : string, pattern : string, nam
     for (const piece : TimePiece in pieces) {
         if (!piece.closed) {
             return Error(caller + ": the pattern \"" + pattern + "\" has a quote that is not " +
-                         "closed", ErrorType.InvalidData);
+                         "closed", ErrorType.InvalidArgument);
         }
     }
     for (const piece : TimePiece in pieces) {
@@ -893,7 +893,7 @@ Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : 
     let hour : int = parts.values[timeHour];
     if (parts.seen[timeHalfHour]) {
         if (!parts.seen[timePeriod]) {
-            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)", ErrorType.InvalidData);
+            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)", ErrorType.InvalidArgument);
         }
         let full : int = parts.values[timeHalfHour] % 12 + parts.values[timePeriod] * 12;
         if (parts.seen[timeHour] && hour != full) {
@@ -937,12 +937,14 @@ export Result<int> zoneOffset(name : string, millis : long) {
     }
     let zone : TimeZone = timeLoadZone("/usr/share/zoneinfo/" + name) catch error {
         let reason : string = error.message;
+        let type_ : ErrorType = error.type;
         // no file of that name, a directory of zones, or a name that goes through a file
         if (reason.endsWith("No such file or directory") || reason.endsWith("Is a directory")
             || reason.endsWith("Not a directory")) {
             reason = "unknown time zone";
+            type_ = ErrorType.NotFound;
         }
-        return Error("zoneOffset \"" + name + "\": " + reason, ErrorType.InvalidArgument);
+        return Error("zoneOffset \"" + name + "\": " + reason, type_);
     };
     return timeZoneOffset(zone, millis);
 }

@@ -47,6 +47,8 @@ Variable Values::describe(const std::string &name, const ValueSource &source) {
     variable.type = !source.written.empty() || source.type == nullptr
                         ? source.written
                         : writtenTypeName(source.type->name);
+    if (variable.type == "ErrorTrail") // the source calls it a `string`
+        variable.type = "string";
     variable.value = std::move(text.value);
     variable.children = text.children;
     variable.indexedCount = text.indexed;
@@ -111,6 +113,9 @@ Values::Text Values::renderPointer(const ValueSource &source, int depth) {
         return render({pointer, target, source.written}, depth);
     if (target->name == "string")
         return renderString(pointer, depth == 0 ? kStringLimit : 64);
+    // mutation 1111: the `stack` of an Error shows as the structure that holds it
+    if (target->name == "ErrorTrail" && compilerMutation() != 1111)
+        return renderTrail(pointer);
     if (startsWith(target->name, "array<"))
         return renderArray(pointer, *target, source.written);
     return renderObject(pointer, target, source.written, depth);

@@ -1,0 +1,213 @@
+// `Error.type` of the std: a wrong value of the caller is `InvalidArgument`, damaged data
+// `InvalidData`, a missing thing `NotFound`, a missing ability of the environment `Unsupported`.
+// OUTPUT: terminal.size Unsupported
+// OUTPUT: stdin.read(0) InvalidArgument
+// OUTPUT: signal(0) InvalidArgument
+// OUTPUT: signal(65) InvalidArgument
+// OUTPUT: sendSignal(-1) InvalidArgument
+// OUTPUT: parseMultipart, not a form InvalidData
+// OUTPUT: parseMultipart, no boundary InvalidData
+// OUTPUT: parseMultipart, cut body InvalidData
+// OUTPUT: formPairs, not a form InvalidData
+// OUTPUT: Json.get missing NotFound
+// OUTPUT: Json.getInt missing NotFound
+// OUTPUT: Json.getString of a number InvalidData
+// OUTPUT: Json.get of an array InvalidData
+// OUTPUT: Toml.get missing NotFound
+// OUTPUT: Toml.getInt missing NotFound
+// OUTPUT: Toml.getString of a number InvalidData
+// OUTPUT: read without streamBodies InvalidArgument
+// OUTPUT: replyFile, no such file NotFound
+// OUTPUT: replyFile, a directory InvalidArgument
+// OUTPUT: json toString, NaN InvalidArgument
+// OUTPUT: toml toString, bad UTF-8 InvalidArgument
+// OUTPUT: xml toString, bad name InvalidArgument
+// OUTPUT: xml toString, too deep LimitReached
+// OUTPUT: parseXml, too deep LimitReached
+// OUTPUT: parseJson, too deep LimitReached
+// OUTPUT: XmlNode.child, none NotFound
+// OUTPUT: XmlNode.child, two InvalidData
+// OUTPUT: zoneOffset, unknown zone NotFound
+// OUTPUT: zoneOffset, bad name InvalidArgument
+// OUTPUT: time pattern, open quote InvalidArgument
+// OUTPUT: time pattern, h without a InvalidArgument
+// OUTPUT: time text does not match InvalidData
+// OUTPUT: parseIni, zero byte InvalidData
+// OUTPUT: parseEnvFile, zero byte InvalidData
+import { size } from "terminal";
+import { read } from "stdin";
+import { startProcess, sendSignal, Process } from "process";
+import { httpListen, httpFetch, textResponse, HttpServer, HttpExchange, HttpRequest,
+         HttpHeader, HttpResponse, HttpFetch, parseMultipart } from "http";
+import { parseJson, newJsonObject, Json } from "json";
+import { parseToml, Toml, newTomlTable } from "toml";
+import { parseXml, newXmlNode, XmlNode } from "xml";
+import { parseIni } from "ini";
+import { parseEnvFile } from "dotenv";
+import { zoneOffset, parseDateTime } from "time";
+
+void row(what : string, e : Error) {
+    print(what + " " + e.type.toString());
+}
+
+HttpRequest request(contentType : string, body : string) {
+    let headers : HttpHeader[] = [{name = "Content-Type", value = contentType}];
+    return {method = "POST", path = "/", query = "", headers = headers, body = body as byte[]};
+}
+
+void serve(server : HttpServer) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        exchange.read(10) catch e {
+            row("read without streamBodies", e);
+        };
+        exchange.replyFile("no/such") catch e {
+            row("replyFile, no such file", e);
+        };
+        exchange.replyFile(".") catch e {
+            row("replyFile, a directory", e);
+        };
+        exchange.reply(textResponse(200, "done")) catch e {
+            print(e.message);
+        };
+    }
+}
+
+Result<void> writing() {
+    let zero : double = 0.0;
+    let object : Json = newJsonObject();
+    object.set("n", zero / zero);
+    object.toString() catch e {
+        row("json toString, NaN", e);
+    };
+    let bytes : byte[] = [255 as byte];
+    let table : Toml = newTomlTable();
+    table.set("k", bytes as string);
+    table.toString() catch e {
+        row("toml toString, bad UTF-8", e);
+    };
+    newXmlNode("1 2").toString() catch e {
+        row("xml toString, bad name", e);
+    };
+    let deep : XmlNode = newXmlNode("a");
+    for (let i : int = 0; i < 600; i += 1) {
+        let outer : XmlNode = newXmlNode("a");
+        outer.addChild(deep);
+        deep = outer;
+    }
+    deep.toString() catch e {
+        row("xml toString, too deep", e);
+    };
+    parseXml("<a>".repeat(600)) catch e {
+        row("parseXml, too deep", e);
+    };
+    parseJson("[".repeat(600)) catch e {
+        row("parseJson, too deep", e);
+    };
+    parseXml("<a/>")?.child("b") catch e {
+        row("XmlNode.child, none", e);
+    };
+    parseXml("<a><b/><b/></a>")?.child("b") catch e {
+        row("XmlNode.child, two", e);
+    };
+    return;
+}
+
+void reading() {
+    zoneOffset("Nowhere/Nothing", 0) catch e {
+        row("zoneOffset, unknown zone", e);
+    };
+    zoneOffset("../x", 0) catch e {
+        row("zoneOffset, bad name", e);
+    };
+    parseDateTime("2000", "yyyy 'x") catch e {
+        row("time pattern, open quote", e);
+    };
+    parseDateTime("5", "h") catch e {
+        row("time pattern, h without a", e);
+    };
+    parseDateTime("ab", "yyyy") catch e {
+        row("time text does not match", e);
+    };
+    let nul : byte[] = [0 as byte];
+    parseIni(nul as string) catch e {
+        row("parseIni, zero byte", e);
+    };
+    parseEnvFile(nul as string) catch e {
+        row("parseEnvFile, zero byte", e);
+    };
+}
+
+Result<void> run() {
+    size() catch e {
+        row("terminal.size", e);
+    };
+    read(0) catch e {
+        row("stdin.read(0)", e);
+    };
+    let child : Process = startProcess("true", [])?;
+    child.signal(0) catch e {
+        row("signal(0)", e);
+    };
+    child.signal(65) catch e {
+        row("signal(65)", e);
+    };
+    child.wait()?;
+    sendSignal(1, -1) catch e {
+        row("sendSignal(-1)", e);
+    };
+    parseMultipart(request("text/plain", "x")) catch e {
+        row("parseMultipart, not a form", e);
+    };
+    parseMultipart(request("multipart/form-data", "x")) catch e {
+        row("parseMultipart, no boundary", e);
+    };
+    parseMultipart(request("multipart/form-data; boundary=b", "--b\r\n")) catch e {
+        row("parseMultipart, cut body", e);
+    };
+    request("text/plain", "x").formPairs() catch e {
+        row("formPairs, not a form", e);
+    };
+    let json : Json = parseJson("{{\"n\": 1}}")?;
+    json.get("x") catch e {
+        row("Json.get missing", e);
+    };
+    json.getInt("x") catch e {
+        row("Json.getInt missing", e);
+    };
+    json.getString("n") catch e {
+        row("Json.getString of a number", e);
+    };
+    parseJson("[1]")?.get("x") catch e {
+        row("Json.get of an array", e);
+    };
+    let toml : Toml = parseToml("n = 1")?;
+    toml.get("x") catch e {
+        row("Toml.get missing", e);
+    };
+    toml.getInt("x") catch e {
+        row("Toml.getInt missing", e);
+    };
+    toml.getString("n") catch e {
+        row("Toml.getString of a number", e);
+    };
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    spawn serve(copy server);
+    let fetch : HttpFetch = {url = "http://127.0.0.1:" + server.port.toString() + "/"};
+    httpFetch(fetch)?;
+    server.close();
+    writing()?;
+    reading();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    return 0;
+}

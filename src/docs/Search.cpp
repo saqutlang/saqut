@@ -39,7 +39,8 @@ bool hasWord(std::string_view text, const std::string &word) {
 bool hasWordOrPlural(std::string_view text, const std::string &word) {
     // mutation 492: only the word itself
     bool plural = compilerMutation() != 492;
-    return hasWord(text, word) || (plural && (hasWord(text, word + "s") || hasWord(text, word + "es")));
+    return hasWord(text, word) ||
+           (plural && (hasWord(text, word + "s") || hasWord(text, word + "es")));
 }
 
 // How often the page writes `word` between backquotes.
@@ -66,15 +67,48 @@ std::vector<const Page *> referencePages(const Library &library) {
     return {};
 }
 
+// `HttpServer.accept` is called by that and by `accept`.
+bool isCalled(const std::string &declared, const std::string &name) {
+    std::string full = lower(declared);
+    return full == name || full.substr(full.rfind('.') + 1) == name;
+}
+
 std::vector<Place> membersNamed(const Library &library, const std::string &name) {
     std::vector<Place> places;
-    for (const Page *page : referencePages(library))
-        for (const Part &part : parts(*page))
-            for (const std::string &declared : signatureNames(part.markdown))
-                if (lower(declared) == name) {
-                    places.push_back({page, part, declared});
+    for (const Page *page : referencePages(library)) {
+        size_t before = places.size();
+        for (const Entry &entry : signatureEntries(page->body)) {
+            if (!isCalled(entry.name, name))
+                continue;
+            bool dotted = entry.name.find('.') != std::string::npos;
+            places.push_back({page,
+                              {entry.heading, entry.markdown},
+                              dotted ? entry.name.substr(entry.name.rfind('.') + 1) : entry.name,
+                              dotted ? entry.name : page->name + "." + entry.name});
+        }
+        // the entry is the description: a table of a guide further down is not another place
+        if (places.size() != before)
+            continue;
+        for (const Part &part : parts(*page)) {
+            std::vector<Entry> entries = signatureEntries(part.markdown);
+            std::vector<std::string> listed = signatureNames(part.markdown);
+            // the entries' own names come first and are already placed
+            for (size_t i = entries.size(); i < listed.size(); ++i)
+                if (lower(listed[i]) == name) {
+                    places.push_back({page, part, listed[i], page->name + "." + listed[i]});
                     break;
                 }
+        }
+    }
+    return places;
+}
+
+// `HttpFetch` and `httpFetch` are two names: the case decides when it can.
+std::vector<Place> preferCase(std::vector<Place> places, std::string_view word) {
+    auto last = [](std::string_view name) { return name.substr(name.rfind('.') + 1); };
+    auto exact = [&](const Place &place) { return last(place.name) == last(word); };
+    if (std::any_of(places.begin(), places.end(), exact))
+        std::erase_if(places, [&](const Place &place) { return !exact(place); });
     return places;
 }
 
@@ -130,8 +164,11 @@ std::vector<Place> findMember(const Library &library, std::string_view word) {
     std::string wanted = lower(word);
     size_t dot = wanted.rfind('.');
     if (dot == std::string::npos)
-        return membersNamed(library, wanted);
-    std::vector<Place> places = membersNamed(library, wanted.substr(dot + 1));
+        return preferCase(membersNamed(library, wanted), word);
+    std::vector<Place> whole = membersNamed(library, wanted); // `HttpServer.accept`
+    if (!whole.empty())
+        return preferCase(whole, word);
+    std::vector<Place> places = preferCase(membersNamed(library, wanted.substr(dot + 1)), word);
     if (compilerMutation() == 488) // mutation 488: the qualifier is ignored
         return places;
     return narrowed(places, wanted.substr(0, dot));
@@ -180,7 +217,7 @@ std::vector<std::string> similarNames(const Library &library, std::string_view w
         candidates.insert(page.name);
     for (const Page *page : referencePages(library))
         for (const std::string &name : signatureNames(page->body))
-            candidates.insert(name);
+            candidates.insert(name.substr(name.rfind('.') + 1));
     // closest first: a short word allows one edit only, or anything would be "similar"
     std::vector<std::pair<size_t, std::string>> close;
     for (const std::string &name : candidates) {
