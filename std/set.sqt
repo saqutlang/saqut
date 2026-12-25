@@ -1,6 +1,30 @@
 // `import { Set, setOf } from "set";` (DECISIONS.md K-158). A set is a `Map` whose values say
 // nothing: the same order, the same cost.
-import { Map } from "map";
+import { Map, MapIterator } from "map";
+
+// The walker of a `Set`: `next()` moves to the next value, `value()` gives it.
+export class SetIterator<T : Hashable> {
+    private walk : MapIterator<T, bool>;
+
+    SetIterator(walk_ : MapIterator<T, bool>) {
+        this.walk = walk_;
+    }
+
+    // Moves to the next value. False when there is none left.
+    public bool next() {
+        return this.walk.next();
+    }
+
+    // True when a value was added or removed since the walk began: the next `next()` panics.
+    public bool stale() {
+        return this.walk.stale();
+    }
+
+    // The value the walker is at.
+    public T value() {
+        return this.walk.key();
+    }
+}
 
 // A collection that holds each value once. Values are integers, `byte`, `bool`, `string` or enum
 // values; walking it gives them in the order they were first added. `add`, `has` and `remove`
@@ -44,6 +68,13 @@ export class Set<T : Hashable> {
     // The values in the order they were added, as a new array.
     public T[] items() {
         return this.table.keys();
+    }
+
+    // A walker over the values in the order they were added, the one `for` uses:
+    // `for (const value : T in set)`. Adding or removing a value while it walks makes its next
+    // `next()` panic.
+    public SetIterator<T> iterator() {
+        return new SetIterator<T>(this.table.iterator());
     }
 
     // A new set with the values of this set, then those of `other` that are not in it.
