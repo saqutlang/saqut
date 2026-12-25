@@ -35,18 +35,22 @@ jobs:
         run: |
           cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAQUT_TSAN=ON -DSAQUT_MUTATION_TESTS=ON
           cmake --build build-tsan --target saqut saqut-tests
-      # Mutation 233 is a race in `send`: if it is not reported, silence below means nothing.
-      - name: A known race is reported
+      # A race in `send` (mutation 233) and one in the generated code (194: the type checker lets it
+      # through). If they are not reported, silence below means nothing.
+      - name: Known races are reported
         run: |
           mkdir -p known races
-          TSAN_OPTIONS="log_path=$PWD/known/r" SAQUT_COMPILER_MUTATE=233 SAQUT_WORKERS=4 \
-            timeout 900 ./build-tsan/saqut tests/stress/messages.sqt > /dev/null 2>&1 || true
-          grep -l "WARNING: ThreadSanitizer" known/*
+          for check in "233 tests/stress/messages.sqt" "194 tests/tsan/jit_race.sqt"; do
+            set -- $check
+            TSAN_OPTIONS="log_path=$PWD/known/$1" SAQUT_COMPILER_MUTATE=$1 SAQUT_WORKERS=4 \
+              timeout 900 ./build-tsan/saqut "$2" > /dev/null 2>&1 || true
+            grep -l "WARNING: ThreadSanitizer" known/$1.*
+          done
       - name: Stress programs
         if: ${{ !cancelled() }}
         run: |
           for workers in 2 4 8; do
-            for program in tests/stress/*.sqt tests/tsan/jit_race.sqt; do
+            for program in tests/stress/*.sqt; do
               code=0
               TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=$workers \
                 timeout 600 ./build-tsan/saqut "$program" > /dev/null 2>&1 || code=$?
