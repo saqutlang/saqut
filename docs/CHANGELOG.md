@@ -11,6 +11,7 @@
 | Sondaki virgül | `[1, 2,]`, `enum E { A, B, }` | birleşti, denetlendi | bekliyor: diziler, enum |
 | `run` ve `build` da uyarı gösterir | `saqut run x.sqt`: bakılmayan `Result` uyarısı stderr'e, program başlamadan önce; çıkış kodu ve stdout aynı | birleşti, denetlendi | bekliyor: hatalar ("saqut check and the editor warn" cümlesi), komut satırı |
 | Kaynak açılırken ölen thread de bir şey sızdırmaz | bağlanırken, dosya açarken, `exec` beklerken panic | birleşti, denetlendi | anlatılmaz (sürüm notu; beta.2'nin "bilinen sorunlar"ı) |
+| `build` işlemci hedefi | `saqut build x.sqt -o x --cpu v3` (`v1 v2 v3 v4 native skylake znver3`; `ir` de alır); yazılmazsa `v1`, her x86-64'te çalışır; yetmeyen bilgisayarda program açılışta eksiği söyleyip durur | dalda, denetlenmedi | bekliyor: komut satırı (`build`) |
 | Küçük düzeltmeler | dosyaya yazan `log.with(…)` thread'e gönderilir; `forEach` içindeki değişiklik panic'i çağıran satırı gösterir; `5000000000 as long`, `3000000000 as uint` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 
 ## 2.0.0-beta.2 (2026-12-25)
