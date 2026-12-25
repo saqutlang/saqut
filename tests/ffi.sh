@@ -51,7 +51,14 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks callback_panic_closing borrowed optional_arrays out_handles handle_table borrowed_table result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls two_blocks missing missing_function panic_*; do
+PROGRAMS="values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks callback_panic_closing borrowed optional_arrays out_handles handle_table borrowed_table result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls end_in_c end_exit_in_c two_blocks missing missing_function"
+# a program that this script does not name would never run; `two_blocks` imports `two_blocks_other`
+for program in *.sqt; do
+  program=${program%.sqt}
+  [[ "$program" == panic_* ]] || grep -qw -- "$program" <(grep -v '^ *#' "$TESTS/ffi.sh"; echo two_blocks_other)
+  check "$program is run" $? "add it to PROGRAMS"
+done
+for program in $PROGRAMS panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"
