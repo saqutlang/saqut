@@ -1,0 +1,15 @@
+// A size and an offset are whole numbers.
+// ERROR: the size of the struct in bytes was expected
+// ERROR: the offset of the field in bytes was expected
+extern "libsaqutprobe.so" {
+    struct Sized(-1) {
+        a : int at 0;
+    }
+    struct Placed(8) {
+        a : int at x;
+    }
+}
+
+int main() {
+    return 0;
+}

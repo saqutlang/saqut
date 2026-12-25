@@ -210,6 +210,10 @@ const SyntaxNode *Parser::parseExternStruct() {
         while (!at(TokenKind::LeftBrace) && !atEnd())
             advance();
     }
+    if (accept(TokenKind::LeftParen)) { // `struct Ad(128)`: the size in bytes
+        parseExternNumber(*node, "the size of the struct in bytes");
+        expect(TokenKind::RightParen, "`struct Name(size)`");
+    }
     if (!expect(TokenKind::LeftBrace, "`struct Name { field : type; }`"))
         return node;
     while (!at(TokenKind::RightBrace) && !atEnd()) {
@@ -221,6 +225,21 @@ const SyntaxNode *Parser::parseExternStruct() {
     accept(TokenKind::Semicolon);
     node->span = spanFrom(begin);
     return node;
+}
+
+// The number of a `struct` of a block, kept on `node`. What stands there instead is skipped, up to
+// the `)` or `;` after it.
+void Parser::parseExternNumber(SyntaxNode &node, const std::string &what) {
+    if (!at(TokenKind::IntegerLiteral) || current().wide) {
+        error(DiagnosticCode::ExpectedToken, spanOf(current()),
+              what + " was expected, found: " + describe(current()), "a whole number such as `24`");
+        while (!at(TokenKind::RightParen) && !at(TokenKind::Semicolon) &&
+               !at(TokenKind::LeftBrace) && !at(TokenKind::RightBrace) && !atEnd())
+            advance();
+        return;
+    }
+    node.integerValue = advance().integerValue;
+    node.hasValue = true;
 }
 
 void Parser::parseExternField(SyntaxNode &structure) {
@@ -239,6 +258,10 @@ void Parser::parseExternField(SyntaxNode &structure) {
               "a fixed-size array field" + std::string(kLater));
         skipExternRest();
         return;
+    }
+    if (at(TokenKind::Identifier) && current().text == "at") { // `key : uint at 24;`
+        advance();
+        parseExternNumber(*field, "the offset of the field in bytes");
     }
     expect(TokenKind::Semicolon, "`;` after a field");
     field->span = spanFrom(begin);

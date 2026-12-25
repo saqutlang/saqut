@@ -63,6 +63,7 @@ class Parser {
     const SyntaxNode *parseExternHandle();
     const SyntaxNode *parseExternStruct();
     void parseExternField(SyntaxNode &structure);
+    void parseExternNumber(SyntaxNode &node, const std::string &what);
     const SyntaxNode *parseExternParameters();
     const SyntaxNode *rejectExternItem(const std::string &what, const std::string &hint);
     void skipExternRest();

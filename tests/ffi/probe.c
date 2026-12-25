@@ -559,6 +559,75 @@ struct narrow {
 };
 int probe_narrow_struct(const struct narrow *v) { return v->small + v->port; }
 
+// A union as `SDL_Event` is: a tag and members that lie over each other.
+union event {
+    uint32_t type;
+    struct {
+        uint32_t type;
+        uint32_t stamp;
+        int32_t key;
+    } key;
+    struct {
+        uint32_t type;
+        uint32_t stamp;
+        float x, y;
+    } motion;
+    uint8_t padding[64];
+};
+size_t probe_event_size(void) { return sizeof(union event); }
+int probe_next_event(int which, union event *made) {
+    if (which == 0)
+        return 0;
+    memset(made, 0xAB, sizeof *made);
+    made->type = which;
+    made->key.stamp = 1000 + which;
+    if (which == 1)
+        made->key.key = -42;
+    else
+        made->motion.x = 1.5f, made->motion.y = 2.5f;
+    return 1;
+}
+// 1 when `sent` is the key event with every other byte zero.
+int probe_is_key(const union event *sent) {
+    union event expected;
+    memset(&expected, 0, sizeof expected);
+    expected.key.type = 1;
+    expected.key.stamp = 5;
+    expected.key.key = -7;
+    return memcmp(sent, &expected, sizeof expected) == 0;
+}
+// The bytes of a union of an integer and a float, as C sees them.
+union number {
+    uint32_t bits;
+    float real;
+};
+uint32_t probe_bits(const union number *value) { return value->bits; }
+uint32_t probe_bits_of_real(const union number *value) { return value->bits; }
+// Members at offsets no natural layout gives.
+struct __attribute__((packed)) odd {
+    uint8_t a;
+    uint32_t b;
+    uint16_t c;
+    double d;
+};
+int probe_check_odd(const struct odd *v) {
+    struct odd expected = {1, 2, 3, 4.5};
+    return sizeof expected == 15 && memcmp(v, &expected, sizeof expected) == 0;
+}
+struct around {
+    struct odd inner;
+    uint8_t after;
+};
+int probe_check_around(const struct around *v) {
+    struct around expected = {{1, 2, 3, 4.5}, 9};
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+struct large {
+    uint32_t first;
+    uint8_t rest[1048572];
+};
+void probe_touch_large(struct large *v) { v->rest[sizeof v->rest - 1] = 9; }
+
 // -1 for NULL, else the sum: an optional array.
 long probe_sum_or_null(const int *data, int length) {
     if (data == NULL)

@@ -3,6 +3,7 @@
 // rules.
 #include "compiler/check/ExternTypes.h"
 #include "compiler/check/ModuleDeclarer.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -68,6 +69,9 @@ uint32_t widthOf(ForeignKind kind) {
         return 8;
     }
 }
+
+// The largest C struct an `extern` block declares.
+constexpr uint64_t kMaxStructSize = 1 << 20;
 
 uint32_t alignUp(uint32_t value, uint32_t alignment) {
     return (value + alignment - 1) / alignment * alignment;
@@ -136,16 +140,39 @@ void ModuleDeclarer::resolveExternStruct(StructInfo &info) {
     if (info.fields.empty())
         report(DiagnosticCode::UnsupportedSyntax, *info.node,
                "a `struct` of an `extern` block needs a field: C has no empty struct");
+    checkOffsets(info);
+}
+
+// `struct Ad(size)` places every field by hand; a struct without a size places none.
+void ModuleDeclarer::checkOffsets(const StructInfo &info) {
+    bool sized = info.node->hasValue;
+    if (sized && (info.node->integerValue == 0 || info.node->integerValue > kMaxStructSize))
+        report(DiagnosticCode::UnsupportedSyntax, *info.node,
+               "the size of a C struct is from 1 to " + std::to_string(kMaxStructSize) + " bytes");
+    for (const FieldInfo &field : info.fields)
+        // mutation 1098: offsets may be written for some fields only
+        if (field.node->hasValue != sized && compilerMutation() != 1098) {
+            report(DiagnosticCode::UnsupportedSyntax, *field.node,
+                   sized ? "every field of a struct with a size says where it is: `" + field.name +
+                               " : type at offset;`"
+                         : "`at` is written only in a struct with a size: `struct " + info.name +
+                               "(size)`");
+            return;
+        }
 }
 
 // The inner structs first. One that contains itself was reported by checkStructCycles; here it only
-// has to end.
+// has to end. A field lies where C puts it (SysV x86-64), or where `at` says; overlapping fields of
+// a sized struct are the members of a C union.
 void ModuleDeclarer::layOutExternStruct(StructInfo &info) {
     CLayout &layout = *info.layout;
     if (layout.alignment != 0)
         return;
     layout.alignment = 1; // already being laid out
-    uint32_t cursor = 0, alignment = 1;
+    bool sized = info.node->hasValue;
+    uint64_t size = std::min<uint64_t>(info.node->integerValue, kMaxStructSize);
+    uint64_t cursor = 0;
+    uint32_t alignment = 1;
     for (size_t i = 0; i < layout.members.size(); ++i) {
         CLayout::Member &member = layout.members[i];
         uint32_t width = widthOf(member.kind), align = width;
@@ -155,12 +182,34 @@ void ModuleDeclarer::layOutExternStruct(StructInfo &info) {
             width = inner.layout->size;
             align = inner.layout->alignment;
         }
-        member.offset = alignUp(cursor, align);
-        cursor = member.offset + width;
-        alignment = std::max(alignment, align);
+        module_ = info.module; // where this struct is reported
+        alignment = std::max(alignment, std::max(align, 1u));
+        const SyntaxNode &written = *info.fields[i].node;
+        if (!sized) {
+            cursor = alignUp(static_cast<uint32_t>(cursor), std::max(align, 1u));
+            member.offset = static_cast<uint32_t>(cursor);
+            cursor = std::min<uint64_t>(cursor + width, kMaxStructSize + 1);
+        } else if (written.hasValue) {
+            // mutation 1099: a field may reach past the end of its struct
+            if ((written.integerValue > size || width > size - written.integerValue) &&
+                compilerMutation() != 1099)
+                report(DiagnosticCode::UnsupportedSyntax, written,
+                       "the field `" + info.fields[i].name + "` ends after the " +
+                           std::to_string(size) + " bytes of `" + info.name + "`");
+            else
+                member.offset = static_cast<uint32_t>(written.integerValue);
+        }
     }
+    module_ = info.module;
     layout.alignment = alignment;
-    layout.size = alignUp(cursor, alignment);
+    if (!sized) {
+        size = alignUp(static_cast<uint32_t>(cursor), alignment);
+        if (size > kMaxStructSize)
+            report(DiagnosticCode::UnsupportedSyntax, *info.node,
+                   "the size of a C struct is from 1 to " + std::to_string(kMaxStructSize) +
+                       " bytes");
+    }
+    layout.size = static_cast<uint32_t>(std::min<uint64_t>(size, kMaxStructSize));
 }
 
 } // namespace saqut::compiler

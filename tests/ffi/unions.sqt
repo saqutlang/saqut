@@ -1,0 +1,84 @@
+// `struct Ad(size) { field : type at offset; }`: a union or a large struct, placed by hand. Fields
+// that lie over each other are all read; on the way to C they are written in their order, so the
+// later one is what C sees.
+// OUTPUT: 64
+// OUTPUT: none 0 9
+// OUTPUT: key 1 1001 -42
+// OUTPUT: motion 2 1002 true
+// OUTPUT: sent 1
+// OUTPUT: later 1065353216 7
+// OUTPUT: odd 1 1
+// OUTPUT: large 9 0
+extern "libsaqutprobe.so" {
+    struct Event(64) {
+        type : uint at 0;
+        stamp : uint at 4;
+        key : int at 8;
+        x : f32 at 8;
+        y : f32 at 12;
+    }
+    struct KeyFirst(64) {
+        type : uint at 0;
+        stamp : uint at 4;
+        x : f32 at 8;
+        y : f32 at 12;
+        key : int at 8;
+    }
+    struct BitsFirst(4) {
+        bits : uint at 0;
+        real : f32 at 0;
+    }
+    struct RealFirst(4) {
+        real : f32 at 0;
+        bits : uint at 0;
+    }
+    struct Odd(15) {
+        a : byte at 0;
+        b : uint at 1;
+        c : u16 at 5;
+        d : double at 7;
+    }
+    struct Around {
+        inner : Odd;
+        after : byte;
+    }
+    struct Large(1048576) {
+        first : uint at 0;
+        last : byte at 1048575;
+    }
+
+    size_t probe_event_size();
+    int probe_next_event(which : int, out made : Event);
+    int probe_is_key(sent : KeyFirst);
+    uint probe_bits(value : BitsFirst);
+    uint probe_bits_of_real(value : RealFirst);
+    int probe_check_odd(v : Odd);
+    int probe_check_around(v : Around);
+    void probe_touch_large(out v : Large);
+}
+
+int main() {
+    print(probe_event_size() as string);
+    // nothing is written: the event keeps what went to C, `key` under the `x` written after it
+    let event : Event = {type = 9 as uint, stamp = 0 as uint, key = 0, x = 0.0, y = 0.0};
+    print("none " + (probe_next_event(0, out event) as string) + " " + (event.type as string));
+    probe_next_event(1, out event);
+    print("key " + (event.type as string) + " " + (event.stamp as string) + " " +
+          (event.key as string));
+    probe_next_event(2, out event);
+    print("motion " + (event.type as string) + " " + (event.stamp as string) + " " +
+          ((event.x == 1.5 && event.y == 2.5) as string));
+    // `x` lies over `key` and is zero, so `key` is the one written after it
+    let pushed : KeyFirst = {type = 1 as uint, stamp = 5 as uint, x = 0.0, y = 0.0, key = -7};
+    print("sent " + (probe_is_key(pushed) as string));
+    let bits : BitsFirst = {bits = 7 as uint, real = 1.0};
+    let real : RealFirst = {real = 1.0, bits = 7 as uint};
+    print("later " + (probe_bits(bits) as string) + " " + (probe_bits_of_real(real) as string));
+    let odd : Odd = {a = 1 as byte, b = 2 as uint, c = 3, d = 4.5};
+    let around : Around = {inner = odd, after = 9 as byte};
+    print("odd " + (probe_check_odd(odd) as string) + " " + (probe_check_around(around) as string));
+    let large : Large = {first = 0 as uint, last = 0 as byte};
+    probe_touch_large(out large);
+    print("large " + (large.last as string) + " " + (large.first as string));
+    return 0;
+}

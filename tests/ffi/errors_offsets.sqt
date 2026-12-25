@@ -1,0 +1,36 @@
+// The size and the offsets of a C struct written by hand.
+// ERROR: every field of a struct with a size says where it is
+// ERROR: `at` is written only in a struct with a size
+// ERROR: the field `b` ends after the 8 bytes of `Past`
+// ERROR: the field `far` ends after the 8 bytes of `Far`
+// ERROR: the field `inner` ends after the 8 bytes of `Outer`
+// ERROR: the size of a C struct is from 1 to 1048576 bytes
+extern "libsaqutprobe.so" {
+    struct Some(8) {
+        a : int at 0;
+        b : int;
+    }
+    struct Unsized {
+        a : int at 0;
+    }
+    struct Past(8) {
+        a : int at 0;
+        b : long at 4;
+    }
+    struct Far(8) {
+        far : byte at 18446744073709551615;
+    }
+    struct Twelve(12) {
+        a : int at 0;
+    }
+    struct Outer(8) {
+        inner : Twelve at 0;
+    }
+    struct Zero(0) {
+        a : int at 0;
+    }
+}
+
+int main() {
+    return 0;
+}
