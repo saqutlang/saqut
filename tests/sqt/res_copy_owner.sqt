@@ -1,0 +1,143 @@
+// `copy` hands over no ownership: a user of a copy that dies closes nothing; the owner's death
+// closes it, and the copies get an `Error`. The same for a value in a mutex, which nobody owns.
+// OUTPUT: from the copy
+// OUTPUT: still open
+// OUTPUT: got[] closed
+// OUTPUT: write: the connection is closed
+// OUTPUT: read: the connection is closed
+// OUTPUT: got[witness] closed
+// OUTPUT: from the mutex
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void boom() {
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void say(c : Connection, text : string) {
+    c.write(text as byte[]) catch e {
+        print(e.message);
+    };
+}
+
+void dies(c : Connection) {
+    say(c, "from the copy");
+    boom();
+}
+
+void owner(port : int, out : channel<Connection>, die : channel<bool>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    out.send(copy c);
+    die.receive();
+    boom();
+}
+
+void reader(c : Connection, go : channel<bool>, done : channel<bool>) {
+    go.receive();
+    c.read(1) catch e {
+        print(e.message);
+        yield [];
+    };
+    done.send(true);
+}
+
+Connection open(port : int) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        yield {id = 0 as long, remoteAddress = "", remotePort = 0};
+    };
+    return c;
+}
+
+void keeper(port : int, out : channel<mutex<Connection[]>>) {
+    let witness : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    say(witness, "witness");
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    let all : Connection[] = [c];
+    c = witness;
+    out.send(mutex<Connection[]>(all));
+    boom();
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let out : channel<Connection> = channel<Connection>(1);
+    let die : channel<bool> = channel<bool>(1);
+    spawn owner(server.port, out, die);
+    let s : Connection = next(server);
+    let mine : Connection = out.receive() else {
+        return Error("closed");
+    };
+    spawn dies(copy mine);
+    s.setTimeout(20000);
+    print(s.read(64)? as string);
+    s.setTimeout(300);
+    s.read(64) catch e {
+        print("still open");
+        yield [];
+    };
+    let go : channel<bool> = channel<bool>(1);
+    let done : channel<bool> = channel<bool>(1);
+    spawn reader(copy mine, go, done);
+    die.send(true);
+    print(drain(s));
+    say(mine, "late");
+    go.send(true);
+    done.receive();
+    let boxes : channel<mutex<Connection[]>> = channel<mutex<Connection[]>>(1);
+    spawn keeper(server.port, boxes);
+    let w : Connection = next(server);
+    let t : Connection = next(server);
+    print(drain(w));
+    let box : mutex<Connection[]> = boxes.receive() else {
+        return Error("closed");
+    };
+    lock (box as held) {
+        say(copy held[0], "from the mutex");
+    }
+    t.setTimeout(20000);
+    print(t.read(64)? as string);
+    s.close();
+    t.close();
+    w.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

@@ -158,6 +158,64 @@ def out_of_descriptors(saqut, work):
             server.wait()
 
 
+# a thread opens three connections and, once told, dies of a panic
+THREE = """
+import { tcpConnect, Connection } from "net";
+void die(port : int) {
+    let a : Connection = tcpConnect("127.0.0.1", port, 5000) catch e { return; };
+    let b : Connection = tcpConnect("127.0.0.1", port, 5000) catch e { return; };
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e { return; };
+    a.write("a" as byte[]) catch e { };
+    b.write("b" as byte[]) catch e { };
+    c.write("c" as byte[]) catch e { };
+    a.read(1) catch e { yield []; };
+    let none : int[] = [];
+    print(none[0]);
+}
+int main() {
+    spawn die(%d);
+    return 0;
+}
+"""
+
+
+def newest_closed_first(saqut, work):
+    """K-162: the order in which the ends of the connections arrive (epoll keeps it)."""
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        server.settimeout(30)
+        source = work / "three.sqt"
+        source.write_text(THREE % server.getsockname()[1])
+        process = subprocess.Popen([saqut, "run", str(source)], stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        names = {}
+        order = []
+        poll = select.epoll()
+        try:
+            for _ in range(3):
+                connection, _ = server.accept()
+                connection.settimeout(30)
+                names[connection.fileno()] = (connection.recv(1).decode(), connection)
+            for descriptor in names:
+                poll.register(descriptor, select.EPOLLIN)
+            next(c for name, c in names.values() if name == "a").send(b"g")
+            while len(order) < 3:
+                events = poll.poll(30)
+                if not events:
+                    break
+                for descriptor, _ in events:
+                    order.append(names[descriptor][0])
+                    poll.unregister(descriptor)
+            check("newest closed first", ["c", "b", "a"], order)
+            check("newest closed first: exit", 0, process.wait(30))
+        finally:
+            poll.close()
+            for _, connection in names.values():
+                connection.close()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+
 def eight_workers(saqut):
     for program in sorted(SQT.glob("net_*.sqt")):
         text = program.read_text()
@@ -182,6 +240,7 @@ def main():
     try:
         unclosed_line(saqut, work)
         out_of_descriptors(saqut, work)
+        newest_closed_first(saqut, work)
         eight_workers(saqut)
     finally:
         shutil.rmtree(work, ignore_errors=True)

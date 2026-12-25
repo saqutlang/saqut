@@ -1,0 +1,88 @@
+// A dead thread's watch ends (its channel closes, for whoever reads it) and the pipes to its
+// child are closed: the child reads the end of its input and lives on to write its file.
+// OUTPUT: watch ended
+// OUTPUT: child saw the end of its input
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { watch, mkdir, removeAll, existsFile, readFile, FileChange } from "fs";
+import { startProcess, Process } from "process";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void consume(changes : channel<FileChange>, ended : channel<bool>) {
+    for (const change : FileChange in changes) {
+    }
+    ended.send(true);
+}
+
+void watcher(path : string, ended : channel<bool>) {
+    let changes : channel<FileChange> = watch(path) catch e {
+        print(e.message);
+        return;
+    };
+    spawn consume(changes, ended);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void starter(directory : string) {
+    let script : string = "cat >/dev/null; echo end > " + directory + "/part; mv "
+        + directory + "/part " + directory + "/ended";
+    let p : Process = startProcess("sh", ["-c", script]) catch e {
+        print(e.message);
+        return;
+    };
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let directory : string = "/tmp/saqut_res_watch_process";
+    removeAll(directory) catch e {
+    };
+    mkdir(directory)?;
+    let ended : channel<bool> = channel<bool>(1);
+    spawn watcher(directory, ended);
+    ended.receive();
+    print("watch ended");
+    let changes : channel<FileChange> = watch(directory)?;
+    spawn starter(directory);
+    while (!existsFile(directory + "/ended")) {
+        changes.receive() else {
+            return Error("watch closed");
+        };
+    }
+    print("child saw the end of its input");
+    changes.close();
+    removeAll(directory)?;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

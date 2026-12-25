@@ -1,0 +1,79 @@
+// 200 threads die at the same time, each with a connection; every one is closed.
+// OUTPUT: closed: 200
+// OUTPUT: descriptors left: 0
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { list } from "fs";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void die(port : int, go : channel<bool>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 20000) catch e {
+        print(e.message);
+        return;
+    };
+    go.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    // the first wait on a socket opens the watcher's own descriptors: not counted
+    let warm : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    let other : Connection = next(server);
+    warm.close();
+    drain(other);
+    other.close();
+    let before : int = list("/proc/self/fd")?.length;
+    let go : channel<bool> = channel<bool>(200);
+    let peers : Connection[] = [];
+    for (let i : int = 0; i < 200; i += 1) {
+        spawn die(server.port, go);
+    }
+    for (let i : int = 0; i < 200; i += 1) {
+        peers.push(next(server));
+    }
+    go.close();
+    let closed : int = 0;
+    for (const s : Connection in peers) {
+        if (drain(s) == "got[] closed") {
+            closed += 1;
+        }
+        s.close();
+    }
+    print("closed: " + closed.toString());
+    print("descriptors left: " + (list("/proc/self/fd")?.length - before).toString());
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

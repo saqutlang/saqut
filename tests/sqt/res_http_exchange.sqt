@@ -1,0 +1,103 @@
+// A handler that dies in the middle of a response: the connection is closed, the body is not
+// ended. A dead owner of a fetched response closes it. (A request that nobody has started to
+// answer is closed at the reply time, as before: tests/http.py.)
+// OUTPUT: 200: true, part: true, ended: false
+// OUTPUT: fetched: got[] closed
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { httpListen, httpOpen, HttpServer, HttpExchange, HttpBody, HttpIncoming, HttpFetch }
+    from "http";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void boom() {
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void midway(exchange : HttpExchange) {
+    let body : HttpBody = exchange.start(200, []) catch e {
+        return;
+    };
+    body.write("part" as byte[]) catch e {
+    };
+    boom();
+}
+
+void serve(server : HttpServer) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            return;
+        } else {
+            return;
+        };
+        spawn midway(move exchange);
+    }
+}
+
+Result<string> ask(port : int, path : string) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000)?;
+    c.write(("GET " + path + " HTTP/1.1\r\nHost: x\r\n\r\n") as byte[])?;
+    let text : string = drain(c);
+    c.close();
+    return text;
+}
+
+void fetcher(url : string) {
+    let fetch : HttpFetch = {url = url};
+    let response : HttpIncoming = httpOpen(fetch) catch e {
+        print(e.message);
+        return;
+    };
+    boom();
+}
+
+Result<void> run() {
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    spawn serve(copy server);
+    let second : string = ask(server.port, "/midway")?;
+    print("200: " + second.contains("HTTP/1.1 200 ").toString() + ", part: "
+        + second.contains("part").toString() + ", ended: "
+        + second.contains("0\r\n\r\n").toString());
+    server.close();
+    let plain : Listener = tcpListen("127.0.0.1", 0)?;
+    spawn fetcher("http://127.0.0.1:" + plain.port.toString() + "/");
+    let s : Connection = next(plain);
+    let request : byte[] = s.read(4096)?;
+    s.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc" as byte[])?;
+    let rest : string = drain(s);
+    print("fetched: " + rest);
+    s.close();
+    plain.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

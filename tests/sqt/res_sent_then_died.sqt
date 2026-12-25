@@ -1,0 +1,113 @@
+// What was moved away is the receiver's: the sender's panic leaves it open. Both ways over the
+// boundary (channel and `spawn` argument). The sender's witness connection shows it has died.
+// OUTPUT: got[witness] closed
+// OUTPUT: over the channel
+// OUTPUT: got[witness] closed
+// OUTPUT: over spawn
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+struct Box {
+    all : Connection[];
+}
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void say(c : Connection, text : string) {
+    c.write(text as byte[]) catch e {
+        print(e.message);
+    };
+}
+
+void sender(port : int, out : channel<Box>) {
+    let witness : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    say(witness, "witness");
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    let box : Box = {all = [c]};
+    c = witness;
+    out.send(move box);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void user(c : Connection, go : channel<bool>) {
+    go.receive();
+    say(c, "over spawn");
+    c.close();
+}
+
+void parent(port : int, go : channel<bool>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    let witness : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    say(witness, "witness");
+    spawn user(move c, go);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let out : channel<Box> = channel<Box>(1);
+    spawn sender(server.port, out);
+    let w : Connection = next(server);
+    let s : Connection = next(server);
+    print(drain(w));
+    let got : Box = out.receive() else {
+        return Error("closed");
+    };
+    say(got.all[0], "over the channel");
+    s.setTimeout(20000);
+    print(s.read(64)? as string);
+    got.all[0].close();
+    let go : channel<bool> = channel<bool>(1);
+    spawn parent(server.port, go);
+    let t : Connection = next(server);
+    let v : Connection = next(server);
+    print(drain(v));
+    go.send(true);
+    t.setTimeout(20000);
+    print(t.read(64)? as string);
+    w.close();
+    s.close();
+    t.close();
+    v.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

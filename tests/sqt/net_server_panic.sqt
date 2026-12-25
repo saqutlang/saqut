@@ -1,7 +1,8 @@
-// A serving thread that panics dies alone: its connection stays open, the server goes on.
-// OUTPUT: read: timed out
+// A serving thread that panics dies alone: the connection it was given is closed (K-162), the
+// server goes on.
+// OUTPUT: read: 0 bytes
 // OUTPUT: served
-// OUTPUT: 2
+// OUTPUT: 1
 // STDERR: array index out of bounds
 import { tcpListen, tcpConnect, Connection, Listener } from "net";
 import { openCount } from "netprobe";
@@ -28,10 +29,8 @@ Result<void> run() {
     spawn handle(s);
     c.write("x" as byte[])?;
     c.setTimeout(300);
-    c.read(10) catch e {
-        print(e.message);
-        yield [];
-    };
+    let rest : byte[] = c.read(10)?;
+    print("read: " + rest.length.toString() + " bytes");
     let d : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
     let t : Connection = server.accept()? else {
         return Error("closed");

@@ -1,0 +1,75 @@
+// A thread that ends normally closes nothing: its connection stays open, its file stays locked.
+// LEAK_EXPECTED
+// OUTPUT: hello (read: timed out)
+// OUTPUT: locked by us: false
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { openWrite, removeFile, File } from "fs";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void leave(port : int, done : channel<bool>) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    let f : File = openWrite("/tmp/saqut_res_normal_end.lock") catch e {
+        return;
+    };
+    f.tryLock() catch e {
+    };
+    c.write("hello" as byte[]) catch e {
+    };
+    done.send(true);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let done : channel<bool> = channel<bool>(1);
+    spawn leave(server.port, done);
+    let s : Connection = next(server);
+    done.receive();
+    s.setTimeout(300);
+    let part : byte[] = s.read(64)?;
+    let rest : string = "";
+    s.read(64) catch e {
+        rest = e.message;
+        yield [];
+    };
+    print((part as string) + " (" + rest + ")");
+    let again : File = openWrite("/tmp/saqut_res_normal_end.lock")?;
+    print("locked by us: " + again.tryLock()?.toString());
+    again.close();
+    s.close();
+    server.close();
+    removeFile("/tmp/saqut_res_normal_end.lock")?;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

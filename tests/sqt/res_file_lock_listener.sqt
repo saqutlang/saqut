@@ -1,0 +1,83 @@
+// A dead thread's file lock is let go and its listener stops listening; they were opened after
+// the witness connection, so they are closed before it.
+// OUTPUT: got[witness] closed
+// OUTPUT: lock is free: true
+// OUTPUT: listener is closed: true
+// STDERR: array index out of bounds
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { openWrite, removeFile, File } from "fs";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+void die(port : int, out : channel<int>) {
+    let witness : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    witness.write("witness" as byte[]) catch e {
+    };
+    let f : File = openWrite("/tmp/saqut_res_file_lock.lock") catch e {
+        return;
+    };
+    f.tryLock() catch e {
+    };
+    let own : Listener = tcpListen("127.0.0.1", 0) catch e {
+        return;
+    };
+    out.send(own.port);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let out : channel<int> = channel<int>(1);
+    spawn die(server.port, out);
+    let s : Connection = next(server);
+    print(drain(s));
+    let port : int = out.receive() else {
+        return Error("closed");
+    };
+    let f : File = openWrite("/tmp/saqut_res_file_lock.lock")?;
+    print("lock is free: " + f.tryLock()?.toString());
+    let refused : bool = false;
+    tcpConnect("127.0.0.1", port, 2000) catch e {
+        refused = true;
+        yield {id = 0 as long, remoteAddress = "", remotePort = 0};
+    };
+    print("listener is closed: " + refused.toString());
+    f.close();
+    s.close();
+    server.close();
+    removeFile("/tmp/saqut_res_file_lock.lock")?;
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

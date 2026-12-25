@@ -1,0 +1,59 @@
+// A thread that dies of a stack overflow leaves nothing open either.
+// OUTPUT: got[] closed
+// STDERR: stack overflow
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+
+// Reads until the peer closes; the text that came, "open" when nothing closed it in time.
+string drain(c : Connection) {
+    c.setTimeout(20000);
+    let all : string = "";
+    while (true) {
+        let part : byte[] = c.read(4096) catch e {
+            return "got[" + all + "] " + e.message;
+        };
+        if (part.isEmpty()) {
+            return "got[" + all + "] closed";
+        }
+        all += part as string;
+    }
+    return all;
+}
+
+Connection next(server : Listener) {
+    let c : opt<Connection> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    return c ?? {id = 0 as long, remoteAddress = "", remotePort = 0};
+}
+
+int deeper(n : int) {
+    let room : int[] = [n];
+    let below : int = deeper(n + 1);
+    return below + room[0];
+}
+
+void die(port : int) {
+    let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
+        return;
+    };
+    print(deeper(0).toString());
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    spawn die(server.port);
+    let s : Connection = next(server);
+    print(drain(s));
+    s.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
