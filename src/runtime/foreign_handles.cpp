@@ -168,25 +168,22 @@ void rt_foreign_handle_own(void *value) {
         resourceOwn(closeAtPanic, id, object);
 }
 
-// `value.close()`, before the closer runs.
-void rt_foreign_closing(void *value, void *file, int32_t line, int32_t column) {
+// `value.close()`, before the closer runs: 0 when there is nothing to close, because the handle is
+// closed or its closer is running. A second `close()` is harmless (K-172); every other use panics.
+int64_t rt_foreign_closing(void *value) {
     int64_t id = foreignHandleId(static_cast<ObjHeader *>(value));
     {
         Table &all = table();
         std::lock_guard<std::mutex> lock(all.lock);
         auto found = all.open.find(id);
-        if (found != all.open.end() && !found->second.closing) {
-            startClosing(all, id, found->second);
-            found->second.listed = true;
-        } else {
-            id = 0;
-        }
-    }
-    if (id == 0) {
-        setForeignPanic("the handle was already closed");
-        rt_panic(PANIC_FOREIGN, stringText(file), line, column);
+        // mutation 1088: a second `close()` runs the closer again
+        if (found == all.open.end() || found->second.closing)
+            return compilerMutation() == 1088;
+        startClosing(all, id, found->second);
+        found->second.listed = true;
     }
     resourceForget(closeAtPanic, id);
+    return 1;
 }
 
 void rt_foreign_closed(void *value) {

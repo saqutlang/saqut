@@ -1,0 +1,66 @@
+// A second `close()` does nothing (K-172): in a loop, through another name, from the closer
+// itself, after a `closes` function and from another thread while the closer runs.
+// OUTPUT: 1;
+// OUTPUT: 1;2;
+// OUTPUT: 1;2;3; 0
+// OUTPUT: 1;2;3;4; 0
+extern "libsaqutprobe.so" {
+    handle Box close(box) {
+        box.close(); // the closer is running: nothing to do
+        probe_close(box);
+        box.close();
+    }
+    handle Slow close(slow) {
+        probe_wait_for(0);
+        probe_close_bad(slow);
+    }
+
+    Box probe_open(tag : int);
+    Slow probe_open_bad(tag : int);
+    void probe_close(closes box : Box);
+    void probe_close_bad(closes slow : Slow);
+    string probe_closed();
+    int probe_double_closes();
+    int probe_wait_for(flag : int);
+    void probe_raise(flag : int);
+}
+
+void closeTwice(box : Box) {
+    box.close();
+    box.close();
+}
+
+struct Shared {
+    slow : Slow;
+}
+
+// runs while the closer of `main`'s `close()` waits in C
+void closesToo(message : Shared, done : channel<int>) {
+    message.slow.close();
+    probe_raise(0);
+    done.send(1);
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    let other : Box = box;
+    for (let i : int = 0; i < 3; i += 1) {
+        box.close();
+        other.close();
+    }
+    print(probe_closed());
+    closeTwice(probe_open(2));
+    print(probe_closed());
+    let third : Box = probe_open(3);
+    probe_close(third);
+    third.close();
+    print(probe_closed() + " " + (probe_double_closes() as string));
+    let shared : Shared = {slow = probe_open_bad(4)};
+    let done : channel<int> = channel<int>(1);
+    spawn closesToo(copy shared, done);
+    shared.slow.close();
+    done.receive();
+    shared.slow.close();
+    print(probe_closed() + " " + (probe_double_closes() as string));
+    return 0;
+}

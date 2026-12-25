@@ -11,6 +11,7 @@ namespace saqut::compiler::emit {
 
 class CellEmitter;
 class ConversionEmitter;
+class CountingEmitter;
 class ErrorEmitter;
 class FunctionDeclarations;
 class LambdaEmitter;
@@ -21,11 +22,12 @@ class TypeEmitter;
 class ForeignEmitter {
   public:
     ForeignEmitter(EmitterContext &context, CellEmitter &cells, ConversionEmitter &conversions,
-                   ErrorEmitter &errors, FunctionDeclarations &functions, LambdaEmitter &lambdas,
-                   LocalEmitter &locals, ScopeEmitter &scopes, TypeEmitter &types)
+                   CountingEmitter &counting, ErrorEmitter &errors, FunctionDeclarations &functions,
+                   LambdaEmitter &lambdas, LocalEmitter &locals, ScopeEmitter &scopes,
+                   TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder), cells_(cells),
-          conversions_(conversions), errors_(errors), functions_(functions), lambdas_(lambdas),
-          locals_(locals), scopes_(scopes), types_(types) {}
+          conversions_(conversions), counting_(counting), errors_(errors), functions_(functions),
+          lambdas_(lambdas), locals_(locals), scopes_(scopes), types_(types) {}
     // The globals and the function that loads the libraries; nothing without `extern` blocks.
     void emitLoader();
     hir::Function *loader() const { return loader_; }
@@ -37,7 +39,7 @@ class ForeignEmitter {
     // `name.load()`: a `Result<void>`.
     Val emitLoad(const frontend::SyntaxNode &node);
     // `handle.close()`.
-    void emitClose(const frontend::SyntaxNode &node, const Val &handle);
+    void emitClose(const Val &handle);
 
   private:
     // Per `handle` type: what the runtime calls at a panic, and what makes a value of a pointer.
@@ -64,6 +66,7 @@ class ForeignEmitter {
     hir::Builder &builder_;
     CellEmitter &cells_;
     ConversionEmitter &conversions_;
+    CountingEmitter &counting_;
     ErrorEmitter &errors_;
     FunctionDeclarations &functions_;
     LambdaEmitter &lambdas_;

@@ -1,0 +1,14 @@
+// PANIC: the handle was already closed
+// `close()` then a function marked `closes`: that is a use of the handle.
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    Box probe_open(tag : int);
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    box.close();
+    probe_close(box);
+    return 0;
+}

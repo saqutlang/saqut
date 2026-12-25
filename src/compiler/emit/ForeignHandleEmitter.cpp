@@ -2,6 +2,8 @@
 // handle (runtime/foreign_handles.h), so it is counted, copied and moved like any struct.
 #include "compiler/emit/ForeignEmitter.h"
 
+#include "compiler/emit/CountingEmitter.h"
+
 #include "compiler/emit/FunctionDeclarations.h"
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
@@ -73,18 +75,38 @@ Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, bool optional,
 }
 
 // The handle is no longer anyone's from the start of its closer: a panic inside does not run it
-// again. A second `close()` panics.
-void ForeignEmitter::emitClose(const frontend::SyntaxNode &node, const Val &handle) {
-    const StructInfo &info = *context_.concrete(handle.type).structInfo();
-    hir::Value *bits = builder_.refBits(types_.hirType(handle.type), handle.value);
-    const frontend::SourceFile &file = context_.fileOf(node);
-    frontend::LineColumn position = file.lineColumn(node.span.begin);
-    builder_.callRuntime(builder_.voidType(), "rt_foreign_closing",
-                         {bits, builder_.stringConst(file.name()),
-                          number(static_cast<int64_t>(position.line)),
-                          number(static_cast<int64_t>(position.column))});
-    builder_.call(functions_.functionOf(info.closer), {handle.value});
-    builder_.callRuntime(builder_.voidType(), "rt_foreign_closed", {bits});
+// again. A second `close()` does nothing. The value is read in more than one block, so it is
+// carried in a variable; the variable has no count of its own, the caller's reference is released
+// through it.
+void ForeignEmitter::emitClose(const Val &handle) {
+    Ty concrete = context_.concrete(handle.type);
+    const StructInfo &info = *concrete.structInfo();
+    hir::Type *longT = types_.hirType(Ty::Long);
+    hir::Type *handleT = types_.hirType(concrete);
+    hir::Value *value = handle.value;
+    if (isBoxed(concrete))
+        value = builder_.optSome(handleT, value);
+    hir::Var *held = counting_.aliasOf(slotTypeOf(concrete), value, "closing");
+    auto read = [&]() -> hir::Value * {
+        return isBoxed(concrete) ? static_cast<hir::Value *>(builder_.optUnwrap(handleT, held))
+                                 : held;
+    };
+    hir::Value *open =
+        builder_.callRuntime(longT, "rt_foreign_closing", {builder_.refBits(handleT, read())});
+    hir::Block *close = builder_.declareBlock(context_.uniqueName("close"));
+    hir::Block *closed = builder_.declareBlock(context_.uniqueName("closed"));
+    builder_.condBr(builder_.compare(hir::Op::Ne, longT, open, builder_.constSigned(longT, 0)),
+                    close, closed);
+    builder_.placeBlock(close);
+    builder_.setInsertionBlock(close);
+    builder_.call(functions_.functionOf(info.closer), {read()});
+    builder_.callRuntime(builder_.voidType(), "rt_foreign_closed",
+                         {builder_.refBits(handleT, read())});
+    builder_.br(closed);
+    builder_.placeBlock(closed);
+    builder_.setInsertionBlock(closed);
+    if (handle.own == Own::Owned)
+        counting_.releaseValue({read(), Own::Owned, concrete});
 }
 
 } // namespace saqut::compiler::emit
