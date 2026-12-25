@@ -12,6 +12,8 @@
 // ERROR: `out quotient` needs a variable of type int, `wrong` is long
 // ERROR: `out` is only written before an argument of an `out` parameter
 // ERROR: `probe_byte` is defined twice
+// ERROR: a shared array cannot be passed to the C function `probe_fill`: C may write into it
+// ERROR: pass a copy: `let own : byte[] = copy value;`
 extern "libsaqutprobe.so" {
     void twice();
     void twice(a : int);
@@ -22,6 +24,7 @@ extern "libsaqutprobe.so" {
     void probe_outs(a : int);
     int probe_divide(a : int, b : int, out quotient : int, out rest : int);
     byte probe_byte(v : byte);
+    void probe_fill(data : byte[]);
 }
 extern "lib/libx.so" {
 }
@@ -37,6 +40,7 @@ int probe_byte() {
 void use(f : int(int)) {}
 
 let global : int = 0;
+const frozen : shared<byte[]> = share [1 as byte];
 
 int main() {
     let rest : int = 0;
@@ -49,5 +53,6 @@ int main() {
     probe_divide(1, 2, out fixed, out rest);
     probe_divide(1, 2, out wrong, out rest);
     print(out rest);
+    probe_fill(frozen);
     return 0;
 }

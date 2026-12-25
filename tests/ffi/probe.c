@@ -118,3 +118,12 @@ long probe_busy(long rounds) {
         sum += 1;
     return sum;
 }
+
+// Error information tied to the OS thread, as `errno` and `SDL_GetError` are.
+static __thread long last_error;
+
+int probe_fail(long code) {
+    last_error = code;
+    return 0;
+}
+long probe_last_error(void) { return last_error; }

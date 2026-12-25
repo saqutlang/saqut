@@ -35,7 +35,14 @@ Ty CallChecker::checkExternCall(const SyntaxNode &node, FunctionInfo &target) {
         if (expected == Ty::Error)
             context_.expectUnknown(argument);
         Ty actual = checkArgumentValue(argument, expected);
-        if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual))
+        // C may write what it is given, and others read a shared array (K-171). Mutation 1080:
+        // the refusal does not say how to go on.
+        if (actual.is(TyKind::Array) && actual.isShared() && compilerMutation() != 1080)
+            report(DiagnosticCode::WriteAfterShare, argument,
+                   "a shared array cannot be passed to the C function `" + target.name +
+                       "`: C may write into it",
+                   "pass a copy: `let own : " + tyName(actual.unshared()) + " = copy value;`");
+        else if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual))
             report(DiagnosticCode::TypeMismatch, argument,
                    "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
                        tyName(expected) + ", found " + tyName(actual));

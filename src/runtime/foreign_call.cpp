@@ -242,6 +242,11 @@ void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
     const void *address = nullptr;
     if (static_cast<ForeignKind>(kind) == ForeignKind::Array) {
         auto *array = static_cast<ArrayHeader *>(reference);
+        // a frozen array is read by other threads and C may write what it is given (K-171). The
+        // types refuse a `shared` array already; this holds should a frozen one get past them.
+        if (array->rc < 0)
+            fail("a frozen (shared) array cannot be passed to the C function `" + functionName() +
+                 "`: C may write into it; pass a copy (`copy values`)");
         address = array->len > 0 ? array->data : empty;
     } else if (reference != nullptr) {
         if (stringBytes(reference).find('\0') != std::string_view::npos)

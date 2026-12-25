@@ -1,0 +1,32 @@
+// The error a C library keeps per OS thread is read right after the failing call: a green thread
+// changes its OS thread only at a loop or at the entry of a function (K-103, K-171), so it always
+// sees its own.
+// OUTPUT: 300 0
+extern "libsaqutprobe.so" {
+    int probe_fail(code : c_long);
+    c_long probe_last_error();
+}
+
+void worker(id : long, wrong : channel<int>) {
+    let count : int = 0;
+    for (let i : long = 0 as long; i < 2000 as long; i += 1 as long) {
+        let code : long = id * (100000 as long) + i;
+        if (probe_fail(code) == 0 && probe_last_error() != code) {
+            count += 1;
+        }
+    }
+    wrong.send(count);
+}
+
+int main() {
+    let wrong : channel<int> = channel<int>(16);
+    for (let i : int = 0; i < 300; i += 1) {
+        spawn worker(i as long, wrong);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 300; i += 1) {
+        total += wrong.receive() ?? 1000000;
+    }
+    print("300 " + (total as string));
+    return 0;
+}
