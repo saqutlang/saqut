@@ -603,9 +603,10 @@ if [ "$(uname -m)" = x86_64 ]; then
     run build app.sqt -o cpu.elf --cpu v2 $flags; [ "$code" = 0 ] && ./cpu.elf >/dev/null; [ $? = 3 ]; check "build --cpu v2 $flags" $? "$code $err"
   done
   run build --cpu native app.sqt -o cpu.elf; [ "$code" = 0 ] && ./cpu.elf >/dev/null; [ $? = 3 ]; check "--cpu before the file" $? "$code $err"
-  run ir ir.sqt --fn add --cpu v3; [[ "$out" == *'"target-cpu"="x86-64-v3"'* ]]; check "ir --cpu v3" $? "$out $err"
-  run ir ir.sqt --fn add --cpu znver3; [[ "$out" == *'"target-features"="+sse4a"'* && "$out" == *'"tune-cpu"="znver3"'* ]]; check "ir --cpu znver3" $? "$out $err"
-  run ir ir.sqt --fn add; [[ "$out" != *'"tune-cpu"'* && "$out" != *'"target-cpu"="x86-64'* ]]; check "ir without --cpu: this computer's processor" $? "$out"
+  # the attributes are in the whole module only, which --dump-llvm writes to stderr
+  run ir ir.sqt --cpu v3 --dump-llvm; [[ "$err" == *'"target-cpu"="x86-64-v3"'* ]]; check "ir --cpu v3" $? "$code"
+  run ir ir.sqt --cpu znver3 --dump-llvm; [[ "$err" == *'"target-features"="+sse4a"'* && "$err" == *'"tune-cpu"="znver3"'* ]]; check "ir --cpu znver3" $? "$code"
+  run ir ir.sqt --dump-llvm; [[ "$err" != *'"tune-cpu"'* && "$err" != *'"target-cpu"="x86-64'* ]]; check "ir without --cpu: this computer's processor" $? "$code"
   run ir ir.sqt --cpu v9; expect "ir --cpu v9" 2 "unknown --cpu 'v9'"
 fi
 

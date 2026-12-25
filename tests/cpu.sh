@@ -14,6 +14,8 @@ fail() { echo "  [FAIL] cpu: $*"; failures=$((failures + 1)); }
 pass() { checks=$((checks + 1)); }
 if [ "$(uname -m)" != x86_64 ]; then echo "cpu: not an x86-64 computer, nothing tested"; exit 77; fi
 QEMU=$(command -v qemu-x86_64)
+# a sanitizer build links its executables with the sanitizer, which does not start under QEMU
+if grep -qa -e __asan_init -e __tsan_init "$SAQUT"; then echo "cpu: sanitizer build, nothing tested"; exit 77; fi
 
 # ---- the programs: each prints something that depends on what it computed
 cat > doubles.sqt <<'SQT'
