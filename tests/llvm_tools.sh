@@ -283,6 +283,7 @@ refused "perf: not exec" "--perf belongs to run" exec "print(1);" --perf
 run --help
 has "help: how to use --perf" "perf record saqut run app.sqt --perf"
 has "help: --why" "--why"
+has "help: check also warns" "report errors and warnings, run nothing"
 has "help: --trace" "--trace"
 
 # ======== build --trace
