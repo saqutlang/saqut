@@ -327,9 +327,17 @@ hinted() { # name, declarations, the argument
   run check hinted.sqt
   [ "$code" = 0 ]; check "the print hint compiles: $1" $? "$(cat hinted.sqt) $err"
 }
-hinted "an enum" 'enum Color { Red } const v : Color = Color.Red;' v
-hinted "an opt" $'const v : opt<bool> = null;\nconst vOther : bool = false;' v
 hinted "a struct" 'struct S { name : string; } const v : S = {name = "a"};' v
+
+# An enum and an opt needed a hint before; now `print` writes them as they are.
+written() { # name, declarations, the argument, what is printed
+  printf '%s\nint main() { print(%s); return 0; }\n' "$2" "$3" > written.sqt
+  run run written.sqt
+  [ "$code" = 0 ] && [ "$out" = "$4" ]; check "print writes $1" $? "code=$code $out $err"
+}
+written "an enum" 'enum Color { Red } const v : Color = Color.Red;' v Red
+written "a missing opt" 'const v : opt<bool> = null;' v null
+written "a present opt" 'const v : opt<bool> = false;' v false
 
 # exec
 prints() { # name, text of the program, what it prints

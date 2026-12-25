@@ -229,8 +229,19 @@ bool ExpressionEmitter::mayBranch(const SyntaxNode &node) const {
         auto builtin = program_.builtinMembers.find(node.children[0]);
         if (builtin != program_.builtinMembers.end() &&
             (builtin->second == BuiltinMember::TypeCreate ||
-             builtin->second == BuiltinMember::EnumFrom))
+             builtin->second == BuiltinMember::EnumFrom ||
+             builtin->second == BuiltinMember::ValueText))
             return true;
+    }
+    // `__element_text` of an enum or an opt tests the value (emit/TextEmitter.cpp)
+    if (node.kind == NodeKind::Call) {
+        auto target = program_.callTargets.find(&node);
+        if (target != program_.callTargets.end() &&
+            target->second->intrinsic == Intrinsic::ElementText) {
+            Ty type = context_.concrete(context_.typeOf(*node.children[1]));
+            if (type.is(TyKind::Enum) || type.is(TyKind::Optional))
+                return true;
+        }
     }
     if (node.kind == NodeKind::Binary && (node.text == "&&" || node.text == "||"))
         return true;

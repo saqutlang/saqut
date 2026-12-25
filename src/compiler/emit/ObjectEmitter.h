@@ -34,6 +34,7 @@ class ObjectEmitter {
     Val emitSuperCall(const frontend::SyntaxNode &node);
     Val emitNew(const frontend::SyntaxNode &node);
     Val emitThis(const frontend::SyntaxNode &node);
+    Val emitToString(Ty type, const Val &receiver); // of a value already at hand
     Val emitClassMethodCall(const frontend::SyntaxNode &node);
     // `receiver.method()` without a call node: the calls a for-each over a class makes.
     Val emitWalkerCall(const MethodInfo &method, const Val &receiver);

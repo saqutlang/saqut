@@ -1,0 +1,182 @@
+// The language's own `toString` of an enum (the name of the value) and of an opt (the text of what
+// it holds, or "null"); `print` and array elements show the same (DECISIONS.md K-151, K-159).
+// OUTPUT: Red Green Blue
+// OUTPUT: Green
+// OUTPUT: Blue
+// OUTPUT: [Red, Green, Blue]
+// OUTPUT: [[Blue], []]
+// OUTPUT: 3
+// OUTPUT: null
+// OUTPUT: text
+// OUTPUT: null
+// OUTPUT: true
+// OUTPUT: 2.5
+// OUTPUT: Green
+// OUTPUT: [1, 2]
+// OUTPUT: named
+// OUTPUT: null
+// OUTPUT: derived
+// OUTPUT: [1, null]
+// OUTPUT: ["a", null]
+// OUTPUT: [Red, null]
+// OUTPUT: [Box, null]
+// OUTPUT: Red|null|7
+// OUTPUT: generic 6
+// OUTPUT: loop 3000
+// OUTPUT: Red|box|[1]|[Green, Green]
+// OUTPUT: null|null
+// OUTPUT: w1w1
+// OUTPUT: g1g1
+// OUTPUT: box
+// OUTPUT: null
+// OUTPUT: ["null", "box", "null"]
+// OUTPUT: Rednull
+// OUTPUT: null
+// NO_LEAK
+enum Color { Red, Green = 5, Blue }
+interface Named {
+    string toString();
+}
+class Box implements Named {
+    public string toString() {
+        return "na" + "med";
+    }
+}
+class Base {
+    public virtual string toString() {
+        return "base";
+    }
+}
+class Derived extends Base {
+    public override string toString() {
+        return "derived";
+    }
+}
+
+opt<string> word(present : bool) {
+    if (present) {
+        return "te" + "xt";
+    }
+    return null;
+}
+string show<T>(value : T[]) {
+    return value.toString();
+}
+
+struct Holder {
+    color : opt<Color>;
+    box : opt<Box>;
+    list : opt<int[]>;
+    all : Color[];
+}
+class Keeper {
+    public word : opt<string>;
+    public string text() {
+        return this.word.toString();
+    }
+}
+opt<Box> make(present : bool) {
+    if (present) {
+        return new Box();
+    }
+    return null;
+}
+string early(color : opt<Color>) {
+    if (true) {
+        return color.toString();
+    }
+    return "no";
+}
+let global : opt<string> = "g" + "1";
+
+// fields, a global, values returned by calls, a value loop, a narrowed and a reassigned variable
+void places() {
+    let holder : Holder = {color = Color.Red, box = new Box(), list = [1], all = [Color.Green]};
+    holder.all.push(Color.Green);
+    print(holder.color.toString() + "|" + holder.box.toString().replace("named", "box") + "|" +
+          holder.list.toString() + "|" + holder.all.toString());
+    holder.color = null;
+    holder.box = null;
+    print(holder.color.toString() + "|" + holder.box.toString());
+    let keeper : Keeper = new Keeper();
+    keeper.word = "w" + "1";
+    print(keeper.text() + keeper.word.toString());
+    print(global.toString() + global.toString());
+    let narrowed : opt<Box> = make(true);
+    if (narrowed != null) {
+        print(narrowed.toString().replace("named", "box"));
+        narrowed = null;
+    }
+    print(narrowed);
+    let parts : string[] = for (let i : int = 0; i < 3; i += 1) {
+        yield make(i == 1).toString().replace("named", "box");
+    };
+    print(parts);
+    let color : opt<Color> = Color.Red;
+    let joined : string = color.toString() + (if (true) {
+        color = null;
+        yield color.toString();
+    } else {
+        yield "z";
+    });
+    print(joined);
+    print(early(null));
+}
+
+int main() {
+    let c : Color = Color.Green;
+    print(Color.Red.toString() + " " + c.toString() + " " + Color.Blue.toString());
+    print(c);
+    print(Color.Blue);
+    let all : Color[] = [Color.Red, Color.Green, Color.Blue];
+    print(all);
+    let nested : Color[][] = [[Color.Blue], []];
+    print(nested);
+
+    let number : opt<int> = 3;
+    print(number);
+    number = null;
+    print(number);
+    print(word(true));
+    print(word(false));
+    let flag : opt<bool> = true;
+    print(flag);
+    let real : opt<double> = 2.5;
+    print(real);
+    let color : opt<Color> = Color.Green;
+    print(color);
+    let list : opt<int[]> = [1, 2];
+    print(list);
+    let named : opt<Named> = new Box();
+    print(named);
+    let box : opt<Box> = null;
+    print(box);
+    let base : opt<Base> = new Derived();
+    print(base);
+
+    let numbers : opt<int>[] = [1, null];
+    print(numbers);
+    let words : opt<string>[] = [word(false), null];
+    words = ["a", null];
+    print(words);
+    let colors : opt<Color>[] = [Color.Red, null];
+    print(colors);
+    let boxes : opt<Box>[] = [new Box(), null];
+    print(boxes);
+
+    let none : opt<Color> = null;
+    let seven : opt<long> = 7;
+    print(all[0].toString() + "|" + none.toString() + "|" + seven.toString());
+    print("generic " + show([Color.Blue]).byteLength.toString());
+
+    let total : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        total += word(i % 2 == 0).toString().length - word(true).toString().length + 3;
+        let boxed : opt<Box> = new Box();
+        total += boxed.toString().length - 5;
+        total += colors.toString().length - colors.toString().length;
+    }
+    print("loop " + total.toString());
+    places();
+    return 0;
+}

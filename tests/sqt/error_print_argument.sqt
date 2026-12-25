@@ -1,15 +1,17 @@
 // `print` takes what has a text; each of these gets a hint (tests/cli.sh tries the hints).
 
 
-enum Color { Red }
+struct Plain {
+    name : string;
+}
 
 int main() {
-    let color : Color = Color.Red;
-    let missing : opt<int> = null;
+    let plain : Plain = {name = "a"};
+    let missing : opt<Plain> = null;
 
-    print(color);
+    print(plain);
     print(missing);
     return 0;
 }
-// ERROR: 10:5: error: `print` cannot write Color: it has no `toString()` [NoMatchingOverload]
-// ERROR: 11:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 12:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
+// ERROR: 13:5: error: `print` cannot write opt<Plain>: it has no `toString()` [NoMatchingOverload]

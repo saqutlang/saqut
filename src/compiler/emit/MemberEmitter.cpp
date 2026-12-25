@@ -14,6 +14,7 @@
 #include "compiler/emit/ObjectEmitter.h"
 #include "compiler/emit/ResultEmitter.h"
 #include "compiler/emit/SwitchEmitter.h"
+#include "compiler/emit/TextEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
 
@@ -70,6 +71,15 @@ Val MemberEmitter::emitMethodCall(const SyntaxNode &node) {
         return arrays_.emitTypeCreate(node);
     if (member == BuiltinMember::EnumFrom)
         return switches_.emitEnumFrom(node);
+    if (member == BuiltinMember::ValueText) { // `color.toString()`, `maybe.toString()`
+        Val receiver = expressions_.emitExpression(*callee.children[0]);
+        context_.locate(node);
+        receiver = counting_.retainIfFromContainer(receiver, 40, 58);
+        receiver = counting_.spill(receiver); // released after the blocks of the text
+        Val text = texts_.emitText(node, receiver, false);
+        counting_.releaseIfOwned(receiver);
+        return text;
+    }
     if (member == BuiltinMember::StandardFunction) { // `s.trim()`: the receiver goes first
         std::vector<const SyntaxNode *> argumentNodes;
         if (!program_.callTargets.at(&node)->typeMember) // `int.parse(s)`: the type is no value

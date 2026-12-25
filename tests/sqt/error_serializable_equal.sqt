@@ -1,0 +1,10 @@
+// `Serializable` says nothing about `==`: comparing needs `Equatable`.
+bool same<T : Serializable>(a : T, b : T) {
+    return a == b;
+}
+
+int main() {
+    print(same(1, 1));
+    return 0;
+}
+// ERROR: 3:12: error: operator `==` cannot be applied to T [InvalidOperandType]

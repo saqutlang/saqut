@@ -120,6 +120,12 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
             return found(std::nullopt);
         return found(MemberSignature{BuiltinMember::StructField, false, field, {}, 0});
     }
+    bool ownText = base.is(TyKind::Enum) || base.is(TyKind::Optional);
+    if (asCall && ownText && name == "toString" &&
+        check_.calls.textMethodType(base) == Ty::String) {
+        program_.builtinMembers[&node] = BuiltinMember::ValueText;
+        return found(MemberSignature{BuiltinMember::ValueText, true, Ty::String, {}, 0});
+    }
     // a member written in std/ (DECISIONS.md K-78) is looked up before the built-in table
     if (asCall) {
         if (FunctionInfo *function = standard_.standardMemberFor(base, name)) {
@@ -175,9 +181,13 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
         return std::nullopt;
     }
     if (!lookup.member) {
+        std::string hint = lookup.similar.empty() ? "" : "did you mean `" + lookup.similar + "`? ";
+        hint += lookup.available.empty() ? "" : "available: " + lookup.available;
+        if (name == "toString" && lookup.owner.rfind("`opt<", 0) == 0)
+            hint = "an opt has a `toString` when what it holds has a public one: test it for "
+                   "`null` first";
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
-               (lookup.similar.empty() ? "" : "did you mean `" + lookup.similar + "`? ") +
-                   (lookup.available.empty() ? "" : "available: " + lookup.available));
+               hint);
         return std::nullopt;
     }
     if (lookup.member->isMethod != asCall) {

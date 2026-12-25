@@ -1,5 +1,6 @@
 // ObjectEmitter: see ObjectEmitter.h.
 #include "compiler/emit/ObjectEmitter.h"
+#include "compiler/check/TypeResolver.h"
 #include "compiler/emit/CellEmitter.h"
 #include "compiler/emit/ConstructorEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
@@ -160,6 +161,14 @@ Val ObjectEmitter::emitWalkerCall(const MethodInfo &method, const Val &receiver)
     hir::Instruction *call = dispatchCall(method, types_.hirType(returnType), self, ownerType, {});
     counting_.releaseIfOwned(self);
     return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+}
+
+Val ObjectEmitter::emitToString(Ty type, const Val &receiver) {
+    const MethodInfo &method = *TypeResolver::findMethod(type.structInfo(), "toString");
+    Ty ownerType = type.structInfo() == method.owner ? type : Ty::structOf(method.owner);
+    hir::Instruction *call =
+        dispatchCall(method, types_.hirType(Ty::String), receiver, ownerType, {});
+    return {call, Own::Owned, Ty::String};
 }
 
 // Through the table for a virtual or interface method, directly otherwise.

@@ -13,6 +13,7 @@ class ExpressionEmitter;
 class FlowEmitter;
 class HandleEmitter;
 class StringEmitter;
+class TextEmitter;
 class TypeEmitter;
 
 class IntrinsicEmitter {
@@ -20,11 +21,11 @@ class IntrinsicEmitter {
     IntrinsicEmitter(EmitterContext &context, CallSiteEmitter &callSites,
                      ConversionEmitter &conversions, CountingEmitter &counting,
                      ExpressionEmitter &expressions, FlowEmitter &flow, HandleEmitter &handles,
-                     StringEmitter &strings, TypeEmitter &types)
+                     StringEmitter &strings, TextEmitter &texts, TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
           callSites_(callSites), conversions_(conversions), counting_(counting),
           expressions_(expressions), flow_(flow), handles_(handles), strings_(strings),
-          types_(types) {}
+          texts_(texts), types_(types) {}
     Val emitHash(const Val &value);
     Val emitIntrinsic(const frontend::SyntaxNode &node, const FunctionInfo &target,
                       const std::vector<const frontend::SyntaxNode *> &argumentNodes);
@@ -45,6 +46,7 @@ class IntrinsicEmitter {
     FlowEmitter &flow_;
     HandleEmitter &handles_;
     StringEmitter &strings_;
+    TextEmitter &texts_;
     TypeEmitter &types_;
 };
 

@@ -1,0 +1,20 @@
+// An opt has a `toString` only when what it holds has one (DECISIONS.md K-90).
+
+
+struct Plain {
+    value : opt<int>;
+}
+class Closed {
+    string toString() {
+        return "closed";
+    }
+}
+int main() {
+    let plain : opt<Plain> = null;
+    let closed : opt<Closed> = null;
+    print(plain.toString());
+    print(closed.toString());
+    return 0;
+}
+// ERROR: 15:11: error: `opt<Plain>` has no member `toString` [UndefinedName]
+// ERROR: 16:11: error: `opt<Closed>` has no member `toString` [UndefinedName]

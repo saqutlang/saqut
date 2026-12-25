@@ -8,6 +8,7 @@
 #include "compiler/emit/HandleEmitter.h"
 #include "compiler/emit/SerializeSchema.h"
 #include "compiler/emit/StringEmitter.h"
+#include "compiler/emit/TextEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
 
@@ -81,7 +82,11 @@ Val IntrinsicEmitter::emitIntrinsic(const SyntaxNode &node, const FunctionInfo &
         }
         break;
     case Intrinsic::ElementText:
-        result = strings_.emitElementText(node, arguments[0]);
+        if (context_.concrete(arguments[0].type).is(TyKind::Enum) ||
+            context_.concrete(arguments[0].type).is(TyKind::Optional))
+            result = texts_.emitText(node, arguments[0], true);
+        else
+            result = strings_.emitElementText(node, arguments[0]);
         break;
     case Intrinsic::SerializeWrite:
     case Intrinsic::SerializeRead:
