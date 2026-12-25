@@ -211,6 +211,11 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                "a C function of an `extern` block cannot return this type",
                "it returns void, a number, bool, `string`, `opt<string>` or a handle");
     }
+    signature->frees = std::string(node.modifier);
+    if (!signature->frees.empty() && signature->result != ForeignKind::String &&
+        signature->result != ForeignKind::OptionalString)
+        report(DiagnosticCode::TypeMismatch, node,
+               "`frees` is written after a function that returns `string` or `opt<string>`");
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         const SyntaxNode &written = *parameter->children[0];

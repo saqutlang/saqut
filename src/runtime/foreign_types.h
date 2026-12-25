@@ -35,8 +35,9 @@ struct ForeignFrame {
     uint64_t words[kMaxForeignParameters]; // the arguments, in the order of the declaration
     uint64_t cells[kMaxForeignParameters]; // what `out` parameters point to
     uint64_t realMask = 0;                 // bit i: argument i travels in an SSE register
-    uint64_t closeMask = 0;                // bit i: the call ends the handle numbered cells[i]
-    const void *file = nullptr;            // the saQut string of the call site
+    int64_t frees = 0;          // the function that takes the returned text back; 0: none
+    uint64_t closeMask = 0;     // bit i: the call ends the handle numbered cells[i]
+    const void *file = nullptr; // the saQut string of the call site
     int32_t line = 0;
     int32_t column = 0;
     const void *function = nullptr; // the saQut string of the C function's name

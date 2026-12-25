@@ -82,6 +82,7 @@ class ForeignEmitter {
 
   private:
     std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> pointers_;
+    std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> frees_; // of `frees f`
 };
 
 } // namespace saqut::compiler::emit

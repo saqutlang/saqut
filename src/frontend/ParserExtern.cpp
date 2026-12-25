@@ -96,8 +96,14 @@ const SyntaxNode *Parser::parseExternItem() {
     Token name = advance();
     SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
     const SyntaxNode *parameters = parseExternParameters();
-    if (at(TokenKind::Identifier) && current().text == "frees")
-        return rejectExternItem("`frees`", "the returned text is copied; C keeps its own");
+    if (at(TokenKind::Identifier) && current().text == "frees") { // `string f() frees free;`
+        advance();
+        if (at(TokenKind::Identifier))
+            function->modifier = advance().text;
+        else
+            error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                  "`frees` names the C function that gives the text back");
+    }
     if (at(TokenKind::LeftBrace)) {
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
               "a function of an `extern` block has no body",

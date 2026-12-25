@@ -1,0 +1,23 @@
+// `frees f`: the returned text is copied, then given back with `f`, once per call; NULL is not
+// given back.
+// OUTPUT: made 1 none made 3
+// OUTPUT: 2002
+extern "libsaqutprobe.so" {
+    string probe_made(number : int) frees probe_give_back;
+    opt<string> probe_made_or(number : int) frees probe_give_back;
+    int probe_given_back();
+}
+
+int main() {
+    let first : string = probe_made(1);
+    let second : opt<string> = probe_made_or(-1);
+    print(first + " " + (second ?? "none") + " " + (probe_made_or(3) ?? "none"));
+    for (let i : int = 0; i < 2000; i += 1) {
+        let text : string = probe_made(i);
+        if (text != "made " + (i as string)) {
+            print("wrong " + text);
+        }
+    }
+    print(probe_given_back() as string);
+    return 0;
+}

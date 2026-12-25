@@ -28,6 +28,8 @@ void ForeignEmitter::declarePointers(const TypedProgram::ExternLibrary &library)
     for (const FunctionInfo *function : library.functions) {
         std::string symbol = "sqt.extern." + function->module->symbolPrefix() + function->name;
         pointers_[function] = builder_.declareGlobal(symbol, types_.hirType(Ty::Long));
+        if (!function->external->frees.empty())
+            frees_[function] = builder_.declareGlobal(symbol + ".frees", types_.hirType(Ty::Long));
     }
 }
 
@@ -40,12 +42,18 @@ void ForeignEmitter::emitBlockOpening(const TypedProgram::ExternLibrary &library
         names += (names.empty() ? "" : "\n") + name;
     runtime(builder_.voidType(), "rt_foreign_library",
             {builder_.stringConst(names), builder_.stringConst(library.location)});
-    for (const FunctionInfo *function : library.functions)
-        runtime(builder_.voidType(), "rt_foreign_symbol",
-                {builder_.stringConst(function->externName)});
+    // what to look up, and where each address goes
+    std::vector<std::pair<std::string, hir::GlobalVariable *>> symbols;
+    for (const FunctionInfo *function : library.functions) {
+        symbols.push_back({function->externName, pointers_.at(function)});
+        if (!function->external->frees.empty())
+            symbols.push_back({function->external->frees, frees_.at(function)});
+    }
+    for (const auto &[name, global] : symbols)
+        runtime(builder_.voidType(), "rt_foreign_symbol", {builder_.stringConst(name)});
     runtime(builder_.voidType(), open, {});
-    for (size_t i = 0; i < library.functions.size(); ++i)
-        builder_.globalStore(pointers_.at(library.functions[i]),
+    for (size_t i = 0; i < symbols.size(); ++i)
+        builder_.globalStore(symbols[i].second,
                              runtime(types_.hirType(Ty::Long), "rt_foreign_address",
                                      {number(static_cast<int64_t>(i))}));
 }
@@ -185,6 +193,9 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
         return {runtime(types_.hirType(Ty::Double), "rt_foreign_call_real", operands), Own::Plain,
                 target.returnType};
     if (result == ForeignKind::String || result == ForeignKind::OptionalString) {
+        if (auto release = frees_.find(&target); release != frees_.end())
+            runtime(builder_.voidType(), "rt_foreign_frees",
+                    {builder_.globalLoad(release->second)});
         hir::Value *bits = runtime(longT, "rt_foreign_call_string", operands);
         return {builder_.bitsRef(types_.hirType(target.returnType), bits), Own::Owned,
                 target.returnType};

@@ -170,3 +170,19 @@ int probe_double_closes(void) { return double_closes; }
 struct box *probe_open_bad(int tag) { return probe_open(tag); }
 int probe_tag_bad(struct box *box) { return probe_tag(box); }
 void probe_close_bad(struct box *box) { probe_close(box); }
+
+// Text the caller owns (`frees`), and how many were given back.
+static int given_back;
+char *probe_made(int number) {
+    if (number < 0)
+        return NULL;
+    char *text = malloc(32);
+    snprintf(text, 32, "made %d", number);
+    return text;
+}
+void probe_give_back(char *text) {
+    __atomic_add_fetch(&given_back, 1, __ATOMIC_RELAXED);
+    free(text);
+}
+int probe_given_back(void) { return given_back; }
+char *probe_made_or(int number) { return probe_made(number); }

@@ -236,7 +236,10 @@ void rt_foreign_site(void *file, int32_t line, int32_t column, void *function) {
     call.column = column;
     call.function = function;
     call.closeMask = 0;
+    call.frees = 0;
 }
+
+void rt_foreign_frees(int64_t function) { frame().frees = function; }
 
 // A handle argument: the pointer behind it, NULL for a `null` of `opt<Ad>`.
 void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
@@ -317,7 +320,17 @@ int64_t rt_foreign_call_string(int64_t function, int32_t count, int32_t kind) {
         fail("the C function `" + functionName() +
              "` returned NULL; declare it `opt<string>` to accept that");
     }
-    return reinterpret_cast<int64_t>(makeString(text));
+    void *copy = makeString(text);
+    // the text is the caller's to give back, once it is copied. Mutation 1085: it is kept
+    if (int64_t release = frame().frees; release != 0 && compilerMutation() != 1085) {
+        ForeignFrame &again = frame();
+        again.words[0] = reinterpret_cast<uint64_t>(text);
+        again.realMask = 0;
+        again.closeMask = 0;
+        Spill back;
+        invoke(release, 1, back);
+    }
+    return reinterpret_cast<int64_t>(copy);
 }
 
 int64_t rt_foreign_written(int32_t index, int32_t kind) {
