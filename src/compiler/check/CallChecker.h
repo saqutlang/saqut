@@ -88,6 +88,7 @@ class CallChecker : private CheckerPart {
     Ty checkSerialize(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     // A call of a function of an `extern` block (ExternCalls.cpp).
     Ty checkExternCall(const frontend::SyntaxNode &node, FunctionInfo &target);
+    std::string similarExternFunction(const std::string &name) const;
     void assignOutVariable(const frontend::SyntaxNode &argument);
     void checkOutArgument(const frontend::SyntaxNode &argument, const FunctionInfo &target,
                           size_t index);

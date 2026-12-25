@@ -1,4 +1,5 @@
 // ERROR: `after` is used after it was moved by `spawn`
+// ERROR: the handle belongs to the receiver now
 // A handle given away with `move` is gone from its variable.
 extern "libsaqutprobe.so" {
     handle Box close(box) { probe_close(box); }

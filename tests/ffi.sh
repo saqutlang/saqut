@@ -43,12 +43,12 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks borrowed optional_arrays out_handles double_close reuse reuse_many long_calls two_blocks missing panic_*; do
+for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks borrowed optional_arrays out_handles double_close reuse reuse_many long_calls two_blocks missing missing_function panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"
   capture "$SAQUT" build "$program.sqt" -o "$program"
-  [ "$code" = 0 ] && [[ "$err" == *"needs at run time: "*"libsaqutprobe.so"* ]] && [ -z "$out" ]
+  [ "$code" = 0 ] && [[ "$err" == *" at run time: "*"libsaqutprobe.so"* ]] && [ -z "$out" ]
   check "build $program names the library" $? "exit $code, stdout: $out, stderr: $err"
   capture "./$program"
   verify "built $program" "$program.sqt"
@@ -60,6 +60,12 @@ for program in main_thread main_thread_callbacks panic_deadlock; do
   SAQUT_WORKERS=1 capture ./$program
   verify "built $program with one worker" $program.sqt
 done
+
+# an optional library is named apart from the needed ones
+capture "$SAQUT" build optional_listed.sqt -o optional_listed
+[ "$code" = 0 ] && [ "$err" = "needs at run time: libsaqutprobe.so
+optional at run time: libsaqutnothing.so" ]
+check "build tells the optional library apart" $? "$err"
 
 # one worker: nothing else would run while C does
 SAQUT_WORKERS=1 capture "$SAQUT" run long_calls.sqt
@@ -73,7 +79,7 @@ for program in reuse reuse_many; do
   verify "run $program with four workers" $program.sqt
 done
 
-for program in errors errors_handles errors_out errors_moved errors_moved_close later; do
+for program in errors errors_handles errors_out errors_moved errors_moved_close errors_hints errors_quote errors_pointer later; do
   capture "$SAQUT" check "$program.sqt"
   [ "$code" = 1 ]
   check "check $program fails" $? "exit $code"

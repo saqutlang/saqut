@@ -142,12 +142,14 @@ class Walker {
         error(DiagnosticCode::UseAfterMove, node,
               "`" + std::string(node.text) + "` is used after it was moved by `" +
                   state_.variables[index].movedBy + "`",
-              "write `copy` at the send to keep the value");
+              isExternHandle(node) ? "the handle belongs to the receiver now: use it before the "
+                                     "move, not after"
+                                   : "write `copy` at the send to keep the value");
     }
 
-    // `out x` of an `extern` handle: the call writes `x` and does not read it.
-    bool isOutHandle(const SyntaxNode &argument) const {
-        Ty type = typeOf(argument);
+    // `Ad` or `opt<Ad>` of an `extern` block; as an `out` argument it is written and not read.
+    bool isExternHandle(const SyntaxNode &node) const {
+        Ty type = typeOf(node);
         Ty value = type.is(TyKind::Optional) ? type.element() : type;
         return value.is(TyKind::Struct) && value.structInfo()->externHandle;
     }

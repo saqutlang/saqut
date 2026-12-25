@@ -1,0 +1,11 @@
+// ERROR: `char*` is written `string`
+// ERROR: `void` is not written in a parameter list
+extern "libsaqutprobe.so" {
+    char* probe_greeting();
+    const char* probe_null();
+    int probe_version(void);
+}
+
+int main() {
+    return 0;
+}

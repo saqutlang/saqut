@@ -135,8 +135,10 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
         }
         report(DiagnosticCode::InvalidOperandType, node,
                "`" + handle.name + "` is a handle of a C library, it has no member `" + name + "`",
-               handle.closer != nullptr ? "its only method is `close()`"
-                                        : "pass it to a function of the `extern` block");
+               handle.closer != nullptr ? std::string("its only method is `close()`")
+               : name != "close"        ? std::string("pass it to a function of the `extern` block")
+                                        : "to close it with `close()`, write its closer: `handle " +
+                                              handle.name + " close(x) { ... }`");
         return found(std::nullopt);
     }
     if (!channelMember && !standardCall && base.is(TyKind::Struct)) {

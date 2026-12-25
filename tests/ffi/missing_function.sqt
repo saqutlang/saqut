@@ -1,0 +1,11 @@
+// The library is there and a function is not: the line says so.
+// EXIT: 1
+// STDERR: saqut: the program cannot start, a C function it needs is missing:
+// STDERR: lacks: probe_not_there
+extern "libsaqutprobe.so" {
+    void probe_not_there();
+}
+
+int main() {
+    return 0;
+}

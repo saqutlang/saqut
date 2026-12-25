@@ -46,6 +46,7 @@ struct Loader {
     Block block;
     std::vector<void *> addresses; // of the block opened last, in the order of its symbols
     std::string failures;
+    bool libraryAbsent = false; // of a failed block: no place had the library at all
 };
 
 // what the last `load()` of this OS thread found wrong; read right after it
@@ -147,6 +148,7 @@ std::string describe(const Candidate &candidate) {
 void openBlock() {
     Loader &state = loader();
     std::string tried;
+    bool found = false; // a library that only lacks functions
     for (const std::string &name : state.block.names)
         for (const Candidate &candidate : candidatesOf(name)) {
             Opening opening{&candidate, nullptr, "", {}};
@@ -155,8 +157,10 @@ void openBlock() {
                 state.addresses = std::move(opening.addresses);
                 return;
             }
+            found = found || opening.reason.rfind("lacks: ", 0) == 0;
             tried += "\n    " + describe(candidate) + ": " + opening.reason;
         }
+    state.libraryAbsent = state.libraryAbsent || !found;
     state.addresses.assign(state.block.symbols.size(), nullptr);
     std::string names;
     for (const std::string &name : state.block.names)
@@ -236,8 +240,8 @@ void rt_foreign_loaded() {
     if (failures.empty())
         return;
     std::fflush(stdout);
-    std::fprintf(stderr, "saqut: the program cannot start, a C library it needs is missing:%s\n",
-                 failures.c_str());
+    std::fprintf(stderr, "saqut: the program cannot start, a C %s it needs is missing:%s\n",
+                 loader().libraryAbsent ? "library" : "function", failures.c_str());
     std::fflush(stderr);
     endProcess(1);
 }

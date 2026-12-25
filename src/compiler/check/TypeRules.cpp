@@ -157,6 +157,10 @@ bool TypeResolver::accepts(Ty target, Ty actual) const {
 }
 
 std::string TypeResolver::conversionHint(Ty target, Ty actual) {
+    if (actual.is(TyKind::Optional) && !target.is(TyKind::Optional) &&
+        (actual.element() == target || isClassSubtype(actual.element(), target)))
+        return "it may be `null`: take the value out with `x else { ... }`, or give another one "
+               "with `x ?? other`";
     bool isClass = actual.is(TyKind::Struct) && actual.structInfo()->classInfo != nullptr;
     if (isClass && actual.structInfo()->module->isStandard) { // no `as` leaves a collection
         bool map = actual.structInfo()->name == "Map";

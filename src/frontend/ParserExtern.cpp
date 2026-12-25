@@ -16,13 +16,27 @@ bool Parser::looksLikeExternBlock() const {
     if (!at(TokenKind::Identifier) || current().text != "extern")
         return false;
     const Token &next = lookahead(1);
-    return next.kind == TokenKind::StringLiteral ||
-           (next.kind == TokenKind::Identifier && next.text == "optional");
+    if (next.kind == TokenKind::StringLiteral ||
+        (next.kind == TokenKind::Identifier && next.text == "optional"))
+        return true;
+    // `extern libz {`: the quotes are missing
+    return next.kind == TokenKind::Identifier &&
+           (lookahead(2).kind == TokenKind::LeftBrace || lookahead(2).kind == TokenKind::Dot);
 }
 
 SyntaxNode *Parser::parseExternBlock() {
     size_t begin = advance().span.begin; // `extern`
     SyntaxNode *block = makeNode(NodeKind::ExternBlock, begin);
+    if (at(TokenKind::Identifier) && current().text != "optional") {
+        error(DiagnosticCode::ExpectedToken, spanOf(current()),
+              "a library name in quotes was expected, found: " + describe(current()),
+              "`extern \"libz.so.1\" { ... }`");
+        while (!at(TokenKind::LeftBrace) && !atEnd())
+            advance();
+        skipGroup();
+        block->span = spanFrom(begin);
+        return block;
+    }
     bool optional = at(TokenKind::Identifier); // looksLikeExternBlock saw `optional`
     if (optional)
         advance();
@@ -74,6 +88,15 @@ const SyntaxNode *Parser::rejectExternItem(const std::string &what, const std::s
     return nullptr;
 }
 
+// A C pointer type written as C writes it: one diagnostic, the declaration is skipped.
+const SyntaxNode *Parser::rejectPointer(const std::string &written) {
+    bool text = written == "char" || written == "const char";
+    error(DiagnosticCode::UnsupportedSyntax, spanOf(current()), "C pointer types are not written",
+          text ? "`char*` is written `string`" : "write a `handle`, or an array such as `byte[]`");
+    skipExternRest();
+    return nullptr;
+}
+
 const SyntaxNode *Parser::parseExternItem() {
     size_t begin = current().span.begin;
     bool borrowed = false;
@@ -87,7 +110,12 @@ const SyntaxNode *Parser::parseExternItem() {
             borrowed = true;
         }
     }
+    if (at(TokenKind::Const))
+        return rejectPointer("const " + std::string(lookahead(1).text));
+    std::string written(current().text);
     const SyntaxNode *returnType = parseType(false);
+    if (returnType->kind != NodeKind::Missing && at(TokenKind::Star))
+        return rejectPointer(written);
     if (returnType->kind == NodeKind::Missing || !at(TokenKind::Identifier)) {
         if (returnType->kind != NodeKind::Missing)
             error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
@@ -184,6 +212,12 @@ const SyntaxNode *Parser::parseExternParameters() {
         do {
             size_t begin = current().span.begin;
             bool out = false, closes = false;
+            if (at(TokenKind::Void) && lookahead(1).kind == TokenKind::RightParen) {
+                error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
+                      "`void` is not written in a parameter list", "`int f();`");
+                advance();
+                break;
+            }
             if (at(TokenKind::Ellipsis)) {
                 error(DiagnosticCode::NotSupportedYet, spanOf(current()),
                       "a variadic C function" + std::string(kLater));

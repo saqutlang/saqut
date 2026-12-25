@@ -1,0 +1,14 @@
+// `build` names an `optional` library apart, and one a required block names only once.
+extern "libsaqutprobe.so" {
+    int probe_version();
+}
+extern optional "libsaqutprobe.so" as again {
+    int probe_int(v : int);
+}
+extern optional "libsaqutnothing.so" as nothing {
+    int nothing_at_all();
+}
+
+int main() {
+    return 0;
+}

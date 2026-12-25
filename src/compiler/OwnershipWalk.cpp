@@ -74,7 +74,7 @@ void Walker::walk(const SyntaxNode &node) {
         return;
     }
     case NodeKind::OutArgument:
-        if (!isOutHandle(node)) // C reads a number or bool before it writes it
+        if (!isExternHandle(node)) // C reads a number or bool before it writes it
             walk(*node.children[0]);
         return;
     case NodeKind::Declarator:
@@ -301,7 +301,7 @@ void Walker::call(const SyntaxNode &node) {
     // an `out` handle is a new value of its variable, once every argument has been read
     for (size_t i = 1; i < node.children.size(); ++i) {
         const SyntaxNode &argument = *node.children[i];
-        if (argument.kind != NodeKind::OutArgument || !isOutHandle(argument))
+        if (argument.kind != NodeKind::OutArgument || !isExternHandle(argument))
             continue;
         if (int index = localOf(*argument.children[0]); index >= 0) {
             state_.variables[index].movedBy = nullptr;

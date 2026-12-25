@@ -1,0 +1,8 @@
+// ERROR: a library name in quotes was expected
+extern libsaqutprobe {
+    int probe_version();
+}
+
+int main() {
+    return 0;
+}

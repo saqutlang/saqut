@@ -2,6 +2,7 @@
 #include "compiler/check/BodyChecker.h"
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
+#include "support/EditDistance.h"
 
 #include <algorithm>
 
@@ -14,6 +15,24 @@ using frontend::SyntaxNode;
 CallChecker::CallChecker(BodyChecker &check)
     : CheckerPart(check.context()), check_(check), types_(check.types), uses_(check.uses),
       standard_(check.standard) {}
+
+// A C function of this file's `extern` blocks that is a few edits away from `name`.
+std::string CallChecker::similarExternFunction(const std::string &name) const {
+    std::string similar;
+    size_t closest = 3;
+    for (const auto &[candidate, functions] : module_->functions) {
+        if (functions.front()->external == nullptr)
+            continue;
+        size_t distance = editDistance(candidate, name);
+        // the smallest name among equals: the same hint on every run
+        if (distance < name.size() &&
+            (distance < closest || (distance == closest && candidate < similar))) {
+            closest = distance;
+            similar = candidate;
+        }
+    }
+    return similar.empty() ? "" : "did you mean `" + similar + "`?";
+}
 
 Ty CallChecker::checkCall(const SyntaxNode &node) {
     const SyntaxNode &callee = *node.children[0];
@@ -52,7 +71,8 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
         if (FunctionInfo *primitive =
                 standard_.findPrimitive(name)) // hidden primitive (DECISIONS.md K-78)
             return checkPrimitiveCall(node, *primitive);
-        report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`");
+        report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`",
+               similarExternFunction(name));
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);
         return Ty::Error;

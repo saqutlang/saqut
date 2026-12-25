@@ -1,0 +1,21 @@
+// ERROR: it may be `null`: take the value out with `x else { ... }`
+// ERROR: did you mean `probe_open`?
+// ERROR: write its closer: `handle Raw close(x) { ... }`
+// ERROR: write `value as ulong`
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    handle Raw;
+    void probe_close(box : Box);
+    opt<Box> probe_open(tag : int);
+    Raw probe_open_raw(tag : int);
+    c_ulong probe_c_ulong(v : c_ulong);
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    probe_opne(1);
+    probe_open_raw(1).close();
+    let n : int = 4;
+    probe_c_ulong(n);
+    return 0;
+}

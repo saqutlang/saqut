@@ -67,15 +67,24 @@ frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
     return diagnostic;
 }
 
-// What the `extern` blocks of the program load, each once.
+// What the `extern` blocks of the program load, each once, as the line `build` writes. A library
+// only `optional` blocks name is loaded if the program asks for it.
 void noteLibraries(const compiler::TypedProgram &program, std::vector<std::string> &libraries) {
-    for (const auto &library : program.externLibraries) {
-        std::string text;
-        for (const std::string &name : library.names)
-            text += (text.empty() ? "" : " or ") + name;
-        if (std::find(libraries.begin(), libraries.end(), text) == libraries.end())
-            libraries.push_back(text);
-    }
+    for (bool optional : {false, true})
+        for (const auto &library : program.externLibraries) {
+            if (library.optional != optional)
+                continue;
+            std::string text;
+            for (const std::string &name : library.names)
+                text += (text.empty() ? "" : " or ") + name;
+            std::string required = "needs at run time: " + text;
+            // mutation 1093: an optional library is listed as a needed one
+            std::string line =
+                optional && compilerMutation() != 1093 ? "optional at run time: " + text : required;
+            if (std::find(libraries.begin(), libraries.end(), required) == libraries.end() &&
+                std::find(libraries.begin(), libraries.end(), line) == libraries.end())
+                libraries.push_back(line);
+        }
 }
 
 } // namespace
@@ -216,7 +225,7 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
     // stderr, so that what a script reads from `build` stays as it was
     if (code == 0 && compilerMutation() != 1070) // mutation 1070: `build` names no library
         for (const std::string &library : libraries)
-            std::fprintf(stderr, "needs at run time: %s\n", library.c_str());
+            std::fprintf(stderr, "%s\n", library.c_str());
     return code;
 }
 

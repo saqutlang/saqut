@@ -58,6 +58,7 @@ class Parser {
     // ParserExtern.cpp: `extern "library" { ... }`
     bool looksLikeExternBlock() const;
     SyntaxNode *parseExternBlock();
+    const SyntaxNode *rejectPointer(const std::string &written);
     const SyntaxNode *parseExternItem();
     const SyntaxNode *parseExternHandle();
     const SyntaxNode *parseExternParameters();
