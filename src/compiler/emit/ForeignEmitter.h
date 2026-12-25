@@ -39,7 +39,7 @@ class ForeignEmitter {
     // `name.load()`: a `Result<void>`.
     Val emitLoad(const frontend::SyntaxNode &node);
     // `handle.close()`.
-    void emitClose(const Val &handle);
+    void emitClose(const frontend::SyntaxNode &node, const Val &handle);
 
   private:
     // Per `handle` type: what the runtime calls at a panic, and what makes a value of a pointer.
@@ -50,7 +50,7 @@ class ForeignEmitter {
     hir::Function *emitOptionalLoader(size_t index);
     void emitCloserThunk(const StructInfo &handle);
     void emitMaker(const StructInfo &handle);
-    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType, bool written);
+    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType, int flags);
     hir::Value *number(int64_t value);
     hir::Value *word(const Val &value);
     void handOver(int index, const ForeignSignature::Parameter &parameter, const Val &value);

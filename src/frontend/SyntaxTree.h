@@ -74,6 +74,7 @@ struct SyntaxNode {
     bool hasValue = false;     // EnumMember: `= value` was written
     bool variadic = false;     // Parameter: written `...name : T[]`
     std::string_view modifier; // Method: "virtual" | "override" | ""
+    bool borrowed = false;     // extern Function: `borrowed Ad f(...)`, C keeps the handle
     bool deferred = false;     // Block: a body the parser only skipped (`SyntaxTree::deferred`)
     std::vector<const SyntaxNode *> children;
 };

@@ -75,15 +75,18 @@ const SyntaxNode *Parser::rejectExternItem(const std::string &what, const std::s
 }
 
 const SyntaxNode *Parser::parseExternItem() {
+    size_t begin = current().span.begin;
+    bool borrowed = false;
     if (at(TokenKind::Struct))
         return rejectExternItem("a `struct` in an `extern` block", "");
     if (at(TokenKind::Identifier)) { // no C type has these names
         if (current().text == "handle")
             return parseExternHandle();
-        if (current().text == "borrowed")
-            return rejectExternItem("`borrowed`", "");
+        if (current().text == "borrowed") {
+            advance();
+            borrowed = true;
+        }
     }
-    size_t begin = current().span.begin;
     const SyntaxNode *returnType = parseType(false);
     if (returnType->kind == NodeKind::Missing || !at(TokenKind::Identifier)) {
         if (returnType->kind != NodeKind::Missing)
@@ -95,6 +98,7 @@ const SyntaxNode *Parser::parseExternItem() {
     }
     Token name = advance();
     SyntaxNode *function = makeNode(NodeKind::Function, begin, name.text);
+    function->borrowed = borrowed;
     const SyntaxNode *parameters = parseExternParameters();
     if (at(TokenKind::Identifier) && current().text == "frees") { // `string f() frees free;`
         advance();

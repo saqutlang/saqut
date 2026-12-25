@@ -1,12 +1,10 @@
 // What a later version adds is refused by name.
 // ERROR: a `struct` in an `extern` block is not in this version of saQut
-// ERROR: `borrowed` is not in this version of saQut
 // ERROR: a variadic C function is not in this version of saQut
 // ERROR: a function of an `extern` block has no body
 // ERROR: an `extern` block cannot be exported
 extern "liba.so" {
     struct Point { x : int; }
-    borrowed string other();
     int printf(format : string, ...);
     int body() { return 0; }
 }

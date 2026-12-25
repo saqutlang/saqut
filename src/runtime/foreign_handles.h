@@ -15,5 +15,7 @@ bool foreignHandlePointer(const ObjHeader *value, int64_t &pointer);
 // The call that is about to run ends the handle with this number.
 void foreignHandleRetire(int64_t id);
 int64_t foreignHandleId(const ObjHeader *value);
+// A borrowed handle cannot be ended, by `close()` or by a `closes` function.
+bool foreignHandleBorrowed(int64_t id);
 
 } // namespace saqut::rt

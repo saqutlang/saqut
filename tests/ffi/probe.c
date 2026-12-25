@@ -280,3 +280,9 @@ void probe_fill_or_skip(uint8_t *data, int length) {
     if (data != NULL)
         probe_fill_bytes(data, length);
 }
+
+// A box the library keeps for itself, as `sqlite3_db_handle` or `SDL_GetRenderer` return theirs;
+// `probe_library_box` hands the same address out as the caller's.
+static struct box library_box = {77, 1};
+struct box *probe_borrow(void) { return &library_box; }
+struct box *probe_library_box(void) { return &library_box; }

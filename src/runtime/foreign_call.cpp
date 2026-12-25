@@ -250,6 +250,8 @@ void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
             fail("the handle was already closed");
         ForeignFrame &call = frame();
         if (closes) {
+            if (foreignHandleBorrowed(foreignHandleId(handle)))
+                fail("the handle is borrowed: it belongs to the C library and cannot be closed");
             call.cells[index] = static_cast<uint64_t>(foreignHandleId(handle));
             call.closeMask |= uint64_t{1} << index;
         }

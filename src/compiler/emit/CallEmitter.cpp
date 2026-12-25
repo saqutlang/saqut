@@ -32,7 +32,7 @@ Val CallEmitter::emitForeignLoad(const SyntaxNode &node) {
 Val CallEmitter::emitForeignClose(const SyntaxNode &node) {
     Val handle = expressions_.emitExpression(*node.children[0]->children[0]);
     context_.locate(node);
-    foreign_.emitClose(handle); // releases it
+    foreign_.emitClose(node, handle); // releases it
     return {nullptr, Own::Plain, Ty::Void};
 }
 

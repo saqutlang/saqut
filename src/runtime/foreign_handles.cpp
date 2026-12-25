@@ -23,8 +23,9 @@ using Closer = void (*)(int64_t id);
 struct Open {
     int64_t pointer = 0;
     int32_t type = 0;
-    bool listed = false;  // with the thread that owns it
-    bool closing = false; // its closer is running
+    bool listed = false;   // with the thread that owns it
+    bool closing = false;  // its closer is running
+    bool borrowed = false; // C's own: never closed here
 };
 
 struct Table {
@@ -100,6 +101,13 @@ int64_t foreignHandleId(const ObjHeader *value) {
     return id;
 }
 
+bool foreignHandleBorrowed(int64_t id) {
+    Table &all = table();
+    std::lock_guard<std::mutex> lock(all.lock);
+    auto found = all.open.find(id);
+    return found != all.open.end() && found->second.borrowed;
+}
+
 bool foreignHandlePointer(const ObjHeader *value, int64_t &pointer) {
     Table &all = table();
     std::lock_guard<std::mutex> lock(all.lock);
@@ -128,23 +136,37 @@ void rt_foreign_handle_type(int32_t type, void (*closer)(int64_t)) {
     all.closers[type] = closer;
 }
 
-// The number of the handle for what C returned or wrote into an `out` parameter (`written`): 0 for
+constexpr const char *kBorrowedMessage =
+    "the handle is borrowed: it belongs to the C library and cannot be closed";
+
+// The number of the handle for what C returned or wrote into an `out` parameter: 0 for
 // NULL where `opt` allows it. A pointer that is open already is the same handle again.
-int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional, int32_t written) {
+int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional, int32_t flags) {
     if (pointer == 0) {
         if (optional)
             return 0;
         const ForeignFrame &call = currentThread()->foreign;
-        setForeignPanic("the C function `" + std::string(stringBytes(call.function)) +
-                        (written ? "` left NULL in an `out` parameter" : "` returned NULL") +
-                        "; declare it `opt<...>` to accept that");
+        setForeignPanic(
+            "the C function `" + std::string(stringBytes(call.function)) +
+            ((flags & kHandleWritten) ? "` left NULL in an `out` parameter" : "` returned NULL") +
+            "; declare it `opt<...>` to accept that");
         rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
     }
     Table &all = table();
     std::lock_guard<std::mutex> lock(all.lock);
+    bool borrowed = (flags & kHandleBorrowed) != 0;
+    // mutation 1090: a borrowed handle is taken for an owned one
+    if (compilerMutation() == 1090)
+        borrowed = false;
     auto [entry, added] = all.pointers.try_emplace({pointer, type}, all.last + 1);
-    if (added)
-        all.open[++all.last] = {pointer, type};
+    if (added) {
+        Open &open = all.open[++all.last];
+        open = {pointer, type};
+        open.borrowed = borrowed;
+    } else if (!borrowed && compilerMutation() != 1091) {
+        // handed over once, it is owned from then on. Mutation 1091: it stays borrowed
+        all.open.at(entry->second).borrowed = false;
+    }
     return entry->second;
 }
 
@@ -160,7 +182,7 @@ void rt_foreign_handle_own(void *value) {
         if (found == all.open.end()) // closed by another thread since C returned it
             return;
         Open &open = found->second;
-        if (open.listed || open.closing || all.closers.count(open.type) == 0)
+        if (open.listed || open.closing || open.borrowed || all.closers.count(open.type) == 0)
             return;
         open.listed = true;
     }
@@ -171,8 +193,9 @@ void rt_foreign_handle_own(void *value) {
 
 // `value.close()`, before the closer runs: 0 when there is nothing to close, because the handle is
 // closed or its closer is running. A second `close()` is harmless (K-172); every other use panics.
-int64_t rt_foreign_closing(void *value) {
+int64_t rt_foreign_closing(void *value, void *file, int32_t line, int32_t column) {
     int64_t id = foreignHandleId(static_cast<ObjHeader *>(value));
+    bool borrowed = false;
     {
         Table &all = table();
         std::lock_guard<std::mutex> lock(all.lock);
@@ -180,8 +203,15 @@ int64_t rt_foreign_closing(void *value) {
         // mutation 1088: a second `close()` runs the closer again
         if (found == all.open.end() || found->second.closing)
             return compilerMutation() == 1088;
-        startClosing(all, id, found->second);
-        found->second.listed = true;
+        borrowed = found->second.borrowed;
+        if (!borrowed) {
+            startClosing(all, id, found->second);
+            found->second.listed = true;
+        }
+    }
+    if (borrowed) {
+        setForeignPanic(kBorrowedMessage);
+        rt_panic(PANIC_FOREIGN, stringText(file), line, column);
     }
     resourceForget(closeAtPanic, id);
     return 1;

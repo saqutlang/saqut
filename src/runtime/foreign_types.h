@@ -28,6 +28,10 @@ enum class ForeignKind : int32_t {
     OptionalArray,  // `opt<int[]>`: NULL for `null`
 };
 
+// What `rt_foreign_handle_result` is told about a pointer.
+inline constexpr int32_t kHandleWritten = 1;  // C wrote it into an `out` parameter
+inline constexpr int32_t kHandleBorrowed = 2; // the function is declared `borrowed`
+
 // The most parameters an `extern` function may have.
 inline constexpr size_t kMaxForeignParameters = 32;
 

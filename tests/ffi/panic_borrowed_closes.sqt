@@ -1,0 +1,12 @@
+// PANIC: the handle is borrowed
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    borrowed Box probe_borrow();
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box = probe_borrow();
+    probe_close(box);
+    return 0;
+}

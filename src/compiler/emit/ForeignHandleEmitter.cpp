@@ -68,10 +68,10 @@ void ForeignEmitter::emitMaker(const StructInfo &handle) {
 }
 
 Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType,
-                               bool written) {
-    hir::Value *id = builder_.callRuntime(
-        types_.hirType(Ty::Long), "rt_foreign_handle_result",
-        {pointer, number(type), number(optional ? 1 : 0), number(written ? 1 : 0)});
+                               int flags) {
+    hir::Value *id =
+        builder_.callRuntime(types_.hirType(Ty::Long), "rt_foreign_handle_result",
+                             {pointer, number(type), number(optional ? 1 : 0), number(flags)});
     hir::Value *bits = builder_.call(makers_[type], {id});
     return {builder_.bitsRef(types_.hirType(resultType), bits), Own::Owned, resultType};
 }
@@ -80,7 +80,7 @@ Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, bool optional,
 // again. A second `close()` does nothing. The value is read in more than one block, so it is
 // carried in a variable; the variable has no count of its own, the caller's reference is released
 // through it.
-void ForeignEmitter::emitClose(const Val &handle) {
+void ForeignEmitter::emitClose(const frontend::SyntaxNode &node, const Val &handle) {
     Ty concrete = context_.concrete(handle.type);
     const StructInfo &info = *concrete.structInfo();
     hir::Type *longT = types_.hirType(Ty::Long);
@@ -93,8 +93,13 @@ void ForeignEmitter::emitClose(const Val &handle) {
         return isBoxed(concrete) ? static_cast<hir::Value *>(builder_.optUnwrap(handleT, held))
                                  : held;
     };
+    const frontend::SourceFile &file = context_.fileOf(node);
+    frontend::LineColumn position = file.lineColumn(node.span.begin);
     hir::Value *open =
-        builder_.callRuntime(longT, "rt_foreign_closing", {builder_.refBits(handleT, read())});
+        builder_.callRuntime(longT, "rt_foreign_closing",
+                             {builder_.refBits(handleT, read()), builder_.stringConst(file.name()),
+                              number(static_cast<int64_t>(position.line)),
+                              number(static_cast<int64_t>(position.column))});
     hir::Block *close = builder_.declareBlock(context_.uniqueName("close"));
     hir::Block *closed = builder_.declareBlock(context_.uniqueName("closed"));
     builder_.condBr(builder_.compare(hir::Op::Ne, longT, open, builder_.constSigned(longT, 0)),

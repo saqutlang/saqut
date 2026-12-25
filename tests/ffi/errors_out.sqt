@@ -1,4 +1,5 @@
 // ERROR: an `out` parameter of a C function cannot have this type
+// ERROR: `borrowed` is written before a function that returns a handle
 // ERROR: cannot pass `fixed` as `out`: it is declared const
 // ERROR: `early` is read before it is assigned
 // ERROR: a shared array cannot be passed to the C function `probe_sum`
@@ -9,6 +10,7 @@ extern "libsaqutprobe.so" {
     int probe_open_out(tag : int, out made : Box);
     int probe_tag(box : Box);
     void probe_text(out text : string);
+    borrowed int probe_count_borrowed();
     void probe_sum(data : opt<int[]>);
 }
 

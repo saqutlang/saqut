@@ -95,6 +95,7 @@ struct ForeignSignature {
     };
     rt::ForeignKind result = rt::ForeignKind::Void;
     int32_t resultHandle = 0;
+    bool borrowedResult = false; // `borrowed Ad f(...)`: the handle stays C's, nothing closes it
     std::string frees; // `frees f`: the C function of the library that takes the returned text back
     std::vector<Parameter> parameters;
 };

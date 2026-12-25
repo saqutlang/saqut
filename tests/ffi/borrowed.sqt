@@ -1,0 +1,44 @@
+// `borrowed Ad f(...)`: the handle is C's, no closer runs for it, not at a panic either. An address
+// that was also handed over as owned is owned.
+// OUTPUT: 77 77
+// OUTPUT: [] 
+// OUTPUT: 77 77;
+// OUTPUT: 0
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+
+    borrowed Box probe_borrow();
+    borrowed opt<Box> probe_same();
+    Box probe_library_box();
+    int probe_tag(box : Box);
+    void probe_close(closes box : Box);
+    string probe_closed();
+    int probe_double_closes();
+    c_long probe_busy(rounds : c_long);
+}
+
+void dies(started : channel<int>) {
+    let borrowed : Box = probe_borrow();
+    started.send(probe_tag(borrowed));
+    let none : int[] = [];
+    print(none[0] as string);
+}
+
+int main() {
+    let first : Box = probe_borrow();
+    let again : Box = probe_borrow();
+    print((probe_tag(first) as string) + " " + (probe_tag(again) as string));
+    let started : channel<int> = channel<int>(1);
+    spawn dies(started);
+    started.receive();
+    probe_busy(100000000 as long);
+    print("[" + probe_closed() + "] ");
+    // handed over: the earlier values of the same handle can close it now
+    let owned : Box = probe_library_box();
+    let seen : string = probe_tag(owned) as string;
+    again.close();
+    owned.close();
+    print(seen + " " + probe_closed());
+    print(probe_double_closes() as string);
+    return 0;
+}

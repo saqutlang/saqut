@@ -208,7 +208,8 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
     hir::Instruction *word = runtime(longT, "rt_foreign_call", operands);
     if (result == ForeignKind::Handle || result == ForeignKind::OptionalHandle)
         return makeHandle(target.external->resultHandle, word,
-                          result == ForeignKind::OptionalHandle, target.returnType, false);
+                          result == ForeignKind::OptionalHandle, target.returnType,
+                          target.external->borrowedResult ? rt::kHandleBorrowed : 0);
     if (result == ForeignKind::Void)
         return {nullptr, Own::Plain, Ty::Void};
     return fromWord(word, target.returnType);
@@ -231,7 +232,7 @@ void ForeignEmitter::writeBack(int index, const ForeignSignature::Parameter &par
         if (handle) // the ownership starts here, as with a returned handle
             value = makeHandle(parameter.handleType, word,
                                parameter.kind == ForeignKind::OptionalHandle,
-                               context_.concrete(binding->type), true);
+                               context_.concrete(binding->type), rt::kHandleWritten);
         else
             value = fromWord(word, binding->type);
     }

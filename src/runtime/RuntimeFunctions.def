@@ -176,7 +176,7 @@ SAQUT_CALL_RUNTIME(VOID, rt_foreign_handle, I32, REFERENCE_BITS, I32)
 SAQUT_CALL_RUNTIME(VOID, rt_foreign_handle_type, I32, ENTRY_WITH_ARGUMENT)
 SAQUT_CALL_RUNTIME(I64, rt_foreign_handle_result, I64, I32, I32, I32)
 SAQUT_CALL_RUNTIME(VOID, rt_foreign_handle_own, REFERENCE_BITS)
-SAQUT_CALL_RUNTIME(I64, rt_foreign_closing, REFERENCE_BITS)
+SAQUT_CALL_RUNTIME(I64, rt_foreign_closing, REFERENCE_BITS, STRING, I32, I32)
 SAQUT_CALL_RUNTIME(VOID, rt_foreign_closed, REFERENCE_BITS)
 
 // ---- the hashes of `__hash` (ffi_hash.cpp)
