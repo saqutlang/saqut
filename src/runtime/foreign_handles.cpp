@@ -40,13 +40,30 @@ Table &table() { // never destroyed: other threads may still use it while the pr
     return *instance;
 }
 
+// Under the lock. From here on C may give the address out again, to a new handle. A later
+// handle's record for the same address stays.
+void freeAddress(Table &all, int64_t id, const Open &open) {
+    auto record = all.pointers.find({open.pointer, open.type});
+    if (record != all.pointers.end() && record->second == id)
+        all.pointers.erase(record);
+}
+
 // Under the lock.
 void erase(Table &all, int64_t id) {
     auto found = all.open.find(id);
     if (found == all.open.end())
         return;
-    all.pointers.erase({found->second.pointer, found->second.type});
+    freeAddress(all, id, found->second);
     all.open.erase(found);
+}
+
+// Under the lock. The closer of `open` starts: the handle stays usable for the calls inside it, its
+// address is free already (the closer may give it back to C long before it returns).
+void startClosing(Table &all, int64_t id, Open &open) {
+    open.closing = true;
+    // mutation 1087: the address stays taken until the closer has returned
+    if (compilerMutation() != 1087)
+        freeAddress(all, id, open);
 }
 
 // A panic ends the owner: the runtime closes what it left open (resources.h). The closer is saQut
@@ -59,7 +76,7 @@ void closeAtPanic(int64_t id) {
         auto found = all.open.find(id);
         if (found == all.open.end() || found->second.closing)
             return;
-        found->second.closing = true;
+        startClosing(all, id, found->second);
         closer = all.closers.at(found->second.type);
     }
     closer(id);
@@ -138,8 +155,11 @@ void rt_foreign_handle_own(void *value) {
     {
         Table &all = table();
         std::lock_guard<std::mutex> lock(all.lock);
-        Open &open = all.open.at(id);
-        if (open.listed || all.closers.count(open.type) == 0)
+        auto found = all.open.find(id);
+        if (found == all.open.end()) // closed by another thread since C returned it
+            return;
+        Open &open = found->second;
+        if (open.listed || open.closing || all.closers.count(open.type) == 0)
             return;
         open.listed = true;
     }
@@ -156,7 +176,7 @@ void rt_foreign_closing(void *value, void *file, int32_t line, int32_t column) {
         std::lock_guard<std::mutex> lock(all.lock);
         auto found = all.open.find(id);
         if (found != all.open.end() && !found->second.closing) {
-            found->second.closing = true;
+            startClosing(all, id, found->second);
             found->second.listed = true;
         } else {
             id = 0;

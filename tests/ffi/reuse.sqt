@@ -1,0 +1,35 @@
+// C gives an address out again while the closer of its last owner is still inside C: the new
+// owner gets a handle of its own, and the end of the old one does not take it away.
+// OUTPUT: 7 8 8
+extern "libsaqutprobe.so" {
+    // `probe_pool_give_and_wait` is not marked `closes`: only the start of `close()` frees the
+    // address.
+    handle Slot close(slot) { probe_pool_give_and_wait(slot, 0, 1); }
+
+    Slot probe_pool_take(owner : int);
+    void probe_pool_give_and_wait(slot : Slot, released : int, flag : int);
+    int probe_wait_for(flag : int);
+    void probe_raise(flag : int);
+    int probe_pool_owner(slot : Slot);
+}
+void next(closed : channel<int>, result : channel<int>) {
+    probe_wait_for(0);
+    let second : Slot = probe_pool_take(8); // the address the other thread is closing
+    let owner : int = probe_pool_owner(second);
+    probe_raise(1);
+    closed.receive(); // the old handle is gone by now
+    result.send(owner * 10 + probe_pool_owner(second));
+}
+
+int main() {
+    let closed : channel<int> = channel<int>(1);
+    let result : channel<int> = channel<int>(1);
+    let first : Slot = probe_pool_take(7);
+    spawn next(closed, result);
+    let owner : int = probe_pool_owner(first);
+    first.close();
+    closed.send(1);
+    let other : int = result.receive() ?? -1;
+    print((owner as string) + " " + ((other / 10) as string) + " " + ((other % 10) as string));
+    return 0;
+}

@@ -1,0 +1,46 @@
+// Many threads on three addresses, each closed by a function that is not marked `closes` and is
+// still inside C when the next owner gets the address: nobody loses a handle to the one before.
+// OUTPUT: 4800
+extern "libsaqutprobe.so" {
+    handle Slot close(slot) { probe_pool_give(slot); }
+
+    opt<Slot> probe_pool_take(owner : int);
+    int probe_pool_owner(slot : Slot);
+    void probe_pool_give(slot : Slot);
+}
+
+void worker(id : int, results : channel<int>) {
+    let taken : int = 0;
+    while (taken < 200) {
+        let found : opt<Slot> = probe_pool_take(id);
+        if (found == null) {
+            continue;
+        }
+        let slot : Slot = found else {
+            continue;
+        };
+        // long enough for the previous owner of the address to finish its `close()`
+        for (let i : int = 0; i < 100; i += 1) {
+            if (probe_pool_owner(slot) != id) {
+                results.send(-100000);
+                return;
+            }
+        }
+        slot.close();
+        taken += 1;
+    }
+    results.send(taken);
+}
+
+int main() {
+    let results : channel<int> = channel<int>(24);
+    for (let i : int = 0; i < 24; i += 1) {
+        spawn worker(i, results);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 24; i += 1) {
+        sum += results.receive() ?? -100000;
+    }
+    print(sum as string);
+    return 0;
+}

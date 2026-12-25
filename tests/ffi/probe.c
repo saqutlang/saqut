@@ -217,3 +217,38 @@ int probe_os_threads(void) {
     closedir(tasks);
     return count;
 }
+
+// A pool of a few addresses that hands a released one out again at once, as malloc does.
+#include <sched.h>
+
+struct slot {
+    int busy;
+    int owner;
+};
+static struct slot pool[3];
+
+struct slot *probe_pool_take(int owner) {
+    for (int i = 0; i < 3; ++i) {
+        int free_slot = 0;
+        if (__atomic_compare_exchange_n(&pool[i].busy, &free_slot, 1, 0, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_RELAXED)) {
+            pool[i].owner = owner;
+            return &pool[i];
+        }
+    }
+    return NULL;
+}
+int probe_pool_owner(struct slot *slot) { return slot->owner; }
+// Releases the slot and stays in C until another thread has it (or for a while): the address is
+// given out again while its last owner is still here.
+void probe_pool_give(struct slot *slot) {
+    __atomic_store_n(&slot->busy, 0, __ATOMIC_RELEASE);
+    for (int i = 0; i < 1000 && !__atomic_load_n(&slot->busy, __ATOMIC_ACQUIRE); ++i)
+        sched_yield();
+}
+// The same, staying in C until `flag` is raised: `released` is raised once the slot is free.
+void probe_pool_give_and_wait(struct slot *slot, int released, int flag) {
+    __atomic_store_n(&slot->busy, 0, __ATOMIC_RELEASE);
+    probe_raise(released);
+    probe_wait_for(flag);
+}
