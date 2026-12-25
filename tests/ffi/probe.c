@@ -1,0 +1,120 @@
+// The C library of tests/ffi.sh: every type an `extern` block can name, argument lists that spill
+// to the stack, out parameters, arrays, strings and a function that needs a deep stack.
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+int probe_version(void) { return 1; }
+
+bool probe_not(bool v) { return !v; }
+uint8_t probe_byte(uint8_t v) { return v; }
+int32_t probe_int(int32_t v) { return v; }
+uint32_t probe_uint(uint32_t v) { return v; }
+int64_t probe_long(int64_t v) { return v; }
+uint64_t probe_ulong(uint64_t v) { return v; }
+double probe_double(double v) { return v; }
+float probe_f32(float v) { return v; }
+int8_t probe_i8(int8_t v) { return v; }
+int16_t probe_i16(int16_t v) { return v; }
+uint16_t probe_u16(uint16_t v) { return v; }
+long probe_c_long(long v) { return v; }
+unsigned long probe_c_ulong(unsigned long v) { return v; }
+size_t probe_size_t(size_t v) { return v; }
+
+// Narrow results with other bits set in the register above them.
+__attribute__((noinline)) int64_t probe_wide(int64_t v) { return v; }
+
+// Ten integers and ten reals: four integers and two reals arrive on the stack. The weights show
+// an argument in the wrong place.
+long probe_many_integers(int a, long b, unsigned c, uint8_t d, int8_t e, int16_t f, uint16_t g,
+                         bool h, size_t i, int j) {
+    return a + 2 * b + 3L * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h + 9 * (long)i + 10 * j;
+}
+double probe_many_reals(double a, double b, double c, double d, double e, double f, double g,
+                        double h, double i, float j) {
+    return a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h + 9 * i + 10 * j;
+}
+double probe_mixed(int a, double b, long c, float d, int e, double f, int g, double h, int i,
+                   double j, int k, double l, int m, double n, int o, double p, float q, int r,
+                   double s) {
+    double x[] = {a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s};
+    double sum = 0;
+    for (int at = 0; at < 19; ++at)
+        sum += (at + 1) * x[at];
+    return sum;
+}
+
+// An aligned local: gcc relies on the stack being 16-aligned at the call.
+int probe_aligned(int a, int b, int c, int d, int e, int f, int g) {
+    (void)a, (void)b, (void)c, (void)d, (void)e, (void)f, (void)g;
+    return ((uintptr_t)__builtin_frame_address(0) & 15) == 0;
+}
+
+void probe_outs(bool *a, uint8_t *b, int *c, unsigned *d, long *e, uint64_t *f, double *g,
+                float *h, int8_t *i, int16_t *j, uint16_t *k) {
+    *a = !*a;
+    *b += 1, *c += 1, *d += 1, *e += 1, *f += 1;
+    *g *= 2, *h *= 2;
+    *i -= 1, *j -= 1, *k += 1;
+}
+int probe_divide(int a, int b, int *quotient, int *rest) {
+    if (b == 0)
+        return 0;
+    *quotient = a / b;
+    *rest = a % b;
+    return 1;
+}
+
+long probe_sum_bytes(const uint8_t *data, size_t length) {
+    long sum = data == NULL ? -1 : 0;
+    for (size_t i = 0; i < length; ++i)
+        sum += data[i];
+    return sum;
+}
+void probe_fill_bytes(uint8_t *data, int length) {
+    for (int i = 0; i < length; ++i)
+        data[i] = (uint8_t)(i % 251);
+}
+void probe_double_ints(int *data, int length) {
+    for (int i = 0; i < length; ++i)
+        data[i] *= 2;
+}
+long probe_sum_longs(const long *data, const uint64_t *more, const unsigned *last, int length) {
+    long sum = 0;
+    for (int i = 0; i < length; ++i)
+        sum += data[i] + (long)more[i] + last[i];
+    return sum;
+}
+void probe_halve(double *data, int length) {
+    for (int i = 0; i < length; ++i)
+        data[i] /= 2;
+}
+
+size_t probe_strlen(const char *text) { return strlen(text); }
+const char *probe_greeting(void) { return "Merhaba dünya, ışık ğüşiöç"; }
+const char *probe_echo(const char *text) { return text; }
+const char *probe_echo_maybe(const char *text) { return text; }
+const char *probe_null(void) { return NULL; }
+int probe_is_null(const char *text) { return text == NULL; }
+
+// Uses about `kilobytes` KiB of stack.
+__attribute__((noinline)) int probe_deep(int kilobytes) {
+    volatile char block[1024];
+    for (int i = 0; i < 1024; i += 64)
+        block[i] = 1;
+    if (kilobytes <= 1)
+        return block[0];
+    return probe_deep(kilobytes - 1) + block[64];
+}
+
+static long counted;
+long probe_count(long add) { return __atomic_add_fetch(&counted, add, __ATOMIC_RELAXED); }
+
+// Works long enough for other threads to be asked to run meanwhile.
+long probe_busy(long rounds) {
+    volatile long sum = 0;
+    for (long i = 0; i < rounds; ++i)
+        sum += 1;
+    return sum;
+}

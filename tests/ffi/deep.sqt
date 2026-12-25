@@ -1,0 +1,21 @@
+// C runs on a big stack: 200 KiB and 1 MiB of C frames from a spawned thread, whose own stack is
+// 256 KiB, and from `main`.
+// OUTPUT: 200 1024
+// OUTPUT: 200 1024
+extern "libsaqutprobe.so" {
+    int probe_deep(kilobytes : int);
+}
+
+void worker(done : channel<int>, kilobytes : int) {
+    done.send(probe_deep(kilobytes));
+}
+
+int main() {
+    let done : channel<int> = channel<int>(1);
+    spawn worker(done, 200);
+    let first : int = done.receive() ?? -1;
+    spawn worker(done, 1024);
+    print((first as string) + " " + ((done.receive() ?? -1) as string));
+    print((probe_deep(200) as string) + " " + (probe_deep(1024) as string));
+    return 0;
+}

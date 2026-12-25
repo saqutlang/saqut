@@ -1,0 +1,34 @@
+// Strings go as `const char*` and come back copied; `opt<string>` carries NULL both ways.
+// OUTPUT: 0 5 35
+// OUTPUT: Merhaba dünya, ışık ğüşiöç
+// OUTPUT: İstanbul
+// OUTPUT: [] yes
+// OUTPUT: none abc
+// OUTPUT: 1 0 0
+// OUTPUT: 3000
+extern "libsaqutprobe.so" {
+    size_t probe_strlen(text : string);
+    string probe_greeting();
+    string probe_echo(text : string);
+    opt<string> probe_echo_maybe(text : opt<string>);
+    int probe_is_null(text : opt<string>);
+    opt<string> probe_null();
+}
+
+int main() {
+    let greeting : string = probe_greeting();
+    print((probe_strlen("") as string) + " " + (probe_strlen("hello") as string) + " " +
+          (probe_strlen(greeting) as string));
+    print(greeting);
+    print(probe_echo("İstanbul"));
+    print("[" + probe_echo("") + "] yes");
+    print((probe_null() ?? "none") + " " + (probe_echo_maybe("a" + "bc") ?? "none"));
+    print((probe_is_null(null) as string) + " " + (probe_is_null("") as string) + " " +
+          (probe_is_null(greeting) as string));
+    let kept : string[] = [];
+    for (let i : int = 0; i < 3000; i += 1) {
+        kept.push(probe_echo("item " + (i as string)));
+    }
+    print(kept.length as string);
+    return 0;
+}

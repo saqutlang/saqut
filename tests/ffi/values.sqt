@@ -1,0 +1,69 @@
+// Every type at its limits, there and back.
+// OUTPUT: false true
+// OUTPUT: 0 255
+// OUTPUT: -2147483648 2147483647
+// OUTPUT: 0 4294967295
+// OUTPUT: -9223372036854775808 9223372036854775807
+// OUTPUT: 0 18446744073709551615
+// OUTPUT: -1.5 true
+// OUTPUT: -3.5 3.5
+// OUTPUT: -128 127
+// OUTPUT: -32768 32767
+// OUTPUT: 0 65535
+// OUTPUT: -5 18446744073709551615 7
+// OUTPUT: -1 -1 65535 255
+// OUTPUT: 329
+// OUTPUT: 385
+// OUTPUT: 2470
+// OUTPUT: 1
+extern "libsaqutprobe.so" {
+    bool probe_not(v : bool);
+    byte probe_byte(v : byte);
+    int probe_int(v : int);
+    uint probe_uint(v : uint);
+    long probe_long(v : long);
+    ulong probe_ulong(v : ulong);
+    double probe_double(v : double);
+    f32 probe_f32(v : f32);
+    i8 probe_i8(v : i8);
+    i16 probe_i16(v : i16);
+    u16 probe_u16(v : u16);
+    c_long probe_c_long(v : c_long);
+    c_ulong probe_c_ulong(v : c_ulong);
+    size_t probe_size_t(v : size_t);
+    i8 probe_wide(v : long);
+    long probe_many_integers(a : int, b : long, c : uint, d : byte, e : i8, f : i16, g : u16,
+                             h : bool, i : size_t, j : int);
+    double probe_many_reals(a : double, b : double, c : double, d : double, e : double,
+                            f : double, g : double, h : double, i : double, j : f32);
+    double probe_mixed(a : int, b : double, c : long, d : f32, e : int, f : double, g : int,
+                       h : double, i : int, j : double, k : int, l : double, m : int, n : double,
+                       o : int, p : double, q : f32, r : int, s : double);
+    int probe_aligned(a : int, b : int, c : int, d : int, e : int, f : int, g : int);
+}
+
+int main() {
+    print((probe_not(true) as string) + " " + (probe_not(false) as string));
+    print((probe_byte(0 as byte) as string) + " " + (probe_byte(255 as byte) as string));
+    print((probe_int(int.min) as string) + " " + (probe_int(int.max) as string));
+    print((probe_uint(uint.min) as string) + " " + (probe_uint(uint.max) as string));
+    print((probe_long(long.min) as string) + " " + (probe_long(long.max) as string));
+    print((probe_ulong(ulong.min) as string) + " " + (probe_ulong(ulong.max) as string));
+    print((probe_double(-1.5) as string) + " " + ((probe_double(1.0e308) == 1.0e308) as string));
+    print((probe_f32(-3.5) as string) + " " + (probe_f32(3.5) as string));
+    print((probe_i8(-128) as string) + " " + (probe_i8(127) as string));
+    print((probe_i16(-32768) as string) + " " + (probe_i16(32767) as string));
+    print((probe_u16(0) as string) + " " + (probe_u16(65535) as string));
+    print((probe_c_long(-5 as long) as string) + " " + (probe_c_ulong(ulong.max) as string) + " " +
+          (probe_size_t(7 as ulong) as string));
+    // only the low byte of the register is the result
+    print((probe_wide(255 as long) as string) + " " + (probe_wide(511 as long) as string) + " " +
+          (probe_u16(65535) as string) + " " + (probe_byte(255 as byte) as string));
+    print(probe_many_integers(1, 2 as long, 3 as uint, 4 as byte, 5, 6, 7, true, 9 as ulong,
+                              10) as string);
+    print(probe_many_reals(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0) as string);
+    print(probe_mixed(1, 2.0, 3 as long, 4.0, 5, 6.0, 7, 8.0, 9, 10.0, 11, 12.0, 13, 14.0, 15,
+                      16.0, 17.0, 18, 19.0) as string);
+    print(probe_aligned(1, 2, 3, 4, 5, 6, 7) as string);
+    return 0;
+}

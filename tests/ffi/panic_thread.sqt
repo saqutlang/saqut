@@ -1,0 +1,26 @@
+// A panic after a call ends its thread only: the report names the call and the spawn, and calls of
+// other threads go on. The thread sends before it calls, `main` then works long enough for the
+// panic to be printed first.
+// OUTPUT: 3 alive
+// EXIT: 0
+// STDERR: the C function `probe_null` returned NULL
+// STDERR: (thread spawned at panic_thread.sqt:
+extern "libsaqutprobe.so" {
+    string probe_null();
+    size_t probe_strlen(text : string);
+    c_long probe_busy(rounds : c_long);
+}
+
+void broken(started : channel<int>) {
+    started.send(1);
+    print(probe_null());
+}
+
+int main() {
+    let started : channel<int> = channel<int>(1);
+    spawn broken(started);
+    let first : int = started.receive() ?? -1;
+    probe_busy(100000000 as long);
+    print((probe_strlen("abc") as string) + " alive");
+    return 0;
+}

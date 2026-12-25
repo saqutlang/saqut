@@ -406,6 +406,19 @@ add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh
 add_test(NAME std-bodies COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_bodies.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes
 add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
+# `extern` blocks against libraries of our own: the whole probe, and a copy that lacks functions
+foreach(copy IN ITEMS full partial)
+    set(source probe.c)
+    if(copy STREQUAL "partial")
+        set(source partial.c)
+    endif()
+    add_library(saqutprobe-${copy} SHARED "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi/${source}")
+    set_target_properties(saqutprobe-${copy} PROPERTIES OUTPUT_NAME saqutprobe
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ffi/${copy}")
+    add_dependencies(saqut-tests saqutprobe-${copy})
+endforeach()
+add_test(NAME ffi COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi.sh" $<TARGET_FILE:saqut>
+         "${CMAKE_CURRENT_BINARY_DIR}/ffi")
 # `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)
 add_test(NAME docs COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.sh" $<TARGET_FILE:saqut>)
 # every tests/sqt program built ahead of time behaves as under `run`

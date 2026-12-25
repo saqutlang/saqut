@@ -1,0 +1,46 @@
+// Number arrays are the address of their elements for the length of the call; C may write them.
+// OUTPUT: 0 6 12450000
+// OUTPUT: 0 1 250 0 101
+// OUTPUT: 2,4,6
+// OUTPUT: 66
+// OUTPUT: 1.25 -2
+// OUTPUT: 3 6
+extern "libsaqutprobe.so" {
+    long probe_sum_bytes(data : byte[], length : size_t);
+    void probe_fill_bytes(data : byte[], length : int);
+    void probe_double_ints(data : int[], length : int);
+    long probe_sum_longs(data : long[], more : ulong[], last : uint[], length : int);
+    void probe_halve(data : double[], length : int);
+}
+
+struct Box {
+    data : int[];
+}
+
+int main() {
+    let empty : byte[] = [];
+    let small : byte[] = [1 as byte, 2 as byte, 3 as byte];
+    let large : byte[] = [];
+    for (let i : int = 0; i < 100000; i += 1) {
+        large.push((i % 250) as byte);
+    }
+    print((probe_sum_bytes(empty, 0 as ulong) as string) + " " +
+          (probe_sum_bytes(small, 3 as ulong) as string) + " " +
+          (probe_sum_bytes(large, 100000 as ulong) as string));
+    probe_fill_bytes(large, large.length);
+    print((large[0] as string) + " " + (large[1] as string) + " " + (large[250] as string) + " " +
+          (large[251] as string) + " " + (large[99999] as string));
+    let box : Box = {data = [1, 2, 3]};
+    probe_double_ints(box.data, box.data.length);
+    print((box.data[0] as string) + "," + (box.data[1] as string) + "," + (box.data[2] as string));
+    print(probe_sum_longs([1 as long, 2 as long], [10 as ulong, 20 as ulong],
+                          [30 as uint, 3 as uint], 2) as string);
+    let halves : double[] = [2.5, -4.0];
+    probe_halve(halves, 2);
+    print((halves[0] as string) + " " + (halves[1] as string));
+    let nested : int[][] = [[1, 2], [3]];
+    probe_double_ints(nested[1], 1);
+    probe_double_ints(nested[0], 0);
+    print(((nested[1][0] / 2) as string) + " " + (nested[1][0] as string));
+    return 0;
+}

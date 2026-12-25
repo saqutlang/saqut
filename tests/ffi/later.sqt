@@ -1,0 +1,30 @@
+// What a later version adds is refused by name.
+// ERROR: `handle` is not in this version of saQut
+// ERROR: `closes` is not in this version of saQut
+// ERROR: a `struct` in an `extern` block is not in this version of saQut
+// ERROR: `frees` is not in this version of saQut
+// ERROR: `borrowed` is not in this version of saQut
+// ERROR: a variadic C function is not in this version of saQut
+// ERROR: `extern optional` is not in this version of saQut
+// ERROR: a function of an `extern` block has no body
+// ERROR: an `extern` block cannot be exported
+extern "liba.so" {
+    handle Window;
+    handle Other close(x) { destroy(x); }
+    void destroy(closes w : int);
+    struct Point { x : int; }
+    string name() frees release;
+    borrowed string other();
+    int printf(format : string, ...);
+    int body() { return 0; }
+}
+extern optional "libb.so" as b {
+    void later();
+}
+export extern "libc.so.6" {
+    int getpid();
+}
+
+int main() {
+    return 0;
+}

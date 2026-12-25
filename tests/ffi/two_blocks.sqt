@@ -1,0 +1,18 @@
+// Two blocks in one file, a list of names, and another file that uses the same library with its
+// own names for the C types. A global initializer may call C.
+// OUTPUT: 1 5 -7
+extern "libsaqutnothing.so", "libsaqutprobe.so" {
+    int probe_version();
+}
+extern "libsaqutprobe.so" {
+    c_long probe_c_long(v : c_long);
+}
+import { length } from "two_blocks_other.sqt";
+
+const version : int = probe_version();
+
+int main() {
+    print((version as string) + " " + (length("hello") as string) + " " +
+          (probe_c_long(-7 as long) as string));
+    return 0;
+}

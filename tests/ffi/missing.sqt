@@ -1,0 +1,21 @@
+// The program does not start: every place tried is named, for every block at once.
+// EXIT: 1
+// STDERR: saqut: the program cannot start, a C library it needs is missing:
+// STDERR: extern "libsaqutnothing.so.3", "libsaqutalso.so" at missing.sqt:8, tried:
+// STDERR: libsaqutalso.so (system)
+// STDERR: extern "libsaqutprobe.so" at missing.sqt:11, tried:
+// STDERR: lacks: probe_not_there
+extern "libsaqutnothing.so.3", "libsaqutalso.so" {
+    void nothing();
+}
+extern "libsaqutprobe.so" {
+    void probe_not_there();
+    int probe_version();
+}
+
+const started : int = probe_version();
+
+int main() {
+    print("started");
+    return started;
+}

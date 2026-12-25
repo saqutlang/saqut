@@ -1,0 +1,67 @@
+// `out` parameters: C reads the value first and writes it; locals, parameters, captured
+// variables, loop counters, and `out` as an ordinary name.
+// OUTPUT: true 11 -6 8 101 201 3 -0.5 -6 -6 3
+// OUTPUT: 3 2 1
+// OUTPUT: 0 3 2
+// OUTPUT: 21 1
+// OUTPUT: 6
+// OUTPUT: 3
+// OUTPUT: 9 4
+extern "libsaqutprobe.so" {
+    void probe_outs(out a : bool, out b : byte, out c : int, out d : uint, out e : long,
+                    out f : ulong, out g : double, out h : f32, out i : i8, out j : i16,
+                    out k : u16);
+    int probe_divide(a : int, b : int, out quotient : int, out rest : int);
+}
+
+void twice(f : void()) { f(); f(); }
+
+int halved(number : int) {
+    let rest : int = 0;
+    probe_divide(number, 2, out number, out rest);
+    return number * 10 + rest;
+}
+
+int main() {
+    let a : bool = false;
+    let b : byte = 10 as byte;
+    let c : int = -7;
+    let d : uint = 7 as uint;
+    let e : long = 100 as long;
+    let f : ulong = 200 as ulong;
+    let g : double = 1.5;
+    let h : double = -0.25;
+    let i : int = -5;
+    let j : int = -5;
+    let k : int = 2;
+    probe_outs(out a, out b, out c, out d, out e, out f, out g, out h, out i, out j, out k);
+    print((a as string) + " " + (b as string) + " " + (c as string) + " " + (d as string) + " " +
+          (e as string) + " " + (f as string) + " " + (g as string) + " " + (h as string) + " " +
+          (i as string) + " " + (j as string) + " " + (k as string));
+
+    let quotient : int = 0;
+    let rest : int = 0;
+    let done : int = probe_divide(7, 2, out quotient, out rest);
+    print((quotient as string) + " " + ((rest + 1) as string) + " " + (done as string));
+    // C writes nothing: the values that went in come back
+    let zero : int = probe_divide(7, 0, out quotient, out rest);
+    print((zero as string) + " " + (quotient as string) + " " + ((rest + 1) as string));
+    print((halved(5) as string) + " " + ((halved(3) % 10) as string));
+
+    let captured : int = 24;
+    let left : int = 0;
+    twice(void() { probe_divide(captured, 2, out captured, out left); });
+    print(captured as string);
+
+    // the counter of the loop changes inside it: the loop must see that
+    let rounds : int = 0;
+    for (let n : int = 0; n < 1000; n += 1) {
+        probe_divide(n + 500, 1, out n, out left);
+        rounds += 1;
+    }
+    let out : int = 9;
+    probe_divide(out + 0, 2, out out, out left);
+    print(((rounds + 1) as string));
+    print(((out + 5) as string) + " " + (out as string));
+    return 0;
+}

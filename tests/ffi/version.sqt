@@ -1,0 +1,9 @@
+// Says which copy of the library was taken (tests/ffi.sh).
+extern "libsaqutprobe.so" {
+    int probe_version();
+}
+
+int main() {
+    print(probe_version() as string);
+    return 0;
+}

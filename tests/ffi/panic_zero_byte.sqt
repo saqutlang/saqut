@@ -1,0 +1,11 @@
+// PANIC: a string with a zero byte cannot be passed to the C function `probe_strlen` at panic_zero_byte.sqt:9:11
+extern "libsaqutprobe.so" {
+    size_t probe_strlen(text : string);
+}
+
+int main() {
+    let bytes : byte[] = [65 as byte, 0 as byte, 66 as byte];
+    let text : string = bytes as string;
+    print(probe_strlen(text) as string);
+    return 0;
+}

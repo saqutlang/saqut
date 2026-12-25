@@ -1,0 +1,8 @@
+extern "libsaqutprobe.so" {
+    size_t probe_strlen(text : string);
+    int probe_c_long(v : int);
+}
+
+export int length(text : string) {
+    return probe_strlen(text) as int;
+}

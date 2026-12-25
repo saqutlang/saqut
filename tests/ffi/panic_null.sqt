@@ -1,0 +1,9 @@
+// PANIC: the C function `probe_null` returned NULL; declare it `opt<string>` to accept that at panic_null.sqt:7:11
+extern "libsaqutprobe.so" {
+    string probe_null();
+}
+
+int main() {
+    print(probe_null());
+    return 0;
+}

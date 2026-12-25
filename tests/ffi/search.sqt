@@ -1,0 +1,11 @@
+// The older copy lacks `probe_int`: a candidate is taken only with every function of the block
+// (tests/ffi.sh puts the copies in different places).
+extern "libsaqutprobe.so" {
+    int probe_version();
+    int probe_int(v : int);
+}
+
+int main() {
+    print(probe_int(probe_version()) as string);
+    return 0;
+}

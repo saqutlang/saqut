@@ -1,0 +1,53 @@
+// Every refusal of the checker (tests/ffi.sh compares all of them).
+// ERROR: `twice` is defined twice in this file
+// ERROR: a parameter of a C function cannot have this type
+// ERROR: a C function of an `extern` block cannot return this type
+// ERROR: an `out` parameter of a C function cannot have this type
+// ERROR: a library path must be a full path, found `lib/libx.so`
+// ERROR: a named function is not a value: `probe_int`
+// ERROR: `spawn` cannot call the C function `probe_outs` directly
+// ERROR: `quotient` is an `out` parameter, the call writes `out` too
+// ERROR: `out` needs a local variable that can be assigned
+// ERROR: cannot pass `fixed` as `out`: it is declared const
+// ERROR: `out quotient` needs a variable of type int, `wrong` is long
+// ERROR: `out` is only written before an argument of an `out` parameter
+// ERROR: `probe_byte` is defined twice
+extern "libsaqutprobe.so" {
+    void twice();
+    void twice(a : int);
+    void struct_parameter(a : Point);
+    int[] array_result();
+    void out_string(out a : string);
+    int probe_int(v : int);
+    void probe_outs(a : int);
+    int probe_divide(a : int, b : int, out quotient : int, out rest : int);
+    byte probe_byte(v : byte);
+}
+extern "lib/libx.so" {
+}
+
+struct Point {
+    x : int;
+}
+
+int probe_byte() {
+    return 0;
+}
+
+void use(f : int(int)) {}
+
+let global : int = 0;
+
+int main() {
+    let rest : int = 0;
+    let wrong : long = 0 as long;
+    const fixed : int = 1;
+    use(probe_int);
+    spawn probe_outs(1);
+    probe_divide(1, 2, rest, out rest);
+    probe_divide(1, 2, out global, out rest);
+    probe_divide(1, 2, out fixed, out rest);
+    probe_divide(1, 2, out wrong, out rest);
+    print(out rest);
+    return 0;
+}

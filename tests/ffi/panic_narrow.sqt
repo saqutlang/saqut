@@ -1,0 +1,9 @@
+// PANIC: conversion: value does not fit the target type at panic_narrow.sqt:7:11
+extern "libsaqutprobe.so" {
+    i8 probe_i8(v : i8);
+}
+
+int main() {
+    print(probe_i8(128) as string);
+    return 0;
+}

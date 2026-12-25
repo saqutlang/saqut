@@ -1,0 +1,10 @@
+// PANIC: conversion: value does not fit the target type at panic_narrow_unsigned.sqt:8:5
+extern "libsaqutprobe.so" {
+    void probe_outs(out a : bool, out b : byte, out c : int, out d : uint, out e : long, out f : ulong, out g : double, out h : f32, out i : i8, out j : i16, out k : u16);
+}
+
+int main() {
+    let a : bool = false; let b : byte = 0 as byte; let c : int = 0; let d : uint = 0 as uint; let e : long = 0 as long; let f : ulong = 0 as ulong; let g : double = 0.0; let h : double = 0.0; let i : int = 0; let j : int = 0; let k : int = -1;
+    probe_outs(out a, out b, out c, out d, out e, out f, out g, out h, out i, out j, out k);
+    return 0;
+}

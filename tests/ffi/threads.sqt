@@ -1,0 +1,60 @@
+// Hundreds of threads call C at once, short calls and calls long enough to be preempted around;
+// errors of a thread stay its own.
+// OUTPUT: 400 80200 160800
+// OUTPUT: 200
+extern "libsaqutprobe.so" {
+    c_long probe_count(add : c_long);
+    double probe_double(v : double);
+    string probe_echo(text : string);
+    c_long probe_busy(rounds : c_long);
+}
+
+void worker(id : int, results : channel<int>) {
+    let total : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        probe_count(1 as long);
+        let text : string = probe_echo("thread " + (id as string));
+        if (text != "thread " + (id as string) || probe_double(id as double) != id as double) {
+            results.send(-1000000);
+            return;
+        }
+    }
+    total = id + 1;
+    results.send(total);
+}
+
+void slow(results : channel<int>) {
+    let done : long = probe_busy(20000000 as long);
+    results.send((done / (100000 as long)) as int);
+}
+
+int main() {
+    let results : channel<int> = channel<int>(16);
+    for (let i : int = 0; i < 400; i += 1) {
+        spawn worker(i, results);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 400; i += 1) {
+        sum += results.receive() ?? -1000000;
+    }
+    print("400 " + (sum as string) + " " + ((probe_count(0 as long) * (2 as long) + (800 as long)) as string));
+    let others : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 16; i += 1) {
+        spawn slow(others);
+    }
+    for (let i : int = 0; i < 200; i += 1) {
+        spawn worker(0, results);
+    }
+    let short : int = 0;
+    for (let i : int = 0; i < 200; i += 1) {
+        short += results.receive() ?? -1000000;
+    }
+    print(short as string);
+    for (let i : int = 0; i < 16; i += 1) {
+        let slowed : int = others.receive() ?? -1;
+        if (slowed != 200) {
+            print("wrong " + (slowed as string));
+        }
+    }
+    return 0;
+}
