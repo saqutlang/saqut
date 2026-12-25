@@ -19,12 +19,19 @@ namespace saqut::driver {
 // Each diagnostic on stderr, against the file its span points into.
 void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources);
 
+// Which warnings of the type checker a compilation shows (DECISIONS.md K-165).
+enum class CheckerWarnings {
+    Hidden,     // `ir`, `bench` and the debugger
+    IfNoErrors, // `run` and `build`: before the program starts or the executable is written
+    Always,     // `check`
+};
+
 // Loads, checks and emits the HeavyIR; every diagnostic is printed. 0 and a module, or the exit
 // code of a program that never runs (1: errors, 2: unreadable). `files` receives the paths of the
 // program's own files. `forDebugger`: the module is built for --debug.
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
-               std::vector<std::string> *files = nullptr, bool warnings = false,
-               bool forDebugger = false);
+               std::vector<std::string> *files = nullptr,
+               CheckerWarnings warnings = CheckerWarnings::Hidden, bool forDebugger = false);
 
 // Compiles and runs a .sqt file. The exit code is main's return value; 1 for compile errors,
 // 2 for an unreadable file; panics and leaks use the runtime's own codes (101 / 3).
@@ -44,12 +51,13 @@ struct FunctionPlace {
 };
 using FunctionPlaces = std::map<std::string, FunctionPlace>;
 int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath,
-             FunctionPlaces *places = nullptr);
+             FunctionPlaces *places = nullptr,
+             CheckerWarnings warnings = CheckerWarnings::IfNoErrors);
 
 // `bench --profile`: the executable at `outPath` and, from the same compilation, the one that
 // samples itself into options.profileOutput at `profilePath`. `files` receives the program's own
-// source files, `compileMilliseconds` the time the first executable took and `clock`, which is stopped
-// after it, where that time went.
+// source files, `compileMilliseconds` the time the first executable took and `clock`, which is
+// stopped after it, where that time went.
 int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
                      const char *profilePath, std::vector<std::string> &files,
                      double &compileMilliseconds, CompileClock &clock);

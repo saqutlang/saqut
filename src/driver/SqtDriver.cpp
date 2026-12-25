@@ -80,7 +80,7 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 }
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
-               std::vector<std::string> *files, bool warnings, bool forDebugger) {
+               std::vector<std::string> *files, CheckerWarnings warnings, bool forDebugger) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     // tests/std_bodies.sh: every body of the standard library is parsed and checked
@@ -99,7 +99,8 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     }
     compiler::CheckOptions options;
     // mutation 572: every command warns
-    options.warnings = warnings || compilerMutation() == 572;
+    options.warnings = warnings != CheckerWarnings::Hidden || compilerMutation() == 572;
+    options.warningsNeedCleanProgram = warnings != CheckerWarnings::Always;
     options.lazyStandard = lazyStandard;
     compiler::CheckedProgram checked = [&] {
         StageTimer timer(CompileStage::Check);
@@ -124,7 +125,10 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module, nullptr, false, options.debugger))
+    // mutation 1019: `run` does not warn
+    CheckerWarnings warnings =
+        compilerMutation() == 1019 ? CheckerWarnings::Hidden : CheckerWarnings::IfNoErrors;
+    if (int code = sqtCompile(path, module, nullptr, warnings, options.debugger))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -144,7 +148,9 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
 int sqtCheck(const char *path) {
     std::unique_ptr<hir::Module> module;
     // mutation 571: `check` does not warn
-    int code = sqtCompile(path, module, nullptr, compilerMutation() != 571);
+    CheckerWarnings warnings =
+        compilerMutation() == 571 ? CheckerWarnings::Hidden : CheckerWarnings::Always;
+    int code = sqtCompile(path, module, nullptr, warnings);
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 
@@ -172,12 +178,14 @@ void notePlaces(const hir::Module &module, const std::vector<std::string> &files
 } // namespace
 
 int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath,
-             FunctionPlaces *places) {
+             FunctionPlaces *places, CheckerWarnings warnings) {
     if (!checkOutputPath(outPath, {path}))
         return 2;
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files;
-    if (int code = sqtCompile(path, module, &files, false, options.debugger))
+    if (compilerMutation() == 1020) // mutation 1020: `build` does not warn
+        warnings = CheckerWarnings::Hidden;
+    if (int code = sqtCompile(path, module, &files, warnings, options.debugger))
         return code;
     if (!checkOutputPath(outPath, files)) // an imported file is a source too
         return 2;
@@ -214,7 +222,7 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
                      double &compileMilliseconds, CompileClock &clock) {
     auto begin = std::chrono::steady_clock::now();
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module, &files, false, options.debugger))
+    if (int code = sqtCompile(path, module, &files, CheckerWarnings::Hidden, options.debugger))
         return code;
     countFunctions(*module, files, clock);
     {
@@ -234,7 +242,7 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {
     std::unique_ptr<hir::Module> module;
-    if (int code = sqtCompile(path, module, nullptr, false, true))
+    if (int code = sqtCompile(path, module, nullptr, CheckerWarnings::Hidden, true))
         return code;
     backend::JitOptions options;
     options.optLevel = 0;

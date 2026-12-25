@@ -46,9 +46,11 @@ struct CheckOptions {
     // Editor checking (DECISIONS.md K-136): trees with syntax errors are checked as far as they
     // go, follow-up errors of broken places are dropped and `main` is not required.
     bool editor = false;
-    // Also report warnings that only `check` and the editor show (an ignored `Result`), for the
-    // entry file. An editor check always does; `run`, `build`, `bench` and `exec` never ask.
+    // Also report the warnings of the type checker (an ignored `Result`), for the entry file. An
+    // editor check always does; `check`, `run` and `build` ask (DECISIONS.md K-165).
     bool warnings = false;
+    // `run` and `build`: a program with errors shows its errors without these warnings.
+    bool warningsNeedCleanProgram = false;
     // Check a function of the standard library only when the program reaches it (most of it is
     // never used). `run`, `build` and `check` ask; an editor looks at every body.
     bool lazyStandard = false;

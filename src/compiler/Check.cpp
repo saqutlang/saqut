@@ -57,7 +57,8 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
     checker.check();
     if (options.editor)
         checked.diagnostics_ = withoutFollowUps(checked.sources_, checked.diagnostics_, loading);
-    if (!checked.program_->warnings.empty())
+    if (!checked.program_->warnings.empty() &&
+        !(options.warningsNeedCleanProgram && checked.hasErrors()))
         checked.diagnostics_ =
             withWarnings(checked.diagnostics_, std::move(checked.program_->warnings));
     return checked;

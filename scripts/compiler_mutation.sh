@@ -312,7 +312,7 @@
 # 554 the outermost call is described
 # Hints of reserved words and the ignored-Result warning (tests/cli.sh, tests/language/WarningTests.cpp):
 # 570 a reserved word gets no hint             571 `check` does not warn
-# 572 `run` and `build` warn too               573 an ignored `Result<void>` is not reported
+# 572 `ir`, `bench` and the debugger warn too  573 an ignored `Result<void>` is not reported
 # 574 imported files' warnings are shown       575 warnings overrun the diagnostic limit
 # 576 warnings come after every error          577 an ignored call in parentheses is not reported
 # 578 `?` is suggested where it cannot be used
@@ -528,8 +528,10 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 1000 `toString` of an enum gives the first member's name   1001 a missing opt writes nothing
 #     (tests/sqt/enum_opt_text.sqt)
 # 1002 `long` is not preferred over `ulong` for a literal too large for `int`
-# Trailing commas (K-165; tests/cli.sh): 1021 a doubled or lone comma is accepted
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) 1021" # 129 was never defined
+# Warnings of `run` and `build`, trailing commas (K-165; tests/cli.sh):
+# 1019 `run` does not warn      1020 `build` does not warn
+# 1021 a doubled or lone comma is accepted
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1019 1021)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -616,7 +618,7 @@ for n in $MUTATIONS; do
     50[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     51[0-8]|52[0-3]|89[56]) binary="$(dirname "$0")/../tests/profile.sh"; suite=$saqut; label='profile: ' ;;
     92[0-9]|93[0-6]) binary="$(dirname "$0")/../tests/llvm_tools.sh"; suite=$saqut; label='llvm tools: ' ;;
-    1021) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    1019|102[01]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     620) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     64[0-356]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     644) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;

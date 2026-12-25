@@ -114,7 +114,7 @@ int irCommand(const char *path, const backend::JitOptions &options, const char *
               bool assembly, bool why) {
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files;
-    if (int code = sqtCompile(path, module, &files, false, options.debugger))
+    if (int code = sqtCompile(path, module, &files, CheckerWarnings::Hidden, options.debugger))
         return code;
     applyRcOpt(*module, options);
     std::vector<std::string> names =

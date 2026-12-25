@@ -98,18 +98,42 @@ printf 'int main() { print("never"); return 1; }\n' > never.sqt
 run check never.sqt; [ "$code" = 0 ] && [ -z "$out" ]; check "check does not run the program" $? "$code $out"
 "$SAQUT" check app.sqt >&-; code=$?; [ "$code" = 0 ]; check "check with stdout closed" $? "$code"
 
-# warnings: an ignored `Result` is shown by `check` only
+# warnings: an ignored `Result` is shown by `check`, `run` and `build` (K-165)
 printf 'Result<void> work() { return; }\nint main() { work(); print("done"); return 3; }\n' > warn.sqt
 run check warn.sqt
 [ "$code" = 0 ] && [ -z "$out" ] && [[ "$err" == "warn.sqt:2:14: warning: the \`Result<void>\` of this call is ignored"*"[IgnoredResult]"$'\n  hint: '* ]]
 check "check warns about an ignored Result and succeeds" $? "$code $out $err"
-run run warn.sqt; [ "$code" = 3 ] && [ "$out" = done ] && [ -z "$err" ]; check "run does not warn" $? "$code $out $err"
-run build warn.sqt -o warn.elf; [ "$code" = 0 ] && [ -z "$out$err" ]; check "build does not warn" $? "$code $out $err"
+run check warn.sqt; checked=$err
+run run warn.sqt; [ "$code" = 3 ] && [ "$out" = done ] && [ "$err" = "$checked" ]; check "run warns like check and runs" $? "$code $out $err"
+run warn.sqt; [ "$code" = 3 ] && [ "$out" = done ] && [ "$err" = "$checked" ]; check "saqut <file> warns like check" $? "$code $out $err"
+run build warn.sqt -o warn.elf; [ "$code" = 0 ] && [ -z "$out" ] && [ "$err" = "$checked" ]; check "build warns like check" $? "$code $out $err"
+out=$(./warn.elf 2>.err); code=$?; [ "$code" = 3 ] && [ "$out" = done ] && [ ! -s .err ]; check "the built program does not warn" $? "$code $out $(cat .err)"
+run build warn.sqt -o warn.elf --trace; [ "$code" = 0 ] && [ "$(grep -c 'warning: ' .err)" = 1 ]; check "build --trace warns once" $? "$code $err"
+run run warn.sqt --debug; [ "$code" = 3 ] && [ "$out" = done ] && [[ "$err" == "$checked"* ]]; check "run --debug warns" $? "$code $out $err"
+run ir warn.sqt --fn main; [ "$code" = 0 ] && [[ "$err" != *warning* ]]; check "ir does not warn" $? "$code $err"
+"$SAQUT" run warn.sqt >both.txt 2>&1; printf 'int main() { work(); print("x"); let a : int[] = [1,]; return a[5]; }\nResult<void> work() { return; }\n' >warn_panic.sqt
+[[ "$(head -1 both.txt)" == warn.sqt:2:14:\ warning:* && "$(tail -1 both.txt)" == done ]]; check "the warning comes before the program's output" $? "$(cat both.txt)"
+run run warn_panic.sqt; [ "$code" = 101 ] && [ "$out" = x ] && [[ "$err" == "warn_panic.sqt:1:14: warning:"*panic* ]]; check "the warning comes before a panic" $? "$code $out $err"
+printf 'Result<void> work() { return; }\nvoid twice<T>(v : T) { work(); }\nint main() { twice<int>(1); twice<string>("a"); for (let i : int = 0; i < 3; i += 1) { if (i == 9) { return 1; } work(); } return 0; }\n' >warn_twice.sqt
+run run warn_twice.sqt; [ "$code" = 0 ] && [ "$(grep -c 'warning: ' .err)" = 2 ]; check "each warning is written once" $? "$code $err"
+run check warn_twice.sqt; checked=$err; run run warn_twice.sqt; [ "$err" = "$checked" ]; check "run and check agree on a generic" $? "$err / $checked"
+printf 'Result<void> work() { return; }\nvoid unused() { work(); }\nint main() { if (false) { work(); } return 0; }\n' >warn_unused.sqt
+run check warn_unused.sqt; checked=$err; run run warn_unused.sqt; [ "$code" = 0 ] && [ "$(grep -c 'warning: ' .err)" = 2 ] && [ "$err" = "$checked" ]; check "code that never runs warns as in check" $? "$err / $checked"
+printf 'Result<void> work() { return; }\nint main() { work(); let a : int = "x"; return a; }\n' >warn_error.sqt
+for command in run build; do
+  if [ $command = build ]; then run build warn_error.sqt -o warn_error.elf; else run run warn_error.sqt; fi
+  [ "$code" = 1 ] && [[ "$err" == *"error: cannot initialize"* && "$err" != *IgnoredResult* ]]; check "$command: a failed program shows its errors only" $? "$code $err"
+done
+run check warn_error.sqt; [ "$code" = 1 ] && [[ "$err" == *IgnoredResult*"error: cannot initialize"* ]]; check "check shows the warning beside the error" $? "$code $err"
 run bench warn.sqt; [[ "$err" != *warning* ]]; check "bench does not warn" $? "$code $err"
 run exec 'Result<void> work() { return; } work();'; [ "$code" = 0 ] && [ -z "$err" ]; check "exec does not warn" $? "$code $err"
 printf 'export Result<void> work() { return; }\nexport void inside() { work(); }\n' > warn_lib.sqt
 printf 'import { inside } from "warn_lib.sqt";\nint main() { inside(); return 0; }\n' > uses_warn.sqt
-run check uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "the warnings of an imported file are not shown" $? "$code $err"
+for command in check run; do
+  run $command uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "$command: the warnings of an imported file are not shown" $? "$code $err"
+done
+printf 'import { Map } from "map";\nimport { parse } from "json";\nint main() { const m : Map<string, int> = new Map<string, int>(); m.set("a", parse("1") catch e { return 1; } == null ? 0 : 1); return 0; }\n' >warn_std.sqt
+run run warn_std.sqt; [[ "$err" != *warning* ]]; check "the standard library warns about nothing" $? "$code $err"
 
 # one comma may follow the last element of an array literal and of an enum (K-165)
 printf 'enum E {\n    A,\n    B = 5, // last\n}\nint main() {\n    let a : int[] = [\n        1,\n        2, // last\n    ];\n    let b : E = E.B;\n    return a.length + (b as int);\n}\n' >commas.sqt

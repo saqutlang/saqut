@@ -63,10 +63,10 @@ int benchCommand(const char *path, const backend::JitOptions &options,
     if (profile) {
         build.profileOutput = sampled.samples;
         if (int code = sqtBuildProfiled(path, build, program.c_str(), sampled.program.c_str(),
-                                        sampled.files, sampled.compileMilliseconds,
-                                        sampled.clock))
+                                        sampled.files, sampled.compileMilliseconds, sampled.clock))
             return code;
-    } else if (int code = sqtBuild(path, build, program.c_str())) {
+    } else if (int code =
+                   sqtBuild(path, build, program.c_str(), nullptr, CheckerWarnings::Hidden)) {
         return code;
     }
     std::vector<char *> argv = programArguments(program, arguments);
