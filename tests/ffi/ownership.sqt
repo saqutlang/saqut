@@ -1,0 +1,112 @@
+// A panic closes what the dead thread owns, newest first, and nothing else: not what was moved
+// away, not what it only got a copy of. A closer that panics does not stop the others.
+// OUTPUT: 3;2;1;
+// OUTPUT: moved 11;12; 13
+// OUTPUT: copy  30
+// OUTPUT: 52;51; 
+// OUTPUT: 61;
+// STDERR: array index out of bounds
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    handle Bad close(bad) {
+        let none : int[] = [];
+        if (probe_tag_bad(bad) == 50) {
+            print(none[0] as string);
+        }
+        probe_close_bad(bad);
+    }
+
+    Box probe_open(tag : int);
+    Bad probe_open_bad(tag : int) ;
+    int probe_tag(box : Box);
+    int probe_tag_bad(bad : Bad);
+    void probe_close(closes box : Box);
+    void probe_close_bad(closes bad : Bad);
+    string probe_closed();
+    void probe_forget_closed();
+    c_long probe_busy(rounds : c_long);
+}
+
+struct Message {
+    box : Box;
+}
+
+void crash() {
+    let none : int[] = [];
+    print(none[0] as string);
+}
+
+void dies(started : channel<int>) {
+    let a : Box = probe_open(1);
+    let b : Box = probe_open(2);
+    let c : Box = probe_open(3);
+    started.send(1);
+    crash();
+}
+
+void takes(message : Message, started : channel<int>) {
+    let own : Box = probe_open(11);
+    started.send(probe_tag(message.box));
+    crash();
+}
+
+void reads(message : Message, started : channel<int>) {
+    started.send(probe_tag(message.box));
+    crash();
+}
+
+void mixed(started : channel<int>) {
+    let first : Box = probe_open(51);
+    let bad : Bad = probe_open_bad(50);
+    let last : Box = probe_open(52);
+    started.send(1);
+    crash();
+}
+
+// long enough for the dying thread to have closed everything
+void settle() {
+    probe_busy(100000000 as long);
+}
+
+int main() {
+    let started : channel<int> = channel<int>(1);
+    spawn dies(started);
+    started.receive();
+    settle();
+    print(probe_closed());
+    probe_forget_closed();
+
+    let sent : Message = {box = probe_open(12)};
+    let stays : Box = probe_open(13);
+    spawn takes(move sent, started);
+    started.receive();
+    settle();
+    print("moved " + probe_closed() + " " + (probe_tag(stays) as string));
+    probe_forget_closed();
+
+    let shown : Message = {box = probe_open(30)};
+    spawn reads(copy shown, started);
+    started.receive();
+    settle();
+    print("copy " + probe_closed() + " " + (probe_tag(shown.box) as string));
+
+    spawn mixed(started);
+    started.receive();
+    settle();
+    print(probe_closed() + " ");
+    probe_forget_closed();
+
+    // closed by hand before the panic: not closed again
+    spawn dies_after_closing(started);
+    started.receive();
+    settle();
+    print(probe_closed());
+    return 0;
+}
+
+void dies_after_closing(started : channel<int>) {
+    let a : Box = probe_open(61);
+    a.close();
+    started.send(1);
+    crash();
+}
