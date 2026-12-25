@@ -26,6 +26,8 @@
 | Generic çağrıda tip yazılabilir | `deserialize<City>(data)`, `first<int>(list)` | birleşti | **yazılacak:** generic sayfası; `Serializable` kısıtı |
 | `regex`: arama, gruplar, değiştirme, bölme; süre her desende sınırlı, Unicode | `compileRegex("(?<year>\\d+)")?.find(text)` | birleşti | **yazılacak:** yeni sayfa `regex`, `examples/grep.sqt` ile; en başta: metinde `\` ve `{` iki kez yazılır |
 | `enum` değerinin metni adıdır, `opt`'unki içindekinin metni ya da `null`; `print` ve diziler de böyle yazar | `Color.Red.toString()`, `print(find(3))` | birleşti | **yazılacak:** enum, optional ve `print` geçen yerler |
+| `int`'e sığmayan sabit, sığan aşırı yüklemeye gider | `list.push(5000000000)` | birleşti | gerekmez |
+| Hata iletileri: ayrılmış sözcük ad olunca tek ve açık hata; `Set`/`Map` diziye atanınca doğru yol; bilinmeyen saat dilimi | `let copy : int = 1;` → `copy` is a reserved word | birleşti | gerekmez |
 | `print` metni olan her değeri yazar; kendi sınıfının `toString()`'ini de | `print(true)`, `print([1, 2])`, `print(user)` | birleşti | **yazılacak:** ilk program ve sınıflar sayfası; `print(x.toString())` yazan örnekler sadeleşir |
 | `bool as string` | `true as string` | birleşti | **yazılacak:** dönüşümler sayfası |
 | Tek başına yazılan `catch` ve `else` bloğu `yield` istemez | `save() catch e { print(e.message); };` | birleşti | **yazılacak:** `errors` sayfası, `fs` sayfasındaki cümle |

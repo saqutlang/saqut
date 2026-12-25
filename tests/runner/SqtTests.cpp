@@ -56,6 +56,8 @@ int runInThisProcess(const std::string &path, const backend::JitOptions &options
     // A shell or a CI runner may hand SIGPIPE down as ignored; a write that raises it would then
     // only fail and the test could not see it (mutations 347 and 809).
     std::signal(SIGPIPE, SIG_DFL);
+    // Likewise SIGINT, which a job started with `&` in a script ignores, and its children with it.
+    std::signal(SIGINT, SIG_DFL);
     if (setup.cycles == "off")
         rt::setCycleMode(rt::CycleMode::Off);
     else if (setup.cycles == "manual")
