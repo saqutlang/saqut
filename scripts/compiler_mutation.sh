@@ -383,6 +383,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 488 `fs.` in `fs.readFile` is ignored    489 a long answer is printed in full
 # 490 `docs` drops a flag silently         491 a table that does not fit is not stacked
 # 492 `docs struct` does not find the page `structs`
+# 493 a long code span stays whole          494 a table column breaks code that fits the terminal
 # 590 what the block of an opened `Result` yields is not looked at   591 `f()?` is never owned
 # The access level of a constructor (L-7.9; check/ObjectChecker.cpp, ClassDeclarations.cpp):
 # 610 `new` does not look at it                        611 `super(...)` does not look at it
@@ -528,7 +529,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 1000 `toString` of an enum gives the first member's name   1001 a missing opt writes nothing
 #     (tests/sqt/enum_opt_text.sqt)
 # 1002 `long` is not preferred over `ulong` for a literal too large for `int`
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009)" # 129 was never defined
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 494) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 status=0
@@ -611,7 +612,7 @@ for n in $MUTATIONS; do
     374) binary="$(dirname "$0")/../tests/stdin.sh"; suite=$saqut; label='stdin tests' ;;
     380|381|384|961) binary="$(dirname "$0")/../tests/sqt_cli.sh"; suite=$saqut; label='sqt-cli tests' ;;
     46[0-9]|47[0-2]|605) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    48[0-9]|49[0-2]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
+    48[0-9]|49[0-4]) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='docs tests' ;;
     50[0-3]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     51[0-8]|52[0-3]|89[56]) binary="$(dirname "$0")/../tests/profile.sh"; suite=$saqut; label='profile: ' ;;
     92[0-9]|93[0-6]) binary="$(dirname "$0")/../tests/llvm_tools.sh"; suite=$saqut; label='llvm tools: ' ;;

@@ -57,6 +57,35 @@ void rendering() {
     check("plain heading", heading("T", '=', false) == "T\n=\n");
 }
 
+std::string joined(const std::vector<std::string> &lines) {
+    std::string out;
+    for (const std::string &line : lines)
+        out += line + "|";
+    return out;
+}
+
+void wrapping() {
+    std::string out = joined(wrap("see `f(a, b)` now", 12));
+    check("a code span that fits is not broken", out == "see|`f(a, b)`|now|", out);
+    std::string exact = "`f(" + std::string(36, 'a') + ", " + std::string(37, 'b') + ")`";
+    out = joined(wrap(exact, kTerminalWidth));
+    check("a code span of exactly 80 columns", columns(exact) == 80 && out == exact + "|", out);
+    std::string longer = "`f(" + std::string(36, 'a') + ", " + std::string(38, 'b') + ")`";
+    out = joined(wrap(longer, kTerminalWidth));
+    check("a longer code span is broken after a comma",
+          out == "`f(" + std::string(36, 'a') + ",|" + std::string(38, 'b') + ")`|", out);
+    out = joined(wrap("`struct S { a : int; b : int; }`", 14));
+    check("broken after a brace and a semicolon", out == "`struct S {|a : int;|b : int; }`|", out);
+    std::string solid = "`" + std::string(90, 's') + " x`";
+    out = joined(wrap(solid, kTerminalWidth));
+    check("a code span with no place to break stays whole", out == solid + "|", out);
+    out = renderMarkdown("| `f(first, second)` | a value that needs a lot of room to be told here |\n"
+                         "|---|---|\n| `g(third, fourth)` | and another long explanation of what it does |\n",
+                         false);
+    check("a column does not break code that fits the terminal",
+          has(out, "`f(first, second)`") && has(out, "`g(third, fourth)`"), out);
+}
+
 void searching() {
     std::string filler;
     for (int i = 0; i < 130; ++i)
@@ -103,6 +132,7 @@ void searching() {
 
 int main() {
     rendering();
+    wrapping();
     searching();
     std::printf("docs unit: %d checks, %d failed\n", checks, failures);
     return failures != 0;
