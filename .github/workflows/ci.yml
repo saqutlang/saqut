@@ -53,7 +53,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev libsqlite3-0 libssl3 sqlite3 openssl
           echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
       - name: "lldb (apt.llvm.org, the major LLVM version of the compiler: 23)"
         run: |

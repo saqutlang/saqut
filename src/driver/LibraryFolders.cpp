@@ -17,8 +17,12 @@ void searchLibrariesFor(const std::string &programPath) {
             program = absolute.parent_path().string();
     }
     // an installation keeps its files in <prefix>/lib/saqut, a build tree beside the binary
+    // a package keeps the libraries of the std modules in a folder of its own: lib/saqut is on the
+    // search path of the binary (DT_RPATH), which would put them before the system's
     std::string compiler = findInstallation().libraryPath;
-    if (compiler.empty()) {
+    if (!compiler.empty()) {
+        compiler += "/ffi";
+    } else {
         std::filesystem::path binary = std::filesystem::read_symlink("/proc/self/exe", failed);
         if (!failed)
             compiler = (binary.parent_path() / "lib").string();

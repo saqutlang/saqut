@@ -64,6 +64,38 @@ if command -v nm >/dev/null; then
   check "the binary keeps its symbol table" $? "no rt_channel_receive"
 fi
 
+# the std modules over C libraries
+cat >libraries.sqt <<'END'
+import { openDatabase, Database } from "sqlite";
+import { sha256 } from "openssl";
+import { compress, decompress } from "zlib";
+
+int main() {
+    let db : Database = openDatabase(":memory:") catch e {
+        print(e.message);
+        return 1;
+    };
+    db.close();
+    let digest : byte[] = sha256([1, 2, 3]) catch e {
+        print(e.message);
+        return 1;
+    };
+    let back : byte[] = decompress(compress(digest), 100) catch e {
+        print(e.message);
+        return 1;
+    };
+    print(back.length as string);
+    return 0;
+}
+END
+out=$(bare "$package/bin/saqut" run libraries.sqt 2>&1); [ "$out" = 32 ]; check "the std modules over C libraries: run" $? "$out"
+# the system's copy, when there is one, is taken before the package's
+if command -v strace >/dev/null && ldconfig -p | grep -q 'libsqlite3\.so\.0'; then
+  bare "$(command -v strace)" -f -z -qq -s 4096 -e trace=openat -o "$WORK/trace" "$package/bin/saqut" run libraries.sqt >/dev/null 2>&1
+  ! grep -q "$package/lib/saqut/ffi/" "$WORK/trace"
+  check "the system's libraries come first" $? "$(grep -m3 "$package/lib/saqut/ffi/" "$WORK/trace")"
+fi
+
 # directories with spaces and Turkish letters; a symbolic link from a directory on the PATH
 mkdir "$WORK/boş luk çığ"
 tar -xzf "$archive" -C "$WORK/boş luk çığ"
@@ -122,6 +154,8 @@ if command -v bwrap >/dev/null && clean_root /usr/lib /opt/saqut/bin/saqut --ver
   done
   out=$(clean_root /usr/lib /opt/saqut/bin/saqut run app.sqt 2>&1); code=$?
   [ "$code" = 3 ] && [ "$out" = hello ]; check "a clean root: run" $? "$code $out"
+  out=$(clean_root /usr/lib /opt/saqut/bin/saqut run libraries.sqt 2>&1); code=$?
+  [ "$code" = 0 ] && [ "$out" = 32 ]; check "a clean root: the std modules with the package's libraries" $? "$code $out"
 else
   echo "package.sh: bwrap cannot be used: no clean root check"
 fi

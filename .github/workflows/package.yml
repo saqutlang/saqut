@@ -14,6 +14,7 @@ on:
       - cmake/CollectKit.cmake
       - src/driver/Installation.*
       - src/driver/Linker.*
+      - src/driver/LibraryFolders.*
       - CMakeLists.txt
       - docs/site/**
 
@@ -35,7 +36,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++-12 ninja-build zlib1g-dev libzstd-dev patchelf strace bubblewrap
+          sudo apt-get install -y g++-12 ninja-build zlib1g-dev libzstd-dev patchelf strace bubblewrap libsqlite3-0 libssl3 zlib1g
       - name: LLVM cache
         id: cache
         uses: actions/cache/restore@v4
@@ -62,7 +63,11 @@ jobs:
           tar -xzf dist/saqut-*.tar.gz -C "$RUNNER_TEMP"
           mv "$RUNNER_TEMP"/saqut-*-linux-x86_64 "$RUNNER_TEMP/package"
           cp "$RUNNER_TEMP"/package/saqut-lang-*.vsix dist/   # fails when the extension was not built
-          ls -la dist "$RUNNER_TEMP/package/lib/saqut"
+          ls -la dist "$RUNNER_TEMP/package/lib/saqut" "$RUNNER_TEMP/package/lib/saqut/ffi"
+          du -h dist/*.tar.gz
+          # nothing in the package may ask for a newer glibc than the oldest system it is for
+          asked=$(sed -n 's/.*glibc \([0-9.]*\) or newer.*/\1/p' "$RUNNER_TEMP/package/INSTALL.txt" | head -1)
+          [ -n "$asked" ] && [ "$(printf '%s\n2.35\n' "$asked" | sort -V | tail -1)" = 2.35 ]
       - name: Tests of the package
         run: |
           sudo sysctl -w vm.max_map_count=1048576

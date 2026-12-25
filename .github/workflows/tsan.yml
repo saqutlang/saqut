@@ -25,7 +25,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev libsqlite3-0 libssl3 sqlite3 openssl
           echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
       - name: System limits
         run: |
@@ -72,6 +72,8 @@ jobs:
           for workers in 1 4; do
             TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=$workers SAQUT_FFI_RUN_ONLY=1 \
               timeout 1800 bash tests/ffi.sh build-tsan/saqut build-tsan/ffi | tail -5
+            TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=$workers SAQUT_FFI_RUN_ONLY=1 \
+              timeout 1800 bash tests/std_c.sh build-tsan/saqut | tail -5
           done
       - name: Reports
         if: ${{ !cancelled() }}

@@ -45,13 +45,30 @@ awk '$2 == "=>" { print $1, $3 }' <<<"$needed" | sort -u -k1,1 | while read -r s
   cp -L "$path" "$libraries/$soname"
 done
 chmod u+w "$libraries"/*.so*
+# The C libraries of the std modules `sqlite` and `openssl` (zlib is in lib/saqut already). `run`
+# looks here after the system and the program's folders; the folder is not on the binary's search
+# path, so these never come before the system's.
+mkdir "$libraries/ffi"
+for soname in libsqlite3.so.0 libcrypto.so.3; do
+  path=$(PATH=$PATH:/sbin ldconfig -p | awk -v name="$soname" '$1 == name && /x86-64/ { print $NF; exit }')
+  [ -n "$path" ] || fail "$soname is not installed"
+  cp -L "$path" "$libraries/ffi/$soname"
+  # and what it needs besides glibc and what saqut brings itself
+  while read -r dependency where; do
+    case $dependency in libc.so.6 | libm.so.6 | ld-linux-x86-64.so.2 | /*) continue ;; esac
+    [ -e "$libraries/$dependency" ] || cp -L "$where" "$libraries/ffi/$dependency"
+  done < <(ldd "$path" | awk '$2 == "=>" { print $1, $3 }')
+done
+chmod u+w "$libraries"/ffi/*.so*
+for library in "$libraries"/ffi/*.so*; do patchelf --set-rpath '$ORIGIN' "$library"; done
+
 # their RUNPATH points into the LLVM install; the search path of bin/saqut serves them all
 for library in "$libraries"/*.so*; do patchelf --remove-rpath "$library"; done
 patchelf --remove-rpath "$libraries/ld.lld"
 
 # saqut keeps its symbol table: the debugger names the runtime function a thread waits in from it
 strip --strip-debug "$stage/bin/saqut"
-strip --strip-unneeded "$libraries"/*.so* "$libraries/ld.lld"
+strip --strip-unneeded "$libraries"/*.so* "$libraries"/ffi/*.so* "$libraries/ld.lld"
 strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a" "$libraries/libsaqutrt-profile.a"
 
 # licences: of saQut, of what is in lib/saqut, and of the start files and libraries of the kit
@@ -73,8 +90,11 @@ licence GPL-3.0.txt $share/licenses/spdx/GPL-3.0-only.txt $share/common-licenses
 licence LGPL-2.1.txt $share/licenses/spdx/LGPL-2.1-only.txt $share/common-licenses/LGPL-2.1
 # compiled into saqut and into every program that imports `http`
 licence llhttp.txt third_party/llhttp/LICENSE
-for soname in "$libraries"/*.so*; do
+for soname in "$libraries"/*.so* "$libraries"/ffi/*.so*; do
   case $(basename "$soname") in
+    libsqlite3.so*) licence SQLite.txt $share/doc/libsqlite3-0/copyright $share/licenses/sqlite/LICENSE* $share/licenses/spdx/blessing.txt ;;
+    libcrypto.so*) licence OpenSSL.txt $share/doc/libssl3/copyright $share/licenses/openssl/LICENSE.txt $share/licenses/spdx/Apache-2.0.txt ;;
+    libbrotli*) licence brotli.txt $share/licenses/brotli/LICENSE $share/doc/libbrotli1/copyright ;;
     libz.so*) licence zlib.txt $share/licenses/zlib/LICENSE $share/licenses/zlib-ng/LICENSE.md $share/doc/zlib1g/copyright ;;
     libzstd.so*) licence zstd.txt $share/licenses/zstd/LICENSE $share/doc/libzstd1/copyright ;;
     libxml2.so*) licence libxml2.txt $share/licenses/libxml2/Copyright $share/doc/libxml2/copyright ;;
@@ -92,7 +112,7 @@ else
 fi
 
 # the newest glibc symbol version anything in the package (or a program it builds) asks for
-glibc=$({ objdump -T "$stage/bin/saqut" "$libraries"/*.so* "$libraries/ld.lld"
+glibc=$({ objdump -T "$stage/bin/saqut" "$libraries"/*.so* "$libraries"/ffi/*.so* "$libraries/ld.lld"
           nm "$libraries/libsaqutrt.a" "$libraries"/kit/*.a 2>/dev/null; } |
   grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)
 sed -e "s/@VERSION@/$version/g" -e "s/@GLIBC@/${glibc#GLIBC_}/g" scripts/package/INSTALL.txt >"$stage/INSTALL.txt"
