@@ -60,6 +60,7 @@ class Outline {
                       into);
             return;
         case NodeKind::MemberGroup:
+        case NodeKind::ExternBlock: // the library names give no entry, the functions do
             for (const SyntaxNode *child : node.children)
                 add(*child, into);
             return;
