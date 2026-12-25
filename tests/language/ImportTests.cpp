@@ -92,8 +92,9 @@ void standardAndLocal(const Tree &tree) {
         auto list = paths(tree, text);
         CHECK(has(list, "fs") && has(list, "math") && has(list, "path") && has(list, "stdin") &&
               has(list, "process") && has(list, "utf8"));
-        CHECK(!has(list, "string") && !has(list, "array") && !has(list, "channel") &&
-              !has(list, "sync"));
+        // `fromCodePoint` and `range` are imported; the other two have nothing to import
+        CHECK(has(list, "string") && has(list, "array"));
+        CHECK(!has(list, "channel") && !has(list, "sync"));
         CHECK(has(list, "helper.sqt") && has(list, "geo/") && has(list, "node_modules/"));
         CHECK(!has(list, "main.sqt") && !has(list, ".hidden.sqt") && !has(list, ".git/") &&
               !has(list, "notes.txt") && !has(list, "loop/") && !has(list, "loop"));
