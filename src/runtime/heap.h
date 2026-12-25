@@ -64,6 +64,9 @@ struct Heap {
     Page *pages = nullptr;
     Page *idle = nullptr; // singly linked through `next`
     size_t idleCount = 0;
+    // pages without a live block that stay in `pages` and `partial` (staysListed); together with
+    // `idleCount` never above kLocalIdlePages
+    size_t emptyListed = 0;
     size_t largeCount = 0;
     Page *largePages = nullptr; // large objects in use: other threads unlink them (under a lock)
     Page *largeCache = nullptr; // freed large mappings, singly linked through `next`

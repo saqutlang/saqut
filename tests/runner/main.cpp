@@ -33,6 +33,7 @@ bool takeOption(const char *argument, backend::JitOptions &options, bool &dumpLI
 
 } // namespace
 
+namespace saqut::driver { int heapTests(); }
 int main(int argc, char **argv) {
     backend::JitOptions options;
     bool dumpLIR = false;
@@ -54,8 +55,10 @@ int main(int argc, char **argv) {
         return driver::sqtTests(options, part - 1, parts) ? 1 : 0;
     if (!std::strcmp(suite, "hir"))
         return driver::hirTests(options) ? 1 : 0;
+    if (!std::strcmp(suite, "heap"))
+        return driver::heapTests() ? 1 : 0;
     if (!std::strcmp(suite, "http"))
         return driver::httpParserTests() ? 1 : 0;
-    std::fprintf(stderr, "saqut-tests: unknown suite '%s' (all/sqt/hir/http)\n", suite);
+    std::fprintf(stderr, "saqut-tests: unknown suite '%s' (all/sqt/hir/heap/http)\n", suite);
     return 2;
 }

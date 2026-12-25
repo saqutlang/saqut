@@ -138,6 +138,107 @@ void onlyOpenPageStays() {
     heapDestroy(destination);
 }
 
+// The counter of the listed empty pages against the pages themselves.
+bool countsListedPages(const Heap *heap) {
+    size_t listed = 0;
+    for (const Page *page = heap->pages; page; page = page->next)
+        listed += page->live == 0;
+    return listed == heap->emptyListed &&
+           heap->idleCount + heap->emptyListed <= config::kLocalIdlePages;
+}
+
+// Many classes empty one after another: the listed pages stop at the limit, a page over the limit
+// leaves its list, and a loop at the limit keeps the count.
+void listedPagesAreBounded() {
+    if (heapMallocMode())
+        return;
+    Heap *heap = heapCreate();
+    constexpr size_t kLimit = config::kLocalIdlePages, kClasses = kLimit + 4;
+    bool bounded = true;
+    for (size_t i = 0; i < kClasses; ++i) {
+        void *block = heapAlloc(heap, heapClassBytes(i), BlockKind::Raw);
+        bounded &= countsListedPages(heap);
+        heapFree(block);
+        bounded &= countsListedPages(heap) && heap->emptyListed == (i < kLimit ? i + 1 : kLimit);
+    }
+    check(bounded, "the listed empty pages stop at kLocalIdlePages");
+    check(heapStats(heap).idlePages == kLimit && heapStats(heap).pages == 0,
+          "the listed empty pages are reported as idle");
+    for (int turn = 0; turn < 100; ++turn) {
+        void *over = heapAlloc(heap, heapClassBytes(kLimit), BlockKind::Raw); // no listed page yet
+        heapFree(over);
+        bounded &= heap->emptyListed == kLimit && countsListedPages(heap);
+        void *listed = heapAlloc(heap, heapClassBytes(0), BlockKind::Raw);
+        bounded &= heap->emptyListed == kLimit - 1 && countsListedPages(heap);
+        heapFree(listed);
+        bounded &= heap->emptyListed == kLimit && countsListedPages(heap);
+    }
+    check(bounded, "a loop at the limit keeps the count");
+    std::vector<void *> held;
+    for (size_t i = 0; i < kClasses; ++i)
+        held.push_back(heapAlloc(heap, heapClassBytes(i), BlockKind::Raw));
+    check(heap->emptyListed == 0 && countsListedPages(heap), "the count returns to zero");
+    for (void *block : held)
+        heapFree(block);
+    check(countsListedPages(heap), "releasing everything stays within the limit");
+    heapDestroy(heap);
+}
+
+// Full pages fill the idle list, then a loop next to a full page: the first turn still releases
+// the page, later turns keep it, because the turn took a page from the idle list.
+void listedPageNextToAFullIdleList() {
+    if (heapMallocMode())
+        return;
+    Heap *heap = heapCreate();
+    size_t perPage = (config::kHeapPageBytes - kPageHeaderBytes) / 256;
+    std::vector<void *> blocks;
+    for (size_t i = 0; i < perPage * (config::kLocalIdlePages + 4); ++i)
+        blocks.push_back(heapAlloc(heap, 256, BlockKind::Raw));
+    for (void *block : blocks)
+        heapFree(block);
+    check(countsListedPages(heap) && heapStats(heap).idlePages == config::kLocalIdlePages,
+          "idle and listed pages share one limit");
+    bool bounded = true;
+    for (int turn = 0; turn < 50; ++turn) {
+        void *block = heapAlloc(heap, 64, BlockKind::Raw);
+        bounded &= countsListedPages(heap);
+        heapFree(block);
+        bounded &= countsListedPages(heap);
+    }
+    check(bounded && heap->emptyListed == 2,
+          "a second class gets its listed page within the limit");
+    heapDestroy(heap);
+}
+
+// A listed empty page when its heap is adopted from, emptied by another thread, and retired.
+void listedPageAcrossHeaps() {
+    if (heapMallocMode())
+        return;
+    heapTrimSharedPool();
+    size_t before = heapMappedCount();
+    Heap *source = heapCreate(), *destination = heapCreate();
+    void *block = heapAlloc(source, 64, BlockKind::Object);
+    heapReleaseRemote(block);
+    heapDrainRemote(source);
+    check(source->emptyListed == 1 && countsListedPages(source),
+          "a page emptied by a remote release is listed and counted");
+    heapAdopt(destination, source);
+    check(source->emptyListed == 1 && countsListedPages(source) && countsListedPages(destination) &&
+              destination->emptyListed == 0,
+          "adopting leaves the listed empty page and its count");
+    void *again = heapAlloc(source, 64, BlockKind::Object);
+    check(heapOf(again) == source && source->emptyListed == 0, "the source serves it again");
+    heapFree(again);
+    heapRetire(source);
+    Heap *recycled = heapCreate();
+    check(recycled == source && recycled->emptyListed == 0 && recycled->pages == nullptr,
+          "a retired heap starts again with no listed page");
+    heapDestroy(recycled);
+    heapDestroy(destination);
+    heapTrimSharedPool();
+    check(heapMappedCount() == before, "retiring gives the listed page back");
+}
+
 // K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool
 // (at most kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first,
 // then the pool.
@@ -490,6 +591,9 @@ int heapTests() {
     pageFillsAndEmpties();
     emptiedPageIsTakenAgain();
     onlyOpenPageStays();
+    listedPagesAreBounded();
+    listedPageNextToAFullIdleList();
+    listedPageAcrossHeaps();
     idlePagesAreBounded();
     sharedPoolAcrossThreads();
     largeObjects();

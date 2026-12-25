@@ -1,9 +1,9 @@
 #include "runtime/heap.h"
 #include "runtime/RuntimeFunctions.h"
 
-#include "support/CompilerMutation.h"
 #include "runtime/config.h"
 #include "runtime/rt.h"
+#include "support/CompilerMutation.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -289,6 +289,9 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
     Page *page = heap->partial[(int)kind][classIndex];
     if (!page)
         page = newSmallPage(heap, classIndex, kind);
+    else if (page->live == 0 &&
+             compilerMutation() != 1062) // mutation 1062: a reused page stays counted
+        --heap->emptyListed;
     void *block;
     if (page->freeList) {
         block = page->freeList;
@@ -304,7 +307,7 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
 
 void releasePage(Heap *heap, Page *page) {
     unlinkPage(heap->pages, page);
-    if (heap->idleCount < config::kLocalIdlePages &&
+    if (heap->idleCount + heap->emptyListed < config::kLocalIdlePages &&
         compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
@@ -315,14 +318,20 @@ void releasePage(Heap *heap, Page *page) {
         unmapPage(page, kPage);
 }
 
-// True when an empty page stays where it is: it is the only page of its class with room, so the next
-// request of that class would only set it up again. A loop that allocates and releases one block
-// next to full pages would otherwise unlink and link the page on every turn. Such a page counts as
-// idle (heapStats), and none is kept once the idle list is full.
-bool staysListed(const Heap *heap, const Page *page) {
-    return page->inPartial && page->partialPrevious == nullptr && page->partialNext == nullptr &&
-           heap->idleCount < config::kLocalIdlePages &&
-           compilerMutation() != 1060; // mutation 1060: every empty page leaves its list
+// True when an empty page stays where it is: it is the only page of its class with room, so the
+// next request of that class would only set it up again. A loop that allocates and releases one
+// block next to full pages would otherwise unlink and link the page on every turn. Such a page
+// counts as one of the kLocalIdlePages (Heap::emptyListed). Its free list is dropped, so the inline
+// paths of heapAlloc never serve it and only allocSmall has to take it out of the count.
+bool staysListed(Heap *heap, Page *page) {
+    if (!page->inPartial || page->partialPrevious || page->partialNext ||
+        heap->idleCount + heap->emptyListed >= config::kLocalIdlePages ||
+        compilerMutation() == 1060) // mutation 1060: every empty page leaves its list
+        return false;
+    page->freeList = nullptr;
+    page->bumped = 0;
+    ++heap->emptyListed;
+    return true;
 }
 
 void freeSmall(Heap *heap, Page *page, void *block) {
@@ -597,6 +606,7 @@ void heapRetire(Heap *heap) {
         }
         heap->pages = heap->largePages = heap->idle = heap->largeCache = nullptr;
         heap->idleCount = heap->largeCount = heap->largeCacheBytes = 0;
+        heap->emptyListed = 0;
         std::memset(heap->partial, 0, sizeof heap->partial);
     }
     std::lock_guard<std::recursive_mutex> guard(gSharedLists);
