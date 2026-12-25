@@ -5,7 +5,9 @@
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
+#include <cerrno>
 #include <cstdio>
+#include <sys/socket.h>
 #include <unordered_map>
 
 namespace saqut::rt {
@@ -60,6 +62,17 @@ bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachm
     return true;
 }
 
+bool netIsQuiet(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return false;
+    std::lock_guard<std::mutex> lock(record->lock);
+    char byte;
+    return record->descriptor >= 0 &&
+           recv(record->descriptor, &byte, 1, MSG_PEEK | MSG_DONTWAIT) < 0 &&
+           (errno == EAGAIN || errno == EWOULDBLOCK);
+}
+
 std::shared_ptr<NetAttachment> netAttachment(int64_t connection) {
     std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
     if (!record)
@@ -72,6 +85,16 @@ void netWakeWriters(NetRecord &record) {
     for (ThreadRef waiter : record.writersWaiting)
         unparkThread(waiter);
     record.writersWaiting.clear();
+}
+
+std::shared_ptr<NetAttachment> netDetach(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return nullptr;
+    std::lock_guard<std::mutex> lock(record->lock);
+    std::shared_ptr<NetAttachment> attachment = std::move(record->attachment);
+    record->attachment = nullptr;
+    return attachment;
 }
 
 void netRemove(int64_t id, NetKind kind) {

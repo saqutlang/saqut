@@ -254,9 +254,12 @@ void FlowChecker::checkReturn(const SyntaxNode &node) {
 void FlowChecker::checkForEach(const SyntaxNode &node) {
     check_.scopes.pushScope();
     Ty declared = types_.resolveType(*node.children[0]);
+    bool twoNames = node.children.size() > 3;
     if (const SyntaxNode *subject = bytesSubject(*node.children[1])) {
         // `s.bytes()` (DECISIONS.md K-76): the bytes of a string, the loop variable is a `byte`
         Ty text = check_.expressions.checkValue(*subject, Ty::Error);
+        if (twoNames)
+            reportSecondName(node);
         if (text != Ty::Error && text != Ty::String)
             report(DiagnosticCode::TypeMismatch, *subject,
                    "`bytes()` needs a string, found " + tyName(text));
@@ -270,6 +273,13 @@ void FlowChecker::checkForEach(const SyntaxNode &node) {
     // an array literal takes its element type from the loop variable
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
     Ty sequence = check_.expressions.checkValue(*node.children[1], sequenceHint);
+    bool walkedClass = sequence != Ty::Error && !isChannelTy(sequence) &&
+                       sequence.structInfo() != nullptr &&
+                       sequence.structInfo()->classInfo != nullptr;
+    if (walkedClass)
+        return checkClassForEach(node, declared, sequence);
+    if (twoNames && sequence != Ty::Error)
+        reportSecondName(node);
     if (sequence == Ty::String) {
         // a string gives its letters as `uint` code points or one-letter `string`s (DECISIONS.md
         // K-76)
@@ -309,9 +319,21 @@ void FlowChecker::checkForEach(const SyntaxNode &node) {
     checkForEachBody(node, declared, sequence.is(TyKind::Array));
 }
 
+// Only a walk over a class gives two names; an array's index has no for-each form.
+void FlowChecker::reportSecondName(const SyntaxNode &node) {
+    report(DiagnosticCode::ForEachIndexNotSupported, *node.children[3],
+           "two loop variables are only for a class with `key()` and `value()`",
+           "use a classic `for (let i : int = 0; i < n; i += 1)` loop when you need the index");
+}
+
 // The part every for-each source shares: declare the loop variable and check the body.
 void FlowChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool overArray) {
     check_.scopes.declare(node, std::string(node.text), {declared, node.isConst, false});
+    if (node.children.size() > 3) {
+        const SyntaxNode &second = *node.children[3];
+        check_.scopes.declare(second, std::string(second.text),
+                              {types_.resolveType(*second.children[0]), second.isConst, false});
+    }
     std::vector<bool> before = check_.scopes.assignmentState();
     ++body_.function.loopDepth;
     body_.function.eachLoops.push_back(overArray);

@@ -1,0 +1,323 @@
+// for-each over a class (DECISIONS.md K-161): own walkers, `Map`, `Set`, every way out of the
+// loop. The maps and sets here are walked without importing their walker types.
+import { Map } from "map";
+import { Set, setOf } from "set";
+
+class CountdownWalk {
+    private left : int;
+
+    CountdownWalk(from_ : int) {
+        this.left = from_ + 1;
+    }
+
+    public bool next() {
+        this.left -= 1;
+        return this.left > 0;
+    }
+
+    public int value() {
+        return this.left;
+    }
+}
+
+class Countdown {
+    public CountdownWalk iterator() {
+        return new CountdownWalk(3);
+    }
+}
+
+// a private `key()` does not ask for two names
+class Named {
+    public value : int;
+
+    Named(value_ : int) {
+        this.value = value_;
+    }
+}
+
+class OneWalk {
+    private done : bool;
+    private item : Named;
+
+    OneWalk(item_ : Named) {
+        this.item = item_;
+        this.done = false;
+    }
+
+    private int key() {
+        return 0;
+    }
+
+    public bool next() {
+        if (this.done) {
+            return false;
+        }
+        this.done = true;
+        return this.key() == 0;
+    }
+
+    public Named value() {
+        return this.item;
+    }
+}
+
+class One {
+    public OneWalk iterator() {
+        return new OneWalk(new Named(41));
+    }
+}
+
+class Walk {
+    protected left : int;
+
+    Walk() {
+        this.left = 0;
+    }
+
+    public virtual bool next() {
+        this.left += 1;
+        return this.left <= 2;
+    }
+
+    public virtual string value() {
+        return "base " + this.left.toString();
+    }
+}
+
+class LongWalk extends Walk {
+    public override bool next() {
+        this.left += 1;
+        return this.left <= 3;
+    }
+
+    public override string value() {
+        return "long " + this.left.toString();
+    }
+}
+
+class Walkable {
+    public virtual Walk iterator() {
+        return new Walk();
+    }
+}
+
+class LongWalkable extends Walkable {
+    public override Walk iterator() {
+        return new LongWalk();
+    }
+}
+
+interface Source {
+    BoxWalk<string> iterator();
+}
+
+class BoxWalk<T> {
+    private items : T[];
+    private position : int;
+
+    BoxWalk(items_ : T[]) {
+        this.items = items_;
+        this.position = -1;
+    }
+
+    public bool next() {
+        this.position += 1;
+        return this.position < this.items.length;
+    }
+
+    public T value() {
+        return this.items[this.position];
+    }
+}
+
+class Box<T> {
+    private items : T[];
+
+    Box(items_ : T[]) {
+        this.items = items_;
+    }
+
+    public BoxWalk<T> iterator() {
+        return new BoxWalk<T>(this.items);
+    }
+}
+
+class Words implements Source {
+    public BoxWalk<string> iterator() {
+        return new BoxWalk<string>(["a" + "b", "c" + "d"]);
+    }
+}
+
+Set<string> makeSet() {
+    print("makeSet");
+    return setOf(["x" + "1", "y" + "2"]);
+}
+
+Result<int> parseAll(map : Map<string, string>) {
+    let total : int = 0;
+    for (const name : string, text : string in map) {
+        total += int.parse(text)?;
+    }
+    return total;
+}
+
+int firstAbove(set : Set<int>, limit : int) {
+    for (const value : int in set) {
+        for (const other : int in set) {
+            if (value + other > limit) {
+                return value;
+            }
+        }
+    }
+    return -1;
+}
+
+int sumBox<T>(box : Box<T>) {
+    let count : int = 0;
+    for (const item : T in box) {
+        count += 1;
+    }
+    return count;
+}
+
+int main() {
+    for (const n : int in new Countdown()) {
+        print(n);
+    }
+    for (let n : Named in new One()) {
+        n.value += 1;
+        print(n.value);
+    }
+
+    let counts : Map<string, int> = new Map<string, int>();
+    counts.set("a" + "a", 1);
+    counts.set("bb", 2);
+    counts.set("cc", 3);
+    for (const name : string, count : int in counts) {
+        for (let other : string, size : int in counts) {
+            if (size == 1) {
+                continue;
+            }
+            if (size == 3) {
+                break;
+            }
+            other = other + "!";
+            print(name + " " + other + " " + (count + size).toString());
+        }
+        // changing the value of a key that is there is allowed
+        counts.set(name, count * 10);
+    }
+    for (const name : string, count : int in counts) {
+        print(name + "=" + count.toString());
+    }
+    // removed keys leave holes that are skipped
+    counts.remove("bb");
+    for (const name : string, count : int in counts) {
+        print("left " + name);
+    }
+
+    for (const word : string in makeSet()) {
+        print(word);
+    }
+    let empty : Set<int> = new Set<int>();
+    for (const value : int in empty) {
+        print("never");
+    }
+    empty.add(1);
+    empty.remove(1);
+    for (const value : int in empty) {
+        print("never");
+    }
+    print(firstAbove(setOf([1, 5, 9]), 9));
+
+    // null is a value like any other: it does not end the walk
+    let gaps : Map<string, opt<string>> = new Map<string, opt<string>>();
+    gaps.set("one", null);
+    gaps.set("two", "v" + "2");
+    gaps.set("three", null);
+    for (const name : string, text : opt<string> in gaps) {
+        print(name + " " + (text ?? "none"));
+    }
+    for (const item : opt<int> in new Box<opt<int>>([null, 7, null])) {
+        print(item ?? -1);
+    }
+
+    let lists : Map<int, string[]> = new Map<int, string[]>();
+    lists.set(1, ["p" + "q"]);
+    for (const id : int, list : string[] in lists) {
+        list.push("r");
+    }
+    for (const id : int, list : string[] in lists) {
+        print(list.length);
+    }
+
+    for (const text : string in new LongWalkable()) {
+        print(text);
+    }
+    let source : Source = new Words();
+    for (const text : string in source) {
+        print(text);
+    }
+    print(sumBox(new Box<string>(["m", "n"])));
+
+    let joined : string[] = for (const word : string in setOf(["k", "l"])) {
+        yield word + word;
+    };
+    print(joined.join(","));
+
+    let texts : Map<string, string> = new Map<string, string>();
+    texts.set("a", "1" + "0");
+    texts.set("b", "no" + "pe");
+    print(parseAll(texts) catch problem {
+        yield -5;
+    });
+
+    // the walker by hand
+    let it : CountdownWalk = new Countdown().iterator();
+    while (it.next()) {
+        print(it.value() * 100);
+    }
+    counts.forEach(void(name : string, count : int) {
+        counts.set(name, count + 1);
+        print(name + ">" + count.toString());
+    });
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 2
+// OUTPUT: 1
+// OUTPUT: 42
+// OUTPUT: aa bb! 3
+// OUTPUT: bb aa! 12
+// OUTPUT: bb bb! 4
+// OUTPUT: cc aa! 13
+// OUTPUT: cc bb! 23
+// OUTPUT: aa=10
+// OUTPUT: bb=20
+// OUTPUT: cc=30
+// OUTPUT: left aa
+// OUTPUT: left cc
+// OUTPUT: makeSet
+// OUTPUT: x1
+// OUTPUT: y2
+// OUTPUT: 1
+// OUTPUT: one none
+// OUTPUT: two v2
+// OUTPUT: three none
+// OUTPUT: -1
+// OUTPUT: 7
+// OUTPUT: -1
+// OUTPUT: 2
+// OUTPUT: long 1
+// OUTPUT: long 2
+// OUTPUT: long 3
+// OUTPUT: ab
+// OUTPUT: cd
+// OUTPUT: 2
+// OUTPUT: kk,ll
+// OUTPUT: -5
+// OUTPUT: 300
+// OUTPUT: 200
+// OUTPUT: 100
+// OUTPUT: aa>10
+// OUTPUT: cc>30

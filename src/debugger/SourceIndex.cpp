@@ -82,7 +82,10 @@ class SourceWalker {
             break;
         case NodeKind::ForEachStatement:
         case NodeKind::ForEachExpression:
-            declare(node, startLine(node), step, {"", endLine(node), false, true});
+        case NodeKind::ForEachValue:
+            declare(node, startLine(node), step,
+                    {"", node.kind == NodeKind::ForEachValue ? step.scopeEnd : endLine(node), false,
+                     true});
             break;
         case NodeKind::Struct:
         case NodeKind::Class:

@@ -1,0 +1,126 @@
+// `replyFile`, the request helpers, cookies and `upgrade`, client and server in one program.
+// OUTPUT: 200 text/plain; charset=utf-8 0123456789
+// OUTPUT: 206 bytes 2-4/10 234
+// OUTPUT: 304 0
+// OUTPUT: replyFile "no/such": not a file
+// OUTPUT: [a=b c][a=] [s=1]
+// OUTPUT: sid=x; Domain=example.com; Max-Age=0
+// OUTPUT: setCookie "sid": `sameSite` is Strict, Lax or None
+// OUTPUT: upgrade: the request does not ask for one
+// OUTPUT: ping
+// NO_LEAK
+import { httpListen, httpFetch, textResponse, headerValue, cookies, setCookie, HttpServer,
+         HttpExchange, HttpHeader, HttpResponse, HttpFetch, CookieOptions } from "http";
+import { QueryPair } from "url";
+import { tcpConnect, Connection } from "net";
+import { writeFile, createTempFile, removeFile } from "fs";
+
+string shown(pairs : QueryPair[]) {
+    let out : string = "";
+    for (const pair : QueryPair in pairs) {
+        out = out + "[" + pair.name + "=" + pair.value + "]";
+    }
+    return out;
+}
+
+Result<void> answer(exchange : HttpExchange, path : string, said : channel<string>) {
+    let none : HttpHeader[] = [];
+    if (exchange.request.path == "/file") {
+        exchange.replyFile(path)?;
+    } else if (exchange.request.path == "/missing") {
+        exchange.replyFile("no/such") catch e {
+            exchange.reply(textResponse(404, e.message))?;
+        };
+    } else if (exchange.request.path == "/pairs") {
+        exchange.reply(textResponse(200, shown(exchange.request.queryPairs()) + " "
+                                         + shown(cookies(exchange.request))))?;
+    } else if (exchange.request.path == "/switch") {
+        let headers : HttpHeader[] = [{name = "Upgrade", value = "echo"}];
+        let connection : Connection = exchange.upgrade(headers) catch e {
+            exchange.reply(textResponse(400, e.message))?;
+            return;
+        };
+        let part : byte[] = connection.read(100)?;
+        connection.write(part)?;
+        connection.close();
+    }
+    return;
+}
+
+void serve(server : HttpServer, path : string, said : channel<string>) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        answer(exchange, path, said) catch e {
+            print(e.message);
+        };
+    }
+}
+
+Result<HttpResponse> get(url : string, name : string, value : string) {
+    let headers : HttpHeader[] = [{name = name, value = value}];
+    let fetch : HttpFetch = {url = url, headers = headers};
+    return httpFetch(fetch);
+}
+
+string header(response : HttpResponse, name : string) {
+    return headerValue(response.headers, name) ?? "?";
+}
+
+Result<void> run(path : string) {
+    writeFile(path, "0123456789" as byte[])?;
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    let said : channel<string> = channel<string>(1);
+    spawn serve(copy server, path, said);
+    let base : string = "http://127.0.0.1:" + server.port.toString();
+    let whole : HttpResponse = get(base + "/file", "X", "1")?;
+    print(whole.status.toString() + " " + header(whole, "content-type") + " "
+          + whole.body as string);
+    let part : HttpResponse = get(base + "/file", "Range", "bytes=2-4")?;
+    print(part.status.toString() + " " + header(part, "content-range") + " " + part.body as string);
+    let same : HttpResponse = get(base + "/file", "If-None-Match", header(whole, "etag"))?;
+    print(same.status.toString() + " " + same.body.length.toString());
+    print(get(base + "/missing", "X", "1")?.body as string);
+    print(get(base + "/pairs?a=b+c&a", "Cookie", "s=1")?.body as string);
+    let options : CookieOptions = {domain = "example.com", maxAge = 0};
+    print(setCookie("sid", "x", options)?.value);
+    let wrong : CookieOptions = {sameSite = "lax"};
+    let header_ : HttpHeader = setCookie("sid", "x", wrong) catch e {
+        print(e.message);
+        yield {name = "", value = ""};
+    };
+    print(get(base + "/switch", "X", "1")?.body as string);
+    let raw : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    raw.write("GET /switch HTTP/1.1\r\nHost: t\r\nConnection: upgrade\r\nUpgrade: echo\r\n\r\n"
+              as byte[])?;
+    let head : string = "";
+    while (!head.contains("\r\n\r\n")) {
+        head = head + raw.read(1)? as string;
+    }
+    raw.write("ping" as byte[])?;
+    print(raw.read(100)? as string);
+    raw.close();
+    server.close();
+    return;
+}
+
+int main() {
+    let path : string = createTempFile("saqut-http-") catch e {
+        print(e.message);
+        return 1;
+    };
+    let file : string = path + ".txt";
+    run(file) catch e {
+        print(e.message);
+    };
+    removeFile(file) catch e {
+        print(e.message);
+    };
+    removeFile(path) catch e {
+        print(e.message);
+    };
+    return 0;
+}

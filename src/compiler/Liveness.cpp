@@ -112,7 +112,10 @@ class Liveness {
             });
         else if (node.kind == NodeKind::ForEachStatement ||
                  node.kind == NodeKind::ForEachExpression) {
-            scoped({std::string(node.text)}, [&] { loop(nullptr, node.children[2], nullptr); });
+            std::vector<std::string> names{std::string(node.text)};
+            if (node.children.size() > 3)
+                names.emplace_back(node.children[3]->text);
+            scoped(names, [&] { loop(nullptr, node.children[2], nullptr); });
             walk(*node.children[1]);
         } else {
             loop(node.children[0], node.children[1], nullptr);

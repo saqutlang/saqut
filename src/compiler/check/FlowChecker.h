@@ -52,6 +52,11 @@ class FlowChecker : private CheckerPart {
     void checkFor(const frontend::SyntaxNode &node);
     void checkForEach(const frontend::SyntaxNode &node);
     void checkForEachBody(const frontend::SyntaxNode &node, Ty declared, bool overArray);
+    void reportSecondName(const frontend::SyntaxNode &node);
+    void checkClassForEach(const frontend::SyntaxNode &node, Ty declared, Ty sequence);
+    // The public `name()` of the walked class, its signature bound to `owner`; reports otherwise.
+    MethodInfo *walkMethod(const frontend::SyntaxNode &at, Ty owner, const std::string &name,
+                           Ty &result);
     void checkReturn(const frontend::SyntaxNode &node);
     void unifyYield(YieldContext &context, const frontend::SyntaxNode &at, Ty type);
     Ty finishYield(const YieldContext &context, const frontend::SyntaxNode &node, bool complete);

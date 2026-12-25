@@ -30,6 +30,10 @@
 | Tek başına yazılan `catch` ve `else` bloğu `yield` istemez | `save() catch e { print(e.message); };` | birleşti | **yazılacak:** `errors` sayfası, `fs` sayfasındaki cümle |
 | HTTP istemcisi: yönlendirme, zaman aşımı, bağlantıyı yeniden kullanma, parça parça okuma | `httpGet("http://localhost:8080/")?` | birleşti | **yazılacak:** `http` sayfası (HTTPS yok, önüne nginx) |
 | HTTP sunucusu parça parça gönderir ve alır, sınırları ayarlanır | `exchange.start(200, headers)?`, `body.write(data)?`, `exchange.read(65536)?` | birleşti | **yazılacak:** `http` sayfası |
+| HTTP: dosyayı belleğe almadan gönderme (`Range`, `ETag`), form, çerez, dosya yükleme, bağlantıyı devralma (`upgrade`), istemcinin adresi | `exchange.replyFile(path)?`, `parseMultipart(request)?`, `setCookie("id", "7", options)?` | birleşti | **yazılacak:** `http` sayfası, `examples/fetch.sqt`, `events.sqt`, `upload.sqt` ile |
+| `net`: `connection.localAddress()`, `lookup(name)` | `lookup("localhost")?` | birleşti | **yazılacak:** `net` sayfası |
+| `for..in` `Map`, `Set` ve `iterator()` yazan class'ları gezer; gezerken anahtar eklemek ya da silmek panic. `forEach` artık kopya üzerinde gezmez, aynı kural onda da geçerli | `for (const name : string, count : int in counts)` | birleşti | **yazılacak:** `map` ve `classes` sayfaları |
+| Yanlış yazılan üye adında yakın ad; genel üyeler de listede | `a.mxa()` → did you mean `max`? | birleşti | gerekmez |
 | `url`: adres ve sorgu ayrıştırma, kurma | `parseUrl(text)?`, `parseQuery("a=1&b=2")?` | birleşti | **yazılacak:** yeni sayfa `url` |
 | Metin ve dizi ekleri: `toUpper`, `padStart`, `repeat`, `lines`, `words`; `sort(compare)`, `min`, `max`, `sum`, `chunk`, `zip` | `"istanbul".toUpper("tr")` → `İSTANBUL` | birleşti | **yazılacak:** `string-members` ve `array-members` sayfalarına ekler, `examples/table.sqt` ile |
 | LLVM ne yaptı, derleme süresi nereye gitti | `saqut ir x.sqt --why`, `saqut run x.sqt --perf`, `saqut build x.sqt --trace` | birleşti | **yazılacak:** `cli` sayfasına üç başlık. Not: "vectorized" yazan döngü çalışırken yine tek tek yürüyebilir (diziler üst üste binerse) |

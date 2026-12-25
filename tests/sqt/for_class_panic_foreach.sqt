@@ -1,0 +1,15 @@
+// `forEach` walks the map itself: an action that removes a key panics like the loop does.
+// OUTPUT: 1
+// PANIC: panic: map or set changed during for-each
+import { Map } from "map";
+
+int main() {
+    let counts : Map<int, int> = new Map<int, int>();
+    counts.set(1, 1);
+    counts.set(2, 2);
+    counts.forEach(void(key : int, value : int) {
+        print(key);
+        counts.remove(2);
+    });
+    return 0;
+}

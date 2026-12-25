@@ -35,7 +35,7 @@ class MemberChecker : private CheckerPart {
     // is already the answer (nothing: reported).
     struct MemberLookup {
         std::optional<MemberSignature> member;
-        std::string owner, available; // for the "has no member" diagnostic
+        std::string owner, available, similar; // for the "has no member" diagnostic
         bool decided = false;
     };
     static MemberLookup found(std::optional<MemberSignature> member);

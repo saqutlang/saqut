@@ -177,6 +177,32 @@ void outline() {
     CHECK_EQ(symbols[4].detail, "int main()");
 }
 
+// The two names of a walk over a class (DECISIONS.md K-161): definition, hover, uses, completion.
+void walkedNames() {
+    Case c = load({{"main.sqt", "import { Map } from \"map\";\n"
+                                "int main() {\n"
+                                "  let m : Map<string, int> = new Map<string, int>();\n"
+                                "  for (const $1name : string, $2count : int in m) {\n"
+                                "    print($3name + $4count.toString());\n"
+                                "    $5;\n"
+                                "  }\n"
+                                "  return 0;\n}\n"}});
+    CHECK(jumps(c, 3, 1));
+    CHECK(jumps(c, 4, 2));
+    CHECK(jumps(c, 2, 2));
+    auto name = c.analysis->hoverAt(c.file(), c.at(3));
+    CHECK(name && name->signature == "const name : string");
+    auto count = c.analysis->hoverAt(c.file(), c.at(2));
+    CHECK(count && count->signature == "const count : int");
+    CHECK_EQ(c.analysis->referencesAt(c.file(), c.at(2)).size(), 2u);
+    bool sawName = false, sawCount = false;
+    for (const Completion &item : c.analysis->completionsAt(c.file(), c.at(5))) {
+        sawName = sawName || item.name == "name";
+        sawCount = sawCount || item.name == "count";
+    }
+    CHECK(sawName && sawCount);
+}
+
 } // namespace
 
 void testDefinitions() {
@@ -189,6 +215,7 @@ void testDefinitions() {
     realFiles();
     lateLocalInLock();
     writtenTypeArguments();
+    walkedNames();
 }
 
 } // namespace saqut::language::testing

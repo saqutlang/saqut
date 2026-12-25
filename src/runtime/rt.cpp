@@ -1,3 +1,4 @@
+#include "runtime/http_client.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/net.h"
@@ -101,6 +102,8 @@ const char *panicMessage(int32_t code) {
         return "out of memory";
     case PANIC_LENGTH_CHANGED:
         return "array length changed during for-each";
+    case PANIC_WALK_CHANGED:
+        return "map or set changed during for-each";
     case PANIC_NUMBER_FORMAT:
         return "the text is not a valid number";
     case PANIC_NUMBER_RANGE:
@@ -135,8 +138,10 @@ bool strictLeaks() { return gStrictLeaks; }
 void setStrictLeaks(bool on) { gStrictLeaks = on; }
 void setDebugChecks(bool on) { gDebugChecks = on; }
 void finishProgram(bool debugReport) {
-    if (gDebugChecks)
+    if (gDebugChecks) {
+        httpClientDropIdle(); // kept connections are not left open by the program
         netReportUnclosed();
+    }
     drainHandles(); // before the last collection: what it releases may be cyclic
     finishCycles(currentMemory(), debugReport);
     Isolate *isolate = currentIsolate();
