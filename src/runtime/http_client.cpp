@@ -9,6 +9,7 @@
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -21,7 +22,8 @@ struct Incoming {
     explicit Incoming(bool head) : parser(head) {}
     HttpResponseParser parser;
     std::string key;
-    int64_t connection = 0; // 0: given back or closed
+    // 0: given back or closed. Atomic: `close` reads it while the reading thread lets go of it.
+    std::atomic<int64_t> connection{0};
     uint64_t timer = 0;
     int64_t deadline = 0;
     int timeout = 0;
@@ -61,16 +63,16 @@ void disarm(Incoming &incoming) {
 
 // Closes or keeps the connection.
 void release(Incoming &incoming, bool keep) {
-    if (!incoming.connection)
-        return;
     disarm(incoming);
+    int64_t connection = incoming.connection.exchange(0); // whoever gets it closes it, once
+    if (!connection)
+        return;
     if (keep && !(incoming.deadline && nowNanos() >= incoming.deadline)) {
-        netSetTimeout(incoming.connection, 0);
-        httpPoolPut(incoming.key, incoming.connection);
+        netSetTimeout(connection, 0);
+        httpPoolPut(incoming.key, connection);
     } else {
-        netCloseConnection(incoming.connection);
+        netCloseConnection(connection);
     }
-    incoming.connection = 0;
 }
 
 // One read from the connection into the parser; `silent`: nothing has arrived at all.
@@ -166,21 +168,21 @@ bool httpClientHead(int64_t id, HttpResponseData &response) {
 }
 
 bool httpClientRead(int64_t id, int64_t max, std::string &into, std::string &why) {
-    auto incoming = find(id);
-    if (!incoming) {
-        why = "the response is closed";
-        return false;
-    }
     if (max < 1) {
         why = "`max` must be at least 1";
         return false;
     }
+    std::shared_ptr<Incoming> incoming;
     {
+        // found and marked in one step: `close` then knows who lets go of the connection
         std::lock_guard<std::mutex> lock(table().lock);
-        if (incoming->busy) {
-            why = "another thread is reading the response";
+        auto found = table().responses.find(id);
+        if (found == table().responses.end() || found->second->busy) {
+            why = found == table().responses.end() ? "the response is closed"
+                                                   : "another thread is reading the response";
             return false;
         }
+        incoming = found->second;
         incoming->busy = true;
     }
     std::string &body = incoming->parser.body();
@@ -224,8 +226,9 @@ void httpClientClose(int64_t id) {
         table().responses.erase(found);
     }
     if (busy) { // wakes the reader, which releases the record itself
-        if (incoming->connection)
-            netCloseConnection(incoming->connection);
+        int64_t connection = incoming->connection.exchange(0);
+        if (connection)
+            netCloseConnection(connection);
     } else {
         release(*incoming, false);
     }
