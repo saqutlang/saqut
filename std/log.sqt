@@ -4,7 +4,7 @@
 // and control characters are escaped, so a text cannot forge a second line.
 // Panic codes: none.
 
-import { nowMillis } from "time";
+import { utcNow } from "time";
 import { env } from "sys";
 import { write as logWriteStderr } from "stderr";
 import { isErrorTTY } from "terminal";
@@ -136,36 +136,6 @@ export Logger with(self : Logger, key : string, value : bool) {
     return self.with(key, value.toString());
 }
 
-// ======== time
-
-string logDigits(value : long, width : int) {
-    return value.toString().padStart(width, "0");
-}
-
-// `milliseconds` since 1970 as `YYYY-MM-DDTHH:MM:SSZ`, in the Gregorian calendar; only for the
-// years 1970 to 9999, the clock of a computer. The date is counted in eras of 400 years that
-// begin on the first of March, so that the leap day is the last day.
-string logTime(milliseconds : long) {
-    let seconds : long = milliseconds / 1000;
-    let days : long = seconds / 86400 + 719468;
-    let inDay : long = seconds % 86400;
-    let era : long = days / 146097;
-    let dayOfEra : long = days % 146097;
-    let yearOfEra : long = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365;
-    let dayOfYear : long = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-    let shifted : long = (5 * dayOfYear + 2) / 153; // the month counted from March
-    let day : long = dayOfYear - (153 * shifted + 2) / 5 + 1;
-    let month : long = shifted + 3;
-    let year : long = yearOfEra + era * 400;
-    if (month > 12) {
-        month -= 12;
-        year += 1;
-    }
-    return logDigits(year, 4) + "-" + logDigits(month, 2) + "-" + logDigits(day, 2) + "T" +
-           logDigits(inDay / 3600, 2) + ":" + logDigits(inDay / 60 % 60, 2) + ":" +
-           logDigits(inDay % 60, 2) + "Z";
-}
-
 // ======== writing
 
 string logLevelName(level : LogLevel) {
@@ -203,8 +173,9 @@ void logWrite(logger : Logger, level : LogLevel, message : string) {
     if ((level as int) < (logger.level as int)) {
         return;
     }
-    let line : string = "[" + logTime(nowMillis()) + "] " + logLevelShown(level, logger.colored) +
-                        " " + logEscaped(message, false) + logger.fields + "\n";
+    let time : string = utcNow().format("yyyy-MM-ddTHH:mm:ss'Z'");
+    let line : string = "[" + time + "] " + logLevelShown(level, logger.colored) + " " +
+                        logEscaped(message, false) + logger.fields + "\n";
     let file : File = logger.file else {
         logToErrors(line);
         return;

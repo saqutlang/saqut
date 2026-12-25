@@ -23,8 +23,8 @@ void TypeChecker::checkReachedStandard() {
 
     std::vector<const void *> work;
     // conversions of `as`, `s.length` and `<` on strings (emit/*Emitter.cpp)
-    for (const char *name : {"stringToCodePoints", "formatInteger", "quoteText", "arrayToString", "boolText",
-                             "parseInteger", "letterCount", "compareStrings"})
+    for (const char *name : {"stringToCodePoints", "formatInteger", "quoteText", "arrayToString",
+                             "boolText", "parseInteger", "letterCount", "compareStrings"})
         work.push_back(program_.standardFunctions.at(name));
     auto follow = [&](const void *owner) {
         auto node = program_.useGraph.find(owner);
