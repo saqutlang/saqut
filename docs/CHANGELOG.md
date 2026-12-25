@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Panic'le ölen thread'in açık bıraktıkları kapanır | dosya, soket, sunucu, HTTP isteği (istemci hemen `500` alır), süreç boruları; normal bitişte hiçbir şey kapanmaz; `move` ile gönderilen kaynak alanın olur, `copy` ile verilenin sahibi değişmez | birleşti, denetlendi | bekliyor: thread'ler (panic), dosyalar, net, http, process ("thread ölse de bağlantı açık kalır" anlamındaki cümleler silinir) |
 | `decimal` kanal, kilit ve atomik içinde | `channel<decimal>(8)`, `mutex<decimal>(0.0)`, `atomic<decimal>(0.0)`; `atomic` toplaması taşarsa her kipte panic | birleşti, denetlendi | bekliyor: decimal ("cannot hold a `decimal` for now" cümlesi silinir), kilitler ve kanal/mutex/atomic üyeleri (`atomic` tipleri listesi) |
 | Üslü `decimal` sabiti | `let x : decimal = 1e3;` | birleşti, denetlendi | bekliyor: decimal, sabitler (üs artık hata değil) |
 | `exec` dizi sabitini tipsiz yazdırır | `saqut exec '[1, 2]'` | birleşti, denetlendi | bekliyor: komut satırı |
