@@ -8,7 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
-| Kısa ömürlü tek nesne döngüsü daha hızlı | aynı boydaki nesneler sayfaları doldurmuşken `new`/bırak döngüsü | birleşmeyi bekliyor (`ayirici` dalı) | anlatılmaz (sürüm notu) |
+| Kısa ömürlü tek nesne döngüsü daha hızlı | aynı boydaki nesneler sayfaları doldurmuşken `new`/bırak döngüsü | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Sondaki virgül | `[1, 2,]`, `enum E { A, B, }` | birleşti, denetlendi | bekliyor: diziler, enum |
 | `run` ve `build` da uyarı gösterir | `saqut run x.sqt`: bakılmayan `Result` uyarısı stderr'e, program başlamadan önce; çıkış kodu ve stdout aynı | birleşti, denetlendi | bekliyor: hatalar ("saqut check and the editor warn" cümlesi), komut satırı |
 | Kaynak açılırken ölen thread de bir şey sızdırmaz | bağlanırken, dosya açarken, `exec` beklerken panic | birleşti, denetlendi | anlatılmaz (sürüm notu; beta.2'nin "bilinen sorunlar"ı) |
