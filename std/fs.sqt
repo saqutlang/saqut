@@ -38,7 +38,7 @@ string fsMessageTwo(operation : string, from_ : string, to : string) {
 export Result<byte[]> readFile(path : string) {
     let data : byte[] = [];
     if (!fsRead(path, 0, -1, data)) {
-        return Error(fsMessage("readFile", path));
+        return __systemError(fsMessage("readFile", path));
     }
     return data;
 }
@@ -51,7 +51,7 @@ export Result<byte[]> readFile(path : string, offset : long, size : int) {
         wanted = -2; // refused: -1 would mean "to the end"
     }
     if (!fsRead(path, offset, wanted, data)) {
-        return Error(fsMessage("readFile", path));
+        return __systemError(fsMessage("readFile", path));
     }
     return data;
 }
@@ -61,14 +61,14 @@ export Result<byte[]> readFile(path : string, offset : long, size : int) {
 // Creates the file or replaces its content; an existing file keeps its permissions.
 export Result<void> writeFile(path : string, data : byte[]) {
     if (!fsWrite(path, data, 0)) {
-        return Error(fsMessage("writeFile", path));
+        return __systemError(fsMessage("writeFile", path));
     }
     return;
 }
 
 export Result<void> appendFile(path : string, data : byte[]) {
     if (!fsWrite(path, data, 1)) {
-        return Error(fsMessage("appendFile", path));
+        return __systemError(fsMessage("appendFile", path));
     }
     return;
 }
@@ -77,7 +77,7 @@ export Result<void> appendFile(path : string, data : byte[]) {
 export Result<void> createFile(path : string) {
     let nothing : byte[] = [];
     if (!fsWrite(path, nothing, 2)) {
-        return Error(fsMessage("createFile", path));
+        return __systemError(fsMessage("createFile", path));
     }
     return;
 }
@@ -85,14 +85,14 @@ export Result<void> createFile(path : string) {
 // Replaces an existing destination; copying a file onto itself fails.
 export Result<void> copyFile(from_ : string, to : string) {
     if (!fsCopy(from_, to)) {
-        return Error(fsMessageTwo("copyFile", from_, to));
+        return __systemError(fsMessageTwo("copyFile", from_, to));
     }
     return;
 }
 
 export Result<void> renameFile(from_ : string, to : string) {
     if (!fsRename(from_, to)) {
-        return Error(fsMessageTwo("renameFile", from_, to));
+        return __systemError(fsMessageTwo("renameFile", from_, to));
     }
     return;
 }
@@ -100,7 +100,7 @@ export Result<void> renameFile(from_ : string, to : string) {
 // A file or a symbolic link, not a directory.
 export Result<void> removeFile(path : string) {
     if (!fsRemove(path)) {
-        return Error(fsMessage("removeFile", path));
+        return __systemError(fsMessage("removeFile", path));
     }
     return;
 }
@@ -124,7 +124,7 @@ export bool isDirectory(path : string) {
 export Result<bool> isEmpty(path : string) {
     let answer : int = fsEmpty(path);
     if (answer < 0) {
-        return Error(fsMessage("isEmpty", path));
+        return __systemError(fsMessage("isEmpty", path));
     }
     return answer == 1;
 }
@@ -132,7 +132,7 @@ export Result<bool> isEmpty(path : string) {
 export Result<long> fileSize(path : string) {
     let size : long = fsSize(path);
     if (size < 0) {
-        return Error(fsMessage("fileSize", path));
+        return __systemError(fsMessage("fileSize", path));
     }
     return size;
 }
@@ -141,7 +141,7 @@ export Result<long> fileSize(path : string) {
 export Result<long> modifiedTime(path : string) {
     let time : long[] = [];
     if (!fsModified(path, time)) {
-        return Error(fsMessage("modifiedTime", path));
+        return __systemError(fsMessage("modifiedTime", path));
     }
     return time[0];
 }
@@ -167,7 +167,7 @@ void fsOwn(file : File[]) : rt_resource_file from "runtime";
 Result<File> fsOpenFile(operation : string, path : string, mode : int) {
     let id : long = fsOpen(path, mode);
     if (id < 0) {
-        return Error(fsMessage(operation, path));
+        return __systemError(fsMessage(operation, path));
     }
     let file : File = {id = id, path = path};
     fsOwn([file]);
@@ -199,7 +199,7 @@ export Result<File> openUpdate(path : string) {
 export Result<byte[]> read(self : File, max : int) {
     let data : byte[] = [];
     if (!fsFileRead(self.id, max, data)) {
-        return Error(fsMessage("read", self.path));
+        return __systemError(fsMessage("read", self.path));
     }
     return data;
 }
@@ -210,7 +210,7 @@ export Result<opt<string>> readLine(self : File) {
     let data : byte[] = [];
     let status : int = fsFileLine(self.id, data);
     if (status == 2) {
-        return Error(fsMessage("readLine", self.path));
+        return __systemError(fsMessage("readLine", self.path));
     }
     if (status == 1) {
         return null;
@@ -221,7 +221,7 @@ export Result<opt<string>> readLine(self : File) {
 // Writes all of `data` at the current position (at the end for `openAppend`).
 export Result<void> write(self : File, data : byte[]) {
     if (!fsFileWrite(self.id, data)) {
-        return Error(fsMessage("write", self.path));
+        return __systemError(fsMessage("write", self.path));
     }
     return;
 }
@@ -229,7 +229,7 @@ export Result<void> write(self : File, data : byte[]) {
 Result<long> fsControl(file : File, operation : string, what : int, argument : long) {
     let answer : long = fsFileControl(file.id, what, argument);
     if (answer < 0) {
-        return Error(fsMessage(operation, file.path));
+        return __systemError(fsMessage(operation, file.path));
     }
     return answer;
 }
@@ -293,7 +293,7 @@ export void close(self : File) {
 export Result<string[]> list(path : string) {
     let names : string[] = [];
     if (!fsList(path, names)) {
-        return Error(fsMessage("list", path));
+        return __systemError(fsMessage("list", path));
     }
     return names;
 }
@@ -303,7 +303,7 @@ export Result<string[]> list(path : string) {
 export Result<string[]> walk(path : string) {
     let paths : string[] = [];
     if (!fsWalk(path, paths)) {
-        return Error(fsMessage("walk", path));
+        return __systemError(fsMessage("walk", path));
     }
     return paths;
 }
@@ -311,7 +311,7 @@ export Result<string[]> walk(path : string) {
 // One directory; its parent must exist.
 export Result<void> mkdir(path : string) {
     if (!fsMkdir(path)) {
-        return Error(fsMessage("mkdir", path));
+        return __systemError(fsMessage("mkdir", path));
     }
     return;
 }
@@ -319,7 +319,7 @@ export Result<void> mkdir(path : string) {
 // Only an empty directory.
 export Result<void> rmdir(path : string) {
     if (!fsRmdir(path)) {
-        return Error(fsMessage("rmdir", path));
+        return __systemError(fsMessage("rmdir", path));
     }
     return;
 }
@@ -327,7 +327,7 @@ export Result<void> rmdir(path : string) {
 // With everything in it; a symbolic link is removed, not what it points to.
 export Result<void> removeAll(path : string) {
     if (!fsRemoveAll(path)) {
-        return Error(fsMessage("removeAll", path));
+        return __systemError(fsMessage("removeAll", path));
     }
     return;
 }
@@ -370,7 +370,7 @@ export struct FileInfo {
 Result<FileInfo> fsInfoOf(operation : string, path : string, ofLink : int) {
     let numbers : long[] = [];
     if (!fsInfo(path, ofLink, numbers)) {
-        return Error(fsMessage(operation, path));
+        return __systemError(fsMessage(operation, path));
     }
     let kind : FileKind = FileKind.Other;
     if (numbers[5] == 0) {
@@ -398,7 +398,7 @@ export Result<FileInfo> linkInfo(path : string) {
 // The permission bits, 0 to 4095 (octal 755 is 493). A symbolic link is followed.
 export Result<void> setPermissions(path : string, mode : int) {
     if (!fsChmod(path, mode)) {
-        return Error(fsMessage("setPermissions", path));
+        return __systemError(fsMessage("setPermissions", path));
     }
     return;
 }
@@ -411,7 +411,7 @@ export bool isExecutable(path : string) {
 // Sets the time of the last change, in milliseconds since 1970 UTC.
 export Result<void> setModifiedTime(path : string, milliseconds : long) {
     if (!fsSetModified(path, milliseconds)) {
-        return Error(fsMessage("setModifiedTime", path));
+        return __systemError(fsMessage("setModifiedTime", path));
     }
     return;
 }
@@ -419,7 +419,7 @@ export Result<void> setModifiedTime(path : string, milliseconds : long) {
 // Makes `path` a symbolic link that points to `target`, taken as written.
 export Result<void> symlink(target : string, path : string) {
     if (!fsSymlink(target, path)) {
-        return Error(fsMessageTwo("symlink", target, path));
+        return __systemError(fsMessageTwo("symlink", target, path));
     }
     return;
 }
@@ -427,7 +427,7 @@ export Result<void> symlink(target : string, path : string) {
 // Gives the file `target` a second name, `path`.
 export Result<void> hardLink(target : string, path : string) {
     if (!fsHardLink(target, path)) {
-        return Error(fsMessageTwo("hardLink", target, path));
+        return __systemError(fsMessageTwo("hardLink", target, path));
     }
     return;
 }
@@ -436,7 +436,7 @@ export Result<void> hardLink(target : string, path : string) {
 export Result<string> readLink(path : string) {
     let found : string[] = [];
     if (!fsReadLink(path, found)) {
-        return Error(fsMessage("readLink", path));
+        return __systemError(fsMessage("readLink", path));
     }
     return found[0];
 }
@@ -445,7 +445,7 @@ export Result<string> readLink(path : string) {
 export Result<string> realPath(path : string) {
     let found : string[] = [];
     if (!fsRealPath(path, found)) {
-        return Error(fsMessage("realPath", path));
+        return __systemError(fsMessage("realPath", path));
     }
     return found[0];
 }
@@ -453,7 +453,7 @@ export Result<string> realPath(path : string) {
 // The directory with every missing parent; one that exists already is not an error.
 export Result<void> mkdirAll(path : string) {
     if (!fsMkdirAll(path)) {
-        return Error(fsMessage("mkdirAll", path));
+        return __systemError(fsMessage("mkdirAll", path));
     }
     return;
 }
@@ -461,7 +461,7 @@ export Result<void> mkdirAll(path : string) {
 Result<string> fsTemporaryOf(operation : string, prefix : string, isDirectory : int) {
     let found : string[] = [];
     if (!fsTemporary(prefix, isDirectory, found)) {
-        return Error(fsMessage(operation, prefix));
+        return __systemError(fsMessage(operation, prefix));
     }
     return found[0];
 }
@@ -481,7 +481,7 @@ export Result<string> createTempDirectory(prefix : string) {
 // directory, reaches the disk and takes the name. Permissions of an existing file are kept.
 export Result<void> writeFileAtomic(path : string, data : byte[]) {
     if (!fsWriteAtomic(path, data)) {
-        return Error(fsMessage("writeFileAtomic", path));
+        return __systemError(fsMessage("writeFileAtomic", path));
     }
     return;
 }
@@ -495,7 +495,7 @@ export struct DiskSpace {
 export Result<DiskSpace> diskSpace(path : string) {
     let numbers : long[] = [];
     if (!fsDiskSpace(path, numbers)) {
-        return Error(fsMessage("diskSpace", path));
+        return __systemError(fsMessage("diskSpace", path));
     }
     let space : DiskSpace = {total = numbers[0], available = numbers[1]};
     return space;
@@ -526,7 +526,7 @@ Result<void> fsCopyEntry(source : string, target : string, info : FileInfo) {
         copyFile(source, target)?;
         setPermissions(target, info.mode & 511)?;
     } else {
-        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link");
+        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link", ErrorType.InvalidArgument);
     }
     return;
 }
@@ -537,11 +537,11 @@ Result<void> fsCopyEntry(source : string, target : string, info : FileInfo) {
 export Result<void> copyDirectory(from_ : string, to : string) {
     let root : FileInfo = fileInfo(from_)?;
     if (root.kind != FileKind.Directory) {
-        return Error("copyDirectory \"" + from_ + "\": not a directory");
+        return Error("copyDirectory \"" + from_ + "\": not a directory", ErrorType.InvalidArgument);
     }
     let destination : string = fsTrimSlashes(to);
     if (fsThere(destination)) {
-        return Error("copyDirectory \"" + to + "\": the destination exists already");
+        return Error("copyDirectory \"" + to + "\": the destination exists already", ErrorType.AlreadyExists);
     }
     let source : string = realPath(from_)?;
     let parent : string = realPath(dirname(destination))?;
@@ -549,7 +549,7 @@ export Result<void> copyDirectory(from_ : string, to : string) {
     let below : string = join([source, "x"]);
     if (resolved.startsWith(__string_slice(below, 0, below.byteLength - 1))) {
         return Error("copyDirectory \"" + from_ + "\" to \"" + to
-                     + "\": a directory cannot be copied into itself");
+                     + "\": a directory cannot be copied into itself", ErrorType.InvalidArgument);
     }
     // relative paths of the directories still to copy, and of those made with their permissions
     let pending : string[] = [""];
@@ -623,7 +623,7 @@ export Result<channel<FileChange>> watch(path : string) {
     let changes : channel<FileChange> = channel<FileChange>(1);
     let sample : FileChange[] = [{path = "", oldPath = null, kind = FileChangeKind.Created}];
     if (!fsWatch(path, changes, sample)) {
-        return Error(fsMessage("watch", path));
+        return __systemError(fsMessage("watch", path));
     }
     return changes;
 }
@@ -868,7 +868,7 @@ export Result<string[]> glob(pattern : string) {
             continue;
         }
         if (!fsClassesClosed(fsLetters(part))) {
-            return Error("glob \"" + pattern + "\": `[` without `]`");
+            return Error("glob \"" + pattern + "\": `[` without `]`", ErrorType.InvalidArgument);
         }
         parts.push(part);
     }

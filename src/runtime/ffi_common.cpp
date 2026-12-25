@@ -39,6 +39,11 @@ bool runFileJob(const std::shared_ptr<FileJob> &job) {
 
 void setForeignError(int error) { currentThread()->foreignError = error; }
 
+std::string failedBecause(int error, std::string text) {
+    setForeignError(error);
+    return text;
+}
+
 void fillBytes(void *array, std::string_view bytes) {
     auto *header = static_cast<ArrayHeader *>(array);
     auto length = static_cast<int64_t>(bytes.size());

@@ -50,7 +50,7 @@ string sysReason() : rt_ffi_error_reason from "runtime";
 // Safe to call from several threads.
 export Result<void> setEnv(name : string, value : string) {
     if (!sysSetEnv(name, value)) {
-        return Error("setEnv \"" + name + "\": " + sysReason());
+        return __systemError("setEnv \"" + name + "\": " + sysReason());
     }
     return;
 }
@@ -58,7 +58,7 @@ export Result<void> setEnv(name : string, value : string) {
 // Removes a variable; it is not an error when there is none.
 export Result<void> removeEnv(name : string) {
     if (!sysRemoveEnv(name)) {
-        return Error("removeEnv \"" + name + "\": " + sysReason());
+        return __systemError("removeEnv \"" + name + "\": " + sysReason());
     }
     return;
 }
@@ -70,7 +70,7 @@ bool executableInto(into : string[]) : rt_sys_executable_path from "runtime";
 export Result<string> executablePath() {
     let path : string[] = [];
     if (!executableInto(path)) {
-        return Error("executablePath: " + sysReason());
+        return __systemError("executablePath: " + sysReason());
     }
     return path[0];
 }

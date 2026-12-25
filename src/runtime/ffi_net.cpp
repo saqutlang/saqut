@@ -8,6 +8,7 @@
 #include "runtime/resources.h"
 #include "runtime/rt.h"
 
+#include <cerrno>
 #include <new>
 
 namespace saqut::rt {
@@ -22,11 +23,12 @@ std::string bytesOf(void *array) {
 // Runs `body(why)`; running out of memory is its failure, never a panic.
 template <class Result, class Body> Result guarded(void *why, Result failed, Body body) {
     std::string text;
+    setForeignError(0);
     Result result = failed;
     try {
         result = body(text);
     } catch (const std::bad_alloc &) {
-        text = "out of memory";
+        text = failedBecause(ENOMEM, "out of memory");
     }
     if (result == failed)
         fillBytes(why, text);

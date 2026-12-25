@@ -230,6 +230,10 @@ CallChecker::intrinsicSignature(const SyntaxNode &node, const FunctionInfo &intr
             return std::nullopt;
         }
         break;
+    case Intrinsic::SystemError:
+        expected = {Ty::String};
+        result = types_.errorType();
+        break;
     case Intrinsic::StringToBytes:
         expected = {Ty::String};
         result = Ty::arrayOf(Ty::Byte);

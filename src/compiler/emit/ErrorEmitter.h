@@ -23,6 +23,8 @@ class ErrorEmitter {
     Val newError(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *kind,
                  hir::Value *code, hir::Value *cause);
     Val newError(const frontend::SyntaxNode &node, hir::Value *message, rt::ErrorKind kind);
+    // `__systemError(message)` of std: the kind and code the failed foreign function left.
+    Val systemError(const frontend::SyntaxNode &node, hir::Value *message);
     // `Error("message", cause)`: takes the type and code of `cause`, which is owned.
     Val wrap(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *cause);
     // The path of an Error built at `node` (+1).

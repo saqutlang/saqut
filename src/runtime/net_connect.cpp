@@ -1,5 +1,6 @@
 // `tcpConnect` (net.h): the addresses of the host are tried in order, and one deadline bounds the
 // lookup and all of them.
+#include "runtime/ffi.h"
 #include "runtime/net.h"
 
 #include "runtime/abandon.h"
@@ -45,7 +46,7 @@ int connectTo(const SocketAddress &address, int64_t deadline, std::string &why) 
             error = errno;
     }
     if (error != 0) {
-        why = timedOut ? "timed out" : errorText(error);
+        why = timedOut ? failedBecause(kErrorTimedOut, "timed out") : errorText(error);
         closeDescriptor(descriptor); // the watcher may still be busy with it
         return -1;
     }
@@ -65,15 +66,15 @@ int64_t addConnected(int descriptor, const SocketAddress &peer) {
 
 int64_t netConnect(const std::string &host, int port, int timeout, std::string &why) {
     if (port < 1 || port > 65535) {
-        why = "the port must be between 1 and 65535";
+        why = failedBecause(kErrorArgument, "the port must be between 1 and 65535");
         return -1;
     }
     if (timeout < 1) {
-        why = "the timeout must be positive";
+        why = failedBecause(kErrorArgument, "the timeout must be positive");
         return -1;
     }
     if (host.empty() || host.find('\0') != std::string::npos) {
-        why = "not a host name or address";
+        why = failedBecause(kErrorArgument, "not a host name or address");
         return -1;
     }
     // mutation 812: the connection waits for as long as the system does
@@ -82,10 +83,10 @@ int64_t netConnect(const std::string &host, int port, int timeout, std::string &
     if (!parseNumericAddress(host, port, addresses[0]) &&
         !resolveHost(host, port, deadline, addresses, why))
         return -1;
-    why = "the host has no address";
+    why = failedBecause(kErrorNoHost, "the host has no address");
     for (const SocketAddress &address : addresses) {
         if (nowNanos() >= deadline) {
-            why = "timed out";
+            why = failedBecause(kErrorTimedOut, "timed out");
             break;
         }
         int descriptor = connectTo(address, deadline, why);
@@ -99,7 +100,7 @@ int64_t netConnect(const std::string &host, int port, int timeout, std::string &
 
 bool netLookup(const std::string &host, std::vector<std::string> &addresses, std::string &why) {
     if (host.empty() || host.find('\0') != std::string::npos) {
-        why = "not a host name or address";
+        why = failedBecause(kErrorArgument, "not a host name or address");
         return false;
     }
     std::vector<SocketAddress> found(1);

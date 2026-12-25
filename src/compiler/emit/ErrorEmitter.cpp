@@ -75,6 +75,13 @@ Val ErrorEmitter::newError(const frontend::SyntaxNode &node, hir::Value *message
     return newError(node, message, kindValue(kind), builder_.stringConst(""), nullptr);
 }
 
+Val ErrorEmitter::systemError(const frontend::SyntaxNode &node, hir::Value *message) {
+    hir::Type *kindType = types_.hirType(Ty::enumOf(context_.program.errorTypeEnum));
+    hir::Value *kind = builder_.callRuntime(kindType, "rt_ffi_error_kind", {});
+    hir::Value *code = builder_.callRuntime(types_.hirType(Ty::String), "rt_ffi_error_code", {});
+    return newError(node, message, kind, code, nullptr);
+}
+
 Val ErrorEmitter::wrap(const frontend::SyntaxNode &node, hir::Value *message,
                        hir::Value *cause) {
     Ty type = types_.errorTy();

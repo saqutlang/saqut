@@ -17,7 +17,7 @@ export Result<opt<string>> readLine() {
     let data : byte[] = [];
     let status : int = fetch(0, data);
     if (status == 2) {
-        return Error("readLine: " + reason());
+        return __systemError("readLine: " + reason());
     }
     if (status == 1) {
         return null;
@@ -34,7 +34,7 @@ export Result<byte[]> read(max : int) {
     }
     let data : byte[] = [];
     if (fetchSome(max, data) == 2) {
-        return Error("read: " + reason());
+        return __systemError("read: " + reason());
     }
     return data;
 }
@@ -44,7 +44,7 @@ export Result<byte[]> readBytes() {
     let data : byte[] = [];
     let status : int = fetch(1, data);
     if (status == 2) {
-        return Error("readBytes: " + reason());
+        return __systemError("readBytes: " + reason());
     }
     return data;
 }

@@ -84,7 +84,7 @@ bool dotenvIsNameByte(value : int, first : bool) {
 Result<string> dotenvName(reader : DotenvReader) {
     let start : int = reader.at;
     if (!dotenvIsNameByte(dotenvByte(reader, reader.at), true)) {
-        return Error(dotenvLocated(reader, "expected a name, found " + dotenvFound(reader)));
+        return Error(dotenvLocated(reader, "expected a name, found " + dotenvFound(reader)), ErrorType.InvalidData);
     }
     while (dotenvIsNameByte(dotenvByte(reader, reader.at), false)) {
         reader.at += 1;
@@ -102,7 +102,7 @@ Result<string> dotenvQuoted(reader : DotenvReader) {
     while (true) {
         let next : int = dotenvByte(reader, reader.at);
         if (next < 0) {
-            return Error(openedAt);
+            return Error(openedAt, ErrorType.InvalidData);
         }
         if (next == quote) {
             break;
@@ -121,7 +121,7 @@ Result<string> dotenvQuoted(reader : DotenvReader) {
             }
             if (value < 0) {
                 return Error(dotenvLocated(
-                    reader, "expected one of \\n \\r \\t \\\" \\\\ \\$, found another escape"));
+                    reader, "expected one of \\n \\r \\t \\\" \\\\ \\$, found another escape"), ErrorType.InvalidData);
             }
             out.push(value as byte);
             reader.at += 2;
@@ -142,7 +142,7 @@ Result<string> dotenvQuoted(reader : DotenvReader) {
     let after : int = dotenvByte(reader, reader.at);
     if (after >= 0 && after != 10 && after != 35) {
         return Error(dotenvLocated(reader, "expected end of line after the closing quote, found " +
-                                           dotenvFound(reader)));
+                                           dotenvFound(reader)), ErrorType.InvalidData);
     }
     return out as string;
 }
@@ -176,7 +176,7 @@ Result<EnvEntry> dotenvLine(reader : DotenvReader) {
     }
     dotenvSkipBlanks(reader);
     if (dotenvByte(reader, reader.at) != 61) {
-        return Error(dotenvLocated(reader, "expected '=', found " + dotenvFound(reader)));
+        return Error(dotenvLocated(reader, "expected '=', found " + dotenvFound(reader)), ErrorType.InvalidData);
     }
     reader.at += 1;
     let blankAt : int = reader.at;
@@ -204,7 +204,7 @@ export Result<EnvEntry[]> parseEnvFile(text : string) {
     let entries : EnvEntry[] = [];
     let zero : byte[] = [0];
     if (text.contains(zero as string)) {
-        return Error("parseEnvFile: the text has a zero byte");
+        return Error("parseEnvFile: the text has a zero byte", ErrorType.InvalidData);
     }
     while (reader.at < text.byteLength) {
         dotenvSkipBlanks(reader);
@@ -223,10 +223,10 @@ export Result<EnvEntry[]> parseEnvFile(text : string) {
 export Result<void> loadEnvFile(path : string) {
     let data : byte[] = readFile(path)?;
     let text : string = decode(data) catch e {
-        return Error("loadEnvFile \"" + path + "\": " + e.message);
+        return Error("loadEnvFile \"" + path + "\": " + e.message, e);
     };
     let entries : EnvEntry[] = parseEnvFile(text) catch e {
-        return Error("loadEnvFile \"" + path + "\": " + e.message);
+        return Error("loadEnvFile \"" + path + "\": " + e.message, e);
     };
     let names : Map<string, string> = new Map<string, string>();
     for (const entry : EnvEntry in entries) {

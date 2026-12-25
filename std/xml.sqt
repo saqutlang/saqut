@@ -68,7 +68,7 @@ export Result<XmlNode> child(self : XmlNode, name : string) {
     if (!found.isEmpty()) {
         count = found.length as string;
     }
-    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count);
+    return Error("expected one child <" + name + "> of <" + self.name + ">, found " + count, ErrorType.InvalidData);
 }
 
 // The value of the attribute of this name, null when the element has none.
@@ -172,7 +172,7 @@ Result<void> xmlCheckWritable(text : string) {
     let bad : int = xmlBadOffset(text) else {
         return;
     };
-    return Error("toString: " + xmlBadReason(text, bad));
+    return Error("toString: " + xmlBadReason(text, bad), ErrorType.InvalidData);
 }
 
 Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
@@ -196,7 +196,7 @@ Result<void> xmlWriteText(out : string[], text : string, inAttribute : bool) {
 
 Result<void> xmlWriteName(out : string[], name : string) {
     if (!xmlIsName(name)) {
-        return Error("toString: expected an XML name, found \"" + name + "\"");
+        return Error("toString: expected an XML name, found \"" + name + "\"", ErrorType.InvalidData);
     }
     out.push(name);
     return;
@@ -219,7 +219,7 @@ Result<void> xmlWriteStart(out : string[], node : XmlNode) {
         return;
     };
     return Error("toString: expected one attribute '" + twice + "' in <" + node.name +
-                 ">, found a second one");
+                 ">, found a second one", ErrorType.InvalidData);
 }
 
 // The element as XML, without a declaration and without added white space. An error when the tree
@@ -254,7 +254,7 @@ export Result<string> toString(self : XmlNode) {
         entering = null;
         if (open.length >= xmlMaxDepth) {
             return Error("toString: expected at most " + (xmlMaxDepth as string) +
-                         " nested elements, found one more");
+                         " nested elements, found one more", ErrorType.InvalidData);
         }
         xmlWriteStart(out, node)?;
         if (node.content.isEmpty()) {
@@ -287,7 +287,7 @@ Result<XmlAttribute[]> xmlAttributes(reader : XmlReader, starts : int[]) {
             break;
         }
         if (reader.at >= reader.source.byteLength || spaces == 0) {
-            return Error(xmlExpected(reader, reader.at, "a space, '>' or '/>'"));
+            return Error(xmlExpected(reader, reader.at, "a space, '>' or '/>'"), ErrorType.InvalidData);
         }
         starts.push(reader.at);
         let name : string = xmlName(reader)?;
@@ -315,7 +315,7 @@ Result<void> xmlNoRepeatedAttribute(reader : XmlReader, attributes : XmlAttribut
             seen += 1;
             if (seen == 2) {
                 return Error(xmlError(reader, starts[i], "expected one attribute '" + twice +
-                                                             "', found a second one"));
+                                                             "', found a second one"), ErrorType.InvalidData);
             }
         }
     }
@@ -340,7 +340,7 @@ Result<XmlNode> xmlStartTag(reader : XmlReader, open : XmlOpen[]) {
     let start : int = reader.at;
     if (open.length >= xmlMaxDepth) {
         return Error(xmlError(reader, start, "expected at most " + (xmlMaxDepth as string) +
-                                                 " nested elements, found one more"));
+                                                 " nested elements, found one more"), ErrorType.InvalidData);
     }
     reader.at += 1;
     let name : string = xmlName(reader)?;
@@ -373,7 +373,7 @@ Result<void> xmlEndTag(reader : XmlReader, open : XmlOpen[]) {
     if (name != top.node.name) {
         return Error(xmlError(reader, start, "expected </" + top.node.name + ">, found </" + name +
                                                  "> (<" + top.node.name + "> starts at " +
-                                                 xmlPlace(reader.source, top.start) + ")"));
+                                                 xmlPlace(reader.source, top.start) + ")"), ErrorType.InvalidData);
     }
     xmlPassSpace(reader);
     xmlExpect(reader, ">")?;
@@ -392,7 +392,7 @@ Result<void> xmlCharacterData(reader : XmlReader, open : XmlOpen) {
             break;
         }
         if (value == 93 && xmlLooksAt(reader, "]]>")) {
-            return Error(xmlError(reader, reader.at, "expected ]]&gt; in text, found ']]>'"));
+            return Error(xmlError(reader, reader.at, "expected ]]&gt; in text, found ']]>'"), ErrorType.InvalidData);
         }
         reader.at += 1;
     }
@@ -404,7 +404,7 @@ Result<void> xmlCdata(reader : XmlReader, open : XmlOpen) {
     let start : int = reader.at + 9;
     let at : int = xmlFind(reader.source, "]]>", start) else {
         return Error(xmlError(reader, reader.at, "expected ']]>' to close this CDATA section, " +
-                                                     "found the end of the text"));
+                                                     "found the end of the text"), ErrorType.InvalidData);
     };
     open.pieces.push(xmlSlice(reader.source, start, at));
     reader.at = at + 3;
@@ -416,13 +416,13 @@ Result<void> xmlRefuseDeclaration(reader : XmlReader, expected : string) {
     if (xmlLooksAt(reader, "<!DOCTYPE")) {
         return Error(xmlError(reader, reader.at, "expected " + expected + ", found a DOCTYPE " +
                                                      "(DTDs and entity definitions are not " +
-                                                     "supported)"));
+                                                     "supported)"), ErrorType.InvalidData);
     }
     if (xmlLooksAt(reader, "<![CDATA[")) {
         return Error(xmlError(reader, reader.at, "expected " + expected + ", found a CDATA " +
-                                                     "section (only inside the root element)"));
+                                                     "section (only inside the root element)"), ErrorType.InvalidData);
     }
-    return Error(xmlError(reader, reader.at, "expected " + expected + ", found another '<!'"));
+    return Error(xmlError(reader, reader.at, "expected " + expected + ", found another '<!'"), ErrorType.InvalidData);
 }
 
 // What starts with `<` or `&`, or a run of text, inside the innermost open element.
@@ -432,7 +432,7 @@ Result<void> xmlContent(reader : XmlReader, open : XmlOpen[]) {
         return Error(xmlError(reader, reader.at, "expected </" + top.node.name +
                                                      ">, found the end of the text (<" +
                                                      top.node.name + "> starts at " +
-                                                     xmlPlace(reader.source, top.start) + ")"));
+                                                     xmlPlace(reader.source, top.start) + ")"), ErrorType.InvalidData);
     }
     let value : int = xmlByte(reader.source, reader.at);
     if (value == 38) {
@@ -477,7 +477,7 @@ Result<XmlNode> xmlRoot(reader : XmlReader) {
     let at : int = reader.at;
     let next : int = at + 1;
     if (!xmlIs(reader.source, at, 60) || xmlNameEnd(reader.source, next) == next) {
-        return Error(xmlExpected(reader, at, "the root element"));
+        return Error(xmlExpected(reader, at, "the root element"), ErrorType.InvalidData);
     }
     let open : XmlOpen[] = [];
     let root : XmlNode = xmlStartTag(reader, open)?;
@@ -499,7 +499,7 @@ Result<void> xmlCheckCharacters(reader : XmlReader) {
     let bad : int = xmlBadOffset(reader.source) else {
         return;
     };
-    return Error(xmlError(reader, bad, xmlBadReason(reader.source, bad)));
+    return Error(xmlError(reader, bad, xmlBadReason(reader.source, bad)), ErrorType.InvalidData);
 }
 
 Result<XmlNode> xmlDocument(text : string) {
@@ -517,7 +517,7 @@ Result<XmlNode> xmlDocument(text : string) {
     let end : string = "the end of the text (only one root element is allowed)";
     xmlOutside(reader, end)?;
     if (reader.at < reader.source.byteLength) {
-        return Error(xmlExpected(reader, reader.at, end));
+        return Error(xmlExpected(reader, reader.at, end), ErrorType.InvalidData);
     }
     return root;
 }
@@ -600,7 +600,7 @@ opt<int> xmlFind(text : string, word : string, start : int) {
 
 Result<void> xmlExpect(reader : XmlReader, word : string) {
     if (!xmlLooksAt(reader, word)) {
-        return Error(xmlExpected(reader, reader.at, "'" + word + "'"));
+        return Error(xmlExpected(reader, reader.at, "'" + word + "'"), ErrorType.InvalidData);
     }
     reader.at += word.byteLength;
     return;
@@ -610,7 +610,7 @@ Result<string> xmlName(reader : XmlReader) {
     let start : int = reader.at;
     let stop : int = xmlNameEnd(reader.source, start);
     if (stop == start) {
-        return Error(xmlExpected(reader, start, "a name"));
+        return Error(xmlExpected(reader, start, "a name"), ErrorType.InvalidData);
     }
     reader.at = stop;
     return xmlSlice(reader.source, start, stop);
@@ -622,10 +622,10 @@ Result<void> xmlComment(reader : XmlReader) {
     let start : int = reader.at;
     let at : int = xmlFind(reader.source, "--", start + 4) else {
         return Error(xmlError(reader, start,
-                              "expected '-->' to close this comment, found the end of the text"));
+                              "expected '-->' to close this comment, found the end of the text"), ErrorType.InvalidData);
     };
     if (!xmlIs(reader.source, at + 2, 62)) {
-        return Error(xmlError(reader, at, "expected '-->', found '--' inside a comment"));
+        return Error(xmlError(reader, at, "expected '-->', found '--' inside a comment"), ErrorType.InvalidData);
     }
     reader.at = at + 3;
     return;
@@ -643,14 +643,14 @@ Result<void> xmlInstruction(reader : XmlReader) {
     if (xmlIsReservedTarget(target)) {
         return Error(xmlError(reader, start, "expected a processing instruction, found '<?" +
                                                  target + "' (the XML declaration is only " +
-                                                 "allowed at the start of the text)"));
+                                                 "allowed at the start of the text)"), ErrorType.InvalidData);
     }
     if (!xmlLooksAt(reader, "?>") && xmlPassSpace(reader) == 0) {
-        return Error(xmlExpected(reader, reader.at, "a space or '?>'"));
+        return Error(xmlExpected(reader, reader.at, "a space or '?>'"), ErrorType.InvalidData);
     }
     let at : int = xmlFind(reader.source, "?>", reader.at) else {
         return Error(xmlError(reader, start, "expected '?>' to close this processing " +
-                                                 "instruction, found the end of the text"));
+                                                 "instruction, found the end of the text"), ErrorType.InvalidData);
     };
     reader.at = at + 2;
     return;
@@ -659,7 +659,7 @@ Result<void> xmlInstruction(reader : XmlReader) {
 // The opening quote at the reader, as its byte.
 Result<int> xmlQuote(reader : XmlReader, expected : string) {
     if (!xmlIs(reader.source, reader.at, 34) && !xmlIs(reader.source, reader.at, 39)) {
-        return Error(xmlExpected(reader, reader.at, expected));
+        return Error(xmlExpected(reader, reader.at, expected), ErrorType.InvalidData);
     }
     return xmlByte(reader.source, reader.at);
 }
@@ -677,7 +677,7 @@ Result<string> xmlDeclarationValue(reader : XmlReader) {
     }
     let stop : int = xmlFind(reader.source, mark, start) else {
         return Error(xmlError(reader, reader.at,
-                              "expected the closing quote, found the end of the text"));
+                              "expected the closing quote, found the end of the text"), ErrorType.InvalidData);
     };
     reader.at = stop + 1;
     return xmlSlice(reader.source, start, stop);
@@ -697,7 +697,7 @@ Result<void> xmlDeclaration(reader : XmlReader) {
     let at : int = reader.at;
     let version : string = xmlDeclarationValue(reader)?;
     if (version != "1.0") {
-        return Error(xmlError(reader, at, "expected version 1.0, found '" + version + "'"));
+        return Error(xmlError(reader, at, "expected version 1.0, found '" + version + "'"), ErrorType.InvalidData);
     }
     let spaces : int = xmlPassSpace(reader);
     if (spaces > 0 && xmlLooksAt(reader, "encoding")) {
@@ -706,7 +706,7 @@ Result<void> xmlDeclaration(reader : XmlReader) {
         let encoding : string = xmlDeclarationValue(reader)?;
         if (!xmlIsUtf8Name(encoding)) {
             return Error(xmlError(reader, at, "expected the encoding UTF-8, found '" + encoding +
-                                                  "'"));
+                                                  "'"), ErrorType.InvalidData);
         }
         spaces = xmlPassSpace(reader);
     }
@@ -716,7 +716,7 @@ Result<void> xmlDeclaration(reader : XmlReader) {
         let standalone : string = xmlDeclarationValue(reader)?;
         if (standalone != "yes" && standalone != "no") {
             return Error(xmlError(reader, at, "expected standalone 'yes' or 'no', found '" +
-                                                  standalone + "'"));
+                                                  standalone + "'"), ErrorType.InvalidData);
         }
         xmlPassSpace(reader);
     }
@@ -784,15 +784,15 @@ Result<string> xmlCharacterReference(reader : XmlReader) {
         reader.at += 1;
     }
     if (digits == 0) {
-        return Error(xmlExpected(reader, reader.at, "a digit in a character reference"));
+        return Error(xmlExpected(reader, reader.at, "a digit in a character reference"), ErrorType.InvalidData);
     }
     if (!xmlIs(reader.source, reader.at, 59)) {
-        return Error(xmlExpected(reader, reader.at, "a digit or ';' in a character reference"));
+        return Error(xmlExpected(reader, reader.at, "a digit or ';' in a character reference"), ErrorType.InvalidData);
     }
     reader.at += 1;
     if (!xmlIsChar(code)) {
         return Error(xmlError(reader, start, "expected a character XML allows, found " +
-                                                 xmlSlice(reader.source, start, reader.at)));
+                                                 xmlSlice(reader.source, start, reader.at)), ErrorType.InvalidData);
     }
     return xmlEncode(code);
 }
@@ -806,10 +806,10 @@ Result<string> xmlReference(reader : XmlReader) {
     let stop : int = xmlNameEnd(reader.source, start + 1);
     if (stop == start + 1) {
         return Error(xmlExpected(reader, start + 1,
-                                 "a name or '#' after '&' (write &amp; for the character)"));
+                                 "a name or '#' after '&' (write &amp; for the character)"), ErrorType.InvalidData);
     }
     if (!xmlIs(reader.source, stop, 59)) {
-        return Error(xmlExpected(reader, stop, "';' after a reference"));
+        return Error(xmlExpected(reader, stop, "';' after a reference"), ErrorType.InvalidData);
     }
     let name : string = xmlSlice(reader.source, start + 1, stop);
     reader.at = stop + 1;
@@ -829,7 +829,7 @@ Result<string> xmlReference(reader : XmlReader) {
         return "\"";
     }
     return Error(xmlError(reader, start, "expected &amp; &lt; &gt; &apos; or &quot;, found &" +
-                                             name + "; (there is no DTD to define more)"));
+                                             name + "; (there is no DTD to define more)"), ErrorType.InvalidData);
 }
 
 // A quoted value with the white space written in it turned into spaces (XML 1.0 §3.3.3; what a
@@ -843,7 +843,7 @@ Result<string> xmlAttributeValue(reader : XmlReader) {
     while (true) {
         if (reader.at >= reader.source.byteLength) {
             return Error(xmlError(reader, open, "expected the closing quote of this value, " +
-                                                    "found the end of the text"));
+                                                    "found the end of the text"), ErrorType.InvalidData);
         }
         let value : int = xmlByte(reader.source, reader.at);
         if (value == quote) {
@@ -851,7 +851,7 @@ Result<string> xmlAttributeValue(reader : XmlReader) {
         }
         if (value == 60) {
             return Error(xmlError(reader, reader.at,
-                                  "expected &lt; in an attribute value, found '<'"));
+                                  "expected &lt; in an attribute value, found '<'"), ErrorType.InvalidData);
         }
         if (value == 38 || value == 9 || value == 10) {
             pieces.push(xmlSlice(reader.source, start, reader.at));

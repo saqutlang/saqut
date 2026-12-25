@@ -105,7 +105,7 @@ Result<long> httpSetting(name : string, value : opt<int>, least : int) {
     }
     let number : int = value ?? 0;
     if (number < least) {
-        return Error("`" + name + "` must be at least " + least.toString());
+        return Error("`" + name + "` must be at least " + least.toString(), ErrorType.InvalidArgument);
     }
     return number as long;
 }
@@ -123,7 +123,7 @@ Result<HttpServer> httpStartServer(address : string, port : int, options : HttpS
     let why : byte[] = [];
     let id : long = httpServerOpen(address, port, settings, why);
     if (id < 0) {
-        return Error(why as string);
+        return __systemError(why as string);
     }
     spawn httpAcceptConnections(id);
     let server : HttpServer = {id = id, port = httpPort(id)};
@@ -142,7 +142,7 @@ export Result<HttpServer> httpListen(address : string, port : int) {
 // `httpListen` with other limits.
 export Result<HttpServer> httpListen(address : string, port : int, options : HttpServerOptions) {
     let server : HttpServer = httpStartServer(address, port, options) catch e {
-        return Error("httpListen \"" + address + "\": " + e.message);
+        return Error("httpListen \"" + address + "\": " + e.message, e);
     };
     return server;
 }
@@ -192,7 +192,7 @@ export Result<void> reply(self : HttpExchange, response : HttpResponse) {
     let next : long = httpReply(self.id, response.status, httpFlat(response.headers),
                                 response.body, why);
     if (next < 0) {
-        return Error("reply: " + why as string);
+        return __systemError("reply: " + why as string);
     }
     if (next > 0) {
         spawn httpRead(next);
@@ -207,7 +207,7 @@ export Result<byte[]> read(self : HttpExchange, max : int) {
     let data : byte[] = [];
     let why : byte[] = [];
     if (!httpUpload(self.id, max, data, why)) {
-        return Error("read: " + why as string);
+        return __systemError("read: " + why as string);
     }
     return data;
 }
@@ -225,12 +225,12 @@ export Result<Connection> upgrade(self : HttpExchange, headers : HttpHeader[]) {
         listed = listed || httpSameName(part.trim(), "upgrade");
     }
     if (!listed || headerValue(self.request.headers, "upgrade") == null) {
-        return Error("upgrade: the request does not ask for one");
+        return Error("upgrade: the request does not ask for one", ErrorType.InvalidData);
     }
     let why : byte[] = [];
     let id : long = httpSwitch(self.id, httpFlat(headers), why);
     if (id < 0) {
-        return Error("upgrade: " + why as string);
+        return __systemError("upgrade: " + why as string);
     }
     let connection : Connection = {id = id, remoteAddress = httpPeer(id),
                                    remotePort = httpPeerPort(id)};
@@ -252,7 +252,7 @@ void httpOwnBody(body : HttpBody[]) : rt_resource_http_body from "runtime";
 export Result<HttpBody> start(self : HttpExchange, status : int, headers : HttpHeader[]) {
     let why : byte[] = [];
     if (!httpBegin(self.id, status, httpFlat(headers), why)) {
-        return Error("start: " + why as string);
+        return __systemError("start: " + why as string);
     }
     let body : HttpBody = {id = self.id};
     httpOwnBody([body]);
@@ -264,7 +264,7 @@ export Result<HttpBody> start(self : HttpExchange, status : int, headers : HttpH
 export Result<void> write(self : HttpBody, data : byte[]) {
     let why : byte[] = [];
     if (!httpPush(self.id, data, why)) {
-        return Error("write: " + why as string);
+        return __systemError("write: " + why as string);
     }
     return;
 }
@@ -274,7 +274,7 @@ export Result<void> close(self : HttpBody) {
     let why : byte[] = [];
     let next : long = httpFinish(self.id, why);
     if (next < 0) {
-        return Error("close: " + why as string);
+        return __systemError("close: " + why as string);
     }
     if (next > 0) {
         spawn httpRead(next);
@@ -546,14 +546,14 @@ Result<void> httpCheckFields(headers : HttpHeader[]) {
                              "upgrade", "expect"];
     for (const header : HttpHeader in headers) {
         if (!httpIsToken(header.name)) {
-            return Error("bad header name");
+            return Error("bad header name", ErrorType.InvalidArgument);
         }
         if (!httpIsValue(header.value)) {
-            return Error("control character in the value of header `" + header.name + "`");
+            return Error("control character in the value of header `" + header.name + "`", ErrorType.InvalidArgument);
         }
         for (const name : string in written) {
             if (httpSameName(header.name, name)) {
-                return Error("header `" + header.name + "` is written by the library");
+                return Error("header `" + header.name + "` is written by the library", ErrorType.InvalidArgument);
             }
         }
     }
@@ -564,13 +564,13 @@ Result<Url> httpClientUrl(text : string) {
     let url : Url = parseUrl(text)?;
     if (url.scheme == "https") {
         return Error("https is not supported; put a proxy that speaks TLS (such as nginx) " +
-                     "between this program and the server and use http://");
+                     "between this program and the server and use http://", ErrorType.Unsupported);
     }
     if (url.scheme != "http") {
-        return Error("only http:// addresses can be fetched, not " + url.scheme + "://");
+        return Error("only http:// addresses can be fetched, not " + url.scheme + "://", ErrorType.Unsupported);
     }
     if (url.user != null) {
-        return Error("a user in the address is not supported; send an Authorization header");
+        return Error("a user in the address is not supported; send an Authorization header", ErrorType.Unsupported);
     }
     return url;
 }
@@ -610,7 +610,7 @@ string httpRequestHead(out : HttpOutgoing) {
 
 Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWhole : bool) {
     if (out.url.host.contains("%")) {
-        return Error("a `%` in the host is not supported");
+        return Error("a `%` in the host is not supported", ErrorType.Unsupported);
     }
     let flags : int = 0;
     if (out.method == "HEAD") {
@@ -626,7 +626,7 @@ Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWh
     let id : long = httpSend(out.url.host, httpPortOf(out.url), httpRequestHead(out), out.body,
                              flags, timeout, why);
     if (id < 0) {
-        return Error(why as string);
+        return __systemError(why as string);
     }
     let texts : string[] = [];
     let status : int = httpHead(id, texts);
@@ -671,7 +671,7 @@ Result<void> httpRedirect(out : HttpOutgoing, status : int, location : string) {
 Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     let method : string = fetch.method ?? "GET";
     if (!httpIsToken(method) || method == "CONNECT") {
-        return Error("bad method \"" + method + "\"");
+        return Error("bad method \"" + method + "\"", ErrorType.InvalidArgument);
     }
     let none : HttpHeader[] = [];
     let headers : HttpHeader[] = fetch.headers ?? none;
@@ -679,7 +679,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     let timeout : int = fetch.timeout ?? 30000;
     let left : int = fetch.maxRedirects ?? 5;
     if (timeout <= 0 || left < 0) {
-        return Error("`timeout` must be positive and `maxRedirects` must not be negative");
+        return Error("`timeout` must be positive and `maxRedirects` must not be negative", ErrorType.InvalidArgument);
     }
     let empty : byte[] = [];
     let out : HttpOutgoing = {url = httpClientUrl(fetch.url)?, method = method,
@@ -689,7 +689,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     while (true) {
         let spent : long = (monotonicNanos() - started) / 1000000;
         if (spent >= timeout as long) {
-            return Error("timed out");
+            return Error("timed out", ErrorType.TimedOut);
         }
         let incoming : HttpIncoming = httpExchangeOnce(out, timeout - (spent as int),
                                                        boundWhole)?;
@@ -706,7 +706,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
         httpReadAll(incoming.id, 65536, skipped, ignored);
         httpEnd(incoming.id);
         if (left == 0) {
-            return Error("more than " + limit.toString() + " redirects");
+            return Error("more than " + limit.toString() + " redirects", ErrorType.LimitReached);
         }
         left -= 1;
         httpRedirect(out, status, location ?? "")?;
@@ -719,7 +719,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
 // then every `read` separately. Close what you open.
 export Result<HttpIncoming> httpOpen(fetch : HttpFetch) {
     let incoming : HttpIncoming = httpFollow(fetch, false) catch e {
-        return Error("httpOpen \"" + fetch.url + "\": " + e.message);
+        return Error("httpOpen \"" + fetch.url + "\": " + e.message, e);
     };
     return incoming;
 }
@@ -729,7 +729,7 @@ export Result<byte[]> read(self : HttpIncoming, max : int) {
     let data : byte[] = [];
     let why : byte[] = [];
     if (!httpReadBody(self.id, max, data, why)) {
-        return Error("read \"" + self.url + "\": " + why as string);
+        return __systemError("read \"" + self.url + "\": " + why as string);
     }
     return data;
 }
@@ -743,7 +743,7 @@ export void close(self : HttpIncoming) {
 // `timeout` bounds everything together.
 export Result<HttpResponse> httpFetch(fetch : HttpFetch) {
     let incoming : HttpIncoming = httpFollow(fetch, true) catch e {
-        return Error("httpFetch \"" + fetch.url + "\": " + e.message);
+        return Error("httpFetch \"" + fetch.url + "\": " + e.message, e);
     };
     let body : byte[] = [];
     let why : byte[] = [];
@@ -751,7 +751,7 @@ export Result<HttpResponse> httpFetch(fetch : HttpFetch) {
     let fine : bool = httpReadAll(incoming.id, limit, body, why);
     httpEnd(incoming.id);
     if (!fine) {
-        return Error("httpFetch \"" + fetch.url + "\": " + why as string);
+        return __systemError("httpFetch \"" + fetch.url + "\": " + why as string);
     }
     let response : HttpResponse = {status = incoming.status, headers = incoming.headers,
                                    body = body};
@@ -883,7 +883,7 @@ export Result<void> replyFile(self : HttpExchange, path : string, headers : Http
         return self.reply(refused);
     }
     if (!isFile(path)) {
-        return Error("replyFile \"" + path + "\": not a file");
+        return Error("replyFile \"" + path + "\": not a file", ErrorType.InvalidArgument);
     }
     let info : FileInfo = fileInfo(path)?;
     let tag : string = "\"" + (info.size as<hexadecimal> string) + "-"
@@ -995,7 +995,7 @@ export Result<QueryPair[]> formPairs(self : HttpRequest) {
     let kind : string = httpMediaType(self.headers);
     if (kind != "application/x-www-form-urlencoded") {
         return Error("formPairs: expected application/x-www-form-urlencoded, found \"" + kind
-                     + "\"");
+                     + "\"", ErrorType.InvalidData);
     }
     return parseQuery(self.body as string);
 }
@@ -1049,17 +1049,17 @@ bool httpIsCookieText(text : string, forbidden : string) {
 // encode such a value first (`urlEncode` of "encoding").
 export Result<HttpHeader> setCookie(name : string, value : string, options : CookieOptions) {
     if (!httpIsToken(name)) {
-        return Error("setCookie: bad cookie name \"" + name + "\"");
+        return Error("setCookie: bad cookie name \"" + name + "\"", ErrorType.InvalidArgument);
     }
     if (!httpIsCookieText(value, " \",;\\")) {
         return Error("setCookie \"" + name + "\": the value holds a space, quote, comma, "
-                     + "semicolon, backslash or control byte");
+                     + "semicolon, backslash or control byte", ErrorType.InvalidArgument);
     }
     let text : string = name + "=" + value;
     let path : string = options.path ?? "";
     let domain : string = options.domain ?? "";
     if (!httpIsCookieText(path, ";") || !httpIsCookieText(domain, " ;,")) {
-        return Error("setCookie \"" + name + "\": bad `path` or `domain`");
+        return Error("setCookie \"" + name + "\": bad `path` or `domain`", ErrorType.InvalidArgument);
     }
     if (path != "") {
         text = text + "; Path=" + path;
@@ -1079,7 +1079,7 @@ export Result<HttpHeader> setCookie(name : string, value : string, options : Coo
     let site : string = options.sameSite ?? "";
     if (site != "") {
         if (site != "Strict" && site != "Lax" && site != "None") {
-            return Error("setCookie \"" + name + "\": `sameSite` is Strict, Lax or None");
+            return Error("setCookie \"" + name + "\": `sameSite` is Strict, Lax or None", ErrorType.InvalidArgument);
         }
         text = text + "; SameSite=" + site;
     }

@@ -47,7 +47,7 @@ export Result<Csv> parseCsv(text : string, separator : string) {
     let start : int = reader.at;
     if (start == text.byteLength) {
         return Error(csvMessage(reader, start,
-                                "expected a line of column names, found the end of the text"));
+                                "expected a line of column names, found the end of the text"), ErrorType.InvalidData);
     }
     let names : string[] = csvRecord(reader)?;
     let header : CsvHeader = {names = names, order = csvSortNames(names)};
@@ -55,12 +55,12 @@ export Result<Csv> parseCsv(text : string, separator : string) {
     for (let i : int = 0; i < names.length; i += 1) {
         if (names[i] == "") {
             let offset : int = csvFieldStart(reader, start, i)?;
-            return Error(csvMessage(reader, offset, "expected a column name, found an empty one"));
+            return Error(csvMessage(reader, offset, "expected a column name, found an empty one"), ErrorType.InvalidData);
         }
         if (repeats[i]) {
             let offset : int = csvFieldStart(reader, start, i)?;
             return Error(csvMessage(reader, offset, "expected a new column name, found \"" +
-                                                        names[i] + "\" a second time"));
+                                                        names[i] + "\" a second time"), ErrorType.InvalidData);
         }
     }
     let records : CsvRow[] = [];
@@ -82,7 +82,7 @@ export Result<string[][]> parseCsvRecords(text : string) {
 export Result<string[][]> parseCsvRecords(text : string, separator : string) {
     let reader : CsvReader = csvOpen("parseCsvRecords", text, separator)?;
     if (reader.at == text.byteLength) {
-        return Error(csvMessage(reader, reader.at, "expected a row, found the end of the text"));
+        return Error(csvMessage(reader, reader.at, "expected a row, found the end of the text"), ErrorType.InvalidData);
     }
     let records : string[][] = [];
     let first : string[] = csvRecord(reader)?;
@@ -109,7 +109,7 @@ export CsvRow[] rows(self : Csv) {
 // The value of the column of this name; an error when the table has no such column.
 export Result<string> get(self : CsvRow, name : string) {
     let position : int = csvPosition(self.header, name) else {
-        return Error("get: there is no column \"" + name + "\"");
+        return Error("get: there is no column \"" + name + "\"", ErrorType.NotFound);
     };
     return self.fields[position];
 }
@@ -130,17 +130,17 @@ export string[] values(self : CsvRow) {
 // no column, an empty or repeated name and a row with another number of values than columns.
 export Result<Csv> newCsv(names : string[], rows : string[][]) {
     if (names.isEmpty()) {
-        return Error("newCsv: a table needs at least one column");
+        return Error("newCsv: a table needs at least one column", ErrorType.InvalidArgument);
     }
     let columns : string[] = names.slice(0, names.length);
     let header : CsvHeader = {names = columns, order = csvSortNames(columns)};
     let repeats : bool[] = csvRepeatedNames(header);
     for (let i : int = 0; i < columns.length; i += 1) {
         if (columns[i] == "") {
-            return Error("newCsv: column " + (i + 1) as string + " has an empty name");
+            return Error("newCsv: column " + (i + 1) as string + " has an empty name", ErrorType.InvalidArgument);
         }
         if (repeats[i]) {
-            return Error("newCsv: the column name \"" + columns[i] + "\" is used twice");
+            return Error("newCsv: the column name \"" + columns[i] + "\" is used twice", ErrorType.InvalidArgument);
         }
     }
     let records : CsvRow[] = [];
@@ -148,7 +148,7 @@ export Result<Csv> newCsv(names : string[], rows : string[][]) {
         if (row.length != columns.length) {
             return Error("newCsv: row " + (records.length + 1) as string + " has a length of " +
                          row.length as string + ", the number of columns is " +
-                         columns.length as string);
+                         columns.length as string, ErrorType.InvalidArgument);
         }
         records.push({header = header, fields = row.slice(0, row.length)});
     }
@@ -207,7 +207,7 @@ Result<CsvReader> csvOpen(caller : string, text : string, separator : string) {
     }
     if (separator.byteLength != 1 || code >= 128 || code == 34 || code == 10 || code == 13) {
         return Error(caller + ": the separator must be one ASCII character other than " +
-                     "a quote, CR and LF");
+                     "a quote, CR and LF", ErrorType.InvalidArgument);
     }
     let start : int = 0;
     if (csvHasMark(text)) {
@@ -267,7 +267,7 @@ Result<string> csvPlainField(reader : CsvReader) {
         if (code == 34) {
             return Error(csvMessage(reader, at, "expected " + csvSeparatorName(reader) +
                                     " or the end of the line, found a quote in a field " +
-                                    "that does not start with one"));
+                                    "that does not start with one"), ErrorType.InvalidData);
         }
         at = at + 1;
     }
@@ -300,7 +300,7 @@ Result<string> csvQuotedField(reader : CsvReader) {
         }
     }
     return Error(csvMessage(reader, opening, "expected a quote that closes this field, " +
-                                                 "found the end of the text"));
+                                                 "found the end of the text"), ErrorType.InvalidData);
 }
 
 Result<string> csvField(reader : CsvReader) {
@@ -319,7 +319,7 @@ bool csvAtLineEnd(text : string, offset : int) {
 // The fields of one line (of several when a quoted field holds line breaks), and its line end.
 Result<string[]> csvRecord(reader : CsvReader) {
     if (csvAtLineEnd(reader.text, reader.at)) {
-        return Error(csvMessage(reader, reader.at, "expected a row, found an empty line"));
+        return Error(csvMessage(reader, reader.at, "expected a row, found an empty line"), ErrorType.InvalidData);
     }
     let fields : string[] = [];
     while (true) {
@@ -342,11 +342,11 @@ Result<string[]> csvRecord(reader : CsvReader) {
         }
         if (code == 13) {
             return Error(csvMessage(reader, reader.at, "expected CRLF or LF, " +
-                                    "found a CR that no LF follows"));
+                                    "found a CR that no LF follows"), ErrorType.InvalidData);
         }
         return Error(csvMessage(reader, reader.at, "expected " + csvSeparatorName(reader) +
                                 " or the end of the line after the closing quote, found " +
-                                csvFound(reader.text, reader.at)));
+                                csvFound(reader.text, reader.at)), ErrorType.InvalidData);
     }
     return fields;
 }
@@ -357,7 +357,7 @@ Result<string[]> csvRecordOfWidth(reader : CsvReader, width : int) {
     if (fields.length != width) {
         return Error(csvMessage(reader, start, "expected " + width as string +
                                 " fields as in the first line, found " +
-                                fields.length as string));
+                                fields.length as string), ErrorType.InvalidData);
     }
     return fields;
 }

@@ -1,5 +1,6 @@
 // Handing a connection over to `net` after `101 Switching Protocols` (http_server.h): from then on
 // this module knows nothing of it and the handler reads, writes and closes it.
+#include "runtime/ffi.h"
 #include "runtime/http_server.h"
 
 #include "runtime/http_response.h"
@@ -19,7 +20,7 @@ int64_t httpUpgrade(int64_t id, const HttpFields &fields, std::string &why) {
     // bytes of the new protocol that are here already would be lost: a client has to wait for 101
     if (!connection || connection->parser.state() != HttpParseState::Complete ||
         !connection->buffered.empty()) {
-        why = "the client sent data before the protocol was switched";
+        why = failedBecause(kErrorData, "the client sent data before the protocol was switched");
         netCloseConnection(exchange.connection);
         return -1;
     }

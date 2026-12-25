@@ -53,6 +53,8 @@ enum class Intrinsic {
     ArraySetLen,  // __array_set_len(a, n)      counts the filled slots, once
     BytesFind, // __bytes_find(s, byte, from)     memchr: the offset of the first `byte` at or after
                // from, -1
+    SystemError, // __systemError(message)  an Error with the `type` and `code` of the last
+                 // foreign function that failed (K-169)
     Hash,      // __hash(x)          the seeded hash of a Hashable value, as ulong
     ElementText, // __element_text(x)  the text of any value as an array shows it (strings quoted)
     StringCopy,  // __string_copy(dst, dstFrom, src, srcFrom, n)  bytes_copy into a fresh

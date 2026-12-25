@@ -222,22 +222,22 @@ export Result<Url> parseUrl(text : string) {
     let size : int = data.length;
     let bad : opt<string> = urlBadByte(data);
     if (bad != null) {
-        return Error("parseUrl: " + (bad ?? ""));
+        return Error("parseUrl: " + (bad ?? ""), ErrorType.InvalidData);
     }
     let colon : int = urlFind(data, 0, size, ":/?#");
     let scheme : string = urlSlice(data, 0, colon);
     if (colon + 2 >= size || data[colon] as int != 58 || !urlIsScheme(scheme)
         || data[colon + 1] as int != 47 || data[colon + 2] as int != 47) {
-        return Error("parseUrl: expected `scheme://` at the start of \"" + text + "\"");
+        return Error("parseUrl: expected `scheme://` at the start of \"" + text + "\"", ErrorType.InvalidData);
     }
     let url : Url = {scheme = urlLower(scheme), host = "", path = ""};
     let end : int = urlFind(data, colon + 3, size, "/?#");
     let why : opt<string> = urlAuthority(url, urlSlice(data, colon + 3, end));
     if (why != null) {
-        return Error("parseUrl: " + (why ?? "") + " in \"" + text + "\"");
+        return Error("parseUrl: " + (why ?? "") + " in \"" + text + "\"", ErrorType.InvalidData);
     }
     if (url.host == "" && url.scheme != "file") {
-        return Error("parseUrl: no host in \"" + text + "\"");
+        return Error("parseUrl: no host in \"" + text + "\"", ErrorType.InvalidData);
     }
     let hash : int = urlFind(data, end, size, "#");
     let mark : int = urlFind(data, end, hash, "?");
@@ -290,7 +290,7 @@ bool urlHasScheme(text : string) {
 export Result<string> resolveUrl(base : string, reference : string) {
     let bad : opt<string> = urlBadByte(reference as byte[]);
     if (bad != null) {
-        return Error("resolveUrl: " + (bad ?? ""));
+        return Error("resolveUrl: " + (bad ?? ""), ErrorType.InvalidData);
     }
     if (urlHasScheme(reference)) {
         let whole : Url = parseUrl(reference)?;

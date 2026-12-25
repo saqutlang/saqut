@@ -18,7 +18,7 @@ string processReason() : rt_ffi_error_reason from "runtime";
 export Result<string> cwd() {
     let path : string = processCwd();
     if (path == "") {
-        return Error("cwd: " + processReason());
+        return __systemError("cwd: " + processReason());
     }
     return path;
 }
@@ -26,7 +26,7 @@ export Result<string> cwd() {
 // Changes it for every thread of the program.
 export Result<void> chdir(path : string) {
     if (!processChdir(path)) {
-        return Error("chdir \"" + path + "\": " + processReason());
+        return __systemError("chdir \"" + path + "\": " + processReason());
     }
     return;
 }
@@ -76,7 +76,7 @@ Result<ProcessSettings> processSettings(options : ProcessOptions) {
     if (options.directory != null) {
         let directory : string = options.directory ?? "";
         if (!processDirectory(directory)) {
-            return Error("directory \"" + directory + "\": " + processReason());
+            return __systemError("directory \"" + directory + "\": " + processReason());
         }
         settings.directory = directory;
         settings.hasDirectory = true;
@@ -92,7 +92,7 @@ Result<ProcessSettings> processSettings(options : ProcessOptions) {
     if (options.timeout != null) {
         let timeout : int = options.timeout ?? 0;
         if (timeout <= 0) {
-            return Error("the timeout must be positive, not " + timeout.toString());
+            return Error("the timeout must be positive, not " + timeout.toString(), ErrorType.InvalidArgument);
         }
         settings.timeout = timeout;
     }
@@ -102,7 +102,7 @@ Result<ProcessSettings> processSettings(options : ProcessOptions) {
 Result<ExecResult> run(program : string, args : string[], input : byte[], hasInput : bool,
                        options : ProcessOptions) {
     let settings : ProcessSettings = processSettings(options) catch e {
-        return Error("exec \"" + program + "\": " + e.message);
+        return Error("exec \"" + program + "\": " + e.message, e);
     };
     let output : byte[] = [];
     let errorOutput : byte[] = [];
@@ -111,10 +111,10 @@ Result<ExecResult> run(program : string, args : string[], input : byte[], hasInp
                                  settings.values, settings.hasEnvironment, settings.timeout);
     if (code == -2) {
         return Error("exec \"" + program + "\": timed out after " + settings.timeout.toString() +
-                     " ms");
+                     " ms", ErrorType.TimedOut);
     }
     if (code < 0) {
-        return Error("exec \"" + program + "\": " + processReason());
+        return __systemError("exec \"" + program + "\": " + processReason());
     }
     let result : ExecResult = {code = code, output = output, errorOutput = errorOutput};
     return result;
@@ -186,13 +186,13 @@ export Result<Process> startProcess(program : string, args : string[]) {
 // before stays in `output` and `errorOutput`.
 export Result<Process> startProcess(program : string, args : string[], options : ProcessOptions) {
     let settings : ProcessSettings = processSettings(options) catch e {
-        return Error("startProcess \"" + program + "\": " + e.message);
+        return Error("startProcess \"" + program + "\": " + e.message, e);
     };
     let id : long = processStart(program, args, settings.directory, settings.hasDirectory,
                                  settings.names, settings.values, settings.hasEnvironment,
                                  settings.timeout);
     if (id < 0) {
-        return Error("startProcess \"" + program + "\": " + processReason());
+        return __systemError("startProcess \"" + program + "\": " + processReason());
     }
     let output : channel<byte[]> = channel<byte[]>(1);
     let errorOutput : channel<byte[]> = channel<byte[]>(1);
@@ -207,7 +207,7 @@ export Result<Process> startProcess(program : string, args : string[], options :
 // All of `data`; waits while the process does not read.
 export Result<void> write(self : ProcessInput, data : byte[]) {
     if (!processWrite(self.id, data)) {
-        return Error("write: " + processReason());
+        return __systemError("write: " + processReason());
     }
     return;
 }
@@ -226,10 +226,10 @@ export void kill(self : Process) {
 export Result<int> wait(self : Process) {
     let code : int = processWait(self.id);
     if (code == -2) {
-        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms");
+        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms", ErrorType.TimedOut);
     }
     if (code < 0) {
-        return Error("wait: " + processReason());
+        return __systemError("wait: " + processReason());
     }
     return code;
 }
@@ -293,7 +293,7 @@ export Result<void> signal(self : Process, number : int) {
         return Error("signal: " + problem);
     }
     if (!processSignal(self.id, number)) {
-        return Error("signal: " + processReason());
+        return __systemError("signal: " + processReason());
     }
     return;
 }
@@ -304,14 +304,14 @@ export Result<void> signal(self : Process, number : int) {
 export Result<void> sendSignal(pid : int, number : int) {
     let what : string = "sendSignal " + pid.toString() + ": ";
     if (pid <= 0) {
-        return Error(what + "a process number is positive");
+        return Error(what + "a process number is positive", ErrorType.InvalidArgument);
     }
     let problem : string = processSignalProblem(number);
     if (problem != "") {
         return Error(what + problem);
     }
     if (!processSendSignal(pid, number)) {
-        return Error(what + processReason());
+        return __systemError(what + processReason());
     }
     return;
 }
@@ -338,7 +338,7 @@ bool processSignals(numbers : int[], received : channel<int>) : rt_process_signa
 export Result<channel<int>> signals(numbers : int[]) {
     let received : channel<int> = channel<int>(1);
     if (!processSignals(numbers, received)) {
-        return Error("signals: " + processReason());
+        return __systemError("signals: " + processReason());
     }
     return received;
 }

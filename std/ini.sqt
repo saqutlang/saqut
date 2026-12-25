@@ -167,7 +167,7 @@ Result<void> iniExpectEnd(line : string, number : int, at : int, after : string)
     let next : int = iniByte(line, at);
     if (next >= 0 && next != 59 && next != 35) {
         return Error(iniLocated(line, number, at,
-                                "expected the end of the line after " + after + ", found more text"));
+                                "expected the end of the line after " + after + ", found more text"), ErrorType.InvalidData);
     }
     return;
 }
@@ -182,7 +182,7 @@ Result<string> iniQuoted(line : string, number : int, at : int) {
         let next : int = iniByte(line, i);
         if (next < 0) {
             return Error(iniLocated(line, number, at,
-                                    "expected the closing quote, found the end of the line"));
+                                    "expected the closing quote, found the end of the line"), ErrorType.InvalidData);
         }
         if (next == 92 && quote == 34) {
             let kind : int = iniByte(line, i + 1);
@@ -198,7 +198,7 @@ Result<string> iniQuoted(line : string, number : int, at : int) {
             }
             if (next < 0) {
                 return Error(iniLocated(line, number, i,
-                                        "expected one of \\n \\r \\t \\\" \\\\, found another escape"));
+                                        "expected one of \\n \\r \\t \\\" \\\\, found another escape"), ErrorType.InvalidData);
             }
             i += 1;
         }
@@ -216,11 +216,11 @@ Result<string> iniHeader(line : string, number : int, at : int) {
         stop += 1;
     }
     if (iniByte(line, stop) != 93) {
-        return Error(iniLocated(line, number, stop, "expected ']', found the end of the line"));
+        return Error(iniLocated(line, number, stop, "expected ']', found the end of the line"), ErrorType.InvalidData);
     }
     let name : string = iniTrimmed(line, at + 1, stop);
     if (name == "") {
-        return Error(iniLocated(line, number, at + 1, "expected a section name, found none"));
+        return Error(iniLocated(line, number, at + 1, "expected a section name, found none"), ErrorType.InvalidData);
     }
     iniExpectEnd(line, number, stop + 1, "']'")?;
     return name;
@@ -232,11 +232,11 @@ Result<void> iniPair(section : IniSection, line : string, number : int, at : int
         equals += 1;
     }
     if (iniByte(line, equals) != 61) {
-        return Error(iniLocated(line, number, equals, "expected '=', found the end of the line"));
+        return Error(iniLocated(line, number, equals, "expected '=', found the end of the line"), ErrorType.InvalidData);
     }
     let key : string = iniTrimmed(line, at, equals);
     if (key == "") {
-        return Error(iniLocated(line, number, at, "expected a key before '=', found none"));
+        return Error(iniLocated(line, number, at, "expected a key before '=', found none"), ErrorType.InvalidData);
     }
     let start : int = iniSkipBlanks(line, equals + 1);
     let value : string = "";
@@ -256,7 +256,7 @@ Result<void> iniPair(section : IniSection, line : string, number : int, at : int
 export Result<Ini> parseIni(text : string) {
     let zero : byte[] = [0];
     if (text.contains(zero as string)) {
-        return Error("parseIni: the text has a zero byte");
+        return Error("parseIni: the text has a zero byte", ErrorType.InvalidArgument);
     }
     let mark : byte[] = [239, 187, 191];
     let ini : Ini = newIni();
@@ -388,11 +388,11 @@ Result<void> iniWriteSection(out : string[], section : IniSection) {
     for (let i : int = 0; i < section.values.length; i += 1) {
         let key : string = section.keys.names[i];
         if (!iniIsName(key, false)) {
-            return Error("toString: the key \"" + key + "\" cannot be written");
+            return Error("toString: the key \"" + key + "\" cannot be written", ErrorType.InvalidArgument);
         }
         let zero : byte[] = [0];
         if (section.values[i].contains(zero as string)) {
-            return Error("toString: the value of \"" + key + "\" has a zero byte");
+            return Error("toString: the value of \"" + key + "\" has a zero byte", ErrorType.InvalidArgument);
         }
         out.push(key + " = " + iniWritten(section.values[i]) + "\n");
     }
@@ -413,7 +413,7 @@ export Result<string> toString(self : Ini) {
             continue;
         }
         if (!iniIsName(name, true)) {
-            return Error("toString: the section \"" + name + "\" cannot be written");
+            return Error("toString: the section \"" + name + "\" cannot be written", ErrorType.InvalidArgument);
         }
         if (out.length > 0) {
             out.push("\n");

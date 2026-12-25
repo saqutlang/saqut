@@ -178,7 +178,7 @@ string[] pathNames(path : string) {
 export Result<string> relative(from_ : string, to : string) {
     let what : string = "relative \"" + from_ + "\" to \"" + to + "\": ";
     if (isAbsolute(from_) != isAbsolute(to)) {
-        return Error(what + "one path is absolute and the other is not");
+        return Error(what + "one path is absolute and the other is not", ErrorType.InvalidArgument);
     }
     let start : string[] = pathNames(from_);
     let target : string[] = pathNames(to);
@@ -189,7 +189,7 @@ export Result<string> relative(from_ : string, to : string) {
     let steps : string[] = [];
     for (let i : int = same; i < start.length; i += 1) {
         if (start[i] == "..") {
-            return Error(what + "the name behind `..` is not known");
+            return Error(what + "the name behind `..` is not known", ErrorType.InvalidArgument);
         }
         steps.push("..");
     }

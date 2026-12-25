@@ -1,5 +1,6 @@
 // The responses of the client (http_client.h). One deadline is a timer that closes the connection:
 // it wakes a connect, a write and a read alike, however slowly the bytes move.
+#include "runtime/ffi.h"
 #include "runtime/http_client.h"
 
 #include "runtime/config.h"
@@ -47,7 +48,9 @@ Table &table() {
 void expire(int64_t connection) { netCloseConnection(connection); }
 
 std::string timedOut(const Incoming &incoming, std::string why) {
-    return incoming.deadline && nowNanos() >= incoming.deadline ? "timed out" : why;
+    return incoming.deadline && nowNanos() >= incoming.deadline
+               ? failedBecause(kErrorTimedOut, "timed out")
+               : why;
 }
 
 void arm(Incoming &incoming) {
@@ -89,7 +92,7 @@ bool pull(Incoming &incoming, bool &silent, std::string &why) {
     }
     if (!incoming.parser.failed())
         return true;
-    why = incoming.parser.failure();
+    why = failedBecause(kErrorData, incoming.parser.failure());
     return false;
 }
 
@@ -173,7 +176,7 @@ bool httpClientHead(int64_t id, HttpResponseData &response) {
 
 bool httpClientRead(int64_t id, int64_t max, std::string &into, std::string &why) {
     if (max < 1) {
-        why = "`max` must be at least 1";
+        why = failedBecause(kErrorArgument, "`max` must be at least 1");
         return false;
     }
     std::shared_ptr<Incoming> incoming;
@@ -182,8 +185,9 @@ bool httpClientRead(int64_t id, int64_t max, std::string &into, std::string &why
         std::lock_guard<std::mutex> lock(table().lock);
         auto found = table().responses.find(id);
         if (found == table().responses.end() || found->second->busy) {
-            why = found == table().responses.end() ? "the response is closed"
-                                                   : "another thread is reading the response";
+            why = found == table().responses.end()
+                      ? failedBecause(kErrorClosed, "the response is closed")
+                      : "another thread is reading the response";
             return false;
         }
         incoming = found->second;
@@ -194,10 +198,10 @@ bool httpClientRead(int64_t id, int64_t max, std::string &into, std::string &why
     while (fine && body.empty() && !incoming->parser.complete()) {
         bool silent;
         if (incoming->parser.failed()) {
-            why = incoming->parser.failure();
+            why = failedBecause(kErrorData, incoming->parser.failure());
             fine = false;
         } else if (!incoming->connection) {
-            why = "the connection is closed";
+            why = failedBecause(kErrorClosed, "the connection is closed");
             fine = false;
         } else {
             fine = pull(*incoming, silent, why);
