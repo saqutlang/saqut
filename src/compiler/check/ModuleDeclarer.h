@@ -31,6 +31,10 @@ class ModuleDeclarer : private CheckerPart {
     // Handles do not leave their file (ExternExposure.cpp).
   public:
     void rejectExposedHandles(ModuleScope &module);
+    // the `struct`s of the `extern` blocks (ExternStructs.cpp)
+    void declareExternStruct(const frontend::SyntaxNode &node);
+    void resolveExternStruct(StructInfo &info);
+    void layOutExternStruct(StructInfo &info);
 
     void checkMain(const frontend::SyntaxNode &unit);
 

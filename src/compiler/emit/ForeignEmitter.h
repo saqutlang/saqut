@@ -54,7 +54,7 @@ class ForeignEmitter {
     // What a call gave that may not be NULL. It is looked at only once every handle of the call
     // is owned, so that a panic closes them (K-173/5).
     struct Required {
-        hir::Value *value; // the number of a handle, or the bits of a copied text
+        hir::Value *value; // the number of a handle, the bits of a copied text or a C address
         bool text;
         int flags;
     };
@@ -62,6 +62,16 @@ class ForeignEmitter {
     Val makeHandle(int32_t type, hir::Value *pointer, Ty resultType, int flags,
                    std::vector<Required> *required);
     void require(const std::vector<Required> &required);
+    // The `struct`s of `extern` blocks, field by field; nested structs lie at their offsets. No
+    // control flow: the runtime functions do nothing for a NULL struct.
+    void packStruct(const StructInfo &info, hir::Value *object, hir::Value *address,
+                    uint32_t start);
+    Val unpackStruct(const StructInfo &info, hir::Value *address, uint32_t start,
+                     std::vector<Required> &required);
+    // A struct parameter: the memory C is given.
+    void handOverStruct(int index, const ForeignSignature::Parameter &parameter, const Val &value);
+    // What lies at `address`, which is 0 for NULL: `resultType` is `S` or `opt<S>`.
+    Val structAt(hir::Value *address, Ty resultType, std::vector<Required> &required);
     hir::Value *number(int64_t value);
     hir::Value *word(const Val &value);
     void handOver(int index, const ForeignSignature::Parameter &parameter, const Val &value);

@@ -159,6 +159,9 @@ void ForeignEmitter::handOver(int index, const ForeignSignature::Parameter &para
     if (parameter.out && handle) { // C is given NULL; the variable's old handle stays open
         runtime(builder_.voidType(), "rt_foreign_out",
                 {position, builder_.constSigned(types_.hirType(Ty::Long), 0), kind});
+    } else if (parameter.kind == ForeignKind::Struct ||
+               parameter.kind == ForeignKind::OptionalStruct) {
+        handOverStruct(index, parameter, value);
     } else if (parameter.out) {
         runtime(builder_.voidType(), real ? "rt_foreign_out_real" : "rt_foreign_out",
                 {position, real ? value.value : word(value), kind});
@@ -208,6 +211,20 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count,
         return {builder_.bitsRef(types_.hirType(target.returnType), bits), Own::Owned,
                 target.returnType};
     }
+    if (result == ForeignKind::Struct || result == ForeignKind::OptionalStruct) {
+        bool frees = frees_.count(&target) != 0;
+        if (frees)
+            runtime(builder_.voidType(), "rt_foreign_frees",
+                    {builder_.globalLoad(frees_.at(&target))});
+        hir::Value *address = runtime(longT, "rt_foreign_call", operands);
+        // read before any saQut code can run: C may give the same memory to another thread
+        Val value = structAt(address, target.returnType, required);
+        if (result == ForeignKind::Struct)
+            required.push_back({address, false, 0});
+        if (frees)
+            runtime(builder_.voidType(), "rt_foreign_release", {address});
+        return value;
+    }
     hir::Instruction *word = runtime(longT, "rt_foreign_call", operands);
     if (result == ForeignKind::Handle || result == ForeignKind::OptionalHandle)
         return makeHandle(target.external->resultHandle, word, target.returnType,
@@ -228,6 +245,12 @@ Val ForeignEmitter::written(int index, const ForeignSignature::Parameter &parame
         return {runtime(types_.hirType(Ty::Double), "rt_foreign_written_real", operands),
                 Own::Plain, binding.type};
     hir::Value *word = runtime(types_.hirType(Ty::Long), "rt_foreign_written", operands);
+    if (parameter.kind == ForeignKind::Struct || parameter.kind == ForeignKind::OptionalStruct) {
+        hir::Value *address =
+            runtime(types_.hirType(Ty::Long), "rt_foreign_written",
+                    {operands[0], number(static_cast<int64_t>(ForeignKind::Uint64))});
+        return structAt(address, context_.concrete(binding.type), required);
+    }
     if (handle) // the ownership starts here, as with a returned handle
         return makeHandle(parameter.handleType, word, context_.concrete(binding.type),
                           rt::kHandleWritten,

@@ -5,6 +5,7 @@
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/foreign_handles.h"
 #include "runtime/foreign_stack.h"
+#include "runtime/foreign_values.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
@@ -99,27 +100,21 @@ namespace {
 
 ForeignFrame &frame() { return currentThread()->foreign; }
 
-std::string functionName() { return std::string(stringBytes(frame().function)); }
+} // namespace
 
-[[noreturn]] void raise(int32_t code) {
+std::string foreignFunctionName() { return std::string(stringBytes(frame().function)); }
+
+void foreignRaise(int32_t code) {
     const ForeignFrame &call = frame();
     rt_panic(code, call.file ? stringText(call.file) : nullptr, call.line, call.column);
 }
 
-[[noreturn]] void fail(const std::string &what) {
+void foreignFail(const std::string &what) {
     setForeignPanic(what);
-    raise(PANIC_FOREIGN);
+    foreignRaise(PANIC_FOREIGN);
 }
 
-void place(int32_t index, uint64_t word, bool real) {
-    ForeignFrame &call = frame();
-    call.words[index] = word;
-    uint64_t bit = uint64_t{1} << index;
-    call.realMask = real ? call.realMask | bit : call.realMask & ~bit;
-}
-
-// The bits of a value as C holds it, checked against the range of its C type.
-uint64_t integerBits(int64_t value, ForeignKind kind) {
+uint64_t foreignIntegerBits(int64_t value, ForeignKind kind) {
     int64_t low = 0, high = 0;
     switch (kind) {
     case ForeignKind::Int8:
@@ -135,25 +130,24 @@ uint64_t integerBits(int64_t value, ForeignKind kind) {
         return static_cast<uint64_t>(value);
     }
     if (value < low || value > high)
-        raise(PANIC_CONV);
+        foreignRaise(PANIC_CONV);
     return static_cast<uint64_t>(value);
 }
 
-uint64_t realBits(double value, ForeignKind kind) {
+uint64_t foreignRealBits(double value, ForeignKind kind) {
     uint64_t bits = 0;
     if (kind != ForeignKind::Float32) {
         std::memcpy(&bits, &value, sizeof value);
         return bits;
     }
     if (std::isfinite(value) && std::fabs(value) > FLT_MAX)
-        raise(PANIC_CONV);
+        foreignRaise(PANIC_CONV);
     float narrow = static_cast<float>(value);
     std::memcpy(&bits, &narrow, sizeof narrow);
     return bits;
 }
 
-// The saQut value of what C holds in `bits`, extended to 64 bits.
-int64_t fromBits(uint64_t bits, ForeignKind kind) {
+int64_t foreignFromBits(uint64_t bits, ForeignKind kind) {
     switch (kind) {
     case ForeignKind::Bool:
         return static_cast<uint8_t>(bits) != 0;
@@ -174,7 +168,7 @@ int64_t fromBits(uint64_t bits, ForeignKind kind) {
     }
 }
 
-double realFromBits(uint64_t bits, ForeignKind kind) {
+double foreignRealFromBits(uint64_t bits, ForeignKind kind) {
     if (kind == ForeignKind::Float32) {
         float narrow;
         std::memcpy(&narrow, &bits, sizeof narrow);
@@ -183,6 +177,15 @@ double realFromBits(uint64_t bits, ForeignKind kind) {
     double value;
     std::memcpy(&value, &bits, sizeof value);
     return value;
+}
+
+namespace {
+
+void place(int32_t index, uint64_t word, bool real) {
+    ForeignFrame &call = frame();
+    call.words[index] = word;
+    uint64_t bit = uint64_t{1} << index;
+    call.realMask = real ? call.realMask | bit : call.realMask & ~bit;
 }
 
 struct Spill {
@@ -215,8 +218,8 @@ void invoke(int64_t function, int32_t count, Spill &call) {
     call.registers.function = reinterpret_cast<void *>(function);
     // mutation 1084: a function that is not loaded is called
     if (function == 0 && compilerMutation() != 1084)
-        fail("the C function `" + functionName() +
-             "` is not loaded: call `load()` of its `extern optional` block first");
+        foreignFail("the C function `" + foreignFunctionName() +
+                    "` is not loaded: call `load()` of its `extern optional` block first");
     // every check has passed: the handles the call closes are gone from here on
     for (uint64_t mask = arguments.closeMask; mask != 0; mask &= mask - 1)
         foreignHandleRetire(static_cast<int64_t>(arguments.cells[__builtin_ctzll(mask)]));
@@ -237,6 +240,7 @@ void rt_foreign_site(void *file, int32_t line, int32_t column, void *function) {
     call.function = function;
     call.closeMask = 0;
     call.frees = 0;
+    call.structs.clear(); // of the call before this one
 }
 
 void rt_foreign_frees(int64_t function) { frame().frees = function; }
@@ -247,11 +251,12 @@ void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
     if (value != nullptr) {
         auto *handle = static_cast<ObjHeader *>(value);
         if (!foreignHandlePointer(handle, pointer))
-            fail("the handle was already closed");
+            foreignFail("the handle was already closed");
         ForeignFrame &call = frame();
         if (closes) {
             if (foreignHandleBorrowed(foreignHandleId(handle)))
-                fail("the handle is borrowed: it belongs to the C library and cannot be closed");
+                foreignFail(
+                    "the handle is borrowed: it belongs to the C library and cannot be closed");
             call.cells[index] = static_cast<uint64_t>(foreignHandleId(handle));
             call.closeMask |= uint64_t{1} << index;
         }
@@ -260,11 +265,11 @@ void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
 }
 
 void rt_foreign_word(int32_t index, int64_t value, int32_t kind) {
-    place(index, integerBits(value, static_cast<ForeignKind>(kind)), false);
+    place(index, foreignIntegerBits(value, static_cast<ForeignKind>(kind)), false);
 }
 
 void rt_foreign_real(int32_t index, double value, int32_t kind) {
-    place(index, realBits(value, static_cast<ForeignKind>(kind)), true);
+    place(index, foreignRealBits(value, static_cast<ForeignKind>(kind)), true);
 }
 
 void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
@@ -281,13 +286,14 @@ void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
         // a frozen array is read by other threads and C may write what it is given (K-171). The
         // types refuse a `shared` array already; this holds should a frozen one get past them.
         if (array->rc < 0)
-            fail("a frozen (shared) array cannot be passed to the C function `" + functionName() +
-                 "`: C may write into it; pass a copy (`copy values`)");
+            foreignFail("a frozen (shared) array cannot be passed to the C function `" +
+                        foreignFunctionName() +
+                        "`: C may write into it; pass a copy (`copy values`)");
         address = array->len > 0 ? array->data : empty;
     } else if (reference != nullptr) {
         if (stringBytes(reference).find('\0') != std::string_view::npos)
-            fail("a string with a zero byte cannot be passed to the C function `" + functionName() +
-                 "`");
+            foreignFail("a string with a zero byte cannot be passed to the C function `" +
+                        foreignFunctionName() + "`");
         address = stringText(reference);
     }
     place(index, reinterpret_cast<uint64_t>(address), false);
@@ -295,26 +301,40 @@ void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
 
 void rt_foreign_out(int32_t index, int64_t value, int32_t kind) {
     ForeignFrame &call = frame();
-    call.cells[index] = integerBits(value, static_cast<ForeignKind>(kind));
+    call.cells[index] = foreignIntegerBits(value, static_cast<ForeignKind>(kind));
     place(index, reinterpret_cast<uint64_t>(&call.cells[index]), false);
 }
 
 void rt_foreign_out_real(int32_t index, double value, int32_t kind) {
     ForeignFrame &call = frame();
-    call.cells[index] = realBits(value, static_cast<ForeignKind>(kind));
+    call.cells[index] = foreignRealBits(value, static_cast<ForeignKind>(kind));
     place(index, reinterpret_cast<uint64_t>(&call.cells[index]), false);
 }
 
 int64_t rt_foreign_call(int64_t function, int32_t count, int32_t kind) {
     Spill call;
     invoke(function, count, call);
-    return fromBits(call.registers.integerResult, static_cast<ForeignKind>(kind));
+    return foreignFromBits(call.registers.integerResult, static_cast<ForeignKind>(kind));
 }
 
 double rt_foreign_call_real(int64_t function, int32_t count, int32_t kind) {
     Spill call;
     invoke(function, count, call);
-    return realFromBits(call.registers.realResult, static_cast<ForeignKind>(kind));
+    return foreignRealFromBits(call.registers.realResult, static_cast<ForeignKind>(kind));
+}
+
+// What C gave is the caller's to give back once it is copied, if the declaration says `frees`.
+// Mutation 1085: it is kept
+void rt_foreign_release(int64_t pointer) {
+    int64_t release = frame().frees;
+    if (pointer == 0 || release == 0 || compilerMutation() == 1085)
+        return;
+    ForeignFrame &again = frame();
+    again.words[0] = static_cast<uint64_t>(pointer);
+    again.realMask = 0;
+    again.closeMask = 0;
+    Spill back;
+    invoke(release, 1, back);
 }
 
 int64_t rt_foreign_call_string(int64_t function, int32_t count) {
@@ -324,31 +344,23 @@ int64_t rt_foreign_call_string(int64_t function, int32_t count) {
     if (text == nullptr) // a `string` is looked at by rt_foreign_require_text
         return 0;
     void *copy = makeString(text);
-    // the text is the caller's to give back, once it is copied. Mutation 1085: it is kept
-    if (int64_t release = frame().frees; release != 0 && compilerMutation() != 1085) {
-        ForeignFrame &again = frame();
-        again.words[0] = reinterpret_cast<uint64_t>(text);
-        again.realMask = 0;
-        again.closeMask = 0;
-        Spill back;
-        invoke(release, 1, back);
-    }
+    rt_foreign_release(reinterpret_cast<int64_t>(text));
     return reinterpret_cast<int64_t>(copy);
 }
 
 // A `string` result, after every handle of the call is owned.
 void rt_foreign_require_text(int64_t text) {
     if (text == 0)
-        fail("the C function `" + functionName() +
-             "` returned NULL; declare it `opt<string>` to accept that");
+        foreignFail("the C function `" + foreignFunctionName() +
+                    "` returned NULL; declare it `opt<string>` to accept that");
 }
 
 int64_t rt_foreign_written(int32_t index, int32_t kind) {
-    return fromBits(frame().cells[index], static_cast<ForeignKind>(kind));
+    return foreignFromBits(frame().cells[index], static_cast<ForeignKind>(kind));
 }
 
 double rt_foreign_written_real(int32_t index, int32_t kind) {
-    return realFromBits(frame().cells[index], static_cast<ForeignKind>(kind));
+    return foreignRealFromBits(frame().cells[index], static_cast<ForeignKind>(kind));
 }
 
 } // extern "C"

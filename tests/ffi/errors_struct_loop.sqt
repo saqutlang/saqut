@@ -1,0 +1,15 @@
+// A C struct cannot hold itself.
+// ERROR: struct `First` contains itself, so it could never be built
+extern "libsaqutprobe.so" {
+    struct First {
+        next : Second;
+    }
+    struct Second {
+        back : First;
+    }
+    void use(v : First);
+}
+
+int main() {
+    return 0;
+}

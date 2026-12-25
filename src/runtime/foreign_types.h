@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
 namespace saqut::rt {
 
@@ -26,6 +28,8 @@ enum class ForeignKind : int32_t {
     Handle,         // the pointer behind a `handle`
     OptionalHandle, // `opt<Ad>`: NULL both ways
     OptionalArray,  // `opt<int[]>`: NULL for `null`
+    Struct,         // the address of a copy of a `struct` of the block
+    OptionalStruct, // `opt<S>`: NULL both ways
 };
 
 // What `rt_foreign_handle_result` is told about a pointer.
@@ -45,7 +49,8 @@ struct ForeignFrame {
     const void *file = nullptr; // the saQut string of the call site
     int32_t line = 0;
     int32_t column = 0;
-    const void *function = nullptr; // the saQut string of the C function's name
+    const void *function = nullptr;                   // the saQut string of the C function's name
+    std::vector<std::unique_ptr<uint64_t[]>> structs; // what C is given of `struct`s
 };
 
 } // namespace saqut::rt

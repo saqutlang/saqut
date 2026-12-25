@@ -1,58 +1,24 @@
 // ModuleDeclarer: `extern "library" { ... }` (DECISIONS.md K-164, K-170). The functions are
 // ordinary names of the file that wrote the block and of no other; the block is loaded before
 // `main`. What C can take and give is decided here.
+#include "compiler/check/ExternTypes.h"
 #include "compiler/check/ModuleDeclarer.h"
 #include "support/CompilerMutation.h"
 
 #include <optional>
-#include <unordered_map>
 
 namespace saqut::compiler {
 
+using externs::CType;
+using externs::isOptionalString;
+using externs::isWord;
+using externs::scalarType;
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 using rt::ForeignKind;
 
 namespace {
-
-struct CType {
-    ForeignKind kind;
-    Ty type; // what saQut code sees
-    int32_t handle = 0;
-};
-
-std::optional<CType> scalarType(std::string_view name) {
-    static const std::unordered_map<std::string_view, CType> types = {
-        {"bool", {ForeignKind::Bool, Ty::Bool}},
-        {"byte", {ForeignKind::Byte, Ty::Byte}},
-        {"int", {ForeignKind::Int32, Ty::Int}},
-        {"uint", {ForeignKind::Uint32, Ty::Uint}},
-        {"long", {ForeignKind::Int64, Ty::Long}},
-        {"ulong", {ForeignKind::Uint64, Ty::Ulong}},
-        {"double", {ForeignKind::Float64, Ty::Double}},
-        // names of C types, only in an `extern` block
-        {"f32", {ForeignKind::Float32, Ty::Double}},
-        {"i8", {ForeignKind::Int8, Ty::Int}},
-        {"i16", {ForeignKind::Int16, Ty::Int}},
-        {"u16", {ForeignKind::Uint16, Ty::Int}},
-        {"c_long", {ForeignKind::Int64, Ty::Long}},
-        {"c_ulong", {ForeignKind::Uint64, Ty::Ulong}},
-        {"size_t", {ForeignKind::Uint64, Ty::Ulong}},
-    };
-    auto found = types.find(name);
-    return found == types.end() ? std::nullopt : std::optional<CType>(found->second);
-}
-
-bool isWord(const SyntaxNode &type, std::string_view word) {
-    return type.kind == NodeKind::NamedType && type.text == word && type.children.empty();
-}
-
-// `opt<string>`
-bool isOptionalString(const SyntaxNode &type) {
-    return type.kind == NodeKind::NamedType && type.text == "opt" && type.children.size() == 1 &&
-           isWord(*type.children[0], "string");
-}
 
 // Number arrays whose elements lie in memory as C expects them.
 std::optional<Ty> arrayElement(const SyntaxNode &type) {
@@ -91,10 +57,34 @@ std::optional<CType> handleType(const SyntaxNode &type, const ModuleScope &modul
                  optional ? Ty::optionalOf(handle) : handle, found->second->handleType};
 }
 
+// `S` or `opt<S>` of a `struct` of this file's blocks.
+std::optional<CType> structType(const SyntaxNode &type, const ModuleScope &module) {
+    bool optional =
+        type.kind == NodeKind::NamedType && type.text == "opt" && type.children.size() == 1;
+    const SyntaxNode &named = optional ? *type.children[0] : type;
+    if (named.kind != NodeKind::NamedType || !named.children.empty())
+        return std::nullopt;
+    auto found = module.structs.find(std::string(named.text));
+    if (found == module.structs.end() || found->second->layout == nullptr)
+        return std::nullopt;
+    Ty value = Ty::structOf(found->second);
+    return CType{optional ? ForeignKind::OptionalStruct : ForeignKind::Struct,
+                 optional ? Ty::optionalOf(value) : value, 0};
+}
+
+// `S[]` or `opt<S[]>` of a `struct` of this file's blocks.
+bool isStructArray(const SyntaxNode &type, const ModuleScope &module) {
+    if (type.kind == NodeKind::NamedType && type.text == "opt" && type.children.size() == 1)
+        return isStructArray(*type.children[0], module);
+    return type.kind == NodeKind::ArrayType && structType(*type.children[0], module).has_value();
+}
+
 // The type of a parameter; nothing when C cannot take it.
 std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &module) {
     if (auto handle = handleType(type, module))
         return handle;
+    if (auto value = structType(type, module))
+        return value;
     if (isWord(type, "string"))
         return CType{ForeignKind::String, Ty::String};
     if (isOptionalString(type))
@@ -110,12 +100,15 @@ std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &mo
 
 constexpr const char *kParameterHint =
     "C takes bool, byte, int, uint, long, ulong, double, f32, i8, i16, u16, c_long, c_ulong, "
-    "size_t, string, opt<string>, arrays of numbers, opt of them and the handles of this file";
+    "size_t, string, opt<string>, arrays of numbers, opt of them, the handles of this file and "
+    "the structs of this file's blocks";
 
 } // namespace
 
 void ModuleDeclarer::declareExternHandles(const SyntaxNode &block) {
     for (const SyntaxNode *item : block.children) {
+        if (item->kind == NodeKind::Struct)
+            declareExternStruct(*item);
         if (item->kind != NodeKind::ExternHandle)
             continue;
         std::string name(item->text);
@@ -220,7 +213,8 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
         info->returnType = Ty::Error;
         report(DiagnosticCode::TypeMismatch, result,
                "a C function of an `extern` block cannot return this type",
-               "it returns void, a number, bool, `string`, `opt<string>` or a handle");
+               "it returns void, a number, bool, `string`, `opt<string>`, a handle or a struct of "
+               "the block");
     }
     signature->borrowedResult = node.borrowed;
     if (node.borrowed && info->returnType != Ty::Error &&
@@ -230,9 +224,12 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                "`borrowed` is written before a function that returns a handle");
     signature->frees = std::string(node.modifier);
     if (!signature->frees.empty() && signature->result != ForeignKind::String &&
-        signature->result != ForeignKind::OptionalString)
+        signature->result != ForeignKind::OptionalString &&
+        signature->result != ForeignKind::Struct &&
+        signature->result != ForeignKind::OptionalStruct)
         report(DiagnosticCode::TypeMismatch, node,
-               "`frees` is written after a function that returns `string` or `opt<string>`");
+               "`frees` is written after a function that returns `string`, `opt<string>` or a "
+               "struct");
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         const SyntaxNode &written = *parameter->children[0];
@@ -243,15 +240,21 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                                type->kind == ForeignKind::OptionalHandle);
         if (closes && !handle && written.kind != NodeKind::Missing)
             report(DiagnosticCode::TypeMismatch, written, "`closes` takes a handle");
-        bool scalar = type && !handle && type->kind != ForeignKind::Array &&
+        bool structure = type && (type->kind == ForeignKind::Struct ||
+                                  type->kind == ForeignKind::OptionalStruct);
+        bool scalar = type && !handle && !structure && type->kind != ForeignKind::Array &&
                       type->kind != ForeignKind::OptionalArray &&
                       type->kind != ForeignKind::String &&
                       type->kind != ForeignKind::OptionalString;
-        if (written.kind != NodeKind::Missing && (!type || (out && !scalar && !handle)))
+        if (isStructArray(written, *module_))
+            report(DiagnosticCode::NotSupportedYet, written,
+                   "an array of structs is not in this version of saQut");
+        else if (written.kind != NodeKind::Missing &&
+                 (!type || (out && !scalar && !handle && !structure)))
             report(DiagnosticCode::TypeMismatch, written,
                    std::string(out ? "an `out` parameter" : "a parameter") +
                        " of a C function cannot have this type",
-                   out ? "`out` takes a number, bool or handle" : kParameterHint);
+                   out ? "`out` takes a number, bool, handle or struct" : kParameterHint);
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(type ? type->type : Ty::Error);
         signature->parameters.push_back(

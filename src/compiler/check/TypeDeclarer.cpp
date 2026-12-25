@@ -109,7 +109,9 @@ void TypeDeclarer::checkStructCycles() {
         if (compilerMutation() != 56 && reaches(*info)) // mutation 56: no recursion check
             report(DiagnosticCode::TypeMismatch, *info->node,
                    "struct `" + info->name + "` contains itself, so it could never be built",
-                   "make the field an opt: `next : opt<" + info->name + ">`");
+                   info->layout != nullptr // no `opt` field in C
+                       ? std::string("a C struct holds its inner structs, not pointers to them")
+                       : "make the field an opt: `next : opt<" + info->name + ">`");
     }
 }
 

@@ -1,0 +1,167 @@
+// A `struct` of an `extern` block is an ordinary value to saQut code: C gets the address of a copy
+// (docs/PLAN.md "Dilim 4"). What C writes is read back only through `out`; a result is copied.
+// OUTPUT: value 3 1 2
+// OUTPUT: out 4 6 old 3 4 alias 3
+// OUTPUT: param 4 caller 3
+// OUTPUT: null -1 6 null true 4
+// OUTPUT: given 7 kept 1 101
+// OUTPUT: opt true 3
+// OUTPUT: frees 9 1
+// OUTPUT: loop 4000 true
+// OUTPUT: held 5 6 7 8
+// OUTPUT: threads 5 9
+// OUTPUT: box 100 38
+extern "libsaqutprobe.so" {
+    struct Three {
+        a : byte;
+        b : byte;
+        c : byte;
+    }
+    struct Rect {
+        x : f32;
+        y : f32;
+        w : f32;
+        h : f32;
+    }
+    handle Box close(box) { probe_close(box); }
+
+    void probe_scribble(v : Three);
+    void probe_grow(out v : Rect);
+    int probe_rect_area(v : opt<Rect>);
+    void probe_grow_maybe(out v : opt<Rect>);
+    Rect probe_same_rect(v : Rect);
+    opt<Rect> probe_no_rect();
+    Rect probe_new_rect(w : f32) frees probe_give_back;
+    int probe_given_back();
+    Rect probe_kept_rect();
+    void probe_change_kept_rect();
+    void probe_close(closes box : Box);
+    void probe_rect_and_null_box(out v : Rect, out made : Box, out none : opt<Box>);
+    int probe_tag(box : Box);
+}
+
+struct Holder {
+    rect : Rect;
+    maybe : opt<Rect>;
+}
+
+Rect square(side : double) {
+    return {x = 0.0, y = 0.0, w = side, h = side};
+}
+
+int grown(r : Rect) {
+    probe_grow(out r); // the parameter gets a copy of the variable, not of the caller's
+    return r.w as int;
+}
+
+int early(r : opt<Rect>) {
+    if (probe_rect_area(r) < 0) {
+        return -1;
+    }
+    return probe_rect_area(r);
+}
+
+void worker(r : Rect, done : channel<int>) {
+    let own : Rect = copy r;
+    for (let i : int = 0; i < 1000; i += 1) {
+        probe_grow(out own);
+    }
+    done.send(own.w as int - 1000 + probe_rect_area(own) - probe_rect_area(own));
+}
+
+void run(body : void()) {
+    body();
+}
+
+int min(a : int, b : int) {
+    if (a < b) {
+        return a;
+    }
+    return b;
+}
+
+int max(a : int, b : int) {
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
+
+int main() {
+    let three : Three = {a = 1 as byte, b = 2 as byte, c = 3 as byte};
+    probe_scribble(three);
+    print("value " + (three.c as string) + " " + (three.a as string) + " " + (three.b as string));
+
+    let rect : Rect = {x = 0.0, y = 0.0, w = 3.0, h = 4.0};
+    let alias : Rect = rect;
+    let before : Rect = rect;
+    probe_grow(out rect);
+    let line : string = "out " + ((rect.w as int) as string) + " " + ((rect.h as int) as string);
+    line = line + " old " + ((before.w as int) as string) + " " + ((before.h as int) as string);
+    print(line + " alias " + ((alias.w as int) as string));
+
+    let caller : Rect = square(3.0);
+    let inside : int = grown(caller);
+    print("param " + (inside as string) + " caller " + ((caller.w as int) as string));
+
+    let none : opt<Rect> = null;
+    let some : opt<Rect> = square(2.0);
+    probe_grow_maybe(out none);
+    probe_grow_maybe(out some);
+    let grew : Rect = some else {
+        return 1;
+    };
+    let area : int = probe_rect_area(square(2.5));
+    print("null " + (early(null) as string) + " " + (area as string) + " null " +
+          ((none == null) as string) + " " + ((grew.h as int) as string));
+
+    // a result is a copy: what C changes later is not seen
+    let given : Rect = probe_same_rect(square(7.0));
+    let kept : Rect = probe_kept_rect();
+    probe_change_kept_rect();
+    let now : Rect = probe_kept_rect();
+    print("given " + ((given.w as int) as string) + " kept " + ((kept.w as int) as string) + " " +
+          ((now.w as int) as string));
+
+    let found : opt<Rect> = probe_no_rect();
+    print("opt " + ((found == null) as string) + " " + (early(square(1.9)) as string));
+
+    let made : Rect = probe_new_rect(9.0);
+    print("frees " + ((made.w as int) as string) + " " + (probe_given_back() as string));
+
+    let total : int = 0;
+    let looped : Rect = square(0.0);
+    for (let i : int = 0; i < 1000; i += 1) {
+        probe_grow(out looped);
+        total += probe_rect_area(square(2.0));
+    }
+    print("loop " + (total as string) + " " + ((looped.w == 1000.0) as string));
+
+    let holder : Holder = {rect = square(5.0), maybe = square(6.0)};
+    let list : Rect[] = [square(7.0), square(8.0)];
+    let captured : Rect = square(0.0);
+    run(void() {
+        probe_grow(out captured);
+    });
+    let inHolder : opt<Rect> = holder.maybe;
+    let second : Rect = inHolder else {
+        return 1;
+    };
+    print("held " + ((probe_same_rect(holder.rect).w as int) as string) + " " +
+          ((second.w as int) as string) + " " + ((probe_same_rect(list[0]).w as int) as string) +
+          " " + ((probe_same_rect(list[1]).w as int) as string));
+
+    let done : channel<int> = channel<int>(2);
+    spawn worker(square(5.0), done);
+    spawn worker(square(9.0), done);
+    let first : int = done.receive() ?? -1;
+    let other : int = done.receive() ?? -1;
+    print("threads " + (min(first, other) as string) + " " + (max(first, other) as string));
+
+    let target : Rect = square(1.0);
+    let box : Box;
+    let empty : opt<Box>;
+    probe_rect_and_null_box(out target, out box, out empty);
+    print("box " + ((target.w as int) as string) + " " + (probe_tag(box) as string));
+    return 0;
+}

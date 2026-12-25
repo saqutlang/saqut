@@ -1,0 +1,21 @@
+// A field that does not fit its C type, in a nested struct.
+// PANIC: conversion: value does not fit the target type at panic_struct_range.sqt:19:5
+// OUTPUT: 127
+extern "libsaqutprobe.so" {
+    struct Narrow {
+        small : i8;
+        port : u16;
+    }
+    struct Outer {
+        inner : Narrow;
+    }
+    int probe_narrow_struct(v : Outer);
+}
+
+int main() {
+    let fits : Outer = {inner = {small = 127, port = 0}};
+    print(probe_narrow_struct(fits) as string);
+    let wide : Outer = {inner = {small = 1, port = 65536}};
+    probe_narrow_struct(wide);
+    return 0;
+}

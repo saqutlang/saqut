@@ -101,7 +101,7 @@ const SyntaxNode *Parser::parseExternItem() {
     size_t begin = current().span.begin;
     bool borrowed = false;
     if (at(TokenKind::Struct))
-        return rejectExternItem("a `struct` in an `extern` block", "");
+        return parseExternStruct();
     if (at(TokenKind::Identifier)) { // no C type has these names
         if (current().text == "handle")
             return parseExternHandle();
@@ -191,6 +191,58 @@ const SyntaxNode *Parser::parseExternHandle() {
     }
     handle->span = spanFrom(begin);
     return handle;
+}
+
+// `struct Ad { field : type; ... }`: the fields in the order C holds them.
+const SyntaxNode *Parser::parseExternStruct() {
+    size_t begin = advance().span.begin; // `struct`
+    if (!at(TokenKind::Identifier)) {
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "the name of the struct was expected, found: " + describe(current()));
+        skipExternRest();
+        return nullptr;
+    }
+    Token name = advance();
+    SyntaxNode *node = makeNode(NodeKind::Struct, begin, name.text);
+    if (at(TokenKind::Less)) {
+        error(DiagnosticCode::NotSupportedYet, spanOf(current()),
+              "a generic struct in an `extern` block" + std::string(kLater));
+        while (!at(TokenKind::LeftBrace) && !atEnd())
+            advance();
+    }
+    if (!expect(TokenKind::LeftBrace, "`struct Name { field : type; }`"))
+        return node;
+    while (!at(TokenKind::RightBrace) && !atEnd()) {
+        size_t mark = progressMark();
+        parseExternField(*node);
+        ensureProgress(mark);
+    }
+    expect(TokenKind::RightBrace, "the end of a `struct`");
+    accept(TokenKind::Semicolon);
+    node->span = spanFrom(begin);
+    return node;
+}
+
+void Parser::parseExternField(SyntaxNode &structure) {
+    if (!at(TokenKind::Identifier) || lookahead(1).kind != TokenKind::Colon) {
+        error(DiagnosticCode::ExpectedToken, spanOf(current()),
+              "a field of a C struct is written `name : type;`, found: " + describe(current()));
+        skipExternRest();
+        return;
+    }
+    size_t begin = current().span.begin;
+    SyntaxNode *field = makeNode(NodeKind::Field, begin, advance().text);
+    advance(); // `:`
+    field->children = {parseType()};
+    if (at(TokenKind::LeftBracket)) { // `byte[16]`
+        error(DiagnosticCode::NotSupportedYet, spanOf(current()),
+              "a fixed-size array field" + std::string(kLater));
+        skipExternRest();
+        return;
+    }
+    expect(TokenKind::Semicolon, "`;` after a field");
+    field->span = spanFrom(begin);
+    structure.children.push_back(field);
 }
 
 void Parser::skipExternRest() {

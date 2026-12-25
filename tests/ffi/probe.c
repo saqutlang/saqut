@@ -292,6 +292,273 @@ const char *probe_null_text_and_box(struct box **made) {
     return NULL;
 }
 
+// The layouts of tests/ffi/layouts.sqt, generated once: for every struct, `check` compares all the
+// bytes it is given (the padding too) with what the C compiler lays out, `fill` writes it, `give`
+// returns it from C's memory and `sizeof` tells its size.
+struct gap {
+    uint8_t a;
+    double b;
+    uint8_t c;
+};
+static void expect_gap(struct gap *v) {
+    memset(v, 0, sizeof *v);
+    (*v).a = 200;
+    (*v).b = 1.5;
+    (*v).c = 7;
+}
+int probe_check_gap(const struct gap *v) {
+    struct gap expected;
+    expect_gap(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_gap(struct gap *v) { expect_gap(v); }
+struct gap *probe_give_gap(void) {
+    static struct gap kept;
+    expect_gap(&kept);
+    return &kept;
+}
+size_t probe_sizeof_gap(void) { return sizeof(struct gap); }
+struct mix {
+    int8_t a;
+    int16_t b;
+    uint8_t c;
+    int32_t d;
+    bool e;
+    int64_t f;
+    uint8_t g;
+};
+static void expect_mix(struct mix *v) {
+    memset(v, 0, sizeof *v);
+    (*v).a = -5;
+    (*v).b = -300;
+    (*v).c = 9;
+    (*v).d = -70000;
+    (*v).e = true;
+    (*v).f = -5000000000L;
+    (*v).g = 3;
+}
+int probe_check_mix(const struct mix *v) {
+    struct mix expected;
+    expect_mix(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_mix(struct mix *v) { expect_mix(v); }
+struct mix *probe_give_mix(void) {
+    static struct mix kept;
+    expect_mix(&kept);
+    return &kept;
+}
+size_t probe_sizeof_mix(void) { return sizeof(struct mix); }
+struct three {
+    uint8_t a;
+    uint8_t b;
+    uint8_t c;
+};
+static void expect_three(struct three *v) {
+    memset(v, 0, sizeof *v);
+    (*v).a = 1;
+    (*v).b = 2;
+    (*v).c = 3;
+}
+int probe_check_three(const struct three *v) {
+    struct three expected;
+    expect_three(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_three(struct three *v) { expect_three(v); }
+struct three *probe_give_three(void) {
+    static struct three kept;
+    expect_three(&kept);
+    return &kept;
+}
+size_t probe_sizeof_three(void) { return sizeof(struct three); }
+struct pair {
+    struct three x;
+    struct three y;
+    int16_t z;
+};
+static void expect_pair(struct pair *v) {
+    memset(v, 0, sizeof *v);
+    (*v).x.a = 1;
+    (*v).x.b = 2;
+    (*v).x.c = 3;
+    (*v).y.a = 1;
+    (*v).y.b = 2;
+    (*v).y.c = 3;
+    (*v).z = 1234;
+}
+int probe_check_pair(const struct pair *v) {
+    struct pair expected;
+    expect_pair(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_pair(struct pair *v) { expect_pair(v); }
+struct pair *probe_give_pair(void) {
+    static struct pair kept;
+    expect_pair(&kept);
+    return &kept;
+}
+size_t probe_sizeof_pair(void) { return sizeof(struct pair); }
+struct rect {
+    float x;
+    float y;
+    float w;
+    float h;
+};
+static void expect_rect(struct rect *v) {
+    memset(v, 0, sizeof *v);
+    (*v).x = 1.5;
+    (*v).y = -2.25;
+    (*v).w = 3.0;
+    (*v).h = 4.5;
+}
+int probe_check_rect(const struct rect *v) {
+    struct rect expected;
+    expect_rect(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_rect(struct rect *v) { expect_rect(v); }
+struct rect *probe_give_rect(void) {
+    static struct rect kept;
+    expect_rect(&kept);
+    return &kept;
+}
+size_t probe_sizeof_rect(void) { return sizeof(struct rect); }
+struct wide {
+    uint16_t a;
+    float b;
+    uint8_t c;
+    unsigned long d;
+    size_t e;
+    uint32_t f;
+    uint64_t g;
+    long h;
+    double i;
+    bool j;
+};
+static void expect_wide(struct wide *v) {
+    memset(v, 0, sizeof *v);
+    (*v).a = 65000;
+    (*v).b = 0.5;
+    (*v).c = 8;
+    (*v).d = 4000000000L;
+    (*v).e = 12;
+    (*v).f = 3000000000;
+    (*v).g = 9000000000L;
+    (*v).h = -9L;
+    (*v).i = -0.125;
+    (*v).j = true;
+}
+int probe_check_wide(const struct wide *v) {
+    struct wide expected;
+    expect_wide(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_wide(struct wide *v) { expect_wide(v); }
+struct wide *probe_give_wide(void) {
+    static struct wide kept;
+    expect_wide(&kept);
+    return &kept;
+}
+size_t probe_sizeof_wide(void) { return sizeof(struct wide); }
+struct tail {
+    struct gap inner;
+    uint8_t after;
+};
+static void expect_tail(struct tail *v) {
+    memset(v, 0, sizeof *v);
+    (*v).inner.a = 200;
+    (*v).inner.b = 1.5;
+    (*v).inner.c = 7;
+    (*v).after = 42;
+}
+int probe_check_tail(const struct tail *v) {
+    struct tail expected;
+    expect_tail(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_tail(struct tail *v) { expect_tail(v); }
+struct tail *probe_give_tail(void) {
+    static struct tail kept;
+    expect_tail(&kept);
+    return &kept;
+}
+size_t probe_sizeof_tail(void) { return sizeof(struct tail); }
+struct deep {
+    uint8_t first;
+    struct pair pair;
+    uint8_t mid;
+    struct tail tail;
+    struct three three;
+    int16_t last;
+};
+static void expect_deep(struct deep *v) {
+    memset(v, 0, sizeof *v);
+    (*v).first = 11;
+    (*v).pair.x.a = 1;
+    (*v).pair.x.b = 2;
+    (*v).pair.x.c = 3;
+    (*v).pair.y.a = 1;
+    (*v).pair.y.b = 2;
+    (*v).pair.y.c = 3;
+    (*v).pair.z = 1234;
+    (*v).mid = 12;
+    (*v).tail.inner.a = 200;
+    (*v).tail.inner.b = 1.5;
+    (*v).tail.inner.c = 7;
+    (*v).tail.after = 42;
+    (*v).three.a = 1;
+    (*v).three.b = 2;
+    (*v).three.c = 3;
+    (*v).last = -1;
+}
+int probe_check_deep(const struct deep *v) {
+    struct deep expected;
+    expect_deep(&expected);
+    return memcmp(v, &expected, sizeof expected) == 0;
+}
+void probe_fill_deep(struct deep *v) { expect_deep(v); }
+struct deep *probe_give_deep(void) {
+    static struct deep kept;
+    expect_deep(&kept);
+    return &kept;
+}
+size_t probe_sizeof_deep(void) { return sizeof(struct deep); }
+
+// Writes into what it is given: saQut must not see it unless the parameter is `out`.
+void probe_scribble(struct three *v) { v->a = v->b = v->c = 77; }
+void probe_grow(struct rect *v) { v->w += 1, v->h += 2; }
+int probe_rect_area(const struct rect *v) { return v == NULL ? -1 : (int)(v->w * v->h); }
+void probe_grow_maybe(struct rect *v) {
+    if (v != NULL)
+        probe_grow(v);
+}
+struct rect *probe_same_rect(struct rect *v) { return v; }
+struct rect *probe_no_rect(void) { return NULL; }
+// A rect the caller gives back with `probe_give_back`.
+struct rect *probe_new_rect(float w) {
+    struct rect *made = malloc(sizeof *made);
+    *made = (struct rect){0, 0, w, 1};
+    return made;
+}
+static struct rect kept_rect = {0, 0, 1, 1};
+struct rect *probe_kept_rect(void) { return &kept_rect; }
+void probe_change_kept_rect(void) { kept_rect.w += 100; }
+struct rect *probe_rect_and_no_box(struct box **made) {
+    *made = probe_open(37);
+    return NULL;
+}
+void probe_rect_and_null_box(struct rect *v, struct box **made, struct box **none) {
+    v->w = 100;
+    *made = probe_open(38);
+    *none = NULL;
+}
+struct narrow {
+    int8_t small;
+    uint16_t port;
+};
+int probe_narrow_struct(const struct narrow *v) { return v->small + v->port; }
+
 // -1 for NULL, else the sum: an optional array.
 long probe_sum_or_null(const int *data, int length) {
     if (data == NULL)

@@ -1,6 +1,7 @@
-// ModuleDeclarer: a handle does not leave the file of its `extern` block (DECISIONS.md K-164).
+// ModuleDeclarer: what an `extern` block declares does not leave its file (DECISIONS.md K-164).
 // The signature of an exported function or value and a public member of an exported class cannot
-// write it; a field of an exported struct can, so that it can be sent to a thread (K-166).
+// write a handle or a struct of the block; a field of an exported struct can write a handle, so
+// that it can be sent to a thread (K-166), but not a struct of the block.
 #include "compiler/check/ModuleDeclarer.h"
 #include "support/CompilerMutation.h"
 
@@ -12,16 +13,18 @@ using frontend::SyntaxNode;
 
 namespace {
 
-// The first `handle` type of `module` written anywhere in a type; null without one.
-const SyntaxNode *writtenHandle(const SyntaxNode &type, const ModuleScope &module) {
+// The first type of an `extern` block of `module` written anywhere in a type; null without one.
+// `handles`: whether a handle counts.
+const SyntaxNode *writtenLocal(const SyntaxNode &type, const ModuleScope &module, bool handles) {
     if (type.kind == NodeKind::NamedType) {
         auto found = module.structs.find(std::string(type.text));
-        if (found != module.structs.end() && found->second->externHandle)
+        if (found != module.structs.end() && found->second->module == &module &&
+            (found->second->layout != nullptr || (handles && found->second->externHandle)))
             return &type;
     }
     for (const SyntaxNode *child : type.children)
         if (child != nullptr)
-            if (const SyntaxNode *inner = writtenHandle(*child, module))
+            if (const SyntaxNode *inner = writtenLocal(*child, module, handles))
                 return inner;
     return nullptr;
 }
@@ -63,16 +66,24 @@ void ModuleDeclarer::rejectExposedHandles(ModuleScope &module) {
             types = signatureTypes(*item);
         else if (item->kind == NodeKind::Class)
             publicMemberTypes(*item, false, types);
+        else if (item->kind == NodeKind::Struct)
+            for (const SyntaxNode *field : item->children) {
+                if (field->kind == NodeKind::Field && !field->children.empty())
+                    types.push_back(field->children[0]);
+            }
         else if (item->kind == NodeKind::Const || item->kind == NodeKind::Let)
             for (const SyntaxNode *declarator : item->children)
                 types.push_back(declarator->children[0]);
         for (const SyntaxNode *type : types)
             // mutation 1083: a handle may be exported
-            if (const SyntaxNode *handle = writtenHandle(*type, module);
-                handle != nullptr && compilerMutation() != 1083) {
-                report(DiagnosticCode::InvalidExport, *handle,
-                       "`" + std::string(handle->text) +
-                           "` is a handle of this file and cannot be used outside it",
+            if (const SyntaxNode *local =
+                    writtenLocal(*type, module, item->kind != NodeKind::Struct);
+                local != nullptr && compilerMutation() != 1083) {
+                bool handle = module.structs.at(std::string(local->text))->externHandle;
+                report(DiagnosticCode::InvalidExport, *local,
+                       "`" + std::string(local->text) + "` is a " +
+                           (handle ? "handle" : "struct of an `extern` block") +
+                           " of this file and cannot be used outside it",
                        "keep it `private` and offer a function or method that uses it");
                 break;
             }

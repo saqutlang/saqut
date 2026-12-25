@@ -1,0 +1,183 @@
+// Every layout the compiler computes against the C compiler's: by value (C compares the bytes, the
+// padding included), through `out` and as a result. The size is checked through `Tail` and `Deep`,
+// where a field follows an inner struct.
+// OUTPUT: Gap 1 true true
+// OUTPUT: Mix 1 true true
+// OUTPUT: Three 1 true true
+// OUTPUT: Pair 1 true true
+// OUTPUT: Rect 1 true true
+// OUTPUT: Wide 1 true true
+// OUTPUT: Tail 1 true true
+// OUTPUT: Deep 1 true true
+extern "libsaqutprobe.so" {
+    struct Gap {
+        a : byte;
+        b : double;
+        c : byte;
+    }
+    struct Mix {
+        a : i8;
+        b : i16;
+        c : byte;
+        d : int;
+        e : bool;
+        f : long;
+        g : byte;
+    }
+    struct Three {
+        a : byte;
+        b : byte;
+        c : byte;
+    }
+    struct Pair {
+        x : Three;
+        y : Three;
+        z : i16;
+    }
+    struct Rect {
+        x : f32;
+        y : f32;
+        w : f32;
+        h : f32;
+    }
+    struct Wide {
+        a : u16;
+        b : f32;
+        c : byte;
+        d : c_ulong;
+        e : size_t;
+        f : uint;
+        g : ulong;
+        h : c_long;
+        i : double;
+        j : bool;
+    }
+    struct Tail {
+        inner : Gap;
+        after : byte;
+    }
+    struct Deep {
+        first : byte;
+        pair : Pair;
+        mid : byte;
+        tail : Tail;
+        three : Three;
+        last : i16;
+    }
+    int probe_check_gap(v : Gap);
+    void probe_fill_gap(out v : Gap);
+    Gap probe_give_gap();
+    int probe_check_mix(v : Mix);
+    void probe_fill_mix(out v : Mix);
+    Mix probe_give_mix();
+    int probe_check_three(v : Three);
+    void probe_fill_three(out v : Three);
+    Three probe_give_three();
+    int probe_check_pair(v : Pair);
+    void probe_fill_pair(out v : Pair);
+    Pair probe_give_pair();
+    int probe_check_rect(v : Rect);
+    void probe_fill_rect(out v : Rect);
+    Rect probe_give_rect();
+    int probe_check_wide(v : Wide);
+    void probe_fill_wide(out v : Wide);
+    Wide probe_give_wide();
+    int probe_check_tail(v : Tail);
+    void probe_fill_tail(out v : Tail);
+    Tail probe_give_tail();
+    int probe_check_deep(v : Deep);
+    void probe_fill_deep(out v : Deep);
+    Deep probe_give_deep();
+}
+
+void gap() {
+    let v : Gap = {a = 200 as byte, b = 1.5, c = 7 as byte};
+    let sent : int = probe_check_gap(v);
+    probe_fill_gap(out v);
+    let filled : bool = v.a == (200 as byte) && v.b == 1.5 && v.c == (7 as byte);
+    let given : Gap = probe_give_gap();
+    let read : bool = given.a == (200 as byte) && given.b == 1.5 && given.c == (7 as byte);
+    print("Gap " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void mix() {
+    let v : Mix = {a = -5, b = -300, c = 9 as byte, d = -70000, e = true, f = -5000000000 as long, g = 3 as byte};
+    let sent : int = probe_check_mix(v);
+    probe_fill_mix(out v);
+    let filled : bool = v.a == -5 && v.b == -300 && v.c == (9 as byte) && v.d == -70000 && v.e == true && v.f == (-5000000000 as long) && v.g == (3 as byte);
+    let given : Mix = probe_give_mix();
+    let read : bool = given.a == -5 && given.b == -300 && given.c == (9 as byte) && given.d == -70000 && given.e == true && given.f == (-5000000000 as long) && given.g == (3 as byte);
+    print("Mix " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void three() {
+    let v : Three = {a = 1 as byte, b = 2 as byte, c = 3 as byte};
+    let sent : int = probe_check_three(v);
+    probe_fill_three(out v);
+    let filled : bool = v.a == (1 as byte) && v.b == (2 as byte) && v.c == (3 as byte);
+    let given : Three = probe_give_three();
+    let read : bool = given.a == (1 as byte) && given.b == (2 as byte) && given.c == (3 as byte);
+    print("Three " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void pair() {
+    let v : Pair = {x = {a = 1 as byte, b = 2 as byte, c = 3 as byte}, y = {a = 1 as byte, b = 2 as byte, c = 3 as byte}, z = 1234};
+    let sent : int = probe_check_pair(v);
+    probe_fill_pair(out v);
+    let filled : bool = v.x.a == (1 as byte) && v.x.b == (2 as byte) && v.x.c == (3 as byte) && v.y.a == (1 as byte) && v.y.b == (2 as byte) && v.y.c == (3 as byte) && v.z == 1234;
+    let given : Pair = probe_give_pair();
+    let read : bool = given.x.a == (1 as byte) && given.x.b == (2 as byte) && given.x.c == (3 as byte) && given.y.a == (1 as byte) && given.y.b == (2 as byte) && given.y.c == (3 as byte) && given.z == 1234;
+    print("Pair " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void rect() {
+    let v : Rect = {x = 1.5, y = -2.25, w = 3.0, h = 4.5};
+    let sent : int = probe_check_rect(v);
+    probe_fill_rect(out v);
+    let filled : bool = v.x == 1.5 && v.y == -2.25 && v.w == 3.0 && v.h == 4.5;
+    let given : Rect = probe_give_rect();
+    let read : bool = given.x == 1.5 && given.y == -2.25 && given.w == 3.0 && given.h == 4.5;
+    print("Rect " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void wide() {
+    let v : Wide = {a = 65000, b = 0.5, c = 8 as byte, d = 4000000000 as ulong, e = 12 as ulong, f = 3000000000 as uint, g = 9000000000 as ulong, h = -9 as long, i = -0.125, j = true};
+    let sent : int = probe_check_wide(v);
+    probe_fill_wide(out v);
+    let filled : bool = v.a == 65000 && v.b == 0.5 && v.c == (8 as byte) && v.d == (4000000000 as ulong) && v.e == (12 as ulong) && v.f == (3000000000 as uint) && v.g == (9000000000 as ulong) && v.h == (-9 as long) && v.i == -0.125 && v.j == true;
+    let given : Wide = probe_give_wide();
+    let read : bool = given.a == 65000 && given.b == 0.5 && given.c == (8 as byte) && given.d == (4000000000 as ulong) && given.e == (12 as ulong) && given.f == (3000000000 as uint) && given.g == (9000000000 as ulong) && given.h == (-9 as long) && given.i == -0.125 && given.j == true;
+    print("Wide " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void tail() {
+    let v : Tail = {inner = {a = 200 as byte, b = 1.5, c = 7 as byte}, after = 42 as byte};
+    let sent : int = probe_check_tail(v);
+    probe_fill_tail(out v);
+    let filled : bool = v.inner.a == (200 as byte) && v.inner.b == 1.5 && v.inner.c == (7 as byte) && v.after == (42 as byte);
+    let given : Tail = probe_give_tail();
+    let read : bool = given.inner.a == (200 as byte) && given.inner.b == 1.5 && given.inner.c == (7 as byte) && given.after == (42 as byte);
+    print("Tail " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+void deep() {
+    let v : Deep = {first = 11 as byte, pair = {x = {a = 1 as byte, b = 2 as byte, c = 3 as byte}, y = {a = 1 as byte, b = 2 as byte, c = 3 as byte}, z = 1234}, mid = 12 as byte, tail = {inner = {a = 200 as byte, b = 1.5, c = 7 as byte}, after = 42 as byte}, three = {a = 1 as byte, b = 2 as byte, c = 3 as byte}, last = -1};
+    let sent : int = probe_check_deep(v);
+    probe_fill_deep(out v);
+    let filled : bool = v.first == (11 as byte) && v.pair.x.a == (1 as byte) && v.pair.x.b == (2 as byte) && v.pair.x.c == (3 as byte) && v.pair.y.a == (1 as byte) && v.pair.y.b == (2 as byte) && v.pair.y.c == (3 as byte) && v.pair.z == 1234 && v.mid == (12 as byte) && v.tail.inner.a == (200 as byte) && v.tail.inner.b == 1.5 && v.tail.inner.c == (7 as byte) && v.tail.after == (42 as byte) && v.three.a == (1 as byte) && v.three.b == (2 as byte) && v.three.c == (3 as byte) && v.last == -1;
+    let given : Deep = probe_give_deep();
+    let read : bool = given.first == (11 as byte) && given.pair.x.a == (1 as byte) && given.pair.x.b == (2 as byte) && given.pair.x.c == (3 as byte) && given.pair.y.a == (1 as byte) && given.pair.y.b == (2 as byte) && given.pair.y.c == (3 as byte) && given.pair.z == 1234 && given.mid == (12 as byte) && given.tail.inner.a == (200 as byte) && given.tail.inner.b == 1.5 && given.tail.inner.c == (7 as byte) && given.tail.after == (42 as byte) && given.three.a == (1 as byte) && given.three.b == (2 as byte) && given.three.c == (3 as byte) && given.last == -1;
+    print("Deep " + (sent as string) + " " + (filled as string) + " " + (read as string));
+}
+
+int main() {
+    gap();
+    mix();
+    three();
+    pair();
+    rect();
+    wide();
+    tail();
+    deep();
+    return 0;
+}

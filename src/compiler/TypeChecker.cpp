@@ -54,10 +54,15 @@ bool TypeChecker::declareTypes() {
             module_ = info->module;
             if (info->classInfo != nullptr)
                 declarer_.resolveClass(*info);
+            else if (info->layout != nullptr)
+                modules_.resolveExternStruct(*info);
             else
                 declarer_.resolveStructFields(*info);
         }
     declarer_.checkStructCycles();
+    for (auto &info : program_.structs)
+        if (info->layout != nullptr)
+            modules_.layOutExternStruct(*info);
     return true;
 }
 

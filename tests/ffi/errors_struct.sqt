@@ -1,0 +1,56 @@
+// What a `struct` of an `extern` block cannot hold, take or leave the file.
+// ERROR: a `struct` of an `extern` block needs a field
+// ERROR: a field of a `struct` of an `extern` block cannot have this type
+// ERROR: an array field in a `struct` of an `extern` block is not in this version of saQut
+// ERROR: field `x` is already defined in `Twice`
+// ERROR: type `Rect` is already defined
+// ERROR: an array of structs is not in this version of saQut
+// ERROR: `closes` takes a handle
+// ERROR: `frees` is written after a function that returns
+// ERROR: a parameter of a C function cannot have this type
+// ERROR: `Rect` is a struct of an `extern` block of this file and cannot be used outside it
+// ERROR: passed as `out` before it has a value
+// ERROR: `out v` needs a variable of type opt<Rect>, `rect` is Rect
+extern "libsaqutprobe.so" {
+    struct Rect {
+        x : int;
+    }
+    struct Empty {
+    }
+    handle Box;
+    struct Bad {
+        box : Box;
+        other : opt<Rect>;
+        list : int[];
+    }
+    struct Twice {
+        x : int;
+        x : int;
+    }
+    struct Rect {
+        y : int;
+    }
+    void many(v : Rect[]);
+    void shut(closes v : Rect);
+    int back(v : Rect) frees free;
+    void maybe(v : opt<Bad>, w : opt<Box>);
+    void fill(out v : Rect);
+    void fillMaybe(out v : opt<Rect>);
+    void odd(v : opt<int>);
+}
+
+export int area(rect : Rect) {
+    return rect.x;
+}
+
+export struct Carrier {
+    rect : Rect;
+}
+
+int main() {
+    let late : Rect;
+    fill(out late);
+    let rect : Rect = {x = 1};
+    fillMaybe(out rect);
+    return 0;
+}

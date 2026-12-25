@@ -4,6 +4,8 @@
 // functionOf. Error is the type of a broken expression: it silences follow-up diagnostics.
 #pragma once
 
+#include "runtime/foreign_types.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -115,6 +117,18 @@ using TypeBindings = std::vector<std::pair<const TypeParameterInfo *, Ty>>;
 
 // A user struct (a reference type, #315). Fields are filled after every struct name is known, so
 // a field may name a struct declared later.
+// The C layout of a `struct` of an `extern` block (docs/PLAN.md "Dilim 4"): what each field is
+// in C and where it lies. `members` runs parallel to the fields.
+struct CLayout {
+    struct Member {
+        rt::ForeignKind kind;
+        uint32_t offset = 0;
+    };
+    std::vector<Member> members;
+    uint32_t size = 0; // 0 until laid out
+    uint32_t alignment = 0;
+};
+
 struct StructInfo {
     std::string name;
     std::vector<FieldInfo> fields;
@@ -124,7 +138,8 @@ struct StructInfo {
     // (runtime/foreign_handles.h). `closer` is the saQut function written beside it, if any.
     bool externHandle = false;
     FunctionInfo *closer = nullptr;
-    int32_t handleType = 0; // index into TypedProgram::externHandles
+    int32_t handleType = 0;          // index into TypedProgram::externHandles
+    std::shared_ptr<CLayout> layout; // set for a `struct` of an `extern` block
     // A class or an interface (DECISIONS.md L-7.5-7.9) is a StructInfo with this set: it is a
     // reference type like a struct; `fields` then holds every field, the base class's first.
     ClassInfo *classInfo = nullptr;

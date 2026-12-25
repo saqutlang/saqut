@@ -1,0 +1,20 @@
+// NULL for a struct that is not an `opt`.
+// PANIC: the C function `probe_no_rect` returned NULL; declare it `opt<...>` to accept that
+// OUTPUT: 1
+extern "libsaqutprobe.so" {
+    struct Rect {
+        x : f32;
+        y : f32;
+        w : f32;
+        h : f32;
+    }
+    Rect probe_no_rect();
+    int probe_version();
+}
+
+int main() {
+    print(probe_version() as string);
+    let rect : Rect = probe_no_rect();
+    print("not reached");
+    return 0;
+}
