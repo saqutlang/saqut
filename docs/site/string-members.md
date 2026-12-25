@@ -95,7 +95,7 @@ bbb
 | `string toUpper(language)`, `toLower(language)` | with `"tr"` or `"az"`, the dotted and dotless i | |
 | `bool equalsIgnoreCase(other)` | equal apart from upper and lower case | |
 
-`string fromCodePoint(point : uint)` is the reverse of `codePoint`; import it with `import { fromCodePoint } from "string";`. It panics for a number that is not a letter.
+- `string fromCodePoint(point : uint)`<br />is the reverse of `codePoint`; import it with `import { fromCodePoint } from "string";`. It panics for a number that is not a letter.
 
 ```saqut title="str.sqt"
 import { fromCodePoint } from "string";

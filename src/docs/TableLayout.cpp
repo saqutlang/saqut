@@ -38,9 +38,12 @@ bool isDivider(std::string_view row) {
     return row.find_first_not_of("|-: ") == std::string_view::npos;
 }
 
+// A code span that fits the terminal is not broken to make a column narrower.
 size_t longestLine(const std::string &cell, size_t width) {
     size_t longest = 0;
-    for (const std::string &line : wrap(cell, width))
+    // mutation 494: a column breaks code that the terminal could show whole
+    size_t codeLimit = compilerMutation() == 494 ? 0 : kTerminalWidth - 2;
+    for (const std::string &line : wrap(cell, width, codeLimit))
         longest = std::max(longest, columns(line));
     return longest;
 }

@@ -18,6 +18,13 @@ std::string_view lastWord(std::string_view text) {
     return text.substr(start);
 }
 
+// `void shuffle<T>` is called `shuffle`: without the type parameters at the end.
+std::string_view withoutTypeParameters(std::string_view text) {
+    if (!text.ends_with('>') || compilerMutation() == 496) // mutation 496: generics have no name
+        return text;
+    return text.substr(0, text.rfind('<'));
+}
+
 // `opt<int> indexOf(part : string)`, `length : int`, `struct ExecResult { ... }` or `PI`.
 std::string_view declaredName(std::string_view code) {
     for (std::string_view keyword : {"struct ", "class "})
@@ -29,7 +36,7 @@ std::string_view declaredName(std::string_view code) {
     if (end == std::string_view::npos)
         end = code.find(" : ");
     if (end != std::string_view::npos)
-        return lastWord(code.substr(0, end));
+        return lastWord(withoutTypeParameters(code.substr(0, end)));
     return lastWord(code) == code ? code : std::string_view();
 }
 

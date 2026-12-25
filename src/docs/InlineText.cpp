@@ -63,6 +63,24 @@ void takeCode(std::string_view text, size_t &i, std::string &out) {
             out += text[i];
 }
 
+// The parts of a word that is too long for its line: cut after `, `, `; ` and `{ ` in its code
+// spans, without the space.
+std::vector<std::string_view> codePieces(std::string_view word) {
+    std::vector<std::string_view> pieces;
+    bool inCode = false;
+    size_t start = 0;
+    for (size_t i = 0; i < word.size(); ++i) {
+        inCode ^= word[i] == '`';
+        if (inCode && word[i] == ' ' && i > 0 &&
+            std::string_view(",;{").find(word[i - 1]) != std::string_view::npos) {
+            pieces.push_back(word.substr(start, i - start));
+            start = i + 1;
+        }
+    }
+    pieces.push_back(word.substr(start));
+    return pieces;
+}
+
 } // namespace
 
 std::string plainText(std::string_view markdown) {
@@ -93,18 +111,30 @@ size_t columns(std::string_view text) {
     return count;
 }
 
-std::vector<std::string> wrap(std::string_view text, size_t width) {
+std::vector<std::string> wrap(std::string_view text, size_t width, size_t codeLimit) {
+    if (codeLimit == 0)
+        codeLimit = width;
     std::vector<std::string> lines;
     std::string line, word;
     bool inCode = false;
-    auto endWord = [&] {
-        if (word.empty())
-            return;
-        if (!line.empty() && columns(line) + 1 + columns(word) > width) {
+    auto place = [&](std::string_view piece) {
+        if (!line.empty() && columns(line) + 1 + columns(piece) > width) {
             lines.push_back(line);
             line.clear();
         }
-        line += line.empty() ? word : " " + word;
+        if (!line.empty())
+            line += ' ';
+        line += piece;
+    };
+    auto endWord = [&] {
+        if (word.empty())
+            return;
+        // mutation 493: a long code span stays whole
+        if (columns(word) > codeLimit && compilerMutation() != 493)
+            for (std::string_view piece : codePieces(word))
+                place(piece);
+        else
+            place(word);
         word.clear();
     };
     for (char c : text) {

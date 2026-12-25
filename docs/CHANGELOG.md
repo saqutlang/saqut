@@ -15,7 +15,7 @@
 
 ## 2.0.0-beta.2 (2026-12-25)
 
-> Sayfaların çoğu yazıldı ve sitenin `v2` dalında; siteyi kullanıcı yükler. Komut satırı sayfasında `--why`, `--trace` ve `--perf` hâlâ eksik.
+> Sayfaların çoğu yazıldı ve sitenin `v2` dalında; siteyi kullanıcı yükler. Komut satırı sayfasına `--why`, `--trace` ve `--perf` sürümden sonra yazıldı.
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|

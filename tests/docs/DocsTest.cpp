@@ -57,6 +57,42 @@ void rendering() {
     check("plain heading", heading("T", '=', false) == "T\n=\n");
 }
 
+std::string joined(const std::vector<std::string> &lines) {
+    std::string out;
+    for (const std::string &line : lines)
+        out += line + "|";
+    return out;
+}
+
+void wrapping() {
+    std::string out = joined(wrap("see `f(a, b)` now", 12));
+    check("a code span that fits is not broken", out == "see|`f(a, b)`|now|", out);
+    std::string exact = "`f(" + std::string(36, 'a') + ", " + std::string(37, 'b') + ")`";
+    out = joined(wrap(exact, kTerminalWidth));
+    check("a code span of exactly 80 columns", columns(exact) == 80 && out == exact + "|", out);
+    std::string longer = "`f(" + std::string(36, 'a') + ", " + std::string(38, 'b') + ")`";
+    out = joined(wrap(longer, kTerminalWidth));
+    check("a longer code span is broken after a comma",
+          out == "`f(" + std::string(36, 'a') + ",|" + std::string(38, 'b') + ")`|", out);
+    out = joined(wrap("`struct S { a : int; b : int; }`", 14));
+    check("broken after a brace and a semicolon", out == "`struct S {|a : int;|b : int; }`|", out);
+    std::string solid = "`" + std::string(90, 's') + " x`";
+    out = joined(wrap(solid, kTerminalWidth));
+    check("a code span with no place to break stays whole", out == solid + "|", out);
+    std::string left = "`f(first : int, second : int, third : int)`";
+    std::string right = "`g(fourth : int, fifth : int, sixth : int)`";
+    out = renderMarkdown("| a | b |\n|---|---|\n| " + left + " | " + right + " |\n", false);
+    check("a column does not break code that fits the terminal", has(out, left) && has(out, right),
+          out);
+}
+
+void generics() {
+    Library pages({{"one", "- `void shuffle<T>(items : T[])`\n- `struct Pair<A, B>`\n"}},
+                  "= Standard Library\none\n");
+    check("a generic function has a name", findMember(pages, "shuffle").size() == 1);
+    check("a generic struct has a name", findMember(pages, "Pair").size() == 1);
+}
+
 void searching() {
     std::string filler;
     for (int i = 0; i < 130; ++i)
@@ -103,7 +139,9 @@ void searching() {
 
 int main() {
     rendering();
+    wrapping();
     searching();
+    generics();
     std::printf("docs unit: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

@@ -139,7 +139,9 @@ std::vector<Place> findMember(const Library &library, std::string_view word) {
 
 std::vector<const Page *> pagesAbout(const Library &library, std::string_view word) {
     std::string wanted = lower(word);
-    if (wanted.empty())
+    // `.` only separates a page from a name; `??` and other operators are asked about.
+    // mutation 495: a dot names pages
+    if (wanted.empty() || (wanted == "." && compilerMutation() != 495))
         return {};
     std::vector<const Page *> named, byHeading;
     std::vector<std::pair<long, const Page *>> byCode;

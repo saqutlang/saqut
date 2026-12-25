@@ -76,7 +76,7 @@ run docs readfile; has "member, any case" "Page: fs (fs)"; has "its section" "Re
 [[ "$out" != *"Asking about a path"* ]]; check "only its section" $? "$out"
 run docs fs.readFile; has "qualified member" "Page: fs (fs)"
 run docs FS.READFILE; has "qualified, upper case" "Page: fs (fs)"
-run docs push; has "a member of two tables" "`push` is in 2 places"
+run docs push; has "a member of two tables" "\`push\` is in 2 places"
 run docs array-members.push; has "a member of a table" "Page: array-members"
 run docs isEmpty; has "several places" '`isEmpty` is in 2 places:'
 has "several places: first" "saqut docs array-members.isEmpty"
@@ -91,6 +91,7 @@ run docs ""; fails "empty name" 1 "no topic or function named ''"
 run docs "dosyaİşle"; fails "Turkish letters" 1 "no topic or function named 'dosyaİşle'"
 run docs os.readFile; fails "wrong module" 1 "no topic or function named 'os.readFile'"
 run docs .; fails "a dot" 1 "no topic or function named '.'"
+run docs '??'; has "an operator" "saqut docs operators"
 run docs fs extra; fails "two words" 2 "extra argument 'extra'"
 run docs -O0; fails "a flag" 2 "docs takes no flags"
 run docs fs --time; fails "a flag after the word" 2 "docs takes no flags"
@@ -123,8 +124,7 @@ for word in if for while switch enum interface class struct let const opt null s
 done
 
 # every name the standard library exports is found
-# `net`, `http` and `setRaw` come after the release that the site describes (docs/CHANGELOG.md); its page removes these
-EXPECTED_MISSING="HttpExchange HttpRequest HttpServer Pair fileResponse formPairs fromCodePoint loadEnvFile mimeType parseEnvFile pickWith queryPairs readByte readDouble readInt readLong readShort replyFile setCookie shuffleWith"
+EXPECTED_MISSING=""
 missing=
 names=$(LC_ALL=C sed -nE 's/^export +(struct|class|const) +([A-Za-z0-9_]+).*/\2/p; /^export +(struct|class|const) /d; s/^export [^(]*[ ]([A-Za-z0-9_]+)(<[^(]*>)?\(.*/\1/p' \
   "$REPO"/std/*.sqt | grep -v '^__' | sort -u)

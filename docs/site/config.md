@@ -112,9 +112,9 @@ DB_PORT = 5432
 PASSWORD = p#ss $word
 ```
 
-`Result<EnvEntry[]> parseEnvFile(text : string)` gives the pairs in order. `EnvEntry` comes from `sys` and has `name` and `value`. A line may start with `export`. Nothing is expanded: `$HOME` stays as written.
+- `Result<EnvEntry[]> parseEnvFile(text : string)`<br />gives the pairs in order. `EnvEntry` comes from `sys` and has `name` and `value`. A line may start with `export`. Nothing is expanded: `$HOME` stays as written.
 
-`Result<void> loadEnvFile(path : string)` reads a file and sets the variables that are not set yet. What the program was started with wins over the file.
+- `Result<void> loadEnvFile(path : string)`<br />reads a file and sets the variables that are not set yet. What the program was started with wins over the file.
 
 ```saqut title="envload.sqt"
 import { loadEnvFile } from "dotenv";
