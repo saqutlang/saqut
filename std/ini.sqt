@@ -1,0 +1,425 @@
+// `import { newIni, parseIni, Ini } from "ini";`
+// INI settings files: `[section]` lines and `key = value` lines. Lines that start with `;` or `#`
+// are comments. Comments, blank lines and the layout are not kept: `toString()` writes the sections
+// and keys in the order they were first seen. Time and memory are linear in the text.
+// Panic codes: none.
+
+import { monotonicNanos } from "time";
+
+// Distinct names in the order they were added, with a hash table of positions + 1 over them. The
+// table has its own random `base`, so that no chosen set of names collides.
+struct IniNames {
+    names : string[];
+    slots : int[];
+    base : long;
+}
+
+struct IniSection {
+    keys : IniNames;
+    values : string[];
+}
+
+// The settings: named sections of keys with a text value each. The keys before the first
+// `[section]` line are in the section "". Plain data: it may be sent to a thread.
+export struct Ini {
+    sections : IniNames;
+    contents : IniSection[];
+}
+
+// ======== names
+
+int iniSlot(name : string, base : long, size : int) {
+    let hash : long = 0;
+    let length : int = name.byteLength;
+    for (let i : int = 0; i < length; i += 1) {
+        hash = (hash * base + (__string_byte(name, i) as long) + 1) % 2147483647;
+    }
+    return (hash as int) & (size - 1);
+}
+
+opt<int> iniFind(table : IniNames, name : string) {
+    let size : int = table.slots.length;
+    if (size == 0) {
+        return null;
+    }
+    let at : int = iniSlot(name, table.base, size);
+    while (table.slots[at] != 0) {
+        let position : int = table.slots[at] - 1;
+        if (table.names[position] == name) {
+            return position;
+        }
+        at = (at + 1) & (size - 1);
+    }
+    return null;
+}
+
+void iniPlace(table : IniNames, position : int) {
+    let size : int = table.slots.length;
+    let at : int = iniSlot(table.names[position], table.base, size);
+    while (table.slots[at] != 0) {
+        at = (at + 1) & (size - 1);
+    }
+    table.slots[at] = position + 1;
+}
+
+void iniRebuild(table : IniNames) {
+    let size : int = 16;
+    while (size < 4 * table.names.length) {
+        size = size * 2;
+    }
+    if (table.base == 0) {
+        table.base = 257 + monotonicNanos() % 2147480000;
+    }
+    table.slots = int.create(size, 0);
+    for (let i : int = 0; i < table.names.length; i += 1) {
+        iniPlace(table, i);
+    }
+}
+
+// Adds a name the table does not have; the table stays at most half full.
+void iniAdd(table : IniNames, name : string) {
+    table.names.push(name);
+    if (table.slots.length < 2 * table.names.length) {
+        iniRebuild(table);
+    } else {
+        iniPlace(table, table.names.length - 1);
+    }
+}
+
+IniSection iniNewSection() {
+    let keys : IniNames = {names = [], slots = [], base = 0};
+    return {keys = keys, values = []};
+}
+
+// Settings without any section.
+export Ini newIni() {
+    let sections : IniNames = {names = [], slots = [], base = 0};
+    return {sections = sections, contents = []};
+}
+
+// The position of the section `name`, which is added when it is not there.
+int iniSectionAt(ini : Ini, name : string) {
+    let at : int = iniFind(ini.sections, name) else {
+        iniAdd(ini.sections, name);
+        ini.contents.push(iniNewSection());
+        return ini.contents.length - 1;
+    };
+    return at;
+}
+
+void iniPut(section : IniSection, key : string, value : string) {
+    let at : int = iniFind(section.keys, key) else {
+        iniAdd(section.keys, key);
+        section.values.push(value);
+        return;
+    };
+    section.values[at] = value;
+}
+
+// ======== reading
+
+// The byte at `at`, -1 at the end of the line.
+int iniByte(line : string, at : int) {
+    if (at >= line.byteLength) {
+        return -1;
+    }
+    return __string_byte(line, at) as int;
+}
+
+bool iniIsBlank(value : int) {
+    return value == 32 || value == 9 || value == 13;
+}
+
+int iniSkipBlanks(line : string, at : int) {
+    while (iniIsBlank(iniByte(line, at))) {
+        at += 1;
+    }
+    return at;
+}
+
+// The text from `start` to `stop` without the blanks around it.
+string iniTrimmed(line : string, start : int, stop : int) {
+    start = iniSkipBlanks(line, start);
+    while (stop > start && iniIsBlank(iniByte(line, stop - 1))) {
+        stop -= 1;
+    }
+    if (stop <= start) {
+        return "";
+    }
+    return __string_slice(line, start, stop - start);
+}
+
+// `message` with the line and the column (in letters, both from 1) of the byte `at` of the line.
+string iniLocated(line : string, number : int, at : int, message : string) {
+    let column : int = 1;
+    for (let i : int = 0; i < at; i += 1) {
+        let value : int = iniByte(line, i);
+        if (value >= 0 && (value < 128 || value >= 192)) {
+            column += 1;
+        }
+    }
+    return "line " + number.toString() + ", column " + column.toString() + ": " + message;
+}
+
+// Nothing but blanks and a comment may follow at `at`.
+Result<void> iniExpectEnd(line : string, number : int, at : int, after : string) {
+    at = iniSkipBlanks(line, at);
+    let next : int = iniByte(line, at);
+    if (next >= 0 && next != 59 && next != 35) {
+        return Error(iniLocated(line, number, at,
+                                "expected the end of the line after " + after + ", found more text"));
+    }
+    return;
+}
+
+// The value in quotes that starts at `at`. In double quotes `\"`, `\\`, `\n`, `\r` and `\t` are
+// escapes; in single quotes every byte is itself.
+Result<string> iniQuoted(line : string, number : int, at : int) {
+    let quote : int = iniByte(line, at);
+    let i : int = at + 1;
+    let out : byte[] = [];
+    while (iniByte(line, i) != quote) {
+        let next : int = iniByte(line, i);
+        if (next < 0) {
+            return Error(iniLocated(line, number, at,
+                                    "expected the closing quote, found the end of the line"));
+        }
+        if (next == 92 && quote == 34) {
+            let kind : int = iniByte(line, i + 1);
+            next = -1;
+            if (kind == 34 || kind == 92) {
+                next = kind;
+            } else if (kind == 110) {
+                next = 10;
+            } else if (kind == 114) {
+                next = 13;
+            } else if (kind == 116) {
+                next = 9;
+            }
+            if (next < 0) {
+                return Error(iniLocated(line, number, i,
+                                        "expected one of \\n \\r \\t \\\" \\\\, found another escape"));
+            }
+            i += 1;
+        }
+        out.push(next as byte);
+        i += 1;
+    }
+    iniExpectEnd(line, number, i + 1, "the closing quote")?;
+    return out as string;
+}
+
+// `[name]`
+Result<string> iniHeader(line : string, number : int, at : int) {
+    let stop : int = at + 1;
+    while (iniByte(line, stop) >= 0 && iniByte(line, stop) != 93) {
+        stop += 1;
+    }
+    if (iniByte(line, stop) != 93) {
+        return Error(iniLocated(line, number, stop, "expected ']', found the end of the line"));
+    }
+    let name : string = iniTrimmed(line, at + 1, stop);
+    if (name == "") {
+        return Error(iniLocated(line, number, at + 1, "expected a section name, found none"));
+    }
+    iniExpectEnd(line, number, stop + 1, "']'")?;
+    return name;
+}
+
+Result<void> iniPair(section : IniSection, line : string, number : int, at : int) {
+    let equals : int = at;
+    while (iniByte(line, equals) >= 0 && iniByte(line, equals) != 61) {
+        equals += 1;
+    }
+    if (iniByte(line, equals) != 61) {
+        return Error(iniLocated(line, number, equals, "expected '=', found the end of the line"));
+    }
+    let key : string = iniTrimmed(line, at, equals);
+    if (key == "") {
+        return Error(iniLocated(line, number, at, "expected a key before '=', found none"));
+    }
+    let start : int = iniSkipBlanks(line, equals + 1);
+    let value : string = "";
+    if (iniByte(line, start) == 34 || iniByte(line, start) == 39) {
+        value = iniQuoted(line, number, start)?;
+    } else {
+        value = iniTrimmed(line, start, line.byteLength);
+    }
+    iniPut(section, key, value);
+    return;
+}
+
+// Reads settings. Names are case sensitive and blanks around names and values are dropped. A
+// value without quotes is the rest of the line, `;` and `#` included. A value may be in single or
+// double quotes. A repeated key keeps the last value, a repeated section goes on. An error names
+// the line and the column.
+export Result<Ini> parseIni(text : string) {
+    let zero : byte[] = [0];
+    if (text.contains(zero as string)) {
+        return Error("parseIni: the text has a zero byte");
+    }
+    let mark : byte[] = [239, 187, 191];
+    let ini : Ini = newIni();
+    let section : opt<IniSection> = null;
+    let number : int = 0;
+    for (const each : string in text.removePrefix(mark as string).split("\n")) {
+        number += 1;
+        let at : int = iniSkipBlanks(each, 0);
+        let next : int = iniByte(each, at);
+        if (next < 0 || next == 59 || next == 35) {
+            continue;
+        }
+        if (next == 91) {
+            let name : string = iniHeader(each, number, at)?;
+            let found : int = iniSectionAt(ini, name);
+            section = ini.contents[found];
+            continue;
+        }
+        let current : IniSection = section else {
+            let found : int = iniSectionAt(ini, "");
+            section = ini.contents[found];
+            iniPair(ini.contents[found], each, number, at)?;
+            continue;
+        };
+        iniPair(current, each, number, at)?;
+    }
+    return ini;
+}
+
+// ======== asking
+
+opt<IniSection> iniSectionOf(ini : Ini, name : string) {
+    let at : int = iniFind(ini.sections, name) else {
+        return null;
+    };
+    return ini.contents[at];
+}
+
+// The value of `key` in `section`, null when there is none.
+export opt<string> get(self : Ini, section : string, key : string) {
+    let found : IniSection = iniSectionOf(self, section) else {
+        return null;
+    };
+    let at : int = iniFind(found.keys, key) else {
+        return null;
+    };
+    return found.values[at];
+}
+
+export bool has(self : Ini, section : string, key : string) {
+    return self.get(section, key) != null;
+}
+
+// The names of the sections, in order; "" is among them when there are keys without a section.
+export string[] sections(self : Ini) {
+    return self.sections.names.slice(0, self.sections.names.length);
+}
+
+// The keys of a section, in order; empty when there is no such section.
+export string[] keys(self : Ini, section : string) {
+    let found : IniSection = iniSectionOf(self, section) else {
+        return [];
+    };
+    return found.keys.names.slice(0, found.keys.names.length);
+}
+
+// ======== changing
+
+// Gives `key` of `section` the value `value`; the section is added when it is not there.
+export void set(self : Ini, section : string, key : string, value : string) {
+    let at : int = iniSectionAt(self, section);
+    iniPut(self.contents[at], key, value);
+}
+
+// Removes a key; nothing happens when there is none. The section stays.
+export void remove(self : Ini, section : string, key : string) {
+    let found : IniSection = iniSectionOf(self, section) else {
+        return;
+    };
+    let at : int = iniFind(found.keys, key) else {
+        return;
+    };
+    found.keys.names.removeAt(at);
+    found.values.removeAt(at);
+    iniRebuild(found.keys);
+}
+
+// Removes a section with its keys; nothing happens when there is none.
+export void removeSection(self : Ini, section : string) {
+    let at : int = iniFind(self.sections, section) else {
+        return;
+    };
+    self.sections.names.removeAt(at);
+    self.contents.removeAt(at);
+    iniRebuild(self.sections);
+}
+
+// ======== writing
+
+// True when `name` survives writing and reading again as a section name or a key.
+bool iniIsName(name : string, header : bool) {
+    if (name == "" || name != iniTrimmed(name, 0, name.byteLength) || name.contains("\n")) {
+        return false;
+    }
+    let zero : byte[] = [0];
+    if (name.contains(zero as string)) {
+        return false;
+    }
+    if (header) {
+        return !name.contains("]");
+    }
+    let first : int = iniByte(name, 0);
+    return !name.contains("=") && first != 91 && first != 59 && first != 35;
+}
+
+// A value as it is written: in double quotes when reading it plain would give another text.
+string iniWritten(value : string) {
+    let first : int = iniByte(value, 0);
+    let plain : bool = value == iniTrimmed(value, 0, value.byteLength) && first != 34 &&
+                       first != 39 && !value.contains("\n") && !value.contains("\r");
+    if (plain) {
+        return value;
+    }
+    return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                      .replace("\r", "\\r").replace("\t", "\\t") + "\"";
+}
+
+Result<void> iniWriteSection(out : string[], section : IniSection) {
+    for (let i : int = 0; i < section.values.length; i += 1) {
+        let key : string = section.keys.names[i];
+        if (!iniIsName(key, false)) {
+            return Error("toString: the key \"" + key + "\" cannot be written");
+        }
+        let zero : byte[] = [0];
+        if (section.values[i].contains(zero as string)) {
+            return Error("toString: the value of \"" + key + "\" has a zero byte");
+        }
+        out.push(key + " = " + iniWritten(section.values[i]) + "\n");
+    }
+    return;
+}
+
+// The text of the settings; comments of the text that was read are not in it. The keys without a
+// section come first. An error when a name or a value set by the program cannot be written.
+export Result<string> toString(self : Ini) {
+    let out : string[] = [];
+    let unnamed : opt<IniSection> = iniSectionOf(self, "");
+    if (unnamed != null) {
+        iniWriteSection(out, unnamed ?? iniNewSection())?;
+    }
+    for (let i : int = 0; i < self.contents.length; i += 1) {
+        let name : string = self.sections.names[i];
+        if (name == "") {
+            continue;
+        }
+        if (!iniIsName(name, true)) {
+            return Error("toString: the section \"" + name + "\" cannot be written");
+        }
+        if (out.length > 0) {
+            out.push("\n");
+        }
+        out.push("[" + name + "]\n");
+        iniWriteSection(out, self.contents[i])?;
+    }
+    return out.join("");
+}

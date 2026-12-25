@@ -1,0 +1,63 @@
+// A small command line program: a command, a subcommand, options and a log on standard error.
+//   saqut run examples/greet_cli.sqt -- --loud Ada Grace
+//   saqut run examples/greet_cli.sqt -- times 3 Ada
+//   saqut run examples/greet_cli.sqt -- --help
+import { newCli, Cli, CliResult } from "cli";
+import { newLogger, Logger, LogLevel } from "log";
+import { args } from "sys";
+
+Cli declare() {
+    let cli : Cli = newCli("greet", "Says hello to people.");
+    cli.option("greeting", "g", "WORD", "what to say instead of Hello");
+    cli.flag("loud", "l", "in capital letters");
+    cli.flag("verbose", "v", "log what happens");
+    cli.restArguments("names", "who to greet");
+    let times : Cli = cli.command("times", "greet one person several times");
+    times.argument("count", "how often");
+    times.argument("name", "who to greet");
+    return cli;
+}
+
+Result<void> run(words : string[]) {
+    let given : CliResult = declare().parse(words)?;
+    if (given.wantsHelp()) {
+        print(given.help());
+        return;
+    }
+    let level : LogLevel = LogLevel.Warn;
+    if (given.flag("verbose")) {
+        level = LogLevel.Info;
+    }
+    let log : Logger = newLogger(level);
+    let names : string[] = given.rest();
+    let count : int = 1;
+    if (given.command() != null) {
+        // both are required arguments of `times`, so `parse` has made sure they are there
+        count = int.parse(given.argument("count") ?? "")?;
+        names = [given.argument("name") ?? ""];
+    }
+    if (names.length == 0) {
+        log.warn("nobody to greet, see --help");
+        return;
+    }
+    let greeting : string = given.option("greeting") ?? "Hello";
+    log.with("names", names.length).with("count", count).info("greeting");
+    for (const name : string in names) {
+        let line : string = greeting + ", " + name + "!";
+        if (given.flag("loud")) {
+            line = line.toUpper();
+        }
+        for (let i : int = 0; i < count; i += 1) {
+            print(line);
+        }
+    }
+    return;
+}
+
+int main() {
+    run(args()) catch e {
+        newLogger(LogLevel.Error).error(e.message);
+        return 2;
+    };
+    return 0;
+}

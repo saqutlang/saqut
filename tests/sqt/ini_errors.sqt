@@ -1,0 +1,59 @@
+// `ini`: every mistake names its line and column; what cannot be written is an error.
+// OUTPUT: line 1, column 2: expected '=', found the end of the line
+// OUTPUT: line 2, column 7: expected ']', found the end of the line
+// OUTPUT: line 1, column 2: expected a section name, found none
+// OUTPUT: line 1, column 5: expected the end of the line after ']', found more text
+// OUTPUT: line 1, column 1: expected a key before '=', found none
+// OUTPUT: line 1, column 3: expected the closing quote, found the end of the line
+// OUTPUT: line 3, column 7: expected the end of the line after the closing quote, found more text
+// OUTPUT: line 1, column 5: expected one of \n \r \t \" \\, found another escape
+// OUTPUT: line 1, column 4: expected '=', found the end of the line
+// OUTPUT: parseIni: the text has a zero byte
+// OUTPUT: toString: the key "a=b" cannot be written
+// OUTPUT: toString: the section "a]" cannot be written
+// OUTPUT: toString: the key " x" cannot be written
+// OUTPUT: empty 0 []
+// NO_LEAK
+import { newIni, parseIni, Ini } from "ini";
+
+void fails(text : string) {
+    let ini : Ini = parseIni(text) catch e {
+        print(e.message);
+        return;
+    };
+    print("accepted");
+}
+
+void unwritable(section : string, key : string) {
+    let ini : Ini = newIni();
+    ini.set(section, key, "v");
+    let text : string = ini.toString() catch e {
+        yield e.message;
+    };
+    print(text);
+}
+
+int main() {
+    fails("a");
+    fails("\n[name ");
+    fails("[ ]");
+    fails("[a] b");
+    fails("= 1");
+    fails("k=\"x");
+    fails("\n\nk='a' b");
+    fails("k=\"a\\q\"");
+    fails("şçö");
+    let zero : byte[] = [97, 61, 0];
+    fails(zero as string);
+    unwritable("", "a=b");
+    unwritable("a]", "k");
+    unwritable("s", " x");
+    let ini : Ini = parseIni("") catch e {
+        print(e.message);
+        return 1;
+    };
+    print("empty " + ini.sections().length.toString() + " [" + (ini.toString() catch e {
+        yield e.message;
+    }) + "]");
+    return 0;
+}

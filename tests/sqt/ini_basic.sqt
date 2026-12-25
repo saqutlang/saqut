@@ -1,0 +1,62 @@
+// `ini`: reading, asking, changing, writing and reading what was written.
+// OUTPUT: [,server,empty sec]
+// OUTPUT: top Ada
+// OUTPUT: [host,port,motto,raw,url,blank]
+// OUTPUT: example.org 9090 [  a;b #c\n"d" ] [ x\n ] a;b#c [] true
+// OUTPUT: null null false 0
+// OUTPUT: name = Ada\n\n[server]\nhost = example.org\nport = 9090\n
+// OUTPUT: round true
+// OUTPUT: removed null [host,motto,raw,url,blank,new] [,empty sec]
+// OUTPUT: 20000 v19999 v7
+// NO_LEAK
+import { newIni, parseIni, Ini } from "ini";
+
+string one(line : string) {
+    return line.replace("\n", "\\n");
+}
+
+Result<void> run() {
+    let ini : Ini = parseIni("; comment\r\nname = Ada\r\n\r\n[ server ] # c\nhost=example.org\n" +
+                             "port = 80\nmotto = \"  a;b #c\\n\\\"d\\\" \" ; after\nraw = ' x\\n '\n" +
+                             "url = a;b#c\nblank =\n[empty sec]\n[server]\nport = 9090")?;
+    print("[" + ini.sections().join(",") + "]");
+    print("top " + (ini.get("", "name") ?? "null"));
+    print("[" + ini.keys("server").join(",") + "]");
+    print((ini.get("server", "host") ?? "") + " " + (ini.get("server", "port") ?? "") + " [" +
+          one(ini.get("server", "motto") ?? "") + "] [" + (ini.get("server", "raw") ?? "") + "] " +
+          (ini.get("server", "url") ?? "") + " [" + (ini.get("server", "blank") ?? "null") + "] " +
+          ini.has("server", "blank").toString());
+    print((ini.get("server", "Host") ?? "null") + " " + (ini.get("nope", "host") ?? "null") + " " +
+          ini.has("", "host").toString() + " " + ini.keys("nope").length.toString());
+    let small : Ini = parseIni("name=Ada\n[server]\nhost=example.org\nport=9090\n")?;
+    print(one(small.toString()?));
+    let written : string = ini.toString()?;
+    let back : Ini = parseIni(written)?;
+    print("round " + (back.toString()? == written &&
+                      (back.get("server", "motto") ?? "") == (ini.get("server", "motto") ?? "")).toString());
+    ini.remove("server", "port");
+    ini.remove("server", "nothing");
+    ini.remove("nothing", "x");
+    ini.set("server", "new", "1");
+    let gone : string = ini.get("server", "port") ?? "null";
+    let kept : string = ini.keys("server").join(",");
+    ini.removeSection("server");
+    ini.removeSection("server");
+    print("removed " + gone + " [" + kept + "] [" + ini.sections().join(",") + "]");
+    let big : Ini = newIni();
+    for (let i : int = 0; i < 20000; i += 1) {
+        big.set("s", "k" + i.toString(), "v" + i.toString());
+    }
+    let again : Ini = parseIni(big.toString()?)?;
+    print(again.keys("s").length.toString() + " " + (again.get("s", "k19999") ?? "") + " " +
+          (again.get("s", "k7") ?? ""));
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
