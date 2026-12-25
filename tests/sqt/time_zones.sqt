@@ -1,0 +1,111 @@
+// Named zones and the system zone, both sides of the changes of the clock. The zone of the machine
+// is not used: the test sets `TZ` itself. The offsets are those of Python's zoneinfo.
+// OUTPUT: 180 180 180 180 180 117 180
+// OUTPUT: -300 -240 -240 -240 -240 -296 -240
+// OUTPUT: 0 0 0 60 60 -25 60
+// OUTPUT: 660 660 660 660 630 636 630
+// OUTPUT: 0
+// OUTPUT: zoneOffset "../etc/passwd": expected a zone name like Europe/Istanbul
+// OUTPUT: zoneOffset "/etc/localtime": expected a zone name like Europe/Istanbul
+// OUTPUT: zoneOffset "": expected a zone name like Europe/Istanbul
+// OUTPUT: error names Europe/Nowhere
+// OUTPUT: error names Europe
+// OUTPUT: error names zone.tab
+// OUTPUT: 2026-03-08T01:59:59.000-05:00 2026-03-08T03:00:00.000-04:00 2026-03-08T06:59:59.000Z
+// OUTPUT: 2026-03-08T03:30:00.000-04:00
+// OUTPUT: 2026-11-01T01:30:00.000-04:00
+// OUTPUT: 2026-06-01T12:00:00.000-04:00
+// OUTPUT: -300 -240
+// OUTPUT: 60 120 120 60
+// OUTPUT: 780 720 720 780
+// OUTPUT: -300 -240
+// OUTPUT: 0
+// OUTPUT: 345
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 120
+// NO_LEAK
+import { zoneOffset, localOffset, fromMillis, newDateTime, DateTime } from "time";
+import { setEnv } from "sys";
+
+Result<void> row(name : string) {
+    let instants : long[] = [1772953199000, 1772953200000, 1774745999000, 1774746000000,
+                             1443657600000, -2840140800000, 2224713600000];
+    let offsets : string[] = [];
+    for (const instant : long in instants) {
+        offsets.push(zoneOffset(name, instant)? as string);
+    }
+    print(offsets.join(" "));
+    return;
+}
+
+void refused(name : string) {
+    let offset : int = zoneOffset(name, 0) catch error {
+        if (error.message.startsWith("zoneOffset \"" + name + "\": expected")) {
+            print(error.message);
+        } else if (error.message.contains(name)) {
+            print("error names " + name);
+        }
+        return;
+    };
+    print("accepted " + name);
+}
+
+Result<void> system(zone : string, instants : long[]) {
+    setEnv("TZ", zone)?;
+    let offsets : string[] = [];
+    for (const instant : long in instants) {
+        offsets.push(localOffset(instant) as string);
+    }
+    print(offsets.join(" "));
+    return;
+}
+
+Result<void> run() {
+    row("Europe/Istanbul")?;
+    row("America/New_York")?;
+    row("Europe/Dublin")?;
+    row("Australia/Lord_Howe")?;
+    print(zoneOffset("UTC", 0)? as string);
+    refused("../etc/passwd");
+    refused("/etc/localtime");
+    refused("");
+    refused("Europe/Nowhere");
+    refused("Europe");
+    refused("zone.tab");
+
+    setEnv("TZ", "America/New_York")?;
+    print(fromMillis(1772953199000).toLocal().toIsoString() + " " +
+          fromMillis(1772953200000).toLocal().toIsoString() + " " +
+          fromMillis(1772953199000).toLocal().toUtc().toIsoString());
+    // a time the clock skips, one it shows twice and an ordinary one
+    print(newDateTime(2026, 3, 8, 2, 30, 0)?.withLocalOffset().toIsoString());
+    print(newDateTime(2026, 11, 1, 1, 30, 0)?.withLocalOffset().toIsoString());
+    print(newDateTime(2026, 6, 1, 12, 0, 0)?.withLocalOffset().toIsoString());
+
+    let march : long[] = [1772953199000, 1772953200000];
+    system(":America/New_York", march)?;
+    // POSIX rules: Central Europe, New Zealand (summer over the new year), no rule given
+    let europe : long[] = [1774745999000, 1774746000000, 1792889999000, 1792890000000];
+    system("CET-1CEST,M3.5.0,M10.5.0/3", europe)?;
+    let south : long[] = [1775311199000, 1775311200000, 1790431199000, 1790431200000];
+    system("NZST-12NZDT,M9.5.0,M4.1.0/3", south)?;
+    system("EST5EDT", march)?;
+    system("", [0])?;
+    system("<+0545>-5:45", [0])?;
+    system("no such zone", [0])?;
+    system("../../etc/passwd", [0])?;
+    system("CET-1CEST,M13.1.0,M1.1.0", [0])?;
+    setEnv("TZ", "/usr/share/zoneinfo/Europe/Istanbul")?;
+    print(localOffset(0) as string);
+    return;
+}
+
+int main() {
+    run() catch error {
+        print(error.message);
+        return 1;
+    };
+    return 0;
+}
