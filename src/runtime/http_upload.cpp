@@ -137,8 +137,7 @@ bool httpDrainBody(HttpConnection &connection) {
     while (parser.state() == HttpParseState::NeedMore) {
         dropped += parser.request().body.size();
         parser.request().body.clear();
-        // mutation 993: however much is left is read, to keep the connection
-        if (dropped > kDrainBytes && compilerMutation() != 993)
+        if (dropped > kDrainBytes)
             return false;
         if (!advanceBody(connection, deadline, why))
             return false;

@@ -245,8 +245,11 @@ BROKEN = [
     b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab",
     b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n",
     b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
-    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;" + b"a" * 70000,
-    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX: " + b"a" * 70000,
+    # complete responses: only the limit on extensions and trailers refuses them
+    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1;" + b"a" * 70000
+    + b"\r\nx\r\n0\r\n\r\n",
+    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX: " + b"a" * 70000
+    + b"\r\n\r\n",
     b"HTTP/1.1 200 OK\r\nX: " + b"a" * 70000 + b"\r\nContent-Length: 0\r\n\r\n",
     b"HTTP/1.1 200 OK\r\n" + b"X: 1\r\n" * 300 + b"Content-Length: 0\r\n\r\n",
     b"HTTP/1.1 100 Continue\r\n\r\n" * 20 + answer(),
@@ -343,6 +346,9 @@ def connections(run, check):
                 arguments += ["GET", peer.url + path]
             check(name, one * len(paths), run("several", *arguments))
             check(name + ": connections", expected, peer.connections)
+    with Peer(script) as peer:
+        out = run("several", "GET", peer.url + "/then-gone", "POST", peer.url + "/")
+        check("POST after a closed connection", (one * 2, 2), (out, peer.connections))
     with Peer(script) as peer:
         out = run("several", "GET", peer.url + "/drop-next", "POST", peer.url + "/")
         check("POST is not repeated", True, out.startswith(one + "error: "))
