@@ -1,8 +1,9 @@
-import { sha256, sha512, md5, sha3_256, digest, newHasher, hmacSha256, secureBytes, hex,
-         Hasher, Algorithm } from "openssl_module.sqt";
+import { sha256, sha512, md5, sha3_256, digest, newHasher, hmacSha256, secureBytes,
+         Hasher, Algorithm } from "openssl";
 import { sha256 as stdSha256, sha512 as stdSha512, md5 as stdMd5,
          hmacSha256 as stdHmac } from "hash";
 import { encode } from "utf8";
+import { hexEncode } from "encoding";
 import { writeFile } from "fs";
 import { sleep } from "thread";
 
@@ -37,11 +38,11 @@ Result<void> against(name : string, data : byte[]) {
     }
     // the script compares these with sha256sum, sha512sum, md5sum and openssl
     writeFile(name + ".bin", data)?;
-    print("SUM sha256 " + name + " " + hex(sha256(data)?));
-    print("SUM sha512 " + name + " " + hex(sha512(data)?));
-    print("SUM md5 " + name + " " + hex(md5(data)?));
-    print("SUM sha3-256 " + name + " " + hex(sha3_256(data)?));
-    print("SUM hmac " + name + " " + hex(hmacSha256(encode("key"), data)?));
+    print("SUM sha256 " + name + " " + hexEncode(sha256(data)?));
+    print("SUM sha512 " + name + " " + hexEncode(sha512(data)?));
+    print("SUM md5 " + name + " " + hexEncode(md5(data)?));
+    print("SUM sha3-256 " + name + " " + hexEncode(sha3_256(data)?));
+    print("SUM hmac " + name + " " + hexEncode(hmacSha256(encode("key"), data)?));
     return;
 }
 
@@ -83,7 +84,7 @@ Result<void> chance() {
         yield [];
     };
     check("negative count", negative);
-    check("hex", hex([0, 1, 127, 128, 255]) == "00017f80ff" && hex([]) == "");
+    check("hex", hexEncode([0, 1, 127, 128, 255]) == "00017f80ff" && hexEncode([]) == "");
     return;
 }
 

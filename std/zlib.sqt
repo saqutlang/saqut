@@ -1,14 +1,16 @@
 // zlib for saQut: one-shot compression of byte arrays in the zlib format, and `.gz` files.
 // Needs libz.so.1 at run time.
+// `import { ... } from "zlib";`
 //
-//   compress(data, level)          -> byte[]          level 0..9, -1 is zlib's default
+//   compress(data[, level])        -> byte[]          level 0..9, -1 (the default) is zlib's
 //   decompress(data, maxSize)      -> Result<byte[]>  never gives more than maxSize bytes
-//   openGzWriter(path, level)      -> Result<GzWriter>   write, close
+//   openGzWriter(path[, level])    -> Result<GzWriter>   write, close
 //   openGzReader(path)             -> Result<GzReader>   read, readAll, close
 //
 // A writer has to be closed: `main` ending (normally or by a panic) does not flush it.
 
-import { existsFile } from "fs";
+import { existsFile, isDirectory } from "fs";
+import { dirname } from "path";
 
 extern "libz.so.1", "libz.so" {
     c_ulong compressBound(sourceLen : c_ulong);
@@ -34,8 +36,12 @@ const zBufError : int = -5;
 const largestArray : int = 2147483647;
 const chunkSize : int = 65536;
 
+export byte[] compress(data : byte[]) {
+    return compress(data, -1);
+}
+
 // The data in the zlib format (RFC 1950). It can only fail when memory runs out or the result
-// would not fit in an array; both end in a panic.
+// would not fit in an array; both end in the panic "out of memory".
 export byte[] compress(data : byte[], level : int) {
     let used : int = level;
     if (used < -1) {
@@ -52,8 +58,7 @@ export byte[] compress(data : byte[], level : int) {
     let length : ulong = dest.length as ulong;
     let code : int = compress2(dest, out length, data, data.length as ulong, used);
     if (code != zOk) {
-        let none : byte[] = [];
-        none[0] = 0; // unreachable unless zlib is out of memory: stop instead of losing data
+        __panic(8); // stop instead of losing data
     }
     return dest.slice(0, length as int);
 }
@@ -171,7 +176,11 @@ export class GzReader {
         let message : string = gzerror(file, out code);
         // a cut file gives its last bytes (or none) with Z_BUF_ERROR only in gzerror
         if (got < 0 || code < 0) {
-            return Error("gzread: " + message, ErrorType.InvalidData, code as string);
+            let type : ErrorType = ErrorType.InvalidData;
+            if (code == -1) { // Z_ERRNO: reading the file failed
+                type = ErrorType.Other;
+            }
+            return Error("gzread: " + message, type, code as string);
         }
         // zlib hands a file that is not gzip through unchanged; that is refused here
         if (count > 0 && gzdirect(file) != 0) {
@@ -208,6 +217,10 @@ export class GzReader {
     }
 }
 
+export Result<GzWriter> openGzWriter(path : string) {
+    return openGzWriter(path, -1);
+}
+
 export Result<GzWriter> openGzWriter(path : string, level : int) {
     if (hasZeroByte(path)) {
         return Error("open: the path holds a zero byte", ErrorType.InvalidArgument);
@@ -221,6 +234,9 @@ export Result<GzWriter> openGzWriter(path : string, level : int) {
     }
     let opened : opt<GzFile> = gzopen(path, mode);
     let file : GzFile = opened else {
+        if (!isDirectory(dirname(path))) {
+            return Error("no such folder: " + dirname(path), ErrorType.NotFound);
+        }
         return Error("cannot write " + path, ErrorType.Other);
     };
     return new GzWriter(file);

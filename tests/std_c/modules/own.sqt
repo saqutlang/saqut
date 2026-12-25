@@ -1,0 +1,30 @@
+// A program's own `extern` block over the same library, with the names the std module uses inside.
+import { openDatabase, Database } from "sqlite";
+
+extern "libsqlite3.so.0" {
+    handle Db close(db) { sqlite3_close(db); print("own closer"); }
+    int sqlite3_open(path : string, out db : opt<Db>);
+    int sqlite3_close(closes db : Db);
+    int sqlite3_libversion_number();
+}
+
+Result<void> work() {
+    let theirs : Database = openDatabase(":memory:")?;
+    let db : opt<Db> = null;
+    sqlite3_open(":memory:", out db);
+    let mine : Db = db else {
+        return Error("no database");
+    };
+    mine.close();
+    theirs.execute("create table t (x)", [])?;
+    theirs.close();
+    print((sqlite3_libversion_number() > 3000000) as string);
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}

@@ -217,6 +217,7 @@ struct ModuleScope {
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;
     bool isStandard = false; // a file of the embedded standard library (std/*.sqt, K-78)
+    std::string importedAt;  // of a std module: `file:line` of the first user `import` of it
     frontend::SyntaxTree *tree = nullptr; // set when it has bodies to parse on use
     // Import node -> the module it names (an import whose file could not be read is absent)
     std::unordered_map<const frontend::SyntaxNode *, ModuleScope *> importTargets;

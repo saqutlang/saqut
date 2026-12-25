@@ -1,14 +1,19 @@
 // Digests, HMAC and secure random bytes from OpenSSL's libcrypto. No encryption and no TLS.
 // Needs libcrypto.so.3 or libcrypto.so.4 at run time.
+// `import { ... } from "openssl";`
 //
 //   sha256(data), sha512(data), md5(data), sha3_256(data)  -> Result<byte[]>
 //   digest(algorithm, data)                                -> Result<byte[]>
 //   newHasher(algorithm) -> Result<Hasher>;  update(data), finish(), close()
 //   hmacSha256(key, data)                                  -> Result<byte[]>
 //   secureBytes(count)                                     -> Result<byte[]>
-//   hex(bytes)                                             -> string
 //
 // MD5 is here for old file formats only; it does not protect anything.
+// The text of a digest: `hexEncode` of "encoding".
+//
+// The "hash" module has SHA-256, SHA-512, HMAC and more in saQut itself: it needs no C library,
+// use it unless there is a reason not to. This module is for speed on large data, for SHA-3, for
+// secure random bytes and where OpenSSL itself is asked for (a FIPS setup).
 //
 // OpenSSL keeps its error queue per operating system thread. Each failing call is followed by
 // `ERR_get_error` at once: no loop and no saQut function call in between, so the thread is
@@ -60,7 +65,7 @@ Md algorithmOf(algorithm : Algorithm) {
 }
 
 // The text of an error code that was already taken from the queue.
-Error failure(what : string, code : ulong) {
+Error failure(what : string, code : ulong, type : ErrorType) {
     let text : string = "no details";
     if (code != 0) {
         let buffer : byte[] = byte.create(256);
@@ -69,7 +74,7 @@ Error failure(what : string, code : ulong) {
         text = buffer.slice(0, end) as string;
     }
     ERR_clear_error();
-    return Error(what + ": " + text, ErrorType.Other, code as string);
+    return Error(what + ": " + text, type, code as string);
 }
 
 // A digest that is fed piece by piece.
@@ -87,7 +92,7 @@ export class Hasher {
         ERR_clear_error();
         if (EVP_DigestUpdate(context, data, data.length as ulong) != 1) {
             let code : ulong = ERR_get_error();
-            return failure("EVP_DigestUpdate", code);
+            return failure("EVP_DigestUpdate", code, ErrorType.Other);
         }
         return;
     }
@@ -105,7 +110,7 @@ export class Hasher {
             let code : ulong = ERR_get_error();
             this.context = null;
             context.close();
-            return failure("EVP_DigestFinal_ex", code);
+            return failure("EVP_DigestFinal_ex", code, ErrorType.Other);
         }
         this.context = null;
         context.close();
@@ -127,12 +132,12 @@ export Result<Hasher> newHasher(algorithm : Algorithm) {
     let made : opt<MdCtx> = EVP_MD_CTX_new();
     let context : MdCtx = made else {
         let code : ulong = ERR_get_error();
-        return failure("EVP_MD_CTX_new", code);
+        return failure("EVP_MD_CTX_new", code, ErrorType.Other);
     };
     if (EVP_DigestInit_ex(context, type, 0) != 1) {
         let code : ulong = ERR_get_error();
         context.close();
-        return failure("EVP_DigestInit_ex", code);
+        return failure("EVP_DigestInit_ex", code, ErrorType.Unsupported);
     }
     return new Hasher(context);
 }
@@ -168,7 +173,7 @@ export Result<byte[]> hmacSha256(key : byte[], data : byte[]) {
                            out length);
     if (done == 0) {
         let code : ulong = ERR_get_error();
-        return failure("HMAC", code);
+        return failure("HMAC", code, ErrorType.Other);
     }
     return result.slice(0, length as int);
 }
@@ -182,18 +187,7 @@ export Result<byte[]> secureBytes(count : int) {
     ERR_clear_error();
     if (RAND_bytes(result, result.length) != 1) {
         let code : ulong = ERR_get_error();
-        return failure("RAND_bytes", code);
+        return failure("RAND_bytes", code, ErrorType.Other);
     }
     return result;
-}
-
-// Two lowercase hexadecimal digits for every byte.
-export string hex(data : byte[]) {
-    let digits : byte[] = "0123456789abcdef" as byte[];
-    let text : byte[] = byte.create(0);
-    for (const value : byte in data) {
-        text.push(digits[(value >> 4) as int]);
-        text.push(digits[(value & 15) as int]);
-    }
-    return text as string;
 }

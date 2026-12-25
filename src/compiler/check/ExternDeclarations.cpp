@@ -108,6 +108,19 @@ constexpr const char *kParameterHint =
     "size_t, string, opt<string>, arrays of numbers, opt of them, the handles of this file and "
     "the structs of this file's blocks";
 
+// A second line for the message of a missing library; std/*.sqt cannot write it.
+std::string installHint(const std::string &module) {
+    if (module == "sqlite")
+        return "\n  install SQLite 3: the package `libsqlite3-0` (Debian, Ubuntu), `sqlite-libs` "
+               "(Fedora) or `sqlite` (Arch)";
+    if (module == "openssl")
+        return "\n  install OpenSSL 3: the package `libssl3` (Debian, Ubuntu), `openssl-libs` "
+               "(Fedora) or `openssl` (Arch)";
+    if (module == "zlib")
+        return "\n  install zlib: the package `zlib1g` (Debian, Ubuntu), `zlib` (Fedora, Arch)";
+    return "";
+}
+
 } // namespace
 
 void ModuleDeclarer::declareExternHandles(const SyntaxNode &block) {
@@ -176,8 +189,14 @@ void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     }
     library.location = module_->file->name() + ":" +
                        std::to_string(module_->file->lineColumn(block.span.begin).line);
-    if (module_->isStandard)
-        report(DiagnosticCode::UnsupportedSyntax, block, "std modules do not use `extern` blocks");
+    // A library that a std module needs is named at the user's `import`, with what to install.
+    // Mutation 1126: at the line of std/*.sqt
+    if (module_->isStandard && !module_->importedAt.empty() && compilerMutation() != 1126) {
+        std::string name = module_->file->name();
+        name = name.substr(name.rfind('/') + 1);
+        name = name.substr(0, name.rfind('.'));
+        library.location = module_->importedAt + " (imports \"" + name + "\")" + installHint(name);
+    }
     for (const SyntaxNode *item : block.children)
         if (item->kind == NodeKind::ExternHandle && !item->children.empty())
             declareExternCloser(*item);

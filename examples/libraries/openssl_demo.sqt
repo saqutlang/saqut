@@ -1,15 +1,16 @@
 // saqut run openssl_demo.sqt
-import { sha256, hmacSha256, newHasher, secureBytes, hex, Hasher, Algorithm }
-    from "openssl.sqt";
+import { sha256, hmacSha256, newHasher, secureBytes, Hasher, Algorithm }
+    from "openssl";
 import { encode } from "utf8";
+import { hexEncode } from "encoding";
 
 Result<void> work() {
-    print("sha256 " + hex(sha256(encode("abc"))?));
+    print("sha256 " + hexEncode(sha256(encode("abc"))?));
     let hasher : Hasher = newHasher(Algorithm.Sha3_256)?;
     hasher.update(encode("a"))?;
     hasher.update(encode("bc"))?;
-    print("sha3-256 " + hex(hasher.finish()?));
-    print("hmac " + hex(hmacSha256(encode("key"), encode("message"))?));
+    print("sha3-256 " + hexEncode(hasher.finish()?));
+    print("hmac " + hexEncode(hmacSha256(encode("key"), encode("message"))?));
     print("token bytes " + (secureBytes(16)?.length as string));
     return;
 }

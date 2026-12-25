@@ -138,6 +138,54 @@ class ExternTest(unittest.TestCase):
                                  "Rect", "Event", "probe_grow", "probe_event", "probe_extra"])
 
 
+STD_HEAD = '''import { openDatabase, value, Database } from "sqlite";
+import { compress } from "zlib";
+import { sha256 } from "openssl";
+'''
+
+
+# The std modules over C libraries: their exports are offered, the C names inside are not.
+class StdLibraryTest(ExternTest.__base__):
+    setUp = ExternTest.setUp
+
+    def ask(self, method, line):
+        marked = STD_HEAD + "Result<void> work() {\n    let db : Database = openDatabase(\"a\")?;\n    " \
+            + line + "\n    return;\n}\nint main() { return 0; }\n"
+        offset = marked.index("|")
+        text = marked[:offset] + marked[offset + 1:]
+        path = pathlib.Path(self.directory.name, "std.sqt")
+        path.write_text(text, encoding="utf-8")
+        uri = uri_of(path)
+        self.server.open(uri, text)
+        before = text[:offset]
+        return self.server.request("textDocument/" + method, {
+            "textDocument": {"uri": uri}, "position": {
+                "line": before.count("\n"),
+                "character": len(before[before.rfind("\n") + 1:])}})["result"]
+
+    labels = ExternTest.labels
+    hover = ExternTest.hover
+
+    def test_hover_of_a_std_function(self):
+        self.assertIn("openDatabase(path : string)", self.hover("let other : Database = openDa|tabase(\"b\")?;"))
+
+    def test_the_methods_are_offered(self):
+        labels = self.labels("db.|")
+        for name in ["execute", "query", "transaction", "lastInsertId", "close"]:
+            self.assertIn(name, labels)
+
+    def test_no_c_name_is_offered(self):
+        for line in ["sqlite3_|", "compress|", "EVP_|", "Db|"]:
+            labels = self.labels(line)
+            self.assertEqual([name for name in labels if name.startswith(("sqlite3_", "EVP_", "compress2", "compressB"))
+                              or name in ("Db", "Stmt", "Md", "GzFile")], [], line)
+
+    def test_definition_leads_into_the_module(self):
+        result = self.ask("definition", "let other : Database = openDa|tabase(\"b\")?;")
+        first = result[0] if isinstance(result, list) else result
+        self.assertIn("sqlite", first.get("uri") or first.get("targetUri"))
+
+
 if __name__ == "__main__":
     SAQUT = os.path.abspath(sys.argv.pop(1))
     unittest.main()

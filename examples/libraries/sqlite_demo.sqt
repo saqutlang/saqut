@@ -1,5 +1,5 @@
 // saqut run sqlite_demo.sqt
-import { openDatabase, value, nullValue, Database, Rows } from "sqlite.sqt";
+import { openDatabase, value, nullValue, Database, Rows } from "sqlite";
 
 Result<void> work() {
     let db : Database = openDatabase(":memory:")?;

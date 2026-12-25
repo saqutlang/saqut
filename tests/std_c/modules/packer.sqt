@@ -1,0 +1,12 @@
+import { openDatabase, Database } from "sqlite";
+import { compress, decompress } from "zlib";
+import { sha256 } from "openssl";
+
+// the length of the data after a round trip through all three
+export Result<int> pack(data : byte[]) {
+    let db : Database = openDatabase(":memory:")?;
+    db.close();
+    let digest : byte[] = sha256(data)?;
+    let back : byte[] = decompress(compress(data), 100)?;
+    return back.length + digest.length;
+}

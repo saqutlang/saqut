@@ -1,0 +1,28 @@
+// The three std modules over C libraries, imported from two files of the program.
+import { pack } from "packer.sqt";
+import { openDatabase, value, Database, Rows } from "sqlite";
+import { sha256 } from "openssl";
+import { compress, decompress } from "zlib";
+import { hexEncode } from "encoding";
+import { encode } from "utf8";
+
+Result<void> work() {
+    let db : Database = openDatabase(":memory:")?;
+    db.execute("create table t (x int)", [])?;
+    db.execute("insert into t values (?)", [value(pack(encode("abc"))?)])?;
+    let rows : Rows = db.query("select x from t", [])?;
+    let more : bool = rows.next()?;
+    print(rows.getInt(0)? as string);
+    db.close();
+    print(hexEncode(sha256(encode("abc"))?).slice(0, 16));
+    print(decompress(compress(encode("main")), 100)?.length as string);
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

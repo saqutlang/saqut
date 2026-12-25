@@ -1,5 +1,5 @@
 // saqut run zlib_demo.sqt
-import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib.sqt";
+import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib";
 import { encode } from "utf8";
 
 Result<void> work() {

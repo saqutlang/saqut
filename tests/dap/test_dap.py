@@ -507,6 +507,35 @@ def test_bad_thread_and_line_numbers(directory):
     finish(adapter)
 
 
+def test_std_library_module(directory):
+    # a std module over a C library under the debugger: the libraries load and steps work
+    source = """import { openDatabase, Database } from "sqlite";
+int main() {
+    let db : Database = openDatabase(":memory:") catch e {
+        return 2;
+    };
+    db.close();
+    print("closed");
+    return 0;
+}
+"""
+    adapter = start(directory, source, [3])
+    stop = adapter.event("stopped")
+    thread = stop["threadId"]
+    # as with every std module, a step into the call does not stop inside std/sqlite.sqt
+    adapter.ok("stepIn", {"threadId": thread})
+    assert adapter.event("stopped")["reason"] == "step"
+    top = frames(adapter, thread)["stackFrames"][0]
+    assert top["source"]["path"] == adapter.path and top["line"] == 6, top
+    adapter.ok("next", {"threadId": thread})
+    assert adapter.event("stopped")["reason"] == "step"
+    assert frames(adapter, thread)["stackFrames"][0]["line"] == 7
+    breakpoints(adapter, [])
+    adapter.ok("continue", {"threadId": thread})
+    finish(adapter)
+    assert adapter.output["stdout"] == "closed\n", adapter.output
+
+
 def main(namespace):
     wanted = sys.argv[2:]
     tests = [(n, f) for n, f in sorted(namespace.items())

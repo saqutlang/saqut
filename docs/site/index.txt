@@ -68,6 +68,9 @@ config
 regex
 serialize
 hash
+sqlite
+openssl
+zlib
 url
 net
 http

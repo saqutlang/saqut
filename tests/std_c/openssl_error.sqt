@@ -1,10 +1,10 @@
 // run with an OPENSSL_CONF that asks for FIPS algorithms, which are not there
-import { sha256, hmacSha256, newHasher, Algorithm, Hasher } from "openssl_module.sqt";
+import { sha256, hmacSha256, newHasher, Algorithm, Hasher } from "openssl";
 
 int main() {
     let unused : byte[] = sha256([1]) catch e {
         print(e.message);
-        print(e.code != "" && e.code != "0");
+        print(e.code != "" && e.code != "0" && e.type == ErrorType.Unsupported);
         yield [];
     };
     let other : byte[] = hmacSha256([1], [2]) catch e {

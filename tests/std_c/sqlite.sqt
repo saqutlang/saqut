@@ -1,4 +1,4 @@
-import { openDatabase, value, nullValue, Database, Rows, Value, ColumnType } from "sqlite_module.sqt";
+import { openDatabase, value, nullValue, Database, Rows, Value, ColumnType } from "sqlite";
 import { sleep } from "thread";
 
 // a string with a zero byte can only be made from bytes

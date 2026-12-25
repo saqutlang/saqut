@@ -146,7 +146,14 @@ void ModuleLoader::resolveImports(size_t index) {
             continue;
         }
         if (findStandardSource(relative) != nullptr) { // `import { abs } from "math";` (K-78)
-            sources_.modules[index].imports[item] = static_cast<size_t>(standardIndex(relative));
+            auto target = static_cast<size_t>(standardIndex(relative));
+            sources_.modules[index].imports[item] = target;
+            compiler::SourceModule &from = sources_.modules[index];
+            compiler::SourceModule &library = sources_.modules[target];
+            if (!from.isStandard && library.importedAt.empty())
+                library.importedAt =
+                    from.file->name() + ":" +
+                    std::to_string(from.file->lineColumn(pathNode.span.begin).line);
             continue;
         }
         std::string error;

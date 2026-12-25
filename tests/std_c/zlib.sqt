@@ -1,4 +1,4 @@
-import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib_module.sqt";
+import { compress, decompress, openGzWriter, openGzReader, GzWriter, GzReader } from "zlib";
 import { encode } from "utf8";
 import { readFile, writeFile } from "fs";
 import { randomBytes } from "random";
@@ -170,6 +170,23 @@ Result<void> closed() {
     return;
 }
 
+// the overloads without a level, and a folder that is not there
+Result<void> defaults() {
+    let data : byte[] = byte.create(100000, 7);
+    check("default level", compress(data).equals(compress(data, -1)));
+    let writer : GzWriter = openGzWriter("default.gz")?;
+    writer.write(data)?;
+    writer.close()?;
+    check("default writer", load("default.gz")?.equals(data));
+    let absent : bool = false;
+    let unused : GzWriter = openGzWriter("no/such/folder.gz") catch e {
+        absent = e.type == ErrorType.NotFound;
+        yield writer;
+    };
+    check("no such folder", absent);
+    return;
+}
+
 void worker(number : int, done : channel<bool>) {
     let data : byte[] = byte.create(200000, number as byte);
     let path : string = "thread" + (number as string) + ".gz";
@@ -241,6 +258,9 @@ int main() {
     };
     closed() catch e {
         print("FAIL closed: " + e.message);
+    };
+    defaults() catch e {
+        print("FAIL defaults: " + e.message);
     };
     threads() catch e {
         print("FAIL threads: " + e.message);

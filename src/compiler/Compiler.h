@@ -25,6 +25,7 @@ struct SourceModule {
     // A file of the embedded standard library (std/*.sqt, DECISIONS.md K-78): it may define
     // members (`self` parameter) and call hidden primitives; no other file may.
     bool isStandard = false;
+    std::string importedAt; // ModuleScope::importedAt
     // Import node -> index of the imported file in the module list. An import whose file could
     // not be read is absent (the loader reported it).
     std::unordered_map<const frontend::SyntaxNode *, size_t> imports;

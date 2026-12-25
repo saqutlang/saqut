@@ -19,6 +19,7 @@ void buildModuleScopes(const std::vector<SourceModule> &modules, TypedProgram &p
         scope->file = modules[i].file;
         scope->unit = modules[i].unit;
         scope->isStandard = modules[i].isStandard;
+        scope->importedAt = modules[i].importedAt;
         scope->tree = modules[i].tree;
         program.modules.push_back(std::move(scope));
     }

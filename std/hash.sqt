@@ -2,6 +2,9 @@
 // Checksums and digests (RFC 1321, FIPS 180-4, RFC 2104). The sums wrap around by design; saQut
 // has no wrapping `+` and `*` (--debug panics on overflow), so 32 bit sums are added as `ulong`
 // and cut with `as uint`, and 64 bit sums go through `hashAdd`.
+//
+// The "openssl" module needs libcrypto at run time; it is the one to take for speed on large data,
+// for SHA-3 and for secure random bytes.
 // Panic codes: none.
 
 // ======== checksums
