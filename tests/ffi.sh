@@ -2,6 +2,8 @@
 # `extern` blocks against a C library of our own (tests/ffi/probe.c): every program under `run`
 # and as a built executable, then where a library is looked for.
 # usage: tests/ffi.sh <path-to-saqut> <folder with full/ and partial/ libsaqutprobe.so>
+# SAQUT_FFI_RUN_ONLY=1: the built executables are not run. For ThreadSanitizer, which does not see
+# into ahead-of-time code and reports races that are not there.
 SAQUT=$(realpath "${1:-build/saqut}")
 LIBRARIES=$(realpath "${2:-build/ffi}")
 TESTS=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +21,7 @@ directives() { sed -n "s|^// $1: ||p" "$2"; }
 
 # compares what a program did with its directives. name, file
 verify() {
+  [ -n "${SAQUT_FFI_RUN_ONLY:-}" ] && [[ "$1" == built* ]] && return
   local expected=0 line
   [ -n "$(directives PANIC "$2")" ] && expected=101
   [ -n "$(directives EXIT "$2")" ] && expected=$(directives EXIT "$2")
@@ -34,6 +37,10 @@ verify() {
   done <<<"$(directives PANIC "$2"; directives STDERR "$2")"
 }
 capture() {
+  # a built program: its path is not the compiler's
+  if [ -n "${SAQUT_FFI_RUN_ONLY:-}" ] && [ "$1" != "$SAQUT" ] && [[ "$1" != */compiler-copy/saqut ]]; then
+    return
+  fi
   "$@" >"$WORK/.out" 2>"$WORK/.err" </dev/null
   code=$?
   out=$(cat "$WORK/.out")
@@ -107,7 +114,9 @@ cp "$LIBRARIES/partial/libsaqutprobe.so" "$WORK/system"
 cp "$LIBRARIES/full/libsaqutprobe.so" "$WORK/cwd"
 both() { # name, program folder, program, expected output or "missing"
   local directory
-  for mode in run built; do
+  local modes="run built"
+  [ -n "${SAQUT_FFI_RUN_ONLY:-}" ] && modes=run
+  for mode in $modes; do
     if [ $mode = run ]; then
       capture "$SAQUT" run "$WORK/$2/$3.sqt"
     else
