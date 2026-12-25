@@ -1,0 +1,16 @@
+// An owned handle of another type at the same address does not make a borrowed one closable.
+// PANIC: the handle is borrowed
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    handle Lid close(lid) {}
+    borrowed Box probe_borrow();
+    Lid probe_library_lid();
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box = probe_borrow();
+    let lid : Lid = probe_library_lid();
+    box.close();
+    return 0;
+}

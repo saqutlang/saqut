@@ -249,15 +249,16 @@ void rt_foreign_frees(int64_t function) { frame().frees = function; }
 void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
     int64_t pointer = 0;
     if (value != nullptr) {
-        auto *handle = static_cast<ObjHeader *>(value);
-        if (!foreignHandlePointer(handle, pointer))
+        ForeignHandle handle = foreignHandle(static_cast<ObjHeader *>(value));
+        if (!handle.live)
             foreignFail("the handle was already closed");
-        ForeignFrame &call = frame();
+        pointer = handle.pointer;
         if (closes) {
-            if (foreignHandleBorrowed(foreignHandleId(handle)))
+            if (handle.borrowed)
                 foreignFail(
                     "the handle is borrowed: it belongs to the C library and cannot be closed");
-            call.cells[index] = static_cast<uint64_t>(foreignHandleId(handle));
+            ForeignFrame &call = frame();
+            call.cells[index] = static_cast<uint64_t>(handle.id);
             call.closeMask |= uint64_t{1} << index;
         }
     }

@@ -1,0 +1,70 @@
+// A handle that C keeps (`borrowed`, or a type nothing can end) costs the runtime nothing per
+// address: its number carries the pointer. A pointer that does not fit goes into the table.
+// OUTPUT: true true
+// OUTPUT: 1 140737488355327 140737488355328 -1 -140737488355328
+// OUTPUT: 1 140737488355327 140737488355328 -1 -140737488355328
+// OUTPUT: 7 7 8
+extern "libsaqutprobe.so" {
+    handle Kept;
+    handle Closable close(value) {}
+    opt<Kept> probe_address(n : long);
+    c_long probe_address_of(p : Kept);
+    c_long probe_resident_kb();
+}
+extern "libsaqutprobe.so" {
+    handle Other close(value) {}
+    handle Plain;
+}
+extern "libsaqutprobe.so" {
+    borrowed opt<Closable> probe_library_box();
+}
+
+void use(values : channel<Kept>, done : channel<long>) {
+    let value : Kept = values.receive() else {
+        return;
+    };
+    done.send(probe_address_of(value));
+}
+
+void many() {
+    let before : long = probe_resident_kb();
+    for (let i : long = 1; i <= 1000000; i += 1) {
+        let value : opt<Kept> = probe_address(i * 16);
+    }
+    print(((before > 0) as string) + " " + ((probe_resident_kb() - before < 40000) as string));
+}
+
+string at(address : long) {
+    let value : Kept = probe_address(address) else {
+        return "null";
+    };
+    return probe_address_of(value) as string;
+}
+
+int main() {
+    many();
+    let edge : long = 140737488355328; // the first address that does not fit
+    let below : long = edge - 1;
+    let negative : long = -1;
+    let line : string = at(1) + " " + at(below) + " " + at(edge) + " " + at(negative) + " "
+                        + at(0 - edge);
+    print(line);
+    print(line);
+    let values : channel<Kept> = channel<Kept>(1);
+    let done : channel<long> = channel<long>(1);
+    spawn use(values, done);
+    let sent : Kept = probe_address(7) else {
+        return 1;
+    };
+    let again : Kept = probe_address(7) else {
+        return 1;
+    };
+    values.send(copy sent);
+    let there : long = done.receive() ?? 0 as long;
+    let other : Kept = probe_address(8) else {
+        return 1;
+    };
+    print((there as string) + " " + (probe_address_of(again) as string) + " "
+          + (probe_address_of(other) as string));
+    return 0;
+}

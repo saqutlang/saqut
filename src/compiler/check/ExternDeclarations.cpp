@@ -249,6 +249,8 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                                type->kind == ForeignKind::OptionalHandle);
         if (closes && !handle && written.kind != NodeKind::Missing)
             report(DiagnosticCode::TypeMismatch, written, "`closes` takes a handle");
+        if (closes && handle)
+            program_.externHandles[type->handle]->closedByFunction = true;
         bool structure = type && (type->kind == ForeignKind::Struct ||
                                   type->kind == ForeignKind::OptionalStruct);
         bool scalar = type && !handle && !structure && type->kind != ForeignKind::Array &&

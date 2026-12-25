@@ -7,7 +7,8 @@
 SAQUT=$(realpath "${1:-build/saqut}")
 LIBRARIES=$(realpath "${2:-build/ffi}")
 TESTS=$(cd "$(dirname "$0")" && pwd)
-export ASAN_OPTIONS=verify_asan_link_order=0
+# the small quarantine: borrowed_table and handle_table measure what the runtime keeps
+export ASAN_OPTIONS=verify_asan_link_order=0:quarantine_size_mb=1
 unset LD_LIBRARY_PATH
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -50,7 +51,7 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks borrowed optional_arrays out_handles result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls two_blocks missing missing_function panic_*; do
+for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks borrowed optional_arrays out_handles handle_table borrowed_table result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls two_blocks missing missing_function panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"

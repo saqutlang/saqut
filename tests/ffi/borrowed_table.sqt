@@ -1,0 +1,16 @@
+// The same for `borrowed` results of a type that has a closer: no entry per address.
+// OUTPUT: true
+extern "libsaqutprobe.so" {
+    handle Block close(value) {}
+    borrowed opt<Block> probe_address(n : long);
+    c_long probe_resident_kb();
+}
+
+int main() {
+    let before : long = probe_resident_kb();
+    for (let i : long = 1; i <= 1000000; i += 1) {
+        let value : opt<Block> = probe_address(i * 16);
+    }
+    print((probe_resident_kb() - before < 40000) as string);
+    return 0;
+}

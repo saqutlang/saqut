@@ -1,0 +1,21 @@
+// A `closes` function on the earlier, borrowed value of a handle that was handed over since ends
+// the owned handle too.
+// OUTPUT: 77 77
+// PANIC: the handle was already closed
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    borrowed Box probe_borrow();
+    Box probe_library_box();
+    int probe_tag(box : Box);
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let early : Box = probe_borrow();
+    let owned : Box = probe_library_box();
+    let late : Box = probe_borrow();
+    print((probe_tag(early) as string) + " " + (probe_tag(late) as string));
+    probe_close(early);
+    print(probe_tag(owned) as string);
+    return 0;
+}

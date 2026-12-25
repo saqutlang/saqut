@@ -139,6 +139,7 @@ struct StructInfo {
     // (runtime/foreign_handles.h). `closer` is the saQut function written beside it, if any.
     bool externHandle = false;
     FunctionInfo *closer = nullptr;
+    bool closedByFunction = false;   // a `closes` function of an `extern` block ends such a handle
     int32_t handleType = 0;          // index into TypedProgram::externHandles
     std::shared_ptr<CLayout> layout; // set for a `struct` of an `extern` block
     // A class or an interface (DECISIONS.md L-7.5-7.9) is a StructInfo with this set: it is a

@@ -51,8 +51,8 @@ int probe_aligned(int a, int b, int c, int d, int e, int f, int g) {
     return ((uintptr_t)__builtin_frame_address(0) & 15) == 0;
 }
 
-void probe_outs(bool *a, uint8_t *b, int *c, unsigned *d, long *e, uint64_t *f, double *g,
-                float *h, int8_t *i, int16_t *j, uint16_t *k) {
+void probe_outs(bool *a, uint8_t *b, int *c, unsigned *d, long *e, uint64_t *f, double *g, float *h,
+                int8_t *i, int16_t *j, uint16_t *k) {
     *a = !*a;
     *b += 1, *c += 1, *d += 1, *e += 1, *f += 1;
     *g *= 2, *h *= 2;
@@ -745,4 +745,20 @@ void probe_hang(int flag) {
 int probe_enter_and_wait(int entered, int release) {
     probe_raise(entered);
     return probe_wait_for(release);
+}
+
+// Handles that C keeps, at any address: nothing is read through them.
+void *probe_address(long n) { return (void *)n; }
+long probe_address_of(const void *p) { return (long)p; }
+struct box *probe_library_lid(void) { return &library_box; } // `library_box` under another type
+// The resident memory of the process, to see that the runtime keeps nothing per address.
+#include <stdio.h>
+long probe_resident_kb(void) {
+    long pages = 0, resident = 0;
+    FILE *file = fopen("/proc/self/statm", "r");
+    if (file == NULL || fscanf(file, "%ld %ld", &pages, &resident) != 2)
+        resident = 0;
+    if (file != NULL)
+        fclose(file);
+    return resident * (sysconf(_SC_PAGESIZE) / 1024);
 }
