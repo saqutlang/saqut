@@ -47,7 +47,11 @@ class ForeignEmitter {
     void emitHandleHelpers();
     // The pointers of a block; `optional` ones are filled by a function of their own.
     void declarePointers(const TypedProgram::ExternLibrary &library);
-    void emitBlockOpening(const TypedProgram::ExternLibrary &library, const char *open);
+    void emitBlockOpening(const TypedProgram::ExternLibrary &library);
+    // Looks up the functions of the block and tells the runtime their names.
+    void emitBlockSymbols(const TypedProgram::ExternLibrary &library);
+    // The address of the function, or of its `frees` function; 0 while it is not loaded.
+    hir::Value *addressOf(const FunctionInfo &function, bool frees);
     hir::Function *emitOptionalLoader(size_t index);
     void emitCloserThunk(const StructInfo &handle);
     void emitMaker(const StructInfo &handle);
@@ -110,6 +114,14 @@ class ForeignEmitter {
   private:
     std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> pointers_;
     std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> frees_; // of `frees f`
+    // Of an `optional` block, which any thread may load while others call: the number of the block
+    // and of the function among its symbols. The runtime holds these addresses, not a global.
+    struct Optional {
+        int32_t block = 0;
+        int32_t symbol = 0;
+        int32_t frees = -1;
+    };
+    std::unordered_map<const FunctionInfo *, Optional> optional_;
 };
 
 } // namespace saqut::compiler::emit

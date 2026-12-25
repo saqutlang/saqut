@@ -33,29 +33,44 @@ void ForeignEmitter::declarePointers(const TypedProgram::ExternLibrary &library)
     }
 }
 
-// The candidates of a block are tried and its pointers stored; `open` is the runtime function that
-// does the trying.
-void ForeignEmitter::emitBlockOpening(const TypedProgram::ExternLibrary &library,
-                                      const char *open) {
+void ForeignEmitter::emitBlockSymbols(const TypedProgram::ExternLibrary &library) {
     std::string names;
     for (const std::string &name : library.names)
         names += (names.empty() ? "" : "\n") + name;
     runtime(builder_.voidType(), "rt_foreign_library",
             {builder_.stringConst(names), builder_.stringConst(library.location)});
-    // what to look up, and where each address goes
-    std::vector<std::pair<std::string, hir::GlobalVariable *>> symbols;
     for (const FunctionInfo *function : library.functions) {
-        symbols.push_back({function->externName, pointers_.at(function)});
+        runtime(builder_.voidType(), "rt_foreign_symbol",
+                {builder_.stringConst(function->externName)});
         if (!function->external->frees.empty())
-            symbols.push_back({function->external->frees, frees_.at(function)});
+            runtime(builder_.voidType(), "rt_foreign_symbol",
+                    {builder_.stringConst(function->external->frees)});
     }
-    for (const auto &[name, global] : symbols)
-        runtime(builder_.voidType(), "rt_foreign_symbol", {builder_.stringConst(name)});
-    runtime(builder_.voidType(), open, {});
-    for (size_t i = 0; i < symbols.size(); ++i)
-        builder_.globalStore(symbols[i].second,
-                             runtime(types_.hirType(Ty::Long), "rt_foreign_address",
-                                     {number(static_cast<int64_t>(i))}));
+}
+
+// The candidates of a block that is not `optional` are tried and its pointers stored.
+void ForeignEmitter::emitBlockOpening(const TypedProgram::ExternLibrary &library) {
+    emitBlockSymbols(library);
+    runtime(builder_.voidType(), "rt_foreign_open", {});
+    // in the order of the symbols
+    int64_t index = 0;
+    auto store = [&](hir::GlobalVariable *global) {
+        builder_.globalStore(
+            global, runtime(types_.hirType(Ty::Long), "rt_foreign_address", {number(index++)}));
+    };
+    for (const FunctionInfo *function : library.functions) {
+        store(pointers_.at(function));
+        if (!function->external->frees.empty())
+            store(frees_.at(function));
+    }
+}
+
+hir::Value *ForeignEmitter::addressOf(const FunctionInfo &function, bool frees) {
+    if (auto found = optional_.find(&function); found != optional_.end())
+        return runtime(types_.hirType(Ty::Long), "rt_foreign_optional_address",
+                       {number(found->second.block),
+                        number(frees ? found->second.frees : found->second.symbol)});
+    return builder_.globalLoad(frees ? frees_.at(&function) : pointers_.at(&function));
 }
 
 // `i64 load()`: opens an `extern optional` block; 0 when it cannot be.
@@ -66,7 +81,8 @@ hir::Function *ForeignEmitter::emitOptionalLoader(size_t index) {
     builder_.beginFunction(loader);
     builder_.clearCurrentLocation();
     runtime(builder_.voidType(), "rt_foreign_begin_optional", {});
-    emitBlockOpening(program_.externLibraries[index], "rt_foreign_open_optional");
+    emitBlockSymbols(program_.externLibraries[index]);
+    runtime(builder_.voidType(), "rt_foreign_open_optional", {number(static_cast<int64_t>(index))});
     builder_.ret(runtime(types_.hirType(Ty::Long), "rt_foreign_opened", {}));
     builder_.endFunction();
     return loader;
@@ -78,9 +94,18 @@ void ForeignEmitter::emitLoader() {
     bool startup = !closers_.empty() || !program_.externLibraries.empty();
     for (size_t i = 0; i < program_.externLibraries.size(); ++i) {
         const TypedProgram::ExternLibrary &library = program_.externLibraries[i];
-        declarePointers(library);
-        if (library.optional)
-            optionalLoaders_[i] = emitOptionalLoader(i);
+        if (!library.optional) {
+            declarePointers(library);
+            continue;
+        }
+        int32_t symbol = 0;
+        for (const FunctionInfo *function : library.functions) {
+            Optional &place = optional_[function];
+            place = {static_cast<int32_t>(i), symbol++};
+            if (!function->external->frees.empty())
+                place.frees = symbol++;
+        }
+        optionalLoaders_[i] = emitOptionalLoader(i);
     }
     if (!startup)
         return;
@@ -89,6 +114,9 @@ void ForeignEmitter::emitLoader() {
     builder_.beginFunction(loader_);
     builder_.clearCurrentLocation();
     runtime(builder_.voidType(), "rt_foreign_reserve_main", {});
+    if (!optionalLoaders_.empty())
+        runtime(builder_.voidType(), "rt_foreign_optional_blocks",
+                {number(static_cast<int64_t>(program_.externLibraries.size()))});
     for (size_t type = 0; type < closers_.size(); ++type)
         if (closers_[type] != nullptr)
             runtime(
@@ -96,7 +124,7 @@ void ForeignEmitter::emitLoader() {
                 {number(static_cast<int64_t>(type)), builder_.functionReference(closers_[type])});
     for (const TypedProgram::ExternLibrary &library : program_.externLibraries)
         if (!library.optional)
-            emitBlockOpening(library, "rt_foreign_open");
+            emitBlockOpening(library);
     runtime(builder_.voidType(), "rt_foreign_loaded", {});
     builder_.retVoid();
     builder_.endFunction();
@@ -195,16 +223,15 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count,
                          std::vector<Required> &required) {
     ForeignKind result = target.external->result;
     hir::Type *longT = types_.hirType(Ty::Long);
-    std::vector<hir::Value *> operands{builder_.globalLoad(pointers_.at(&target)),
+    std::vector<hir::Value *> operands{addressOf(target, false),
                                        number(static_cast<int64_t>(count)),
                                        number(static_cast<int64_t>(result))};
     if (result == ForeignKind::Float32 || result == ForeignKind::Float64)
         return {runtime(types_.hirType(Ty::Double), "rt_foreign_call_real", operands), Own::Plain,
                 target.returnType};
     if (result == ForeignKind::String || result == ForeignKind::OptionalString) {
-        if (auto release = frees_.find(&target); release != frees_.end())
-            runtime(builder_.voidType(), "rt_foreign_frees",
-                    {builder_.globalLoad(release->second)});
+        if (!target.external->frees.empty())
+            runtime(builder_.voidType(), "rt_foreign_frees", {addressOf(target, true)});
         hir::Value *bits = runtime(longT, "rt_foreign_call_string", {operands[0], operands[1]});
         if (result == ForeignKind::String)
             required.push_back({bits, true, 0});
@@ -212,10 +239,9 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count,
                 target.returnType};
     }
     if (result == ForeignKind::Struct || result == ForeignKind::OptionalStruct) {
-        bool frees = frees_.count(&target) != 0;
+        bool frees = !target.external->frees.empty();
         if (frees)
-            runtime(builder_.voidType(), "rt_foreign_frees",
-                    {builder_.globalLoad(frees_.at(&target))});
+            runtime(builder_.voidType(), "rt_foreign_frees", {addressOf(target, true)});
         hir::Value *address = runtime(longT, "rt_foreign_call", operands);
         // read before any saQut code can run: C may give the same memory to another thread
         Val value = structAt(address, target.returnType, required);

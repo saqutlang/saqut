@@ -11,6 +11,7 @@
 #include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
+#include <atomic>
 #include <cstdio>
 #include <dlfcn.h>
 #include <link.h>
@@ -51,6 +52,12 @@ struct Loader {
 
 // what the last `load()` of this OS thread found wrong; read right after it
 thread_local std::string tFailure;
+
+// Where the functions of a loaded `optional` block are, by the number of the block. A call of one
+// may come from any thread while another loads it, so a block is published at once, when every
+// address is written: a reader sees all of it or nothing. The array is made before `main`.
+using Published = std::atomic<const std::vector<void *> *>;
+Published *published = nullptr;
 
 std::mutex &optionalLock() {
     static std::mutex *lock = new std::mutex();
@@ -200,7 +207,7 @@ void rt_foreign_open() { openBlock(); }
 void rt_foreign_begin_optional() { optionalLock().lock(); }
 
 // The first answer is kept, loaded or not, so a second `load()` gives the same one.
-void rt_foreign_open_optional() {
+void rt_foreign_open_optional(int32_t block) {
     Loader &state = loader();
     auto found = state.optional.find(state.block.location);
     if (found == state.optional.end()) {
@@ -210,8 +217,19 @@ void rt_foreign_open_optional() {
             state.optional.emplace(state.block.location, Outcome{state.addresses, state.failures})
                 .first;
     }
-    state.addresses = found->second.addresses;
     state.failures = found->second.failure;
+    if (state.failures.empty())
+        published[block].store(&found->second.addresses, std::memory_order_release);
+}
+
+void rt_foreign_optional_blocks(int32_t count) { published = new Published[count](); }
+
+// 0 while the block is not loaded.
+int64_t rt_foreign_optional_address(int32_t block, int32_t symbol) {
+    const std::vector<void *> *addresses = published[block].load(std::memory_order_acquire);
+    return addresses == nullptr
+               ? 0
+               : reinterpret_cast<int64_t>((*addresses)[static_cast<size_t>(symbol)]);
 }
 
 int64_t rt_foreign_opened() {
