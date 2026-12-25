@@ -1,0 +1,17 @@
+// ERROR: `box` is used after it was moved by `spawn`
+// `close()` on a handle that was given away is a use of the empty variable.
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    Box probe_open(tag : int);
+    void probe_close(box : Box);
+}
+
+void takes(box : Box) {
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    spawn takes(move box);
+    box.close();
+    return 0;
+}

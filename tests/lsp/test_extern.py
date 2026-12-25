@@ -18,6 +18,7 @@ HEAD = '''extern "libnothing.so" {
     handle Box close(box) { probe_close(box); }
     // Opens one.
     Box probe_open(tag : int);
+    borrowed Box probe_borrow();
     void probe_close(closes box : Box);
     void probe_sizes(data : byte[], out length : c_ulong);
 }
@@ -69,6 +70,15 @@ class ExternTest(unittest.TestCase):
     def test_hover_of_a_handle_type(self):
         self.assertIn("handle Box", self.hover("let other : B|ox = probe_open(2);"))
 
+    def test_hover_of_close(self):
+        self.assertIn("void close()", self.hover("box.cl|ose();"))
+
+    def test_hover_of_load(self):
+        self.assertIn("Result<void> load()", self.hover("extra.lo|ad() catch e { };"))
+
+    def test_hover_of_a_borrowed_result(self):
+        self.assertIn("borrowed Box probe_borrow()", self.hover("let other : Box = probe_bor|row();"))
+
     def test_functions_are_offered(self):
         labels = self.labels("probe_|")
         for name in ["probe_open", "probe_close", "probe_sizes", "probe_extra"]:
@@ -92,7 +102,8 @@ class ExternTest(unittest.TestCase):
         self.server.open(uri_of(path), HEAD)
         names = [symbol["name"] for symbol in self.server.request(
             "textDocument/documentSymbol", {"textDocument": {"uri": uri_of(path)}})["result"]]
-        self.assertEqual(names, ["Box", "probe_open", "probe_close", "probe_sizes", "probe_extra"])
+        self.assertEqual(names, ["Box", "probe_open", "probe_borrow", "probe_close", "probe_sizes",
+                                 "probe_extra"])
 
 
 if __name__ == "__main__":

@@ -106,6 +106,14 @@ std::string objectBindings(const compiler::CheckedProgram &checked, const Syntax
 
 std::string hoverSignature(const compiler::CheckedProgram &checked, const SignatureWriter &writer,
                            const Occurrence &occurrence) {
+    // `handle.close()` and `block.load()` are written by nobody: their declaration says nothing
+    auto member = checked.program().builtinMembers.find(occurrence.node);
+    if (member != checked.program().builtinMembers.end()) {
+        if (member->second == compiler::BuiltinMember::ForeignClose)
+            return "void close()";
+        if (member->second == compiler::BuiltinMember::ForeignLoad)
+            return "Result<void> load()";
+    }
     if (occurrence.declaration == nullptr)
         return builtin(checked, occurrence);
     const SyntaxNode *target =

@@ -1,0 +1,19 @@
+// A handle cannot be moved while another name holds the same value: the sender would keep using
+// what the receiver owns.
+// PANIC: value is still referenced elsewhere
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    Box probe_open(tag : int);
+    void probe_close(box : Box);
+}
+
+void takes(box : Box) {
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    let held : Box[] = [box];
+    spawn takes(move box);
+    held[0].close();
+    return 0;
+}

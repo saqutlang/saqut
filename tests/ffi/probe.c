@@ -292,3 +292,15 @@ struct box *probe_library_box(void) { return &library_box; }
 #include <unistd.h>
 bool probe_on_main_thread(void) { return syscall(SYS_gettid) == getpid(); }
 int probe_flag(int flag) { return __atomic_load_n(&flags[flag], __ATOMIC_ACQUIRE); }
+
+// Raises `flag` and never returns: the program has to end around it.
+void probe_hang(int flag) {
+    probe_raise(flag);
+    for (;;)
+        pause();
+}
+// Waits for `release`, after telling that it is inside C.
+int probe_enter_and_wait(int entered, int release) {
+    probe_raise(entered);
+    return probe_wait_for(release);
+}

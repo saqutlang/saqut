@@ -1,0 +1,28 @@
+// `main` returning waits for a thread that is inside a C call, as for any other thread.
+// OUTPUT: main returns
+// OUTPUT: thread 1
+import { sleep } from "thread";
+
+extern "libsaqutprobe.so" {
+    int probe_enter_and_wait(entered : int, release : int);
+    void probe_raise(flag : int);
+    int probe_wait_for(flag : int);
+}
+
+void stays() {
+    let answered : int = probe_enter_and_wait(0, 1);
+    print("thread " + (answered as string));
+}
+
+void releases() {
+    sleep(30);
+    probe_raise(1);
+}
+
+int main() {
+    spawn stays();
+    probe_wait_for(0);
+    spawn releases();
+    print("main returns");
+    return 0;
+}

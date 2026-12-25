@@ -73,7 +73,7 @@ for program in reuse reuse_many; do
   verify "run $program with four workers" $program.sqt
 done
 
-for program in errors errors_handles errors_out errors_moved later; do
+for program in errors errors_handles errors_out errors_moved errors_moved_close later; do
   capture "$SAQUT" check "$program.sqt"
   [ "$code" = 1 ]
   check "check $program fails" $? "exit $code"

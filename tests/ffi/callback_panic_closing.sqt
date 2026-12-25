@@ -1,0 +1,43 @@
+// A callback panics while the closer of its thread waits: the thread and the callback end
+// together. The interrupted closer is not run again; the other handles are closed, newest first.
+// OUTPUT: 3;1; 0
+// STDERR: array index out of bounds
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    handle Slow close(slow) {
+        let gate : channel<int> = channel<int>(1);
+        gate.receive(); // the callback runs while its thread waits here
+        probe_close_bad(slow);
+    }
+
+    Box probe_open(tag : int);
+    Slow probe_open_bad(tag : int);
+    void probe_close(box : Box);
+    void probe_close_bad(slow : Slow);
+    string probe_closed();
+    int probe_double_closes();
+    c_long probe_busy(rounds : c_long);
+}
+
+void dies() {
+    let ticks : channel<int> = channel<int>(1);
+    ticks.onMessage(void(v : int) {
+        let none : int[] = [];
+        print(none[0] as string);
+    });
+    let first : Box = probe_open(1);
+    let slow : Slow = probe_open_bad(2);
+    let last : Box = probe_open(3);
+    ticks.send(1);
+    slow.close();
+    print("never");
+}
+
+int main() {
+    spawn dies();
+    for (let i : int = 0; i < 100000 && probe_closed() != "3;1;"; i += 1) {
+        probe_busy(10000 as long);
+    }
+    print(probe_closed() + " " + (probe_double_closes() as string));
+    return 0;
+}

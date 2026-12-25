@@ -1,0 +1,22 @@
+// A panic of `main` ends the process at once, whatever another thread is doing in C.
+// PANIC: array index out of bounds
+// OUTPUT: before
+
+extern "libsaqutprobe.so" {
+    void probe_hang(flag : int);
+    int probe_wait_for(flag : int);
+}
+
+void stays() {
+    probe_hang(0);
+    print("never");
+}
+
+int main() {
+    spawn stays();
+    probe_wait_for(0);
+    print("before");
+    let none : int[] = [];
+    print(none[0] as string);
+    return 0;
+}
