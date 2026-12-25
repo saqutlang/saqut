@@ -280,7 +280,12 @@ yanında saQut koduyla yazılır; C fonksiyonuna ek argüman verebilir. Kapatıc
   yeniden verirse yeni tutamaçtır.
 - Aynı işaretçi ikinci kez dönünce oluşan ikinci değer de aynı tutamaçtır: sahibi olan thread hangisini
   `move` ederse sahiplik gider. Sahibi olmayan thread'in (kopyayı alanın) `move` etmesi sahipliği taşımaz.
-- `borrowed` dönen tutamaç C'nindir. Aynı işaretçi bir de sahipli dönerse tutamaç sahipli olur.
+- `borrowed` dönen tutamaç C'nindir; runtime onun için bir şey saklamaz, ne kadar çok farklı işaretçi
+  dönerse dönsün bellek büyümez (kapatıcısı ve `closes` fonksiyonu olmayan tutamaç tipi de böyledir).
+  Aynı işaretçi sonradan sahipli dönerse, önceki ödünç değerle yapılan çağrılar sahipli tutamacı görür
+  (`x.close()` onu kapatır). Ayrıldıkları yer: ödünç değeri `move` etmek sahipliği taşımaz; sahipli
+  tutamaç kapandıktan sonra ödünç değer "kapalı" panic'i vermez (yine C'nin adresidir) ve `close()`
+  "ödünç" panic'i verir. Zaten sahipli olan bir işaretçi `borrowed` dönerse aynı tutamaçtır.
 - Kapatıcıyı runtime, tutamacın sahibi olan thread **panic** ile ölünce çağırır (K-162), son açılandan
   başlayarak. Thread **normal** bitince çağrılmaz: kapatmak sizin işinizdir.
 - **`main` panik ederse ya da `exit` çağrılırsa kapatıcı koşmaz**, `main` normal bitince de koşmaz. Diske
@@ -362,6 +367,70 @@ int main() {
     return 0;
 }
 ```
+
+## 5b. İşaretçiden bayt kopyalama
+
+C bir `const char*` ya da `const void*` döndürdüğünde `string` sonuç çoğu zaman yeter. İki durumda
+yetmez: veri sıfır bayt içerebiliyorsa (`string` ilk sıfırda biter) ve uzunluk ayrı bir fonksiyondan
+geliyorsa. O zaman işaretçi `long` olarak alınır ve libc'nin `memcpy`'si ile bir `byte[]` içine kopyalanır.
+SQLite'ta sütun okuma (`examples/ffi/sqlite.sqt` de böyle yapar):
+
+```saqut
+extern "libsqlite3.so.0" {
+    handle Db close(db) { sqlite3_close_v2(db); }
+    handle Stmt close(statement) { sqlite3_finalize(statement); }
+
+    int sqlite3_open(path : string, out db : opt<Db>);
+    int sqlite3_close_v2(closes db : Db);
+    int sqlite3_prepare_v2(db : Db, sql : string, length : int, out statement : opt<Stmt>,
+                           out tail : long);
+    int sqlite3_finalize(closes statement : Stmt);
+    int sqlite3_step(statement : Stmt);
+    long sqlite3_column_blob(statement : Stmt, column : int);
+    int sqlite3_column_bytes(statement : Stmt, column : int);
+}
+
+extern "libc.so.6" {
+    long memcpy(target : byte[], source : long, length : size_t);
+}
+
+// kopya, işaretçiyi geçersiz kılacak sonraki çağrıdan önce alınır
+byte[] column(statement : Stmt, index : int) {
+    let pointer : long = sqlite3_column_blob(statement, index);
+    let data : byte[] = byte.create(sqlite3_column_bytes(statement, index));
+    if (data.length > 0 && pointer != 0) {
+        memcpy(data, pointer, data.length as ulong);
+    }
+    return data;
+}
+
+int main() {
+    let db : opt<Db> = null;
+    sqlite3_open(":memory:", out db);
+    let open : Db = db else {
+        return 1;
+    };
+    let statement : opt<Stmt> = null;
+    let tail : long = 0;
+    sqlite3_prepare_v2(open, "select x'410042'", -1, out statement, out tail);
+    let row : Stmt = statement else {
+        return 1;
+    };
+    sqlite3_step(row);
+    let data : byte[] = column(row, 0);
+    print((data.length as string) + " " + (data[0] as string) + " " + (data[1] as string));
+    row.close();
+    open.close();
+    return 0;
+}
+```
+
+Çıktı: `3 65 0`.
+
+- Sıra önemlidir: önce işaretçi, sonra uzunluk (SQLite'ın belgelediği sıra), sonra hemen kopya. Araya
+  işaretçiyi geçersiz kılan bir C çağrısı koymayın.
+- Hedef dizi en az `length` uzunluğunda olmalıdır; saQut bunu denetleyemez, taşan `memcpy` belleği bozar.
+- Uzunluğu verilmeyen ve sıfırla biten metinde `strlen(long)` ile uzunluk alınır.
 
 ## 6. Tutamacı başka thread'e vermek
 
