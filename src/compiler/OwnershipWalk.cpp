@@ -225,11 +225,15 @@ void Walker::forEachLoop(const SyntaxNode &node) {
     walk(*node.children[1]);
     bool fromChannel = program_.channelLoops.count(&node) != 0;
     Ty sequence = typeOf(*node.children[1]);
+    // what a walked class hands out stays its own: it cannot be moved away (K-161)
+    bool fromClass = program_.classLoops.count(&node) != 0;
     bool owned = fromChannel || !(sequence.is(TyKind::Array) && isMovableTy(sequence.element()));
     loop([&] {
         merge(loops_.back().breaks, state_);
         size_t mark = state_.variables.size();
-        declare(std::string(node.text), owned);
+        declare(std::string(node.text), owned && !fromClass);
+        if (node.children.size() > 3)
+            declare(std::string(node.children[3]->text), false);
         if (sequence.is(TyKind::Array) && isMovableTy(sequence.element())) {
             state_.variables.back().locks = derived(*node.children[1]);
             state_.variables.back().sureLocks = surely(*node.children[1]);

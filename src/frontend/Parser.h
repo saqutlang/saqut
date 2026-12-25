@@ -146,6 +146,7 @@ class Parser {
     const SyntaxNode *parseFor(bool isExpression);
     // For-each (`for (const|let name : Type in sequence) { }`), issue #311 step 10.
     bool isForEachHeader() const;
+    const SyntaxNode *parseForEachValue(bool isConst);
     const SyntaxNode *parseForEach(const Token &keyword, bool isExpression, bool hasParen);
     void expectSemicolon(const std::string &hint = {}, SourceSpan fixSpan = {},
                          std::string_view fixText = {});

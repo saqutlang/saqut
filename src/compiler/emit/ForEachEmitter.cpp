@@ -39,6 +39,10 @@ void ForEachEmitter::emitForEach(const SyntaxNode &node) {
         emitChannelForEach(node);
         return;
     }
+    if (program_.classLoops.count(&node) != 0) {
+        emitClassForEach(node);
+        return;
+    }
     const SyntaxNode *bytesOf = bytesSubject(*node.children[1]);
     if (bytesOf != nullptr || context_.typeOf(*node.children[1]) == Ty::String) {
         stringLoops_.emitStringForEach(node);

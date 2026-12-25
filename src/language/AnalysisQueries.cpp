@@ -57,6 +57,7 @@ bool isShared(const compiler::CheckedProgram &checked, const SyntaxNode &node) {
     case NodeKind::TypeParameter:
     case NodeKind::ForEachStatement:
     case NodeKind::ForEachExpression:
+    case NodeKind::ForEachValue:
     case NodeKind::Catch:
     case NodeKind::LockStatement:
         return false;

@@ -52,7 +52,8 @@ std::string SignatureWriter::variable(const SyntaxNode &declaration) const {
     if (keyword != nullptr)
         prefix = keyword->kind == NodeKind::Const ? "const " : "let ";
     else if (declaration.kind == NodeKind::ForEachStatement ||
-             declaration.kind == NodeKind::ForEachExpression)
+             declaration.kind == NodeKind::ForEachExpression ||
+             declaration.kind == NodeKind::ForEachValue)
         prefix = declaration.isConst ? "const " : "let ";
     Ty type = typeOf(declaration);
     if (type != Ty::Error)

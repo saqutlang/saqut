@@ -252,6 +252,14 @@ struct TypedProgram {
     std::unordered_map<const frontend::SyntaxNode *, std::unordered_set<std::string>> liveAfter;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *>
         channelLoops; // for-each: `receive`
+    // for-each over a class (DECISIONS.md K-161): `iterator()` and what its walker offers. `key` is
+    // null in the one-name form.
+    struct ClassLoop {
+        MethodInfo *iterator = nullptr, *next = nullptr, *key = nullptr, *value = nullptr;
+        // a std walker's `stale()`: asked before `next()`, so the panic points at the loop
+        MethodInfo *stale = nullptr;
+    };
+    std::unordered_map<const frontend::SyntaxNode *, ClassLoop> classLoops;
     // `ch.onMessage(lambda)` call nodes (K-121/7): the channel's `receive` and the lambda
     struct Callback {
         FunctionInfo *receive = nullptr;
