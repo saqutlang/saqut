@@ -543,6 +543,9 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 480 496)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
+[ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
+# A process of a run that holds more than this is killed alone; the suite goes on and reports it.
+memory_limit_kb=$((${MUTATION_MEMORY_MB:-6144} * 1024))
 status=0
 position=0
 # The suite's output goes to a file of limited size, and the suite is the first to die when memory
@@ -571,6 +574,16 @@ end_session() { # kills what is left of the current run and waits until it is go
 }
 trap 'end_session; rm -rf "$tmp"' EXIT
 trap 'exit 130' INT TERM
+watch_memory() { # session; a mutation can turn a loop into an endless allocation
+  local pid rss command
+  while sleep 0.2; do
+    while read -r pid rss command; do
+      [ "${rss:-0}" -gt "$memory_limit_kb" ] || continue
+      kill -KILL "$pid" 2>/dev/null &&
+        echo "    memory limit: killed at $((rss / 1024)) MB: $command" | cut -c1-200
+    done < <(ps -o pid=,rss=,args= -s "$1")
+  done
+}
 run_isolated() { # address space limit in KiB or "", timeout in seconds, command...
   local memory=$1 rc
   shift
@@ -582,8 +595,12 @@ run_isolated() { # address space limit in KiB or "", timeout in seconds, command
     exec setsid timeout "$@"
   ) >"$tmp/pipe" 2>&1 &
   session=$!
+  watch_memory "$session" &
+  local watcher=$!
   wait "$session" 2>/dev/null # without the job message of an aborted run
   rc=$?
+  kill "$watcher" 2>/dev/null
+  wait "$watcher" 2>/dev/null
   end_session
   wait "$reader"
   return $rc
