@@ -29,6 +29,8 @@ struct Registry {
     std::map<Key, Entry> entries;
     std::unordered_map<Memory *, std::map<int64_t, Key>> owned;
     std::unordered_map<const ObjHeader *, Key> carriers;
+    // the struct types whose number alone carries the entry
+    std::unordered_map<const TypeDesc *, ResourceCloser> numbered;
     std::unordered_map<const ObjHeader *, std::vector<Key>> sent; // by the root of the message
     int64_t last = 0;
     std::atomic<size_t> listed{0};
@@ -75,6 +77,16 @@ void erase(Registry &all, std::map<Key, Entry>::iterator found) {
 // Under the lock. The entry `node` carries, or null: a copy of the struct carries nothing, and an
 // address that has been given to another value is told apart by its type and number.
 std::map<Key, Entry>::iterator carried(Registry &all, const ObjHeader *node) {
+    // mutation 1095: only the struct the handle was listed with takes it along
+    if (auto numbered = all.numbered.find(node->desc);
+        numbered != all.numbered.end() && compilerMutation() != 1095) {
+        auto found = all.entries.find({numbered->second, handleIn(node)});
+        // only the owner gives it away: a thread with a copy does not. Mutation 1096: anyone does
+        if (found == all.entries.end() ||
+            (found->second.owner != currentMemory() && compilerMutation() != 1096))
+            return all.entries.end();
+        return found;
+    }
     auto carrier = all.carriers.find(node);
     if (carrier == all.carriers.end())
         return all.entries.end();
@@ -105,6 +117,13 @@ void resourceOwn(ResourceCloser close, int64_t handle, const ObjHeader *carrier)
     }
     give(all, key, entry, owner);
     all.listed.store(all.entries.size(), std::memory_order_relaxed);
+}
+
+void resourceOwnNumbered(ResourceCloser close, int64_t handle, const TypeDesc *desc) {
+    resourceOwn(close, handle, nullptr);
+    Registry &all = registry();
+    std::lock_guard<std::mutex> lock(all.lock);
+    all.numbered[desc] = close;
 }
 
 void resourceOpened(ResourceCloser close, int64_t handle) {

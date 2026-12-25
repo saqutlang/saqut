@@ -3,9 +3,10 @@
 // closes what the dead threads own, newest first; a normal end closes nothing.
 //
 // The list knows no std type: an entry is a number and the function that closes it, so a handle of
-// the user's own FFI can be listed the same way. A struct value that "carries" the entry (the one
-// the open call returned, not a copy) takes it along when it is moved: at the send the entry is
-// nobody's, the receiving thread claims it.
+// the user's own FFI can be listed the same way. A struct value that "carries" the entry takes it
+// along when it is moved: at the send the entry is nobody's, the receiving thread claims it. A std
+// entry is carried by the struct the open call returned, not a copy; an FFI one by every struct
+// that holds its number.
 //
 // One lock guards the list. It is a leaf: nothing is called while it is held, in particular no
 // closer (which may park). Programs that open nothing pay one atomic load where they look.
@@ -24,6 +25,9 @@ using ResourceCloser = void (*)(int64_t handle);
 // Lists `handle` under the running thread. `carrier`: the struct whose first field is the handle,
 // or null for a handle that no value takes along (a watched channel).
 void resourceOwn(ResourceCloser close, int64_t handle, const ObjHeader *carrier);
+// The same for a handle that its number stands for: any struct of type `desc` that holds it takes
+// it along when the thread that owns it moves the struct (FFI handles, K-173/7).
+void resourceOwnNumbered(ResourceCloser close, int64_t handle, const TypeDesc *desc);
 // The handle has been closed, by whoever: it leaves the list. Nothing when it is not listed.
 void resourceForget(ResourceCloser close, int64_t handle);
 bool resourcesListed();

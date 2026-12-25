@@ -150,6 +150,8 @@ struct box *probe_open(int tag) {
     return made;
 }
 struct box *probe_same(void) { return &shared_box; }
+// The pointer it is given: a second struct for the same handle.
+struct box *probe_again(struct box *box) { return box; }
 int probe_tag(struct box *box) { return box == NULL ? -1 : box->tag; }
 void probe_close(struct box *box) {
     if (box == &shared_box)

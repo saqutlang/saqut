@@ -1,0 +1,169 @@
+// Ownership goes with the number of the handle (K-173/7): a pointer that comes back a second time
+// is a second struct for the same handle, and whichever of the two is moved takes it along. A
+// copy takes nothing, and a thread that does not own the handle cannot give it away.
+// OUTPUT: receiver 1 1;
+// OUTPUT: sender [] 2 2;
+// OUTPUT: channel 3 3;
+// OUTPUT: first 4 4;
+// OUTPUT: copy 5 [] 5;
+// OUTPUT: not mine 6 []
+// OUTPUT: in a struct 7 [] 7;
+// OUTPUT: there and back 8 8;
+// STDERR: array index out of bounds
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+
+    Box probe_open(tag : int);
+    Box probe_again(box : Box);
+    int probe_tag(box : Box);
+    void probe_close(closes box : Box);
+    string probe_closed();
+    void probe_forget_closed();
+    c_long probe_busy(rounds : c_long);
+}
+
+struct Message {
+    box : Box;
+}
+
+void crash() {
+    let none : int[] = [];
+    print(none[0] as string);
+}
+
+// waits for a dying thread to have closed what it owned
+string settle(expected : string) {
+    for (let i : int = 0; i < 100000 && probe_closed() != expected; i += 1) {
+        probe_busy(10000 as long);
+    }
+    let closed : string = probe_closed();
+    probe_forget_closed();
+    return closed;
+}
+
+// long enough for a thread that dies to have closed something, when nothing should be
+string quiet() {
+    probe_busy(100000000 as long);
+    return "[" + probe_closed() + "]";
+}
+
+void dies(box : Box, seen : channel<int>) {
+    seen.send(probe_tag(box));
+    crash();
+}
+
+void diesWhenTold(box : Box, seen : channel<int>, die : channel<int>) {
+    seen.send(probe_tag(box));
+    die.receive();
+    crash();
+}
+
+void sends(seen : channel<int>, die : channel<int>, gone : channel<int>) {
+    let first : Box = probe_open(2);
+    let second : Box = probe_again(first);
+    spawn diesWhenTold(move second, seen, die);
+    gone.send(1);
+    crash();
+}
+
+void receives(boxes : channel<Box>, seen : channel<int>) {
+    let box : Box = boxes.receive() else {
+        return;
+    };
+    seen.send(probe_tag(box));
+    crash();
+}
+
+void movesOn(box : Box, seen : channel<int>, gone : channel<int>) {
+    let own : Box = copy box;
+    spawn dies(move own, seen);
+    gone.send(1);
+}
+
+void diesWithMessage(message : Message, seen : channel<int>) {
+    seen.send(probe_tag(message.box));
+    crash();
+}
+
+void returns(box : Box, back : channel<Box>) {
+    let own : Box = probe_again(box);
+    back.send(move own);
+}
+
+void takesBack(seen : channel<int>) {
+    let first : Box = probe_open(8);
+    let second : Box = probe_again(first);
+    let back : channel<Box> = channel<Box>(1);
+    spawn returns(move second, back);
+    let home : Box = back.receive() else {
+        return;
+    };
+    seen.send(probe_tag(home));
+    crash();
+}
+
+int main() {
+    let seen : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+
+    // the second struct is moved: the receiver closes it
+    let first : Box = probe_open(1);
+    let second : Box = probe_again(first);
+    spawn dies(move second, seen);
+    let tag : int = seen.receive() ?? -1;
+    print("receiver " + (tag as string) + " " + settle("1;"));
+
+    // the sender dies, the handle is the receiver's
+    spawn sends(seen, die, seen);
+    seen.receive();
+    seen.receive();
+    let kept : string = quiet();
+    die.send(1);
+    print("sender " + kept + " 2 " + settle("2;"));
+
+    let boxes : channel<Box> = channel<Box>(1);
+    spawn receives(boxes, seen);
+    let one : Box = probe_open(3);
+    let two : Box = probe_again(one);
+    boxes.send(move two);
+    tag = seen.receive() ?? -1;
+    print("channel " + (tag as string) + " " + settle("3;"));
+
+    // the first struct is moved, as before
+    let old : Box = probe_open(4);
+    let again : Box = probe_again(old);
+    spawn dies(move old, seen);
+    tag = seen.receive() ?? -1;
+    print("first " + (tag as string) + " " + settle("4;"));
+
+    // a copy takes nothing
+    let mine : Box = probe_open(5);
+    let shown : Box = probe_again(mine);
+    spawn dies(copy shown, seen);
+    tag = seen.receive() ?? -1;
+    let stayed : string = quiet();
+    mine.close();
+    print("copy " + (tag as string) + " " + stayed + " " + probe_closed());
+    probe_forget_closed();
+
+    // a thread that only has a copy moves it on: the owner keeps the handle
+    let owned : Box = probe_open(6);
+    let gone : channel<int> = channel<int>(1);
+    spawn movesOn(copy owned, seen, gone);
+    gone.receive();
+    tag = seen.receive() ?? -1;
+    print("not mine " + (tag as string) + " " + quiet());
+
+    let inner : Box = probe_open(7);
+    let message : Message = {box = probe_again(inner)};
+    let waits : channel<int> = channel<int>(1);
+    spawn diesWithMessage(move message, waits);
+    tag = waits.receive() ?? -1;
+    let closed : string = settle("7;");
+    print("in a struct " + (tag as string) + " [] " + closed);
+
+    spawn takesBack(seen);
+    tag = seen.receive() ?? -1;
+    print("there and back " + (tag as string) + " " + settle("8;"));
+    return 0;
+}

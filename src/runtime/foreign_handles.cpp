@@ -174,8 +174,8 @@ void rt_foreign_require_handle(int64_t id, int32_t flags) {
     rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
 }
 
-// `value` is the struct just made for a number: the first one of a handle with a closer takes the
-// ownership along when it is moved.
+// `value` is the struct just made for a number: the first one of a handle with a closer lists it
+// under this thread. Any struct with the number takes it along when it is moved (resources.h).
 void rt_foreign_handle_own(void *value) {
     auto *object = static_cast<ObjHeader *>(value);
     int64_t id = foreignHandleId(object);
@@ -192,7 +192,7 @@ void rt_foreign_handle_own(void *value) {
     }
     // mutation 1082: nobody owns a handle
     if (compilerMutation() != 1082)
-        resourceOwn(closeAtPanic, id, object);
+        resourceOwnNumbered(closeAtPanic, id, object->desc);
 }
 
 // `value.close()`, before the closer runs: 0 when there is nothing to close, because the handle is
