@@ -25,7 +25,12 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 ## 1b. 2.0'a kalanlar ve 2.0'dan sonrası (2026-12-25; güncel sıra budur)
 
-**2.0'a kalanlar:** (1) açılırken ölen thread'in kaynak sızıntısı (K-162 açığı); (2) site sayfalarının `docs/site/`'a alınması, `EXPECTED_MISSING` boşalır, CHANGELOG "site" sütunu kapanır; (3) ASan, sonra bir kez TSan; (4) kullanıcının onayıyla rc, ardından 2.0.0.
+**beta.2 yayımlandı (2026-12-25):** `v2.0.0-beta.2`, commit `30b4b437`, eklenti 0.2.4. Ölen thread'in sızıntısı, sondaki virgül, `run`/`build` uyarıları ve `saqut docs` düzeltmeleri ondan sonra birleşti.
+
+**2.0'a kalanlar:** (1) CHANGELOG "site" sütununda bekleyenler (sondaki virgül, `run`/`build` uyarıları); (2) ASan, sonra bir kez TSan; (3) kullanıcının onayıyla rc, ardından 2.0.0.
+
+**SORU (2.0'dan önce; `docs/research/etki-analizi.md`):** (a) `saqut build` derleyen bilgisayarın işlemcisine göre kod üretiyor, eski işlemcide program açılmaz; öneri: varsayılan ortak x86-64, isteyene `--cpu native`. (b) `Error`'a `code` alanı.
+**SORU (FFI'den önce; aynı rapor):** C kodu büyük yığında mı koşsun (öneri: evet); `saqut run`'da paketteki eski `libstdc++` C++ kütüphanelerini açtırmıyor; `build` gereken kütüphaneleri yazsın mı.
 
 **2.0'dan hemen sonra, bu sırayla** (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
 1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
