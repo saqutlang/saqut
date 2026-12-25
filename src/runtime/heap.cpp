@@ -302,26 +302,9 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
     return block;
 }
 
-void dropPage(Page *page) {
-    if (!sharedGive(page))
-        unmapPage(page, kPage);
-}
-
-// The empty pages that stayed in their partial list, without `except`.
-size_t keptEmpty(const Heap *heap, const Page *except) {
-    size_t count = 0;
-    for (const auto &kind : heap->kept)
-        for (const Page *page : kind)
-            count += page != nullptr && page != except && page->live == 0;
-    return count;
-}
-
 void releasePage(Heap *heap, Page *page) {
-    Page *&kept = heap->kept[(int)page->kind][page->classIndex];
-    if (kept == page)
-        kept = nullptr;
     unlinkPage(heap->pages, page);
-    if (heap->idleCount + keptEmpty(heap, nullptr) < config::kLocalIdlePages &&
+    if (heap->idleCount < config::kLocalIdlePages &&
         compilerMutation() != 185) { // mutation 185: no idle pool
         page->next = heap->idle;
         heap->idle = page;
@@ -335,21 +318,11 @@ void releasePage(Heap *heap, Page *page) {
 // True when an empty page stays where it is: it is the only page of its class with room, so the next
 // request of that class would only set it up again. A loop that allocates and releases one block
 // next to full pages would otherwise unlink and link the page on every turn. Such a page counts as
-// one of the kLocalIdlePages; when those are taken, a page of the idle list makes room for it.
-bool staysListed(Heap *heap, Page *page) {
-    if (!page->inPartial || page->partialPrevious || page->partialNext ||
-        compilerMutation() == 1060) // mutation 1060: every empty page leaves its list
-        return false;
-    if (heap->idleCount + keptEmpty(heap, page) >= config::kLocalIdlePages) {
-        Page *spare = heap->idle;
-        if (spare == nullptr)
-            return false;
-        heap->idle = spare->next;
-        --heap->idleCount;
-        dropPage(spare);
-    }
-    heap->kept[(int)page->kind][page->classIndex] = page;
-    return true;
+// idle (heapStats), and none is kept once the idle list is full.
+bool staysListed(const Heap *heap, const Page *page) {
+    return page->inPartial && page->partialPrevious == nullptr && page->partialNext == nullptr &&
+           heap->idleCount < config::kLocalIdlePages &&
+           compilerMutation() != 1060; // mutation 1060: every empty page leaves its list
 }
 
 void freeSmall(Heap *heap, Page *page, void *block) {
@@ -412,6 +385,11 @@ void mallocFree(void *block) {
 }
 
 Page *pageOf(const void *block) { return heapPageOf(block); }
+
+void dropPage(Page *page) {
+    if (!sharedGive(page))
+        unmapPage(page, kPage);
+}
 
 // One block of an orphaned small page came back.
 void orphanFree(Page *page) {
@@ -620,7 +598,6 @@ void heapRetire(Heap *heap) {
         heap->pages = heap->largePages = heap->idle = heap->largeCache = nullptr;
         heap->idleCount = heap->largeCount = heap->largeCacheBytes = 0;
         std::memset(heap->partial, 0, sizeof heap->partial);
-        std::memset(heap->kept, 0, sizeof heap->kept);
     }
     std::lock_guard<std::recursive_mutex> guard(gSharedLists);
     heap->nextRetired = gRetiredHeaps[gMallocMode];
@@ -691,9 +668,6 @@ void heapAdopt(Heap *destination, Heap *source) {
             partialRemove(source, page);
         page->partialNext = page->partialPrevious = nullptr;
         page->inPartial = false;
-        Page *&kept = source->kept[(int)page->kind][page->classIndex];
-        if (kept == page)
-            kept = nullptr;
         unlinkPage(source->pages, page);
         linkPage(destination, destination->pages, page);
         if (page->freeList || page->bumped < page->capacity)
