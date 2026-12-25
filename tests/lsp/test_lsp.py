@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from client import Server, edit, uri_of  # noqa: E402
@@ -230,21 +231,30 @@ class LspTest(unittest.TestCase):
         self.server.open(uri_of(self.path("nul.sqt", "\0")), "\0\ufeff\0")
         self.server.alive()
 
+    def cut_everywhere(self, source):
+        """Every prefix of `source`, 7 bytes apart, on a server of its own; how many there were."""
+        server = Server(SAQUT)
+        try:
+            uri = uri_of(self.root / source.name)
+            server.open(uri, "")
+            data = source.read_bytes()
+            lengths = range(0, len(data) + 7, 7)
+            for version, length in enumerate(lengths, 2):
+                server.change(uri, version, data[:length].decode("utf-8", "replace"))
+                reply = server.request("textDocument/completion", {
+                    "textDocument": {"uri": uri}, "position": {"line": 10 ** 6, "character": 0}})
+                self.assertIn("result", reply, "%s cut at %d" % (source.name, length))
+            return len(lengths)
+        finally:
+            server.kill()
+
     def test_truncated_programs(self):
         sources = [ROOT / "bench/tree_parse.sqt"]
         sources += [pathlib.Path(p) for p in sorted(glob.glob(str(ROOT / "tests/sqt/*.sqt")))[::37][:10]]
-        uri = uri_of(self.path("cut.sqt", ""))
-        self.server.open(uri, "")
-        version = 1
-        for source in sources:
-            data = source.read_bytes()
-            for length in range(0, len(data) + 7, 7):
-                version += 1
-                self.server.change(uri, version, data[:length].decode("utf-8", "replace"))
-                reply = self.server.request("textDocument/completion", {
-                    "textDocument": {"uri": uri}, "position": {"line": 10 ** 6, "character": 0}})
-                self.assertIn("result", reply, "%s cut at %d" % (source.name, length))
-        print("\n  %d truncated programs" % (version - 1))
+        sources.sort(key=lambda source: -source.stat().st_size)  # the longest one starts first
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            counts = list(pool.map(self.cut_everywhere, sources))
+        print("\n  %d truncated programs" % sum(counts))
 
     def test_exit_codes(self):
         self.server.notify("exit")
