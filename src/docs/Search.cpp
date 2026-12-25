@@ -35,6 +35,13 @@ bool hasWord(std::string_view text, const std::string &word) {
     return false;
 }
 
+// A word is asked about by a letter or a digit; the bytes of a non-English letter count too.
+bool hasLetterOrDigit(std::string_view word) {
+    return std::any_of(word.begin(), word.end(), [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || static_cast<unsigned char>(c) >= 0x80;
+    });
+}
+
 // `struct` is the page `structs`, `class` is `classes`.
 bool hasWordOrPlural(std::string_view text, const std::string &word) {
     // mutation 492: only the word itself
@@ -139,7 +146,8 @@ std::vector<Place> findMember(const Library &library, std::string_view word) {
 
 std::vector<const Page *> pagesAbout(const Library &library, std::string_view word) {
     std::string wanted = lower(word);
-    if (wanted.empty())
+    // mutation 495: a mark alone names pages
+    if (wanted.empty() || (!hasLetterOrDigit(wanted) && compilerMutation() != 495))
         return {};
     std::vector<const Page *> named, byHeading;
     std::vector<std::pair<long, const Page *>> byCode;
