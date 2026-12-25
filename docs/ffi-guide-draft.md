@@ -22,15 +22,18 @@ let status : int = compress2(dest, out length, source, size, 6);
 - Blok fonksiyonu dışarı açılamaz, değer olarak kullanılamaz, aşırı yüklenemez, doğrudan `spawn` edilemez.
 - C çağrısı büyük (işletim sistemi) yığınında koşar; dönene kadar o OS thread'ini tutar.
 - `saqut build` çalışma anında gereken kütüphaneleri stderr'e yazar: `needs at run time: libz.so.1`.
-- Henüz yok (derleyici "bu sürümde yok" der): `handle`, `closes`, blok içi `struct`, `extern optional`,
-  `frees`, `borrowed`, variadic. Geri çağrı ve uzun çağrıda yeni OS thread'i açma (§7) de yok.
-- `errno`, `SDL_GetError` gibi thread'e bağlı hata bilgisi: iki çağrı arasında saQut thread'i başka OS
-  thread'ine geçebilir; bu dilimde güvence yok.
+## Dilim 2'de eklenen
 
-Dayanak: `DECISIONS.md` K-162, K-163, K-164; `PLAN.md` "Kullanıcı FFI'si"; `FAILURES.md`. Planda yazımı
-belli olmayan yerler `BELİRSİZ` diye işaretlidir.
-
-**FFI**, saQut programından bilgisayarda kurulu bir C kütüphanesini (`.so` dosyası) çağırmaktır.
+- `handle Ad;`, `handle Ad close(x) { … }`, `closes`, `opt<Ad>`, `x.close()`; aynı işaretçi ikinci kez
+  dönerse aynı tutamaçtır. Kapatıcı yalnız sahibi panic ile ölünce kendiliğinden koşar.
+- `extern optional "…" as ad { … }` ve `ad.load()`; ilk sonuç saklanır (ikinci çağrı aynısını verir).
+- `frees f`: `f` aynı kütüphanenin `void f(char *)` fonksiyonudur, ayrıca bildirilmez.
+- 10 ms'yi geçen C çağrısına yedek işçi (§7). `preempt` kapalıyken de çalışır.
+- Paylaşılan (`shared`) dizi C'ye verilemez: derleme hatası; `copy` ile kopya alın.
+- Hata bilgisi (`errno`, `SDL_GetError`): başarısız çağrının hemen ardından, arada döngü ya da saQut
+  fonksiyonu çağırmadan okuyun.
+- Henüz yok (derleyici "bu sürümde yok" der): `borrowed`, blok içi `struct`, variadic. Geri çağrı da yok.
+  `out` ile tutamaç alınamaz.
 
 ## 1. extern bloğu ve sarmalayıcı
 
@@ -206,7 +209,7 @@ export struct Link {
 
 export class Database {
     private db : MYSQL;
-    constructor(link : Link) { this.db = link.db; }
+    Database(link : Link) { this.db = link.db; }
     public Link unwrap() { return {db = this.db}; }
 }
 ```
@@ -220,7 +223,8 @@ void worker(link : Link) {
 spawn worker(database.unwrap());                  // paketler, sahiplik alana geçer
 ```
 
-Verdikten sonra eski `Database` kullanılmaz: tutamaç artık onun değildir, kullanım panic olur.
+Bugün `move` tutamacın başka yerden tutulmamasını ister: veren class kendi alanını (`opt<MYSQL>`)
+önce `null` yapar. Verdikten sonra eski `Database` kullanılmaz: tutamaç artık onun değildir, kullanım panic olur.
 
 SDL penceresi gibi yalnız belli bir thread'de kullanılabilen şeylerde sorumluluk sizdedir.
 
@@ -248,8 +252,6 @@ export Result<void> startVideo() {
 böylece eski sürümde ana blok yine yüklenir.
 
 ## 7. Uzun süren C çağrısı
-
-**Dilim 1'de yok:** bu bölümdeki 10 ms kuralı dilim 2'dir.
 
 C çağrısı, onu yapan saQut thread'inin o anda üzerinde çalıştığı işletim sistemi thread'inde yapılır ve
 bitene kadar onu tutar. Ötekiler durmasın diye runtime şunu yapar: tek bir çağrı 10 milisaniyeyi geçerse,
