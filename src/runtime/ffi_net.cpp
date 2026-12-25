@@ -97,6 +97,25 @@ int32_t rt_net_local_port(int64_t listener) {
     return netLocalPort(listener);
 }
 
+bool rt_net_local_address(int64_t connection, void *into) {
+    stackHeadroom();
+    std::string text = netLocalAddress(connection);
+    if (!text.empty())
+        fillBytes(into, text);
+    return !text.empty();
+}
+
+bool rt_net_lookup(void *name, void *into, void *why) {
+    stackHeadroom();
+    std::vector<std::string> addresses;
+    bool found = guarded(why, false, [&](std::string &text) {
+        return netLookup(std::string(stringBytes(name)), addresses, text);
+    });
+    if (found)
+        fillStrings(into, addresses);
+    return found;
+}
+
 void *rt_net_remote_address(int64_t connection) {
     stackHeadroom();
     return makeString(netRemoteAddress(connection));

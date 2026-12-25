@@ -1,0 +1,108 @@
+// File upload with a streamed body: a form in the browser, or `curl -T photo.jpg
+// http://127.0.0.1:8080/files/photo.jpg`. The file goes to disk piece by piece.
+//     saqut examples/upload.sqt -- [port] [folder]
+
+import { httpListen, textResponse, HttpServer, HttpExchange, HttpHeader, HttpResponse,
+         HttpServerOptions } from "http";
+import { openWrite, renameFile, removeFile, File } from "fs";
+import { args } from "sys";
+
+string page() {
+    return "<!doctype html><title>upload</title><input type=file id=f><button id=b>Send</button>"
+        + "<p id=o></p><script>b.onclick = async () => {{ const file = f.files[0]; if (!file) return;"
+        + "const r = await fetch('/files/' + encodeURIComponent(file.name), "
+        + "{{method: 'PUT', body: file}}); o.textContent = await r.text(); }};</script>";
+}
+
+// One path segment that is not hidden: nothing can be written outside the folder.
+bool isPlainName(name : string) {
+    return name != "" && !name.startsWith(".") && !name.contains("/");
+}
+
+Result<long> receive(exchange : HttpExchange, path : string) {
+    let file : File = openWrite(path)?;
+    let total : long = 0;
+    while (true) {
+        let part : byte[] = exchange.read(65536) catch e {
+            file.close();
+            return Error(e.message);
+        };
+        if (part.isEmpty()) {
+            break;
+        }
+        file.write(part) catch e {
+            file.close();
+            return Error(e.message);
+        };
+        total += part.length as long;
+    }
+    file.close();
+    return total;
+}
+
+Result<void> answer(exchange : HttpExchange, folder : string) {
+    let path : string = exchange.request.path;
+    let method : string = exchange.request.method;
+    if (method == "GET" && path == "/") {
+        let response : HttpResponse = textResponse(200, page());
+        response.headers = [{name = "Content-Type", value = "text/html; charset=utf-8"}];
+        return exchange.reply(response);
+    }
+    let name : string = "";
+    if (path.startsWith("/files/")) {
+        name = path.slice(7, path.length);
+    }
+    if (method != "PUT" || !isPlainName(name)) {
+        return exchange.reply(textResponse(404, "not found\n"));
+    }
+    // a half received file does not get the name
+    let partial : string = folder + "/." + name + ".part";
+    let size : long = receive(exchange, partial) catch e {
+        removeFile(partial) catch f {
+            print(f.message);
+        };
+        return Error(e.message);
+    };
+    renameFile(partial, folder + "/" + name)?;
+    return exchange.reply(textResponse(201, name + ": " + size.toString() + " bytes\n"));
+}
+
+void handle(exchange : HttpExchange, folder : string) {
+    answer(exchange, folder) catch e {
+        print(e.message);
+        exchange.reply(textResponse(500, "upload failed\n")) catch f {
+            print(f.message);
+        };
+    };
+}
+
+int main() {
+    let given : string[] = args();
+    let port : int = 8080;
+    let folder : string = ".";
+    if (given.length > 0) {
+        port = int.parse(given[0]) catch e {
+            print(e.message);
+            return 1;
+        };
+    }
+    if (given.length > 1) {
+        folder = given[1];
+    }
+    let options : HttpServerOptions = {streamBodies = true, maxBody = 1073741824};
+    let server : HttpServer = httpListen("127.0.0.1", port, options) catch e {
+        print(e.message);
+        return 1;
+    };
+    print("listening on http://127.0.0.1:" + server.port.toString() + "/");
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            print(e.message);
+            return 1;
+        } else {
+            break;
+        };
+        spawn handle(move exchange, folder);
+    }
+    return 0;
+}

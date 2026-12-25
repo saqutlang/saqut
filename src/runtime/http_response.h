@@ -9,7 +9,15 @@
 namespace saqut::rt {
 
 // False: the status or a field is not allowed, `why` says which.
-bool checkResponse(int status, const HttpFields &fields, std::string &why);
+// `length`: non-null when the handler may give `Content-Length`; it receives the value, or -1.
+bool checkResponse(int status, const HttpFields &fields, std::string &why,
+                   int64_t *length = nullptr);
+// How the body of a response is delimited: by a length (>= 0), in chunks or by the close.
+constexpr int64_t kHttpChunked = -1;
+constexpr int64_t kHttpUntilClose = -2;
+// The status line and the fields, with the empty line.
+std::string serializeResponseHead(int status, const HttpFields &fields, int64_t framing,
+                                  bool close);
 // `head`: the request was `HEAD`; `close`: the connection ends after this response.
 std::string serializeResponse(int status, const HttpFields &fields, const std::string &body,
                               bool head, bool close);

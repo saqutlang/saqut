@@ -9,6 +9,7 @@
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <cerrno>
 
 namespace saqut::rt {
@@ -86,6 +87,41 @@ int64_t netConnect(const std::string &host, int port, int timeout, std::string &
             break;
     }
     return -1;
+}
+
+bool netLookup(const std::string &host, std::vector<std::string> &addresses, std::string &why) {
+    if (host.empty() || host.find('\0') != std::string::npos) {
+        why = "not a host name or address";
+        return false;
+    }
+    std::vector<SocketAddress> found(1);
+    if (!parseNumericAddress(host, 0, found[0]) &&
+        !resolveHost(host, 0, nowNanos() + 30000 * 1000000ll, found, why))
+        return false;
+    for (const SocketAddress &address : found) {
+        std::string text;
+        int port = 0;
+        formatAddress(address, text, port);
+        if (std::find(addresses.begin(), addresses.end(), text) == addresses.end())
+            addresses.push_back(text);
+    }
+    return true;
+}
+
+std::string netLocalAddress(int64_t connection) {
+    std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
+    if (!record)
+        return {};
+    std::lock_guard<std::mutex> lock(record->lock);
+    SocketAddress address;
+    address.size = sizeof address.storage;
+    std::string text;
+    int port = 0;
+    if (record->descriptor >= 0 &&
+        getsockname(record->descriptor, reinterpret_cast<sockaddr *>(&address.storage),
+                    &address.size) == 0)
+        formatAddress(address, text, port);
+    return text;
 }
 
 } // namespace saqut::rt

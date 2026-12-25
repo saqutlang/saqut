@@ -17,7 +17,7 @@ struct HttpRequestParser::Engine {
     llhttp_t parser;
     HttpRequestData request;
     std::string head, target, name, value;
-    size_t lineStart = 0, headerStart = 0, lines = 0;
+    size_t lineStart = 0, headerStart = 0, lines = 0, bodyTotal = 0;
     bool skippedEmptyLine = false, inBody = false, complete = false, lastChunk = false;
     HttpHeadFacts facts;
     // Positions in the bytes after the head: how far they were read, and where the last byte of
@@ -87,7 +87,8 @@ struct HttpRequestParser::Engine {
             return -1;
         engine.bodyAnchor = position + length;
         // mutation 842: a chunked body has no limit
-        if (engine.request.body.size() + length > engine.owner->limits_.bodyBytes &&
+        engine.bodyTotal += length;
+        if (engine.bodyTotal > engine.owner->limits_.bodyBytes &&
             compilerMutation() != 842) {
             engine.owner->refuse(413, "the body is too large");
             return -1;
@@ -135,6 +136,10 @@ void HttpRequestParser::reset() {
 }
 
 HttpRequestData &HttpRequestParser::request() { return engine_->request; }
+
+bool HttpRequestParser::headComplete() const {
+    return state_ != HttpParseState::Refused && engine_->inBody;
+}
 
 bool HttpRequestParser::awaitsContinue() const {
     return state_ == HttpParseState::NeedMore && engine_->facts.expectsContinue &&

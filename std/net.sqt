@@ -18,6 +18,8 @@ void netCloseListener(listener : long) : rt_net_close_listener from "runtime";
 int netLocalPort(listener : long) : rt_net_local_port from "runtime";
 string netRemoteAddress(connection : long) : rt_net_remote_address from "runtime";
 int netRemotePort(connection : long) : rt_net_remote_port from "runtime";
+bool netLocalAddress(connection : long, into : byte[]) : rt_net_local_address from "runtime";
+bool netLookup(name : string, into : string[], why : byte[]) : rt_net_lookup from "runtime";
 // How many connections and listeners are open: the tests of `net` look for leaks with it.
 int netOpenCount() : rt_net_open_count from "runtime";
 
@@ -112,4 +114,24 @@ export void close(self : Connection) {
 // Stops listening: a waiting `accept` returns null. Open connections go on.
 export void close(self : Listener) {
     netCloseListener(self.id);
+}
+
+// The numeric address of this end of the connection.
+export Result<string> localAddress(self : Connection) {
+    let address : byte[] = [];
+    if (!netLocalAddress(self.id, address)) {
+        return Error("localAddress: the connection is closed");
+    }
+    return address as string;
+}
+
+// The numeric addresses of a host name, in the order of the system, without repeats. A numeric
+// address gives itself. Waits at most 30 s.
+export Result<string[]> lookup(name : string) {
+    let addresses : string[] = [];
+    let why : byte[] = [];
+    if (!netLookup(name, addresses, why)) {
+        return Error("lookup \"" + name + "\": " + why as string);
+    }
+    return addresses;
 }

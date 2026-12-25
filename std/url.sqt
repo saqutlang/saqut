@@ -1,0 +1,411 @@
+// `import { parseUrl, resolveUrl, parseQuery, buildQuery, Url, QueryPair } from "url";`
+// Addresses of the form `scheme://[user@]host[:port][/path][?query][#fragment]` (RFC 3986) and
+// query strings. Parsing is strict: spaces, control bytes, bytes above ASCII and a `%` without two
+// hexadecimal digits are errors; percent encode them first. Panic codes: none.
+
+// A parsed address. `scheme` and `host` are in lower case; an IPv6 host is written without the
+// brackets. `path`, `query` and `fragment` are as written (percent encoded), without `?` and `#`;
+// `.` and `..` segments of the path are already resolved.
+export struct Url {
+    scheme : string;
+    user : opt<string>;
+    host : string;
+    port : opt<int>;
+    path : string;
+    query : opt<string>;
+    fragment : opt<string>;
+}
+
+// One name and value of a query string or a form, decoded.
+export struct QueryPair {
+    name : string;
+    value : string;
+}
+
+// ======== bytes
+
+bool urlIsLetter(code : int) {
+    return code >= 65 && code <= 90 || code >= 97 && code <= 122;
+}
+
+bool urlIsDigit(code : int) {
+    return code >= 48 && code <= 57;
+}
+
+int urlHexValue(code : int) {
+    if (urlIsDigit(code)) {
+        return code - 48;
+    }
+    if (code >= 65 && code <= 70) {
+        return code - 55;
+    }
+    if (code >= 97 && code <= 102) {
+        return code - 87;
+    }
+    return -1;
+}
+
+string urlSlice(data : byte[], start : int, stop : int) {
+    let part : byte[] = [];
+    for (let i : int = start; i < stop; i += 1) {
+        part.push(data[i]);
+    }
+    return part as string;
+}
+
+// The first position in `start`..`stop` that holds one of the bytes of `marks`, or `stop`.
+int urlFind(data : byte[], start : int, stop : int, marks : string) {
+    let wanted : byte[] = marks as byte[];
+    for (let i : int = start; i < stop; i += 1) {
+        for (const mark : byte in wanted) {
+            if (data[i] == mark) {
+                return i;
+            }
+        }
+    }
+    return stop;
+}
+
+string urlLower(text : string) {
+    let data : byte[] = text as byte[];
+    for (let i : int = 0; i < data.length; i += 1) {
+        let code : int = data[i] as int;
+        if (code >= 65 && code <= 90) {
+            data[i] = (code + 32) as byte;
+        }
+    }
+    return data as string;
+}
+
+// The first thing that must not appear in an address, or null.
+opt<string> urlBadByte(data : byte[]) {
+    let refused : byte[] = "<>\"{{}}|\\^`" as byte[];
+    for (let i : int = 0; i < data.length; i += 1) {
+        let code : int = data[i] as int;
+        if (code <= 32 || code >= 127) {
+            return "a space, control byte or non-ASCII byte at byte " + (i as string);
+        }
+        if (refused.contains(data[i])) {
+            return "a character that must be percent encoded at byte " + (i as string);
+        }
+        if (code == 37 && (i + 2 >= data.length || urlHexValue(data[i + 1] as int) < 0
+                           || urlHexValue(data[i + 2] as int) < 0)) {
+            return "`%` without two hexadecimal digits at byte " + (i as string);
+        }
+    }
+    return null;
+}
+
+// ======== dot segments (RFC 3986 §5.2.4)
+
+// How many dots a segment stands for: 1 or 2 for `.` and `..` (also as `%2e`), else 0.
+int urlDots(segment : string) {
+    let plain : string = urlLower(segment).replace("%2e", ".");
+    if (plain == ".") {
+        return 1;
+    }
+    if (plain == "..") {
+        return 2;
+    }
+    return 0;
+}
+
+// `path` (empty or starting with `/`) without its `.` and `..` segments; it never climbs above
+// the root.
+string urlRemoveDots(path : string) {
+    if (path == "") {
+        return "";
+    }
+    let names : string[] = path.split("/");
+    let kept : string[] = [""];
+    for (let i : int = 1; i < names.length; i += 1) {
+        let dots : int = urlDots(names[i]);
+        if (dots == 2 && kept.length > 1) {
+            kept.removeAt(kept.length - 1);
+        } else if (dots == 0) {
+            kept.push(names[i]);
+        }
+        if (dots != 0 && i == names.length - 1) {
+            kept.push("");
+        }
+    }
+    let joined : string = kept.join("/");
+    if (joined == "") {
+        return "/";
+    }
+    return joined;
+}
+
+// ======== parsing
+
+bool urlIsScheme(name : string) {
+    let data : byte[] = name as byte[];
+    if (data.isEmpty() || !urlIsLetter(data[0] as int)) {
+        return false;
+    }
+    for (const value : byte in data) {
+        let code : int = value as int;
+        if (!urlIsLetter(code) && !urlIsDigit(code) && code != 43 && code != 45 && code != 46) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool urlIsHost(data : byte[], ipv6 : bool) {
+    let other : byte[] = "-._~%!$&'()*+,;=" as byte[];
+    for (const value : byte in data) {
+        let code : int = value as int;
+        if (ipv6) {
+            if (urlHexValue(code) < 0 && code != 58 && code != 46) {
+                return false;
+            }
+        } else if (!urlIsLetter(code) && !urlIsDigit(code) && !other.contains(value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// `[user@]host[:port]`, into `url`; the reason when it is not that.
+opt<string> urlAuthority(url : Url, authority : string) {
+    let data : byte[] = authority as byte[];
+    let stop : int = data.length;
+    let start : int = 0;
+    let at : int = urlFind(data, 0, stop, "@");
+    if (at < stop) {
+        url.user = urlSlice(data, 0, at);
+        start = at + 1;
+    }
+    let colon : int = stop;
+    if (start < stop && data[start] as int == 91) {
+        let close : int = urlFind(data, start, stop, "]");
+        if (close == stop) {
+            return "`[` without `]` in the host";
+        }
+        let inside : string = urlSlice(data, start + 1, close);
+        if (inside == "" || !urlIsHost(inside as byte[], true) || !inside.contains(":")) {
+            return "not an IPv6 address: \"" + inside + "\"";
+        }
+        url.host = urlLower(inside);
+        if (close + 1 < stop && data[close + 1] as int != 58) {
+            return "expected `:` after `]`";
+        }
+        colon = close + 1;
+    } else {
+        colon = urlFind(data, start, stop, ":");
+        let host : string = urlSlice(data, start, colon);
+        if (!urlIsHost(host as byte[], false)) {
+            return "bad host \"" + host + "\"";
+        }
+        url.host = urlLower(host);
+    }
+    if (colon + 1 < stop) {
+        let number : int = 0;
+        for (let i : int = colon + 1; i < stop; i += 1) {
+            if (!urlIsDigit(data[i] as int) || number > 65535) {
+                return "bad port \"" + urlSlice(data, colon + 1, stop) + "\"";
+            }
+            number = number * 10 + (data[i] as int) - 48;
+        }
+        if (number > 65535) {
+            return "bad port \"" + urlSlice(data, colon + 1, stop) + "\"";
+        }
+        url.port = number;
+    }
+    return null;
+}
+
+// The parts of an absolute address. The host may be empty only for `file`.
+export Result<Url> parseUrl(text : string) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    let bad : opt<string> = urlBadByte(data);
+    if (bad != null) {
+        return Error("parseUrl: " + (bad ?? ""));
+    }
+    let colon : int = urlFind(data, 0, size, ":/?#");
+    let scheme : string = urlSlice(data, 0, colon);
+    if (colon + 2 >= size || data[colon] as int != 58 || !urlIsScheme(scheme)
+        || data[colon + 1] as int != 47 || data[colon + 2] as int != 47) {
+        return Error("parseUrl: expected `scheme://` at the start of \"" + text + "\"");
+    }
+    let url : Url = {scheme = urlLower(scheme), host = "", path = ""};
+    let end : int = urlFind(data, colon + 3, size, "/?#");
+    let why : opt<string> = urlAuthority(url, urlSlice(data, colon + 3, end));
+    if (why != null) {
+        return Error("parseUrl: " + (why ?? "") + " in \"" + text + "\"");
+    }
+    if (url.host == "" && url.scheme != "file") {
+        return Error("parseUrl: no host in \"" + text + "\"");
+    }
+    let hash : int = urlFind(data, end, size, "#");
+    let mark : int = urlFind(data, end, hash, "?");
+    url.path = urlRemoveDots(urlSlice(data, end, mark));
+    if (mark < hash) {
+        url.query = urlSlice(data, mark + 1, hash);
+    }
+    if (hash < size) {
+        url.fragment = urlSlice(data, hash + 1, size);
+    }
+    return url;
+}
+
+// The address as text.
+export string toString(self : Url) {
+    let out : string = self.scheme + "://";
+    if (self.user != null) {
+        out = out + (self.user ?? "") + "@";
+    }
+    if (self.host.contains(":")) {
+        out = out + "[" + self.host + "]";
+    } else {
+        out = out + self.host;
+    }
+    if (self.port != null) {
+        out = out + ":" + (self.port ?? 0).toString();
+    }
+    out = out + self.path;
+    if (self.query != null) {
+        out = out + "?" + (self.query ?? "");
+    }
+    if (self.fragment != null) {
+        out = out + "#" + (self.fragment ?? "");
+    }
+    return out;
+}
+
+// ======== references (RFC 3986 §5.2)
+
+// True when `text` begins with `name:`.
+bool urlHasScheme(text : string) {
+    let data : byte[] = text as byte[];
+    let colon : int = urlFind(data, 0, data.length, ":/?#");
+    return colon < data.length && data[colon] as int == 58
+        && urlIsScheme(urlSlice(data, 0, colon));
+}
+
+// The address that `reference` means on the page `base`, for example the `Location` of a
+// redirect. A fragment of the base is kept only by an empty reference.
+export Result<string> resolveUrl(base : string, reference : string) {
+    let bad : opt<string> = urlBadByte(reference as byte[]);
+    if (bad != null) {
+        return Error("resolveUrl: " + (bad ?? ""));
+    }
+    if (urlHasScheme(reference)) {
+        let whole : Url = parseUrl(reference)?;
+        return whole.toString();
+    }
+    let url : Url = parseUrl(base)?;
+    url.fragment = null;
+    if (reference.startsWith("//")) {
+        let other : Url = parseUrl(url.scheme + ":" + reference)?;
+        return other.toString();
+    }
+    let data : byte[] = reference as byte[];
+    let size : int = data.length;
+    let hash : int = urlFind(data, 0, size, "#");
+    let mark : int = urlFind(data, 0, hash, "?");
+    let path : string = urlSlice(data, 0, mark);
+    if (path != "") {
+        url.query = null;
+        if (!path.startsWith("/")) {
+            let slash : int = 0;
+            let old : byte[] = url.path as byte[];
+            for (let i : int = 0; i < old.length; i += 1) {
+                if (old[i] as int == 47) {
+                    slash = i + 1;
+                }
+            }
+            let folder : string = urlSlice(old, 0, slash);
+            if (folder == "") {
+                folder = "/";
+            }
+            path = folder + path;
+        }
+        url.path = urlRemoveDots(path);
+    }
+    if (mark < hash) {
+        url.query = urlSlice(data, mark + 1, hash);
+    }
+    if (hash < size) {
+        url.fragment = urlSlice(data, hash + 1, size);
+    }
+    return url.toString();
+}
+
+// ======== query strings and forms (application/x-www-form-urlencoded)
+
+// `+` is a space; a `%` that no two hexadecimal digits follow stays as it is, as browsers do.
+string urlFormDecode(data : byte[], start : int, stop : int) {
+    let out : byte[] = [];
+    let i : int = start;
+    while (i < stop) {
+        let code : int = data[i] as int;
+        if (code == 43) {
+            out.push(32);
+        } else if (code == 37 && i + 2 < stop && urlHexValue(data[i + 1] as int) >= 0
+                   && urlHexValue(data[i + 2] as int) >= 0) {
+            out.push((urlHexValue(data[i + 1] as int) * 16
+                      + urlHexValue(data[i + 2] as int)) as byte);
+            i += 2;
+        } else {
+            out.push(data[i]);
+        }
+        i += 1;
+    }
+    return out as string;
+}
+
+void urlFormEncode(out : byte[], text : string) {
+    let digits : byte[] = "0123456789ABCDEF" as byte[];
+    let plain : byte[] = "*-._" as byte[];
+    for (const value : byte in text as byte[]) {
+        let code : int = value as int;
+        if (urlIsLetter(code) || urlIsDigit(code) || plain.contains(value)) {
+            out.push(value);
+        } else if (code == 32) {
+            out.push(43);
+        } else {
+            out.push(37);
+            out.push(digits[code / 16]);
+            out.push(digits[code % 16]);
+        }
+    }
+}
+
+// The pairs of `a=1&b=2`, decoded, in order and with repeats. A part without `=` has the value "";
+// empty parts are left out. No leading `?`.
+export QueryPair[] parseQuery(text : string) {
+    let data : byte[] = text as byte[];
+    let size : int = data.length;
+    let pairs : QueryPair[] = [];
+    let start : int = 0;
+    while (start < size) {
+        let stop : int = urlFind(data, start, size, "&");
+        if (stop > start) {
+            let equals : int = urlFind(data, start, stop, "=");
+            let value : string = "";
+            if (equals < stop) {
+                value = urlFormDecode(data, equals + 1, stop);
+            }
+            pairs.push({name = urlFormDecode(data, start, equals), value = value});
+        }
+        start = stop + 1;
+    }
+    return pairs;
+}
+
+// `name=value&...`, form encoded: a space becomes `+`.
+export string buildQuery(pairs : QueryPair[]) {
+    let out : byte[] = [];
+    for (const pair : QueryPair in pairs) {
+        if (!out.isEmpty()) {
+            out.push(38);
+        }
+        urlFormEncode(out, pair.name);
+        out.push(61);
+        urlFormEncode(out, pair.value);
+    }
+    return out as string;
+}

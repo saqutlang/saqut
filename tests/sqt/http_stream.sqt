@@ -1,0 +1,109 @@
+// Both directions in pieces, client and server in one program: a chunked response, an upload read
+// with `read(max)`, the options, a second close. Nothing is left open.
+// OUTPUT: 200 chunked part0 part1 part2 
+// OUTPUT: close: the body is closed, or its time ran out
+// OUTPUT: 200 100000 9900000
+// OUTPUT: read: the server does not stream bodies: the body is in `request.body`
+// OUTPUT: httpListen "127.0.0.1": `maxConnections` must be at least 1
+// NO_LEAK
+import { httpListen, httpGet, httpFetch, textResponse, headerValue, HttpServer, HttpExchange,
+         HttpServerOptions, HttpHeader, HttpBody, HttpResponse, HttpFetch } from "http";
+
+Result<void> answer(exchange : HttpExchange, said : channel<string>) {
+    if (exchange.request.path == "/parts") {
+        let none : HttpHeader[] = [];
+        let body : HttpBody = exchange.start(200, none)?;
+        for (let i : int = 0; i < 3; i += 1) {
+            body.write(("part" + i.toString() + " ") as byte[])?;
+        }
+        body.close()?;
+        body.close() catch e {
+            said.send(e.message);
+        };
+        return;
+    }
+    let total : int = 0;
+    let sum : long = 0;
+    while (true) {
+        let part : byte[] = exchange.read(1000)?;
+        if (part.isEmpty()) {
+            break;
+        }
+        total += part.length;
+        for (const b : byte in part) {
+            sum += b as long;
+        }
+    }
+    exchange.reply(textResponse(200, total.toString() + " " + sum.toString()))?;
+    return;
+}
+
+void serve(server : HttpServer, said : channel<string>) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            break;
+        } else {
+            break;
+        };
+        answer(exchange, said) catch e {
+            print(e.message);
+        };
+    }
+}
+
+Result<void> run() {
+    let options : HttpServerOptions = {streamBodies = true, maxBody = 200000};
+    let server : HttpServer = httpListen("127.0.0.1", 0, options)?;
+    let said : channel<string> = channel<string>(1);
+    spawn serve(copy server, copy said);
+    let base : string = "http://127.0.0.1:" + server.port.toString();
+    let parts : HttpResponse = httpGet(base + "/parts")?;
+    print(parts.status.toString() + " " + (headerValue(parts.headers, "transfer-encoding") ?? "?")
+          + " " + parts.body as string);
+    print(said.receive() ?? "");
+    let data : byte[] = byte.create(100000, 99);
+    let request : HttpFetch = {url = base + "/up", method = "POST", body = data};
+    let up : HttpResponse = httpFetch(request)?;
+    print(up.status.toString() + " " + up.body as string);
+    server.close();
+    return;
+}
+
+void one(server : HttpServer) {
+    let exchange : HttpExchange = server.accept() catch e {
+        return;
+    } else {
+        return;
+    };
+    let part : byte[] = exchange.read(10) catch e {
+        print(e.message);
+        yield [];
+    };
+    exchange.reply(textResponse(200, "")) catch e {
+        print(e.message);
+    };
+}
+
+Result<void> plain() {
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    spawn one(copy server);
+    httpGet("http://127.0.0.1:" + server.port.toString())?;
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+    };
+    plain() catch e {
+        print(e.message);
+    };
+    let options : HttpServerOptions = {maxConnections = 0};
+    let bad : HttpServer = httpListen("127.0.0.1", 0, options) catch e {
+        print(e.message);
+        return 0;
+    };
+    bad.close();
+    return 1;
+}

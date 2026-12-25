@@ -24,6 +24,10 @@ class HttpRequestParser {
     // the next request. After `Complete` or `Refused` nothing more is taken until `reset`.
     HttpParseState feed(const char *data, size_t size, size_t &consumed);
     void reset();
+    // Takes effect with the next `reset`.
+    void setLimits(const HttpLimits &limits) { limits_ = limits; }
+    // The header section has been accepted; the body may still be coming.
+    bool headComplete() const;
 
     HttpParseState state() const { return state_; }
     HttpRequestData &request();
