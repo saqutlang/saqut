@@ -2,12 +2,71 @@
 // open addressed index (`slots`) into the entries (`items`), which stay in the order the keys were
 // added. A removed entry becomes null at once, so its key and value are released; the table is
 // rebuilt when the holes outnumber the entries or the index gets three quarters full.
-// Panic codes of `__panic`: 1 = a broken table (a bug of this module), 2 = too many entries.
+// Panic codes of `__panic`: 1 = a broken table (a bug of this module), 2 = too many entries,
+// 4 = a walker has no current entry, 22 = the table changed while it was walked.
 
 // One key of a `Map` with its value, as `entries()` returns them.
 export struct Entry<K, V> {
     key : K;
     value : V;
+}
+
+// The walker of a `Map`: `next()` moves to the next key, `key()` and `value()` give it.
+export class MapIterator<K : Hashable, V> {
+    private items : opt<Entry<K, V>>[];
+    private changes : long[];
+    private seen : long;
+    private position : int;
+    private current : opt<Entry<K, V>>;
+
+    MapIterator(items_ : opt<Entry<K, V>>[], changes_ : long[]) {
+        this.items = items_;
+        this.changes = changes_;
+        this.seen = changes_[0];
+        this.position = 0;
+        this.current = null;
+    }
+
+    // Moves to the next key. False when there is none left.
+    public bool next() {
+        if (this.stale()) {
+            __panic(22);
+        }
+        while (this.position < this.items.length) {
+            let item : opt<Entry<K, V>> = this.items[this.position];
+            this.position += 1;
+            let entry : Entry<K, V> = item else {
+                continue;
+            };
+            this.current = entry;
+            return true;
+        }
+        this.current = null;
+        return false;
+    }
+
+    // True when a key was added or removed since the walk began: the next `next()` panics.
+    public bool stale() {
+        return this.changes[0] != this.seen;
+    }
+
+    private Entry<K, V> entry() {
+        let entry : Entry<K, V> = this.current else {
+            __panic(4);
+            return this.entry();
+        };
+        return entry;
+    }
+
+    // The key the walker is at.
+    public K key() {
+        return this.entry().key;
+    }
+
+    // The value of the key the walker is at.
+    public V value() {
+        return this.entry().value;
+    }
 }
 
 // A dictionary from keys to values. Keys are integers, `byte`, `bool`, `string` or enum values;
@@ -18,8 +77,11 @@ export class Map<K : Hashable, V> {
     private slots : int[];
     private items : opt<Entry<K, V>>[];
     private live : int;
+    // [0] counts added and removed keys; an array, so that a walker shares it
+    private changes : long[];
 
     Map() {
+        this.changes = [0];
         this.slots = [];
         this.items = [];
         this.live = 0;
@@ -100,6 +162,7 @@ export class Map<K : Hashable, V> {
         this.items.push(entry);
         this.slots[at] = this.items.length;
         this.live = this.live + 1;
+        this.changes[0] += 1;
     }
 
     // The value stored under `key`, or null when the key is not there.
@@ -134,6 +197,7 @@ export class Map<K : Hashable, V> {
         this.items[this.slots[found] - 1] = null;
         this.slots[found] = -1;
         this.live = this.live - 1;
+        this.changes[0] += 1;
         if (this.live == 0) {
             this.clear();
         } else if (this.items.length > 8 && this.items.length - this.live > this.live) {
@@ -152,6 +216,7 @@ export class Map<K : Hashable, V> {
         this.slots = [];
         this.items = [];
         this.live = 0;
+        this.changes[0] += 1;
     }
 
     // The keys in the order they were added, as a new array.
@@ -178,8 +243,8 @@ export class Map<K : Hashable, V> {
         return result;
     }
 
-    // Keys with their values in the order they were added. Changing an entry of the result does
-    // not change the map.
+    // Keys with their values in the order they were added. Setting `key` or `value` of an entry does
+    // not change the map; a value that is a struct or an array is the same one as in the map.
     public Entry<K, V>[] entries() {
         let result : Entry<K, V>[] = [];
         for (const item : opt<Entry<K, V>> in this.items) {
@@ -192,12 +257,19 @@ export class Map<K : Hashable, V> {
         return result;
     }
 
-    // Calls `action` with every key and value, in the order they were added. It walks the map as
-    // it was when `forEach` was called: `action` may change the map, the walk does not see it.
+    // Calls `action` with every key and value, in the order they were added. `action` may change
+    // the value of a key; adding or removing a key panics.
     public void forEach(action : void(K, V)) {
-        for (const entry : Entry<K, V> in this.entries()) {
-            action(entry.key, entry.value);
+        for (const key : K, value : V in this) {
+            action(key, value);
         }
+    }
+
+    // A walker over the keys and values in the order they were added, the one `for` uses:
+    // `for (const key : K, value : V in map)`. Adding or removing a key while it walks makes its
+    // next `next()` panic.
+    public MapIterator<K, V> iterator() {
+        return new MapIterator<K, V>(this.items, this.changes);
     }
 }
 

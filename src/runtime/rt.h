@@ -190,6 +190,7 @@ enum PanicCode : int32_t {
     PANIC_RANGE_ORDER = 19,      // `clamp`, `randomInt`: low > high; the text is set just before
     PANIC_TOML_KIND = 20,        // `toml`: set or push on a value of another kind
     PANIC_CLI_NAME = 21,         // `cli`: a result is asked about a name that was never declared
+    PANIC_WALK_CHANGED = 22,     // `Map`/`Set`: a key was added or removed during a walk (K-161)
 };
 
 const char *panicMessage(int32_t code);

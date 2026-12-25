@@ -147,6 +147,7 @@ void IndexWalker::declaration(const SyntaxNode &node) {
     case NodeKind::TypeParameter:
     case NodeKind::ForEachStatement:
     case NodeKind::ForEachExpression:
+    case NodeKind::ForEachValue:
     case NodeKind::Catch:
     case NodeKind::LockStatement:
         add(node, &node);

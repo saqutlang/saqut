@@ -1,0 +1,16 @@
+// A walk over a map or a set panics at its next step when a key was added (DECISIONS.md K-161).
+// OUTPUT: 1
+// PANIC: panic: map or set changed during for-each
+// PANIC_AT: for_class_panic_add.sqt:10:5
+import { Map } from "map";
+
+int main() {
+    let counts : Map<int, int> = new Map<int, int>();
+    counts.set(1, 1);
+    for (const key : int, value : int in counts) {
+        print(key);
+        counts.set(1, 5);
+        counts.set(2, 2);
+    }
+    return 0;
+}

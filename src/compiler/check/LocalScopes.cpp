@@ -201,6 +201,7 @@ void LocalScopes::boxCapture(const SyntaxNode &at, const std::string &name, cons
     bool movable = declaration != nullptr && !symbol.type.is(TyKind::Function) &&
                    (symbol.isParameter || declaration->kind == NodeKind::Declarator ||
                     declaration->kind == NodeKind::ForEachStatement ||
+                    declaration->kind == NodeKind::ForEachValue ||
                     declaration->kind == NodeKind::ForEachExpression);
     if (!movable) {
         report(DiagnosticCode::NotSupportedYet, at,

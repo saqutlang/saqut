@@ -1,0 +1,35 @@
+// A walk over a class polls the safepoint once per round (K-103): the entry polls of main and of
+// `iterator()`, and 100 rounds.
+class Walk {
+    private left : int;
+
+    Walk() {
+        this.left = 101;
+    }
+
+    public bool next() {
+        this.left -= 1;
+        return this.left > 0;
+    }
+
+    public int value() {
+        return this.left;
+    }
+}
+
+class Hundred {
+    public Walk iterator() {
+        return new Walk();
+    }
+}
+
+int main() {
+    let total : int = 0;
+    for (const n : int in new Hundred()) {
+        total += n;
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: 5050
+// POLLS: 102

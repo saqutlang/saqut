@@ -522,7 +522,33 @@ bool Parser::isForEachHeader() const {
     return false;
 }
 
-// Children: [type|Missing, sequence expression, body block]; text = variable name.
+// `name : Type` followed by `,` after the first binding: the second variable of a two-name walk
+// over a class (DECISIONS.md K-161).
+const SyntaxNode *Parser::parseForEachValue(bool isConst) {
+    size_t begin = current().span.begin;
+    std::string_view name;
+    if (at(TokenKind::Identifier))
+        name = advance().text;
+    else
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "a for-each variable name was expected, found: " + describe(current()));
+    const SyntaxNode *type = nullptr;
+    if (accept(TokenKind::Colon)) {
+        type = parseType();
+    } else {
+        error(DiagnosticCode::ForEachMissingType, spanOf(current()),
+              "for-each variable needs a type: " + std::string(name) + " : int",
+              "write both types: for (const k : string, v : int in counts)");
+        type = makeMissing();
+    }
+    SyntaxNode *node = makeNode(NodeKind::ForEachValue, begin, name);
+    node->isConst = isConst;
+    node->children = {type};
+    node->span = spanFrom(begin);
+    return node;
+}
+
+// Children: [type|Missing, sequence expression, body block, ForEachValue?]; text = variable name.
 const SyntaxNode *Parser::parseForEach(const Token &keyword, bool isExpression, bool hasParen) {
     bool isConst = false;
     if (at(TokenKind::Const) || at(TokenKind::Let)) {
@@ -571,6 +597,9 @@ const SyntaxNode *Parser::parseForEach(const Token &keyword, bool isExpression, 
                   "write the element type: for (const e : int in numbers)");
         type = makeMissing();
     }
+    const SyntaxNode *second = nullptr;
+    if (type->kind != NodeKind::Missing && accept(TokenKind::Comma))
+        second = parseForEachValue(isConst);
     if (!accept(TokenKind::In) && frontendMutation() != 61) // mutation 61: a missing `in` is silent
         error(DiagnosticCode::ForEachMissingIn, spanOf(current()),
               "`in` expected after the for-each variable type, found: " + describe(current()),
@@ -584,6 +613,8 @@ const SyntaxNode *Parser::parseForEach(const Token &keyword, bool isExpression, 
                  keyword.span.begin, name);
     node->isConst = isConst;
     node->children = {type, sequence, body};
+    if (second != nullptr)
+        node->children.push_back(second);
     return node;
 }
 

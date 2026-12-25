@@ -35,6 +35,8 @@ class ObjectEmitter {
     Val emitNew(const frontend::SyntaxNode &node);
     Val emitThis(const frontend::SyntaxNode &node);
     Val emitClassMethodCall(const frontend::SyntaxNode &node);
+    // `receiver.method()` without a call node: the calls a for-each over a class makes.
+    Val emitWalkerCall(const MethodInfo &method, const Val &receiver);
 
   private:
     std::vector<Val> initArguments(const frontend::SyntaxNode &node, Ty classType);

@@ -150,6 +150,18 @@ Val ObjectEmitter::emitClassMethodCall(const SyntaxNode &node) {
     return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
 }
 
+Val ObjectEmitter::emitWalkerCall(const MethodInfo &method, const Val &receiver) {
+    Ty receiverType = context_.concrete(receiver.type);
+    Ty ownerType =
+        receiverType.structInfo() == method.owner ? receiverType : Ty::structOf(method.owner);
+    Ty returnType =
+        context_.concrete(substitute(method.function->returnType, bindingsOf(ownerType)));
+    Val self{receiver.value, receiver.own, receiverType};
+    hir::Instruction *call = dispatchCall(method, types_.hirType(returnType), self, ownerType, {});
+    counting_.releaseIfOwned(self);
+    return {call, isReferenceTy(returnType) ? Own::Owned : Own::Plain, returnType};
+}
+
 // Through the table for a virtual or interface method, directly otherwise.
 hir::Instruction *ObjectEmitter::dispatchCall(const MethodInfo &method, hir::Type *returnT,
                                               const Val &receiver, Ty ownerType,

@@ -102,6 +102,8 @@ const char *panicMessage(int32_t code) {
         return "out of memory";
     case PANIC_LENGTH_CHANGED:
         return "array length changed during for-each";
+    case PANIC_WALK_CHANGED:
+        return "map or set changed during for-each";
     case PANIC_NUMBER_FORMAT:
         return "the text is not a valid number";
     case PANIC_NUMBER_RANGE:
