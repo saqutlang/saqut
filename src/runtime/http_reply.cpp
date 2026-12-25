@@ -33,7 +33,8 @@ bool httpClaim(int64_t id, HttpExchange &exchange, std::string &why) {
     std::lock_guard<std::mutex> lock(httpTable().lock);
     auto found = httpTable().exchanges.find(id);
     if (found == httpTable().exchanges.end()) {
-        why = failedBecause(kErrorClosed, "the exchange is over: answered already, or its time ran out");
+        why = failedBecause(kErrorClosed,
+                            "the exchange is over: answered already, or its time ran out");
         return false;
     }
     if (found->second.reading) {

@@ -32,10 +32,10 @@ class MemberEmitter {
                   SwitchEmitter &switches, TextEmitter &texts, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), arrays_(arrays), calls_(calls), callbacks_(callbacks),
-          conversions_(conversions), counting_(counting), errors_(errors), expressions_(expressions),
-          flow_(flow),
-          functions_(functions), handles_(handles), lockGuard_(lockGuard), objects_(objects),
-          results_(results), switches_(switches), texts_(texts), types_(types) {}
+          conversions_(conversions), counting_(counting), errors_(errors),
+          expressions_(expressions), flow_(flow), functions_(functions), handles_(handles),
+          lockGuard_(lockGuard), objects_(objects), results_(results), switches_(switches),
+          texts_(texts), types_(types) {}
     Val emitMember(const frontend::SyntaxNode &node);
     Val emitMethodCall(const frontend::SyntaxNode &node);
 

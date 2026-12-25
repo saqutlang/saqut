@@ -40,14 +40,14 @@ bool advanceBody(HttpConnection &connection, int64_t deadline, std::string &why)
         }
         std::string data;
         if (!httpReadUntil(connection.id, deadline, data)) {
-            why = nowNanos() >= deadline
-                      ? failedBecause(kErrorTimedOut, "timed out")
-                      : failedBecause(kErrorClosed, "the connection is closed");
+            why = nowNanos() >= deadline ? failedBecause(kErrorTimedOut, "timed out")
+                                         : failedBecause(kErrorClosed, "the connection is closed");
             netCloseConnection(connection.id);
             return false;
         }
         if (data.empty()) {
-            why = failedBecause(kErrorClosed, "the client closed the connection before the body was complete");
+            why = failedBecause(kErrorClosed,
+                                "the client closed the connection before the body was complete");
             netCloseConnection(connection.id);
             return false;
         }

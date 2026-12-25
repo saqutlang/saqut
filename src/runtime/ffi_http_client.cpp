@@ -89,8 +89,8 @@ bool rt_http_client_read_all(int64_t id, int32_t limit, void *into, void *why) {
             if (!fine || data.empty())
                 break;
             if (whole.size() + data.size() > static_cast<size_t>(limit)) {
-                text = failedBecause(kErrorTooLarge, "the body is larger than " +
-                                                          std::to_string(limit) + " bytes");
+                text = failedBecause(kErrorTooLarge,
+                                     "the body is larger than " + std::to_string(limit) + " bytes");
                 fine = false;
                 break;
             }

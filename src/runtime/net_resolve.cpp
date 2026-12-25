@@ -1,7 +1,7 @@
 // The resolver pool (net_resolve.h): kResolverThreads detached threads and one queue. A query and
 // its caller share the request; the eventfd in it belongs to the caller, who alone closes it.
-#include "runtime/ffi.h"
 #include "runtime/net_resolve.h"
+#include "runtime/ffi.h"
 
 #include "runtime/abandon.h"
 #include "runtime/config.h"
@@ -140,8 +140,9 @@ bool resolveHost(const std::string &host, int port, int64_t deadline,
         return false;
     }
     if (request->failure != 0) {
-        why = request->failure == EAI_SYSTEM ? errorText(request->systemError)
-                                             : failedBecause(kErrorNoHost, gai_strerror(request->failure));
+        why = request->failure == EAI_SYSTEM
+                  ? errorText(request->systemError)
+                  : failedBecause(kErrorNoHost, gai_strerror(request->failure));
         return false;
     }
     addresses = std::move(request->addresses);

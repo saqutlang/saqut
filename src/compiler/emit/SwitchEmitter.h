@@ -21,9 +21,8 @@ class SwitchEmitter {
   public:
     SwitchEmitter(EmitterContext &context, ConversionEmitter &conversions,
                   CountingEmitter &counting, ErrorEmitter &errors, ExpressionEmitter &expressions,
-                  FlowEmitter &flow,
-                  LocalEmitter &locals, ScopeEmitter &scopes, StatementEmitter &statements,
-                  TypeEmitter &types)
+                  FlowEmitter &flow, LocalEmitter &locals, ScopeEmitter &scopes,
+                  StatementEmitter &statements, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), conversions_(conversions), counting_(counting), errors_(errors),
           expressions_(expressions), flow_(flow), locals_(locals), scopes_(scopes),

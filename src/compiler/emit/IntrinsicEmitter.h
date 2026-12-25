@@ -20,9 +20,10 @@ class TypeEmitter;
 class IntrinsicEmitter {
   public:
     IntrinsicEmitter(EmitterContext &context, CallSiteEmitter &callSites,
-                     ConversionEmitter &conversions, CountingEmitter &counting, ErrorEmitter &errors,
-                     ExpressionEmitter &expressions, FlowEmitter &flow, HandleEmitter &handles,
-                     StringEmitter &strings, TextEmitter &texts, TypeEmitter &types)
+                     ConversionEmitter &conversions, CountingEmitter &counting,
+                     ErrorEmitter &errors, ExpressionEmitter &expressions, FlowEmitter &flow,
+                     HandleEmitter &handles, StringEmitter &strings, TextEmitter &texts,
+                     TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
           callSites_(callSites), conversions_(conversions), counting_(counting), errors_(errors),
           expressions_(expressions), flow_(flow), handles_(handles), strings_(strings),

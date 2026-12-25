@@ -70,8 +70,7 @@ int64_t rt_error_through(void *object, void *site) {
         keep(object);
         return reinterpret_cast<int64_t>(object);
     }
-    auto *copy =
-        static_cast<ErrorObject *>(rt_new(error->header.desc, sizeof(ErrorObject)));
+    auto *copy = static_cast<ErrorObject *>(rt_new(error->header.desc, sizeof(ErrorObject)));
     copy->message = error->message;
     copy->type = error->type;
     copy->code = error->code;

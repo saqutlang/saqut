@@ -22,14 +22,12 @@ class ResultEmitter {
   public:
     ResultEmitter(EmitterContext &context, ConversionEmitter &conversions,
                   CountingEmitter &counting, ErrorEmitter &errors, ExpressionEmitter &expressions,
-                  FlowEmitter &flow,
-                  LocalEmitter &locals, OptionalEmitter &optionals, ScopeEmitter &scopes,
-                  StatementEmitter &statements, TypeEmitter &types)
+                  FlowEmitter &flow, LocalEmitter &locals, OptionalEmitter &optionals,
+                  ScopeEmitter &scopes, StatementEmitter &statements, TypeEmitter &types)
         : context_(context), builder_(context.builder), state_(context.state),
           conversions_(conversions), counting_(counting), errors_(errors),
-          expressions_(expressions), flow_(flow),
-          locals_(locals), optionals_(optionals), scopes_(scopes), statements_(statements),
-          types_(types) {}
+          expressions_(expressions), flow_(flow), locals_(locals), optionals_(optionals),
+          scopes_(scopes), statements_(statements), types_(types) {}
     Val emitErrorCall(const frontend::SyntaxNode &node);
     Val emitWeakCall(const frontend::SyntaxNode &node);
     Val emitWeakGet(const frontend::SyntaxNode &node);

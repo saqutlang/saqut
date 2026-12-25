@@ -1,6 +1,6 @@
 // The helpers of net_socket.h.
-#include "runtime/ffi.h"
 #include "runtime/net_socket.h"
+#include "runtime/ffi.h"
 
 #include "support/CompilerMutation.h"
 

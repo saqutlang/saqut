@@ -312,9 +312,10 @@ Ty CallChecker::checkPrint(const SyntaxNode &node) {
 // cause)`: a value of the built-in Error struct (DECISIONS.md K-169). The emitter tells the forms
 // apart by the type of the second argument.
 Ty CallChecker::checkErrorCall(const SyntaxNode &node) {
-    const std::string forms = "write `Error(\"message\")`, `Error(\"message\", ErrorType.NotFound)`, "
-                              "`Error(\"message\", ErrorType.NotFound, \"code\")` or "
-                              "`Error(\"message\", cause)`";
+    const std::string forms =
+        "write `Error(\"message\")`, `Error(\"message\", ErrorType.NotFound)`, "
+        "`Error(\"message\", ErrorType.NotFound, \"code\")` or "
+        "`Error(\"message\", cause)`";
     size_t count = node.children.size() - 1;
     if (count < 1 || count > 3) {
         report(DiagnosticCode::WrongArgumentCount, node,

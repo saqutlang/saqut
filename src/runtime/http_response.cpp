@@ -1,6 +1,6 @@
 // The bytes of a response (http_response.h).
-#include "runtime/ffi.h"
 #include "runtime/http_response.h"
+#include "runtime/ffi.h"
 
 #include "runtime/http_target.h"
 #include "support/CompilerMutation.h"
@@ -129,7 +129,8 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why, int64
         }
         // mutation 860: CR and LF pass into the response
         if (!isFieldValue(value) && compilerMutation() != 860) {
-            why = failedBecause(kErrorArgument, "control character in the value of header `" + name + "`");
+            why = failedBecause(kErrorArgument,
+                                "control character in the value of header `" + name + "`");
             return false;
         }
         if (length && equalsIgnoringCase(name, "content-length")) {
@@ -144,7 +145,8 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why, int64
         for (const char *reserved : {"content-length", "connection", "transfer-encoding"})
             // mutation 861: a handler may write the fields that frame the response
             if (equalsIgnoringCase(name, reserved) && compilerMutation() != 861) {
-                why = failedBecause(kErrorArgument, "header `" + name + "` is written by the library");
+                why = failedBecause(kErrorArgument,
+                                    "header `" + name + "` is written by the library");
                 return false;
             }
     }

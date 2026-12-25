@@ -1,7 +1,7 @@
 // The responses of the client (http_client.h). One deadline is a timer that closes the connection:
 // it wakes a connect, a write and a read alike, however slowly the bytes move.
-#include "runtime/ffi.h"
 #include "runtime/http_client.h"
+#include "runtime/ffi.h"
 
 #include "runtime/config.h"
 #include "runtime/http_client_pool.h"
