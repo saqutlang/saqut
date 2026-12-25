@@ -11,6 +11,7 @@ namespace saqut::compiler::emit {
 class ConstructorEmitter;
 class ConversionEmitter;
 class CountingEmitter;
+class ErrorEmitter;
 class ExpressionEmitter;
 class LockGuardEmitter;
 class OperatorEmitter;
@@ -20,12 +21,12 @@ class TypeEmitter;
 class StructEmitter {
   public:
     StructEmitter(EmitterContext &context, ConstructorEmitter &constructors,
-                  ConversionEmitter &conversions, CountingEmitter &counting,
+                  ConversionEmitter &conversions, CountingEmitter &counting, ErrorEmitter &errors,
                   ExpressionEmitter &expressions, LockGuardEmitter &lockGuard,
                   OperatorEmitter &operators, OptionalEmitter &optionals, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), constructors_(constructors), conversions_(conversions),
-          counting_(counting), expressions_(expressions), lockGuard_(lockGuard),
+          counting_(counting), errors_(errors), expressions_(expressions), lockGuard_(lockGuard),
           operators_(operators), optionals_(optionals), types_(types) {}
     Val emitStructLiteral(const frontend::SyntaxNode &node);
     Val emitFieldRead(const frontend::SyntaxNode &node);
@@ -39,6 +40,7 @@ class StructEmitter {
     ConstructorEmitter &constructors_;
     ConversionEmitter &conversions_;
     CountingEmitter &counting_;
+    ErrorEmitter &errors_;
     ExpressionEmitter &expressions_;
     LockGuardEmitter &lockGuard_;
     OperatorEmitter &operators_;

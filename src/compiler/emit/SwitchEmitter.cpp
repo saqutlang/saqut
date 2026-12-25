@@ -55,7 +55,7 @@ Val SwitchEmitter::emitEnumFrom(const SyntaxNode &node) {
     flow_.startBlock(bad);
     hir::Value *message =
         builder_.stringConst("the value is not a member of " + enumType.enumInfo()->name);
-    Val error = errors_.newError(message, rt::ErrorKind::InvalidData);
+    Val error = errors_.newError(node, message, rt::ErrorKind::InvalidData);
     counting_.storeRaw(slot, conversions_.resultFailure(resultType, error));
     builder_.br(end);
     flow_.startBlock(end);

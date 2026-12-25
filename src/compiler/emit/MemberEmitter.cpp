@@ -6,6 +6,7 @@
 #include "compiler/emit/CallbackEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/FunctionDeclarations.h"
@@ -42,6 +43,11 @@ Val MemberEmitter::emitMember(const SyntaxNode &node) {
     context_.locate(node);
     if (member == BuiltinMember::ChannelLength || member == BuiltinMember::ChannelCapacity)
         return handles_.emitChannelMember(member, base);
+    if (member == BuiltinMember::ErrorStack) {
+        hir::Value *text = errors_.stackText(base.value);
+        counting_.releaseIfOwned(base);
+        return {text, Own::Owned, Ty::String};
+    }
     hir::Value *length = nullptr;
     Ty baseType = context_.typeOf(*node.children[0]);
     if (member == BuiltinMember::ArrayLength)

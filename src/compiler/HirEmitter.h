@@ -87,12 +87,12 @@ class HirEmitter {
                              locals_,      lockGuard_, objects_,   results_,     types_};
     emit::ArrayEmitter arrays_{context_, conversions_, counting_,  expressions_, flow_,
                                locals_,  lockGuard_,   operators_, types_};
-    emit::MemberEmitter members_{context_,     arrays_,   calls_,       callbacks_,
-                                 conversions_, counting_, expressions_, flow_,
-                                 functions_,   handles_,  lockGuard_,   objects_,
+    emit::MemberEmitter members_{context_,     arrays_,   calls_,   callbacks_,
+                                 conversions_, counting_, errors_,  expressions_,
+                                 flow_,        functions_, handles_, lockGuard_,   objects_,
                                  results_,     switches_, texts_,       types_};
-    emit::StructEmitter structs_{context_,   constructors_, conversions_, counting_, expressions_,
-                                 lockGuard_, operators_,    optionals_,   types_};
+    emit::StructEmitter structs_{context_,     constructors_, conversions_, counting_,  errors_,
+                                 expressions_, lockGuard_,    operators_,   optionals_, types_};
     emit::ConstructorEmitter constructors_{context_,   conversions_, counting_,  expressions_,
                                            functions_, locals_,      operators_, parameters_,
                                            scopes_,    types_};

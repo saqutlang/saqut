@@ -1,6 +1,8 @@
 // Attempts to break the fields of Error: nested wrapping, rewrapping in `catch`, Errors in
 // classes, arrays, generics, methods, modules, threads and `Result<void>` (DECISIONS.md K-169).
 // NO_LEAK
+// MAY_CYCLE: sqt.Error no
+// MAY_CYCLE: sqt.ErrorTrail no
 // OUTPUT: c: b: a
 // OUTPUT: Closed EPIPE
 // OUTPUT: a

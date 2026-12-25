@@ -115,6 +115,11 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
                    "write a function that takes the struct as a parameter");
             return found(std::nullopt);
         }
+        // the path is kept as a list; reading `stack` writes it out (emit/ErrorEmitter.cpp)
+        if (name == "stack" && base.structInfo() == program_.errorStruct) {
+            program_.builtinMembers[&node] = BuiltinMember::ErrorStack;
+            return found(MemberSignature{BuiltinMember::ErrorStack, false, Ty::String, {}, 0});
+        }
         Ty field = checkFieldAccess(node, base);
         if (field == Ty::Error)
             return found(std::nullopt);

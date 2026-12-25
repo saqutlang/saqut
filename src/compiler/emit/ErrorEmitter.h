@@ -1,5 +1,5 @@
-// Every value of the built-in Error that compiled code builds goes through here (DECISIONS.md
-// K-169).
+// Every value of the built-in Error that compiled code builds goes through here, and every place
+// it records on its path (DECISIONS.md K-169). Both happen on failure paths only.
 #pragma once
 
 #include "compiler/emit/EmitterContext.h"
@@ -18,15 +18,26 @@ class ErrorEmitter {
         : context_(context), builder_(context.builder), counting_(counting), optionals_(optionals),
           types_(types) {}
 
-    // A new Error object (+1). `message` and `code` are owned; a null `cause` means none.
-    Val newError(hir::Value *message, hir::Value *kind, hir::Value *code, hir::Value *cause);
-    Val newError(hir::Value *message, rt::ErrorKind kind);
+    // A new Error object (+1) built at `node`. `message` and `code` are owned; a null `cause`
+    // means none.
+    Val newError(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *kind,
+                 hir::Value *code, hir::Value *cause);
+    Val newError(const frontend::SyntaxNode &node, hir::Value *message, rt::ErrorKind kind);
     // `Error("message", cause)`: takes the type and code of `cause`, which is owned.
-    Val wrap(hir::Value *message, hir::Value *cause);
+    Val wrap(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *cause);
+    // The path of an Error built at `node` (+1).
+    hir::Value *newTrail(const frontend::SyntaxNode &node);
+    // `?` at `node`: an Error (+1) with that place added; `error` itself is not changed.
+    Val through(const frontend::SyntaxNode &node, hir::Value *error);
+    // `error.stack` (+1).
+    hir::Value *stackText(hir::Value *error);
     hir::Value *kindValue(rt::ErrorKind kind);
     hir::Value *noCause();
 
   private:
+    // "function (file:line:column)"
+    hir::Value *site(const frontend::SyntaxNode &node);
+
     EmitterContext &context_;
     hir::Builder &builder_;
     CountingEmitter &counting_;

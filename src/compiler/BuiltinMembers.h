@@ -28,6 +28,7 @@ enum class BuiltinMember {
     EnumValue,        // `Color.Red` (TypedProgram::enumValues)
     EnumFrom,         // `Color.from(n : int) : Result<Color>`
     ValueText,        // `toString()` of an enum or an opt (emit/TextEmitter.cpp)
+    ErrorStack,       // `e.stack` of the built-in Error: the text of its path (K-169)
     StandardFunction, // not built in: a std/ function with a `self` parameter (memberFunctions)
 };
 

@@ -142,6 +142,10 @@ SAQUT_RUNTIME_DATA(rt_desc_string)
 SAQUT_LIBRARY_FUNCTION((void *(*)(void *, int, size_t)), OBJECT, memchr, OBJECT, I32, I64)
 SAQUT_LIBRARY_FUNCTION((double (*)(double)), F64, sqrt, F64)
 
+// ---- the path of an Error (error_trail.cpp, K-169)
+SAQUT_CALL_RUNTIME(I64, rt_error_through, REFERENCE_BITS, STRING)
+SAQUT_CALL_RUNTIME(STRING, rt_error_stack, REFERENCE_BITS)
+
 // ---- the hashes of `__hash` (ffi_hash.cpp)
 SAQUT_CALL_RUNTIME(I64, rt_hash_integer, I64)
 SAQUT_CALL_RUNTIME(I64, rt_hash_string, STRING)

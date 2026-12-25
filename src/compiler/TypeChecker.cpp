@@ -50,7 +50,7 @@ bool TypeChecker::declareTypes() {
     if (rejectInfiniteGenerics(program_, context_.sink))
         return false;
     for (auto &info : program_.structs)
-        if (info.get() != program_.errorStruct) {
+        if (info->node != nullptr) { // the built-in ones have their fields already
             module_ = info->module;
             if (info->classInfo != nullptr)
                 declarer_.resolveClass(*info);

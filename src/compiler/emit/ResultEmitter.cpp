@@ -44,12 +44,12 @@ Val ResultEmitter::emitErrorCall(const SyntaxNode &node) {
     context_.locate(node);
     hir::Value *message = counting_.makeOwned(values[0]).value;
     if (wraps)
-        return errors_.wrap(message, counting_.makeOwned(values[1]).value);
+        return errors_.wrap(node, message, counting_.makeOwned(values[1]).value);
     hir::Value *kind =
         values.size() > 1 ? values[1].value : errors_.kindValue(rt::ErrorKind::Other);
     hir::Value *code =
         values.size() > 2 ? counting_.makeOwned(values[2]).value : builder_.stringConst("");
-    return errors_.newError(message, kind, code, nullptr);
+    return errors_.newError(node, message, kind, code, nullptr);
 }
 
 // `weak(x)`: a new weak box for the class object (+1); the target's count does not change.
@@ -103,6 +103,9 @@ Val ResultEmitter::emitPropagate(const SyntaxNode &node) {
     builder_.condBr(condition, failed, ok);
     flow_.startBlock(failed);
     Val error{resultError(left.type, left.value), Own::Borrowed, types_.errorTy()};
+    // mutation 1043: `?` leaves no place on the path
+    if (compilerMutation() != 1043)
+        error = errors_.through(node, error.value);
     Val returned = conversions_.resultFailure(context_.concrete(state_.info->returnType), error);
     counting_.releaseIfOwned(left);
     scopes_.releaseScopes(0);

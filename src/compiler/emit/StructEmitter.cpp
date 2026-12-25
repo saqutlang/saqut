@@ -3,6 +3,7 @@
 #include "compiler/emit/ConstructorEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/LockGuardEmitter.h"
 #include "compiler/emit/OperatorEmitter.h"
@@ -42,6 +43,8 @@ Val StructEmitter::emitStructLiteral(const SyntaxNode &node) {
             missing = optionals_.optionalNone(field);
         else if (field == Ty::String) // the `code` of an Error literal
             missing = builder_.stringConst("");
+        else if (field.is(TyKind::Struct)) // the `stack` of an Error literal
+            missing = errors_.newTrail(node);
         else // the `type` of an Error literal: ErrorType.Other
             missing = builder_.constSigned(types_.hirType(field), 0);
         fields.push_back({static_cast<int>(i), missing});

@@ -102,6 +102,13 @@ bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode,
             checkValue(*initializer->children[0], Ty::Error);
         return false;
     }
+    if (name == "stack" && hint.structInfo() == program_.errorStruct) {
+        report(DiagnosticCode::TypeMismatch, *initializer,
+               "the `stack` of an Error cannot be given: the program records it");
+        if (!initializer->children.empty())
+            checkValue(*initializer->children[0], Ty::Error);
+        return false;
+    }
     if (given[index]) {
         report(DiagnosticCode::DuplicateDeclaration, *initializer,
                "field `" + name + "` is given twice");
