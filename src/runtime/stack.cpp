@@ -176,6 +176,9 @@ void threadDestroy(GreenThread *thread) {
         return;
     }
     thread->group.reset();
+    // a pooled record keeps no memory: it is mapped memory, which a leak checker does not look into
+    std::vector<void *>().swap(thread->held);
+    std::vector<std::unique_ptr<uint64_t[]>>().swap(thread->foreign.structs);
     StackPool &pool = stackPool();
     {
         std::lock_guard<std::mutex> lock(pool.lock);
