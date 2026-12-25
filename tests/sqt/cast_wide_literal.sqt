@@ -1,0 +1,53 @@
+// A literal that `int` cannot hold, under `as long`, `as ulong` and `as double`, is read by the
+// target: also negative, in parentheses, at the limits, in a constant, a field default, a loop, a
+// function and an overloaded call. A literal `int` holds is converted as before.
+// OUTPUT: 5000000000 5000000000 5e+09
+// OUTPUT: -5000000000 -5000000000 -5000000000
+// OUTPUT: -9223372036854775808 9223372036854775807 18446744073709551615
+// OUTPUT: 2147483648 -2147483649 -2147483648
+// OUTPUT: -5e+09 18446744073709551616
+// OUTPUT: long 10000000000 5000000000 5000000000
+// OUTPUT: 15000000000 5e+09
+// OUTPUT: 7 -7 7
+const big : long = 5000000000 as long;
+
+class Holder {
+    public value : long = 5000000000 as long;
+}
+
+string kind(v : long) {
+    return "long";
+}
+
+string kind(v : int) {
+    return "int";
+}
+
+long pick(flag : bool) {
+    if (flag) {
+        return 5000000000 as long;
+    }
+    return 0;
+}
+
+int main() {
+    print((5000000000 as long).toString() + " " + (5000000000 as ulong).toString() + " " +
+          (5000000000 as double).toString());
+    print((-5000000000 as long).toString() + " " + ((-5000000000) as long).toString() + " " +
+          (-(5000000000) as long).toString());
+    print((-9223372036854775808 as long).toString() + " " +
+          (9223372036854775807 as long).toString() + " " +
+          (18446744073709551615 as ulong).toString());
+    print((2147483648 as long).toString() + " " + (-2147483649 as long).toString() + " " +
+          (-2147483648 as long).toString());
+    print((-5000000000 as double).toString() + " " + (18446744073709551615 as double).toString());
+    print(kind(5000000000 as long) + " " + (big + pick(true)).toString() + " " +
+          new Holder().value.toString() + " " + pick(true).toString());
+    let total : long = 0;
+    for (let i : int = 0; i < 3; i += 1) {
+        total += 5000000000 as long;
+    }
+    print(total.toString() + " " + (5000000000 as long as double).toString());
+    print((7 as long).toString() + " " + (-7 as long).toString() + " " + (7 as double).toString());
+    return 0;
+}

@@ -1,6 +1,7 @@
 // See ExpressionChecker.h.
 #include "compiler/CastRules.h"
 #include "compiler/check/BodyChecker.h"
+#include "compiler/check/CallChecker.h"
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
 #include <cstdint>
@@ -361,13 +362,40 @@ Ty ExpressionChecker::checkBinary(const SyntaxNode &node, Ty hint) {
     return binaryResult(node, op, leftType, rightType);
 }
 
+// The type a wide literal under `as` is read as; `Error`: no context, as before.
+Ty ExpressionChecker::wideCastContext(const SyntaxNode &node) {
+    const SyntaxNode &operand = *node.children[0];
+    if (!node.text.empty() || !CallChecker::isWideLiteral(operand) ||
+        compilerMutation() == 1017) // mutation 1017: the literal is an `int` under `as`
+        return Ty::Error;
+    std::string_view target = node.children[1]->text;
+    if (target == "long")
+        return Ty::Long;
+    if (target == "ulong")
+        return Ty::Ulong;
+    if (target != "double")
+        return Ty::Error;
+    const SyntaxNode *literal = &operand;
+    bool negated = false;
+    while (literal->kind == NodeKind::Paren || literal->kind == NodeKind::Unary) {
+        negated = negated || literal->kind == NodeKind::Unary;
+        literal = literal->children[0];
+    }
+    bool onlyUlong = !negated && !literalFits(Ty::Long, literal->integerValue, false) &&
+                     compilerMutation() != 1018; // mutation 1018: always `long`
+    return onlyUlong ? Ty::Ulong : Ty::Long;
+}
+
 // Every source x target x mode cell is decided by castRule (CastRules.cpp, #332 step 3).
 Ty ExpressionChecker::checkCast(const SyntaxNode &node) {
     // K-138: `19.90 as decimal` reads the literal exactly. Only a decimal target is a context
     // (L-2.5: the operand of `as` has none otherwise).
     bool exact = isLiteralLike(*node.children[0]) && node.children[1]->text == "decimal" &&
                  compilerMutation() != 333; // mutation 333: the literal is a double first
-    Ty source = checkValue(*node.children[0], exact ? Ty::Decimal : Ty::Error);
+    // A literal that `int` cannot hold is read by the target in the same way, when the cast has no
+    // mode. A `double` takes it as a `long`, or as a `ulong` when only that holds it.
+    Ty context = exact ? Ty::Decimal : wideCastContext(node);
+    Ty source = checkValue(*node.children[0], context);
     Ty target = types_.resolveType(*node.children[1]);
     if (source == Ty::Error || target == Ty::Error)
         return Ty::Error;
