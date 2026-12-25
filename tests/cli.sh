@@ -120,6 +120,16 @@ printf 'import { Set } from "set";\nint main() { let a : string[] = new Set<stri
 run check set_hint.sqt; expect "a Set for an array names items()" 1 'hint: take its contents: `items()`'
 printf 'import { Map } from "map";\nstring[] f() { return new Map<string, int>(); }\nint main() { return 0; }\n' > map_hint.sqt
 run check map_hint.sqt; expect "a Map for an array names keys()" 1 'hint: take its contents: `keys()`, `values()` or `entries()`'
+# A class walked with one name is offered `keys()` only when it has a public one without parameters.
+walked() { # members of the walked class
+    printf 'class Walk {\n    public bool next() { return false; }\n    public int key() { return 1; }\n    public int value() { return 2; }\n}\nclass Box {\n    public Walk iterator() { return new Walk(); }\n    %s\n}\nint main() {\n    for (let x : int in new Box()) { print(x); }\n    return 0;\n}\n' "$1" > walked.sqt
+    run check walked.sqt
+}
+offer='hint: write a name for the key and one for the value'
+walked ''; [[ "$err" == *"$offer"* && "$err" != *'keys()'* ]]; check "no keys(): not offered" $? "$err"
+walked 'private int[] keys() { return [1]; }'; [[ "$err" == *"$offer"* && "$err" != *'keys()'* ]]; check "private keys(): not offered" $? "$err"
+walked 'public int[] keys(n : int) { return [n]; }'; [[ "$err" == *"$offer"* && "$err" != *'keys()'* ]]; check "keys(n): not offered" $? "$err"
+walked 'public int[] keys() { return [1]; }'; expect "public keys() is offered" 1 "$offer, or walk \`keys()\`"
 
 # build
 run build app.sqt -o app.elf; [ "$code" = 0 ] && [ -z "$out$err" ] && [ -x app.elf ]; check "build" $? "$code $out $err"
