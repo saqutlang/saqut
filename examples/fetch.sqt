@@ -1,0 +1,106 @@
+// A small `curl`: fetches an http:// address; the body goes to standard output, or to a file with
+// `-o`, piece by piece, so a large download does not fill the memory.
+//     saqut examples/fetch.sqt -- [-i] [-X method] [-d data] [-o file] http://...
+
+import { httpOpen, HttpFetch, HttpHeader, HttpIncoming } from "http";
+import { openWrite, File } from "fs";
+import { writeBytes } from "stdout";
+import { write } from "stderr";
+import { args } from "sys";
+
+struct Wanted {
+    fetch : HttpFetch;
+    file : opt<string>;
+    showHeaders : bool;
+}
+
+Result<Wanted> parseArguments(given : string[]) {
+    let fetch : HttpFetch = {url = ""};
+    let wanted : Wanted = {fetch = fetch, showHeaders = false};
+    let i : int = 0;
+    while (i < given.length) {
+        let word : string = given[i];
+        if (word == "-i") {
+            wanted.showHeaders = true;
+        } else if ((word == "-X" || word == "-d" || word == "-o") && i + 1 < given.length) {
+            i += 1;
+            if (word == "-X") {
+                wanted.fetch.method = given[i];
+            } else if (word == "-o") {
+                wanted.file = given[i];
+            } else {
+                wanted.fetch.body = given[i] as byte[];
+                if (wanted.fetch.method == null) {
+                    wanted.fetch.method = "POST";
+                }
+                wanted.fetch.headers = [{name = "Content-Type",
+                                         value = "application/x-www-form-urlencoded"}];
+            }
+        } else if (wanted.fetch.url == "" && !word.startsWith("-")) {
+            wanted.fetch.url = word;
+        } else {
+            return Error("unexpected argument \"" + word + "\"");
+        }
+        i += 1;
+    }
+    if (wanted.fetch.url == "") {
+        return Error("usage: fetch [-i] [-X method] [-d data] [-o file] http://...");
+    }
+    return wanted;
+}
+
+Result<void> save(incoming : HttpIncoming, path : string) {
+    let file : File = openWrite(path)?;
+    let total : long = 0;
+    while (true) {
+        let part : byte[] = incoming.read(65536)?;
+        if (part.isEmpty()) {
+            break;
+        }
+        file.write(part)?;
+        total += part.length as long;
+    }
+    file.close();
+    write(total.toString() + " bytes written to " + path + "\n")?;
+    return;
+}
+
+Result<void> print_(incoming : HttpIncoming) {
+    while (true) {
+        let part : byte[] = incoming.read(65536)?;
+        if (part.isEmpty()) {
+            return;
+        }
+        writeBytes(part)?;
+    }
+    return;
+}
+
+Result<int> run() {
+    let wanted : Wanted = parseArguments(args())?;
+    let incoming : HttpIncoming = httpOpen(wanted.fetch)?;
+    if (wanted.showHeaders) {
+        write("HTTP " + incoming.status.toString() + " " + incoming.url + "\n")?;
+        for (const header : HttpHeader in incoming.headers) {
+            write(header.name + ": " + header.value + "\n")?;
+        }
+    }
+    if (wanted.file != null) {
+        save(incoming, wanted.file ?? "")?;
+    } else {
+        print_(incoming)?;
+    }
+    incoming.close();
+    if (incoming.status >= 400) {
+        return 1;
+    }
+    return 0;
+}
+
+int main() {
+    let code : int = run() catch e {
+        print(e.message);
+        yield 2;
+    };
+    return code;
+}

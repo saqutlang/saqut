@@ -1,0 +1,68 @@
+// Server-sent events: a counter that the browser receives once a second. Each client has its own
+// green thread; one that leaves ends its thread at the next write.
+//     saqut examples/events.sqt            then open http://127.0.0.1:8080/  (or curl -N .../events)
+
+import { httpListen, textResponse, HttpServer, HttpExchange, HttpHeader, HttpBody,
+         HttpResponse } from "http";
+import { sleep } from "thread";
+import { args } from "sys";
+
+string page() {
+    return "<!doctype html><h1 id=n>...</h1><script>"
+        + "new EventSource('/events').onmessage = m => n.textContent = m.data;</script>";
+}
+
+Result<void> count(exchange : HttpExchange) {
+    let headers : HttpHeader[] = [{name = "Content-Type", value = "text/event-stream"},
+                                  {name = "Cache-Control", value = "no-store"}];
+    let body : HttpBody = exchange.start(200, headers)?;
+    for (let i : int = 1; i <= 100; i += 1) {
+        body.write(("data: " + i.toString() + "\n\n") as byte[])?;
+        sleep(1000);
+    }
+    body.close()?;
+    return;
+}
+
+void answer(exchange : HttpExchange) {
+    if (exchange.request.path == "/events") {
+        count(exchange) catch e {
+            print("a client left: " + e.message);
+        };
+        return;
+    }
+    let response : HttpResponse = textResponse(404, "not found\n");
+    if (exchange.request.path == "/") {
+        response = textResponse(200, page());
+        response.headers = [{name = "Content-Type", value = "text/html; charset=utf-8"}];
+    }
+    exchange.reply(response) catch e {
+        print(e.message);
+    };
+}
+
+int main() {
+    let port : int = 8080;
+    let given : string[] = args();
+    if (given.length > 0) {
+        port = int.parse(given[0]) catch e {
+            print(e.message);
+            return 1;
+        };
+    }
+    let server : HttpServer = httpListen("127.0.0.1", port) catch e {
+        print(e.message);
+        return 1;
+    };
+    print("listening on http://127.0.0.1:" + server.port.toString() + "/");
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            print(e.message);
+            return 1;
+        } else {
+            break;
+        };
+        spawn answer(move exchange);
+    }
+    return 0;
+}

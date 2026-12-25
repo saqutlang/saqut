@@ -15,30 +15,6 @@ namespace saqut::rt {
 
 namespace {
 
-// A `net` read that may wait until `deadline`; false: it passed, or the connection failed.
-bool readUntil(int64_t connection, int64_t deadline, std::string &data) {
-    int64_t left = deadline - nowNanos();
-    if (left <= 0)
-        return false;
-    netSetTimeout(connection, static_cast<int>(left / 1000000 + 1));
-    std::string why;
-    return netRead(connection, config::kHttpReadBytes, data, why);
-}
-
-// The watcher's thread: the handler did not reply in time.
-void expireExchange(int64_t exchange) {
-    int64_t connection;
-    {
-        std::lock_guard<std::mutex> lock(httpTable().lock);
-        auto found = httpTable().exchanges.find(exchange);
-        if (found == httpTable().exchanges.end())
-            return;
-        connection = found->second.connection;
-        httpTable().exchanges.erase(found);
-    }
-    netCloseConnection(connection);
-}
-
 void deliver(HttpConnection &connection) {
     std::vector<ThreadRef> waiting;
     bool closed;
@@ -53,12 +29,16 @@ void deliver(HttpConnection &connection) {
             exchange.server = connection.server;
             exchange.connection = connection.id;
             exchange.request = std::move(connection.parser.request());
+            // what has come of a streamed body stays with the parser, for `read`
+            if (server.streamBodies)
+                connection.parser.request().body = std::move(exchange.request.body);
             exchange.head = exchange.request.method == "HEAD";
+            exchange.http10 = exchange.request.http10;
             exchange.keepAlive = exchange.request.keepAlive;
             // mutation 853: a handler that never replies keeps the connection for ever
             if (compilerMutation() != 853)
                 exchange.timer =
-                    scheduleAt(httpDeadline(server.times.replyMillis), expireExchange, id);
+                    scheduleAt(httpDeadline(server.times.replyMillis), httpExpireExchange, id);
             server.ready.push_back(id);
             waiting.swap(server.accepting);
         }
@@ -71,12 +51,40 @@ void deliver(HttpConnection &connection) {
 
 } // namespace
 
+bool httpReadUntil(int64_t connection, int64_t deadline, std::string &data) {
+    int64_t left = deadline - nowNanos();
+    if (left <= 0)
+        return false;
+    netSetTimeout(connection, static_cast<int>(left / 1000000 + 1));
+    std::string why;
+    return netRead(connection, config::kHttpReadBytes, data, why);
+}
+
+void httpExpireExchange(int64_t exchange) {
+    int64_t connection;
+    {
+        std::lock_guard<std::mutex> lock(httpTable().lock);
+        auto found = httpTable().exchanges.find(exchange);
+        if (found != httpTable().exchanges.end()) {
+            connection = found->second.connection;
+            httpTable().exchanges.erase(found);
+        } else {
+            auto body = httpTable().bodies.find(exchange);
+            if (body == httpTable().bodies.end())
+                return;
+            connection = body->second.exchange.connection;
+            httpTable().bodies.erase(body);
+        }
+    }
+    netCloseConnection(connection);
+}
+
 void httpLingerClose(int64_t connection, int lingerMillis) {
     std::string why, data;
     // mutation 854: the close is one step, and unread bytes turn it into a reset
     if (compilerMutation() != 854 && netFinishWriting(connection, why)) {
         int64_t deadline = httpDeadline(lingerMillis);
-        while (readUntil(connection, deadline, data) && !data.empty()) {
+        while (httpReadUntil(connection, deadline, data) && !data.empty()) {
         }
     }
     netCloseConnection(connection);
@@ -101,11 +109,13 @@ void httpServe(int64_t id) {
     const HttpTimes &times = connection->server->times;
     HttpRequestParser &parser = connection->parser;
     std::string &buffered = connection->buffered;
+    parser.setLimits(connection->server->limits);
     parser.reset();
+    connection->continued = false;
+    bool stream = connection->server->streamBodies;
     // mutation 855: an idle kept connection has the time of a request only
     bool idle = connection->answered && buffered.empty() && compilerMutation() != 855;
     int64_t deadline = httpDeadline(idle ? times.idleMillis : times.requestMillis);
-    bool continued = false;
     for (;;) {
         if (!buffered.empty()) {
             size_t consumed = 0;
@@ -113,20 +123,20 @@ void httpServe(int64_t id) {
             // mutation 856: what came after the request is dropped
             buffered.erase(0, compilerMutation() == 856 ? buffered.size() : consumed);
         }
-        if (parser.state() == HttpParseState::Complete)
+        if (parser.state() == HttpParseState::Complete || (stream && parser.headComplete()))
             return deliver(*connection);
         if (parser.state() == HttpParseState::Refused)
             return httpRefuse(*connection, parser.refusal());
         // mutation 857: `100 Continue` is never sent
-        if (parser.awaitsContinue() && !continued && compilerMutation() != 857) {
-            continued = true;
+        if (parser.awaitsContinue() && !connection->continued && compilerMutation() != 857) {
+            connection->continued = true;
             std::string why;
             if (!netWrite(id, "HTTP/1.1 100 Continue\r\n\r\n", why))
                 return;
         }
         std::string data;
         // an empty read: the peer has finished
-        if (!readUntil(id, deadline, data) || data.empty())
+        if (!httpReadUntil(id, deadline, data) || data.empty())
             break;
         // mutation 858: every piece gives the request its whole time again
         if (idle || compilerMutation() == 858)

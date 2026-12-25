@@ -18,6 +18,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with `-I`
+sys.dont_write_bytecode = True
+import http_client
+import http_files
+import http_stream
+
 SERVER = r"""
 import { httpListen, fileResponse, textResponse, headerValue, matchPath, HttpServer, HttpExchange,
          HttpRequest, HttpResponse, HttpHeader } from "http";
@@ -693,6 +699,24 @@ def main():
                                capture_output=True, timeout=300)
         check("build", 0, built.returncode)
         aot = [str(binary)]
+        client = work / "client.sqt"
+        client.write_text(http_client.CLIENT)
+        fetcher = work / "client"
+        built = subprocess.run([saqut, "build", str(client), "-o", str(fetcher)],
+                               capture_output=True, timeout=300)
+        check("build of the client", (0, b""), (built.returncode, built.stderr))
+        stream = work / "stream.sqt"
+        stream.write_text(http_stream.SERVER)
+        streamer = work / "stream"
+        built = subprocess.run([saqut, "build", str(stream), "-o", str(streamer)],
+                               capture_output=True, timeout=300)
+        check("build of the streaming server", (0, b""), (built.returncode, built.stderr))
+        files = work / "files.sqt"
+        files.write_text(http_files.SERVER)
+        giver = work / "giver"
+        built = subprocess.run([saqut, "build", str(files), "-o", str(giver)],
+                               capture_output=True, timeout=300)
+        check("build of the file server", (0, b""), (built.returncode, built.stderr))
         with ThreadPoolExecutor(4) as pool:
             jobs = []
             if wanted:
@@ -700,6 +724,15 @@ def main():
                 for name in wanted:
                     if name in by_name:
                         jobs.append(pool.submit(guarded, name, by_name[name], run, site))
+                    elif name == "client":
+                        jobs.append(pool.submit(guarded, name, http_client.run_clients,
+                                                [saqut, "run", str(client), "--"], work, check))
+                    elif name == "stream":
+                        jobs.append(pool.submit(guarded, name, http_stream.run_stream,
+                                                [saqut, "run", str(stream), "--"], check))
+                    elif name == "files":
+                        jobs.append(pool.submit(guarded, name, http_files.run_files,
+                                                [saqut, "run", str(files), "--"], work, check))
                     elif name == "shared":
                         jobs.append(pool.submit(guarded, name, serve_all, run, site, name))
             else:
@@ -709,6 +742,12 @@ def main():
                 jobs.append(pool.submit(guarded, "aot", serve_all, aot, site, "aot"))
                 jobs += [pool.submit(guarded, "aot " + f.__name__, f, aot, site)
                          for f in (times_of_requests, close_while_busy)]
+                jobs.append(pool.submit(guarded, "client", http_client.run_clients,
+                                        [str(fetcher)], work, check))
+                jobs.append(pool.submit(guarded, "stream", http_stream.run_stream,
+                                        [str(streamer)], check))
+                jobs.append(pool.submit(guarded, "files", http_files.run_files, [str(giver)],
+                                        work, check))
             for job in jobs:
                 job.result()
     finally:

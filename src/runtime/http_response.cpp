@@ -14,6 +14,8 @@ namespace {
 
 const char *reasonOf(int status) {
     switch (status) {
+    case 101:
+        return "Switching Protocols";
     case 200:
         return "OK";
     case 201:
@@ -22,6 +24,8 @@ const char *reasonOf(int status) {
         return "Accepted";
     case 204:
         return "No Content";
+    case 206:
+        return "Partial Content";
     case 301:
         return "Moved Permanently";
     case 302:
@@ -54,6 +58,8 @@ const char *reasonOf(int status) {
         return "URI Too Long";
     case 415:
         return "Unsupported Media Type";
+    case 416:
+        return "Range Not Satisfiable";
     case 417:
         return "Expectation Failed";
     case 429:
@@ -107,7 +113,9 @@ bool hasField(const HttpFields &fields, std::string_view lowerCaseName) {
 
 } // namespace
 
-bool checkResponse(int status, const HttpFields &fields, std::string &why) {
+bool checkResponse(int status, const HttpFields &fields, std::string &why, int64_t *length) {
+    if (length)
+        *length = -1;
     // mutation 859: any number is a status
     if ((status < 200 || status > 599) && compilerMutation() != 859) {
         why = "the status must be between 200 and 599";
@@ -123,6 +131,15 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why) {
             why = "control character in the value of header `" + name + "`";
             return false;
         }
+        if (length && equalsIgnoringCase(name, "content-length")) {
+            if (*length >= 0 || value.empty() || value.size() > 18 ||
+                value.find_first_not_of("0123456789") != std::string::npos) {
+                why = "bad Content-Length";
+                return false;
+            }
+            *length = std::stoll(value);
+            continue;
+        }
         for (const char *reserved : {"content-length", "connection", "transfer-encoding"})
             // mutation 861: a handler may write the fields that frame the response
             if (equalsIgnoringCase(name, reserved) && compilerMutation() != 861) {
@@ -133,21 +150,32 @@ bool checkResponse(int status, const HttpFields &fields, std::string &why) {
     return true;
 }
 
-std::string serializeResponse(int status, const HttpFields &fields, const std::string &body,
-                              bool head, bool close) {
+std::string serializeResponseHead(int status, const HttpFields &fields, int64_t framing,
+                                  bool close) {
     std::string out = "HTTP/1.1 " + std::to_string(status) + " " + reasonOf(status) + "\r\n";
     for (const auto &[name, value] : fields)
-        out += name + ": " + value + "\r\n";
+        if (!equalsIgnoringCase(name, "content-length") || compilerMutation() == 861)
+            out += name + ": " + value + "\r\n";
     // mutation 867: the library adds a second `Date` to the handler's own
     if (!hasField(fields, "date") || compilerMutation() == 867)
         out += "Date: " + dateNow() + "\r\n";
     // mutation 862: 204 and 304 carry a body and its length
     bool bodiless = (status == 204 || status == 304) && compilerMutation() != 862;
-    if (!bodiless)
-        out += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    if (!bodiless && framing >= 0)
+        out += "Content-Length: " + std::to_string(framing) + "\r\n";
+    if (!bodiless && framing == kHttpChunked)
+        out += "Transfer-Encoding: chunked\r\n";
     if (close)
         out += "Connection: close\r\n";
     out += "\r\n";
+    return out;
+}
+
+std::string serializeResponse(int status, const HttpFields &fields, const std::string &body,
+                              bool head, bool close) {
+    std::string out =
+        serializeResponseHead(status, fields, static_cast<int64_t>(body.size()), close);
+    bool bodiless = (status == 204 || status == 304) && compilerMutation() != 862;
     // mutation 863: the answer to HEAD carries the body
     if (!bodiless && (!head || compilerMutation() == 863))
         out += body;
