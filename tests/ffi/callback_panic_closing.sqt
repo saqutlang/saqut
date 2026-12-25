@@ -14,6 +14,7 @@ extern "libsaqutprobe.so" {
     Slow probe_open_bad(tag : int);
     void probe_close(box : Box);
     void probe_close_bad(slow : Slow);
+    void probe_leave_open_bad(slow : Slow);
     string probe_closed();
     int probe_double_closes();
     c_long probe_busy(rounds : c_long);
@@ -28,6 +29,7 @@ void dies() {
     let first : Box = probe_open(1);
     let slow : Slow = probe_open_bad(2);
     let last : Box = probe_open(3);
+    probe_leave_open_bad(slow); // its closer does not get to its end
     ticks.send(1);
     slow.close();
     print("never");
