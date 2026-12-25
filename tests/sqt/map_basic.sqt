@@ -93,7 +93,8 @@ int main() {
     nested.getOr("x", new Map<string, int>()).set("y", 7);
     print(nested.getOr("x", new Map<string, int>()).getOr("y", 0));
 
-    // `forEach` walks the map as it was when it was called
+    // `forEach` walks the map itself (K-161): the value of a key that is there may change, and the
+    // walk sees it
     let changing : Map<int, int> = new Map<int, int>();
     for (let i : int = 0; i < 20; i += 1) {
         changing.set(i, i);
@@ -103,19 +104,10 @@ int main() {
     changing.forEach(void(key : int, value : int) {
         seen += 1;
         sum += value;
-        changing.set(key + 100, 1);
         changing.set(19, 1000);
-        changing.remove(key + 1);
-        changing.remove(key);
     });
     print(seen);
     print(sum);
-    print(changing.length());
-    changing.forEach(void(key : int, value : int) {
-        changing.clear();
-        seen += 1;
-    });
-    print(seen);
     print(changing.length());
     return 0;
 }
@@ -147,7 +139,5 @@ int main() {
 // OUTPUT: 6
 // OUTPUT: 7
 // OUTPUT: 20
-// OUTPUT: 190
+// OUTPUT: 1171
 // OUTPUT: 20
-// OUTPUT: 40
-// OUTPUT: 0

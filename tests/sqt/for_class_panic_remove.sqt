@@ -1,0 +1,14 @@
+// A walk over a map or a set panics at its next step when a key was removed (DECISIONS.md K-161).
+// OUTPUT: 1
+// PANIC: panic: map or set changed during for-each
+// PANIC_AT: for_class_panic_remove.sqt:9:5
+import { Set, setOf } from "set";
+
+int main() {
+    let values : Set<int> = setOf([1, 2]);
+    for (const value : int in values) {
+        print(value);
+        values.remove(2);
+    }
+    return 0;
+}

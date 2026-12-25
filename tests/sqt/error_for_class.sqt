@@ -1,0 +1,113 @@
+// What a class needs to be walked by for-each (DECISIONS.md K-161).
+import { Map } from "map";
+
+class Good {
+    public bool next() {
+        return false;
+    }
+
+    public int key() {
+        return 0;
+    }
+
+    public int value() {
+        return 0;
+    }
+}
+
+class Pairs {
+    public Good iterator() {
+        return new Good();
+    }
+}
+
+class Nothing {}
+
+class Hidden {
+    private Good iterator() {
+        return new Good();
+    }
+}
+
+class Takes {
+    public Good iterator(from_ : int) {
+        return new Good();
+    }
+}
+
+class Wrapped {
+    public opt<Good> iterator() {
+        return new Good();
+    }
+}
+
+class Number {
+    public int iterator() {
+        return 1;
+    }
+}
+
+class Bad {
+    public int next() {
+        return 0;
+    }
+
+    public void value() {}
+}
+
+class Broken {
+    public Bad iterator() {
+        return new Bad();
+    }
+}
+
+class Valueless {
+    public bool next() {
+        return false;
+    }
+}
+
+class Half {
+    public Valueless iterator() {
+        return new Valueless();
+    }
+}
+
+int main() {
+    let counts : Map<string, int> = new Map<string, int>();
+    for (const name : string in counts) {}
+    for (const name : int, count : string in counts) {}
+    for (const n : int in new Nothing()) {}
+    for (const n : int in new Hidden()) {}
+    for (const n : int in new Takes()) {}
+    for (const n : int in new Wrapped()) {}
+    for (const n : int in new Number()) {}
+    for (const n : int in new Broken()) {}
+    for (const n : int in new Half()) {}
+    for (const i : int, n : int in [1, 2]) {}
+    for (const i : int, n : string in "ab") {}
+    for (const n : int in new Pairs()) {}
+    for (const n : int, n : int in new Pairs()) {}
+    for (const k : int, v : int in new Pairs()) {
+        v = 1;
+    }
+    return 0;
+}
+// ERROR: 78:5: error: `Map<string, int>` gives a key and a value in each round [TypeMismatch]
+// ERROR: 78:5: error: the loop variable has type string but the values are int [TypeMismatch]
+// ERROR: 79:5: error: the loop variable has type int but the keys are string [TypeMismatch]
+// ERROR: 79:28: error: the loop variable has type string but the values are int [TypeMismatch]
+// ERROR: 80:27: error: for-each cannot walk this: `Nothing` has no method `iterator()` [TypeMismatch]
+// ERROR: 81:27: error: `Hidden.iterator` must be public for for-each [TypeMismatch]
+// ERROR: 82:27: error: `Takes.iterator` must take no parameters for for-each [TypeMismatch]
+// ERROR: 83:27: error: `iterator()` must return the walker object, found opt<Good> [TypeMismatch]
+// ERROR: 84:27: error: `iterator()` must return the walker object, found int [TypeMismatch]
+// ERROR: 85:27: error: `Bad.next` must return bool, found int [TypeMismatch]
+// ERROR: 85:27: error: `Bad.value` must return the value, found void [TypeMismatch]
+// ERROR: 86:27: error: for-each cannot walk this: `Valueless` has no method `value()` [TypeMismatch]
+// ERROR: 87:25: error: two loop variables are only for a class with `key()` and `value()` [ForEachIndexNotSupported]
+// ERROR: 88:25: error: two loop variables are only for a class with `key()` and `value()` [ForEachIndexNotSupported]
+// ERROR: 88:5: error: the loop variable has type int but the characters of a string are `uint` code points or `string` letters [TypeMismatch]
+// ERROR: 89:5: error: `Pairs` gives a key and a value in each round [TypeMismatch]
+// ERROR: 90:25: error: `n` is already declared in this scope [DuplicateDeclaration]
+// ERROR: 92:9: error: cannot assign to `v`: it is declared const [AssignToConst]
