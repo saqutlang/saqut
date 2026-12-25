@@ -1,0 +1,19 @@
+// ERROR: `after` is used after it was moved by `spawn`
+// A handle given away with `move` is gone from its variable.
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    void probe_close(box : Box);
+    int probe_open_out(tag : int, out made : Box);
+    int probe_tag(box : Box);
+}
+
+void takes(box : Box) {
+}
+
+int main() {
+    let after : Box;
+    probe_open_out(1, out after);
+    spawn takes(move after);
+    probe_tag(after);
+    return 0;
+}

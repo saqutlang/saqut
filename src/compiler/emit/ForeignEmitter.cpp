@@ -154,11 +154,15 @@ void ForeignEmitter::handOver(int index, const ForeignSignature::Parameter &para
     hir::Value *position = number(index);
     hir::Value *kind = number(static_cast<int64_t>(parameter.kind));
     bool real = parameter.kind == ForeignKind::Float32 || parameter.kind == ForeignKind::Float64;
-    if (parameter.out) {
+    bool handle =
+        parameter.kind == ForeignKind::Handle || parameter.kind == ForeignKind::OptionalHandle;
+    if (parameter.out && handle) { // C is given NULL; the variable's old handle stays open
+        runtime(builder_.voidType(), "rt_foreign_out",
+                {position, builder_.constSigned(types_.hirType(Ty::Long), 0), kind});
+    } else if (parameter.out) {
         runtime(builder_.voidType(), real ? "rt_foreign_out_real" : "rt_foreign_out",
                 {position, real ? value.value : word(value), kind});
-    } else if (parameter.kind == ForeignKind::Handle ||
-               parameter.kind == ForeignKind::OptionalHandle) {
+    } else if (handle) {
         hir::Value *bits = builder_.refBits(types_.hirType(value.type), value.value);
         runtime(builder_.voidType(), "rt_foreign_handle",
                 {position, bits, number(parameter.closes ? 1 : 0)});
@@ -203,7 +207,7 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
     hir::Instruction *word = runtime(longT, "rt_foreign_call", operands);
     if (result == ForeignKind::Handle || result == ForeignKind::OptionalHandle)
         return makeHandle(target.external->resultHandle, word,
-                          result == ForeignKind::OptionalHandle, target.returnType);
+                          result == ForeignKind::OptionalHandle, target.returnType, false);
     if (result == ForeignKind::Void)
         return {nullptr, Own::Plain, Ty::Void};
     return fromWord(word, target.returnType);
@@ -215,10 +219,21 @@ void ForeignEmitter::writeBack(int index, const ForeignSignature::Parameter &par
     const Binding *binding = scopes_.findBinding(std::string(argument.children[0]->text));
     std::vector<hir::Value *> operands{number(index), number(static_cast<int64_t>(parameter.kind))};
     bool real = parameter.kind == ForeignKind::Float32 || parameter.kind == ForeignKind::Float64;
-    Val value = real ? Val{runtime(types_.hirType(Ty::Double), "rt_foreign_written_real", operands),
-                           Own::Plain, binding->type}
-                     : fromWord(runtime(types_.hirType(Ty::Long), "rt_foreign_written", operands),
-                                binding->type);
+    bool handle =
+        parameter.kind == ForeignKind::Handle || parameter.kind == ForeignKind::OptionalHandle;
+    Val value;
+    if (real) {
+        value = {runtime(types_.hirType(Ty::Double), "rt_foreign_written_real", operands),
+                 Own::Plain, binding->type};
+    } else {
+        hir::Value *word = runtime(types_.hirType(Ty::Long), "rt_foreign_written", operands);
+        if (handle) // the ownership starts here, as with a returned handle
+            value = makeHandle(parameter.handleType, word,
+                               parameter.kind == ForeignKind::OptionalHandle,
+                               context_.concrete(binding->type), true);
+        else
+            value = fromWord(word, binding->type);
+    }
     if (compilerMutation() == 1071) // mutation 1071: what C wrote is dropped
         return;
     if (binding->cell)

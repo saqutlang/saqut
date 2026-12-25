@@ -230,11 +230,11 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
         bool scalar = type && !handle && type->kind != ForeignKind::Array &&
                       type->kind != ForeignKind::String &&
                       type->kind != ForeignKind::OptionalString;
-        if (written.kind != NodeKind::Missing && (!type || (out && !scalar)))
+        if (written.kind != NodeKind::Missing && (!type || (out && !scalar && !handle)))
             report(DiagnosticCode::TypeMismatch, written,
                    std::string(out ? "an `out` parameter" : "a parameter") +
                        " of a C function cannot have this type",
-                   out ? "`out` takes a number or bool" : kParameterHint);
+                   out ? "`out` takes a number, bool or handle" : kParameterHint);
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(type ? type->type : Ty::Error);
         signature->parameters.push_back(

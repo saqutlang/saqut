@@ -1,0 +1,12 @@
+// PANIC: left NULL in an `out` parameter
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    int probe_open_out(tag : int, out made : Box);
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box;
+    probe_open_out(-1, out box);
+    return 0;
+}

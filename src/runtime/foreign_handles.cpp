@@ -128,15 +128,16 @@ void rt_foreign_handle_type(int32_t type, void (*closer)(int64_t)) {
     all.closers[type] = closer;
 }
 
-// The number of the handle for what C returned: 0 for NULL where `opt` allows it. A pointer that
-// is open already is the same handle again.
-int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional) {
+// The number of the handle for what C returned or wrote into an `out` parameter (`written`): 0 for
+// NULL where `opt` allows it. A pointer that is open already is the same handle again.
+int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional, int32_t written) {
     if (pointer == 0) {
         if (optional)
             return 0;
         const ForeignFrame &call = currentThread()->foreign;
         setForeignPanic("the C function `" + std::string(stringBytes(call.function)) +
-                        "` returned NULL; declare it `opt<...>` to accept that");
+                        (written ? "` left NULL in an `out` parameter" : "` returned NULL") +
+                        "; declare it `opt<...>` to accept that");
         rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
     }
     Table &all = table();

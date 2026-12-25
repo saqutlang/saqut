@@ -67,9 +67,11 @@ void ForeignEmitter::emitMaker(const StructInfo &handle) {
     makers_.push_back(maker);
 }
 
-Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType) {
-    hir::Value *id = builder_.callRuntime(types_.hirType(Ty::Long), "rt_foreign_handle_result",
-                                          {pointer, number(type), number(optional ? 1 : 0)});
+Val ForeignEmitter::makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType,
+                               bool written) {
+    hir::Value *id = builder_.callRuntime(
+        types_.hirType(Ty::Long), "rt_foreign_handle_result",
+        {pointer, number(type), number(optional ? 1 : 0), number(written ? 1 : 0)});
     hir::Value *bits = builder_.call(makers_[type], {id});
     return {builder_.bitsRef(types_.hirType(resultType), bits), Own::Owned, resultType};
 }

@@ -252,3 +252,17 @@ void probe_pool_give_and_wait(struct slot *slot, int released, int flag) {
     probe_raise(released);
     probe_wait_for(flag);
 }
+
+// `sqlite3_open` in small: the box comes through an `out` parameter, the result is a status. A
+// negative tag leaves NULL there.
+int probe_open_out(int tag, struct box **made) {
+    *made = probe_open(tag);
+    return tag < 0 ? 1 : 0;
+}
+void probe_open_two(struct box **first, struct box **second) {
+    *first = probe_open(91);
+    *second = probe_open(92);
+}
+// Writes nothing: what was in the parameter before the call stays.
+int probe_saw_null(struct box **made) { return *made == NULL; }
+int probe_open_out_maybe(int tag, struct box **made) { return probe_open_out(tag, made); }

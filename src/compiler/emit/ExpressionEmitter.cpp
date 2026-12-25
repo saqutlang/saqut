@@ -57,8 +57,14 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
         return transfers_.emitCopy(node);
     case NodeKind::ShareArgument:
     case NodeKind::MoveArgument:
-    case NodeKind::OutArgument: // the value C is given first (ForeignEmitter writes it back)
         return emitExpression(*node.children[0]);
+    case NodeKind::OutArgument: { // the value C is given first (ForeignEmitter writes it back)
+        Ty value = type.is(TyKind::Optional) ? type.element() : type;
+        // a handle is only written: the variable may have no value yet
+        if (value.is(TyKind::Struct) && value.structInfo()->externHandle)
+            return {types_.zeroValue(Ty::optionalOf(value)), Own::Plain, type};
+        return emitExpression(*node.children[0]);
+    }
     case NodeKind::Integer:
     case NodeKind::Double:
     case NodeKind::Bool:

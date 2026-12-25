@@ -9,6 +9,16 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+namespace {
+
+// `Ad` or `opt<Ad>` of an `extern` handle: C only writes it, it is not read first.
+bool isHandleType(Ty type) {
+    Ty value = type.is(TyKind::Optional) ? type.element() : type;
+    return value.is(TyKind::Struct) && value.structInfo()->externHandle;
+}
+
+} // namespace
+
 Ty CallChecker::checkExternCall(const SyntaxNode &node, FunctionInfo &target) {
     size_t count = node.children.size() - 1;
     if (count != target.parameters.size()) {
@@ -47,8 +57,21 @@ Ty CallChecker::checkExternCall(const SyntaxNode &node, FunctionInfo &target) {
                    "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
                        tyName(expected) + ", found " + tyName(actual));
     }
+    // an `out` handle gives its variable a value: only now, the later arguments are read before C
+    // runs
+    for (size_t i = 0; i < count; ++i)
+        if (target.external->parameters[i].out)
+            assignOutVariable(*node.children[i + 1]);
     uses_.recordCallTarget(node, target);
     return target.returnType;
+}
+
+void CallChecker::assignOutVariable(const SyntaxNode &argument) {
+    if (argument.kind != NodeKind::OutArgument || argument.children[0]->kind != NodeKind::Name)
+        return;
+    std::string name(argument.children[0]->text);
+    if (const Symbol *symbol = check_.scopes.lookup(name); symbol != nullptr && symbol->late)
+        const_cast<Symbol *>(symbol)->assigned = true;
 }
 
 // `out x`: `x` is a local variable of exactly the parameter's type. Its value goes to C first
@@ -87,7 +110,7 @@ void CallChecker::checkOutArgument(const SyntaxNode &argument, const FunctionInf
         report(DiagnosticCode::TypeMismatch, written,
                where + ": `out " + parameter + "` needs a variable of type " + tyName(expected) +
                    ", `" + std::string(written.text) + "` is " + tyName(symbol->type));
-    else if (symbol->late && !symbol->assigned)
+    else if (symbol->late && !symbol->assigned && !isHandleType(expected))
         report(DiagnosticCode::UninitializedVariable, written,
                "`" + std::string(written.text) + "` is passed as `out` before it has a value",
                "give it a value first: the C function may read it");

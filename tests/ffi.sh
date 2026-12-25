@@ -43,7 +43,7 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees double_close reuse reuse_many long_calls two_blocks missing panic_*; do
+for program in values out arrays strings deep threads errors_of_thread handles ownership optional frees out_handles double_close reuse reuse_many long_calls two_blocks missing panic_*; do
   program=${program%.sqt}
   capture "$SAQUT" run "$program.sqt"
   verify "run $program" "$program.sqt"
@@ -66,7 +66,7 @@ for program in reuse reuse_many; do
   verify "run $program with four workers" $program.sqt
 done
 
-for program in errors errors_handles later; do
+for program in errors errors_handles errors_out errors_moved later; do
   capture "$SAQUT" check "$program.sqt"
   [ "$code" = 1 ]
   check "check $program fails" $? "exit $code"

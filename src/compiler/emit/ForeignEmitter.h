@@ -50,7 +50,7 @@ class ForeignEmitter {
     hir::Function *emitOptionalLoader(size_t index);
     void emitCloserThunk(const StructInfo &handle);
     void emitMaker(const StructInfo &handle);
-    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType);
+    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType, bool written);
     hir::Value *number(int64_t value);
     hir::Value *word(const Val &value);
     void handOver(int index, const ForeignSignature::Parameter &parameter, const Val &value);

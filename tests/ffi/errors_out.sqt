@@ -1,0 +1,19 @@
+// ERROR: an `out` parameter of a C function cannot have this type
+// ERROR: cannot pass `fixed` as `out`: it is declared const
+// ERROR: `early` is read before it is assigned
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    void probe_close(box : Box);
+    Box probe_open(tag : int);
+    int probe_open_out(tag : int, out made : Box);
+    int probe_tag(box : Box);
+    void probe_text(out text : string);
+}
+
+int main() {
+    const fixed : Box = probe_open(1);
+    probe_open_out(1, out fixed);
+    let early : Box;
+    probe_open_out(probe_tag(early), out early);
+    return 0;
+}

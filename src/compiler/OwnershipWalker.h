@@ -145,6 +145,13 @@ class Walker {
               "write `copy` at the send to keep the value");
     }
 
+    // `out x` of an `extern` handle: the call writes `x` and does not read it.
+    bool isOutHandle(const SyntaxNode &argument) const {
+        Ty type = typeOf(argument);
+        Ty value = type.is(TyKind::Optional) ? type.element() : type;
+        return value.is(TyKind::Struct) && value.structInfo()->externHandle;
+    }
+
     Ty typeOf(const SyntaxNode &node) const {
         auto found = program_.types.find(&node);
         return found == program_.types.end() ? Ty::Error : found->second;

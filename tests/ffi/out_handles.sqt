@@ -1,0 +1,94 @@
+// `out x : Ad` and `out x : opt<Ad>`, as `sqlite3_open` gives its handle: the ownership starts when
+// C returns, the old handle of the variable stays open, NULL needs `opt`.
+// OUTPUT: 0 1
+// OUTPUT: 0 2 1
+// OUTPUT: 1 true
+// OUTPUT: 91 92 true
+// OUTPUT: 5;6;7; 0
+// OUTPUT: 9 10 11
+// OUTPUT: 12 13
+// OUTPUT: 22;21;
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+
+    Box probe_open(tag : int);
+    void probe_close(closes box : Box);
+    int probe_open_out(tag : int, out made : Box);
+    int probe_open_out_maybe(tag : int, out made : opt<Box>);
+    void probe_open_two(out first : Box, out second : opt<Box>);
+    int probe_saw_null(out made : opt<Box>);
+    int probe_tag(box : opt<Box>);
+    string probe_closed();
+    void probe_forget_closed();
+    c_long probe_busy(rounds : c_long);
+    int probe_double_closes();
+}
+
+void run(body : void()) {
+    body();
+}
+
+int reopen(box : Box) {
+    probe_open_out(10, out box); // the parameter gets a copy; the caller keeps its own
+    return probe_tag(box);
+}
+
+void takes(box : Box, done : channel<int>) {
+    done.send(probe_tag(box));
+}
+
+void dies(started : channel<int>) {
+    let first : Box;
+    let second : Box;
+    probe_open_out(21, out first);
+    probe_open_out(22, out second);
+    started.send(1);
+    let none : int[] = [];
+    print(none[0] as string);
+}
+
+int main() {
+    let box : Box;
+    let status : int = probe_open_out(1, out box);
+    print((status as string) + " " + (probe_tag(box) as string));
+    let first : Box = box;
+    status = probe_open_out(2, out box);
+    print((status as string) + " " + (probe_tag(box) as string) + " " + (probe_tag(first) as string));
+    let maybe : opt<Box> = first;
+    status = probe_open_out_maybe(-1, out maybe);
+    print((status as string) + " " + ((maybe == null) as string));
+    let one : Box;
+    let two : opt<Box>;
+    probe_open_two(out one, out two);
+    let tags : string = (probe_tag(one) as string) + " " + (probe_tag(two) as string);
+    print(tags + " " + ((probe_saw_null(out two) != 0) as string));
+    probe_forget_closed();
+    for (let i : int = 5; i < 8; i += 1) {
+        let made : Box;
+        probe_open_out(i, out made);
+        made.close();
+    }
+    print(probe_closed() + " " + (probe_double_closes() as string));
+    let kept : Box = probe_open(9);
+    let inside : int = reopen(kept);
+    let held : Box = probe_open(0);
+    run(void() {
+        probe_open_out(11, out held);
+    });
+    print((probe_tag(kept) as string) + " " + (inside as string) + " " + (probe_tag(held) as string));
+    let done : channel<int> = channel<int>(1);
+    let sent : Box;
+    probe_open_out(12, out sent);
+    spawn takes(move sent, done);
+    let received : int = done.receive() ?? -1;
+    probe_open_out(13, out sent); // the moved variable has a value again
+    print((received as string) + " " + (probe_tag(sent) as string));
+    probe_forget_closed();
+    spawn dies(done);
+    done.receive();
+    for (let i : int = 0; i < 100000 && probe_closed() != "22;21;"; i += 1) {
+        probe_busy(10000 as long);
+    }
+    print(probe_closed());
+    return 0;
+}
