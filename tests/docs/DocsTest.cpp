@@ -79,11 +79,11 @@ void wrapping() {
     std::string solid = "`" + std::string(90, 's') + " x`";
     out = joined(wrap(solid, kTerminalWidth));
     check("a code span with no place to break stays whole", out == solid + "|", out);
-    out = renderMarkdown("| `f(first, second)` | a value that needs a lot of room to be told here |\n"
-                         "|---|---|\n| `g(third, fourth)` | and another long explanation of what it does |\n",
-                         false);
-    check("a column does not break code that fits the terminal",
-          has(out, "`f(first, second)`") && has(out, "`g(third, fourth)`"), out);
+    std::string left = "`f(first : int, second : int, third : int)`";
+    std::string right = "`g(fourth : int, fifth : int, sixth : int)`";
+    out = renderMarkdown("| a | b |\n|---|---|\n| " + left + " | " + right + " |\n", false);
+    check("a column does not break code that fits the terminal", has(out, left) && has(out, right),
+          out);
 }
 
 void generics() {

@@ -71,7 +71,8 @@ std::vector<std::string_view> codePieces(std::string_view word) {
     size_t start = 0;
     for (size_t i = 0; i < word.size(); ++i) {
         inCode ^= word[i] == '`';
-        if (inCode && word[i] == ' ' && i > 0 && std::string_view(",;{").find(word[i - 1]) != std::string_view::npos) {
+        if (inCode && word[i] == ' ' && i > 0 &&
+            std::string_view(",;{").find(word[i - 1]) != std::string_view::npos) {
             pieces.push_back(word.substr(start, i - start));
             start = i + 1;
         }
