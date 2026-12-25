@@ -33,7 +33,7 @@ bool take(int64_t id, size_t adding, HttpOutgoingBody &body, std::string &why) {
     }
     HttpOutgoingBody &held = found->second;
     if (held.busy) {
-        why = "another thread is writing the body";
+        why = failedBecause(0, "another thread is writing the body");
         return false;
     }
     if (held.bodiless && adding > 0) {

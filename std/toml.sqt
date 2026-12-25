@@ -1237,7 +1237,7 @@ export Result<Toml> get(self : Toml, name : string) {
         return Error(tomlMismatch(tomlLabel(name), "a table", self), ErrorType.InvalidData);
     }
     let value : Toml = tomlMember(self, name) else {
-        return Error("key \"" + name + "\" is missing", ErrorType.InvalidData);
+        return Error("key \"" + name + "\" is missing", ErrorType.NotFound);
     };
     return value;
 }

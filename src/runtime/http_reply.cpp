@@ -38,7 +38,7 @@ bool httpClaim(int64_t id, HttpExchange &exchange, std::string &why) {
         return false;
     }
     if (found->second.reading) {
-        why = "the request body is being read";
+        why = failedBecause(0, "the request body is being read");
         return false;
     }
     exchange = std::move(found->second);

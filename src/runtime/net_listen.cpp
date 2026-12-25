@@ -89,7 +89,7 @@ Accepted tryAccept(NetRecord &record, int &descriptor, SocketAddress &peer, std:
             return Accepted::Failed;
         }
         if (armDescriptor(record.descriptor, IoDirection::Read) != WaitResult::Ready) {
-            why = "the listener cannot be watched";
+            why = failedBecause(0, "the listener cannot be watched");
             return Accepted::Failed;
         }
     }

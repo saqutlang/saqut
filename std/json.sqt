@@ -802,7 +802,7 @@ export Result<Json> get(self : Json, name : string) {
     }
     let contents : JsonContents = jsonContentsOf(self);
     let position : int = jsonFindName(contents, name) else {
-        return Error("field \"" + name + "\" is missing", ErrorType.InvalidData);
+        return Error("field \"" + name + "\" is missing", ErrorType.NotFound);
     };
     return contents.values[position];
 }

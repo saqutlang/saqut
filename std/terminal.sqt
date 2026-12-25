@@ -35,10 +35,10 @@ export Result<Size> size() {
     let cells : int[] = [];
     let status : int = sizeInto(cells);
     if (status == 1) {
-        return Error("size: standard output, input and error are not terminals");
+        return Error("size: standard output, input and error are not terminals", ErrorType.Unsupported);
     }
     if (status == 2) {
-        return Error("size: the terminal does not say its size");
+        return Error("size: the terminal does not say its size", ErrorType.Unsupported);
     }
     let found : Size = {columns = cells[0], rows = cells[1]};
     return found;

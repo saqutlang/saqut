@@ -59,7 +59,7 @@ Progress advance(NetRecord &record, Step step, TransportStep &done, int64_t &dea
         IoDirection wanted =
             done.state == StepState::WantsRead ? IoDirection::Read : IoDirection::Write;
         if (armDescriptor(record.descriptor, wanted, deadline) != WaitResult::Ready) {
-            why = "the connection cannot be watched";
+            why = failedBecause(0, "the connection cannot be watched");
             return Progress::Failed;
         }
     }
