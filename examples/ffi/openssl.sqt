@@ -1,0 +1,199 @@
+// Digests, HMAC and secure random bytes from OpenSSL's libcrypto. No encryption and no TLS.
+// Needs libcrypto.so.3 or libcrypto.so.4 at run time.
+//
+//   sha256(data), sha512(data), md5(data), sha3_256(data)  -> Result<byte[]>
+//   digest(algorithm, data)                                -> Result<byte[]>
+//   newHasher(algorithm) -> Result<Hasher>;  update(data), finish(), close()
+//   hmacSha256(key, data)                                  -> Result<byte[]>
+//   secureBytes(count)                                     -> Result<byte[]>
+//   hex(bytes)                                             -> string
+//
+// MD5 is here for old file formats only; it does not protect anything.
+//
+// OpenSSL keeps its error queue per operating system thread. Each failing call is followed by
+// `ERR_get_error` at once: no loop and no saQut function call in between, so the thread is
+// still the same one (DECISIONS.md K-171).
+
+extern "libcrypto.so.3", "libcrypto.so.4" {
+    handle Md;
+    handle MdCtx close(context) { EVP_MD_CTX_free(context); }
+
+    borrowed Md EVP_sha256();
+    borrowed Md EVP_sha512();
+    borrowed Md EVP_md5();
+    borrowed Md EVP_sha3_256();
+
+    opt<MdCtx> EVP_MD_CTX_new();
+    void EVP_MD_CTX_free(closes context : MdCtx);
+    // `engine` is always NULL
+    int EVP_DigestInit_ex(context : MdCtx, type : Md, engine : long);
+    int EVP_DigestUpdate(context : MdCtx, data : byte[], length : size_t);
+    int EVP_DigestFinal_ex(context : MdCtx, result : byte[], out length : uint);
+
+    // returns a pointer to `result` or NULL; `long` takes it without making a handle
+    long HMAC(type : Md, key : byte[], keyLength : int, data : byte[], length : size_t,
+              result : byte[], out resultLength : uint);
+
+    int RAND_bytes(result : byte[], count : int);
+
+    void ERR_clear_error();
+    c_ulong ERR_get_error();
+    void ERR_error_string_n(code : c_ulong, buffer : byte[], length : size_t);
+}
+
+export enum Algorithm { Sha256, Sha512, Md5, Sha3_256 }
+
+// EVP_MAX_MD_SIZE
+const largestDigest : int = 64;
+
+Md algorithmOf(algorithm : Algorithm) {
+    if (algorithm == Algorithm.Sha512) {
+        return EVP_sha512();
+    }
+    if (algorithm == Algorithm.Md5) {
+        return EVP_md5();
+    }
+    if (algorithm == Algorithm.Sha3_256) {
+        return EVP_sha3_256();
+    }
+    return EVP_sha256();
+}
+
+// The text of an error code that was already taken from the queue.
+Error failure(what : string, code : ulong) {
+    let text : string = "no details";
+    if (code != 0) {
+        let buffer : byte[] = byte.create(256);
+        ERR_error_string_n(code, buffer, buffer.length as ulong);
+        let end : int = buffer.indexOf(0) ?? buffer.length;
+        text = buffer.slice(0, end) as string;
+    }
+    ERR_clear_error();
+    return Error(what + ": " + text, ErrorType.Other, code as string);
+}
+
+// A digest that is fed piece by piece.
+export class Hasher {
+    private context : opt<MdCtx>;
+
+    Hasher(context : MdCtx) {
+        this.context = context;
+    }
+
+    public Result<void> update(data : byte[]) {
+        let context : MdCtx = this.context else {
+            return Error("update: the hasher is finished or closed", ErrorType.Closed);
+        };
+        ERR_clear_error();
+        if (EVP_DigestUpdate(context, data, data.length as ulong) != 1) {
+            let code : ulong = ERR_get_error();
+            return failure("EVP_DigestUpdate", code);
+        }
+        return;
+    }
+
+    // The digest of everything that was given. The hasher is closed afterwards.
+    public Result<byte[]> finish() {
+        let context : MdCtx = this.context else {
+            return Error("finish: the hasher is finished or closed", ErrorType.Closed);
+        };
+        let result : byte[] = byte.create(largestDigest);
+        let length : uint = 0;
+        ERR_clear_error();
+        let ok : int = EVP_DigestFinal_ex(context, result, out length);
+        if (ok != 1) {
+            let code : ulong = ERR_get_error();
+            this.context = null;
+            context.close();
+            return failure("EVP_DigestFinal_ex", code);
+        }
+        this.context = null;
+        context.close();
+        return result.slice(0, length as int);
+    }
+
+    public void close() {
+        let context : MdCtx = this.context else {
+            return;
+        };
+        this.context = null;
+        context.close();
+    }
+}
+
+export Result<Hasher> newHasher(algorithm : Algorithm) {
+    let type : Md = algorithmOf(algorithm);
+    ERR_clear_error();
+    let made : opt<MdCtx> = EVP_MD_CTX_new();
+    let context : MdCtx = made else {
+        let code : ulong = ERR_get_error();
+        return failure("EVP_MD_CTX_new", code);
+    };
+    if (EVP_DigestInit_ex(context, type, 0) != 1) {
+        let code : ulong = ERR_get_error();
+        context.close();
+        return failure("EVP_DigestInit_ex", code);
+    }
+    return new Hasher(context);
+}
+
+export Result<byte[]> digest(algorithm : Algorithm, data : byte[]) {
+    let hasher : Hasher = newHasher(algorithm)?;
+    hasher.update(data)?;
+    return hasher.finish();
+}
+
+export Result<byte[]> sha256(data : byte[]) {
+    return digest(Algorithm.Sha256, data);
+}
+
+export Result<byte[]> sha512(data : byte[]) {
+    return digest(Algorithm.Sha512, data);
+}
+
+export Result<byte[]> md5(data : byte[]) {
+    return digest(Algorithm.Md5, data);
+}
+
+export Result<byte[]> sha3_256(data : byte[]) {
+    return digest(Algorithm.Sha3_256, data);
+}
+
+export Result<byte[]> hmacSha256(key : byte[], data : byte[]) {
+    let type : Md = EVP_sha256();
+    let result : byte[] = byte.create(largestDigest);
+    let length : uint = 0;
+    ERR_clear_error();
+    let done : long = HMAC(type, key, key.length, data, data.length as ulong, result,
+                           out length);
+    if (done == 0) {
+        let code : ulong = ERR_get_error();
+        return failure("HMAC", code);
+    }
+    return result.slice(0, length as int);
+}
+
+// Bytes for keys, tokens and salts.
+export Result<byte[]> secureBytes(count : int) {
+    if (count < 0) {
+        return Error("secureBytes: the count is negative", ErrorType.InvalidArgument);
+    }
+    let result : byte[] = byte.create(count);
+    ERR_clear_error();
+    if (RAND_bytes(result, result.length) != 1) {
+        let code : ulong = ERR_get_error();
+        return failure("RAND_bytes", code);
+    }
+    return result;
+}
+
+// Two lowercase hexadecimal digits for every byte.
+export string hex(data : byte[]) {
+    let digits : byte[] = "0123456789abcdef" as byte[];
+    let text : byte[] = byte.create(0);
+    for (const value : byte in data) {
+        text.push(digits[(value >> 4) as int]);
+        text.push(digits[(value & 15) as int]);
+    }
+    return text as string;
+}
