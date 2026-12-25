@@ -315,6 +315,16 @@ void releasePage(Heap *heap, Page *page) {
         unmapPage(page, kPage);
 }
 
+// True when an empty page stays where it is: it is the only page of its class with room, so the next
+// request of that class would only set it up again. A loop that allocates and releases one block
+// next to full pages would otherwise unlink and link the page on every turn. Such a page counts as
+// idle (heapStats), and none is kept once the idle list is full.
+bool staysListed(const Heap *heap, const Page *page) {
+    return page->inPartial && page->partialPrevious == nullptr && page->partialNext == nullptr &&
+           heap->idleCount < config::kLocalIdlePages &&
+           compilerMutation() != 1060; // mutation 1060: every empty page leaves its list
+}
+
 void freeSmall(Heap *heap, Page *page, void *block) {
     auto *words = static_cast<int64_t *>(block);
     words[0] = kFreeBlockMarker;
@@ -323,6 +333,8 @@ void freeSmall(Heap *heap, Page *page, void *block) {
     if (compilerMutation() != 175) // mutation 175: the live count of the page never drops
         --page->live;
     if (page->live == 0) {
+        if (staysListed(heap, page))
+            return;
         if (page->inPartial)
             partialRemove(heap, page);
         releasePage(heap, page);
@@ -648,6 +660,10 @@ void heapAdopt(Heap *destination, Heap *source) {
     }
     for (Page *page = source->pages; page;) {
         Page *next = page->next;
+        if (page->live == 0 && compilerMutation() != 1061) { // mutation 1061: empty pages move too
+            page = next; // stays with `source`, which reuses it or gives it back
+            continue;
+        }
         if (page->inPartial)
             partialRemove(source, page);
         page->partialNext = page->partialPrevious = nullptr;
@@ -676,7 +692,12 @@ HeapStats heapStats(const Heap *heap) {
         stats.pages = stats.liveBlocks;
         return stats;
     }
+    stats.idlePages = heap->idleCount;
     for (const Page *page = heap->pages; page; page = page->next) {
+        if (page->live == 0) { // kept in its list (staysListed)
+            ++stats.idlePages;
+            continue;
+        }
         ++stats.pages;
         stats.liveBlocks += page->live;
         stats.liveBytes += (size_t)page->live * page->blockBytes;
@@ -686,7 +707,6 @@ HeapStats heapStats(const Heap *heap) {
         ++stats.liveBlocks;
         stats.liveBytes += page->requested;
     }
-    stats.idlePages = heap->idleCount;
     stats.largeObjects = heap->largeCount;
     return stats;
 }

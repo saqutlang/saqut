@@ -109,6 +109,35 @@ void emptiedPageIsTakenAgain() {
     heapDestroy(heap);
 }
 
+// A loop that allocates and releases one block next to a full page of the same class: the only page
+// with room stays in its list when it empties, counts as idle, and does not move to another heap.
+void onlyOpenPageStays() {
+    Heap *heap = heapCreate();
+    size_t perPage = (config::kHeapPageBytes - kPageHeaderBytes) / 256;
+    std::vector<void *> full;
+    for (size_t i = 0; i < perPage; ++i)
+        full.push_back(heapAlloc(heap, 256, BlockKind::Object));
+    void *block = heapAlloc(heap, 256, BlockKind::Object);
+    Page *open = heapPageOf(block);
+    heapFree(block);
+    check(heapMallocMode() || open->inPartial, "the only open page stays in its list");
+    HeapStats stats = heapStats(heap);
+    check(stats.liveBlocks == perPage, "the released block is not live");
+    check(heapMallocMode() || (stats.pages == 1 && stats.idlePages == 1),
+          "a kept empty page counts as idle");
+    Heap *destination = heapCreate();
+    heapAdopt(destination, heap);
+    check(heapStats(destination).liveBlocks == perPage, "the full page moved");
+    check(heapMallocMode() ||
+              (heapStats(destination).idlePages == 0 && heapStats(heap).idlePages == 1),
+          "the empty page stayed with its heap");
+    for (void *held : full)
+        heapFree(held);
+    check(heapStats(destination).liveBlocks == 0, "the moved blocks were released");
+    heapDestroy(heap);
+    heapDestroy(destination);
+}
+
 // K-117: an isolate keeps kLocalIdlePages empty pages, the next ones go to the process-wide pool
 // (at most kSharedIdlePages), the rest are unmapped; a new page is taken from the local list first,
 // then the pool.
@@ -460,6 +489,7 @@ int heapTests() {
     allocFreeReuse();
     pageFillsAndEmpties();
     emptiedPageIsTakenAgain();
+    onlyOpenPageStays();
     idlePagesAreBounded();
     sharedPoolAcrossThreads();
     largeObjects();
