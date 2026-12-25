@@ -522,8 +522,28 @@ TEST(array_literal_shapes) {
         parseExpressionText("[a + 1][0]").shape(),
         std::string(
             "(Index (ArrayLiteral (Binary \"+\" (Name \"a\") (Integer \"1\"))) (Integer \"0\"))"));
-    Parsed trailing = parseUnit("let a : int[] = [1, 2,];");
-    CHECK(trailing.sink.errorCount() >= 1u);
+}
+
+// DECISIONS.md K-165: one comma may follow the last element of an array literal.
+TEST(array_literal_trailing_comma) {
+    CHECK_EQ(parseExpressionText("[1, 2,]").shape(),
+             std::string("(ArrayLiteral (Integer \"1\") (Integer \"2\"))"));
+    CHECK_EQ(parseExpressionText("[[1,], [],]").shape(),
+             std::string("(ArrayLiteral (ArrayLiteral (Integer \"1\")) (ArrayLiteral))"));
+    CHECK_EQ(parseUnit("let a : int[] = [\n    1,\n    2, // last\n];").codes(), std::string(""));
+    CHECK_EQ(parseUnit("let a : int[] = [1 /* one */, /* none */ ];").codes(), std::string(""));
+    // a lone or doubled comma stays an error, one for each run of commas
+    for (const char *wrong :
+         {"let a : int[] = [,];", "let a : int[] = [, 1];", "let a : int[] = [1,,2];",
+          "let a : int[] = [1, 2,,];", "let a : int[] = [,,,];"}) {
+        Parsed parsed = parseUnit(wrong);
+        CHECK_EQ(parsed.codes(), std::string("ExpectedExpression"));
+    }
+    // other lists keep their rule
+    CHECK(parseUnit("int main() { f(1,); }").sink.errorCount() >= 1u);
+    CHECK(parseUnit("void f(a : int,) { }").sink.errorCount() >= 1u);
+    CHECK(parseUnit("let p : P = {x = 1,};").sink.errorCount() >= 1u);
+    CHECK(parseUnit("let m : Map<int, int,> = null;").sink.errorCount() >= 1u);
     Parsed unclosed = parseUnit("let a : int[] = [1, 2;");
     CHECK(unclosed.sink.errorCount() >= 1u);
 }

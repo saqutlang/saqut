@@ -418,19 +418,33 @@ void Parser::checkVariadicPlacement(const SyntaxNode &list) {
     }
 }
 
-// Array literal `[a, b, c]` (DECISIONS.md L-9.2); `[]` is an empty literal. A trailing comma is
-// an error (strict choice, like enum members).
+// Array literal `[a, b, c]` (DECISIONS.md L-9.2); `[]` is an empty literal. One comma may follow
+// the last element (K-165); a comma with no element before it is an error.
 const SyntaxNode *Parser::parseArrayLiteral() {
     size_t begin = advance().span.begin;
     SyntaxNode *node = makeNode(NodeKind::ArrayLiteral, begin);
-    if (!at(TokenKind::RightBracket)) {
-        do {
-            node->children.push_back(parseExpression());
-        } while (accept(TokenKind::Comma));
+    while (!at(TokenKind::RightBracket)) {
+        if (at(TokenKind::Comma)) {
+            rejectExtraComma(DiagnosticCode::ExpectedExpression, "an array element");
+            continue;
+        }
+        node->children.push_back(parseExpression());
+        if (!accept(TokenKind::Comma))
+            break;
     }
     expect(TokenKind::RightBracket, "array literal closing");
     node->span = spanFrom(begin);
     return node;
+}
+
+// The whole run of commas is skipped, so one mistake gives one error.
+void Parser::rejectExtraComma(DiagnosticCode code, const char *expected) {
+    // mutation 1021: a doubled or lone comma is accepted
+    if (compilerMutation() != 1021)
+        error(code, spanOf(current()), std::string(expected) + " was expected before `,`",
+              "remove the extra `,`: only one comma may follow the last item");
+    while (accept(TokenKind::Comma)) {
+    }
 }
 
 // Struct literal `{field = expression, ...}`: only in expression position; an empty `{}` is an

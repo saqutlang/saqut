@@ -548,8 +548,8 @@ SyntaxNode *Parser::parseClass() {
     return node;
 }
 
-// `enum Name { A, B = 2, C }`: a value is only an integer literal; no trailing comma (strict
-// choice).
+// `enum Name { A, B = 2, C }`: a value is only an integer literal. One comma may follow the last
+// member (DECISIONS.md K-165).
 SyntaxNode *Parser::parseEnum() {
     size_t begin = advance().span.begin;
     std::string_view name;
@@ -560,33 +560,37 @@ SyntaxNode *Parser::parseEnum() {
               "an enum name was expected, found: " + describe(current()));
     SyntaxNode *node = makeNode(NodeKind::Enum, begin, name);
     if (expect(TokenKind::LeftBrace, "enum body")) {
-        if (!at(TokenKind::RightBrace)) {
-            do {
-                if (!at(TokenKind::Identifier)) {
-                    error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-                          "an enum member name was expected, found: " + describe(current()));
-                    break;
+        while (!at(TokenKind::RightBrace)) {
+            if (at(TokenKind::Comma)) {
+                rejectExtraComma(DiagnosticCode::ExpectedIdentifier, "an enum member name");
+                continue;
+            }
+            if (!at(TokenKind::Identifier)) {
+                error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                      "an enum member name was expected, found: " + describe(current()));
+                break;
+            }
+            Token member = advance();
+            SyntaxNode *item = makeNode(NodeKind::EnumMember, member.span.begin, member.text);
+            if (accept(TokenKind::Equal)) {
+                if (at(TokenKind::IntegerLiteral)) {
+                    if (current().wide)
+                        error(DiagnosticCode::NumberTooLarge, spanOf(current()),
+                              "number too large (maximum 18446744073709551615)");
+                    item->integerValue = advance().integerValue;
+                    item->hasValue = true;
+                } else {
+                    error(DiagnosticCode::InvalidEnumValue, spanOf(current()),
+                          "an enum value must be an integer literal, found: " +
+                              describe(current()));
+                    while (!at(TokenKind::Comma) && !at(TokenKind::RightBrace) && !atEnd())
+                        advance();
                 }
-                Token member = advance();
-                SyntaxNode *item = makeNode(NodeKind::EnumMember, member.span.begin, member.text);
-                if (accept(TokenKind::Equal)) {
-                    if (at(TokenKind::IntegerLiteral)) {
-                        if (current().wide)
-                            error(DiagnosticCode::NumberTooLarge, spanOf(current()),
-                                  "number too large (maximum 18446744073709551615)");
-                        item->integerValue = advance().integerValue;
-                        item->hasValue = true;
-                    } else {
-                        error(DiagnosticCode::InvalidEnumValue, spanOf(current()),
-                              "an enum value must be an integer literal, found: " +
-                                  describe(current()));
-                        while (!at(TokenKind::Comma) && !at(TokenKind::RightBrace) && !atEnd())
-                            advance();
-                    }
-                }
-                item->span = spanFrom(member.span.begin);
-                node->children.push_back(item);
-            } while (accept(TokenKind::Comma));
+            }
+            item->span = spanFrom(member.span.begin);
+            node->children.push_back(item);
+            if (!accept(TokenKind::Comma))
+                break;
         }
         expect(TokenKind::RightBrace, "enum closing");
     }

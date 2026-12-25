@@ -124,6 +124,7 @@ class Parser {
     const SyntaxNode *parseLambda();
     const SyntaxNode *parseStructLiteral();
     const SyntaxNode *parseArrayLiteral();
+    void rejectExtraComma(DiagnosticCode code, const char *expected);
     const SyntaxNode *parseMoveCopyMisplaced();
     const SyntaxNode *parseSpreadMisplaced();
     void checkVariadicPlacement(const SyntaxNode &list);
@@ -213,7 +214,7 @@ class Parser {
     std::unordered_set<TokenKind> memberWords_; // words of K-150 the file has as members
     // names that are generic functions here: declared in this file or imported
     std::unordered_set<std::string_view> genericNames_;
-    bool script_ = false;                       // the last statement needs no `;`
+    bool script_ = false; // the last statement needs no `;`
     bool deferBodies_ = false;
     size_t lastDiagnosticOffset_ = static_cast<size_t>(-1);
     SyntaxArena arena_;

@@ -111,6 +111,16 @@ printf 'export Result<void> work() { return; }\nexport void inside() { work(); }
 printf 'import { inside } from "warn_lib.sqt";\nint main() { inside(); return 0; }\n' > uses_warn.sqt
 run check uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "the warnings of an imported file are not shown" $? "$code $err"
 
+# one comma may follow the last element of an array literal and of an enum (K-165)
+printf 'enum E {\n    A,\n    B = 5, // last\n}\nint main() {\n    let a : int[] = [\n        1,\n        2, // last\n    ];\n    let b : E = E.B;\n    return a.length + (b as int);\n}\n' >commas.sqt
+run run commas.sqt; [ "$code" = 7 ] && [ -z "$out$err" ]; check "trailing commas run" $? "$code $out $err"
+printf 'int main() { let a : int[] = [1,,2]; return 0; }\n' >doubled.sqt
+run check doubled.sqt; expect "a doubled comma" 1 'doubled.sqt:1:33: error: an array element was expected before `,` [ExpectedExpression]'
+[ "$(grep -c ' error: ' .err)" = 1 ]; check "a doubled comma: one error" $? "$err"
+printf 'enum E { , }\nint main() { return 0; }\n' >lone.sqt
+run check lone.sqt; expect "a lone comma in an enum" 1 'lone.sqt:1:10: error: an enum member name was expected before `,`'
+[ "$(grep -c ' error: ' .err)" = 1 ]; check "a lone comma in an enum: one error" $? "$err"
+
 # the hint of a reserved word
 printf 'static int count = 0;\nint main() { return 0; }\n' > static.sqt
 run check static.sqt; expect "static says what to write instead" 1 "hint: there are no static members: instead of a static method write a function at file level"

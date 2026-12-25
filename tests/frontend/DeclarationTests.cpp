@@ -51,8 +51,8 @@ TEST(let_untyped_diagnostic) {
 
 // Half written declarations recover: what follows is still parsed.
 TEST(let_untyped_recovery) {
-    for (const char *broken : {"let a = ;", "let p = new ;", "let p = new (;", "let a = -;",
-                               "let a = new Box<;"}) {
+    for (const char *broken :
+         {"let a = ;", "let p = new ;", "let p = new (;", "let a = -;", "let a = new Box<;"}) {
         Parsed parsed = parseUnit(std::string(broken) + "\nlet after : int = 2;");
         CHECK(!parsed.sink.diagnostics().empty());
         CHECK_EQ(parsed.tree.progressGuardTrips, 0u);
@@ -182,7 +182,8 @@ TEST(class_same_field_two_times_is_parsed) {
 }
 
 TEST(class_constructor_and_generic_scope_outside) {
-    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(), std::string("")); // DECISIONS.md L-7.5
+    CHECK_EQ(parseUnit("class A { A(x : int) { } }").codes(),
+             std::string("")); // DECISIONS.md L-7.5
     CHECK_EQ(parseUnit("class A { A(x : int) { } }").count(NodeKind::Method), 1u);
     CHECK_EQ(parseUnit("class Box<T> { }").codes(), std::string("")); // DECISIONS.md L-7.7
 }
@@ -211,8 +212,17 @@ TEST(enum_valued) {
     CHECK_EQ(e->children[3]->integerValue, 255u);
     CHECK_EQ(parseUnit("enum E { A = \"x\" }").codes(), std::string("InvalidEnumValue"));
     CHECK_EQ(parseUnit("enum E { A = -1 }").codes(), std::string("InvalidEnumValue"));
-    CHECK_EQ(parseUnit("enum E { A, }").codes(),
-             std::string("ExpectedIdentifier")); // no trailing comma
+}
+
+// DECISIONS.md K-165: one comma may follow the last member.
+TEST(enum_trailing_comma) {
+    Parsed parsed = parseUnit("enum E {\n    A,\n    B = 5, // last\n}");
+    CHECK_EQ(parsed.codes(), std::string(""));
+    CHECK_EQ(parsed.count(NodeKind::EnumMember), 2u);
+    CHECK_EQ(parseUnit("enum E { A, }").codes(), std::string(""));
+    for (const char *wrong : {"enum E { , }", "enum E { , A }", "enum E { A,, B }",
+                              "enum E { A, B,, }", "enum E { A = 1,, }"})
+        CHECK_EQ(parseUnit(wrong).codes(), std::string("ExpectedIdentifier"));
 }
 
 TEST(enum_empty) {
