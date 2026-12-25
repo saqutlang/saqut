@@ -34,7 +34,7 @@ int main() {
 }
 ```
 
-> **Status: beta.** The language core works and is tested heavily, but details may still change. Parts marked *beta* in the table below are less settled than the core. Networking is not available yet.
+> **Status: beta.** The language core works and is tested heavily, but details may still change. Parts marked *beta* in the table below are less settled than the core.
 
 ## Highlights
 
