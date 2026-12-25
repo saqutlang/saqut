@@ -5,7 +5,7 @@
 > `INCONSISTENCIES.md` (silindi, git geçmişinde), git geçmişi (`v2` = `ecdf44b`).
 > İşaret: **SORU** = karar bekliyor. Karar verilince madde buradan silinir, karar `DECISIONS.md`'ye yazılır.
 
-## 1. Durum (2026-12-18)
+## 1. Durum (ESKİ, 2026-12-18; güncel sıra 1b'de)
 
 **Backend (bitti):** LightIR, HeavyIR (verifier, parser/printer, indirgeme, Builder API #310), TypeDesc v2, iteratif drop,
 rc-opt (blok içi), DWARF (JIT + AOT), lldb testleri, yığın referansları (`stackref`, `bound`), fonksiyon tabloları
@@ -38,7 +38,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **En önceliksiz (kullanıcı, 2026-12-24):** her dosyanın başına açıklama, fonksiyonların çoğuna Türkçe yorum; koda dokunulmaz.
 
-## 2. Sıradaki iş
+## 2. Sıradaki iş (ESKİ, 2026-12-18)
 
 1. **#309 kapanışı:** normal + ASan tüm takım; mutasyon taramaları (`compiler_mutation.sh` 0–95, `frontend_mutation.sh` 0–66,
    `builder_mutation.sh`, `rcopt_mutation.sh`; ASan listesi `12|40|41|42|49|54|58|59`, mutasyon 90'a dikkat); fuzz satırı
