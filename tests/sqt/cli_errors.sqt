@@ -13,7 +13,8 @@
 // OUTPUT: unknown command 'restor', did you mean restore?
 // OUTPUT: unknown option --force
 // OUTPUT: missing argument <from>
-// OUTPUT: argument: there is no argument "nope"
+// OUTPUT: unreached null
+// OUTPUT: false null null 0 0 false
 // OUTPUT: command line declaration of t: option --a declared twice
 // OUTPUT: command line declaration of t: option -a declared twice
 // OUTPUT: command line declaration of t: argument x declared twice
@@ -56,14 +57,19 @@ int main() {
     fails(commands, ["restor"]);
     fails(commands, ["--force"]);
     fails(commands, ["restore"]);
+    let top : CliResult = commands.parse([]) catch e {
+        print(e.message);
+        return 1;
+    };
+    print("unreached " + (top.argument("from") ?? "null"));
     let given : CliResult = cli.parse(["s"]) catch e {
         print(e.message);
         return 1;
     };
-    let nope : string = given.argument("nope") catch e {
-        yield e.message;
-    };
-    print(nope);
+    // declared but not given: nothing
+    print(given.flag("verbose").toString() + " " + (given.option("output") ?? "null") + " " +
+          (given.option("verbose") ?? "null") + " " + given.values("output").length.toString() + " " +
+          given.count("verbose").toString() + " " + (given.argument("source") == null).toString());
 
     let a : Cli = newCli("t", "");
     a.flag("a", "", "");

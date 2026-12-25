@@ -32,8 +32,9 @@ Result<void> run(words : string[]) {
     let names : string[] = given.rest();
     let count : int = 1;
     if (given.command() != null) {
-        count = int.parse(given.argument("count")?)?;
-        names = [given.argument("name")?];
+        // both are required arguments of `times`, so `parse` has made sure they are there
+        count = int.parse(given.argument("count") ?? "")?;
+        names = [given.argument("name") ?? ""];
     }
     if (names.length == 0) {
         log.warn("nobody to greet, see --help");

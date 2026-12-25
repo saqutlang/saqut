@@ -193,6 +193,8 @@ string logLevelShown(level : LogLevel, colored : bool) {
 // Writes to standard error. When that fails there is no place left to say so.
 void logToErrors(line : string) {
     logWriteStderr(line) catch e {
+        // empty on purpose: standard error is the last place to report to, and a logger must not
+        // end the program because nobody is listening
         return;
     };
 }

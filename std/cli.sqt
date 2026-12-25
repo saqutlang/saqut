@@ -2,7 +2,7 @@
 // The command line of a program: options, flags, arguments, subcommands and the help text made from
 // them. The program declares what it takes and parses the words of `args()` of "sys". Nothing here
 // ends the program or prints. A mistake in the declarations is an error of `parse`, not a panic.
-// Panic codes: none.
+// Panic codes of `__panic`: 21 = the result is asked about a name that was never declared.
 
 import { min, max } from "math";
 
@@ -38,6 +38,7 @@ export struct Cli {
 
 // What `parse` found on a command line.
 export struct CliResult {
+    root : Cli; // the Cli that parsed
     reached : Cli; // the deepest command the line named
     commandNames : string[];
     declared : string[]; // names of the arguments of `reached`
@@ -400,7 +401,7 @@ export Result<CliResult> parse(self : Cli, words : string[]) {
     if (problem != null) {
         return Error("command line declaration of " + (problem ?? ""));
     }
-    let found : CliResult = {reached = self, commandNames = [], declared = [], found = [],
+    let found : CliResult = {root = self, reached = self, commandNames = [], declared = [], found = [],
                              restWords = [], optionNames = [], optionValues = [], helpWanted = false};
     let reader : CliReader = {words = words, at = 0, optionsEnded = false, found = found,
                               position = 0};
@@ -431,8 +432,40 @@ export Result<CliResult> parse(self : Cli, words : string[]) {
 
 // ======== the result
 
+// True when the command or one below it declares the option or flag, or the positional argument.
+// Every command counts, so that what the user typed never decides whether a question is a mistake.
+bool cliDeclares(root : Cli, name : string, positional : bool) {
+    let open : Cli[] = [root];
+    while (open.length > 0) {
+        let cli : Cli = open[open.length - 1];
+        open.removeAt(open.length - 1);
+        if (positional) {
+            for (const each : CliArgument in cli.arguments) {
+                if (each.name == name) {
+                    return true;
+                }
+            }
+        } else if (cliLong(cli, name) != null) {
+            return true;
+        }
+        for (const child : Cli in cli.commands) {
+            open.push(child);
+        }
+    }
+    return false;
+}
+
+// Asking about a name that was never declared is a mistake of the program: a panic, so that a
+// misspelt name does not quietly answer "not given".
+void cliRequire(result : CliResult, name : string, positional : bool) {
+    if (!cliDeclares(result.root, name, positional)) {
+        __panic(21);
+    }
+}
+
 // The value of an option, the last one when it was given several times; null when it was not.
 export opt<string> option(self : CliResult, name : string) {
+    cliRequire(self, name, false);
     for (let i : int = self.optionNames.length - 1; i >= 0; i -= 1) {
         if (self.optionNames[i] == name) {
             return self.optionValues[i];
@@ -443,6 +476,7 @@ export opt<string> option(self : CliResult, name : string) {
 
 // Every value of an option that was given several times, in order.
 export string[] values(self : CliResult, name : string) {
+    cliRequire(self, name, false);
     let all : string[] = [];
     for (let i : int = 0; i < self.optionNames.length; i += 1) {
         if (self.optionNames[i] == name) {
@@ -454,11 +488,13 @@ export string[] values(self : CliResult, name : string) {
 
 // True when the flag or option was given. Flags are asked by their long name.
 export bool flag(self : CliResult, name : string) {
+    cliRequire(self, name, false);
     return self.optionNames.contains(name);
 }
 
 // How many times it was given, for example 3 for `-vvv`.
 export int count(self : CliResult, name : string) {
+    cliRequire(self, name, false);
     let count : int = 0;
     for (const each : string in self.optionNames) {
         if (each == name) {
@@ -468,24 +504,22 @@ export int count(self : CliResult, name : string) {
     return count;
 }
 
-// A positional argument by its name. An error when it was left out or there is no such argument;
-// a required one is always there.
-export Result<string> argument(self : CliResult, name : string) {
+// A positional argument by its name, null when it was left out (a required one of the command
+// that was reached is always there: `parse` fails without it).
+export opt<string> argument(self : CliResult, name : string) {
+    cliRequire(self, name, true);
     let at : int = self.declared.indexOf(name) else {
-        return Error("argument: there is no argument \"" + name + "\"");
+        return null;
     };
     if (at >= self.found.length) {
-        return Error("missing argument <" + name + ">");
+        return null;
     }
     return self.found[at];
 }
 
 // True when the positional argument `name` was given.
 export bool has(self : CliResult, name : string) {
-    let at : int = self.declared.indexOf(name) else {
-        return false;
-    };
-    return at < self.found.length;
+    return self.argument(name) != null;
 }
 
 // The words that `restArguments` took, in order.

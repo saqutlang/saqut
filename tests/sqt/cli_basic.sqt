@@ -31,9 +31,7 @@ Cli build() {
 }
 
 string show(given : CliResult) {
-    let source : string = given.argument("source") catch e {
-        yield e.message;
-    };
+    let source : string = given.argument("source") ?? "null";
     return (given.option("output") ?? "null") + " " + given.flag("verbose").toString() + " " +
            given.count("verbose").toString() + " [" + source + "]";
 }
@@ -41,12 +39,12 @@ string show(given : CliResult) {
 Result<void> run() {
     let cli : Cli = build();
     let first : CliResult = cli.parse(["--output", "out.txt", "-vv", "--verbose", "src", "-"])?;
-    print(show(first) + " [" + first.argument("dest")? + "] dest=false rest=" +
+    print(show(first) + " [" + (first.argument("dest") ?? "null") + "] dest=false rest=" +
           first.rest().length.toString());
     let second : CliResult = cli.parse(["-ob", "-v", "a", "b.txt", "--", "-x", "--", "-5"])?;
     print((second.option("output") ?? "") + " " + second.flag("verbose").toString() + " " +
-          second.count("verbose").toString() + " [" + second.argument("source")? + "] [" +
-          second.argument("dest")? + "] dest=" + second.has("dest").toString() + " rest=" +
+          second.count("verbose").toString() + " [" + (second.argument("source") ?? "null") + "] [" +
+          (second.argument("dest") ?? "null") + "] dest=" + second.has("dest").toString() + " rest=" +
           second.rest().length.toString());
     print("rest [" + second.rest().join("] [") + "]");
     let many : CliResult = cli.parse(["-o", "a", "--output=b", "-oc", "s"])?;
@@ -54,20 +52,18 @@ Result<void> run() {
     let glued : CliResult = cli.parse(["-vofile.txt", "s"])?;
     print("glued " + (glued.option("output") ?? "") + " " + glued.flag("verbose").toString());
     let empty : CliResult = cli.parse(["--output=", "a=b"])?;
-    print("equals [" + (empty.option("output") ?? "null") + "] [" + empty.argument("source")? + "]");
+    print("equals [" + (empty.option("output") ?? "null") + "] [" + (empty.argument("source") ?? "null") + "]");
     let negative : CliResult = cli.parse(["-5", "-"])?;
-    print("negative " + negative.argument("source")? + " " + negative.argument("dest")?);
+    print("negative " + (negative.argument("source") ?? "null") + " " + (negative.argument("dest") ?? "null"));
     let plain : CliResult = cli.parse(["s"])?;
-    let dest : string = plain.argument("dest") catch e {
-        yield "null";
-    };
+    let dest : string = plain.argument("dest") ?? "null";
     print("none " + (plain.command() == null).toString() + " " + (plain.option("output") ?? "null") +
           " " + dest);
     let restored : CliResult = cli.parse(["-v", "restore", "-f", "x.tar"])?;
     print("command " + (restored.command() ?? "") + " force=" + restored.flag("force").toString() +
-          " from=" + restored.argument("from")? + " verbose=" + restored.flag("verbose").toString());
+          " from=" + (restored.argument("from") ?? "null") + " verbose=" + restored.flag("verbose").toString());
     let nested : CliResult = cli.parse(["remote", "add", "origin"])?;
-    print("nested " + (nested.command() ?? "") + " " + nested.argument("name")?);
+    print("nested " + (nested.command() ?? "") + " " + (nested.argument("name") ?? "null"));
     let dashed : CliResult = cli.parse(["--output=-v", "s"])?;
     print("value " + (dashed.option("output") ?? ""));
     return;

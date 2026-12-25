@@ -83,6 +83,8 @@ const char *panicMessage(int32_t code) {
         return "the JSON value is not of the kind this operation needs";
     case PANIC_TOML_KIND:
         return "the TOML value is not of the kind this operation needs";
+    case PANIC_CLI_NAME:
+        return "the name is not defined on this Cli";
     case PANIC_DECIMAL_OVERFLOW:
         return "decimal overflow";
     case PANIC_DIV_ZERO:
