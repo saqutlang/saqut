@@ -23,6 +23,21 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **Kapalı v2 issue'ları:** #307, #308, #309, #310, #311, #312, #313, #315, #328, #329, #331, #332, #333. **Faz 1 bitti** (v2 = 6c10844; normal + ASan + tüm mutasyon taramaları + fuzz yeşil). #319 (weak) silindi.
 
+## 1b. 2.0'a kalanlar ve 2.0'dan sonrası (2026-12-25; güncel sıra budur)
+
+**2.0'a kalanlar:** (1) açılırken ölen thread'in kaynak sızıntısı (K-162 açığı); (2) site sayfalarının `docs/site/`'a alınması, `EXPECTED_MISSING` boşalır, CHANGELOG "site" sütunu kapanır; (3) ASan, sonra bir kez TSan; (4) kullanıcının onayıyla rc, ardından 2.0.0.
+
+**2.0'dan hemen sonra, bu sırayla** (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
+1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
+2. **MCP sunucusu (2.1).**
+3. **Getter ve setter (2.1)**; `defer` (2.1 önerisi).
+4. **İyileştirme özeti, grafikle.**
+5. **LSP eksikleri:** import edenlerde de "kullanımları bul", yeniden adlandırma.
+6. **HTTPS/TLS:** 2.0'da yok, önünde nginx çalışır; FFI gelince sistemdeki OpenSSL ile yapılıp yapılamayacağı bakılır.
+7. **2.2:** `Symbol`. **Konuşulacak, karar değil:** `static`'in kapsamı, `is` ve birleşik tipler, struct'ın `Map` anahtarı olması, derlenmiş std'nin önbelleği.
+
+**En önceliksiz (kullanıcı, 2026-12-24):** her dosyanın başına açıklama, fonksiyonların çoğuna Türkçe yorum; koda dokunulmaz.
+
 ## 2. Sıradaki iş
 
 1. **#309 kapanışı:** normal + ASan tüm takım; mutasyon taramaları (`compiler_mutation.sh` 0–95, `frontend_mutation.sh` 0–66,
