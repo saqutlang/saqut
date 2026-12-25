@@ -19,6 +19,7 @@
 #include "compiler/emit/CountedLoopEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
 #include "compiler/emit/EmitterContext.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/ExternEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
@@ -105,13 +106,15 @@ class HirEmitter {
     emit::TextEmitter texts_{context_, counting_,  flow_,    locals_,
                              objects_, optionals_, strings_, types_};
     emit::HandleEmitter handles_{context_, conversions_, counting_, flow_, optionals_, types_};
-    emit::ResultEmitter results_{context_, conversions_, counting_, expressions_, flow_,
-                                 locals_,  optionals_,   scopes_,   statements_,  types_};
+    emit::ErrorEmitter errors_{context_, counting_, optionals_, types_};
+    emit::ResultEmitter results_{context_,     conversions_, counting_, errors_,
+                                 expressions_, flow_,        locals_,   optionals_,
+                                 scopes_,      statements_,  types_};
     emit::ChoiceEmitter choices_{context_,   conversions_, counting_,   expressions_,
                                  flow_,      forEach_,     locals_,     loops_,
                                  optionals_, scopes_,      statements_, types_};
-    emit::SwitchEmitter switches_{context_, conversions_, counting_,   expressions_, flow_,
-                                  locals_,  scopes_,      statements_, types_};
+    emit::SwitchEmitter switches_{context_, conversions_, counting_, errors_,     expressions_,
+                                  flow_,    locals_,      scopes_,   statements_, types_};
     emit::StatementEmitter statements_{
         context_,     arrays_,    cells_,   choices_, constructors_, conversions_, counting_,
         expressions_, flow_,      forEach_, globals_, lambdas_,      locals_,      locks_,

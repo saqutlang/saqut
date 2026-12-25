@@ -122,7 +122,6 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
         if (writes && name == "cause" && base.structInfo() == program_.errorStruct) {
             report(DiagnosticCode::InvalidOperandType, node, "the `cause` of an Error is read only",
                    "wrap it instead: `Error(\"message\", cause)`");
-            return found(std::nullopt);
         }
         return found(MemberSignature{BuiltinMember::StructField, false, field, {}, 0});
     }

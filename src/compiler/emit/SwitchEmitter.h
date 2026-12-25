@@ -9,6 +9,7 @@ namespace saqut::compiler::emit {
 
 class ConversionEmitter;
 class CountingEmitter;
+class ErrorEmitter;
 class ExpressionEmitter;
 class FlowEmitter;
 class LocalEmitter;
@@ -19,11 +20,12 @@ class TypeEmitter;
 class SwitchEmitter {
   public:
     SwitchEmitter(EmitterContext &context, ConversionEmitter &conversions,
-                  CountingEmitter &counting, ExpressionEmitter &expressions, FlowEmitter &flow,
+                  CountingEmitter &counting, ErrorEmitter &errors, ExpressionEmitter &expressions,
+                  FlowEmitter &flow,
                   LocalEmitter &locals, ScopeEmitter &scopes, StatementEmitter &statements,
                   TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
-          state_(context.state), conversions_(conversions), counting_(counting),
+          state_(context.state), conversions_(conversions), counting_(counting), errors_(errors),
           expressions_(expressions), flow_(flow), locals_(locals), scopes_(scopes),
           statements_(statements), types_(types) {}
     Val emitEnumValue(const frontend::SyntaxNode &node);
@@ -41,6 +43,7 @@ class SwitchEmitter {
     FunctionState &state_;
     ConversionEmitter &conversions_;
     CountingEmitter &counting_;
+    ErrorEmitter &errors_;
     ExpressionEmitter &expressions_;
     FlowEmitter &flow_;
     LocalEmitter &locals_;

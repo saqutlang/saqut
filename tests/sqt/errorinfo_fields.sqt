@@ -1,13 +1,12 @@
 // The fields of the built-in Error and the four ways to build one (DECISIONS.md K-169).
-// OUTPUT:
-// plain Other [] true
-// gone NotFound [] true
-// busy LimitReached [EBUSY] true
-// reading config NotFound [ENOENT]
-// cause: missing
-// NotFound NotFound
-// literal Other [] true
-// names 3
+// OUTPUT: plain Other [] true
+// OUTPUT: gone NotFound [] true
+// OUTPUT: busy LimitReached [EBUSY] true
+// OUTPUT: reading config NotFound [ENOENT]
+// OUTPUT: cause: missing
+// OUTPUT: NotFound NotFound
+// OUTPUT: literal Other [] true
+// OUTPUT: names 3
 void show(e : Error) {
     print(e.message + " " + e.type.toString() + " [" + e.code + "] " + (e.cause == null).toString());
 }
@@ -26,10 +25,10 @@ int main() {
     let inner : Error = Error("missing", ErrorType.NotFound, "ENOENT");
     let outer : Error = Error("reading config", inner);
     print(outer.message + " " + outer.type.toString() + " [" + outer.code + "]");
-    let wrapped : opt<Error> = outer.cause;
-    if (wrapped != null) {
-        print("cause: " + wrapped.message);
-    }
+    let wrapped : Error = outer.cause else {
+        return 1;
+    };
+    print("cause: " + wrapped.message);
     let kind : ErrorType = outer.type;
     switch (kind) {
     case ErrorType.NotFound:

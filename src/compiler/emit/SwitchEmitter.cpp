@@ -2,6 +2,7 @@
 #include "compiler/emit/SwitchEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/LocalEmitter.h"
@@ -54,14 +55,7 @@ Val SwitchEmitter::emitEnumFrom(const SyntaxNode &node) {
     flow_.startBlock(bad);
     hir::Value *message =
         builder_.stringConst("the value is not a member of " + enumType.enumInfo()->name);
-    // ErrorType.InvalidData
-    hir::Value *kind = builder_.constSigned(intT, 7);
-    Val error{builder_.objNew(types_.hirType(types_.errorTy()),
-                              {{0, message},
-                               {1, kind},
-                               {2, builder_.stringConst("")},
-                               {3, builder_.constNull(types_.hirType(Ty::optionalOf(types_.errorTy())))}}),
-              Own::Owned, types_.errorTy()};
+    Val error = errors_.newError(message, rt::ErrorKind::InvalidData);
     counting_.storeRaw(slot, conversions_.resultFailure(resultType, error));
     builder_.br(end);
     flow_.startBlock(end);

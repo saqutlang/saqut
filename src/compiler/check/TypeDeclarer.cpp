@@ -1,5 +1,6 @@
 // TypeDeclarer: structs, enums and the built-in Error.
 #include "compiler/check/TypeDeclarer.h"
+#include "runtime/error_kinds.h"
 #include "support/CompilerMutation.h"
 #include <algorithm>
 #include <functional>
@@ -16,9 +17,11 @@ using frontend::SyntaxNode;
 void TypeDeclarer::declareErrorType() {
     auto kinds = std::make_unique<EnumInfo>();
     kinds->name = "ErrorType";
-    for (const char *name : {"Other", "NotFound", "AlreadyExists", "PermissionDenied", "TimedOut",
-                             "Closed", "ConnectionFailed", "InvalidData", "InvalidArgument",
-                             "Unsupported", "LimitReached"})
+    for (const char *name : {
+#define SAQUT_ERROR_KIND_NAME(kind) #kind,
+             SAQUT_ERROR_KINDS(SAQUT_ERROR_KIND_NAME)
+#undef SAQUT_ERROR_KIND_NAME
+         })
         kinds->members.push_back({name, static_cast<int64_t>(kinds->members.size())});
     program_.errorTypeEnum = kinds.get();
     module_->enums["ErrorType"] = kinds.get();

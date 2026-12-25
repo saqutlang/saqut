@@ -2,6 +2,7 @@
 #include "compiler/emit/ResultEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
 #include "compiler/emit/CountingEmitter.h"
+#include "compiler/emit/ErrorEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/LocalEmitter.h"
@@ -37,41 +38,18 @@ hir::Value *ResultEmitter::resultError(Ty resultType, hir::Value *result) {
 
 // `Error(...)`: a new Error object (+1). A wrapping one takes its type and code from the cause.
 Val ResultEmitter::emitErrorCall(const SyntaxNode &node) {
-    size_t count = node.children.size() - 1;
-    Val message = counting_.makeOwned(expressions_.emitExpression(*node.children[1]));
-    Ty type = types_.errorTy();
-    Ty kindType = Ty::enumOf(context_.program.errorTypeEnum);
-    bool wraps = count == 2 && context_.typeOf(*node.children[2]) == type;
-    Val second{nullptr, Own::Plain, kindType};
-    if (count >= 2) {
-        second = expressions_.emitExpression(*node.children[2]);
-        if (wraps)
-            second = counting_.makeOwned(second);
-    }
-    Val code{nullptr, Own::Plain, Ty::String};
-    if (count == 3)
-        code = counting_.makeOwned(expressions_.emitExpression(*node.children[3]));
+    std::vector<const SyntaxNode *> arguments(node.children.begin() + 1, node.children.end());
+    std::vector<Val> values = expressions_.emitOperands(arguments); // in source order
+    bool wraps = values.size() == 2 && context_.typeOf(*arguments[1]) == types_.errorTy();
     context_.locate(node);
-    hir::Value *kind = second.value;
-    hir::Value *cause = nullptr;
-    if (wraps) {
-        hir::Type *objectType = types_.hirType(type);
-        kind = builder_.fieldGet(objectType, second.value, 1);
-        code = counting_.makeOwned(
-            {builder_.fieldGet(objectType, second.value, 2), Own::Borrowed, Ty::String});
-        // mutation 1040: a wrapping Error forgets what it wraps
-        if (compilerMutation() != 1040)
-            cause = optionals_.optionalWrap(Ty::optionalOf(type), second.value);
-    } else if (count == 1) {
-        kind = builder_.constSigned(types_.hirType(kindType), 0);
-    }
-    if (code.value == nullptr)
-        code.value = builder_.stringConst("");
-    if (cause == nullptr)
-        cause = optionals_.optionalNone(Ty::optionalOf(type));
-    return {builder_.objNew(types_.hirType(type),
-                            {{0, message.value}, {1, kind}, {2, code.value}, {3, cause}}),
-            Own::Owned, type};
+    hir::Value *message = counting_.makeOwned(values[0]).value;
+    if (wraps)
+        return errors_.wrap(message, counting_.makeOwned(values[1]).value);
+    hir::Value *kind =
+        values.size() > 1 ? values[1].value : errors_.kindValue(rt::ErrorKind::Other);
+    hir::Value *code =
+        values.size() > 2 ? counting_.makeOwned(values[2]).value : builder_.stringConst("");
+    return errors_.newError(message, kind, code, nullptr);
 }
 
 // `weak(x)`: a new weak box for the class object (+1); the target's count does not change.
