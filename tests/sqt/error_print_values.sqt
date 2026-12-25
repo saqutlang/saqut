@@ -15,7 +15,11 @@ class Number {
 }
 class Silent {
 }
-enum Color { Red }
+class Closed {
+    string toString() {
+        return "closed";
+    }
+}
 void show<T>(value : T) {
     print(value);
 }
@@ -25,9 +29,10 @@ int main() {
     print(new Hidden());
     print(new Number());
     print(new Silent());
-    print(Color.Red);
-    let missing : opt<int> = null;
-    print(missing);
+    let closed : opt<Closed> = null;
+    print(closed);
+    let maybe : opt<Plain> = null;
+    print(maybe);
     let json : Json = parseJson("1") catch e {
         return 1;
     };
@@ -38,15 +43,15 @@ int main() {
     print(1, 2);
     return 0;
 }
-// ERROR: 20:5: error: `print` cannot write T: it has no `toString()` [NoMatchingOverload]
-// ERROR: 24:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
-// ERROR: 25:11: error: `toString` is private to `Hidden` [InvalidOperandType]
-// ERROR: 26:5: error: `print` cannot write Number: its `toString()` gives int, not string [NoMatchingOverload]
-// ERROR: 27:5: error: `print` cannot write Silent: it has no `toString()` [NoMatchingOverload]
-// ERROR: 28:5: error: `print` cannot write Color: it has no `toString()` [NoMatchingOverload]
-// ERROR: 30:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]
-// ERROR: 34:5: error: `print` cannot write Json: its `toString()` gives Result<string>, not string [NoMatchingOverload]
-// ERROR: 35:5: error: `print` cannot write Result<Json>: it has no `toString()` [NoMatchingOverload]
-// ERROR: 36:11: error: `null` alone has no type [TypeMismatch]
-// ERROR: 37:11: error: the element type of this array literal is not known [TypeMismatch]
-// ERROR: 38:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]
+// ERROR: 24:5: error: `print` cannot write T: it has no `toString()` [NoMatchingOverload]
+// ERROR: 28:5: error: `print` cannot write Plain: it has no `toString()` [NoMatchingOverload]
+// ERROR: 29:11: error: `toString` is private to `Hidden` [InvalidOperandType]
+// ERROR: 30:5: error: `print` cannot write Number: its `toString()` gives int, not string [NoMatchingOverload]
+// ERROR: 31:5: error: `print` cannot write Silent: it has no `toString()` [NoMatchingOverload]
+// ERROR: 33:5: error: `print` cannot write opt<Closed>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 35:5: error: `print` cannot write opt<Plain>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 39:5: error: `print` cannot write Json: its `toString()` gives Result<string>, not string [NoMatchingOverload]
+// ERROR: 40:5: error: `print` cannot write Result<Json>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 41:11: error: `null` alone has no type [TypeMismatch]
+// ERROR: 42:11: error: the element type of this array literal is not known [TypeMismatch]
+// ERROR: 43:5: error: print takes exactly one argument, found 2 [WrongArgumentCount]

@@ -76,6 +76,17 @@ bool canConstruct(const compiler::ModuleScope &module, const std::string &name,
     return visible(found->second->classInfo->constructorAccess, found->second, from);
 }
 
+// Whether an opt of this type has a `toString` (the common cases; the checker has the last word).
+bool hasText(Ty type) {
+    if (type.is(TyKind::Optional))
+        return hasText(type.element());
+    if (type.is(TyKind::Struct))
+        return type.structInfo()->classInfo != nullptr &&
+               compiler::TypeResolver::findMethod(type.structInfo(), "toString") != nullptr;
+    return compiler::isNumericTy(type) || type == Ty::Bool || type == Ty::String ||
+           type.is(TyKind::Enum) || type.is(TyKind::Array);
+}
+
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe) {
     Ty base = probe.subject;
@@ -83,6 +94,9 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
         return;
     for (const char *name : {"length", "push", "capacity", "byteLength", "get"})
         builtin(items, name, compiler::valueMember(base, name));
+    bool optionalText = base.is(TyKind::Optional) && hasText(base.element());
+    if (base.is(TyKind::Enum) || optionalText)
+        items.plain("toString", "string toString()", SymbolKind::Method);
     if (base.is(TyKind::Struct))
         structMembers(items, *base.structInfo(), probe.currentClass);
     // std gives its own structs members (`connection.read(max)`); mutation 824

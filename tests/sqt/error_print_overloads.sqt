@@ -5,7 +5,7 @@ enum Color { Red }
 void nothing() {
 }
 int main() {
-    let o : opt<int> = 1;
+    let o : opt<Plain> = null;
     let plain : Plain = {name = "a"};
     print(plain);
     print(nothing);
@@ -24,4 +24,4 @@ int main() {
 // ERROR: 14:11: error: `null` alone has no type [TypeMismatch]
 // ERROR: 15:5: error: unknown function `print2` [UndefinedFunction]
 // ERROR: 16:11: error: a void call has no value to use [VoidValueUsed]
-// ERROR: 17:5: error: `print` cannot write opt<int>: it has no `toString()` [NoMatchingOverload]
+// ERROR: 17:5: error: `print` cannot write opt<Plain>: it has no `toString()` [NoMatchingOverload]

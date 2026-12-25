@@ -191,10 +191,8 @@ namespace {
 
 // What to write instead of a `print` of a value that has no text.
 std::string printHint(Ty type) {
-    if (type.is(TyKind::Enum))
-        return "convert explicitly: `print(value as int)`";
     if (type.is(TyKind::Optional))
-        return "say what a missing value prints: `print(value ?? other)`";
+        return "test it for `null` first and print a part that has a text";
     if (type.is(TyKind::Result))
         return "open the Result first: `print(value?)`";
     if (type.is(TyKind::Struct) && type.structInfo()->classInfo != nullptr)
@@ -216,6 +214,20 @@ std::optional<Ty> CallChecker::textMethodType(Ty type) {
         if (!bound.parameters.empty())
             return std::nullopt;
         return bound.returnType;
+    }
+    // an enum has the names of its values; an opt has a text when what it holds has one
+    if (type.is(TyKind::Enum))
+        return Ty::String;
+    if (type.is(TyKind::Optional)) {
+        Ty inner = type.element();
+        if (inner.is(TyKind::Struct) && inner.structInfo()->classInfo != nullptr) {
+            MethodInfo *method = TypeResolver::findMethod(inner.structInfo(), "toString");
+            if (method == nullptr || method->access != "public")
+                return std::nullopt;
+            uses_.noteMethodCall(*method);
+        }
+        std::optional<Ty> held = textMethodType(inner);
+        return held == Ty::String ? held : std::nullopt;
     }
     body_.callArguments = 0;
     FunctionInfo *member = standard_.standardMemberFor(type, "toString");

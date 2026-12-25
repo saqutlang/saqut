@@ -33,8 +33,9 @@ class StringEmitter {
     hir::Value *emitStringToBytes(hir::Value *text);
     hir::Value *emitBytesToString(hir::Value *bytes);
 
-  private:
     Val emitFormatInteger(const Val &value, Ty from, std::string_view mode);
+
+  private:
     Val emitParseInteger(const frontend::SyntaxNode &node, const Val &value, Ty to,
                          std::string_view mode);
 

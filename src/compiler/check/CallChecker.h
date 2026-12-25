@@ -40,6 +40,8 @@ class CallChecker : private CheckerPart {
                                size_t receivers);
     // The literal behind `copy`, `share`, `move` and parentheses; null when there is none.
     static const frontend::SyntaxNode *compositeLiteral(const frontend::SyntaxNode &argument);
+    // what `value.toString()` gives for a value of this type; nothing: there is no such method
+    std::optional<Ty> textMethodType(Ty type);
 
   private:
     static const FunctionInfo *onlyCandidateFor(size_t count,
@@ -64,7 +66,6 @@ class CallChecker : private CheckerPart {
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
     Ty checkPrint(const frontend::SyntaxNode &node);
-    std::optional<Ty> textMethodType(Ty type);
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
                                  bool spread);

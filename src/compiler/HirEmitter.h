@@ -47,6 +47,7 @@
 #include "compiler/emit/StringLoopEmitter.h"
 #include "compiler/emit/StructEmitter.h"
 #include "compiler/emit/SwitchEmitter.h"
+#include "compiler/emit/TextEmitter.h"
 #include "compiler/emit/TransferEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
 
@@ -85,9 +86,10 @@ class HirEmitter {
                              locals_,      lockGuard_, objects_,   results_,     types_};
     emit::ArrayEmitter arrays_{context_, conversions_, counting_,  expressions_, flow_,
                                locals_,  lockGuard_,   operators_, types_};
-    emit::MemberEmitter members_{context_,   arrays_,      calls_,   callbacks_, conversions_,
-                                 counting_,  expressions_, flow_,    functions_, handles_,
-                                 lockGuard_, objects_,     results_, switches_,  types_};
+    emit::MemberEmitter members_{context_,     arrays_,   calls_,       callbacks_,
+                                 conversions_, counting_, expressions_, flow_,
+                                 functions_,   handles_,  lockGuard_,   objects_,
+                                 results_,     switches_, texts_,       types_};
     emit::StructEmitter structs_{context_,   constructors_, conversions_, counting_, expressions_,
                                  lockGuard_, operators_,    optionals_,   types_};
     emit::ConstructorEmitter constructors_{context_,   conversions_, counting_,  expressions_,
@@ -99,7 +101,9 @@ class HirEmitter {
     emit::CastEmitter casts_{context_, expressions_, strings_, types_};
     emit::StringEmitter strings_{context_, callSites_, counting_, externs_, functions_, types_};
     emit::IntrinsicEmitter intrinsics_{context_, callSites_, conversions_, counting_, expressions_,
-                                       flow_,    handles_,   strings_,     types_};
+                                       flow_,    handles_,   strings_,     texts_,    types_};
+    emit::TextEmitter texts_{context_, counting_,  flow_,    locals_,
+                             objects_, optionals_, strings_, types_};
     emit::HandleEmitter handles_{context_, conversions_, counting_, flow_, optionals_, types_};
     emit::ResultEmitter results_{context_, conversions_, counting_, expressions_, flow_,
                                  locals_,  optionals_,   scopes_,   statements_,  types_};

@@ -34,6 +34,8 @@ std::string builtinMember(const compiler::CheckedProgram &checked, const SyntaxN
         return {};
     if (base.is(TyKind::Enum) && name == "from")
         return "Result<" + compiler::tyName(base) + "> from(int)";
+    if ((base.is(TyKind::Enum) || base.is(TyKind::Optional)) && name == "toString")
+        return compiler::tyName(base) + ": string toString()";
     std::optional<compiler::MemberSignature> member = compiler::valueMember(base, name);
     if (!member)
         member = compiler::typeMember(base, name);

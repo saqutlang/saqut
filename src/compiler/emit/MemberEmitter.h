@@ -18,6 +18,7 @@ class LockGuardEmitter;
 class ObjectEmitter;
 class ResultEmitter;
 class SwitchEmitter;
+class TextEmitter;
 class TypeEmitter;
 
 class MemberEmitter {
@@ -27,12 +28,12 @@ class MemberEmitter {
                   CountingEmitter &counting, ExpressionEmitter &expressions, FlowEmitter &flow,
                   FunctionDeclarations &functions, HandleEmitter &handles,
                   LockGuardEmitter &lockGuard, ObjectEmitter &objects, ResultEmitter &results,
-                  SwitchEmitter &switches, TypeEmitter &types)
+                  SwitchEmitter &switches, TextEmitter &texts, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), arrays_(arrays), calls_(calls), callbacks_(callbacks),
           conversions_(conversions), counting_(counting), expressions_(expressions), flow_(flow),
           functions_(functions), handles_(handles), lockGuard_(lockGuard), objects_(objects),
-          results_(results), switches_(switches), types_(types) {}
+          results_(results), switches_(switches), texts_(texts), types_(types) {}
     Val emitMember(const frontend::SyntaxNode &node);
     Val emitMethodCall(const frontend::SyntaxNode &node);
 
@@ -54,6 +55,7 @@ class MemberEmitter {
     ObjectEmitter &objects_;
     ResultEmitter &results_;
     SwitchEmitter &switches_;
+    TextEmitter &texts_;
     TypeEmitter &types_;
 };
 
