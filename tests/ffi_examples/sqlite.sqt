@@ -1,0 +1,347 @@
+import { openDatabase, value, nullValue, Database, Rows, Value, ColumnType } from "sqlite_module.sqt";
+import { sleep } from "thread";
+
+// a string with a zero byte can only be made from bytes
+string withZero(before : string, after : string) {
+    let bytes : byte[] = before as byte[];
+    bytes.push(0);
+    return (bytes.concat(after as byte[])) as string;
+}
+
+void check(name : string, good : bool) {
+    if (!good) {
+        print("FAIL " + name);
+    }
+}
+
+// true when the statement fails with this type and code
+bool refused(db : Database, sql : string, values : Value[], type : ErrorType, code : string) {
+    let good : bool = false;
+    let unused : int = db.execute(sql, values) catch e {
+        good = e.type == type && (code == "" || e.code == code) && e.message.length > 0;
+        yield 0;
+    };
+    return good;
+}
+
+Result<int> count(db : Database, table : string) {
+    let rows : Rows = db.query("select count(*) from " + table, [])?;
+    let more : bool = rows.next()?;
+    let number : int = rows.getInt(0)?;
+    rows.close();
+    return number;
+}
+
+// stores one value and reads it back
+Result<Rows> echo(db : Database, item : Value) {
+    let rows : Rows = db.query("select ?", [item])?;
+    let more : bool = rows.next()?;
+    return rows;
+}
+
+Result<void> types(db : Database) {
+    check("int", echo(db, value(-2147483648))?.getInt(0)? == -2147483648);
+    let large : long = 9223372036854775807;
+    check("long", echo(db, value(large))?.getLong(0)? == large);
+    let small : bool = false;
+    let unused : int = echo(db, value(large))?.getInt(0) catch e {
+        small = e.type == ErrorType.InvalidData;
+        yield 0;
+    };
+    check("long as int", small);
+    check("double", echo(db, value(-2.5))?.getDouble(0)? == -2.5);
+    check("int as double", echo(db, value(3))?.getDouble(0)? == 3.0);
+    check("null", echo(db, nullValue())?.isNull(0)?);
+    check("empty text", echo(db, value(""))?.getText(0)? == "");
+    check("empty text type", echo(db, value(""))?.columnType(0)? == ColumnType.Text);
+    let nothing : byte[] = [];
+    check("empty blob", echo(db, value(nothing))?.getBytes(0)?.length == 0);
+    check("empty blob type", echo(db, value(nothing))?.columnType(0)? == ColumnType.Blob);
+    let text : string = "Çiğdem'in \"şirketi\" 🚀👩‍👩‍👧 '; drop table t; --";
+    check("unicode text", echo(db, value(text))?.getText(0)? == text);
+    check("zero in text", echo(db, value(withZero("a", "b")))?.getText(0)? == withZero("a", "b"));
+    check("zero in blob", echo(db, value([0, 0, 255, 0]))?.getBytes(0)?.equals([0, 0, 255, 0]));
+    let blob : byte[] = byte.create(1048576);
+    for (let i : int = 0; i < blob.length; i += 1) {
+        blob[i] = (i % 253) as byte;
+    }
+    check("1MB blob", echo(db, value(blob))?.getBytes(0)?.equals(blob));
+    let long_ : string = byte.create(1048576, 65) as string;
+    check("1MB text", echo(db, value(long_))?.getText(0)? == long_);
+
+    let wrong : bool = false;
+    let unused2 : string = echo(db, value(1))?.getText(0) catch e {
+        wrong = e.type == ErrorType.InvalidData;
+        yield "";
+    };
+    check("int as text", wrong);
+    let none : bool = false;
+    let unused3 : long = echo(db, nullValue())?.getLong(0) catch e {
+        none = e.type == ErrorType.InvalidData;
+        yield 0;
+    };
+    check("null as long", none);
+    return;
+}
+
+Result<void> errors(db : Database) {
+    db.execute("create table t (id integer primary key, name text unique not null)", [])?;
+    check("changes of create", db.execute("create table u (x)", [])? == 0);
+    check("changes", db.execute("insert into t (name) values (?), (?)",
+                                [value("a"), value("b")])? == 2);
+    check("last id", db.lastInsertId()? == 2);
+    check("syntax", refused(db, "selec 1", [], ErrorType.InvalidArgument, "1"));
+    check("no table", refused(db, "select * from none", [], ErrorType.InvalidArgument, "1"));
+    check("unique", refused(db, "insert into t (name) values (?)", [value("a")],
+                            ErrorType.AlreadyExists, "2067"));
+    check("not null", refused(db, "insert into t (name) values (?)", [nullValue()],
+                              ErrorType.InvalidData, "1299"));
+    check("too few", refused(db, "select ?, ?", [value(1)], ErrorType.InvalidArgument, ""));
+    check("too many", refused(db, "select 1", [value(1)], ErrorType.InvalidArgument, ""));
+    check("two statements", refused(db, "delete from t; delete from u", [],
+                                    ErrorType.InvalidArgument, ""));
+    check("garbage after", refused(db, "delete from t; nonsense", [],
+                                   ErrorType.InvalidArgument, ""));
+    check("nothing was run", count(db, "t")? == 2);
+    check("comment after", db.execute("select 1; -- ü\n /* c */ ", [])? == 0);
+    check("no statement", refused(db, "  -- only a comment", [], ErrorType.InvalidArgument, ""));
+    check("empty sql", refused(db, "", [], ErrorType.InvalidArgument, ""));
+    check("zero byte", refused(db, withZero("select 1", "; drop table t"), [],
+                               ErrorType.InvalidArgument, ""));
+    check("unicode names", db.execute("create table \"şğ 🚀\" (\"ü\" text)", [])? == 0);
+    let rows : Rows = db.query("select \"ü\" as \"çıktı\" from \"şğ 🚀\"", [])?;
+    check("column name", rows.columnName(0)? == "çıktı" && rows.columnCount()? == 1);
+    check("no rows", !rows.next()?);
+    return;
+}
+
+Result<void> rows_(db : Database) {
+    let rows : Rows = db.query("select id, name from t order by id", [])?;
+    let before : bool = false;
+    let unused : int = rows.getInt(0) catch e {
+        before = true;
+        yield 0;
+    };
+    check("get before next", before);
+    let seen : string = "";
+    while (rows.next()?) {
+        seen += rows.getText(1)?;
+        let outside : bool = false;
+        let unused2 : int = rows.getInt(2) catch e {
+            outside = e.type == ErrorType.InvalidArgument;
+            yield 0;
+        };
+        let negative : bool = false;
+        let unused3 : string = rows.columnName(-1) catch e {
+            negative = e.type == ErrorType.InvalidArgument;
+            yield "";
+        };
+        check("column out of range", outside && negative);
+    }
+    check("walk", seen == "ab");
+    let finished : bool = false;
+    let unused4 : bool = rows.next() catch e {
+        finished = e.type == ErrorType.Closed;
+        yield false;
+    };
+    check("next after the end", finished);
+    rows.close();
+    rows.close();
+
+    // an error while stepping
+    let lowest : long = -9223372036854775808;
+    let bad : Rows = db.query("select abs(?)", [value(lowest)])?;
+    let stepped : bool = false;
+    let unused5 : bool = bad.next() catch e {
+        stepped = e.message.length > 0;
+        yield false;
+    };
+    check("step error", stepped);
+    // many statements, closed and not
+    for (let i : int = 0; i < 2000; i += 1) {
+        let one : Rows = db.query("select ?", [value(i)])?;
+        let more : bool = one.next()?;
+        check("many", one.getInt(0)? == i);
+        if (i % 2 == 0) {
+            one.close();
+        }
+    }
+    return;
+}
+
+Result<void> insert(db : Database, name : string) {
+    db.execute("insert into t (name) values (?)", [value(name)])?;
+    return;
+}
+
+Result<void> transactions(db : Database) {
+    db.transaction(Result<void>() {
+        insert(db, "c")?;
+        return;
+    })?;
+    check("committed", count(db, "t")? == 3);
+    let failed : bool = false;
+    db.transaction(Result<void>() {
+        insert(db, "d")?;
+        insert(db, "a")?;
+        return;
+    }) catch e {
+        failed = e.type == ErrorType.AlreadyExists;
+    };
+    check("rolled back", failed && count(db, "t")? == 3);
+    let nested : bool = false;
+    db.transaction(Result<void>() {
+        insert(db, "e")?;
+        db.transaction(Result<void>() {
+            return;
+        })?;
+        return;
+    }) catch e {
+        nested = true;
+    };
+    check("nested is refused", nested && count(db, "t")? == 3);
+    // SQLite rolls back by itself here
+    let replaced : bool = false;
+    db.transaction(Result<void>() {
+        insert(db, "f")?;
+        db.execute("insert or rollback into t (name) values (?)", [value("a")])?;
+        return;
+    }) catch e {
+        replaced = e.type == ErrorType.AlreadyExists;
+    };
+    check("already rolled back", replaced && count(db, "t")? == 3);
+    return;
+}
+
+Result<void> closed() {
+    let db : Database = openDatabase(":memory:")?;
+    let open : Rows = db.query("select 1 union select 2", [])?;
+    let more : bool = open.next()?;
+    db.close();
+    db.close();
+    let rows : bool = false;
+    let unused : bool = open.next() catch e {
+        rows = e.type == ErrorType.Closed;
+        yield false;
+    };
+    check("rows after close", rows);
+    let value_ : bool = false;
+    let unused2 : int = open.getInt(0) catch e {
+        value_ = e.type == ErrorType.Closed;
+        yield 0;
+    };
+    check("get after close", value_);
+    open.close();
+    check("execute after close", refused(db, "select 1", [], ErrorType.Closed, ""));
+    let query : bool = false;
+    let unused3 : Rows = db.query("select 1", []) catch e {
+        query = e.type == ErrorType.Closed;
+        yield open;
+    };
+    check("query after close", query);
+    let id : bool = false;
+    let unused4 : long = db.lastInsertId() catch e {
+        id = e.type == ErrorType.Closed;
+        yield 0;
+    };
+    check("lastInsertId after close", id);
+    return;
+}
+
+bool openFails(path : string, type : ErrorType) {
+    let db : Database = openDatabase(path) catch e {
+        return e.type == type;
+    };
+    let good : bool = false;
+    let unused : int = db.execute("create table z (x)", []) catch e {
+        good = e.type == type;
+        yield 0;
+    };
+    db.close();
+    return good;
+}
+
+void worker(number : int, done : channel<bool>) {
+    let good : bool = true;
+    let db : Database = openDatabase("shared.db") catch e {
+        print(e.message);
+        yield openDatabase(":memory:") catch f {
+            return;
+        };
+    };
+    for (let i : int = 0; i < 20; i += 1) {
+        db.execute("insert into log values (?, ?)", [value(number), value(i)]) catch e {
+            print(e.message);
+            good = false;
+            yield 0;
+        };
+    }
+    db.close();
+    done.send(good);
+}
+
+// dies inside a transaction with a statement open: both are closed, the change is undone
+void dies() {
+    let db : Database = openDatabase("shared.db") catch e {
+        return;
+    };
+    db.transaction(Result<void>() {
+        db.execute("insert into log values (?, ?)", [value(99), value(0)])?;
+        let rows : Rows = db.query("select * from log", [])?;
+        let more : bool = rows.next()?;
+        let none : int[] = [];
+        print(none[0]);
+        return;
+    }) catch e {
+        print(e.message);
+    };
+}
+
+Result<void> threads() {
+    let db : Database = openDatabase("shared.db")?;
+    db.execute("create table log (worker int, step int)", [])?;
+    let done : channel<bool> = channel<bool>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn worker(i, done);
+    }
+    for (let i : int = 0; i < 8; i += 1) {
+        check("thread " + (i as string), done.receive() ?? false);
+    }
+    check("all rows", count(db, "log")? == 160);
+    spawn dies();
+    sleep(200);
+    // the write lock of the dead thread is gone
+    db.execute("insert into log values (100, 0)", [])?;
+    check("after the panic", count(db, "log")? == 161);
+    db.close();
+    return;
+}
+
+Result<void> work() {
+    let db : Database = openDatabase(":memory:")?;
+    types(db)?;
+    errors(db)?;
+    rows_(db)?;
+    transactions(db)?;
+    db.close();
+    closed()?;
+    check("no such folder", openFails("/no/such/dir/x.db", ErrorType.NotFound));
+    check("not a database", openFails("garbage.db", ErrorType.InvalidData));
+    check("zero byte path", openFails(withZero("a", "b"), ErrorType.InvalidArgument));
+    threads()?;
+    // read by the script with the sqlite3 command
+    let file : Database = openDatabase("veri ü 🚀.db")?;
+    file.execute("create table t (s text, b blob, d real)", [])?;
+    file.execute("insert into t values (?, ?, ?)",
+                 [value("Merhaba 🌍"), value([0, 171, 255]), value(1.5)])?;
+    file.close();
+    return;
+}
+
+int main() {
+    work() catch e {
+        print("FAIL " + e.message + " " + e.stack);
+    };
+    print("done");
+    return 0;
+}
