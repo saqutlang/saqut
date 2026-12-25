@@ -1,5 +1,6 @@
 // ErrorEmitter: see ErrorEmitter.h.
 #include "compiler/emit/ErrorEmitter.h"
+#include "compiler/ProgramInfo.h"
 #include "compiler/emit/CountingEmitter.h"
 #include "compiler/emit/OptionalEmitter.h"
 #include "compiler/emit/TypeEmitter.h"
@@ -24,7 +25,7 @@ hir::Value *ErrorEmitter::site(const frontend::SyntaxNode &node) {
         name = context_.state.constructing->name;
     else if (function != nullptr && function->methodOf != nullptr)
         name = function->methodOf->name + "." + function->name;
-    else if (function != nullptr)
+    else if (function != nullptr && function != function->module->initializer.get())
         name = function->name;
     const frontend::SourceFile &file = context_.fileOf(node);
     frontend::LineColumn at = file.lineColumn(node.span.begin);
@@ -44,9 +45,8 @@ hir::Value *ErrorEmitter::newTrail(const frontend::SyntaxNode &node) {
 
 Val ErrorEmitter::through(const frontend::SyntaxNode &node, hir::Value *error) {
     hir::Type *type = types_.hirType(types_.errorTy());
-    hir::Value *bits =
-        builder_.callRuntime(types_.hirType(Ty::Long), "rt_error_through",
-                             {builder_.refBits(type, error), site(node)});
+    hir::Value *bits = builder_.callRuntime(types_.hirType(Ty::Long), "rt_error_through",
+                                            {builder_.refBits(type, error), site(node)});
     return {builder_.bitsRef(type, bits), Own::Owned, types_.errorTy()};
 }
 
@@ -56,17 +56,13 @@ hir::Value *ErrorEmitter::stackText(hir::Value *error) {
                                 {builder_.refBits(type, error)});
 }
 
-Val ErrorEmitter::newError(const frontend::SyntaxNode &node, hir::Value *message,
-                           hir::Value *kind, hir::Value *code, hir::Value *cause) {
+Val ErrorEmitter::newError(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *kind,
+                           hir::Value *code, hir::Value *cause) {
     if (cause == nullptr)
         cause = noCause();
     Ty type = types_.errorTy();
     return {builder_.objNew(types_.hirType(type),
-                            {{0, message},
-                             {1, kind},
-                             {2, code},
-                             {3, cause},
-                             {4, newTrail(node)}}),
+                            {{0, message}, {1, kind}, {2, code}, {3, cause}, {4, newTrail(node)}}),
             Own::Owned, type};
 }
 
@@ -82,13 +78,12 @@ Val ErrorEmitter::systemError(const frontend::SyntaxNode &node, hir::Value *mess
     return newError(node, message, kind, code, nullptr);
 }
 
-Val ErrorEmitter::wrap(const frontend::SyntaxNode &node, hir::Value *message,
-                       hir::Value *cause) {
+Val ErrorEmitter::wrap(const frontend::SyntaxNode &node, hir::Value *message, hir::Value *cause) {
     Ty type = types_.errorTy();
     hir::Type *objectType = types_.hirType(type);
     hir::Value *kind = builder_.fieldGet(objectType, cause, 1);
-    Val code = counting_.makeOwned(
-        {builder_.fieldGet(objectType, cause, 2), Own::Borrowed, Ty::String});
+    Val code =
+        counting_.makeOwned({builder_.fieldGet(objectType, cause, 2), Own::Borrowed, Ty::String});
     // mutation 1040: a wrapping Error forgets what it wraps
     hir::Value *kept = compilerMutation() == 1040
                            ? noCause()
