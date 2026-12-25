@@ -289,17 +289,15 @@ void *allocSmall(Heap *heap, size_t bytes, BlockKind kind) {
     Page *page = heap->partial[(int)kind][classIndex];
     if (!page)
         page = newSmallPage(heap, classIndex, kind);
-    else if (page->live == 0 &&
-             compilerMutation() != 1062) // mutation 1062: a reused page stays counted
-        --heap->emptyListed;
     void *block;
     if (page->freeList) {
         block = page->freeList;
         page->freeList = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
+        heapCountReused(heap, page);
     } else {
         block = blockAt(page, page->bumped++);
+        ++page->live; // never a listed empty page: that one has a free list
     }
-    ++page->live;
     if (!page->freeList && page->bumped == page->capacity && page->inPartial)
         partialRemove(heap, page);
     return block;
@@ -321,15 +319,13 @@ void releasePage(Heap *heap, Page *page) {
 // True when an empty page stays where it is: it is the only page of its class with room, so the
 // next request of that class would only set it up again. A loop that allocates and releases one
 // block next to full pages would otherwise unlink and link the page on every turn. Such a page
-// counts as one of the kLocalIdlePages (Heap::emptyListed). Its free list is dropped, so the inline
-// paths of heapAlloc never serve it and only allocSmall has to take it out of the count.
+// counts as one of the kLocalIdlePages (Heap::emptyListed) until a block of it goes out
+// (heapCountReused).
 bool staysListed(Heap *heap, Page *page) {
     if (!page->inPartial || page->partialPrevious || page->partialNext ||
         heap->idleCount + heap->emptyListed >= config::kLocalIdlePages ||
         compilerMutation() == 1060) // mutation 1060: every empty page leaves its list
         return false;
-    page->freeList = nullptr;
-    page->bumped = 0;
     ++heap->emptyListed;
     return true;
 }
@@ -493,7 +489,7 @@ void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind) {
         if (__builtin_expect(page != nullptr && page->freeList != nullptr, 1)) {
             void *block = page->freeList;
             page->freeList = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
-            ++page->live;
+            heapCountReused(heap, page);
             if (__builtin_expect(!page->freeList && page->bumped == page->capacity, 0))
                 partialRemove(heap, page);
             return block;

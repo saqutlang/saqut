@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "runtime/config.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::rt {
 
@@ -92,6 +93,14 @@ void heapReleaseRemote(void *block); // `block` belongs to another heap (or to n
 void *heapAllocSlow(Heap *heap, size_t bytes, BlockKind kind);
 void heapFreeSlow(void *block);
 
+// A block of the free list of `page` goes out. A page without a live block that has one stayed
+// listed (staysListed in heap.cpp), so it leaves Heap::emptyListed.
+inline void heapCountReused(Heap *heap, Page *page) {
+    if (__builtin_expect(page->live++ == 0, 0) &&
+        compilerMutation() != 1062) // mutation 1062: a reused page stays counted
+        --heap->emptyListed;
+}
+
 // K-108: the common cases stay inline in the caller: a request of up to 256 bytes served from a
 // page of its class that has a freed block, and the release of a block whose page stays partly
 // used. Everything else is out of line. Not zeroed; never null (panics on out-of-memory).
@@ -103,7 +112,7 @@ inline void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
             void *next = *reinterpret_cast<void **>(static_cast<char *>(block) + 8);
             if (__builtin_expect(next != nullptr || page->bumped != page->capacity, 1)) {
                 page->freeList = next;
-                ++page->live;
+                heapCountReused(heap, page);
                 return block;
             }
         }
