@@ -227,6 +227,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
     11. C sabitleri elle `const` yazılır (başlıktan üretim aşama 3).
     Aşağıdaki "Thread" maddesinin sabitleme ve bekletme cümleleri K-163'le geçersizdir.
   - **Zlib sınavı geçti (2026-12-25, `ffi` dalı):** bellekte ve `.gz` dosyasında gidiş dönüş, arama, bozuk veri, panikte kapatma, 10 000 thread; `run` ve `build`. Çıkan ileti ve belge eksikleri 3. dilimde kapanıyor.
+  - **Hazır bağlamalar yazıldı (2026-12-25, `ffi-ornek` dalı, `examples/ffi/`):** zlib, OpenSSL özetleri, SQLite; `tests/ffi_examples.sh` 68/68. 4. dilimden sonra `ffi`'ye birleşir. Çıkan eksikler:
+    1. C'nin işaretçiyle verdiği baytlar (`sqlite3_column_blob`, `mysql_fetch_row`): bugün dönüş `long` yazılır, hemen `libc`'nin `memcpy`'siyle `byte[]`'a kopyalanır. Kılavuza kalıp olarak yazılır. Resmî yol sonra tasarlanır; öneri: dönüş tipinin ardından uzunluğu veren ifade (`opt<byte[]> f(…) sized g(…)`), işaretçi saQut koduna hiç çıkmaz.
+    2. `errno`: çağrı dönüşünde saklanıp okutulacak; yazımı yok.
+    3. Kütüphane dosyasında `saqut check` "no main function" der (FFI'ye özgü değil, komut davranışı: kullanıcıya sorulur).
   - **Dilim 4 tasarımı: blok içi `struct` (mimar, 2026-12-25):** struct saQut tarafında sıradan bir değerdir, C yerleşimi yalnız sınırda kurulur; saQut nesnesinin adresi C'ye hiç verilmez.
     1. Yazım: `struct SDL_FRect { x : f32; y : f32; w : f32; h : f32; }`. Alan sırası C'deki sıradır, hizalama ve boşluklar SysV x86-64 kuralıyla hesaplanır. Alan tipleri: blok tipleri, iç içe blok struct'ı. saQut kodu `f32`'yi `double`, `i8/i16`'yı `int` görür; yaratma ve okuma öteki struct'lar gibidir.
     2. `f(r : SDL_FRect)`: C'ye geçici bir kopyanın adresi gider, C'nin yazdığı atılır. `f(out r : SDL_FRect)`: kopya gider, dönünce geri okunur. `opt<…>` parametre `null` ise NULL. Dönüş `SDL_FRect` ya da `opt<SDL_FRect>`: C'nin verdiği adresten kopyalanır, bellek C'de kalır; `frees f` varsa kopyadan sonra bırakılır.
