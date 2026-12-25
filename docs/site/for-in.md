@@ -1,6 +1,6 @@
 ---
 title: "for..in"
-description: "for..in visits every element of an array or every letter of a text, in order."
+description: "for..in visits every element of an array, text, map or set, in order."
 ---
 
 `for..in` runs a block once for every element of a list. A list such as `["apple", "pear"]` is an [array](/arrays/).
@@ -74,6 +74,73 @@ int main() {
 ```text output
 97
 98
+```
+
+## Maps, sets and your own classes
+
+`for..in` also walks a [Map or a Set](/map/), in the order the entries were added. For a map, write two names: one for the key and one for the value.
+
+```saqut title="formap.sqt"
+import { Map } from "map";
+import { setOf } from "set";
+
+int main() {
+    let ages : Map<string, int> = new Map<string, int>();
+    ages.set("Ada", 36);
+    ages.set("Alan", 41);
+    for (const name : string, age : int in ages) {
+        print(name + " is " + age.toString());
+    }
+    for (const word : string in setOf(["b", "a", "b"])) {
+        print(word);
+    }
+    return 0;
+}
+```
+
+```text output
+Ada is 36
+Alan is 41
+b
+a
+```
+
+Adding or removing a key or value while walking panics. A class of your own can be walked too, if it has an [`iterator()` method](/classes/):
+
+```saqut title="forclass.sqt"
+class Countdown {
+    private at : int;
+
+    Countdown(start : int) {
+        this.at = start + 1;
+    }
+
+    public Countdown iterator() {
+        return this;
+    }
+
+    public bool next() {
+        this.at -= 1;
+        return this.at > 0;
+    }
+
+    public int value() {
+        return this.at;
+    }
+}
+
+int main() {
+    for (const n : int in new Countdown(3)) {
+        print(n);
+    }
+    return 0;
+}
+```
+
+```text output
+3
+2
+1
 ```
 
 ## Common mistakes

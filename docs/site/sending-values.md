@@ -94,6 +94,10 @@ int main() {
 5
 ```
 
+## Open files and connections
+
+An open file or connection has an owner too: the thread that opened it. When you move it with `spawn` or `send`, the receiving thread becomes the owner; with `copy` the owner stays the same. This matters when a thread panics: only what it owns is closed. See [what stops when](/what-stops-when/#who-owns-it).
+
 ## Common mistakes
 
 Using a value after it was moved:

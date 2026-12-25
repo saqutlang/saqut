@@ -49,6 +49,8 @@ int main() {
 
 Without the lock the 4000 additions could overwrite one another. With it the result is always 4000. Keep the block short: the other threads wait for it.
 
+If a thread panics inside a `lock` block, the value may be half changed. The mutex is then **poisoned**: every later `lock` on it panics. Do the checks that could panic before the `lock`. See [what stops when](/what-stops-when/#panic-inside-lock).
+
 ## atomic
 
 An **atomic** is a single value whose operations cannot be interrupted. It is for counters and flags. It exists for `int`, `long`, `uint` and `bool`.

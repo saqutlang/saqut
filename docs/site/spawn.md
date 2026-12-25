@@ -34,6 +34,8 @@ A spawned function is a top level function returning `void`. A lambda or a metho
 
 For small work a loop is faster than a thread: [when not to use spawn](/thread-mistakes/#when-not-to-use-spawn).
 
+If the new thread panics, only that thread ends and `main` goes on: [what stops when](/what-stops-when/).
+
 ## Several threads
 
 Results come back through a channel. They may arrive in any order, so the example adds them up:

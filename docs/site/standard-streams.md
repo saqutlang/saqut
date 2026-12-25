@@ -49,6 +49,8 @@ printf 'apple\npear\n' | saqut run lines.sqt
 
 You can also type the lines yourself and end the input with Ctrl+D.
 
+`readAll` does **not** check that the input is UTF-8 text, so invalid bytes end up inside the string. When that matters, read with `readBytes` and convert with `decode` from [`utf8`](/encoding/).
+
 ## stdout and stderr
 
 Both modules have the same two functions:

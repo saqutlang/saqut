@@ -169,6 +169,163 @@ int main() {
 3.14
 ```
 
+## Walking your own class with for..in
+
+A class can be used in [`for..in`](/for-in/) if it has a public method `iterator()`. It returns a *walker*: an object with `bool next()`, which moves to the next item and says whether there is one, and `value()`, which gives it.
+
+```saqut title="iterplain.sqt"
+class NamesIterator {
+    private names : string[];
+    private at : int = -1;
+
+    NamesIterator(names_ : string[]) {
+        this.names = names_;
+    }
+
+    public bool next() {
+        this.at += 1;
+        return this.at < this.names.length;
+    }
+
+    public string value() {
+        return this.names[this.at];
+    }
+}
+
+class Team {
+    private names : string[] = [];
+
+    public void join(name : string) {
+        this.names.push(name);
+    }
+
+    public NamesIterator iterator() {
+        return new NamesIterator(this.names);
+    }
+}
+
+int main() {
+    let team = new Team();
+    team.join("Ada");
+    team.join("Alan");
+    for (const name : string in team) {
+        print(name);
+    }
+    return 0;
+}
+```
+
+```text output
+Ada
+Alan
+```
+
+If the walker also has `key()`, each round gives two things, and the loop needs two names:
+
+```saqut title="iterclass.sqt"
+class NamesIterator {
+    private names : string[];
+    private at : int = -1;
+
+    NamesIterator(names_ : string[]) {
+        this.names = names_;
+    }
+
+    public bool next() {
+        this.at += 1;
+        return this.at < this.names.length;
+    }
+
+    public string value() {
+        return this.names[this.at];
+    }
+
+    public int key() {
+        return this.at;
+    }
+}
+
+class Team {
+    private names : string[] = [];
+
+    public void join(name : string) {
+        this.names.push(name);
+    }
+
+    public NamesIterator iterator() {
+        return new NamesIterator(this.names);
+    }
+}
+
+int main() {
+    let team = new Team();
+    team.join("Ada");
+    team.join("Alan");
+    for (const number : int, name : string in team) {
+        print(number.toString() + " " + name);
+    }
+    return 0;
+}
+```
+
+```text output
+0 Ada
+1 Alan
+```
+
+With one name it does not compile:
+
+```saqut title="iteronevar.sqt"
+class NamesIterator {
+    private names : string[];
+    private at : int = -1;
+
+    NamesIterator(names_ : string[]) {
+        this.names = names_;
+    }
+
+    public bool next() {
+        this.at += 1;
+        return this.at < this.names.length;
+    }
+
+    public string value() {
+        return this.names[this.at];
+    }
+
+    public int key() {
+        return this.at;
+    }
+}
+
+class Team {
+    private names : string[] = [];
+
+    public void join(name : string) {
+        this.names.push(name);
+    }
+
+    public NamesIterator iterator() {
+        return new NamesIterator(this.names);
+    }
+}
+
+int main() {
+    let team = new Team();
+    team.join("Ada");
+    team.join("Alan");
+    for (const name : string in team) {
+        print(name);
+    }
+    return 0;
+}
+```
+
+```text error
+iteronevar.sqt:39:5: error: `Team` gives a key and a value in each round [TypeMismatch]
+  hint: write a name for the key and one for the value, or walk `keys()`
+```
+
 ## Common mistakes
 
 ```saqut title="private.sqt"
@@ -285,6 +442,35 @@ int main() {
 ```text output
 1
 2
+```
+
+## Printing an object
+
+`print` writes the text that the public `toString()` of a class gives. A class without one cannot be printed.
+
+```saqut title="class_text.sqt"
+class Point {
+    private x : int;
+    private y : int;
+
+    Point(x : int, y : int) {
+        this.x = x;
+        this.y = y;
+    }
+
+    public string toString() {
+        return "(" + this.x.toString() + ", " + this.y.toString() + ")";
+    }
+}
+
+int main() {
+    print(new Point(3, 4));
+    return 0;
+}
+```
+
+```text output
+(3, 4)
 ```
 
 ## Exercise

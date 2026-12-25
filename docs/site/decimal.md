@@ -52,7 +52,7 @@ A `decimal` has 18 digits after the point and reaches about 1.7 × 10^20 in both
 
 ## Constants
 
-A number with a point is a `decimal` when a `decimal` is expected, and it is read digit by digit. Elsewhere it is a `double`. More than 18 digits after the point, a value out of range or an exponent (`1e3`) is a compile error. A whole number may be written without a point, also one too large for `ulong`.
+A number with a point is a `decimal` when a `decimal` is expected, and it is read digit by digit. Elsewhere it is a `double`. More than 18 digits after the point or a value out of range is a compile error. An exponent works too: `let x : decimal = 1e3;`. A whole number may be written without a point, also one too large for `ulong`.
 
 ## Division cuts
 
@@ -227,5 +227,3 @@ int main() {
 mixed.sqt:4:27: error: operator `*` needs operands of the same type, found decimal and int [TypeMismatch]
 hint: convert one side explicitly with `as`
 ```
-
-A `channel`, `mutex` or `atomic` cannot hold a `decimal` for now; a struct field can.

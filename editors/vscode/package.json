@@ -2,7 +2,7 @@
   "name": "saqut-lang",
   "displayName": "saQut",
   "description": "saQut v2 (.sqt): highlighting, language server, debugging",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "saqut",
   "license": "MIT",
   "icon": "icons/saqut.png",

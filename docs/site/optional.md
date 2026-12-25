@@ -89,6 +89,35 @@ no phone
 555
 ```
 
+## Writing an opt
+
+`toString()` of an `opt<T>` is the text of the value inside, or `null`. `print` writes it the same way:
+
+```saqut title="optprint.sqt"
+opt<int> half(n : int) {
+    if (n % 2 == 0) {
+        return n / 2;
+    }
+    return null;
+}
+
+int main() {
+    print(half(10));
+    print(half(7));
+    print("result: " + half(8).toString());
+    let halves : opt<int>[] = [half(2), half(3)];
+    print(halves);
+    return 0;
+}
+```
+
+```text output
+5
+null
+result: 4
+[1, null]
+```
+
 ## Common mistakes
 
 Checking for `null` does not change the type; open the value with `??` or `else`:
