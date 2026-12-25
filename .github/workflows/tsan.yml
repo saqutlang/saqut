@@ -1,0 +1,75 @@
+# ThreadSanitizer: the runtime and the generated code, every sqt program and the stress programs.
+# Only data races are judged here; the outputs are the business of ci.yml. The LLVM cache is
+# ci.yml's: without it this job stops at once.
+name: tsan
+on:
+  push:
+    branches: [v2, tsan-deneme]
+    paths-ignore: ["*.md", "docs/**", "benchmark/**"]
+concurrency: # only the newest push of a branch is worth hours of a runner
+  group: tsan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tsan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: LLVM cache
+        uses: actions/cache/restore@v4
+        with:
+          path: llvm-install-shared
+          key: llvm-linux-${{ hashFiles('scripts/ci/build-llvm.sh') }}
+          fail-on-cache-miss: true
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev
+          echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
+      - name: System limits
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          sudo sysctl -w vm.mmap_rnd_bits=28 # TSan's fixed shadow addresses
+      - name: Build
+        run: |
+          cmake -S . -B build-tsan -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAQUT_TSAN=ON -DSAQUT_MUTATION_TESTS=ON
+          cmake --build build-tsan --target saqut saqut-tests
+      # A race in `send` (mutation 233) and one in the generated code (194: the type checker lets it
+      # through). If they are not reported, silence below means nothing.
+      - name: Known races are reported
+        run: |
+          mkdir -p known races
+          for check in "233 tests/stress/messages.sqt" "194 tests/tsan/jit_race.sqt"; do
+            set -- $check
+            TSAN_OPTIONS="log_path=$PWD/known/$1" SAQUT_COMPILER_MUTATE=$1 SAQUT_WORKERS=4 \
+              timeout 900 ./build-tsan/saqut "$2" > /dev/null 2>&1 || true
+            grep -l "WARNING: ThreadSanitizer" known/$1.*
+          done
+      - name: Stress programs
+        if: ${{ !cancelled() }}
+        run: |
+          for workers in 2 4 8; do
+            for program in tests/stress/*.sqt; do
+              code=0
+              TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=$workers \
+                timeout 600 ./build-tsan/saqut "$program" > /dev/null 2>&1 || code=$?
+              echo "$program, $workers workers: exit $code"
+            done
+          done
+      - name: sqt programs
+        if: ${{ !cancelled() }}
+        run: |
+          TSAN_OPTIONS="log_path=$PWD/races/r" SAQUT_WORKERS=4 \
+            timeout 14400 ./build-tsan/saqut-tests sqt > sqt.log 2>&1 || echo "exit $?"
+          grep -F "[FAIL]" sqt.log | cut -c1-200 | head -40 || true
+          tail -3 sqt.log
+      - name: Reports
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -rl "WARNING: ThreadSanitizer" races; then
+            grep -rh "SUMMARY: ThreadSanitizer" races | sort | uniq -c | sort -rn | head -40
+            find races -type f | head -5 | xargs head -c 6000
+            exit 1
+          fi
+          echo "no race reported"
