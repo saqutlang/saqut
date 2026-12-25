@@ -1,39 +1,31 @@
 # C kütüphanesi kullanmak (FFI kılavuzu)
 
-**TASLAK. FFI'nin 1. dilimi `ffi` dalında kodlandı (aşağıda "Dilim 1'de çalışan"); kalan bölümlerdeki
-örnekler tasarımdır, çalıştırılmadı.**
+**TASLAK. FFI `ffi` dalında kodlandı (dilim 1–3). §2'deki zlib örneği ve §6'daki taşıma örneği
+çalıştırıldı; SDL ve MySQL örnekleri çalıştırılmadı.**
 
-## Dilim 1'de çalışan
-
-```saqut
-extern "libz.so.1", "libz.so" {        // adlar sırayla denenir
-    c_ulong compressBound(sourceLen : c_ulong);
-    int compress2(dest : byte[], out destLen : c_ulong, source : byte[], sourceLen : c_ulong,
-                  level : int);
-}
-
-// çağrıda da `out` yazılır; değişken önce C'ye gider, dönüşte yazılır
-let status : int = compress2(dest, out length, source, size, 6);
-```
+## Bugün çalışan
 
 - Tipler: `void bool byte int uint long ulong double`, blokta `f32 i8 i16 u16 c_long c_ulong size_t`,
-  `string`, `opt<string>`, `byte/int/uint/long/ulong/double` dizileri. `out` yalnız sayı ve `bool`.
-  En çok 32 parametre.
+  `string`, `opt<string>`, `byte/int/uint/long/ulong/double` dizileri ve bunların `opt<…>` hâli,
+  `handle`, `opt<Ad>`. En çok 32 parametre. Sayılar kendiliğinden dönüşmez: `int` bir değeri `c_ulong`
+  parametreye `n as ulong` diye yazın.
+- `out x` sayı, `bool` ve tutamaç içindir; `x` **yerel değişken** olmalı ve tipi parametreninkiyle
+  **birebir** aynı olmalı. Sayıda giriş-çıkıştır: C önce değişkenin değerini okur, dönüşte yazılan değer
+  değişkene geçer. Tutamaçta C'ye `NULL` verilir, değişkenin eski tutamacı kapanmaz, yalnız yerine yenisi
+  yazılır; sahiplik dönüşte başlar, `NULL` kuralı dönüşteki gibidir (`opt` değilse panic).
+- `opt<int[]>` gibi bir parametreye `null` verilince C `NULL` görür. Boş dizi `NULL` değildir.
 - Blok fonksiyonu dışarı açılamaz, değer olarak kullanılamaz, aşırı yüklenemez, doğrudan `spawn` edilemez.
-- C çağrısı büyük (işletim sistemi) yığınında koşar; dönene kadar o OS thread'ini tutar.
-- `saqut build` çalışma anında gereken kütüphaneleri stderr'e yazar: `needs at run time: libz.so.1`.
-## Dilim 2'de eklenen
-
-- `handle Ad;`, `handle Ad close(x) { … }`, `closes`, `opt<Ad>`, `x.close()`; aynı işaretçi ikinci kez
-  dönerse aynı tutamaçtır. Kapatıcı yalnız sahibi panic ile ölünce kendiliğinden koşar.
-- `extern optional "…" as ad { … }` ve `ad.load()`; ilk sonuç saklanır (ikinci çağrı aynısını verir).
-- `frees f`: `f` aynı kütüphanenin `void f(char *)` fonksiyonudur, ayrıca bildirilmez.
-- 10 ms'yi geçen C çağrısına yedek işçi (§7). `preempt` kapalıyken de çalışır.
-- Paylaşılan (`shared`) dizi C'ye verilemez: derleme hatası; `copy` ile kopya alın.
+  Aynı C adı bir dosyada iki blokta bildirilemez.
+- C çağrısı büyük (işletim sistemi) yığınında koşar; dönene kadar o OS thread'ini tutar (§8).
+- `extern` bloğu olan programda `main` sürecin ana OS thread'inde kalır (SDL bunu ister); öteki
+  thread'ler sabitlenmez. `main`'in işletim sistemi thread'i yalnız ona ayrılır, bu yüzden
+  `setMaxRunning(n)` sınırı `main`'in **yanındaki** thread'ler içindir.
+- `saqut build` kütüphaneleri stderr'e yazar: `needs at run time: libz.so.1`; yalnız `optional` blokta
+  geçenler ayrı satırda: `optional at run time: libSDL3.so.0`.
 - Hata bilgisi (`errno`, `SDL_GetError`): başarısız çağrının hemen ardından, arada döngü ya da saQut
   fonksiyonu çağırmadan okuyun.
-- Henüz yok (derleyici "bu sürümde yok" der): `borrowed`, blok içi `struct`, variadic. Geri çağrı da yok.
-  `out` ile tutamaç alınamaz.
+- Paylaşılan (`shared`) dizi C'ye verilemez: derleme hatası; `copy` ile kopya alın.
+- Henüz yok: blok içi `struct`, variadic, geri çağrı.
 
 ## 1. extern bloğu ve sarmalayıcı
 
@@ -41,8 +33,9 @@ let status : int = compress2(dest, out length, source, size, 6);
 güvencesi bu blokta biter: yanlış yazılan imzayı derleyici yakalayamaz.
 
 Blok ve içindekiler yalnız yazıldığı dosyada geçerlidir, `export` edilemez. Dışarıya bloğu saran bir
-`export class` ya da `export` fonksiyon verilir. Tutamaç tipi dışarıya açılan bir imzada ya da `public`
-alanda yazılamaz.
+`export class` ya da `export` fonksiyon verilir. Tutamaç tipi dışarıya açılan bir fonksiyon ya da değer
+imzasında ve `export class`'ın `public` üyesinde yazılamaz. Tek istisna `export struct` alanıdır: dışarıdaki
+kod tutamacı taşır ama içini kullanamaz (§6).
 
 ```saqut
 extern "libSDL3.so.0" {
@@ -89,17 +82,123 @@ Blokta kullanılan sözcükler:
 | `handle Ad;` | içi görünmeyen tutamaç: C'nin verdiği ve yalnız C'ye geri verilen değer |
 | `handle Ad close(x) { … }` | kapatıcısı olan tutamaç |
 | `closes x : Ad` | bu çağrı tutamacı kapatır; sonraki kullanım panic |
+| `borrowed Ad f(…)` | dönen tutamaç C'nindir: kapatıcısı koşmaz, `x.close()` ve `closes` panic verir |
 | `opt<Ad>` | `NULL` olabilen tutamaç |
-| `out ad : tip` | C'nin sonucu yazdığı parametre |
+| `out ad : tip` | C'nin sonucu yazdığı parametre (sayı, `bool`, tutamaç) |
 | `string` | `const char*`; dönen metin kopyalanır, `frees f` denirse `f` ile bırakılır |
-| sayı dizisi | çağrı süresince dizinin verisinin adresi |
-| blok içi `struct` | C yerleşimli, işaretçiyle geçer; union: `struct SDL_Event(128) { kind : uint at 0; key : uint at 24; }` |
+| sayı dizisi | çağrı süresince dizinin verisinin adresi; uzunluk ayrı parametredir. C'nin yazacağı tampon `byte.create(n)` ile açılır, yazılan kadarı `slice` ile alınır |
+| blok içi `struct` | **henüz yok**; tasarımı ayrı dilimdir |
 | `f32 i8 i16 u16 c_long c_ulong size_t` | yalnız blokta geçen C tipleri; saQut tarafında `double`, `int`, `long`, `ulong`; sığmayan değer panic |
 
-## 2. Kütüphane nerede aranır
+## 2. Tam bir örnek: zlib
+
+İki dosya, çalıştırıldı (`saqut run main.sqt` ve `saqut build`). Blok `zlib.sqt`'dedir; `main.sqt` yalnız
+açılan fonksiyonları görür.
+
+```saqut
+// zlib.sqt
+extern "libz.so.1", "libz.so" {
+    c_ulong compressBound(sourceLen : c_ulong);
+    int compress2(dest : byte[], out destLen : c_ulong, source : byte[], sourceLen : c_ulong,
+                  level : int);
+    int uncompress(dest : byte[], out destLen : c_ulong, source : byte[], sourceLen : c_ulong);
+
+    handle GzFile close(file) { gzclose(file); }
+
+    opt<GzFile> gzopen(path : string, mode : string);
+    int gzwrite(file : GzFile, data : byte[], length : uint);
+    int gzread(file : GzFile, data : byte[], length : uint);
+    int gzclose(closes file : GzFile);
+}
+
+export Result<byte[]> pack(data : byte[]) {
+    // the buffer is made by saQut, C writes into it, `slice` cuts it to what was written
+    let dest : byte[] = byte.create(compressBound(data.length as ulong) as int);
+    let length : ulong = dest.length as ulong;
+    let code : int = compress2(dest, out length, data, data.length as ulong, 6);
+    if (code != 0) {
+        return Error("compress2 failed: " + (code as string), ErrorType.InvalidData);
+    }
+    return dest.slice(0, length as int);
+}
+
+export Result<byte[]> unpack(packed : byte[], size : int) {
+    let dest : byte[] = byte.create(size);
+    let length : ulong = size as ulong;
+    let code : int = uncompress(dest, out length, packed, packed.length as ulong);
+    if (code != 0) {
+        return Error("uncompress failed: " + (code as string), ErrorType.InvalidData);
+    }
+    return dest.slice(0, length as int);
+}
+
+export Result<void> writeGz(path : string, data : byte[]) {
+    let opened : opt<GzFile> = gzopen(path, "wb");
+    let file : GzFile = opened else {
+        return Error("gzopen failed: " + path, ErrorType.NotFound);
+    };
+    let written : int = gzwrite(file, data, data.length as uint);
+    // `gzclose` writes what is buffered; the closer alone would not tell whether it worked
+    let code : int = gzclose(file);
+    if (written != data.length || code != 0) {
+        return Error("cannot write " + path, ErrorType.Other);
+    }
+    return;
+}
+
+export Result<byte[]> readGz(path : string) {
+    let opened : opt<GzFile> = gzopen(path, "rb");
+    let file : GzFile = opened else {
+        return Error("gzopen failed: " + path, ErrorType.NotFound);
+    };
+    let all : byte[] = [];
+    let chunk : byte[] = byte.create(4096);
+    while (true) {
+        let read : int = gzread(file, chunk, chunk.length as uint);
+        if (read <= 0) {
+            file.close();
+            if (read < 0) {
+                return Error("damaged file: " + path, ErrorType.InvalidData);
+            }
+            return all;
+        }
+        all = all.concat(chunk.slice(0, read));
+    }
+    return all;
+}
+```
+
+```saqut
+// main.sqt
+import { pack, unpack, writeGz, readGz } from "zlib.sqt";
+import { encode } from "utf8";
+
+Result<void> work() {
+    let text : byte[] = encode("hello hello hello hello\n");
+    let packed : byte[] = pack(text)?;
+    let back : byte[] = unpack(packed, text.length)?;
+    print("memory " + (back.equals(text) as string));
+    writeGz("hello.gz", text)?;
+    let read : byte[] = readGz("hello.gz")?;
+    print("file " + (read.equals(text) as string));
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+Çıktı: `memory true`, `file true`; yazılan `hello.gz` dosyasını sistemin `gunzip`'i açar.
+
+## 3. Kütüphane nerede aranır
 
 1. Sistemin kütüphane yerleri (güvenlik güncellemesi alan kopya).
-2. Programın klasörü ve onun `lib/` klasörü.
+2. Programın klasörü ve onun `lib/` klasörü. `saqut run`'da bu kaynak dosyanın klasörüdür, derlenmiş
+   programda ikilinin klasörü.
 3. Derleyicinin `lib` klasörü (yalnız `saqut run`; derlenmiş programın gittiği makinede derleyici yoktur).
 
 `/` içeren ad tam yoldur, aranmaz: `extern "/opt/foo/libfoo.so.2"`.
@@ -111,7 +210,7 @@ değiştiyse bu yakalanmaz: sürümü kendiniz sorun ya da tam yol yazın.
 `optional`'sız blokta kütüphane ya da fonksiyon eksikse program başlamaz. `saqut check` ve editör
 kütüphaneyi açmaz.
 
-## 3. C hatasını Result'a çevirmek
+## 4. C hatasını Result'a çevirmek
 
 C'de hata sözleşmesi yoktur: biri `false`, biri `NULL`, biri sayı döndürür. Sarmalayıcı bunu her çağrıda
 denetleyip `Result`'a çevirir. Hata metni hemen, başka iş yapmadan okunur.
@@ -125,8 +224,7 @@ extern "libmysqlclient.so.21" {
     handle MYSQL close(db) { mysql_close(db); }
 
     opt<MYSQL> mysql_init(db : opt<MYSQL>);
-    // BELİRSİZ: C aynı işaretçiyi geri döndürür (ikinci bir tutamaç mı olur?).
-    // BELİRSİZ: socket için NULL gerekir; opt<string> parametre planda yazılı değil.
+    // C aynı işaretçiyi geri döndürürse aynı tutamaçtır.
     opt<MYSQL> mysql_real_connect(db : MYSQL, host : string, user : string, password : string,
                                   name : string, port : uint, socket : opt<string>, flags : c_ulong);
     int mysql_query(db : MYSQL, sql : string);
@@ -159,7 +257,7 @@ export Result<Database> connect(host : string, user : string, password : string,
         return Error("mysql_init: out of memory");
     };
     let connected : opt<MYSQL> = mysql_real_connect(db, host, user, password, name,
-                                                    3306 as uint, null, 0 as long);
+                                                    3306 as uint, null, 0 as ulong);
     if (connected == null) {
         let message : string = mysql_error(db);
         mysql_close(db);
@@ -169,66 +267,107 @@ export Result<Database> connect(host : string, user : string, password : string,
 }
 ```
 
-## 4. handle ve kapatıcı
+## 5. handle ve kapatıcı
 
 Tutamaç kendi tipidir: `MYSQL` yerine `SDL_Window` verilemez, sayıya çevrilemez. Kapatıcı tutamacın
-yanında saQut koduyla yazılır; C fonksiyonuna ek argüman verebilir.
+yanında saQut koduyla yazılır; C fonksiyonuna ek argüman verebilir. Kapatıcısız tutamaçta (`handle Ad;`)
+`.close()` yoktur; onu yalnız `closes` işaretli C fonksiyonu bitirir.
 
-Kapatıcıyı runtime, tutamacın sahibi olan thread **panic** ile ölünce çağırır (K-162), son açılandan
-başlayarak. Thread **normal** bitince çağrılmaz: kapatmak sizin işinizdir. `main` biterse program biter,
-kapatıcı koşmaz; diske yazılması gereken bir şey varsa (örneğin sıkıştırılmış dosya) önce kendiniz
-kapatın.
+- `x.close()` ikinci kez çağrılırsa bir şey yapmaz. Kapatılmış tutamacın başka her kullanımı ve `closes`
+  işaretli bir fonksiyona verilmesi panic verir.
+- C aynı açık işaretçiyi yeniden döndürürse aynı tutamaçtır. Kapatma başlayınca adres serbesttir: C onu
+  yeniden verirse yeni tutamaçtır.
+- `borrowed` dönen tutamaç C'nindir. Aynı işaretçi bir de sahipli dönerse tutamaç sahipli olur.
+- Kapatıcıyı runtime, tutamacın sahibi olan thread **panic** ile ölünce çağırır (K-162), son açılandan
+  başlayarak. Thread **normal** bitince çağrılmaz: kapatmak sizin işinizdir.
+- **`main` panik ederse ya da `exit` çağrılırsa kapatıcı koşmaz**, `main` normal bitince de koşmaz. Diske
+  yazılması gereken bir şey varsa (örneğin sıkıştırılmış dosya) önce kendiniz kapatın.
+- Bir kapatıcı beklerken (kanal, uyku) aynı gruptaki geri çağrı panik ederse o kapatma yarım kalır ve
+  yeniden çalıştırılmaz: o C nesnesi kapanmadan kalır.
 
-## 5. Tutamacı başka thread'e vermek
+## 6. Tutamacı başka thread'e vermek
 
-`spawn` ya da `send` ile taşınan (move) tutamaç alan thread'in olur; panic'te o thread'e göre kapanır.
-`copy` ile verilirse sahip değişmez.
+`spawn` ya da `send` ile taşınan (`move`) tutamaç alan thread'in olur; panic'te o thread'e göre kapanır.
+`copy` ile verilirse sahip değişmez. `move` edilen değişkeni sonradan kullanmak derleme hatasıdır; değer
+başka bir yerden de tutuluyorsa `move` çalışırken panic verir (`value is still referenced elsewhere`).
 
-```saqut
-// Same file as the extern block.
-void worker(db : MYSQL) {
-    if (mysql_query(db, "delete from sessions") != 0) {
-        print(mysql_error(db));
-    }
-    db.close();
-}
-
-void start(db : MYSQL) {
-    spawn worker(db);
-}
-```
-
-Class thread'ler arasında gitmez (K-166). Başka dosyadaki kod da bağlantıyı verebilsin diye saran class
-paketleyip açar: tutamacı taşıyan bir struct çıkarır, struct gider, alan thread onu yeni class'a sarar.
+Class thread'ler arasında gitmez (K-166). Saran class tutamacı bir struct'a koyup kendi alanını `null`
+yapar, struct gider, alan thread onu yeni class'a sarar. Çalıştırılan örnek:
 
 ```saqut
-// database.sqt, extern bloğunun dosyası
+extern "libz.so.1" {
+    handle GzFile close(file) { gzclose(file); }
+    opt<GzFile> gzopen(path : string, mode : string);
+    int gzclose(closes file : GzFile);
+    int gzputs(file : GzFile, text : string);
+}
+
 export struct Link {
-    db : MYSQL; // dışarıdaki kod taşır, içini kullanamaz
+    file : GzFile;
 }
 
-export class Database {
-    private db : MYSQL;
-    Database(link : Link) { this.db = link.db; }
-    public Link unwrap() { return {db = this.db}; }
+export class Log {
+    private file : opt<GzFile>;
+    Log(link : Link) { this.file = link.file; }
+    public void line(text : string) {
+        let file : GzFile = this.file else {
+            return;
+        };
+        gzputs(file, text + "\n");
+    }
+    public opt<Link> unwrap() {
+        let file : GzFile = this.file else {
+            return null;
+        };
+        this.file = null; // the class lets go, so that the handle can move
+        let link : Link = {file = file};
+        return link;
+    }
+    public void close() {
+        let file : GzFile = this.file else {
+            return;
+        };
+        file.close();
+    }
+}
+
+void worker(link : Link, done : channel<int>) {
+    let log : Log = new Log(link);
+    log.line("from the thread");
+    log.close();
+    done.send(1);
+}
+
+export Result<opt<Link>> openLink(path : string) {
+    let opened : opt<GzFile> = gzopen(path, "wb");
+    let file : GzFile = opened else {
+        return Error("gzopen failed: " + path);
+    };
+    let link : Link = {file = file};
+    return link;
+}
+
+int main() {
+    let opened : opt<GzFile> = gzopen("link.gz", "wb");
+    let file : GzFile = opened else {
+        return 1;
+    };
+    let first : Link = {file = file};
+    let log : Log = new Log(first);
+    log.line("from main");
+    let link : Link = log.unwrap() else {
+        return 1;
+    };
+    let done : channel<int> = channel<int>(1);
+    spawn worker(move link, done);
+    done.receive();
+    return 0;
 }
 ```
-
-```saqut
-// main.sqt
-void worker(link : Link) {
-    let database : Database = new Database(link); // açar, yeniden sarar
-}
-
-spawn worker(database.unwrap());                  // paketler, sahiplik alana geçer
-```
-
-Bugün `move` tutamacın başka yerden tutulmamasını ister: veren class kendi alanını (`opt<MYSQL>`)
-önce `null` yapar. Verdikten sonra eski `Database` kullanılmaz: tutamaç artık onun değildir, kullanım panic olur.
 
 SDL penceresi gibi yalnız belli bir thread'de kullanılabilen şeylerde sorumluluk sizdedir.
 
-## 6. İsteğe bağlı kütüphane: optional ve load()
+## 7. İsteğe bağlı kütüphane: optional ve load()
 
 Program kütüphane olmadan da çalışabilsin istiyorsanız:
 
@@ -251,7 +390,7 @@ export Result<void> startVideo() {
 çağırmak panic verir. Kütüphanenin yeni sürümünde gelen fonksiyonlar ayrı bir `optional` blokta durabilir;
 böylece eski sürümde ana blok yine yüklenir.
 
-## 7. Uzun süren C çağrısı
+## 8. Uzun süren C çağrısı
 
 C çağrısı, onu yapan saQut thread'inin o anda üzerinde çalıştığı işletim sistemi thread'inde yapılır ve
 bitene kadar onu tutar. Ötekiler durmasın diye runtime şunu yapar: tek bir çağrı 10 milisaniyeyi geçerse,
@@ -259,11 +398,14 @@ bekleyen işler için yeni bir işletim sistemi thread'i açar. Çağrı dönün
 kullanılır (K-163).
 
 - Yalnız çağıran saQut thread'i bekler.
+- `main` normal biterken süren C çağrıları beklenir. `main` panik ederse ya da `exit` çağrılırsa süreç
+  hemen biter: süren çağrı yarıda kalır, C'nin `atexit` işleri çalışmaz, C'nin tamponladığı çıktı
+  yazılmaz.
 - Çağrıyı süre sınırıyla yapmak istiyorsanız kütüphanenin kendi ayarını kullanın; runtime C çağrısını
   yarıda kesemez.
 - Ölçülen tek çağrının süresidir; art arda kısa çağrılar toplanmaz.
 
-## 8. Nerede ne ölür
+## 9. Nerede ne ölür
 
 Üç sonuç: **hata** (kimse ölmez), **thread ölür** (panic, ötekiler sürer), **program ölür**. Tasarımdır,
 denenmedi.
@@ -274,11 +416,12 @@ denenmedi.
 | `optional` kütüphane ya da fonksiyon yok | hata: `load()` söyler | `load()` sonucunu `?` ya da `catch` ile ele alın |
 | `optional`'sız kütüphane ya da fonksiyon yok | program hiç başlamaz, denenen yerler yazılır | `optional` kullanın ya da kütüphaneyi programın `lib/` klasörüne koyun |
 | Yüklenmemiş `optional` bloktan çağrı | thread ölür | her yoldan önce `load()` |
-| Kapatılmış tutamacı kullanma | thread ölür | kapattıktan sonra kullanmayın; kapatmayı tek yerde yapın |
+| Kapatılmış tutamacı kullanma (ikinci `close()` dışında) | thread ölür | kapattıktan sonra kullanmayın |
+| `borrowed` tutamacı kapatma | thread ölür | ödünç tutamacı kapatmayın; sahibi C'dir |
 | `opt` olmayan yere `NULL` dönmesi | thread ölür | `NULL` dönebilen her dönüşü `opt<…>` yazın |
 | C tipine sığmayan sayı; metinde sıfır baytı | thread ölür | çağırmadan önce aralığı ve metni denetleyin |
 | C çağrısı uzun sürer | kimse ölmez, yalnız o thread bekler | süre sınırını kütüphanenin ayarıyla verin |
-| C'nin içinde çökme: geçersiz adres, `abort()`, iki kez bırakma | program ölür, yakalanamaz | tutamacı tek yerden kapatın; güvenmediğiniz kütüphaneyi ayrı süreçte çalıştırın (§9) |
+| C'nin içinde çökme: geçersiz adres, `abort()`, iki kez bırakma | program ölür, yakalanamaz | tutamacı tek yerden kapatın; güvenmediğiniz kütüphaneyi ayrı süreçte çalıştırın (§10) |
 | İmza yanlış (eksik parametre, yanlış tip) | program ölür ya da sessizce yanlış sonuç | imzayı başlık dosyasından bakın; sarmalayıcıyı küçük girdiyle deneyin |
 | C, büyük yığını da taşırır (sonsuz özyineleme) | program ölür | girdiyi sınırlayın |
 
@@ -288,7 +431,7 @@ kapatıcıları çalışır. `lock` içinde ölürse mutex zehirlenir ve sonraki
 C'nin içindeki çökme yakalanmaz, çünkü kütüphane programla aynı belleği kullanır: hangi bölümü bozduğu
 bilinemez.
 
-## 9. Güvenmediğiniz kütüphane: ayrı süreç
+## 10. Güvenmediğiniz kütüphane: ayrı süreç
 
 Kütüphaneyi kullanan küçük bir program yazın (`helper.sqt`, derlenmiş adı `helper`) ve ana programdan
 çalıştırın. O çökerse yalnız o ölür. `process` modülü bugün de çalışır.
@@ -307,7 +450,7 @@ Result<string> convert(path : string) {
 
 Uzun yaşayan yardımcı için `startProcess` kullanılır; girdi ve çıktı borudan akar.
 
-## 10. Bu sürümde olmayanlar
+## 11. Bu sürümde olmayanlar
 
 Geri çağrı (C'nin saQut fonksiyonunu çağırması), C'nin sakladığı tampon, struct'ı değerle geçirmek
 (aşama 2); başlıktan üretici (aşama 3). Başka işletim sistemi thread'inden gelen geri çağrı, `va_list`,

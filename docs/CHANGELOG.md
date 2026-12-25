@@ -18,6 +18,7 @@
 | `Error` zenginleşti: `type` (`ErrorType`), `code`, `cause`, `stack` (hatanın geçtiği yol); `ErrorType` adı artık yerleşik | `Error("bulunamadı", ErrorType.NotFound)`, `Error("ayarlar okunurken", e)`, `print(e.stack)` | birleşti, denetlendi | henüz anlatılmadı: hatalar sayfası |
 | Kullanıcı FFI’si, 1. dilim: `extern` bloğu ile C kütüphanesi çağırma (sayılar, `string`, diziler, `out`); C büyük yığında koşar | `extern "libz.so.1" { c_ulong compressBound(n : c_ulong); }`; `compress2(d, out n, s, len, 6)`; `build` gereken kütüphaneleri stderr’e yazar | dalda, denetlenmedi | bekliyor: yeni sayfa (C kütüphanesi) |
 | Kullanıcı FFI’si, 2. dilim: `handle` ve kapatıcı, `closes`, `extern optional` + `load()`, `frees`; panic’te tutamaçlar kapanır; uzun C çağrısı ötekileri durdurmaz | `handle Box close(b) { free_box(b); }`, `extern optional "libz.so.1" as z { … }`, `z.load()?` | dalda, denetlenmedi | bekliyor: C kütüphanesi sayfası |
+| Kullanıcı FFI’si, 3. dilim: tutamaç `out` ile alınır (`sqlite3_open`), `borrowed` dönüş, `opt<dizi>` NULL geçer, ikinci `x.close()` zararsız (eskiden panic), `extern`’li programda `main` ana OS thread’inde kalır (yanındaki thread’ler için `setMaxRunning` sınırı ayrıca sayılır), `build` isteğe bağlı kütüphaneyi ayrı yazar, C imzasında sık hatalara ipucu | `int sqlite3_open(name : string, out db : opt<sqlite3>);`, `borrowed Ad f();`, `data : opt<int[]>` | dalda, denetlenmedi | bekliyor: C kütüphanesi sayfası |
 
 ## 2.0.0-beta.2 (2026-12-25)
 

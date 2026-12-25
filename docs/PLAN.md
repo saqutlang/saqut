@@ -215,10 +215,10 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
     - *Yazıldı (2026-12-25):* `src/runtime/resources.{h,cpp}`; girdi = numara + kapatıcı + sahip, FFI tutamacı aynı listeye girer. Kalanlar: panic veren kapatıcıdan sonra sıradakiyle sürmek (FFI ile); `{id = c.id}` diye elle kurulan struct sahipliği taşımaz (belgede yazılmalı); açma çağrısında beklerken geri çağrı grubunun panic'iyle düşürülen thread'in tanıtıcısı sızabilir (koddan çıkarım, sınanmadı); panic'le ölen sahibin çocuğu sonradan yazarsa `SIGPIPE` alır.
   - **Kılavuz yazılırken çıkan boşluklar (2026-12-25; taslak `docs/ffi-guide-draft.md`).** Yanlarındaki mimarın önerisidir; kodlamadan önce kullanıcıyla kapanır:
     1. (kapandı, K-166) Class thread'e gitmez; içindeki tutamaç ya da onu taşıyan struct gider, karşıda yeniden class'a sarılır. Yazılacak: paketi veren eski class'taki tutamaç artık geçersizdir, kullanılırsa kapatılmış gibi panic verir (`move`'un "başka yerden tutuluyor" denetimi bu yüzden tutamaca olduğu gibi uygulanamaz).
-    2. Aynı işaretçi ikinci kez dönerse var olan tutamaçtır. Ödünç (kapatılmayacak) dönüş için işaret gerekir; öneri: dönüş tipinin önünde `borrowed`.
-    3. Kapatıcı: eski `closes` işareti yok; `db.close()` tek yoldur, ikinci çağrı zararsız, C'nin kapatma fonksiyonu başka yerden çağrılamaz.
-    4. NULL parametre: `opt<string>`, `opt<struct>`, `opt<dizi>` de geçebilmeli (`SDL_CreateRenderer(w, NULL)`, MySQL soketi).
-    5. `out`: çağrı yerindeki yazımı, tipi ve sahipliğin ne zaman başladığı yazılmadı.
+    2. (kapandı, K-172) Aynı işaretçi aynı tutamaçtır; ödünç dönüş `borrowed`.
+    3. (kapandı, K-172) `closes` kalır; ikinci `x.close()` zararsız.
+    4. NULL parametre: `opt<string>` ve `opt<dizi>` geçer (K-172); `opt<struct>` blok içi `struct` dilimine kaldı.
+    5. (kapandı, K-172) `out`: kılavuzda "Bugün çalışan".
     6. Variadic: yazımı yok; aynı C fonksiyonuna birden çok saQut adı gerekir (`curl_easy_setopt`).
     7. `optional`: `sdl` adı yalnız o dosyada; `load()` ikinci kez çağrılırsa aynı sonucu verir, aynı anda çağrılırsa ikincisi bekler.
     8. Birden çok ad (`"libmysqlclient.so.24", "libmariadb.so.3"`): sırayla denenir.
