@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Tests of `saqut dap` over its real stdin/stdout: test_dap.py <saqut> [test name...]."""
 import os
 import sys
