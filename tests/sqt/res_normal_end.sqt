@@ -1,5 +1,6 @@
 // A thread that ends normally closes nothing: its connection stays open, its file stays locked.
 // LEAK_EXPECTED
+// TEMP_DIR
 // OUTPUT: hello (read: timed out)
 // OUTPUT: locked by us: false
 import { tcpListen, tcpConnect, Connection, Listener } from "net";
@@ -33,7 +34,7 @@ void leave(port : int, done : channel<bool>) {
     let c : Connection = tcpConnect("127.0.0.1", port, 5000) catch e {
         return;
     };
-    let f : File = openWrite("/tmp/saqut_res_normal_end.lock") catch e {
+    let f : File = openWrite("saqut_res_normal_end.lock") catch e {
         return;
     };
     f.tryLock() catch e {
@@ -57,12 +58,12 @@ Result<void> run() {
         yield [];
     };
     print((part as string) + " (" + rest + ")");
-    let again : File = openWrite("/tmp/saqut_res_normal_end.lock")?;
+    let again : File = openWrite("saqut_res_normal_end.lock")?;
     print("locked by us: " + again.tryLock()?.toString());
     again.close();
     s.close();
     server.close();
-    removeFile("/tmp/saqut_res_normal_end.lock")?;
+    removeFile("saqut_res_normal_end.lock")?;
     return;
 }
 

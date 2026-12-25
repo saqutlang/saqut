@@ -1,5 +1,6 @@
 // A dead thread's watch ends (its channel closes, for whoever reads it) and the pipes to its
 // child are closed: the child reads the end of its input and lives on to write its file.
+// TEMP_DIR
 // OUTPUT: watch ended
 // OUTPUT: child saw the end of its input
 import { tcpListen, tcpConnect, Connection, Listener } from "net";
@@ -58,7 +59,7 @@ void starter(directory : string) {
 }
 
 Result<void> run() {
-    let directory : string = "/tmp/saqut_res_watch_process";
+    let directory : string = "saqut_res_watch_process";
     removeAll(directory) catch e {
     };
     mkdir(directory)?;

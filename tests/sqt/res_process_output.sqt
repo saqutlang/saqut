@@ -1,6 +1,7 @@
 // The thread that reads a child's output dies: our ends of the pipes are closed, the child is not
 // killed by us. When it writes afterwards it gets SIGPIPE, which ends it unless it handles it
 // (141 = 128 + SIGPIPE; the shell around it goes on).
+// TEMP_DIR
 // OUTPUT: got: ready
 // OUTPUT: the writer ended with 141
 import { watch, mkdir, removeAll, existsFile, readFile, FileChange } from "fs";
@@ -22,7 +23,7 @@ void reader(directory : string) {
 }
 
 Result<void> run() {
-    let directory : string = "/tmp/saqut_res_process_output";
+    let directory : string = "saqut_res_process_output";
     removeAll(directory) catch e {
     };
     mkdir(directory)?;

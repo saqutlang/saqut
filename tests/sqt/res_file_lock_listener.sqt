@@ -1,5 +1,6 @@
 // A dead thread's file lock is let go and its listener stops listening; they were opened after
 // the witness connection, so they are closed before it.
+// TEMP_DIR
 // OUTPUT: got[witness] closed
 // OUTPUT: lock is free: true
 // OUTPUT: listener is closed: true
@@ -37,7 +38,7 @@ void die(port : int, out : channel<int>) {
     };
     witness.write("witness" as byte[]) catch e {
     };
-    let f : File = openWrite("/tmp/saqut_res_file_lock.lock") catch e {
+    let f : File = openWrite("saqut_res_file_lock.lock") catch e {
         return;
     };
     f.tryLock() catch e {
@@ -59,7 +60,7 @@ Result<void> run() {
     let port : int = out.receive() else {
         return Error("closed");
     };
-    let f : File = openWrite("/tmp/saqut_res_file_lock.lock")?;
+    let f : File = openWrite("saqut_res_file_lock.lock")?;
     print("lock is free: " + f.tryLock()?.toString());
     let refused : bool = false;
     tcpConnect("127.0.0.1", port, 2000) catch e {
@@ -70,7 +71,7 @@ Result<void> run() {
     f.close();
     s.close();
     server.close();
-    removeFile("/tmp/saqut_res_file_lock.lock")?;
+    removeFile("saqut_res_file_lock.lock")?;
     return;
 }
 

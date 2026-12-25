@@ -1,4 +1,5 @@
 // A thread and its `onMessage` callbacks own together: a panic in either closes what both opened.
+// The callback says when it has written: only then is the thread told to die.
 // OUTPUT: got[of the thread] closed
 // OUTPUT: got[of the callback] closed
 // STDERR: array index out of bounds
@@ -41,13 +42,14 @@ void serve(port : int, start : channel<int>) {
     start.send(1);
 }
 
-void parent(port : int, start : channel<int>, die : channel<int>) {
+void parent(port : int, start : channel<int>, die : channel<int>, wrote : channel<int>) {
     start.onMessage(void(v : int) {
         let c : Connection = tcpConnect("127.0.0.1", v, 5000) catch e {
             return;
         };
         c.write("of the callback" as byte[]) catch e {
         };
+        wrote.send(1);
     });
     start.send(port);
     die.receive();
@@ -63,8 +65,10 @@ Result<void> run() {
     print(drain(a));
     let start : channel<int> = channel<int>(1);
     let die : channel<int> = channel<int>(1);
-    spawn parent(server.port, start, die);
+    let wrote : channel<int> = channel<int>(1);
+    spawn parent(server.port, start, die, wrote);
     let b : Connection = next(server);
+    wrote.receive();
     die.send(0);
     print(drain(b));
     a.close();
