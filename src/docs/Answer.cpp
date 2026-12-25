@@ -61,14 +61,13 @@ std::string memberText(const std::vector<Place> &places, bool qualified, bool co
     std::string name = places[0].name;
     std::string out = "`" + name + "` is in " + std::to_string(places.size()) + " places:\n";
     for (const Place &place : places)
-        out += "  " + where(place) + ": saqut docs " + place.page->name + "." + name + "\n";
+        out += "  " + where(place) + ": saqut docs " + place.command + "\n";
     std::string sections;
     for (const Place &place : places)
         sections += "\n" + partText(place, color);
     bool tooLong = std::count(sections.begin(), sections.end(), '\n') > kLongestAnswer;
     if (tooLong && !qualified && compilerMutation() != 489) // mutation 489: everything is printed
-        return out + "\nChoose one, for example: saqut docs " + places[0].page->name + "." + name +
-               "\n";
+        return out + "\nChoose one, for example: saqut docs " + places[0].command + "\n";
     return out + sections;
 }
 
@@ -110,14 +109,14 @@ Answer answer(const Library &library, const char *word, bool color) {
         if (!places.empty() && compilerMutation() != 480) { // mutation 480: the function is unsaid
             out += "\nThere is also a function `" + places[0].name + "`:\n";
             for (const Place &place : places)
-                out += "  " + where(place) + ": saqut docs " + place.page->name + "." + place.name +
-                       "\n";
+                out += "  " + where(place) + ": saqut docs " + place.command + "\n";
         }
         return {out, "", 0};
     }
     if (places.empty()) {
         std::vector<const Page *> pages = pagesAbout(library, word);
-        return pages.empty() ? notFound(library, word) : Answer{aboutText(pages, word, color), "", 0};
+        return pages.empty() ? notFound(library, word)
+                             : Answer{aboutText(pages, word, color), "", 0};
     }
     bool qualified = std::string_view(word).find('.') != std::string_view::npos;
     return {memberText(places, qualified, color), "", 0};
