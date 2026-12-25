@@ -29,7 +29,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **2.0'a kalanlar:** (1) CHANGELOG "site" sütununda bekleyenler (sondaki virgül, `run`/`build` uyarıları); (2) ASan, sonra bir kez TSan; (3) kullanıcının onayıyla rc, ardından 2.0.0.
 
-**SORU (2.0'dan önce; `docs/research/etki-analizi.md`):** `Error`'a `code` alanı. (İşlemci hedefi kararlaştı: K-167, `islemci` dalında.)
+**2.0'dan önce yapılıyor (`docs/research/etki-analizi.md`'den):** işlemci hedefi (K-167, `islemci` dalı), `Error` alanları (K-169, `hata-bilgisi` dalı).
 **SORU (FFI'den önce; aynı rapor):** C kodu büyük yığında mı koşsun (öneri: evet); `saqut run`'da paketteki eski `libstdc++` C++ kütüphanelerini açtırmıyor; `build` gereken kütüphaneleri yazsın mı.
 
 **2.0'dan hemen sonra, bu sırayla** (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
