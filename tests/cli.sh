@@ -433,6 +433,11 @@ for flags in --dump-hir --dump-lir --dump-llvm "--dump-llvm --debug"; do
   check "typed by the value: the same $flags" $? "$untyped_code $typed_code $(diff untyped.dump typed.dump | head -5)"
 done
 
+# A misspelled member: the closest name, also of a generic member, and none when nothing is close.
+printf 'int main() {\n    let a : int[] = [1];\n    print(a.mxa());\n    return 0;\n}\n' >hint_member.sqt
+run check hint_member.sqt; expect "misspelled member: the closest name" 1 'did you mean `max`? available: '
+printf 'int main() {\n    let a : int[] = [1];\n    print(a.colour());\n    return 0;\n}\n' >hint_far.sqt
+run check hint_far.sqt; expect "unknown member: the list" 1 'hint: available: '
 # L-1.1: the hint of a missing type names the type when it is known and invents none otherwise.
 printf 'int f() { return 1; }\nint main() {\n    let a = f();\n    return 0;\n}\n' >hint_known.sqt
 run check hint_known.sqt; expect "missing type: the hint names the type" 1 'write `a : int`'

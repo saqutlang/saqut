@@ -3,6 +3,7 @@
 #include "compiler/check/BodyChecker.h"
 #include "compiler/check/InferredType.h"
 #include "support/CompilerMutation.h"
+#include "support/EditDistance.h"
 #include <utility>
 
 namespace saqut::compiler {
@@ -141,12 +142,20 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     }
     lookup.member = valueMember(base, name);
     lookup.available = availableValueMembers(base);
-    for (const auto &[memberName, functions] : standard_.members()) // K-78: listed too
-        for (const FunctionInfo *function : functions)
-            if (!function->typeMember && function->parameters[0] == base) {
-                lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
-                break; // overloads of one name are listed once
-            }
+    int arguments = body_.callArguments;
+    body_.callArguments = -1; // a member is listed whatever it takes
+    size_t closest = 3;       // edits; a longer way is no typing mistake
+    for (const auto &[memberName, functions] : standard_.members()) { // K-78: listed too
+        if (standard_.standardMemberFor(base, memberName) == nullptr)
+            continue;
+        lookup.available += (lookup.available.empty() ? "" : ", ") + memberName;
+        size_t distance = editDistance(memberName, name);
+        if (distance < closest && distance < name.size()) {
+            closest = distance;
+            lookup.similar = memberName;
+        }
+    }
+    body_.callArguments = arguments;
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
 }
@@ -167,7 +176,8 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
     }
     if (!lookup.member) {
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
-               lookup.available.empty() ? "" : "available: " + lookup.available);
+               (lookup.similar.empty() ? "" : "did you mean `" + lookup.similar + "`? ") +
+                   (lookup.available.empty() ? "" : "available: " + lookup.available));
         return std::nullopt;
     }
     if (lookup.member->isMethod != asCall) {
