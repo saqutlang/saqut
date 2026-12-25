@@ -140,18 +140,10 @@ constexpr const char *kBorrowedMessage =
     "the handle is borrowed: it belongs to the C library and cannot be closed";
 
 // The number of the handle for what C returned or wrote into an `out` parameter: 0 for
-// NULL where `opt` allows it. A pointer that is open already is the same handle again.
-int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional, int32_t flags) {
-    if (pointer == 0) {
-        if (optional)
-            return 0;
-        const ForeignFrame &call = currentThread()->foreign;
-        setForeignPanic(
-            "the C function `" + std::string(stringBytes(call.function)) +
-            ((flags & kHandleWritten) ? "` left NULL in an `out` parameter" : "` returned NULL") +
-            "; declare it `opt<...>` to accept that");
-        rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
-    }
+// NULL. A pointer that is open already is the same handle again.
+int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t flags) {
+    if (pointer == 0)
+        return 0;
     Table &all = table();
     std::lock_guard<std::mutex> lock(all.lock);
     bool borrowed = (flags & kHandleBorrowed) != 0;
@@ -168,6 +160,18 @@ int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional
         all.open.at(entry->second).borrowed = false;
     }
     return entry->second;
+}
+
+// A handle that is not an `opt`, after every handle of the call is owned: a panic closes them.
+void rt_foreign_require_handle(int64_t id, int32_t flags) {
+    if (id != 0)
+        return;
+    const ForeignFrame &call = currentThread()->foreign;
+    setForeignPanic(
+        "the C function `" + std::string(stringBytes(call.function)) +
+        ((flags & kHandleWritten) ? "` left NULL in an `out` parameter" : "` returned NULL") +
+        "; declare it `opt<...>` to accept that");
+    rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
 }
 
 // `value` is the struct just made for a number: the first one of a handle with a closer takes the

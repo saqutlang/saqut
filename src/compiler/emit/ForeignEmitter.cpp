@@ -188,7 +188,8 @@ Val ForeignEmitter::fromWord(hir::Value *bits, Ty type) {
     return {builder_.convWrap(longT, bits, types_.hirType(type)), Own::Plain, type};
 }
 
-Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
+Val ForeignEmitter::call(const FunctionInfo &target, size_t count,
+                         std::vector<Required> &required) {
     ForeignKind result = target.external->result;
     hir::Type *longT = types_.hirType(Ty::Long);
     std::vector<hir::Value *> operands{builder_.globalLoad(pointers_.at(&target)),
@@ -201,49 +202,58 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
         if (auto release = frees_.find(&target); release != frees_.end())
             runtime(builder_.voidType(), "rt_foreign_frees",
                     {builder_.globalLoad(release->second)});
-        hir::Value *bits = runtime(longT, "rt_foreign_call_string", operands);
+        hir::Value *bits = runtime(longT, "rt_foreign_call_string", {operands[0], operands[1]});
+        if (result == ForeignKind::String)
+            required.push_back({bits, true, 0});
         return {builder_.bitsRef(types_.hirType(target.returnType), bits), Own::Owned,
                 target.returnType};
     }
     hir::Instruction *word = runtime(longT, "rt_foreign_call", operands);
     if (result == ForeignKind::Handle || result == ForeignKind::OptionalHandle)
-        return makeHandle(target.external->resultHandle, word,
-                          result == ForeignKind::OptionalHandle, target.returnType,
-                          target.external->borrowedResult ? rt::kHandleBorrowed : 0);
+        return makeHandle(target.external->resultHandle, word, target.returnType,
+                          target.external->borrowedResult ? rt::kHandleBorrowed : 0,
+                          result == ForeignKind::Handle ? &required : nullptr);
     if (result == ForeignKind::Void)
         return {nullptr, Own::Plain, Ty::Void};
     return fromWord(word, target.returnType);
 }
 
-// What C wrote goes into the variable the way an assignment would (StatementEmitter).
-void ForeignEmitter::writeBack(int index, const ForeignSignature::Parameter &parameter,
-                               const SyntaxNode &argument) {
-    const Binding *binding = scopes_.findBinding(std::string(argument.children[0]->text));
+Val ForeignEmitter::written(int index, const ForeignSignature::Parameter &parameter,
+                            const Binding &binding, std::vector<Required> &required) {
     std::vector<hir::Value *> operands{number(index), number(static_cast<int64_t>(parameter.kind))};
     bool real = parameter.kind == ForeignKind::Float32 || parameter.kind == ForeignKind::Float64;
     bool handle =
         parameter.kind == ForeignKind::Handle || parameter.kind == ForeignKind::OptionalHandle;
-    Val value;
-    if (real) {
-        value = {runtime(types_.hirType(Ty::Double), "rt_foreign_written_real", operands),
-                 Own::Plain, binding->type};
-    } else {
-        hir::Value *word = runtime(types_.hirType(Ty::Long), "rt_foreign_written", operands);
-        if (handle) // the ownership starts here, as with a returned handle
-            value = makeHandle(parameter.handleType, word,
-                               parameter.kind == ForeignKind::OptionalHandle,
-                               context_.concrete(binding->type), rt::kHandleWritten);
-        else
-            value = fromWord(word, binding->type);
-    }
+    if (real)
+        return {runtime(types_.hirType(Ty::Double), "rt_foreign_written_real", operands),
+                Own::Plain, binding.type};
+    hir::Value *word = runtime(types_.hirType(Ty::Long), "rt_foreign_written", operands);
+    if (handle) // the ownership starts here, as with a returned handle
+        return makeHandle(parameter.handleType, word, context_.concrete(binding.type),
+                          rt::kHandleWritten,
+                          parameter.kind == ForeignKind::Handle ? &required : nullptr);
+    return fromWord(word, binding.type);
+}
+
+// What C wrote goes into the variable the way an assignment would (StatementEmitter).
+void ForeignEmitter::store(const Binding &binding, const Val &value) {
     if (compilerMutation() == 1071) // mutation 1071: what C wrote is dropped
         return;
-    if (binding->cell)
-        cells_.storeIntoCell(*binding, value);
-    else if (binding->capture >= 0)
-        lambdas_.storeIntoCapture(*binding, value);
+    if (binding.cell)
+        cells_.storeIntoCell(binding, value);
+    else if (binding.capture >= 0)
+        lambdas_.storeIntoCapture(binding, value);
     else
-        locals_.storeIntoVariable(static_cast<hir::Var *>(binding->value), value, false);
+        locals_.storeIntoVariable(static_cast<hir::Var *>(binding.value), value, false);
+}
+
+void ForeignEmitter::require(const std::vector<Required> &required) {
+    for (const Required &what : required)
+        if (what.text)
+            runtime(builder_.voidType(), "rt_foreign_require_text", {what.value});
+        else
+            runtime(builder_.voidType(), "rt_foreign_require_handle",
+                    {what.value, number(what.flags)});
 }
 
 Val ForeignEmitter::emitCall(const SyntaxNode &node, const FunctionInfo &target,
@@ -258,10 +268,24 @@ Val ForeignEmitter::emitCall(const SyntaxNode &node, const FunctionInfo &target,
              builder_.stringConst(target.externName)});
     for (size_t i = 0; i < arguments.size(); ++i)
         handOver(static_cast<int>(i), signature.parameters[i], arguments[i]);
-    Val result = call(target, arguments.size());
-    for (size_t i = 0; i < arguments.size(); ++i)
-        if (signature.parameters[i].out)
-            writeBack(static_cast<int>(i), signature.parameters[i], *argumentNodes[i]);
+    std::vector<Required> required;
+    Val result = call(target, arguments.size(), required);
+    // mutation 1094: the result is looked at before the `out` handles are taken
+    if (compilerMutation() == 1094)
+        require(required);
+    std::vector<std::pair<const Binding *, Val>> writes;
+    for (size_t i = 0; i < arguments.size(); ++i) {
+        if (!signature.parameters[i].out)
+            continue;
+        const Binding *binding =
+            scopes_.findBinding(std::string(argumentNodes[i]->children[0]->text));
+        writes.push_back(
+            {binding, written(static_cast<int>(i), signature.parameters[i], *binding, required)});
+    }
+    if (compilerMutation() != 1094)
+        require(required);
+    for (const auto &[binding, value] : writes)
+        store(*binding, value);
     return result;
 }
 

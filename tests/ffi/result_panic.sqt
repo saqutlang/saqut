@@ -1,0 +1,80 @@
+// One result of a call panics (NULL where no `opt` allows it): the other handles the same call gave
+// are the thread's already and are closed with it (K-173/5), newest first.
+// OUTPUT: 31;
+// OUTPUT: 32;
+// OUTPUT: 33;
+// OUTPUT: 35;34;
+// OUTPUT: 36;
+// OUTPUT: 33;
+// STDERR: the C function `probe_open_half` left NULL in an `out` parameter
+// STDERR: the C function `probe_open_other_half` left NULL in an `out` parameter
+// STDERR: the C function `probe_box_and_null` left NULL in an `out` parameter
+// STDERR: the C function `probe_null_and_boxes` returned NULL
+// STDERR: the C function `probe_null_text_and_box` returned NULL
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+
+    void probe_close(closes box : Box);
+    void probe_open_half(out first : Box, out second : Box);
+    void probe_open_other_half(out first : Box, out second : Box);
+    Box probe_box_and_null(out none : Box);
+    Box probe_null_and_boxes(out first : Box, out second : Box);
+    string probe_null_text_and_box(out made : Box);
+    string probe_closed();
+    void probe_forget_closed();
+    c_long probe_busy(rounds : c_long);
+}
+
+void half() {
+    let first : Box;
+    let second : Box;
+    probe_open_half(out first, out second);
+}
+
+void otherHalf() {
+    let first : Box;
+    let second : Box;
+    probe_open_other_half(out first, out second);
+}
+
+void returned() {
+    let none : Box;
+    let box : Box = probe_box_and_null(out none);
+}
+
+void nullResult() {
+    let first : Box;
+    let second : Box;
+    let box : Box = probe_null_and_boxes(out first, out second);
+}
+
+void nullText() {
+    let made : Box;
+    let text : string = probe_null_text_and_box(out made);
+}
+
+// waits for the dying thread to have closed what it owned
+void settle(expected : string) {
+    for (let i : int = 0; i < 100000 && probe_closed() != expected; i += 1) {
+        probe_busy(10000 as long);
+    }
+    print(probe_closed());
+    probe_forget_closed();
+}
+
+int main() {
+    spawn half();
+    settle("31;");
+    spawn otherHalf();
+    settle("32;");
+    spawn returned();
+    settle("33;");
+    spawn nullResult();
+    settle("35;34;");
+    spawn nullText();
+    settle("36;");
+    // the result of the call is used only when nothing of it panics
+    spawn returned();
+    settle("33;");
+    return 0;
+}

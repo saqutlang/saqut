@@ -267,6 +267,29 @@ void probe_open_two(struct box **first, struct box **second) {
 int probe_saw_null(struct box **made) { return *made == NULL; }
 int probe_open_out_maybe(int tag, struct box **made) { return probe_open_out(tag, made); }
 
+// Calls that give several handles, one of them NULL: what was given besides it.
+void probe_open_half(struct box **first, struct box **second) {
+    *first = probe_open(31);
+    *second = NULL;
+}
+void probe_open_other_half(struct box **first, struct box **second) {
+    *first = NULL;
+    *second = probe_open(32);
+}
+struct box *probe_box_and_null(struct box **none) {
+    *none = NULL;
+    return probe_open(33);
+}
+struct box *probe_null_and_boxes(struct box **first, struct box **second) {
+    *first = probe_open(34);
+    *second = probe_open(35);
+    return NULL;
+}
+const char *probe_null_text_and_box(struct box **made) {
+    *made = probe_open(36);
+    return NULL;
+}
+
 // -1 for NULL, else the sum: an optional array.
 long probe_sum_or_null(const int *data, int length) {
     if (data == NULL)

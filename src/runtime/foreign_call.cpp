@@ -317,16 +317,12 @@ double rt_foreign_call_real(int64_t function, int32_t count, int32_t kind) {
     return realFromBits(call.registers.realResult, static_cast<ForeignKind>(kind));
 }
 
-int64_t rt_foreign_call_string(int64_t function, int32_t count, int32_t kind) {
+int64_t rt_foreign_call_string(int64_t function, int32_t count) {
     Spill call;
     invoke(function, count, call);
     auto *text = reinterpret_cast<const char *>(call.registers.integerResult);
-    if (text == nullptr) {
-        if (static_cast<ForeignKind>(kind) == ForeignKind::OptionalString)
-            return 0;
-        fail("the C function `" + functionName() +
-             "` returned NULL; declare it `opt<string>` to accept that");
-    }
+    if (text == nullptr) // a `string` is looked at by rt_foreign_require_text
+        return 0;
     void *copy = makeString(text);
     // the text is the caller's to give back, once it is copied. Mutation 1085: it is kept
     if (int64_t release = frame().frees; release != 0 && compilerMutation() != 1085) {
@@ -338,6 +334,13 @@ int64_t rt_foreign_call_string(int64_t function, int32_t count, int32_t kind) {
         invoke(release, 1, back);
     }
     return reinterpret_cast<int64_t>(copy);
+}
+
+// A `string` result, after every handle of the call is owned.
+void rt_foreign_require_text(int64_t text) {
+    if (text == 0)
+        fail("the C function `" + functionName() +
+             "` returned NULL; declare it `opt<string>` to accept that");
 }
 
 int64_t rt_foreign_written(int32_t index, int32_t kind) {

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "compiler/emit/EmitterContext.h"
+#include "compiler/emit/LocalEmitter.h"
 
 #include <unordered_map>
 
@@ -50,13 +51,25 @@ class ForeignEmitter {
     hir::Function *emitOptionalLoader(size_t index);
     void emitCloserThunk(const StructInfo &handle);
     void emitMaker(const StructInfo &handle);
-    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType, int flags);
+    // What a call gave that may not be NULL. It is looked at only once every handle of the call
+    // is owned, so that a panic closes them (K-173/5).
+    struct Required {
+        hir::Value *value; // the number of a handle, or the bits of a copied text
+        bool text;
+        int flags;
+    };
+    // `required`: null where NULL is allowed.
+    Val makeHandle(int32_t type, hir::Value *pointer, Ty resultType, int flags,
+                   std::vector<Required> *required);
+    void require(const std::vector<Required> &required);
     hir::Value *number(int64_t value);
     hir::Value *word(const Val &value);
     void handOver(int index, const ForeignSignature::Parameter &parameter, const Val &value);
-    Val call(const FunctionInfo &target, size_t count);
-    void writeBack(int index, const ForeignSignature::Parameter &parameter,
-                   const frontend::SyntaxNode &argument);
+    Val call(const FunctionInfo &target, size_t count, std::vector<Required> &required);
+    // What C wrote into the `out` parameter `index`, and the variable it goes to.
+    Val written(int index, const ForeignSignature::Parameter &parameter, const Binding &binding,
+                std::vector<Required> &required);
+    void store(const Binding &binding, const Val &value);
     Val fromWord(hir::Value *bits, Ty type);
     hir::Instruction *runtime(hir::Type *result, const std::string &symbol,
                               const std::vector<hir::Value *> &arguments);
