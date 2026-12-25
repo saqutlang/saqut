@@ -1,0 +1,241 @@
+// zlib for saQut: one-shot compression of byte arrays in the zlib format, and `.gz` files.
+// Needs libz.so.1 at run time.
+//
+//   compress(data, level)          -> byte[]          level 0..9, -1 is zlib's default
+//   decompress(data, maxSize)      -> Result<byte[]>  never gives more than maxSize bytes
+//   openGzWriter(path, level)      -> Result<GzWriter>   write, close
+//   openGzReader(path)             -> Result<GzReader>   read, readAll, close
+//
+// A writer has to be closed: `main` ending (normally or by a panic) does not flush it.
+
+import { existsFile } from "fs";
+
+extern "libz.so.1", "libz.so" {
+    c_ulong compressBound(sourceLen : c_ulong);
+    int compress2(dest : byte[], out destLen : c_ulong, source : byte[], sourceLen : c_ulong,
+                  level : int);
+    // zlib 1.2.9: also tells how much of the source was used
+    int uncompress2(dest : byte[], out destLen : c_ulong, source : byte[],
+                    out sourceLen : c_ulong);
+
+    handle GzFile close(file) { gzclose(file); }
+
+    opt<GzFile> gzopen(path : string, mode : string);
+    int gzwrite(file : GzFile, data : byte[], length : uint);
+    int gzread(file : GzFile, data : byte[], length : uint);
+    int gzdirect(file : GzFile);
+    string gzerror(file : GzFile, out code : int);
+    int gzclose(closes file : GzFile);
+}
+
+const zOk : int = 0;
+const zDataError : int = -3;
+const zBufError : int = -5;
+const largestArray : int = 2147483647;
+const chunkSize : int = 65536;
+
+// The data in the zlib format (RFC 1950). It can only fail when memory runs out or the result
+// would not fit in an array; both end in a panic.
+export byte[] compress(data : byte[], level : int) {
+    let used : int = level;
+    if (used < -1) {
+        used = -1;
+    }
+    if (used > 9) {
+        used = 9;
+    }
+    let bound : ulong = compressBound(data.length as ulong);
+    if (bound > (largestArray as ulong)) {
+        bound = largestArray as ulong;
+    }
+    let dest : byte[] = byte.create(bound as int);
+    let length : ulong = dest.length as ulong;
+    let code : int = compress2(dest, out length, data, data.length as ulong, used);
+    if (code != zOk) {
+        let none : byte[] = [];
+        none[0] = 0; // unreachable unless zlib is out of memory: stop instead of losing data
+    }
+    return dest.slice(0, length as int);
+}
+
+// The unpacked size is not stored in the data, so the buffer doubles until it fits or reaches
+// `maxSize`. Damaged, cut or followed by other bytes: an Error.
+export Result<byte[]> decompress(data : byte[], maxSize : int) {
+    if (maxSize < 0) {
+        return Error("decompress: the size limit is negative", ErrorType.InvalidArgument);
+    }
+    let size : int = maxSize;
+    if (data.length < maxSize / 4) {
+        size = data.length * 4;
+        if (size < 4096) {
+            size = 4096;
+        }
+        if (size > maxSize) {
+            size = maxSize;
+        }
+    }
+    while (true) {
+        let dest : byte[] = byte.create(size);
+        let length : ulong = dest.length as ulong;
+        let used : ulong = data.length as ulong;
+        let code : int = uncompress2(dest, out length, data, out used);
+        if (code == zOk) {
+            if (used != (data.length as ulong)) {
+                return Error("decompress: there are bytes after the compressed data",
+                             ErrorType.InvalidData, zDataError as string);
+            }
+            return dest.slice(0, length as int);
+        }
+        if (code != zBufError) {
+            return Error("decompress: the data is damaged or incomplete (zlib code "
+                         + (code as string) + ")", ErrorType.InvalidData, code as string);
+        }
+        if (size == maxSize) {
+            return Error("decompress: the result is larger than " + (maxSize as string)
+                         + " bytes", ErrorType.LimitReached, code as string);
+        }
+        if (size > maxSize / 2) {
+            size = maxSize;
+        } else {
+            size = size * 2 + 1;
+        }
+    }
+    return Error("decompress: unreachable");
+}
+
+bool hasZeroByte(text : string) {
+    for (const value : byte in text as byte[]) {
+        if (value == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export class GzWriter {
+    private file : opt<GzFile>;
+
+    GzWriter(file : GzFile) {
+        this.file = file;
+    }
+
+    public Result<void> write(data : byte[]) {
+        let file : GzFile = this.file else {
+            return Error("write: the gzip file is closed", ErrorType.Closed);
+        };
+        if (data.length == 0) {
+            return;
+        }
+        let written : int = gzwrite(file, data, data.length as uint);
+        if (written != data.length) {
+            let code : int = 0;
+            let message : string = gzerror(file, out code);
+            return Error("gzwrite: " + message, ErrorType.Other, code as string);
+        }
+        return;
+    }
+
+    // Writes what is still buffered. A second call does nothing.
+    public Result<void> close() {
+        let file : GzFile = this.file else {
+            return;
+        };
+        this.file = null;
+        let code : int = gzclose(file);
+        if (code != zOk) {
+            return Error("gzclose failed (zlib code " + (code as string) + ")", ErrorType.Other,
+                         code as string);
+        }
+        return;
+    }
+}
+
+export class GzReader {
+    private file : opt<GzFile>;
+
+    GzReader(file : GzFile) {
+        this.file = file;
+    }
+
+    // At most `count` unpacked bytes; an empty array at the end of the file.
+    public Result<byte[]> read(count : int) {
+        let file : GzFile = this.file else {
+            return Error("read: the gzip file is closed", ErrorType.Closed);
+        };
+        if (count < 0) {
+            return Error("read: the count is negative", ErrorType.InvalidArgument);
+        }
+        let buffer : byte[] = byte.create(count);
+        let got : int = gzread(file, buffer, buffer.length as uint);
+        let code : int = 0;
+        let message : string = gzerror(file, out code);
+        // a cut file gives its last bytes (or none) with Z_BUF_ERROR only in gzerror
+        if (got < 0 || code < 0) {
+            return Error("gzread: " + message, ErrorType.InvalidData, code as string);
+        }
+        // zlib hands a file that is not gzip through unchanged; that is refused here
+        if (count > 0 && gzdirect(file) != 0) {
+            return Error("read: not a gzip file", ErrorType.InvalidData);
+        }
+        return buffer.slice(0, got);
+    }
+
+    // The rest of the file, at most `maxSize` bytes.
+    public Result<byte[]> readAll(maxSize : int) {
+        let all : byte[] = byte.create(0);
+        while (true) {
+            let chunk : byte[] = this.read(chunkSize)?;
+            if (chunk.length == 0) {
+                return all;
+            }
+            if (chunk.length > maxSize - all.length) {
+                return Error("readAll: the result is larger than " + (maxSize as string)
+                             + " bytes", ErrorType.LimitReached);
+            }
+            for (const value : byte in chunk) {
+                all.push(value);
+            }
+        }
+        return all;
+    }
+
+    public void close() {
+        let file : GzFile = this.file else {
+            return;
+        };
+        this.file = null;
+        file.close();
+    }
+}
+
+export Result<GzWriter> openGzWriter(path : string, level : int) {
+    if (hasZeroByte(path)) {
+        return Error("open: the path holds a zero byte", ErrorType.InvalidArgument);
+    }
+    if (level < -1 || level > 9) {
+        return Error("open: the level is -1 or 0..9", ErrorType.InvalidArgument);
+    }
+    let mode : string = "wb";
+    if (level >= 0) {
+        mode = mode + (level as string);
+    }
+    let opened : opt<GzFile> = gzopen(path, mode);
+    let file : GzFile = opened else {
+        return Error("cannot write " + path, ErrorType.Other);
+    };
+    return new GzWriter(file);
+}
+
+export Result<GzReader> openGzReader(path : string) {
+    if (hasZeroByte(path)) {
+        return Error("open: the path holds a zero byte", ErrorType.InvalidArgument);
+    }
+    let opened : opt<GzFile> = gzopen(path, "rb");
+    let file : GzFile = opened else {
+        if (!existsFile(path)) {
+            return Error("no such file: " + path, ErrorType.NotFound);
+        }
+        return Error("cannot read " + path, ErrorType.Other);
+    };
+    return new GzReader(file);
+}
