@@ -266,3 +266,17 @@ void probe_open_two(struct box **first, struct box **second) {
 // Writes nothing: what was in the parameter before the call stays.
 int probe_saw_null(struct box **made) { return *made == NULL; }
 int probe_open_out_maybe(int tag, struct box **made) { return probe_open_out(tag, made); }
+
+// -1 for NULL, else the sum: an optional array.
+long probe_sum_or_null(const int *data, int length) {
+    if (data == NULL)
+        return -1;
+    long sum = 0;
+    for (int i = 0; i < length; ++i)
+        sum += data[i];
+    return sum;
+}
+void probe_fill_or_skip(uint8_t *data, int length) {
+    if (data != NULL)
+        probe_fill_bytes(data, length);
+}

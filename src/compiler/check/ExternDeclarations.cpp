@@ -69,6 +69,13 @@ std::optional<Ty> arrayElement(const SyntaxNode &type) {
     return std::nullopt;
 }
 
+// `opt<byte[]>`
+std::optional<Ty> optionalArrayElement(const SyntaxNode &type) {
+    if (type.kind != NodeKind::NamedType || type.text != "opt" || type.children.size() != 1)
+        return std::nullopt;
+    return arrayElement(*type.children[0]);
+}
+
 // `Ad` or `opt<Ad>` of a handle that this file declares.
 std::optional<CType> handleType(const SyntaxNode &type, const ModuleScope &module) {
     bool optional =
@@ -94,6 +101,8 @@ std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &mo
         return CType{ForeignKind::OptionalString, Ty::optionalOf(Ty::String)};
     if (auto element = arrayElement(type))
         return CType{ForeignKind::Array, Ty::arrayOf(*element)};
+    if (auto element = optionalArrayElement(type))
+        return CType{ForeignKind::OptionalArray, Ty::optionalOf(Ty::arrayOf(*element))};
     if (type.kind == NodeKind::NamedType && type.children.empty())
         return scalarType(type.text);
     return std::nullopt;
@@ -101,7 +110,7 @@ std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &mo
 
 constexpr const char *kParameterHint =
     "C takes bool, byte, int, uint, long, ulong, double, f32, i8, i16, u16, c_long, c_ulong, "
-    "size_t, string, opt<string>, arrays of numbers and the handles of this file";
+    "size_t, string, opt<string>, arrays of numbers, opt of them and the handles of this file";
 
 } // namespace
 
@@ -202,7 +211,8 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
     if (isWord(result, "void")) {
         info->returnType = Ty::Void;
     } else if (auto type = parameterType(result, *module_);
-               type && type->kind != ForeignKind::Array) {
+               type && type->kind != ForeignKind::Array &&
+               type->kind != ForeignKind::OptionalArray) {
         signature->result = type->kind;
         signature->resultHandle = type->handle;
         info->returnType = type->type;
@@ -228,6 +238,7 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
         if (closes && !handle && written.kind != NodeKind::Missing)
             report(DiagnosticCode::TypeMismatch, written, "`closes` takes a handle");
         bool scalar = type && !handle && type->kind != ForeignKind::Array &&
+                      type->kind != ForeignKind::OptionalArray &&
                       type->kind != ForeignKind::String &&
                       type->kind != ForeignKind::OptionalString;
         if (written.kind != NodeKind::Missing && (!type || (out && !scalar && !handle)))

@@ -1,0 +1,31 @@
+// `opt<array>` parameters pass NULL for `null`; an empty array is not NULL; C writes into a given
+// one.
+// OUTPUT: -1 0 6 -1
+// OUTPUT: 0 1 2 null
+extern "libsaqutprobe.so" {
+    c_long probe_sum_or_null(data : opt<int[]>, length : int);
+    void probe_fill_or_skip(data : opt<byte[]>, length : int);
+}
+
+int sum(values : opt<int[]>, length : int) {
+    return probe_sum_or_null(values, length) as int;
+}
+
+int main() {
+    let none : opt<int[]> = null;
+    let empty : int[] = [];
+    let some : int[] = [1, 2, 3];
+    let again : opt<int[]> = some;
+    again = null;
+    print((sum(none, 0) as string) + " " + (sum(empty, 0) as string) + " " + (sum(some, 3) as string) +
+          " " + (sum(again, 3) as string));
+    let bytes : byte[] = [9, 9, 9];
+    probe_fill_or_skip(bytes, 3);
+    probe_fill_or_skip(null, 3);
+    let text : string = "";
+    for (const b : byte in bytes) {
+        text += (b as string) + " ";
+    }
+    print(text + "null");
+    return 0;
+}

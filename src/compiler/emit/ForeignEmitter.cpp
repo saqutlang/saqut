@@ -168,7 +168,8 @@ void ForeignEmitter::handOver(int index, const ForeignSignature::Parameter &para
                 {position, bits, number(parameter.closes ? 1 : 0)});
     } else if (parameter.kind == ForeignKind::String ||
                parameter.kind == ForeignKind::OptionalString ||
-               parameter.kind == ForeignKind::Array) {
+               parameter.kind == ForeignKind::Array ||
+               parameter.kind == ForeignKind::OptionalArray) {
         hir::Value *bits = builder_.refBits(types_.hirType(value.type), value.value);
         runtime(builder_.voidType(), "rt_foreign_reference", {position, bits, kind});
     } else {

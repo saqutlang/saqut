@@ -25,6 +25,7 @@ enum class ForeignKind : int32_t {
     Array,          // the address of the elements of a number array
     Handle,         // the pointer behind a `handle`
     OptionalHandle, // `opt<Ad>`: NULL both ways
+    OptionalArray,  // `opt<int[]>`: NULL for `null`
 };
 
 // The most parameters an `extern` function may have.

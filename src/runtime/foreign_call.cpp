@@ -269,7 +269,12 @@ void rt_foreign_reference(int32_t index, void *reference, int32_t kind) {
     // an empty array may have no data block: C still gets an address it may hold
     static thread_local int64_t empty[2];
     const void *address = nullptr;
-    if (static_cast<ForeignKind>(kind) == ForeignKind::Array) {
+    ForeignKind what = static_cast<ForeignKind>(kind);
+    // mutation 1089: `null` for an optional array gives C an address
+    if (what == ForeignKind::OptionalArray && reference == nullptr) {
+        if (compilerMutation() == 1089)
+            address = empty;
+    } else if (what == ForeignKind::Array || what == ForeignKind::OptionalArray) {
         auto *array = static_cast<ArrayHeader *>(reference);
         // a frozen array is read by other threads and C may write what it is given (K-171). The
         // types refuse a `shared` array already; this holds should a frozen one get past them.
