@@ -373,7 +373,7 @@ int main() {
 C bir `const char*` ya da `const void*` döndürdüğünde `string` sonuç çoğu zaman yeter. İki durumda
 yetmez: veri sıfır bayt içerebiliyorsa (`string` ilk sıfırda biter) ve uzunluk ayrı bir fonksiyondan
 geliyorsa. O zaman işaretçi `long` olarak alınır ve libc'nin `memcpy`'si ile bir `byte[]` içine kopyalanır.
-SQLite'ta sütun okuma (`examples/ffi/sqlite.sqt` de böyle yapar):
+SQLite'ta sütun okuma (`std/sqlite.sqt` de böyle yapar):
 
 ```saqut
 extern "libsqlite3.so.0" {

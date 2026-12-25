@@ -227,7 +227,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
     11. C sabitleri elle `const` yazılır (başlıktan üretim aşama 3).
     Aşağıdaki "Thread" maddesinin sabitleme ve bekletme cümleleri K-163'le geçersizdir.
   - **Zlib sınavı geçti (2026-12-25, `ffi` dalı):** bellekte ve `.gz` dosyasında gidiş dönüş, arama, bozuk veri, panikte kapatma, 10 000 thread; `run` ve `build`. Çıkan ileti ve belge eksikleri 3. dilimde kapanıyor.
-  - **Hazır bağlamalar yazıldı (2026-12-25, `ffi-ornek` dalı, `examples/ffi/`):** zlib, OpenSSL özetleri, SQLite; `tests/ffi_examples.sh` 68/68. 4. dilimden sonra `ffi`'ye birleşir. Çıkan eksikler:
+  - **Hazır bağlamalar yazıldı (2026-12-25, `ffi-ornek` dalı, `examples/ffi/`):** zlib, OpenSSL özetleri, SQLite; `tests/ffi_examples.sh` 68/68. 4. dilimden sonra `ffi`'ye birleşir. **K-177 ile std'ye girdi (`std/sqlite.sqt`, `openssl.sqt`, `zlib.sqt`; demolar `examples/libraries/`, testler `tests/std_c.sh`).** Açık soru: class metodu aşırı yüklenemediği ve variadic olamadığı için `db.execute(sql)` / `db.query(sql)` değersiz biçimleri eklenemedi (dil değişikliği, başka ad ya da böyle kalsın). Çıkan eksikler:
     1. C'nin işaretçiyle verdiği baytlar (`sqlite3_column_blob`, `mysql_fetch_row`): bugün dönüş `long` yazılır, hemen `libc`'nin `memcpy`'siyle `byte[]`'a kopyalanır. Kılavuza kalıp olarak yazılır. Resmî yol sonra tasarlanır; öneri: dönüş tipinin ardından uzunluğu veren ifade (`opt<byte[]> f(…) sized g(…)`), işaretçi saQut koduna hiç çıkmaz.
     2. `errno`: çağrı dönüşünde saklanıp okutulacak; yazımı yok.
     3. Kütüphane dosyasında `saqut check` "no main function" der (FFI'ye özgü değil, komut davranışı: kullanıcıya sorulur).
