@@ -172,8 +172,12 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
         return std::nullopt;
     }
     if (!lookup.member) {
+        std::string hint = lookup.available.empty() ? "" : "available: " + lookup.available;
+        if (name == "toString" && lookup.owner.rfind("`opt<", 0) == 0)
+            hint = "an opt has a `toString` when what it holds has a public one: test it for "
+                   "`null` first";
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
-               lookup.available.empty() ? "" : "available: " + lookup.available);
+               hint);
         return std::nullopt;
     }
     if (lookup.member->isMethod != asCall) {
