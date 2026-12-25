@@ -1,0 +1,26 @@
+// A name the zone database does not have is told as that, without the file behind it.
+// OUTPUT: zoneOffset "Mars/Base": unknown time zone
+// OUTPUT: zoneOffset "Europe": unknown time zone
+// OUTPUT: zoneOffset "UTC/x": unknown time zone
+// OUTPUT: zoneOffset "Europe/Istanbul/": unknown time zone
+// OUTPUT: zoneOffset "zone.tab": "/usr/share/zoneinfo/zone.tab": not a time zone file
+// OUTPUT: 180
+import { zoneOffset } from "time";
+
+void ask(name : string) {
+    let offset : int = zoneOffset(name, 1772953200000) catch error {
+        print(error.message);
+        return;
+    };
+    print(offset);
+}
+
+int main() {
+    ask("Mars/Base");
+    ask("Europe");
+    ask("UTC/x");
+    ask("Europe/Istanbul/");
+    ask("zone.tab");
+    ask("Europe/Istanbul");
+    return 0;
+}
