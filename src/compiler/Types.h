@@ -43,6 +43,7 @@ class Ty;
 struct StructInfo;
 struct EnumInfo;
 struct ModuleScope;
+struct FunctionInfo;
 struct TypeParameterInfo;
 
 struct TyData {
@@ -119,6 +120,11 @@ struct StructInfo {
     std::vector<FieldInfo> fields;
     const frontend::SyntaxNode *node = nullptr;
     ModuleScope *module = nullptr; // null for the built-in Error
+    // `handle Ad;` of an `extern` block: one hidden field that numbers the handle
+    // (runtime/foreign_handles.h). `closer` is the saQut function written beside it, if any.
+    bool externHandle = false;
+    FunctionInfo *closer = nullptr;
+    int32_t handleType = 0; // index into TypedProgram::externHandles
     // A class or an interface (DECISIONS.md L-7.5-7.9) is a StructInfo with this set: it is a
     // reference type like a struct; `fields` then holds every field, the base class's first.
     ClassInfo *classInfo = nullptr;

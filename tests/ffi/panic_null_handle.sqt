@@ -1,0 +1,11 @@
+// PANIC: the C function `probe_open` returned NULL; declare it `opt<...>` to accept that
+extern "libsaqutprobe.so" {
+    handle Box;
+    Box probe_open(tag : int);
+}
+
+int main() {
+    let box : Box = probe_open(-1);
+    print("opened");
+    return 0;
+}

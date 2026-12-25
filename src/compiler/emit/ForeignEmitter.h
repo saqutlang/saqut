@@ -10,6 +10,7 @@
 namespace saqut::compiler::emit {
 
 class CellEmitter;
+class FunctionDeclarations;
 class LambdaEmitter;
 class LocalEmitter;
 class ScopeEmitter;
@@ -17,10 +18,12 @@ class TypeEmitter;
 
 class ForeignEmitter {
   public:
-    ForeignEmitter(EmitterContext &context, CellEmitter &cells, LambdaEmitter &lambdas,
-                   LocalEmitter &locals, ScopeEmitter &scopes, TypeEmitter &types)
+    ForeignEmitter(EmitterContext &context, CellEmitter &cells, FunctionDeclarations &functions,
+                   LambdaEmitter &lambdas, LocalEmitter &locals, ScopeEmitter &scopes,
+                   TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder), cells_(cells),
-          lambdas_(lambdas), locals_(locals), scopes_(scopes), types_(types) {}
+          functions_(functions), lambdas_(lambdas), locals_(locals), scopes_(scopes),
+          types_(types) {}
     // The globals and the function that loads the libraries; nothing without `extern` blocks.
     void emitLoader();
     hir::Function *loader() const { return loader_; }
@@ -29,7 +32,15 @@ class ForeignEmitter {
                  const std::vector<const frontend::SyntaxNode *> &argumentNodes,
                  const std::vector<Val> &arguments);
 
+    // `handle.close()`.
+    void emitClose(const frontend::SyntaxNode &node, const Val &handle);
+
   private:
+    // Per `handle` type: what the runtime calls at a panic, and what makes a value of a pointer.
+    void emitHandleHelpers();
+    void emitCloserThunk(const StructInfo &handle);
+    void emitMaker(const StructInfo &handle);
+    Val makeHandle(int32_t type, hir::Value *pointer, bool optional, Ty resultType);
     hir::Value *number(int64_t value);
     hir::Value *word(const Val &value);
     void handOver(int index, const ForeignSignature::Parameter &parameter, const Val &value);
@@ -44,11 +55,14 @@ class ForeignEmitter {
     const TypedProgram &program_;
     hir::Builder &builder_;
     CellEmitter &cells_;
+    FunctionDeclarations &functions_;
     LambdaEmitter &lambdas_;
     LocalEmitter &locals_;
     ScopeEmitter &scopes_;
     TypeEmitter &types_;
     hir::Function *loader_ = nullptr;
+    std::vector<hir::Function *> makers_;  // by handle type
+    std::vector<hir::Function *> closers_; // by handle type; null without a closer
     std::unordered_map<const FunctionInfo *, hir::GlobalVariable *> pointers_;
 };
 

@@ -127,3 +127,46 @@ int probe_fail(long code) {
     return 0;
 }
 long probe_last_error(void) { return last_error; }
+
+// Boxes, the handles of the tests: opened with a number, closed once; what was closed is kept in
+// order, a second close of the same box is counted.
+#include <stdio.h>
+#include <stdlib.h>
+
+struct box {
+    int tag;
+    int open;
+};
+static char closed_tags[4096];
+static int double_closes;
+static struct box shared_box = {99, 1};
+
+struct box *probe_open(int tag) {
+    if (tag < 0)
+        return NULL;
+    struct box *made = malloc(sizeof *made);
+    made->tag = tag;
+    made->open = 1;
+    return made;
+}
+struct box *probe_same(void) { return &shared_box; }
+int probe_tag(struct box *box) { return box == NULL ? -1 : box->tag; }
+void probe_close(struct box *box) {
+    if (box == &shared_box)
+        return;
+    if (!box->open) {
+        __atomic_add_fetch(&double_closes, 1, __ATOMIC_RELAXED);
+        return;
+    }
+    box->open = 0; // kept allocated, so that a second close is seen
+    size_t used = strlen(closed_tags);
+    snprintf(closed_tags + used, sizeof closed_tags - used, "%d;", box->tag);
+}
+const char *probe_closed(void) { return closed_tags; }
+void probe_forget_closed(void) { closed_tags[0] = 0; }
+int probe_double_closes(void) { return double_closes; }
+
+// The same boxes under a second handle type, for a closer that fails.
+struct box *probe_open_bad(int tag) { return probe_open(tag); }
+int probe_tag_bad(struct box *box) { return probe_tag(box); }
+void probe_close_bad(struct box *box) { probe_close(box); }

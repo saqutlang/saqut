@@ -15,6 +15,10 @@ using frontend::SyntaxNode;
 void ModuleDeclarer::declareModuleTypes(ModuleScope &module) {
     module_ = &module;
     for (const SyntaxNode *item : module.unit->children) {
+        if (item->kind == NodeKind::ExternBlock) {
+            declareExternHandles(*item);
+            continue;
+        }
         if (item->kind == NodeKind::Struct)
             declarer_.declareStruct(*item);
         else if (item->kind == NodeKind::Class || item->kind == NodeKind::Interface)

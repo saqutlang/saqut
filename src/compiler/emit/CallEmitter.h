@@ -36,6 +36,7 @@ class CallEmitter {
           lambdas_(lambdas), locals_(locals), lockGuard_(lockGuard), objects_(objects),
           results_(results), types_(types) {}
     Val emitCall(const frontend::SyntaxNode &node);
+    Val emitForeignClose(const frontend::SyntaxNode &node);
     Val emitCallTo(const frontend::SyntaxNode &node, FunctionInfo &target,
                    const std::vector<const frontend::SyntaxNode *> &argumentNodes);
 

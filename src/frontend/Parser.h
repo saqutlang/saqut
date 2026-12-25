@@ -59,6 +59,7 @@ class Parser {
     bool looksLikeExternBlock() const;
     SyntaxNode *parseExternBlock();
     const SyntaxNode *parseExternItem();
+    const SyntaxNode *parseExternHandle();
     const SyntaxNode *parseExternParameters();
     const SyntaxNode *rejectExternItem(const std::string &what, const std::string &hint);
     void skipExternRest();

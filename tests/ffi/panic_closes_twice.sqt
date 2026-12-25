@@ -1,0 +1,14 @@
+// PANIC: the handle was already closed
+// A handle without a closer is ended by `closes` all the same.
+extern "libsaqutprobe.so" {
+    handle Box;
+    Box probe_open(tag : int);
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    probe_close(box);
+    probe_close(box);
+    return 0;
+}

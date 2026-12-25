@@ -89,9 +89,12 @@ enum class Intrinsic {
 struct ForeignSignature {
     struct Parameter {
         rt::ForeignKind kind;
-        bool out = false; // `out name : type`: C gets the address and may write it
+        bool out = false;       // `out name : type`: C gets the address and may write it
+        bool closes = false;    // `closes name : Ad`: the call ends the handle
+        int32_t handleType = 0; // of a handle
     };
     rt::ForeignKind result = rt::ForeignKind::Void;
+    int32_t resultHandle = 0;
     std::vector<Parameter> parameters;
 };
 
@@ -305,6 +308,7 @@ struct TypedProgram {
         std::vector<FunctionInfo *> functions;
     };
     std::vector<ExternLibrary> externLibraries;
+    std::vector<StructInfo *> externHandles;
     std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
     std::vector<std::unique_ptr<ModuleScope>> modules;     // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;

@@ -3,6 +3,7 @@
 // rules for scalars, so no code per signature is generated and JIT and AOT behave the same. Every
 // check that can panic happens here, on the green stack, before C runs.
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/foreign_handles.h"
 #include "runtime/foreign_stack.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
@@ -211,6 +212,9 @@ void invoke(int64_t function, int32_t count, Spill &call) {
     call.registers.stack = call.stack;
     call.registers.stackCount = spilled;
     call.registers.function = reinterpret_cast<void *>(function);
+    // every check has passed: the handles the call closes are gone from here on
+    for (uint64_t mask = arguments.closeMask; mask != 0; mask &= mask - 1)
+        foreignHandleRetire(static_cast<int64_t>(arguments.cells[__builtin_ctzll(mask)]));
     runOnForeignStack(invokeThere, &call.registers);
 }
 
@@ -226,6 +230,23 @@ void rt_foreign_site(void *file, int32_t line, int32_t column, void *function) {
     call.line = line;
     call.column = column;
     call.function = function;
+    call.closeMask = 0;
+}
+
+// A handle argument: the pointer behind it, NULL for a `null` of `opt<Ad>`.
+void rt_foreign_handle(int32_t index, void *value, int32_t closes) {
+    int64_t pointer = 0;
+    if (value != nullptr) {
+        auto *handle = static_cast<ObjHeader *>(value);
+        if (!foreignHandlePointer(handle, pointer))
+            fail("the handle was already closed");
+        ForeignFrame &call = frame();
+        if (closes) {
+            call.cells[index] = static_cast<uint64_t>(foreignHandleId(handle));
+            call.closeMask |= uint64_t{1} << index;
+        }
+    }
+    place(index, static_cast<uint64_t>(pointer), false);
 }
 
 void rt_foreign_word(int32_t index, int64_t value, int32_t kind) {

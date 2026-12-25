@@ -1,0 +1,15 @@
+// PANIC: the handle was already closed
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    Box probe_open(tag : int);
+    int probe_tag(box : Box);
+    void probe_close(closes box : Box);
+}
+
+int main() {
+    let box : Box = probe_open(1);
+    let other : Box = box;
+    box.close();
+    print(probe_tag(other) as string);
+    return 0;
+}

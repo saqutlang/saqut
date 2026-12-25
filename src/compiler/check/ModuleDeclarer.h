@@ -25,6 +25,13 @@ class ModuleDeclarer : private CheckerPart {
     void declareFunction(const frontend::SyntaxNode &node);
     // `extern "library" { ... }` (ExternDeclarations.cpp).
     void declareExternBlock(const frontend::SyntaxNode &block);
+    // The `handle` types of a block; before any type of the program is resolved.
+    void declareExternHandles(const frontend::SyntaxNode &block);
+    void declareExternCloser(const frontend::SyntaxNode &handle);
+    // Handles do not leave their file (ExternExposure.cpp).
+  public:
+    void rejectExposedHandles(ModuleScope &module);
+
     void checkMain(const frontend::SyntaxNode &unit);
 
   private:

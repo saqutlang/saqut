@@ -98,8 +98,13 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     case NodeKind::Cast:
         return casts_.emitCast(node);
     case NodeKind::Call:
-        if (node.children[0]->kind == NodeKind::Member)
+        if (node.children[0]->kind == NodeKind::Member) {
+            auto builtin = program_.builtinMembers.find(node.children[0]);
+            if (builtin != program_.builtinMembers.end() &&
+                builtin->second == BuiltinMember::ForeignClose)
+                return calls_.emitForeignClose(node);
             return members_.emitMethodCall(node);
+        }
         return calls_.emitCall(node);
     case NodeKind::ArrayLiteral:
         return arrays_.emitArrayLiteral(node);

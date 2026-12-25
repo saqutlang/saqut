@@ -108,6 +108,19 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     // mutation 409: not even std
     bool standardCall = asCall && base.is(TyKind::Struct) && compilerMutation() != 409 &&
                         standard_.standardMemberFor(base, name) != nullptr;
+    if (base.is(TyKind::Struct) && base.structInfo()->externHandle) {
+        const StructInfo &handle = *base.structInfo();
+        if (asCall && name == "close" && handle.closer != nullptr) {
+            program_.builtinMembers[&node] = BuiltinMember::ForeignClose;
+            uses_.recordCallTarget(node, *handle.closer);
+            return found(MemberSignature{BuiltinMember::ForeignClose, true, Ty::Void, {}, 0});
+        }
+        report(DiagnosticCode::InvalidOperandType, node,
+               "`" + handle.name + "` is a handle of a C library, it has no member `" + name + "`",
+               handle.closer != nullptr ? "its only method is `close()`"
+                                        : "pass it to a function of the `extern` block");
+        return found(std::nullopt);
+    }
     if (!channelMember && !standardCall && base.is(TyKind::Struct)) {
         if (asCall) {
             report(DiagnosticCode::InvalidOperandType, node,

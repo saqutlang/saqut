@@ -55,6 +55,15 @@ Ty ExpressionChecker::checkStructLiteral(const SyntaxNode &node, Ty hint) {
         return Ty::Error;
     }
     const StructInfo &info = *hint.structInfo();
+    if (info.externHandle) { // only C makes one
+        report(DiagnosticCode::TypeMismatch, node,
+               "`" + info.name + "` is a handle of a C library: it cannot be written as a literal",
+               "a function of the `extern` block that returns it gives one");
+        for (const SyntaxNode *field : node.children)
+            if (!field->children.empty())
+                checkValue(*field->children[0], Ty::Error);
+        return Ty::Error;
+    }
     if (info.classInfo != nullptr) { // DECISIONS.md L-7.5: `new` only
         report(DiagnosticCode::TypeMismatch, node,
                "`" + info.name + "` is a class: create it with `new " + info.name + "(...)`");

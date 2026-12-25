@@ -65,6 +65,8 @@ void TypeChecker::declareValues() {
     for (auto &module : program_.modules)
         modules_.declareModuleValues(*module);
     for (auto &module : program_.modules)
+        modules_.rejectExposedHandles(*module);
+    for (auto &module : program_.modules)
         modules_.importNames(*module, false);
     module_ = program_.modules[0].get();
     modules_.checkMain(*module_->unit);

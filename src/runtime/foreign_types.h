@@ -22,7 +22,9 @@ enum class ForeignKind : int32_t {
     Float64,
     String,
     OptionalString,
-    Array, // the address of the elements of a number array
+    Array,          // the address of the elements of a number array
+    Handle,         // the pointer behind a `handle`
+    OptionalHandle, // `opt<Ad>`: NULL both ways
 };
 
 // The most parameters an `extern` function may have.
@@ -33,6 +35,7 @@ struct ForeignFrame {
     uint64_t words[kMaxForeignParameters]; // the arguments, in the order of the declaration
     uint64_t cells[kMaxForeignParameters]; // what `out` parameters point to
     uint64_t realMask = 0;                 // bit i: argument i travels in an SSE register
+    uint64_t closeMask = 0;                // bit i: the call ends the handle numbered cells[i]
     const void *file = nullptr;            // the saQut string of the call site
     int32_t line = 0;
     int32_t column = 0;

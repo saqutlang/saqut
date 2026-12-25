@@ -78,7 +78,7 @@ const SyntaxNode *Parser::parseExternItem() {
         return rejectExternItem("a `struct` in an `extern` block", "");
     if (at(TokenKind::Identifier)) { // no C type has these names
         if (current().text == "handle")
-            return rejectExternItem("`handle`", "");
+            return parseExternHandle();
         if (current().text == "borrowed")
             return rejectExternItem("`borrowed`", "");
     }
@@ -111,6 +111,49 @@ const SyntaxNode *Parser::parseExternItem() {
     return function;
 }
 
+// `handle Ad;` or `handle Ad close(x) { ... }`: the closer is kept as a function `void close(x :
+// Ad)`.
+const SyntaxNode *Parser::parseExternHandle() {
+    size_t begin = advance().span.begin; // `handle`
+    if (!at(TokenKind::Identifier)) {
+        error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+              "the name of the handle was expected, found: " + describe(current()), "`handle Ad;`");
+        skipExternRest();
+        return nullptr;
+    }
+    Token name = advance();
+    SyntaxNode *handle = makeNode(NodeKind::ExternHandle, begin, name.text);
+    if (!accept(TokenKind::Semicolon)) {
+        bool named = at(TokenKind::Identifier) && current().text == "close" &&
+                     lookahead(1).kind == TokenKind::LeftParen &&
+                     lookahead(2).kind == TokenKind::Identifier;
+        if (!named) {
+            error(DiagnosticCode::ExpectedToken, spanOf(current()),
+                  "`;` or `close(name) { ... }` was expected, found: " + describe(current()));
+            skipExternRest();
+            return nullptr;
+        }
+        size_t closerBegin = advance().span.begin; // `close`
+        SyntaxNode *closer = makeNode(NodeKind::Function, closerBegin, "close");
+        SyntaxNode *list = makeNode(NodeKind::ParameterList, current().span.begin);
+        advance(); // `(`
+        size_t parameterBegin = current().span.begin;
+        SyntaxNode *parameter = makeNode(NodeKind::Parameter, parameterBegin, advance().text);
+        parameter->children = {makeNode(NodeKind::NamedType, parameterBegin, name.text)};
+        parameter->span = spanFrom(parameterBegin);
+        list->children.push_back(parameter);
+        expect(TokenKind::RightParen, "`close(name)`");
+        list->span = spanFrom(list->span.begin);
+        SyntaxNode *result = makeNode(NodeKind::NamedType, closerBegin, "void");
+        const SyntaxNode *body = parseBlock();
+        closer->children = {result, list, body};
+        closer->span = spanFrom(closerBegin);
+        handle->children = {closer};
+    }
+    handle->span = spanFrom(begin);
+    return handle;
+}
+
 void Parser::skipExternRest() {
     while (!atEnd() && !at(TokenKind::RightBrace)) {
         if (at(TokenKind::LeftParen) || at(TokenKind::LeftBrace)) {
@@ -129,7 +172,7 @@ const SyntaxNode *Parser::parseExternParameters() {
     if (!at(TokenKind::RightParen)) {
         do {
             size_t begin = current().span.begin;
-            bool out = false;
+            bool out = false, closes = false;
             if (at(TokenKind::Ellipsis)) {
                 error(DiagnosticCode::NotSupportedYet, spanOf(current()),
                       "a variadic C function" + std::string(kLater));
@@ -138,9 +181,8 @@ const SyntaxNode *Parser::parseExternParameters() {
             }
             if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Identifier) {
                 if (current().text == "closes") {
-                    error(DiagnosticCode::NotSupportedYet, spanOf(current()),
-                          "`closes`" + std::string(kLater));
                     advance();
+                    closes = true;
                 } else if (current().text == "out") {
                     advance();
                     out = true;
@@ -153,7 +195,7 @@ const SyntaxNode *Parser::parseExternParameters() {
                 break;
             }
             SyntaxNode *parameter = makeNode(NodeKind::Parameter, begin, advance().text);
-            parameter->modifier = out ? "out" : "";
+            parameter->modifier = out ? "out" : closes ? "closes" : "";
             if (expect(TokenKind::Colon, "`name : type`"))
                 parameter->children = {parseType()};
             else

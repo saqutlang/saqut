@@ -23,6 +23,7 @@ hir::Value *ForeignEmitter::number(int64_t value) {
 }
 
 void ForeignEmitter::emitLoader() {
+    emitHandleHelpers(); // a block may declare handles and no function
     if (program_.externLibraries.empty())
         return;
     loader_ = builder_.declareFunction("sqt.load_libraries", builder_.voidType(), {});
@@ -30,6 +31,11 @@ void ForeignEmitter::emitLoader() {
     builder_.beginFunction(loader_);
     builder_.clearCurrentLocation();
     hir::Type *longT = types_.hirType(Ty::Long);
+    for (size_t type = 0; type < closers_.size(); ++type)
+        if (closers_[type] != nullptr)
+            runtime(
+                builder_.voidType(), "rt_foreign_handle_type",
+                {number(static_cast<int64_t>(type)), builder_.functionReference(closers_[type])});
     for (const TypedProgram::ExternLibrary &library : program_.externLibraries) {
         std::string names;
         for (const std::string &name : library.names)
@@ -73,6 +79,11 @@ void ForeignEmitter::handOver(int index, const ForeignSignature::Parameter &para
     if (parameter.out) {
         runtime(builder_.voidType(), real ? "rt_foreign_out_real" : "rt_foreign_out",
                 {position, real ? value.value : word(value), kind});
+    } else if (parameter.kind == ForeignKind::Handle ||
+               parameter.kind == ForeignKind::OptionalHandle) {
+        hir::Value *bits = builder_.refBits(types_.hirType(value.type), value.value);
+        runtime(builder_.voidType(), "rt_foreign_handle",
+                {position, bits, number(parameter.closes ? 1 : 0)});
     } else if (parameter.kind == ForeignKind::String ||
                parameter.kind == ForeignKind::OptionalString ||
                parameter.kind == ForeignKind::Array) {
@@ -109,6 +120,9 @@ Val ForeignEmitter::call(const FunctionInfo &target, size_t count) {
                 target.returnType};
     }
     hir::Instruction *word = runtime(longT, "rt_foreign_call", operands);
+    if (result == ForeignKind::Handle || result == ForeignKind::OptionalHandle)
+        return makeHandle(target.external->resultHandle, word,
+                          result == ForeignKind::OptionalHandle, target.returnType);
     if (result == ForeignKind::Void)
         return {nullptr, Own::Plain, Ty::Void};
     return fromWord(word, target.returnType);

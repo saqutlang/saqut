@@ -19,6 +19,7 @@ namespace {
 struct CType {
     ForeignKind kind;
     Ty type; // what saQut code sees
+    int32_t handle = 0;
 };
 
 std::optional<CType> scalarType(std::string_view name) {
@@ -68,8 +69,25 @@ std::optional<Ty> arrayElement(const SyntaxNode &type) {
     return std::nullopt;
 }
 
+// `Ad` or `opt<Ad>` of a handle that this file declares.
+std::optional<CType> handleType(const SyntaxNode &type, const ModuleScope &module) {
+    bool optional =
+        type.kind == NodeKind::NamedType && type.text == "opt" && type.children.size() == 1;
+    const SyntaxNode &named = optional ? *type.children[0] : type;
+    if (named.kind != NodeKind::NamedType || !named.children.empty())
+        return std::nullopt;
+    auto found = module.structs.find(std::string(named.text));
+    if (found == module.structs.end() || !found->second->externHandle)
+        return std::nullopt;
+    Ty handle = Ty::structOf(found->second);
+    return CType{optional ? ForeignKind::OptionalHandle : ForeignKind::Handle,
+                 optional ? Ty::optionalOf(handle) : handle, found->second->handleType};
+}
+
 // The type of a parameter; nothing when C cannot take it.
-std::optional<CType> parameterType(const SyntaxNode &type) {
+std::optional<CType> parameterType(const SyntaxNode &type, const ModuleScope &module) {
+    if (auto handle = handleType(type, module))
+        return handle;
     if (isWord(type, "string"))
         return CType{ForeignKind::String, Ty::String};
     if (isOptionalString(type))
@@ -83,9 +101,52 @@ std::optional<CType> parameterType(const SyntaxNode &type) {
 
 constexpr const char *kParameterHint =
     "C takes bool, byte, int, uint, long, ulong, double, f32, i8, i16, u16, c_long, c_ulong, "
-    "size_t, string, opt<string> and arrays of numbers";
+    "size_t, string, opt<string>, arrays of numbers and the handles of this file";
 
 } // namespace
+
+void ModuleDeclarer::declareExternHandles(const SyntaxNode &block) {
+    for (const SyntaxNode *item : block.children) {
+        if (item->kind != NodeKind::ExternHandle)
+            continue;
+        std::string name(item->text);
+        if (module_->structs.count(name) != 0 || typeKeyword(name) != Ty::Error) {
+            report(DiagnosticCode::DuplicateDeclaration, *item,
+                   "type `" + name + "` is already defined");
+            continue;
+        }
+        auto info = std::make_unique<StructInfo>();
+        info->name = name;
+        info->module = module_;
+        info->externHandle = true;
+        info->handleType = static_cast<int32_t>(program_.externHandles.size());
+        info->fields.push_back({"#id", Ty::Long, nullptr}); // no source text can name it
+        module_->structs[name] = info.get();
+        program_.externHandles.push_back(info.get());
+        program_.structs.push_back(std::move(info));
+    }
+}
+
+// The closer is an ordinary saQut function that only `close()` and the runtime call.
+void ModuleDeclarer::declareExternCloser(const SyntaxNode &handle) {
+    auto found = module_->structs.find(std::string(handle.text));
+    if (found == module_->structs.end() || !found->second->externHandle ||
+        found->second->closer != nullptr)
+        return; // reported with the duplicate
+    const SyntaxNode &node = *handle.children[0];
+    auto info = std::make_unique<FunctionInfo>();
+    info->name = "close of " + found->second->name; // no source text can call it by name
+    info->node = &node;
+    info->module = module_;
+    info->returnType = Ty::Void;
+    info->parameters = {Ty::structOf(found->second)};
+    info->parameterNames = {std::string(node.children[1]->children[0]->text)};
+    info->assignedParameters.assign(1, false);
+    info->capturedParameters.assign(1, false);
+    found->second->closer = info.get();
+    module_->functions[info->name].push_back(info.get());
+    program_.functions.push_back(std::move(info));
+}
 
 void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     TypedProgram::ExternLibrary library;
@@ -110,6 +171,9 @@ void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     if (module_->isStandard)
         report(DiagnosticCode::UnsupportedSyntax, block, "std modules do not use `extern` blocks");
     for (const SyntaxNode *item : block.children)
+        if (item->kind == NodeKind::ExternHandle && !item->children.empty())
+            declareExternCloser(*item);
+    for (const SyntaxNode *item : block.children)
         if (item->kind == NodeKind::Function)
             registerExtern(resolveExternSignature(*item), *item, library.functions);
     if (!library.names.empty())
@@ -127,21 +191,28 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
     const SyntaxNode &result = *node.children[0];
     if (isWord(result, "void")) {
         info->returnType = Ty::Void;
-    } else if (auto type = parameterType(result); type && type->kind != ForeignKind::Array) {
+    } else if (auto type = parameterType(result, *module_);
+               type && type->kind != ForeignKind::Array) {
         signature->result = type->kind;
+        signature->resultHandle = type->handle;
         info->returnType = type->type;
     } else if (result.kind != NodeKind::Missing) {
         info->returnType = Ty::Error;
         report(DiagnosticCode::TypeMismatch, result,
                "a C function of an `extern` block cannot return this type",
-               "it returns void, a number, bool, `string` or `opt<string>`");
+               "it returns void, a number, bool, `string`, `opt<string>` or a handle");
     }
     const SyntaxNode &parameters = *node.children[1];
     for (const SyntaxNode *parameter : parameters.children) {
         const SyntaxNode &written = *parameter->children[0];
         bool out = parameter->modifier == "out";
-        std::optional<CType> type = parameterType(written);
-        bool scalar = type && type->kind != ForeignKind::Array &&
+        bool closes = parameter->modifier == "closes";
+        std::optional<CType> type = parameterType(written, *module_);
+        bool handle = type && (type->kind == ForeignKind::Handle ||
+                               type->kind == ForeignKind::OptionalHandle);
+        if (closes && !handle && written.kind != NodeKind::Missing)
+            report(DiagnosticCode::TypeMismatch, written, "`closes` takes a handle");
+        bool scalar = type && !handle && type->kind != ForeignKind::Array &&
                       type->kind != ForeignKind::String &&
                       type->kind != ForeignKind::OptionalString;
         if (written.kind != NodeKind::Missing && (!type || (out && !scalar)))
@@ -151,7 +222,8 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveExternSignature(const Synta
                    out ? "`out` takes a number or bool" : kParameterHint);
         info->parameterNames.push_back(std::string(parameter->text));
         info->parameters.push_back(type ? type->type : Ty::Error);
-        signature->parameters.push_back({type ? type->kind : ForeignKind::Int32, out});
+        signature->parameters.push_back(
+            {type ? type->kind : ForeignKind::Int32, out, closes, type ? type->handle : 0});
     }
     if (parameters.children.size() > rt::kMaxForeignParameters)
         report(DiagnosticCode::UnsupportedSyntax, node,

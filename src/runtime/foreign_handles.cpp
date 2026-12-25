@@ -1,0 +1,177 @@
+// The table behind foreign_handles.h.
+#include "runtime/foreign_handles.h"
+
+#include "runtime/RuntimeFunctions.h"
+#include "runtime/isolate.h"
+#include "runtime/resources.h"
+#include "runtime/rt.h"
+#include "support/CompilerMutation.h"
+
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <utility>
+
+namespace saqut::rt {
+
+namespace {
+
+using Closer = void (*)(int64_t id);
+
+struct Open {
+    int64_t pointer = 0;
+    int32_t type = 0;
+    bool listed = false;  // with the thread that owns it
+    bool closing = false; // its closer is running
+};
+
+struct Table {
+    std::mutex lock; // a leaf: nothing is called while it is held
+    std::unordered_map<int64_t, Open> open;
+    std::map<std::pair<int64_t, int32_t>, int64_t> pointers; // (C pointer, type) -> number
+    std::unordered_map<int32_t, Closer> closers;             // by type
+    int64_t last = 0;
+};
+
+Table &table() { // never destroyed: other threads may still use it while the program ends
+    static Table *instance = new Table();
+    return *instance;
+}
+
+// Under the lock.
+void erase(Table &all, int64_t id) {
+    auto found = all.open.find(id);
+    if (found == all.open.end())
+        return;
+    all.pointers.erase({found->second.pointer, found->second.type});
+    all.open.erase(found);
+}
+
+// A panic ends the owner: the runtime closes what it left open (resources.h). The closer is saQut
+// code; a panic in it goes on with the next handle.
+void closeAtPanic(int64_t id) {
+    Closer closer = nullptr;
+    {
+        Table &all = table();
+        std::lock_guard<std::mutex> lock(all.lock);
+        auto found = all.open.find(id);
+        if (found == all.open.end() || found->second.closing)
+            return;
+        found->second.closing = true;
+        closer = all.closers.at(found->second.type);
+    }
+    closer(id);
+    Table &all = table();
+    std::lock_guard<std::mutex> lock(all.lock);
+    erase(all, id);
+}
+
+[[noreturn]] void alreadyClosed() {
+    const ForeignFrame &call = currentThread()->foreign;
+    setForeignPanic("the handle was already closed");
+    rt_panic(PANIC_FOREIGN, call.file ? stringText(call.file) : nullptr, call.line, call.column);
+}
+
+} // namespace
+
+int64_t foreignHandleId(const ObjHeader *value) {
+    int64_t id;
+    std::memcpy(&id, reinterpret_cast<const char *>(value) + value->desc->fields[0].offset,
+                sizeof id);
+    return id;
+}
+
+bool foreignHandlePointer(const ObjHeader *value, int64_t &pointer) {
+    Table &all = table();
+    std::lock_guard<std::mutex> lock(all.lock);
+    auto found = all.open.find(foreignHandleId(value));
+    // mutation 1081: a closed handle is still used
+    if (found == all.open.end())
+        return compilerMutation() == 1081 && (pointer = 0, true);
+    pointer = found->second.pointer;
+    return true;
+}
+
+void foreignHandleRetire(int64_t id) {
+    {
+        Table &all = table();
+        std::lock_guard<std::mutex> lock(all.lock);
+        erase(all, id);
+    }
+    resourceForget(closeAtPanic, id);
+}
+
+extern "C" {
+
+void rt_foreign_handle_type(int32_t type, void (*closer)(int64_t)) {
+    Table &all = table();
+    std::lock_guard<std::mutex> lock(all.lock);
+    all.closers[type] = closer;
+}
+
+// The number of the handle for what C returned: 0 for NULL where `opt` allows it. A pointer that
+// is open already is the same handle again.
+int64_t rt_foreign_handle_result(int64_t pointer, int32_t type, int32_t optional) {
+    if (pointer == 0) {
+        if (optional)
+            return 0;
+        const ForeignFrame &call = currentThread()->foreign;
+        setForeignPanic("the C function `" + std::string(stringBytes(call.function)) +
+                        "` returned NULL; declare it `opt<...>` to accept that");
+        rt_panic(PANIC_FOREIGN, stringText(call.file), call.line, call.column);
+    }
+    Table &all = table();
+    std::lock_guard<std::mutex> lock(all.lock);
+    auto [entry, added] = all.pointers.try_emplace({pointer, type}, all.last + 1);
+    if (added)
+        all.open[++all.last] = {pointer, type};
+    return entry->second;
+}
+
+// `value` is the struct just made for a number: the first one of a handle with a closer takes the
+// ownership along when it is moved.
+void rt_foreign_handle_own(void *value) {
+    auto *object = static_cast<ObjHeader *>(value);
+    int64_t id = foreignHandleId(object);
+    {
+        Table &all = table();
+        std::lock_guard<std::mutex> lock(all.lock);
+        Open &open = all.open.at(id);
+        if (open.listed || all.closers.count(open.type) == 0)
+            return;
+        open.listed = true;
+    }
+    // mutation 1082: nobody owns a handle
+    if (compilerMutation() != 1082)
+        resourceOwn(closeAtPanic, id, object);
+}
+
+// `value.close()`, before the closer runs.
+void rt_foreign_closing(void *value, void *file, int32_t line, int32_t column) {
+    int64_t id = foreignHandleId(static_cast<ObjHeader *>(value));
+    {
+        Table &all = table();
+        std::lock_guard<std::mutex> lock(all.lock);
+        auto found = all.open.find(id);
+        if (found != all.open.end() && !found->second.closing) {
+            found->second.closing = true;
+            found->second.listed = true;
+        } else {
+            id = 0;
+        }
+    }
+    if (id == 0) {
+        setForeignPanic("the handle was already closed");
+        rt_panic(PANIC_FOREIGN, stringText(file), line, column);
+    }
+    resourceForget(closeAtPanic, id);
+}
+
+void rt_foreign_closed(void *value) {
+    foreignHandleRetire(foreignHandleId(static_cast<ObjHeader *>(value)));
+}
+
+} // extern "C"
+} // namespace saqut::rt

@@ -1,0 +1,29 @@
+// ERROR: `Box` is a handle of this file and cannot be used outside it
+// ERROR: `Box` is a handle of a C library: it cannot be written as a literal
+// ERROR: `Box` is a handle of a C library, it has no member `open`
+// ERROR: `Plain` is a handle of a C library, it has no member `close`
+// ERROR: `closes` takes a handle
+// ERROR: type `Box` is already defined
+extern "libsaqutprobe.so" {
+    handle Box close(box) { probe_close(box); }
+    handle Box;
+    handle Plain;
+
+    Box probe_open(tag : int);
+    void probe_close(closes box : Box);
+    Plain probe_same();
+    int probe_tag(closes tag : int);
+}
+
+export Box leak() {
+    return probe_open(1);
+}
+
+int main() {
+    let forged : Box = {};
+    let box : Box = probe_open(1);
+    box.open();
+    let plain : Plain = probe_same();
+    plain.close();
+    return 0;
+}
