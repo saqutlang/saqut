@@ -196,22 +196,23 @@ def responses(command, check):
             status, headers, body = reader.reply()
             check("chunked", (200, "chunked", b"one two"),
                   (status, headers.get("transfer-encoding"), body))
-            check("write after close", b"write: the body is closed, or its time ran out",
-                  server.line(10))
-            check("reply after start", True, b"the exchange is over" in server.line(10))
             status, headers, body = reader.reply()
             check("declared length", (200, "6", None, b"abcdef"),
                   (status, headers.get("content-length"), headers.get("transfer-encoding"), body))
             status, headers, body = reader.reply()
             check("204", (204, None, None),
                   (status, headers.get("transfer-encoding"), headers.get("content-length")))
-            check("204 write", b"write: this status has no body", server.line(10))
             status, headers = reader.head()
             check("HEAD chunked", (200, "chunked"), (status, headers.get("transfer-encoding")))
-            server.line(10), server.line(10)
             status, headers = reader.head()
             check("HEAD sized", (200, "6"), (status, headers.get("content-length")))
             check("nothing of a body after HEAD", b"path /next", reader.reply()[2])
+            # every request has a thread of its own: what two of them say comes in either order
+            said = [server.line(10) for _ in range(5)] # GET and HEAD /stream two each, /empty one
+            check("write after close", 2,
+                  said.count(b"write: the body is closed, or its time ran out"))
+            check("reply after start", 2, sum(b"the exchange is over" in line for line in said))
+            check("204 write", 1, said.count(b"write: this status has no body"))
         with server.connect() as connection:
             connection.sendall(request("/stream", version=b"1.0"))
             reader = Reader(connection)
