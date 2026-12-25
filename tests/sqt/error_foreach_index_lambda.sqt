@@ -1,7 +1,7 @@
 // `__foreach_index` used in a std function outside the body of an array for-each (lambda) is a compile error.
 import { bad } from "foreach_index_bad_lambda";
 int main() {
-    print(0);
+    print(bad([1]));
     return 0;
 }
 // ERROR: 5:63: error: `__foreach_index` is only valid inside the body of a for-each over an array [NotSupportedYet]
