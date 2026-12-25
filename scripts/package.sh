@@ -50,7 +50,7 @@ chmod u+w "$libraries"/*.so*
 # path, so these never come before the system's.
 mkdir "$libraries/ffi"
 for soname in libsqlite3.so.0 libcrypto.so.3; do
-  path=$(PATH=$PATH:/sbin ldconfig -p | awk -v name="$soname" '$1 == name && /x86-64/ { print $NF; exit }')
+  path=$(PATH=$PATH:/sbin ldconfig -p | awk -v name="$soname" '$1 == name && /x86-64/ && !found { print $NF; found = 1 }')
   [ -n "$path" ] || fail "$soname is not installed"
   cp -L "$path" "$libraries/ffi/$soname"
   # and what it needs besides glibc and what saqut brings itself
@@ -92,7 +92,7 @@ licence LGPL-2.1.txt $share/licenses/spdx/LGPL-2.1-only.txt $share/common-licens
 licence llhttp.txt third_party/llhttp/LICENSE
 for soname in "$libraries"/*.so* "$libraries"/ffi/*.so*; do
   case $(basename "$soname") in
-    libsqlite3.so*) licence SQLite.txt $share/doc/libsqlite3-0/copyright $share/licenses/sqlite/LICENSE* $share/licenses/spdx/blessing.txt ;;
+    libsqlite3.so*) licence SQLite.txt $share/doc/libsqlite3-0/copyright $share/licenses/sqlite/license.txt ;;
     libcrypto.so*) licence OpenSSL.txt $share/doc/libssl3/copyright $share/licenses/openssl/LICENSE.txt $share/licenses/spdx/Apache-2.0.txt ;;
     libbrotli*) licence brotli.txt $share/licenses/brotli/LICENSE $share/doc/libbrotli1/copyright ;;
     libz.so*) licence zlib.txt $share/licenses/zlib/LICENSE $share/licenses/zlib-ng/LICENSE.md $share/doc/zlib1g/copyright ;;
