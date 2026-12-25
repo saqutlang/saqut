@@ -34,7 +34,7 @@ struct Definition {
 struct Hover {
     frontend::SourceSpan span; // the name under the cursor
     std::string signature;     // saQut source text, e.g. `int area(shape : Shape)`
-    std::string documentation; // the `//` lines directly above the declaration, without the slashes
+    std::string documentation; // the comment directly above the declaration (commentAbove)
 };
 
 enum class SymbolKind {

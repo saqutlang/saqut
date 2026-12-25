@@ -116,6 +116,17 @@ json::Value symbolJson(const LineIndex &lines, const Symbol &symbol) {
     return object;
 }
 
+// Markdown joins lines; two spaces before the end keep them as the comment has them.
+std::string withLineBreaks(const std::string &text) {
+    std::string result;
+    for (char c : text) {
+        if (c == '\n' && !result.empty() && result.back() != '\n')
+            result += "  ";
+        result += c;
+    }
+    return result;
+}
+
 } // namespace
 
 json::Value jsonText(std::string_view text) {
@@ -184,7 +195,7 @@ json::Value locationsJson(const std::vector<Location> &locations, const UriOf &u
 json::Value hoverJson(const LineIndex &lines, const Hover &hover) {
     std::string markdown = "```saqut\n" + hover.signature + "\n```";
     if (!hover.documentation.empty())
-        markdown += "\n\n" + hover.documentation;
+        markdown += "\n\n" + withLineBreaks(hover.documentation);
     return json::Object{
         {"contents", json::Object{{"kind", "markdown"}, {"value", jsonText(markdown)}}},
         {"range", rangeJson(lines, hover.span)}};

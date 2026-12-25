@@ -47,6 +47,35 @@ void signatures() {
     CHECK(!references.empty() && references[0].span.begin == c.at(1));
 }
 
+std::string documentation(const std::string &above, const std::string &declaration) {
+    Case c = load({{"main.sqt", above + declaration + "\nint main() { return 0; }\n"}});
+    auto found = c.analysis->hoverAt(c.file("main.sqt"), c.at(1));
+    return found ? found->documentation : "<none>";
+}
+
+// Everything between `/*` and `*/` above a declaration is shown.
+void blockComments() {
+    const std::string f = "int $1f() { return 1; }";
+    CHECK_EQ(documentation("/** One line. */\n", f), "One line.");
+    CHECK_EQ(documentation("/* Plain. */\n", f), "Plain.");
+    CHECK_EQ(documentation("/** Same line. */ ", f), "Same line.");
+    CHECK_EQ(documentation("/**\n * Adds.\n *\n * @param a the first\n *   - indented\n */\n", f),
+             "Adds.\n\n@param a the first\n  - indented");
+    CHECK_EQ(documentation("/*\n    Free text:\n      * a star\n    ğüş 🎉\n*/\n", f),
+             "Free text:\n  * a star\nğüş 🎉");
+    CHECK_EQ(documentation("/**\r\n * Windows.\r\n * Lines.\r\n */\r\n", f), "Windows.\nLines.");
+    CHECK_EQ(documentation("/* outer /* inner */ rest */\n", f), "outer /* inner */ rest");
+    CHECK_EQ(documentation("/** exported */\n", "export " + f), "exported");
+    CHECK_EQ(documentation("/**/\n", f), "");
+    CHECK_EQ(documentation("/***/\n", f), "");
+    CHECK_EQ(documentation("/** far */\n\n", f), "");
+    CHECK_EQ(documentation("const n : int = 1; /* about n */\n", f), "");
+    CHECK_EQ(documentation("/* block */\n// line\n", f), "line");
+    CHECK_EQ(documentation("// line\n/* block */\n", f), "block");
+    CHECK_EQ(documentation("/** A type.\n    Two lines. */\n", "struct $1P { x : int; }"),
+             "A type.\nTwo lines.");
+}
+
 // The built-in Error and ErrorType (DECISIONS.md K-169).
 void errorHovers() {
     Case c = load({{"main.sqt", "int main() {\n"
@@ -160,6 +189,7 @@ void inferredTypes() {
 void testHover() {
     inferredTypes();
     signatures();
+    blockComments();
     errorHovers();
     declarationFirst();
     generics();
