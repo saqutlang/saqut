@@ -1,0 +1,60 @@
+// What the runtime has opened is its thread's before a std struct holds it: a panic right after
+// the call closes it.
+// OUTPUT: opened: true
+// OUTPUT: descriptors back: true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { openAll } from "openprobe";
+import { list } from "fs";
+import { exec } from "process";
+import { sleep } from "thread";
+import { tcpListen, tcpConnect, Listener, Connection } from "net";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+// The panic of a thread is no event a program can wait for, so the count is looked at again.
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+void die(opened : channel<bool>) {
+    opened.send(openAll());
+    let none : int[] = [];
+    print(none[0]);
+}
+
+// The first wait on a socket and the first child open what the runtime keeps: not counted.
+Result<void> warmUp() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    c.close();
+    server.close();
+    let done : int = exec("sleep", ["0.2"])?.code;
+    return;
+}
+
+int main() {
+    warmUp() catch e {
+        print(e.message);
+        return 1;
+    };
+    let before : int = descriptors();
+    let opened : channel<bool> = channel<bool>(1);
+    spawn die(opened);
+    let fine : opt<bool> = opened.receive();
+    print("opened: " + (fine ?? false).toString());
+    print("descriptors back: " + settles(before).toString());
+    return 0;
+}

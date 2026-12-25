@@ -1,0 +1,71 @@
+// A callback opens a file while the blocking pool is busy and its group panics meanwhile: the job
+// still runs, and closes what it opened.
+// TEMP_DIR
+// OUTPUT: the file was opened: true
+// OUTPUT: descriptors back: true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { holdPool } from "openprobe";
+import { list, openWrite, existsFile, File } from "fs";
+import { sleep, setPreemption } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+bool appears(path : string) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (existsFile(path)) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+void group(go : channel<int>, die : channel<int>) {
+    go.onMessage(void(v : int) {
+        die.send(0);
+        let f : File = openWrite("late") catch e {
+            print(e.message);
+            return;
+        };
+        print("the open returned");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void hold() {
+    holdPool(500);
+}
+
+int main() {
+    setPreemption(false);
+    let before : int = descriptors();
+    spawn hold(); // the pool has two threads
+    spawn hold();
+    sleep(20);
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    spawn group(go, die);
+    print("the file was opened: " + appears("late").toString());
+    print("descriptors back: " + settles(before).toString());
+    return 0;
+}

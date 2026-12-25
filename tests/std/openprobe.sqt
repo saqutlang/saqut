@@ -1,0 +1,35 @@
+// TEST ONLY: the runtime's open calls without the std wrapper that takes what they return, which
+// is where a thread can die before std has seen it (DECISIONS.md K-162), and a call that keeps a
+// pool thread busy.
+long rawListen(address : string, port : int, why : byte[]) : rt_net_listen from "runtime";
+long rawConnect(host : string, port : int, timeout : int, why : byte[])
+    : rt_net_connect from "runtime";
+long rawAccept(listener : long, why : byte[]) : rt_net_accept from "runtime";
+int rawPort(listener : long) : rt_net_local_port from "runtime";
+long rawFile(path : string, mode : int) : rt_fs_open from "runtime";
+long rawServer(address : string, port : int, settings : long[], why : byte[])
+    : rt_http_open from "runtime";
+long rawStart(program : string, args : string[], directory : string, hasDirectory : bool,
+              names : string[], values : string[], hasEnvironment : bool,
+              timeout : int) : rt_process_start from "runtime";
+void rawBlock(milliseconds : long) : rt_test_block from "runtime";
+
+// Opens one of each and takes none of them: a listener, a connection to it, the accepted side, a
+// file, an http server and a child that reads its input. False: one of them failed.
+export bool openAll() {
+    let why : byte[] = [];
+    let listener : long = rawListen("127.0.0.1", 0, why);
+    let connection : long = rawConnect("127.0.0.1", rawPort(listener), 5000, why);
+    let accepted : long = rawAccept(listener, why);
+    let file : long = rawFile("/dev/null", 0);
+    let settings : long[] = [];
+    let server : long = rawServer("127.0.0.1", 0, settings, why);
+    let none : string[] = [];
+    let child : long = rawStart("cat", none, "", false, none, none, false, 0);
+    return listener > 0 && connection > 0 && accepted > 0 && file > 0 && server > 0 && child > 0;
+}
+
+// Holds a thread of the blocking pool.
+export void holdPool(milliseconds : int) {
+    rawBlock(milliseconds as long);
+}

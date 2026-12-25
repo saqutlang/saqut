@@ -1,0 +1,79 @@
+// A callback waits for the header section of an http response when its group panics: the server
+// sees the connection end.
+// OUTPUT: request arrived: true
+// OUTPUT: closed
+// OUTPUT: descriptors back: true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { httpGet, HttpResponse } from "http";
+import { list } from "fs";
+import { sleep } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+void group(port : int, go : channel<int>, die : channel<int>) {
+    go.onMessage(void(v : int) {
+        let r : HttpResponse = httpGet("http://127.0.0.1:" + (port as string) + "/") catch e {
+            print(e.message);
+            return;
+        };
+        print("the request returned");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let warm : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    let other : opt<Connection> = server.accept()?;
+    warm.close();
+    let first : Connection = other else { return; };
+    first.close();
+    let before : int = descriptors();
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    spawn group(server.port, go, die);
+    let next : opt<Connection> = server.accept()?;
+    let client : Connection = next else { return; };
+    client.setTimeout(20000);
+    let request : byte[] = client.read(4096)?;
+    print("request arrived: " + (!request.isEmpty()).toString());
+    die.send(0); // nothing is answered
+    let rest : byte[] = client.read(4096)?;
+    while (!rest.isEmpty()) {
+        rest = client.read(4096)?;
+    }
+    print("closed");
+    client.close();
+    print("descriptors back: " + settles(before).toString());
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}

@@ -1,0 +1,91 @@
+// A callback waits for a connection when another member of its group panics: the socket, the
+// lookup's event and the http request's connection are closed with the group.
+// OUTPUT: connect: true
+// OUTPUT: lookup: true
+// OUTPUT: http connect: true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { tcpConnect, tcpListen, lookup, Connection, Listener } from "net";
+import { httpGet, HttpResponse } from "http";
+import { deafPort, fakeNames } from "netprobe";
+import { list } from "fs";
+import { sleep, setPreemption } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+// The panic of a thread is no event a program can wait for, so the count is looked at again.
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+// `die` is sent before the open: without preemption the parent runs only once the callback waits.
+void group(kind : int, port : int, go : channel<int>, die : channel<int>) {
+    go.onMessage(void(v : int) {
+        die.send(0);
+        if (kind == 0) {
+            let c : Connection = tcpConnect("127.0.0.1", port, 30000) catch e {
+                print(e.message);
+                return;
+            };
+        } else if (kind == 1) {
+            let c : Connection = tcpConnect("slow.test", port, 30000) catch e {
+                print(e.message);
+                return;
+            };
+        } else {
+            let r : HttpResponse = httpGet("http://127.0.0.1:" + (port as string) + "/") catch e {
+                print(e.message);
+                return;
+            };
+        }
+        print("the open returned");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+bool run(kind : int, port : int) {
+    let before : int = descriptors();
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    spawn group(kind, port, go, die);
+    // not before the group has opened what it opens
+    sleep(100);
+    return settles(before);
+}
+
+Result<void> warmUp() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    c.close();
+    server.close();
+    return;
+}
+
+int main() {
+    setPreemption(false);
+    fakeNames();
+    let port : int = deafPort() as int;
+    warmUp() catch e {
+        print(e.message);
+        return 1;
+    };
+    print("connect: " + run(0, port).toString());
+    print("lookup: " + run(1, port).toString());
+    print("http connect: " + run(2, port).toString());
+    return 0;
+}

@@ -1,0 +1,83 @@
+// A callback waits in `exec` when its group panics: the pipes close, the child is not killed. It
+// sees its output break, says so in a file, and is reaped.
+// TEMP_DIR
+// OUTPUT: child runs: true
+// OUTPUT: child saw the pipe close: true
+// OUTPUT: child reaped: true
+// OUTPUT: descriptors back: true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { exec, ExecResult } from "process";
+import { list, existsFile, readFile } from "fs";
+import { sleep } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+// No event tells that another process did something: the path is looked at again.
+bool becomes(path : string, there : bool) {
+    for (let i : int = 0; i < 2000; i += 1) {
+        if (existsFile(path) == there) {
+            return true;
+        }
+        sleep(5);
+    }
+    return false;
+}
+
+void group(go : channel<int>, die : channel<int>) {
+    go.onMessage(void(v : int) {
+        // ends by itself after some seconds, should the pipes stay open
+        let script : string = "trap '' PIPE; echo $$ > pid.new; mv pid.new pid; i=0; "
+            + "while [ $i -lt 600 ] && echo x 2>/dev/null; do sleep 0.02; i=$((i+1)); done; "
+            + "[ $i -lt 600 ] && : > ended";
+        let r : ExecResult = exec("sh", ["-c", script]) catch e {
+            print(e.message);
+            return;
+        };
+        print("exec returned");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    // a child that takes a while, so that the runtime opens what it waits with: not counted
+    let warm : int = exec("sleep", ["0.2"])?.code;
+    let before : int = descriptors();
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    spawn group(go, die);
+    print("child runs: " + becomes("pid", true).toString());
+    let pid : string = (readFile("pid")? as string).trim();
+    die.send(0);
+    print("child saw the pipe close: " + becomes("ended", true).toString());
+    print("child reaped: " + becomes("/proc/" + pid, false).toString());
+    print("descriptors back: " + settles(before).toString());
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
